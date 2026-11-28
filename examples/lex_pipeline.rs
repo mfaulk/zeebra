@@ -472,6 +472,13 @@ fn pipeline<const N: usize, F: FiniteField>(
                     ("last_dense_columns", Json::size(last.dense_columns())),
                     ("last_stored_bytes", Json::size(last.stored_bytes())),
                 ];
+                let timing = Instant::now();
+                let (degree, closed) = krylov_evidence(&algebra);
+                outcome.probe.extend([
+                    ("krylov_degree", Json::size(degree)),
+                    ("krylov_closed", Json::Bool(closed)),
+                    ("krylov_ns", Json::nanos(timing.elapsed())),
+                ]);
                 None
             })
             .map_err(|e| fglm_error(&e)),
@@ -492,6 +499,46 @@ fn pipeline<const N: usize, F: FiniteField>(
     }
     outcome.call_ns = started.elapsed();
     outcome
+}
+
+/// One projection's evidence on the last operator `T` (#1017): the degree `m` of the minimal
+/// recurrence of `u·T^k·1` over `2D` terms, with the conversion's seed, and whether `p(T)·1 = 0`.
+///
+/// Closed with `m < D` certifies that `K[T]·1` has dimension `m`, so no projection can give the
+/// full-degree recurrence a scalar Wiedemann conversion needs. Open means the projection was
+/// unlucky. Costs `2D + m` products by `T`.
+fn krylov_evidence<const N: usize, F: FiniteField>(
+    algebra: &QuotientAlgebra<N, F>,
+) -> (usize, bool) {
+    let d = algebra.dimension();
+    let operator = algebra.operator(N - 1);
+    let mut rng = StdRng::seed_from_u64(0x368_f61a);
+    let projection: Vec<F> = (0..d).map(|_| F::random(&mut rng)).collect();
+    let one = algebra.one();
+    let mut v = one.clone();
+    let mut sequence = Vec::with_capacity(2 * d);
+    for k in 0..2 * d {
+        sequence.push(
+            projection
+                .iter()
+                .zip(&v)
+                .fold(F::zero(), |a, (u, x)| a + *u * *x),
+        );
+        if k + 1 < 2 * d {
+            v = operator.apply(&v);
+        }
+    }
+    let p = zeebra::berlekamp_massey(&sequence);
+    let m = p.len() - 1;
+    let scaled = |c: F| one.iter().map(|x| c * *x).collect::<Vec<F>>();
+    let mut w = scaled(p[m]);
+    for c in p[..m].iter().rev() {
+        w = operator.apply(&w);
+        for (slot, x) in w.iter_mut().zip(scaled(*c)) {
+            *slot += x;
+        }
+    }
+    (m, w.iter().all(|x| x.is_zero()))
 }
 
 /// A budget refusal is typed and distinct from an unsupported input (#1008).
@@ -936,6 +983,34 @@ mod tests {
         assert_eq!(get("module_rank"), Some(Json::size(36)));
         assert_eq!(get("max_column_degree"), Some(Json::size(6)));
         assert_eq!(get("stable"), Some(Json::Bool(false)));
+    }
+
+    /// #1017: one projection's recurrence degree, and whether it annihilates 1, separate a
+    /// derogatory last operator (no projection can succeed) from an unlucky projection.
+    #[test]
+    fn probe_certifies_a_derogatory_last_operator() {
+        let get = |outcome: &Outcome<4, F>, k: &str| {
+            outcome
+                .probe
+                .iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.clone())
+        };
+        // wdns: x_{N-1} does not see y, so its Krylov space from 1 is half the quotient.
+        let control = run::<4>("wdns-3-6", Arm::Probe, Budget::Lifted);
+        assert_eq!(get(&control, "dimension"), Some(Json::size(432)));
+        assert_eq!(get(&control, "krylov_degree"), Some(Json::size(216)));
+        assert_eq!(get(&control, "krylov_closed"), Some(Json::Bool(true)));
+        let shape = run::<3>("wd-3-6", Arm::Probe, Budget::Lifted);
+        let get3 = |k: &str| {
+            shape
+                .probe
+                .iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(get3("krylov_degree"), Some(Json::size(216)));
+        assert_eq!(get3("krylov_closed"), Some(Json::Bool(true)));
     }
 
     fn key<const N: usize>(outcome: &Outcome<N, F>, name: &str) -> Option<Json> {
