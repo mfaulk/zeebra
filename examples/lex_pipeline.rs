@@ -26,10 +26,11 @@ use zeebra::{
             fglm_to_lex_with_options, module_census, shape_lex_basis, ConversionRoute,
             ConversionStrategy, FglmError, FglmOptions, FglmStatistics, QuotientAlgebra,
         },
-        F4Options, ParallelForward, ParallelSymbolic,
+        solve_one_planned, F4Options, ParallelForward, ParallelSymbolic, PlannedSolveOptions,
+        SolveOutcome,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
-    FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
+    FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
@@ -43,6 +44,9 @@ enum Arm {
     Shape,
     DirectLex,
     Probe,
+    /// The default planner, `solve_one_planned` with `PlannedSolveOptions::default()` (#1188): a
+    /// point, not a basis.
+    Planned,
 }
 
 impl Arm {
@@ -54,6 +58,7 @@ impl Arm {
             "shape" => Self::Shape,
             "direct-lex" => Self::DirectLex,
             "probe" => Self::Probe,
+            "planned" => Self::Planned,
             _ => return None,
         })
     }
@@ -372,7 +377,50 @@ struct Outcome<const N: usize, F: FiniteField> {
     call_ns: Duration,
 }
 
-fn pipeline<const N: usize, F: FiniteField>(
+/// The default planner at the library's default budgets, as a caller who asks for one point gets
+/// it. The workers and wall flags do not apply; the last attempt's FGLM statistics are reported.
+fn planned<const N: usize, F: KnownOrder>(
+    system: &[MultivariatePolynomial<N, F>],
+    mut outcome: Outcome<N, F>,
+    started: Instant,
+) -> Outcome<N, F> {
+    let options = PlannedSolveOptions::default();
+    let (result, plan) = solve_one_planned(system, &mut StdRng::seed_from_u64(1), &options);
+    outcome.call_ns = started.elapsed();
+    outcome.f4_workers = 0;
+    outcome.fglm = plan.attempts.iter().rev().find_map(|a| a.statistics.fglm);
+    let answer = match &result {
+        Ok(SolveOutcome::Point(_)) => "point",
+        Ok(SolveOutcome::NoBaseFieldPoint) => "no_base_field_point",
+        Ok(SolveOutcome::Inconsistent) => "inconsistent",
+        Err(e) => {
+            outcome.status = "stopped";
+            outcome.error = Some(format!("{e:?}"));
+            "inconclusive"
+        }
+    };
+    let attempts = plan.attempts.iter().map(|a| {
+        Json::object([
+            ("strategy", Json::string(format!("{:?}", a.strategy))),
+            ("choice", Json::string(format!("{:?}", a.choice))),
+            ("elapsed_ns", Json::nanos(a.elapsed)),
+            (
+                "result",
+                Json::string(match &a.result {
+                    Ok(class) => format!("{class:?}"),
+                    Err(e) => format!("{e:?}"),
+                }),
+            ),
+        ])
+    });
+    outcome.probe = vec![
+        ("planned_outcome", Json::string(answer)),
+        ("planned_attempts", Json::Array(attempts.collect())),
+    ];
+    outcome
+}
+
+fn pipeline<const N: usize, F: KnownOrder>(
     system: &[MultivariatePolynomial<N, F>],
     arm: Arm,
     workers: usize,
@@ -385,6 +433,9 @@ fn pipeline<const N: usize, F: FiniteField>(
         f4_workers: workers,
         ..Outcome::default()
     };
+    if arm == Arm::Planned {
+        return planned(system, outcome, started);
+    }
     let order = if arm == Arm::DirectLex { LEX } else { GREVLEX };
     let options = f4_options(workers, wall);
     // The signature dispatch is graded-only (#986), so lex runs conventional F4, as the
@@ -414,6 +465,7 @@ fn pipeline<const N: usize, F: FiniteField>(
     let budget_options = fglm_options(budget, ConversionStrategy::Classical);
     let converted: Result<Option<Vec<_>>, String> = match arm {
         Arm::DirectLex => Ok(Some(source)),
+        Arm::Planned => unreachable!("the planned arm returns before F4"),
         Arm::Adaptive | Arm::Wiedemann | Arm::Classical => {
             let options = fglm_options(budget, arm.strategy().expect("a converting arm"));
             fglm_to_lex_with_options(&source, GREVLEX, &options)
@@ -584,7 +636,7 @@ fn basis_m33<const N: usize, F: FiniteField>(
     sha256_hex(&data)
 }
 
-fn report<const N: usize, F: FiniteField>(
+fn report<const N: usize, F: KnownOrder>(
     request: &Request,
     arm: Arm,
     workers: usize,
@@ -695,8 +747,8 @@ fn main() {
         return;
     }
     let arm_name = value("--arm").unwrap_or_else(|| "adaptive".into());
-    let arm =
-        Arm::parse(&arm_name).expect("--arm adaptive|wiedemann|classical|shape|direct-lex|probe");
+    let arm = Arm::parse(&arm_name)
+        .expect("--arm adaptive|wiedemann|classical|shape|direct-lex|probe|planned");
     let workers: usize = value("--workers").map_or(1, |w| w.parse().expect("--workers"));
     let wall = Duration::from_secs(value("--wall-s").map_or(600, |s| s.parse().expect("--wall-s")));
     let budget = match value("--budget").as_deref() {
@@ -870,6 +922,30 @@ mod tests {
             cubed[..2],
             parse::<3>(&family("wd-3-4", 65537).unwrap())[..2]
         );
+    }
+
+    /// The `planned` arm is the default planner (#1188): `ConservativeAuto` opens on grevlex then
+    /// conversion, so a D > 4096 shape row reaches the Wiedemann route and finds a point.
+    #[test]
+    fn planned_arm_runs_the_default_planner() {
+        let outcome = run::<2>("wd-2-70", Arm::Planned, Budget::Lifted);
+        assert_eq!(outcome.status, "complete", "{:?}", outcome.error);
+        assert!(outcome.basis.is_none());
+        let stats = outcome.fglm.unwrap();
+        assert_eq!(stats.quotient_dimension, 4900);
+        assert_eq!(stats.conversion_route, ConversionRoute::Wiedemann);
+        let attempts = probed(&outcome, "planned_attempts");
+        assert!(attempts.contains("GrevlexF4ThenFglm"), "{attempts}");
+        let answer = probed(&outcome, "planned_outcome");
+        assert!(
+            ["\"point\"", "\"no_base_field_point\""].contains(&answer.as_str()),
+            "{answer}"
+        );
+    }
+
+    fn probed<const N: usize>(outcome: &Outcome<N, F>, name: &str) -> String {
+        let (_, value) = outcome.probe.iter().find(|(n, _)| *n == name).unwrap();
+        value.to_json()
     }
 
     fn f4_basis<const N: usize>(
