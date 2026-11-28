@@ -4,7 +4,11 @@
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
 //!     [--engine f4|cap16|adaptive|sig|fallback] [--workers N] [--wall-s S] [--stages] [--lane31]
 //!     [--hilbert off|observe|certified-zeros+N] [--research-envelope]
-//!     [--carry restart@D|continue@D|restart@fall|continue@fall]
+//!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--reference-pairs]
+//!
+//! `--reference-pairs` (#1185) runs the `sig` arm's pre-#1185 pair loop
+//! (`SigF4Options::reference_pairs`), the control arm of #1185's read. It changes the time,
+//! not the basis or the per-criterion rejection counts.
 //!
 //! `--lane31` (#1183) sets `F4Options::prime31_lane` and `SigF4Options::prime31_lane`: the 31-bit
 //! lane on F4's serial forward pass and in the signature engine's reduction, for primes between
@@ -74,6 +78,7 @@ struct Args {
     wall: Duration,
     stages: bool,
     lane31: bool,
+    reference_pairs: bool,
     hilbert: HilbertSelection,
     research_envelope: bool,
     /// `--carry`: continue (true) or restart, and the boundary degree (`None` for `@fall`).
@@ -89,6 +94,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         wall: Duration::from_secs(300),
         stages: false,
         lane31: false,
+        reference_pairs: false,
         hilbert: HilbertSelection::Off,
         research_envelope: false,
         carry: None,
@@ -104,6 +110,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--wall-s" => a.wall = Duration::from_secs(value()?.parse().map_err(|_| "--wall-s")?),
             "--stages" => a.stages = true,
             "--lane31" => a.lane31 = true,
+            "--reference-pairs" => a.reference_pairs = true,
             "--hilbert" => a.hilbert = hilbert_selection(&value()?)?,
             "--research-envelope" => a.research_envelope = true,
             "--carry" => a.carry = Some(carry(&value()?)?),
@@ -415,6 +422,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
                 },
             }
         }),
+        reference_pairs: args.reference_pairs,
         ..zeebra::grobner::sigf4::SigF4Options::default()
     };
     if !args.research_envelope {
@@ -603,6 +611,12 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
     Json::object([
         ("batches", Json::size(s.batches)),
         ("pairs_created", Json::size(s.pairs_created)),
+        ("pairs_singular", Json::size(s.pairs_singular)),
+        ("rejected_product", Json::size(s.rejected_product)),
+        ("rejected_koszul", Json::size(s.rejected_koszul)),
+        ("rejected_zero_row", Json::size(s.rejected_zero_row)),
+        ("rejected_rewrite", Json::size(s.rejected_rewrite)),
+        ("rejected_duplicate", Json::size(s.rejected_duplicate)),
         ("targets", Json::size(s.targets)),
         ("reducer_rows", Json::size(s.reducer_rows)),
         ("reductions_to_zero", Json::size(s.reductions_to_zero)),
@@ -668,6 +682,7 @@ fn main() {
         ("engine", Json::string(&args.engine)),
         ("workers", Json::size(args.workers)),
         ("lane31", Json::Bool(args.lane31)),
+        ("reference_pairs", Json::Bool(args.reference_pairs)),
     ];
     match solve(&record, &args) {
         Ok(solved) => fields.extend(solved),
@@ -911,6 +926,34 @@ mod tests {
         }
     }
 
+    /// #1185: `--reference-pairs` keeps the `sig` arm's basis and every per-criterion rejection count.
+    #[cfg(feature = "research-sigf4")]
+    #[test]
+    fn reference_pairs_keep_the_basis_and_the_rejection_counts() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let run = |extra: &[&str]| {
+            let mut argv = vec!["--engine", "sig", "--stages"];
+            argv.extend_from_slice(extra);
+            let a = args(&argv).unwrap();
+            assert_eq!(a.reference_pairs, !extra.is_empty());
+            let out = solve(&record, &a).unwrap();
+            let counters = field_of(&out, "counters").expect("counters");
+            let rejected: Vec<String> = [
+                "pairs_singular",
+                "rejected_product",
+                "rejected_koszul",
+                "rejected_zero_row",
+                "rejected_rewrite",
+                "rejected_duplicate",
+            ]
+            .iter()
+            .map(|k| counters.get(k).expect(k).to_json())
+            .collect();
+            (field_of(&out, "basis_sha256").unwrap().to_json(), rejected)
+        };
+        assert_eq!(run(&["--reference-pairs"]), run(&[]));
+    }
+
     /// `--stages` attaches the F4 stage clocks and always-on counters; without it neither appears.
     #[test]
     fn stages_are_reported_only_when_requested() {
@@ -968,6 +1011,7 @@ mod tests {
                     wall: Duration::from_secs(10),
                     stages: false,
                     lane31: false,
+                    reference_pairs: false,
                     hilbert: HilbertSelection::Off,
                     research_envelope: false,
                     carry: None,
