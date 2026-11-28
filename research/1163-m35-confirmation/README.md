@@ -51,6 +51,30 @@ The two long rows get 3 repetitions by extrapolation from the rung below, as A's
 
 A row that is incomplete in either arm leaves its regime **incomplete**. A timeout is never converted into a ratio.
 
+## Correctness and caps (ZF, before the confirmation read)
+
+`cargo test --release --lib --tests` was run from the `measured/1163-zf` archive. Logs are in `/buildcache/cargo-target/zeebra-1163/suite-{max,1}.log`.
+
+| Run | Workers | Binaries | Lib tests | Result |
+|---|---|---:|---:|---|
+| unpinned, 128 CPUs | the default cap (16) | 42 / 42 | 3340 passed, 28 ignored (5.0 s) | **pass** |
+| `taskset -c 100` | 1: each `Auto` clamps to the available parallelism (#886) | 41 / 42 | 3340 passed, 28 ignored (54 s) | **pass, with one expected exception** |
+
+The exception is `tests/m33_thread_cap.rs`. It asserts that a parallel phase is sampled so that the cap is exercised, and at one CPU shipping F4 never starts a team. It reports `shipping F4, cap 3: no parallel phase sampled`, which is its precondition failing, not a cap breach. It passes in the unpinned run.
+
+The cap-tripping tests are part of both runs and pass in both. These are lib test names matching each cap:
+
+| Pattern | Tests |
+|---|---:|
+| `wall\|deadline\|timeout` | 13 |
+| `cancel\|stop\|observer` | 66 |
+| `live_bytes\|live_entr\|budget\|memory\|rss` | 126 |
+| `too_many_rows\|matrix_limit\|max_rows\|rows_limit\|max_matrix` | 2 |
+| `worker` | 33 |
+| `fallback\|falls_back\|retain\|refus` | 136 |
+
+The confirmation read below adds one more check per attempt. Each of its 300 s caps and 16 GiB guards is either respected (a typed stop) or recorded as a harness kill.
+
 ## Deviations
 
 None yet.
