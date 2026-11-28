@@ -384,6 +384,11 @@ name = "monte_carlo_zeros"
 required-features = ["external-runners"]
 
 [[example]]
+name = "zero_acceptance_cost"
+test = true
+required-features = ["external-runners", "research-work"]
+
+[[example]]
 name = "zeebra_driver"
 test = true
 required-features = ["external-runners"]
