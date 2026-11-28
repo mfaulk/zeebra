@@ -13,6 +13,7 @@ control (Katsura-11, MQ11, Cyclic-7) the upper 95% bound of h/ref ≤ 1.05 (§9.
 rejection counts and the basis equal on every row.
 """
 import argparse
+import gzip
 import json
 import math
 import random
@@ -98,19 +99,22 @@ def extract(a):
 
 def decide(a):
     d = defaultdict(dict)
-    for line in open(a.attempts):
+    for line in (gzip.open(a.attempts, 'rt') if a.attempts.endswith('.gz') else open(a.attempts)):
         r = json.loads(line)
-        if not r['contaminated'] and r['status'] == 'complete':
+        # A forced signature attempt that stops on a shipping budget (MQ11) is scored on its time to the
+        # stop, provided every attempt of the row stops with the same error in both arms.
+        if not r['contaminated'] and r['status'] in ('complete', 'stopped'):
             d[r['id'], r['arm']][r['rep']] = r
     ratios, ok = {}, True
     for rid in R2 + CONTROLS:
         h, ref = d[rid, 'h'], d[rid, 'ref']
-        same = ({json.dumps(r['counts'], sort_keys=True) for r in [*h.values(), *ref.values()]},
-                {r['basis_sha256'] for r in [*h.values(), *ref.values()]})
+        both = [*h.values(), *ref.values()]
+        same = ({json.dumps(r['counts'], sort_keys=True) for r in both},
+                {(r['status'], r['basis_sha256'], r['error']) for r in both})
         ratios[rid] = bench_stats.paired_ratios({k: r['call_ns'] for k, r in h.items()},
                                                 {k: r['call_ns'] for k, r in ref.items()})
         ci = bench_stats.paired_ratio(ratios[rid], seed=f'{SEED}/{rid}')
-        book = [statistics.median(r['bookkeeping_ns'] for r in arm.values()) / 1e6 for arm in (h, ref)]
+        book = [statistics.median(r['bookkeeping_ns'] or 0 for r in arm.values()) / 1e6 for arm in (h, ref)]
         rss = statistics.median(r['peak_rss_bytes'] for r in h.values()) / statistics.median(
             r['peak_rss_bytes'] for r in ref.values())
         control = rid in CONTROLS
@@ -119,7 +123,7 @@ def decide(a):
         print(f'{rid:24s} {"control" if control else "R2":7s} h/ref={ci.median:.4f} ({ci.lo:.4f}-{ci.hi:.4f}) '
               f'n={ci.n} ref={statistics.median(r["call_ns"] for r in ref.values()) / 1e9:.3f}s '
               f'bookkeeping {book[1]:.1f}->{book[0]:.1f} ms rss={rss:.3f} counts={len(same[0])} '
-              f'digests={len(same[1])} {"ok" if row_ok else "MISS"}')
+              f'digests={len(same[1])} {both[0]["status"]} {"ok" if row_ok else "MISS"}')
     rng = random.Random(SEED)
     geo = lambda rows: math.exp(statistics.mean(math.log(statistics.median(r)) for r in rows))  # noqa: E731
     point = geo([ratios[rid] for rid in R2])
