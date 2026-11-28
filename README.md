@@ -131,6 +131,10 @@ FFLAS-FFPACK, SpaSM, M4RI and FLINT (separate processes, verified entry for entr
 has a laptop development read: on pinned F4 batches Zeebra's elimination is ahead of all four. It
 is behind on dense small-prime and 64-bit matrices and on GF(2) dense, and the general `Matrix`
 rank and product are 4–23× behind. The pinned read waits for the bench host
-([note](docs/research/linear-algebra-comparands.md)).
+([note](docs/research/linear-algebra-comparands.md)). A panel of structured rows at BabyBear,
+KoalaBear, Mersenne31 and Goldilocks has a laptop development read against grobx for the grevlex
+basis, the lex basis and one point. grobx is 2–9× faster on the grevlex basis at the three 31-bit
+fields. BN254 and BLS12-381 are capability rows: Zeebra completes every grevlex basis there, and grobx cannot run them
+([note](docs/research/ao-field-panel.md)).
 
 Licensed under the [MIT licence](LICENSE-MIT).
