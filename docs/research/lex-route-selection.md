@@ -3,7 +3,7 @@
 **Status:** Laptop stage only. This is a development probe and decides nothing. It gives a
 candidate routing rule, makes no routing change, and declares the point-solving contract. The
 pinned paired read and any default change belong to the bench host.
-**Measured at:** `7ff7f7bb` (the `planned` arm and the probe script; `src/` as `15a70eb8`).
+**Measured at:** `7ff7f7bb` (tag `measured/1188-lex-route`; `src/` as `15a70eb8`).
 `examples/lex_pipeline`, release with thin LTO and 16 codegen units (`CARGO_PROFILE_RELEASE_LTO=thin
 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`), binary SHA-256 `1220166ef930e09d…`. grobx 0.155.1 through
 `tools/external/grobx-driver` at its locked pin, built natively (no `target-cpu`), driver SHA-256
