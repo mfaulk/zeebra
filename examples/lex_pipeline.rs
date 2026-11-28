@@ -698,6 +698,8 @@ fn report<const N: usize, F: FiniteField>(
             ("attempts", Json::size(s.wiedemann_attempts)),
             ("operator_entries", Json::size(s.operator_entries)),
             ("operators_built", Json::size(s.operators_built)),
+            ("candidates_considered", Json::size(s.candidates_considered)),
+            ("span_row_operations", Json::size(s.span_row_operations)),
             ("normal_form_calls", Json::size(s.border.normal_form_calls)),
             ("read_off_columns", Json::size(s.border.read_off_columns)),
             ("operator_cells", Json::size(s.memory.operator_cells)),
@@ -1042,6 +1044,32 @@ mod tests {
         assert_eq!(key(&positive, "selection_outcome"), outcome("unsupported"));
         let shape = run::<4>("wdns-3-6", Arm::Shape, Budget::Lifted);
         assert_eq!(key(&shape, "selection_outcome"), outcome("unsupported"));
+    }
+
+    /// #1017's operation counts: the classical walk's candidates and row operations are reported.
+    #[test]
+    fn report_carries_the_walk_counts() {
+        let request = family("wd-3-5", 65537).unwrap();
+        let fields = report::<3, F>(
+            &request,
+            Arm::Classical,
+            1,
+            Duration::from_secs(60),
+            Budget::Lifted,
+        );
+        let get = |k: &str| fields.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+        let stats = run::<3>("wd-3-5", Arm::Classical, Budget::Lifted)
+            .fglm
+            .unwrap();
+        assert_eq!(
+            get("span_row_operations"),
+            Some(Json::size(stats.span_row_operations))
+        );
+        assert_eq!(
+            get("candidates_considered"),
+            Some(Json::size(stats.candidates_considered))
+        );
+        assert!(stats.candidates_considered > 0);
     }
 
     /// A request survives the JSON round trip the grobx driver also reads.
