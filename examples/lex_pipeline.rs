@@ -189,16 +189,21 @@ fn names(n: usize, extra: bool) -> Vec<String> {
 /// - `wdns-N-d`: adds `y^2 - 1` with `y` first, so `x_{N-1}` does not separate: non-shape, D = 2 d^N.
 /// - `wdnr-N-d`: adds `y^2` instead: nonradical and non-shape, D = 2 d^N.
 /// - `wdsq-N-d`: squares the last generator: nonradical, D = 2 d^N.
+/// - `wdcu-N-d`: cubes the last generator: nonradical, D = 3 d^N (#1143).
+/// - `wdsq0-N-d`: squares the first generator instead: nonradical, D = 2 d^N (#1143).
 fn chain(kind: &str, n: usize, d: u32) -> (Vec<String>, Vec<String>) {
     let last = n - 1;
     let mut generators: Vec<String> = (0..last).map(|i| format!("x{i}^{d}-x{}", i + 1)).collect();
-    if kind == "wdsq" {
-        generators.push(format!(
+    match kind {
+        "wdsq" => generators.push(format!(
             "x{last}^{}-2*x{last}^{d}*x0-2*x{last}^{d}+x0^2+2*x0+1",
             2 * d
-        ));
-    } else {
-        generators.push(format!("x{last}^{d}-x0-1"));
+        )),
+        "wdcu" => generators.push(difference_power(last, d, 0, true, 3)),
+        _ => generators.push(format!("x{last}^{d}-x0-1")),
+    }
+    if kind == "wdsq0" {
+        generators[0] = difference_power(0, d, 1, false, 2);
     }
     match kind {
         "wdns" => generators.insert(0, "y^2-1".into()),
@@ -206,6 +211,46 @@ fn chain(kind: &str, n: usize, d: u32) -> (Vec<String>, Vec<String>) {
         _ => {}
     }
     (names(n, matches!(kind, "wdns" | "wdnr")), generators)
+}
+
+/// `(x_a^d - x_b - c)^k` expanded, with `c` 1 or 0, as text the parser reads.
+fn difference_power(a: usize, d: u32, b: usize, plus_one: bool, k: u32) -> String {
+    let binomial =
+        |n: u32, r: u32| -> i64 { (0..r).fold(1, |acc, i| acc * (n - i) as i64 / (i + 1) as i64) };
+    let mut text = String::new();
+    // (x_a^d - v)^k = sum_j C(k, j) (-1)^j x_a^{d(k-j)} v^j, and v^j = sum_i C(j, i) x_b^i c^{j-i}.
+    for j in 0..=k {
+        for i in (0..=j).filter(|&i| plus_one || i == j) {
+            let coefficient = binomial(k, j) * binomial(j, i) * if j % 2 == 0 { 1 } else { -1 };
+            let factors: Vec<String> = [(a, d * (k - j)), (b, i)]
+                .into_iter()
+                .filter(|&(_, e)| e > 0)
+                .map(|(v, e)| {
+                    if e == 1 {
+                        format!("x{v}")
+                    } else {
+                        format!("x{v}^{e}")
+                    }
+                })
+                .collect();
+            let sign = if coefficient < 0 {
+                "-"
+            } else if text.is_empty() {
+                ""
+            } else {
+                "+"
+            };
+            let magnitude = coefficient.unsigned_abs();
+            let term = match (magnitude, factors.is_empty()) {
+                (m, true) => m.to_string(),
+                (1, false) => factors.join("*"),
+                (m, false) => format!("{m}*{}", factors.join("*")),
+            };
+            text.push_str(sign);
+            text.push_str(&term);
+        }
+    }
+    text
 }
 
 fn render<const N: usize, F: FiniteField>(
@@ -268,7 +313,7 @@ fn generated<const N: usize, F: FiniteField>(family: &str, seed: u64) -> Option<
     Some(render(&system, &names(N, false)))
 }
 
-/// A named input: `wd|wdns|wdnr|wdsq-N-d`, `katsura-N`, `cyclic-N` or `pquad-N-seed`.
+/// A named input: `wd|wdns|wdnr|wdsq|wdcu|wdsq0-N-d`, `katsura-N`, `cyclic-N` or `pquad-N-seed`.
 fn family(name: &str, modulus: u64) -> Result<Request, String> {
     let parts: Vec<&str> = name.split('-').collect();
     let number = |i: usize| -> Result<u64, String> {
@@ -278,8 +323,12 @@ fn family(name: &str, modulus: u64) -> Result<Request, String> {
             .ok_or(format!("{name}: expected a number in position {i}"))
     };
     let (variables, generators) = match parts[0] {
-        kind @ ("wd" | "wdns" | "wdnr" | "wdsq") => {
-            chain(kind, number(1)? as usize, number(2)? as u32)
+        kind @ ("wd" | "wdns" | "wdnr" | "wdsq" | "wdcu" | "wdsq0") => {
+            let n = number(1)? as usize;
+            if n < 2 {
+                return Err(format!("{name}: a chain needs at least two variables"));
+            }
+            chain(kind, n, number(2)? as u32)
         }
         kind @ ("katsura" | "cyclic" | "pquad") => {
             let n = number(1)? as usize;
@@ -784,6 +833,49 @@ mod tests {
         let outcome = run::<4>("wdnr-3-6", Arm::Adaptive, Budget::Lifted);
         assert_eq!(outcome.fglm.as_ref().unwrap().quotient_dimension, 432);
         assert_eq!(outcome.basis, Some(reference));
+    }
+
+    /// #1143's new supports: the last generator cubed (D = 3 d^N) and the first squared
+    /// (D = 2 d^N). Each is already a grevlex basis, and every arm returns direct lex's basis.
+    #[test]
+    fn new_nonradical_supports_agree_with_direct_lex() {
+        for (name, dimension) in [("wdcu-3-4", 192), ("wdsq0-3-4", 128)] {
+            let request = family(name, 65537).unwrap();
+            let reference = run::<3>(name, Arm::DirectLex, Budget::Lifted)
+                .basis
+                .unwrap();
+            for arm in [Arm::Adaptive, Arm::Wiedemann, Arm::Classical] {
+                let outcome = run::<3>(name, arm, Budget::Lifted);
+                let stats = outcome.fglm.as_ref().unwrap();
+                assert_eq!(stats.quotient_dimension, dimension, "{name} {arm:?}");
+                assert_eq!(
+                    basis_m33(outcome.basis.as_ref().unwrap(), 65537),
+                    basis_m33(&reference, 65537),
+                    "{name} {arm:?}"
+                );
+            }
+            // The input is its own reduced grevlex basis up to scaling: F4 leaves it unchanged.
+            let input = parse::<3>(&request);
+            assert_eq!(f4_basis(&input), f4_basis(&f4_basis(&input)), "{name}");
+            assert_eq!(f4_basis(&input).len(), input.len(), "{name}");
+        }
+        // The cubed generator is g^3 for g = x2^4 - x0 - 1, the squared one g^2 for g = x0^4 - x1.
+        let cubed = parse::<3>(&family("wdcu-3-4", 65537).unwrap());
+        let g = MultivariatePolynomial::parse("x2^4-x0-1", ["x0", "x1", "x2"]).unwrap();
+        assert_eq!(cubed[2], &(&g * &g) * &g);
+        let squared = parse::<3>(&family("wdsq0-3-4", 65537).unwrap());
+        let g = MultivariatePolynomial::parse("x0^4-x1", ["x0", "x1", "x2"]).unwrap();
+        assert_eq!(squared[0], &g * &g);
+        assert_eq!(
+            cubed[..2],
+            parse::<3>(&family("wd-3-4", 65537).unwrap())[..2]
+        );
+    }
+
+    fn f4_basis<const N: usize>(
+        system: &[MultivariatePolynomial<N, F>],
+    ) -> Vec<MultivariatePolynomial<N, F>> {
+        zeebra::grobner::f4(system, GREVLEX).unwrap()
     }
 
     /// The shipping budget refuses the classical walk above D = 4096 with a typed error; since
