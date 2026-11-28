@@ -62,7 +62,7 @@ def manifest(a):
     instances = []
     for rid in R2 + CONTROLS:
         path = Path(a.inputs, rid, 'record.json')
-        instances.append(dict(name=rid, params=dict(id=rid),
+        instances.append(dict(name=campaign.key(rid), params=dict(id=rid),
                               inputs=dict(record=dict(path=str(path), sha256=campaign.sha(path)))))
     m = dict(schema='bench-job-manifest-v1', mode='publication',
              context=dict(issue=1185, agent=a.agent, job='pair-bookkeeping-read'), arms=arms, instances=instances,
@@ -80,7 +80,8 @@ def extract(a):
     for att in state['attempts']:
         cell, md = att['cell'], att['metadata']
         verdict = (md.get('contamination') or {}).get('verdict')
-        rec = dict(id=cell['instance'], arm=cell['arm'], rep=cell['rep'], harness_status=att['status'],
+        field, row = cell['instance'].split('/')
+        rec = dict(id=f'{row}@{field}', arm=cell['arm'], rep=cell['rep'], harness_status=att['status'],
                    peak_rss_bytes=md['observed_peak_rss_bytes'],
                    contaminated=bool(verdict and verdict['contaminated'])
                    or md['attempt_id'] in session.get('flagged', {}))
