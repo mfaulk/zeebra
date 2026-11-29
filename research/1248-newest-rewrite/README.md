@@ -2,7 +2,7 @@
 
 Counts for [`docs/research/sigf4-newest-rewrite-panel.md`](../../docs/research/sigf4-newest-rewrite-panel.md).
 
-**Measured at:** `c5fd7eff`. Release build with `lto=thin`, `codegen-units=16`, feature
+**Measured at:** `c5fd7eff` (tag `measured/1248-newest-rewrite`). Release build with `lto=thin`, `codegen-units=16`, feature
 `research-sigf4-variants`, on a macOS M-series laptop, one worker. Every figure used is an operation
 count, which does not depend on the machine, the build profile or the load.
 
