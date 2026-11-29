@@ -72,7 +72,9 @@ fn nonshape_ideals_fall_back_explicitly() {
         stats.wiedemann_fallback,
         Some(WiedemannFallback::NonCyclicProjection)
     );
-    assert_eq!(stats.wiedemann_attempts, 3);
+    // y^2 annihilates 1, so a projection that sees y certifies in one attempt. The seeded first
+    // projection is orthogonal to y over GF(13), so its recurrence does not close and is retried.
+    assert_eq!(stats.wiedemann_attempts, 2);
 }
 
 // A sparse shape quotient converts inside a budget too small for the quadratic classical blocks.
