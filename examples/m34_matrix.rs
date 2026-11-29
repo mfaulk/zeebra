@@ -81,7 +81,7 @@ use zeebra::{
         FglmControl, FglmOptions, GradedEngine, HilbertSelection, ParallelForward,
         ParallelSymbolic, SolveOptions, SolveOutcome,
     },
-    util::{peak_resident_bytes, sha256_hex, Json},
+    util::{peak_resident_bytes, Json, Sha256},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
@@ -355,11 +355,15 @@ fn json_string(s: &str) -> String {
 ///
 /// `order` is the basis' order as the digest names it, "grevlex" or (#1189) "lex". The scaling is
 /// grevlex-monic under either, as `basis_digest` does; it only has to be canonical.
+///
+/// The elements' text is hashed as a stream rather than joined into one document (#1294), so the
+/// harness holds one rendering of the basis beside it, not two.
 fn reduced_basis_digest<const N: usize, F: FiniteField>(
     basis: &[MultivariatePolynomial<N, F>],
     record: &Record,
     order: &str,
 ) -> String {
+    use std::fmt::Write;
     let mut elements: Vec<String> = basis
         .iter()
         .filter(|p| !p.is_zero())
@@ -368,26 +372,40 @@ fn reduced_basis_digest<const N: usize, F: FiniteField>(
             let lead = terms.iter().max_by(|a, b| ORDER.cmp(a.0, b.0)).unwrap();
             let scale = lead.1.inverse();
             terms.sort_unstable_by(|a, b| a.0.exponents().cmp(b.0.exponents()));
-            let body: Vec<String> = terms
-                .iter()
-                .map(|(m, c)| {
-                    let e: Vec<String> = m.exponents().iter().map(u32::to_string).collect();
-                    format!("[[{}],[\"{}\"]]", e.join(","), **c * scale)
-                })
-                .collect();
-            format!("[{}]", body.join(","))
+            let mut out = String::from("[");
+            for (i, (m, c)) in terms.iter().enumerate() {
+                out.push_str(if i == 0 { "[[" } else { ",[[" });
+                for (j, e) in m.exponents().iter().enumerate() {
+                    let sep = if j == 0 { "" } else { "," };
+                    write!(out, "{sep}{e}").unwrap();
+                }
+                write!(out, "],[\"{}\"]]", **c * scale).unwrap();
+            }
+            out.push(']');
+            out.shrink_to_fit();
+            out
         })
         .collect();
     elements.sort_unstable();
     let variables: Vec<String> = record.variables.iter().map(|v| json_string(v)).collect();
-    let text = format!(
-        "{{\"basis\":[{}],\"field\":{{\"characteristic\":\"{}\",\"defining_polynomial\":[],\"extension_degree\":1}},\"format\":\"reduced-basis-v1\",\"order\":{},\"variables\":[{}]}}",
-        elements.join(","),
-        record.characteristic,
-        json_string(order),
-        variables.join(",")
+    let mut hash = Sha256::new();
+    hash.update(b"{\"basis\":[");
+    for (i, element) in elements.iter().enumerate() {
+        if i > 0 {
+            hash.update(b",");
+        }
+        hash.update(element.as_bytes());
+    }
+    hash.update(
+        format!(
+            "],\"field\":{{\"characteristic\":\"{}\",\"defining_polynomial\":[],\"extension_degree\":1}},\"format\":\"reduced-basis-v1\",\"order\":{},\"variables\":[{}]}}",
+            record.characteristic,
+            json_string(order),
+            variables.join(",")
+        )
+        .as_bytes(),
     );
-    sha256_hex(text.as_bytes())
+    hash.hex()
 }
 
 /// The options #1011's `m33_qualify` gives every engine: the wall budget and `workers` as both
@@ -612,6 +630,9 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         (_, Err(e)) => (Err(e), "lex"),
     };
     let call = clock.elapsed();
+    // Read before the digest renders the basis (#1294): `peak_rss_bytes`, taken at exit, includes
+    // that text, and this is the library's peak plus the parsed input.
+    let call_peak = peak_resident_bytes();
     let status = match &result {
         Ok(_) => "complete",
         Err(e) if e.contains("Unsupported") => "refused",
@@ -643,6 +664,10 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             result.as_ref().map_or(Json::Null, |b| Json::size(b.len())),
         ),
         ("call_ns", Json::nanos(call)),
+        (
+            "call_peak_rss_bytes",
+            call_peak.map_or(Json::Null, Json::int),
+        ),
     ];
     if args.engine == "fallback" {
         fields.push(("fallback_from", fallback_from));
@@ -989,6 +1014,21 @@ mod tests {
         assert_eq!(
             digest(&["--engine", "adaptive", "--lane16"]),
             digest(&["--engine", "adaptive"])
+        );
+    }
+
+    /// #1294: the reply carries the peak read when the call returns, before the digest is built,
+    /// on every platform that reports one, and `null` (not an absent field) elsewhere.
+    #[test]
+    fn the_peak_at_the_end_of_the_call_is_reported() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let out = solve(&record, &args(&[]).unwrap()).unwrap();
+        let peak = field_of(&out, "call_peak_rss_bytes").expect("the field is always present");
+        assert_eq!(
+            matches!(peak, Json::Null),
+            peak_resident_bytes().is_none(),
+            "{}",
+            peak.to_json()
         );
     }
 
