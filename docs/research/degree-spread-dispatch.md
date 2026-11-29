@@ -4,7 +4,9 @@
 at `079cf302` and arm `rule` at `3e8513b6` (tag `measured/1249-degree-spread`), both
 `sig_f4_study` built from a `git archive` of the commit: release, fat LTO, one codegen unit,
 x86-64-v3, `--features research-sigf4`.
-**Status:** RESULT-PENDING.
+**Status:** development read complete; candidate rule frozen and declared; **the deciding read has
+not run yet** (bench-job `11a8bc4d5bfa`, queued behind other jobs on the shared reservation,
+2026-11-29). Nothing here is a default-adoption result until §5 is filled in.
 **Declared before the read:** [#1249, comment of 2026-11-29](https://github.com/mfaulk/zeebra/issues/1249#issuecomment-7260750873).
 **Data and scripts:** [`research/1249-degree-spread/`](../../research/1249-degree-spread/README.md).
 
@@ -17,7 +19,17 @@ as it stands after M31–M35 and reports a narrower rule.
 
 ## 1. Summary
 
-RESULT-PENDING
+- **What the refusal protects today:** Reimer (6× slower on the signature engine at n = 6, out of
+  live budget at n = 7), Hairer-2 (133×), Butcher (9×), and Cyclic from two workers up (Cyclic-8
+  is 2.8× slower at 16 workers). On all of them the signature basis is 4–26× the reduced basis.
+- **What it misroutes:** dense mixed-degree inputs at every worker count (signature engine at
+  0.19–0.39× of conventional F4 at one worker and 0.42–0.70× at 16 on #1151's rows), and at one
+  worker inputs that are homogeneous except for one generator: Cyclic-6, -7, -8 at 0.61×, 0.34×
+  and 0.55×.
+- **Candidate rule (§4):** keep the refusal unless the input's density is at least 0.2, or the
+  caller has one worker and at most one generator is inhomogeneous.
+- **Decision:** pending the declared held-out read (§5). The figures above are development
+  figures from unpinned single runs.
 
 ## 2. What the refusal was put there for
 
@@ -143,7 +155,30 @@ rules are untouched, and a signature attempt that crosses a size limit still fal
 
 ## 5. Deciding read
 
-RESULT-PENDING
+Declared on #1249 before any held-out row was solved, and amended once, also before any was
+solved: the first job (`a4fdd68fa420`) stopped on a harness panic because `sig_f4_study` has no
+instantiation for 2⁶⁴ − 59 at six variables or for BabyBear and KoalaBear below eleven. Only primes
+changed.
+
+- **Arms:** `base` and `rule` are `sig_f4_study --engine entry` (`grobner::f4_signature`, the
+  dispatcher `GradedEngine::Adaptive` runs) at `079cf302` and `3e8513b6`. `f4` and forced `sig`
+  run on the development rows only and are diagnostic.
+- **Rows** (`rows.py held-out`): ten dense rows (planted at new seeds, shapes and primes; thinned
+  at 25% and 60%; a dense triangular chain under a coordinate change; minors of a matrix with
+  mixed column degrees), six homogeneous rows (Cyclic-7 at 32003, Cyclic-8 at 2⁶⁴ − 59, two
+  random-support ladders, two sparse homogeneous systems that are not ladders), and seven adverse
+  controls (Reimer-6 at 2⁶⁴ − 353, Reimer-7 at Goldilocks, Hairer-2 at 2⁶⁴ − 59, an inhomogeneous
+  ladder, thinned rows at 5% and 12%, Eco-10), plus nine development rows re-read.
+- **Protocol:** `tools/bench-job`, dev mode, CCDs 1–2, 1 and 16 workers, 9 repetitions, arms
+  rotated, 120 s cap, 16 GiB. Scored on the library call, paired per repetition, 95% bootstrap of
+  the median (`tools/bench_stats.py`).
+- **Pass rule:** plan §9.1 as written, scored separately for (A) and (B). Every held-out row whose
+  route changes must complete on both arms with one digest and an upper bound of at most 1.05, with
+  a geometric mean of at most 0.80 over the part; every adverse control must keep its route and
+  read `no-regression` at 1.05; peak RSS within 1.15× on every row.
+
+**Result: not yet run.** Job `11a8bc4d5bfa` is submitted and waiting for the benchmark lock. Score
+it with `campaign.py extract` and `campaign.py table` (`research/1249-degree-spread/README.md`).
 
 ## 6. Not covered
 
