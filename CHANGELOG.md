@@ -109,6 +109,13 @@ change to `y` may break the public API.
 
 ### Changed
 
+- Scalar Wiedemann conversion can stop its sequence before `2D` terms (#1274): at doubling
+  checkpoints, a prefix recurrence shorter than `D` that has settled is tested for closure, and a
+  closed one ends the attempt with the #1264 verdict. The checkpoints are budgeted to a fiftieth
+  of the sequence's product work, so the shape rows stay within 2% (1.16–1.27x unbudgeted).
+  Cyclic-7 falls from 2,050 to 714 products and its conversion to 0.66 of its time; every basis is
+  unchanged. `FglmStatistics::wiedemann_prefix_recurrences` counts the prefix runs, which breaks
+  an exhaustive `FglmStatistics` literal. Findings in `docs/research/wiedemann-early-stop.md`.
 - Scalar Wiedemann conversion stops after one projection when the last variable provably does not
   generate the quotient algebra (#1264): a recurrence shorter than `D` that annihilates 1 under the
   last operator is checked in `deg p` products and ends the attempts, where three projections were

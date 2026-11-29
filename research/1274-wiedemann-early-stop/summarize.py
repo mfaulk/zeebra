@@ -43,7 +43,9 @@ def main():
             continue
         d = base[0]["dimension"]
         pb, pn = base[0]["wiedemann_products"], new[0]["wiedemann_products"]
-        pre = base[0]["attempts"] * (2 * d - 1)
+        # Before #1264 a derogatory row spent three full attempts; a shape row spent one.
+        derogatory = base[0].get("fallback") == "NonCyclicProjection"
+        pre = (3 if derogatory else base[0]["attempts"]) * (2 * d - 1)
         runs = new[0].get("wiedemann_prefix_recurrences", 0)
         sb, sn = median_ms(base, *scalar), median_ms(new, *scalar)
         tb, tn = median_ms(base, "conversion_ns"), median_ms(new, "conversion_ns")

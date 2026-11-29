@@ -1,7 +1,7 @@
 # Certifying a derogatory last operator after one Wiedemann projection (#1264)
 
-**Status:** Implemented (step 2 of #1264). The optional early Berlekamp–Massey stop (step 3) is not
-done; it is filed as #1274.
+**Status:** Implemented (step 2 of #1264). The early Berlekamp–Massey stop (step 3) followed in
+#1274: [`wiedemann-early-stop.md`](wiedemann-early-stop.md).
 **Measured at:** `53897406` (this change) against `740097a1` (`main` before it), with
 `examples/lex_pipeline.rs`, arms `adaptive` and `wiedemann`, `--budget lifted`.
 **Machine:** M4 Pro laptop (macOS, arm64), unpinned (no `taskset`), no RSS, one worker, n = 5 per
@@ -69,7 +69,9 @@ Conversion medians are in ms. Products are machine independent; times are this l
 
 ## Not done
 
-- **The early Berlekamp–Massey stop (#1264 step 3).** It would stop the sequence once the linear
+- **The early Berlekamp–Massey stop (#1264 step 3).** Done in #1274
+  ([`wiedemann-early-stop.md`](wiedemann-early-stop.md)): `cyclic-7` reaches 0.13 of the baseline
+  products under a budget that keeps the shape rows within 2%. As first scoped here, it would stop the sequence once the linear
   complexity has been stable for a window, and test closure there. From the counts, it would take
   `cyclic-7` to about 0.12 of its baseline products. Stopping early needs an incremental recurrence
   or repeated batch runs, which would cost the shape rows (the common case) extra work in exchange
