@@ -1,4 +1,4 @@
-# Checkpoint and resume for conventional F4 (#1228, stages 1–2)
+# Checkpoint and resume for conventional F4 (#1228, stages 1–3)
 
 **Measured at:** `4a1de08b`, 2026-11-29, on a 14-core macOS/arm64 laptop (M4 Pro). One worker,
 unpinned, one process at a time; load average 4.3–10.7 from other agents' builds. Default release
@@ -168,12 +168,46 @@ What the table shows:
 - **File handling.** An atomic write over an existing file leaves only the new file, and reading
   it back resumes exactly.
 
-## 5. Not done (stages 3–4 of #1228)
+## 5. Stage 3: periodic checkpoints and crash resume
 
-- **Periodic checkpoints and crash resume.** Capture at the top of the loop every *t* seconds or
-  *k* batches, written with `write_atomic`. The capture is the between-batches one with an empty
-  batch, so it needs no new correctness argument. This stage also needs the overhead A/B on a long
-  row on the bench host, and the SIGKILL test in the nightly suite.
+`grobner::f4_checkpointed(generators, order, options, schedule)` keeps the checkpoint at
+`schedule.path`:
+
+- **Where the write is taken.** A periodic write is taken at the point where a `max_batches`
+  stop is taken: after a batch is selected and filtered, before it is reduced. It is the same
+  `capture_before_batch` state, written with `write_atomic`, so it needs no new correctness
+  argument, and the run continues on its trajectory.
+- **When it is due.** At least one batch since the last write, and either `every` elapsed
+  (default `CheckpointSchedule::DEFAULT_INTERVAL`, five minutes) or `every_batches` reduced. The
+  default is time-based, as §3 recommends. Reading the clock is the only cost per batch.
+- **Restart.** On start, an existing file is read and resumed, or refused and left in place.
+  At a limit stop the stop's checkpoint is written before returning. A finished run removes the
+  file.
+- **Failed writes.** A write that fails stops the run with `ResumableError::Write`, which carries
+  the checkpoint it could not write. A run that asked for crash protection does not continue
+  without it.
+
+**Tests** (`checkpoint_tests.rs`):
+
+- Katsura-5 under both orders with `every_batches` = 1, 2 and 3. An observer reads the file
+  before each batch and finds the expected batch count. Every file it sees resumes to the
+  uninterrupted basis and trajectory.
+- A zero interval writes before every batch but the first.
+- Limit-stop round trips, refusal of another computation's file, a failed write, and the stateful
+  options refused.
+- **The SIGKILL test.** `test_a_killed_process_resumes_from_its_last_checkpoint` re-runs the test
+  binary as a child on Katsura-5, which sleeps in each batch so the parent can act between writes.
+  The parent kills it with SIGKILL after the first batch's write, at the midpoint and before the
+  last batch. It asserts that the file has lost at most one interval, and that the resumed basis
+  and counters equal the uninterrupted run's. It is an ordinary unit test, so it runs in PR CI
+  and nightly.
+
+**Not measured.** The overhead A/B on a long row (the issue's target is under 2% at the default
+interval) needs the bench host.
+
+## 6. Not done (stages 3–4 of #1228)
+
+- **The overhead measurement** of §5 on the bench host.
 - **The signature engine**, with signatures, syzygies and its own selection state, and FGLM or
   Wiedemann conversion. Krylov sequences are the cheap case.
 - **A compact encoding** (§2) if stage 3's overhead measurement calls for one.

@@ -9,6 +9,12 @@ change to `y` may break the public API.
 
 ### Added
 
+- `grobner::f4_checkpointed` and `CheckpointSchedule` (#1228, stage 3): conventional F4 that
+  keeps its checkpoint in a file. It rewrites the file atomically every five minutes by default,
+  or every `every_batches` batches, and writes it at a limit stop. If the file exists when the
+  call starts, the run resumes from it, so a killed process restarts with the same call. A
+  finished run removes the file. Breaking: an exhaustive `match` on `ResumableError` needs the new
+  `Write` variant, the stop `f4_checkpointed` makes when it cannot write.
 - A `zeebra` command-line solver (#1313), now the binary `cargo install zeebra` installs. It reads
   msolve's input format, writes msolve's `-g 2` output layout, and serves the grevlex basis, the
   lex basis by FGLM, the univariate eliminant and the points over `GF(p)`, with distinct exit

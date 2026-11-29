@@ -45,8 +45,8 @@ pub use certify::{
     Provenance,
 };
 pub use checkpoint::{
-    f4_resumable, CarriedCounters, CheckpointError, CheckpointIdentity, F4Checkpoint,
-    ResumableError, CHECKPOINT_FORMAT_VERSION,
+    f4_checkpointed, f4_resumable, CarriedCounters, CheckpointError, CheckpointIdentity,
+    CheckpointSchedule, F4Checkpoint, ResumableError, CHECKPOINT_FORMAT_VERSION,
 };
 pub use count_route::{CountDisabled, CountRefusal, CountRoute};
 pub use degrees::{DegreeProfile, DegreeStatistics};
@@ -638,6 +638,25 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                     );
                 }
                 return Err(F4Error::TooManyBatches { limit });
+            }
+        }
+
+        // #1228 stage 3: `f4_checkpointed`'s periodic write, taken where a batch-limit stop is, so
+        // the file resumes on the same trajectory. A failed write stops the run; the session
+        // holds the error, and the observer-stop error is never surfaced.
+        if let Some(session) = session.as_deref_mut() {
+            if session.write_due(statistics.batches) {
+                capture_before_batch(
+                    session,
+                    &basis,
+                    &pending,
+                    &batch,
+                    statistics,
+                    criteria_counts,
+                );
+                if !session.write_captured(statistics.batches) {
+                    return Err(F4Error::StoppedByObserver);
+                }
             }
         }
 
