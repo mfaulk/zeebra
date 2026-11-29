@@ -170,7 +170,7 @@ the nightly scheduled run (`17 9 * * *`, UTC) and on manual dispatch instead.
 
 PR and push runs use the nextest profile `pr`, which leaves out the 42 tests that took 10 s or
 more unoptimized on the 4-vCPU runner: three quarters of the suite's test-seconds, and with the
-doctest step the difference between a 15-minute job and one of about 7 (#1283). `--profile ci`,
+doctest step the difference between a 15-minute job and a 7-minute one (926 s to 439 s; #1283). `--profile ci`,
 the local pre-PR command, still runs every test, and the nightly run uses `nightly`, which drops
 only the sampled test in `tests/m33_thread_cap.rs`. That test is a timing measurement that a shared
 runner fails by chance, so it runs locally and in no GitHub job. The lists are in
