@@ -966,8 +966,14 @@ Hours are elapsed bench-session hours from each job's start to its last journal 
 ### 18.3 Competitive scoreboard
 
 ZF and grobx at one worker each. `R` is the median ZF library-call time ÷ the median grobx `solve_ns`,
-with an independent-ratio bootstrap. RSS is peak resident memory. The routes agree, so the default
-grobx route and the frozen public route are the same column.
+with an independent-ratio bootstrap. RSS is the **process's** peak resident memory. ZF's figure
+includes `m34_matrix` rendering the reduced basis as text for its digest after the library call:
+23–37% of the figure on the five rows sampled in
+[`m35-gap-profile.md`](research/m35-gap-profile.md) §4.1 (#1294). grobx's driver reads its own
+peak at the end of the solve, and that equals its process peak. From #1294 on, `m34_matrix` also
+reports `call_peak_rss_bytes`, read when the call returns. No figure here is re-read: a corrected
+column needs both arms in one session. The routes agree, so the default grobx route and the frozen
+public route are the same column.
 
 | Row | Regime | n | ZF s | grobx s | R (95%) | ZF16 ÷ grobx | RSS ZF / grobx MiB | Digests |
 |---|---|---:|---:|---:|---|---|---|---|
@@ -1015,7 +1021,9 @@ is under 0.09 on every row ZF completes.
   4 rows; R2 (0.486, 0.485–0.488) over 4 of 5 rows. Both are incomplete. Where the gate could be
   read, ZF at 16 workers is faster than grobx at one on every row.
 - **Memory.** ZF's peak RSS is 2.5–5.9× grobx's on every completed regime row. Eco-13 is the worst,
-  at 676 / 114 MiB. The same footprint puts the next rung over the shipping budget.
+  at 676 / 114 MiB. The same footprint puts the next rung over the shipping budget. These are
+  process peaks. For the library alone the sampled ratio is 1.8–4.5× (#1294,
+  [`m35-gap-profile.md`](research/m35-gap-profile.md) §4.1), not re-read in publication mode.
 - **Untouched M34 cohort (diagnostic).** 88 records in 14 families, 5 repetitions on the 80 that
   completed in both arms. **Every completed attempt's digest agrees with grobx's.** The
   family-weighted geometric mean `R` is 1.42. At 2⁶⁴ − 59 it is 1.25 over 43 rows, and 15 of them
