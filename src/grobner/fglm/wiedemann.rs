@@ -180,6 +180,8 @@ fn reconstruct<const N: usize, F: FiniteField>(
     let mut moments: Vec<Vec<F>> = (0..last).map(|_| Vec::with_capacity(d)).collect();
     let mut sequence = Vec::with_capacity(2 * d);
     let mut checkpoint = FIRST_CHECKPOINT;
+    let checkpoint_limit =
+        checkpoint_limit(d, operator.stored_cells() + operator.standard_columns());
     let mut tested: Vec<F> = Vec::new();
     for k in 0..2 * d {
         if k.is_multiple_of(SAFE_POINT_STRIDE) {
@@ -200,7 +202,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
                 values.push(dot(class));
             }
         }
-        if k + 1 == checkpoint && k + 1 < 2 * d {
+        if k + 1 == checkpoint && checkpoint <= checkpoint_limit && k + 1 < 2 * d {
             checkpoint *= 2;
             stats.timings.scalar_sequence += clock.lap();
             let candidate = stable_prefix_recurrence(&sequence, d, &tested, stats);
@@ -281,9 +283,21 @@ fn reconstruct<const N: usize, F: FiniteField>(
     Ok(Ok(result))
 }
 
-/// Sequence length of the first early-stop checkpoint; later ones double it, so the prefix
-/// recurrences cost the shape rows about one more full-length Berlekamp–Massey run (#1274).
+/// Sequence length of the first early-stop checkpoint; later ones double it (#1274).
 const FIRST_CHECKPOINT: usize = 64;
+
+/// The prefix recurrences may cost at most this fraction's reciprocal of the sequence's products.
+const PREFIX_WORK_SHARE: usize = 50;
+
+/// The longest checkpoint whose prefix recurrences stay within `1 / PREFIX_WORK_SHARE` of the
+/// sequence's `2D · cells` product work, pricing the doubling runs up to `k` at the classical
+/// Berlekamp–Massey's `k² / 3` (half-GCD runs are cheaper). On a shape row's operator, about
+/// `1.2 D` cells, a classical run costs as much per term as a product does, and unbudgeted
+/// checkpoints made the conversion 1.16–1.27x slower.
+fn checkpoint_limit(d: usize, cells: usize) -> usize {
+    let work = 6u128 * d as u128 * cells as u128 / PREFIX_WORK_SHARE as u128;
+    work.isqrt().try_into().unwrap_or(usize::MAX)
+}
 
 /// Terms a prefix's recurrence must predict past the `2L` that determine it before its closure is
 /// worth `L` products. The closure, not this window, is the certificate.
@@ -621,8 +635,8 @@ mod tests {
         assert!(converted.is_some());
         assert_eq!(stats.wiedemann_attempts, 1);
         assert_eq!(stats.wiedemann_products, 2 * 200 - 1);
-        // Checkpoints at 64, 128 and 256 terms, all below 2D = 400.
-        assert_eq!(stats.wiedemann_prefix_recurrences, 3);
+        // About 400 operator cells budget prefix runs up to k = 69: only the 64-term checkpoint.
+        assert_eq!(stats.wiedemann_prefix_recurrences, 1);
     }
 
     // A projection orthogonal to part of a cyclic Krylov space gives a short recurrence that does
