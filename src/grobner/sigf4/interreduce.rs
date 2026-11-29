@@ -172,9 +172,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let mut workspace = Workspace::new(ncols);
         let mut reduced = Vec::with_capacity(elements);
         let mut peak = nonzeros;
+        self.stats.interreduction_rows = rows.len();
         for seed in &rows[..elements] {
             let lead = seed[0].0 as usize;
-            let (out, _) = workspace.reduce(seed, |c| {
+            let (out, products) = workspace.reduce(seed, |c| {
                 let k = pivot_at[c];
                 (c != lead && k != NONE).then(|| rows[k as usize].as_slice())
             });
@@ -183,9 +184,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 (lead as u32, F::one()),
                 "a seed keeps its monic lead"
             );
+            self.stats.interreduction_products += products;
             // The fixed rows plus the reduced row, as the polynomial route's tails-only sweep counts.
             peak = peak.max(nonzeros + out.len());
             if peak > limits.live_entries {
+                self.stats.interreduction_rows = 0;
+                self.stats.interreduction_products = 0;
                 return Err(Declined::Refused);
             }
             let terms: Vec<(Monomial<N>, F)> = out

@@ -476,6 +476,8 @@ fn test_interreduction_runs_in_the_engines_columns() {
     let (_, s) = sig_f4_reported(&katsura::<6, Zp32003>(), GREVLEX, &SigF4Options::default());
     assert!(s.interreduction_in_columns);
     assert!(s.interreduction_columns > 0);
+    assert!(s.interreduction_rows > s.reduced_basis_elements);
+    assert!(s.interreduction_products > 0);
     agrees_with_f4(&katsura::<6, Goldilocks>(), GREVLEX);
     agrees_with_f4(&eco::<7, Wide>(), GREVLEX);
     agrees_with_f4(&cyclic::<5, Wide>(), MonomialOrder::GradedLexicographic);
@@ -492,7 +494,21 @@ fn test_refused_column_interreduction_falls_back_to_polynomials() {
     };
     let (fallback, s) = sig_f4_reported(&system, GREVLEX, &options);
     assert!(!s.interreduction_in_columns);
+    assert_eq!((s.interreduction_rows, s.interreduction_products), (0, 0));
     assert_eq!(fallback.unwrap(), f4(&system, GREVLEX).unwrap());
+}
+
+/// A raised column-space interreduction budget stays in columns and returns the same basis (#1272).
+#[test]
+fn test_raised_column_interreduction_budget_keeps_the_basis() {
+    let system = katsura::<6, Goldilocks>();
+    let options = SigF4Options {
+        interreduction_live_entries: Some(usize::MAX),
+        ..SigF4Options::default()
+    };
+    let (raised, s) = sig_f4_reported(&system, GREVLEX, &options);
+    assert!(s.interreduction_in_columns);
+    assert_eq!(raised.unwrap(), f4(&system, GREVLEX).unwrap());
 }
 
 /// Hashing new elements' terms is clocked on its own, inside bookkeeping (#971 Gate C).
