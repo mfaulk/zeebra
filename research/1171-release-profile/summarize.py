@@ -26,7 +26,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'tools/external'))
 BASE = 'P0'
-ORDER = ['P0', 'P4', 'P1', 'P1i', 'P2', 'P2i', 'P3a', 'P3b', 'P5']
+ORDER = ['P0', 'P4', 'P1', 'P1n', 'P1i', 'P2', 'P2i', 'P3a', 'P3b', 'P5']
 UNITS = {'ps': 1e-3, 'ns': 1.0, 'µs': 1e3, 'us': 1e3, 'ms': 1e6, 's': 1e9}
 CRITERION = re.compile(r'^(field/\S+)?\s*time:\s+\[\S+ \S+ (\S+) (\S+) \S+ \S+\]', re.M)
 
@@ -214,6 +214,8 @@ def build(paths):
     recs = [json.loads(line) for p in paths for line in Path(p).read_text().splitlines() if line.strip()]
     for r in recs:  # `bte` is P0's many-target lane, run apart from its library lane; one profile, one row
         r['variant'] = 'bt' if r['variant'] == 'bte' else r['variant']
+    loop = [r for r in recs if r['variant'] in ('warm', 'inc2')]
+    recs = [r for r in recs if r['variant'] not in ('warm', 'inc2')]
     keys = sorted({(r['profile'], r['variant']) for r in recs},
                   key=lambda k: (k[1] != 'bt', ORDER.index(k[0])))
 
@@ -244,12 +246,12 @@ def build(paths):
     many = ['examples', 'edit-example', 'bench-no-run']
     print('\n## Many-target builds (wall seconds, median [min, max]; library already built)\n')
     print('| profile | lto | cgu | incr | `--examples` | CPU-hours | slowest example unit | all but the slowest done '
-          '| edit, then one example | `cargo bench --no-run` | peak RSS GiB | `-j` | load1 |')
+          '| edit, then the first `--example` | `cargo bench --no-run` | peak RSS GiB | `-j` | load1 |')
     print('|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
     for key in keys:
         ex = rows(key, 'examples')
-        if not ex and not rows(key, 'edit-example'):
-            continue
+        if key[1] != 'bt' or (not ex and not rows(key, 'edit-example')):
+            continue  # an incremental lane's first example build is in the warm-loop table
         slow = [r['slowest'] for r in ex if r.get('slowest')]
         unit = (f"{slow[0]['top'][0][0].split()[0]} {st.median(s['top'][0][1] for s in slow):.0f}" if slow else '—')
         rest = f"{st.median(s['all_but_slowest_s'] for s in slow):.0f}" if slow else '—'
@@ -260,6 +262,22 @@ def build(paths):
               f"{spread([r['wall_s'] for r in rows(key, 'edit-example')])} | "
               f"{spread([r['wall_s'] for r in rows(key, 'bench-no-run')])} | {max(rss):.1f} | {jobs} | "
               f'{loads(key, many)} |')
+    if loop:
+        print('\n## Warm research loop (wall seconds): edit the hot multiply, rebuild one example\n')
+        print('The examples\' library unit is already built, so this is the edit loop as it repeats.\n')
+        print('| profile | lto | cgu | incr | first example build after `--lib` | hot edit, then `--example f4_profile` '
+              '| peak RSS GiB | load1 |')
+        print('|---|---|---:|---|---:|---:|---:|---:|')
+        for key in sorted({(r['profile'], r['variant']) for r in loop}, key=lambda k: (k[1] != 'warm', ORDER.index(k[0]))):
+            mine = [r for r in loop if (r['profile'], r['variant']) == key and r['rc'] == 0]
+            first = [r['wall_s'] for r in mine if r['step'] == 'edit-example']
+            warm = [r for r in mine if r['step'] == 'edit-hot-example']
+            r0 = mine[0]
+            print(f"| {key[0]} | {r0['lto']} | {r0['codegen_units']} | {'yes' if r0['incremental'] else 'no'} | "
+                  f"{spread(first)} | {spread([r['wall_s'] for r in warm])} | "
+                  f"{max(r['max_rss_kb'] for r in warm) / 2**20:.1f} | "
+                  f"{min(r['load1'] for r in mine):.0f}–{max(r['load1'] for r in mine):.0f} |")
+        recs = recs + loop
     failed = [r for r in recs if r['rc'] != 0]
     widths = sorted({r['cpus'] for r in recs})
     print(f"\n{len(recs)} records, {len(failed)} failed; cpuset width {', '.join(map(str, widths))}; "

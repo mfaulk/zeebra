@@ -426,6 +426,11 @@ function call per field operation. A single codegen unit also makes benchmarks r
 the default of 16, moving code between modules repartitions the crate and can shift a measurement
 for reasons unrelated to the change. The cost is build time.
 
+That cost and what a parallel profile would give up for it are measured in
+[`docs/research/release-profile.md`](../research/release-profile.md) (#1171): at `079cf302` the
+library alone takes about eleven minutes under this profile, not the 79 s recorded on 2026-11-06.
+The profile itself is unchanged until #1173.
+
 Which profile a figure was taken under is recorded, not assumed: `build.rs` resolves the concrete
 `lto`, `codegen-units` and `opt-level` of the profile being built, and `zeebra::util::build_profile()`
 returns them for a measurement record's `build` field. Override profile settings through

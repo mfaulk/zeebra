@@ -17,6 +17,8 @@ PROFILES = {'P0': ('fat', 1), 'P1': ('thin', 16), 'P2': ('false', 16), 'P3a': ('
             'P3b': ('false', 256), 'P4': ('thin', 1), 'P5': ('off', 16)}
 # The `#[inline]` experiment: the same profile over the tree `add-inline.py` annotated.
 INLINE = {'P1i': 'P1', 'P2i': 'P2'}
+# `incremental = true` on the candidate: the unchanged tree, built with CARGO_INCREMENTAL=1.
+INCREMENTAL = {'P1n': 'P1'}
 BUILD = ('--features research-sigf4 --example sig_f4_study --example sparse_matvec_throughput '
          '--bench field_arithmetic --bench sparse_linear_algebra --bench linear_algebra')
 
@@ -43,8 +45,9 @@ def sha(path):
 
 
 def arm(root, pid, relative, argv):
-    lto, cgu = PROFILES[INLINE.get(pid, pid)]
-    directory = f'{INLINE[pid]}-inl' if pid in INLINE else f'{pid}-rt'
+    lto, cgu = PROFILES[INLINE.get(pid, INCREMENTAL.get(pid, pid))]
+    directory = (f'{INLINE[pid]}-inl' if pid in INLINE else
+                 f'{INCREMENTAL[pid]}-incrt' if pid in INCREMENTAL else f'{pid}-rt')
     binary = sorted((root / directory / 'release').glob(relative), key=lambda p: p.stat().st_mtime)[-1]
     patch = 'research/1171-release-profile/add-inline.py . ; ' if pid in INLINE else ''
     return dict(
@@ -52,7 +55,7 @@ def arm(root, pid, relative, argv):
         build=dict(profile='release',
                    flags=f'CARGO_PROFILE_RELEASE_LTO={lto} CARGO_PROFILE_RELEASE_CODEGEN_UNITS={cgu}; opt-level 3; '
                          '-C target-cpu=x86-64-v3 (.cargo/config.toml); -C link-arg=-fuse-ld=mold; '
-                         'RUSTC_WRAPPER="" CARGO_INCREMENTAL=0',
+                         f'RUSTC_WRAPPER="" CARGO_INCREMENTAL={int(pid in INCREMENTAL)}',
                    recipe=f'git archive {COMMIT} | tar -x; {patch}research/1171-release-profile/build-arms.sh: '
                           f'cargo build --release --locked {BUILD}'))
 

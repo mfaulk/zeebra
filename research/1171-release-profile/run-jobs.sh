@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Submits and runs the runtime jobs of #1171, one after another, inside an existing CCD
 # reservation. Each `bench-job run` queues on the CCD lock behind whatever holds it.
-#   run-jobs.sh <agent-id> <kind:reps>...       e.g. run-jobs.sh "$(scripts/agent/zb-claim.sh id)" f4:9 field:7
+#   run-jobs.sh <agent-id> <kind:reps>...       e.g. run-jobs.sh "$(scripts/agent/zb-claim.sh id)" f4:9 rest:7
 # RP_ARMS narrows the arms (default: every profile in job.py), RP_INSTANCES the instances;
 # RP_TAG names the manifest files.
 set -euo pipefail

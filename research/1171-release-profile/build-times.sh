@@ -18,6 +18,11 @@
 #                  multiply, so every instantiation of it changes; cargo build --release --lib.
 #                  The probe edits above touch a function nothing calls, which is the best case
 #                  for an incremental build; this one is the realistic hot-leaf edit.
+#   edit-hot-example  (opt-in) the same edit, then cargo build --release --example f4_profile.
+#                  Examples see the library with the dev-dependencies' features, which is a
+#                  different unit from `--lib`'s, so the first example build of a repetition
+#                  compiles that library from nothing. Put `edit-example` before this step to
+#                  take that cost out, which is what makes it the warm research loop.
 #
 # RP_STEPS narrows the list (the cold build always runs). RP_INCREMENTAL=1 times
 # `incremental = true`; RP_SUFFIX names its target directory and its `variant` in the records.
@@ -86,7 +91,7 @@ step() { # id rep name cargo-args...
 cd "$SRC"
 probe "$FIELDS" 0
 probe "$F4" 0
-case " $STEPS " in *" edit-hot "*) hot 0 ;; esac
+case " $STEPS " in *" edit-hot"*) hot 0 ;; esac
 n=${#IDS[@]}
 for rep in $(seq "$FIRST" "$LAST"); do
   for k in $(seq 0 $((n - 1))); do
@@ -102,6 +107,8 @@ for rep in $(seq "$FIRST" "$LAST"); do
         edit-example) bump "$FIELDS"; step "$id" "$rep" "$s" build --release --locked --example f4_profile ;;
         edit-hot) counter=$((counter + 1)); hot "$(( $(date +%s) * 100 + counter % 100 ))"
           step "$id" "$rep" "$s" build --release --locked --lib ;;
+        edit-hot-example) counter=$((counter + 1)); hot "$(( $(date +%s) * 100 + counter % 100 ))"
+          step "$id" "$rep" "$s" build --release --locked --example f4_profile ;;
         bench-no-run) step "$id" "$rep" "$s" bench --locked --no-run -j"$WIDE" ;;
         *) echo "unknown step $s" >&2; exit 64 ;;
       esac
