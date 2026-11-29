@@ -95,7 +95,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     pub(super) fn minimal_elements(&self) -> Vec<MultivariatePolynomial<N, F>> {
         self.minimal_ids()
             .into_iter()
-            .map(|id| MultivariatePolynomial::new(&self.basis[id].terms))
+            .map(|id| MultivariatePolynomial::new(&self.basis[id].terms.pairs(&self.table)))
             .collect()
     }
 
