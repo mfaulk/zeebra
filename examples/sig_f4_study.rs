@@ -83,7 +83,10 @@ mod basis_digest;
 
 use std::time::{Duration, Instant};
 use zeebra::{
-    fields::{PrimeFieldElement64, Zp2147483647, Zp31, Zp32003},
+    fields::{
+        BabyBear, KoalaBear, PrimeFieldElement64, Zp18446744073709551557, Zp2, Zp2147483647, Zp31,
+        Zp32003,
+    },
     grobner::{
         benchmark_systems::{cyclic, eco, katsura, noon},
         certify_f4_output_with_workers,
@@ -106,6 +109,19 @@ use zeebra::{
 type Goldilocks = PrimeFieldElement64<18446744069414584321>;
 type Wide = PrimeFieldElement64<18446744073709551263>;
 const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+/// Every `--field`. The last four are the M35 panel's other primes (#1248), read through
+/// `--catalog` only.
+const FIELDS: [&str; 9] = [
+    "goldilocks",
+    "wide64",
+    "gf32003",
+    "m31",
+    "gf31",
+    "w59",
+    "babybear",
+    "koalabear",
+    "gf2",
+];
 
 #[derive(Debug, PartialEq)]
 struct Args {
@@ -263,8 +279,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             other => return Err(format!("unexpected argument {other}")),
         }
     }
-    if !["goldilocks", "wide64", "gf32003", "m31", "gf31"].contains(&parsed.field.as_str()) {
-        return Err("--field must be goldilocks, wide64, gf32003, m31 or gf31".into());
+    if !FIELDS.contains(&parsed.field.as_str()) {
+        return Err(format!("--field must be one of {}", FIELDS.join(", ")));
     }
     if !["sigf4", "f4", "entry", "adaptive"].contains(&parsed.engine.as_str())
         && !REFERENCES.contains(&parsed.engine.as_str())
@@ -599,6 +615,10 @@ fn modulus(field: &str) -> u64 {
         "gf32003" => 32003,
         "m31" => 2147483647,
         "gf31" => 31,
+        "w59" => 18446744073709551557,
+        "babybear" => 2013265921,
+        "koalabear" => 2130706433,
+        "gf2" => 2,
         _ => panic!("unknown field {field}"),
     }
 }
@@ -665,7 +685,9 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
             "wide64" => family::<Wide>(name, fam, n, p),
             "gf32003" => family::<Zp32003>(name, fam, n, p),
             "gf31" => family::<Zp31>(name, fam, n, p),
-            _ => family::<Zp2147483647>(name, fam, n, p),
+            "m31" => family::<Zp2147483647>(name, fam, n, p),
+            // #1248's fields are read through `--catalog` only.
+            _ => None,
         }
         .ok_or_else(refused)?,
         _ => return Err(refused()),
@@ -1399,12 +1421,7 @@ fn reference<const N: usize, F: FiniteField>(
     if args.engine == "reference" {
         return Ok(buchberger_reference(system, args.order));
     }
-    let modulus: u64 = match args.field.as_str() {
-        "goldilocks" => 18446744069414584321,
-        "wide64" => 18446744073709551263,
-        "gf32003" => 32003,
-        _ => 2147483647,
-    };
+    let modulus = modulus(&args.field);
     let names: [&str; N] = std::array::from_fn(|i| input.variables[i].as_str());
     let instance = Instance::new(
         &args.name,
@@ -1833,6 +1850,8 @@ fn main() {
                 ("m31", 24) => run::<24, Zp2147483647>(input, &args),
                 // #1033's dense MQ rows, at the two small primes only; 16 for #1030's shapes.
                 ("gf31", 15 | 16 | 18 | 20) | ("gf32003", 15 | 18 | 20) => large(input, &args),
+                // #1248: the M35 panel's signature-routed rows outside the instantiations above.
+                ("m31" | "w59" | "babybear" | "koalabear" | "gf2", _) => m35(input, &args),
                 (field, n) => panic!("no instantiation for {field} with {n} variables"),
             }
         };
@@ -1846,6 +1865,27 @@ fn main() {
             ("gf32003", 15) => run::<15, Zp32003>(input, args),
             ("gf32003", 18) => run::<18, Zp32003>(input, args),
             _ => run::<20, Zp32003>(input, args),
+        }
+    }
+    fn m35(input: Input, args: &Args) -> Json {
+        match (args.field.as_str(), input.variables.len()) {
+            ("m31", 15) => run::<15, Zp2147483647>(input, args),
+            ("m31", 18) => run::<18, Zp2147483647>(input, args),
+            ("m31", 20) => run::<20, Zp2147483647>(input, args),
+            ("m31", 25) => run::<25, Zp2147483647>(input, args),
+            ("w59", 8) => run::<8, Zp18446744073709551557>(input, args),
+            ("w59", 9) => run::<9, Zp18446744073709551557>(input, args),
+            ("w59", 11) => run::<11, Zp18446744073709551557>(input, args),
+            ("w59", 12) => run::<12, Zp18446744073709551557>(input, args),
+            ("w59", 13) => run::<13, Zp18446744073709551557>(input, args),
+            ("babybear", 11) => run::<11, BabyBear>(input, args),
+            ("babybear", 12) => run::<12, BabyBear>(input, args),
+            ("babybear", 13) => run::<13, BabyBear>(input, args),
+            ("koalabear", 11) => run::<11, KoalaBear>(input, args),
+            ("koalabear", 12) => run::<12, KoalaBear>(input, args),
+            ("koalabear", 13) => run::<13, KoalaBear>(input, args),
+            ("gf2", 10) => run::<10, Zp2>(input, args),
+            (field, n) => panic!("no instantiation for {field} with {n} variables"),
         }
     }
     let mut report = dispatch!(
@@ -1889,6 +1929,21 @@ mod tests {
         );
         assert!(args(&[&base[..], &["sigf4", "--module", "top"]].concat()).is_err());
         assert!(args(&[&base[..], &["sigf4", "--rewrite", "oldest"]].concat()).is_err());
+    }
+
+    // #1248: the M35 panel's other primes parse, and each names the characteristic its catalog
+    // records carry (`research/1162-m35-baseline/panel.json`).
+    #[test]
+    fn m35_panel_fields_are_accepted() {
+        for (field, p) in [
+            ("w59", 18446744073709551557),
+            ("babybear", 2013265921),
+            ("koalabear", 2130706433),
+            ("gf2", 2),
+        ] {
+            assert!(args(&["--field", field, "--name", "eco-12", "--engine", "sigf4"]).is_ok());
+            assert_eq!(modulus(field), p, "{field}");
+        }
     }
 
     // Both engines take workers, the census is serial-F4-only, and unknown fields or engines fail.
