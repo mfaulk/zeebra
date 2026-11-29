@@ -186,6 +186,10 @@ name = "reuse_census"
 required-features = ["research-sigf4"]
 
 [[example]]
+name = "false_zero_study"
+required-features = ["research-sigf4"]
+
+[[example]]
 name = "m33_qualify"
 required-features = ["external-runners"]
 
