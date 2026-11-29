@@ -102,8 +102,17 @@ pub struct SigF4Options {
     /// #1183: reduce each batch in the 31-bit lane (`u32` values, `u64` cells; see
     /// [`crate::linalg::lane`]) when the field is a prime above
     /// [`crate::linalg::lane::MAX_LANE_PRIME`] and below 2^31; ignored otherwise. Every row is
-    /// unchanged. Off by default; dispatch is #1123's.
+    /// unchanged. Which batches take it is [`prime31_lane_min_reuse`](Self::prime31_lane_min_reuse)'s
+    /// rule. On by default (#1273).
     pub prime31_lane: bool,
+    /// #1273: the 31-bit lane's per-batch rule. A batch takes the lane when the batch before it
+    /// predicts at least this many coefficient products per matrix entry and per worker: the
+    /// earlier batch's products per entry and per target, times this batch's targets. Putting a
+    /// batch in lane form costs one serial pass over its entries, which only reuse repays; Noon's
+    /// batches spend about one product per entry and lose 10% of the run to the lane, and a team
+    /// shares the products the pass repays. A run's first batch never takes it. `0` forces the
+    /// lane on every batch. 4 by default.
+    pub prime31_lane_min_reuse: u32,
     /// #1240 prototype: hold each signature-basis term as its run-wide monomial-table id and its
     /// coefficient, in place of the monomial, coefficient and additive hash. Every batch and basis
     /// is unchanged. Off by default.
@@ -167,7 +176,8 @@ impl Default for SigF4Options {
             allow_graded_lex: false,
             lead_ideal_stop: true,
             small_prime_lane: false,
-            prime31_lane: false,
+            prime31_lane: true,
+            prime31_lane_min_reuse: 4,
             id_terms: false,
             lane_min_entries: 0,
             #[cfg(feature = "research-sigf4")]

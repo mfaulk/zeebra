@@ -873,7 +873,8 @@ fn test_small_prime_lane_is_off_by_default() {
 }
 
 /// #1183: the 31-bit lane's basis, targets and elements against the field route's, on design 1,
-/// design 2 and the parallel cascade. Returns each run's lane and field peak live bytes.
+/// design 2 and the parallel cascade, with the lane forced on every batch. Returns each run's lane
+/// and field peak live bytes.
 fn prime31_lane_agrees<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
 ) -> Vec<(usize, usize)> {
@@ -883,12 +884,19 @@ fn prime31_lane_agrees<const N: usize, F: FiniteField>(
             workers,
             parallel_cascade,
             prime31_lane,
+            prime31_lane_min_reuse: 0,
             check_signatures: true,
             ..SigF4Options::default()
         };
         let (field, field_stats) = sig_f4_reported(system, GREVLEX, &options(false));
         let (lane, lane_stats) = sig_f4_reported(system, GREVLEX, &options(true));
         assert_eq!(lane.unwrap(), field.unwrap(), "{workers} workers");
+        assert_eq!(field_stats.lane_batches, 0);
+        assert_eq!(
+            lane_stats.lane_batches > 0,
+            F::prime31_lane().is_some(),
+            "{workers} workers"
+        );
         assert_eq!(
             (lane_stats.targets, lane_stats.elements_added),
             (field_stats.targets, field_stats.elements_added)
@@ -934,11 +942,93 @@ fn test_prime31_lane_is_ignored_outside_its_range() {
     prime31_lane_agrees(&dense_quadratics::<5, Zp32003>(1));
 }
 
-/// #1183: the 31-bit lane is opt-in.
+/// #1273: the 31-bit lane is on by default, under its rule.
 #[test]
-fn test_prime31_lane_is_off_by_default() {
-    assert!(!SigF4Options::default().prime31_lane);
-    assert!(!checked_any_graded().prime31_lane);
+fn test_prime31_lane_is_on_by_default() {
+    assert!(SigF4Options::default().prime31_lane);
+    assert!(checked_any_graded().prime31_lane);
+}
+
+/// #1273: a default solve over BabyBear reduces batches in the lane and returns the basis the
+/// run with the lane off returns.
+#[test]
+fn test_default_solve_over_babybear_takes_the_lane_and_keeps_the_basis() {
+    use crate::fields::BabyBear;
+    let system = katsura::<7, BabyBear>();
+    let off = SigF4Options {
+        prime31_lane: false,
+        ..SigF4Options::default()
+    };
+    let (basis, statistics) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
+    let (field, field_statistics) = sig_f4_reported(&system, GREVLEX, &off);
+    assert!(statistics.lane_batches > 0);
+    assert_eq!(field_statistics.lane_batches, 0);
+    assert_eq!(basis.unwrap(), field.unwrap());
+}
+
+/// The batches a run over `system` reduced in the 31-bit lane under `min_reuse`, after checking
+/// its basis against the run with the lane off.
+fn prime31_lane_batches<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    min_reuse: u32,
+) -> (usize, usize) {
+    prime31_lane_batches_at(system, min_reuse, 1)
+}
+
+/// [`prime31_lane_batches`] on `workers` workers.
+fn prime31_lane_batches_at<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    min_reuse: u32,
+    workers: usize,
+) -> (usize, usize) {
+    let options = |prime31_lane| SigF4Options {
+        prime31_lane,
+        prime31_lane_min_reuse: min_reuse,
+        workers,
+        parallel_cascade: workers > 1,
+        ..SigF4Options::default()
+    };
+    let (field, _) = sig_f4_reported(system, GREVLEX, &options(false));
+    let (lane, statistics) = sig_f4_reported(system, GREVLEX, &options(true));
+    assert_eq!(lane.unwrap(), field.unwrap());
+    (statistics.lane_batches, statistics.batches)
+}
+
+/// #1273: the frozen rule (4 products per entry) keeps the lane off every Noon-6 batch, whose
+/// reducers are used about once, and takes it on Katsura-7, whose reducers are reused; the basis
+/// is the field route's on both.
+#[test]
+fn test_prime31_lane_rule_follows_reducer_reuse() {
+    use crate::{fields::BabyBear, grobner::benchmark_systems::noon};
+    assert_eq!(SigF4Options::default().prime31_lane_min_reuse, 4);
+    assert_eq!(prime31_lane_batches(&noon::<6, BabyBear>(), 4).0, 0);
+    let (lane, batches) = prime31_lane_batches(&katsura::<7, BabyBear>(), 4);
+    assert!(0 < lane && lane < batches, "{lane} of {batches} batches");
+}
+
+/// #1273: the threshold is per worker. Putting a batch in lane form is serial and the products it
+/// repays are spread over the team, so four workers admit fewer Katsura-7 batches than one, and
+/// as many as one worker at four times the threshold.
+#[test]
+fn test_prime31_lane_rule_scales_with_the_workers() {
+    use crate::fields::BabyBear;
+    let system = katsura::<7, BabyBear>();
+    let (one, _) = prime31_lane_batches_at(&system, 4, 1);
+    let (four, _) = prime31_lane_batches_at(&system, 4, 4);
+    assert!(four < one, "{four} batches at four workers, {one} at one");
+    assert_eq!(prime31_lane_batches_at(&system, 1, 4).0, one);
+}
+
+/// #1273: a zero threshold forces the lane on every batch that eliminates, the run's first
+/// included, and an unreachable one keeps it off every batch.
+#[test]
+fn test_prime31_lane_min_reuse_bounds_the_rule() {
+    use crate::fields::BabyBear;
+    let system = katsura::<6, BabyBear>();
+    let (forced, _) = prime31_lane_batches(&system, 0);
+    let (ruled, _) = prime31_lane_batches(&system, 4);
+    assert!(ruled < forced, "{ruled} ruled, {forced} forced");
+    assert_eq!(prime31_lane_batches(&system, u32::MAX).0, 0);
 }
 
 /// #1240: the run with id-backed basis terms against the default, under `options`: the same

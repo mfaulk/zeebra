@@ -982,10 +982,11 @@ pub struct F4Options {
     /// ([`crate::linalg::lane`]) when the field is a prime between
     /// [`crate::linalg::lane::MAX_LANE_PRIME`] and 2^31 and the backend is [`Backend::Adaptive`],
     /// whose echelon form the lane reproduces entry for entry. Worker passes and the
-    /// Faugère–Lachartre order are unchanged. Under [`GradedEngine::Adaptive`] it also sets
-    /// `SigF4Options::prime31_lane` on the signature engine the dispatcher runs.
+    /// Faugère–Lachartre order are unchanged. The signature engine's lane is
+    /// [`signature_prime31_lane`](Self::signature_prime31_lane).
     ///
-    /// Off at every preset; dispatch is #1123's.
+    /// Off at every preset: forced on, it costs Noon-6 and Noon-8 6–10% at one worker
+    /// (`research/1273-lane31-default/`), and this pass has no per-batch rule.
     pub prime31_lane: bool,
     /// #945, #1123: under [`GradedEngine::Adaptive`], set `SigF4Options::small_prime_lane` on the
     /// signature engine the dispatcher runs: its batches reduce in `u32` delayed-reduction lanes
@@ -998,6 +999,15 @@ pub struct F4Options {
     /// entries, targets and reducers together; smaller batches stay on the field route. `0`
     /// admits every batch. Passed to `SigF4Options::lane_min_entries` under Adaptive.
     pub lane_min_entries: usize,
+
+    /// #1273: under [`GradedEngine::Adaptive`], set `SigF4Options::prime31_lane` on the signature
+    /// engine the dispatcher runs, for a prime between [`crate::linalg::lane::MAX_LANE_PRIME`] and
+    /// 2^31. Each batch takes the lane or not by the engine's reuse rule
+    /// (`SigF4Options::prime31_lane_min_reuse`), and the basis is unchanged. Conventional F4
+    /// ignores it.
+    ///
+    /// On at [`recommended`](Self::recommended); off at [`baseline`](Self::baseline).
+    pub signature_prime31_lane: bool,
 
     /// #1184's opt-in Monte Carlo zero skipping on conventional F4. See
     /// [`MonteCarloZeros`](super::monte_carlo::MonteCarloZeros).
@@ -1049,6 +1059,7 @@ impl F4Options {
             prime31_lane: false,
             small_prime_lane: false,
             lane_min_entries: 0,
+            signature_prime31_lane: false,
             monte_carlo: None,
         }
     }
@@ -1114,6 +1125,8 @@ impl F4Options {
             // #861: 0.74-0.81x complete F4 at 16 workers on Eco-12, MQ11, MQ10 and Katsura-11,
             // small tasks and one worker within noise, peak RSS within 1.08x, bases identical.
             parallel_symbolic: ParallelSymbolic::Auto { max_workers: 16 },
+            // #1273: see `research/1273-lane31-default/`.
+            signature_prime31_lane: true,
             ..Self::baseline()
         }
     }
