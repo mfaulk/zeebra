@@ -11,6 +11,7 @@ The rows, arms, repetitions and rules are README.md's *Protocol*; this file is i
 """
 import argparse
 import copy
+import gzip
 import json
 import math
 import random
@@ -151,7 +152,7 @@ def cells(job, pass1):
 
 
 def manifest(a):
-    pass1 = [json.loads(line) for line in open(a.pass1)] if a.pass1 else []
+    pass1 = read_jsonl(a.pass1) if a.pass1 else []
     chosen = cells(a.job, pass1)
     by_arm = defaultdict(list)
     for rid, arm in chosen:
@@ -187,17 +188,20 @@ def extract(a):
     campaign.extract(a)
 
 
+def read_jsonl(path):
+    opener = gzip.open if str(path).endswith('.gz') else open
+    with opener(path, 'rt') as f:
+        return [json.loads(line) for line in f]
+
+
 def load(paths):
     rows = defaultdict(lambda: defaultdict(list))
     raw = []
     for path in paths:
-        opener = __import__('gzip').open if str(path).endswith('.gz') else open
-        with opener(path, 'rt') as f:
-            for line in f:
-                rec = json.loads(line)
-                raw.append(rec)
-                if rec['status'] == 'complete' and not rec['contaminated']:
-                    rows[rec['id']][rec['arm']].append(rec)
+        for rec in read_jsonl(path):
+            raw.append(rec)
+            if rec['status'] == 'complete' and not rec['contaminated']:
+                rows[rec['id']][rec['arm']].append(rec)
     return rows, raw
 
 
@@ -263,12 +267,19 @@ def score(a):
                                       ('ZF ÷ Z0', 'zf1', 'z0', 'core'),
                                       ('ZF16 ÷ grobx', 'zf16', 'grobx', 'latency')):
             have = [rid for rid in complete if rows[rid][num] and rows[rid][den]]
-            if len(have) != len(ids):
-                print(f'| {name} | {label} | — | — | — | {gate} | incomplete ({len(have)}/{len(ids)} rows) |')
+            if not have:
+                print(f'| {name} | {label} | — | — | — | {gate} | incomplete (0/{len(ids)} rows) |')
                 continue
             samples = {rid: (seconds(rows[rid][num]), seconds(rows[rid][den])) for rid in have}
             est, lo, hi = aggregate(have, samples, rng)
             worst = max(statistics.median(s[0]) / statistics.median(s[1]) for s in samples.values())
+            if len(have) != len(ids):
+                # Reported so the size of the gap on the rows that did finish is visible; the gate is
+                # not scored on a subset, so the verdict stays incomplete.
+                print(f'| {name} | {label} | ({est:.3f}) | ({lo:.3f}–{hi:.3f}) | ({worst:.3f}) | {gate} | '
+                      f'incomplete ({len(have)}/{len(ids)} rows); figures in brackets are the completed rows '
+                      f'only, not a gate |')
+                continue
             if gate == 'competitive':
                 ok = est <= 1.05 and hi <= 1.10 and worst <= 1.10
                 rule = 'geo ≤ 1.05, upper ≤ 1.10, every row ≤ 1.10'
