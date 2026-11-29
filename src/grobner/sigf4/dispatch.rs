@@ -50,8 +50,10 @@ pub const SIGNATURE_CROSSOVER_WORKERS: usize = 4;
 pub const SIGNATURE_CROSSOVER_TERMS: usize = 114;
 
 /// From this many workers every input in the crossover band goes to the shipping F4, whatever its
-/// term count. Wrong on two of the ten held-out seeds (14 and 24, where the signature engine is
-/// still up to 1.40× faster at 16 workers); documented, not refitted (#1141).
+/// term count. Wrong on two of the ten held-out seeds at `e98322f4` (14 and 24, where the
+/// signature engine was still up to 1.40× faster at 16 workers) and, with the faster signature
+/// engine of `65e0d01b`, on 11 of the same 20 cells by up to 1.77×; documented, not refitted
+/// (#1141).
 pub const SIGNATURE_CROSSOVER_WIDE_WORKERS: usize = 16;
 
 /// The variable counts of quadratic inputs the worker crossover applies to. **Fitted to MQ10

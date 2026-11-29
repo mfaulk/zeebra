@@ -5,7 +5,8 @@
 MQ10 crossover is fitted to MQ10 alone (§2).
 **Measured at:** first read head `8544cf24` (tag `measured/927-head`), revision 1 head `588d2a44`
 (tag `measured/927-rev1`), #978's held-out check `e3a25264` (tag `measured/978-held-out`, Addendum), #1141's held-out check
-`e98322f4` (tag `measured/1141-held-out`, Addendum), the first three against base `c1d93389` (tag
+`e98322f4` (tag `measured/1141-held-out`, Addendum), #1141's staleness check before shipping
+`65e0d01b` (tag `measured/1141-shipped`, Addendum), the first three against base `c1d93389` (tag
 `measured/927-base`; `src/` identical to `main` at `ce67df76`, plus the library-neutral
 `sig_f4_study --calls` harness), each built from a `git archive` into its own target directory
 (release, fat LTO, one codegen unit, x86-64-v3, `--features research-sigf4`, `RUSTC_WRAPPER=""`,
@@ -102,7 +103,8 @@ The M32 final cohort found the band catching two held-out rows of MQ10's shape w
 mq-random-10 / Goldilocks and katsura-10 / GF(2³¹−1). Forced, the signature engine there is
 0.552× and 0.601× conventional F4 at 16 w, so the routed path read 1.80× and 1.66× M31
 ([M32 report](../MILESTONE-ADAPTIVE-F4.md) §15.4). The band row in the table above now reads
-"greatest degree 2, variables in `10..=10`, **a solution at infinity**, cap ≥ 4 workers".
+"greatest degree 2, variables in `10..=10`, **a solution at infinity**, cap ≥ 4 workers" (and,
+from #1141's shipped rule below, "cap ≥ 16 workers, or cap ≥ 4 workers and fewer than 114 terms").
 
 The added condition is structural, not fitted. Let `x_k` be a variable that appears in the input
 but has no pure power `x_k^d` in any degree-`d` generator's top-degree form. Then the coordinate
@@ -156,8 +158,53 @@ fields, 9 pinned processes per cell) it agreed on 53 of 60 cells, short of the p
 against the incumbent's 35; seed 18 (115 terms) at 8 w and seed 24 at 16 w missed by 1.30–1.51×.
 The band is not removed either: low-term rows lose 1.3–23× on the signature engine (seed 22, 94
 terms, 13–23×). MQ10 itself now favours the signature engine at 4 w (0.66 / 0.75), so the band's
-own fitting row no longer sits at parity there. The rule is unchanged; evidence and the
-descriptive breakdown are in [`research/1141-worker-crossover/`](../../research/1141-worker-crossover/README.md).
+own fitting row no longer sits at parity there. The rule was left unchanged at that point; evidence
+and the descriptive breakdown are in [`research/1141-worker-crossover/`](../../research/1141-worker-crossover/README.md).
+
+**#1141: the term-count rule shipped without having passed (owner decision, 2026-11-29).** The
+owner's call, the same as on #1115: ship the rule exactly as preregistered, as a strict
+improvement over the incumbent band, and record plainly that it missed its declared bar, 53 of 60
+held-out cells against 54. The band row of the table above now reads "greatest degree 2, variables
+in `10..=10`, a solution at infinity, and cap ≥ 16 workers, or cap ≥ 4 workers with fewer than 114
+terms" (`SIGNATURE_CROSSOVER_WIDE_WORKERS`, `SIGNATURE_CROSSOVER_TERMS`). Neither the threshold nor
+the `workers >= 16` clause was re-tuned on the held-out rows: they have been read, and a refit on
+them would be fitted to its own test set.
+
+*Staleness check, a regression check and not a held-out read* (`65e0d01b`, tag
+`measured/1141-shipped`: `main` `44e869d7` plus the shipped rule; dev-mode `tools/bench-job` job
+`d1fdea5d2f95`). The held-out figures predate M35's signature-engine work and #1276, so the same
+20 rows were re-timed on the shipped tree: multicore process wall, medians of up to 5 fresh
+processes per engine at 4, 8 and 16 workers pinned to CPUs 8..8+w−1, CCDs 1–2 reserved, 103 of 720
+attempts dropped as contaminated (counting them changes neither rule's count).
+
+| Rule | `e98322f4` (held-out read) | `65e0d01b` (regression check) |
+|---|---:|---:|
+| shipped (term count) | 53 of 60 cells | 43 of 60 |
+| previous band (#1115) | 35 of 60 | 19 of 60 |
+| no band | 30 of 60 | 43 of 60 |
+
+The shipped rule still beats the previous band, and now on every one of the 24 cells where the two
+differ (the seeds with 114 terms or more, at 4 and 8 w: sigf4 ÷ f4 0.27–0.81). Its worst pick costs
+1.77×, the previous band's 3.75×. But the picture moved under both rules. Conventional F4 is
+where it was (0.996–1.073× above 100 ms), and the signature engine is 12–70% faster on every
+scored cell, so every cell where both rules pick F4 drifted toward the signature engine:
+
+- **The `workers >= 16` clause** is wrong on 11 of 20 cells (seeds 14, 15, 19, 24, 25 on both
+  fields and seed 17 on GF(32003)), by up to 1.77× (seed 24 / GF(32003)). At `e98322f4` it was
+  wrong on 4 (seeds 14 and 24, up to 1.40×).
+- **Near the threshold.** At `e98322f4` seed 18 (115 terms) at 8 w was misrouted to the signature
+  engine by 1.30× / 1.51×; it now agrees (0.72 / 0.81). Below the threshold, seed 19 (103 terms) now
+  favours the signature engine at every worker count (0.68–0.78) and seed 20 (97 terms) at 4 w
+  (0.70 / 0.84); the rule sends both to F4.
+- **MQ10**, the band's fitting row, favours the signature engine at every worker count (0.50–0.89
+  over both fields), so `SIGNATURE_CROSSOVER_WORKERS = 4` no longer reproduces on it at all.
+- **Removing the band** now agrees on as many cells as the shipped rule, and would still send
+  seed 22 (94 terms) to an engine 4.5–6.7× slower and seed 16 (90 terms) to one 1.8–2.9× slower.
+
+These are documented, not fixed; #1318 tracks them. A refit needs a new held-out set measured on
+the current engine. `main` took #1293 (the signature engine's final interreduction) after
+`65e0d01b` and before this change's merge base; it was not timed here. Table and provenance: [`tables-recheck.md`](../../research/1141-worker-crossover/tables-recheck.md),
+[`provenance-recheck.txt`](../../research/1141-worker-crossover/provenance-recheck.txt).
 
 ## 3. Gate R (plan §8.2)
 

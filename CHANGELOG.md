@@ -126,6 +126,14 @@ change to `y` may break the public API.
   Cyclic-7 falls from 2,050 to 714 products and its conversion to 0.66 of its time; every basis is
   unchanged. `FglmStatistics::wiedemann_prefix_recurrences` counts the prefix runs, which breaks
   an exhaustive `FglmStatistics` literal. Findings in `docs/research/wiedemann-early-stop.md`.
+- `f4_signature` and `GradedEngine::Adaptive` route the `WorkerCrossover` band by term count
+  (#1141): a ten-variable quadratic with a solution at infinity goes to conventional F4 from
+  `SIGNATURE_CROSSOVER_WIDE_WORKERS` (16) workers, or from four with fewer than
+  `SIGNATURE_CROSSOVER_TERMS` (114) terms; in-band inputs with more terms keep the signature
+  engine at 4–15 workers, where they used to cross. The basis is unchanged. The rule was
+  preregistered and missed its declared bar on held-out rows (53 of 60 cells against 54; 35
+  without it), so it is an improvement over the previous band, not a confirmed fit
+  (`docs/research/m32-adaptive-dispatch.md`).
 - Scalar Wiedemann conversion stops after one projection when the last variable provably does not
   generate the quotient algebra (#1264): a recurrence shorter than `D` that annihilates 1 under the
   last operator is checked in `deg p` products and ends the attempts, where three projections were
