@@ -63,6 +63,12 @@
 //! (`sigf4::variants`); `--reverse` (any engine) reverses the generators first, which decides
 //! `pot`'s incremental order.
 //!
+//! With `--features research-run-test`, `--run-test` (sigf4, one worker, no `--claim`) is #1296's
+//! census: every batch's runs, what grobx's sequential run test and a speculative one would rule
+//! zero at the field's `s` (`run_test::combinations`), and what their combinations cost, under
+//! `statistics.run_test`; and `output_check`, the count of one random S-pair combination of the
+//! output reduced by it. Lanes are off and extra combinations are reduced, so the run is untimed.
+//!
 //! `--basis` prints the reduced basis's SHA-256 (sorted rendered text), which is how two engines'
 //! outputs are compared coefficient for coefficient without holding both in one process. With
 //! `--features research-work`, `--density` (f4 or sigf4, one worker) adds #1033's
@@ -87,6 +93,8 @@
 mod basis_digest;
 
 use std::time::{Duration, Instant};
+#[cfg(feature = "research-run-test")]
+use zeebra::grobner::sigf4::run_test;
 use zeebra::{
     fields::{
         BabyBear, KoalaBear, PrimeFieldElement32, PrimeFieldElement64, Zp18446744073709551557, Zp2,
@@ -165,6 +173,7 @@ struct Args {
     module: String,
     rewrite: String,
     reverse: bool,
+    run_test: bool,
 }
 
 /// The engines that compute a basis independently of Zeebra's F4 and signature engines (#941).
@@ -206,6 +215,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         module: "schreyer".into(),
         rewrite: "ratio".into(),
         reverse: false,
+        run_test: false,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -240,6 +250,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--claim" => parsed.claim = true,
             "--lane" => parsed.lane = true,
             "--id-terms" => parsed.id_terms = true,
+            "--run-test" => parsed.run_test = true,
             "--m" => {
                 parsed.equations = Some(
                     value()?
@@ -316,6 +327,9 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     }
     if REFERENCES.contains(&parsed.engine.as_str()) && (parsed.repeat > 1 || parsed.certify) {
         return Err("a reference engine is neither timed repeatedly nor certified".into());
+    }
+    if parsed.run_test && (parsed.engine != "sigf4" || parsed.workers != 1 || parsed.claim) {
+        return Err("--run-test counts the serial signature cascade: sigf4, one worker".into());
     }
     if parsed.discovery && (parsed.engine != "f4" || parsed.workers != 1) {
         return Err("--discovery observes the serial shipping F4 only".into());
@@ -860,6 +874,27 @@ fn sig_statistics(s: &SigF4Statistics) -> Json {
         ("split", split(&s.split)),
         #[cfg(feature = "research-sigf4-usage")]
         ("usage", usage(&s.usage)),
+        #[cfg(feature = "research-run-test")]
+        ("run_test", run_test_census(&s.run_test)),
+    ])
+}
+
+/// #1296's census: the run's totals, then each batch.
+#[cfg(feature = "research-run-test")]
+fn run_test_census(batches: &[run_test::RunTestBatch]) -> Json {
+    if batches.is_empty() {
+        return Json::Null;
+    }
+    let mut total = run_test::RunTestBatch::default();
+    for b in batches {
+        total.add(b);
+    }
+    Json::object([
+        ("total", total.json()),
+        (
+            "batches",
+            Json::Array(batches.iter().map(|b| b.json()).collect()),
+        ),
     ])
 }
 
@@ -1689,8 +1724,15 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                     .map(|gib| (gib << 30) / F4Options::bytes_per_entry::<F>()),
                 #[cfg(feature = "research-sigf4-variants")]
                 variant: variant(args),
+                #[cfg(feature = "research-run-test")]
+                run_test: args
+                    .run_test
+                    .then(|| run_test::combinations(modulus(&args.field)))
+                    .flatten(),
                 ..SigF4Options::default()
             };
+            #[cfg(not(feature = "research-run-test"))]
+            assert!(!args.run_test, "--run-test requires research-run-test");
             #[cfg(not(feature = "research-sigf4-variants"))]
             assert!(
                 args.module == "schreyer" && args.rewrite == "ratio",
@@ -1803,6 +1845,22 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
         }
         _ => Json::Null,
     };
+    // #1296 item 3: what a randomized check of this output would cost, counted.
+    #[cfg(feature = "research-run-test")]
+    let output_check = match (&result, args.run_test) {
+        (Ok(basis), true) => {
+            let clock = Instant::now();
+            let check = run_test::output_check(basis, args.order, 1296);
+            let mut json = check.json();
+            if let Json::Object(fields) = &mut json {
+                fields.push(("ns".into(), Json::nanos(clock.elapsed())));
+            }
+            json
+        }
+        _ => Json::Null,
+    };
+    #[cfg(not(feature = "research-run-test"))]
+    let output_check = Json::Null;
     Json::object([
         ("field", Json::string(&args.field)),
         ("name", Json::string(&args.name)),
@@ -1847,6 +1905,7 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
         ("statistics", statistics),
         ("work", work),
         ("certification", certification),
+        ("output_check", output_check),
     ])
 }
 
@@ -2015,6 +2074,11 @@ mod tests {
         assert!(args(&[&base[..], &["sigf4", "--density"]].concat()).is_ok());
         assert!(args(&[&base[..], &["sigf4", "--claim", "--density"]].concat()).is_err());
         assert!(args(&[&base[..], &["entry", "--density"]].concat()).is_err());
+        // #1296: the run-test census counts the serial signature cascade only.
+        assert!(args(&[&base[..], &["sigf4", "--run-test"]].concat()).is_ok());
+        assert!(args(&[&base[..], &["sigf4", "--workers", "2", "--run-test"]].concat()).is_err());
+        assert!(args(&[&base[..], &["sigf4", "--claim", "--run-test"]].concat()).is_err());
+        assert!(args(&[&base[..], &["f4", "--run-test"]].concat()).is_err());
         assert!(args(&[&base[..], &["entry", "--live-gib", "8"]].concat()).is_ok());
         assert!(args(&[&base[..], &["sigf4", "--live-gib", "8"]].concat()).is_ok());
         assert!(args(&[&base[..], &["groebner-rs", "--live-gib", "8"]].concat()).is_err());

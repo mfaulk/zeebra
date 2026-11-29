@@ -1377,6 +1377,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let lane = (entries >= self.options.lane_min_entries)
             .then(|| small().or_else(wide))
             .flatten();
+        // #1296's census reduces its combinations against field rows.
+        #[cfg(feature = "research-run-test")]
+        let lane = lane.filter(|_| self.options.run_test.is_none());
         self.stats.lane_batches += usize::from(lane.is_some());
         // Each pivot is held once (#945's corrective iteration): in lane form only, unless a
         // research census reads the field rows.
@@ -1484,6 +1487,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // The census replays the rows this pass reduced, promoted ones included, in its order.
         #[cfg(feature = "research-reuse")]
         let mut reduced_rows: Vec<(Signature<N>, Vec<(u32, F)>)> = Vec::new();
+        #[cfg(feature = "research-run-test")]
+        let mut run_census = self.options.run_test.filter(|_| !phase_a).map(|s| {
+            let sigs: Vec<Signature<N>> = targets.iter().map(|t| t.0).collect();
+            super::run_test::RunCensus::<F>::new(
+                s,
+                self.stats.batches,
+                &sigs,
+                &reducer_sigs,
+                order,
+                ncols,
+            )
+        });
         let mut next = 0;
         loop {
             let from_targets = match (targets.get(next), promoted.last()) {
@@ -1491,6 +1506,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 (Some((t, _)), Some((p, _))) => t.cmp_in(p, order) == Ordering::Less,
                 (target, _) => target.is_some(),
             };
+            #[cfg(feature = "research-run-test")]
+            let index = from_targets.then_some(next);
             let (t, entries, earlier) = if from_targets {
                 let (t, raw) = &targets[next];
                 next += 1;
@@ -1503,6 +1520,20 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             #[cfg(feature = "research-reuse")]
             if self.reuse.is_some() {
                 reduced_rows.push((t, entries.clone()));
+            }
+            #[cfg(feature = "research-run-test")]
+            if let (Some(census), Some(i)) = (run_census.as_mut(), index) {
+                census.before(
+                    i,
+                    |k| targets[k].1.as_slice(),
+                    |c| {
+                        block.admissible_pivot(c, &t).or_else(|| {
+                            (target_at[c] != NONE).then(|| {
+                                PivotRow::Field(finals[target_at[c] as usize].2.as_slice())
+                            })
+                        })
+                    },
+                );
             }
             #[cfg(feature = "research-sigf4-split")]
             let mut cascade = 0u64;
@@ -1544,6 +1575,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 split.cascading_targets += usize::from(cascade > 0);
             }
             let kind = block.classify(&t, &out);
+            #[cfg(feature = "research-run-test")]
+            if let Some(census) = run_census.as_mut() {
+                census.after(index, kind, earlier + later);
+            }
             if kind == Kind::Element {
                 let inverse = out[0].1.inverse();
                 for (_, v) in &mut out {
@@ -1580,6 +1615,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         #[cfg(feature = "research-sigf4-replay")]
         replay.finish();
+        #[cfg(feature = "research-run-test")]
+        if let Some(census) = run_census {
+            self.stats.run_test.push(census.finish());
+        }
         #[cfg(feature = "research-reuse")]
         self.census_reuse(
             columns,
@@ -2245,7 +2284,11 @@ pub(super) enum PivotRow<'p, F> {
 
 impl<F> PivotRow<'_, F> {
     /// Products one application costs: the entries right of the lead.
-    #[cfg(any(feature = "research-sigf4-split", feature = "research-sigf4-replay"))]
+    #[cfg(any(
+        feature = "research-sigf4-split",
+        feature = "research-sigf4-replay",
+        feature = "research-run-test"
+    ))]
     pub(super) fn products(&self) -> u64 {
         match self {
             PivotRow::Field(row) => row.len() as u64 - 1,
