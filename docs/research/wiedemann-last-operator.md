@@ -101,7 +101,9 @@ On the Wiedemann route the operator stage falls by 7–20×, and the conversion 
   `katsura-11`'s classical default ran 3,357 ms. Removing the operator stage moves the Wiedemann
   arm by the same absolute amount on either machine. The ratio between the two routes is a
   property of the machine, though, so `D² / 4` has to be re-derived from pinned fat-LTO runs on
-  the bench host, not from these figures. The rule is unchanged here.
+  the bench host, not from these figures. The rule is unchanged here. *(#1017 restates the rule as
+  a cost model whose machine-specific term is the classical path's other operators:
+  [`adaptive-conversion-features.md`](adaptive-conversion-features.md) §5.1 and §7.)*
 - **The prediction in #1233** (about 1,554 ms for `katsura-11`'s Wiedemann arm without operators,
   against 1,213 ms for grobx) is a bench-host quantity. It needs the same pinned panel, and the
   chain rows are its no-regression control.
