@@ -35,10 +35,24 @@ pub const SIGNATURE_MIN_VARIABLES: usize = 6;
 /// serially; every row with nonlinear degrees within one of each other ran faster.
 pub const SIGNATURE_MAX_DEGREE_SPREAD: u64 = 1;
 
-/// From this many workers a quadratic input in [`SIGNATURE_CROSSOVER_VARIABLES`] goes to the
-/// shipping F4. On MQ10 the shipping F4 scales 4.1–4.5× from one to 16 workers and the signature
+/// From this many workers a quadratic input in [`SIGNATURE_CROSSOVER_VARIABLES`] with fewer than
+/// [`SIGNATURE_CROSSOVER_TERMS`] terms goes to the shipping F4. On MQ10 the shipping F4 scales 4.1–4.5× from one to 16 workers and the signature
 /// engine 1.25×, its symbolic stage being serial; they cross at four.
 pub const SIGNATURE_CROSSOVER_WORKERS: usize = 4;
+
+/// Inside the crossover band, an input with fewer terms than this goes to the shipping F4 from
+/// [`SIGNATURE_CROSSOVER_WORKERS`] workers; one with this many or more only from
+/// [`SIGNATURE_CROSSOVER_WIDE_WORKERS`]. The midpoint of ladder MQ seeds 11 (107 terms, F4 faster
+/// from 4 workers) and 13 (120, signature engine faster to 8), preregistered on #1141. On 20
+/// held-out rows it picked the engine within 5% of the faster one on 53 of 60 cells, short of its
+/// declared 90%, against 35 for the rule without it, and was shipped as the improvement it is, not
+/// as a confirmed fit (`docs/research/m32-adaptive-dispatch.md`, #1141 addenda).
+pub const SIGNATURE_CROSSOVER_TERMS: usize = 114;
+
+/// From this many workers every input in the crossover band goes to the shipping F4, whatever its
+/// term count. Wrong on two of the ten held-out seeds (14 and 24, where the signature engine is
+/// still up to 1.40× faster at 16 workers); documented, not refitted (#1141).
+pub const SIGNATURE_CROSSOVER_WIDE_WORKERS: usize = 16;
 
 /// The variable counts of quadratic inputs the worker crossover applies to. **Fitted to MQ10
 /// alone** (#927): katsura-9 (9 variables) and katsura-11 and MQ11 (11) won at every worker
@@ -85,9 +99,10 @@ pub enum ShippingReason {
     /// MQ10 its signature basis reached 34× the grevlex run's (#961). Only grevlex is routed to it.
     Order,
     /// A quadratic input in [`SIGNATURE_CROSSOVER_VARIABLES`] with a solution at infinity
-    /// ([`DispatchFeatures::infinity_witness`]) and at least [`SIGNATURE_CROSSOVER_WORKERS`]
-    /// workers, where the shipping F4's parallel elimination outruns the signature engine's serial
-    /// symbolic stage.
+    /// ([`DispatchFeatures::infinity_witness`]) and either at least
+    /// [`SIGNATURE_CROSSOVER_WIDE_WORKERS`] workers, or at least [`SIGNATURE_CROSSOVER_WORKERS`]
+    /// and fewer than [`SIGNATURE_CROSSOVER_TERMS`] terms, where the shipping F4's parallel
+    /// elimination outruns the signature engine's serial symbolic stage.
     WorkerCrossover,
     /// The signature engine crossed one of its own size limits, which its signature basis and
     /// matrices can reach before the shipping F4's would, and the shipping F4 was run instead with
@@ -218,7 +233,9 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Shipping(ShippingReason::DegreeSpread)
     } else if order != MonomialOrder::GradedReverseLexicographic {
         SignatureRoute::Shipping(ShippingReason::Order)
-    } else if features.workers >= SIGNATURE_CROSSOVER_WORKERS
+    } else if (features.workers >= SIGNATURE_CROSSOVER_WIDE_WORKERS
+        || (features.workers >= SIGNATURE_CROSSOVER_WORKERS
+            && features.terms < SIGNATURE_CROSSOVER_TERMS))
         && features.max_degree == 2
         && SIGNATURE_CROSSOVER_VARIABLES.contains(&features.variables)
         && features.infinity_witness.is_some()
@@ -263,9 +280,11 @@ pub fn signature_route<const N: usize, F: FiniteField>(
 ///
 /// # Performance caveat
 /// The dispatch thresholds were fitted to the M31/M32 development corpus, eleven rows in five
-/// families. Quadratic inputs go to the shipping F4 from four workers up only at exactly ten
-/// variables and only with a solution at infinity, a band fitted to MQ10 against MQ11 alone (#927)
-/// and narrowed by #978; other families are not covered.
+/// families. Quadratic inputs go to the shipping F4 only at exactly ten variables and only with a
+/// solution at infinity: from four workers under 114 terms, from 16 otherwise. The band was fitted
+/// to MQ10 against MQ11 alone (#927) and narrowed by #978; the term count (#1141) agreed with the
+/// faster engine on 53 of 60 held-out cells, short of its declared 90%. Other families are not
+/// covered.
 /// Measure your own systems before preferring this entry point; [`f4_signature_reported`] reports
 /// which route ran, on how many workers. Graded-lex always runs the shipping F4
 /// ([`ShippingReason::Order`], #961).

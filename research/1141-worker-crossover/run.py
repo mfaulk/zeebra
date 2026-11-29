@@ -9,8 +9,18 @@ CCDs 1-2; each child is pinned to CPUs 8..8+w-1 by `tools/bench_campaign.run_chi
 
 `--probe` records each row's features and one solve per forced engine at 16 workers, so the
 20 ms floor and the 30 s ceiling are fixed before any timed repetition.
+
+The staleness check before shipping (2026-11-29) ran the same rows, arms and argv as a
+`tools/bench-job` dev job, which queues on the reservation other sessions share:
+
+    run.py --sig <sig_f4_study> --output manifest.json --manifest <commit> [--reps 5] [--rows a,b]
+    run.py --sig <sig_f4_study> --output recheck.jsonl --extract <job dir>
+
+`--extract` writes the job's attempts in the record shape above (`summarize.py` reads either) and
+re-reads every row's features with the job's binary.
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -38,6 +48,49 @@ def argv(sig, row, engine, workers, extra=()):
             '--workers', str(workers), '--wall-s', str(CAP_S), '--digest-only', *extra]
 
 
+def manifest(sig, commit, rows, reps, agent):
+    """The timed plan as a `bench-job-manifest-v1` dev job: one arm per forced engine."""
+    sha = hashlib.sha256(Path(sig).read_bytes()).hexdigest()
+    build = dict(profile='release',
+                 flags='--features research-sigf4; fat LTO, codegen-units 1 (Cargo.toml); '
+                       '-C target-cpu=x86-64-v3 (.cargo/config.toml); RUSTC_WRAPPER=""',
+                 recipe=f'git archive {commit} | tar -x; cargo build --release --features research-sigf4 '
+                        '--example sig_f4_study')
+    arms = [dict(name=e, commit=commit, binary=str(sig), sha256=sha, build=build,
+                 argv=argv('', '{field}/{name}', e, '{workers}')[1:]) for e in ENGINES]
+    instances = [dict(name=r, params=dict(zip(('field', 'name'), r.split('/')))) for r in rows]
+    return dict(schema='bench-job-manifest-v1', mode='dev', context=dict(issue=1141, agent=agent),
+                arms=arms, instances=instances,
+                run=dict(workers=list(WORKERS), cpus='8-23', repetitions=reps, interleave='rotate', seeds=[0],
+                         retries=0, limits=dict(wall_seconds=CAP_S + 30, kill_after_seconds=30,
+                                                rss_bytes=16 << 30, live_bytes=None)))
+
+
+def extract(sig, job, out):
+    """A finished job's attempts as `held` records, after one `features` record per row."""
+    import attempt_journal as aj
+    state = aj.load(Path(job) / 'journal')
+    flagged = ((state['stop'] or {}).get('contamination') or {}).get('flagged', {})
+    for row in sorted({a['cell']['instance'] for a in state['attempts']}):
+        out.write(json.dumps(dict(suite='features', row=row, features=features(str(sig), row))) + '\n')
+    for a in state['attempts']:
+        cell, md = a['cell'], a['metadata']
+        verdict = (md.get('contamination') or {}).get('verdict') or {}
+        reasons = verdict.get('reasons', []) + flagged.get(md['attempt_id'], [])
+        try:
+            report = json.loads(a['stdout'].decode(errors='replace').strip().splitlines()[-1])
+        except (IndexError, json.JSONDecodeError):
+            report = None
+        out.write(json.dumps(dict(
+            suite='held', job=state['header']['bench_job']['job_id'], attempt=md['attempt_id'],
+            rep=cell['rep'], row=cell['instance'], engine=cell['arm'], workers=cell['workers'],
+            cpus=md['cpus'], process_wall_ns=md['process_wall_ns'], status=a['status'],
+            returncode=0 if a['status'] == 'ok' else 1, report=report,
+            contaminated=bool(verdict.get('contaminated')) or md['attempt_id'] in flagged,
+            reasons=reasons, metrics=(md.get('contamination') or {}).get('metrics'))) + '\n')
+    print(len(state['attempts']), 'attempts; stop:', (state['stop'] or {}).get('reason'))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--sig', type=Path, required=True)
@@ -45,8 +98,20 @@ def main():
     p.add_argument('--reps', type=int, default=9)
     p.add_argument('--rows')
     p.add_argument('--probe', action='store_true')
+    p.add_argument('--manifest', metavar='COMMIT')
+    p.add_argument('--agent', default='unnamed')
+    p.add_argument('--extract', metavar='JOB_DIR', type=Path)
     args = p.parse_args()
     rows = args.rows.split(',') if args.rows else list(ROWS)
+    if args.manifest:
+        args.output.write_text(json.dumps(manifest(args.sig, args.manifest, rows, args.reps, args.agent),
+                                          indent=1, sort_keys=True) + '\n')
+        return
+    if args.extract:
+        sys.path.insert(0, str(ROOT / 'tools' / 'external'))
+        with args.output.open('w') as out:
+            extract(args.sig, args.extract, out)
+        return
     with args.output.open('a') as out:
         if args.probe:
             for row in rows:
