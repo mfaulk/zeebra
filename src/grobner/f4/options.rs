@@ -985,7 +985,7 @@ pub struct F4Options {
     /// Faugère–Lachartre order are unchanged. The signature engine's lane is
     /// [`signature_prime31_lane`](Self::signature_prime31_lane).
     ///
-    /// Off at every preset: forced on, it costs Noon-6 and Noon-8 6–10% at one worker
+    /// Off at every preset: forced on, it costs Noon-6 and Noon-8 7–9% at one worker
     /// (`research/1273-lane31-default/`), and this pass has no per-batch rule.
     pub prime31_lane: bool,
     /// #945, #1123: under [`GradedEngine::Adaptive`], set `SigF4Options::small_prime_lane` on the

@@ -1,9 +1,11 @@
 # M35-E2: a delayed-reduction lane for 31-bit primes (#1183)
 
-**Status:** laptop stage complete, 2026-11-27. The kernel, the overflow proof and the
-bit-identical tests are in, opt-in on both engines. **No timing is published here.** Every
-deciding read (§9.8 of the [M35 plan](../MILESTONE-FINITE-FIELD-COMPETITIVENESS.md)) is the
-bench host's; §6 lists them.
+**Status:** the kernel, the overflow proof and the bit-identical tests are in (laptop stage,
+2026-11-27). Since #1273 the signature engine's lane is on by default under a per-batch reuse rule,
+and conventional F4's lane pass is opt-in. **No timing is published here.** The regime read (§9.8 of
+the [M35 plan](../MILESTONE-FINITE-FIELD-COMPETITIVENESS.md)) is
+[`research/1183-m35-lane31/`](../../research/1183-m35-lane31/README.md), and the control reads that
+decided the defaults are [`research/1273-lane31-default/`](../../research/1273-lane31-default/README.md).
 
 ## 1. What it is
 
@@ -27,22 +29,30 @@ reduced to a residue once, when the left-to-right scan reaches its column. The o
 counters (rank, zero rows, row operations, pivot inversions, final nonzeros) are those of
 `Backend::Adaptive`, entry for entry.
 
-**Where it is wired (opt-in, no default change):**
+**Where it is wired:**
 
-- **Signature engine:** `SigF4Options::prime31_lane`. The batch's reducer block and each new element
-  are held in lane form only, and `Workspace::reduce_pivots` reduces through the lane workspace, on
-  design 1, design 2 and the parallel cascade. The live budget now charges a lane workspace at its
-  cell width (8 bytes per column) where that is wider than `F`.
-- **Conventional F4:** `F4Options::prime31_lane`. It replaces the structured serial forward pass
-  (`BlockPlan::ReducersFirstBlock` and `InterreducedBlock`) under `Backend::Adaptive`. Worker
-  passes (`ParallelForward` when its gate admits workers) and the Faugère–Lachartre order are
-  unchanged. A one-worker run (`ParallelForward::Serial`) takes the lane.
-- **Harness:** `examples/m34_matrix.rs --lane31` sets both options and records `lane31` in its
-  output line. It also instantiates BabyBear and KoalaBear records.
-  `examples/sig_f4_study.rs --lane` now sets both lanes, and `examples/lane_matrix_gate.rs` accepts
-  `m31`.
+- **Signature engine:** `SigF4Options::prime31_lane`, on by default (#1273). The batch's reducer
+  block and each new element are held in lane form only, and `Workspace::reduce_pivots` reduces
+  through the lane workspace, on design 1, design 2 and the parallel cascade. The live budget
+  charges a lane workspace at its cell width (8 bytes per column) where that is wider than `F`.
+  Under `GradedEngine::Adaptive` the dispatcher sets it from `F4Options::signature_prime31_lane`,
+  on at `recommended` and off at `baseline`.
+- **Conventional F4:** `F4Options::prime31_lane`, off at every preset. It replaces the structured
+  serial forward pass (`BlockPlan::ReducersFirstBlock` and `InterreducedBlock`) under
+  `Backend::Adaptive`. Worker passes (`ParallelForward` when its gate admits workers) and the
+  Faugère–Lachartre order are unchanged. A one-worker run (`ParallelForward::Serial`) takes the lane.
+- **Harness:** `examples/m34_matrix.rs --lane31` sets all three options, `--no-lane31` clears them,
+  and with neither each keeps its default; `--lane-min-reuse N` sets the rule's threshold on the
+  `sig` arm. It also instantiates BabyBear and KoalaBear records. `examples/sig_f4_study.rs --lane`
+  forces both lanes on every batch, and `examples/lane_matrix_gate.rs` accepts `m31`.
 
-Dispatch, meaning when to turn the lane on, is #1123's (E). Its rule covers both lanes.
+**Dispatch (#1273).** Putting a batch in lane form is one serial pass over its entries, and only
+reducer reuse repays it. The signature engine therefore takes the lane on a batch only when the
+batch before it predicts at least `SigF4Options::prime31_lane_min_reuse` (4) coefficient products
+per matrix entry and per worker: the earlier batch's products per entry and per target, times this
+batch's targets. A run's first batch never takes it, and 0 forces the lane everywhere. Forced on,
+the lane fails plan §9.1 on Noon-6 and Noon-8 on both engines; conventional F4's pass has no such
+rule and stays opt-in for that reason.
 
 ## 2. The overflow proof
 
@@ -181,8 +191,8 @@ decide nothing.
 - §9.8's regime clauses: ≥ 1.5× complete-task gain on two R3 families with an upper 95% bound
   below 1, a ratio ≤ 0.70, and reproduction at BabyBear or KoalaBear and on one held-out scale.
 - Sparse controls (Katsura-8, Cyclic-6, mq-random-10) and Noon-6, measured with the lane forced on.
-  They specify #1123's dispatch rule and decide nothing; the dispatch gate is scored with that rule
-  applied (plan §9.1).
+  They specify the dispatch rule and decide nothing; the dispatch gate is scored with that rule
+  applied (plan §9.1). Done in #1273.
 - Peak RSS against the field route on the regime rows (§5).
 - Optionally, the matrix-level read: `lane_matrix_gate <archive> <vars> m31 accumulator|lane` on a
   captured 2³¹ − 1 batch.
