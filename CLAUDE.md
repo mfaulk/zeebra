@@ -2,8 +2,28 @@
 
 Repo-specific guidance for coding agents working on Zeebra. The user-global
 policies (Red-Green TDD, Conventional Commits, README upkeep, sparse source-file
-doc comments, rust-analyzer/LSP for semantic Rust work) apply here unchanged;
-this file adds only what is specific to this repository.
+doc comments, rust-analyzer/LSP for semantic Rust work) apply here, with one
+exception stated next; otherwise this file adds only what is specific to this
+repository.
+
+## The root README is a landing page (overrides the global README policy)
+
+**Do not edit the root `README.md` in a feature, fix, perf or research PR.** It is the first thing
+a visitor reads: what Zeebra is for and why it is worth their time, in short sections with no
+dense text. It is not a status log. `tests/documentation.rs` fails CI if it passes 120 lines or
+grows a paragraph longer than 6 lines; do not raise those limits to fit a change.
+
+Where a change is documented instead:
+
+| Change | Goes in |
+|---|---|
+| A measurement or research result | its own note under `docs/research/` |
+| API, behaviour, a command or config | the relevant `docs/guide/*.md` page |
+| A user-visible API change | `CHANGELOG.md` |
+| Standing against other engines, milestone status | `docs/guide/status.md`, at milestone integration only |
+
+The global "README upkeep" policy still applies to every other README (guides, tools, research
+directories). A change to the landing page itself gets its own `docs(readme)` PR.
 
 ## Multi-agent coordination (claiming work)
 

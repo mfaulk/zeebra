@@ -1,6 +1,92 @@
 # Status: what is implemented
 
-A running record of what Zeebra implements. The short version is in the [README](../../README.md).
+What Zeebra implements and how it stands against other engines. The root
+[README](../../README.md) is a landing page and carries none of this detail. This page is updated
+when a milestone is integrated, not by each pull request: a result is recorded in its own note
+under [`docs/research/`](../research/).
+
+## Competitive standing
+
+Zeebra is competitive but does not lead. It has outperformed Singular on benchmarks such as
+Katsura-11 and random MQ systems. The [competitive board](../../research/competitive/COMPETITIVE.md)
+records every attempt, including those that failed or hit a limit.
+
+- **M33**, the [latest integration report](../MILESTONE-COMPETITIVE-BENCHMARKING.md#172-competitive-scoreboard):
+  grobx stays 1.08–1.48× ahead at one worker on wide primes (2.35× on a held-out random MQ row),
+  and msolve 1.9–2.8× ahead on MQ10 at 4–8 workers. Zeebra beat msolve on Katsura-11 at 8 workers,
+  but that win did not hold on the held-out rows.
+- **M34**, [generalizable selection](../MILESTONE-GENERALIZABLE-SELECTION.md): measured whether
+  choosing among Zeebra's algorithms per input pays, and looked for one class of systems where
+  Zeebra leads. Its
+  [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
+  found no selection headroom robust enough to build a selector on
+  ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M35**, [finite-field competitiveness](../MILESTONE-FINITE-FIELD-COMPETITIVENESS.md), the
+  current milestone: close the one-worker gap to grobx on prime-field reduced bases by improving
+  the engines themselves, through exact certified zero skipping, carrying signature work into
+  conventional F4, and narrower matrix storage. The exact correctness guarantee is unchanged.
+
+### M35 notes
+
+- The development-mode [baseline](../research/m35-baseline.md) puts most of the structured-row
+  gap at p ≈ 2³¹, where grobx's 31-bit lane gains and Zeebra does not. The largest residual gap is
+  dense MQ.
+- The plan was [amended](../MILESTONE-FINITE-FIELD-COMPETITIVENESS.md#21-amendment-1-2026-11-27)
+  on that evidence: it adds a lane for 31-bit primes (Mersenne31, BabyBear, KoalaBear) and cheaper
+  signature pair bookkeeping, and scores conditional mechanisms on a regime gate and a dispatch
+  gate.
+- The 31-bit lane's kernel, overflow proof and bit-identical tests are in, opt-in and off by
+  default ([design note](../research/31-bit-lane.md)). Its timings wait for the bench host.
+- An opt-in Monte Carlo zero-skipping mode for conventional F4 (`f4_monte_carlo`) returns a
+  distinct result type that carries its stated error bound, and certification makes its output
+  exact ([note](../research/monte-carlo-zero-skipping.md)). It is never a default.
+- Making it exact is not cheap. Even batched as F4 matrices, the final check costs 1.2–1.8× the
+  whole exact solve on Eco-12, sparse MQ10 and Katsura-11. No batch-level exact check is cheaper
+  than reducing the batch, so the exact randomized route is closed where the Hilbert count does
+  not apply ([note](../research/randomized-zero-acceptance.md)).
+- A [profile of the gap M35 left](../research/m35-gap-profile.md) counts where the work goes: rows
+  that reduce to zero take 39–77% of the signature engine's coefficient products on Eco, Katsura
+  and Chandrasekhar-H, and Chandrasekhar-H 14 stops in final interreduction on a fixed budget, not
+  on scaling.
+- A research prototype of FFLAS-style blocked dense elimination on F4's dense residual is in, not
+  wired into either engine. Laptop development figures put it only 1.1–1.6× ahead of the lane
+  kernel on that residual, so the dense-MQ gap is in how much work there is, not in the arithmetic
+  ([note](../research/blocked-dense-elimination.md)).
+- The signature engine can hold its basis terms as monomial-table ids (`SigF4Options::id_terms`,
+  opt-in), which gives bit-identical bases. On laptop development rows it lowers peak RSS by
+  12–54% at unchanged wall ([note](../research/sigf4-id-terms.md)). The pinned measurement and the
+  decision on whether to keep it wait for the bench host.
+- A matrix-level comparison against FFLAS-FFPACK, SpaSM, M4RI and FLINT (separate processes,
+  verified entry for entry before timing) has a laptop development read: on pinned F4 batches
+  Zeebra's elimination is ahead of all four. It is behind on dense small-prime and 64-bit matrices
+  and on GF(2) dense, and the general `Matrix` rank and product are 4–23× behind. The pinned read
+  waits for the bench host ([note](../research/linear-algebra-comparands.md)).
+- A panel of structured rows at BabyBear, KoalaBear, Mersenne31 and Goldilocks has a laptop
+  development read against grobx for the grevlex basis, the lex basis and one point. grobx is
+  2–9× faster on the grevlex basis at the three 31-bit fields. BN254 and BLS12-381 are capability
+  rows: Zeebra completes every grevlex basis there, and grobx cannot run them
+  ([note](../research/ao-field-panel.md)).
+- Conventional F4 can stop on a limit and resume: `f4_resumable` returns a versioned, checksummed
+  checkpoint, and resuming from it returns the same reduced basis as an uninterrupted run. A stop
+  between batches resumes on the same trajectory as well
+  ([guide](grobner-bases.md#stopping-on-a-limit-and-resuming),
+  [note](../research/f4-checkpoint-resume.md)). Periodic crash checkpoints and the signature
+  engine come next.
+
+### Benchmark corpus
+
+The [corpus lineage contract](../research/corpus-lineage.md) defines instance provenance and
+evaluation splits. Validate a catalog with `python3 tools/corpus_lineage.py validate CATALOG.json`,
+or check for leakage with `python3 tools/corpus_lineage.py check CATALOG.json SPLIT.json`. The
+[retained-corpus audit](../../research/corpus-lineage/README.md) records known relationships and
+unresolved metadata without running solvers. The
+[M34 public application panel](../../research/m34-public-corpus/README.md) admits exact
+SymbolicData systems and two generated application families (Chandrasekhar H-equation, multisite
+phosphorylation) as lineage-checked catalog records, and the
+[controlled structural families](../../research/m34-structural-corpus/README.md) add seeded
+generators that each vary one structural property.
+
+## Implemented
 
 - [x] Big Integers
 - [x] Integer Factoring
