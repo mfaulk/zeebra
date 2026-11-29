@@ -1,0 +1,12 @@
+# Raised-limit diagnostic, job 423abff9f19b (not scored; plan §8.3)
+
+arm instance rep status call_s error basis_sha256[:12] peak_rss_MiB
+zf1-env p64/gen-chandrasekhar-h-14 0 stopped 303.65 Budget(InterreductionTimeBudgetExceeded { elements_reduced: 21, elemen 6ed9b63a9b6e 11102
+zf1-env w59/eco-14 0 complete 91.07 None 8cd80c6b0fc6 2565
+zf16-env wide64/gen-chandrasekhar-h-13 0 complete 12.0 None b6aee01f5884 3548
+zf1-env p64/gen-chandrasekhar-h-14 1 stopped 300.91 Budget(InterreductionTimeBudgetExceeded { elements_reduced: 21, elemen 6ed9b63a9b6e 11100
+zf1-env w59/eco-14 1 complete 91.03 None 8cd80c6b0fc6 2565
+zf16-env wide64/gen-chandrasekhar-h-13 1 complete 12.11 None b6aee01f5884 3550
+zf1-env p64/gen-chandrasekhar-h-14 2 stopped 306.62 Budget(InterreductionTimeBudgetExceeded { elements_reduced: 22, elemen 6ed9b63a9b6e 11100
+zf1-env w59/eco-14 2 complete 91.07 None 8cd80c6b0fc6 2565
+zf16-env wide64/gen-chandrasekhar-h-13 2 complete 12.08 None b6aee01f5884 3550
