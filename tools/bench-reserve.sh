@@ -6,6 +6,7 @@
 #   tools/bench-reserve.sh reserve [CCDS]              default CCDS=1,2 (CPUs 8-23 + siblings)
 #   tools/bench-reserve.sh status                      rc 0 reserved, 1 released, 2 failed/inconsistent
 #   tools/bench-reserve.sh run <owner> <cpulist> <command> [args...]
+#   tools/bench-reserve.sh lanes <cpulist>             the placements `run` may choose between
 #   tools/bench-reserve.sh release [--force]
 #
 # The 5995WX's L3 is per CCD (8 x 32 MB), so a reserved CCD shares no cache with the rest of the
@@ -13,6 +14,13 @@
 # `run` launches the command in `zbbench.slice` pinned to <cpulist>, under a CCD-scoped
 # `tools/benchlock.sh` (ZEEBRA_BENCHLOCK_CPUS), so runs on disjoint reserved CCDs may overlap while
 # an unscoped benchlock run still excludes them all.
+#
+# Lanes (#1338). With ZEEBRA_BENCH_RESERVE_LANES=1, `run` treats <cpulist> as a shape and not a
+# place: it offers benchlock every lane of the list (`br_lanes`) and pins the command to whichever
+# was free, which the command reads from ZEEBRA_BENCHLOCK_GRANTED. There is a second lane only when
+# the reservation holds the CCDs for one: `reserve 1,2,3,4` gives 8-23 the lane 24-39, and
+# `reserve` may add CCDs to a live reservation without a release. The default stays CCDs 1-2: two
+# benchmarks side by side share DRAM bandwidth, and #1107 has not cleared that for any figure.
 #
 # What a reservation does NOT fence: DRAM bandwidth and the Infinity Fabric, the package power
 # budget (boost clock, #827), and system.slice daemons, which this unprivileged script cannot move.
@@ -88,6 +96,65 @@ br_subset() { # <inner-cpulist> <outer-cpulist>  ->  rc 0 inside, 1 not, 64 malf
   inner="$(ctx_expand_cpulist "$1")" || return 64
   outer=" $(ctx_expand_cpulist "$2") " || return 64
   for c in $inner; do [[ "$outer" == *" $c "* ]] || return 1; done
+}
+
+# The lanes of a CPU list inside a reservation, one per line, the list itself first (#1338). A lane
+# is the list shifted by whole CCDs onto other reserved CCDs: every CPU lands inside <bench>, on a
+# CCD the same distance from its own in the direction of the shift, and no two lanes share a CCD. So 8-23 with CCDs 1-4 reserved
+# has the lanes 8-23 and 24-39, and 8 alone has 8, 16, 24 and 32. rc 64 for a malformed list, rc 2
+# when the topology cannot be read.
+br_lanes() { # <cpulist> <bench-cpulist>
+  local list bench online c d k step lo hi first n=0 ok delta moved ccds used
+  local -A l3=() inbench=()
+  list="$(ctx_expand_cpulist "$1")" || return 64
+  bench="$(ctx_expand_cpulist "$2")" || return 64
+  [ -n "$list" ] || return 64
+  online="$(ctx_read "$(br_sys)/online")" || return 2
+  online="$(ctx_expand_cpulist "$online")" || return 2
+  for c in $online; do
+    l3[$c]="$(ctx_read "$(br_sys)/cpu$c/cache/index3/id")" || return 2
+    case "${l3[$c]}" in '' | *[!0-9]*) return 2 ;; esac
+    n=$((n + 1))
+  done
+  for c in $bench; do inbench[$c]=1; done
+  first="${list%% *}"
+  [ -n "${l3[$first]:-}" ] || return 2
+  # The step is the run of consecutive CPU numbers sharing the first CPU's L3: one CCD's cores.
+  lo="$first" hi="$first"
+  while [ "${l3[$((lo - 1))]:-}" = "${l3[$first]}" ]; do lo=$((lo - 1)); done
+  while [ "${l3[$((hi + 1))]:-}" = "${l3[$first]}" ]; do hi=$((hi + 1)); done
+  step=$((hi - lo + 1))
+  used=" "
+  for c in $list; do
+    [ -n "${l3[$c]:-}" ] || return 2
+    used+="${l3[$c]} "
+  done
+  # shellcheck disable=SC2086  # deliberate splitting into ids
+  br_compress $list
+  echo
+  for k in $(seq 1 $((n / step))) $(seq -1 -1 $((-n / step))); do
+    d=$((k * step)) ok=1 delta="" moved=() ccds=" "
+    for c in $list; do
+      [ -n "${inbench[$((c + d))]:-}" ] || { ok=0; break; }
+      [ -z "$delta" ] && delta=$((l3[$((c + d))] - l3[$c]))
+      [ $((l3[$((c + d))] - l3[$c])) -eq "$delta" ] || { ok=0; break; }
+      # Up in CPU number must be up in CCD: otherwise the shift has crossed from cores onto the
+      # sibling threads of a lower CCD, which is a different placement, not a lane.
+      [ $((d * delta)) -gt 0 ] || { ok=0; break; }
+      [[ "$used" == *" ${l3[$((c + d))]} "* ]] && { ok=0; break; }
+      moved+=("$((c + d))") ccds+="${l3[$((c + d))]} "
+    done
+    [ "$ok" -eq 1 ] || continue
+    used+="${ccds# }"
+    br_compress "${moved[@]}"
+    echo
+  done
+}
+
+# Whether a new plan may replace a live reservation without a release: only by adding CCDs, which
+# leaves every run already inside it on CPUs that stay reserved.
+br_may_replace() { # <current-bench> <new-bench>
+  br_subset "$1" "$2"
 }
 
 # Whether the recorded reservation is what the kernel is actually enforcing. Only `reserved` lets
@@ -169,9 +236,17 @@ br_reserve() { # [ccds]
   bench="$(sed -n 's/^bench=//p' <<<"$plan")"
   rest="$(sed -n 's/^rest=//p' <<<"$plan")"
   local current
-  if current="$(br_state_get bench)" && [ "$current" != "$bench" ]; then
-    printf 'bench-reserve: already reserved %s; release first\n' "$current" >&2
-    return 1
+  if current="$(br_state_get bench)"; then
+    # A wider reservation already covers this one: leave it standing, so a script's plain
+    # `reserve` neither fails nor takes a second lane away from the runs on it.
+    if [ "$current" != "$bench" ] && br_subset "$bench" "$current"; then
+      br_status
+      return $?
+    fi
+    if ! br_may_replace "$current" "$bench"; then
+      printf 'bench-reserve: already reserved %s, which %s does not contain; release first\n' "$current" "$bench" >&2
+      return 1
+    fi
   fi
   systemctl --user set-property --runtime "$BR_BENCH_SLICE" AllowedCPUs="$bench" || return 2
   for s in $BR_FENCED_SLICES; do
@@ -213,15 +288,32 @@ br_run() { # <owner> <cpulist> <command> [args...]
     return 64
   fi
   # ZEEBRA_BENCH_RESERVE_EXCLUSIVE=1 (bench-job publication mode) takes the machine-wide lock instead.
-  local scope="$cpus"
-  [ "${ZEEBRA_BENCH_RESERVE_EXCLUSIVE:-}" = 1 ] && scope=""
+  local scope="$cpus" lanes
+  if [ "${ZEEBRA_BENCH_RESERVE_EXCLUSIVE:-}" = 1 ]; then
+    scope=""
+  elif [ "${ZEEBRA_BENCH_RESERVE_LANES:-}" = 1 ]; then
+    lanes="$(br_lanes "$cpus" "$bench")" || return 2
+    scope="$(paste -sd'|' <<<"$lanes")"
+  fi
+  if [[ "$scope" == *'|'* ]]; then
+    # The pin has to wait for the grant, so it is a second entry into this script under the lock.
+    ZEEBRA_BENCHLOCK_CPUS="$scope" exec bash "$(dirname "${BASH_SOURCE[0]}")/benchlock.sh" "$owner" \
+      bash "${BASH_SOURCE[0]}" _pin "$@"
+  fi
   ZEEBRA_BENCHLOCK_CPUS="$scope" exec bash "$(dirname "${BASH_SOURCE[0]}")/benchlock.sh" "$owner" \
     systemd-run --user --scope --quiet --collect --slice="$BR_BENCH_SLICE" -p AllowedCPUs="$cpus" -- \
     taskset --cpu-list "$cpus" "$@"
 }
 
+br_pin() { # <command> [args...]  -- under benchlock, on the lane it granted
+  local cpus="${ZEEBRA_BENCHLOCK_GRANTED:-}"
+  [ -n "$cpus" ] || { printf 'bench-reserve: _pin runs only under a lane-granting benchlock\n' >&2; return 64; }
+  exec systemd-run --user --scope --quiet --collect --slice="$BR_BENCH_SLICE" -p AllowedCPUs="$cpus" -- \
+    taskset --cpu-list "$cpus" "$@"
+}
+
 br_usage() {
-  sed -n '3,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
 }
 
 br_main() {
@@ -235,6 +327,15 @@ br_main() {
     run)
       [ "$#" -ge 3 ] || { br_usage; return 64; }
       br_run "$@"
+      ;;
+    lanes)
+      [ "$#" -eq 1 ] || { br_usage; return 64; }
+      br_status --quiet || { printf 'bench-reserve: no verified reservation\n' >&2; return 2; }
+      br_lanes "$1" "$(br_state_get bench)"
+      ;;
+    _pin)
+      [ "$#" -ge 1 ] || { br_usage; return 64; }
+      br_pin "$@"
       ;;
     *) br_usage; return 64 ;;
   esac

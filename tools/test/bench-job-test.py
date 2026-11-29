@@ -33,8 +33,16 @@ case "$1" in
   spin) i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); done; echo '{"status":"ok"}' ;;
 esac
 '''
-FAKE_RESERVE = ('#!/bin/sh\n[ "$1" = run ] || exit 64\nshift 3\n'
+# LANE_LOG records what each launch asked for; FAKE_GRANT is the lane a lane-offering run is given,
+# as tools/benchlock.sh would export it.
+FAKE_RESERVE = ('#!/bin/sh\n[ "$1" = run ] || exit 64\ncpus="$3"\nshift 3\n'
                 '[ -z "${RESERVE_LOG:-}" ] || echo "exclusive=${ZEEBRA_BENCH_RESERVE_EXCLUSIVE:-}" >"$RESERVE_LOG"\n'
+                '[ -z "${LANE_LOG:-}" ] || echo "cpus=$cpus lanes=${ZEEBRA_BENCH_RESERVE_LANES:-}" >>"$LANE_LOG"\n'
+                'unset ZEEBRA_BENCHLOCK_GRANTED\n'
+                'if [ -z "${ZEEBRA_BENCH_RESERVE_EXCLUSIVE:-}" ]; then\n'
+                '  ZEEBRA_BENCHLOCK_GRANTED="$cpus"\n'
+                '  [ -z "${ZEEBRA_BENCH_RESERVE_LANES:-}" ] || ZEEBRA_BENCHLOCK_GRANTED="${FAKE_GRANT:-$cpus}"\n'
+                '  export ZEEBRA_BENCHLOCK_GRANTED\nfi\n'
                 'exec "$@"\n')
 COMMIT = 'c0ffee' * 6 + 'c0ff'
 FIXTURE = TOOLS / 'test' / 'fixtures' / 'bench-job-competitive.json'
@@ -463,6 +471,74 @@ class BenchJobTest(unittest.TestCase):
         dev = self.job(self.manifest(reps=1, instances=(('i3', ['ok']),)))
         self.cli('run', dev, check=0)
         self.assertEqual(log.read_text().strip(), 'exclusive=')
+
+    # A dev job offers its lanes, runs every attempt on the one it is granted, and reports it.
+    def test_dev_job_runs_on_the_granted_lane(self):
+        log = self.tmp / 'lane.log'
+        self.env.update(LANE_LOG=str(log), FAKE_GRANT='1')
+        job = self.job(self.manifest(reps=1))
+        self.cli('run', job, check=0)
+        self.assertEqual(log.read_text().split('\n')[0], 'cpus=0 lanes=1')
+        self.assertEqual({a['metadata']['cpus'] for a in self.state(job)['attempts']}, {'1'})
+        self.assertEqual((self.jobs / job / 'lane').read_text().strip(), '1')
+        report = json.loads(self.cli('report', job, '--json', check=0).stdout)
+        self.assertEqual(report['provenance']['cpus'], '1')
+
+    # A resumed job asks for the lane it started on and offers no other.
+    def test_resume_stays_on_the_first_lane(self):
+        log = self.tmp / 'lane.log'
+        self.env.update(LANE_LOG=str(log), FAKE_GRANT='1')
+        job = self.job(self.manifest(reps=1))
+        self.cli('run', job, check=0)
+        self.env['FAKE_GRANT'] = '0'
+        self.cli('resume', job, check=0)
+        self.assertEqual(log.read_text().split(), ['cpus=0', 'lanes=1', 'cpus=1', 'lanes='])
+        self.assertEqual((self.jobs / job / 'lane').read_text().strip(), '1')
+
+    # A job that ran before lanes were recorded resumes on its manifest's CPUs, not on a free lane.
+    def test_resume_without_a_recorded_lane_offers_none(self):
+        log = self.tmp / 'lane.log'
+        job = self.job(self.manifest(reps=1))
+        self.cli('run', job, check=0)
+        (self.jobs / job / 'lane').unlink()
+        self.env.update(LANE_LOG=str(log), FAKE_GRANT='1')
+        self.cli('resume', job, check=0)
+        self.assertEqual(log.read_text().strip(), 'cpus=0 lanes=')
+
+    # A job granted its manifest's own CPUs records that too, so a resume cannot move it.
+    def test_the_first_lane_is_recorded_like_any_other(self):
+        job = self.job(self.manifest(reps=1))
+        self.cli('run', job, check=0)
+        self.assertEqual({a['metadata']['cpus'] for a in self.state(job)['attempts']}, {'0'})
+        self.assertEqual((self.jobs / job / 'lane').read_text().strip(), '0')
+
+    # A publication job is pinned to its manifest's CPUs: no lanes offered, none recorded.
+    def test_publication_job_is_not_offered_lanes(self):
+        self.fake_context()
+        log = self.tmp / 'lane.log'
+        self.env.update(LANE_LOG=str(log), FAKE_GRANT='1', ZEEBRA_BENCHLOCK_GRANTED='1')
+        job = self.job(self.manifest(mode='publication', reps=1))
+        self.cli('run', job, check=0)
+        self.assertEqual(log.read_text().strip(), 'cpus=0 lanes=')
+        self.assertEqual({a['metadata']['cpus'] for a in self.state(job)['attempts']}, {'0'})
+        self.assertFalse((self.jobs / job / 'lane').exists())
+
+    # A grant that is not the manifest's CPU list moved elsewhere is refused before any attempt.
+    def test_a_lane_of_another_shape_is_refused(self):
+        self.env['FAKE_GRANT'] = '0-1'
+        job = self.job(self.manifest(reps=1))
+        r = self.cli('run', job, check=bj.EXIT_REFUSED)
+        self.assertIn('lane', r.stderr)
+        self.assertEqual(self.state(job)['attempts'], [])
+
+    # The lane replaces run.cpus for the runner: attempts take its first CPUs, the harness the rest.
+    def test_on_lane_moves_attempts_and_harness(self):
+        m = self.manifest()
+        m['run']['cpus'] = '8-11'
+        moved = bj.on_lane(m, '24-27')
+        self.assertEqual(bj.attempt_cpus(moved, 2), '24-25')
+        self.assertEqual(bj.harness_cpus(moved, '24-25'), {26, 27})
+        self.assertEqual(m['run']['cpus'], '8-11')
 
     # An arm with its own `workers` runs only at those counts; a count outside run.workers is refused.
     def test_arm_workers_restrict_the_plan(self):
