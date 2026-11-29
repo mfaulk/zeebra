@@ -981,11 +981,15 @@ mod tests {
         lane_keeps_the_basis(&katsura::<5, F>());
     }
 
-    /// #1183: the lane is opt-in at every preset.
+    /// #1273: conventional F4's lane pass is opt-in at every preset, and the signature engine's
+    /// lane is on at the default and `recommended` and off at `baseline`.
     #[test]
-    fn test_31_bit_lane_is_off_at_every_preset() {
+    fn test_31_bit_lane_presets() {
         assert!(!F4Options::default().prime31_lane);
         assert!(!F4Options::baseline().prime31_lane);
         assert!(!F4Options::recommended().prime31_lane);
+        assert!(F4Options::default().signature_prime31_lane);
+        assert!(F4Options::recommended().signature_prime31_lane);
+        assert!(!F4Options::baseline().signature_prime31_lane);
     }
 }
