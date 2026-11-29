@@ -62,7 +62,7 @@ pub struct RunTestBatch {
     pub targets: usize,
     pub runs: usize,
     pub longest_run: usize,
-    /// Runs, and the products their zero rows took, by [`bucket`] of run length.
+    /// Runs, and the products their zero rows took, by run length: 1, 2–3, 4–7, …, 64 and more.
     pub runs_by_length: [usize; BUCKETS],
     pub zero_products_by_length: [u64; BUCKETS],
     /// Targets by outcome, and their products. Promoted rows included.
@@ -644,7 +644,7 @@ mod tests {
             true
         };
         assert_eq!(groups(10, false, 2, &mut pass), (10, false));
-        assert_eq!(seen, [0..10]);
+        assert_eq!(seen, vec![(0..10)]);
 
         seen.clear();
         let fail = |g: Range<usize>| {
@@ -652,7 +652,7 @@ mod tests {
             false
         };
         assert_eq!(groups(10, false, 2, fail), (0, true));
-        assert_eq!(seen, [0..10]);
+        assert_eq!(seen, vec![(0..10)]);
 
         seen.clear();
         let pass = |g: Range<usize>| {
