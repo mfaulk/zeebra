@@ -43,7 +43,11 @@ pub mod variants;
 
 use std::time::Duration;
 
-use crate::{grobner::f4::F4Error, poly::MonomialOrder, FiniteField, MultivariatePolynomial};
+use crate::{
+    grobner::f4::{F4Error, F4Options, ParallelForward, ParallelSymbolic},
+    poly::MonomialOrder,
+    FiniteField, MultivariatePolynomial,
+};
 
 /// Budgets and checks. Not [`crate::grobner::F4Options`]: that struct is not `#[non_exhaustive]`,
 /// so this engine takes its own (RFC §6).
@@ -503,4 +507,29 @@ pub fn sig_f4_reported<const N: usize, F: FiniteField>(
     let mut statistics = SigF4Statistics::default();
     let result = engine::run(generators, order, options, &mut statistics);
     (result, statistics)
+}
+
+/// Conventional F4's options for a leg that finishes a signature run (#1076's carry, #1140's
+/// handoff): shipping defaults on the engine's workers, under
+/// `wall`.
+fn conventional_options(options: &SigF4Options, wall: Option<Duration>) -> F4Options {
+    let workers = options.workers.max(1);
+    F4Options {
+        max_wall_time: wall,
+        parallel_forward: if workers == 1 {
+            ParallelForward::Serial
+        } else {
+            ParallelForward::Auto {
+                max_workers: workers,
+            }
+        },
+        parallel_symbolic: if workers == 1 {
+            ParallelSymbolic::Serial
+        } else {
+            ParallelSymbolic::Auto {
+                max_workers: workers,
+            }
+        },
+        ..F4Options::default()
+    }
 }
