@@ -112,6 +112,36 @@ Placement is part of a figure. A 16-worker run means 16 physical cores, CPUs 8-2
 with their siblings idle — not one CCD's 16 hardware threads, which would pair every worker with
 another on one core and measure something else.
 
+#### Lanes: more than one dev job at a time (#1338)
+
+A **lane** of a CPU list is that list moved by whole CCDs onto other reserved CCDs. Every CPU keeps
+its position within its CCD, and no two lanes share a CCD:
+
+```sh
+tools/bench-reserve.sh reserve 1,2,3,4   # may be run over a live `reserve 1,2`: adding CCDs needs no release
+tools/bench-reserve.sh lanes 8-23        # 8-23 and 24-39
+tools/bench-reserve.sh lanes 8           # 8, 16, 24 and 32
+```
+
+`run` with `ZEEBRA_BENCH_RESERVE_LANES=1` offers `benchlock` every lane of its CPU list
+(`ZEEBRA_BENCHLOCK_CPUS=8-23|24-39`). The run takes the first lane whose CCD locks are all free,
+polls while none is, and is pinned to the one it gets. The command reads that list from
+`ZEEBRA_BENCHLOCK_GRANTED`, and START records it as `lock=ccd:3,4 cpus=24-39`. `bench-job` does
+this for every dev job (*Modes* below). A plain `run` is pinned to the list it names, as before.
+
+- **How many lanes there are is set by the reservation and the list.** The default reservation,
+  CCDs 1-2, gives a list spanning both (`8-23`, which every manifest so far names) one lane, so
+  nothing runs side by side. A list inside one CCD (`8-15`) has two lanes there, and
+  `reserve 1,2,3,4` gives `8-23` a second. That takes 16 more cores from every other session.
+- **A second lane is not calibrated.** Two benchmarks on disjoint CCDs share no cache but do share
+  DRAM bandwidth. [#1107](../research/concurrent-benchmark-calibration.md) found A/B effects keep
+  their size, sign and rank under bandwidth load (H2 70/70, H3 7/7), but its preregistered verdict
+  for concurrent dev A/B was no-go, and it never ran a benchmark beside a benchmark. Use a second
+  lane for paired dev ratios only. Each attempt's `contamination.metrics.benchlock_owners` names
+  the jobs that held a lock beside it, so a lane-shared attempt can be found afterwards.
+- A plain `reserve` under a wider live reservation leaves the wider one standing and exits 0.
+  Shrinking a reservation still takes a `release`.
+
 #### Calibration
 
 Measured at `faa015e6` (library source of `527a105e`), 2026-11-16/17; data, scripts and the full
@@ -529,6 +559,7 @@ one-time `sudo install -d -o "$USER" /buildcache/bench-jobs`.
     inputs/<instance>/...   copied instance files (`path`, and `inputs/<instance>/<key>/` per named input)
     journal/                StudyJournal: header.json (plan, limits), journal.jsonl, blobs/
     started                 pid and time of the first run; its absence means queued
+    lane                    the CPU list a dev job was granted on its first run (#1338)
     run.lock                flock held by the live runner
     current.json            the attempt in flight, with its start time
     cancel                  a cancel request for the live runner
@@ -577,7 +608,10 @@ is re-run on `resume --force-uncancel`, which journals a `resume` record after t
 than rewriting it.
 
 **Modes.** `mode` is `dev` or `publication` and is recorded in the manifest and journal header.
-A dev job runs under the CCD-scoped lock. A publication job takes the exclusive, machine-wide
+A dev job runs under the CCD-scoped lock, on whichever lane of `run.cpus` is free (*Lanes* above):
+`run.cpus` is then a shape, and the job's `lane` file is where it ran. The lane is chosen once. A
+`resume` asks for that lane and waits for it, so paired repetitions never straddle two placements,
+and `report` prints the lane as `cpus`. A publication job is never moved: it takes the exclusive, machine-wide
 lock (`bench-reserve run` with `ZEEBRA_BENCH_RESERVE_EXCLUSIVE=1`). Before every attempt, not
 only the first, it checks `bench_contamination.publication_refusals` and re-checks every 60 s
 while they stand. A compiler that starts mid-job therefore holds the next attempt until it exits,

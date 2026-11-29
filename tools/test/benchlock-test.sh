@@ -347,6 +347,52 @@ contains "ccd: an unscoped START records lock=exclusive" "lock=exclusive" "$(log
 # A malformed scope is refused before anything is queued.
 ZEEBRA_BENCHLOCK_CPUS='8-' run_benchlock t-bad-scope true >/dev/null 2>&1
 check_rc "ccd: a malformed ZEEBRA_BENCHLOCK_CPUS is a usage error" 64 $?
+
+# --- lane alternatives (#1338) ---------------------------------------------
+#
+# `a|b` offers several placements. The run takes the first whose CCDs are all free and tells its
+# command which one it was given.
+
+lane_run() { # <owner> <timeout-s> <scope> <command...>  -- stdout is the command's
+  local owner="$1" limit="$2" scope="$3"
+  shift 3
+  ZEEBRA_BENCHLOCK_CPUS="$scope" ZEEBRA_BENCHLOCK_POLL=0.1 ZEEBRA_BENCHLOCK_DIR="$DIR" \
+    timeout "$limit" bash "$BENCHLOCK" "$owner" "$@" 2>/dev/null
+}
+
+# With every lane free the first one listed is taken.
+check "lane: the first free alternative is taken" "0-1" \
+  "$(lane_run t-lane-first 3 '0-1|2-3' printenv ZEEBRA_BENCHLOCK_GRANTED)"
+contains "lane: START records the granted lane only" "lock=ccd:0 cpus=0-1 " "$(log_line START)"
+# With the first lane's CCD held the run does not queue behind it.
+hold "$DIR/benchlock.ccd0.lock" -x
+check "lane: a held first alternative is skipped" "2-3" \
+  "$(lane_run t-lane-second 3 '0-1|2-3' printenv ZEEBRA_BENCHLOCK_GRANTED)"
+contains "lane: START records the lane that was free" "lock=ccd:1 cpus=2-3 " "$(log_line START)"
+# With every lane held the run waits, and takes whichever frees first.
+flock -x "$DIR/benchlock.ccd1.lock" -c 'sleep 1' &
+SHORT=$!
+sleep 0.3
+lane_run t-lane-wait 0.5 '0-1|2-3' true >/dev/null
+check_rc "lane: every alternative held means waiting" 124 $?
+check "lane: the waiting run never STARTed" 0 "$(grep -c '  START  *t-lane-wait ' "$DIR/benchlock.log")"
+check "lane: the first lane to free is taken" "2-3" \
+  "$(lane_run t-lane-freed 3 '0-1|2-3' printenv ZEEBRA_BENCHLOCK_GRANTED)"
+wait "$SHORT" 2>/dev/null
+kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null
+# A single list is granted as itself, so a command can always read where it runs.
+check "lane: a single list is its own grant" "2-3" \
+  "$(lane_run t-lane-single 3 '2-3' printenv ZEEBRA_BENCHLOCK_GRANTED)"
+# A lane spanning two CCDs is free only when both are: a half-held lane is not taken piecemeal.
+# (Last of the lock tests: a killed holder's child keeps its lock until its sleep ends.)
+hold "$DIR/benchlock.ccd1.lock" -x
+lane_run t-lane-span 0.5 '0-3|2-3' true >/dev/null
+check_rc "lane: a lane with one CCD held is not free" 124 $?
+kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null
+# One malformed alternative refuses the whole request before anything is queued.
+lane_run t-lane-bad 3 '0-1|x-' true >/dev/null
+check_rc "lane: a malformed alternative is a usage error" 64 $?
+check "lane: a refused request is never QUEUED" 0 "$(grep -c '  QUEUED  *t-lane-bad ' "$DIR/benchlock.log")"
 unset ZEEBRA_BENCHLOCK_SYS
 
 # --- a reservation is visible to runs that did not make it (#848) ----------

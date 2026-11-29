@@ -121,6 +121,11 @@
 # CCDs. Scoping changes what is locked, not where the command runs: `tools/bench-reserve.sh run`
 # is what pins it to a reserved CCD and keeps other work off it.
 #
+# Lanes (#1338). The list may offer alternatives, `8-23|24-39`: the run takes the first whose CCD
+# locks are all free, waiting while none is. The command reads the list it was granted from
+# `ZEEBRA_BENCHLOCK_GRANTED`, which a single list also sets and an unscoped run clears; START
+# records the granted list alone.
+#
 # Test seams, used by `tools/test/benchlock-test.sh` and not meant for callers:
 # `ZEEBRA_BENCHLOCK_PROC` relocates `/proc`, `ZEEBRA_BENCHLOCK_SYS` relocates
 # `/sys/devices/system/cpu`.
@@ -145,6 +150,21 @@ bl_ccds() { # <cpulist>
     ids+=("$id")
   done
   printf '%s\n' "${ids[@]}" | sort -nu | paste -sd' '
+}
+
+# Take every CCD lock in the list without waiting, or none of them: a lane half-held while its
+# other half is awaited would block a neighbour for nothing.
+bl_try_ccds() { # <state-dir> <ccd ids, space separated>  ->  rc 0 all held, 1 none held
+  local id fd held=()
+  for id in $2; do
+    if exec {fd}>"$1/benchlock.ccd$id.lock" && flock -n "$fd"; then
+      held+=("$fd")
+    else
+      [ -z "${fd:-}" ] || exec {fd}>&-
+      for fd in "${held[@]}"; do exec {fd}>&-; done
+      return 1
+    fi
+  done
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -364,15 +384,19 @@ bl_main() {
   trap bl_on_exit EXIT
 
   # Resolved before QUEUED, so a bad scope is refused rather than queued.
-  local scope="${ZEEBRA_BENCHLOCK_CPUS:-}" ccds="" lock_desc=exclusive rc=0
+  local scope="${ZEEBRA_BENCHLOCK_CPUS:-}" ccds="" lock_desc=exclusive rc=0 lane lanes=() lane_ccds=()
+  unset ZEEBRA_BENCHLOCK_GRANTED
   if [ -n "$scope" ]; then
-    ccds="$(bl_ccds "$scope")" || rc=$?
-    if [ "$rc" -ne 0 ]; then
-      printf 'benchlock: ZEEBRA_BENCHLOCK_CPUS=%s does not resolve to CCDs (rc %s)\n' "$scope" "$rc" >&2
-      trap - EXIT
-      return "$rc"
-    fi
-    lock_desc="ccd:${ccds// /,} cpus=$scope"
+    IFS='|' read -ra lanes <<<"$scope"
+    for lane in "${lanes[@]}"; do
+      ccds="$(bl_ccds "$lane")" || rc=$?
+      if [ "$rc" -ne 0 ]; then
+        printf 'benchlock: ZEEBRA_BENCHLOCK_CPUS=%s does not resolve to CCDs (rc %s)\n' "$scope" "$rc" >&2
+        trap - EXIT
+        return "$rc"
+      fi
+      lane_ccds+=("$ccds")
+    done
   else
     # A reservation (`tools/bench-reserve.sh`) takes CPUs out of every other session's cpuset, so
     # a `taskset` onto them fails with "Invalid argument" and the rest of the box is carrying the
@@ -401,12 +425,35 @@ bl_main() {
     return 2
   }
   local id fd
-  for id in $ccds; do
-    exec {fd}>"$state_dir/benchlock.ccd$id.lock" && flock "$fd" || {
-      printf 'benchlock: did not acquire the CCD %s lock\n' "$id" >&2
-      return 2
-    }
-  done
+  if [ "${#lanes[@]}" -eq 1 ]; then
+    for id in ${lane_ccds[0]}; do
+      exec {fd}>"$state_dir/benchlock.ccd$id.lock" && flock "$fd" || {
+        printf 'benchlock: did not acquire the CCD %s lock\n' "$id" >&2
+        return 2
+      }
+    done
+    scope="${lanes[0]}" ccds="${lane_ccds[0]}"
+  elif [ "${#lanes[@]}" -gt 1 ]; then
+    # `flock` cannot wait on whichever of several locks frees first, so this polls. A signal while
+    # still queued ends the wait with no START, as it does for a blocked single-lane waiter.
+    local i granted=""
+    while [ -z "$granted" ]; do
+      for i in "${!lanes[@]}"; do
+        if bl_try_ccds "$state_dir" "${lane_ccds[$i]}"; then granted="$i"; break; fi
+      done
+      [ -n "$granted" ] && break
+      sleep "${ZEEBRA_BENCHLOCK_POLL:-2}"
+      if [ -n "$BL_SIGNALLED" ]; then
+        trap - EXIT
+        return "$((128 + BL_SIGNALLED))"
+      fi
+    done
+    scope="${lanes[$granted]}" ccds="${lane_ccds[$granted]}"
+  fi
+  if [ -n "$scope" ]; then
+    lock_desc="ccd:${ccds// /,} cpus=$scope"
+    export ZEEBRA_BENCHLOCK_GRANTED="$scope"
+  fi
 
   BL_STARTED_AT=$(date +%s)
   # Captured at START and not before: `setsid nohup ... &` reparents the run to init immediately,
