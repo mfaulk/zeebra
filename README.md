@@ -130,6 +130,11 @@ residual, so the dense-MQ gap is in how much work there is, not in the arithmeti
 basis terms as monomial-table ids (`SigF4Options::id_terms`, opt-in), which gives bit-identical
 bases. On laptop development rows it lowers peak RSS by 12–54% at unchanged wall
 ([note](docs/research/sigf4-id-terms.md)). The pinned measurement and the decision on whether to
-keep it wait for the bench host.
+keep it wait for the bench host. A matrix-level comparison against
+FFLAS-FFPACK, SpaSM, M4RI and FLINT (separate processes, verified entry for entry before timing)
+has a laptop development read: on pinned F4 batches Zeebra's elimination is ahead of all four. It
+is behind on dense small-prime and 64-bit matrices and on GF(2) dense, and the general `Matrix`
+rank and product are 4–23× behind. The pinned read waits for the bench host
+([note](docs/research/linear-algebra-comparands.md)).
 
 Licensed under the [MIT licence](LICENSE-MIT).
