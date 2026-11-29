@@ -26,10 +26,11 @@ use zeebra::{
             fglm_to_lex_with_options, module_census, shape_lex_basis, ConversionRoute,
             ConversionStrategy, FglmError, FglmOptions, FglmStatistics, QuotientAlgebra,
         },
-        F4Options, ParallelForward, ParallelSymbolic,
+        solve_one_planned, F4Options, ParallelForward, ParallelSymbolic, PlannedSolveOptions,
+        SolveOutcome,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
-    FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
+    FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
@@ -43,6 +44,9 @@ enum Arm {
     Shape,
     DirectLex,
     Probe,
+    /// The default planner, `solve_one_planned` with `PlannedSolveOptions::default()` (#1188): a
+    /// point, not a basis.
+    Planned,
 }
 
 impl Arm {
@@ -54,6 +58,7 @@ impl Arm {
             "shape" => Self::Shape,
             "direct-lex" => Self::DirectLex,
             "probe" => Self::Probe,
+            "planned" => Self::Planned,
             _ => return None,
         })
     }
@@ -189,16 +194,21 @@ fn names(n: usize, extra: bool) -> Vec<String> {
 /// - `wdns-N-d`: adds `y^2 - 1` with `y` first, so `x_{N-1}` does not separate: non-shape, D = 2 d^N.
 /// - `wdnr-N-d`: adds `y^2` instead: nonradical and non-shape, D = 2 d^N.
 /// - `wdsq-N-d`: squares the last generator: nonradical, D = 2 d^N.
+/// - `wdcu-N-d`: cubes the last generator: nonradical, D = 3 d^N (#1143).
+/// - `wdsq0-N-d`: squares the first generator instead: nonradical, D = 2 d^N (#1143).
 fn chain(kind: &str, n: usize, d: u32) -> (Vec<String>, Vec<String>) {
     let last = n - 1;
     let mut generators: Vec<String> = (0..last).map(|i| format!("x{i}^{d}-x{}", i + 1)).collect();
-    if kind == "wdsq" {
-        generators.push(format!(
+    match kind {
+        "wdsq" => generators.push(format!(
             "x{last}^{}-2*x{last}^{d}*x0-2*x{last}^{d}+x0^2+2*x0+1",
             2 * d
-        ));
-    } else {
-        generators.push(format!("x{last}^{d}-x0-1"));
+        )),
+        "wdcu" => generators.push(difference_power(last, d, 0, true, 3)),
+        _ => generators.push(format!("x{last}^{d}-x0-1")),
+    }
+    if kind == "wdsq0" {
+        generators[0] = difference_power(0, d, 1, false, 2);
     }
     match kind {
         "wdns" => generators.insert(0, "y^2-1".into()),
@@ -206,6 +216,46 @@ fn chain(kind: &str, n: usize, d: u32) -> (Vec<String>, Vec<String>) {
         _ => {}
     }
     (names(n, matches!(kind, "wdns" | "wdnr")), generators)
+}
+
+/// `(x_a^d - x_b - c)^k` expanded, with `c` 1 or 0, as text the parser reads.
+fn difference_power(a: usize, d: u32, b: usize, plus_one: bool, k: u32) -> String {
+    let binomial =
+        |n: u32, r: u32| -> i64 { (0..r).fold(1, |acc, i| acc * (n - i) as i64 / (i + 1) as i64) };
+    let mut text = String::new();
+    // (x_a^d - v)^k = sum_j C(k, j) (-1)^j x_a^{d(k-j)} v^j, and v^j = sum_i C(j, i) x_b^i c^{j-i}.
+    for j in 0..=k {
+        for i in (0..=j).filter(|&i| plus_one || i == j) {
+            let coefficient = binomial(k, j) * binomial(j, i) * if j % 2 == 0 { 1 } else { -1 };
+            let factors: Vec<String> = [(a, d * (k - j)), (b, i)]
+                .into_iter()
+                .filter(|&(_, e)| e > 0)
+                .map(|(v, e)| {
+                    if e == 1 {
+                        format!("x{v}")
+                    } else {
+                        format!("x{v}^{e}")
+                    }
+                })
+                .collect();
+            let sign = if coefficient < 0 {
+                "-"
+            } else if text.is_empty() {
+                ""
+            } else {
+                "+"
+            };
+            let magnitude = coefficient.unsigned_abs();
+            let term = match (magnitude, factors.is_empty()) {
+                (m, true) => m.to_string(),
+                (1, false) => factors.join("*"),
+                (m, false) => format!("{m}*{}", factors.join("*")),
+            };
+            text.push_str(sign);
+            text.push_str(&term);
+        }
+    }
+    text
 }
 
 fn render<const N: usize, F: FiniteField>(
@@ -268,7 +318,7 @@ fn generated<const N: usize, F: FiniteField>(family: &str, seed: u64) -> Option<
     Some(render(&system, &names(N, false)))
 }
 
-/// A named input: `wd|wdns|wdnr|wdsq-N-d`, `katsura-N`, `cyclic-N` or `pquad-N-seed`.
+/// A named input: `wd|wdns|wdnr|wdsq|wdcu|wdsq0-N-d`, `katsura-N`, `cyclic-N` or `pquad-N-seed`.
 fn family(name: &str, modulus: u64) -> Result<Request, String> {
     let parts: Vec<&str> = name.split('-').collect();
     let number = |i: usize| -> Result<u64, String> {
@@ -278,8 +328,12 @@ fn family(name: &str, modulus: u64) -> Result<Request, String> {
             .ok_or(format!("{name}: expected a number in position {i}"))
     };
     let (variables, generators) = match parts[0] {
-        kind @ ("wd" | "wdns" | "wdnr" | "wdsq") => {
-            chain(kind, number(1)? as usize, number(2)? as u32)
+        kind @ ("wd" | "wdns" | "wdnr" | "wdsq" | "wdcu" | "wdsq0") => {
+            let n = number(1)? as usize;
+            if n < 2 {
+                return Err(format!("{name}: a chain needs at least two variables"));
+            }
+            chain(kind, n, number(2)? as u32)
         }
         kind @ ("katsura" | "cyclic" | "pquad") => {
             let n = number(1)? as usize;
@@ -323,7 +377,50 @@ struct Outcome<const N: usize, F: FiniteField> {
     call_ns: Duration,
 }
 
-fn pipeline<const N: usize, F: FiniteField>(
+/// The default planner at the library's default budgets, as a caller who asks for one point gets
+/// it. The workers and wall flags do not apply; the last attempt's FGLM statistics are reported.
+fn planned<const N: usize, F: KnownOrder>(
+    system: &[MultivariatePolynomial<N, F>],
+    mut outcome: Outcome<N, F>,
+    started: Instant,
+) -> Outcome<N, F> {
+    let options = PlannedSolveOptions::default();
+    let (result, plan) = solve_one_planned(system, &mut StdRng::seed_from_u64(1), &options);
+    outcome.call_ns = started.elapsed();
+    outcome.f4_workers = 0;
+    outcome.fglm = plan.attempts.iter().rev().find_map(|a| a.statistics.fglm);
+    let answer = match &result {
+        Ok(SolveOutcome::Point(_)) => "point",
+        Ok(SolveOutcome::NoBaseFieldPoint) => "no_base_field_point",
+        Ok(SolveOutcome::Inconsistent) => "inconsistent",
+        Err(e) => {
+            outcome.status = "stopped";
+            outcome.error = Some(format!("{e:?}"));
+            "inconclusive"
+        }
+    };
+    let attempts = plan.attempts.iter().map(|a| {
+        Json::object([
+            ("strategy", Json::string(format!("{:?}", a.strategy))),
+            ("choice", Json::string(format!("{:?}", a.choice))),
+            ("elapsed_ns", Json::nanos(a.elapsed)),
+            (
+                "result",
+                Json::string(match &a.result {
+                    Ok(class) => format!("{class:?}"),
+                    Err(e) => format!("{e:?}"),
+                }),
+            ),
+        ])
+    });
+    outcome.probe = vec![
+        ("planned_outcome", Json::string(answer)),
+        ("planned_attempts", Json::Array(attempts.collect())),
+    ];
+    outcome
+}
+
+fn pipeline<const N: usize, F: KnownOrder>(
     system: &[MultivariatePolynomial<N, F>],
     arm: Arm,
     workers: usize,
@@ -336,6 +433,9 @@ fn pipeline<const N: usize, F: FiniteField>(
         f4_workers: workers,
         ..Outcome::default()
     };
+    if arm == Arm::Planned {
+        return planned(system, outcome, started);
+    }
     let order = if arm == Arm::DirectLex { LEX } else { GREVLEX };
     let options = f4_options(workers, wall);
     // The signature dispatch is graded-only (#986), so lex runs conventional F4, as the
@@ -365,6 +465,7 @@ fn pipeline<const N: usize, F: FiniteField>(
     let budget_options = fglm_options(budget, ConversionStrategy::Classical);
     let converted: Result<Option<Vec<_>>, String> = match arm {
         Arm::DirectLex => Ok(Some(source)),
+        Arm::Planned => unreachable!("the planned arm returns before F4"),
         Arm::Adaptive | Arm::Wiedemann | Arm::Classical => {
             let options = fglm_options(budget, arm.strategy().expect("a converting arm"));
             fglm_to_lex_with_options(&source, GREVLEX, &options)
@@ -535,7 +636,7 @@ fn basis_m33<const N: usize, F: FiniteField>(
     sha256_hex(&data)
 }
 
-fn report<const N: usize, F: FiniteField>(
+fn report<const N: usize, F: KnownOrder>(
     request: &Request,
     arm: Arm,
     workers: usize,
@@ -646,8 +747,8 @@ fn main() {
         return;
     }
     let arm_name = value("--arm").unwrap_or_else(|| "adaptive".into());
-    let arm =
-        Arm::parse(&arm_name).expect("--arm adaptive|wiedemann|classical|shape|direct-lex|probe");
+    let arm = Arm::parse(&arm_name)
+        .expect("--arm adaptive|wiedemann|classical|shape|direct-lex|probe|planned");
     let workers: usize = value("--workers").map_or(1, |w| w.parse().expect("--workers"));
     let wall = Duration::from_secs(value("--wall-s").map_or(600, |s| s.parse().expect("--wall-s")));
     let budget = match value("--budget").as_deref() {
@@ -784,6 +885,73 @@ mod tests {
         let outcome = run::<4>("wdnr-3-6", Arm::Adaptive, Budget::Lifted);
         assert_eq!(outcome.fglm.as_ref().unwrap().quotient_dimension, 432);
         assert_eq!(outcome.basis, Some(reference));
+    }
+
+    /// #1143's new supports: the last generator cubed (D = 3 d^N) and the first squared
+    /// (D = 2 d^N). Each is already a grevlex basis, and every arm returns direct lex's basis.
+    #[test]
+    fn new_nonradical_supports_agree_with_direct_lex() {
+        for (name, dimension) in [("wdcu-3-4", 192), ("wdsq0-3-4", 128)] {
+            let request = family(name, 65537).unwrap();
+            let reference = run::<3>(name, Arm::DirectLex, Budget::Lifted)
+                .basis
+                .unwrap();
+            for arm in [Arm::Adaptive, Arm::Wiedemann, Arm::Classical] {
+                let outcome = run::<3>(name, arm, Budget::Lifted);
+                let stats = outcome.fglm.as_ref().unwrap();
+                assert_eq!(stats.quotient_dimension, dimension, "{name} {arm:?}");
+                assert_eq!(
+                    basis_m33(outcome.basis.as_ref().unwrap(), 65537),
+                    basis_m33(&reference, 65537),
+                    "{name} {arm:?}"
+                );
+            }
+            // The input is its own reduced grevlex basis up to scaling: F4 leaves it unchanged.
+            let input = parse::<3>(&request);
+            assert_eq!(f4_basis(&input), f4_basis(&f4_basis(&input)), "{name}");
+            assert_eq!(f4_basis(&input).len(), input.len(), "{name}");
+        }
+        // The cubed generator is g^3 for g = x2^4 - x0 - 1, the squared one g^2 for g = x0^4 - x1.
+        let cubed = parse::<3>(&family("wdcu-3-4", 65537).unwrap());
+        let g = MultivariatePolynomial::parse("x2^4-x0-1", ["x0", "x1", "x2"]).unwrap();
+        assert_eq!(cubed[2], &(&g * &g) * &g);
+        let squared = parse::<3>(&family("wdsq0-3-4", 65537).unwrap());
+        let g = MultivariatePolynomial::parse("x0^4-x1", ["x0", "x1", "x2"]).unwrap();
+        assert_eq!(squared[0], &g * &g);
+        assert_eq!(
+            cubed[..2],
+            parse::<3>(&family("wd-3-4", 65537).unwrap())[..2]
+        );
+    }
+
+    /// The `planned` arm is the default planner (#1188): `ConservativeAuto` opens on grevlex then
+    /// conversion, so a D > 4096 shape row reaches the Wiedemann route and finds a point.
+    #[test]
+    fn planned_arm_runs_the_default_planner() {
+        let outcome = run::<2>("wd-2-70", Arm::Planned, Budget::Lifted);
+        assert_eq!(outcome.status, "complete", "{:?}", outcome.error);
+        assert!(outcome.basis.is_none());
+        let stats = outcome.fglm.unwrap();
+        assert_eq!(stats.quotient_dimension, 4900);
+        assert_eq!(stats.conversion_route, ConversionRoute::Wiedemann);
+        let attempts = probed(&outcome, "planned_attempts");
+        assert!(attempts.contains("GrevlexF4ThenFglm"), "{attempts}");
+        let answer = probed(&outcome, "planned_outcome");
+        assert!(
+            ["\"point\"", "\"no_base_field_point\""].contains(&answer.as_str()),
+            "{answer}"
+        );
+    }
+
+    fn probed<const N: usize>(outcome: &Outcome<N, F>, name: &str) -> String {
+        let (_, value) = outcome.probe.iter().find(|(n, _)| *n == name).unwrap();
+        value.to_json()
+    }
+
+    fn f4_basis<const N: usize>(
+        system: &[MultivariatePolynomial<N, F>],
+    ) -> Vec<MultivariatePolynomial<N, F>> {
+        zeebra::grobner::f4(system, GREVLEX).unwrap()
     }
 
     /// The shipping budget refuses the classical walk above D = 4096 with a typed error; since
