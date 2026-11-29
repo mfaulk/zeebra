@@ -1,0 +1,826 @@
+//! Stop-and-resume for conventional F4 at batch boundaries (#1228).
+//!
+//! A run under [`f4_resumable`] that stops on a limit hands back an [`F4Checkpoint`]: the basis
+//! so far, the pair set still pending, the chain criterion's handled set and the cumulative
+//! counters. Passing it to another call resumes the computation where it stopped, typically under a
+//! larger limit. The result is the same reduced basis the uninterrupted run returns, element for
+//! element, because a reduced Gröbner basis is unique for its ideal and order and the checkpoint
+//! preserves the loop's invariant: every pair not pending has a standard representation modulo
+//! the basis. A stop at a batch boundary resumes on the *same trajectory* as well, batch for batch.
+//!
+//! The file format is versioned, self-describing and checksummed. Resume refuses, with a typed
+//! [`CheckpointError`], a checkpoint written by another format or crate version, or for another
+//! field, ring, monomial order, input or pair configuration. Limits and instrumentation are free
+//! to change between runs, since raising a limit is the point. See
+//! `docs/research/f4-checkpoint-resume.md`.
+
+use std::{
+    fmt,
+    fs::{self, File},
+    io::{self, Write},
+    path::Path,
+};
+
+use crate::{
+    grobner::{
+        f4::{F4Error, F4Options, F4Statistics},
+        pairs::CriterionCounts,
+    },
+    poly::MonomialOrder,
+    util::Sha256,
+    FiniteField, Monomial, MultivariatePolynomial,
+};
+
+/// The on-disk format's version. Bumped on any change to the layout below.
+pub const CHECKPOINT_FORMAT_VERSION: u32 = 1;
+
+const MAGIC: &[u8; 8] = b"ZBF4CKPT";
+
+/// The commit stamped at build time through `ZEEBRA_GIT_COMMIT`, if the builder set it.
+const BUILD_COMMIT: Option<&str> = option_env!("ZEEBRA_GIT_COMMIT");
+
+/// What a checkpoint belongs to. Two runs with equal identities compute the same thing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckpointIdentity {
+    /// `CARGO_PKG_VERSION` of the writer.
+    pub crate_version: String,
+    /// The writer's commit when it was built with `ZEEBRA_GIT_COMMIT`, otherwise empty.
+    pub commit: String,
+    /// The coefficient field's Rust type name.
+    pub field: String,
+    /// The number of variables.
+    pub variables: u32,
+    /// The monomial order, as `Debug` writes it.
+    pub order: String,
+    /// The pair criteria and schedule, which define the pair set the checkpoint stores.
+    pub pairs: String,
+    /// SHA-256 over the generators as given, terms in a fixed order.
+    pub input_digest: [u8; 32],
+}
+
+impl CheckpointIdentity {
+    /// The identity of `generators` under `order` and `options`, written by this build.
+    pub fn of<const N: usize, F: FiniteField>(
+        generators: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+        options: &F4Options,
+    ) -> Self {
+        Self {
+            crate_version: env!("CARGO_PKG_VERSION").to_string(),
+            commit: BUILD_COMMIT.unwrap_or("").to_string(),
+            field: std::any::type_name::<F>().to_string(),
+            variables: N as u32,
+            order: format!("{order:?}"),
+            pairs: format!(
+                "{:?} schedule={}",
+                options.criteria,
+                options.schedule.name()
+            ),
+            input_digest: input_digest(generators),
+        }
+    }
+
+    /// The first field that differs, as `(name, expected, found)`.
+    fn first_difference(&self, found: &Self) -> Option<(&'static str, String, String)> {
+        let pairs: [(&'static str, String, String); 6] = [
+            (
+                "crate version",
+                self.crate_version.clone(),
+                found.crate_version.clone(),
+            ),
+            ("field", self.field.clone(), found.field.clone()),
+            (
+                "variables",
+                self.variables.to_string(),
+                found.variables.to_string(),
+            ),
+            ("monomial order", self.order.clone(), found.order.clone()),
+            (
+                "pair configuration",
+                self.pairs.clone(),
+                found.pairs.clone(),
+            ),
+            (
+                "input digest",
+                hex(&self.input_digest),
+                hex(&found.input_digest),
+            ),
+        ];
+        // A commit is compared only when both sides recorded one: an unstamped build cannot
+        // know its own, and refusing on that would refuse every checkpoint it wrote.
+        if !self.commit.is_empty() && !found.commit.is_empty() && self.commit != found.commit {
+            return Some(("commit", self.commit.clone(), found.commit.clone()));
+        }
+        pairs
+            .into_iter()
+            .find(|(_, expected, found)| expected != found)
+    }
+}
+
+/// The counters a resumed run continues from, so its statistics describe the whole computation.
+///
+/// Every other [`F4Statistics`] field covers the resumed segment only.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CarriedCounters {
+    /// [`F4Statistics::batches`].
+    pub batches: usize,
+    /// [`F4Statistics::pairs_considered`].
+    pub pairs_considered: usize,
+    /// [`F4Statistics::pairs_reduced`].
+    pub pairs_reduced: usize,
+    /// [`F4Statistics::elements_added`].
+    pub elements_added: usize,
+    /// [`F4Statistics::criteria`].
+    pub criteria: CriterionCounts,
+    /// [`F4Statistics::max_pair_degree`].
+    pub max_pair_degree: u64,
+    /// [`F4Statistics::max_terms`].
+    pub max_terms: usize,
+    /// [`F4Statistics::row_operations`].
+    pub row_operations: usize,
+    /// [`F4Statistics::zero_rows`].
+    pub zero_rows: usize,
+    /// [`F4Statistics::reducer_rows`].
+    pub reducer_rows: usize,
+    /// [`F4Statistics::max_matrix_rows`].
+    pub max_matrix_rows: usize,
+    /// [`F4Statistics::max_matrix_columns`].
+    pub max_matrix_columns: usize,
+    /// [`F4Statistics::step_degrees`].
+    pub step_degrees: Vec<u64>,
+}
+
+impl CarriedCounters {
+    pub(crate) fn from_statistics(statistics: &F4Statistics, criteria: CriterionCounts) -> Self {
+        Self {
+            batches: statistics.batches,
+            pairs_considered: statistics.pairs_considered,
+            pairs_reduced: statistics.pairs_reduced,
+            elements_added: statistics.elements_added,
+            criteria,
+            max_pair_degree: statistics.max_pair_degree,
+            max_terms: statistics.max_terms,
+            row_operations: statistics.row_operations,
+            zero_rows: statistics.zero_rows,
+            reducer_rows: statistics.reducer_rows,
+            max_matrix_rows: statistics.max_matrix_rows,
+            max_matrix_columns: statistics.max_matrix_columns,
+            step_degrees: statistics.step_degrees.clone(),
+        }
+    }
+
+    pub(crate) fn restore_into(&self, statistics: &mut F4Statistics) {
+        statistics.batches = self.batches;
+        statistics.pairs_considered = self.pairs_considered;
+        statistics.pairs_reduced = self.pairs_reduced;
+        statistics.elements_added = self.elements_added;
+        statistics.max_pair_degree = self.max_pair_degree;
+        statistics.max_terms = self.max_terms;
+        statistics.row_operations = self.row_operations;
+        statistics.zero_rows = self.zero_rows;
+        statistics.reducer_rows = self.reducer_rows;
+        statistics.max_matrix_rows = self.max_matrix_rows;
+        statistics.max_matrix_columns = self.max_matrix_columns;
+        statistics.step_degrees = self.step_degrees.clone();
+    }
+}
+
+/// The state of a stopped F4 run at a batch boundary.
+#[derive(Clone, Debug, PartialEq)]
+pub struct F4Checkpoint<const N: usize, F: FiniteField> {
+    pub(crate) identity: CheckpointIdentity,
+    /// Monic, in index order; pair keys index into it.
+    pub(crate) basis: Vec<MultivariatePolynomial<N, F>>,
+    pub(crate) pending: Vec<(usize, usize)>,
+    pub(crate) handled: Vec<(usize, usize)>,
+    pub(crate) track_handled: bool,
+    pub(crate) counters: CarriedCounters,
+}
+
+impl<const N: usize, F: FiniteField> F4Checkpoint<N, F> {
+    /// What this checkpoint belongs to.
+    pub fn identity(&self) -> &CheckpointIdentity {
+        &self.identity
+    }
+
+    /// The basis elements held, generators included.
+    pub fn basis_len(&self) -> usize {
+        self.basis.len()
+    }
+
+    /// Pairs still to be processed.
+    pub fn pending_pairs(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Pairs in the chain criterion's handled set.
+    pub fn handled_pairs(&self) -> usize {
+        self.handled.len()
+    }
+
+    /// Terms across the basis, which is what the checkpoint's size is mostly made of.
+    pub fn basis_terms(&self) -> usize {
+        self.basis.iter().map(|element| element.terms().len()).sum()
+    }
+
+    /// The counters the resumed run continues from.
+    pub fn counters(&self) -> &CarriedCounters {
+        &self.counters
+    }
+
+    /// The checkpoint in the versioned binary format.
+    ///
+    /// Little-endian throughout. Coefficients are written as the text [`Display`](fmt::Display)
+    /// gives, which [`FiniteField::from_str`] reads back exactly for every field in the crate. The
+    /// last 32 bytes are SHA-256 over everything before them.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(MAGIC);
+        put_u32(&mut out, CHECKPOINT_FORMAT_VERSION);
+        let identity = &self.identity;
+        for text in [
+            &identity.crate_version,
+            &identity.commit,
+            &identity.field,
+            &identity.order,
+            &identity.pairs,
+        ] {
+            put_str(&mut out, text);
+        }
+        put_u32(&mut out, identity.variables);
+        out.extend_from_slice(&identity.input_digest);
+
+        let counters = &self.counters;
+        for value in [
+            counters.batches,
+            counters.pairs_considered,
+            counters.pairs_reduced,
+            counters.elements_added,
+            counters.criteria.product,
+            counters.criteria.chain,
+            counters.criteria.gebauer_moller,
+            counters.max_terms,
+            counters.row_operations,
+            counters.zero_rows,
+            counters.reducer_rows,
+            counters.max_matrix_rows,
+            counters.max_matrix_columns,
+        ] {
+            put_u64(&mut out, value as u64);
+        }
+        put_u64(&mut out, counters.max_pair_degree);
+        put_u64(&mut out, counters.step_degrees.len() as u64);
+        for &degree in &counters.step_degrees {
+            put_u64(&mut out, degree);
+        }
+
+        put_u64(&mut out, self.basis.len() as u64);
+        for polynomial in &self.basis {
+            let terms = sorted_terms(polynomial);
+            put_u64(&mut out, terms.len() as u64);
+            for (monomial, coefficient) in terms {
+                for &exponent in &monomial.exponents {
+                    put_u32(&mut out, exponent);
+                }
+                put_str(&mut out, &coefficient.to_string());
+            }
+        }
+        for keys in [&self.pending, &self.handled] {
+            put_u64(&mut out, keys.len() as u64);
+            for &(left, right) in keys {
+                put_u64(&mut out, left as u64);
+                put_u64(&mut out, right as u64);
+            }
+        }
+        out.push(u8::from(self.track_handled));
+
+        let mut hasher = Sha256::new();
+        hasher.update(&out);
+        out.extend_from_slice(&hasher.finalize());
+        out
+    }
+
+    /// Read a checkpoint written by [`F4Checkpoint::to_bytes`] over this field and ring.
+    ///
+    /// Checks the format, not the computation: whether it belongs to a given call is decided when
+    /// it is resumed, against that call's identity.
+    ///
+    /// # Errors
+    /// [`CheckpointError::Malformed`] for a torn, corrupted or structurally invalid file,
+    /// [`CheckpointError::Version`] for another format version, and
+    /// [`CheckpointError::Mismatch`] if it was written over another field or variable count.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, CheckpointError> {
+        if bytes.len() < MAGIC.len() + 4 + 32 || &bytes[..MAGIC.len()] != MAGIC {
+            return Err(malformed("not an F4 checkpoint"));
+        }
+        let (body, checksum) = bytes.split_at(bytes.len() - 32);
+        let mut reader = Reader {
+            bytes: body,
+            at: MAGIC.len(),
+        };
+        let version = reader.u32()?;
+        if version != CHECKPOINT_FORMAT_VERSION {
+            return Err(CheckpointError::Version {
+                found: version,
+                expected: CHECKPOINT_FORMAT_VERSION,
+            });
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(body);
+        if hasher.finalize()[..] != checksum[..] {
+            return Err(malformed(
+                "checksum does not match: the file is torn or corrupted",
+            ));
+        }
+
+        let crate_version = reader.string()?;
+        let commit = reader.string()?;
+        let field = reader.string()?;
+        let order = reader.string()?;
+        let pairs = reader.string()?;
+        let variables = reader.u32()?;
+        let mut input_digest = [0u8; 32];
+        input_digest.copy_from_slice(reader.take(32)?);
+        let identity = CheckpointIdentity {
+            crate_version,
+            commit,
+            field,
+            variables,
+            order,
+            pairs,
+            input_digest,
+        };
+        // Refused here, before any coefficient is parsed in the wrong field.
+        let here = std::any::type_name::<F>();
+        if identity.field != here {
+            return Err(CheckpointError::Mismatch {
+                what: "field",
+                expected: here.to_string(),
+                found: identity.field,
+            });
+        }
+        if identity.variables as usize != N {
+            return Err(CheckpointError::Mismatch {
+                what: "variables",
+                expected: N.to_string(),
+                found: identity.variables.to_string(),
+            });
+        }
+
+        let mut words = [0usize; 13];
+        for word in &mut words {
+            *word = reader.usize()?;
+        }
+        let max_pair_degree = reader.u64()?;
+        let steps = reader.count(8)?;
+        let step_degrees = (0..steps)
+            .map(|_| reader.u64())
+            .collect::<Result<Vec<_>, _>>()?;
+        let counters = CarriedCounters {
+            batches: words[0],
+            pairs_considered: words[1],
+            pairs_reduced: words[2],
+            elements_added: words[3],
+            criteria: CriterionCounts {
+                product: words[4],
+                chain: words[5],
+                gebauer_moller: words[6],
+            },
+            max_terms: words[7],
+            row_operations: words[8],
+            zero_rows: words[9],
+            reducer_rows: words[10],
+            max_matrix_rows: words[11],
+            max_matrix_columns: words[12],
+            max_pair_degree,
+            step_degrees,
+        };
+
+        let elements = reader.count(8)?;
+        let mut basis = Vec::with_capacity(elements);
+        for _ in 0..elements {
+            let count = reader.count(4 * N + 8)?;
+            let mut terms = Vec::with_capacity(count);
+            for _ in 0..count {
+                let mut exponents = [0u32; N];
+                for exponent in &mut exponents {
+                    *exponent = reader.u32()?;
+                }
+                let text = reader.string()?;
+                let coefficient =
+                    F::from_str(&text).map_err(|_| malformed("a coefficient does not parse"))?;
+                if coefficient.is_zero() {
+                    return Err(malformed("a stored term has a zero coefficient"));
+                }
+                terms.push((Monomial { exponents }, coefficient));
+            }
+            if terms.is_empty() {
+                return Err(malformed("a basis element is zero"));
+            }
+            if terms.windows(2).any(|pair| pair[0].0 <= pair[1].0) {
+                return Err(malformed("terms are not in strictly descending order"));
+            }
+            basis.push(MultivariatePolynomial::new(&terms));
+        }
+        let keys = |reader: &mut Reader| -> Result<Vec<(usize, usize)>, CheckpointError> {
+            let count = reader.count(16)?;
+            let mut keys = Vec::with_capacity(count);
+            for _ in 0..count {
+                let (left, right) = (reader.usize()?, reader.usize()?);
+                if left >= right || right >= elements {
+                    return Err(malformed("a pair index is out of range"));
+                }
+                keys.push((left, right));
+            }
+            if keys.windows(2).any(|pair| pair[0] >= pair[1]) {
+                return Err(malformed("pair keys are not sorted and distinct"));
+            }
+            Ok(keys)
+        };
+        let pending = keys(&mut reader)?;
+        let handled = keys(&mut reader)?;
+        let track_handled = match reader.take(1)?[0] {
+            0 => false,
+            1 => true,
+            _ => return Err(malformed("a flag is neither 0 nor 1")),
+        };
+        if reader.at != body.len() {
+            return Err(malformed("trailing bytes after the checkpoint"));
+        }
+        Ok(Self {
+            identity,
+            basis,
+            pending,
+            handled,
+            track_handled,
+            counters,
+        })
+    }
+
+    /// Write the checkpoint to `path` atomically: a temporary file beside it, fsync, rename.
+    ///
+    /// A crash during the write leaves the previous file at `path` intact, which is what a
+    /// checkpoint taken to survive that crash needs.
+    ///
+    /// # Errors
+    /// Any I/O error; the temporary file is removed on failure where possible.
+    pub fn write_atomic(&self, path: &Path) -> io::Result<()> {
+        let mut temporary = path.as_os_str().to_owned();
+        temporary.push(format!(".tmp-{}", std::process::id()));
+        let temporary = std::path::PathBuf::from(temporary);
+        let written = (|| {
+            let mut file = File::create(&temporary)?;
+            file.write_all(&self.to_bytes())?;
+            file.sync_all()?;
+            fs::rename(&temporary, path)?;
+            // The rename is durable only once the directory entry is.
+            if let Some(directory) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+                File::open(directory)?.sync_all()?;
+            }
+            Ok(())
+        })();
+        if written.is_err() {
+            let _ = fs::remove_file(&temporary);
+        }
+        written
+    }
+
+    /// Read a checkpoint written by [`F4Checkpoint::write_atomic`].
+    ///
+    /// # Errors
+    /// [`CheckpointError::Io`] if the file cannot be read, otherwise as
+    /// [`F4Checkpoint::from_bytes`].
+    pub fn read(path: &Path) -> Result<Self, CheckpointError> {
+        let bytes = fs::read(path).map_err(|error| CheckpointError::Io(error.to_string()))?;
+        Self::from_bytes(&bytes)
+    }
+
+    /// Refuse a checkpoint that does not belong to the call identified by `expected`, or whose
+    /// basis does not start with that call's generators.
+    pub(crate) fn validate(
+        &self,
+        expected: &CheckpointIdentity,
+        generators: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+    ) -> Result<(), CheckpointError> {
+        if let Some((what, expected, found)) = expected.first_difference(&self.identity) {
+            return Err(CheckpointError::Mismatch {
+                what,
+                expected,
+                found,
+            });
+        }
+        if generators.len() > self.basis.len() || self.basis[..generators.len()] != *generators {
+            return Err(malformed(
+                "the basis does not start with the call's generators",
+            ));
+        }
+        if self
+            .basis
+            .iter()
+            .any(|element| !element.leading_coefficient(order).is_one())
+        {
+            return Err(malformed("a basis element is not monic"));
+        }
+        Ok(())
+    }
+}
+
+/// Why a checkpoint could not be read or resumed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CheckpointError {
+    /// The file could not be read.
+    Io(String),
+    /// Not a valid checkpoint: torn, corrupted, or structurally inconsistent.
+    Malformed {
+        /// What was wrong.
+        reason: &'static str,
+    },
+    /// Written by another format version.
+    Version {
+        /// The version in the file.
+        found: u32,
+        /// The version this build reads.
+        expected: u32,
+    },
+    /// Written for another computation, or by another build.
+    Mismatch {
+        /// Which part of the identity differs.
+        what: &'static str,
+        /// This call's value.
+        expected: String,
+        /// The checkpoint's value.
+        found: String,
+    },
+    /// The options select a stage that keeps state a checkpoint does not record.
+    Unsupported {
+        /// Which option.
+        reason: &'static str,
+    },
+}
+
+impl fmt::Display for CheckpointError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(error) => write!(f, "cannot read the checkpoint: {error}"),
+            Self::Malformed { reason } => write!(f, "malformed checkpoint: {reason}"),
+            Self::Version { found, expected } => write!(
+                f,
+                "checkpoint format version {found}, this build reads version {expected}"
+            ),
+            Self::Mismatch {
+                what,
+                expected,
+                found,
+            } => write!(
+                f,
+                "checkpoint belongs to another computation: {what} is {found}, expected {expected}"
+            ),
+            Self::Unsupported { reason } => write!(f, "not resumable: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for CheckpointError {}
+
+/// How a resumable run ended without a basis.
+#[derive(Clone, Debug)]
+pub enum ResumableError<const N: usize, F: FiniteField> {
+    /// Stopped on a limit with resumable state: pass the checkpoint back to continue.
+    Stopped {
+        /// The limit that stopped the run.
+        error: F4Error,
+        /// The state to resume from.
+        checkpoint: Box<F4Checkpoint<N, F>>,
+    },
+    /// Failed with nothing to resume, such as a failed certificate or invalid options.
+    Failed(F4Error),
+    /// The checkpoint passed in was refused.
+    Resume(CheckpointError),
+}
+
+/// As [`f4_reported`](super::f4_reported) for conventional F4, resumable after a limit stops it.
+///
+/// With `resume` set, the run continues from that checkpoint instead of from the generators, which
+/// must be the ones it was taken from. A stop on a batch, time, matrix or basis-size limit returns
+/// [`ResumableError::Stopped`] with a new checkpoint; resuming it, under limits that let the run
+/// finish, returns exactly the basis an uninterrupted run returns. The batch limit counts from the
+/// start of the whole computation, not of the call.
+///
+/// Conventional F4 whatever [`F4Options::graded_engine`] says. Options whose stages keep state the
+/// checkpoint does not record — Hilbert-driven selection, the count route and Monte Carlo zero
+/// skipping — are refused with [`CheckpointError::Unsupported`].
+///
+/// ```
+/// use zeebra::{fields::Zp2147483647, grobner::{f4, f4_resumable, F4Options, ResumableError},
+///     MonomialOrder, MultivariatePolynomial};
+///
+/// let names = ["x", "y", "z"];
+/// let system: Vec<MultivariatePolynomial<3, Zp2147483647>> =
+///     ["x^2 + y*z - 1", "y^2 + x*z - 2", "z^2 + x*y - 3"]
+///         .iter().map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect();
+/// let order = MonomialOrder::GradedReverseLexicographic;
+/// let short = F4Options { max_batches: Some(1), ..F4Options::default() };
+/// let Err(ResumableError::Stopped { checkpoint, .. }) = f4_resumable(&system, order, &short, None).0
+/// else { panic!("one batch does not finish this system") };
+/// let resumed = f4_resumable(&system, order, &F4Options::default(), Some(&checkpoint)).0;
+/// assert_eq!(resumed.unwrap(), f4(&system, order).unwrap());
+/// ```
+pub fn f4_resumable<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &F4Options,
+    resume: Option<&F4Checkpoint<N, F>>,
+) -> (
+    Result<Vec<MultivariatePolynomial<N, F>>, ResumableError<N, F>>,
+    F4Statistics,
+) {
+    let mut statistics = super::new_statistics::<F>();
+    if let Some(reason) = unsupported(options) {
+        return (
+            Err(ResumableError::Resume(CheckpointError::Unsupported {
+                reason,
+            })),
+            statistics,
+        );
+    }
+    let identity = CheckpointIdentity::of(generators, order, options);
+    if let Some(checkpoint) = resume {
+        let normalized = super::normalized_generators(generators, order);
+        if let Err(error) = checkpoint.validate(&identity, &normalized, order) {
+            return (Err(ResumableError::Resume(error)), statistics);
+        }
+    }
+    let mut session = Session {
+        identity,
+        resume,
+        captured: None,
+    };
+    let result = super::f4_run(
+        generators,
+        order,
+        options,
+        &mut super::observer::Ignore,
+        &mut statistics,
+        Some(&mut session),
+    );
+    let result = match result {
+        Ok(basis) => Ok(basis),
+        Err(error) => match session.captured.take() {
+            Some(checkpoint) => Err(ResumableError::Stopped {
+                error,
+                checkpoint: Box::new(checkpoint),
+            }),
+            None => Err(ResumableError::Failed(error)),
+        },
+    };
+    (result, statistics)
+}
+
+/// The option that makes a run non-resumable, if any.
+fn unsupported(options: &F4Options) -> Option<&'static str> {
+    if options.monte_carlo.is_some() {
+        Some("Monte Carlo zero skipping derives per-batch seeds the checkpoint does not record")
+    } else if options.hilbert.is_active() {
+        Some("Hilbert-driven selection and the count route keep state the checkpoint does not record")
+    } else {
+        None
+    }
+}
+
+/// What [`f4_resumable`] threads through the main loop.
+pub(crate) struct Session<'a, const N: usize, F: FiniteField> {
+    pub(crate) identity: CheckpointIdentity,
+    pub(crate) resume: Option<&'a F4Checkpoint<N, F>>,
+    pub(crate) captured: Option<F4Checkpoint<N, F>>,
+}
+
+impl<const N: usize, F: FiniteField> Session<'_, N, F> {
+    /// Record the state at a stop.
+    pub(crate) fn capture(
+        &mut self,
+        basis: &[MultivariatePolynomial<N, F>],
+        pending: Vec<(usize, usize)>,
+        handled: Vec<(usize, usize)>,
+        track_handled: bool,
+        counters: CarriedCounters,
+    ) {
+        self.captured = Some(F4Checkpoint {
+            identity: self.identity.clone(),
+            basis: basis.to_vec(),
+            pending,
+            handled,
+            track_handled,
+            counters,
+        });
+    }
+}
+
+/// Terms in descending derived-`Ord` order, which is fixed for a ring and needs no monomial order.
+fn sorted_terms<const N: usize, F: FiniteField>(
+    polynomial: &MultivariatePolynomial<N, F>,
+) -> Vec<(Monomial<N>, F)> {
+    let mut terms: Vec<(Monomial<N>, F)> = polynomial
+        .terms()
+        .iter()
+        .map(|(monomial, coefficient)| (*monomial, *coefficient))
+        .collect();
+    terms.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    terms
+}
+
+fn input_digest<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    let mut buffer = Vec::new();
+    put_u64(&mut buffer, generators.len() as u64);
+    for generator in generators {
+        let terms = sorted_terms(generator);
+        put_u64(&mut buffer, terms.len() as u64);
+        for (monomial, coefficient) in terms {
+            for &exponent in &monomial.exponents {
+                put_u32(&mut buffer, exponent);
+            }
+            put_str(&mut buffer, &coefficient.to_string());
+        }
+        hasher.update(&buffer);
+        buffer.clear();
+    }
+    hasher.update(&buffer);
+    hasher.finalize()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn malformed(reason: &'static str) -> CheckpointError {
+    CheckpointError::Malformed { reason }
+}
+
+fn put_u32(out: &mut Vec<u8>, value: u32) {
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+fn put_u64(out: &mut Vec<u8>, value: u64) {
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+fn put_str(out: &mut Vec<u8>, text: &str) {
+    put_u64(out, text.len() as u64);
+    out.extend_from_slice(text.as_bytes());
+}
+
+/// A bounds-checked cursor: every read past the end is [`CheckpointError::Malformed`].
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, length: usize) -> Result<&'a [u8], CheckpointError> {
+        let end = self
+            .at
+            .checked_add(length)
+            .filter(|&end| end <= self.bytes.len())
+            .ok_or_else(|| malformed("truncated"))?;
+        let slice = &self.bytes[self.at..end];
+        self.at = end;
+        Ok(slice)
+    }
+
+    fn u32(&mut self) -> Result<u32, CheckpointError> {
+        Ok(u32::from_le_bytes(
+            self.take(4)?.try_into().expect("four bytes"),
+        ))
+    }
+
+    fn u64(&mut self) -> Result<u64, CheckpointError> {
+        Ok(u64::from_le_bytes(
+            self.take(8)?.try_into().expect("eight bytes"),
+        ))
+    }
+
+    fn usize(&mut self) -> Result<usize, CheckpointError> {
+        usize::try_from(self.u64()?).map_err(|_| malformed("a count does not fit in usize"))
+    }
+
+    /// A length prefix, checked against the bytes left so a corrupt count cannot allocate.
+    fn count(&mut self, minimum_item_bytes: usize) -> Result<usize, CheckpointError> {
+        let count = self.usize()?;
+        if count.saturating_mul(minimum_item_bytes.max(1)) > self.bytes.len() - self.at {
+            return Err(malformed("a count exceeds the bytes left"));
+        }
+        Ok(count)
+    }
+
+    fn string(&mut self) -> Result<String, CheckpointError> {
+        let length = self.count(1)?;
+        String::from_utf8(self.take(length)?.to_vec()).map_err(|_| malformed("text is not UTF-8"))
+    }
+}
+
+#[cfg(test)]
+#[path = "checkpoint_tests.rs"]
+mod tests;
