@@ -457,7 +457,7 @@ pub(super) fn run<const N: usize, F: FiniteField>(
         let prefix = started.elapsed();
         let clock = std::time::Instant::now();
         let remaining = wall.map(|(start, budget)| budget.saturating_sub(start.elapsed()));
-        let f4_options = super::carry::conventional_options(options, remaining);
+        let f4_options = super::conventional_options(options, remaining);
         let (result, f4_stats) = crate::grobner::f4::f4_reported(&seed, order, &f4_options);
         stats.carry = Some(super::carry::CarryReport {
             degree,

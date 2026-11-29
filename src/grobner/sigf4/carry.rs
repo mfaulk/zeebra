@@ -17,8 +17,10 @@
 
 use std::time::Duration;
 
-use super::SigF4Options;
-use crate::grobner::f4::{F4Options, ParallelForward, ParallelSymbolic};
+#[cfg(test)]
+use super::{conventional_options, SigF4Options};
+#[cfg(test)]
+use crate::grobner::f4::{ParallelForward, ParallelSymbolic};
 
 /// Where the conventional leg starts from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,30 +96,6 @@ impl CarryStop {
                 leads < self.most_leads
             }
         }
-    }
-}
-
-/// Conventional F4's options for the leg: shipping defaults on the engine's workers, under
-/// `wall`.
-pub(super) fn conventional_options(options: &SigF4Options, wall: Option<Duration>) -> F4Options {
-    let workers = options.workers.max(1);
-    F4Options {
-        max_wall_time: wall,
-        parallel_forward: if workers == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto {
-                max_workers: workers,
-            }
-        },
-        parallel_symbolic: if workers == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto {
-                max_workers: workers,
-            }
-        },
-        ..F4Options::default()
     }
 }
 

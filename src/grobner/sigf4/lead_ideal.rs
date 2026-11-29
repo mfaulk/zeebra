@@ -17,7 +17,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::{Engine, SigF4Error};
+use super::{Engine, SigF4Error, SigF4Options};
 use crate::{
     grobner::f4::{f4_with_options, F4Options},
     poly::MonomialOrder,
@@ -58,6 +58,12 @@ impl LeadIdealStop {
     }
 }
 
+/// The handoff's F4 options: the engine's workers (#1243) and the remaining wall budget.
+fn handoff_options(options: &SigF4Options, wall: Option<(Instant, Duration)>) -> F4Options {
+    let remaining = wall.map(|(start, budget)| budget.saturating_sub(start.elapsed()));
+    crate::grobner::sigf4::conventional_options(options, remaining)
+}
+
 impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// The reduced basis of the input ideal, by conventional F4 over the elements at minimal
     /// leads and the inputs.
@@ -73,10 +79,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .map(|p| p.leading_monomial(self.order))
             .collect();
         seed.extend(generators.iter().cloned());
-        let options = F4Options {
-            max_wall_time: wall.map(|(start, budget)| budget.saturating_sub(start.elapsed())),
-            ..F4Options::default()
-        };
+        let options = handoff_options(self.options, wall);
         let result = f4_with_options(&seed, self.order, &options);
         self.stats.lead_ideal_stop = true;
         self.stats.lead_ideal_handoff = clock.elapsed();
@@ -127,5 +130,35 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             kept.push((m, lead, id));
         }
         kept.into_iter().map(|(_, _, id)| id).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grobner::{
+        f4::{ParallelForward, ParallelSymbolic},
+        sigf4::SigF4Options,
+    };
+
+    /// #1243: the handoff's F4 runs on the engine's workers, so a one-worker graded-lex run is
+    /// not silently parallel, and it keeps the remaining wall budget.
+    #[test]
+    fn handoff_runs_on_the_engine_workers() {
+        let one = handoff_options(&SigF4Options::default(), None);
+        assert_eq!(one.parallel_forward, ParallelForward::Serial);
+        assert_eq!(one.parallel_symbolic, ParallelSymbolic::Serial);
+        let four = handoff_options(
+            &SigF4Options {
+                workers: 4,
+                ..SigF4Options::default()
+            },
+            Some((Instant::now(), Duration::from_secs(60))),
+        );
+        assert_eq!(four.parallel_forward.max_workers(), 4);
+        assert_eq!(four.parallel_symbolic.workers(), 4);
+        assert!(four
+            .max_wall_time
+            .is_some_and(|w| w <= Duration::from_secs(60)));
     }
 }
