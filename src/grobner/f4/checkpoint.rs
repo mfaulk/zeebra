@@ -11,14 +11,17 @@
 //! The file format is versioned, self-describing and checksummed. Resume refuses, with a typed
 //! [`CheckpointError`], a checkpoint written by another format or crate version, or for another
 //! field, ring, monomial order, input or pair configuration. Limits and instrumentation are free
-//! to change between runs, since raising a limit is the point. See
-//! `docs/research/f4-checkpoint-resume.md`.
+//! to change between runs, since raising a limit is the point.
+//!
+//! [`f4_checkpointed`] keeps the checkpoint in a file on a [`CheckpointSchedule`], so a process
+//! killed at any moment restarts from its last write. See `docs/research/f4-checkpoint-resume.md`.
 
 use std::{
     fmt,
     fs::{self, File},
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 use crate::{
@@ -597,6 +600,138 @@ pub enum ResumableError<const N: usize, F: FiniteField> {
     Failed(F4Error),
     /// The checkpoint passed in was refused.
     Resume(CheckpointError),
+    /// [`f4_checkpointed`] could not write a checkpoint, so it stopped rather than run unprotected.
+    Write {
+        /// The I/O error.
+        error: String,
+        /// The state it was writing, which resumes like any other.
+        checkpoint: Box<F4Checkpoint<N, F>>,
+    },
+}
+
+/// When and where [`f4_checkpointed`] writes its checkpoint.
+///
+/// A write is due before a batch is reduced, once at least one batch has been reduced since the
+/// last write and either `every` has elapsed since it or `every_batches` batches have been reduced
+/// since it. With both `None`, only a stop writes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckpointSchedule {
+    /// The checkpoint file, replaced atomically on each write.
+    pub path: PathBuf,
+    /// Write once this much time has passed since the last write, or since the call began.
+    pub every: Option<Duration>,
+    /// Write once this many batches have been reduced since the last write.
+    pub every_batches: Option<usize>,
+}
+
+impl CheckpointSchedule {
+    /// The default interval: five minutes, so that a write of the largest checkpoints measured
+    /// costs well under 2% of the run (`docs/research/f4-checkpoint-resume.md` §3).
+    pub const DEFAULT_INTERVAL: Duration = Duration::from_secs(300);
+
+    /// Every [`Self::DEFAULT_INTERVAL`] to `path`, with no batch-count trigger.
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            every: Some(Self::DEFAULT_INTERVAL),
+            every_batches: None,
+        }
+    }
+}
+
+/// [`f4_resumable`] with its checkpoint on disk, so a run killed at any moment resumes.
+///
+/// If `schedule.path` holds a checkpoint, the run resumes from it, and a file that is not a
+/// checkpoint of this computation is refused with [`ResumableError::Resume`] and left in place.
+/// During the run the checkpoint is rewritten atomically on the schedule, and at a stop on a limit
+/// it is written before [`ResumableError::Stopped`] is returned. Calling again with the same
+/// arguments therefore continues from the last write, whether the previous process stopped on a
+/// limit or was killed; a kill loses at most the work since that write. A run that finishes
+/// removes the file. A write that fails stops the run with [`ResumableError::Write`].
+///
+/// The resumed basis is the uninterrupted run's, element for element, for the reasons given on
+/// [`f4_resumable`]; periodic writes are taken between batches, so they do not change the
+/// trajectory either. Each write holds a second copy of the basis while it is serialized.
+pub fn f4_checkpointed<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &F4Options,
+    schedule: &CheckpointSchedule,
+) -> (
+    Result<Vec<MultivariatePolynomial<N, F>>, ResumableError<N, F>>,
+    F4Statistics,
+) {
+    checkpointed_observed(
+        generators,
+        order,
+        options,
+        schedule,
+        &mut super::observer::Ignore,
+    )
+}
+
+/// [`f4_checkpointed`] under an observer, which the tests use to look at the file between batches.
+pub(crate) fn checkpointed_observed<
+    const N: usize,
+    F: FiniteField,
+    O: super::observer::BatchObserver<N, F>,
+>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &F4Options,
+    schedule: &CheckpointSchedule,
+    observer: &mut O,
+) -> (
+    Result<Vec<MultivariatePolynomial<N, F>>, ResumableError<N, F>>,
+    F4Statistics,
+) {
+    let statistics = super::new_statistics::<F>();
+    if let Some(reason) = unsupported(options) {
+        let refusal = CheckpointError::Unsupported { reason };
+        return (Err(ResumableError::Resume(refusal)), statistics);
+    }
+    let resume = if schedule.path.exists() {
+        match F4Checkpoint::read(&schedule.path) {
+            Ok(checkpoint) => Some(checkpoint),
+            Err(error) => return (Err(ResumableError::Resume(error)), statistics),
+        }
+    } else {
+        None
+    };
+    let periodic = Periodic {
+        schedule,
+        batches: resume
+            .as_ref()
+            .map_or(0, |checkpoint| checkpoint.counters.batches),
+        at: Instant::now(),
+        failure: None,
+    };
+    let (result, statistics) = run(
+        generators,
+        order,
+        options,
+        resume.as_ref(),
+        Some(periodic),
+        observer,
+    );
+    let result = match result {
+        Ok(basis) => {
+            // The computation is done, and a stale file would only be resumed to the same answer.
+            let _ = fs::remove_file(&schedule.path);
+            Ok(basis)
+        }
+        Err(ResumableError::Stopped { error, checkpoint }) => {
+            match checkpoint.write_atomic(&schedule.path) {
+                Ok(()) => Err(ResumableError::Stopped { error, checkpoint }),
+                Err(io) => Err(ResumableError::Write {
+                    error: io.to_string(),
+                    checkpoint,
+                }),
+            }
+        }
+        Err(other) => Err(other),
+    };
+    (result, statistics)
 }
 
 /// As [`f4_reported`](super::f4_reported) for conventional F4, resumable after a limit stops it.
@@ -635,6 +770,28 @@ pub fn f4_resumable<const N: usize, F: FiniteField>(
     Result<Vec<MultivariatePolynomial<N, F>>, ResumableError<N, F>>,
     F4Statistics,
 ) {
+    run(
+        generators,
+        order,
+        options,
+        resume,
+        None,
+        &mut super::observer::Ignore,
+    )
+}
+
+/// The resumable run, with periodic writes when `periodic` is `Some`.
+fn run<const N: usize, F: FiniteField, O: super::observer::BatchObserver<N, F>>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &F4Options,
+    resume: Option<&F4Checkpoint<N, F>>,
+    periodic: Option<Periodic<'_>>,
+    observer: &mut O,
+) -> (
+    Result<Vec<MultivariatePolynomial<N, F>>, ResumableError<N, F>>,
+    F4Statistics,
+) {
     let mut statistics = super::new_statistics::<F>();
     if let Some(reason) = unsupported(options) {
         return (
@@ -655,18 +812,32 @@ pub fn f4_resumable<const N: usize, F: FiniteField>(
         identity,
         resume,
         captured: None,
+        periodic,
     };
     let result = super::f4_run(
         generators,
         order,
         options,
-        &mut super::observer::Ignore,
+        observer,
         &mut statistics,
         Some(&mut session),
     );
-    let result = match result {
-        Ok(basis) => Ok(basis),
-        Err(error) => match session.captured.take() {
+    let failure = session
+        .periodic
+        .as_mut()
+        .and_then(|periodic| periodic.failure.take());
+    let result = match (result, failure) {
+        (Ok(basis), _) => Ok(basis),
+        (Err(_), Some(error)) => Err(ResumableError::Write {
+            error,
+            checkpoint: Box::new(
+                session
+                    .captured
+                    .take()
+                    .expect("a failed write keeps the checkpoint it was writing"),
+            ),
+        }),
+        (Err(error), None) => match session.captured.take() {
             Some(checkpoint) => Err(ResumableError::Stopped {
                 error,
                 checkpoint: Box::new(checkpoint),
@@ -693,9 +864,61 @@ pub(crate) struct Session<'a, const N: usize, F: FiniteField> {
     pub(crate) identity: CheckpointIdentity,
     pub(crate) resume: Option<&'a F4Checkpoint<N, F>>,
     pub(crate) captured: Option<F4Checkpoint<N, F>>,
+    /// [`f4_checkpointed`]'s schedule and its progress through it; `None` for [`f4_resumable`].
+    periodic: Option<Periodic<'a>>,
+}
+
+/// Where a scheduled run is in its schedule.
+struct Periodic<'a> {
+    schedule: &'a CheckpointSchedule,
+    /// [`F4Statistics::batches`] at the last write, or at the start of the call.
+    batches: usize,
+    /// When the last write finished, or when the call began.
+    at: Instant,
+    /// The error of a write that failed, which stopped the run.
+    failure: Option<String>,
 }
 
 impl<const N: usize, F: FiniteField> Session<'_, N, F> {
+    /// Whether a periodic write is due before the next batch, with `batches` reduced so far.
+    pub(crate) fn write_due(&self, batches: usize) -> bool {
+        let Some(periodic) = &self.periodic else {
+            return false;
+        };
+        let since = batches.saturating_sub(periodic.batches);
+        since > 0
+            && (periodic
+                .schedule
+                .every_batches
+                .is_some_and(|every| since >= every)
+                || periodic
+                    .schedule
+                    .every
+                    .is_some_and(|every| periodic.at.elapsed() >= every))
+    }
+
+    /// Write the checkpoint just captured. On failure it is kept, the error recorded, and `false`
+    /// returned, so the caller stops the run.
+    pub(crate) fn write_captured(&mut self, batches: usize) -> bool {
+        let (Some(periodic), Some(checkpoint)) = (self.periodic.as_mut(), self.captured.as_ref())
+        else {
+            return true;
+        };
+        match checkpoint.write_atomic(&periodic.schedule.path) {
+            Ok(()) => {
+                periodic.batches = batches;
+                periodic.at = Instant::now();
+                // Not a stop: dropped, so a later failure with nothing to resume stays `Failed`.
+                self.captured = None;
+                true
+            }
+            Err(error) => {
+                periodic.failure = Some(error.to_string());
+                false
+            }
+        }
+    }
+
     /// Record the state at a stop.
     pub(crate) fn capture(
         &mut self,

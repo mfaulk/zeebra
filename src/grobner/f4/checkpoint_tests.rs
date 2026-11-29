@@ -421,3 +421,333 @@ fn test_an_atomic_write_replaces_the_file_and_leaves_no_temporary() {
     ));
     std::fs::remove_dir_all(&directory).unwrap();
 }
+
+// ---- Stage 3: periodic checkpoints and crash resume ---------------------------------------------
+
+use std::path::{Path, PathBuf};
+
+use super::{checkpointed_observed, f4_checkpointed, CheckpointSchedule};
+use crate::grobner::{
+    f4::{observer::BatchObserver, symbolic::MonicBasis},
+    pairs::CriticalPair,
+};
+
+/// A fresh directory for one test, removed by the caller.
+fn scratch(name: &str) -> PathBuf {
+    let directory = std::env::temp_dir().join(format!(
+        "zeebra-checkpoint-{name}-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    directory
+}
+
+fn by_batches(path: &Path, every: usize) -> CheckpointSchedule {
+    CheckpointSchedule {
+        every: None,
+        every_batches: Some(every),
+        ..CheckpointSchedule::new(path)
+    }
+}
+
+/// Before each batch is reduced, the checkpoint on disk, if there is one.
+struct OnDisk<const N: usize> {
+    path: PathBuf,
+    seen: Vec<Option<F4Checkpoint<N, F>>>,
+}
+
+impl<const N: usize> BatchObserver<N, F> for OnDisk<N> {
+    fn batch(&mut self, _basis: &MonicBasis<N, F>, _pairs: &[CriticalPair<N>]) {
+        self.seen.push(F4Checkpoint::read(&self.path).ok());
+    }
+}
+
+#[test]
+fn test_the_default_schedule_is_time_based() {
+    let schedule = CheckpointSchedule::new("run.zbck");
+    assert_eq!(schedule.every, Some(CheckpointSchedule::DEFAULT_INTERVAL));
+    assert_eq!(schedule.every_batches, None);
+    assert_eq!(schedule.path, PathBuf::from("run.zbck"));
+}
+
+#[test]
+fn test_periodic_checkpoints_land_on_schedule_and_each_resumes_exactly() {
+    let system = katsura::<5, F>();
+    for order in ORDERS {
+        let options = F4Options::default();
+        let (expected, full) = complete(&system, order, &options, None);
+        assert!(full.batches > 4, "enough batches to see a schedule");
+        for every in [1, 2, 3] {
+            let directory = scratch(&format!("periodic-{every}"));
+            let path = directory.join("run.zbck");
+            let mut observer = OnDisk {
+                path: path.clone(),
+                seen: Vec::new(),
+            };
+            let (result, statistics) = checkpointed_observed(
+                &system,
+                order,
+                &options,
+                &by_batches(&path, every),
+                &mut observer,
+            );
+            assert_eq!(result.unwrap(), expected);
+            assert_eq!(trajectory(&statistics), trajectory(&full));
+            assert!(!path.exists(), "a finished run removes its checkpoint");
+
+            // Before batch b is reduced, the file holds the last multiple of `every` at or below b.
+            assert_eq!(observer.seen.len(), full.batches);
+            for (batch, on_disk) in observer.seen.iter().enumerate() {
+                let written = batch / every * every;
+                match on_disk {
+                    None => assert_eq!(written, 0, "{order:?} every {every}: batch {batch}"),
+                    Some(checkpoint) => {
+                        assert_eq!(checkpoint.counters().batches, written);
+                        let (basis, resumed) = complete(&system, order, &options, Some(checkpoint));
+                        assert_eq!(basis, expected);
+                        assert_eq!(trajectory(&resumed), trajectory(&full));
+                    }
+                }
+            }
+            std::fs::remove_dir_all(&directory).unwrap();
+        }
+    }
+}
+
+#[test]
+fn test_a_zero_interval_writes_once_per_batch() {
+    let system = cyclic::<4, F>();
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let (expected, full) = complete(&system, order, &F4Options::default(), None);
+    let directory = scratch("zero-interval");
+    let path = directory.join("run.zbck");
+    let schedule = CheckpointSchedule {
+        every: Some(Duration::ZERO),
+        ..CheckpointSchedule::new(&path)
+    };
+    let mut observer = OnDisk {
+        path: path.clone(),
+        seen: Vec::new(),
+    };
+    let (result, _) = checkpointed_observed(
+        &system,
+        order,
+        &F4Options::default(),
+        &schedule,
+        &mut observer,
+    );
+    assert_eq!(result.unwrap(), expected);
+    let written: Vec<Option<usize>> = observer
+        .seen
+        .iter()
+        .map(|seen| {
+            seen.as_ref()
+                .map(|checkpoint| checkpoint.counters().batches)
+        })
+        .collect();
+    let mut wanted = vec![None];
+    wanted.extend((1..full.batches).map(Some));
+    assert_eq!(written, wanted);
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn test_a_limit_stop_leaves_its_checkpoint_and_the_next_call_resumes_it() {
+    let system = eco::<5, F>();
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let (expected, full) = complete(&system, order, &F4Options::default(), None);
+    let directory = scratch("limit-stop");
+    let path = directory.join("run.zbck");
+    let schedule = CheckpointSchedule {
+        every: None,
+        ..CheckpointSchedule::new(&path)
+    };
+    let short = F4Options {
+        max_batches: Some(2),
+        ..F4Options::default()
+    };
+    match f4_checkpointed(&system, order, &short, &schedule).0 {
+        Err(ResumableError::Stopped { error, checkpoint }) => {
+            assert_eq!(error, F4Error::TooManyBatches { limit: 2 });
+            assert_eq!(F4Checkpoint::read(&path).unwrap(), *checkpoint);
+        }
+        other => panic!("expected a stop, got {other:?}"),
+    }
+    let (result, resumed) = f4_checkpointed(&system, order, &F4Options::default(), &schedule);
+    assert_eq!(result.unwrap(), expected);
+    assert_eq!(trajectory(&resumed), trajectory(&full));
+    assert!(!path.exists());
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn test_a_file_for_another_computation_is_refused_and_kept() {
+    let directory = scratch("another");
+    let path = directory.join("run.zbck");
+    let (_, checkpoint) = one_batch_checkpoint();
+    checkpoint.write_atomic(&path).unwrap();
+    let other = cyclic::<4, F>();
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let schedule = CheckpointSchedule::new(&path);
+    let (result, _) = f4_checkpointed(&other, order, &F4Options::default(), &schedule);
+    assert!(matches!(
+        result,
+        Err(ResumableError::Resume(CheckpointError::Mismatch {
+            what: "input digest",
+            ..
+        }))
+    ));
+    assert_eq!(F4Checkpoint::<4, F>::read(&path).unwrap(), checkpoint);
+
+    std::fs::write(&path, b"torn").unwrap();
+    let (result, _) = f4_checkpointed(&other, order, &F4Options::default(), &schedule);
+    assert!(matches!(
+        result,
+        Err(ResumableError::Resume(CheckpointError::Malformed { .. }))
+    ));
+    assert!(path.exists(), "a refused file is left for the caller");
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn test_a_failed_write_stops_the_run_with_the_unwritten_checkpoint() {
+    let directory = scratch("unwritable");
+    let path = directory.join("no-such-directory").join("run.zbck");
+    let system = katsura::<4, F>();
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let (expected, _) = complete(&system, order, &F4Options::default(), None);
+    match f4_checkpointed(&system, order, &F4Options::default(), &by_batches(&path, 1)).0 {
+        Err(ResumableError::Write { error, checkpoint }) => {
+            assert!(!error.is_empty());
+            assert_eq!(checkpoint.counters().batches, 1);
+            let (basis, _) = complete(&system, order, &F4Options::default(), Some(&checkpoint));
+            assert_eq!(basis, expected);
+        }
+        other => panic!("expected a write failure, got {other:?}"),
+    }
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn test_stateful_selection_is_refused_by_the_checkpointed_entry_point() {
+    let directory = scratch("stateful");
+    let path = directory.join("run.zbck");
+    let options = F4Options {
+        hilbert: HilbertSelection::Deferred { slack: 0 },
+        ..F4Options::default()
+    };
+    let (result, _) = f4_checkpointed(
+        &katsura::<4, F>(),
+        MonomialOrder::GradedReverseLexicographic,
+        &options,
+        &CheckpointSchedule::new(&path),
+    );
+    assert!(matches!(
+        result,
+        Err(ResumableError::Resume(CheckpointError::Unsupported { .. }))
+    ));
+    assert!(!path.exists());
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+// The crash test runs `crash_child` in a second process and kills it with SIGKILL.
+
+const CRASH_CHILD: &str = "ZEEBRA_F4_CRASH_CHILD";
+const CRASH_ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+
+fn crash_system() -> Vec<MultivariatePolynomial<5, F>> {
+    katsura::<5, F>()
+}
+
+/// Slows each batch so the parent can kill the child between two checkpoints.
+struct Slow;
+
+impl<const N: usize> BatchObserver<N, F> for Slow {
+    fn batch(&mut self, _basis: &MonicBasis<N, F>, _pairs: &[CriticalPair<N>]) {
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+
+/// The child half of the crash test. Does nothing unless the parent set [`CRASH_CHILD`].
+#[test]
+fn crash_child() {
+    let Some(path) = std::env::var_os(CRASH_CHILD) else {
+        return;
+    };
+    let (result, _) = checkpointed_observed(
+        &crash_system(),
+        CRASH_ORDER,
+        &F4Options::default(),
+        &by_batches(Path::new(&path), 1),
+        &mut Slow,
+    );
+    result.unwrap();
+}
+
+#[test]
+fn test_a_killed_process_resumes_from_its_last_checkpoint() {
+    let system = crash_system();
+    let (expected, full) = complete(&system, CRASH_ORDER, &F4Options::default(), None);
+    let kill_points = [1, full.batches / 2, full.batches - 1];
+    assert!(kill_points[0] < kill_points[1] && kill_points[1] < kill_points[2]);
+    let executable = std::env::current_exe().unwrap();
+    let directory = scratch("killed");
+    for (attempt, &after) in kill_points.iter().enumerate() {
+        let path = directory.join(format!("run-{attempt}.zbck"));
+        let mut child = std::process::Command::new(&executable)
+            .args([
+                "grobner::f4::checkpoint::tests::crash_child",
+                "--exact",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CRASH_CHILD, &path)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(120);
+        let held = loop {
+            if let Ok(checkpoint) = F4Checkpoint::<5, F>::read(&path) {
+                if checkpoint.counters().batches >= after {
+                    break checkpoint.counters().batches;
+                }
+            }
+            assert!(
+                child.try_wait().unwrap().is_none(),
+                "the child ended before batch {after}"
+            );
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no checkpoint at batch {after}"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        };
+        // Somewhere inside the next batch, at a different point each attempt.
+        std::thread::sleep(Duration::from_millis(7 * attempt as u64 + 3));
+        child.kill().unwrap();
+        let status = child.wait().unwrap();
+        assert!(!status.success());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            assert_eq!(status.signal(), Some(9), "killed by SIGKILL");
+        }
+
+        // At most one interval lost: the file holds the batch seen, or the one after it.
+        let on_disk = F4Checkpoint::<5, F>::read(&path).unwrap();
+        assert!((held..=held + 1).contains(&on_disk.counters().batches));
+        let (result, resumed) = f4_checkpointed(
+            &system,
+            CRASH_ORDER,
+            &F4Options::default(),
+            &by_batches(&path, 1),
+        );
+        assert_eq!(result.unwrap(), expected, "killed after batch {after}");
+        assert_eq!(trajectory(&resumed), trajectory(&full));
+        assert!(!path.exists());
+    }
+    std::fs::remove_dir_all(&directory).unwrap();
+}
