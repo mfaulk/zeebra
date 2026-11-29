@@ -5,6 +5,7 @@ pub mod budget;
 #[doc(hidden)]
 pub mod candidate;
 pub mod certify;
+pub mod checkpoint;
 pub mod count_route;
 pub mod degrees;
 pub mod divmask;
@@ -42,6 +43,10 @@ pub use certify::{
     certify_f4_output, certify_f4_output_with_workers, certify_f4_output_within,
     certify_submitted_basis, CertificationReport, CertificationStage, CertificationStopped,
     Provenance,
+};
+pub use checkpoint::{
+    f4_resumable, CarriedCounters, CheckpointError, CheckpointIdentity, F4Checkpoint,
+    ResumableError, CHECKPOINT_FORMAT_VERSION,
 };
 pub use count_route::{CountDisabled, CountRefusal, CountRoute};
 pub use degrees::{DegreeProfile, DegreeStatistics};
@@ -96,7 +101,7 @@ use crate::{
                 MatrixInterreductionMethod, MatrixInterreductionRefused,
             },
         },
-        pairs::{CriterionCounts, PairQueue},
+        pairs::{CriterionCounts, CriticalPair, PairQueue},
     },
     poly::MonomialOrder,
     FiniteField, KnownOrder, Monomial, MultivariatePolynomial,
@@ -278,7 +283,7 @@ fn f4_into<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                      probabilistic",
         });
     }
-    f4_run(generators, order, options, observer, statistics)
+    f4_run(generators, order, options, observer, statistics, None)
 }
 
 /// The reduced basis under #1184's Monte Carlo zero skipping, with the bound it holds under.
@@ -323,6 +328,7 @@ pub fn f4_monte_carlo<const N: usize, F: KnownOrder>(
         options,
         &mut observer::Ignore,
         &mut statistics,
+        None,
     )?;
     let atom = monte_carlo::atom::<F>();
     let per_block_bound = monte_carlo::per_block_bound(atom, configuration.zero_tests);
@@ -339,13 +345,37 @@ pub fn f4_monte_carlo<const N: usize, F: KnownOrder>(
     })
 }
 
+/// The generators made monic, zeros and duplicates dropped, in input order: the basis F4 starts
+/// from.
+///
+/// A zero generator contributes nothing to the ideal, and would otherwise reach
+/// `leading_coefficient().inverse()` with a zero coefficient. Duplicates are dropped too, so they
+/// cannot produce pairs with themselves. Identical to Buchberger's handling, deliberately.
+fn normalized_generators<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    let mut basis: Vec<MultivariatePolynomial<N, F>> = Vec::new();
+    for p in generators.iter().filter(|p| !p.is_zero()) {
+        let monic = p.scale(&p.leading_coefficient(order).inverse());
+        if !basis.contains(&monic) {
+            basis.push(monic);
+        }
+    }
+    basis
+}
+
 /// [`f4_into`] without the Monte Carlo refusal.
+///
+/// `session` is [`f4_resumable`]'s: `Some` to start from its checkpoint, if it holds one, and to
+/// capture one at a stop. `None` on every other entry point, where nothing it guards runs.
 fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
     options: &F4Options,
     observer: &mut O,
     statistics: &mut F4Statistics,
+    mut session: Option<&mut checkpoint::Session<'_, N, F>>,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, F4Error> {
     if order.arity().is_some_and(|arity| arity != N) {
         return Err(F4Error::InvalidOptions {
@@ -369,15 +399,12 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         });
     }
 
-    // A zero generator contributes nothing to the ideal, and would otherwise reach
-    // `leading_coefficient().inverse()` with a zero coefficient. Duplicates are dropped too, so
-    // they cannot produce pairs with themselves. Identical to Buchberger's handling, deliberately.
-    let mut basis: Vec<MultivariatePolynomial<N, F>> = Vec::new();
-    for p in generators.iter().filter(|p| !p.is_zero()) {
-        let monic = p.scale(&p.leading_coefficient(order).inverse());
-        if !basis.contains(&monic) {
-            basis.push(monic);
-        }
+    let mut basis = normalized_generators(generators, order);
+    // #1228: a resumed run starts from the checkpoint's basis, which `f4_resumable` has checked
+    // begins with exactly these generators.
+    let resume = session.as_ref().and_then(|session| session.resume);
+    if let Some(checkpoint) = resume {
+        basis = checkpoint.basis.clone();
     }
     if basis.is_empty() {
         return Ok(Vec::new());
@@ -419,14 +446,29 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     let mut basis_terms: usize = term_counts.iter().sum();
 
     let mut criteria_counts = CriterionCounts::default();
-    let mut pending = PairQueue::seeded_from_leads_ranked(
-        &leads,
-        &term_counts,
-        &options.criteria,
-        options.schedule,
-        order,
-        &mut criteria_counts,
-    );
+    let mut pending = match resume {
+        None => PairQueue::seeded_from_leads_ranked(
+            &leads,
+            &term_counts,
+            &options.criteria,
+            options.schedule,
+            order,
+            &mut criteria_counts,
+        ),
+        Some(checkpoint) => {
+            checkpoint.counters.restore_into(statistics);
+            criteria_counts = checkpoint.counters.criteria;
+            PairQueue::restored(
+                options.schedule,
+                order,
+                &leads,
+                &term_counts,
+                &checkpoint.pending,
+                &checkpoint.handled,
+                checkpoint.track_handled,
+            )
+        }
+    };
     let mut cache = ReducerCache::new(options.reducer_cache);
 
     // The Hilbert prediction, computed once from the generators' degrees. A failure to compute it
@@ -471,8 +513,11 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // The previous batch's selection degree, and whether it produced a relation below it. Both are
     // needed to attribute a drop in degree: a drop can also follow an ordinary batch, since a new
     // element of the batch's own degree can pair low with an old one.
-    let mut previous_degree: Option<u64> = None;
+    let mut previous_degree: Option<u64> = statistics.step_degrees.last().copied();
     let mut previous_had_mutant = false;
+    // Batches carried in by a resumed run (#1228), so the time check's one-batch rule counts this
+    // call's batches and a resumed call under a small budget still makes progress.
+    let batches_at_start = statistics.batches;
 
     while pending.has_work() {
         if pending.is_empty() {
@@ -582,6 +627,16 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // consume a batch's worth of budget.
         if let Some(limit) = options.max_batches {
             if statistics.batches >= limit {
+                if let Some(session) = session.as_deref_mut() {
+                    capture_before_batch(
+                        session,
+                        &basis,
+                        &pending,
+                        &batch,
+                        statistics,
+                        criteria_counts,
+                    );
+                }
                 return Err(F4Error::TooManyBatches { limit });
             }
         }
@@ -592,15 +647,24 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // which is why this is not folded into `total_clock`, whose own activation is tied to
         // stage measurement.
         //
-        // `statistics.batches > 0` is the one condition, and it is the point of the whole
-        // mechanism rather than a guard against an edge case: #284 exists because a time-bounded
+        // One batch in this call is the one condition, and it is the point of the whole mechanism rather than a guard against an edge case: #284 exists because a time-bounded
         // run reported no matrix statistics at all, and a stop before the first matrix would
         // reproduce that with a different error. One batch is therefore always reduced, so the
         // report is never empty. A budget too small to admit a single batch is not satisfiable by
         // any faster code, only by a smaller problem.
         if let (Some(clock), Some(budget)) = (wall_clock.as_ref(), options.max_wall_time) {
             let elapsed = clock.elapsed();
-            if statistics.batches > 0 && elapsed >= budget {
+            if statistics.batches > batches_at_start && elapsed >= budget {
+                if let Some(session) = session.as_deref_mut() {
+                    capture_before_batch(
+                        session,
+                        &basis,
+                        &pending,
+                        &batch,
+                        statistics,
+                        criteria_counts,
+                    );
+                }
                 return Err(F4Error::TimeBudgetExceeded {
                     degree,
                     elapsed_millis: elapsed.as_millis().min(u128::from(u64::MAX)) as u64,
@@ -613,7 +677,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         symbolic_intern::arm_deadline(
             wall_clock
                 .zip(options.max_wall_time)
-                .filter(|_| statistics.batches > 0),
+                .filter(|_| statistics.batches > batches_at_start),
         );
 
         // The structures no budget bounds, sampled once per batch. Every figure here is a field
@@ -637,7 +701,25 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 
         // #1184: each batch screens under its own derived seed and what is left of the call's cap.
         let outcome = match options.monte_carlo {
-            None => reduce_batch_observed_in(&monic, &batch, order, options, &mut cache, observer)?,
+            None => {
+                match reduce_batch_observed_in(&monic, &batch, order, options, &mut cache, observer)
+                {
+                    Ok(outcome) => outcome,
+                    Err(error) => {
+                        if let Some(session) = session.as_deref_mut() {
+                            capture_before_batch(
+                                session,
+                                &basis,
+                                &pending,
+                                &batch,
+                                statistics,
+                                criteria_counts,
+                            );
+                        }
+                        return Err(error);
+                    }
+                }
+            }
             Some(configuration) => {
                 let batch_options = F4Options {
                     monte_carlo: Some(configuration.for_batch(
@@ -702,10 +784,24 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             basis.push(candidate);
             statistics.elements_added += 1;
 
-            check_basis_size(basis.len(), options)?;
-
             // Only the pairs involving the new element are new.
             pending.push_pairs_from_leads(&leads, added, &options.criteria, &mut criteria_counts);
+
+            // After the element's pairs are in, so a checkpoint taken here is consistent: see
+            // `capture_mid_batch`.
+            if let Err(error) = check_basis_size(basis.len(), options) {
+                if let Some(session) = session.as_deref_mut() {
+                    capture_mid_batch(
+                        session,
+                        &basis,
+                        &pending,
+                        &batch,
+                        statistics,
+                        criteria_counts,
+                    );
+                }
+                return Err(error);
+            }
         }
 
         // Sampled again here, and this is the sample that matters: the one above is taken after
@@ -748,6 +844,16 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // copy `minimize_grobner_basis` built. `monic`, `leads` and `pending` are dropped explicitly
     // rather than left to the end of the function, and `basis` is **moved** into the stage, so one
     // copy reaches it instead of three.
+    // #1228: the loop is done, so a stop in interreduction resumes with no pairs left. Cloned only
+    // for a resumable run, since the stage consumes `basis`.
+    let finished_loop = session.as_ref().map(|_| {
+        (
+            basis.clone(),
+            pending.snapshot().1,
+            pending.tracks_handled(),
+            checkpoint::CarriedCounters::from_statistics(statistics, criteria_counts),
+        )
+    });
     drop(pending);
     drop(monic);
     drop(leads);
@@ -872,6 +978,11 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     let reduced = match interreduction {
         Ok(reduced) => reduced,
         Err(stopped) => {
+            if let (Some(session), Some((basis, handled, track_handled, counters))) =
+                (session.as_deref_mut(), finished_loop)
+            {
+                session.capture(&basis, Vec::new(), handled, track_handled, counters);
+            }
             // The stage time is recorded above before returning, so a stopped run still accounts
             // for where it spent the budget — which is the point of a cooperative stop.
             let elapsed = wall_clock
@@ -966,6 +1077,73 @@ fn apply_count_step<const N: usize>(
             CountAction::Finish
         }
     }
+}
+
+/// #1228: the state at a stop after `batch` was selected and before it was reduced.
+///
+/// The batch's pairs go back to the pending set and leave the handled set, since they were not
+/// processed; the pairs a criterion discarded at selection stay discarded. The counters drop the
+/// batch's pairs, which the resumed run counts again when it reselects them, so the resumed run's
+/// counters equal the uninterrupted run's.
+fn capture_before_batch<const N: usize, F: FiniteField>(
+    session: &mut checkpoint::Session<'_, N, F>,
+    basis: &[MultivariatePolynomial<N, F>],
+    pending: &PairQueue<N>,
+    batch: &[CriticalPair<N>],
+    statistics: &F4Statistics,
+    criteria: CriterionCounts,
+) {
+    let mut counters = checkpoint::CarriedCounters::from_statistics(statistics, criteria);
+    counters.pairs_considered -= batch.len();
+    counters.pairs_reduced -= batch.len();
+    let (pending_keys, handled) = unprocessed(pending, batch);
+    session.capture(
+        basis,
+        pending_keys,
+        handled,
+        pending.tracks_handled(),
+        counters,
+    );
+}
+
+/// #1228: the state at a stop while `batch`'s candidates were being appended.
+///
+/// The appended candidates are in the ideal and their pairs are pending, so keeping them is
+/// sound; the batch's own pairs go back to the pending set, since their S-polynomials are only
+/// represented once every candidate is in. A resumed run therefore redoes the batch, and its
+/// counters count it twice; its basis is still the reduced basis, which is unique.
+fn capture_mid_batch<const N: usize, F: FiniteField>(
+    session: &mut checkpoint::Session<'_, N, F>,
+    basis: &[MultivariatePolynomial<N, F>],
+    pending: &PairQueue<N>,
+    batch: &[CriticalPair<N>],
+    statistics: &F4Statistics,
+    criteria: CriterionCounts,
+) {
+    let counters = checkpoint::CarriedCounters::from_statistics(statistics, criteria);
+    let (pending_keys, handled) = unprocessed(pending, batch);
+    session.capture(
+        basis,
+        pending_keys,
+        handled,
+        pending.tracks_handled(),
+        counters,
+    );
+}
+
+/// The queue's pending and handled keys with `batch` returned to pending, both sorted.
+fn unprocessed<const N: usize>(
+    pending: &PairQueue<N>,
+    batch: &[CriticalPair<N>],
+) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
+    let (mut pending_keys, mut handled) = pending.snapshot();
+    let keys: std::collections::HashSet<(usize, usize)> =
+        batch.iter().map(|pair| (pair.left, pair.right)).collect();
+    handled.retain(|key| !keys.contains(key));
+    pending_keys.extend(keys);
+    pending_keys.sort_unstable();
+    pending_keys.dedup();
+    (pending_keys, handled)
 }
 
 /// Reject a basis larger than `options` allows.
