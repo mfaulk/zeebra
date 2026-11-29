@@ -442,7 +442,8 @@ mod tests {
                 stage: FglmStage::ClassicalWalk
             })
         );
-        assert_eq!(statistics.wiedemann_attempts, 3);
+        // One attempt: its closed short recurrence certifies the derogatory operator (#1264).
+        assert_eq!(statistics.wiedemann_attempts, 1);
         assert_eq!(
             statistics.wiedemann_fallback,
             Some(WiedemannFallback::NonCyclicProjection)

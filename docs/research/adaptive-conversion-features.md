@@ -307,7 +307,10 @@ calibration of §5.1:
   `span_row_operations`.
 - **Follow-up (implementation-sized, machine-independent):** the §5.3 certified early verdict for
   `NonCyclicProjection` in `fglm/wiedemann.rs`, with the optional early Berlekamp–Massey stop. It
-  must poll `FglmControl` at the same safe points as the sequence. Filed as #1264.
+  must poll `FglmControl` at the same safe points as the sequence. Filed as #1264. The certified
+  verdict is implemented, and products fall to 0.37–0.42 on the derogatory rows
+  ([`certified-noncyclic-projection.md`](certified-noncyclic-projection.md)). The early stop is
+  not implemented (#1274).
 - **Follow-up (bench host):** §8, posted on #1233 rather than filed again.
 - **Not pursued:** the generic-linear-form and Faugère–Mou radical branches (§4). Among the ladders, the
   derogatory rows whose points a linear form could separate are `cyclic-*` and the radical `wdns`

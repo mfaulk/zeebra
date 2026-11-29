@@ -748,6 +748,7 @@ fn report<const N: usize, F: KnownOrder>(
                     .map_or(Json::Null, |f| Json::string(format!("{f:?}"))),
             ),
             ("attempts", Json::size(s.wiedemann_attempts)),
+            ("wiedemann_products", Json::size(s.wiedemann_products)),
             ("operator_entries", Json::size(s.operator_entries)),
             ("operators_built", Json::size(s.operators_built)),
             ("candidates_considered", Json::size(s.candidates_considered)),
@@ -895,16 +896,17 @@ mod tests {
         );
     }
 
-    /// A non-shape control spends three projections, falls back, and still returns the lex basis.
+    /// A non-shape control spends one projection, whose closed recurrence certifies that no
+    /// projection can succeed (#1264), falls back, and still returns the lex basis.
     #[test]
-    fn non_shape_control_falls_back_with_the_retries_counted() {
+    fn non_shape_control_falls_back_after_one_certified_projection() {
         let reference = run::<4>("wdns-3-6", Arm::DirectLex, Budget::Lifted)
             .basis
             .unwrap();
         let outcome = run::<4>("wdns-3-6", Arm::Adaptive, Budget::Lifted);
         let stats = outcome.fglm.as_ref().unwrap();
         assert_eq!(stats.quotient_dimension, 432);
-        assert_eq!(stats.wiedemann_attempts, 3);
+        assert_eq!(stats.wiedemann_attempts, 1);
         assert_eq!(stats.conversion_route, ConversionRoute::Classical);
         assert_eq!(
             stats.wiedemann_fallback,

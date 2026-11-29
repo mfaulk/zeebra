@@ -30,9 +30,11 @@ pub enum WiedemannFallback {
     DenseOperator,
     /// The linear workspace allowance exceeds a cell or byte budget.
     WorkspaceBudget,
-    /// None of three projections yielded a full-degree recurrence with invertible numerator.
+    /// No projection yielded a full-degree recurrence with invertible numerator.
     ///
-    /// This can mean a nonseparating variable or unlucky projections; it is not a shape verdict.
+    /// After one attempt, the last variable provably does not generate the quotient algebra: the
+    /// projection's short recurrence annihilated 1, so `dim K[T]·1 < D` (#1264). After three, the
+    /// projections may only have been unlucky; it is not a shape verdict either way.
     NonCyclicProjection,
     /// Reconstructed shape relations failed deterministic quotient-algebra evaluation.
     VerificationFailed,
@@ -121,16 +123,38 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
                 stats.wiedemann_fallback = None;
                 return Ok(Some(basis));
             }
-            Err(reason) => stats.wiedemann_fallback = Some(reason),
+            Err(rejection) => {
+                stats.wiedemann_fallback = Some(rejection.reason);
+                if !rejection.retry {
+                    break;
+                }
+            }
         }
     }
     Ok(None)
 }
 
+/// Why one scalar attempt returned no basis, and whether another projection could succeed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Rejection {
+    reason: WiedemannFallback,
+    /// False when the attempt proved that no projection can succeed.
+    retry: bool,
+}
+
+impl From<WiedemannFallback> for Rejection {
+    fn from(reason: WiedemannFallback) -> Self {
+        Self {
+            reason,
+            retry: true,
+        }
+    }
+}
+
 /// One scalar attempt: the certified shape basis, why it was rejected, or the stop `control`
 /// ordered at one of its safe points.
 type Attempt<const N: usize, F> =
-    Result<Result<Vec<MultivariatePolynomial<N, F>>, WiedemannFallback>, FglmError>;
+    Result<Result<Vec<MultivariatePolynomial<N, F>>, Rejection>, FglmError>;
 
 fn reconstruct<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
@@ -176,15 +200,27 @@ fn reconstruct<const N: usize, F: FiniteField>(
         }
         if k + 1 < 2 * d {
             projection = operator.apply_transpose(&projection);
+            stats.wiedemann_products += 1;
         }
     }
     stats.timings.scalar_sequence += clock.lap();
     control.poll(FglmStage::Wiedemann)?;
+    let p = berlekamp_massey(&sequence);
+    if p.len() != d + 1 {
+        // The recurrence of u·T^k·1 divides the minimal polynomial of 1 under T. If it
+        // annihilates 1, then dim K[T]·1 = deg p < D and no projection can do better.
+        let closed = if p.len() <= d {
+            annihilates_one(algebra, &p, control, stats)
+        } else {
+            Ok(false)
+        };
+        stats.timings.scalar_reconstruction += clock.lap();
+        return Ok(Err(Rejection {
+            reason: WiedemannFallback::NonCyclicProjection,
+            retry: !closed?,
+        }));
+    }
     let reconstructed = (|| {
-        let p = berlekamp_massey(&sequence);
-        if p.len() != d + 1 {
-            return Err(WiedemannFallback::NonCyclicProjection);
-        }
         let modulus = UnivariatePolynomial::new(&p);
         let mut result = vec![shape_relation(last, last, &p)];
         if last > 0 {
@@ -207,13 +243,13 @@ fn reconstruct<const N: usize, F: FiniteField>(
     stats.timings.scalar_reconstruction += clock.lap();
     let mut result = match reconstructed {
         Ok(result) => result,
-        Err(reason) => return Ok(Err(reason)),
+        Err(reason) => return Ok(Err(reason.into())),
     };
     control.poll(FglmStage::Wiedemann)?;
     let certified = certify(algebra, &result, control);
     stats.timings.scalar_certificate += clock.lap();
     if !certified? {
-        return Ok(Err(WiedemannFallback::VerificationFailed));
+        return Ok(Err(WiedemannFallback::VerificationFailed.into()));
     }
     result.sort_by(|a, b| {
         MonomialOrder::Lexicographic.cmp(
@@ -222,6 +258,36 @@ fn reconstruct<const N: usize, F: FiniteField>(
         )
     });
     Ok(Ok(result))
+}
+
+/// Whether `p(T)·1 = 0` for the last operator `T`, by Horner's rule in `deg p` products.
+///
+/// The zero projection's recurrence `p = 1` is never closed, since `1 ≠ 0` in a nonzero quotient.
+fn annihilates_one<const N: usize, F: FiniteField>(
+    algebra: &QuotientAlgebra<N, F>,
+    p: &[F],
+    control: &FglmControl<'_>,
+    stats: &mut FglmStatistics,
+) -> Result<bool, FglmError> {
+    let operator = algebra.operator(N - 1);
+    let one = algebra.one();
+    let Some((&lead, rest)) = p.split_last() else {
+        return Ok(false);
+    };
+    let mut w: Vec<F> = one.iter().map(|x| lead * *x).collect();
+    for (i, c) in rest.iter().rev().enumerate() {
+        if i.is_multiple_of(SAFE_POINT_STRIDE) {
+            control.poll(FglmStage::Wiedemann)?;
+        }
+        w = operator.apply(&w);
+        stats.wiedemann_products += 1;
+        if !c.is_zero() {
+            for (slot, x) in w.iter_mut().zip(&one) {
+                *slot += *c * *x;
+            }
+        }
+    }
+    Ok(w.iter().all(|x| x.is_zero()))
 }
 
 /// For moments s_k, [p(t) sum s_k t^(-k-1)]_+ has degree below deg(p).
@@ -296,7 +362,7 @@ fn certify<const N: usize, F: FiniteField>(
 mod tests {
     use super::{
         certify, dimension_ceiling, numerator_for, numerator_for_classical, reconstruct,
-        ConversionStrategy,
+        try_conversion, ConversionStrategy, WiedemannFallback,
     };
     use crate::grobner::FglmStatistics;
     use crate::{
@@ -419,6 +485,86 @@ mod tests {
         .unwrap()
         .is_err());
     }
+
+    fn algebra2(polys: &[&str]) -> QuotientAlgebra<2, F> {
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let source: Vec<MultivariatePolynomial<2, F>> = polys
+            .iter()
+            .map(|s| MultivariatePolynomial::parse(s, ["x", "y"]).unwrap())
+            .collect();
+        let source = f4(&source, order).unwrap();
+        QuotientAlgebra::new(&source, order, &FglmOptions::recommended()).unwrap()
+    }
+
+    // #1264: y has a degree-2 minimal polynomial on a 4-dimensional quotient, so a short
+    // recurrence that annihilates 1 is a final verdict, reached in one attempt.
+    #[test]
+    fn a_closed_short_recurrence_certifies_a_derogatory_operator() {
+        let algebra = algebra2(&["x^2 - 1", "y^2 - 1"]);
+        let mut stats = FglmStatistics::default();
+        let rejection = reconstruct(
+            &algebra,
+            vec![F::one(), F::new(2), F::new(3), F::new(5)],
+            false,
+            &FglmControl::unlimited(),
+            &mut stats,
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(rejection.reason, WiedemannFallback::NonCyclicProjection);
+        assert!(!rejection.retry, "the Krylov space of 1 closed below D");
+        // 2D - 1 transpose products for the sequence, m = 2 forward products for the closure.
+        assert_eq!(stats.wiedemann_products, 7 + 2);
+
+        let options = FglmOptions {
+            conversion_strategy: ConversionStrategy::Wiedemann,
+            ..FglmOptions::recommended()
+        };
+        let mut stats = FglmStatistics::default();
+        let converted =
+            try_conversion(&algebra, &options, &FglmControl::unlimited(), &mut stats).unwrap();
+        assert!(converted.is_none());
+        assert_eq!(stats.wiedemann_attempts, 1);
+        assert_eq!(
+            stats.wiedemann_fallback,
+            Some(WiedemannFallback::NonCyclicProjection)
+        );
+    }
+
+    // A projection orthogonal to part of a cyclic Krylov space gives a short recurrence that does
+    // not annihilate 1: the projection was unlucky, and the route retries.
+    #[test]
+    fn an_open_short_recurrence_is_retried() {
+        // y permutes {1, y, y^2} cyclically, so (1, 1, 1) is a left eigenvector for 1 and the
+        // sequence it projects is constant: recurrence t - 1, while (T - 1)·1 = y - 1 ≠ 0.
+        let algebra = algebra2(&["x - y", "y^3 - 1"]);
+        assert_eq!(algebra.dimension(), 3);
+        let mut stats = FglmStatistics::default();
+        let rejection = reconstruct(
+            &algebra,
+            vec![F::one(); 3],
+            false,
+            &FglmControl::unlimited(),
+            &mut stats,
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(rejection.reason, WiedemannFallback::NonCyclicProjection);
+        assert!(rejection.retry);
+        assert_eq!(stats.wiedemann_products, 5 + 1);
+        // The zero projection's recurrence is 1, which never annihilates 1.
+        let rejection = reconstruct(
+            &algebra,
+            vec![F::zero(); 3],
+            false,
+            &FglmControl::unlimited(),
+            &mut FglmStatistics::default(),
+        )
+        .unwrap()
+        .unwrap_err();
+        assert!(rejection.retry);
+    }
+
     // Fast conversion and classical FGLM agree across prime, binary, extension and wide fields.
     crate::for_each_field!(
         fn conversion_agrees_in_every_field<K>() {

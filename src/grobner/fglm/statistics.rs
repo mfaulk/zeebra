@@ -254,6 +254,11 @@ pub struct FglmStatistics {
     /// Scalar projections attempted, at most three.
     pub wiedemann_attempts: usize,
 
+    /// Products by the last operator or its transpose that the scalar attempts applied: `2D - 1`
+    /// per sequence, plus `m` per closure test of a short degree-`m` recurrence. Machine
+    /// independent, so it prices a fallback where a time cannot (#1264).
+    pub wiedemann_products: usize,
+
     /// Why selection or certification used the classical walk, if applicable.
     pub wiedemann_fallback: Option<super::WiedemannFallback>,
 

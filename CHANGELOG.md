@@ -109,6 +109,13 @@ change to `y` may break the public API.
 
 ### Changed
 
+- Scalar Wiedemann conversion stops after one projection when the last variable provably does not
+  generate the quotient algebra (#1264): a recurrence shorter than `D` that annihilates 1 under the
+  last operator is checked in `deg p` products and ends the attempts, where three projections were
+  spent before. Products fall to 0.37–0.42 on Cyclic-6/7 and the non-shape chain controls, and
+  every basis is unchanged. `FglmStatistics::wiedemann_products` counts the operator products the
+  attempts applied. This breaks an exhaustive `FglmStatistics` literal, which needs the new field.
+  Findings in `docs/research/certified-noncyclic-projection.md`.
 - The univariate `Mul` (`&a * &b`) and Newton division's products take the transform above
   `fft_multiplication_crossover` on a field whose `FiniteField::transform_root_of_unity` serves
   the domain (#1225), so `pow_mod`, `compose_mod`, the subproduct trees and half-GCD get it too.

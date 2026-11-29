@@ -73,7 +73,9 @@ Shared definitions:
   (`classify_ideal`), and a positive-dimensional input is a typed `PositiveDimensional` refusal, not
   a result.
 - **Fields.** All classes for the classical walk.
-  - Wiedemann draws three projections from `F` with a fixed seed (`0x368_f61a`).
+  - Wiedemann draws up to three projections from `F` with a fixed seed (`0x368_f61a`). It stops
+    after the first whose short recurrence annihilates 1, which proves that the last variable does
+    not generate the quotient algebra (#1264).
   - Over a small field the projections fail more often. The arm then falls back to the classical
     walk (`WiedemannFallback::NonCyclicProjection`) and the result does not change.
 - **Multiplicity.** Preserved.
@@ -200,7 +202,7 @@ of worker count and batch cap, not of engine.
 |---|---|---|---|---|
 | grevlex F4 (any T-GB-eligible grevlex arm) + `ConversionStrategy::Classical` | yes | yes (as a `SolveStrategy::GrevlexF4ThenFglm` stage) | yes | `fglm_to_lex_with_options`; route recorded as `ConversionRoute::Classical` |
 | grevlex F4 + `ConversionStrategy::Adaptive` (default) | yes | yes | yes | Wiedemann only on D ≥ 128 with a sparse last operator; every fast basis verified, otherwise fallback (`WiedemannFallback`) |
-| grevlex F4 + `ConversionStrategy::Wiedemann` | yes | yes | yes | Up to three projections regardless of size, then the classical walk; every returned basis verified |
+| grevlex F4 + `ConversionStrategy::Wiedemann` | yes | yes | yes | Up to three projections regardless of size (one when a closed short recurrence certifies a derogatory last operator), then the classical walk; every returned basis verified |
 | Direct lex F4 (`SolveStrategy::DirectLexF4`) | yes | yes | yes | T-GB under lex; zero-dimensionality classified from the lex basis, or from a grevlex basis after a failure (`explain_lex_failure`, #376) |
 | `SolvePolicy::Explicit(s)` | n/a | yes | n/a | Runs exactly `s` |
 | `SolvePolicy::ConservativeAuto` | n/a | yes | n/a | One route. A counted D over budget is `ConversionInfeasible`, a typed refusal, not a switch |
