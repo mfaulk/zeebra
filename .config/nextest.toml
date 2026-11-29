@@ -14,3 +14,70 @@ slow-timeout = "300s"
 
 [profile.ci.junit]
 path = "junit.xml"
+
+# What a pull request or a push to `main` runs on a 4-vCPU shared runner (#1283). The filter drops
+# the tests that took 10 s or more there in an unoptimized build: 42 tests that were three quarters
+# of the suite's test-seconds. `ci` still runs them all, which is what the local pre-PR command
+# uses, and the nightly optimized job runs them in seconds. One 27 s test stays in on purpose:
+# `differential::tests::test_every_committed_fixture_agrees`, so a pull request still checks the
+# default configuration against the recorded oracle.
+#
+# A renamed test falls out of the filter and runs on pull requests again; that costs time and
+# hides nothing. Re-derive the list from a run's PASS lines when the job creeps back up.
+[profile.pr]
+fail-fast = false
+slow-timeout = "300s"
+default-filter = """
+not (
+    (binary(=m33_thread_cap) & test(=test_thread_high_water_stays_within_the_worker_cap))
+    | (binary(=hilbert_count_acceptance) & test(=count_acceptance_never_certifies_a_short_random_reduction))
+    | test(=grobner::differential::tests::test_a_concurrent_sweep_reproduces_the_sequential_report)
+    | test(=grobner::differential::tests::test_certified_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_combined_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_every_fixture_agrees_under_every_strategy)
+    | test(=grobner::differential::tests::test_fewest_terms_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_hilbert_certified_zeros_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_hilbert_deferred_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_hilbert_limited_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_hilbert_observe_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_short_pair_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_small_multiplier_degree_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_small_multiplier_monomial_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_the_baseline_agrees_with_the_recorded_oracle)
+    | test(=grobner::differential::tests::test_the_harness_path_agrees_against_a_recorded_oracle)
+    | test(=grobner::differential::tests::test_the_shape_route_agrees_where_it_applies)
+    | test(=grobner::external::zeebra::tests::test_a_basis_row_reports_its_dimension_above_the_conversion_cap)
+    | test(=grobner::external::zeebra::tests::test_an_fglm_budget_is_a_limit_stop_and_not_a_failure)
+    | test(=grobner::external::zeebra::tests::test_raising_the_dimension_cap_surfaces_the_memory_budget)
+    | test(=grobner::f4::faugere_lachartre::tests::a_refused_d_prime_pass_keeps_its_finished_rows)
+    | test(=grobner::f4::packed_residual::tests::test_random_batches_agree_and_every_tail_is_built)
+    | test(=grobner::f4::tests::test_certified_zeros_drops_on_affine_input_that_is_not_square)
+    | test(=grobner::fglm::quotient_algebra::tests::test_adaptive_storage_is_never_the_larger_choice)
+    | test(=grobner::sigf4::dispatch::tests::test_entry_point_equals_shipping_f4_on_every_route)
+    | test(=grobner::solve_zero_dimensional::tests::test_neither_strategy_dominates)
+    | test(=poly::multivariate::kronecker::tests::test_kronecker_agrees_with_the_materialising_reference)
+    | test(=poly::univariate::berlekamp_massey::tests::test_berlekamp_massey_agrees_across_its_dispatch)
+    | test(=poly::univariate::div_with_remainder::tests::test_the_routes_agree_exhaustively_over_gf7)
+    | test(=poly::univariate::factorize::tests::test_distinct_degree_routes_agree)
+    | test(=poly::univariate::factorize::tests::test_is_irreducible_routes_agree_on_wide_fields)
+    | test(=poly::univariate::gcd::tests::bezout::test_bezout_routes_agree_above_the_base_case)
+    | test(=poly::univariate::gcd::tests::half::test_gcd_agrees_with_euclid_across_its_dispatch)
+    | test(=poly::univariate::gcd::tests::half::test_the_recursion_matches_euclid_exhaustively_over_gf2_with_tiny_base_cases)
+    | test(=poly::univariate::graeffe::tests::test_planted_roots_are_recovered_over_goldilocks_through_odd_steps)
+    | test(=poly::univariate::graeffe::tests::test_planted_roots_are_recovered_over_koala_bear)
+    | test(=poly::univariate::graeffe::tests::test_the_odd_steps_make_the_goldilocks_subgroup_enumerable)
+    | test(=poly::univariate::pow_mod::tests::test_auto_inverts_once_above_the_crossover)
+    | test(=poly::univariate::pow_mod::tests::test_routes_agree_over_wide_primes)
+    | test(=poly::univariate::product::tests::test_the_operator_takes_the_transform_past_the_crossover_on_ntt_fields)
+    | test(=poly::univariate::product::tests::test_the_primitives_built_on_the_product_agree_with_the_karatsuba_route)
+    | test(=poly::univariate::transform_tree::tests::test_interpolation_agrees_over_bn254)
+)
+"""
+
+# The sampled test in `tests/m33_thread_cap.rs` reads thread states every 5 ms against a 1% threshold. On a shared
+# runner that is a coin with a small bias: it failed two post-merge runs of code its pull request
+# had passed. It is a local measurement, so no GitHub run includes it.
+[profile.nightly]
+fail-fast = false
+slow-timeout = "300s"
+default-filter = "not (binary(=m33_thread_cap) & test(=test_thread_high_water_stays_within_the_worker_cap))"
