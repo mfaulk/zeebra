@@ -476,12 +476,29 @@ fn test_interreduction_runs_in_the_engines_columns() {
     let (_, s) = sig_f4_reported(&katsura::<6, Zp32003>(), GREVLEX, &SigF4Options::default());
     assert!(s.interreduction_in_columns);
     assert!(s.interreduction_columns > 0);
-    assert!(s.interreduction_rows > s.reduced_basis_elements);
+    assert!(s.interreduction_rows >= s.reduced_basis_elements);
     assert!(s.interreduction_products > 0);
     agrees_with_f4(&katsura::<6, Goldilocks>(), GREVLEX);
     agrees_with_f4(&eco::<7, Wide>(), GREVLEX);
     agrees_with_f4(&cyclic::<5, Wide>(), MonomialOrder::GradedLexicographic);
     agrees_with_f4(&noon::<5, Zp32003>(), GREVLEX);
+}
+
+/// A seed is its own pivot (#1293): an input that is already a reduced basis needs no reducer
+/// row, and no minimal element is built a second time at its own lead.
+#[test]
+fn test_interreduction_builds_no_second_row_at_a_seed_lead() {
+    let one = Zp32003::new(1);
+    let square = |i: usize| {
+        let mut e = [0; 2];
+        e[i] = 2;
+        MultivariatePolynomial::new(&[(monomial(e), one), (Monomial::one(), -one)])
+    };
+    let system = [square(0), square(1)];
+    let (basis, s) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
+    assert_eq!(basis.unwrap().len(), 2);
+    assert!(s.interreduction_in_columns);
+    assert_eq!((s.interreduction_rows, s.interreduction_products), (2, 0));
 }
 
 /// A refused column-space interreduction falls back to the polynomial route with the same basis.
