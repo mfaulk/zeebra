@@ -1,0 +1,121 @@
+# The `zeebra` command line
+
+`zeebra` solves a polynomial system given in a file, the way msolve and Singular are used from a
+shell: no Rust to write. It reads msolve's input format and writes msolve's `-g 2` output layout,
+so a script or benchmark that drives msolve can drive Zeebra by changing the command.
+
+```sh
+cargo install zeebra
+zeebra -f system.ms                        # reduced grevlex basis to standard output
+zeebra -f system.ms --task lex -o lex.txt  # lex basis, by FGLM, to a file
+zeebra -f - --task solutions < system.ms   # every point over GF(p), from standard input
+```
+
+## Input
+
+msolve's three-part format:
+
+```text
+x1,x2,x3
+2147483647
+x1+2*x2+2*x3-1,
+x1^2+2*x2^2+2*x3^2-x1,
+2*x1*x2+2*x2*x3-x2
+```
+
+- **Line 1**: the variables, comma-separated. The order is the monomial order's variable order,
+  greatest first, as it is for msolve.
+- **Line 2**: the characteristic, a prime `p`. Characteristic `0` is not served: Zeebra computes
+  over finite fields only. `p^k/m` names `GF(p^k)` modulo the polynomial whose base-`p` digits are
+  `m`, the differential tool's syntax (`2^8/283` is `x^8+x^4+x^3+x+1`); it is reserved and the
+  command line does not yet serve extension fields.
+- **The rest**: the generators, separated by commas, laid out over lines however you like.
+  Coefficients are integers and are reduced modulo `p`. A variable is letters, optionally `_`, then
+  optionally digits (`x`, `x1`, `x_10`); an identifier that is not on line 1 is an input error, not
+  a dropped factor.
+
+`msolve::input_file` writes this format from an `Instance`, so a corpus system can be exported
+with one call.
+
+## Tasks
+
+| `--task` | Output |
+|---|---|
+| `gb` (default) | The reduced Gröbner basis under grevlex |
+| `lex` | The reduced lex basis, converted from grevlex by FGLM. Needs a zero-dimensional ideal |
+| `eliminant` | The univariate polynomial in the last variable that generates the elimination ideal |
+| `solutions` | Every point over `GF(p)`, sorted |
+| `one-solution` | One point over `GF(p)`, or an empty list if there is none |
+
+## Output
+
+A `gb` answer is byte-for-byte what `msolve -g 2` writes for the same file (the ignored test
+`tests/cli.rs::test_the_basis_output_is_msolves_byte_for_byte` checks it against a local msolve):
+
+```text
+#Reduced Groebner basis data
+#---
+#field characteristic: 7
+#variable order:       x, y
+#monomial order:       graded reverse lexicographical
+#length of basis:      3 elements sorted by increasing leading monomials
+#---
+[1*x^1*y^1+2*y^1,
+1*x^2+6*y^1+1,
+1*y^3+6]:
+```
+
+Every coefficient and exponent is written out, coefficients are residues in `[0, p)`, and elements
+are sorted by increasing leading monomial. msolve has no lex-basis, eliminant or point output over a
+prime field, so those tasks use the same layout with their own header:
+`#Reduced lexicographical Groebner basis data` with `#monomial order: lexicographical`,
+`#Univariate eliminant data` with `#variable` and `#degree`, and `#Solutions over the base field`
+with `#number of solutions` and a list of points such as `[[1, 2, 3],\n[4, 5, 6]]:`. An empty list
+is `[]:`.
+
+## Options
+
+| Flag | Meaning |
+|---|---|
+| `-f`, `--file <path>` | Input file, or `-` for standard input. Required |
+| `-o`, `--output <path>` | Write the answer here instead of standard output |
+| `--task <task>` | One of the tasks above |
+| `-t`, `--threads <n>` | Worker threads. Default: every available core |
+| `--time-limit <s>` | Stop after this many seconds, with exit status 3 |
+| `--conversion <s>` | FGLM route: `adaptive` (default), `classical` or `wiedemann` |
+| `-v`, `--verbose` | Stage timings on standard error |
+| `-V`, `--version` | Print the version |
+| `-h`, `--help` | Print help, including the fields this build serves |
+
+There is no exact/probabilistic switch, because there is nothing probabilistic to switch off. F4 is
+deterministic, and the Wiedemann conversion certifies every basis it returns and falls back to the
+classical walk when it cannot, so every route gives the same answer. `--conversion` chooses speed
+only.
+
+## Fields and variable counts
+
+The engine is generic over the field and the variable count at compile time, and the binary serves
+the pairs the competitive harness compiles (`ZeebraSolver::built_in_instantiations`):
+`GF(2)`, `GF(32003)`, `GF(1073741827)`, KoalaBear `GF(2130706433)`, `GF(2^31-1)` and two 64-bit
+primes, each at a fixed set of widths. `zeebra --help` prints the list. Any other pair exits with
+status 2 and says so. A Rust caller who needs another pair registers it with
+`ZeebraSolver::with_instantiation`.
+
+## Exit status
+
+| Status | Meaning |
+|---|---|
+| 0 | The answer was written |
+| 1 | Bad input or command line: unreadable file, malformed format, unparsable generator |
+| 2 | Unsupported: the field or variable count is not served, or the ideal is positive-dimensional for a task that needs a finite quotient |
+| 3 | Stopped by `--time-limit` or by a computation budget before there was an answer |
+| 4 | Internal failure. Please report it with the input file |
+
+The message on standard error says which case it is. A limit stop (3) is never reported as an
+unsupported input (2), and neither prints a partial answer.
+
+## The differential tool
+
+`zeebra-differential`, the maintainer's sweep against a local Singular, is no longer installed by
+`cargo install zeebra`. It is behind the `differential-tool` feature; see
+[External engines](external-engines.md).

@@ -6,8 +6,8 @@
 //! basis.
 //!
 //! ```text
-//! cargo run --release --bin zeebra-differential -- --systems 500
-//! cargo run --release --bin zeebra-differential -- --help
+//! cargo run --release --features differential-tool --bin zeebra-differential -- --systems 500
+//! cargo run --release --features differential-tool --bin zeebra-differential -- --help
 //! ```
 //!
 //! Exits non-zero if anything disagreed *or* if the oracle failed to answer about any system. A
@@ -52,7 +52,7 @@ const USAGE: &str = "\
 zeebra-differential — compare Zeebra's zero-dimensional pipeline against Singular
 
 USAGE
-    cargo run --release --bin zeebra-differential -- [OPTIONS]
+    cargo run --release --features differential-tool --bin zeebra-differential -- [OPTIONS]
 
 OPTIONS
     --oracle <name>          Oracle to compare against. Only `singular` is implemented.

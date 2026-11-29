@@ -26,6 +26,7 @@ New to Zeebra? Start with [finite fields](finite-fields.md), then
 | [Gröbner bases](grobner-bases.md) | Buchberger's algorithm, monomial orders, reduction against a given basis, zero-dimensional classification, FGLM order conversion |
 | [F4 and Hilbert functions](f4.md) | Faugère's F4, its resource budgets, the opt-in signature F4, and the Hilbert functions that predict its cost |
 | [Solving polynomial systems](solving-systems.md) | Zero-dimensional solving end to end: routes, resultants, solution verification, and how the solver chooses |
+| [Command line](cli.md) | The `zeebra` binary: msolve's input format and output layout, tasks, flags and exit codes |
 | [F4 matrix files](f4-matrix-files.md) | Capturing an F4 matrix once and replaying its elimination offline |
 
 ## Cryptographic inputs
