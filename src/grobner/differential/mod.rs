@@ -14,7 +14,7 @@
 //! answer, which is what makes it a unit worth comparing rather than an internal detail.
 //!
 //! ```text
-//! cargo run --release --bin zeebra-differential -- --systems 500
+//! cargo run --release --features differential-tool --bin zeebra-differential -- --systems 500
 //! ```
 //!
 //! # CI does not need Singular

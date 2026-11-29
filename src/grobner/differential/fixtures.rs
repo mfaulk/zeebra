@@ -3,7 +3,7 @@
 //! **Generated. Do not edit by hand.** Regenerate with
 //!
 //! ```text
-//! cargo run --release --bin zeebra-differential -- \
+//! cargo run --release --features differential-tool --bin zeebra-differential -- \
 //!     --seed 777 --systems 240 --min-variables 2 --max-variables 5 --max-degree 4 \
 //!     --max-terms 5 --characteristics 2,3,7,13,65537,2147483647 \
 //!     --fixtures src/grobner/differential/fixtures.rs

@@ -6,19 +6,21 @@ Sagebrush and the pinned sdiehl/groebner driver as comparands.
 ## Differential testing against Singular
 
 `zeebra-differential` generates deterministic polynomial systems, asks a local Singular about each
-one, and compares **every intermediate result** — not only the lex basis:
+one, and compares **every intermediate result** — not only the lex basis. It is a maintainer tool,
+behind the non-default `differential-tool` feature so that `cargo install zeebra` installs only the
+[`zeebra` command line](cli.md):
 
 ```sh
-cargo run --release --bin zeebra-differential -- --help
-cargo run --release --bin zeebra-differential -- --systems 500
-cargo run --release --bin zeebra-differential -- --systems 500 --jobs 8   # eight at a time
-cargo run --release --bin zeebra-differential -- --seed 777 --systems 240 \
+cargo run --release --features differential-tool --bin zeebra-differential -- --help
+cargo run --release --features differential-tool --bin zeebra-differential -- --systems 500
+cargo run --release --features differential-tool --bin zeebra-differential -- --systems 500 --jobs 8   # eight at a time
+cargo run --release --features differential-tool --bin zeebra-differential -- --seed 777 --systems 240 \
     --max-degree 4 --max-terms 5 \
     --fixtures src/grobner/differential/fixtures.rs   # regenerate the committed cases
-cargo run --release --bin zeebra-differential -- --fields 2^8/283 --seed 3780 --systems 40 \
+cargo run --release --features differential-tool --bin zeebra-differential -- --fields 2^8/283 --seed 3780 --systems 40 \
     --max-degree 4 --max-terms 5 --fixture-table FIXTURES_GF256 \
     --fixtures src/grobner/differential/fixtures_gf256.rs   # the AES-modulus GF(2^8) table
-cargo run --release --bin zeebra-differential -- --fields 2^8/285 --seed 4210 --systems 40 \
+cargo run --release --features differential-tool --bin zeebra-differential -- --fields 2^8/285 --seed 4210 --systems 40 \
     --max-degree 4 --max-terms 5 --timeout 300 --fixture-table FIXTURES_GF256MQ \
     --fixtures src/grobner/differential/fixtures_gf256mq.rs   # the Fukuoka-modulus table
 ```

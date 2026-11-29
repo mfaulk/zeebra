@@ -13,6 +13,7 @@ edition = "2021"
 rust-version = "1.91"
 license = "MIT"
 readme = "README.md"
+default-run = "zeebra"
 keywords = ["algebra", "grobner", "finite-field", "polynomial", "zero-knowledge"]
 categories = ["mathematics", "cryptography", "science"]
 # What a consumer does not need: this repository's measurement records and research notes, its
@@ -48,12 +49,22 @@ doctest = true
 # 32 MB no longer raises it by 32 MB and the assertion fails. See #170.
 bench = false
 
-# Same reason, and this target carries no `#[test]`s at all — so under `cargo bench` it was a
-# whole-crate link for a harness with nothing to run. Declared explicitly only to set the flag;
-# autodiscovery still governs the path, and in edition 2021 naming one bin does not suppress it.
+# The command-line solver `cargo install zeebra` installs (#1313). It drives the engine through
+# the `ZeebraSolver` adapter, which `external-runners` gates; that feature adds no dependency.
+[[bin]]
+name = "zeebra"
+path = "src/bin/zeebra/main.rs"
+bench = false
+required-features = ["external-runners"]
+
+# The maintainer's sweep against a local Singular, which regenerates the committed fixtures under
+# `src/grobner/differential/`. Behind a non-default feature so `cargo install zeebra` does not
+# install it. `bench = false` because it carries no `#[test]`s, so under `cargo bench` it was a
+# whole-crate link for a harness with nothing to run.
 [[bin]]
 name = "zeebra-differential"
 bench = false
+required-features = ["differential-tool"]
 
 [features]
 default = ["external-runners"]
@@ -70,6 +81,11 @@ default = ["external-runners"]
 # acquires it. That is the "no new required dependency" guarantee, made structural rather than
 # promised.
 external-runners = []
+
+# Builds the `zeebra-differential` maintainer binary, which sweeps generated systems against a
+# local Singular. Adds no dependency; off by default so `cargo install zeebra` installs only the
+# `zeebra` solver.
+differential-tool = []
 
 # Opt-in work/GCD-size diagnostics and owned FGLM executor measurements.
 # Production defaults stay unchanged; diagnostic scopes must also be explicitly enabled.
@@ -458,3 +474,7 @@ required-features = ["research-work"]
 [[example]]
 name = "bilinear_census"
 required-features = ["research-sigf4"]
+
+[[test]]
+name = "cli"
+required-features = ["external-runners"]

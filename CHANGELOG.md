@@ -9,6 +9,13 @@ change to `y` may break the public API.
 
 ### Added
 
+- A `zeebra` command-line solver (#1313), now the binary `cargo install zeebra` installs. It reads
+  msolve's input format, writes msolve's `-g 2` output layout, and serves the grevlex basis, the
+  lex basis by FGLM, the univariate eliminant and the points over `GF(p)`, with distinct exit
+  statuses for bad input, unsupported input and a limit stop. See `docs/guide/cli.md`.
+- `ZeebraSolver::serving_solution_tasks` and `ZeebraSolver::built_in_instantiations`: the adapter
+  can serve the two solution tasks on request (the competitive board still refuses them), and
+  lists the prime fields and variable counts it compiles.
 - `grobner::fglm::module_census` and `ModuleCensus` (#1191), research tooling: from the leading
   and standard monomials alone, the order and column degrees of the polynomial matrix that
   multiplication by the last variable compresses to, and whether the staircase is stable in the
@@ -109,6 +116,9 @@ change to `y` may break the public API.
 
 ### Changed
 
+- `zeebra-differential` is behind the new non-default `differential-tool` feature, so
+  `cargo install zeebra` no longer installs it. Run it with
+  `cargo run --release --features differential-tool --bin zeebra-differential -- …`.
 - Scalar Wiedemann conversion can stop its sequence before `2D` terms (#1274): at doubling
   checkpoints, a prefix recurrence shorter than `D` that has settled is tested for closure, and a
   closed one ends the attempt with the #1264 verdict. The checkpoints are budgeted to a fiftieth

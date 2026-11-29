@@ -98,7 +98,7 @@ the conventions and left two gaps: the oracle could not be pointed at a thousand
 and it compared only the *final* basis — so a wrong multiplication-operator column was findable
 only if it happened to change the answer.
 
-`cargo run --release --bin zeebra-differential` closes both. See §4.
+`cargo run --release --features differential-tool --bin zeebra-differential` closes both. See §4.
 
 ---
 
@@ -264,7 +264,7 @@ limit is not the operators.
 
 ## 4. The differential harness
 
-`src/grobner/differential/`, driven by `cargo run --release --bin zeebra-differential`.
+`src/grobner/differential/`, driven by `cargo run --release --features differential-tool --bin zeebra-differential`.
 
 ### 4.1 What is compared
 

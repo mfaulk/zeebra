@@ -3,7 +3,7 @@
 //! **Generated. Do not edit by hand.** Regenerate with
 //!
 //! ```text
-//! cargo run --release --bin zeebra-differential -- \
+//! cargo run --release --features differential-tool --bin zeebra-differential -- \
 //!     --seed 4210 --systems 40 --min-variables 2 --max-variables 5 --max-degree 4 \
 //!     --max-terms 5 --fields 2^8/285 --timeout 300 --fixture-table FIXTURES_GF256MQ \
 //!     --fixtures src/grobner/differential/fixtures_gf256mq.rs

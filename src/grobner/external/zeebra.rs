@@ -40,6 +40,7 @@ pub struct ZeebraSolver {
     f4_options: F4Options,
     fglm_options: FglmOptions,
     measuring_one_row: bool,
+    serving_solutions: bool,
     instantiations: Vec<Instantiation>,
 }
 
@@ -72,6 +73,7 @@ impl ZeebraSolver {
             f4_options: F4Options::default(),
             fglm_options: FglmOptions::default(),
             measuring_one_row: false,
+            serving_solutions: false,
             instantiations: Vec::new(),
         }
     }
@@ -169,6 +171,28 @@ impl ZeebraSolver {
         self
     }
 
+    /// Serve [`Task::OneFiniteFieldSolution`] and [`Task::AllFiniteFieldSolutions`], which
+    /// [`ExternalSolver::supports`] otherwise refuses.
+    ///
+    /// For the `zeebra` command-line solver, which answers the question rather than recording a
+    /// comparison. The board keeps the refusal: no comparand enumerates `GF(p)` points, so a
+    /// solution row would be a one-operand column timing a root-finding strategy choice.
+    pub fn serving_solution_tasks(mut self) -> Self {
+        self.serving_solutions = true;
+        self
+    }
+
+    /// Every built-in prime characteristic with the variable counts compiled for it.
+    ///
+    /// Pairs outside this list are reported as [`Unsupported::Representation`] unless registered
+    /// with [`Self::with_instantiation`].
+    pub fn built_in_instantiations() -> Vec<(u64, &'static [usize])> {
+        BUILT_IN_CHARACTERISTICS
+            .iter()
+            .map(|&characteristic| (characteristic, compiled_dimensions(characteristic)))
+            .collect()
+    }
+
     /// The peak RSS to report, which is `None` unless this process is doing one row.
     fn memory(&self) -> (Option<u64>, RssBasis) {
         if !self.measuring_one_row {
@@ -180,6 +204,17 @@ impl ZeebraSolver {
         }
     }
 }
+
+/// The characteristics [`compiled_dimensions`] and [`ZeebraSolver::dispatch`] serve, in order.
+const BUILT_IN_CHARACTERISTICS: [u64; 7] = [
+    BINARY_CHARACTERISTIC,
+    SMALL_PRIME_CHARACTERISTIC,
+    ALTERNATE_CHARACTERISTIC,
+    KOALABEAR_CHARACTERISTIC,
+    REFERENCE_CHARACTERISTIC,
+    WIDE_64_CHARACTERISTIC,
+    18_446_744_073_709_551_557,
+];
 
 /// Built-in pairs keep the adapter's monomorphization cost explicit; callers can register more.
 fn compiled_dimensions(characteristic: u64) -> &'static [usize] {
@@ -251,12 +286,123 @@ fn univariate_eliminant<const N: usize, F: FiniteField>(
     })
 }
 
+/// The run status an F4 error reports.
+fn f4_stop(error: F4Error) -> RunStatus {
+    // A resource or time stop is **not** a failure of the engine, and the contract has a
+    // separate outcome for it. `limit_name` is the stable key; `max_wall_time` is the one
+    // that is a time stop, and the harness sets it from `Limits::wall`.
+    match error {
+        // Both time stops, and both must land here rather than in the `other` arm below:
+        // that arm reports a `ToolCap`, so an unlisted time stop would be recorded as a
+        // capability limit of the engine instead of as the wall clock it is. The variants
+        // differ only in which stage noticed the budget — the batch loop or final
+        // interreduction (#395) — which is not a distinction the contract draws.
+        F4Error::TimeBudgetExceeded {
+            elapsed_millis,
+            budget_millis,
+            ..
+        }
+        | F4Error::InterreductionTimeBudgetExceeded {
+            elapsed_millis,
+            budget_millis,
+            ..
+        } => RunStatus::StoppedByLimit(LimitStop::WallClock {
+            limit: Duration::from_millis(budget_millis),
+            elapsed: Duration::from_millis(elapsed_millis),
+        }),
+        F4Error::InvalidOptions { reason } => RunStatus::Failed(RunFailure::Reported {
+            message: reason.to_string(),
+        }),
+        other => RunStatus::StoppedByLimit(LimitStop::ToolCap {
+            detail: format!("{} ({})", other, other.limit_name()),
+        }),
+    }
+}
+
+/// The run status an FGLM error reports for `task`.
+fn fglm_stop(error: crate::grobner::FglmError, task: Task) -> RunStatus {
+    use crate::grobner::FglmError::*;
+    match error {
+        OperatorStorageExceeded { .. }
+        | OperatorBytesExceeded { .. }
+        | SpanStorageExceeded { .. }
+        | SpanBytesExceeded { .. }
+        | BorderBatchExceeded { .. }
+        | QuotientDimensionExceeded { .. } => RunStatus::StoppedByLimit(LimitStop::ToolCap {
+            detail: error.to_string(),
+        }),
+        // Not a budget: no limit would make this possible, so it is a statement
+        // about the input rather than about the resources.
+        PositiveDimensional => RunStatus::Unsupported(Unsupported::PositiveDimensional { task }),
+        other => RunStatus::Failed(RunFailure::Reported {
+            message: other.to_string(),
+        }),
+    }
+}
+
+/// Solve for points of `generators` over the base field, by grevlex F4 then FGLM.
+///
+/// Solutions are rendered as canonical residues and sorted, so the answer does not depend on the
+/// order the search found them in. An inconsistent system and one with no base-field point both
+/// answer an empty list.
+fn solve_points<const N: usize, F: KnownOrder>(
+    generators: &[MultivariatePolynomial<N, F>],
+    task: Task,
+    f4_options: &F4Options,
+    fglm_options: &FglmOptions,
+) -> Solved {
+    use crate::grobner::{
+        solve_one_with_outcome, solve_zero_dimensional_with_options, SolveError, SolveOptions,
+        SolveStrategy,
+    };
+    let options = SolveOptions {
+        f4: f4_options.clone(),
+        fglm: *fglm_options,
+        ..SolveOptions::with_strategy(SolveStrategy::GrevlexF4ThenFglm)
+    };
+    let mut rng = rand::rngs::OsRng;
+    let started = Instant::now();
+    let found = if task == Task::OneFiniteFieldSolution {
+        solve_one_with_outcome(generators, &mut rng, &options)
+            .map(|(outcome, _)| outcome.point().into_iter().collect::<Vec<_>>())
+    } else {
+        solve_zero_dimensional_with_options(generators, &mut rng, &options).map(|(all, _)| all)
+    };
+    let wall = started.elapsed();
+    let status = match found {
+        Ok(points) => {
+            let mut solutions: Vec<Vec<String>> = points
+                .iter()
+                .map(|point| point.iter().map(ToString::to_string).collect())
+                .collect();
+            solutions.sort();
+            RunStatus::Complete(Answer::default().with_solutions(solutions))
+        }
+        Err(SolveError::PositiveDimensional) => {
+            RunStatus::Unsupported(Unsupported::PositiveDimensional { task })
+        }
+        Err(SolveError::Grobner(error)) => f4_stop(error),
+        Err(SolveError::Fglm(error)) => fglm_stop(error, task),
+        Err(SolveError::RootExtraction(error)) => RunStatus::Failed(RunFailure::Reported {
+            message: error.to_string(),
+        }),
+        Err(limit) => RunStatus::StoppedByLimit(LimitStop::ToolCap {
+            detail: limit.to_string(),
+        }),
+    };
+    Solved {
+        status,
+        wall,
+        stages: vec![("solve".to_string(), wall)],
+    }
+}
+
 /// Run `task` on a parsed system at a compiled dimension and field.
 ///
 /// Separate from [`ExternalSolver::run`] because it is the only part that is generic: everything
 /// around it — the capability check, the measurement, the report — is dimension-agnostic and must
 /// not be monomorphized with it.
-fn solve<const N: usize, F: FiniteField>(
+fn solve<const N: usize, F: KnownOrder>(
     generators: &[MultivariatePolynomial<N, F>],
     names: &[&str],
     task: Task,
@@ -264,6 +410,12 @@ fn solve<const N: usize, F: FiniteField>(
     f4_options: &F4Options,
     fglm_options: &FglmOptions,
 ) -> Solved {
+    if matches!(
+        task,
+        Task::OneFiniteFieldSolution | Task::AllFiniteFieldSolutions
+    ) {
+        return solve_points(generators, task, f4_options, fglm_options);
+    }
     let mut stages: Vec<(String, Duration)> = Vec::new();
     let started = Instant::now();
 
@@ -275,35 +427,7 @@ fn solve<const N: usize, F: FiniteField>(
     let basis = match result {
         Ok(basis) => basis,
         Err(error) => {
-            // A resource or time stop is **not** a failure of the engine, and the contract has a
-            // separate outcome for it. `limit_name` is the stable key; `max_wall_time` is the one
-            // that is a time stop, and the harness sets it from `Limits::wall`.
-            let status = match error {
-                // Both time stops, and both must land here rather than in the `other` arm below:
-                // that arm reports a `ToolCap`, so an unlisted time stop would be recorded as a
-                // capability limit of the engine instead of as the wall clock it is. The variants
-                // differ only in which stage noticed the budget — the batch loop or final
-                // interreduction (#395) — which is not a distinction the contract draws.
-                F4Error::TimeBudgetExceeded {
-                    elapsed_millis,
-                    budget_millis,
-                    ..
-                }
-                | F4Error::InterreductionTimeBudgetExceeded {
-                    elapsed_millis,
-                    budget_millis,
-                    ..
-                } => RunStatus::StoppedByLimit(LimitStop::WallClock {
-                    limit: Duration::from_millis(budget_millis),
-                    elapsed: Duration::from_millis(elapsed_millis),
-                }),
-                F4Error::InvalidOptions { reason } => RunStatus::Failed(RunFailure::Reported {
-                    message: reason.to_string(),
-                }),
-                other => RunStatus::StoppedByLimit(LimitStop::ToolCap {
-                    detail: format!("{} ({})", other, other.limit_name()),
-                }),
-            };
+            let status = f4_stop(error);
             return Solved {
                 status,
                 wall: started.elapsed(),
@@ -478,27 +602,7 @@ fn solve<const N: usize, F: FiniteField>(
                 // ideal is a fact about the ideal, and a source that was not a Gröbner basis is
                 // a caller error.
                 Err(error) => {
-                    use crate::grobner::FglmError::*;
-                    let status = match error {
-                        OperatorStorageExceeded { .. }
-                        | OperatorBytesExceeded { .. }
-                        | SpanStorageExceeded { .. }
-                        | SpanBytesExceeded { .. }
-                        | BorderBatchExceeded { .. }
-                        | QuotientDimensionExceeded { .. } => {
-                            RunStatus::StoppedByLimit(LimitStop::ToolCap {
-                                detail: error.to_string(),
-                            })
-                        }
-                        // Not a budget: no limit would make this possible, so it is a statement
-                        // about the input rather than about the resources.
-                        PositiveDimensional => {
-                            RunStatus::Unsupported(Unsupported::PositiveDimensional { task })
-                        }
-                        other => RunStatus::Failed(RunFailure::Reported {
-                            message: other.to_string(),
-                        }),
-                    };
+                    let status = fglm_stop(error, task);
                     Solved {
                         status,
                         wall: started.elapsed(),
@@ -521,7 +625,7 @@ fn solve<const N: usize, F: FiniteField>(
     }
 }
 
-fn solve_parsed<const N: usize, F: FiniteField>(
+fn solve_parsed<const N: usize, F: KnownOrder>(
     instance: &Instance,
     task: Task,
     f4: &F4Options,
@@ -749,6 +853,8 @@ impl ExternalSolver for ZeebraSolver {
             // solution task at all** (the protocol §3): msolve's prime-field output is a
             // parametrization and not an enumeration (`msolve.rs` §3.5), and Singular's `solve`
             // is numerical. A column with one operand is not a comparison.
+            Task::OneFiniteFieldSolution | Task::AllFiniteFieldSolutions
+                if self.serving_solutions => {}
             Task::OneFiniteFieldSolution | Task::AllFiniteFieldSolutions => {
                 return Support::No(Unsupported::Task { task });
             }
@@ -1211,6 +1317,15 @@ mod tests {
                 "{:?} should still be refused",
                 task
             );
+            assert_eq!(
+                solver
+                    .clone()
+                    .serving_solution_tasks()
+                    .supports(&katsura, task),
+                Support::Yes,
+                "{:?} should be served on request",
+                task
+            );
         }
         for task in [
             Task::ReducedGrobnerBasis,
@@ -1218,6 +1333,66 @@ mod tests {
             Task::UnivariateEliminant,
         ] {
             assert_eq!(solver.supports(&katsura, task), Support::Yes, "{:?}", task);
+        }
+    }
+
+    // The command-line solver opts in to the solution tasks; the board's default refusal stands.
+    #[test]
+    fn test_solution_tasks_are_served_only_when_opted_in() {
+        let input = crate::grobner::external::Instance::new(
+            "two-points",
+            "caller",
+            crate::grobner::external::FieldSpec::prime(REFERENCE_CHARACTERISTIC),
+            vec!["x1".into(), "x2".into(), "x3".into(), "x4".into()],
+            vec![
+                "x1^2 - 1".into(),
+                "x2 - x1".into(),
+                "x3 - 2".into(),
+                "x4 + x1".into(),
+            ],
+            GREVLEX,
+        );
+        let mut solver = ZeebraSolver::new().serving_solution_tasks();
+        let report = solver.run(&input, Task::AllFiniteFieldSolutions, &limits());
+        let RunStatus::Complete(answer) = report.status else {
+            panic!("{:?}", report.status)
+        };
+        let mut solutions = answer.solutions.expect("solutions reported");
+        solutions.sort();
+        let minus_one = (REFERENCE_CHARACTERISTIC - 1).to_string();
+        assert_eq!(
+            solutions,
+            vec![
+                vec!["1".to_string(), "1".into(), "2".into(), minus_one.clone()],
+                vec![minus_one.clone(), minus_one, "2".into(), "1".into()],
+            ]
+        );
+
+        let report = solver.run(&input, Task::OneFiniteFieldSolution, &limits());
+        let RunStatus::Complete(answer) = report.status else {
+            panic!("{:?}", report.status)
+        };
+        assert_eq!(answer.solutions.map(|found| found.len()), Some(1));
+
+        let mut inconsistent = input.clone();
+        inconsistent.system.push("x3 - 3".into());
+        let report = solver.run(&inconsistent, Task::AllFiniteFieldSolutions, &limits());
+        let RunStatus::Complete(answer) = report.status else {
+            panic!("{:?}", report.status)
+        };
+        assert_eq!(answer.solutions, Some(Vec::new()));
+    }
+
+    // Every built-in pair the listing names is one `supports` accepts.
+    #[test]
+    fn test_the_built_in_listing_matches_what_is_supported() {
+        let listing = ZeebraSolver::built_in_instantiations();
+        assert!(listing.contains(&(
+            REFERENCE_CHARACTERISTIC,
+            &[4, 5, 6, 7, 8, 9, 10, 11, 14][..]
+        )));
+        for (characteristic, widths) in listing {
+            assert_eq!(compiled_dimensions(characteristic), widths);
         }
     }
 
