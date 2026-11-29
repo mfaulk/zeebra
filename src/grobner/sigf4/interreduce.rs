@@ -77,34 +77,35 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
 
         // The closure: every seed row, then one reducer multiple per divisible column, interned
-        // through the run's table as symbolic preprocessing does.
+        // through the run's table as symbolic preprocessing does. Rows take their coefficients
+        // here, while the source's terms are being read anyway, and hold batch-local ids until
+        // the columns are sorted (#1311).
         self.table.begin_batch();
         let mut work: Vec<u32> = Vec::new();
-        let mut handles: Vec<Vec<u32>> = Vec::with_capacity(elements);
-        let mut sources: Vec<(u32, Monomial<N>)> = Vec::with_capacity(elements);
+        let mut rows: Vec<Vec<(u32, F)>> = Vec::with_capacity(elements);
         let mut nonzeros = 0usize;
         for &id in &seeds {
-            let row: Vec<u32> = match self.basis[id as usize].terms.view() {
+            let row: Vec<(u32, F)> = match self.basis[id as usize].terms.view() {
                 View::Full(terms, hashes) => terms
                     .iter()
                     .zip(hashes)
-                    .map(|((m, _), &h)| self.table.intern(*m, h, &mut work))
+                    .map(|(&(m, c), &h)| (self.table.intern(m, h, &mut work), c))
                     .collect(),
                 // Already interned: only the batch-local id is new.
-                View::Ids(ids, _) => ids
+                View::Ids(ids, coeffs) => ids
                     .iter()
-                    .map(|&t| self.table.local(t, &mut work))
+                    .zip(coeffs)
+                    .map(|(&t, &c)| (self.table.local(t, &mut work), c))
                     .collect(),
             };
             nonzeros += row.len();
-            handles.push(row);
-            sources.push((id, Monomial::one()));
+            rows.push(row);
         }
         // A seed's own row is the pivot at its lead (#1293): a reducer multiple there would be a
         // second copy of a minimal element at the same lead.
         let mut seed_at = vec![NONE; work.len()];
-        for (k, row) in handles.iter().enumerate() {
-            seed_at[row[0] as usize] = k as u32;
+        for (k, row) in rows.iter().enumerate() {
+            seed_at[row[0].0 as usize] = k as u32;
         }
         let mut next = 0;
         while next < work.len() {
@@ -129,13 +130,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .table
                 .hash_of(column)
                 .wrapping_sub(terms.lead_hash(&self.table));
-            let mut row = Vec::with_capacity(terms.len());
-            row.push(lead);
-            terms.intern_times(&mut self.table, 1, &mult, hm, &mut work, &mut row);
-            nonzeros += row.len();
-            handles.push(row);
-            sources.push((id, mult));
-            if handles.len() > limits.rows
+            let mut handles = Vec::with_capacity(terms.len());
+            handles.push(lead);
+            terms.intern_times(&mut self.table, 1, &mult, hm, &mut work, &mut handles);
+            nonzeros += handles.len();
+            rows.push(terms.entries(handles, |h| h));
+            if rows.len() > limits.rows
                 || work.len() > limits.columns
                 || nonzeros > limits.live_entries
             {
@@ -149,7 +149,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             return Err(Declined::Stopped { elements });
         }
 
-        // Columns descending, handles remapped to positions: rows then read left to right.
+        // Columns descending, batch-local ids remapped to positions in place: rows then read left
+        // to right.
         let monomials: Vec<Monomial<N>> = work.iter().map(|&id| *self.table.mono(id)).collect();
         let mut by_position: Vec<u32> = (0..monomials.len() as u32).collect();
         by_position
@@ -163,16 +164,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .map(|&id| monomials[id as usize])
             .collect();
         let ncols = columns.len();
-        let rows: Vec<Vec<(u32, F)>> = handles
-            .into_iter()
-            .zip(&sources)
-            .map(|(row, &(id, _))| {
-                self.basis[id as usize]
-                    .terms
-                    .view()
-                    .entries(row, |h| position[h as usize])
-            })
-            .collect();
+        for row in &mut rows {
+            for entry in row.iter_mut() {
+                entry.0 = position[entry.0 as usize];
+            }
+        }
         let mut pivot_at = vec![NONE; ncols];
         for (k, row) in rows.iter().enumerate() {
             pivot_at[row[0].0 as usize] = k as u32;
