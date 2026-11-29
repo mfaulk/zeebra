@@ -48,6 +48,8 @@ attempt is charged to `call_ns` and reported as `fallback_from`.
   512 MB), the existing fallback runs conventional F4, and conventional F4 stops on
   `TooManyNonzeros`. The new rule does not fire, and it should not: both engines have already
   refused. At 1 worker the dispatcher sends the row to the signature engine, which completes.
+  (That signature stop was the team's own scratch charged to the budget; #1271 removed the
+  charge, after this was measured.)
 - **Time and batch budgets never trigger it.** They are the caller's limits, not engine sizes.
 
 ## 3. Development rows (the rows the rule was designed on)

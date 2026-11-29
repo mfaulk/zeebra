@@ -73,9 +73,13 @@ pub struct SigF4Options {
     /// Finish each batch's cascade on `workers` threads under #902's "prereduce + claim" schedule
     /// (M31-S2, #904) instead of design 2's serial pass. Every result row equals design 1's.
     pub parallel_cascade: bool,
-    /// Bytes one batch's elimination may hold, on either cascade: its sparse rows, pre-reduced
-    /// and final rows, workspaces and pivot or coordination metadata. Crossing it abandons the
-    /// batch with [`F4Error::TooManyLiveBytes`]. `None` is unbounded.
+    /// Bytes one batch's elimination may hold as one worker's serial cascade holds them: its
+    /// sparse rows and their lane forms, the pivot maps, one workspace and each final row.
+    /// Crossing it abandons the batch with [`F4Error::TooManyLiveBytes`]. `None` is unbounded.
+    ///
+    /// The charge is the same at every `workers` and on either cascade (#1271), so a refusal does
+    /// not depend on the team. A schedule's own bytes are not charged and are reported as
+    /// [`SigF4Statistics::claim_peak_scratch_bytes`]; this does not bound the process's memory.
     pub max_live_bytes: Option<usize>,
     /// Accept `GradedLexicographic`. Off by default: on non-trivial systems the engine there
     /// exhausts memory past every budget but wall time, or runs far slower than conventional F4
@@ -308,8 +312,13 @@ pub struct SigF4Statistics {
     /// for an earlier target's final row.
     pub claim_announcement_waits: u64,
     pub claim_final_waits: u64,
-    /// The most live bytes any batch held, on either cascade (the serial one since #962).
+    /// The most bytes any batch charged to [`SigF4Options::max_live_bytes`], on either cascade
+    /// (the serial one since #962). The same at every worker count (#1271).
     pub claim_peak_live_bytes: usize,
+    /// The most bytes any batch's schedule held beyond those: the workspaces past the first, the
+    /// pre-reduced rows and the parallel cascade's coordination slots. Never charged, and zero on
+    /// one worker's serial cascade. An upper bound: a pre-reduced row is freed once finished.
+    pub claim_peak_scratch_bytes: usize,
     /// Parallel cascade only: phase A's wall and the cascade pass's, summed over batches.
     pub claim_phase_a: Duration,
     pub claim_cascade: Duration,

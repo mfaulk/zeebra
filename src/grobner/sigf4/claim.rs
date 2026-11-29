@@ -75,6 +75,9 @@ pub(super) struct Report<F> {
     pub(super) announcement_waits: u64,
     pub(super) final_waits: u64,
     pub(super) peak_live_bytes: usize,
+    /// This schedule's own bytes, which the budget is not charged (#1271): the coordination
+    /// slots, the workspaces past the first and every phase-A row.
+    pub(super) scratch_bytes: usize,
     /// Wall of phase A (to the barrier) and of the cascade pass.
     pub(super) phase_a: Duration,
     pub(super) cascade: Duration,
@@ -87,7 +90,7 @@ pub(super) struct Claim<'a, const N: usize, F> {
     pub(super) check: bool,
     pub(super) deadline: Option<Instant>,
     pub(super) live_limit: Option<usize>,
-    /// The batch's sparse rows, already allocated.
+    /// What the batch holds before any target is finished, as the serial cascade charges it.
     pub(super) fixed_bytes: usize,
     #[cfg(test)]
     pub(super) adversary: Option<Adversary>,
@@ -117,6 +120,7 @@ struct Shared<F> {
     stop_bytes: AtomicUsize,
     live: AtomicUsize,
     peak: AtomicUsize,
+    scratch: AtomicUsize,
     announcement_waits: AtomicU64,
     final_waits: AtomicU64,
     barrier_passed: OnceLock<Instant>,
@@ -194,19 +198,24 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             stop_bytes: AtomicUsize::new(0),
             live: AtomicUsize::new(0),
             peak: AtomicUsize::new(0),
+            scratch: AtomicUsize::new(0),
             announcement_waits: AtomicU64::new(0),
             final_waits: AtomicU64::new(0),
             barrier_passed: OnceLock::new(),
             #[cfg(test)]
             safe_points: AtomicU64::new(0),
         };
-        let metadata = m
+        // #1271: the budget is charged what one worker's serial cascade holds, the fixed bytes and
+        // each final row. This schedule's own bytes are counted apart and never refuse a batch,
+        // so a refusal does not depend on the team.
+        let slots = m
             * (size_of::<Mutex<Option<Reduced<F>>>>()
                 + size_of::<Padded<OnceLock<Outcome<F>>>>()
                 + size_of::<AtomicBool>())
             + ncols * size_of::<AtomicU32>();
-        let workspaces = workers * self.block.workspace_bytes();
-        shared.charge(self.fixed_bytes + metadata + workspaces, self.live_limit);
+        let workspaces = (workers - 1) * self.block.workspace_bytes();
+        shared.scratch.store(slots + workspaces, Relaxed);
+        shared.charge(self.fixed_bytes, self.live_limit);
         if self.deadline.is_some_and(|d| Instant::now() >= d) {
             shared.halt(WALL);
         }
@@ -234,6 +243,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             announcement_waits: shared.announcement_waits.into_inner(),
             final_waits: shared.final_waits.into_inner(),
             peak_live_bytes: shared.peak.into_inner(),
+            scratch_bytes: shared.scratch.into_inner(),
             phase_a: passed - started,
             cascade: ended - passed,
         })
@@ -264,7 +274,9 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 }
                 self.block.admissible_pivot(c, t)
             });
-            shared.charge(Self::entry_bytes(&done.0), self.live_limit);
+            shared
+                .scratch
+                .fetch_add(Self::entry_bytes(&done.0), Relaxed);
             *shared.pre[k].lock().expect("never poisoned") = Some(done);
         }
         if barrier.wait().is_leader() {

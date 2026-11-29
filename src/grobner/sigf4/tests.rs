@@ -356,6 +356,57 @@ fn test_wall_budget_returns_a_typed_error() {
     assert_eq!(statistics.batches, 1, "one batch is always reduced");
 }
 
+/// #1271: the live budget charges the same bytes at every worker count and on either cascade, so
+/// a budget of exactly the one-worker peak completes at any team size and one byte less refuses.
+#[test]
+fn test_live_budget_does_not_depend_on_the_worker_count() {
+    fn independent<F: FiniteField>() {
+        let system = katsura::<6, F>();
+        let one = SigF4Options {
+            workers: 1,
+            parallel_cascade: false,
+            ..SigF4Options::checked()
+        };
+        let (result, s) = sig_f4_reported(&system, GREVLEX, &one);
+        let basis = result.expect("the default budget suffices");
+        let peak = s.claim_peak_live_bytes;
+        assert_eq!(s.claim_peak_scratch_bytes, 0, "one worker holds no scratch");
+        for (workers, parallel_cascade) in
+            [(1, true), (2, false), (4, true), (16, false), (16, true)]
+        {
+            let exact = SigF4Options {
+                workers,
+                parallel_cascade,
+                max_live_bytes: Some(peak),
+                ..SigF4Options::checked()
+            };
+            let (result, s) = sig_f4_reported(&system, GREVLEX, &exact);
+            let label = format!("{workers} workers, parallel cascade {parallel_cascade}");
+            assert_eq!(
+                result.unwrap_or_else(|e| panic!("{label}: {e:?}")),
+                basis,
+                "{label}"
+            );
+            assert_eq!(s.claim_peak_live_bytes, peak, "{label}");
+            assert!(s.claim_peak_scratch_bytes > 0, "{label}");
+            let short = SigF4Options {
+                max_live_bytes: Some(peak - 1),
+                ..exact
+            };
+            let (result, _) = sig_f4_reported(&system, GREVLEX, &short);
+            assert!(
+                matches!(
+                    result,
+                    Err(SigF4Error::Budget(F4Error::TooManyLiveBytes { .. }))
+                ),
+                "{label}"
+            );
+        }
+    }
+    independent::<Zp32003>();
+    independent::<Goldilocks>();
+}
+
 /// The serial cascades (design 1 at one worker, design 2's pre-reduction at four) charge the live
 /// budget (#962): a small limit is a typed refusal that abandons the batch unsettled, at two
 /// fields, and a finished run reports a peak above it and within the default limit.
