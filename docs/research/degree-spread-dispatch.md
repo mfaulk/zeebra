@@ -1,0 +1,157 @@
+# The `DegreeSpread` refusal against the current signature engine (#1249, #1151)
+
+**Measured at:** development read (§3) at `079cf302` (`main`); deciding read (§5) with arm `base`
+at `079cf302` and arm `rule` at `3e8513b6` (tag `measured/1249-degree-spread`), both
+`sig_f4_study` built from a `git archive` of the commit: release, fat LTO, one codegen unit,
+x86-64-v3, `--features research-sigf4`.
+**Status:** RESULT-PENDING.
+**Declared before the read:** [#1249, comment of 2026-11-29](https://github.com/mfaulk/zeebra/issues/1249#issuecomment-7260750873).
+**Data and scripts:** [`research/1249-degree-spread/`](../../research/1249-degree-spread/README.md).
+
+`GradedEngine::Adaptive` and `grobner::f4_signature` share one pre-solve dispatcher
+(`src/grobner/sigf4/dispatch.rs`). Since M31 it has kept every input whose nonlinear generator
+degrees lie more than one apart on conventional F4 (`ShippingReason::DegreeSpread`). Two issues
+report rows where that is the slower route: Cyclic-7 and Cyclic-8 at one worker (#1249) and planted
+dense mixed-degree systems (#1151). This note re-measures the refusal against the signature engine
+as it stands after M31–M35 and reports a narrower rule.
+
+## 1. Summary
+
+RESULT-PENDING
+
+## 2. What the refusal was put there for
+
+The rule dates from M31-S4 ([`m31-sigf4-dispatch.md`](m31-sigf4-dispatch.md) §2, #905). Its
+evidence was Cyclic alone, on the first signature engine at one worker: Cyclic-6 2.07× slower than
+conventional F4, Cyclic-7 4.6× (#904) and Cyclic-8 37×, with a signature basis 7–89× the reduced
+one. "Spread wider than one" was the cheapest feature that held Cyclic back, and every row inside
+it ran faster.
+
+Later notes added rows to the same side without changing the rule:
+
+- **Hairer-2** (#1136, #1146, [`signature-variants.md`](signature-variants.md)): an oversized
+  signature basis and work at signature degrees the reduced basis never reaches.
+- **Reimer** (#1076, `research/1076-m35-carry/README.md`): the forced signature engine is 5.4×
+  slower on Reimer-6 and exceeds the live-byte budget on Reimer-7.
+- **Cyclic-8 at 8 workers** (#1134): conventional F4 scales and the signature engine does not.
+
+And two notes found rows on the other side: #1134's planted dense rows (#1151) and #1076's
+Cyclic-7 and Cyclic-8 at one worker (#1249).
+
+## 3. Development read
+
+Thirty-six rows at 2³¹ − 1, each on conventional F4 and on the forced signature engine, at 1 and
+16 workers: the rows the two issues read, every M34 development-cohort row the refusal catches, and
+two synthetic sets built to locate a feature (`rows.py`, roles `threshold` and `hypothesis`). These
+are unpinned single runs beside other work. **The counts are exact; the times are exploratory and
+decide nothing.** Both routes return the same reduced basis on every row both complete. All rows,
+with pairs, zero rows, matrix sizes and peak RSS:
+[`tables-dev.md`](../../research/1249-degree-spread/tables-dev.md).
+
+Signature ÷ conventional F4 wall, and the count that explains it (one worker):
+
+| rows | 1 w | 16 w | signature elements / reduced basis | largest matrix rows, F4 → signature |
+|---|---|---|---|---|
+| Cyclic-6, -7, -8 | 0.61, 0.34, 0.55 | 2.07, 0.77, **2.76** | 188 / 45, 883 / 209, 4,019 / 372 | 146 → 111; 1,119 → 1,008; 5,888 → 10,327 |
+| planted dense 2⁴4⁴, 2⁴4³, 3⁴5² (#1151) | 0.39, 0.19, 0.22 | 0.70, 0.42, 0.48 | 222 / 6, 249 / 249, 396 / 396 | 507 → 266; 2,295 → 573; 2,557 → 936 |
+| Reimer-6 | **6.05** | **12.8** | 1,638 / 95 | 1,670 → 4,171 |
+| Reimer-7 | signature stops, `TooManyLiveBytes` | same | — / 227 | 10,609 → 24,291 |
+| Hairer-2 | **133** | **138** | 1,873 / 72 | 2,223 → 131,610 |
+| Butcher | **9.3** | **12.0** | 440 / 24 | 323 → 2,403 |
+| four-body | 1.15 | 1.90 | 306 / 57 | 486 → 1,180 |
+| Hairer-2-1 | 0.69 | 1.05 | 339 / 72 | 2,466 → 4,238 |
+
+Three things follow.
+
+**The refusal is still right where it was last defended.** On Reimer, Hairer-2 and Butcher the
+signature basis is 17–26× the reduced basis and the signature matrices are 2.5–59× taller than
+conventional F4's. Nothing in M31–M35 changed that.
+
+**Cyclic changed sides at one worker and only there.** Its signature basis is still 4–11× the
+reduced one, but conventional F4 spends its time on rows that reduce to zero (2,106 of 2,648
+pairs on Cyclic-7, 6,014 of 7,454 on Cyclic-8) and the signature engine reduces 128 and 635 to
+zero. At 16 workers conventional F4 runs Cyclic-8 5.1× faster than at one, the signature engine
+does not speed up at all, and it already loses at two workers (3.8 s against 3.0 s).
+
+**Dense mixed-degree rows favour the signature engine at both worker counts.** Its matrices are
+a quarter to a half the height of conventional F4's and its signature basis is the reduced basis.
+
+### 3.1 Two features
+
+*Density.* The planted rows have every monomial up to each generator's degree; every row the
+refusal is right about is below 3% dense. To find where the engines cross, two planted shapes were
+thinned to 5–75% of their monomials (12 rows):
+
+| density | 2⁴4³ in 7 variables, 1 w / 16 w | 3⁴5² in 6 variables, 1 w / 16 w |
+|---|---|---|
+| 0.05 | **1.98 / 3.34** | 0.74 / **2.55** |
+| 0.10 | 0.34 / 0.91 | 0.36 / 0.74 |
+| 0.20 | 0.23 / 0.62 | 0.27 / 0.63 |
+| 0.35 | 0.21 / 0.51 | 0.21 / 0.45 |
+| 0.50 | 0.15 / 0.40 | 0.22 / 0.55 |
+| 0.75 | 0.20 / 0.43 | 0.23 / 0.52 |
+
+The crossing is between 0.05 and 0.10. The candidate threshold is 0.2, a factor of two above the
+first density at which every row favoured the signature engine, because the rule is asymmetric: a
+missed win costs the saving, a wrong admission costs a multiple.
+
+*Homogeneity.* Cyclic and Reimer have the same shape to every feature the dispatcher read: one
+generator per degree, sparse, no solution at infinity by the pure-power test. They differ in
+that Cyclic's generators are homogeneous except the last, and each of Reimer's carries a constant.
+To test whether that is the property and not the family, Cyclic's degree profile (one generator
+per degree 1..n) was put on random supports, once with every generator homogeneous but the last
+and once with lower-degree terms and a constant in each (8 rows):
+
+| row | homogeneous but the last, 1 w / 16 w | every generator inhomogeneous, 1 w / 16 w |
+|---|---|---|
+| n = 6, 6 terms | 0.37 / 0.74 | 0.40 / 0.79 |
+| n = 6, 12 terms | 0.35 / 0.54 | 0.28 / 0.46 |
+| n = 7, 7 terms | 0.20 / 0.42 | signature stops, `TooManyLiveBytes` (F4: 84 s / 15 s) |
+| n = 7, 14 terms | 0.25 / 0.48 | both engines stop on their live budgets |
+
+The homogeneous rows favour the signature engine at every size. The inhomogeneous ones do at
+n = 6 and exhaust its live budget at n = 7, as Reimer does between 6 and 7. Every other row the
+refusal is right about has three or more inhomogeneous generators (Hairer-2 8, Butcher 7, Reimer
+n, four-body 6).
+
+The synthetic homogeneous rows also win at 16 workers and Cyclic-8 does not, so the worker
+condition comes from Cyclic, not from them.
+
+### 3.2 Left out
+
+- **`sd-ellipsoid-m2`** (degrees 4³6, 10 variables, 4 generators): conventional F4 stops on
+  `TooManyColumns` and the signature engine completes in 1.1 s, so `Adaptive` returns a refusal
+  where a basis is available. It is sparse and has three inhomogeneous generators, so neither
+  feature admits it. One row is not a rule; #1134 studied the fallback that would catch it.
+- **`oos-pd-5-5-d2d5-s1`** (#1151's fourth row) is refused by `Small`, not `DegreeSpread`.
+- **Hairer-2-1** (0.69 at one worker) differs from Hairer-2 (133) by one linear generator. No
+  pre-solve feature here tells them apart, and the candidate keeps both on conventional F4.
+
+## 4. The candidate rule
+
+The refusal stays, with two exceptions. An input whose nonlinear degrees spread more than
+`SIGNATURE_MAX_DEGREE_SPREAD` (1) goes to the signature engine when
+
+- **(A)** `DispatchFeatures::density` is at least `SIGNATURE_SPREAD_MIN_DENSITY` (0.2), at any
+  worker count; or
+- **(B)** the caller has one worker and at most `SIGNATURE_SPREAD_MAX_INHOMOGENEOUS` (1) generators
+  have a term below their own degree.
+
+Both are read in the pass over the terms the dispatcher already makes
+(`DispatchFeatures::inhomogeneous` is new). The small-input, linear, graded-lex and worker-crossover
+rules are untouched, and a signature attempt that crosses a size limit still falls back.
+
+## 5. Deciding read
+
+RESULT-PENDING
+
+## 6. Not covered
+
+- Cyclic-9 does not finish on conventional F4 inside the 300 s research envelope, so the Cyclic
+  family is held out by prime, not by size.
+- (B) is fitted at exactly one inhomogeneous generator. Inputs with two are untested and stay on
+  conventional F4.
+- Between density 0.05 and 0.2 the signature engine won every development row from 0.10 up at one
+  worker and the rule does not take them.
+- From two workers up Cyclic stays on conventional F4. A signature engine that scaled there would
+  reopen it; that is the engine's question, not the dispatcher's.

@@ -40,6 +40,11 @@ nonzero generators, least nonlinear degree, greatest degree. No instance name or
 | greatest degree − least nonlinear degree > 1 | shipping (`DegreeSpread`) |
 | otherwise | signature engine, parallel cascade when more than one worker |
 
+The spread row was narrowed in #1249: dense inputs, and at one worker inputs with at most one
+inhomogeneous generator, take the signature engine whatever their spread
+([`degree-spread-dispatch.md`](degree-spread-dispatch.md)). The table above is M31's rule as
+measured.
+
 **First-batch features were not usable.** The plan admits features from within the first batch.
 On five of the eight tuning rows that batch is the lone linear generator (one target, no pairs, no
 rejections), so it carries no signal; the rule is pre-solve only.

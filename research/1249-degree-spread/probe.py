@@ -1,36 +1,72 @@
 #!/usr/bin/env python3
-"""#1249: the development count read. One fresh `m34_matrix --stages` process per cell.
+"""#1249: the development read. One fresh `sig_f4_study` process per cell.
 
-    probe.py --binary BIN --catalog development.json [--workers 1,16] [--wall-s 120] > probe-dev.jsonl
+    probe.py run --binary BIN --catalog development.json [--only SUBSTR ...] >> probe-dev.jsonl
     probe.py table probe-dev.jsonl
 
-Unpinned single runs beside other work: the counts are exact, the times are exploratory and decide
-nothing (`--stages` alone costs 4-12% on the conventional arms). The deciding read is `campaign.py`.
+Per row and worker count: conventional F4 (`f4`), the forced signature engine (`sigf4`, on the
+team the dispatcher would give it: at most 8 workers under 10 variables, parallel cascade above
+one), and a second `f4 --stages` run read for its counters only. Unpinned single runs beside other
+work: the counts are exact, the times are exploratory and decide nothing. The deciding read is
+`campaign.py`.
 """
 import argparse
 import json
 import subprocess
 import sys
 
-ENGINES = ['f4', 'adaptive', 'sig']
-KEEP = ['id', 'engine', 'workers', 'status', 'error', 'route', 'call_ns', 'basis_sha256', 'peak_rss_bytes',
-        'counters', 'stages']
+FIELD = {'2147483647': 'm31', '18446744073709551557': 'w59', '18446744069414584321': 'goldilocks',
+         '2013265921': 'babybear', '2130706433': 'koalabear'}
+WORKERS = (1, 16)
+F4_COUNTS = ('pairs_reduced', 'zero_rows', 'max_matrix_rows', 'max_matrix_columns')
+STAGE_COUNTS = ('row_operations', 'backward_products', 'reducer_rows')
+SIG_COUNTS = ('coefficient_products', 'reductions_to_zero', 'zero_rows', 'max_matrix_rows', 'max_matrix_columns',
+              'signature_basis_elements', 'reducer_rows', 'pairs_singular')
+
+
+def solve(a, record, engine, workers, extra=()):
+    argv = [a.binary, '--catalog', a.catalog, '--name', record['id'], '--field',
+            FIELD[record['field']['characteristic']], '--engine', engine, '--workers', str(workers),
+            '--wall-s', str(a.wall_s), '--digest-only', *extra]
+    try:
+        out = subprocess.run(argv, capture_output=True, text=True, timeout=a.wall_s + 60)
+        return json.loads(out.stdout)
+    except (subprocess.TimeoutExpired, ValueError) as e:
+        return dict(status='crashed', error=type(e).__name__)
 
 
 def run(a):
-    ids = [r['id'] for r in json.load(open(a.catalog))]
-    for rid in ids:
-        for workers in a.workers:
-            for engine in ENGINES:
-                argv = [a.binary, '--catalog', a.catalog, '--id', rid, '--engine', engine, '--workers',
-                        str(workers), '--wall-s', str(a.wall_s), '--stages']
-                try:
-                    out = subprocess.run(argv, capture_output=True, text=True, timeout=a.wall_s + 60)
-                    rec = json.loads(out.stdout.strip().splitlines()[-1])
-                    rec = {k: rec[k] for k in KEEP if k in rec}
-                except (subprocess.TimeoutExpired, ValueError, IndexError) as e:
-                    rec = dict(id=rid, engine=engine, workers=workers, status='crashed', error=type(e).__name__)
-                print(json.dumps(rec, sort_keys=True), flush=True)
+    for record in json.load(open(a.catalog)):
+        if a.only and not any(s in record['id'] for s in a.only):
+            continue
+        small = len(record['variables']) < 10
+        for workers in WORKERS:
+            team = min(workers, 8) if small else workers
+            f4 = solve(a, record, 'f4', workers)
+            sig = solve(a, record, 'sigf4', team, ['--claim'] if team > 1 else [])
+            staged = solve(a, record, 'f4', workers, ['--stages']) if workers == 1 else {}
+            for engine, reply in (('f4', f4), ('sigf4', sig)):
+                st = reply.get('statistics') or {}
+                counts = {k: st.get(k) for k in (F4_COUNTS if engine == 'f4' else SIG_COUNTS)}
+                if engine == 'f4':
+                    stages = (staged.get('statistics') or {}).get('stages') or {}
+                    counts.update({k: stages.get(k) for k in STAGE_COUNTS})
+                print(json.dumps(dict(
+                    id=record['id'], role=record['read']['role'], workers=workers, engine=engine,
+                    team=workers if engine == 'f4' else team, status=reply.get('status'),
+                    error=reply.get('error'), call_ns=reply.get('call_ns'), basis=reply.get('basis_m33'),
+                    basis_elements=reply.get('basis_elements'), peak_rss_bytes=reply.get('peak_rss_bytes'),
+                    counters=counts), sort_keys=True), flush=True)
+
+
+def ms(rec):
+    if rec.get('status') == 'complete':
+        return f'{rec["call_ns"] / 1e6:,.1f}'
+    reason = rec.get('error') or rec.get('status') or '-'
+    for limit in ('live entries', 'live nonzero', 'columns', 'rows'):
+        if limit in reason:
+            return f'stops ({limit})'
+    return 'stops: ' + reason[:40]
 
 
 def count(rec, key):
@@ -44,40 +80,52 @@ def shape(rec):
     return f'{rows:,} x {cols:,}' if rows and cols else '-'
 
 
-def ms(rec):
-    if rec.get('status') == 'complete':
-        return f'{rec["call_ns"] / 1e6:,.1f}'
-    return (rec.get('error') or rec.get('status') or '-').split('{')[0].split('(')[-1].strip()[:24]
-
-
 def table(path):
-    cells = {}
+    cells, order = {}, []
     for line in open(path):
         r = json.loads(line)
+        if r['id'] not in order:
+            order.append(r['id'])
         cells[r['id'], r['workers'], r['engine']] = r
-    print('| row | w | f4 ms | adaptive ms | sig ms | sig / adaptive | f4 row operations | sig products | '
-          'largest matrix f4 | largest matrix sig | f4 zero rows | sig zero rows | sig elements | digests |')
-    print('|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---|')
-    for rid, w in sorted({(k[0], k[1]) for k in cells}, key=lambda k: (k[1], k[0])):
-        f4, ad, sig = (cells.get((rid, w, e), {}) for e in ENGINES)
-        both = ad.get('status') == sig.get('status') == 'complete'
-        ratio = f'{sig["call_ns"] / ad["call_ns"]:.2f}' if both else '-'
-        digests = {r.get('basis_sha256') for r in (f4, ad, sig) if r.get('status') == 'complete'}
-        verdict = 'agree' if len(digests) == 1 else 'DIVERGENT' if digests else '-'
-        print(f'| `{rid}` | {w} | {ms(f4)} | {ms(ad)} | {ms(sig)} | {ratio} | {count(f4, "row_operations")} | '
-              f'{count(sig, "coefficient_products")} | {shape(f4)} | {shape(sig)} | {count(f4, "zero_rows")} | '
-              f'{count(sig, "zero_rows")} | {count(sig, "signature_basis_elements")} | {verdict} |')
+    print('| row | role | F4 ms, 1 w | sig ms, 1 w | sig / F4 | F4 ms, 16 w | sig ms, 16 w | sig / F4 | digests |')
+    print('|---|---|---:|---:|---:|---:|---:|---:|---|')
+    for rid in order:
+        line, digests, compared = f'| `{rid}` | {cells[rid, 1, "f4"]["role"]} |', set(), False
+        for w in WORKERS:
+            f4, sig = cells.get((rid, w, 'f4'), {}), cells.get((rid, w, 'sigf4'), {})
+            both = f4.get('status') == sig.get('status') == 'complete'
+            compared |= both
+            digests |= {r['basis'] for r in (f4, sig) if r.get('basis')}
+            line += f' {ms(f4)} | {ms(sig)} | {sig["call_ns"] / f4["call_ns"]:.2f} |' if both \
+                else f' {ms(f4)} | {ms(sig)} | - |'
+        print(line + (' DIVERGENT |' if len(digests) > 1 else ' agree |' if compared else ' one route only |'
+                      if digests else ' - |'))
+    print()
+    print('| row | F4 pairs | F4 zero rows | F4 row operations | F4 backward products | F4 largest matrix | '
+          'sig products | sig zero reductions | sig largest matrix | sig elements | reduced basis | '
+          'peak RSS F4 / sig, MiB |')
+    print('|---|---:|---:|---:|---:|---|---:|---:|---|---:|---:|---|')
+    for rid in order:
+        f4, sig = cells.get((rid, 1, 'f4'), {}), cells.get((rid, 1, 'sigf4'), {})
+        rss = ' / '.join(f'{r["peak_rss_bytes"] / 2**20:,.0f}' if r.get('peak_rss_bytes') else '-' for r in (f4, sig))
+        print(f'| `{rid}` | {count(f4, "pairs_reduced")} | {count(f4, "zero_rows")} | {count(f4, "row_operations")} | '
+              f'{count(f4, "backward_products")} | {shape(f4)} | {count(sig, "coefficient_products")} | '
+              f'{count(sig, "reductions_to_zero")} | {shape(sig)} | {count(sig, "signature_basis_elements")} | '
+              f'{f4.get("basis_elements") or "-"} | {rss} |')
 
 
 def main():
-    if sys.argv[1:2] == ['table']:
-        return table(sys.argv[2])
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--binary', required=True)
-    p.add_argument('--catalog', required=True)
-    p.add_argument('--workers', default='1,16', type=lambda s: [int(x) for x in s.split(',')])
-    p.add_argument('--wall-s', default=120, type=int)
-    run(p.parse_args())
+    sub = p.add_subparsers(dest='cmd', required=True)
+    r = sub.add_parser('run')
+    r.add_argument('--binary', required=True)
+    r.add_argument('--catalog', required=True)
+    r.add_argument('--only', nargs='*')
+    r.add_argument('--wall-s', default=150, type=int)
+    t = sub.add_parser('table')
+    t.add_argument('path')
+    a = p.parse_args()
+    table(a.path) if a.cmd == 'table' else run(a)
 
 
 if __name__ == '__main__':

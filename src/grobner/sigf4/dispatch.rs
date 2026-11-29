@@ -1,14 +1,15 @@
 //! The opt-in entry point (#905): a pre-solve dispatch between the shipping F4 and the signature
-//! engine. The rule reads only the order, the input's size, degrees, density and pure powers in
-//! the top forms, the caller's worker cap and the field's width, never an instance name or digest,
+//! engine. The rule reads only the order, the input's size, degrees, density, homogeneity and pure
+//! powers in the top forms, the caller's worker cap and the field's width, never an instance name or digest,
 //! so it costs one pass over
 //! the generators' terms; it never hands a solve over midway (plan §4.2).
 //!
 //! The rule is asymmetric on purpose. Sending an input to the shipping F4 that the signature
 //! engine would have won costs only the saving; sending Cyclic-7 the other way cost 4.6× (#904).
 //! So the signature engine is taken only where every measured row favoured it.
-//! `docs/research/m31-sigf4-dispatch.md` records the evidence for the M31 thresholds and
-//! `docs/research/m32-adaptive-dispatch.md` for the worker-aware ones (#927).
+//! `docs/research/m31-sigf4-dispatch.md` records the evidence for the M31 thresholds,
+//! `docs/research/m32-adaptive-dispatch.md` for the worker-aware ones (#927) and
+//! `docs/research/degree-spread-dispatch.md` for the two exceptions to the spread refusal (#1249).
 
 use std::{
     ops::RangeInclusive,
@@ -30,17 +31,21 @@ use crate::{
 /// thread team cost it 8% there (`docs/research/m31-baseline.md` §3.1).
 pub const SIGNATURE_MIN_VARIABLES: usize = 6;
 
-/// The widest spread of nonlinear generator degrees the signature engine is given. Cyclic-n
-/// (degrees 2, …, n) outgrows its reduced basis 15–90× in signature elements and ran 2–37× slower
-/// serially; every row with nonlinear degrees within one of each other ran faster.
+/// The widest spread of nonlinear generator degrees the signature engine is given without one of
+/// the two exceptions below. On sparse inhomogeneous inputs with a wider spread its signature basis
+/// outgrows the reduced one: Reimer-6 runs 6× slower and Reimer-7 exhausts the live budget,
+/// Hairer-2 runs 130× slower and Butcher 9× (`docs/research/degree-spread-dispatch.md` §2).
 pub const SIGNATURE_MAX_DEGREE_SPREAD: u64 = 1;
 
 /// The least [`DispatchFeatures::density`] at which a wider spread goes to the signature engine
-/// all the same (#1151).
+/// all the same (#1151). Every development row from density 0.10 up favoured it at 1 and 16
+/// workers and the rows at 0.05 did not; the threshold leaves a factor of two.
 pub const SIGNATURE_SPREAD_MIN_DENSITY: f64 = 0.2;
 
 /// At one worker, a wider spread goes to the signature engine when at most this many generators
-/// are inhomogeneous (#1249).
+/// are inhomogeneous (#1249): Cyclic-n, whose last generator alone carries a constant. One worker
+/// only, because the shipping F4 scales on these inputs and the signature engine does not:
+/// Cyclic-8 is 0.55× at one worker and 2.8× at 16.
 pub const SIGNATURE_SPREAD_MAX_INHOMOGENEOUS: usize = 1;
 
 /// From this many workers a quadratic input in [`SIGNATURE_CROSSOVER_VARIABLES`] with fewer than
@@ -102,7 +107,10 @@ pub enum ShippingReason {
     Small,
     /// No generator is nonlinear: there is no signature work to save.
     Linear,
-    /// The nonlinear degrees spread wider than [`SIGNATURE_MAX_DEGREE_SPREAD`].
+    /// The nonlinear degrees spread wider than [`SIGNATURE_MAX_DEGREE_SPREAD`], the input is
+    /// sparser than [`SIGNATURE_SPREAD_MIN_DENSITY`], and either more than
+    /// [`SIGNATURE_SPREAD_MAX_INHOMOGENEOUS`] generators are inhomogeneous or the caller has more
+    /// than one worker.
     DegreeSpread,
     /// The order is graded-lex. The signature engine is correct there but not usable: on
     /// katsura-9, katsura-11 and MQ11 it passed 8 GiB where conventional F4 takes seconds, and on
