@@ -136,9 +136,13 @@ pub struct SigF4Options {
     pub variant: variants::Variant,
     #[cfg(test)]
     pub(crate) adversary: Option<claim::Adversary>,
-    /// Tests only: the column-space interreduction's live-entry budget, to force its fallback.
-    #[cfg(test)]
-    pub(crate) interreduction_live_entries: Option<usize>,
+    /// The column-space interreduction's live-entry budget in place of F4's default, its row and
+    /// column limits then being this run's own rather than F4's: tests lower it to force the
+    /// fallback, and #1272's diagnostic raises it (`sig_f4_study --interreduction-live-gib`).
+    /// Public under `research-sigf4` as `reference_pairs` is.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    #[doc(hidden)]
+    pub interreduction_live_entries: Option<usize>,
     /// Create pairs and compare ratios as before #1185: the oracle the engine's pair bookkeeping is
     /// checked against, and the control arm of #1185's read (`m34_matrix --reference-pairs`). Public
     /// under `research-sigf4` so that struct-update syntax still works outside the crate.
@@ -180,7 +184,7 @@ impl Default for SigF4Options {
             variant: variants::Variant::default(),
             #[cfg(test)]
             adversary: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "research-sigf4"))]
             interreduction_live_entries: None,
             #[cfg(any(test, feature = "research-sigf4"))]
             reference_pairs: false,
@@ -286,6 +290,10 @@ pub struct SigF4Statistics {
     pub interreduction_nonzeros: usize,
     /// Live entries at the interreduction's high-water mark.
     pub interreduction_peak_nonzeros: usize,
+    /// Rows of the interreduction matrix, and the multiply-accumulates its tails-only sweep spent
+    /// (#1272). Both are 0 on the polynomial fallback, whose division route counts neither.
+    pub interreduction_rows: usize,
+    pub interreduction_products: u64,
     /// Minimal syzygy signatures held at the end.
     pub syzygy_signatures: usize,
     pub peak_pending: usize,
