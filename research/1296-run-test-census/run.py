@@ -45,7 +45,10 @@ def main():
                 continue
             name = rid.split('@')[0]
             argv = [args.study, '--field', field, '--name', name, '--engine', 'sigf4',
-                    '--run-test', '--digest-only', '--wall-s', '3600']
+                    '--run-test', '--digest-only', '--wall-s', '3600',
+                    # The M35 panel's live budget (#1248): without lanes MQ11 needs 582 MB of the
+                    # default 512 MB. A budget stops a run or not; it changes no count.
+                    '--live-gib', '6']
             if how == 'catalog':
                 argv[4:5] = [rid]
                 argv += ['--catalog', args.catalog]
