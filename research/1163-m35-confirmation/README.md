@@ -77,4 +77,49 @@ The confirmation read below adds one more check per attempt. Each of its 300 s c
 
 ## Deviations
 
-None yet.
+None selects rows, arms or repetitions by their times.
+
+1. **ZF's recorded build flags are wrong.** The `build` field of the `zf1` and `zf16` arms says
+   `--features research-sigf4`, a string `campaign.py` carries over from A's Z0 recipe. ZF was built
+   from the `measured/1163-zf` archive with no features, and the sha256 in each manifest is that
+   binary. That is the route the protocol specifies: the shipping `Adaptive` engine as a user calls it.
+   Every ZF attempt reports the Signature route, which does not depend on the feature. The flag text
+   is a metadata error, not a different build.
+2. **`score` prints completed-row figures for an incomplete regime.** They are in brackets and score
+   no gate; the verdict stays *incomplete*. They were added after the first-pass read to show the
+   size of the gap on the rows that finished (`3d6c9e39`).
+3. **A raised-limit diagnostic outside the scored protocol (§8.3).** Job `env` runs ZF's signature
+   engine with `--research-envelope` on the three cells that stopped on the shipping live-entry
+   budget. It needs `research-sigf4`, so it uses a second binary from the same archive. Its first
+   submission (`f97847ac236e`) ran the shipping binary by mistake, which refused `--engine sig`; it is
+   kept and replaced by `423abff9f19b`. It changes no score.
+
+## Outcomes the protocol did not anticipate
+
+- **Z0 cannot run `wide64`.** A's binary has no instantiation for 2⁶⁴ − 353 and refuses every
+  `wide64` row (`Unsupported: no instantiation`). ZF ÷ Z0 is measurable only on the 2⁶⁴ − 59 rows.
+  Both arms stop on Chandrasekhar-H 14 and Eco-14 there, so only Katsura-13 has a ratio.
+- **ZF stops on its shipping live-entry budget** (`TooManyNonzeros`, 32 M entries = 512 MB) on
+  Chandrasekhar-H 14 and Eco-14 at one worker. At 16 workers it stops on Chandrasekhar-H 13 too, in
+  9 of 9 attempts, 53–1,221 entries over the cap. grobx completes all of these.
+- **`u-3` is empty.** No untouched row that completed in both arms took 60 s or more, so all 80
+  completed rows went to `u-5`. Eight cells were not repeated: ZF stopped on all eight, and grobx on
+  three of them.
+- **`grobx-certified` runs out the 300 s deadline** on seven of the nine rows.
+
+## Results
+
+`confirm.py score` over every record file is in [`score.md`](score.md). The integration report
+is §18 of the plan.
+
+| Job | bench-job id | Attempts | Hours |
+|---|---|---:|---:|
+| `r-9` | `13fe7c9420ef` | 252 | 0.82 |
+| `r-3` | `8135d3795914` | 24 | 0.53 |
+| `exact` | `b0108b334940` | 27 | 2.23 |
+| `u-1` | `943b23df620d` | 176 | 0.72 |
+| `u-5` | `570006e4fc6c` | 640 | 0.91 |
+| `u-3` | not submitted (no rows) | 0 | — |
+| `env` (diagnostic) | `f97847ac236e` (void), `423abff9f19b` | | 0.01 + 0.35 |
+
+Records are in `records/*.jsonl.gz`, one per job.

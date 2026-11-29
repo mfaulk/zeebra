@@ -1,6 +1,7 @@
 # M35 — Exact Finite-Field Competitiveness at One Worker
 
-**Status:** planned, 2026-11-25. No measurement has been run. §§1–16 are fixed before measurement;
+**Status:** closed by #1163's report (§18), 2026-11-29: *research delivered, competitive target
+missed*. Planned 2026-11-25. §§1–16 were fixed before measurement;
 the gates in §9–§10 may be revised on the tracker only before the reading they govern.
 **Amendment 1, 2026-11-27** (§2.1): made after #1162's development-mode baseline and before any
 deciding read. It adds two packages (E2, H), rescopes D and F, splits conditional gates into regime
@@ -11,8 +12,9 @@ report #1046).
 **Planning base:** `main` at `aa50a509` (2026-11-25, after #1158). The engine sources are
 unchanged from `a980b6c5`; #1158 records only the benchmark-calibration sign-off.
 **Competitor:** grobx v0.155.1, `8005a2a1670a7264617a6f49eeb2618d7fa21701`, unmodified.
-**Measured at:** not measured here. Every figure below is quoted from the issue, PR or research
-document named beside it, and is evidence for a hypothesis, never an M35 finding.
+**Measured at:** §§1–17 are not measured here. Every figure in them is quoted from the issue, PR or
+research document named beside it, and is evidence for a hypothesis, never an M35 finding. §18 is
+measured at `3ac06442` (ZF, tag `measured/1163-zf`), 2026-11-28 to 2026-11-29.
 **Tracking issue:** [#1161](https://github.com/mfaulk/zeebra/issues/1161).
 **Project:** [Zeebra #7](https://github.com/users/mfaulk/projects/7); label `M35`. Priority is the
 Project field. A dependent issue carries `blocked` until its prerequisite posts its evidence.
@@ -919,4 +921,144 @@ the thresholds of §9.8–§9.10, until their reads; and the release of §12.1's
 
 ## 18. Integration report (#1163)
 
-Not yet written.
+### 18.0 Header
+
+- **ZF:** `origin/main` at `3ac06442` (tag `measured/1163-zf`), the shipping `Adaptive` engine with shipping
+  limits and no research flag. Opt-in lanes (E #1123, E2 #1183) are off.
+- **Z0:** `125658bb`, run as A's binary from `measured/1200-harness` (`ee691468`).
+- **grobx:** v0.155.1 at `8005a2a1`, `grobx-driver` sha256 `9dcb4f14c92feb8a…`, default route; its
+  exact checker is reported separately.
+- **Host:** the bench host, publication mode through `tools/bench-job`: CCDs 1–2 reserved, solver CPUs
+  8–23, no compiler on the machine at the start of any attempt, 300 s in-solver cap, 16 GiB RSS guard.
+- **Measured at:** `3ac06442` (ZF), 2026-11-28 to 2026-11-29. Protocol frozen first at `0ede09a2`
+  (tag `measured/1163-protocol`).
+- **Evidence:** [`research/1163-m35-confirmation/`](../research/1163-m35-confirmation/README.md),
+  with the protocol, `confirm.py`, every attempt record and the score output.
+
+### 18.1 Status
+
+| Outcome (§3) | Status | Evidence |
+|---|---|---|
+| **Research delivered** | **met** | #1162 and #1163 complete. B–F each have a disposition (§18.2). Every count, attempt and negative result is kept with its package |
+| **Core improvements qualified** | **missed** | ZF ÷ Z0 at one worker could be measured on one row only: Katsura-13 at 2⁶⁴ − 59, 1.002 (1.000–1.003). Z0 has no instantiation for `wide64`, and both arms stop on Chandrasekhar-H 14 and Eco-14. No package's deciding read reached 1.15× on the shipping route: B 1.042×, H 1.031× |
+| **Competitive target achieved** | **missed** | R1 and R2 are both **incomplete**. ZF stops on the shipping live-entry budget on Chandrasekhar-H 14 and Eco-14, where grobx completes in 143 s and 80 s. On the completed rows, R2's Eco ladder is at 1.12 and 1.39 |
+| **Competitive stretch achieved** | **missed** | No regime is under 1 |
+| Secondary latency (§9.10, no §3 outcome) | **incomplete** | Under 1 on every row where it ran: 0.215–0.936. ZF at 16 workers stops on the live-entry budget on Chandrasekhar-H 13 in 9 of 9 attempts, on a row it completes at one worker |
+
+**M35 is scored _research delivered, competitive target missed_ (§10).**
+
+### 18.2 Package dispositions
+
+Hours are elapsed bench-session hours from each job's start to its last journal entry (§12.1).
+
+| Package | Disposition | Gate figures | Hours (dev + publication) | Budget (Amendment 1) |
+|---|---|---|---:|---:|
+| A #1162 / #1200 | **done**: the Z0 baseline and the regime declarations | R1 1.13, R2 1.14 at Z0 on the development rows | 0.01 + 5.12 = 5.13 | 3.5 + 1.5 released from the reserve |
+| B #1080 certified zero skipping | **reject** | 1.042× against the 1.15× gate | 1.81 + 0.93 = 2.74 | 4 |
+| C #1076 carry | **reject** for default; stays research-only | Fails §9.3: Cyclic-8 1.67×, but Cyclic-7 0.72× and Reimer 0.30–0.40×; controls 1.00 | 0.76 + 0.59 = 1.35 | 5 |
+| D #1078 representation | **reject** | Source-backed coefficients win on 3 of 18 rows, 16-bit indices on 9 of 18, both on 3 of 18; the control moves the default 0.909–1.044× (PR #1259) | 2.19 | 2 |
+| E #1123 lane dispatch | **reject** for default; the lane is off at every preset | Fails §9.5: Noon-8 1.081 and 1.084 (PR #1254) | 0.59 + 1.25 = 1.84 | 3 |
+| E2 #1183 31-bit lane | **opt-in** (§11) | Fails §9.8 narrowly: Katsura 1.81×, Eco 1.40×, Chandrasekhar-H 1.30× | 0.84 + 0.90 = 1.74 | 8 |
+| F #1034 structure | **go**; its prototype #1224 is deferred and blocked | Median S 15.23, share 0.716 | off the bench host | 1 |
+| H #1185 pair bookkeeping | **claim missed; default kept** | R2 1.031× (0.9695, 0.9675–0.9724) against 1.08×; §9.1 passes and output is identical (PR #1262) | 0.27 | 2 |
+| G #1163 confirmation | **done** (this report) | — | 5.57 (5.21 scored, 0.36 diagnostic) | 8 |
+
+### 18.3 Competitive scoreboard
+
+ZF and grobx at one worker each. `R` is the median ZF library-call time ÷ the median grobx `solve_ns`,
+with an independent-ratio bootstrap. RSS is peak resident memory. The routes agree, so the default
+grobx route and the frozen public route are the same column.
+
+| Row | Regime | n | ZF s | grobx s | R (95%) | ZF16 ÷ grobx | RSS ZF / grobx MiB | Digests |
+|---|---|---:|---:|---:|---|---|---|---|
+| Chandrasekhar-H 11 @ `wide64` | R1 | 9 | 1.073 | 0.979 | 1.095 (1.091–1.104) | 0.736 | 266 / 67 | agree |
+| Chandrasekhar-H 12 @ `wide64` | R1 | 9 | 5.126 | 4.903 | 1.045 (1.043–1.054) | 0.562 | 914 / 219 | agree |
+| Chandrasekhar-H 13 @ `wide64` | R1 | 9 | 26.12 | 25.96 | 1.006 (1.004–1.008) | stopped: `TooManyNonzeros`, 9 of 9 | 3415 / 773 | agree |
+| Chandrasekhar-H 14 @ p64 | R1 | 3 | stopped at 38 s: `TooManyNonzeros` (32.002 M / 32 M) | 143.3 | **incomplete** | stopped | 1425 at stop / 2778 | — |
+| Katsura-12 @ `wide64` | R2 | 9 | 3.594 | 3.599 | 0.999 (0.995–1.002) | 0.319 | 444 / 114 | agree |
+| Katsura-13 @ p64 | R2 | 9 | 26.49 | 26.50 | 0.999 (0.998–1.002) | 0.215 | 1850 / 438 | agree |
+| Eco-12 @ `wide64` | R2 | 9 | 1.731 | 1.547 | 1.119 (1.109–1.124) | 0.875 | 166 / 66 | agree |
+| Eco-13 @ `wide64` | R2 | 9 | 11.74 | 8.468 | 1.387 (1.378–1.393) | 0.936 | 676 / 114 | agree |
+| Eco-14 @ p64 | R2 | 3 | stopped at 103 s: `TooManyNonzeros` (37.15 M / 32 M) | 80.0 | **incomplete** | stopped | 1361 at stop / 418 | — |
+
+p64 is 2⁶⁴ − 59 and `wide64` is 2⁶⁴ − 353.
+
+| Regime | Lineages | R: geometric mean (95%) | Largest row | Verdict |
+|---|---:|---|---:|---|
+| R1 | 1 (Chandrasekhar-H) | 3 of 4 rows: (1.048, 1.047–1.053) | (1.095) | **incomplete**, so missed |
+| R2 | 2 (Katsura, Eco) | 4 of 5 rows: (1.116, 1.113–1.118) | (1.387) | **incomplete**, so missed; it would miss on the completed rows too |
+
+Bracketed figures are over the completed rows only and score no gate.
+
+**Refusals and raised limits (§8.3).** Every stopped regime cell was a typed stop on the shipping
+live-entry budget, never a harness kill. A diagnostic job (`423abff9f19b`, 3 repetitions) re-ran
+those cells on ZF's signature engine with `--research-envelope`. It scores nothing, and a larger
+allowance is never credited (§8.3):
+
+| Cell | ZF, raised limits | grobx | Ratio | Digest |
+|---|---|---:|---|---|
+| Eco-14 @ p64, 1 worker | complete, 91.05 s, 2565 MiB | 80.0 s, 418 MiB | 1.14 | agrees |
+| Chandrasekhar-H 13 @ `wide64`, 16 workers | complete, 12.08 s | 25.96 s (1 worker) | 0.465 | agrees |
+| Chandrasekhar-H 14 @ p64, 1 worker | stopped at the 300 s budget in final interreduction (21 of 16,383 elements), 11.1 GiB | 143.3 s | > 2.1 | — |
+
+So Eco-14 is a limit-only refusal, at a gap like Eco-13's. Chandrasekhar-H 14 is not: with its
+limits raised, ZF still takes more than twice grobx's time.
+
+**Exact-guarantee comparison (§8.1).** `grobx-certified`, 3 repetitions per row, completes only
+Chandrasekhar-H 11 (114 s) and Eco-12 (268 s). On those rows ZF is 0.009 and 0.006 of its time. On
+the other seven rows it runs out the 300 s deadline, so ZF's ratio there is below `ZF s / 300`, which
+is under 0.09 on every row ZF completes.
+
+### 18.4 Other scores
+
+- **Multi-worker latency (§9.10).** ZF at 16 workers ÷ grobx at one: R1 (0.643, 0.641–0.647) over 2 of
+  4 rows; R2 (0.486, 0.485–0.488) over 4 of 5 rows. Both are incomplete. Where the gate could be
+  read, ZF at 16 workers is faster than grobx at one on every row.
+- **Memory.** ZF's peak RSS is 2.5–5.9× grobx's on every completed regime row. Eco-13 is the worst,
+  at 676 / 114 MiB. The same footprint puts the next rung over the shipping budget.
+- **Untouched M34 cohort (diagnostic).** 88 records in 14 families, 5 repetitions on the 80 that
+  completed in both arms. **Every completed attempt's digest agrees with grobx's.** The
+  family-weighted geometric mean `R` is 1.42. At 2⁶⁴ − 59 it is 1.25 over 43 rows, and 15 of them
+  are at 1.05 or below. At 2³¹ − 1 it is 2.58 over 37 rows, which is grobx's 31-bit lane with E2
+  off. The worst rows are 31-bit planted-sparse and triangular systems at 5–15×. ZF stops on 8
+  cells. grobx completes 5 of them: `sd-fee-2` at both primes on `TooManyRows`, and
+  `zb-pd-14-14` at 2³¹ − 1 and `zb-ps-8-8-d3` at both primes on `TooManyNonzeros`. Both stop on the
+  other 3.
+- **Lex and one point.** Not part of G's frozen protocol and not measured here. #1188's lex route
+  selection (PR #1261) is a development-mode laptop stage.
+
+### 18.5 Remaining gap
+
+At one worker, against grobx's default route:
+
+- **Chandrasekhar-H** is within 10% and closes with scale over n = 11–13: 1.095, 1.045, 1.006 (Z0
+  at p64 was 1.20, 1.13, 1.08). The trend breaks at n = 14. That rung stops on the shipping budget,
+  and with the budget raised it is still in final interreduction at 300 s, against grobx's 143 s,
+  using 11.1 GiB against 2.7 GiB.
+- **Katsura** is at parity: 0.999 on both rungs.
+- **Eco** is the gap: 1.12 and 1.39, and the ratio grows with scale. It is where it was at Z0 (1.16,
+  1.43 at p64).
+- **The completion frontier** is the other gap. The shipping live-entry budget (512 MB, 32 M entries
+  over a 64-bit field) stops ZF on the n + 1 rung of both regimes, where grobx completes. The
+  shipping limits also stop ZF on 5 untouched cells that grobx completes.
+
+Where the time goes: on signature-routed structured rows, elimination is 51–84% of ZF's time, and on
+Eco 55–56% of coefficient products land on rows that reduce to zero (#1162's profile,
+[`m35-baseline.md`](research/m35-baseline.md)). grobx's default route skips those rows
+probabilistically (§4.4); ZF's exact contract cannot. B, the exact version of that skipping,
+recovered 1.042×. Pair bookkeeping (H) is 2–13% of the solve. The residual Eco gap therefore sits in
+zero-row elimination work that no exact mechanism measured in M35 removed.
+
+### 18.6 Negative results and follow-ups
+
+- Negative results, each kept with its package: B 1.042×; C's carry loses on Cyclic-7 and Reimer; D
+  is neutral to adverse; E's lane fails dispatch on Noon-8; E2 misses §9.8 narrowly; H 1.031×.
+- **#1186** (existing; rows added): ZF stops on a default limit on rows grobx completes. New rows:
+  Eco-14, Chandrasekhar-H 14, and three M34 untouched rows.
+- **#1271** (new): the shipping live-entry budget trips at 16 workers on Chandrasekhar-H 13, a row
+  that completes at one worker. The checked peak depends on the team size.
+- **#1272** (new): profile the remaining gap, Eco-13's zero-row work and Chandrasekhar-H 14's
+  scaling break, before choosing the next milestone's mechanism.
+- **#1224**: F's prototype stays deferred and blocked.
+- Z0's harness has no `wide64` instantiation. That is a fact about a frozen binary, so no issue is
+  filed. A future baseline should be built from a tree that has every field it will be compared on.
