@@ -129,6 +129,11 @@ research-reuse = ["research-sigf4", "research-work"]
 # shipping binary.
 research-adjacent = ["research-sigf4"]
 
+# #1296's run-test census (`sigf4::run_test`): per batch, the runs of targets that admit one reducer
+# set, what grobx's sequential run test and a speculative one would rule zero, and what each test's
+# combinations cost when reduced for real. Serial cascade only; off in every timed binary.
+research-run-test = ["research-sigf4"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 research-zdd = []
