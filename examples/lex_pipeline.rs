@@ -749,6 +749,10 @@ fn report<const N: usize, F: KnownOrder>(
             ),
             ("attempts", Json::size(s.wiedemann_attempts)),
             ("wiedemann_products", Json::size(s.wiedemann_products)),
+            (
+                "wiedemann_prefix_recurrences",
+                Json::size(s.wiedemann_prefix_recurrences),
+            ),
             ("operator_entries", Json::size(s.operator_entries)),
             ("operators_built", Json::size(s.operators_built)),
             ("candidates_considered", Json::size(s.candidates_considered)),

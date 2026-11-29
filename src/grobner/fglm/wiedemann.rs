@@ -179,6 +179,8 @@ fn reconstruct<const N: usize, F: FiniteField>(
         .collect();
     let mut moments: Vec<Vec<F>> = (0..last).map(|_| Vec::with_capacity(d)).collect();
     let mut sequence = Vec::with_capacity(2 * d);
+    let mut checkpoint = FIRST_CHECKPOINT;
+    let mut tested: Vec<F> = Vec::new();
     for k in 0..2 * d {
         if k.is_multiple_of(SAFE_POINT_STRIDE) {
             if let Err(stop) = control.poll(FglmStage::Wiedemann) {
@@ -196,6 +198,25 @@ fn reconstruct<const N: usize, F: FiniteField>(
         if k < d {
             for (values, class) in moments.iter_mut().zip(&classes[1..]) {
                 values.push(dot(class));
+            }
+        }
+        if k + 1 == checkpoint && k + 1 < 2 * d {
+            checkpoint *= 2;
+            stats.timings.scalar_sequence += clock.lap();
+            let candidate = stable_prefix_recurrence(&sequence, d, &tested, stats);
+            let closed = match &candidate {
+                Some(p) => annihilates_one(algebra, p, control, stats)?,
+                None => false,
+            };
+            stats.timings.scalar_reconstruction += clock.lap();
+            if closed {
+                return Ok(Err(Rejection {
+                    reason: WiedemannFallback::NonCyclicProjection,
+                    retry: false,
+                }));
+            }
+            if let Some(p) = candidate {
+                tested = p;
             }
         }
         if k + 1 < 2 * d {
@@ -258,6 +279,28 @@ fn reconstruct<const N: usize, F: FiniteField>(
         )
     });
     Ok(Ok(result))
+}
+
+/// Sequence length of the first early-stop checkpoint; later ones double it, so the prefix
+/// recurrences cost the shape rows about one more full-length Berlekamp–Massey run (#1274).
+const FIRST_CHECKPOINT: usize = 64;
+
+/// Terms a prefix's recurrence must predict past the `2L` that determine it before its closure is
+/// worth `L` products. The closure, not this window, is the certificate.
+const STABLE_WINDOW: usize = 16;
+
+/// The prefix's minimal recurrence, if it is shorter than `d`, has predicted `STABLE_WINDOW`
+/// terms past `2L`, and is not the one whose closure already failed.
+fn stable_prefix_recurrence<F: FiniteField>(
+    prefix: &[F],
+    d: usize,
+    tested: &[F],
+    stats: &mut FglmStatistics,
+) -> Option<Vec<F>> {
+    stats.wiedemann_prefix_recurrences += 1;
+    let p = berlekamp_massey(prefix);
+    let complexity = p.len() - 1;
+    (complexity < d && 2 * complexity + STABLE_WINDOW <= prefix.len() && p != tested).then_some(p)
 }
 
 /// Whether `p(T)·1 = 0` for the last operator `T`, by Horner's rule in `deg p` products.
@@ -529,6 +572,57 @@ mod tests {
             stats.wiedemann_fallback,
             Some(WiedemannFallback::NonCyclicProjection)
         );
+    }
+
+    // #1274: y^2 = 1 on a 200-dimensional quotient. The prefix recurrence is stable by the first
+    // checkpoint, so the closure runs there and the sequence stops long before 2D - 1 products.
+    #[test]
+    fn a_stable_prefix_recurrence_stops_the_sequence_early() {
+        let algebra = algebra2(&["x^100 - 1", "y^2 - 1"]);
+        assert_eq!(algebra.dimension(), 200);
+        let mut stats = FglmStatistics::default();
+        let projection: Vec<F> = (0..200u64).map(|i| F::new(i * 7 + 1)).collect();
+        let rejection = reconstruct(
+            &algebra,
+            projection,
+            false,
+            &FglmControl::unlimited(),
+            &mut stats,
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(rejection.reason, WiedemannFallback::NonCyclicProjection);
+        assert!(!rejection.retry);
+        // 63 transpose products reach the 64-term checkpoint, and the closure costs m = 2.
+        assert_eq!(stats.wiedemann_products, 63 + 2);
+        assert_eq!(stats.wiedemann_prefix_recurrences, 1);
+    }
+
+    // A shape row's prefixes have full complexity, so no checkpoint tests closure and the
+    // sequence runs to 2D terms as before; only the prefix recurrences are extra work.
+    #[test]
+    fn a_shape_row_runs_the_whole_sequence() {
+        type W = crate::fields::Zp2147483647;
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let source: Vec<MultivariatePolynomial<2, W>> = ["x - y^2", "y^200 - y - 1"]
+            .iter()
+            .map(|s| MultivariatePolynomial::parse(s, ["x", "y"]).unwrap())
+            .collect();
+        let source = f4(&source, order).unwrap();
+        let algebra = QuotientAlgebra::new(&source, order, &FglmOptions::recommended()).unwrap();
+        assert_eq!(algebra.dimension(), 200);
+        let options = FglmOptions {
+            conversion_strategy: ConversionStrategy::Wiedemann,
+            ..FglmOptions::recommended()
+        };
+        let mut stats = FglmStatistics::default();
+        let converted =
+            try_conversion(&algebra, &options, &FglmControl::unlimited(), &mut stats).unwrap();
+        assert!(converted.is_some());
+        assert_eq!(stats.wiedemann_attempts, 1);
+        assert_eq!(stats.wiedemann_products, 2 * 200 - 1);
+        // Checkpoints at 64, 128 and 256 terms, all below 2D = 400.
+        assert_eq!(stats.wiedemann_prefix_recurrences, 3);
     }
 
     // A projection orthogonal to part of a cyclic Krylov space gives a short recurrence that does
