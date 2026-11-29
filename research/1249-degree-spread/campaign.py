@@ -2,7 +2,8 @@
 """#1249 / #1151: the deciding read of the `DegreeSpread` rule, as declared on #1249.
 
     campaign.py inputs --out DIR
-    campaign.py manifest --base BIN --base-commit SHA --rule BIN --rule-commit SHA --inputs DIR > manifest.json
+    campaign.py manifest --base BIN --base-commit SHA --rule BIN --rule-commit SHA --inputs DIR \\
+        [--only ID,ID --workers W --repetitions 12 --job extension] > manifest.json
     campaign.py extract --job-dir DIR [--job-dir DIR ...] > attempts.jsonl
     campaign.py table attempts.jsonl
 
@@ -80,15 +81,20 @@ def manifest(a):
             arm('rule', a.rule, a.rule_commit, ['--engine', 'entry']),
             arm('f4', a.base, a.base_commit, ['--engine', 'f4'], instances=dev),
             arm('sig', a.base, a.base_commit, ['--engine', 'sigf4'], instances=dev, workers=[1])]
+    only = set(a.only.split(',')) if a.only else None
+    if only:  # the one predeclared extension: the imprecise cells' rows, scored arms only
+        arms = arms[:2]
     instances = []
     for record, _, _ in selected():
+        if only and record['id'] not in only:
+            continue
         path = Path(a.inputs, key(record['id']), 'record.json')
         instances.append(dict(name=key(record['id']),
                               params=dict(id=record['id'], field=FIELDS[record['id'].split('@')[1]]),
                               inputs=dict(record=dict(path=str(path), sha256=sha(path)))))
     m = dict(schema='bench-job-manifest-v1', mode='dev',
              context=dict(issue=1249, agent=a.agent, job=a.job), arms=arms, instances=instances,
-             run=dict(workers=[1, 16], cpus=a.cpus, repetitions=a.repetitions, interleave='rotate', seeds=[0],
+             run=dict(workers=a.workers, cpus=a.cpus, repetitions=a.repetitions, interleave='rotate', seeds=[0],
                       retries=0, limits=dict(wall_seconds=CAP_S + 30, kill_after_seconds=30, rss_bytes=CAP_BYTES,
                                              live_bytes=None, output_bytes=1 << 30)))
     json.dump(m, sys.stdout, indent=1)
@@ -214,6 +220,8 @@ def main():
     m.add_argument('--job', default='held-out-read')
     m.add_argument('--cpus', default='8-23')
     m.add_argument('--repetitions', type=int, default=9)
+    m.add_argument('--workers', default=[1, 16], type=lambda v: [int(x) for x in v.split(',')])
+    m.add_argument('--only', help='comma-separated record ids: the extension job (12 repetitions, pooled)')
     e = sub.add_parser('extract')
     e.add_argument('--job-dir', required=True, action='append')
     t = sub.add_parser('table')
