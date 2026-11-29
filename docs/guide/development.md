@@ -90,6 +90,12 @@ note under `docs/research/`, behaviour in the relevant guide, and standing again
 [`status.md`](status.md) at milestone integration. `tests/documentation.rs` holds the README to
 120 lines with no paragraph over 6 lines.
 
+A measurement or differential-testing hook that an example or bench needs, but that is not API, is
+named `*_unstable` and listed once: in the `unstable` submodule of the module that owns it
+(`poly::univariate`, `poly::multivariate` or `fft`). `poly` and the crate root re-export those
+modules by glob under `#[doc(hidden)]`, so the hook is reachable as `zeebra::<name>` with no edit to
+`src/poly/mod.rs` or `src/lib.rs`.
+
 CI runs the tests under [cargo-nextest](https://nexte.st) rather than the built-in harness, which
 gives a process per test instead of a thread per test: a test that aborts or segfaults is reported
 as that one test failing instead of taking the whole binary's results down with it. `--profile ci`

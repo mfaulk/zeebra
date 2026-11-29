@@ -29,10 +29,14 @@ pub use monomial_order::{
     WeightedTieBreak,
 };
 pub use multivariate_gcd::{GcdError, GcdRoute, SquarefreeError};
-pub use sparse_multivariate_multiply::{
-    multiply_multivariate_sorted_unstable, multiply_multivariate_unstable,
-    multivariate_multiply_route_unstable, MultiplyRoute,
-};
+/// Measurement and differential-testing hooks, not API. See `univariate::unstable`.
+#[doc(hidden)]
+pub mod unstable {
+    pub use super::sparse_multivariate_multiply::{
+        multiply_multivariate_sorted_unstable, multiply_multivariate_unstable,
+        multivariate_multiply_route_unstable, MultiplyRoute,
+    };
+}
 pub use sparse_multivariate_polynomial::SparseMultiPoly as MultivariatePolynomial;
 pub(crate) use sparse_multivariate_polynomial_arithmetic::PreparedDivisors;
 pub use sparse_multivariate_polynomial_arithmetic::{

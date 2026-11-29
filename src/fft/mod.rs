@@ -15,7 +15,6 @@ pub use bluestein::{
     bluestein_convolution_domain, bluestein_convolution_length, bluestein_transform, with_bluestein,
 };
 pub use domain::{DomainError, FFTDomain};
-// Measurement hooks for `examples/bluestein_crossover.rs`, not API.
 pub use evaluate::evaluate;
 pub use interpolate::{interpolate, try_interpolate, InterpolateError};
 pub use multimodular::{try_multiply_multimodular, MultimodularError, AUXILIARY_PRIMES};
@@ -23,8 +22,12 @@ pub use multiply::{
     fft_multiplication_crossover, multimodular_multiplication_crossover, multiply, multiply_above,
     multiply_over_domain, try_multiply_via_fft,
 };
+
+/// Measurement hooks for `examples/bluestein_crossover.rs`, not API.
 #[doc(hidden)]
-pub use prime_factor::{bluestein_crossover_unstable, dft_unstable};
+pub mod unstable {
+    pub use super::prime_factor::{bluestein_crossover_unstable, dft_unstable};
+}
 
 /// Split x into its even-indexed and odd-indexed elements.
 fn evens_and_odds<T: Clone>(x: &[T]) -> (Vec<T>, Vec<T>) {
