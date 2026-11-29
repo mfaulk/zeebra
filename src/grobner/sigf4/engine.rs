@@ -1417,9 +1417,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             setup: clock.elapsed(),
             ..Default::default()
         };
-        // Charged as the parallel cascade charges (#962): the rows, the pivot maps and every
-        // workspace up front, then each reduced row as it is made. A crossing abandons the batch
-        // before any of it is settled.
+        // Charged as the parallel cascade charges (#962): the batch's fixed bytes up front, then
+        // each final row as it is made. A crossing abandons the batch before any of it is settled.
         let mut live = LiveBudget::new(self.options.max_live_bytes);
         // A claim batch redone here (#961) keeps the cascade's phase A, even at one worker, so
         // its products stay the cascade's.
@@ -1429,11 +1428,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         } else {
             0
         };
-        let fixed = batch_rows_bytes(&block, &targets)
-            + lane_bytes
-            + 2 * ncols * size_of::<u32>()
-            + (1 + phase_a_workers) * block.workspace_bytes();
-        if let Err(stop) = live.charge(fixed) {
+        if let Err(stop) = live.charge(batch_fixed_bytes(&block, &targets, lane_bytes)) {
             return Err(self.abandon(&live, clock, stop));
         }
         #[cfg(feature = "research-sigf4-split")]
@@ -1458,13 +1453,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         #[cfg(feature = "research-sigf4-split")]
         let pass_clock = Instant::now();
-        let prereduced_bytes = prereduced
-            .iter()
-            .map(|(row, _)| std::mem::size_of_val(row.as_slice()))
-            .sum::<usize>();
-        if let Err(stop) = live.charge(prereduced_bytes) {
-            return Err(self.abandon(&live, clock, stop));
-        }
+        let scratch = phase_a_workers * block.workspace_bytes()
+            + prereduced
+                .iter()
+                .map(|(row, _)| std::mem::size_of_val(row.as_slice()))
+                .sum::<usize>();
+        self.stats.claim_peak_scratch_bytes = self.stats.claim_peak_scratch_bytes.max(scratch);
         let mut prereduced = prereduced.into_iter();
 
         let mut target_at: Vec<u32> = vec![NONE; ncols];
@@ -1704,7 +1698,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         clock: Instant,
         lane_bytes: usize,
     ) -> Result<Option<Vec<(Signature<N>, Terms<N, F>)>>, SigF4Error> {
-        let rows_bytes = batch_rows_bytes(block, targets) + lane_bytes;
+        let rows_bytes = batch_fixed_bytes(block, targets, lane_bytes);
         let job = Claim {
             block,
             targets,
@@ -1744,6 +1738,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.claim_cascade += report.cascade;
         self.stats.claim_peak_live_bytes =
             self.stats.claim_peak_live_bytes.max(report.peak_live_bytes);
+        self.stats.claim_peak_scratch_bytes = self
+            .stats
+            .claim_peak_scratch_bytes
+            .max(report.scratch_bytes);
         let taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
         let promotes = targets.iter().zip(&report.outcomes).any(|((t, _), o)| {
             let lead = o
@@ -2034,6 +2032,22 @@ fn batch_rows_bytes<const N: usize, F>(
     (targets.iter().map(|(_, r)| r.len()).sum::<usize>()
         + block.rows.iter().map(Vec::len).sum::<usize>())
         * size_of::<(u32, F)>()
+}
+
+/// What a batch's live budget is charged before any target is finished (#1271): its sparse rows,
+/// their lane forms, the two pivot maps and one workspace, which is what one worker's serial
+/// cascade holds. It is the same at every worker count and on either cascade. A schedule's own
+/// scratch (further workspaces, phase A's pre-reduced rows, the claim slots) is not charged, so
+/// the budget bounds the batch's rows and not the process's memory.
+fn batch_fixed_bytes<const N: usize, F: FiniteField>(
+    block: &ReducerBlock<'_, N, F>,
+    targets: &[(Signature<N>, Vec<(u32, F)>)],
+    lane_bytes: usize,
+) -> usize {
+    batch_rows_bytes(block, targets)
+        + lane_bytes
+        + 2 * block.ncols * size_of::<u32>()
+        + block.workspace_bytes()
 }
 
 /// The serial cascade's live-byte account, in the parallel cascade's units (#962): crossing the

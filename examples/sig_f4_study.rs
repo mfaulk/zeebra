@@ -814,6 +814,7 @@ fn sig_statistics(s: &SigF4Statistics) -> Json {
             size(s.claim_promotion_fallbacks),
         ),
         ("claim_peak_live_bytes", size(s.claim_peak_live_bytes)),
+        ("claim_peak_scratch_bytes", size(s.claim_peak_scratch_bytes)),
         ("claim_phase_a_ns", Json::nanos(s.claim_phase_a)),
         ("claim_cascade_ns", Json::nanos(s.claim_cascade)),
         #[cfg(feature = "research-sigf4-split")]

@@ -414,6 +414,45 @@ fn test_katsura10_keeps_the_signature_engine_at_every_worker_count() {
     keeps::<Zp2147483647>();
 }
 
+/// #1271: the smallest live budget that keeps Katsura-7 on the signature route at one worker keeps
+/// it there at every team size, with the same basis, so a refusal does not depend on the CPUs
+/// the caller granted.
+#[test]
+fn test_live_budget_that_suffices_at_one_worker_suffices_at_every_team() {
+    let system = katsura::<7, Zp32003>();
+    let budget = |count: usize, bytes: usize| F4Options {
+        max_live_bytes: bytes,
+        ..workers(count)
+    };
+    let completes = |count: usize, bytes: usize| {
+        let (result, report) = f4_signature_reported(&system, GREVLEX, &budget(count, bytes));
+        (report.route == SignatureRoute::Signature).then(|| result.expect("it completed"))
+    };
+    let (mut refused, mut enough) = (0, F4Options::default().max_live_bytes);
+    while enough - refused > 1 {
+        let middle = refused + (enough - refused) / 2;
+        if completes(1, middle).is_some() {
+            enough = middle;
+        } else {
+            refused = middle;
+        }
+    }
+    assert!(refused > 0, "some budget refuses");
+    let basis = completes(1, enough).expect("the bisection's upper end completes");
+    for count in [2, 4, 8, 16] {
+        assert_eq!(
+            decide(&system, count).workers,
+            count.min(SIGNATURE_SMALL_TEAM)
+        );
+        // Not `assert_eq!`: a failure would print two whole bases.
+        assert!(
+            completes(count, enough).as_ref() == Some(&basis),
+            "{count} workers: refused, or a different basis"
+        );
+        assert_eq!(completes(count, refused), None, "{count} workers");
+    }
+}
+
 /// The witness reads each generator's top form only: a pure power of `x_k` below the generator's
 /// degree does not cover `x_k`, a linear generator covers the variables it contains, a nonzero
 /// constant covers every variable, and a variable that appears nowhere is never a witness.

@@ -229,8 +229,8 @@ fn test_mid_batch_cancellation_inserts_only_complete_batches() {
     }
 }
 
-/// Scratch and metadata are charged to the live budget: a small limit is a typed refusal, and a
-/// finished run reports a peak within its limit.
+/// The batch's rows are charged to the live budget: a small limit is a typed refusal, and a
+/// finished run reports a peak within its limit and its uncharged scratch beside it (#1271).
 #[test]
 fn test_live_budget_is_charged_and_typed() {
     let system = katsura::<5, Zp32003>();
@@ -255,6 +255,7 @@ fn test_live_budget_is_charged_and_typed() {
     let (_, s) = solve(&system, GREVLEX, &claim(4));
     assert!(s.claim_peak_live_bytes > 2_000);
     assert!(s.claim_peak_live_bytes <= claim(4).max_live_bytes.unwrap());
+    assert!(s.claim_peak_scratch_bytes > 0);
 }
 
 /// RFC §10.1's correctness constructions at GF(32003) and Goldilocks, both graded orders: equal to

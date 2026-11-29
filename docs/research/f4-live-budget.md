@@ -148,6 +148,36 @@ A resource-stopped invocation returns nonzero; retain its stderr and external RS
 than inventing an F4 completion record. The address-space ceiling is distinct from a resident-set
 ceiling. Retain external time and memory ceilings when lifting internal limits.
 
+## The signature engine's charge (#1271)
+
+The signature engine reads the same allowance in bytes (`SigF4Options::max_live_bytes`, set by
+the dispatch from `F4Options`). Until #1271 each batch was charged everything its schedule
+allocated: one workspace per worker, phase A's pre-reduced rows in addition to the final rows, and
+the parallel cascade's coordination slots. That made the charge grow with the team. #1163's
+confirmation read (ZF `3ac06442`, `research/1163-m35-confirmation/records/r-9.jsonl.gz`) shows
+the result on Chandrasekhar-H 13 at 2⁶⁴ − 353: complete at one worker in 9 of 9 attempts, and at
+16 workers the route was `Shipping(Fallback(TooManyLiveBytes { bytes: 512033501, limit:
+512000000 }))` in 9 of 9. The `TooManyNonzeros` the caller saw came from the conventional F4 the
+dispatch fell back to, and its count varied by attempt because that engine's workers cross the
+limit concurrently.
+
+A batch is now charged what one worker's serial cascade holds: its sparse rows and their lane
+forms, the two pivot maps, one workspace, and each final row. Final rows are the same on every
+schedule, so the charge and the refusal are the same at every worker count and on either cascade.
+`claim_peak_live_bytes` reports that charge. What a team holds beyond it is reported as
+`claim_peak_scratch_bytes` and is not bounded by the budget. This matches the definition above: a
+live matrix entry, not process memory.
+
+Two things this does not change. The limits are the same 32 million entries and 512 million bytes;
+whether to raise them is #1186. And conventional F4's parallel forward keeps its own rule: a
+reservation that does not fit sends the batch to the serial kernel, and a budget below the serial
+peak refuses with the serial error (`a_tight_budget_falls_back_to_serial_admission`). The
+signature engine does not degrade that way; it leaves the team's scratch uncharged instead, so a
+large batch keeps its workers.
+
+`claim_peak_live_bytes` figures recorded at more than one worker before this change include the
+scratch and are not comparable with later ones. One-worker figures are unchanged.
+
 ## Reading historical records
 
 Prior published figures retain their original policies. Reproduce a pre-change recommended
