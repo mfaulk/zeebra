@@ -325,10 +325,13 @@ Details: [`docs/guide/development.md`](docs/guide/development.md#retrieving-iacr
 | Thing | Value |
 |---|---|
 | Project | [#7 Zeebra](https://github.com/users/mfaulk/projects/7) (private) |
-| Views | Open, Bugs, Polynomial System Solving, Blocked, Owner Actions, Opportunities |
+| Views | Open, Bugs, Polynomial System Solving, Blocked, Owner Actions, Opportunities, Research |
 | Status | `Todo` / `In Progress` / `Done` |
 | Priority | `High` / `Medium` / `Low` — a board field, not a label |
-| Coordination labels | `agent:claimed`, `blocked`, `owner-action`, `opportunity` |
+| Coordination labels | `agent:claimed`, `blocked`, `owner-action`, `opportunity`, `research` |
+
+Label an issue `research` when its output is a finding (a reading, proof, study or experiment)
+and not a code change; the Research view filters on it.
 
 Every view is grouped by Priority and carries Priority, Milestone, Linked pull
 requests, Status, and Labels. Note that **group-by is not settable through the
