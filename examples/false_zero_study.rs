@@ -178,6 +178,14 @@ fn study<const N: usize, F: FiniteField>(
         let certified = certify_f4_output(system, &output, order).checks_passed();
         let random_spairs = random_check(&output, None, order, &mut rng);
         let random_with_inputs = random_check(&output, Some(system), order, &mut rng);
+        // An input row's false zero prunes its whole module component; the run should then be
+        // the exact run on the other generators (the benchmark systems have no zero or repeated
+        // generator, so the engine's input index is the system's).
+        let without_input = fault.input_row && {
+            let mut rest = system.to_vec();
+            rest.remove(fault.index as usize);
+            output == f4(&rest, order).expect("F4 of the other generators finishes")
+        };
         for (i, flag) in [
             equal,
             in_ideal,
@@ -203,7 +211,8 @@ fn study<const N: usize, F: FiniteField>(
              \"generates\":{generates},\"own_basis\":{own_basis},\"certified\":{certified},\
              \"random_spairs_reject\":{random_spairs},\
              \"random_with_inputs_reject\":{random_with_inputs},\"output\":{},\"expected\":{},\
-             \"elements\":{},\"nonzero_rows\":{},\"handoff\":{}}}",
+             \"elements\":{},\"nonzero_rows\":{},\"handoff\":{},\
+             \"equals_basis_without_input\":{without_input}}}",
             fault.degree,
             fault.index,
             fault.batch,

@@ -62,7 +62,9 @@ def main(path):
     print()
     print(
         f"Input rows injected: {len(inputs)}; wrong: {sum(not r['equal'] for r in inputs)}; "
-        f"smaller ideal: {sum(r['own_basis'] and not r['generates'] for r in inputs if not r['equal'])}"
+        f"smaller ideal: {sum(r['own_basis'] and not r['generates'] for r in inputs if not r['equal'])}; "
+        f"equal to the reduced basis of the other generators: "
+        f"{sum(r['equals_basis_without_input'] for r in inputs)}"
     )
     non_input_smaller = [
         (n, r["k"])
