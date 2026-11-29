@@ -76,14 +76,14 @@ jobs:
       - name: Build all targets
         if: needs.changes.outputs.nightly == 'true'
         run: cargo build --all-targets --timings
+      # `pr` leaves out the tests that take 10 s or more unoptimized on this runner; the nightly
+      # run and the local pre-PR command cover them (#1283, `.config/nextest.toml`).
       - name: Test
         if: needs.changes.outputs.rust == 'true'
-        run: cargo nextest run --profile ci --tests
+        run: cargo nextest run --profile ${{ needs.changes.outputs.nightly == 'true' && 'nightly' || 'pr' }} --tests
       - name: Check guide inclusion
         if: needs.changes.outputs.rust != 'true'
         run: cargo test --test documentation
-      - name: Doc tests
-        run: cargo test --doc -- --test-threads=4
       - name: Upload build timings
         if: always() && needs.changes.outputs.nightly == 'true'
         uses: actions/upload-artifact@v4
@@ -91,6 +91,22 @@ jobs:
           name: debug-build-timings
           path: target/cargo-timings/
           if-no-files-found: ignore
+
+  # The only check that the README and guide examples compile and run. Its own job because it
+  # needs nothing from the test build and was 70 s on the end of the slowest job (#1283).
+  doctest:
+    name: Doc tests
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Doc tests
+        run: cargo test --doc -- --test-threads=4
 
   # Nightly (#924). One runner per set because each feature set recompiles the whole crate; run
   # serially they were 15-38 minutes (#922). Sets share one rust-cache key: their dependencies match.
@@ -142,7 +158,7 @@ jobs:
       - name: Build release tests
         run: cargo test --profile ci-release --tests --no-run --timings
       - name: Test (release)
-        run: cargo nextest run --profile ci --cargo-profile ci-release --tests
+        run: cargo nextest run --profile nightly --cargo-profile ci-release --tests
       # This workload regressed when reduced batch rows raised the live-entry demand; the debug
       # build keeps it ignored for cost.
       - name: Reduced batch live-budget regression
@@ -439,7 +455,7 @@ jobs:
   # A scheduled failure would otherwise reach only the owner's email; an open issue reaches `orient`.
   nightly-report:
     name: Report nightly failure
-    needs: [changes, test, research, release-tests, bench-smoke, lint, msrv, agent-scripts]
+    needs: [changes, test, doctest, research, release-tests, bench-smoke, lint, msrv, agent-scripts]
     if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     permissions:
@@ -464,7 +480,7 @@ jobs:
 
   complete:
     name: CI complete
-    needs: [changes, test, research, release-tests, bench-smoke, lint, msrv, agent-scripts, merge-staleness]
+    needs: [changes, test, doctest, research, release-tests, bench-smoke, lint, msrv, agent-scripts, merge-staleness]
     if: always()
     runs-on: ubuntu-latest
     steps:

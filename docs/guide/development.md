@@ -162,11 +162,26 @@ the nightly scheduled run (`17 9 * * *`, UTC) and on manual dispatch instead.
 
 | Run | Checks |
 |---|---|
-| PR or push to `main`, code change | Debug tests (`--tests`), debug doctests, Clippy, Rustdoc, package, MSRV and shell/provenance checks |
+| PR or push to `main`, code change | Debug tests (`--tests`, nextest profile `pr`), debug doctests in their own job, Clippy, Rustdoc, package, MSRV and shell/provenance checks |
 | PR or push to `main`, only `README.md` or guide Markdown | Debug doctests, guide-inclusion test, formatting, Rustdoc, shell/provenance checks |
 | PR or push to `main`, only other prose (`docs/` outside the guides, `research/` Markdown, `CHANGELOG.md`, `CLAUDE.md`) | Shell/provenance checks and merge-staleness notice |
 | Nightly and manual dispatch | Everything above, plus `cargo build --all-targets`, the optimized tests, the research-artifact checks, the comparand replay, the benchmark smoke run and the 2-attempt `bench-job` smoke (`tools/bench-job-smoke.sh`, timing ignored) |
 | Manual, local only | Performance campaigns and gates (`tools/bench-job` under a reservation). No GitHub job times anything: there is no self-hosted runner, and shared-runner timing is meaningless |
+
+PR and push runs use the nextest profile `pr`, which leaves out the 42 tests that took 10 s or
+more unoptimized on the 4-vCPU runner: three quarters of the suite's test-seconds, and with the
+doctest step the difference between a 15-minute job and one of about 7 (#1283). `--profile ci`,
+the local pre-PR command, still runs every test, and the nightly run uses `nightly`, which drops
+only the sampled test in `tests/m33_thread_cap.rs`. That test is a timing measurement that a shared
+runner fails by chance, so it runs locally and in no GitHub job. The lists are in
+`.config/nextest.toml`.
+
+Building the tests at `opt-level = 1` was measured and rejected: the tests ran in a tenth of the
+time (1114 to 107 CPU-seconds locally), but compiling the library once at that level took more
+than three times the CPU of the whole unoptimized build, and a runner compiles it twice.
+
+The README badge reports push runs on `main` only, so a nightly failure in a research feature set
+opens its issue without showing the published crate as failing.
 
 `Classify changes` reads the full PR diff with NUL-separated paths. `tools/ci-scope.sh` uses a
 conservative allowlist; unknown paths, code, config, scripts and measurement JSON select the code
