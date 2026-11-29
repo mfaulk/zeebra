@@ -17,7 +17,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 import m34_structural_corpus as corpus  # noqa: E402
 
-corpus.FIELDS.update(babybear=2013265921, koalabear=2130706433, goldilocks=2**64 - 2**32 + 1)
+# The primes `sig_f4_study` instantiates at every variable count, beside the corpus's p31 and p64.
+corpus.FIELDS.update(goldilocks=2**64 - 2**32 + 1, w353=2**64 - 353, gf32003=32003)
 PD = 'zb/planted-dense'
 PS = 'zb/planted-sparse'
 P = corpus.P
@@ -155,30 +156,31 @@ DEVELOPMENT = [
 ]
 
 # Held-out: declared on #1249 before any of these was solved. Sizes, seeds, shapes and primes the
-# development set does not hold.
+# development set does not hold. The primes are the ones `sig_f4_study` instantiates at the row's
+# variable count: the first submission named 2^64 - 59, BabyBear and KoalaBear on rows it cannot
+# build there, stopped on its first attempts with nothing solved, and was amended on the issue.
 # Roles: `dense` rows change route at every worker count (density rule), `homogeneous` rows at one
 # worker only (homogeneity rule), `adverse` rows keep today's route under the candidate.
 HELD_OUT = [
-    (planted(6, [3] * 4 + [5] * 2, 2, 'd3d5'), ['p64'], 'dense'),
-    (planted(7, [2] * 4 + [4] * 3, 2, 'd2d4'), ['babybear'], 'dense'),
+    (planted(6, [3] * 4 + [5] * 2, 2, 'd3d5'), ['w353'], 'dense'),
+    (planted(7, [2] * 4 + [4] * 3, 2, 'd2d4'), ['gf32003'], 'dense'),
     (planted(6, [2] * 5 + [5] * 2, 1, 'd2d5'), ['p31'], 'dense'),
     (planted(6, [2] * 2 + [3] * 2 + [4] * 2, 1, 'd2d3d4'), ['goldilocks'], 'dense'),
     (planted(8, [2] * 6 + [4] * 2, 1, 'd2d4'), ['p31'], 'dense'),
     (thinned(7, [2] * 4 + [4] * 3, 25, 2, 'd2d4'), ['p31'], 'dense'),
-    (thinned(6, [3] * 4 + [5] * 2, 60, 2, 'd3d5'), ['koalabear'], 'dense'),
+    (thinned(6, [3] * 4 + [5] * 2, 60, 2, 'd3d5'), ['goldilocks'], 'dense'),
     (chain(6, [2] * 3 + [4] * 3, 1, 'd2d4'), ['p31'], 'dense'),
-    (chain(6, [3] * 4 + [5] * 2, 1, 'd3d5'), ['p64'], 'dense'),
+    (chain(6, [3] * 4 + [5] * 2, 1, 'd3d5'), ['w353'], 'dense'),
     (column_minors(6, [1] * 5 + [2] * 2, 1), ['p31'], 'dense'),
-    (ladder('cyclic', 7), ['babybear'], 'homogeneous'),
+    (ladder('cyclic', 7), ['gf32003'], 'homogeneous'),
     (ladder('cyclic', 8), ['p64'], 'homogeneous'),
     (steps(7, 10, True, 2), ['p31'], 'homogeneous'),
-    (steps(6, 9, True, 3), ['p64'], 'homogeneous'),
+    (steps(6, 9, True, 3), ['w353'], 'homogeneous'),
     (homogeneous(6, [2] * 3 + [4] * 3, 8, 1, 'd2d4'), ['p31'], 'homogeneous'),
-    (homogeneous(6, [2, 2, 3, 3, 5, 5], 8, 1, 'd2d3d5'), ['koalabear'], 'homogeneous'),
-    (ladder('reimer', 6), ['p64'], 'adverse'),
-    (ladder('reimer', 7), ['babybear'], 'adverse'),
+    (homogeneous(6, [2, 2, 3, 3, 5, 5], 8, 1, 'd2d3d5'), ['gf32003'], 'homogeneous'),
+    (ladder('reimer', 6), ['w353'], 'adverse'),
+    (ladder('reimer', 7), ['goldilocks'], 'adverse'),
     ('sd-hairer-2', ['p64'], 'adverse'),
-    ('sd-fourbodyproblem', ['p64'], 'adverse'),
     (steps(6, 8, False, 2), ['p31'], 'adverse'),
     (thinned(7, [2] * 4 + [4] * 3, 5, 2, 'd2d4'), ['p31'], 'adverse'),
     (thinned(6, [3] * 4 + [5] * 2, 12, 2, 'd3d5'), ['p31'], 'adverse'),

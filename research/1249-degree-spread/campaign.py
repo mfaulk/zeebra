@@ -30,13 +30,13 @@ import attempt_journal as aj  # noqa: E402
 import bench_stats as bs  # noqa: E402
 import rows  # noqa: E402
 
-FIELDS = {'p31': 'm31', 'p64': 'w59', 'babybear': 'babybear', 'koalabear': 'koalabear', 'goldilocks': 'goldilocks'}
+FIELDS = {'p31': 'm31', 'p64': 'w59', 'goldilocks': 'goldilocks', 'w353': 'wide64', 'gf32003': 'gf32003'}
 CAP_S, CAP_BYTES, BOUND, REGIME, RSS_BOUND = 120, 16 * 2**30, 1.05, 0.80, 1.15
 # Development rows the job re-reads: the issues' rows, reported, and the rows the refusal was
 # introduced for, which are adverse controls wherever the candidate leaves their route alone.
 DEVELOPMENT = {'cyclic-7@p31': 'homogeneous', 'cyclic-8@p31': 'homogeneous', 'pd-6-8-d2d4-s1@p31': 'dense',
                'pd-7-7-d2d4-s1@p31': 'dense', 'pd-6-6-d3d5-s1@p31': 'dense', 'reimer-6@p31': 'adverse',
-               'sd-hairer-2@p31': 'adverse', 'sd-butcher@p31': 'adverse'}
+               'sd-hairer-2@p31': 'adverse', 'sd-butcher@p31': 'adverse', 'sd-fourbodyproblem@p31': 'adverse'}
 
 
 def sha(path):
