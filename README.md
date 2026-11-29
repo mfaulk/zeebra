@@ -122,7 +122,11 @@ pair bookkeeping, and scores conditional mechanisms on a regime gate and a dispa
 ([design note](docs/research/31-bit-lane.md)); its timings wait for the bench host. An opt-in
 Monte Carlo zero-skipping mode for conventional F4 (`f4_monte_carlo`) returns a distinct result
 type that carries its stated error bound, and certification makes its output exact
-([note](docs/research/monte-carlo-zero-skipping.md)). It is never a default. Making it exact is
+([note](docs/research/monte-carlo-zero-skipping.md)). It is never a default. A
+[profile of the gap M35 left](docs/research/m35-gap-profile.md) counts where the work goes: rows
+that reduce to zero take 39–77% of the signature engine's coefficient products on Eco, Katsura and
+Chandrasekhar-H, and Chandrasekhar-H 14 stops in final interreduction on a fixed budget, not on
+scaling. Making it exact is
 not cheap. Even batched as F4 matrices, the final check costs 1.2–1.8× the whole exact solve on
 Eco-12, sparse MQ10 and Katsura-11. No batch-level exact check is cheaper than reducing the batch,
 so the exact randomized route is closed where the Hilbert count does not apply

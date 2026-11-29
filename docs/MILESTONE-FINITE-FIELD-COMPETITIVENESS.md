@@ -1058,7 +1058,10 @@ zero-row elimination work that no exact mechanism measured in M35 removed.
 - **#1271** (new): the shipping live-entry budget trips at 16 workers on Chandrasekhar-H 13, a row
   that completes at one worker. The checked peak depends on the team size.
 - **#1272** (new): profile the remaining gap, Eco-13's zero-row work and Chandrasekhar-H 14's
-  scaling break, before choosing the next milestone's mechanism.
+  scaling break, before choosing the next milestone's mechanism. Done after this report:
+  [`m35-gap-profile.md`](research/m35-gap-profile.md). Chandrasekhar-H 14 completes in 150 s
+  (development mode) once final interreduction's fixed budget is raised (#1291), and 23–37% of the
+  resident memory recorded for ZF in §18.3 is the harness's digest text (#1294).
 - **#1224**: F's prototype stays deferred and blocked.
 - Z0's harness has no `wide64` instantiation. That is a fact about a frozen binary, so no issue is
   filed. A future baseline should be built from a tree that has every field it will be compared on.

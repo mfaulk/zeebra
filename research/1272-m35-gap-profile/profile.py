@@ -16,6 +16,7 @@ import json
 import os
 import re
 import resource
+import signal
 import subprocess
 import sys
 import time
@@ -44,12 +45,13 @@ def resident_kb(pid):
     return None
 
 
-def run(argv, cpu, wall, sample=None):
+def run(argv, cpu, wall, sample=None, cap_mib=None):
     """One pinned child: (stdout, wall seconds, peak RSS bytes of the child, rc, RSS series).
 
     With `sample` seconds set, the series is `[seconds since launch, resident MiB]` read from the
     solver's `/proc/<pid>/status` at that interval, the pid taken from the wrapper's child list
-    and never matched by name.
+    and never matched by name. With `cap_mib` as well, a reading above it ends the solver by that
+    pid (SIGINT): the memory ceiling `docs/guide/benchmarking.md` asks of a large run.
     """
     before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     clock = time.monotonic()
@@ -63,10 +65,14 @@ def run(argv, cpu, wall, sample=None):
             kb = resident_kb(pid) if pid else None
             if kb is not None:
                 series.append([round(time.monotonic() - clock, 3), round(kb / 1024, 1)])
+                if cap_mib and kb / 1024 > cap_mib:
+                    os.kill(pid, signal.SIGINT)
+                    cap_mib = None
             time.sleep(sample)
     stdout, _ = child.communicate()
     after = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    # ru_maxrss over all children is a running maximum: it is this child's only if it moved.
+    # A running maximum over all children, and a forked child starts at this process's own mark:
+    # an upper bound only, which is why the tables use the solver's own reading.
     rss = after * 1024 if after > before else None
     return stdout, time.monotonic() - clock, rss, child.returncode, series
 
@@ -77,7 +83,7 @@ def zeebra(a):
             label, rid, field, extra = (row.split('|') + [''])[:4]
             argv = [a.bin, '--field', field, '--catalog', a.catalog, '--name', rid, '--engine', 'sigf4',
                     '--workers', '1', '--wall-s', str(a.wall), '--digest-only'] + extra.split()
-            stdout, wall, _, rc, series = run(argv, a.cpu, a.wall + 60, a.sample)
+            stdout, wall, _, rc, series = run(argv, a.cpu, a.wall + 60, a.sample, a.rss_cap_mib)
             line = stdout.strip().splitlines()[-1] if stdout.strip() else 'null'
             out.write(json.dumps(dict(label=label, id=rid, field=field, flags=extra, rc=rc,
                                       process_wall_s=round(wall, 3), rss_series=series,
@@ -140,12 +146,12 @@ def tables(a):
     print('|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
     for label, r in z.items():
         s = r['run']['statistics']
-        print(f"| {label} | {r['run']['status']} | {s['batches']} | {s['targets']} | {s['zero_rows']} | "
+        print(f"| {label} | {r['run']['status'].split(':')[0]} | {s['batches']} | {s['targets']} | {s['zero_rows']} | "
               f"{s['reducer_rows']} | {s['coefficient_products']:.4g} | {s['products_on_zero_rows']:.4g} | "
               f"{pct(s['products_on_zero_rows'], s['coefficient_products'])} | {s['signature_basis_elements']} | "
               f"{s['reduced_basis_elements']} |")
 
-    print('\n## Zeebra stage clocks (development mode, one CPU, instrumented binary: shares only)\n')
+    print('\n## Zeebra stage clocks (development mode, one CPU: read the shares, not the seconds)\n')
     print('| Row | call s | bookkeeping | symbolic | elimination | interreduction | other | ns per product |')
     print('|---|---:|---:|---:|---:|---:|---:|---:|')
     for label, r in z.items():
@@ -171,6 +177,51 @@ def tables(a):
               f"{s['interreduction_peak_nonzeros']} | {s['interreduction_peak_nonzeros'] * 16 / mib:.0f} | "
               f"{s.get('interreduction_in_columns')} |")
 
+    print('\n## Zeebra final interreduction (counts; the stage clock is development mode)\n')
+    print('| Row | in columns | elements | rows | columns | entries | products | products per element '
+          '| stage s | share of call | µs per element |')
+    print('|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
+    for label, r in z.items():
+        s = r['run']['statistics']
+        n = s['reduced_basis_elements'] or 1
+        print(f"| {label} | {s.get('interreduction_in_columns')} | {s['reduced_basis_elements']} | "
+              f"{s.get('interreduction_rows', 0)} | {s['interreduction_columns']} | {s['interreduction_nonzeros']} | "
+              f"{s.get('interreduction_products', 0):.4g} | {s.get('interreduction_products', 0) / n:.0f} | "
+              f"{s['interreduction_ns'] / 1e9:.2f} | {pct(s['interreduction_ns'], r['run']['call_ns'])} | "
+              f"{s['interreduction_ns'] / 1e3 / n:.0f} |")
+
+    print('\n## Zeebra products by what the row became (instrumented build only; counts)\n')
+    print('| Row | products | zero rows | singular rows | elements the reduced basis drops | elements it keeps |')
+    print('|---|---:|---:|---:|---:|---:|')
+    for label, r in z.items():
+        s = r['run']['statistics']
+        split = s.get('split')
+        if not split:
+            continue
+        total = s['coefficient_products']
+        print(f"| {label} | {total:.4g} | {pct(s['products_on_zero_rows'], total)} | "
+              f"{pct(s['products_on_singular_rows'], total)} | "
+              f"{pct(split['products_on_redundant_elements'], total)} ({split['redundant_elements']} elements) | "
+              f"{pct(split['products_on_kept_elements'], total)} |")
+
+    print('\n## Zeebra resident memory by phase (sampled series; development mode)\n')
+    print('| Row | peak before interreduction MiB | at its start | peak during it | peak after | process peak |')
+    print('|---|---:|---:|---:|---:|---:|')
+    for label, r in z.items():
+        series, run = r.get('rss_series') or [], r['run']
+        if not series or run['status'] != 'complete':
+            continue
+        s = run['statistics']
+        # The call ends where the digest starts, and final interreduction is its last stage.
+        end = r['process_wall_s'] - (run['basis_m33_ns'] + run['render_ns']) / 1e9
+        start = end - s['interreduction_ns'] / 1e9
+        before = [m for t, m in series if t < start]
+        during = [m for t, m in series if start <= t <= end]
+        after = [m for t, m in series if t > end]
+        peak = lambda xs: f'{max(xs):.0f}' if xs else '—'  # noqa: E731
+        print(f"| {label} | {peak(before)} | {before[-1] if before else 0:.0f} | {peak(during)} | {peak(after)} | "
+              f"{(run['peak_rss_bytes'] or 0) / mib:.0f} |")
+
     print('\n## grobx 0.155.1 default route: its own report, summed over the call (counts)\n')
     print('| Row | engine of the last run | rounds | rows given | reductions | pivots | zero | subtracted '
           '| interreduction subtracted | reduce s | symbolic s | inter s | solve s | peak RSS MiB |')
@@ -182,7 +233,8 @@ def tables(a):
         total = lambda k, rows=rounds: sum(x.get(k, 0) for x in rows)  # noqa: E731
         inter_s = sum(x.get('symbolic', 0) + x.get('encode', 0) + x.get('reduce', 0) + x.get('decode', 0)
                       for x in inter)
-        rss = r['child_peak_rss_bytes'] or r['kernel_peak_rss_bytes'] or 0
+        # The driver's own reading at the end of the solve; a child's ru_maxrss starts at this runner's.
+        rss = r['kernel_peak_rss_bytes'] or 0
         print(f"| {label} | {runs[-1].get('engine')} ({runs[-1].get('reduce')}) | {len(rounds)} | "
               f"{total('given')} | {total('reductions')} | {total('pivots')} | {total('zero')} | "
               f"{total('subtracted'):.4g} | {total('subtracted', inter):.4g} | {total('reduce'):.2f} | "
@@ -209,6 +261,7 @@ def main():
     z.add_argument('--bin', required=True)
     z.add_argument('--catalog', required=True)
     z.add_argument('--sample', type=float, default=None, help='RSS sampling interval, seconds')
+    z.add_argument('--rss-cap-mib', type=float, default=None, help='with --sample: stop the solver above this')
     g = sub.add_parser('grobx')
     g.add_argument('--driver', required=True)
     g.add_argument('--inputs', required=True)
