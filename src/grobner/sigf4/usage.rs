@@ -298,14 +298,27 @@ mod tests {
     };
 
     /// The essential elements are exactly the reduced basis, every element is accounted for, and
-    /// the query-first replay (which asserts its own answers) skips some Koszul inserts.
+    /// every created pair either inserted its Koszul signature or skipped it as a no-op.
+    ///
+    /// Since #1185 the engine runs the syzygy query before the Koszul insert and skips a covered
+    /// pair's insert, which is the query-first schedule this replay measured. So the replay of the
+    /// shipping loop sees `pairs_created - koszul_skipped` inserts, and the pre-#1185 reference
+    /// loop, which inserts every pair's Koszul signature first, is where the replay's own
+    /// prediction (`koszul_skippable`, which asserts its answers) still has something to skip:
+    /// exactly the inserts the engine now skips.
     #[test]
     fn test_usage_on_cyclic_5() {
-        let (result, stats) = sig_f4_reported(
-            &cyclic::<5, Zp32003>(),
-            MonomialOrder::GradedReverseLexicographic,
-            &SigF4Options::default(),
-        );
+        let run = |reference_pairs| {
+            sig_f4_reported(
+                &cyclic::<5, Zp32003>(),
+                MonomialOrder::GradedReverseLexicographic,
+                &SigF4Options {
+                    reference_pairs,
+                    ..SigF4Options::default()
+                },
+            )
+        };
+        let (result, stats) = run(false);
         let reduced = result.expect("cyclic-5 finishes").len();
         let u = &stats.usage;
         assert_eq!(u.elements.len(), stats.signature_basis_elements);
@@ -316,8 +329,17 @@ mod tests {
             u.batches.iter().map(|b| b.essential_added).sum::<usize>(),
             reduced
         );
-        assert_eq!(u.replay.koszul_inserts, stats.pairs_created);
-        assert!(u.replay.koszul_skippable > 0);
+        let skipped = stats.pair_work.koszul_skipped as usize;
+        assert!(skipped > 0);
+        assert_eq!(u.replay.koszul_inserts + skipped, stats.pairs_created);
         assert!(u.replay.koszul_hits_equal + u.replay.koszul_hits_lost <= u.replay.koszul_hits);
+
+        let (_, reference) = run(true);
+        let r = &reference.usage;
+        assert_eq!(reference.pair_work.koszul_skipped, 0);
+        assert_eq!(reference.pairs_created, stats.pairs_created);
+        assert_eq!(r.replay.koszul_inserts, reference.pairs_created);
+        assert_eq!(r.replay.koszul_skippable, skipped);
+        assert!(r.replay.koszul_hits_equal + r.replay.koszul_hits_lost <= r.replay.koszul_hits);
     }
 }
