@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""#1331: the M36 reader on synthetic attempt records, and the manifests against `tools/bench-job`."""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+import scoreboard as sb  # noqa: E402
+
+DRAWS = 400
+# Three regimes, four lineages: R2 holds two, as Katsura and Eco do.
+PANEL = [
+    dict(id='ch-11@p64', regime='R1', lineage='chandrasekhar-h', bits=64, split='development'),
+    dict(id='ch-12@p64', regime='R1', lineage='chandrasekhar-h', bits=64, split='untouched'),
+    dict(id='katsura-12@p64', regime='R2', lineage='katsura', bits=64, split='development'),
+    dict(id='eco-12@p64', regime='R2', lineage='eco', bits=64, split='development'),
+    dict(id='mq-11@p31', regime='R3', lineage='mq', bits=31, split='development'),
+]
+GROBX_S = {'ch-11@p64': 1.0, 'ch-12@p64': 5.0, 'katsura-12@p64': 3.6, 'eco-12@p64': 1.5, 'mq-11@p31': 2.0}
+
+
+def attempts(rid, arm, workers, seconds, reps=5, job='j', status='complete', **extra):
+    """`reps` attempts with a small spread around `seconds`; the same rep numbers on every arm."""
+    out = []
+    for rep in range(reps):
+        jitter = 1 + 0.004 * (rep - reps // 2)
+        out.append(dict(id=rid, arm=arm, workers=workers, rep=rep, job=job, status=status,
+                        call_ns=int(seconds * jitter * 1e9), contaminated=False,
+                        basis_sha256='d-' + rid if status == 'complete' and not arm.startswith('grobx-cert')
+                        else None, **extra))
+    return out
+
+
+def campaign(prob1=0.9, exact1=1.2, prob16=0.5, exact16=0.6, gated=2.0, overrides=None, bound=2.0 ** -40):
+    """Every arm on every row: each Zeebra arm a fixed multiple of grobx's default time, except where
+    `overrides[(row, arm@workers)]` sets the multiple. The certified arm completes at 20x grobx."""
+    overrides = overrides or {}
+    records = []
+    for rid, g in GROBX_S.items():
+        mult = lambda arm, default: overrides.get((rid, arm), default)  # noqa: E731
+        records += attempts(rid, 'grobx', 1, g)
+        records += attempts(rid, 'grobx-gated', 1, g * gated, modified=True)
+        records += attempts(rid, 'grobx-certified', 1, g * 20, reps=1, job='c')
+        records += attempts(rid, 'zeebra-exact', 1, g * mult('zeebra-exact@1', exact1))
+        records += attempts(rid, 'zeebra-exact', 16, g * mult('zeebra-exact@16', exact16))
+        records += attempts(rid, 'zeebra-prob', 1, g * mult('zeebra-prob@1', prob1), failure_bound=bound)
+        records += attempts(rid, 'zeebra-prob', 16, g * mult('zeebra-prob@16', prob16), failure_bound=bound)
+    return records
+
+
+def score(records, panel=PANEL):
+    return sb.score_all(records, panel, draws=DRAWS)
+
+
+class Reader(unittest.TestCase):
+    def test_a_met_score(self):
+        results = score(campaign())
+        self.assertTrue(results['Q1']['met'], results['Q1']['reasons'])
+        self.assertEqual(sb.verdict(results['Q1']), 'met; strict dominance')
+        for regime, (est, lo, hi, complete) in results['Q1']['per_regime'].items():
+            self.assertTrue(complete)
+            self.assertAlmostEqual(est, 0.9, places=2)
+        # Q2b: exact Zeebra at 1.2x grobx default against the gated arm at 2x is 0.6.
+        self.assertTrue(results['Q2b']['met'])
+        self.assertAlmostEqual(results['Q2b']['per_regime']['R1'][0], 0.6, places=2)
+
+    def test_one_row_above_the_row_gate_misses_although_every_regime_mean_passes(self):
+        records = campaign(prob1=0.8, overrides={('eco-12@p64', 'zeebra-prob@1'): 1.2})
+        q1 = score(records)['Q1']
+        self.assertLessEqual(q1['per_regime']['R2'][0], sb.GEO_MAX)
+        self.assertFalse(q1['met'])
+        self.assertIn('row median above 1.1: eco-12@p64', q1['reasons'])
+
+    def test_a_regime_mean_above_one_misses(self):
+        q1 = score(campaign(prob1=1.04))['Q1']
+        self.assertFalse(q1['met'])
+        self.assertTrue(any('geometric mean' in r for r in q1['reasons']))
+
+    def test_an_incomplete_row_is_a_miss_and_its_regime_reads_completed_rows_only(self):
+        records = [r for r in campaign() if not (r['id'] == 'ch-12@p64' and r['arm'] == 'grobx')]
+        records += attempts('ch-12@p64', 'grobx', 1, 300, status='stopped')
+        q1 = score(records)['Q1']
+        self.assertFalse(q1['met'])
+        self.assertEqual(q1['per_row']['ch-12@p64'][0], 'incomplete')
+        self.assertFalse(q1['per_regime']['R1'][3], 'R1 is marked as read on a subset')
+        self.assertIn('incomplete: ch-12@p64', q1['reasons'])
+        # A contaminated completion is not a sample either.
+        records = [dict(r, contaminated=True) if r['id'] == 'mq-11@p31' and r['arm'] == 'grobx' else r
+                   for r in campaign()]
+        self.assertEqual(score(records)['Q1']['per_row']['mq-11@p31'][0], 'incomplete')
+
+    def test_a_truncated_certified_arm_is_R_below_one_half(self):
+        records = [r for r in campaign() if r['arm'] != 'grobx-certified']
+        for rid, g in GROBX_S.items():
+            deadline = 2 * g * 1.2  # twice Zeebra exact's median
+            records += attempts(rid, 'grobx-certified', 1, deadline, reps=1, job='c', status='stopped',
+                                deadline_ns=int(deadline * 1e9))
+        results = score(records)
+        q2a = results['Q2a']
+        self.assertTrue(all(kind == 'truncated' for kind, _ in q2a['per_row'].values()))
+        self.assertTrue(q2a['met'], q2a['reasons'])
+        self.assertAlmostEqual(q2a['per_regime']['R2'][0], sb.TRUNCATED_R)
+        self.assertIn('< 0.5 (certified truncated)', sb.render(results, PANEL))
+        # A certified attempt that stopped early, on memory say, is not a truncation: incomplete.
+        early = [dict(r, call_ns=r['call_ns'] // 4) if r['arm'] == 'grobx-certified' else r for r in records]
+        self.assertEqual(score(early)['Q2a']['per_row']['eco-12@p64'][0], 'incomplete')
+
+    def test_a_completed_certified_arm_is_an_ordinary_ratio(self):
+        q2a = score(campaign())['Q2a']
+        kind, ci = q2a['per_row']['katsura-12@p64']
+        self.assertEqual(kind, 'ratio')
+        self.assertAlmostEqual(ci.median, 1.2 / 20, places=3)
+
+    def test_q3_second_condition_passes_on_two_families(self):
+        q3 = score(campaign(prob16=0.5, exact16=0.6))['Q3']
+        passed, families = q3['condition']
+        self.assertTrue(passed, '0.5 / 0.6 = 0.83 on every family')
+        self.assertAlmostEqual(families['eco'][0], 0.5 / 0.6, places=2)
+        self.assertEqual(sb.verdict(q3), 'met; strict dominance')
+
+    def test_q3_second_condition_failing_reports_the_exact_engine(self):
+        q3 = score(campaign(prob16=0.58, exact16=0.6))['Q3']
+        passed, _ = q3['condition']
+        self.assertFalse(passed)
+        self.assertTrue(q3['met'], 'the probabilistic arm itself beats grobx')
+        self.assertTrue(sb.verdict(q3).startswith('met by the exact engine'))
+        # Two families at 0.80 and the rest at 0.97 pass.
+        overrides = {(rid, 'zeebra-prob@16'): 0.48 for rid in ('katsura-12@p64', 'eco-12@p64')}
+        q3 = score(campaign(prob16=0.58, exact16=0.6, overrides=overrides))['Q3']
+        self.assertTrue(q3['condition'][0])
+        self.assertEqual(sb.verdict(q3), 'met; strict dominance')
+
+    def test_a_probabilistic_arm_must_state_a_bound_within_the_target(self):
+        records = [dict(r, failure_bound=None) if r['arm'] == 'zeebra-prob' and r['id'] == 'mq-11@p31' else r
+                   for r in campaign()]
+        q1 = score(records)['Q1']
+        self.assertFalse(q1['met'])
+        self.assertIn('bound unstated: mq-11@p31', q1['reasons'])
+        # 2^-31 meets the 31-bit target, 2^-30, and misses the 64-bit one, 2^-32.
+        q1 = score(campaign(bound=2.0 ** -31))['Q1']
+        self.assertFalse(q1['met'])
+        self.assertTrue(any('above the target' in r for r in q1['reasons']))
+        q1 = score(campaign(bound=2.0 ** -31), panel=[r for r in PANEL if r['bits'] == 31])['Q1']
+        self.assertTrue(q1['met'], q1['reasons'])
+
+    def test_disagreeing_bases_miss(self):
+        records = [dict(r, basis_sha256='other') if r['arm'] == 'zeebra-prob' and r['id'] == 'eco-12@p64'
+                   and r['rep'] == 0 else r for r in campaign()]
+        q1 = score(records)['Q1']
+        self.assertFalse(q1['met'])
+        self.assertIn('eco-12@p64: bases disagree', q1['reasons'])
+
+    def test_point_solving_is_unread_without_its_arms(self):
+        results = score(campaign())
+        self.assertEqual(sb.verdict(results['P']), 'not read (no attempts)')
+
+    def test_pairing_is_by_job_and_repetition(self):
+        # Two jobs of five repetitions each: ten pairs, not five.
+        records = campaign() + [dict(r, job='k') for r in campaign() if r['arm'] in ('grobx', 'zeebra-prob')]
+        kind, ci = score(records)['Q1']['per_row']['eco-12@p64']
+        self.assertEqual((kind, ci.n, ci.n_ref), ('ratio', 10, 10))
+
+    def test_straddling_rows_are_listed(self):
+        records = campaign(overrides={('eco-12@p64', 'zeebra-prob@1'): 1.10})
+        self.assertEqual(sb.straddling(score(records)['Q1']), ['eco-12@p64'])
+
+    def test_render_names_every_score(self):
+        text = sb.render(score(campaign()), PANEL)
+        for label in ('Q1', 'Q2a', 'Q2b', 'Q3', 'Q4a', 'Q4b', 'P'):
+            self.assertIn(f'| {label} |', text)
+
+
+def bench_job():
+    path = ROOT / 'tools' / 'bench-job'
+    loader = importlib.machinery.SourceFileLoader('bench_job', str(path))
+    spec = importlib.util.spec_from_loader('bench_job', loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+class Manifests(unittest.TestCase):
+    """The manifests pass `tools/bench-job`'s own validation, with the rule-4 arms and rule-5 counts."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        tmp = Path(cls.tmp.name)
+        catalog = json.loads((ROOT / 'research/m34-public-corpus/catalog.json').read_text())
+        chosen = [r for r in catalog if r['id'] in ('sd-geometry-heron-1@p31', 'sd-geometry-heron-1@p64')]
+        assert len(chosen) == 2
+        (tmp / 'catalog.json').write_text(json.dumps(chosen))
+        cls.panel = dict(rows=[dict(id=r['id'], regime='R4', lineage='heron', split='development',
+                                    bits=31 if r['id'].endswith('p31') else 64) for r in chosen])
+        (tmp / 'panel.json').write_text(json.dumps(cls.panel))
+        for exe in ('m34_matrix', 'grobx-driver', 'grobx-driver-gated'):
+            (tmp / exe).write_text('#!/bin/sh\n')
+            (tmp / exe).chmod(stat.S_IRWXU)
+        # The p31 row is short and the p64 row long, by the probe's times.
+        times = attempts('sd-geometry-heron-1@p31', 'zeebra-exact', 1, 5.0, reps=1) \
+            + attempts('sd-geometry-heron-1@p64', 'zeebra-exact', 1, 90.0, reps=1)
+        sb.write_jsonl(tmp / 'times.jsonl', times)
+        cls.times = [str(tmp / 'times.jsonl')]
+        sb.write_inputs(cls.panel, tmp / 'catalog.json', tmp / 'inputs', cls.times)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def manifest(self, job, **extra):
+        tmp = Path(self.tmp.name)
+        a = argparse.Namespace(panel=tmp / 'panel.json', inputs=tmp / 'inputs', job=job,
+                               zeebra=tmp / 'm34_matrix', zeebra_commit='b05ff631',
+                               exact='--engine adaptive', probabilistic='--engine adaptive --probabilistic',
+                               grobx=tmp / 'grobx-driver', grobx_gated=tmp / 'grobx-driver-gated',
+                               gated_patch='ab' * 32, times=self.times, rows=None, reps=None,
+                               mode='dev', issue=1321, agent='test@test', cpus='0-15')
+        vars(a).update(extra)
+        m = sb.manifest(a)
+        bench_job().validate(m)
+        return m
+
+    def test_r5_and_r3_split_rows_at_60_seconds_and_carry_six_timed_arm_cells(self):
+        short, long_ = self.manifest('r-5'), self.manifest('r-3')
+        self.assertEqual([i['params']['id'] for i in short['instances']], ['sd-geometry-heron-1@p31'])
+        self.assertEqual([i['params']['id'] for i in long_['instances']], ['sd-geometry-heron-1@p64'])
+        self.assertEqual((short['run']['repetitions'], long_['run']['repetitions']), (5, 3))
+        cells = sorted((arm['name'], w) for arm in short['arms'] for w in arm['workers'])
+        self.assertEqual(cells, [('grobx', 1), ('grobx-gated', 1), ('zeebra-exact', 1), ('zeebra-exact', 16),
+                                 ('zeebra-prob', 1), ('zeebra-prob', 16)])
+        gated = next(arm for arm in short['arms'] if arm['name'] == 'grobx-gated')
+        self.assertEqual(gated['configuration'], 'modified')
+        self.assertIn('ab' * 32, gated['build']['comparand'])
+        prob = next(arm for arm in short['arms'] if arm['name'] == 'zeebra-prob')
+        self.assertIn('--probabilistic', prob['argv'])
+
+    def test_the_certified_arm_runs_once_to_twice_zeebras_median(self):
+        m = self.manifest('certified')
+        self.assertEqual([a['name'] for a in m['arms']], ['grobx-certified'])
+        self.assertEqual(m['run']['repetitions'], 1)
+        tmp = Path(self.tmp.name)
+        request = json.loads((tmp / 'inputs/p64/sd-geometry-heron-1/grobx-certified.json').read_text())
+        self.assertEqual(request['wall_ns'], int(180 * 1e9))
+        self.assertTrue(request['digest_only'])
+
+    def test_the_probe_is_zeebra_exact_at_one_worker(self):
+        m = self.manifest('probe')
+        self.assertEqual([(a['name'], a['workers']) for a in m['arms']], [('zeebra-exact', [1])])
+        self.assertEqual(len(m['instances']), 2)
+
+    def test_a_timed_job_refuses_rows_without_a_time(self):
+        with self.assertRaises(SystemExit):
+            self.manifest('r-5', times=[])
+
+    def test_extend_adds_repetitions_to_the_named_rows(self):
+        m = self.manifest('extend', rows='sd-geometry-heron-1@p64', reps=4)
+        self.assertEqual([i['params']['id'] for i in m['instances']], ['sd-geometry-heron-1@p64'])
+        self.assertEqual(m['run']['repetitions'], 4)
+
+
+if __name__ == '__main__':
+    os.environ.setdefault('PYTHONHASHSEED', '0')
+    unittest.main()
