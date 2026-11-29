@@ -485,9 +485,13 @@ pub(super) fn run<const N: usize, F: FiniteField>(
             columns: defaults.max_matrix_columns,
             live_entries: defaults.live_entry_allowance::<F>(),
         };
-        #[cfg(test)]
+        #[cfg(any(test, feature = "research-sigf4"))]
         if let Some(live) = options.interreduction_live_entries {
-            limits.live_entries = live;
+            limits = columns::Limits {
+                rows: options.max_matrix_rows,
+                columns: options.max_matrix_columns,
+                live_entries: live,
+            };
         }
         let should_stop = || wall.is_some_and(|(clock, budget)| clock.elapsed() >= budget);
         match engine.interreduce_in_columns(limits, should_stop) {

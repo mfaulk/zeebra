@@ -37,6 +37,11 @@
 //! at the shipping 512 MB the parallel forward pass falls back to serial on the largest dense
 //! batches.
 //!
+//! `--matrix-side N` (sigf4) sets the batch row and column limits, and `--interreduction-live-gib G`
+//! (sigf4) gives the column-space final interreduction a `G` GiB live budget under those limits in
+//! place of F4's defaults (`SigF4Options::interreduction_live_entries`): #1272's diagnostic for
+//! Chandrasekhar-H 14, where the defaults refuse the closure. Neither is a shipping arm.
+//!
 //! `--capture DIR --batches i,j` (f4) writes those batches' matrices, as built and before
 //! elimination, in the `macaulay::io` archive format with their fingerprints, and solves nothing
 //! further (#1033's captures for #945's matrix-level gate).
@@ -154,6 +159,8 @@ struct Args {
     capture: Option<String>,
     batches: Vec<usize>,
     live_gib: Option<usize>,
+    matrix_side: Option<usize>,
+    interreduction_live_gib: Option<usize>,
     catalog: Option<String>,
     module: String,
     rewrite: String,
@@ -193,6 +200,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         capture: None,
         batches: Vec::new(),
         live_gib: None,
+        matrix_side: None,
+        interreduction_live_gib: None,
         catalog: None,
         module: "schreyer".into(),
         rewrite: "ratio".into(),
@@ -245,6 +254,20 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--capture" => parsed.capture = Some(value()?),
             "--live-gib" => {
                 parsed.live_gib = Some(value()?.parse().map_err(|_| "--live-gib takes GiB")?)
+            }
+            "--matrix-side" => {
+                parsed.matrix_side = Some(
+                    value()?
+                        .parse()
+                        .map_err(|_| "--matrix-side takes a count")?,
+                )
+            }
+            "--interreduction-live-gib" => {
+                parsed.interreduction_live_gib = Some(
+                    value()?
+                        .parse()
+                        .map_err(|_| "--interreduction-live-gib takes GiB")?,
+                )
             }
             "--batches" => {
                 parsed.batches = value()?
@@ -317,6 +340,13 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     }
     if parsed.live_gib.is_some() && !["f4", "entry", "sigf4"].contains(&parsed.engine.as_str()) {
         return Err("--live-gib sets the live budget: --engine f4, entry or sigf4".into());
+    }
+    if (parsed.matrix_side.is_some() || parsed.interreduction_live_gib.is_some())
+        && parsed.engine != "sigf4"
+    {
+        return Err(
+            "--matrix-side and --interreduction-live-gib configure the signature engine".into(),
+        );
     }
     if parsed.lane && (parsed.engine != "sigf4" || parsed.replay) {
         return Err("--lane configures the signature engine: --engine sigf4".into());
@@ -803,6 +833,15 @@ fn sig_statistics(s: &SigF4Statistics) -> Json {
         ("symbolic_ns", Json::nanos(s.symbolic)),
         ("elimination_ns", Json::nanos(s.elimination)),
         ("interreduction_ns", Json::nanos(s.interreduction)),
+        (
+            "interreduction_in_columns",
+            Json::Bool(s.interreduction_in_columns),
+        ),
+        ("interreduction_rows", size(s.interreduction_rows)),
+        (
+            "interreduction_products",
+            Json::int(s.interreduction_products),
+        ),
         ("total_ns", Json::nanos(s.total)),
         (
             "claim_announcement_waits",
@@ -1639,6 +1678,15 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                     .live_gib
                     .map(|gib| gib << 30)
                     .or(SigF4Options::default().max_live_bytes),
+                max_matrix_rows: args
+                    .matrix_side
+                    .unwrap_or(SigF4Options::default().max_matrix_rows),
+                max_matrix_columns: args
+                    .matrix_side
+                    .unwrap_or(SigF4Options::default().max_matrix_columns),
+                interreduction_live_entries: args
+                    .interreduction_live_gib
+                    .map(|gib| (gib << 30) / F4Options::bytes_per_entry::<F>()),
                 #[cfg(feature = "research-sigf4-variants")]
                 variant: variant(args),
                 ..SigF4Options::default()
@@ -1883,6 +1931,8 @@ fn main() {
             ("w59", 11) => run::<11, Zp18446744073709551557>(input, args),
             ("w59", 12) => run::<12, Zp18446744073709551557>(input, args),
             ("w59", 13) => run::<13, Zp18446744073709551557>(input, args),
+            // #1272: Chandrasekhar-H 14 and Eco-14 at 2^64 - 59, #1163's n + 1 rungs.
+            ("w59", 14) => run::<14, Zp18446744073709551557>(input, args),
             ("babybear", 11) => run::<11, BabyBear>(input, args),
             ("babybear", 12) => run::<12, BabyBear>(input, args),
             ("babybear", 13) => run::<13, BabyBear>(input, args),
@@ -1977,6 +2027,17 @@ mod tests {
         );
         assert!(args(&[&base[..], &["f4", "--capture", "/x"]].concat()).is_err());
         assert!(args(&[&base[..], &["sigf4"], &capture[..]].concat()).is_err());
+        // #1272: the raised-limit diagnostics configure the signature engine only.
+        let raised = [
+            "--matrix-side",
+            "20000000",
+            "--interreduction-live-gib",
+            "48",
+        ];
+        let parsed = args(&[&base[..], &["sigf4"], &raised[..]].concat()).unwrap();
+        assert_eq!(parsed.matrix_side, Some(20_000_000));
+        assert_eq!(parsed.interreduction_live_gib, Some(48));
+        assert!(args(&[&base[..], &["f4"], &raised[..]].concat()).is_err());
         // #972/#918: stage measurement and the FL order configure the shipping F4 only.
         assert!(args(&[&base[..], &["f4", "--workers", "4", "--stages", "--fl"]].concat()).is_ok());
         assert!(args(&[&base[..], &["sigf4", "--stages"]].concat()).is_err());
