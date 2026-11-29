@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use super::{
     f4_signature, f4_signature_reported, signature_options, signature_route, Cascade,
-    ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_VARIABLES,
-    SIGNATURE_CROSSOVER_WORKERS, SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM,
-    SIGNATURE_SMALL_TEAM_VARIABLES,
+    ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_TERMS,
+    SIGNATURE_CROSSOVER_VARIABLES, SIGNATURE_CROSSOVER_WIDE_WORKERS, SIGNATURE_CROSSOVER_WORKERS,
+    SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_VARIABLES,
 };
 use crate::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp32003},
@@ -319,11 +319,11 @@ fn without_square<const N: usize, F: FiniteField>(
         .collect()
 }
 
-/// A quadratic input in the crossover band whose top forms share a coordinate zero takes the
-/// signature engine below `SIGNATURE_CROSSOVER_WORKERS` workers and the shipping F4 from there up,
-/// at three fields. Quadratics just outside the band, and dense quadratics inside it (every top
-/// form has every square, so there is no witness), keep the signature engine at every worker
-/// count (#978: mq-random-10 / Goldilocks is the dense shape).
+/// A dense quadratic in the crossover band with one square removed (650 terms, a coordinate zero
+/// of every top form) takes the signature engine below `SIGNATURE_CROSSOVER_WIDE_WORKERS` workers
+/// and the shipping F4 from there up, at three fields. Quadratics just outside the band, and dense
+/// quadratics inside it (every top form has every square, so there is no witness), keep the
+/// signature engine at every worker count (#978: mq-random-10 / Goldilocks is the dense shape).
 #[test]
 fn test_quadratic_in_the_band_crosses_to_shipping_at_the_worker_threshold() {
     fn crosses<const N: usize, F: FiniteField>() {
@@ -344,7 +344,7 @@ fn test_quadratic_in_the_band_crosses_to_shipping_at_the_worker_threshold() {
             assert_eq!(report.features.workers, count);
             let report = decide(&witnessed, count);
             let expected = if SIGNATURE_CROSSOVER_VARIABLES.contains(&N)
-                && count >= SIGNATURE_CROSSOVER_WORKERS
+                && count >= SIGNATURE_CROSSOVER_WIDE_WORKERS
             {
                 SignatureRoute::Shipping(ShippingReason::WorkerCrossover)
             } else {
@@ -357,12 +357,136 @@ fn test_quadratic_in_the_band_crosses_to_shipping_at_the_worker_threshold() {
         }
     }
     assert_eq!(SIGNATURE_CROSSOVER_WORKERS, 4);
+    assert_eq!(SIGNATURE_CROSSOVER_WIDE_WORKERS, 16);
     assert_eq!(SIGNATURE_CROSSOVER_VARIABLES, 10..=10);
     crosses::<10, Zp32003>();
     crosses::<10, Zp2147483647>();
     crosses::<10, Goldilocks>();
     crosses::<9, Zp32003>();
     crosses::<11, Goldilocks>();
+}
+
+/// `N` quadratics with exactly `terms` terms between them: `x_i^2 + c*x_(i+1)` plus distinct mixed
+/// monomials. With `witness`, the first leads with `x0*x2` in place of `x0^2`, so no top form has
+/// a pure power of `x0`.
+fn sparse_quadratic<const N: usize, F: FiniteField>(
+    terms: usize,
+    witness: bool,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    let mut extra = terms.checked_sub(2 * N).expect("two terms per generator");
+    let system: Vec<_> = (0..N)
+        .map(|i| {
+            let mut lead = [0; N];
+            lead[i] = 2;
+            if i == 0 && witness {
+                lead = [0; N];
+                lead[0] = 1;
+                lead[2] = 1;
+            }
+            let mut linear = [0; N];
+            linear[(i + 1) % N] = 1;
+            let mut list = vec![
+                (crate::Monomial::new(&lead), F::one()),
+                (crate::Monomial::new(&linear), F::new(i as u64 + 1)),
+            ];
+            for a in 0..N {
+                for b in a + 1..N {
+                    if extra > 0 && (i, a, b) != (0, 0, 2) {
+                        let mut e = [0; N];
+                        e[a] = 1;
+                        e[b] = 1;
+                        list.push((crate::Monomial::new(&e), F::new((a + b) as u64 + 2)));
+                        extra -= 1;
+                    }
+                }
+            }
+            MultivariatePolynomial::new(&list)
+        })
+        .collect();
+    assert_eq!(extra, 0, "{terms} terms do not fit");
+    system
+}
+
+/// #1141: an in-band input (ten variables, quadratic, infinity witness) with fewer than
+/// `SIGNATURE_CROSSOVER_TERMS` terms keeps the signature engine at one to three workers and takes
+/// the shipping F4 at 4, 8 and 16, at two fields.
+#[test]
+fn test_in_band_below_the_term_threshold_crosses_from_four_workers() {
+    fn check<F: FiniteField>() {
+        for terms in [20, 95, SIGNATURE_CROSSOVER_TERMS - 1] {
+            let system = sparse_quadratic::<10, F>(terms, true);
+            for count in [1, 2, 3, 4, 8, 15, 16, 32] {
+                let report = decide(&system, count);
+                assert_eq!(report.features.terms, terms);
+                assert_eq!(report.features.infinity_witness, Some(0));
+                let expected = if count >= SIGNATURE_CROSSOVER_WORKERS {
+                    SignatureRoute::Shipping(ShippingReason::WorkerCrossover)
+                } else {
+                    SignatureRoute::Signature
+                };
+                assert_eq!(report.route, expected, "{terms} terms, {count} workers");
+            }
+        }
+    }
+    assert_eq!(SIGNATURE_CROSSOVER_TERMS, 114);
+    check::<Zp32003>();
+    check::<Zp2147483647>();
+}
+
+/// #1141: an in-band input with `SIGNATURE_CROSSOVER_TERMS` terms or more keeps the signature
+/// engine at 1, 4 and 8 workers, on the caller's full team, and takes the shipping F4 only from
+/// `SIGNATURE_CROSSOVER_WIDE_WORKERS` (16) up, at two fields.
+#[test]
+fn test_in_band_at_or_above_the_term_threshold_crosses_only_at_sixteen_workers() {
+    fn check<F: FiniteField>() {
+        for terms in [SIGNATURE_CROSSOVER_TERMS, 115, 154] {
+            let system = sparse_quadratic::<10, F>(terms, true);
+            for count in [1, 2, 4, 8, 15, 16, 32] {
+                let report = decide(&system, count);
+                assert_eq!(report.features.terms, terms);
+                assert_eq!(report.features.infinity_witness, Some(0));
+                let expected = if count >= SIGNATURE_CROSSOVER_WIDE_WORKERS {
+                    SignatureRoute::Shipping(ShippingReason::WorkerCrossover)
+                } else {
+                    SignatureRoute::Signature
+                };
+                assert_eq!(report.route, expected, "{terms} terms, {count} workers");
+                assert_eq!(report.workers, count);
+            }
+        }
+    }
+    check::<Zp32003>();
+    check::<Zp2147483647>();
+}
+
+/// #1141: the term threshold moves nothing outside the band. On either side of it, at 1, 4, 8 and
+/// 16 workers, a quadratic keeps the signature engine without the infinity witness or at 9 or 11
+/// variables, and a ten-variable witness-bearing input under graded-lex stays on `Order`.
+#[test]
+fn test_term_threshold_leaves_inputs_outside_the_band_alone() {
+    for terms in [SIGNATURE_CROSSOVER_TERMS - 1, SIGNATURE_CROSSOVER_TERMS] {
+        for count in [1, 4, 8, 16] {
+            let signature = SignatureRoute::Signature;
+            let no_witness = sparse_quadratic::<10, Zp32003>(terms, false);
+            assert_eq!(decide(&no_witness, count).features.infinity_witness, None);
+            assert_eq!(decide(&no_witness, count).route, signature);
+            let nine = sparse_quadratic::<9, Zp32003>(terms, true);
+            assert_eq!(decide(&nine, count).route, signature);
+            let eleven = sparse_quadratic::<11, Goldilocks>(terms, true);
+            assert_eq!(decide(&eleven, count).route, signature);
+            let in_band = sparse_quadratic::<10, Zp32003>(terms, true);
+            let graded_lex = signature_route(
+                &in_band,
+                MonomialOrder::GradedLexicographic,
+                &workers(count),
+            )
+            .expect("graded");
+            assert_eq!(
+                graded_lex.route,
+                SignatureRoute::Shipping(ShippingReason::Order)
+            );
+        }
+    }
 }
 
 /// MQ10 from the published ladder, the development row the crossover exists for, crosses at four
