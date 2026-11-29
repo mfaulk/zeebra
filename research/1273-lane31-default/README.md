@@ -3,14 +3,14 @@
 **Measured at:**
 - forced-on read and its sizing probe: `0ebc8080` (tag `measured/1273-forced`), main with #1183's lane off at every preset.
 - per-batch diagnostic: `0ebc8080`, a non-LTO `research-sigf4-split` build.
-- rule read: `a51b0824` (tag `measured/1273-rule`), the candidate: the lane on by default in the signature engine, under the reuse rule.
+- rule read: `be8442c1` (tag `measured/1273-rule`), the candidate rebased onto main `4247f67c`: the lane on by default in the signature engine, under the reuse rule.
 
 **Mode:** every figure here is **development mode** (`tools/bench-job`, CCDs 1–2 reserved, other agents compiling on the rest of the host). The decisions rest on on ÷ off ratios paired per repetition. No time below is a publication figure.
 
 **Plan:** [`MILESTONE-FINITE-FIELD-COMPETITIVENESS.md`](../../docs/MILESTONE-FINITE-FIELD-COMPETITIVENESS.md) §9.1 (the common default-adoption gate, with Amendment 1's dispatch gate), §9.5 and §9.8. The regime side is [`research/1183-m35-lane31/`](../1183-m35-lane31/README.md). The declarations were posted on #1273 before each read ran.
 
 ## Decision
-RULE_DECISION
+**Pending.** The rule read (bench-jobs `67bf3c75e052` and `28adaff60d44`, `be8442c1`) has not run yet. RULE_DECISION
 
 ## 1. Forced-on read: the lane on every batch fails §9.1 on Noon
 `read.py inputs|manifest --read forced|extract` writes and extracts it; `decide.py forced forced.jsonl.gz` scores it. Bench-job `aca142ec4862`:
@@ -79,13 +79,13 @@ previous products ÷ (previous entries × previous targets) × this batch's targ
 - **Rows it was chosen on:** the seven above at m31, and Katsura-8 at 16 workers. Katsura-9 @ KoalaBear and Eco-9 @ m31 were also run with it, so they are not held out.
 
 ## 3. Rule read
-RULE_SECTION
+Pending. RULE_SECTION
 
 ## 4. Conventional F4
 `F4Options::prime31_lane` stays off at every preset.
 - **Blocking rows:** Noon-6 and Noon-8 at one worker, 1.066–1.094× with lower bounds 1.059–1.087 (§1).
 - **RSS:** up to 1.13× on those rows, inside §9.1's 1.15 but above #1183's +9%.
-- **No rule was tried.** The issue allowed one gate, and it went to the route Adaptive takes on the regime rows. F4's lane pass replaces a structured forward pass and has no per-batch product count to predict from. FOLLOW_UP
+- **No rule was tried.** The issue allowed one gate, and it went to the route Adaptive takes on the regime rows. F4's lane pass replaces a structured forward pass and has no per-batch product count to predict from. A rule for it is #1308.
 
 ## Reproduce
 ```sh

@@ -126,7 +126,7 @@ def extract(a):
             reply = json.loads(att['stdout'].decode(errors='replace').strip().splitlines()[-1])
             rec.update(status=reply.get('status'), call_ns=reply.get('call_ns'), route=reply.get('route'),
                        basis_sha256=reply.get('basis_sha256'), error=reply.get('error'),
-                       lane_batches=reply.get('prime31_lane_batches'), batches=reply.get('batches'))
+                       lane_batches=reply.get('lane_batches'), batches=reply.get('batches'))
         except (ValueError, IndexError):
             rec.update(status='unparsed')
         print(json.dumps(rec, sort_keys=True))
