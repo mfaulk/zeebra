@@ -21,9 +21,12 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
-- **M35**, [finite-field competitiveness](../MILESTONE-FINITE-FIELD-COMPETITIVENESS.md), the
-  current milestone: close the one-worker gap to grobx on prime-field reduced bases by improving
-  the engines themselves, through exact certified zero skipping, carrying signature work into
+- **M36**, [probabilistic solving](../MILESTONE-PROBABILISTIC-SOLVING.md), the current milestone
+  (planned, nothing measured yet): probabilistic routes with a stated error bound, scored against
+  grobx guarantee for guarantee at one worker and in parallel, plus one verified solution point.
+- **M35**, [finite-field competitiveness](../MILESTONE-FINITE-FIELD-COMPETITIVENESS.md), closed
+  as research delivered with its competitive target missed: close the one-worker gap to grobx on
+  prime-field reduced bases by improving the engines themselves, through exact certified zero skipping, carrying signature work into
   conventional F4, and narrower matrix storage. The exact correctness guarantee is unchanged.
 
 ### M35 notes
