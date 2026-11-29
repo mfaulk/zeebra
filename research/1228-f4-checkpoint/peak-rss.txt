@@ -1,0 +1,9 @@
+# build: profile=release; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false; rustflags=none
+# katsura-12: 12 batches, 1050 reduced elements (1481345 terms), 5.260 s, peak basis 1052 elements / 1481099 terms
+          1013301248  maximum resident set size
+# build: profile=release; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false; rustflags=none
+# eco-13: 26 batches, 1465 reduced elements (1562082 terms), 7.942 s, peak basis 1640 elements / 1642536 terms
+          1433534464  maximum resident set size
+# build: profile=release; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false; rustflags=none
+# cyclic-7: 26 batches, 209 reduced elements (27187 terms), 0.070 s, peak basis 592 elements / 112012 terms
+            43712512  maximum resident set size

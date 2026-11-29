@@ -186,6 +186,49 @@ standard `cyclic` and `katsura` families plus `planted`, which builds a zero-dim
 around a solution you choose. `grobner::reference` holds a deliberately naive textbook
 implementation kept as a correctness oracle — use `buchberger` or `f4` for real work.
 
+## Stopping on a limit and resuming
+
+`grobner::f4_resumable` is conventional F4 that can be continued after a limit stops it. When a
+batch limit (`max_batches`), the wall clock (`max_wall_time`), a matrix budget or
+`max_basis_elements` ends the run, the error is `ResumableError::Stopped` and it carries an
+`F4Checkpoint`. Passing that checkpoint back, under limits the run can finish within, returns
+exactly the basis an uninterrupted run returns:
+
+```rust
+use zeebra::{fields::Zp2147483647, grobner::{benchmark_systems::katsura, f4, f4_resumable,
+    F4Checkpoint, F4Options, ResumableError}, MonomialOrder};
+
+let system = katsura::<5, Zp2147483647>();
+let order = MonomialOrder::GradedReverseLexicographic;
+let short = F4Options { max_batches: Some(2), ..F4Options::default() };
+let Err(ResumableError::Stopped { checkpoint, .. }) = f4_resumable(&system, order, &short, None).0
+else { panic!("two batches do not finish Katsura-5") };
+
+// Through a file, as a later process would see it. `write_atomic` writes a temporary file,
+// fsyncs it and renames it over the old one, so a crash mid-write leaves the old file intact.
+let path = std::env::temp_dir().join(format!("zeebra-guide-{}.zbck", std::process::id()));
+checkpoint.write_atomic(&path).unwrap();
+let read = F4Checkpoint::read(&path).unwrap();
+std::fs::remove_file(&path).unwrap();
+
+let (resumed, statistics) = f4_resumable(&system, order, &F4Options::default(), Some(&read));
+assert_eq!(resumed.unwrap(), f4(&system, order).unwrap());
+assert!(statistics.batches > 2); // counted from the start of the whole computation
+```
+
+A stop between batches resumes on the same trajectory, batch for batch, and the batch counters
+continue from the checkpoint, so `max_batches` bounds the whole computation rather than one call.
+A `max_basis_elements` stop interrupts a batch partway, and the resumed run redoes that batch. A
+stop in interreduction resumes with no pairs left. The file is versioned and checksummed, and
+`F4Checkpoint::read` refuses a torn or corrupted one. Resuming refuses a checkpoint from another
+crate version, field, variable count, monomial order, input or pair configuration with a typed
+`CheckpointError`. Limits and instrumentation may change between calls.
+
+Hilbert-driven selection and Monte Carlo zero skipping keep state the checkpoint does not record, so
+`f4_resumable` refuses them. The signature engine, FGLM and periodic crash checkpoints are not
+covered yet ([#1228](https://github.com/mfaulk/zeebra/issues/1228)). The format, sizes and
+costs are in [`f4-checkpoint-resume.md`](../research/f4-checkpoint-resume.md).
+
 ## Krull dimension
 
 Call `grobner::krull_dimension(&basis, order)` with a Gröbner basis and the order used to compute it.

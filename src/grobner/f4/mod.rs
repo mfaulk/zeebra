@@ -979,7 +979,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         Ok(reduced) => reduced,
         Err(stopped) => {
             if let (Some(session), Some((basis, handled, track_handled, counters))) =
-                (session.as_deref_mut(), finished_loop)
+                (session, finished_loop)
             {
                 session.capture(&basis, Vec::new(), handled, track_handled, counters);
             }
@@ -1131,11 +1131,14 @@ fn capture_mid_batch<const N: usize, F: FiniteField>(
     );
 }
 
+/// A pair's two basis indices, smaller first.
+type PairKey = (usize, usize);
+
 /// The queue's pending and handled keys with `batch` returned to pending, both sorted.
 fn unprocessed<const N: usize>(
     pending: &PairQueue<N>,
     batch: &[CriticalPair<N>],
-) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
+) -> (Vec<PairKey>, Vec<PairKey>) {
     let (mut pending_keys, mut handled) = pending.snapshot();
     let keys: std::collections::HashSet<(usize, usize)> =
         batch.iter().map(|pair| (pair.left, pair.right)).collect();

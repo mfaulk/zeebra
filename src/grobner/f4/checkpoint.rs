@@ -725,7 +725,7 @@ fn sorted_terms<const N: usize, F: FiniteField>(
         .iter()
         .map(|(monomial, coefficient)| (*monomial, *coefficient))
         .collect();
-    terms.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    terms.sort_unstable_by_key(|term| std::cmp::Reverse(term.0));
     terms
 }
 
