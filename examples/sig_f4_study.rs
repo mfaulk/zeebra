@@ -84,8 +84,8 @@ mod basis_digest;
 use std::time::{Duration, Instant};
 use zeebra::{
     fields::{
-        BabyBear, KoalaBear, PrimeFieldElement64, Zp18446744073709551557, Zp2, Zp2147483647, Zp31,
-        Zp32003,
+        BabyBear, KoalaBear, PrimeFieldElement32, PrimeFieldElement64, Zp18446744073709551557, Zp2,
+        Zp2147483647, Zp31, Zp32003,
     },
     grobner::{
         benchmark_systems::{cyclic, eco, katsura, noon},
@@ -111,12 +111,13 @@ type Wide = PrimeFieldElement64<18446744073709551263>;
 const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 /// Every `--field`. The last four are the M35 panel's other primes (#1248), read through
 /// `--catalog` only.
-const FIELDS: [&str; 9] = [
+const FIELDS: [&str; 10] = [
     "goldilocks",
     "wide64",
     "gf32003",
     "m31",
     "gf31",
+    "gf7681",
     "w59",
     "babybear",
     "koalabear",
@@ -615,6 +616,8 @@ fn modulus(field: &str) -> u64 {
         "gf32003" => 32003,
         "m31" => 2147483647,
         "gf31" => 31,
+        // #1123: an unseen field inside the small-prime lane, for generated rows only.
+        "gf7681" => 7681,
         "w59" => 18446744073709551557,
         "babybear" => 2013265921,
         "koalabear" => 2130706433,
@@ -686,6 +689,7 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
             "gf32003" => family::<Zp32003>(name, fam, n, p),
             "gf31" => family::<Zp31>(name, fam, n, p),
             "m31" => family::<Zp2147483647>(name, fam, n, p),
+            "gf7681" => family::<PrimeFieldElement32<7681>>(name, fam, n, p),
             // #1248's fields are read through `--catalog` only.
             _ => None,
         }
