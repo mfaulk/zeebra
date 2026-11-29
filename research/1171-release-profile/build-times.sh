@@ -76,10 +76,10 @@ step() { # id rep name cargo-args...
   if [ "$name" = examples ] && [ "$rc" = 0 ]; then
     slowest="$(python3 "$HERE/timings.py" --slowest 5 "$CARGO_TARGET_DIR/cargo-timings/cargo-timing.html" || echo null)"
   fi
-  printf '{"profile":"%s","variant":"%s","rep":%s,"step":"%s","rc":%s,"wall_s":%s,"max_rss_kb":%s,"user_s":%s,"sys_s":%s,"load1":%s,"cpus":%s,"lto":"%s","codegen_units":%s,"incremental":%s,"zeebra_unit":%s,"slowest":%s,"at":"%s"}\n' \
+  printf '{"profile":"%s","variant":"%s","rep":%s,"step":"%s","rc":%s,"wall_s":%s,"max_rss_kb":%s,"user_s":%s,"sys_s":%s,"load1":%s,"cpus":%s,"lto":"%s","codegen_units":%s,"incremental":%s,"zeebra_unit":%s,"slowest":%s,"jobs":%s,"at":"%s"}\n' \
     "$id" "$SUFFIX" "$rep" "$name" "$rc" "$wall" "$rss" "$user" "$sys" "$load" "$width" \
     "$CARGO_PROFILE_RELEASE_LTO" "$CARGO_PROFILE_RELEASE_CODEGEN_UNITS" "$CARGO_INCREMENTAL" \
-    "$unit" "$slowest" "$(date -Is)" >> "$OUT"
+    "$unit" "$slowest" "$WIDE" "$(date -Is)" >> "$OUT"
   echo "$id rep=$rep $name wall=$wall rss_kb=$rss load=$load rc=$rc"
 }
 

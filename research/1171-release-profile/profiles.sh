@@ -19,6 +19,9 @@ rp_settings() { # id -> "lto codegen-units"
     P3a) echo "false 64" ;;
     P3b) echo "false 256" ;;
     P4) echo "thin 1" ;;
+    # Not in the issue's list: no LTO of any kind, added once P2/P3 showed that the library's
+    # build time past 16 units is bounded by something other than the unit count (document §3).
+    P5) echo "off 16" ;;
     *) echo "unknown profile id: $1" >&2; return 64 ;;
   esac
 }

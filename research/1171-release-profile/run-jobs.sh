@@ -2,7 +2,8 @@
 # Submits and runs the runtime jobs of #1171, one after another, inside an existing CCD
 # reservation. Each `bench-job run` queues on the CCD lock behind whatever holds it.
 #   run-jobs.sh <agent-id> <kind:reps>...       e.g. run-jobs.sh "$(scripts/agent/zb-claim.sh id)" f4:9 field:7
-# RP_ARMS narrows the arms (default: every profile in job.py); RP_TAG names the manifest files.
+# RP_ARMS narrows the arms (default: every profile in job.py), RP_INSTANCES the instances;
+# RP_TAG names the manifest files.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
@@ -21,7 +22,8 @@ for spec in "$@"; do
   reps="${spec##*:}"
   manifest="$RP_ROOT/manifests/${RP_TAG:-job}-$kind.json"
   # shellcheck disable=SC2086
-  python3 "$HERE/job.py" "$kind" "$manifest" --agent "$AGENT" --reps "$reps" ${RP_ARMS:+--arms $RP_ARMS}
+  python3 "$HERE/job.py" "$kind" "$manifest" --agent "$AGENT" --reps "$reps" ${RP_ARMS:+--arms $RP_ARMS} \
+    ${RP_INSTANCES:+--instances $RP_INSTANCES}
   id="$("$REPO/tools/bench-job" submit "$manifest" | tail -1 | awk '{print $NF}')"
   echo "$(date -Is) $kind $id submitted" | tee -a "$RP_ROOT/run/jobs.txt"
   rc=0
