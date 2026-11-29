@@ -49,3 +49,42 @@ fn test_every_included_guide_document_exists() {
         "src/lib.rs includes no guide documents at all, so this test asserts nothing"
     );
 }
+
+/// The root README stays a short landing page: bounded length, and no paragraph long enough to
+/// have become a status log.
+#[test]
+fn test_the_readme_stays_a_landing_page() {
+    const MAX_LINES: usize = 120;
+    const MAX_PARAGRAPH_LINES: usize = 6;
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let readme = fs::read_to_string(root.join("README.md")).expect("README.md is readable");
+
+    let lines = readme.lines().count();
+    assert!(
+        lines <= MAX_LINES,
+        "README.md is {lines} lines, over the {MAX_LINES}-line limit. It is a landing page: put \
+         results in docs/research/ and status in docs/guide/status.md (see CLAUDE.md)."
+    );
+
+    let mut in_code = false;
+    let mut run = 0;
+    for (index, line) in readme.lines().enumerate() {
+        let text = line.trim_start();
+        if text.starts_with("```") {
+            in_code = !in_code;
+        }
+        let prose = !in_code
+            && !text.is_empty()
+            && !["```", "#", "|", "- ", "[!["]
+                .iter()
+                .any(|p| text.starts_with(p));
+        run = if prose { run + 1 } else { 0 };
+        assert!(
+            run <= MAX_PARAGRAPH_LINES,
+            "README.md line {}: a paragraph runs past {MAX_PARAGRAPH_LINES} lines. Keep the \
+             landing page scannable; detail belongs in docs/guide/.",
+            index + 1
+        );
+    }
+}
