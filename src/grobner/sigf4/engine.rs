@@ -1029,7 +1029,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             let peak = self.stats.claim_peak_live_bytes;
             self.stats.claim_peak_live_bytes = peak.max(earlier);
             if let (Some(census), Ok(new)) = (self.tail_store.as_mut(), &new) {
-                census.end(&columns, new, peak);
+                let table = &self.table;
+                let new: Vec<_> = new
+                    .iter()
+                    .map(|(sig, terms)| (sig, terms.pairs(table).into_owned()))
+                    .collect();
+                census.end(&columns, &new, peak);
             }
         }
         let new = new?;
