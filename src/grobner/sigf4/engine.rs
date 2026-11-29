@@ -800,7 +800,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
     /// `ratio_cmp(a, b)` from the ranks; by cross-multiplication under the test-only reference.
     fn newer_ratio_cmp(&self, a: u32, b: u32) -> Ordering {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "research-sigf4"))]
         if self.options.reference_pairs {
             return ratio_cmp(&self.basis, self.order, a, b);
         }
@@ -1831,13 +1831,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let lead_mask = mask(&lead);
         let id = self.basis.len() as u32;
         self.rank(&sig, &lead);
-        #[cfg(test)]
+        #[cfg(any(test, feature = "research-sigf4"))]
         let covered = if self.options.reference_pairs {
             self.pairs_reference(sig, lead, lead_mask)
         } else {
             self.pairs(sig, lead, lead_mask)
         };
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "research-sigf4")))]
         let covered = self.pairs(sig, lead, lead_mask);
         self.new_leads += usize::from(!covered);
         self.by_index[sig.index as usize].push((mask(&sig.mono), id));
@@ -1934,7 +1934,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
     /// The pair loop as it stood before #1185, kept as the oracle `pairs` is tested against: both
     /// Koszul signatures and both halves computed per pair, the Koszul insert before the query.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "research-sigf4"))]
     fn pairs_reference(&mut self, sig: Signature<N>, lead: Monomial<N>, lead_mask: u64) -> bool {
         let id = self.basis.len() as u32;
         let order = self.order;

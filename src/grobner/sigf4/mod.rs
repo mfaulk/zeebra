@@ -128,10 +128,12 @@ pub struct SigF4Options {
     /// Tests only: the column-space interreduction's live-entry budget, to force its fallback.
     #[cfg(test)]
     pub(crate) interreduction_live_entries: Option<usize>,
-    /// Tests only: create pairs and compare ratios as before #1185, the oracle the engine's pair
-    /// bookkeeping is checked against.
-    #[cfg(test)]
-    pub(crate) reference_pairs: bool,
+    /// Create pairs and compare ratios as before #1185: the oracle the engine's pair bookkeeping is
+    /// checked against, and the control arm of #1185's read (`m34_matrix --reference-pairs`). Public
+    /// under `research-sigf4` so that struct-update syntax still works outside the crate.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    #[doc(hidden)]
+    pub reference_pairs: bool,
 }
 
 impl Default for SigF4Options {
@@ -168,7 +170,7 @@ impl Default for SigF4Options {
             adversary: None,
             #[cfg(test)]
             interreduction_live_entries: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "research-sigf4"))]
             reference_pairs: false,
         }
     }
