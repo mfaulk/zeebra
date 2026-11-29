@@ -23,6 +23,23 @@ pub fn build_profile() -> &'static str {
     env!("ZEEBRA_BUILD_PROFILE")
 }
 
+const EMBEDDED: &str = concat!("zeebra-build-profile: ", env!("ZEEBRA_BUILD_PROFILE"), "\n");
+
+/// The stamp as bytes in every artifact that links this crate, whether or not it calls
+/// [`build_profile`]: `tools/bench-job` reads it out of a submitted binary, so a publication job
+/// can refuse one that was not built with `release-fat` (#1173). `#[used]` keeps it through
+/// optimization and the linker's section collection.
+#[used]
+static EMBEDDED_STAMP: [u8; EMBEDDED.len()] = {
+    let mut bytes = [0u8; EMBEDDED.len()];
+    let mut i = 0;
+    while i < bytes.len() {
+        bytes[i] = EMBEDDED.as_bytes()[i];
+        i += 1;
+    }
+    bytes
+};
+
 #[cfg(test)]
 mod tests {
     use super::build_profile;
@@ -183,6 +200,15 @@ lto = "off"
         assert_eq!(
             at("/t/release-fat/build/zeebra/0123abcd/out").as_deref(),
             Some("release-fat")
+        );
+    }
+
+    /// The bytes embedded for `tools/bench-job` are the marker followed by this build's stamp.
+    #[test]
+    fn test_the_embedded_stamp_is_this_builds_stamp() {
+        assert_eq!(
+            std::str::from_utf8(&super::EMBEDDED_STAMP).unwrap(),
+            format!("zeebra-build-profile: {}\n", build_profile())
         );
     }
 

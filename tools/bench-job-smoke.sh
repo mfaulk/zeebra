@@ -35,5 +35,7 @@ doc = json.load(open(sys.argv[1]))
 assert doc['counts']['attempts'] == 2 and doc['counts']['statuses'] == {'ok': 2}, doc['counts']
 assert doc['provenance']['stop'] == 'complete', doc['provenance']['stop']
 assert [len(d) for d in doc['digests'].values()] == [1], doc['digests']
-print('bench-job smoke: 2 attempts ok, one basis digest')
+built = doc['provenance']['arms'][0]['built']
+assert len(built) == 1 and built[0].startswith('profile=ci-release;'), f'embedded build stamp: {built}'
+print(f'bench-job smoke: 2 attempts ok, one basis digest, built as {built[0]}')
 PY
