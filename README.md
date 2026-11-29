@@ -143,6 +143,11 @@ rank and product are 4–23× behind. The pinned read waits for the bench host
 KoalaBear, Mersenne31 and Goldilocks has a laptop development read against grobx for the grevlex
 basis, the lex basis and one point. grobx is 2–9× faster on the grevlex basis at the three 31-bit
 fields. BN254 and BLS12-381 are capability rows: Zeebra completes every grevlex basis there, and grobx cannot run them
-([note](docs/research/ao-field-panel.md)).
+([note](docs/research/ao-field-panel.md)). Conventional F4 can stop on a limit and resume:
+`f4_resumable` returns a versioned, checksummed checkpoint, and resuming from it returns the same
+reduced basis as an uninterrupted run. A stop between batches resumes on the same trajectory as well
+([guide](docs/guide/grobner-bases.md#stopping-on-a-limit-and-resuming),
+[note](docs/research/f4-checkpoint-resume.md)). Periodic crash checkpoints and the signature engine
+come next.
 
 Licensed under the [MIT licence](LICENSE-MIT).

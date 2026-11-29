@@ -770,6 +770,58 @@ impl<const N: usize> PairQueue<N> {
         queue
     }
 
+    /// The pending pairs and the chain criterion's handled set, as sorted keys (#1228).
+    ///
+    /// Lazily deleted entries are left out, so the snapshot is the pair set itself and not the
+    /// heap. [`PairQueue::restored`] rebuilds a queue that selects identically from it.
+    ///
+    /// # Panics
+    /// If pairs are deferred: a deferring strategy is not resumable.
+    pub(crate) fn snapshot(&self) -> (Vec<PairKey>, Vec<PairKey>) {
+        assert!(
+            self.deferred.is_empty(),
+            "a deferring queue is not resumable"
+        );
+        let mut pending: Vec<PairKey> = self
+            .pending
+            .iter()
+            .map(|Reverse(entry)| (entry.pair.left, entry.pair.right))
+            .filter(|key| !self.removed.contains(key))
+            .collect();
+        pending.sort_unstable();
+        let mut handled: Vec<PairKey> = self.handled.iter().copied().collect();
+        handled.sort_unstable();
+        (pending, handled)
+    }
+
+    /// A queue holding exactly `pending`, with `handled` as the chain criterion's handled set.
+    ///
+    /// Selection depends only on the pairs and the schedule, never on heap layout, so the
+    /// rebuilt queue pops the same pairs in the same order as the one the snapshot came from.
+    pub(crate) fn restored(
+        schedule: PairSchedule,
+        order: MonomialOrder,
+        leads: &[Monomial<N>],
+        term_counts: &[usize],
+        pending: &[PairKey],
+        handled: &[PairKey],
+        track_handled: bool,
+    ) -> Self {
+        let mut queue = Self::scheduled_in(schedule, order);
+        queue.term_counts.extend_from_slice(term_counts);
+        queue.track_handled = track_handled;
+        queue.handled.extend(handled.iter().copied());
+        for &(left, right) in pending {
+            queue.push(CriticalPair::from_leads(leads, left, right));
+        }
+        queue
+    }
+
+    /// Whether the chain criterion's handled set is being recorded.
+    pub(crate) fn tracks_handled(&self) -> bool {
+        self.track_handled
+    }
+
     /// True if no pairs remain.
     pub fn is_empty(&self) -> bool {
         self.live == 0

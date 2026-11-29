@@ -1,0 +1,181 @@
+# Checkpoint and resume for conventional F4 (#1228, stages 1–2)
+
+**Measured at:** `4a1de08b`, 2026-11-29, on a 14-core macOS/arm64 laptop (M4 Pro). One worker,
+unpinned, one process at a time; load average 4.3–10.7 from other agents' builds. Default release
+profile (`profile=release; opt-level=3; lto=fat; codegen-units=1`), binary sha256 prefix
+`d793690520460847`. Peak RSS from `/usr/bin/time -l`. Evidence:
+[`research/1228-f4-checkpoint/`](../../research/1228-f4-checkpoint/README.md).
+
+These are development figures. They size the format. They are not a performance claim.
+
+## 1. What was built
+
+`grobner::f4_resumable(generators, order, options, resume)` is conventional F4 with two additions:
+
+- **Capture.** A stop on `max_batches`, `max_wall_time`, a matrix or live-entry budget, an
+  observer stop or `max_basis_elements` returns `ResumableError::Stopped { error, checkpoint }`.
+  A stop in interreduction also leaves a checkpoint, with no pairs pending.
+- **Resume.** Passing that checkpoint back continues the run. The result is the reduced basis of
+  the uninterrupted run, element for element.
+
+Nothing changes on any other entry point. `f4_run` takes `Option<&mut Session>`, and every
+existing caller passes `None`. With `None`, the added code is a branch at each stop and one
+`Option` test before interreduction. The default path takes no snapshot and makes no copy.
+
+### Why the resumed basis is exact
+
+The loop's invariant is that every pair not in the pending set has a standard representation
+modulo the current basis. A pair leaves the pending set when it is reduced in a batch whose
+candidates have all been appended, or when a criterion proves it redundant. A checkpoint stores
+the basis and the pending set and preserves that invariant:
+
+- **Between batches** (`max_batches`, `max_wall_time`, a matrix refusal, an observer stop). The
+  batch had been selected and filtered but not reduced. Its pairs go back to the pending set and
+  leave the chain criterion's handled set. Pairs the criteria discarded at selection stay
+  discarded, because they were proved redundant. The resumed queue then holds exactly the pairs
+  it held before selection, and it selects identically, since the heap order is a function of the
+  pairs and the schedule (`ScheduledPair::cmp`). So the trajectory is the same as well. The tests
+  assert equal `batches`, `step_degrees`, pair, criterion, row-operation, zero-row and reducer-row
+  counts.
+- **Partway through a batch's appends** (`max_basis_elements`). The candidates already appended
+  are in the ideal, and their pairs are pending. The batch's own pairs are represented only once
+  every candidate is in, so they go back to the pending set. The resumed run redoes the batch and
+  re-derives the dropped candidates as normal forms, which are already reduced, so the trajectory
+  differs. The basis does not, because a reduced Gröbner basis is unique.
+- **After the loop.** No pairs are left, so the resumed run goes straight to interreduction.
+
+### Identity and refusals
+
+A checkpoint records the crate version, the commit when the build was stamped with
+`ZEEBRA_GIT_COMMIT`, the field's type name, `N`, the monomial order, the pair criteria and
+schedule, and SHA-256 over the generators. Resume compares all of them and refuses the first that
+differs with `CheckpointError::Mismatch { what, expected, found }`. It also checks that the stored
+basis starts with the call's normalized generators and that every element is monic.
+
+Limits, worker counts and instrumentation are deliberately left out of the identity. None of them
+can change the reduced basis, and raising a limit is the main reason to resume.
+
+`hilbert` (any mode other than `Off`) and `monte_carlo` are refused as `Unsupported`. They carry
+state the format does not record: selection limits, the count route's certified degrees, deferred
+pairs and per-batch seeds. The signature engine is not covered either, because
+`f4_resumable` is conventional F4 whatever `graded_engine` says.
+
+### The format
+
+The format is little-endian binary:
+
+1. The magic `ZBF4CKPT` and `CHECKPOINT_FORMAT_VERSION` (1).
+2. The identity strings, `N` and the input digest.
+3. Thirteen carried counters and the per-batch degree sequence.
+4. The basis, with terms in descending exponent order. Each term is `N` u32 exponents followed by
+   the coefficient as length-prefixed `Display` text.
+5. The pending and handled pair keys, sorted.
+6. A flag, then SHA-256 over everything before it.
+
+Coefficients go through `Display` / `FiniteField::from_str` because that round trip is a documented
+contract for every field in the crate, extension fields included (`Gf13Pow4` is tested). A binary
+coefficient encoding would need a new trait method on every field. `from_bytes` checks the field
+and `N` before it parses any coefficient. It bounds every length prefix by the bytes left, so a
+corrupt count cannot allocate, and it rejects zero coefficients, unsorted terms, out-of-range or
+unsorted pair keys and trailing bytes. `write_atomic` writes `path.tmp-<pid>`, fsyncs it, renames
+it over `path` and fsyncs the directory.
+
+The crate has `serde` but no serde format. The hand-written format adds no dependency. The whole
+module, entry point and reader checks included, is about 800 lines.
+
+## 2. Answers to the issue's design questions
+
+**Where the hook lives.** It is a parameter of the main loop. It is not an observer, and it is not
+an `F4Options` field:
+
+- `BatchObserver::batch` sees the matrix inputs, not the pair queue or the handled set, so it
+  cannot capture resumable state.
+- An options field would put a non-`Copy`, non-`Default` resume input on a struct that is cloned
+  per batch on the Monte Carlo path, and every existing caller would carry it.
+- The separate entry point keeps the shipping path's signature, and `None` makes the capture code
+  unreachable.
+
+**What is cheap to serialize.** The basis is almost the whole file. It takes 65–69 bytes per term at
+`N` = 12–13 over GF(2³¹−1): 48–52 bytes of exponents and about 17 of coefficient text and prefix.
+The pair keys are 16 bytes each and come to under 0.3% of the file on the Katsura-12 and Eco-13
+rows (0.9% on Cyclic-7's first stop). Nothing else needs saving. Between batches, `f4_run` holds
+the basis, its leading monomials and term counts, the pair queue and the reducer cache. The first
+three are rebuilt from the basis. The cache is off by default and only affects speed, so a resumed
+run starts it empty.
+
+**Interaction with limits.** Every limit that stops the batch loop leaves a checkpoint, and so
+does a stop in interreduction. The one-batch rule for time budgets now counts batches **in the
+call**, not cumulatively. Without that, a resumed call under a budget smaller than one batch would
+stop before doing anything, and a chain of such calls would never finish. The test
+`test_a_time_stop_resumes_and_every_resumed_call_makes_progress` runs that chain under a zero
+budget.
+
+**Serialization dependency.** In-crate (see §1). A compact encoding is a stage-3 question. Varint
+exponents would take Katsura-12's 48 exponent bytes per term to about 12, and binary coefficients
+would save about 9 more. Together that is roughly 3× smaller.
+
+## 3. Sizes on three systems
+
+The checkpoint was taken at ¼, ½ and ¾ of the uninterrupted run's batch count, over GF(2³¹−1)
+under grevlex. Each was resumed under the default options, and every resume returned the
+uninterrupted basis (`exact` = true in [`sizes.tsv`](../../research/1228-f4-checkpoint/sizes.tsv)).
+*Atomic write* is `write_atomic`: serialize, write, fsync, rename and fsync the directory. *Resume*
+is the resumed call alone; *Parse* is `from_bytes`, timed separately.
+
+| System | Full run | Peak RSS | Stop | Basis terms | Pending | Checkpoint | of peak RSS | Atomic write | Parse | Resume |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Katsura-12 | 5.10 s | 1013 MB | 3/12 | 22,578 | 407 | 1.5 MB | 0.1% | 16 ms | 11 ms | 5.08 s |
+| | | | 6/12 | 745,914 | 2,436 | 48.9 MB | 4.8% | 211 ms | 349 ms | 4.49 s |
+| | | | 9/12 | 1,458,571 | 449 | 95.7 MB | 9.4% | 401 ms | 681 ms | 0.95 s |
+| Eco-13 | 7.67 s | 1434 MB | 6/26 | 18,560 | 720 | 1.2 MB | 0.1% | 16 ms | 7 ms | 7.77 s |
+| | | | 13/26 | 972,984 | 3,383 | 66.9 MB | 4.7% | 276 ms | 443 ms | 6.68 s |
+| | | | 19/26 | 1,501,787 | 2,588 | 103.7 MB | 7.2% | 423 ms | 693 ms | 3.81 s |
+| Cyclic-7 | 0.07 s | 44 MB | 6/26 | 3,494 | 47 | 0.15 MB | 0.3% | 10 ms | 1 ms | 0.067 s |
+| | | | 13/26 | 51,327 | 375 | 2.3 MB | 5.3% | 19 ms | 22 ms | 0.053 s |
+| | | | 19/26 | 94,456 | 513 | 4.3 MB | 9.8% | 25 ms | 39 ms | 0.028 s |
+
+What the table shows:
+
+- **A full dump is affordable.** At its largest, the checkpoint is under 10% of peak RSS, because
+  the matrices, not the basis, set the peak. An append-only log of batch results would be smaller
+  per write, but it would make resume a replay. At these sizes the full dump is simpler and is
+  enough.
+- **A dump of this size takes about 0.4 s to write atomically.** That is 8% of a 5-second run if
+  it is taken once. The cost follows the basis size, not the run time. The issue's bound is under
+  2% on runs over ten minutes. At the measured rate of about 240 MB/s, one dump every five minutes
+  stays inside that bound up to a checkpoint of about 1.4 GB, roughly 14× Eco-13's largest. Whether
+  long rows stay under that is stage 3's bench-host measurement. A per-batch default would not
+  meet the bound on rows with many short batches like Eco-13. Stage 3's default should therefore
+  be time-based, with a batch count as an opt-in.
+- **Resume costs about what is left of the run, plus the parse.** A stop at batch 9 of Katsura-12
+  resumes in 0.95 s, against 5.10 s for the whole run. The early quarter points save little because both rows put most
+  of their work in the later batches.
+
+## 4. Tests (`src/grobner/f4/checkpoint_tests.rs`)
+
+- **Every batch boundary.** Katsura-4, Cyclic-4 and Eco-5, under grevlex and lex, with
+  product-only and all criteria. Each run is stopped at every k from 0 to `batches − 1`, sent
+  through the byte format and resumed. The test asserts the same basis as `f4` and the same
+  trajectory counters.
+- **Chains.** One batch per call on Katsura-5 until the run finishes. A zero time budget on
+  Cyclic-5, which passes through an interreduction stop.
+- **Partway through a batch.** `max_basis_elements` stops on Katsura-4, under both orders and both
+  criteria settings.
+- **An extension field.** A `Gf13Pow4` round trip.
+- **Refusals.** Another input, order, pair configuration or crate version. A file truncated at
+  five points, bytes flipped at three, and a version bump. Another field or variable count,
+  refused before any coefficient is parsed. Hilbert and Monte Carlo options.
+- **File handling.** An atomic write over an existing file leaves only the new file, and reading
+  it back resumes exactly.
+
+## 5. Not done (stages 3–4 of #1228)
+
+- **Periodic checkpoints and crash resume.** Capture at the top of the loop every *t* seconds or
+  *k* batches, written with `write_atomic`. The capture is the between-batches one with an empty
+  batch, so it needs no new correctness argument. This stage also needs the overhead A/B on a long
+  row on the bench host, and the SIGKILL test in the nightly suite.
+- **The signature engine**, with signatures, syzygies and its own selection state, and FGLM or
+  Wiedemann conversion. Krylov sequences are the cheap case.
+- **A compact encoding** (§2) if stage 3's overhead measurement calls for one.
+- **Resumable Hilbert-driven selection.** It needs the deferred set and the count route's state in
+  the format.
