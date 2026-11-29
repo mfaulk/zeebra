@@ -43,8 +43,6 @@ pub use fft::{
     try_multiply_via_fft, with_bluestein, DomainError, FFTDomain, InterpolateError,
     MultimodularError, AUXILIARY_PRIMES,
 };
-#[doc(hidden)]
-pub use fft::{bluestein_crossover_unstable, dft_unstable};
 pub use fields::{FiniteField, KnownOrder, ParseFieldElementError};
 pub use identities::{One, Zero};
 pub use poly::{
@@ -61,27 +59,13 @@ pub use poly::{
     SubgroupRoute, UnivariatePolynomial, WeightedOrder, WeightedOrderError, WeightedTieBreak, Xgcd,
     KRONECKER_CROSSOVER,
 };
-#[doc(hidden)]
-pub use poly::{
-    berlekamp_massey_classical_unstable, berlekamp_massey_euclid_unstable,
-    div_with_remainder_long_unstable, div_with_remainder_newton_unstable,
-    factorize_with_route_unstable, factorize_with_routes_unstable, from_zeros_crossover_unstable,
-    gcd_classical_unstable, gcd_half_unstable, gcd_half_with_base_case_unstable,
-    half_gcd_resultant_crossover_unstable, interpolate_quadratic_unstable,
-    is_irreducible_with_route_unstable, karatsuba_base_case_unstable, karatsuba_unstable,
-    multiply_multivariate_sorted_unstable, multiply_multivariate_unstable,
-    multivariate_multiply_route_unstable, newton_crossover_unstable, newton_floor_unstable,
-    newton_is_cheaper_at_unstable, newton_is_cheaper_unstable, partial_bezout_classical_unstable,
-    partial_bezout_half_unstable, pow_mod_limbs_unstable, pow_mod_limbs_with_route_unstable,
-    product_of_factors_unstable, resultant_from_coefficients_auto_unstable,
-    resultant_from_coefficients_half_gcd_unstable, resultant_half_gcd_unstable,
-    resultant_half_gcd_with_base_case_unstable, roots_with_frobenius_route_unstable,
-    subproduct_evaluate_unstable, subproduct_interpolate_unstable,
-    transform_tree_interpolate_unstable, tree_crossover_unstable, xgcd_classical_unstable,
-    xgcd_half_unstable, DistinctDegreeRoute, FrobeniusRoute, IrreducibilityRoute, MultiplyRoute,
-    PowModRoute, PowModStats, TransformKernel, TransformTree,
-};
 pub use rings::Ring;
+// Measurement and differential-testing hooks, not API. Each module keeps its own list in its
+// `unstable` submodule, so a new hook needs no edit here.
+#[doc(hidden)]
+pub use fft::unstable::*;
+#[doc(hidden)]
+pub use poly::unstable::*;
 
 /// The code examples in the README and in `docs/guide/`, compiled and run.
 ///
@@ -94,6 +78,7 @@ pub use rings::Ring;
 #[doc = include_str!("../README.md")]
 #[doc = include_str!("../docs/guide/README.md")]
 #[doc = include_str!("../docs/guide/benchmarking.md")]
+#[doc = include_str!("../docs/guide/cli.md")]
 #[doc = include_str!("../docs/guide/development.md")]
 #[doc = include_str!("../docs/guide/external-engines.md")]
 #[doc = include_str!("../docs/guide/f4.md")]

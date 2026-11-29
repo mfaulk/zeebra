@@ -59,9 +59,13 @@ pub(super) fn minimal<const N: usize>(leads: &[Monomial<N>], order: MonomialOrde
 
 impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// The reduced basis from the signature basis' own rows, or why not.
+    ///
+    /// With `release`, the signature basis' terms are dropped once the matrix is built when no
+    /// budget can then refuse the sweep: a caller that sets it reads no terms after an `Ok`.
     pub(super) fn interreduce_in_columns(
         &mut self,
         limits: Limits,
+        release: bool,
         mut should_stop: impl FnMut() -> bool,
     ) -> Result<Reduced<N, F>, Declined> {
         let order = self.order;
@@ -96,11 +100,20 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             handles.push(row);
             sources.push((id, Monomial::one()));
         }
+        // A seed's own row is the pivot at its lead (#1293): a reducer multiple there would be a
+        // second copy of a minimal element at the same lead.
+        let mut seed_at = vec![NONE; work.len()];
+        for (k, row) in handles.iter().enumerate() {
+            seed_at[row[0] as usize] = k as u32;
+        }
         let mut next = 0;
         while next < work.len() {
             let column = work[next];
             let lead = next as u32;
             next += 1;
+            if seed_at.get(lead as usize).is_some_and(|&k| k != NONE) {
+                continue;
+            }
             let id = self.reducer(column);
             if id == NONE {
                 continue;
@@ -161,8 +174,15 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             })
             .collect();
         let mut pivot_at = vec![NONE; ncols];
-        for (k, row) in rows.iter().enumerate().skip(elements) {
+        for (k, row) in rows.iter().enumerate() {
             pivot_at[row[0].0 as usize] = k as u32;
+        }
+        // No budget can refuse the sweep below, so the signature basis' terms are not needed
+        // again and need not overlap the matrix and the output (#1293).
+        if release && nonzeros + ncols <= limits.live_entries {
+            for e in &mut self.basis {
+                e.terms.release();
+            }
         }
         if should_stop() {
             return Err(Declined::Stopped { elements });
@@ -173,7 +193,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let mut reduced = Vec::with_capacity(elements);
         let mut peak = nonzeros;
         self.stats.interreduction_rows = rows.len();
-        for seed in &rows[..elements] {
+        // Leads ascending by position are the output's descending order, so no polynomial's lead
+        // is searched for afterwards.
+        let mut by_lead: Vec<usize> = (0..elements).collect();
+        by_lead.sort_unstable_by_key(|&k| rows[k][0].0);
+        for k in by_lead {
+            let seed = &rows[k];
             let lead = seed[0].0 as usize;
             let (out, products) = workspace.reduce(seed, |c| {
                 let k = pivot_at[c];
@@ -192,15 +217,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 self.stats.interreduction_products = 0;
                 return Err(Declined::Refused);
             }
-            let terms: Vec<(Monomial<N>, F)> = out
-                .into_iter()
-                .map(|(c, v)| (columns[c as usize], v))
-                .collect();
-            reduced.push(MultivariatePolynomial::new(&terms));
+            reduced.push(MultivariatePolynomial::from_distinct_terms(
+                out.into_iter().map(|(c, v)| (columns[c as usize], v)),
+            ));
         }
-        reduced.sort_by(|a: &MultivariatePolynomial<N, F>, b| {
-            order.cmp(&b.leading_monomial(order), &a.leading_monomial(order))
-        });
         let report = MatrixInterreductionReport {
             rows: rows.len(),
             columns: ncols,

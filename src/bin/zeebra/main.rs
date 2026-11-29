@@ -1,0 +1,394 @@
+//! `zeebra`: a Gröbner basis and polynomial system solver over prime fields, in the style of
+//! msolve. Reads msolve's input format and writes msolve's `-g 2` output layout.
+//!
+//! ```text
+//! zeebra -f system.ms                 # reduced grevlex basis to stdout
+//! zeebra -f system.ms --task lex -o lex.txt
+//! zeebra --help
+//! ```
+//!
+//! See `docs/guide/cli.md` for the formats, flags and exit codes.
+
+mod input;
+mod output;
+
+use std::{
+    io::{Read, Write},
+    process::ExitCode,
+    time::Duration,
+};
+
+use zeebra::grobner::external::{
+    ExternalSolver, LimitStop, Limits, RunFailure, RunStatus, Task, Unsupported, ZeebraSolver,
+};
+use zeebra::grobner::fglm::{ConversionStrategy, FglmOptions};
+use zeebra::grobner::F4Options;
+use zeebra::MonomialOrder;
+
+use input::Field;
+
+/// The input could not be read or parsed, or the command line was malformed.
+const EXIT_BAD_INPUT: u8 = 1;
+/// The field, variable count or task is not one this build serves, or the ideal is not
+/// zero-dimensional for a task that needs it to be.
+const EXIT_UNSUPPORTED: u8 = 2;
+/// A time limit or a computation budget stopped the run before it had an answer.
+const EXIT_LIMIT: u8 = 3;
+/// The engine failed. A defect: please report it with the input file.
+const EXIT_FAILURE: u8 = 4;
+
+/// What the command was asked to do.
+struct Arguments {
+    file: String,
+    output: Option<String>,
+    task: Task,
+    threads: usize,
+    time_limit: Option<Duration>,
+    conversion: ConversionStrategy,
+    verbose: bool,
+}
+
+/// How a run ended, as the process reports it.
+struct Exit {
+    code: u8,
+    message: String,
+}
+
+impl Exit {
+    fn new(code: u8, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+fn usage() -> String {
+    let mut fields = String::new();
+    for (characteristic, widths) in ZeebraSolver::built_in_instantiations() {
+        fields.push_str(&format!(
+            "    GF({}): {:?} variables\n",
+            characteristic, widths
+        ));
+    }
+    format!(
+        "\
+zeebra {version} — Gröbner bases and polynomial system solving over prime fields
+
+USAGE
+    zeebra [OPTIONS] -f <input> [-o <output>]
+
+INPUT (msolve's format)
+    line 1     the variables, comma-separated, greatest first: x1,x2,x3
+    line 2     the characteristic, a prime p; or p^k/m for GF(p^k), reserved and not yet served
+    the rest   the generators, comma-separated, any number per line: x1^2-3*x2, x1*x2+1
+
+OPTIONS
+    -f, --file <path>          Input file, or - for standard input. Required.
+    -o, --output <path>        Write the answer here instead of standard output.
+        --task <task>          gb            reduced Gröbner basis, grevlex (default)
+                               lex           reduced lex basis, by FGLM from grevlex
+                               eliminant     univariate eliminant in the last variable
+                               solutions     every solution over GF(p)
+                               one-solution  one solution over GF(p), if there is one
+    -t, --threads <n>          Worker threads. Default: every available core.
+        --time-limit <s>       Stop after this many seconds, with exit status 3.
+        --conversion <s>       adaptive (default) | classical | wiedemann. How FGLM converts;
+                               every route's answer is certified, so none is probabilistic.
+    -v, --verbose              Stage timings on standard error.
+    -V, --version              Print the version.
+    -h, --help                 Print this help.
+
+FIELDS AND VARIABLE COUNTS THIS BUILD SERVES
+{fields}    Characteristic 0 and extension fields are not served.
+
+EXIT STATUS
+    0  answer written
+    1  bad input or command line
+    2  unsupported field, variable count or task, or not zero-dimensional where required
+    3  stopped by --time-limit or a computation budget
+    4  internal failure; please report it with the input file
+",
+        version = env!("CARGO_PKG_VERSION"),
+        fields = fields
+    )
+}
+
+/// The command line, or the exit to take instead. `Ok(None)` is `--help` or `--version`.
+fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
+    let bad =
+        |message: String| Exit::new(EXIT_BAD_INPUT, format!("{}\nTry zeebra --help.", message));
+    let mut file = None;
+    let mut parsed = Arguments {
+        file: String::new(),
+        output: None,
+        task: Task::ReducedGrobnerBasis,
+        threads: std::thread::available_parallelism().map_or(1, usize::from),
+        time_limit: None,
+        conversion: ConversionStrategy::default(),
+        verbose: false,
+    };
+    let mut iter = arguments.iter();
+    while let Some(flag) = iter.next() {
+        let mut value = || {
+            iter.next()
+                .cloned()
+                .ok_or_else(|| bad(format!("{} needs a value", flag)))
+        };
+        match flag.as_str() {
+            "-h" | "--help" => {
+                print!("{}", usage());
+                return Ok(None);
+            }
+            "-V" | "--version" => {
+                println!("zeebra {}", env!("CARGO_PKG_VERSION"));
+                return Ok(None);
+            }
+            "-f" | "--file" => file = Some(value()?),
+            "-o" | "--output" => parsed.output = Some(value()?),
+            "--task" => {
+                parsed.task = match value()?.as_str() {
+                    "gb" => Task::ReducedGrobnerBasis,
+                    "lex" => Task::LexBasisByConversion,
+                    "eliminant" => Task::UnivariateEliminant,
+                    "solutions" => Task::AllFiniteFieldSolutions,
+                    "one-solution" => Task::OneFiniteFieldSolution,
+                    other => return Err(bad(format!("unknown task {:?}", other))),
+                }
+            }
+            "-t" | "--threads" => {
+                let text = value()?;
+                parsed.threads = text
+                    .parse()
+                    .ok()
+                    .filter(|&n: &usize| n > 0)
+                    .ok_or_else(|| {
+                        bad(format!(
+                            "--threads takes a positive integer, not {:?}",
+                            text
+                        ))
+                    })?;
+            }
+            "--time-limit" => {
+                let text = value()?;
+                let seconds: f64 = text
+                    .parse()
+                    .ok()
+                    .filter(|s: &f64| s.is_finite() && *s > 0.0)
+                    .ok_or_else(|| {
+                        bad(format!(
+                            "--time-limit takes positive seconds, not {:?}",
+                            text
+                        ))
+                    })?;
+                parsed.time_limit = Some(Duration::from_secs_f64(seconds));
+            }
+            "--conversion" => {
+                parsed.conversion = match value()?.as_str() {
+                    "adaptive" => ConversionStrategy::Adaptive,
+                    "classical" => ConversionStrategy::Classical,
+                    "wiedemann" => ConversionStrategy::Wiedemann,
+                    other => return Err(bad(format!("unknown conversion {:?}", other))),
+                }
+            }
+            "-v" | "--verbose" => parsed.verbose = true,
+            other => return Err(bad(format!("unknown argument {:?}", other))),
+        }
+    }
+    parsed.file = file.ok_or_else(|| bad("an input file is required: -f <path>".to_string()))?;
+    Ok(Some(parsed))
+}
+
+fn read_input(path: &str) -> Result<String, Exit> {
+    let mut text = String::new();
+    let read = if path == "-" {
+        std::io::stdin().read_to_string(&mut text).map(|_| ())
+    } else {
+        std::fs::read_to_string(path).map(|read| text = read)
+    };
+    read.map_err(|error| Exit::new(EXIT_BAD_INPUT, format!("cannot read {}: {}", path, error)))?;
+    Ok(text)
+}
+
+/// Solve, returning the text to write.
+fn run(arguments: &Arguments) -> Result<String, Exit> {
+    let text = read_input(&arguments.file)?;
+    let parsed = input::parse(&text, &arguments.file)
+        .map_err(|error| Exit::new(EXIT_BAD_INPUT, format!("{}: {}", arguments.file, error)))?;
+    let characteristic = match parsed.field {
+        Field::Prime(p) => p,
+        Field::Zero => {
+            return Err(Exit::new(
+                EXIT_UNSUPPORTED,
+                "characteristic 0 is not supported: Zeebra computes over finite fields",
+            ))
+        }
+        Field::Extension { .. } => {
+            return Err(Exit::new(
+                EXIT_UNSUPPORTED,
+                "extension fields are not yet served by the command line; see zeebra --help",
+            ))
+        }
+    };
+    let instance = parsed.instance;
+    let variables = instance.variables.clone();
+
+    let mut solver = ZeebraSolver::new()
+        .with_f4_options(F4Options {
+            max_wall_time: arguments.time_limit,
+            ..F4Options::default()
+        })
+        .with_fglm_options(FglmOptions {
+            conversion_strategy: arguments.conversion,
+            ..FglmOptions::default()
+        })
+        .serving_solution_tasks();
+    // Without --time-limit nothing stops the run on the clock; the contract still needs a value.
+    let wall = arguments
+        .time_limit
+        .unwrap_or(Duration::from_secs(100 * 365 * 24 * 3600));
+    let limits = Limits::wall(wall).with_workers(arguments.threads);
+    let report = solver.run(&instance, arguments.task, &limits);
+
+    if arguments.verbose {
+        for (stage, elapsed) in &report.measurement.stages {
+            eprintln!("[zeebra] {}: {:.3} ms", stage, elapsed.as_secs_f64() * 1e3);
+        }
+        eprintln!(
+            "[zeebra] total: {:.3} ms",
+            report.measurement.wall.as_secs_f64() * 1e3
+        );
+    }
+
+    let answer = match report.status {
+        RunStatus::Complete(answer) | RunStatus::Verified(answer, _) => answer,
+        RunStatus::Unsupported(Unsupported::Representation { .. }) => {
+            return Err(Exit::new(
+                EXIT_UNSUPPORTED,
+                format!(
+                    "GF({}) with {} variables is not built into this binary; zeebra --help lists \
+                     the pairs it serves",
+                    characteristic,
+                    variables.len()
+                ),
+            ))
+        }
+        RunStatus::Unsupported(reason) => {
+            return Err(Exit::new(EXIT_UNSUPPORTED, reason.to_string()))
+        }
+        RunStatus::StoppedByLimit(LimitStop::WallClock { limit, .. }) => {
+            return Err(Exit::new(
+                EXIT_LIMIT,
+                format!("stopped by the time limit of {:.3} s", limit.as_secs_f64()),
+            ))
+        }
+        RunStatus::StoppedByLimit(stop) => {
+            return Err(Exit::new(
+                EXIT_LIMIT,
+                format!("stopped by a budget: {}", stop),
+            ))
+        }
+        RunStatus::Failed(RunFailure::Unparsable { value, .. }) => {
+            return Err(Exit::new(
+                EXIT_BAD_INPUT,
+                format!("{}: cannot parse a generator: {}", arguments.file, value),
+            ))
+        }
+        RunStatus::Failed(failure) => return Err(Exit::new(EXIT_FAILURE, failure.to_string())),
+    };
+
+    let missing = |what: &str| Exit::new(EXIT_FAILURE, format!("the engine reported no {}", what));
+    let rendered = match arguments.task {
+        Task::ReducedGrobnerBasis => output::basis(
+            &answer.basis.ok_or_else(|| missing("basis"))?,
+            &variables,
+            characteristic,
+            MonomialOrder::GradedReverseLexicographic,
+        ),
+        Task::LexBasisByConversion => output::basis(
+            &answer.basis.ok_or_else(|| missing("basis"))?,
+            &variables,
+            characteristic,
+            MonomialOrder::Lexicographic,
+        ),
+        Task::UnivariateEliminant => output::eliminant(
+            &answer.eliminant.ok_or_else(|| missing("eliminant"))?,
+            &variables,
+            characteristic,
+        ),
+        _ => Ok(output::solutions(
+            &answer.solutions.ok_or_else(|| missing("solutions"))?,
+            &variables,
+            characteristic,
+        )),
+    };
+    rendered
+        .map_err(|error| Exit::new(EXIT_FAILURE, format!("cannot render the answer: {}", error)))
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let outcome = parse_arguments(&arguments).and_then(|parsed| match parsed {
+        None => Ok(()),
+        Some(parsed) => {
+            let text = run(&parsed)?;
+            let written = match &parsed.output {
+                Some(path) => std::fs::write(path, &text),
+                None => std::io::stdout().lock().write_all(text.as_bytes()),
+            };
+            written.map_err(|error| {
+                Exit::new(
+                    EXIT_BAD_INPUT,
+                    format!("cannot write the answer: {}", error),
+                )
+            })
+        }
+    });
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(exit) => {
+            eprintln!("zeebra: {}", exit.message);
+            ExitCode::from(exit.code)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn arguments(list: &[&str]) -> Result<Option<Arguments>, Exit> {
+        parse_arguments(&list.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn test_arguments_parse_and_default() {
+        let parsed = arguments(&["-f", "in.ms", "--task", "lex", "-t", "3"])
+            .ok()
+            .flatten()
+            .unwrap();
+        assert_eq!(parsed.file, "in.ms");
+        assert_eq!(parsed.task, Task::LexBasisByConversion);
+        assert_eq!(parsed.threads, 3);
+        assert!(parsed.time_limit.is_none());
+        let parsed = arguments(&["-f", "in.ms"]).ok().flatten().unwrap();
+        assert_eq!(parsed.task, Task::ReducedGrobnerBasis);
+    }
+
+    #[test]
+    fn test_malformed_arguments_are_bad_input() {
+        for list in [
+            &[][..],
+            &["-f"],
+            &["-f", "x", "--task", "groebner"],
+            &["-f", "x", "--threads", "0"],
+            &["-f", "x", "--time-limit", "-1"],
+            &["-f", "x", "--frobnicate"],
+        ] {
+            let Err(exit) = arguments(list) else {
+                panic!("{:?} should be refused", list)
+            };
+            assert_eq!(exit.code, EXIT_BAD_INPUT, "{:?}", list);
+        }
+    }
+}

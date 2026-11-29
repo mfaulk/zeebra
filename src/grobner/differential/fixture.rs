@@ -121,7 +121,9 @@ pub fn emit_named_fixture_module(
     out.push_str("//! **Generated. Do not edit by hand.** Regenerate with\n");
     out.push_str("//!\n");
     out.push_str("//! ```text\n");
-    out.push_str("//! cargo run --release --bin zeebra-differential -- \\\n");
+    out.push_str(
+        "//! cargo run --release --features differential-tool --bin zeebra-differential -- \\\n",
+    );
     for line in wrapped_flags(sweep_flags, 84) {
         out.push_str(&format!("//!     {} \\\n", line));
     }

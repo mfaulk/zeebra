@@ -9,6 +9,13 @@ change to `y` may break the public API.
 
 ### Added
 
+- A `zeebra` command-line solver (#1313), now the binary `cargo install zeebra` installs. It reads
+  msolve's input format, writes msolve's `-g 2` output layout, and serves the grevlex basis, the
+  lex basis by FGLM, the univariate eliminant and the points over `GF(p)`, with distinct exit
+  statuses for bad input, unsupported input and a limit stop. See `docs/guide/cli.md`.
+- `ZeebraSolver::serving_solution_tasks` and `ZeebraSolver::built_in_instantiations`: the adapter
+  can serve the two solution tasks on request (the competitive board still refuses them), and
+  lists the prime fields and variable counts it compiles.
 - `grobner::fglm::module_census` and `ModuleCensus` (#1191), research tooling: from the leading
   and standard monomials alone, the order and column degrees of the polynomial matrix that
   multiplication by the last variable compresses to, and whether the staircase is stable in the
@@ -109,6 +116,9 @@ change to `y` may break the public API.
 
 ### Changed
 
+- `zeebra-differential` is behind the new non-default `differential-tool` feature, so
+  `cargo install zeebra` no longer installs it. Run it with
+  `cargo run --release --features differential-tool --bin zeebra-differential -- …`.
 - Scalar Wiedemann conversion can stop its sequence before `2D` terms (#1274): at doubling
   checkpoints, a prefix recurrence shorter than `D` that has settled is tested for closure, and a
   closed one ends the attempt with the #1264 verdict. The checkpoints are budgeted to a fiftieth
@@ -116,6 +126,14 @@ change to `y` may break the public API.
   Cyclic-7 falls from 2,050 to 714 products and its conversion to 0.66 of its time; every basis is
   unchanged. `FglmStatistics::wiedemann_prefix_recurrences` counts the prefix runs, which breaks
   an exhaustive `FglmStatistics` literal. Findings in `docs/research/wiedemann-early-stop.md`.
+- `f4_signature` and `GradedEngine::Adaptive` route the `WorkerCrossover` band by term count
+  (#1141): a ten-variable quadratic with a solution at infinity goes to conventional F4 from
+  `SIGNATURE_CROSSOVER_WIDE_WORKERS` (16) workers, or from four with fewer than
+  `SIGNATURE_CROSSOVER_TERMS` (114) terms; in-band inputs with more terms keep the signature
+  engine at 4–15 workers, where they used to cross. The basis is unchanged. The rule was
+  preregistered and missed its declared bar on held-out rows (53 of 60 cells against 54; 35
+  without it), so it is an improvement over the previous band, not a confirmed fit
+  (`docs/research/m32-adaptive-dispatch.md`).
 - Scalar Wiedemann conversion stops after one projection when the last variable provably does not
   generate the quotient algebra (#1264): a recurrence shorter than `D` that annihilates 1 under the
   last operator is checked in `deg p` products and ends the attempts, where three projections were

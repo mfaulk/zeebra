@@ -122,6 +122,20 @@ impl<const N: usize, F: FiniteField> Terms<N, F> {
         }
     }
 
+    /// Drops the terms and their storage; the element keeps its lead and signature.
+    fn release(&mut self) {
+        *self = match self {
+            Terms::Full { .. } => Terms::Full {
+                terms: Vec::new(),
+                hashes: Vec::new(),
+            },
+            Terms::Ids { .. } => Terms::Ids {
+                ids: Vec::new(),
+                coeffs: Vec::new(),
+            },
+        };
+    }
+
     /// Bytes of additive hashes, which [`SigF4Statistics::signature_metadata_bytes`] counts.
     fn hash_bytes(&self) -> usize {
         match self {
@@ -474,6 +488,10 @@ pub(super) fn run<const N: usize, F: FiniteField>(
 
     // Interreduce from the engine's rows (G2-2); a budget refusal falls back to the polynomial
     // route below, which materializes the whole signature basis first.
+    // Read before interreduction, which may release the terms.
+    let hash_bytes: usize = engine.basis.iter().map(|e| e.terms.hash_bytes()).sum();
+    engine.stats.signature_basis_terms = engine.basis.iter().map(|e| e.terms.len()).sum();
+    engine.stats.signature_basis_term_bytes = engine.basis.iter().map(|e| e.terms.bytes()).sum();
     let interreduction = Instant::now();
     let direct = if inconsistent || early.is_some() {
         None
@@ -494,7 +512,12 @@ pub(super) fn run<const N: usize, F: FiniteField>(
             };
         }
         let should_stop = || wall.is_some_and(|(clock, budget)| clock.elapsed() >= budget);
-        match engine.interreduce_in_columns(limits, should_stop) {
+        // The research builds below materialize the signature basis after this stage.
+        let release = !cfg!(any(
+            feature = "research-sigf4-split",
+            feature = "research-sigf4-usage"
+        ));
+        match engine.interreduce_in_columns(limits, release, should_stop) {
             Ok(done) => Some(done),
             Err(columns::Declined::Refused) => None,
             Err(columns::Declined::Stopped { elements }) => {
@@ -553,13 +576,7 @@ pub(super) fn run<const N: usize, F: FiniteField>(
         + engine.syzygies.len() * (size_of::<Monomial<N>>() + size_of::<u64>() + 1)
         + engine.stats.peak_pending * size_of::<Pending<N>>()
         + engine.table.bytes()
-        + engine
-            .basis
-            .iter()
-            .map(|e| e.terms.hash_bytes())
-            .sum::<usize>();
-    engine.stats.signature_basis_terms = engine.basis.iter().map(|e| e.terms.len()).sum();
-    engine.stats.signature_basis_term_bytes = engine.basis.iter().map(|e| e.terms.bytes()).sum();
+        + hash_bytes;
     #[cfg(feature = "research-adjacent")]
     if let Some(census) = engine.adjacent.take() {
         engine.stats.adjacent = census.batches;
