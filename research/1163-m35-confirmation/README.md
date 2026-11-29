@@ -87,7 +87,7 @@ None selects rows, arms or repetitions by their times.
    is a metadata error, not a different build.
 2. **`score` prints completed-row figures for an incomplete regime.** They are in brackets and score
    no gate; the verdict stays *incomplete*. They were added after the first-pass read to show the
-   size of the gap on the rows that finished (`3d6c9e39`).
+   size of the gap on the rows that finished (`3d6c9e39`, tag `measured/1163-scorer`).
 3. **A raised-limit diagnostic outside the scored protocol (§8.3).** Job `env` runs ZF's signature
    engine with `--research-envelope` on the three cells that stopped on the shipping live-entry
    budget. It needs `research-sigf4`, so it uses a second binary from the same archive. Its first
