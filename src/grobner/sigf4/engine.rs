@@ -364,6 +364,12 @@ pub(super) fn run<const N: usize, F: FiniteField>(
     if inputs.is_empty() {
         return Ok(Vec::new());
     }
+    #[cfg(any(test, feature = "research-sigf4"))]
+    if options.false_zero.is_some() && options.parallel_cascade {
+        return Err(SigF4Error::Unsupported {
+            reason: "a #1309 false zero is injected in the serial pass only",
+        });
+    }
     #[cfg(feature = "research-sigf4-variants")]
     let _variant = {
         if options.variant != Default::default()
@@ -1591,10 +1597,15 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 split.serial_reducer_products += later - cascade;
                 split.cascading_targets += usize::from(cascade > 0);
             }
-            let kind = block.classify(&t, &out);
+            #[allow(unused_mut)]
+            let mut kind = block.classify(&t, &out);
             #[cfg(feature = "research-run-test")]
             if let Some(census) = run_census.as_mut() {
                 census.after(index, kind, earlier + later);
+            }
+            #[cfg(any(test, feature = "research-sigf4"))]
+            if kind != Kind::Zero {
+                kind = self.inject_false_zero(&t, kind);
             }
             if kind == Kind::Element {
                 let inverse = out[0].1.inverse();
@@ -1826,6 +1837,25 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         self.stats.elimination += clock.elapsed();
         Ok(Some(finish_batch(results, columns, self.batch_ids())))
+    }
+
+    /// #1309: count a nonzero row of the serial pass, and return it as a zero row if it is the
+    /// one [`SigF4Options::false_zero`] names.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    fn inject_false_zero(&mut self, t: &Signature<N>, kind: Kind) -> Kind {
+        let k = self.stats.nonzero_rows;
+        self.stats.nonzero_rows += 1;
+        if self.options.false_zero != Some(k) {
+            return kind;
+        }
+        self.stats.false_zero = Some(super::FalseZero {
+            degree: t.degree(),
+            index: t.index,
+            input_row: *t == Signature::new(self.inputs[t.index as usize][0].0, t.index),
+            element: kind == Kind::Element,
+            batch: self.stats.batches,
+        });
+        Kind::Zero
     }
 
     /// Design 1's per-target accounting: a zero row records its syzygy signature (RFC T6), a

@@ -156,6 +156,13 @@ pub struct SigF4Options {
     #[cfg(any(test, feature = "research-sigf4"))]
     #[doc(hidden)]
     pub reference_pairs: bool,
+    /// #1309's fault injection: settle the `k`-th nonzero row of the serial pass (0-based, counted
+    /// over the run in settlement order) as a zero row, as a false pass of a randomized zero test
+    /// would. The row is dropped before any later target of its batch can use it as a pivot.
+    /// Refused with [`parallel_cascade`](Self::parallel_cascade), whose batches settle elsewhere.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    #[doc(hidden)]
+    pub false_zero: Option<usize>,
 }
 
 impl Default for SigF4Options {
@@ -197,6 +204,8 @@ impl Default for SigF4Options {
             interreduction_live_entries: None,
             #[cfg(any(test, feature = "research-sigf4"))]
             reference_pairs: false,
+            #[cfg(any(test, feature = "research-sigf4"))]
+            false_zero: None,
         }
     }
 }
@@ -372,6 +381,26 @@ pub struct SigF4Statistics {
     /// #1296's per-batch run-test census, when [`SigF4Options::run_test`] asked for it.
     #[cfg(feature = "research-run-test")]
     pub run_test: Vec<run_test::RunTestBatch>,
+    /// #1309: nonzero rows the serial pass settled, and the row [`SigF4Options::false_zero`]
+    /// turned into a zero row, if the run reached it.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    pub nonzero_rows: usize,
+    #[cfg(any(test, feature = "research-sigf4"))]
+    pub false_zero: Option<FalseZero>,
+}
+
+/// #1309: the row a fault injection settled as zero.
+#[cfg(any(test, feature = "research-sigf4"))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FalseZero {
+    /// The row's signature degree and generator index.
+    pub degree: u64,
+    pub index: u32,
+    /// The row was input `index` itself (signature `lead(f_index) e_index`).
+    pub input_row: bool,
+    /// The row would have made a basis element; otherwise it was singular.
+    pub element: bool,
+    pub batch: usize,
 }
 
 /// #1185: where pair bookkeeping does its work, by criterion and data structure. Counts only, so a

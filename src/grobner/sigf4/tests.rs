@@ -1502,3 +1502,64 @@ fn test_lane_threshold_binds_the_31_bit_lane() {
     assert_eq!(result.unwrap(), f4(&system, GREVLEX).unwrap());
     assert_eq!(statistics.lane_batches, 0);
 }
+
+/// #1309: a false zero past the run's last nonzero row changes nothing, and the count of nonzero
+/// rows is the same with and without the option.
+#[test]
+fn test_a_false_zero_past_the_last_row_is_the_exact_run() {
+    let system = katsura::<5, Zp32003>();
+    let expected = f4(&system, GREVLEX).unwrap();
+    let (exact, plain) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
+    assert_eq!(exact.unwrap(), expected);
+    assert!(plain.nonzero_rows > 0);
+    assert_eq!(plain.false_zero, None);
+    let options = SigF4Options {
+        false_zero: Some(plain.nonzero_rows),
+        ..SigF4Options::default()
+    };
+    let (result, statistics) = sig_f4_reported(&system, GREVLEX, &options);
+    assert_eq!(result.unwrap(), expected);
+    assert_eq!(statistics.nonzero_rows, plain.nonzero_rows);
+    assert_eq!(statistics.false_zero, None);
+}
+
+/// #1309: every injected false zero leaves the output inside the ideal, and at least one of them
+/// leaves it short of a Gröbner basis, which the exact certificate then reports.
+#[test]
+fn test_a_false_zero_stays_in_the_ideal_and_can_lose_the_basis() {
+    let system = katsura::<4, Zp32003>();
+    let expected = f4(&system, GREVLEX).unwrap();
+    let rows = sig_f4_reported(&system, GREVLEX, &SigF4Options::default())
+        .1
+        .nonzero_rows;
+    let mut wrong = 0;
+    for k in 0..rows {
+        let options = SigF4Options {
+            false_zero: Some(k),
+            ..SigF4Options::default()
+        };
+        let (result, statistics) = sig_f4_reported(&system, GREVLEX, &options);
+        let output = result.expect("a false zero only prunes work");
+        assert!(statistics.false_zero.is_some(), "row {k} was reached");
+        for g in &output {
+            assert!(g.normal_form(&expected, GREVLEX).is_zero(), "row {k}");
+        }
+        if output != expected {
+            wrong += 1;
+            assert!(!certify_f4_output(&system, &output, GREVLEX).checks_passed());
+        }
+    }
+    assert!(wrong > 0, "no false zero of {rows} changed the output");
+}
+
+/// #1309: the injection is refused where the parallel cascade would settle the batch.
+#[test]
+fn test_a_false_zero_is_refused_under_the_parallel_cascade() {
+    let options = SigF4Options {
+        false_zero: Some(0),
+        parallel_cascade: true,
+        ..SigF4Options::default()
+    };
+    let (result, _) = sig_f4_reported(&katsura::<4, Zp32003>(), GREVLEX, &options);
+    assert!(matches!(result, Err(SigF4Error::Unsupported { .. })));
+}
