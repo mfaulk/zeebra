@@ -48,6 +48,7 @@ case "$1" in
         python3 tools/test/pivot-discovery-study-test.py
         python3 research/concurrent-pivots/summarize.py
         python3 -m unittest discover -s research/waiting-row -p 'test_*.py'
+        python3 research/m36-scoreboard/test_scoreboard.py
         evidence="$(mktemp)"
         python3 research/waiting-row/evidence.py > "$evidence"
         diff -u research/waiting-row/evidence.json "$evidence"

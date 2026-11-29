@@ -1,0 +1,53 @@
+# M36 scoreboard: the seven-arm manifests and the five-score reader (#1331)
+
+Package A (#1321) uses this tooling to read M36's scores. The plan is
+[`MILESTONE-PROBABILISTIC-SOLVING.md`](../../docs/MILESTONE-PROBABILISTIC-SOLVING.md). Nothing has
+been measured with it yet; `test_scoreboard.py` exercises it on synthetic records.
+
+## Session
+
+```bash
+S=research/m36-scoreboard/scoreboard.py
+python3 $S inputs   --panel PANEL --catalog CATALOG --out $IN                     # no certified requests yet
+python3 $S manifest --panel PANEL --inputs $IN --job probe ... > probe.json         # Zeebra exact, 1 worker, once
+tools/bench-job submit probe.json && tools/bench-job run <id>
+python3 $S extract  --job-dir $JOBS/<id> --inputs $IN --out probe.jsonl.gz
+python3 $S inputs   --panel PANEL --catalog CATALOG --out $IN --times probe.jsonl.gz # certified deadlines
+python3 $S manifest ... --job r-5 --times probe.jsonl.gz > r5.json                   # rows under 60 s
+python3 $S manifest ... --job r-3 --times probe.jsonl.gz > r3.json                   # rows over 60 s
+python3 $S manifest ... --job certified > certified.json
+# submit, run and extract each, then:
+python3 $S score --panel PANEL r5.jsonl.gz r3.jsonl.gz certified.jsonl.gz
+python3 $S manifest ... --job extend --rows ID,... --reps 4 > extend.json            # only rows the reader lists
+```
+
+The manifest options name each arm's binary and flags: `--zeebra`, `--zeebra-commit`, `--exact`
+(default `--engine adaptive`), `--probabilistic`, `--grobx`, `--grobx-gated` and `--gated-patch`.
+`--agent` is the claim id.
+
+## How the plan's rules are read
+
+| Plan | Here |
+|---|---|
+| §8 rule 4, seven arms | `zeebra-exact` and `zeebra-prob`, each at 1 and 16 workers, plus `grobx`, `grobx-gated` and `grobx-certified`, all three at 1 worker. The certified arm runs in its own job. |
+| §8 rule 5, repetitions | `r-5` holds rows whose slowest median in `--times` is at most 60 s, and `r-3` the rest. `extend` adds repetitions to named rows. The reader lists the rows whose interval contains 1.10. |
+| §8 rule 3, certified deadline | `inputs --times` writes `grobx-certified.json` with `wall_ns` set to twice Zeebra's exact one-worker median, capped at 300 s, and `digest_only`. It is read once. A certified attempt stopped at that deadline is *truncated*: the row reads `R < 0.5` and enters the regime mean at 0.5, which errs against Zeebra. A stop well before the deadline (memory, say) is incomplete. |
+| §1 scores | Q1 is `zeebra-prob@1` ÷ `grobx@1`. Q2a and Q2b are `zeebra-exact@1` ÷ `grobx-certified@1` and ÷ `grobx-gated@1`. Q3 is `zeebra-prob@16` ÷ `grobx@1`. Q4a and Q4b are `zeebra-exact@16` against the two exact arms. P is `zeebra-point@1` ÷ `grobx-point@1`; no manifest builds those arms yet (package H), so P reads *not read* until it has records. |
+| §6 met | Every panel row completes on both arms. Each regime's geometric mean is at most 1.00 with an upper 95% bound at most 1.05. No row's median exceeds 1.10. *Strict dominance* is every row's upper bound below 1.00. **Each regime must pass on its own**; a mean pooled across regimes is not read. |
+| §6 regime mean | As #1163: the geometric mean within each lineage, then across lineages. The percentile bootstrap resamples each row's repetitions. |
+| §6 Q3 second condition | Two lineages, every row complete, with a geometric mean of `zeebra-prob@16` ÷ `zeebra-exact@16` at most 0.87. If it fails, Q3 is read on `zeebra-exact@16` ÷ `grobx@1` and reported as *met by the exact engine* or missed. |
+| §6 bounds | A probabilistic attempt's reply must carry `failure_bound`, the whole-call bound of the #1326 contract. It must be at most 2⁻³² at 64-bit primes and 2⁻³⁰ at 31-bit primes. An unstated bound or one over the target misses the score. |
+| §6 digests | Every complete attempt on a row, across arms, carries the same `reduced-basis-v1` digest. A disagreement misses every score on that row. The scored grobx arms print their basis, as in M35, so `extract` can digest it. |
+| Pairing | Attempts pair on `(job, rep)`, the rotation's interleaving. A row whose arms do not hold the same three or more repetitions is resampled independently, the certified arm included. |
+| Gated arm | `grobx-gated` is `configuration: modified` in the manifest, with the patch digest in its build provenance (#1332). |
+
+## Not done here
+
+- **The probabilistic arm's flags.** `m34_matrix` has no probabilistic engine yet. Packages B
+  (#1322) and F (#1326) define it, and it must print `failure_bound`.
+- **The gated grobx build** is #1332.
+- **The panel file** is #1333. The reader needs `id`, `regime`, `lineage`, `bits` and `split` per
+  row (`score --split` reads one split).
+- **`bench-job run` on the laptop.** It needs Linux (`taskset`, cpusets). The development-mode
+  check of one real row ran each manifest cell's argv directly. It is recorded in the PR that added
+  this directory.
