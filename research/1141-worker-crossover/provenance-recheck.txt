@@ -1,0 +1,17 @@
+commit=65e0d01b (65e0d01bbf2e8cba00df40647c6b900c152b231b; main 44e869d7 plus the shipped rule and this directory's harness), tag measured/1141-shipped
+purpose=staleness (regression) check before shipping; the 20 scored rows were read at e98322f4, so this is not a held-out read
+host=Linux x86_64 AMD Ryzen Threadripper PRO 5995WX 64-Cores
+rustc=rustc 1.99.1 (58cf8f9c3 2026-10-13)
+binary=sig_f4_study, git archive 65e0d01b | tar -x; cargo build --release --features research-sigf4 --example sig_f4_study (repository .cargo/config.toml, RUSTC_WRAPPER="")
+binary_sha256=ad138b9d3869868525f97f6f2368730e5d4ad5f4056afd523ea05781dc9b3468
+job=tools/bench-job d1fdea5d2f95, mode dev, manifest_sha256=d1fdea5d2f958643ae1c830eefc7883086991268dcd9f4303761956b4cd3f108
+journal_sha256=11238495e34499e1f5ae97213f8f2f81728e43ea97c595f7434c7bdf69642d7c
+placement=CCDs 1-2 reserved by another session (tools/bench-reserve.sh), CCD-scoped benchlock; run.cpus 8-23, w workers on CPUs 8..8+w-1
+plan=24 rows (20 scored, 4 controls) x w in {4, 8, 16} x arms {f4, sigf4} x 5 repetitions, arms rotated per repetition: 720 attempts, all ok
+timing=multicore process wall, fresh process per attempt, cpu-context before and after each
+START first attempt 2026-11-29T20:36Z (runner queued on the lock from 18:08Z)
+END   2026-11-29T21:13:34Z
+load_start=machine-wide 1-minute load at each attempt, 9.1-54.7 (other sessions' builds outside the reservation)
+contamination=103 of 720 attempts flagged by bench-job's rules (bench clock more than 3% off its group median, sibling CPU time) and dropped from the medians; foreign CPU time on the bench CPUs was at most 2.0% in any attempt, and 10 attempts saw a compiler process on a bench CPU (7 of them flagged). One cell is left with 1 clean attempt, the rest with 2-5. Counting every attempt gives the same agreement (candidate 43, incumbent 19 of 60).
+routes=untimed, outside the reservation: the entry point at 1, 4, 8 and 16 workers took the route the shipped rule predicts on all 24 rows (96 of 96)
+features=every row's features equal the probe's at e98322f4
