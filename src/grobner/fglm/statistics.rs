@@ -259,6 +259,11 @@ pub struct FglmStatistics {
     /// independent, so it prices a fallback where a time cannot (#1264).
     pub wiedemann_products: usize,
 
+    /// Berlekamp–Massey runs on sequence prefixes, at the doubling checkpoints where a stable
+    /// short recurrence may stop the sequence early (#1274). They are the price the shape rows
+    /// pay for the early stop; none of them applies a product.
+    pub wiedemann_prefix_recurrences: usize,
+
     /// Why selection or certification used the classical walk, if applicable.
     pub wiedemann_fallback: Option<super::WiedemannFallback>,
 
