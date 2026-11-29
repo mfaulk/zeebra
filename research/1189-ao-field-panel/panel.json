@@ -1,0 +1,49 @@
+{
+ "schema": "ao-field-panel-v1",
+ "issue": 1189,
+ "scope": "Item 1 of #1189 only: the structured panel rows re-keyed at the fields arithmetization-oriented hashes and proof systems use. Item 2 (round-reduced AO permutation generators) waits on the owner decision on #1189 about which AO systems are public, and is not in this panel.",
+ "declared": "2026-11-28, before any timing of these records was read",
+ "relation_to_m35": "A new panel. It does not edit, extend or replace the #1162 panel (research/1162-m35-baseline/panel.json), its baseline or its regime declaration, and it reads none of M35's validation or confirmation cohorts. Its families are M35 development families (katsura, eco, cyclic, noon, app/chandrasekhar-h); some of their (row, field) pairs are also #1162 or #1200 development rows (for example katsura-12@babybear), and those records are rebuilt here by the same generators and are digest-identical. No zb/planted-dense or zb/planted-sparse row, and no MQ row, is used.",
+ "grobx": {"version": "0.155.1", "rev": "8005a2a1", "driver": "tools/external/grobx-driver (pinned source and lockfile), driven only through its JSON interface"},
+ "fields": {
+  "babybear": {"characteristic": "2013265921", "why": "15 * 2^27 + 1: Plonky3, RISC Zero, SP1"},
+  "koalabear": {"characteristic": "2130706433", "why": "2^31 - 2^24 + 1: Plonky3"},
+  "m31": {"characteristic": "2147483647", "why": "Mersenne31, 2^31 - 1: Circle STARKs (Stwo)"},
+  "goldilocks": {"characteristic": "18446744069414584321", "why": "2^64 - 2^32 + 1: Plonky2, Polygon Miden"},
+  "bn254": {"characteristic": "21888242871839275222246405745257275088548364400416034343698204186575808495617", "capability": true, "why": "BN254 scalar field: Groth16/PLONK circuits (Poseidon over BN254)"},
+  "bls12-381": {"characteristic": "52435875175126190479447740508185965837690552500527637822603658699938581184513", "capability": true, "why": "BLS12-381 scalar field: Zcash, Filecoin, Ethereum KZG"}
+ },
+ "capability_rule": "grobx 0.155.1 needs p < 2^64 (the pinned driver reads the modulus as u64), so at bn254 and bls12-381 a row is scored 'completes / cannot run': whether Zeebra completes under the shipping limits, and the driver's refusal, observed rather than assumed.",
+ "tasks": {
+  "gb": "reduced grevlex basis",
+  "lex": "reduced lex basis (Zeebra: engine grevlex basis, then FGLM; grobx: order lex, its default lex route)",
+  "point": "one point over the base field (Zeebra only: solve_from_lex_basis over its lex basis; the pinned driver has no point objective)"
+ },
+ "workers": {
+  "declared": [1, 16],
+  "laptop_dev": "1 and 14 (the development host has 14 cores; 16 would oversubscribe it). The pinned grobx driver refuses workers != 1 outside its thread probe, so grobx runs at one worker only."
+ },
+ "arms": {
+  "zeebra": ["f4", "adaptive"],
+  "grobx": ["grobx (raw, its randomized default)", "grobx-certified (exact: deterministic rows reduction plus its exact checker)"]
+ },
+ "envelope": {"wall_s": 300, "rss_gib": 16, "zeebra_limits": "shipping defaults", "laptop_dev_wall_s": 120},
+ "families": [
+  {"lineage": "katsura", "role": "structured", "rows": ["katsura-9", "katsura-12"],
+   "fields": ["babybear", "koalabear", "m31", "goldilocks", "bn254", "bls12-381"]},
+  {"lineage": "eco", "role": "structured", "rows": ["eco-12"],
+   "fields": ["babybear", "koalabear", "m31", "goldilocks", "bn254", "bls12-381"]},
+  {"lineage": "cyclic", "role": "structured", "rows": ["cyclic-7"],
+   "fields": ["babybear", "koalabear", "m31", "goldilocks", "bn254", "bls12-381"]},
+  {"lineage": "noon", "role": "structured (mixed degree)", "rows": ["noon-9"],
+   "fields": ["babybear", "koalabear", "m31", "goldilocks", "bn254", "bls12-381"]},
+  {"lineage": "app/chandrasekhar-h", "role": "structured (application-derived)", "rows": ["gen-chandrasekhar-h-11", "gen-chandrasekhar-h-12"],
+   "fields": ["babybear", "koalabear", "m31", "goldilocks", "bn254", "bls12-381"]}
+ ],
+ "pairing_field_generation": "m33_qualify has no 254/255-bit field, so a katsura/eco/cyclic/noon record at bn254 or bls12-381 lifts the generator's integer coefficients from its m31 and goldilocks records (symmetric residues) and reduces them at the pairing prime. The build asserts the two lifts are equal, which holds only when every coefficient is a small integer, as in all four generators. Chandrasekhar-H is reduced from its exact M34 input at every prime.",
+ "excluded": {
+  "eco-13, gen-chandrasekhar-h-13": "12-45 s per grevlex attempt at one worker in #1162/#1200; left out of the laptop development read to keep it inside one session, not for a property of the rows. A bench-host read may add them.",
+  "cyclic-8": "positive-dimensional, so it has no lex basis by FGLM and no finite point set",
+  "MQ and GF(2) rows": "dense MQ cannot be generated above 2^63, and the MQ lineages share their mechanism with M35's confirmation families (#1161)"
+ }
+}

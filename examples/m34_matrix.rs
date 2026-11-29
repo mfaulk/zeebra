@@ -4,7 +4,18 @@
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
 //!     [--engine f4|cap16|adaptive|sig|fallback] [--workers N] [--wall-s S] [--stages] [--lane31]
 //!     [--hilbert off|observe|certified-zeros+N] [--research-envelope]
-//!     [--carry restart@D|continue@D|restart@fall|continue@fall]
+//!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
+//!
+//! `--task` (#1189) picks what the attempt computes. `gb`, the default, is the reduced grevlex
+//! basis. `lex` converts the engine's grevlex basis to the reduced lex basis by FGLM, inside what
+//! remains of the wall budget, and `basis_sha256` is then the lex basis' digest with order "lex".
+//! `point` adds the library's one-point search over that lex basis (`solve_from_lex_basis`, seeded
+//! RNG) and reports `point` (found / none / inconsistent) and `coordinates`. `call_ns` charges every
+//! stage; `grevlex_ns`, `fglm_ns` and `search_ns` split it.
+//!
+//! Coefficients and the characteristic are read as decimal of any width, so BN254's and
+//! BLS12-381's scalar fields are instantiated too (#1189). grobx needs p < 2^64, so those rows are
+//! capability rows: Zeebra completes or does not, and grobx cannot run.
 //!
 //! `--lane31` (#1183) sets `F4Options::prime31_lane` and `SigF4Options::prime31_lane`: the 31-bit
 //! lane on F4's serial forward pass and in the signature engine's reduction, for primes between
@@ -46,17 +57,19 @@
 //! (`tools/m34_public_corpus.py basis_digest`), so it compares directly with the panel's
 //! `references.json`.
 
+use rand::{rngs::StdRng, SeedableRng};
 use std::time::{Duration, Instant};
 #[cfg(feature = "research-sigf4")]
 use zeebra::grobner::{F4Error, ShippingReason, SignatureRoute};
 use zeebra::{
     fields::{
-        BabyBear, KoalaBear, PrimeFieldElement64, Zp18446744073709551557, Zp2, Zp2147483647,
-        Zp32003,
+        BabyBear, Bls12_381Fr, Bn254Fr, KnownOrder, KoalaBear, PrimeFieldElement64,
+        Zp18446744073709551557, Zp2, Zp2147483647, Zp32003,
     },
     grobner::{
-        f4_reported, F4Options, F4Statistics, GradedEngine, HilbertSelection, ParallelForward,
-        ParallelSymbolic,
+        f4_reported, fglm_to_lex_with_control, solve_from_lex_basis, F4Options, F4Statistics,
+        FglmControl, FglmOptions, GradedEngine, HilbertSelection, ParallelForward,
+        ParallelSymbolic, SolveOptions, SolveOutcome,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -78,6 +91,28 @@ struct Args {
     research_envelope: bool,
     /// `--carry`: continue (true) or restart, and the boundary degree (`None` for `@fall`).
     carry: Option<(bool, Option<u64>)>,
+    task: Task,
+}
+
+/// `--task` (#1189): what the attempt computes. Every task starts from the engine's grevlex basis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Task {
+    /// `gb`: the reduced grevlex basis.
+    GrevlexBasis,
+    /// `lex`: the reduced lex basis, by FGLM from the grevlex basis.
+    LexBasis,
+    /// `point`: one point, by the library's search over that lex basis.
+    OnePoint,
+}
+
+impl Task {
+    fn name(self) -> &'static str {
+        match self {
+            Task::GrevlexBasis => "gb",
+            Task::LexBasis => "lex",
+            Task::OnePoint => "point",
+        }
+    }
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -92,6 +127,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         hilbert: HilbertSelection::Off,
         research_envelope: false,
         carry: None,
+        task: Task::GrevlexBasis,
     };
     let mut it = raw.iter();
     while let Some(arg) = it.next() {
@@ -107,6 +143,14 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--hilbert" => a.hilbert = hilbert_selection(&value()?)?,
             "--research-envelope" => a.research_envelope = true,
             "--carry" => a.carry = Some(carry(&value()?)?),
+            "--task" => {
+                a.task = match value()?.as_str() {
+                    "gb" => Task::GrevlexBasis,
+                    "lex" => Task::LexBasis,
+                    "point" => Task::OnePoint,
+                    t => return Err(format!("unknown task {t}")),
+                }
+            }
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -151,9 +195,26 @@ fn hilbert_selection(mode: &str) -> Result<HilbertSelection, String> {
 struct Record {
     id: String,
     digest: String,
-    characteristic: u64,
+    /// Decimal, so the 254- and 255-bit pairing scalar fields (#1189) are records too.
+    characteristic: String,
     variables: Vec<String>,
-    equations: Vec<Vec<(u64, Vec<u32>)>>,
+    /// Coefficients as decimal residues, read into the field by [`from_decimal`].
+    equations: Vec<Vec<(String, Vec<u32>)>>,
+}
+
+/// The element of `F` congruent to the non-negative decimal `digits`, of any width.
+fn from_decimal<F: FiniteField>(digits: &str) -> Result<F, String> {
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("not a decimal residue: {digits:?}"));
+    }
+    // Horner in base 10^18, the largest power of ten below 2^64.
+    let mut value = F::zero();
+    for chunk in digits.as_bytes().chunks(18) {
+        let text = std::str::from_utf8(chunk).expect("ASCII digits");
+        let shift = (0..chunk.len()).fold(F::one(), |s, _| s * F::new(10));
+        value = value * shift + F::new(text.parse().expect("at most 18 digits"));
+    }
+    Ok(value)
 }
 
 fn find_record(catalog: &str, id: &str) -> Result<Record, String> {
@@ -178,9 +239,10 @@ fn find_record(catalog: &str, id: &str) -> Result<Record, String> {
     if field.get("extension_degree").and_then(Json::as_int) != Some(1) {
         return Err(format!("{id}: only prime fields are supported"));
     }
-    let characteristic = text(field.get("characteristic"), "characteristic")?
-        .parse::<u64>()
-        .map_err(|e| format!("{id}: characteristic: {e}"))?;
+    let characteristic = text(field.get("characteristic"), "characteristic")?;
+    if characteristic.is_empty() || !characteristic.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("{id}: characteristic is not a decimal integer"));
+    }
     let variables = record
         .get("variables")
         .map_or(&[][..], Json::items)
@@ -192,9 +254,13 @@ fn find_record(catalog: &str, id: &str) -> Result<Record, String> {
         let mut terms = Vec::new();
         for term in equation.items() {
             let coefficient = match term.get("coefficient").map(Json::items) {
-                Some([c]) => text(Some(c), "coefficient")?
-                    .parse::<u64>()
-                    .map_err(|e| format!("{id}: coefficient: {e}"))?,
+                Some([c]) => {
+                    let c = text(Some(c), "coefficient")?;
+                    if c.is_empty() || !c.bytes().all(|b| b.is_ascii_digit()) {
+                        return Err(format!("{id}: coefficient {c:?} is not a decimal residue"));
+                    }
+                    c
+                }
                 _ => return Err(format!("{id}: a prime-field coefficient is one integer")),
             };
             let exponents = term
@@ -232,7 +298,7 @@ fn polynomials<const N: usize, F: FiniteField>(
         .map(|terms| {
             let terms: Vec<(F, Monomial<N>)> = terms
                 .iter()
-                .map(|(c, e)| (F::new(*c), Monomial::new(e)))
+                .map(|(c, e)| (from_decimal(c).expect("validated"), Monomial::new(e)))
                 .collect();
             MultivariatePolynomial::new(&terms)
         })
@@ -265,9 +331,13 @@ fn json_string(s: &str) -> String {
 /// `reduced-basis-v1`: the compact, sorted-key JSON of `{basis, field, format, order, variables}`,
 /// each element monic at its grevlex leading term with its terms sorted by exponent tuple, and the
 /// elements sorted by their encoded bytes; exactly `tools/m34_public_corpus.py basis_digest`.
+///
+/// `order` is the basis' order as the digest names it, "grevlex" or (#1189) "lex". The scaling is
+/// grevlex-monic under either, as `basis_digest` does; it only has to be canonical.
 fn reduced_basis_digest<const N: usize, F: FiniteField>(
     basis: &[MultivariatePolynomial<N, F>],
     record: &Record,
+    order: &str,
 ) -> String {
     let mut elements: Vec<String> = basis
         .iter()
@@ -290,9 +360,10 @@ fn reduced_basis_digest<const N: usize, F: FiniteField>(
     elements.sort_unstable();
     let variables: Vec<String> = record.variables.iter().map(|v| json_string(v)).collect();
     let text = format!(
-        "{{\"basis\":[{}],\"field\":{{\"characteristic\":\"{}\",\"defining_polynomial\":[],\"extension_degree\":1}},\"format\":\"reduced-basis-v1\",\"order\":\"grevlex\",\"variables\":[{}]}}",
+        "{{\"basis\":[{}],\"field\":{{\"characteristic\":\"{}\",\"defining_polynomial\":[],\"extension_degree\":1}},\"format\":\"reduced-basis-v1\",\"order\":{},\"variables\":[{}]}}",
         elements.join(","),
         record.characteristic,
+        json_string(order),
         variables.join(",")
     );
     sha256_hex(text.as_bytes())
@@ -434,7 +505,7 @@ const RESEARCH_MATRIX_SIDE: usize = 20_000_000;
 #[cfg(feature = "research-sigf4")]
 const RESEARCH_LIVE_BYTES: usize = 48 << 30;
 
-fn run<const N: usize, F: FiniteField>(record: &Record, args: &Args) -> Vec<(&'static str, Json)> {
+fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'static str, Json)> {
     let system = polynomials::<N, F>(record);
     let clock = Instant::now();
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
@@ -502,6 +573,18 @@ fn run<const N: usize, F: FiniteField>(record: &Record, args: &Args) -> Vec<(&'s
             (result.map_err(|e| format!("{e:?}")), route)
         }
     };
+    let grevlex = clock.elapsed();
+    let (result, order) = match (args.task, result) {
+        (Task::GrevlexBasis, result) => (result, "grevlex"),
+        (task, Ok(basis)) => {
+            staged.push(("grevlex_ns", Json::nanos(grevlex)));
+            (
+                finish_task(task, &system, &basis, args, grevlex, &mut staged),
+                "lex",
+            )
+        }
+        (_, Err(e)) => (Err(e), "lex"),
+    };
     let call = clock.elapsed();
     let status = match &result {
         Ok(_) => "complete",
@@ -510,6 +593,7 @@ fn run<const N: usize, F: FiniteField>(record: &Record, args: &Args) -> Vec<(&'s
     };
     let mut fields = vec![
         ("status", Json::string(status)),
+        ("task", Json::string(args.task.name())),
         (
             "error",
             result.as_ref().err().map_or(Json::Null, Json::string),
@@ -525,7 +609,7 @@ fn run<const N: usize, F: FiniteField>(record: &Record, args: &Args) -> Vec<(&'s
         (
             "basis_sha256",
             result.as_ref().map_or(Json::Null, |b| {
-                Json::string(reduced_basis_digest(b, record))
+                Json::string(reduced_basis_digest(b, record, order))
             }),
         ),
         (
@@ -539,6 +623,42 @@ fn run<const N: usize, F: FiniteField>(record: &Record, args: &Args) -> Vec<(&'s
     }
     fields.extend(staged);
     fields
+}
+
+/// The lex and point tasks after the engine's grevlex `basis` (#1189), inside what remains of the
+/// wall budget: FGLM to the reduced lex basis, then for `point` the library's search over it. The
+/// result is the lex basis; the point, its outcome and the stage clocks go to `staged`.
+fn finish_task<const N: usize, F: KnownOrder>(
+    task: Task,
+    system: &[MultivariatePolynomial<N, F>],
+    basis: &[MultivariatePolynomial<N, F>],
+    args: &Args,
+    spent: Duration,
+    staged: &mut Vec<(&'static str, Json)>,
+) -> Result<Vec<MultivariatePolynomial<N, F>>, String> {
+    let clock = Instant::now();
+    let control = FglmControl::unlimited().with_time_limit(args.wall.saturating_sub(spent));
+    let (lex, _) = fglm_to_lex_with_control(basis, ORDER, &FglmOptions::default(), &control);
+    staged.push(("fglm_ns", Json::nanos(clock.elapsed())));
+    let lex = lex.map_err(|e| format!("{e:?}"))?;
+    if task == Task::OnePoint {
+        let clock = Instant::now();
+        let mut rng = StdRng::seed_from_u64(1189);
+        let found = solve_from_lex_basis(&lex, system, &SolveOptions::default(), &mut rng);
+        staged.push(("search_ns", Json::nanos(clock.elapsed())));
+        let (outcome, _) = found.map_err(|e| format!("{e:?}"))?;
+        let (name, coordinates) = match outcome {
+            SolveOutcome::Point(point) => (
+                "found",
+                Json::Array(point.iter().map(|c| Json::string(c.to_string())).collect()),
+            ),
+            SolveOutcome::NoBaseFieldPoint => ("none", Json::Null),
+            SolveOutcome::Inconsistent => ("inconsistent", Json::Null),
+        };
+        staged.push(("point", Json::string(name)));
+        staged.push(("coordinates", coordinates));
+    }
+    Ok(lex)
 }
 
 /// The stage clocks `F4Options::measure_stages` fills (`src/grobner/f4/statistics.rs`).
@@ -627,7 +747,7 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
 fn solve(record: &Record, args: &Args) -> Result<Vec<(&'static str, Json)>, String> {
     macro_rules! dispatch {
         ($($p:literal => $f:ty),*) => {
-            match (record.characteristic, record.variables.len()) {
+            match (record.characteristic.as_str(), record.variables.len()) {
                 $(($p, 2) => run::<2, $f>(record, args), ($p, 3) => run::<3, $f>(record, args),
                   ($p, 4) => run::<4, $f>(record, args), ($p, 5) => run::<5, $f>(record, args),
                   ($p, 6) => run::<6, $f>(record, args), ($p, 7) => run::<7, $f>(record, args),
@@ -643,12 +763,15 @@ fn solve(record: &Record, args: &Args) -> Result<Vec<(&'static str, Json)>, Stri
             }
         };
     }
+    // The pairing scalar fields (#1189) are capability rows: grobx needs p < 2^64.
     Ok(dispatch!(
-        2 => Zp2, 32003 => Zp32003, 2147483647 => Zp2147483647,
-        2013265921 => BabyBear, 2130706433 => KoalaBear,
-        18446744073709551557 => Zp18446744073709551557,
-        18446744069414584321 => PrimeFieldElement64<18446744069414584321>,
-        18446744073709551263 => PrimeFieldElement64<18446744073709551263>
+        "2" => Zp2, "32003" => Zp32003, "2147483647" => Zp2147483647,
+        "2013265921" => BabyBear, "2130706433" => KoalaBear,
+        "18446744073709551557" => Zp18446744073709551557,
+        "18446744069414584321" => PrimeFieldElement64<18446744069414584321>,
+        "18446744073709551263" => PrimeFieldElement64<18446744073709551263>,
+        "21888242871839275222246405745257275088548364400416034343698204186575808495617" => Bn254Fr,
+        "52435875175126190479447740508185965837690552500527637822603658699938581184513" => Bls12_381Fr
     ))
 }
 
@@ -661,10 +784,7 @@ fn main() {
     let mut fields = vec![
         ("id", Json::string(&record.id)),
         ("digest", Json::string(&record.digest)),
-        (
-            "characteristic",
-            Json::string(record.characteristic.to_string()),
-        ),
+        ("characteristic", Json::string(&record.characteristic)),
         ("engine", Json::string(&args.engine)),
         ("workers", Json::size(args.workers)),
         ("lane31", Json::Bool(args.lane31)),
@@ -726,7 +846,7 @@ mod tests {
         //   r=json.loads(open("c.json").read())[0];
         //   print(m.basis_digest(r,[{(2,0):3,(0,1):1},{(0,2):1,(0,0):-1}]))'
         assert_eq!(
-            reduced_basis_digest(&basis, &record),
+            reduced_basis_digest(&basis, &record, "grevlex"),
             "57758064fdf86dbe294d5d2209357d19fbaa82d4d6833a546e0156d72eff0bb2"
         );
     }
@@ -971,6 +1091,7 @@ mod tests {
                     hilbert: HilbertSelection::Off,
                     research_envelope: false,
                     carry: None,
+                    task: Task::GrevlexBasis,
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();
@@ -979,5 +1100,93 @@ mod tests {
             })
             .collect();
         assert!(digests.windows(2).all(|w| w[0] == w[1]));
+    }
+
+    /// #1189: BN254 and BLS12-381 records solve (the capability rows grobx cannot run), and the
+    /// 256-bit digest equals `basis_digest` in `tools/m34_public_corpus.py`.
+    #[test]
+    fn pairing_scalar_fields_are_instantiated() {
+        // python3 -c 'import sys; sys.path.insert(0,"tools"); import m34_public_corpus as m;
+        //   r={"field":{"characteristic":BN254,"extension_degree":1,"defining_polynomial":[]},
+        //      "variables":["x1","x2"],"order":"grevlex"};
+        //   print(m.basis_digest(r,[{(2,0):3,(0,1):1},{(0,2):1,(0,0):2147483646}]))'
+        let bn254 = record_at(zeebra::fields::BN254_FR_MODULUS_DECIMAL);
+        let out = solve(&bn254, &args(&[]).unwrap()).unwrap();
+        assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
+        assert_eq!(
+            field_of(&out, "basis_sha256").unwrap().to_json(),
+            "\"56e271e9bb60da0be7b72a80cb9157f073f59c62b274eb55733d387472348b19\""
+        );
+        let bls = record_at(zeebra::fields::BLS12_381_FR_MODULUS_DECIMAL);
+        let out = solve(&bls, &args(&[]).unwrap()).unwrap();
+        assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
+    }
+
+    /// #1189: a coefficient wider than 64 bits is read exactly, not truncated or refused.
+    #[test]
+    fn wide_coefficients_are_read_exactly() {
+        let p = zeebra::fields::BN254_FR_MODULUS_DECIMAL;
+        // p - 1 is -1 in the field.
+        let minus_one = format!("{}6", &p[..p.len() - 1]);
+        assert_eq!(
+            from_decimal::<zeebra::fields::Bn254Fr>(&minus_one).unwrap(),
+            -<zeebra::fields::Bn254Fr as zeebra::One>::ONE
+        );
+        assert_eq!(
+            from_decimal::<Zp2147483647>("2147483648").unwrap(),
+            <Zp2147483647 as zeebra::One>::ONE
+        );
+        assert!(from_decimal::<Zp2147483647>("12a").is_err());
+        assert!(from_decimal::<Zp2147483647>("").is_err());
+    }
+
+    /// #1189: `--task` selects the grevlex basis (default), the lex basis or one point.
+    #[test]
+    fn task_is_parsed() {
+        assert_eq!(args(&[]).unwrap().task, Task::GrevlexBasis);
+        assert_eq!(args(&["--task", "lex"]).unwrap().task, Task::LexBasis);
+        assert_eq!(args(&["--task", "point"]).unwrap().task, Task::OnePoint);
+        assert!(args(&["--task", "all-points"]).is_err());
+    }
+
+    /// #1189: the lex task reports the reduced lex basis under `reduced-basis-v1` with order
+    /// "lex", matching the Python reference; this record's generators are already that basis.
+    #[test]
+    fn lex_task_digest_matches_the_python_reference() {
+        // As `digest_matches_the_python_reference`, with `dict(r, order="lex")`.
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        for engine in ["f4", "adaptive"] {
+            let a = args(&["--task", "lex", "--engine", engine]).unwrap();
+            let out = solve(&record, &a).unwrap();
+            assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
+            assert_eq!(field_of(&out, "task").unwrap().to_json(), "\"lex\"");
+            assert_eq!(
+                field_of(&out, "basis_sha256").unwrap().to_json(),
+                "\"c73e20a9d3ecc0bd22bdbb266a9eee8d389e62aee281305cecd525bf1e9e4195\"",
+                "{engine}"
+            );
+        }
+    }
+
+    /// #1189: the point task returns a point of the system. Over 2^31 - 1, 3 x1^2 + x2 = 0 and
+    /// x2^2 = 1 have a point only at x2 = 1, since -1/3 is a square there and 1/3 is not.
+    #[test]
+    fn point_task_returns_a_point_of_the_system() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let out = solve(&record, &args(&["--task", "point"]).unwrap()).unwrap();
+        assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
+        assert_eq!(field_of(&out, "point").unwrap().to_json(), "\"found\"");
+        let coordinates: Vec<u128> = field_of(&out, "coordinates")
+            .unwrap()
+            .items()
+            .iter()
+            .map(|c| c.as_str().unwrap().parse().unwrap())
+            .collect();
+        let p = 2147483647u128;
+        assert_eq!(coordinates[1], 1);
+        assert_eq!(
+            (3 * coordinates[0] * coordinates[0] + coordinates[1]) % p,
+            0
+        );
     }
 }
