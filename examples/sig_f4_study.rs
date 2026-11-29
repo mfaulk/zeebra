@@ -878,6 +878,131 @@ fn sig_statistics(s: &SigF4Statistics) -> Json {
         ("usage", usage(&s.usage)),
         #[cfg(feature = "research-run-test")]
         ("run_test", run_test_census(&s.run_test)),
+        #[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
+        ("dropped_census", dropped_census(&s.usage, &s.split)),
+    ])
+}
+
+/// #1292's census of the signature-basis elements the reduced basis drops, by the degree of the
+/// batch that made them: how many, what their rows cost, whether a lead already present dominated
+/// them at birth, and how later batches used them. It joins the usage log to the split log's
+/// per-element products by insertion index, and checks the join against the split log's own
+/// dropped totals; `aligned` is false, with no census, if they disagree.
+#[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
+fn dropped_census(
+    u: &zeebra::grobner::sigf4::usage::UsageReport,
+    log: &zeebra::grobner::sigf4::SplitLog,
+) -> Json {
+    use std::collections::BTreeMap;
+    let elements = &u.elements;
+    let products = &log.element_products;
+    let dropped = |i: usize| elements[i].dominated_from.is_some();
+    let aligned = elements.len() == products.len() && {
+        let count = (0..elements.len()).filter(|&i| dropped(i)).count();
+        let cost: u64 = (0..elements.len())
+            .filter(|&i| dropped(i))
+            .map(|i| products[i])
+            .sum();
+        count == log.redundant_elements && cost == log.products_on_redundant_elements
+    };
+    if !aligned {
+        return Json::object([
+            ("aligned", Json::Bool(false)),
+            ("usage_elements", Json::size(elements.len())),
+            ("split_elements", Json::size(products.len())),
+        ]);
+    }
+
+    #[derive(Default)]
+    struct Row {
+        elements: usize,
+        dropped: usize,
+        at_birth: usize,
+        products_dropped: u64,
+        products_dropped_at_birth: u64,
+        products_kept: u64,
+        terms_dropped: u64,
+        reducer_rows_dropped: u64,
+        reducer_rows_kept: u64,
+        target_rows_dropped: u64,
+        rows_after_dominated: u64,
+        dropped_never_reducer: usize,
+        products_dropped_never_reducer: u64,
+        dropped_never_consulted: usize,
+        products_dropped_never_consulted: u64,
+        /// Batches from birth to domination, over the elements dominated after birth.
+        lag_batches: usize,
+    }
+    let mut rows: BTreeMap<u64, Row> = BTreeMap::new();
+    for (i, e) in elements.iter().enumerate() {
+        let degree = u.batches.get(e.born).map_or(0, |b| b.degree);
+        let row = rows.entry(degree).or_default();
+        row.elements += 1;
+        if !dropped(i) {
+            row.products_kept += products[i];
+            row.reducer_rows_kept += e.reducer_rows;
+            continue;
+        }
+        row.dropped += 1;
+        row.products_dropped += products[i];
+        row.terms_dropped += e.terms as u64;
+        row.reducer_rows_dropped += e.reducer_rows;
+        row.target_rows_dropped += e.target_rows;
+        row.rows_after_dominated += e.rows_after_dominated;
+        match e.dominated_from {
+            Some(at) if at == e.born => {
+                row.at_birth += 1;
+                row.products_dropped_at_birth += products[i];
+            }
+            Some(at) => row.lag_batches += at - e.born,
+            None => {}
+        }
+        if e.reducer_rows == 0 {
+            row.dropped_never_reducer += 1;
+            row.products_dropped_never_reducer += products[i];
+        }
+        let consulted = e.reducer_rows + e.target_rows + e.partner_roles + e.rewriter_wins.get();
+        if consulted == 0 {
+            row.dropped_never_consulted += 1;
+            row.products_dropped_never_consulted += products[i];
+        }
+    }
+    let by_degree = rows.iter().map(|(&degree, r)| {
+        Json::object([
+            ("degree", Json::int(degree)),
+            ("elements", Json::size(r.elements)),
+            ("dropped", Json::size(r.dropped)),
+            ("dropped_at_birth", Json::size(r.at_birth)),
+            ("products_dropped", Json::int(r.products_dropped)),
+            (
+                "products_dropped_at_birth",
+                Json::int(r.products_dropped_at_birth),
+            ),
+            ("products_kept", Json::int(r.products_kept)),
+            ("terms_dropped", Json::int(r.terms_dropped)),
+            ("reducer_rows_dropped", Json::int(r.reducer_rows_dropped)),
+            ("reducer_rows_kept", Json::int(r.reducer_rows_kept)),
+            ("target_rows_dropped", Json::int(r.target_rows_dropped)),
+            ("rows_after_dominated", Json::int(r.rows_after_dominated)),
+            ("dropped_never_reducer", Json::size(r.dropped_never_reducer)),
+            (
+                "products_dropped_never_reducer",
+                Json::int(r.products_dropped_never_reducer),
+            ),
+            (
+                "dropped_never_consulted",
+                Json::size(r.dropped_never_consulted),
+            ),
+            (
+                "products_dropped_never_consulted",
+                Json::int(r.products_dropped_never_consulted),
+            ),
+            ("lag_batches", Json::size(r.lag_batches)),
+        ])
+    });
+    Json::object([
+        ("aligned", Json::Bool(true)),
+        ("by_degree", Json::Array(by_degree.collect())),
     ])
 }
 
