@@ -449,8 +449,10 @@ impl<F: FiniteField> RunCensus<F> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OutputCheck {
     pub elements: usize,
-    /// All pairs, and those the product criterion keeps: the combination's terms.
+    /// All pairs, those the product criterion keeps, and those the strict chain criterion then
+    /// keeps (Buchberger's second criterion, as Gebauer–Möller apply it): the combination's terms.
     pub pairs: u64,
+    pub pairs_after_product: u64,
     pub pairs_kept: u64,
     /// Products building the combination (two scaled multiples a pair), and reducing it.
     pub build_products: u64,
@@ -471,6 +473,7 @@ impl OutputCheck {
         Json::object([
             ("elements", n(self.elements)),
             ("pairs", u(self.pairs)),
+            ("pairs_after_product", u(self.pairs_after_product)),
             ("pairs_kept", u(self.pairs_kept)),
             ("build_products", u(self.build_products)),
             ("reduce_products", u(self.reduce_products)),
@@ -526,6 +529,9 @@ pub fn output_check<const N: usize, F: FiniteField>(
         elements: basis.len(),
         ..OutputCheck::default()
     };
+    let divides = |a: &Monomial<N>, b: &Monomial<N>| {
+        a.exponents().iter().zip(b.exponents()).all(|(x, y)| x <= y)
+    };
     let mut rng = seed;
     let mut sum: HashMap<Monomial<N>, F> = HashMap::new();
     for i in 0..monic.len() {
@@ -539,8 +545,22 @@ pub fn output_check<const N: usize, F: FiniteField>(
             {
                 continue;
             }
-            check.pairs_kept += 1;
+            check.pairs_after_product += 1;
             let lcm = Monomial::lcm(&a, &b);
+            // The strict chain criterion: a lead dividing the lcm whose pairs with both have a
+            // strictly smaller lcm. Those pairs are checked or dropped by the same rule, by
+            // induction on the lcm, so this pair's S-polynomial needs no check of its own.
+            let chained = leads.iter().enumerate().any(|(k, c)| {
+                k != i
+                    && k != j
+                    && divides(c, &lcm)
+                    && Monomial::lcm(&a, c) != lcm
+                    && Monomial::lcm(&b, c) != lcm
+            });
+            if chained {
+                continue;
+            }
+            check.pairs_kept += 1;
             let c: F = coefficient(&mut rng);
             for (g, sign) in [(&monic[i], c), (&monic[j], -c)] {
                 let mult = lcm.checked_div(&g[0].0).expect("a lead divides the lcm");
@@ -807,6 +827,11 @@ mod tests {
         assert_eq!(check.elements, basis.len());
         assert_eq!(check.pairs, (basis.len() * (basis.len() - 1) / 2) as u64);
         assert!(check.pairs_kept > 0 && check.reduce_products > 0);
+        assert!(
+            check.pairs_kept < check.pairs_after_product,
+            "the chain criterion drops some"
+        );
+        assert!(check.pairs_after_product < check.pairs);
         assert_eq!(check.remainder_terms, 0, "{check:?}");
 
         // The input is not a Gröbner basis of its ideal: a random S-pair combination survives.

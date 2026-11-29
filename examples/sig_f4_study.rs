@@ -734,7 +734,9 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
             "gf31" => family::<Zp31>(name, fam, n, p),
             "m31" => family::<Zp2147483647>(name, fam, n, p),
             "gf7681" => family::<PrimeFieldElement32<7681>>(name, fam, n, p),
-            // #1248's fields are read through `--catalog` only.
+            // #1296: Katsura-11 at the M35 panel's 64-bit prime, which its catalog does not hold.
+            "w59" => family::<Zp18446744073709551557>(name, fam, n, p),
+            // #1248's other fields are read through `--catalog` only.
             _ => None,
         }
         .ok_or_else(refused)?,
