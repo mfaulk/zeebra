@@ -79,6 +79,47 @@ check_rc "subset: straddling the edge is not inside" 1 $?
 br_subset 'q' 2-3
 check_rc "subset: malformed is rc 64" 64 $?
 
+# --- br_lanes (#1338) ------------------------------------------------------
+#
+# A lane is a CPU list moved, whole CCDs at a time, onto other reserved CCDs. With CCDs 1 and 2
+# reserved here the bench is cores 2-5 and their siblings 8-11.
+
+# A list inside one CCD has a second lane on the other reserved CCD.
+check "lanes: one core moves to the other reserved CCD" "2 4" "$(br_lanes 2 2-5,8-11 | paste -sd' ')"
+check "lanes: a whole CCD's cores move together" "2-3 4-5" "$(br_lanes 2-3 2-5,8-11 | paste -sd' ')"
+# A list given on the second CCD finds the first: the list itself is always lane one.
+check "lanes: the list itself comes first" "4-5 2-3" "$(br_lanes 4-5 2-5,8-11 | paste -sd' ')"
+# SMT siblings move with their cores.
+check "lanes: siblings move with their cores" "2,8 4,10" "$(br_lanes 2,8 2-5,8-11 | paste -sd' ')"
+# A list that already spans every reserved CCD has nowhere else to go.
+check "lanes: a list spanning the reservation is the only lane" "2-5" "$(br_lanes 2-5 2-5,8-11 | paste -sd' ')"
+# Nor does any list when only its own CCD is reserved.
+check "lanes: one reserved CCD is one lane" "2-3" "$(br_lanes 2-3 2-3,8-9 | paste -sd' ')"
+# A core keeps its position within the CCD.
+check "lanes: the second core of a CCD moves to a second core" "3 5" "$(br_lanes 3 2-5,8-11 | paste -sd' ')"
+# With all three CCDs offered, a one-CCD list has three lanes.
+check "lanes: one lane per CCD" "0-1 2-3 4-5" "$(br_lanes 0-1 0-11 | paste -sd' ')"
+# A two-CCD list has no second lane among three CCDs: one shift shares CCD 1 with the list, and
+# the next would put two cores on sibling threads of CCD 0.
+check "lanes: lanes never share a CCD or change shape" "0-3" "$(br_lanes 0-3 0-11 | paste -sd' ')"
+br_lanes 'q' 2-5 >/dev/null 2>&1
+check_rc "lanes: a malformed list is rc 64" 64 $?
+rm "$SYS/cpu4/cache/index3/id"
+br_lanes 2 2-5,8-11 >/dev/null 2>&1
+check_rc "lanes: unreadable topology is rc 2" 2 $?
+echo 2 >"$SYS/cpu4/cache/index3/id"
+
+# --- growing a reservation (#1338) -----------------------------------------
+
+# Adding CCDs to a live reservation leaves every run inside it where it was.
+br_may_replace 2-3,8-9 2-5,8-11
+check_rc "grow: a superset may replace a reservation" 0 $?
+# Dropping a CCD could strand a run on it, so that still needs a release.
+br_may_replace 2-5,8-11 2-3,8-9
+check_rc "grow: a subset may not" 1 $?
+br_may_replace 2-3,8-9 4-5,10-11
+check_rc "grow: nor may a disjoint plan" 1 $?
+
 # --- br_classify -----------------------------------------------------------
 
 # A state file whose rest list matches what app.slice actually gets is a real reservation.

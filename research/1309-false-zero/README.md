@@ -3,7 +3,7 @@
 Evidence for [`docs/research/false-zero-bound.md`](../../docs/research/false-zero-bound.md) §6.
 
 - `runs.jsonl`: one record per injected run (`"system"`), then one summary per system
-  (`"summary"`). Written by `examples/false_zero_study.rs` at this branch's head (it builds on
+  (`"summary"`). Written by `examples/false_zero_study.rs` at `2f135014` (tag `measured/1309-false-zero`; it builds on
   `428112d8`), macOS arm64, release profile with `lto=thin`, `codegen-units=16`. Every figure is a
   count. The seeds are fixed, so a rerun reproduces the file byte for byte.
 - `summarize.py`: the §6 table and the cross-checks, which assert the invariants the note states.

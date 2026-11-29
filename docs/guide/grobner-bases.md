@@ -225,9 +225,48 @@ crate version, field, variable count, monomial order, input or pair configuratio
 `CheckpointError`. Limits and instrumentation may change between calls.
 
 Hilbert-driven selection and Monte Carlo zero skipping keep state the checkpoint does not record, so
-`f4_resumable` refuses them. The signature engine, FGLM and periodic crash checkpoints are not
-covered yet ([#1228](https://github.com/mfaulk/zeebra/issues/1228)). The format, sizes and
-costs are in [`f4-checkpoint-resume.md`](../research/f4-checkpoint-resume.md).
+`f4_resumable` refuses them. The format, sizes and costs are in
+[`f4-checkpoint-resume.md`](../research/f4-checkpoint-resume.md).
+
+### Surviving a crash
+
+`grobner::f4_checkpointed` keeps the checkpoint in a file, so a process killed at any moment can be
+restarted with the same call. `CheckpointSchedule::new(path)` rewrites the file atomically every
+five minutes (`CheckpointSchedule::DEFAULT_INTERVAL`). Set `every_batches` to write by batch count
+instead, or as well. A write is taken between batches, where a `max_batches` stop is, so it does
+not change the trajectory.
+
+```rust
+use zeebra::{fields::Zp2147483647, grobner::{benchmark_systems::katsura, f4, f4_checkpointed,
+    CheckpointSchedule, F4Options}, MonomialOrder};
+
+let system = katsura::<5, Zp2147483647>();
+let order = MonomialOrder::GradedReverseLexicographic;
+let path = std::env::temp_dir().join(format!("zeebra-guide-crash-{}.zbck", std::process::id()));
+let schedule = CheckpointSchedule { every_batches: Some(1), ..CheckpointSchedule::new(&path) };
+
+// If `path` holds a checkpoint of this computation, the call continues from it.
+let (basis, _) = f4_checkpointed(&system, order, &F4Options::default(), &schedule);
+assert_eq!(basis.unwrap(), f4(&system, order).unwrap());
+assert!(!path.exists()); // a finished run removes its checkpoint
+```
+
+On each call:
+
+- **Resume.** If the file exists, the run resumes from it. A file that belongs to another
+  computation, or is not a checkpoint, is refused with `ResumableError::Resume` and left in place.
+- **Stop on a limit.** The checkpoint is written before `ResumableError::Stopped` is returned, so
+  the next call resumes under whatever limits it is given.
+- **Kill.** A kill loses at most the work since the last write.
+- **Failed write.** The run stops with `ResumableError::Write`, which carries the checkpoint it
+  could not write. It does not continue unprotected.
+
+The test suite kills a child process with SIGKILL at three points and checks that the resumed
+basis and counters equal the uninterrupted run's.
+
+The signature engine, FGLM and the resultant route have no checkpoints yet
+([#1228](https://github.com/mfaulk/zeebra/issues/1228)). The overhead of the default interval on a
+long run is not measured yet either.
 
 ## Krull dimension
 

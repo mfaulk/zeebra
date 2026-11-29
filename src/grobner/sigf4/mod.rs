@@ -28,6 +28,8 @@ pub mod dispatch;
 mod engine;
 #[cfg(feature = "research-sigf4-replay")]
 pub mod replay;
+#[cfg(feature = "research-run-test")]
+pub mod run_test;
 pub mod signature;
 mod table;
 #[cfg(feature = "research-reuse")]
@@ -130,6 +132,11 @@ pub struct SigF4Options {
     /// #1075: the flat modes' arena budget, in run-wide ids; rows past it are built and not kept.
     #[cfg(feature = "research-adjacent")]
     pub adjacent_budget: usize,
+    /// #1296: census every serial batch's runs into [`SigF4Statistics::run_test`], testing with
+    /// this many combinations ([`run_test::combinations`] of the characteristic). Reduces extra
+    /// combinations and turns lanes off, so never on in a timed run.
+    #[cfg(feature = "research-run-test")]
+    pub run_test: Option<usize>,
     /// #1194: the module and rewrite order. Serial runs only; any other is refused with a
     /// variant other than the default.
     #[cfg(feature = "research-sigf4-variants")]
@@ -187,6 +194,8 @@ impl Default for SigF4Options {
             adjacent: adjacent::AdjacentMode::Off,
             #[cfg(feature = "research-adjacent")]
             adjacent_budget: adjacent::FLAT_BUDGET,
+            #[cfg(feature = "research-run-test")]
+            run_test: None,
             #[cfg(feature = "research-sigf4-variants")]
             variant: variants::Variant::default(),
             #[cfg(test)]
@@ -369,6 +378,9 @@ pub struct SigF4Statistics {
     /// #1075's per-batch adjacent-round census, when [`SigF4Options::adjacent`] asked for it.
     #[cfg(feature = "research-adjacent")]
     pub adjacent: Vec<adjacent::AdjacentBatch>,
+    /// #1296's per-batch run-test census, when [`SigF4Options::run_test`] asked for it.
+    #[cfg(feature = "research-run-test")]
+    pub run_test: Vec<run_test::RunTestBatch>,
     /// #1309: nonzero rows the serial pass settled, and the row [`SigF4Options::false_zero`]
     /// turned into a zero row, if the run reached it.
     #[cfg(any(test, feature = "research-sigf4"))]

@@ -3,8 +3,8 @@
 **Status:** theorems with proofs, one fault-injection experiment, a prior-art pass. No engine change
 beyond a research-only injection hook. Every count in §6 is deterministic (fixed seeds), and there
 are no timings.
-**Measured at:** `428112d8` plus the `equals_basis_without_input` column, the branch's head
-(`examples/false_zero_study.rs`, macOS arm64, release profile with `lto=thin`, `codegen-units=16`).
+**Measured at:** `2f135014` (tag `measured/1309-false-zero`; `examples/false_zero_study.rs`, macOS
+arm64, release profile with `lto=thin`, `codegen-units=16`).
 **Inputs:** [`signature-zero-tests.md`](signature-zero-tests.md) (#1287) for the test and grobx's
 schedule; PR #1317 (#1296, open) for the run-test census and the output check's cost.
 **Related:** #1184 (conventional F4's Monte Carlo contract), #1288, #1296, #1319, #955.

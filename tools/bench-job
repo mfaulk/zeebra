@@ -262,6 +262,43 @@ def attempt_cpus(m, workers):
     return compress_cpus(expand_cpus(m['run']['cpus'])[:workers])
 
 
+def on_lane(m, lane):
+    """The manifest as the runner sees it on `lane`: `run.cpus` is the lane, so attempts take its
+    first CPUs and the harness the rest. The stored manifest, and so the job id, never changes."""
+    return dict(m, run=dict(m['run'], cpus=lane))
+
+
+def job_lane(directory):
+    """The CPU list a dev job runs on (#1338), or None before its first run and for a publication
+    job. Chosen once: paired repetitions must not straddle two placements across a resume."""
+    try:
+        return (directory / 'lane').read_text().strip() or None
+    except FileNotFoundError:
+        return None
+
+
+def placed_manifest(directory):
+    m = load_manifest(directory)
+    lane = job_lane(directory)
+    return on_lane(m, lane) if lane else m
+
+
+def claim_lane(directory, m):
+    """Record the lane `bench-reserve run` granted this dev job, and return the manifest placed on
+    it. Refused when the grant is not `run.cpus` moved elsewhere, or is not the lane the job started on."""
+    granted = os.environ.get('ZEEBRA_BENCHLOCK_GRANTED') if m['mode'] == 'dev' else None
+    recorded = job_lane(directory)
+    if granted is None:
+        return on_lane(m, recorded) if recorded else m
+    if len(expand_cpus(granted)) != len(expand_cpus(m['run']['cpus'])):
+        raise JobError(f'granted lane {granted} is not run.cpus {m["run"]["cpus"]} moved to other CCDs', EXIT_REFUSED)
+    if recorded is None:
+        aj._atomic_write(directory / 'lane', f'{granted}\n'.encode())
+    elif recorded != granted:
+        raise JobError(f'job {directory.name} started on lane {recorded} and was granted {granted}', EXIT_REFUSED)
+    return on_lane(m, granted)
+
+
 def argv(m, cell, directory):
     arm = next(a for a in m['arms'] if a['name'] == cell['arm'])
     inst = next(i for i in m['instances'] if i['name'] == cell['instance'])
@@ -1003,6 +1040,7 @@ def run_job(directory, force_uncancel=False):
     except BlockingIOError:
         raise JobError(f'job {directory.name} is already running', EXIT_BUSY) from None
     journal = open_journal(directory, m)
+    m = claim_lane(directory, m)
     cancel_file = directory / 'cancel'
     if force_uncancel:
         cancel_file.unlink(missing_ok=True)
@@ -1101,7 +1139,7 @@ def journal_stop(directory):
     return ' '.join([stop['reason'], *(f'{k}={v}' for k, v in sorted(stop.items()) if k not in ('reason', 'at'))])
 
 
-def launch(directory, force_uncancel):
+def launch(directory, force_uncancel, resume=False):
     """Exec the runner under `bench-reserve run`: the reservation check, the zbbench.slice scope and
     the benchlock for the whole job: CCD-scoped in dev mode, exclusive in publication mode (§11.2),
     so no other campaign runs anywhere on the machine beside a publication figure."""
@@ -1111,11 +1149,19 @@ def launch(directory, force_uncancel):
     if force_uncancel:
         inner.append('--force-uncancel')
     env = dict(os.environ)
-    env.pop('ZEEBRA_BENCH_RESERVE_EXCLUSIVE', None)
+    for key in ('ZEEBRA_BENCH_RESERVE_EXCLUSIVE', 'ZEEBRA_BENCH_RESERVE_LANES', 'ZEEBRA_BENCHLOCK_GRANTED'):
+        env.pop(key, None)
+    cpus = m['run']['cpus']
     if m['mode'] == 'publication':
         env['ZEEBRA_BENCH_RESERVE_EXCLUSIVE'] = '1'
+    elif (lane := job_lane(directory)) is not None:
+        cpus = lane  # a resume: the lane the job started on, and no other
+    elif resume:
+        pass  # started before lanes were recorded, so on run.cpus itself
+    else:
+        env['ZEEBRA_BENCH_RESERVE_LANES'] = '1'  # any free lane of run.cpus (#1338)
     sys.stdout.flush()
-    os.execvpe(reserve, [reserve, 'run', lock_owner(directory.name), m['run']['cpus'], *inner], env)
+    os.execvpe(reserve, [reserve, 'run', lock_owner(directory.name), cpus, *inner], env)
 
 
 def start(directory, resume, force_uncancel):
@@ -1136,7 +1182,7 @@ def start(directory, resume, force_uncancel):
             raise JobError(f'job {directory.name} has already started; use resume') from None
         os.write(fd, f'{os.getpid()} {now()}\n'.encode())
         os.close(fd)
-    launch(directory, force_uncancel)
+    launch(directory, force_uncancel, resume)
 
 
 def next_queued():
@@ -1216,7 +1262,7 @@ def main(args=None):
             print(cancel(job_dir(a.job)))
         elif a.command == 'report':
             d = job_dir(a.job)
-            doc = summarize(aj.load(d / 'journal'), load_manifest(d), baseline=a.baseline, bound=a.bound,
+            doc = summarize(aj.load(d / 'journal'), placed_manifest(d), baseline=a.baseline, bound=a.bound,
                             references=json.loads(a.references.read_text()) if a.references else None)
             doc.pop('timed')
             print(json.dumps(doc, indent=1, sort_keys=True) if a.json else render(doc).rstrip('\n'))
