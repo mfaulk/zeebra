@@ -77,6 +77,20 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
         Self { terms: terms_map }
     }
 
+    /// [`Self::new`] for terms already distinct and nonzero, as a reduced matrix row's are: one
+    /// insert per term into a map sized up front, with no merge.
+    pub(crate) fn from_distinct_terms(
+        terms: impl ExactSizeIterator<Item = (Monomial<N>, F)>,
+    ) -> Self {
+        let mut map = MonomialMap::with_capacity_and_hasher(terms.len(), Default::default());
+        for (m, c) in terms {
+            debug_assert!(!c.is_zero(), "a zero term");
+            let previous = map.insert(m, c);
+            debug_assert!(previous.is_none(), "a repeated monomial");
+        }
+        Self { terms: map }
+    }
+
     /// Parse a Sage-style string.
     ///
     /// # Arguments
