@@ -30,8 +30,9 @@
 # measurement script wants before it records a figure.
 #
 # Deliberately whole-artifact and not filtered by symbol, unlike `tools/div_census.sh`: under
-# `lto = "fat"` with `codegen-units = 1` the polynomial kernels are inlined into their callers and
-# no symbol named for them survives, so a symbol filter finds nothing and reports a false negative.
+# link-time optimization (both `release` and `release-fat`) the polynomial kernels are inlined into
+# their callers and a symbol named for them need not survive, so a symbol filter can find nothing
+# and report a false negative.
 set -euo pipefail
 
 BINARY="${1:?path to a release artifact required}"

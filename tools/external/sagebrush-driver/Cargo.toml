@@ -15,11 +15,18 @@ publish = false
 sagebrush-mpoly = { path = "../src/sagebrush/engine/mpoly" }
 sagebrush-bigint = { path = "../src/sagebrush/engine/bigint" }
 
-# Zeebra's own `[profile.release]`, restated here because profiles live in `Cargo.toml` and this
-# crate is built outside Zeebra's worktree, where it inherits neither that profile nor
-# `.cargo/config.toml`. The ISA floor is the other half and cannot be set here — it is a rustflag,
-# passed by `tools/external/provision.sh` and echoed back by the driver's `#isa floor:` line (#385).
+# Zeebra's `[profile.release]` and `[profile.release-fat]`, restated here because profiles live in
+# `Cargo.toml` and this crate is built outside Zeebra's worktree, where it inherits neither them nor
+# `.cargo/config.toml`. `tools/external/provision.sh` builds the installed driver with
+# `--profile release-fat`, and `tools/check-driver-profiles.py` fails when these drift from the
+# root. The ISA floor is the other half and cannot be set here — it is a rustflag, passed by
+# `provision.sh` and echoed back by the driver's `#isa floor:` line (#385).
 [profile.release]
 opt-level = 3
+lto = "thin"
+codegen-units = 16
+
+[profile.release-fat]
+inherits = "release"
 lto = "fat"
 codegen-units = 1

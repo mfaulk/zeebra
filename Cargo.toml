@@ -332,21 +332,34 @@ name = "pow_strategy"
 harness = false
 test = false
 
-# Field arithmetic is a handful of small generic functions — `mul`, `add`, `is_zero` — called from
-# inner loops in other modules. Without cross-codegen-unit inlining the elimination kernels pay a
-# call per field operation, which is the case link-time optimization exists for. `codegen-units =
-# 1` for the same reason and to make benchmark numbers reproducible: the default of 16 partitions
-# the crate differently as code moves between modules, so an unrelated edit can shift a
-# measurement.
+# The development and day-to-day measurement build: ThinLTO across crates, 16 parallel codegen
+# units. It replaced `lto = "fat"`, `codegen-units = 1` on the owner's sign-off of #1171
+# (docs/research/release-profile.md): at `079cf302` the old profile spent eleven minutes of every
+# library build on one core, and this one builds the library in 76 s, about 9x less on every step.
+# The measured runtime cost is nothing on a typical F4 row, 7-15% on `cyclic-7`, and 20-39% on
+# arithmetic over the multi-limb prime fields (BN254, BLS12-381, the 68-bit primes); #1350 re-reads
+# that table on a quiet machine and looks for the inlining that recovers it. ThinLTO is what keeps
+# field arithmetic — a handful of small generic functions called from inner loops in other modules
+# — inlinable across units; `lto = "off"` lost 22-33% on every F4 class.
 #
-# `[profile.bench]` is deliberately not restated: `bench` inherits `release`, including these
-# overrides. Verified with `cargo build --profile bench -v`, which shows `-C lto` and
-# `-C codegen-units=1`.
+# `[profile.bench]` is deliberately not restated: `bench` inherits `release`, so `cargo bench` is a
+# development read. Verified with `cargo build --profile bench -v`: the library compiles with
+# `-C linker-plugin-lto -C codegen-units=16` and each binary links with `-C lto=thin`.
 #
-# This costs build time. It is accepted because every number this project reports is taken in
-# release, so the release profile is the measurement instrument and should not differ from what
-# is shipped.
+# A published figure is not taken under this profile; see `release-fat`.
 [profile.release]
+lto = "thin"
+codegen-units = 16
+
+# The whole-program build `release` was until #1173, kept under its own name as the publication
+# instrument: publication-mode benchmarks (`tools/bench-job`, mode `publication`), scoreboard rows
+# and comparand head-to-heads are built with `--profile release-fat`, so published figures and
+# milestone baselines keep the build they have always had. One codegen unit also keeps a figure
+# from moving when an unrelated edit repartitions the crate. The four out-of-tree comparand drivers
+# restate both profiles, and `tools/check-driver-profiles.py` fails when one drifts from these.
+# Artifacts land in `target/release-fat/`.
+[profile.release-fat]
+inherits = "release"
 lto = "fat"
 codegen-units = 1
 
@@ -358,9 +371,10 @@ codegen-units = 1
 [profile.dev]
 debug = "line-tables-only"
 
-# Fast PR tests retain release arithmetic semantics but avoid whole-program optimization.
-# The workflow restores opt-level 3 and Thin LTO on main, scheduled and manual runs.
-# Production `release` and `bench` profiles remain unchanged; CI takes no algebra measurements.
+# Fast PR tests retain release arithmetic semantics but skip link-time optimization and drop to
+# opt-level 2. The nightly optimized and smoke jobs restore opt-level 3 and Thin LTO through
+# `CARGO_PROFILE_CI_RELEASE_*`, which is then `release` itself. `codegen-units` is restated so the
+# profile does not move if `release` does. CI takes no algebra measurements.
 [profile.ci-release]
 inherits = "release"
 opt-level = 2

@@ -242,7 +242,7 @@ provision_sagebrush() {
   #
   # This build is **outside Zeebra's worktree**, which is #352's third route to a lost ISA floor:
   # cargo resolves config from the invocation directory upward, so `cd "$PREFIX/sagebrush-driver"`
-  # inherits none of `/.cargo/config.toml`, and `[profile.release]` comes from the driver's own
+  # inherits none of `/.cargo/config.toml`, and the profiles come from the driver's own
   # `Cargo.toml`. Until #385 that meant the comparand was built at baseline `x86-64` with no LTO
   # while Zeebra's own side of every comparison was built at `x86-64-v3` under fat LTO at one
   # codegen unit — and `docs/research/external-comparison-protocol.md` is explicit that a
@@ -250,9 +250,13 @@ provision_sagebrush() {
   # not a comparison of algorithms.
   #
   # #385 resolved it by **matching the floor** rather than recording the asymmetry: the rustflag is
-  # passed here, the profile is restated in the driver's own `Cargo.toml`, and the recipe is the
-  # README's "An out-of-tree measurement harness". Raising the comparand's floor makes the
-  # comparand *faster*, so it is not a self-serving change.
+  # passed here, the profiles are restated in the driver's own `Cargo.toml`, and the recipe is
+  # "An out-of-tree measurement harness" in docs/guide/development.md. Raising the comparand's
+  # floor makes the comparand *faster*, so it is not a self-serving change.
+  #
+  # `--profile release-fat` (#1173): the installed driver is the head-to-head instrument, and a
+  # head-to-head is fat LTO at one codegen unit on both sides. `--release` here would now be the
+  # thin development profile.
   #
   # Two things make it checkable rather than asserted. The driver echoes its own compile-time
   # `#isa floor:` — the only sound instrument, since a census of the artifact cannot tell an
@@ -265,12 +269,12 @@ provision_sagebrush() {
     RUSTC_WRAPPER="" \
     CARGO_TARGET_DIR="$PREFIX/cargo-target" \
     RUSTUP_TOOLCHAIN="${ZEEBRA_EXT_RUST_TOOLCHAIN:-stable}" \
-      cargo build --release \
+      cargo build --profile release-fat \
         --config "target.\"cfg(target_arch = \\\"x86_64\\\")\".rustflags = [\"-C\", \"target-cpu=$DRIVER_TARGET_CPU\"]"
   ) > "$BUILD/sagebrush-driver.log" 2>&1
-  ln -sf "$PREFIX/cargo-target/release/sagebrush-gb-driver" "$PREFIX/bin/sagebrush-gb-driver"
-  log "the driver is built at target-cpu=$DRIVER_TARGET_CPU, fat LTO, one codegen unit — the same"
-  log "floor and profile as Zeebra's side of the comparison (#385); it echoes #isa floor: per run"
+  ln -sf "$PREFIX/cargo-target/release-fat/sagebrush-gb-driver" "$PREFIX/bin/sagebrush-gb-driver"
+  log "the driver is built at target-cpu=$DRIVER_TARGET_CPU under release-fat (fat LTO, one codegen unit) —"
+  log "the floor and profile of Zeebra's side of a head-to-head (#385, #1173); it echoes #isa floor: per run"
   note "sagebrush-gb-driver"
 }
 

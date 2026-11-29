@@ -99,12 +99,12 @@
 #     the lock does instead is notice, and record `launcher=gone`.
 #   * `.cargo/config.toml` is not inherited by a crate built outside this worktree (#352). A harness
 #     crate elsewhere that depends on `zeebra` by path gets neither `-C target-cpu=x86-64-v3` nor
-#     `lto = "fat"` nor `codegen-units = 1`, because cargo resolves config from the invocation
-#     directory upward and the profile comes from the crate being built. This hazard has **no
-#     trigger to avoid**: `RUSTFLAGS` need never be set for it to happen, the build succeeds, the
-#     tests pass and the numbers are self-consistent. It was worth 2.80x on an order-1 458
-#     determinant. Copy `.cargo/config.toml` and the profile into the harness crate, or pass the
-#     settings with `--config` on its invocation; see the README section "Build configuration".
+#     this repository's `release` (thin LTO, 16 units) or `release-fat` (fat LTO, 1 unit) profile,
+#     because cargo resolves config from the invocation directory upward and profiles come from
+#     the crate being built. This hazard has **no trigger to avoid**: `RUSTFLAGS` need never be set
+#     for it to happen, the build succeeds, the tests pass and the numbers are self-consistent. It
+#     was worth 2.80x on an order-1 458 determinant. Copy `.cargo/config.toml` and both profiles
+#     into the harness crate; see docs/guide/development.md, "An out-of-tree measurement harness".
 #
 # So a real invocation looks like
 #

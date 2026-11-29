@@ -79,8 +79,9 @@ use crate::{
 /// Only the 4-byte tier's schoolbook loop autovectorizes — a 64-bit Montgomery reduction is
 /// 128-bit arithmetic LLVM does not vectorize and a 32-bit one is 64-bit arithmetic it does, which
 /// is `docs/MILESTONE-SIMD-PARALLELISM.md` §8.3's finding. So only the 4-byte tier's threshold
-/// depends on whether that vectorization happened, and **under this crate's `lto = "fat"` with
-/// `codegen-units = 1` it is not stable against things that are not the source.** The same source
+/// depends on whether that vectorization happened, and **under whole-program optimization (`lto =
+/// "fat"`, `codegen-units = 1`, today's `release-fat`) it is not stable against things that are
+/// not the source.** The same source
 /// at the same commit, built two ways:
 ///
 /// | build | `vpmuludq` in the artifact | schoolbook at operand 1024 | Karatsuba | crossing |
