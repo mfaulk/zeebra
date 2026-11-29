@@ -17,9 +17,10 @@ def features(record):
     equations = [e for e in record['equations'] if e]
     n = len(record['variables'])
     used, covered = [False] * n, [False] * n
-    degrees, terms = [], 0
+    degrees, terms, inhomogeneous = [], 0, 0
     for e in equations:
         d = max(sum(t['exponents']) for t in e)
+        inhomogeneous += any(sum(t['exponents']) < d for t in e)
         degrees.append(d)
         terms += len(e)
         for t in e:
@@ -36,7 +37,7 @@ def features(record):
         degrees=' '.join(f'{d}^{k}' for d, k in sorted(Counter(degrees).items())),
         distinct_nonlinear=len(set(nonlinear)), least_class=min(Counter(nonlinear).values(), default=0),
         spread=nonlinear[-1] - nonlinear[0] if nonlinear else 0,
-        terms=terms, density=round(terms / monomials, 4) if monomials else 0.0,
+        terms=terms, inhomogeneous=inhomogeneous, density=round(terms / monomials, 4) if monomials else 0.0,
         infinity_witness=any(u and not c for u, c in zip(used, covered)))
 
 

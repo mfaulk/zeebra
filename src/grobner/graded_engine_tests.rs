@@ -107,15 +107,20 @@ fn test_graded_engine_is_conventional_by_default() {
 }
 
 /// Every dispatch route (small, spread degrees, signature) at four fields returns the conventional
-/// basis under both graded orders.
+/// basis under both graded orders. Cyclic-6 is the spread row: the signature engine at one worker
+/// and the spread refusal at four (#1249).
 #[test]
 fn test_adaptive_option_equals_conventional_f4_on_every_route() {
     assert_eq!(
         agrees(&katsura::<4, Zp32003>()),
         SignatureRoute::Shipping(ShippingReason::Small)
     );
+    let spread = cyclic::<6, Goldilocks>();
+    assert_eq!(agrees(&spread), SignatureRoute::Signature);
     assert_eq!(
-        agrees(&cyclic::<6, Goldilocks>()),
+        signature_route(&spread, GREVLEX, &adaptive(4))
+            .expect("graded")
+            .route,
         SignatureRoute::Shipping(ShippingReason::DegreeSpread)
     );
     assert_eq!(
