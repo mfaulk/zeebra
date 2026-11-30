@@ -36,6 +36,14 @@ change to `y` may break the public API.
   `f4_signature`, or `SigF4Options::max_live_bytes`, now raises that stage's matrix budget too.
   Through `f4_signature` at default options the entry budget is unchanged; the stage's row and
   column limits become the signature engine's.
+- F4's recommended and default live budget is 187.5 million entries and 3 GB, up from 32 million
+  and 512 MB (#1186), and `SigF4Options::max_live_bytes` follows it. The constants are fixed: they
+  do not scale with the machine's memory or the worker count. Systems that stopped on the earlier
+  budget alone now complete; one that is still refused may run longer and hold more memory before
+  it is. The budget bounds matrix payload, not process RSS: the rows it newly admits peak at up to
+  8.7 GiB resident. `baseline()` is unchanged, and
+  `F4Options::recommended().with_live_budget::<F>(512_000_000)` restores the earlier budget. The
+  matrix row and column limits are unchanged. See `docs/research/f4-live-budget.md`.
 
 ## [0.2.0] - 2026-11-29
 
