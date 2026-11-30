@@ -9,6 +9,10 @@ change to `y` may break the public API.
 
 ### Added
 
+- `DenseMultilinearExtension` (#1370): a multilinear polynomial as its `2^n` hypercube values,
+  with evaluation, in-place variable fixing and conversion to and from `MultivariatePolynomial`.
+  `eq_table` and `eq_evaluate` for the `eq` polynomial; `sumcheck_round`, `sumcheck_fold` and
+  `hypercube_product_sum` for the prover's algebra over a product of multilinear polynomials.
 - `FiniteField::square` (#1365): `self * self` by default. `PrimeFieldElement256` overrides it
   with a dedicated Montgomery squaring, and `pow_limbs` squares through it.
 - `grobner::ProbabilisticBasis` and `ProbabilisticGuarantee` (#1326): one result type and one

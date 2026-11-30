@@ -1,10 +1,15 @@
 //! Polynomials over finite fields.
 
+mod multilinear;
 mod multivariate;
 mod univariate;
 #[cfg(feature = "research-work")]
 pub use multivariate::gcd_profile;
 
+pub use multilinear::{
+    eq_evaluate, eq_table, hypercube_product_sum, sumcheck_fold, sumcheck_round,
+    DenseMultilinearExtension, MultilinearError,
+};
 pub(crate) use multivariate::PreparedDivisors;
 pub use multivariate::{
     kronecker_selected, multiply_bivariate, try_multiply_kronecker, BlockOrder, BlockOrderError,
