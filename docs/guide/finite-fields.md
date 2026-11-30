@@ -444,6 +444,11 @@ The arithmetic is checked against `ark-ff` as a **dev-dependency oracle**, in th
 already plays for Gröbner bases: 20,000 random cases per field on add, sub, mul, square, negate,
 invert and divide, plus the edge residues. Nothing third-party is in the shipped crate.
 
+Squaring has its own routine at four limbs: `FiniteField::square` defaults to `self * self`, and
+the 256-bit fields override it with one that computes each cross product once, so every squaring
+in `pow_limbs` (and so in Fermat inversion, `sqrt` and the Frobenius power) takes it (#1365;
+[the measurements](../research/montgomery-squaring.md)).
+
 ## `FiniteField` and `KnownOrder`
 
 A coefficient type implements `FiniteField`: arithmetic, inversion, parsing, uniform sampling,

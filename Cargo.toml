@@ -171,6 +171,9 @@ name = "field_reduction"
 test = true
 
 [[example]]
+name = "field_square"
+
+[[example]]
 name = "f4_matrix_files"
 test = true
 
