@@ -44,6 +44,19 @@ ARMS = [(EXACT, 1), (PROB, 1), (EXACT, 16), (PROB, 16),
         (GROBX_DEFAULT, 1), (GROBX_GATED, 1), (GROBX_CERTIFIED, 1)]
 PROBABILISTIC = {PROB}
 
+# #1335: msolve's arms for the published scoreboard's unscored columns, as (arm, `-l` value). `2` is
+# its exact sparse linear algebra and its default; 42 and 44 are its probabilistic linearizations.
+MSOLVE = {'msolve-exact': '2', 'msolve-prob-42': '42', 'msolve-prob-44': '44'}
+MSOLVE_PIN = dict(commit='b364edcb',
+                  comparand='msolve 0.11.0 release tarball: tools/external/provision.sh, pins.json')
+MSOLVE_BITS = 31                 # msolve reads primes below 2^31
+# What each arm's result is guaranteed to be. A table never puts two classes in one column
+# (#1222, #1201). Only Zeebra's probabilistic arm states a failure bound.
+EXACT_CLASS, STATED, UNSTATED = 'exact', 'probabilistic, bound stated', 'probabilistic, no bound stated'
+GUARANTEE = {EXACT: EXACT_CLASS, PROB: STATED, GROBX_DEFAULT: UNSTATED, GROBX_GATED: EXACT_CLASS,
+             GROBX_CERTIFIED: EXACT_CLASS, 'msolve-exact': EXACT_CLASS, 'msolve-prob-42': UNSTATED,
+             'msolve-prob-44': UNSTATED}
+
 # Plan §1. Each score is (Zeebra arm, grobx arm); Q2 and Q4 are read against both exact grobx arms.
 SCORES = [
     ('Q1', 'one worker, probabilistic', (PROB, 1), (GROBX_DEFAULT, 1)),
@@ -134,6 +147,9 @@ def write_inputs(panel, catalog, out, times):
                     order='grevlex', workers=1, generators=public.generator_texts(record),
                     wall_ns=CAP_S * 10**9, rss_bytes=CAP_BYTES)
         (d / 'grobx.json').write_text(json.dumps(dict(base, mode='raw')))
+        if row['bits'] <= MSOLVE_BITS:
+            (d / 'in.ms').write_text(','.join(record['variables']) + '\n' + record['field']['characteristic']
+                                     + '\n' + ',\n'.join(base['generators']) + '\n')
         if row['id'] in zeebra:
             deadline = min(CAP_S, certified_deadline_s(zeebra[row['id']]))
             (d / 'grobx-certified.json').write_text(json.dumps(
@@ -168,6 +184,15 @@ def grobx_arm(arm, binary, request, patch=None):
     return out
 
 
+def msolve_arm(arm, binary):
+    return dict(name=arm, commit=MSOLVE_PIN['commit'], binary=str(binary), sha256=sha(binary),
+                build=dict(profile='release', flags='as provisioned (pins.json)',
+                           recipe=MSOLVE_PIN['comparand'], comparand=MSOLVE_PIN['comparand']),
+                argv=['-f', '{inputs[ms]}', '-o', '/dev/stdout', '-t', '{workers}', '-g', '2',
+                      '-l', MSOLVE[arm]],
+                workers=[1, 16], library='msolve', guarantee=GUARANTEE[arm])
+
+
 def sha(path):
     import hashlib
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -182,6 +207,8 @@ def cells(job, panel, times, rows):
         return [(rid, EXACT) for rid in ids]
     if job == 'certified':
         return [(rid, GROBX_CERTIFIED) for rid in ids]
+    if job == 'comparands':
+        return [(r['id'], arm) for r in panel['rows'] if r['bits'] <= MSOLVE_BITS for arm in MSOLVE]
     timed = [EXACT, PROB, GROBX_DEFAULT, GROBX_GATED]
     if job == 'extend':
         return [(rid, arm) for rid in rows for arm in timed]
@@ -212,8 +239,11 @@ def manifest(a):
         GROBX_GATED: lambda: grobx_arm(GROBX_GATED, a.grobx_gated, 'grobx', patch=a.gated_patch),
         GROBX_CERTIFIED: lambda: grobx_arm(GROBX_CERTIFIED, a.grobx, 'grobx_certified'),
     }
+    builders.update({arm: (lambda arm=arm: msolve_arm(arm, a.msolve)) for arm in MSOLVE})
     arms = [dict(builders[arm](), instances=sorted(names)) for arm, names in sorted(by_arm.items())]
     files = dict(record='record.json', grobx='grobx.json')
+    if a.job == 'comparands':
+        files = dict(record='record.json', ms='in.ms')
     if a.job == 'certified':
         files['grobx_certified'] = 'grobx-certified.json'
     instances = []
@@ -222,7 +252,8 @@ def manifest(a):
         instances.append(dict(name=key(rid), params=dict(id=rid),
                               inputs={k: dict(path=str((d / f).resolve()), sha256=sha(d / f))
                                       for k, f in files.items()}))
-    reps = dict(probe=1, certified=1, extend=a.reps or 4).get(a.job, {'r-5': 5, 'r-3': 3}.get(a.job))
+    reps = dict(probe=1, certified=1, extend=a.reps or 4, comparands=a.reps or 3).get(
+        a.job, {'r-5': 5, 'r-3': 3}.get(a.job))
     workers = sorted({w for arm in arms for w in arm['workers']})
     m = dict(schema='bench-job-manifest-v1', mode=a.mode,
              context=dict(issue=a.issue, agent=a.agent, job=a.job), arms=arms, instances=instances,
@@ -240,6 +271,16 @@ def manifest(a):
 def parse_reply(arm, stdout, record, patch=None):
     """(status, call_ns, digest, extra) from one attempt's last stdout line. `patch` is the gated
     arm's patch digest from its manifest; a gated reply from another build is not counted."""
+    if arm in MSOLVE:
+        # msolve prints its basis as text and no clock of its own: the row is timed by the
+        # process, startup and printing included, which `extract` records as `clock`.
+        text = stdout.decode(errors='replace')
+        if '[' not in text or ']' not in text:
+            return 'unparsed', None, None, {}
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import m34_public_corpus as public  # noqa: E402
+        basis = public.parse_grobx_basis(text[text.find('['):text.rfind(']') + 1], record['variables'])
+        return 'complete', None, public.basis_digest(record, basis), dict(clock='process')
     try:
         reply = json.loads(stdout.decode(errors='replace').strip().splitlines()[-1])
     except (ValueError, IndexError):
@@ -291,11 +332,13 @@ def extract(a):
                                                          patch=manifest_arms[cell['arm']].get('patch_sha256'))
         else:
             status, call_ns, digest, extra = attempt['status'], None, None, {}
+        if extra.get('clock') == 'process':
+            call_ns = md['process_wall_ns']
         out.append(dict(id=f'{row}@{field}', arm=cell['arm'], workers=cell['workers'], rep=cell['rep'],
                         job=state['header']['bench_job']['job_id'], attempt=md['attempt_id'],
                         harness_status=attempt['status'], status=status, call_ns=call_ns,
                         process_wall_ns=md['process_wall_ns'], peak_rss_bytes=md['observed_peak_rss_bytes'],
-                        basis_sha256=digest,
+                        basis_sha256=digest, guarantee=GUARANTEE.get(cell['arm']),
                         modified=manifest_arms[cell['arm']].get('configuration') == 'modified',
                         contaminated=bool(verdict and verdict['contaminated'])
                         or md['attempt_id'] in session.get('flagged', {}), **extra))
@@ -580,7 +623,7 @@ def main():
     m = sub.add_parser('manifest')
     m.add_argument('--panel', required=True)
     m.add_argument('--inputs', required=True)
-    m.add_argument('--job', required=True, choices=('probe', 'r-5', 'r-3', 'certified', 'extend'))
+    m.add_argument('--job', required=True, choices=('probe', 'r-5', 'r-3', 'certified', 'extend', 'comparands'))
     m.add_argument('--zeebra', required=True)
     m.add_argument('--zeebra-commit', required=True)
     m.add_argument('--exact', default='--engine adaptive')
@@ -589,6 +632,7 @@ def main():
     m.add_argument('--grobx', required=True)
     m.add_argument('--grobx-gated', required=True)
     m.add_argument('--gated-patch', required=True, help='sha256 of the #714 gate patch (#1332)')
+    m.add_argument('--msolve', default=str(Path.home() / '.local/opt/zeebra-ext/bin/msolve'))
     m.add_argument('--times', nargs='*')
     m.add_argument('--rows')
     m.add_argument('--reps', type=int)
