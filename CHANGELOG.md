@@ -9,6 +9,8 @@ change to `y` may break the public API.
 
 ### Added
 
+- `FiniteField::square` (#1365): `self * self` by default. `PrimeFieldElement256` overrides it
+  with a dedicated Montgomery squaring, and `pow_limbs` squares through it.
 - `grobner::ProbabilisticBasis` and `ProbabilisticGuarantee` (#1326): one result type and one
   guarantee record for every probabilistic route, with `wrong_output_bound()` and `is_exact()`.
 - `grobner::randomized_output_check`: a randomized check of a basis against its generators that
