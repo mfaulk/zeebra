@@ -877,16 +877,34 @@ fn test_signature_matrix_limits_scale_with_the_callers() {
     );
 }
 
-/// #1183: `F4Options::prime31_lane` reaches the signature engine Adaptive dispatches to, so the
-/// 31-bit lane is not confined to forced signature runs.
+/// #1183, #1273: `F4Options::signature_prime31_lane` alone decides the lane of the signature
+/// engine Adaptive dispatches to: on by default, and conventional F4's `prime31_lane` does not
+/// set it.
 #[test]
-fn test_prime31_lane_reaches_the_dispatched_signature_engine() {
-    assert!(!signature_options::<Zp32003>(&F4Options::default(), 1).prime31_lane);
-    let lane = F4Options {
+fn test_signature_prime31_lane_reaches_the_dispatched_signature_engine() {
+    assert!(signature_options::<Zp32003>(&F4Options::default(), 1).prime31_lane);
+    let off = F4Options {
+        signature_prime31_lane: false,
         prime31_lane: true,
         ..F4Options::default()
     };
-    assert!(signature_options::<Zp32003>(&lane, 1).prime31_lane);
+    assert!(!signature_options::<Zp32003>(&off, 1).prime31_lane);
+}
+
+/// #1273: a default Adaptive solve over BabyBear takes the signature route, where the lane is on,
+/// and returns the basis it returns with the lane off.
+#[test]
+fn test_default_adaptive_solve_over_babybear_keeps_the_basis_with_the_lane() {
+    use crate::fields::BabyBear;
+    let system = katsura::<7, BabyBear>();
+    let off = F4Options {
+        signature_prime31_lane: false,
+        ..workers(1)
+    };
+    let (basis, report) = f4_signature_reported(&system, GREVLEX, &workers(1));
+    let (field, _) = f4_signature_reported(&system, GREVLEX, &off);
+    assert_eq!(report.route, SignatureRoute::Signature);
+    assert_eq!(basis.unwrap(), field.unwrap());
 }
 
 /// #1123: `F4Options::small_prime_lane` and its batch threshold reach the signature engine

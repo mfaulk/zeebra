@@ -15,8 +15,9 @@
 //! the columns no basis lead divides, the cells of a dense tail store over them against the sparse
 //! entries built, and the stored tails each new lead invalidates. It reduces nothing and changes
 //! no row, but the run is untimed. Its record is `tail_store` in the report, with the byte sizes
-//! of one sparse entry and one coefficient. `--lane` (signature engine only) turns on the opt-in
-//! small-prime and 31-bit lanes, which change what a batch holds and no row.
+//! of one sparse entry and one coefficient. `--lane` (signature engine only) turns on the
+//! small-prime and 31-bit lanes on every batch, which change what a batch holds and no row;
+//! without it both are off.
 //!
 //! `--adjacent` (`--features research-adjacent`, signature engine only) is #1075's previous-batch
 //! buffer of run-wide monomial ids: `count` keeps it and counts its hits, `reuse` serves them, and
@@ -447,6 +448,7 @@ fn sig_options(args: &Args) -> SigF4Options {
         max_wall_time: Some(args.wall),
         small_prime_lane: args.lane,
         prime31_lane: args.lane,
+        prime31_lane_min_reuse: 0,
         #[cfg(feature = "research-reuse")]
         reuse_census: args.census,
         #[cfg(feature = "research-reuse")]

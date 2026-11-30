@@ -38,8 +38,13 @@ records every attempt, including those that failed or hit a limit.
   on that evidence: it adds a lane for 31-bit primes (Mersenne31, BabyBear, KoalaBear) and cheaper
   signature pair bookkeeping, and scores conditional mechanisms on a regime gate and a dispatch
   gate.
-- The 31-bit lane's kernel, overflow proof and bit-identical tests are in, opt-in and off by
-  default ([design note](../research/31-bit-lane.md)). Its timings wait for the bench host.
+- The 31-bit lane ([design note](../research/31-bit-lane.md)) is a 1.3–1.9× one-worker gain on
+  Katsura, Eco and Chandrasekhar-H at 2³¹ − 1 and BabyBear
+  ([regime read](../../research/1183-m35-lane31/README.md)). It is on by default in the signature
+  engine, which `GradedEngine::Adaptive` dispatches to, under a per-batch reuse rule that keeps it
+  off the rows it slows. On conventional F4's forward pass it stays opt-in
+  (`F4Options::prime31_lane`), because forced on it costs Noon 7–9%
+  ([control reads](../../research/1273-lane31-default/README.md)).
 - An opt-in Monte Carlo zero-skipping mode for conventional F4 (`f4_monte_carlo`) returns a
   distinct result type that carries its stated error bound, and certification makes its output
   exact ([note](../research/monte-carlo-zero-skipping.md)). It is never a default.

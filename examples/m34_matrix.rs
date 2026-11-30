@@ -2,8 +2,8 @@
 //! for the development-panel performance matrix (`research/m34-gate-h/`).
 //!
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
-//!     [--engine f4|cap16|adaptive|sig|fallback] [--workers N] [--wall-s S] [--stages] [--lane31]
-//!     [--lane16] [--lane-min-entries N]
+//!     [--engine f4|cap16|adaptive|sig|fallback] [--workers N] [--wall-s S] [--stages]
+//!     [--lane31|--no-lane31] [--lane-min-reuse N] [--lane16] [--lane-min-entries N]
 //!     [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs]
@@ -27,10 +27,14 @@
 //! `u32` lane for primes at most 46,337, which Adaptive reaches through its signature route.
 //! `--lane-min-entries N` keeps either lane off any batch with fewer than `N` entries (#1123's rule).
 //!
-//! `--lane31` (#1183) sets `F4Options::prime31_lane` and `SigF4Options::prime31_lane`: the 31-bit
-//! lane on F4's serial forward pass and in the signature engine's reduction, for primes between
-//! 46,337 and 2^31. Elsewhere it changes nothing. BabyBear and KoalaBear records are instantiated
-//! with the library's `BabyBear` and `KoalaBear` (`u32`-backed); 2^31 - 1 stays `Zp2147483647`.
+//! `--lane31` (#1183) sets `F4Options::prime31_lane`, `F4Options::signature_prime31_lane` and
+//! `SigF4Options::prime31_lane`: the 31-bit lane on F4's serial forward pass and in the signature
+//! engine's reduction, for primes between 46,337 and 2^31. `--no-lane31` clears all three, and
+//! with neither flag each keeps its library default (#1273: on in the signature engine, off on
+//! F4's pass). `--lane-min-reuse N` sets `SigF4Options::prime31_lane_min_reuse` on the `sig` arm;
+//! 0 forces the lane on every batch. `sig` reports `lane_batches` beside `batches`.
+//! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
+//! library's `BabyBear` and `KoalaBear` (`u32`-backed); 2^31 - 1 stays `Zp2147483647`.
 //!
 //! `--stages` (#1162) sets `F4Options::measure_stages` and adds the conventional engine's stage
 //! clocks (`stages`) and always-on counters (`counters`); `sig` adds its always-on
@@ -96,7 +100,9 @@ struct Args {
     workers: usize,
     wall: Duration,
     stages: bool,
-    lane31: bool,
+    /// `--lane31` or `--no-lane31`; `None` keeps the library defaults.
+    lane31: Option<bool>,
+    lane_min_reuse: Option<u32>,
     reference_pairs: bool,
     lane16: bool,
     lane_min_entries: usize,
@@ -136,7 +142,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         workers: 1,
         wall: Duration::from_secs(300),
         stages: false,
-        lane31: false,
+        lane31: None,
+        lane_min_reuse: None,
         reference_pairs: false,
         lane16: false,
         lane_min_entries: 0,
@@ -155,7 +162,11 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--workers" => a.workers = value()?.parse().map_err(|_| "--workers")?,
             "--wall-s" => a.wall = Duration::from_secs(value()?.parse().map_err(|_| "--wall-s")?),
             "--stages" => a.stages = true,
-            "--lane31" => a.lane31 = true,
+            "--lane31" => a.lane31 = Some(true),
+            "--no-lane31" => a.lane31 = Some(false),
+            "--lane-min-reuse" => {
+                a.lane_min_reuse = Some(value()?.parse().map_err(|_| "--lane-min-reuse")?)
+            }
             "--reference-pairs" => a.reference_pairs = true,
             "--lane16" => a.lane16 = true,
             "--lane-min-entries" => {
@@ -415,7 +426,10 @@ fn options(args: &Args) -> F4Options {
     let shared = F4Options {
         max_wall_time: Some(args.wall),
         measure_stages: args.stages,
-        prime31_lane: args.lane31,
+        prime31_lane: args.lane31 == Some(true),
+        signature_prime31_lane: args
+            .lane31
+            .unwrap_or(F4Options::default().signature_prime31_lane),
         small_prime_lane: args.lane16,
         lane_min_entries: args.lane_min_entries,
         hilbert: args.hilbert,
@@ -511,11 +525,15 @@ fn fallback<const N: usize, F: FiniteField>(
 
 #[cfg(feature = "research-sigf4")]
 fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Options {
+    let default = zeebra::grobner::sigf4::SigF4Options::default();
     let shipping = zeebra::grobner::sigf4::SigF4Options {
         max_wall_time: Some(wall),
         workers: args.workers,
         parallel_cascade: args.workers > 1,
-        prime31_lane: args.lane31,
+        prime31_lane: args.lane31.unwrap_or(default.prime31_lane),
+        prime31_lane_min_reuse: args
+            .lane_min_reuse
+            .unwrap_or(default.prime31_lane_min_reuse),
         small_prime_lane: args.lane16,
         lane_min_entries: args.lane_min_entries,
         carry: args.carry.map(|(proceed, degree)| {
@@ -564,6 +582,8 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             if args.stages {
                 staged.push(("counters", sig_counters(&statistics)));
             }
+            staged.push(("batches", Json::size(statistics.batches)));
+            staged.push(("lane_batches", Json::size(statistics.lane_batches)));
             if let Some(report) = &statistics.carry {
                 staged.push((
                     "carry",
@@ -844,7 +864,7 @@ fn main() {
         ("characteristic", Json::string(&record.characteristic)),
         ("engine", Json::string(&args.engine)),
         ("workers", Json::size(args.workers)),
-        ("lane31", Json::Bool(args.lane31)),
+        ("lane31", args.lane31.map_or(Json::Null, Json::Bool)),
         ("reference_pairs", Json::Bool(args.reference_pairs)),
     ];
     match solve(&record, &args) {
@@ -1203,11 +1223,16 @@ mod tests {
         assert!(counters.get("zero_rows").is_some());
     }
 
-    /// #1183: BabyBear and KoalaBear records solve, and `--lane31` leaves every engine's basis
-    /// digest unchanged at all three 31-bit primes.
+    /// #1183, #1273: BabyBear and KoalaBear records solve, and `--lane31`, the default and a forced
+    /// lane give every engine the basis digest `--no-lane31` gives at all three 31-bit primes.
     #[test]
     fn lane31_keeps_the_digest_at_31_bit_primes() {
-        assert!(!args(&[]).unwrap().lane31);
+        assert_eq!(args(&[]).unwrap().lane31, None);
+        assert_eq!(args(&["--no-lane31"]).unwrap().lane31, Some(false));
+        assert_eq!(
+            args(&["--lane-min-reuse", "0"]).unwrap().lane_min_reuse,
+            Some(0)
+        );
         let mut engines = vec!["f4"];
         if cfg!(feature = "research-sigf4") {
             engines.push("sig");
@@ -1221,7 +1246,11 @@ mod tests {
                     assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
                     field_of(&out, "basis_sha256").unwrap().to_json()
                 };
-                assert_eq!(digest(&["--lane31"]), digest(&[]), "p = {p}, {engine}");
+                let off = digest(&["--no-lane31"]);
+                assert_eq!(digest(&["--lane31"]), off, "p = {p}, {engine}");
+                assert_eq!(digest(&[]), off, "p = {p}, {engine}");
+                let forced = digest(&["--lane31", "--lane-min-reuse", "0"]);
+                assert_eq!(forced, off, "p = {p}, {engine}");
             }
         }
     }
@@ -1244,7 +1273,8 @@ mod tests {
                     workers: 1,
                     wall: Duration::from_secs(10),
                     stages: false,
-                    lane31: false,
+                    lane31: None,
+                    lane_min_reuse: None,
                     reference_pairs: false,
                     lane16: false,
                     lane_min_entries: 0,

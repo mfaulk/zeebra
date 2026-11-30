@@ -1618,7 +1618,7 @@ python3 research/1031-reuse-census/summarize.py research/1031-reuse-census/runs.
 divides, the cells of a dense row store over them against the sparse entries built, the distinct
 reducer multiples, the engine's live-byte peak, and the stored basis tails each new lead makes
 reducible (`sigf4::tail_store`). It reduces nothing and the basis is unchanged; the run is
-untimed. `--lane` turns on the opt-in small-prime and 31-bit lanes. Dense rows now go up to
+untimed. `--lane` turns on the small-prime and 31-bit lanes on every batch; without it both are off. Dense rows now go up to
 n = 18 (`dmq-n16-…`, `dmq-n18-…`). `research/1198-irreducible-tail-store/run.sh` runs `rows.txt`;
 a row named `<row>+lane` runs with the lanes. The
 [report](../research/irreducible-tail-store.md) declines the M4GB-style store and files #1240.

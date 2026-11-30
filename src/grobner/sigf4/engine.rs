@@ -48,6 +48,26 @@ mod lead_ideal;
 
 pub(super) const NONE: u32 = u32::MAX;
 
+/// #1273: one batch's reducer reuse, from which the next batch's is predicted. Putting a batch
+/// in lane form costs one pass over its entries, and only products repay it.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct LaneReuse {
+    pub(super) products: u64,
+    pub(super) targets: u64,
+    pub(super) entries: u64,
+}
+
+impl LaneReuse {
+    /// Whether a batch of `targets` targets is predicted to spend at least `min_reuse` products
+    /// per entry, at this batch's products per entry and per target. Nothing is predicted from an
+    /// empty batch, so a run's first batch is admitted only at `min_reuse == 0`.
+    pub(super) fn admits(self, targets: usize, min_reuse: u64) -> bool {
+        let predicted = u128::from(self.products) * targets as u128;
+        let needed = u128::from(min_reuse) * u128::from(self.targets) * u128::from(self.entries);
+        min_reuse == 0 || (needed > 0 && predicted >= needed)
+    }
+}
+
 /// A row after reduction: its remaining entries in column order, and the products spent.
 pub(super) type Reduced<F> = (Vec<(u32, F)>, u64);
 
@@ -327,6 +347,8 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     /// Under id-backed terms, the current batch's run-wide id per column (#1240).
     column_ids: Vec<u32>,
     wall: Option<(Instant, Duration)>,
+    /// The batch before this one, for the 31-bit lane's rule.
+    lane_reuse: LaneReuse,
     stats: &'a mut SigF4Statistics,
     #[cfg(feature = "research-sigf4-usage")]
     usage: super::usage::UsageLog<N>,
@@ -402,6 +424,7 @@ pub(super) fn run<const N: usize, F: FiniteField>(
             .map(|terms| terms.iter().map(|(m, _)| hash(m)).collect())
             .collect(),
         inputs,
+        lane_reuse: LaneReuse::default(),
         stats,
         #[cfg(feature = "research-sigf4-usage")]
         usage: Default::default(),
@@ -1050,7 +1073,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             census.begin(targets[0].sig.degree(), &columns, built);
             std::mem::take(&mut self.stats.claim_peak_live_bytes)
         });
+        let mut reuse = LaneReuse {
+            products: self.stats.coefficient_products,
+            targets: targets.len() as u64,
+            entries: handles.iter().map(|h| h.len() as u64).sum(),
+        };
         let new = self.eliminate(&columns, &rows, handles, reducer_count, targets.len());
+        reuse.products = self.stats.coefficient_products - reuse.products;
+        self.lane_reuse = reuse;
         #[cfg(feature = "research-reuse")]
         if let Some(earlier) = earlier_peak {
             let peak = self.stats.claim_peak_live_bytes;
@@ -1396,7 +1426,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .then(F::small_prime_lane)
                 .flatten()
         };
-        let wide = || self.options.prime31_lane.then(F::prime31_lane).flatten();
+        // #1273, per worker: the pass into lane form is serial, the products are the team's.
+        let rule =
+            u64::from(self.options.prime31_lane_min_reuse) * self.options.workers.max(1) as u64;
+        let wide = || {
+            (self.options.prime31_lane && self.lane_reuse.admits(target_count, rule))
+                .then(F::prime31_lane)
+                .flatten()
+        };
         let lane = (entries >= self.options.lane_min_entries)
             .then(|| small().or_else(wide))
             .flatten();
@@ -2562,6 +2599,34 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for PhaseA<'_, N, F> {
                     .expect("every target was reduced")
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod lane_rule_tests {
+    use super::LaneReuse;
+
+    /// #1273: a batch is admitted when the earlier batch's products per entry and per target,
+    /// times its own targets, reach the threshold; never from an empty batch; always at zero.
+    #[test]
+    fn test_lane_reuse_admits_by_predicted_products_per_entry() {
+        let earlier = LaneReuse {
+            products: 1_000,
+            targets: 10,
+            entries: 50,
+        };
+        // 1000 / (10 * 50) = 2 products per entry per target.
+        assert!(earlier.admits(2, 4));
+        assert!(!earlier.admits(1, 4));
+        assert!(earlier.admits(1, 2));
+        assert!(!LaneReuse::default().admits(1_000, 1));
+        assert!(LaneReuse::default().admits(0, 0));
+        let wide = LaneReuse {
+            products: u64::MAX,
+            targets: u64::MAX,
+            entries: 1,
+        };
+        assert!(wide.admits(4, 4) && !wide.admits(3, 4));
     }
 }
 

@@ -958,7 +958,7 @@ Hours are elapsed bench-session hours from each job's start to its last journal 
 | C #1076 carry | **reject** for default; stays research-only | Fails §9.3: Cyclic-8 1.67×, but Cyclic-7 0.72× and Reimer 0.30–0.40×; controls 1.00 | 0.76 + 0.59 = 1.35 | 5 |
 | D #1078 representation | **reject** | Source-backed coefficients win on 3 of 18 rows, 16-bit indices on 9 of 18, both on 3 of 18; the control moves the default 0.909–1.044× (PR #1259) | 2.19 | 2 |
 | E #1123 lane dispatch | **reject** for default; the lane is off at every preset | Fails §9.5: Noon-8 1.081 and 1.084 (PR #1254) | 0.59 + 1.25 = 1.84 | 3 |
-| E2 #1183 31-bit lane | **opt-in** (§11) | Fails §9.8 narrowly: Katsura 1.81×, Eco 1.40×, Chandrasekhar-H 1.30× | 0.84 + 0.90 = 1.74 | 8 |
+| E2 #1183 31-bit lane | **opt-in** (§11) | Fails §9.8 narrowly: Katsura 1.81×, Eco 1.40×, Chandrasekhar-H 1.30×. Default adoption was decided after M35, in #1273: [`research/1273-lane31-default/`](../research/1273-lane31-default/README.md) | 0.84 + 0.90 = 1.74 | 8 |
 | F #1034 structure | **go**; its prototype #1224 is deferred and blocked | Median S 15.23, share 0.716 | off the bench host | 1 |
 | H #1185 pair bookkeeping | **claim missed; default kept** | R2 1.031× (0.9695, 0.9675–0.9724) against 1.08×; §9.1 passes and output is identical (PR #1262) | 0.27 | 2 |
 | G #1163 confirmation | **done** (this report) | — | 5.57 (5.21 scored, 0.36 diagnostic) | 8 |

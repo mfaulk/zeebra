@@ -51,7 +51,8 @@
 //!
 //! `--lane` (sigf4) reduces each batch in a `u32` delayed-reduction lane: #945's below 46,337
 //! (`SigF4Options::small_prime_lane`) or #1183's 31-bit one above it, for `m31`
-//! (`SigF4Options::prime31_lane`); the basis is unchanged.
+//! (`SigF4Options::prime31_lane`, forced on every batch); the basis is unchanged. Without it both
+//! lanes are off.
 //!
 //! `--id-terms` (sigf4) holds the signature basis's terms as monomial-table ids
 //! (`SigF4Options::id_terms`, #1240); the basis is unchanged. `--m M` (with `--generate`) gives the
@@ -1835,6 +1836,7 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                 parallel_cascade: args.claim,
                 small_prime_lane: args.lane,
                 prime31_lane: args.lane,
+                prime31_lane_min_reuse: 0,
                 id_terms: args.id_terms,
                 max_live_bytes: args
                     .live_gib
