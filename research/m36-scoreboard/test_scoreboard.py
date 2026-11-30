@@ -385,6 +385,16 @@ class Manifests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.manifest('r-5', times=[])
 
+    def test_a_row_the_probe_did_not_finish_is_in_the_long_class(self):
+        with tempfile.TemporaryDirectory() as out:
+            times = Path(out, 'times.jsonl')
+            sb.write_jsonl(times, attempts('sd-geometry-heron-1@p31', 'zeebra-exact', 1, 5.0, reps=1)
+                           + attempts('sd-geometry-heron-1@p64', 'zeebra-exact', 1, 9.0, reps=1, status='stopped'))
+            self.assertEqual([i['params']['id'] for i in self.manifest('r-5', times=[str(times)])['instances']],
+                             ['sd-geometry-heron-1@p31'])
+            self.assertEqual([i['params']['id'] for i in self.manifest('r-3', times=[str(times)])['instances']],
+                             ['sd-geometry-heron-1@p64'])
+
     def test_extend_adds_repetitions_to_the_named_rows(self):
         m = self.manifest('extend', rows='sd-geometry-heron-1@p64', reps=4)
         self.assertEqual([i['params']['id'] for i in m['instances']], ['sd-geometry-heron-1@p64'])

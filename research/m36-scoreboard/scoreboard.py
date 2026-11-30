@@ -122,13 +122,17 @@ def medians(paths, arm=EXACT, workers=1):
 
 
 def slowest(paths):
-    """The slowest arm's median per row, which rule 5's 60 s class is read from."""
+    """The slowest arm's median per row, which rule 5's 60 s class is read from. A row with
+    attempts and none complete is infinitely slow: it belongs to the long class."""
     by = defaultdict(lambda: defaultdict(list))
+    seen = set()
     for path in paths or []:
         for r in read_jsonl(path):
+            seen.add(r['id'])
             if r['status'] == 'complete' and not r.get('contaminated'):
                 by[r['id']][name(r['arm'], r.get('workers', 1))].append(r['call_ns'] / 1e9)
-    return {rid: max(statistics.median(v) for v in arms.values()) for rid, arms in by.items()}
+    slow = {rid: max(statistics.median(v) for v in arms.values()) for rid, arms in by.items()}
+    return {**{rid: float('inf') for rid in seen}, **slow}
 
 
 def certified_deadline_s(zeebra_median_s):
