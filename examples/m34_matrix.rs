@@ -6,7 +6,7 @@
 //!     [--seed N] [--lane31|--no-lane31] [--lane-min-reuse N] [--lane16] [--lane-min-entries N]
 //!     [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
-//!     [--reference-pairs]
+//!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
 //!
 //! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
 //! reply adds `failure_bound` (a decimal string: the record format has no floats), `seed`,
@@ -56,6 +56,15 @@
 //! size limits for the `sig` arm: 20 M matrix rows and columns and a 48 GiB live-byte budget, inside
 //! the plan's 64 GiB research envelope. A result under it is labelled and never credited as a
 //! default-limit completion (plan §8.3).
+//!
+//! `--live-budget-mb N` (#1186) sets the live budget to `N` MB (10^6 bytes) on every arm:
+//! `F4Options::max_live_bytes` with the entry cap lifted, so the byte budget binds at every field
+//! width, and `SigF4Options::max_live_bytes` on `sig`. It is how a candidate shipping default is
+//! read before it ships; a result under it is labelled like one under `--research-envelope`. Every
+//! attempt reports `peak_live_entries`, `max_matrix_rows` and `max_matrix_columns` (conventional
+//! arms; zero when the dispatcher's signature route answered) or `peak_live_bytes` (`sig`).
+//! `--matrix-side N` sets `F4Options::max_matrix_rows` and `max_matrix_columns` on the conventional
+//! arms, which Adaptive's signature attempt reads scaled as the dispatcher scales any caller's.
 //!
 //! `--carry` (#1076, M35 plan §7.3 arms 4 and 5) sets `SigF4Options::carry` on the `sig` arm: once
 //! signature degree `D` is finished, the run stops and conventional F4 finishes it on the same
@@ -116,6 +125,10 @@ struct Args {
     lane_min_entries: usize,
     hilbert: HilbertSelection,
     research_envelope: bool,
+    /// `--live-budget-mb`, in bytes; `None` keeps the library default.
+    live_budget: Option<usize>,
+    /// `--matrix-side`; `None` keeps the library default.
+    matrix_side: Option<usize>,
     /// `--carry`: continue (true) or restart, and the boundary degree (`None` for `@fall`).
     carry: Option<(bool, Option<u64>)>,
     task: Task,
@@ -159,6 +172,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         lane_min_entries: 0,
         hilbert: HilbertSelection::Off,
         research_envelope: false,
+        live_budget: None,
+        matrix_side: None,
         carry: None,
         task: Task::GrevlexBasis,
         seed: None,
@@ -186,6 +201,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--hilbert" => a.hilbert = hilbert_selection(&value()?)?,
             "--research-envelope" => a.research_envelope = true,
+            "--matrix-side" => {
+                a.matrix_side = Some(value()?.parse().map_err(|_| "--matrix-side")?)
+            }
+            "--live-budget-mb" => {
+                let mb: usize = value()?.parse().map_err(|_| "--live-budget-mb")?;
+                a.live_budget = Some(mb.saturating_mul(1_000_000));
+            }
             "--carry" => a.carry = Some(carry(&value()?)?),
             "--task" => {
                 a.task = match value()?.as_str() {
@@ -435,6 +457,7 @@ fn reduced_basis_digest<const N: usize, F: FiniteField>(
 /// teams' cap, then the one option an arm changes.
 fn options(args: &Args) -> F4Options {
     let w = args.workers;
+    let default = F4Options::default();
     let shared = F4Options {
         max_wall_time: Some(args.wall),
         measure_stages: args.stages,
@@ -445,6 +468,12 @@ fn options(args: &Args) -> F4Options {
         small_prime_lane: args.lane16,
         lane_min_entries: args.lane_min_entries,
         hilbert: args.hilbert,
+        max_matrix_rows: args.matrix_side.unwrap_or(default.max_matrix_rows),
+        max_matrix_columns: args.matrix_side.unwrap_or(default.max_matrix_columns),
+        max_live_bytes: args.live_budget.unwrap_or(default.max_live_bytes),
+        max_live_nonzeros: args
+            .live_budget
+            .map_or(default.max_live_nonzeros, |_| usize::MAX),
         parallel_forward: if w == 1 {
             ParallelForward::Serial
         } else {
@@ -560,6 +589,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             }
         }),
         reference_pairs: args.reference_pairs,
+        max_live_bytes: args.live_budget.map_or(default.max_live_bytes, Some),
         ..zeebra::grobner::sigf4::SigF4Options::default()
     };
     if !args.research_envelope {
@@ -595,6 +625,15 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                 staged.push(("counters", sig_counters(&statistics)));
             }
             staged.push(("batches", Json::size(statistics.batches)));
+            staged.push((
+                "peak_live_bytes",
+                Json::size(statistics.claim_peak_live_bytes),
+            ));
+            staged.push(("max_matrix_rows", Json::size(statistics.max_matrix_rows)));
+            staged.push((
+                "max_matrix_columns",
+                Json::size(statistics.max_matrix_columns),
+            ));
             staged.push(("lane_batches", Json::size(statistics.lane_batches)));
             if let Some(report) = &statistics.carry {
                 staged.push((
@@ -740,6 +779,15 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         }
         _ => {
             let (result, statistics) = f4_reported(&system, ORDER, &options(args));
+            staged.push((
+                "peak_live_entries",
+                Json::size(statistics.max_live_nonzeros),
+            ));
+            staged.push(("max_matrix_rows", Json::size(statistics.max_matrix_rows)));
+            staged.push((
+                "max_matrix_columns",
+                Json::size(statistics.max_matrix_columns),
+            ));
             if args.stages {
                 staged.push(("stages", f4_stages(&statistics)));
                 staged.push(("counters", f4_counters(&statistics)));
@@ -1306,6 +1354,38 @@ mod tests {
         );
     }
 
+    /// #1186: `--live-budget-mb` sets the byte budget on every arm and lifts F4's entry cap, so the
+    /// bytes bind at every field width, `--matrix-side` sets F4's row and column limits, and without
+    /// either flag every limit keeps the library default.
+    #[test]
+    fn limit_flags_set_the_live_budget_and_the_matrix_side() {
+        let default = F4Options::default();
+        let shipping = options(&args(&["--engine", "adaptive"]).unwrap());
+        assert_eq!(shipping.max_live_bytes, default.max_live_bytes);
+        assert_eq!(shipping.max_live_nonzeros, default.max_live_nonzeros);
+        let a = args(&["--engine", "adaptive", "--live-budget-mb", "3000"]).unwrap();
+        let lifted = options(&a);
+        assert_eq!(lifted.max_live_bytes, 3_000_000_000);
+        assert_eq!(
+            lifted.live_entry_allowance::<Zp18446744073709551557>(),
+            3_000_000_000 / 16
+        );
+        assert_eq!(lifted.live_entry_allowance::<Bn254Fr>(), 3_000_000_000 / 40);
+        #[cfg(feature = "research-sigf4")]
+        assert_eq!(
+            sig_options(&a, Duration::from_secs(9)).max_live_bytes,
+            Some(3_000_000_000)
+        );
+        assert!(args(&["--live-budget-mb", "x"]).is_err());
+        assert_eq!(shipping.max_matrix_rows, default.max_matrix_rows);
+        let side = options(&args(&["--matrix-side", "700000"]).unwrap());
+        assert_eq!(
+            (side.max_matrix_rows, side.max_matrix_columns),
+            (700_000, 700_000)
+        );
+        assert_eq!(side.max_live_bytes, default.max_live_bytes);
+    }
+
     /// #1200: BabyBear and KoalaBear records solve, not refuse.
     #[test]
     fn thirty_one_bit_ao_primes_are_instantiated() {
@@ -1455,6 +1535,8 @@ mod tests {
                     lane_min_entries: 0,
                     hilbert: HilbertSelection::Off,
                     research_envelope: false,
+                    live_budget: None,
+                    matrix_side: None,
                     carry: None,
                     task: Task::GrevlexBasis,
                     seed: None,
