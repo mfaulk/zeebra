@@ -717,6 +717,37 @@ Two things to know if a cache is enabled anyway:
   anything measured runs with a private target directory and an empty wrapper.
 
 
+## Releasing
+
+A new version goes to crates.io at the end of each milestone, as part of milestone integration,
+unless there is a strong reason not to. Reasons that count: the milestone changed nothing a
+consumer of the crate can see, or `main` is red. Say which in the milestone's integration report
+when a release is skipped.
+
+The release is the crate as the milestone left it, so cut it from the milestone's last commit and
+not from wherever `main` has moved to since:
+
+```bash
+git switch -c release/<version> <last-commit-of-the-milestone>
+# Cargo.toml `version`, the `zeebra` entry in Cargo.lock, and in CHANGELOG.md: rename
+# `[Unreleased]` to `[<version>] - <date>`, add a fresh `[Unreleased]` and the link reference.
+cargo publish --dry-run --locked --allow-dirty
+cargo nextest run --profile ci
+git commit -m "chore(release): <version>"
+git tag -a v<version> -m "zeebra <version>"
+git push origin release/<version> v<version>
+cargo publish --locked
+```
+
+While the version is `0.y.z`, a `Breaking` entry in the changelog means a new `y`. Afterwards,
+carry the version and the changelog split to `main` in a `chore(release)` PR; entries merged after
+the cut stay under `[Unreleased]`.
+
+`cargo publish` reads its token from `$CARGO_HOME/credentials.toml`. On the development machine
+`CARGO_HOME` is `/buildcache/cargo`, so a token saved under `~/.cargo` is not found; run
+`cargo login` in the same shell, or set `CARGO_REGISTRY_TOKEN`. The token needs the
+`publish-update` scope.
+
 ## Parallel Development
 
 Several coding agents work this repository against one shared board, so issues double as the
