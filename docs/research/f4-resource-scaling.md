@@ -1387,7 +1387,7 @@ expired:
 smaller, so the quantity this budget counts fell by a factor of five. The figure is identical at caps
 of 20 000 000, 25 000 000 and 64 000 000 — which is the check that the peak is the computation's and
 not the budget's — and
-`f4::tests::test_mq_random_10_no_longer_approaches_the_live_entry_cap` asserts it.
+`f4::tests::live_budget::test_mq_random_10_no_longer_approaches_the_live_entry_cap` asserts it.
 
 A live-entry count is a **counter**, so this is exact: identical on any machine and under any load,
 which is what makes it reportable from a box that could not have produced a timing.

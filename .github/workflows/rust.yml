@@ -164,13 +164,13 @@ jobs:
       - name: Reduced batch live-budget regression
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
-            -E 'test(=grobner::f4::tests::test_reduced_batches_complete_the_measured_live_budget_regression)'
+            -E 'test(=grobner::f4::tests::live_budget::test_reduced_batches_complete_the_measured_live_budget_regression)'
       - name: Doc tests (release)
         run: cargo test --profile ci-release --doc -- --test-threads=4
       - name: Gröbner engines agree on the slow systems
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
-            -E 'test(=grobner::buchberger::tests::test_optimized_agrees_with_reference_on_slow_systems) + test(=grobner::f4::tests::test_f4_on_larger_systems)'
+            -E 'test(=grobner::buchberger::tests::test_optimized_agrees_with_reference_on_slow_systems) + test(=grobner::f4::tests::agreement::test_f4_on_larger_systems)'
       # The opt-in large corpus is excluded; its capture gate is run explicitly off CI.
       - name: The F4 matrix corpus is as pinned
         run: |

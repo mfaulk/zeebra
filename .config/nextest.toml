@@ -51,7 +51,7 @@ not (
     | test(=grobner::external::zeebra::tests::test_raising_the_dimension_cap_surfaces_the_memory_budget)
     | test(=grobner::f4::faugere_lachartre::tests::a_refused_d_prime_pass_keeps_its_finished_rows)
     | test(=grobner::f4::packed_residual::tests::test_random_batches_agree_and_every_tail_is_built)
-    | test(=grobner::f4::tests::test_certified_zeros_drops_on_affine_input_that_is_not_square)
+    | test(=grobner::f4::tests::certification::test_certified_zeros_drops_on_affine_input_that_is_not_square)
     | test(=grobner::fglm::quotient_algebra::tests::test_adaptive_storage_is_never_the_larger_choice)
     | test(=grobner::sigf4::dispatch::tests::test_entry_point_equals_shipping_f4_on_every_route)
     | test(=grobner::solve_zero_dimensional::tests::test_neither_strategy_dominates)

@@ -10,5 +10,5 @@ The ignored unit test is run explicitly in CI's release job to keep the debug su
 
 ```sh
 cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
-  -E 'test(=grobner::f4::tests::test_reduced_batches_complete_the_measured_live_budget_regression)'
+  -E 'test(=grobner::f4::tests::live_budget::test_reduced_batches_complete_the_measured_live_budget_regression)'
 ```

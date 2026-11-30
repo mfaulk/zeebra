@@ -1,0 +1,437 @@
+use super::*;
+
+// ---------------------------------------------------------------------------------------------
+// The M16 option surface.
+//
+// A reduced Gröbner basis is unique for a given ideal and order, so every strategy selectable
+// through `F4Options` is required to return the *identical* sequence of polynomials. These tests
+// are what makes four concurrent optimization workstreams safe: whichever one changes what a
+// configuration does, the configuration still has to agree with the baseline.
+// ---------------------------------------------------------------------------------------------
+
+/// Every configuration of the option surface returns the baseline's basis exactly.
+///
+/// Stated over the whole cross product rather than one option at a time, so that a pair of
+/// optimizations which are each correct alone and wrong together is caught here rather than during
+/// integration.
+#[test]
+fn test_every_configuration_agrees_with_the_baseline() {
+    use crate::{
+        grobner::{CacheMode, PairCriteria, ReducerSelection, ReductionStrategy},
+        linalg::Backend,
+    };
+
+    let systems: Vec<Vec<MultivariatePolynomial<3, F>>> = vec![
+        system(&["x^2 + y", "x^2 + z"]),
+        system(&["x*z - y^2", "x^3 - z^2"]),
+        system(&["x^3 - y", "x^2 - z", "x - y*z", "y^2 - 1"]),
+        system(&["x^2 + y + 1", "y^2 + z + 2", "z^2 + x + 3"]),
+    ];
+
+    for order in ALL_ORDERS {
+        for f in &systems {
+            let (expected, _) =
+                f4_with_options(f, order, &F4Options::baseline()).expect("within limits");
+
+            for elimination in [Backend::Sparse, Backend::Dense, Backend::Adaptive] {
+                for reduction in [
+                    ReductionStrategy::Unstructured,
+                    ReductionStrategy::Structured,
+                ] {
+                    for reducer_selection in ReducerSelection::ALL {
+                        for reducer_cache in [CacheMode::Off, CacheMode::Count] {
+                            for criteria in [
+                                PairCriteria::NONE,
+                                PairCriteria::PRODUCT_ONLY,
+                                PairCriteria::ALL,
+                            ] {
+                                for pair_multiples in [
+                                    super::super::PairMultiples::Every,
+                                    super::super::PairMultiples::Distinct,
+                                ] {
+                                    let options = F4Options {
+                                        elimination,
+                                        reduction,
+                                        reducer_selection,
+                                        reducer_cache,
+                                        criteria,
+                                        pair_multiples,
+                                        ..F4Options::baseline()
+                                    };
+                                    let (actual, _) =
+                                        f4_with_options(f, order, &options).expect("within limits");
+                                    assert_eq!(
+                                        actual,
+                                        expected,
+                                        "{} under {:?}/{:?}/{:?}/{:?}/{:?}/{:?}",
+                                        order.name(),
+                                        elimination,
+                                        reduction,
+                                        reducer_selection,
+                                        reducer_cache,
+                                        criteria,
+                                        pair_multiples
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A criterion is sound exactly when enabling it does not change the basis.
+///
+/// Checked on the benchmark families, over all three orders, against `PairCriteria::NONE` — which
+/// reduces every pair and so cannot be wrong for having discarded one. This is the test an unsound
+/// chain criterion has to fail.
+#[test]
+fn test_pair_criteria_do_not_change_the_basis() {
+    use crate::grobner::{buchberger_with_criteria, PairCriteria};
+    type G = Zp2147483647;
+
+    for order in ALL_ORDERS {
+        let katsura4 = katsura::<4, G>();
+        let cyclic4 = cyclic::<4, G>();
+
+        for (name, f) in [("katsura-4", &katsura4), ("cyclic-4", &cyclic4)] {
+            let reference = F4Options {
+                criteria: PairCriteria::NONE,
+                ..F4Options::baseline()
+            };
+            let (expected, _) = f4_with_options(f, order, &reference).expect("within limits");
+
+            for criteria in [PairCriteria::PRODUCT_ONLY, PairCriteria::ALL] {
+                let options = F4Options {
+                    criteria,
+                    ..F4Options::baseline()
+                };
+                let (actual, _) = f4_with_options(f, order, &options).expect("within limits");
+                assert_eq!(
+                    actual,
+                    expected,
+                    "{} under {} with {:?}",
+                    name,
+                    order.name(),
+                    criteria
+                );
+
+                // And the same for classical Buchberger, which shares the criteria.
+                let (classical, _) = buchberger_with_criteria(f, order, &criteria);
+                assert_eq!(
+                    classical,
+                    expected,
+                    "{} under {} with {:?}: Buchberger disagrees",
+                    name,
+                    order.name(),
+                    criteria
+                );
+            }
+        }
+    }
+}
+
+/// Stage measurement is off by default and records nothing, and on it records the stages.
+#[test]
+fn test_stage_measurement() {
+    type G = Zp2147483647;
+    let f = katsura::<5, G>();
+    let order = MonomialOrder::GradedReverseLexicographic;
+
+    let (_, off) = f4_with_options(&f, order, &F4Options::baseline()).expect("within limits");
+    assert_eq!(
+        off.stages,
+        Default::default(),
+        "the default path has no timing"
+    );
+    assert_eq!(off.total, std::time::Duration::ZERO);
+    assert_eq!(off.stage_coverage(), 0.0);
+
+    let options = F4Options {
+        measure_stages: true,
+        ..F4Options::baseline()
+    };
+    let (_, on) = f4_with_options(&f, order, &options).expect("within limits");
+    assert!(on.total > std::time::Duration::ZERO, "nothing was timed");
+    assert!(
+        on.stages.sum() > std::time::Duration::ZERO,
+        "no stage was timed"
+    );
+    assert!(
+        on.stages.sum() <= on.total,
+        "the stages {:?} exceed the total {:?}",
+        on.stages.sum(),
+        on.total
+    );
+    // The stages are the bulk of an F4 computation; if they were not, the breakdown would be
+    // measuring the wrong thing.
+    assert!(
+        on.stage_coverage() > 0.5,
+        "the stages account for only {:.0}% of the total",
+        on.stage_coverage() * 100.0
+    );
+}
+
+/// Construction's three-way split is populated when stages are measured, and is bounded by the
+/// stage it refines rather than adding to it.
+#[test]
+fn test_the_construction_split_refines_its_stage() {
+    type G = Zp2147483647;
+    let order = MonomialOrder::Lexicographic;
+    let f = katsura::<5, G>();
+
+    let off = f4_with_options(&f, order, &F4Options::baseline())
+        .expect("within limits")
+        .1;
+    assert_eq!(
+        off.stages.construction_split,
+        Default::default(),
+        "the default path has no construction timing"
+    );
+
+    let (_, on) = f4_with_options(
+        &f,
+        order,
+        &F4Options {
+            measure_stages: true,
+            ..F4Options::baseline()
+        },
+    )
+    .expect("within limits");
+    let split = on.stages.construction_split;
+    assert!(
+        split.total() > std::time::Duration::ZERO,
+        "no construction phase was timed"
+    );
+    // The split is laps taken strictly inside `build_measured`, which the stage's own lap encloses.
+    assert!(
+        split.total() <= on.stages.construction,
+        "the split {:?} exceeds the stage {:?}",
+        split.total(),
+        on.stages.construction
+    );
+    // `sum` must not double-count: the split refines `construction` rather than extending it.
+    assert!(on.stages.sum() <= on.total);
+    assert!((0.0..=1.0).contains(&split.handout_share()));
+}
+
+/// Measuring the stages does not change the basis.
+#[test]
+fn test_stage_measurement_does_not_change_the_result() {
+    type G = Zp2147483647;
+    for order in ALL_ORDERS {
+        let f = cyclic::<4, G>();
+        let (plain, _) = f4_with_options(&f, order, &F4Options::baseline()).expect("within limits");
+        let (timed, _) = f4_with_options(
+            &f,
+            order,
+            &F4Options {
+                measure_stages: true,
+                ..F4Options::baseline()
+            },
+        )
+        .expect("within limits");
+        assert_eq!(plain, timed, "{}", order.name());
+    }
+}
+
+/// The counting cache mode measures repetition without changing the computation.
+///
+/// This is the measurement that decides whether a reducer cache is worth building: if the
+/// repetition rate is low, caching has nothing to serve. The assertion here is only that counting
+/// is free of side effects — what the rate actually *is* is a measurement, not an invariant.
+#[test]
+fn test_counting_the_reducer_cache_changes_nothing() {
+    use crate::grobner::CacheMode;
+    type G = Zp2147483647;
+
+    for order in ALL_ORDERS {
+        let f = katsura::<5, G>();
+        let (plain, plain_statistics) =
+            f4_with_options(&f, order, &F4Options::baseline()).expect("within limits");
+        assert_eq!(
+            plain_statistics.reducer_rows_reused,
+            0,
+            "{}: nothing is recorded when the cache is off",
+            order.name()
+        );
+
+        let (counted, counted_statistics) = f4_with_options(
+            &f,
+            order,
+            &F4Options {
+                reducer_cache: CacheMode::Count,
+                ..F4Options::baseline()
+            },
+        )
+        .expect("within limits");
+
+        assert_eq!(plain, counted, "{}", order.name());
+        assert_eq!(
+            plain_statistics.reducer_rows,
+            counted_statistics.reducer_rows,
+            "{}: counting changed the matrices",
+            order.name()
+        );
+        assert!(
+            counted_statistics.reducer_rows_reused <= counted_statistics.reducer_rows,
+            "{}: more reuse than there were reducer rows",
+            order.name()
+        );
+    }
+}
+
+/// Divisor lookups are counted, and the scan really is linear in the basis size.
+///
+/// The counter exists to make "divisor lookup is a linear scan" a measurement rather than a claim,
+/// and to give an index something to beat. More than one step per query on a basis of several
+/// elements is what a scan looks like.
+#[test]
+fn test_divisor_lookups_are_counted() {
+    type G = Zp2147483647;
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let (_, statistics) =
+        f4_with_options(&katsura::<5, G>(), order, &F4Options::baseline()).expect("within limits");
+
+    assert!(statistics.divisor_queries > 0, "no lookup was counted");
+    assert!(
+        statistics.divisor_scan_steps >= statistics.divisor_queries,
+        "a lookup cannot examine fewer than one element"
+    );
+    assert!(
+        statistics.divisor_scan_steps_per_query() > 1.0,
+        "a linear scan over a basis of several elements averages more than one step, got {:.2}",
+        statistics.divisor_scan_steps_per_query()
+    );
+}
+
+/// Elimination backend choice does not change the basis, over the whole corpus and all orders.
+///
+/// `test_every_configuration_agrees_with_the_baseline` covers the option surface on four systems;
+/// this covers the backend alone on everything, because the backend is the one option that
+/// rewrites the matrix rather than selecting which matrix is built, and the matrices the corpus
+/// produces are the ones whose shapes differ most.
+#[test]
+fn test_elimination_backend_does_not_change_the_basis() {
+    use crate::linalg::Backend;
+
+    for order in ALL_ORDERS {
+        for strings in corpus() {
+            let f = system(&strings);
+            let (expected, _) =
+                f4_with_options(&f, order, &F4Options::baseline()).expect("within limits");
+
+            for elimination in [Backend::Dense, Backend::Adaptive] {
+                let options = F4Options {
+                    elimination,
+                    ..F4Options::baseline()
+                };
+                let (actual, _) = f4_with_options(&f, order, &options).expect("within limits");
+                assert_eq!(
+                    actual,
+                    expected,
+                    "{:?} changed the basis of {:?} under {}",
+                    elimination,
+                    strings,
+                    order.name()
+                );
+            }
+        }
+    }
+}
+
+/// Every backend returns the baseline's basis on the benchmark systems, over all three orders.
+///
+/// Larger than the corpus and with far more batches, so the matrices reach the shapes where a
+/// representation change could plausibly drift: katsura-5 grevlex peaks in the thousands of
+/// columns, and cyclic-4 lex is the one that fills in most.
+#[test]
+fn test_every_backend_agrees_on_the_benchmark_systems() {
+    use crate::linalg::Backend;
+
+    type G = Zp2147483647;
+
+    for order in ALL_ORDERS {
+        let katsura_expected = f4_with_options(&katsura::<5, G>(), order, &F4Options::baseline())
+            .expect("within limits")
+            .0;
+        let cyclic_expected = f4_with_options(&cyclic::<4, G>(), order, &F4Options::baseline())
+            .expect("within limits")
+            .0;
+
+        for elimination in [Backend::Dense, Backend::Adaptive] {
+            let options = F4Options {
+                elimination,
+                ..F4Options::baseline()
+            };
+            assert_eq!(
+                f4_with_options(&katsura::<5, G>(), order, &options)
+                    .expect("within limits")
+                    .0,
+                katsura_expected,
+                "katsura-5 under {:?}/{}",
+                elimination,
+                order.name()
+            );
+            assert_eq!(
+                f4_with_options(&cyclic::<4, G>(), order, &options)
+                    .expect("within limits")
+                    .0,
+                cyclic_expected,
+                "cyclic-4 under {:?}/{}",
+                elimination,
+                order.name()
+            );
+        }
+    }
+}
+
+/// Every backend reports the identical elimination statistics on real F4 batches.
+///
+/// The counters are what the budget and the fill-in measurements are read off, so a backend that
+/// agreed on the basis while counting differently would make `max_live_nonzeros` mean one thing
+/// under one representation and another under the next.
+#[test]
+fn test_every_backend_reports_the_same_elimination_statistics() {
+    use crate::{
+        grobner::{f4::macaulay::MacaulayMatrix, trace_batches},
+        linalg::{row_echelon_with, Backend},
+    };
+
+    type G = Zp2147483647;
+    let options = F4Options::baseline();
+
+    for order in ALL_ORDERS {
+        let (_, _, trace) =
+            trace_batches(&katsura::<5, G>(), order, &options).expect("within limits");
+
+        for batch in trace.batches() {
+            let Some(preprocessed) = crate::grobner::f4::symbolic::symbolic_preprocessing_with(
+                &batch.basis,
+                &batch.pairs,
+                options.max_matrix_rows,
+                options.reducer_selection,
+                &mut crate::grobner::f4::symbolic::ReducerCache::disabled(),
+            )
+            .ok() else {
+                continue;
+            };
+            let built = MacaulayMatrix::build(&batch.basis, &preprocessed, order);
+            let original = built.matrix().clone();
+
+            let mut reference = original.clone();
+            let expected = row_echelon_with(Backend::Sparse, &mut reference, usize::MAX)
+                .expect("unbounded cannot fail");
+
+            for backend in [Backend::Dense, Backend::Adaptive] {
+                let mut matrix = original.clone();
+                let statistics = row_echelon_with(backend, &mut matrix, usize::MAX)
+                    .expect("unbounded cannot fail");
+                assert_eq!(matrix, reference, "{:?} under {}", backend, order.name());
+                assert_eq!(statistics, expected, "{:?} under {}", backend, order.name());
+            }
+        }
+    }
+}
