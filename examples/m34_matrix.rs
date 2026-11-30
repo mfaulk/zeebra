@@ -2,7 +2,7 @@
 //! for the development-panel performance matrix (`research/m34-gate-h/`).
 //!
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
-//!     [--engine f4|cap16|adaptive|sig|fallback|mc] [--workers N] [--wall-s S] [--stages]
+//!     [--engine f4|cap16|adaptive|sig|fallback|mc|handover] [--workers N] [--wall-s S] [--stages]
 //!     [--seed N] [--lane31|--no-lane31] [--lane-min-reuse N] [--lane16] [--lane-min-entries N]
 //!     [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
@@ -94,7 +94,9 @@ use zeebra::{
 };
 
 const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
-const ENGINES: [&str; 6] = ["f4", "cap16", "adaptive", "sig", "fallback", "mc"];
+const ENGINES: [&str; 7] = [
+    "f4", "cap16", "adaptive", "sig", "fallback", "mc", "handover",
+];
 
 #[derive(Debug, PartialEq)]
 struct Args {
@@ -625,8 +627,71 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             }
             (result, report.route)
         }
+        #[cfg(feature = "research-sigf4")]
+        "handover" => {
+            use zeebra::grobner::sigf4::{
+                carry::Boundary,
+                handover::{f4_handover, HandoverOptions},
+            };
+            let options = HandoverOptions {
+                boundary: args
+                    .carry
+                    .and_then(|(_, degree)| degree)
+                    .map_or(Boundary::LeadFall, Boundary::Degree),
+                monte_carlo: args
+                    .seed
+                    .map_or_else(MonteCarloZeros::from_entropy, MonteCarloZeros::new),
+                signature: sig_options(args, args.wall),
+            };
+            match f4_handover(&system, ORDER, &options) {
+                Ok(run) => {
+                    let (g, s) = (run.guarantee, &run.statistics);
+                    staged.push((
+                        "failure_bound",
+                        Json::string(format!("{:e}", g.wrong_output_bound())),
+                    ));
+                    staged.push(("seed", Json::string(g.seed.to_string())));
+                    staged.push(("seed_source", Json::string(format!("{:?}", g.seed_source))));
+                    staged.push(("failed_blocks", Json::int(g.failures)));
+                    let leg = s.conventional.as_ref();
+                    let screen = leg.map(|l| l.monte_carlo);
+                    staged.push((
+                        "handover",
+                        Json::object([
+                            (
+                                "degree",
+                                s.degree.map_or(Json::Null, |d| Json::size(d as usize)),
+                            ),
+                            ("seed", Json::size(s.seed)),
+                            ("prefix_ns", Json::nanos(s.prefix)),
+                            ("leg_ns", Json::nanos(s.leg)),
+                            (
+                                "signature_products",
+                                Json::int(s.signature.coefficient_products),
+                            ),
+                            ("signature_batches", Json::size(s.signature.batches)),
+                            ("leg_batches", Json::size(leg.map_or(0, |l| l.batches))),
+                            (
+                                "screening_products",
+                                Json::size(screen.map_or(0, |m| m.products)),
+                            ),
+                            (
+                                "promoted_rows",
+                                Json::size(screen.map_or(0, |m| m.promoted_rows)),
+                            ),
+                        ]),
+                    ));
+                    if let (true, Some(leg)) = (args.stages, leg) {
+                        staged.push(("stages", f4_stages(leg)));
+                        staged.push(("counters", f4_counters(leg)));
+                    }
+                    (Ok(run.basis), Some(("Handover".to_string(), args.workers)))
+                }
+                Err(e) => (Err(format!("{e:?}")), None),
+            }
+        }
         #[cfg(not(feature = "research-sigf4"))]
-        "sig" | "fallback" => (
+        "sig" | "fallback" | "handover" => (
             Err("Unsupported: built without research-sigf4".to_string()),
             None,
         ),
@@ -1100,6 +1165,27 @@ mod tests {
         );
         assert!(field_of(&exact, "failure_bound").is_none());
         assert!(args(&["--seed", "x"]).is_err());
+    }
+
+    /// #1324: the handover engine returns the exact route's digest under a stated bound, at a
+    /// fixed boundary and at the lead-fall boundary, and reports the prefix it handed over.
+    #[cfg(feature = "research-sigf4")]
+    #[test]
+    fn the_handover_engine_keeps_the_basis_and_reports_its_prefix() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let reply = |extra: &[&str]| solve(&record, &args(extra).unwrap()).unwrap();
+        let text = |out: &[(&'static str, Json)], key: &str| {
+            field_of(out, key).unwrap().as_str().unwrap().to_string()
+        };
+        let exact = reply(&["--engine", "f4"]);
+        for extra in [&["--carry", "continue@2"][..], &[]] {
+            let out = reply(&[&["--engine", "handover", "--seed", "3"], extra].concat());
+            assert_eq!(text(&out, "basis_sha256"), text(&exact, "basis_sha256"));
+            let bound: f64 = text(&out, "failure_bound").parse().unwrap();
+            assert!(bound <= 0.5_f64.powi(32));
+            assert_eq!(text(&out, "route"), "Handover");
+            assert!(field_of(&out, "handover").is_some());
+        }
     }
 
     /// #1294: the reply carries the peak read when the call returns, before the digest is built,

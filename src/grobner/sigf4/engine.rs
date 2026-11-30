@@ -366,6 +366,23 @@ pub(super) fn run<const N: usize, F: FiniteField>(
     options: &SigF4Options,
     stats: &mut SigF4Statistics,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error> {
+    run_to(generators, order, options, stats, None)
+}
+
+/// A stopped prefix (#1324): the degree finished, the signature basis's size, and the carry's
+/// seed for a conventional leg the caller runs.
+pub(super) type Exported<const N: usize, F> = (u64, usize, Vec<MultivariatePolynomial<N, F>>);
+
+/// As [`run`]. With `exported` given, a run that reaches [`SigF4Options::carry`]'s boundary fills
+/// it and returns an empty basis in place of running the conventional leg.
+#[cfg_attr(not(feature = "research-sigf4"), allow(unused_variables))]
+pub(super) fn run_to<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+    stats: &mut SigF4Statistics,
+    exported: Option<&mut Option<Exported<N, F>>>,
+) -> Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error> {
     let started = Instant::now();
     #[cfg(feature = "research-sigf4-split")]
     let inputs_clock = Instant::now();
@@ -498,6 +515,18 @@ pub(super) fn run<const N: usize, F: FiniteField>(
         let signature_elements = engine.basis.len();
         drop(engine);
         let prefix = started.elapsed();
+        if let Some(slot) = exported {
+            stats.carry = Some(super::carry::CarryReport {
+                degree,
+                seed: seed.len(),
+                signature_elements,
+                prefix,
+                ..Default::default()
+            });
+            stats.total = prefix;
+            *slot = Some((degree, signature_elements, seed));
+            return Ok(Vec::new());
+        }
         let clock = std::time::Instant::now();
         let remaining = wall.map(|(start, budget)| budget.saturating_sub(start.elapsed()));
         let f4_options = super::conventional_options(options, remaining);

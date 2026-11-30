@@ -1511,6 +1511,60 @@ fn test_carried_runs_return_the_shipping_basis() {
     check(&katsura::<6, Zp32003>(), 3);
 }
 
+/// #1324: a signature prefix handed to Monte Carlo F4 returns shipping F4's basis at three seeds,
+/// under the handover route and the conventional leg's stated bound.
+#[test]
+fn test_handover_returns_the_shipping_basis_and_states_its_bound() {
+    use super::{
+        carry::Boundary,
+        handover::{f4_handover, HandoverOptions},
+    };
+    use crate::grobner::{f4::MonteCarloZeros, probabilistic::ProbabilisticRoute};
+    fn check<const N: usize, F: crate::fields::KnownOrder>(
+        system: &[MultivariatePolynomial<N, F>],
+        degree: u64,
+    ) {
+        let expected = f4(system, GREVLEX).expect("shipping F4 finishes");
+        for seed in 1..=3 {
+            let options = HandoverOptions {
+                boundary: Boundary::Degree(degree),
+                monte_carlo: MonteCarloZeros::new(seed),
+                ..HandoverOptions::default()
+            };
+            let run = f4_handover(system, GREVLEX, &options).expect("the handover finishes");
+            assert_eq!(run.basis, expected, "seed {seed}");
+            assert_eq!(run.guarantee.route, ProbabilisticRoute::Handover);
+            assert_eq!(run.guarantee.seed, seed);
+            assert!(run.guarantee.wrong_output_bound() <= 2f64.powi(-32));
+            assert!(run.statistics.degree.is_some_and(|d| d >= degree));
+            let leg = run.statistics.conventional.expect("the leg ran");
+            assert!(leg.monte_carlo.blocks + leg.monte_carlo.promoted_rows > 0);
+            assert!(run.statistics.seed > system.len());
+        }
+    }
+    check(&cyclic::<6, Zp32003>(), 4);
+    check(&katsura::<6, Zp32003>(), 3);
+}
+
+/// #1324: a boundary the signature run never reaches leaves an exact basis with a zero bound and
+/// no conventional leg.
+#[test]
+fn test_handover_past_the_run_is_exact() {
+    use super::{
+        carry::Boundary,
+        handover::{f4_handover, HandoverOptions},
+    };
+    let system = katsura::<4, Zp32003>();
+    let options = HandoverOptions {
+        boundary: Boundary::Degree(1_000),
+        ..HandoverOptions::default()
+    };
+    let run = f4_handover(&system, GREVLEX, &options).unwrap();
+    assert_eq!(run.basis, f4(&system, GREVLEX).unwrap());
+    assert_eq!(run.guarantee.wrong_output_bound(), 0.0);
+    assert!(run.statistics.degree.is_none() && run.statistics.conventional.is_none());
+}
+
 /// #1076: a boundary past the run's last degree never hands off.
 #[test]
 fn test_carry_boundary_past_the_run_is_inert() {

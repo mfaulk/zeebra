@@ -26,6 +26,8 @@ mod claim;
 pub mod corpus;
 pub mod dispatch;
 mod engine;
+#[cfg(feature = "research-sigf4")]
+pub mod handover;
 #[cfg(feature = "research-sigf4-replay")]
 pub mod replay;
 #[cfg(feature = "research-run-test")]
