@@ -50,8 +50,9 @@ catalog (`catalog.py build`) is `inputs --catalog`. `score --split` reads one sp
 
 ## Not done here
 
-- **The probabilistic arm's flags.** `m34_matrix` has no probabilistic engine yet. Packages B
-  (#1322) and F (#1326) define it, and it must print `failure_bound`.
+- **The probabilistic arm beyond conventional F4.** `--probabilistic "--engine mc"` is
+  `f4_monte_carlo` (#1326, #1322), which prints `failure_bound` as a decimal string that `extract`
+  converts. The handover (#1324) and the signature mode (#1323) are not arms yet.
 - **`bench-job run` on the laptop.** It needs Linux (`taskset`, cpusets). The development-mode
   check of one real row ran each manifest cell's argv directly. It is recorded in the PR that added
   this directory.
