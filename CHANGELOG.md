@@ -7,6 +7,8 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Added
 
 - `grobner::f4_checkpointed` and `CheckpointSchedule` (#1228, stage 3): conventional F4 that
@@ -223,4 +225,5 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.2.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.1.0
