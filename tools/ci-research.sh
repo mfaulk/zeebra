@@ -56,6 +56,8 @@ case "$1" in
         python3 tools/test/grobx-randomization-test.py
         python3 tools/external/grobx-driver/research/randomization/test_policy.py
         python3 tools/external/grobx-driver/research/signature/test_overlay.py
+        python3 tools/external/grobx-driver/research/m36-gates/test_overlay.py
+        python3 tools/external/grobx-driver/research/m36-gates/test_observe.py
         python3 tools/test/grobx-signature-study-test.py
         python3 tools/test/proof-artifacts-test.py
         python3 tools/test/attempt-journal-test.py

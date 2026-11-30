@@ -52,6 +52,12 @@ so the board cannot silently compare certified cost with raw computation. Certif
 is retained in the per-attempt artifact. The Linux child self high-water snapshot complements
 supervisor RSS sampling; the internal memory/deadline checks do not replace the external watchdog.
 
+**Plain-only route (#1332).** Optional `signatures` (boolean, default true) sets grobx's public
+`Params.signatures`. `false` is unmodified grobx on its plain F4 route, M36's like-for-like control for
+Zeebra's conventional Monte Carlo route. Every `run` line in the report then reads `engine=plain
+engine-by=signatures-off`. The random-tests-off arm is a separate, modified build:
+[`research/m36-gates/`](research/m36-gates/).
+
 **Digest-only replies (#1020).** With `digest_only: true` the reply's `basis` and `cofactors` are
 `null`; it carries `basis_m33`, the `m33-basis-v1` digest of the basis text (the one
 `tools/external/basis_digest.py` computes, and `research/m33-baseline/admission.py::grobx_digest`

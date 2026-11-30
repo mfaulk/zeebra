@@ -41,13 +41,13 @@ declares that profile, and `tools/bench-job` refuses a publication job whose bin
 | §6 bounds | A probabilistic attempt's reply must carry `failure_bound`, the whole-call bound of the #1326 contract. It must be at most 2⁻³² at 64-bit primes and 2⁻³⁰ at 31-bit primes. An unstated bound or one over the target misses the score. |
 | §6 digests | Every complete attempt on a row, across arms, carries the same `reduced-basis-v1` digest. A disagreement misses every score on that row. The scored grobx arms print their basis, as in M35, so `extract` can digest it. |
 | Pairing | Attempts pair on `(job, rep)`, the rotation's interleaving. A row whose arms do not hold the same three or more repetitions is resampled independently, the certified arm included. |
-| Gated arm | `grobx-gated` is `configuration: modified` in the manifest, with the patch digest in its build provenance (#1332). |
+| Gated arm | `grobx-gated` is the build from [`m36-gates/provision.py`](../../tools/external/grobx-driver/research/m36-gates/README.md) (#1332). In the manifest it is `configuration: modified`, with `--gated-patch`, that build's identity digest, as `patch_sha256` and in its build provenance. |
+| Observed modes | `extract` marks a grobx reply `unobserved`, which is not a sample, when its run does not report what its arm claims (`m36-gates/observe.py`). For the gated arm that is a random mode in a `run` line, a random draw, the stock build, or a patch digest other than the manifest's. For a stock arm it is the modified build. |
 
 ## Not done here
 
 - **The probabilistic arm's flags.** `m34_matrix` has no probabilistic engine yet. Packages B
   (#1322) and F (#1326) define it, and it must print `failure_bound`.
-- **The gated grobx build** is #1332.
 - **The panel file** is #1333. The reader needs `id`, `regime`, `lineage`, `bits` and `split` per
   row (`score --split` reads one split).
 - **`bench-job run` on the laptop.** It needs Linux (`taskset`, cpusets). The development-mode

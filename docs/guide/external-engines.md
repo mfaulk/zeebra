@@ -751,6 +751,12 @@ visible as `certified-total`. Complete reports, engine trajectories, certificate
 self high-water RSS remain in retained artifacts. Whole process wall includes startup and output;
 startup-dominated cells cannot establish an engine speedup.
 
+M36 adds two control arms (#1332). `grobx-plain` is the same unmodified driver with
+`signatures: false`, grobx's public plain-only route. `grobx-gated` is a separate **modified**
+build with every random test closed. It is the exact arm for scores Q2 and Q4, and each of its
+replies carries its patch digest. Its build, the gates and the runner's check of the modes each
+reply actually reports are in [`m36-gates/`](../../tools/external/grobx-driver/research/m36-gates/README.md).
+
 For one bounded row, set a private `CARGO_TARGET_DIR` and `TMPDIR` on the build-cache drive, then:
 
 ```sh
