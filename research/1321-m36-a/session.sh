@@ -54,7 +54,8 @@ for step in "$@"; do
     run "$step"
     ;;
   r-5 | r-3)
-    manifest "$step" --times "$W/probe.jsonl.gz"
+    # The plain job's times class the rows the probe's exact arm did not finish.
+    manifest "$step" --times "$W/probe.jsonl.gz" "$W/plain.jsonl.gz"
     run "$step"
     ;;
   comparands)
