@@ -9,10 +9,10 @@ use rand::{CryptoRng, RngCore};
 
 use crate::{
     grobner::{
-        f4_reported,
+        f4_monte_carlo, f4_reported,
         fglm::{classify_ideal, fglm_to_lex_with_options, FglmError, FglmOptions, FglmStatistics},
         solve::{is_nonzero_constant, univariate_constraints},
-        F4Error, F4Options, F4Statistics, StopKind,
+        F4Error, F4Options, F4Statistics, MonteCarloZeros, StopKind,
     },
     poly::{roots, Polynomial, RootStream, RootStreamCounters, RootStreamError},
     FiniteField, KnownOrder, MonomialOrder, MultivariatePolynomial, UnivariatePolynomial,
@@ -72,6 +72,18 @@ pub struct SolveOptions {
     /// search stops with [`SolveError::RootExtraction`]. `None` for the default of 1000, which only
     /// a defect exhausts. Ignored by [`RootExtraction::Eager`].
     pub max_split_attempts: Option<usize>,
+
+    /// Compute the Gröbner basis with [`f4_monte_carlo`] under this configuration, for the
+    /// one-point entry points only (#1327). `None`, the default, is the exact pipeline.
+    ///
+    /// The answer is as certain as the exact pipeline's. A point found from the screened basis
+    /// is substituted into the original generators before it is returned. Any other result of
+    /// that attempt (no point, an inconsistent basis, a refusal) proves nothing, so it is
+    /// discarded and the exact pipeline runs. [`SolveStatistics::randomized_point`] says which
+    /// happened. Not the default: on the M36 development rows the exact signature route computes
+    /// the basis faster than the screened conventional one
+    /// (`docs/research/m36-point-solving.md`).
+    pub monte_carlo: Option<MonteCarloZeros>,
 }
 
 /// How a search level turns the constraints univariate in its variable into candidate values.
@@ -131,6 +143,14 @@ pub struct SolveStatistics {
     /// with no point over `F` both return no solutions, and they are different mathematical facts;
     /// this is which of the two happened. [`SolveOutcome`] is the typed form.
     pub inconsistent: bool,
+
+    /// The seed of the Monte Carlo basis attempt [`SolveOptions::monte_carlo`] asked for, whether
+    /// or not it produced the answer.
+    pub randomized_seed: Option<u64>,
+
+    /// The returned point came from the Monte Carlo basis. `false` with a `randomized_seed`
+    /// means that attempt was discarded and every other field describes the exact pipeline.
+    pub randomized_point: bool,
 
     /// What the Gröbner basis computation did.
     ///
@@ -442,8 +462,59 @@ fn solve_one_into<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     options: &SolveOptions,
     statistics: &mut SolveStatistics,
 ) -> Result<SolveOutcome<N, F>, SolveError> {
+    if let Some(monte_carlo) = options.monte_carlo {
+        let seed = monte_carlo.resolved::<F>().seed;
+        let mut attempt = SolveStatistics::default();
+        let found = randomized_point(system, rng, options, monte_carlo, &mut attempt);
+        if let Some(point) = found {
+            *statistics = attempt;
+            statistics.randomized_seed = Some(seed);
+            statistics.randomized_point = true;
+            return Ok(point);
+        }
+        statistics.randomized_seed = Some(seed);
+    }
     let basis = lex_basis(system, options, statistics)?;
     solve_from_lex_basis_into(&basis, system, options, statistics, rng)
+}
+
+/// A verified point from a Monte Carlo basis, or `None` when that attempt yields anything else.
+///
+/// Only a point is evidence: the search substitutes it into `system`. A screened basis that
+/// missed an element can make the ideal look positive-dimensional, lose every base-field point,
+/// or fail the conversion, so none of those outcomes is reported from here.
+fn randomized_point<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    system: &[MultivariatePolynomial<N, F>],
+    rng: &mut R,
+    options: &SolveOptions,
+    monte_carlo: MonteCarloZeros,
+    statistics: &mut SolveStatistics,
+) -> Option<SolveOutcome<N, F>> {
+    let order = match options.strategy {
+        SolveStrategy::DirectLexF4 => MonomialOrder::Lexicographic,
+        SolveStrategy::GrevlexF4ThenFglm => MonomialOrder::GradedReverseLexicographic,
+    };
+    let screened = F4Options {
+        monte_carlo: Some(monte_carlo),
+        ..options.f4.clone()
+    };
+    let run = f4_monte_carlo(system, order, &screened).ok()?;
+    statistics.f4 = Some(run.statistics);
+    if !classify_ideal(&run.basis, order).is_finite_dimensional() {
+        return None;
+    }
+    let lex = match options.strategy {
+        SolveStrategy::DirectLexF4 => run.basis,
+        SolveStrategy::GrevlexF4ThenFglm => {
+            let (lex, fglm) = fglm_to_lex_with_options(&run.basis, order, &options.fglm).ok()?;
+            statistics.fglm = Some(fglm);
+            lex
+        }
+    };
+    match solve_from_lex_basis_into(&lex, system, options, statistics, rng) {
+        Ok(point @ SolveOutcome::Point(_)) => Some(point),
+        _ => None,
+    }
 }
 
 /// One point of `system`, from a lexicographic Gröbner basis already in hand.
@@ -1223,6 +1294,48 @@ mod tests {
                 strategy
             );
         }
+    }
+
+    /// #1327: with a Monte Carlo basis, a returned point comes from the screened basis and
+    /// satisfies the original system, under both strategies; an outcome that is not a point is
+    /// the exact pipeline's, and says so.
+    #[test]
+    fn test_randomized_point_is_verified_and_other_outcomes_are_exact() {
+        use crate::grobner::MonteCarloZeros;
+        let solvable = katsura::<4, F>();
+        for strategy in STRATEGIES {
+            let exact = SolveOptions::with_strategy(strategy);
+            let randomized = SolveOptions {
+                monte_carlo: Some(MonteCarloZeros::new(5)),
+                ..exact.clone()
+            };
+            let (want, plain) =
+                solve_one_reported(&solvable, &mut StdRng::seed_from_u64(1), &exact);
+            assert_eq!(plain.randomized_seed, None);
+            let (got, statistics) =
+                solve_one_reported(&solvable, &mut StdRng::seed_from_u64(1), &randomized);
+            let super::SolveOutcome::Point(point) = got.unwrap() else {
+                panic!("katsura-4 has a base-field point");
+            };
+            assert!(matches!(want.unwrap(), super::SolveOutcome::Point(_)));
+            assert!(solvable.iter().all(|f| f.eval(&point).is_zero()));
+            assert_eq!(statistics.randomized_seed, Some(5), "{strategy:?}");
+            assert!(statistics.randomized_point, "{strategy:?}");
+        }
+        // x^2 + 1 has no root modulo 3: no point, so the answer must be the exact route's.
+        let rootless: Vec<MultivariatePolynomial<2, PrimeFieldElement64<3>>> = ["x^2 + 1", "y"]
+            .iter()
+            .map(|s| MultivariatePolynomial::parse(s, ["x", "y"]).unwrap())
+            .collect();
+        let options = SolveOptions {
+            monte_carlo: Some(MonteCarloZeros::new(5)),
+            ..SolveOptions::default()
+        };
+        let (outcome, statistics) =
+            solve_one_reported(&rootless, &mut StdRng::seed_from_u64(1), &options);
+        assert_eq!(outcome.unwrap(), super::SolveOutcome::NoBaseFieldPoint);
+        assert_eq!(statistics.randomized_seed, Some(5));
+        assert!(!statistics.randomized_point);
     }
 
     /// A zero-dimensional ideal that really is out of budget keeps its resource failure.

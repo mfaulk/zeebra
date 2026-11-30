@@ -102,6 +102,38 @@ assert_eq!(outcome, SolveOutcome::NoBaseFieldPoint);
 assert!(statistics.f4.is_some());
 ```
 
+### A Monte Carlo basis for one point
+
+`SolveOptions::monte_carlo` computes the Gröbner basis with `f4_monte_carlo` for the one-point
+entry points. The answer is as certain as the exact pipeline's: a point is substituted into the
+original equations before it is returned, and any other result of that attempt is discarded and
+recomputed exactly. `SolveStatistics::randomized_point` says which happened.
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{fields::Zp2147483647,
+             grobner::{solve_one_with_outcome, MonteCarloZeros, SolveOptions, SolveOutcome},
+             FiniteField,
+             MultivariatePolynomial};
+
+type F = Zp2147483647;
+let parse = |s| MultivariatePolynomial::<2, F>::parse(s, ["x", "y"]).unwrap();
+let system = vec![parse("x^2 - y"), parse("y - 4")];
+let options = SolveOptions {
+    monte_carlo: Some(MonteCarloZeros::from_entropy()),
+    ..SolveOptions::default()
+};
+let (outcome, statistics) =
+    solve_one_with_outcome(&system, &mut StdRng::seed_from_u64(1), &options).unwrap();
+let SolveOutcome::Point(point) = outcome else { panic!("(2, 4) is a solution") };
+assert!(system.iter().all(|f| f.eval(&point) == F::new(0)));
+assert!(statistics.randomized_point);
+```
+
+It is off by default. On systems the dispatcher sends to the signature engine the exact basis is
+the faster one, and a system with no base-field point pays for both attempts
+([`m36-point-solving.md`](../research/m36-point-solving.md)).
+
 Every `SolveOutcome` variant is an answer; a crossed budget is still an `Err` and can never appear
 as one. `SolveStatistics` carries the Gröbner stage's `F4Statistics` and, on the converting route,
 the `FglmStatistics`, with `estimated_peak_bytes` the larger of the two stage estimates. That

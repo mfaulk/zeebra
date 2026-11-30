@@ -15,6 +15,10 @@ change to `y` may break the public API.
   also rejects a Gröbner basis of a smaller ideal. `MonteCarloZeros::output_check` runs it after
   `f4_monte_carlo`, which recomputes exactly on a rejection.
 - `MonteCarloZeros::from_entropy`, and `seed_source` in the guarantee.
+- `SolveOptions::monte_carlo` (#1327): the one-point solvers can compute their basis with
+  `f4_monte_carlo`. A returned point is verified by substitution and anything else is recomputed
+  exactly, so the answer does not rest on the screening bound. Off by default.
+  `SolveStatistics` gains `randomized_seed` and `randomized_point`.
 
 ### Changed
 
