@@ -62,6 +62,4 @@ BibTeX or APA. For the current release:
 ```
 
 Name the version you used and, if you built from a clone rather than a crates.io release, the
-commit (`git rev-parse --short HEAD`). A timing taken from a different commit can differ, and the
-commit is what lets a reader reproduce the figure: this repository holds its own measurements to
-the same rule ([external comparison protocol](../research/external-comparison-protocol.md), §10).
+commit (`git rev-parse --short HEAD`). 
