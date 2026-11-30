@@ -2,11 +2,15 @@
 //! for the development-panel performance matrix (`research/m34-gate-h/`).
 //!
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
-//!     [--engine f4|cap16|adaptive|sig|fallback] [--workers N] [--wall-s S] [--stages]
-//!     [--lane31|--no-lane31] [--lane-min-reuse N] [--lane16] [--lane-min-entries N]
+//!     [--engine f4|cap16|adaptive|sig|fallback|mc] [--workers N] [--wall-s S] [--stages]
+//!     [--seed N] [--lane31|--no-lane31] [--lane-min-reuse N] [--lane16] [--lane-min-entries N]
 //!     [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs]
+//!
+//! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
+//! reply adds `failure_bound` (a decimal string: the record format has no floats), `seed`,
+//! `seed_source` and `failed_blocks`. The seed is the operating system's unless `--seed` fixes it.
 //!
 //! `--task` (#1189) picks what the attempt computes. `gb`, the default, is the reduced grevlex
 //! basis. `lex` converts the engine's grevlex basis to the reduced lex basis by FGLM, inside what
@@ -81,16 +85,16 @@ use zeebra::{
         PrimeFieldElement64, Zp18446744073709551557, Zp2, Zp2147483647, Zp31, Zp32003,
     },
     grobner::{
-        f4_reported, fglm_to_lex_with_control, solve_from_lex_basis, F4Options, F4Statistics,
-        FglmControl, FglmOptions, GradedEngine, HilbertSelection, ParallelForward,
-        ParallelSymbolic, SolveOptions, SolveOutcome,
+        f4_monte_carlo, f4_reported, fglm_to_lex_with_control, solve_from_lex_basis, F4Options,
+        F4Statistics, FglmControl, FglmOptions, GradedEngine, HilbertSelection, MonteCarloZeros,
+        ParallelForward, ParallelSymbolic, SolveOptions, SolveOutcome,
     },
     util::{peak_resident_bytes, Json, Sha256},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
 const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
-const ENGINES: [&str; 5] = ["f4", "cap16", "adaptive", "sig", "fallback"];
+const ENGINES: [&str; 6] = ["f4", "cap16", "adaptive", "sig", "fallback", "mc"];
 
 #[derive(Debug, PartialEq)]
 struct Args {
@@ -111,6 +115,8 @@ struct Args {
     /// `--carry`: continue (true) or restart, and the boundary degree (`None` for `@fall`).
     carry: Option<(bool, Option<u64>)>,
     task: Task,
+    /// `--seed`: the probabilistic route's seed, or `None` for the operating system's.
+    seed: Option<u64>,
 }
 
 /// `--task` (#1189): what the attempt computes. Every task starts from the engine's grevlex basis.
@@ -151,6 +157,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         research_envelope: false,
         carry: None,
         task: Task::GrevlexBasis,
+        seed: None,
     };
     let mut it = raw.iter();
     while let Some(arg) = it.next() {
@@ -162,6 +169,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--workers" => a.workers = value()?.parse().map_err(|_| "--workers")?,
             "--wall-s" => a.wall = Duration::from_secs(value()?.parse().map_err(|_| "--wall-s")?),
             "--stages" => a.stages = true,
+            "--seed" => a.seed = Some(value()?.parse().map_err(|_| "--seed")?),
             "--lane31" => a.lane31 = Some(true),
             "--no-lane31" => a.lane31 = Some(false),
             "--lane-min-reuse" => {
@@ -622,6 +630,36 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             Err("Unsupported: built without research-sigf4".to_string()),
             None,
         ),
+        "mc" => {
+            let screened = F4Options {
+                monte_carlo: Some(
+                    args.seed
+                        .map_or_else(MonteCarloZeros::from_entropy, MonteCarloZeros::new),
+                ),
+                ..options(args)
+            };
+            match f4_monte_carlo(&system, ORDER, &screened) {
+                Ok(run) => {
+                    let g = run.guarantee;
+                    staged.push((
+                        "failure_bound",
+                        Json::string(format!("{:e}", g.wrong_output_bound())),
+                    ));
+                    staged.push(("seed", Json::string(g.seed.to_string())));
+                    staged.push(("seed_source", Json::string(format!("{:?}", g.seed_source))));
+                    staged.push(("failed_blocks", Json::int(g.failures)));
+                    if args.stages {
+                        staged.push(("stages", f4_stages(&run.statistics)));
+                        staged.push(("counters", f4_counters(&run.statistics)));
+                    }
+                    (
+                        Ok(run.basis),
+                        Some(("MonteCarlo".to_string(), args.workers)),
+                    )
+                }
+                Err(e) => (Err(format!("{e:?}")), None),
+            }
+        }
         _ => {
             let (result, statistics) = f4_reported(&system, ORDER, &options(args));
             if args.stages {
@@ -1037,6 +1075,33 @@ mod tests {
         );
     }
 
+    /// #1321: the probabilistic engine returns the exact route's digest, states a bound within the
+    /// plan's target, and records its seed; a fixed seed is reported as fixed.
+    #[test]
+    fn the_probabilistic_engine_states_its_bound_and_keeps_the_basis() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let reply = |extra: &[&str]| solve(&record, &args(extra).unwrap()).unwrap();
+        let text = |out: &[(&'static str, Json)], key: &str| {
+            field_of(out, key).unwrap().as_str().unwrap().to_string()
+        };
+        let exact = reply(&["--engine", "f4"]);
+        let entropy = reply(&["--engine", "mc"]);
+        let fixed = reply(&["--engine", "mc", "--seed", "7"]);
+        for out in [&entropy, &fixed] {
+            assert_eq!(text(out, "basis_sha256"), text(&exact, "basis_sha256"));
+            let bound: f64 = text(out, "failure_bound").parse().unwrap();
+            assert!(bound > 0.0 && bound <= 0.5_f64.powi(32));
+            assert_eq!(text(out, "route"), "MonteCarlo");
+        }
+        assert_eq!(text(&entropy, "seed_source"), "Entropy");
+        assert_eq!(
+            (text(&fixed, "seed"), text(&fixed, "seed_source")),
+            ("7".to_string(), "Fixed".to_string())
+        );
+        assert!(field_of(&exact, "failure_bound").is_none());
+        assert!(args(&["--seed", "x"]).is_err());
+    }
+
     /// #1294: the reply carries the peak read when the call returns, before the digest is built,
     /// on every platform that reports one, and `null` (not an absent field) elsewhere.
     #[test]
@@ -1282,6 +1347,7 @@ mod tests {
                     research_envelope: false,
                     carry: None,
                     task: Task::GrevlexBasis,
+                    seed: None,
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();

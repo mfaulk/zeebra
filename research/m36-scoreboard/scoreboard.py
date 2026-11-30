@@ -249,7 +249,9 @@ def parse_reply(arm, stdout, record, patch=None):
         extra = dict(route=reply.get('route'), error=reply.get('error'))
         if arm in PROBABILISTIC:
             # The probabilistic arm's whole-call bound, as the M36 contract (#1326) states it.
-            extra['failure_bound'] = reply.get('failure_bound')
+            # m34_matrix prints it as a decimal string: its record format has no floats.
+            bound = reply.get('failure_bound')
+            extra['failure_bound'] = None if bound is None else float(bound)
         return status, reply.get('call_ns'), reply.get('basis_sha256') if status == 'complete' else None, extra
     deadline = (reply.get('input') or {}).get('wall_ns')
     extra = dict(deadline_ns=deadline, stopped=reply.get('stopped'))
