@@ -1586,6 +1586,20 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 &reducer_sigs,
                 order,
                 ncols,
+                false,
+            )
+        });
+        #[cfg(feature = "research-run-test")]
+        let mut cross_census = self.options.run_test.filter(|_| !phase_a).map(|s| {
+            let sigs: Vec<Signature<N>> = targets.iter().map(|t| t.0).collect();
+            super::run_test::RunCensus::<F>::new(
+                s,
+                self.stats.batches,
+                &sigs,
+                &reducer_sigs,
+                order,
+                ncols,
+                true,
             )
         });
         let mut next = 0;
@@ -1611,7 +1625,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 reduced_rows.push((t, entries.clone()));
             }
             #[cfg(feature = "research-run-test")]
-            if let (Some(census), Some(i)) = (run_census.as_mut(), index) {
+            for census in [run_census.as_mut(), cross_census.as_mut()] {
+                let (Some(census), Some(i)) = (census, index) else {
+                    continue;
+                };
                 census.before(
                     i,
                     |k| targets[k].1.as_slice(),
@@ -1666,7 +1683,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             #[allow(unused_mut)]
             let mut kind = block.classify(&t, &out);
             #[cfg(feature = "research-run-test")]
-            if let Some(census) = run_census.as_mut() {
+            for census in [run_census.as_mut(), cross_census.as_mut()]
+                .into_iter()
+                .flatten()
+            {
                 census.after(index, kind, earlier + later);
             }
             #[cfg(any(test, feature = "research-sigf4"))]
@@ -1712,6 +1732,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(feature = "research-run-test")]
         if let Some(census) = run_census {
             self.stats.run_test.push(census.finish());
+        }
+        #[cfg(feature = "research-run-test")]
+        if let Some(census) = cross_census {
+            self.stats.run_test_cross.push(census.finish());
         }
         #[cfg(feature = "research-reuse")]
         self.census_reuse(
