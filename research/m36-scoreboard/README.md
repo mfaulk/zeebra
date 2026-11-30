@@ -48,6 +48,14 @@ The panel is [`research/1333-m36-panel/panel.json`](../1333-m36-panel/README.md)
 for every subcommand. Its `rows` carry `id`, `regime`, `lineage`, `bits` and `split`, and its
 catalog (`catalog.py build`) is `inputs --catalog`. `score --split` reads one split.
 
+## Splits and the plain-only job (#1321)
+
+`manifest --split development|untouched` restricts any job to one split of the panel. `manifest
+--job plain` pairs `zeebra-prob` at one worker, with `--stages`, against `grobx-plain`: unmodified
+grobx with `signatures: false`, its plain F4 route (#1332). It is package B's go rule and package
+A's stage attribution; no score reads it. `extract` keeps the probabilistic arm's `stages` and
+marks a `grobx-plain` reply whose runs are not plain-only as `unobserved`.
+
 ## Comparand columns (#1335)
 
 `manifest --job comparands [--msolve BIN] [--groebner-jl LAUNCHER] [--reps N]` writes msolve's three arms, at 1 and 16
