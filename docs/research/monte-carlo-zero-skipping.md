@@ -8,6 +8,12 @@ one-worker walls against the exact route and grobx default are the bench host's 
 macOS/arm64 laptop (M4 Pro) with other builds running. Every wall below is an **unpinned
 development figure**. None satisfies a deciding-measurement protocol. The counts are deterministic
 and do not depend on the machine.
+**Superseded in part (#1326):** the whole-call bound below is a union over a block cap
+(`max_blocks`) at a fixed `zero_tests`. The shipped contract replaces both by failure-indexed
+strengths with no cap ([`false-zero-bound.md`](false-zero-bound.md) Theorem 3; guide,
+[*Probabilistic bases*](../guide/grobner-bases.md#probabilistic-bases)). The mechanism, the
+per-block bound and the counts here are unchanged; a count taken at `zero_tests = 2` is the new
+default's count at a 31-bit prime.
 **Related:** #955, #1080 (exact Hilbert-count skipping, a separate option that this work does not
 touch), #714 ([`grobx-randomization.md`](grobx-randomization.md)), and
 [`m33-grobx-attribution.md`](m33-grobx-attribution.md) §3.
@@ -93,6 +99,30 @@ ChaCha12 is a cryptographic generator, not an ideal source. Under a fixed seed e
 determined, so for a given seed, input and option set the bound is a statement about the
 generator, not a probability. `MonteCarloGuarantee` reports `atom`, `per_block_bound` and
 `whole_call_bound`, and sets `certified` when certification discharged them.
+
+### 2a. Whole call without a cap (#1326)
+
+The shipped contract fixes `δ` and lets the strength follow the blocks that have *failed*, as
+[`false-zero-bound.md`](false-zero-bound.md) Theorem 3 does for a signature engine. Here a block
+fails when it yields a pivot.
+
+Call a block **bad** if, when its screening starts, some row of it is outside the pivot span. A
+bad block that is not discarded wrongly yields every pivot of its residual rank, so at least one.
+A block that is not bad yields none and cannot err. So on any run with no wrong discard so far, the
+bad blocks met are exactly the blocks that yielded a pivot, and the `j`-th bad block starts with
+`j − 1` failures counted.
+
+The strength `t_j` is set from that count before the block's first draw, with
+`β_{t_j}(α) ≤ δ / (j(j + 1))`. Given the history before it, the block's draws are fresh, so it is
+discarded wrongly with probability at most `δ / (j(j + 1))`. Summing over the first wrong discard,
+
+    Pr[the call drops a relation] ≤ Σ_j δ / (j(j + 1)) ≤ δ.
+
+Nothing in this needs the later matrices to be independent of the earlier draws: each term is
+conditional on its own history, and along any one history the indices `j` are distinct. The
+implementation bounds `β_t ≤ (α / (1 − α))^t` and works in integer units of 1/1024 bit
+(`failure_indexed_strength`). A block that would need more than 64 zero residuals is reduced
+exactly.
 
 ## 3. Output contract, detection and repair
 

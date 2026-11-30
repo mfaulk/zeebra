@@ -268,6 +268,73 @@ The signature engine, FGLM and the resultant route have no checkpoints yet
 ([#1228](https://github.com/mfaulk/zeebra/issues/1228)). The overhead of the default interval on a
 long run is not measured yet either.
 
+## Probabilistic bases
+
+Every entry point above is exact. `grobner::f4_monte_carlo` is the opt-in exception: conventional
+F4 that tests blocks of pair rows with random combinations and skips the ones that reduce to zero.
+It returns a `ProbabilisticBasis`, a separate type from an exact basis, and the exact entry points
+refuse options that carry the mode.
+
+```rust
+use zeebra::{
+    fields::Zp2147483647,
+    grobner::{f4_monte_carlo, F4Options, MonteCarloZeros},
+    MonomialOrder, MultivariatePolynomial,
+};
+
+let names = ["x", "y", "z"];
+let system: Vec<MultivariatePolynomial<3, Zp2147483647>> =
+    ["x^2 + y*z - 1", "y^2 + x*z - 2", "z^2 + x*y - 3"]
+        .iter()
+        .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
+        .collect();
+let options = F4Options {
+    monte_carlo: Some(MonteCarloZeros::from_entropy()),
+    ..F4Options::default()
+};
+let result =
+    f4_monte_carlo(&system, MonomialOrder::GradedReverseLexicographic, &options).unwrap();
+assert!(result.guarantee.wrong_output_bound() <= 0.5_f64.powi(32));
+```
+
+**What is guaranteed.** Every returned element is in the input ideal, always. With probability at
+least `1 - wrong_output_bound()` the result is the reduced Gröbner basis. Otherwise it is missing
+relations: its leading ideal is strictly inside the true one.
+
+**The bound is fixed before the run.** `ZeroTestPolicy::FailureIndexed { bound_bits }` (the
+default, 32 bits) holds `2^-bound_bits` for every input, with no cap on the input's size. A block
+is closed after one zero residual at a 64-bit prime and two at a 31-bit prime, and one more once
+about 65,000 blocks have yielded a pivot. `ZeroTestPolicy::Fixed` tests every block alike and
+states no bound; it exists for experiments and fault injection.
+
+**Tightening it.** Two options, both off by default:
+
+| Option | Effect | Cost |
+|---|---|---|
+| `MonteCarloZeros::output_check = n` | `n` repetitions of a randomized check of the result. A rejection proves the result wrong, and the call then recomputes it exactly. The bound becomes `min(2^-bound_bits, 1/q^n)` | 1–22% of the elimination's coefficient products on the rows counted so far |
+| `F4Options::certify` | The exact certificate. The result is exact, or the call fails with `CertificationFailed` | 1.2–1.8× the run |
+
+`randomized_output_check` is also a function of its own, for a basis from any engine. It combines
+the generators as well as the S-pairs, because a check of S-pairs alone accepts a Gröbner basis of
+a smaller ideal.
+
+**Seeds and whom the bound holds against.** The probability is over the seed.
+
+- `MonteCarloZeros::from_entropy()` draws the seed from the operating system. The bound then holds
+  for every input, including one chosen by an adversary who has not seen the seed.
+- `MonteCarloZeros::new(seed)` fixes it, and the call is then reproducible. The bound holds for
+  inputs chosen independently of the seed. It does not hold for an input built against a known
+  seed.
+
+Either way `guarantee.seed` and `guarantee.seed_source` record what was used, and the same input,
+options and seed reproduce the call. The bound covers the zero tests only, and assumes the field
+arithmetic and the generator behind the draws are sound.
+
+`ProbabilisticGuarantee` is the same record for every probabilistic route; `guarantee.route` says
+which engine ran. The theorems are in [`false-zero-bound.md`](../research/false-zero-bound.md), and
+the mechanism and its counts in
+[`monte-carlo-zero-skipping.md`](../research/monte-carlo-zero-skipping.md).
+
 ## Krull dimension
 
 Call `grobner::krull_dimension(&basis, order)` with a Gröbner basis and the order used to compute it.

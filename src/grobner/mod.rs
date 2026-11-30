@@ -13,6 +13,7 @@ pub mod gf2_points;
 pub mod hilbert;
 pub mod pairs;
 pub mod planning;
+pub mod probabilistic;
 pub mod record;
 pub mod reference;
 pub mod resultant;
@@ -52,10 +53,10 @@ pub use f4::{
     CountRefusal, CountRoute, DegreeProfile, DegreeStatistics, DivmaskCalibration, F4Checkpoint,
     F4Error, F4Options, F4Statistics, Gf2Elimination, GradedEngine, HilbertCounts,
     HilbertSelection, InterreductionRoute, MatrixInterreduction, MatrixRefusal, MembershipLimits,
-    MembershipStatus, MonteCarloBasis, MonteCarloGuarantee, MonteCarloStatistics, MonteCarloZeros,
-    PairMultiples, ParallelForward, ParallelSymbolic, Provenance, ReducerSelection,
-    ReductionStrategy, ResumableError, SelectionLimits, StopKind, SymbolicCounts,
-    WitnessCertificationReport, WitnessError, WitnessLimit, DIVMASK_BITS,
+    MembershipStatus, MonteCarloStatistics, MonteCarloZeros, PairMultiples, ParallelForward,
+    ParallelSymbolic, Provenance, ReducerSelection, ReductionStrategy, ResumableError,
+    ScreeningState, SelectionLimits, StopKind, SymbolicCounts, WitnessCertificationReport,
+    WitnessError, WitnessLimit, ZeroTestPolicy, DIVMASK_BITS, MAX_ZERO_TESTS,
 };
 pub use fglm::{
     classify_ideal, fglm_to_lex, fglm_to_lex_checked, fglm_to_lex_with_control,
@@ -84,6 +85,10 @@ pub use pairs::{
 pub use planning::{
     analyze, solve_one_planned, Attempt, Choice, OutcomeClass, PlanBudget, PlanObjective,
     PlannedSolveOptions, SolvePlan, SolvePolicy, SystemShape,
+};
+pub use probabilistic::{
+    randomized_output_check, OutputCheckOutcome, OutputCheckReport, ProbabilisticBasis,
+    ProbabilisticGuarantee, ProbabilisticRoute, SeedSource,
 };
 pub use s_polynomial::s_polynomial;
 pub use shape_certificate::{shape_position_hypotheses, HypothesisGap, PurePower, ShapeHypotheses};
