@@ -10,7 +10,9 @@
 //!
 //! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
 //! reply adds `failure_bound` (a decimal string: the record format has no floats), `seed`,
-//! `seed_source` and `failed_blocks`. The seed is the operating system's unless `--seed` fixes it.
+//! `seed_source`, `failed_blocks` and `screening`: the always-on screening counts (`blocks`,
+//! `discarded_blocks`, `rows_ruled_zero`, `strongest_test`; #1334). The seed is the operating
+//! system's unless `--seed` fixes it.
 //!
 //! `--task` (#1189) picks what the attempt computes. `gb`, the default, is the reduced grevlex
 //! basis. `lex` converts the engine's grevlex basis to the reduced lex basis by FGLM, inside what
@@ -648,6 +650,17 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                     staged.push(("seed", Json::string(g.seed.to_string())));
                     staged.push(("seed_source", Json::string(format!("{:?}", g.seed_source))));
                     staged.push(("failed_blocks", Json::int(g.failures)));
+                    // #1334: always-on, so a timed attempt still shows whether it screened.
+                    let s = &run.statistics.monte_carlo;
+                    staged.push((
+                        "screening",
+                        Json::object([
+                            ("blocks", Json::size(s.blocks)),
+                            ("discarded_blocks", Json::size(s.discarded_blocks)),
+                            ("rows_ruled_zero", Json::size(s.rows_ruled_zero)),
+                            ("strongest_test", Json::size(s.strongest_test as usize)),
+                        ]),
+                    ));
                     if args.stages {
                         staged.push(("stages", f4_stages(&run.statistics)));
                         staged.push(("counters", f4_counters(&run.statistics)));
@@ -1099,6 +1112,17 @@ mod tests {
             ("7".to_string(), "Fixed".to_string())
         );
         assert!(field_of(&exact, "failure_bound").is_none());
+        // #1334: the screening counts say whether the route screened at all.
+        let screening = field_of(&fixed, "screening").expect("screening");
+        for key in [
+            "blocks",
+            "discarded_blocks",
+            "rows_ruled_zero",
+            "strongest_test",
+        ] {
+            assert!(screening.get(key).and_then(Json::as_int).is_some(), "{key}");
+        }
+        assert!(field_of(&exact, "screening").is_none());
         assert!(args(&["--seed", "x"]).is_err());
     }
 

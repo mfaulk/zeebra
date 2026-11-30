@@ -210,6 +210,15 @@ class GrobxReplies(unittest.TestCase):
         status, _, _, extra = self.parse('grobx', self.reply(reduce='tests'), patch=None)
         self.assertEqual((status, extra['unobserved']), ('unobserved', 'a modified build on a stock arm'))
 
+    # #1334: m34_matrix's probabilistic arm states its bound as decimal text, which reads as a number.
+    def test_a_probabilistic_bound_is_read_from_its_decimal_text(self):
+        reply = json.dumps(dict(status='complete', call_ns=7, basis_sha256='ef' * 32, route='MonteCarlo',
+                                failure_bound='2.3283064365386963e-10')).encode()
+        _, _, digest, extra = sb.parse_reply('zeebra-prob', reply, record=None)
+        self.assertEqual((digest, extra['failure_bound']), ('ef' * 32, 2 ** -32))
+        absent = json.dumps(dict(status='complete', call_ns=7, basis_sha256='ef' * 32)).encode()
+        self.assertIsNone(sb.parse_reply('zeebra-prob', absent, record=None)[3]['failure_bound'])
+
     def test_an_unobserved_attempt_is_not_a_sample(self):
         records = [dict(r, status='unobserved') if r['arm'] == 'grobx-gated' and r['id'] == 'eco-12@p64' else r
                    for r in campaign()]
