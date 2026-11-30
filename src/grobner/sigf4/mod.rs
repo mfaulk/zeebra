@@ -393,6 +393,9 @@ pub struct SigF4Statistics {
     /// #1296's per-batch run-test census, when [`SigF4Options::run_test`] asked for it.
     #[cfg(feature = "research-run-test")]
     pub run_test: Vec<run_test::RunTestBatch>,
+    /// #1319: the same census under the cross-reducer policy, one run a batch.
+    #[cfg(feature = "research-run-test")]
+    pub run_test_cross: Vec<run_test::RunTestBatch>,
     /// #1309: nonzero rows the serial pass settled, and the row [`SigF4Options::false_zero`]
     /// turned into a zero row, if the run reached it.
     #[cfg(any(test, feature = "research-sigf4"))]

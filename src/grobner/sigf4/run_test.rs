@@ -86,6 +86,12 @@ pub struct RunTestBatch {
     pub test_products: u64,
     /// Ruled rows that did not end zero: a test's false pass. Expected zero.
     pub false_zeros: usize,
+    /// Of `false_zeros`, rows the engine made elements of and rows it found singular. Zero under
+    /// the in-run policy; under the cross-reducer policy they are #1319's divergences.
+    pub ruled_elements: usize,
+    pub ruled_singular: usize,
+    /// Products the engine spent on those rows.
+    pub ruled_nonzero_products: u64,
     /// Speculative: runs tested, passed, their rows and products, and what the tests cost.
     pub spec_tests: usize,
     pub spec_passed: usize,
@@ -110,7 +116,8 @@ impl RunTestBatch {
         }
         sum!(targets runs zero_rows singular_rows element_rows zero_products singular_products
             element_products promoted_rows all_zero_runs all_zero_run_products tests tests_passed
-            rows_ruled products_skipped test_products false_zeros spec_tests spec_passed
+            rows_ruled products_skipped test_products false_zeros ruled_elements ruled_singular
+            ruled_nonzero_products spec_tests spec_passed
             spec_rows_ruled spec_products_skipped spec_products_passed spec_products_wasted
             spec_false_zeros);
     }
@@ -146,6 +153,9 @@ impl RunTestBatch {
             ("products_skipped", u(self.products_skipped)),
             ("test_products", u(self.test_products)),
             ("false_zeros", n(self.false_zeros)),
+            ("ruled_elements", n(self.ruled_elements)),
+            ("ruled_singular", n(self.ruled_singular)),
+            ("ruled_nonzero_products", u(self.ruled_nonzero_products)),
             ("spec_tests", n(self.spec_tests)),
             ("spec_passed", n(self.spec_passed)),
             ("spec_rows_ruled", n(self.spec_rows_ruled)),
@@ -238,6 +248,7 @@ fn coefficient<F: FiniteField>(state: &mut u64) -> F {
 /// One batch's census, fed by the serial cascade.
 pub(super) struct RunCensus<F> {
     s: usize,
+    cross: bool,
     run_of: Vec<usize>,
     ranges: Vec<Range<usize>>,
     /// Whether each run's speculative test passed, and whether every row of it ended zero.
@@ -254,6 +265,8 @@ pub(super) struct RunCensus<F> {
 }
 
 impl<F: FiniteField> RunCensus<F> {
+    /// With `cross` (#1319) the whole batch is one run: groups ignore reducer signatures, and a
+    /// test's pivots are those admissible for its first target. No speculative test is made.
     pub(super) fn new<const N: usize>(
         s: usize,
         batch: usize,
@@ -261,8 +274,9 @@ impl<F: FiniteField> RunCensus<F> {
         reducers: &[Signature<N>],
         order: MonomialOrder,
         ncols: usize,
+        cross: bool,
     ) -> Self {
-        let (run_of, ranges) = runs(targets, reducers, order);
+        let (run_of, ranges) = runs(targets, if cross { &[] } else { reducers }, order);
         let mut record = RunTestBatch {
             batch,
             targets: targets.len(),
@@ -278,6 +292,7 @@ impl<F: FiniteField> RunCensus<F> {
             s,
             run_of,
             ranges,
+            cross,
             spec_ruled: vec![false; runs],
             all_zero: vec![true; runs],
             run_products: vec![0; runs],
@@ -306,7 +321,7 @@ impl<F: FiniteField> RunCensus<F> {
             self.current = Some(r);
             (self.streak, self.failed, self.ruled_until) = (0, false, i);
             let range = self.ranges[r].clone();
-            if range.len() >= 2 * self.s + 2 {
+            if !self.cross && range.len() >= 2 * self.s + 2 {
                 let (zero, cost) = self.test(range, &rows, &mut pivot, Charge::Speculative);
                 self.record.spec_tests += 1;
                 if zero {
@@ -376,6 +391,11 @@ impl<F: FiniteField> RunCensus<F> {
             r.rows_ruled += 1;
             r.products_skipped += products;
             r.false_zeros += usize::from(kind != Kind::Zero);
+            r.ruled_elements += usize::from(kind == Kind::Element);
+            r.ruled_singular += usize::from(kind == Kind::Singular);
+            if kind != Kind::Zero {
+                r.ruled_nonzero_products += products;
+            }
         } else if kind == Kind::Zero {
             self.streak += 1;
         } else {
@@ -704,6 +724,31 @@ mod tests {
         (basis.expect("the census run completes"), stats)
     }
 
+    /// #1319: the cross-reducer census sees the same rows as one run a batch, rules at least the
+    /// rows the in-run policy rules on Katsura, and splits what it rules falsely by kind.
+    #[test]
+    fn test_cross_reducer_census_counts_the_same_rows_in_one_run_a_batch() {
+        let (_, stats) = census(&katsura::<8, Goldilocks>(), 1);
+        let t = total(&stats);
+        let mut cross = RunTestBatch::default();
+        for batch in &stats.run_test_cross {
+            assert!(batch.runs <= 1, "{batch:?}");
+            assert_eq!(batch.spec_tests, 0);
+            cross.add(batch);
+        }
+        assert_eq!(stats.run_test_cross.len(), stats.batches);
+        assert_eq!(
+            (cross.targets, cross.zero_rows, cross.zero_products),
+            (t.targets, t.zero_rows, t.zero_products)
+        );
+        assert!(cross.products_skipped >= t.products_skipped, "{cross:?}");
+        assert_eq!(
+            cross.false_zeros,
+            cross.ruled_elements + cross.ruled_singular
+        );
+        assert!(cross.products_skipped - cross.ruled_nonzero_products <= cross.zero_products);
+    }
+
     fn total(stats: &SigF4Statistics) -> RunTestBatch {
         let mut total = RunTestBatch::default();
         for batch in &stats.run_test {
@@ -772,7 +817,7 @@ mod tests {
         let sigs: Vec<Signature<1>> = (0..6)
             .map(|d| Signature::new(Monomial::new(&[d]), 0))
             .collect();
-        let mut census = RunCensus::<F>::new(1, 0, &sigs, &[], GREVLEX, 4);
+        let mut census = RunCensus::<F>::new(1, 0, &sigs, &[], GREVLEX, 4, false);
         for i in 0..6 {
             census.before(
                 i,

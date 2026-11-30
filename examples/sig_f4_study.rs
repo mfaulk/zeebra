@@ -879,6 +879,8 @@ fn sig_statistics(s: &SigF4Statistics) -> Json {
         ("usage", usage(&s.usage)),
         #[cfg(feature = "research-run-test")]
         ("run_test", run_test_census(&s.run_test)),
+        #[cfg(feature = "research-run-test")]
+        ("run_test_cross", run_test_census(&s.run_test_cross)),
         #[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
         ("dropped_census", dropped_census(&s.usage, &s.split)),
     ])
