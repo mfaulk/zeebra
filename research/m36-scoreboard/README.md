@@ -52,7 +52,8 @@ catalog (`catalog.py build`) is `inputs --catalog`. `score --split` reads one sp
 
 - **The probabilistic arm beyond conventional F4.** `--probabilistic "--engine mc"` is
   `f4_monte_carlo` (#1326, #1322), which prints `failure_bound` as a decimal string that `extract`
-  converts. The handover (#1324) and the signature mode (#1323) are not arms yet.
+  converts. The handover (#1324) was rejected and is `--engine handover` for research only; the
+  signature mode (#1323) is not an arm yet.
 - **`bench-job run` on the laptop.** It needs Linux (`taskset`, cpusets). The development-mode
   check of one real row ran each manifest cell's argv directly. It is recorded in the PR that added
   this directory.
