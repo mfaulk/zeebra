@@ -50,16 +50,22 @@ catalog (`catalog.py build`) is `inputs --catalog`. `score --split` reads one sp
 
 ## Comparand columns (#1335)
 
-`manifest --job comparands [--msolve BIN] [--reps N]` writes msolve's three arms, at 1 and 16
+`manifest --job comparands [--msolve BIN] [--groebner-jl LAUNCHER] [--reps N]` writes msolve's three arms, at 1 and 16
 threads, on the panel's 31-bit rows (msolve reads primes below 2^31): `msolve-exact` (`-l 2`, its
 default), `msolve-prob-42` and `msolve-prob-44` (its probabilistic linearizations). `inputs` writes
 their `in.ms`. They are unscored: no score reads them.
 
+- `inputs --groebner-jl-launcher JULIA DEPOT` writes `groebner-jl.sh`, and `manifest --job
+  comparands --groebner-jl LAUNCHER` adds `groebner-jl` (its default, randomized reducer) and
+  `groebner-jl-certified` (`certify=true`) on every row. The launcher exists because
+  `tools/bench-job` copies an arm's binary and a copied `julia` cannot find its libraries. The
+  driver, `tools/external/groebner-jl-m36.jl`, warms up on a two-generator system in the same
+  ring and times the call inside the process.
 - msolve prints no clock of its own. Its rows are timed by the process, startup and printing
   included, and their records carry `clock: process`.
 - Every extracted record carries `guarantee`: `exact`, `probabilistic, bound stated` (Zeebra's
   probabilistic arm only) or `probabilistic, no bound stated` (grobx's default, msolve's two
-  probabilistic arms). A published table keeps the classes in separate columns.
+  probabilistic arms, Groebner.jl's default). A published table keeps the classes in separate columns.
 - `extract` digests msolve's basis text with the corpus digest, so its rows join the digest check.
 
 ## Not done here
@@ -68,9 +74,6 @@ their `in.ms`. They are unscored: no score reads them.
   `f4_monte_carlo` (#1326, #1322), which prints `failure_bound` as a decimal string that `extract`
   converts. The handover (#1324) was rejected and is `--engine handover` for research only; the
   signature mode (#1323) is not an arm yet.
-- **Groebner.jl arms** (#1335 item 2). `tools/bench-job` copies an arm's binary into the job, and
-  a copied `julia` cannot find its libraries. Its default (randomized) and `certify=true` arms
-  need a launcher the job can copy.
 - **`bench-job run` on the laptop.** It needs Linux (`taskset`, cpusets). The development-mode
   check of one real row ran each manifest cell's argv directly. It is recorded in the PR that added
   this directory.
