@@ -12,6 +12,7 @@ The read was declared on #1249 before it ran.
 | `features.py` | The pre-solve features of a catalog's records, as `signature_route` reads them. |
 | `probe.py` | The development read: conventional F4 and the forced signature engine per row at 1 and 16 workers, plus a staged F4 run for its counters. Unpinned single runs. |
 | `probe-dev.jsonl`, `tables-dev.md` | Its records and rendered tables. |
+| `attempts-11a8bc4d5bfa.jsonl.gz`, `table-deciding.md` | The deciding read's 1395 attempts (`campaign.py extract`) and its scored table. Development mode. |
 | `campaign.py` | The deciding read: `inputs`, the `tools/bench-job` `manifest`, `extract` and the scored `table`. |
 
 ## Reproducing

@@ -4,9 +4,9 @@
 at `079cf302` and arm `rule` at `3e8513b6` (tag `measured/1249-degree-spread`), both
 `sig_f4_study` built from a `git archive` of the commit: release, fat LTO, one codegen unit,
 x86-64-v3, `--features research-sigf4`.
-**Status:** development read complete; candidate rule frozen and declared; **the deciding read has
-not run yet** (bench-job `11a8bc4d5bfa`, queued behind other jobs on the shared reservation,
-2026-11-29). Nothing here is a default-adoption result until §5 is filled in.
+**Status:** complete. **Both parts of the candidate rule failed the declared read and neither
+ships; the dispatcher is unchanged.** Every figure is development mode (shared reservation, other
+agents' builds beside it); only ratios paired per repetition are reported as results.
 **Declared before the read:** [#1249, comment of 2026-11-29](https://github.com/mfaulk/zeebra/issues/1249#issuecomment-7260750873).
 **Data and scripts:** [`research/1249-degree-spread/`](../../research/1249-degree-spread/README.md).
 
@@ -15,7 +15,7 @@ not run yet** (bench-job `11a8bc4d5bfa`, queued behind other jobs on the shared 
 degrees lie more than one apart on conventional F4 (`ShippingReason::DegreeSpread`). Two issues
 report rows where that is the slower route: Cyclic-7 and Cyclic-8 at one worker (#1249) and planted
 dense mixed-degree systems (#1151). This note re-measures the refusal against the signature engine
-as it stands after M31–M35 and reports a narrower rule.
+as it stands after M31–M35 and reports a narrower rule that was not adopted.
 
 ## 1. Summary
 
@@ -28,8 +28,12 @@ as it stands after M31–M35 and reports a narrower rule.
   and 0.55×.
 - **Candidate rule (§4):** keep the refusal unless the input's density is at least 0.2, or the
   caller has one worker and at most one generator is inhomogeneous.
-- **Decision:** pending the declared held-out read (§5). The figures above are development
-  figures from unpinned single runs.
+- **Decision (§5): not adopted.** On the held-out rows the candidate ran at a geometric mean of
+  0.24× (dense, one worker), 0.49× (dense, 16 workers) and 0.32× (homogeneous, one worker) of the
+  current default, with one digest per row. It still fails plan §9.1 as written, on two rows:
+  `cmin-2x7-n6-s1@p31` at 16 workers is 1.62× (1.55–1.64) slower, which fails (A), and
+  `cyclic-8@p64` at one worker peaks at 1.16× the RSS against a bound of 1.15, which fails (B).
+  The rule was not re-tuned on either.
 
 ## 2. What the refusal was put there for
 
@@ -141,7 +145,8 @@ condition comes from Cyclic, not from them.
 
 ## 4. The candidate rule
 
-The refusal stays, with two exceptions. An input whose nonlinear degrees spread more than
+Not adopted (§5); it exists at `3e8513b6` only. The refusal would have stayed, with two exceptions.
+An input whose nonlinear degrees spread more than
 `SIGNATURE_MAX_DEGREE_SPREAD` (1) goes to the signature engine when
 
 - **(A)** `DispatchFeatures::density` is at least `SIGNATURE_SPREAD_MIN_DENSITY` (0.2), at any
@@ -177,8 +182,51 @@ changed.
   a geometric mean of at most 0.80 over the part; every adverse control must keep its route and
   read `no-regression` at 1.05; peak RSS within 1.15× on every row.
 
-**Result: not yet run.** Job `11a8bc4d5bfa` is submitted and waiting for the benchmark lock. Score
-it with `campaign.py extract` and `campaign.py table` (`research/1249-degree-spread/README.md`).
+### 5.1 Result
+
+Job `11a8bc4d5bfa`, 1395 attempts, all completed; 208 (14.9%) were flagged contaminated by the
+journal and dropped with their pair, under the 20% that voids a session. Full table:
+[`table-deciding.md`](../../research/1249-degree-spread/table-deciding.md). `rule ÷ base` on the
+library call, held-out rows, median with the 95% interval of the worst row:
+
+| part | workers | rows | geometric mean | best row | worst row | peak RSS, worst |
+|---|---:|---:|---:|---|---|---:|
+| (A) dense | 1 | 10 | 0.243 | 0.173 `pd-8-8-d2d4-s1@p31` | 0.731 (0.712–0.739) `cmin-2x7-n6-s1@p31` | 0.99 |
+| (A) dense | 16 | 10 | 0.492 | 0.358 `pd-8-8-d2d4-s1@p31` | **1.617 (1.553–1.642)** `cmin-2x7-n6-s1@p31` | 0.92 |
+| (B) homogeneous | 1 | 6 | 0.324 | 0.260 `steps-hom-7-t10-s2@p31` | 0.504 (0.499–0.511) `cyclic-8@p64` | **1.16** |
+| controls, route unchanged | 1 | 11 | 1.002 | | 1.027 (1.021–1.029) `reimer-6@w353` | 1.12 |
+| controls, route unchanged | 16 | 19 | 1.005 | | 1.039 (1.002–1.062) `thin-7-7-d2d4-5pc-s2@p31` | 1.15 |
+
+The control rows include the development controls and, at 16 workers, the homogeneous rows, which
+(B) leaves on conventional F4 there. Digests agree on every row at both worker counts, and no row
+was refused or stopped on either arm.
+
+**(A) fails.** `cmin-2x7-n6-s1@p31`, the maximal minors of a 2 × 7 matrix with mixed column
+degrees, is a 1.2 ms solve that the signature engine takes 2.0 ms over at 16 workers. It is dense
+(so (A) admits it) and tiny, and §9.1 has no size floor. The other nine dense rows are 0.36–0.60×
+at 16 workers and 0.17–0.28× at one.
+
+**(B) fails.** `cyclic-8@p64` is 0.50× in time and 1.16× in peak RSS (169 MiB against 146 MiB);
+the development row `cyclic-8@p31` reads 1.17. The other five homogeneous rows are 0.26–0.36× with
+RSS at 0.78–0.87.
+
+**The read is also short of its own precision rule.** Contamination left most cells with fewer
+than the nine clean pairs `regression_verdict` needs: two control cells read `no-regression`, the
+rest read `stopped` at 3–8 pairs. Every control interval's upper bound is at or under 1.03 at one
+worker; at 16 two cells exceed 1.05 (`thin-7-7-d2d4-5pc-s2@p31` at 1.062 and `eco-10@p31` at 1.054
+on three pairs). The controls take the same route on both arms, so this measures the cost of
+counting inhomogeneous generators, not a routing risk. The declared extension is for imprecise
+cells, not short ones, and it could not change either failure above, so it was not run. The
+controls are therefore **not shown clean**; they are unread.
+
+### 5.2 What blocks each part
+
+- **(A):** a floor under which dense spread inputs stay on conventional F4 at more than one worker.
+  Whether an existing small-input rule should cover this row's shape is a new rule and needs its
+  own declared read on rows this one has not seen.
+- **(B):** the signature engine's peak memory on Cyclic-8 at one worker, 16–17% over conventional
+  F4. That is the engine's, not the dispatcher's. With it under 1.15, (B) as declared has no other
+  failing row here.
 
 ## 6. Not covered
 
