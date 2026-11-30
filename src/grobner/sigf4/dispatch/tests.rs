@@ -626,6 +626,62 @@ fn test_live_budget_that_suffices_at_one_worker_suffices_at_every_team() {
     }
 }
 
+/// #1186: the default live budget reaches the signature engine whole, at every team size and
+/// entry width, and is the forced engine's own default.
+#[test]
+fn test_default_live_budget_reaches_the_signature_engine() {
+    let shipping = F4Options::default();
+    assert_eq!(shipping.max_live_bytes, 2_000_000_000);
+    assert_eq!(
+        SigF4Options::default().max_live_bytes,
+        Some(shipping.max_live_bytes)
+    );
+    for count in [1, 4, 16] {
+        assert_eq!(
+            signature_options::<Goldilocks>(&shipping, count).max_live_bytes,
+            Some(shipping.max_live_bytes)
+        );
+        assert_eq!(
+            signature_options::<crate::fields::Bn254Fr>(&shipping, count).max_live_bytes,
+            Some(shipping.max_live_bytes)
+        );
+    }
+}
+
+/// #1186, a limit-only row scaled down: `mq-random-12-s12` at 2^31 - 1 charges 1,112,930,624
+/// bytes, so the signature route was refused at 512 MB and conventional F4 finished the row.
+/// Katsura-7 under budgets in the same proportion to its own charge is refused at the old default
+/// and completes on the signature route at the present one, with conventional F4's basis.
+#[test]
+fn test_default_live_budget_admits_a_limit_only_row_scaled_down() {
+    const ROW_CHARGE: u128 = 1_112_930_624;
+    const OLD_DEFAULT: u128 = 512_000_000;
+    let system = katsura::<7, Zp32003>();
+    let unbounded = SigF4Options {
+        max_live_bytes: None,
+        ..SigF4Options::default()
+    };
+    let (basis, statistics) = crate::grobner::sigf4::sig_f4_reported(&system, GREVLEX, &unbounded);
+    let basis = basis.expect("Katsura-7 completes");
+    let charge = statistics.claim_peak_live_bytes as u128;
+    let scaled = |budget: u128| F4Options {
+        max_live_bytes: usize::try_from(budget * charge / ROW_CHARGE).expect("fits"),
+        ..workers(1)
+    };
+    let (_, report) = f4_signature_reported(&system, GREVLEX, &scaled(OLD_DEFAULT));
+    assert!(matches!(
+        report.route,
+        SignatureRoute::Shipping(ShippingReason::Fallback(F4Error::TooManyLiveBytes { .. }))
+    ));
+    let present = F4Options::default().max_live_bytes as u128;
+    let (result, report) = f4_signature_reported(&system, GREVLEX, &scaled(present));
+    assert_eq!(report.route, SignatureRoute::Signature);
+    assert!(
+        result.as_ref() == Ok(&basis),
+        "the signature route's basis differs"
+    );
+}
+
 /// The witness reads each generator's top form only: a pure power of `x_k` below the generator's
 /// degree does not cover `x_k`, a linear generator covers the variables it contains, a nonzero
 /// constant covers every variable, and a variable that appears nowhere is never a witness.
