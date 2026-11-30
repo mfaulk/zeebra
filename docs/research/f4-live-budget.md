@@ -5,7 +5,7 @@ sweep, and `3bf5c35b` for the supervised unbounded probe. Raw records retain the
 for each normal sweep row. The policy change preserves F4's algebra and the definition of a live
 matrix entry. The #1186 section was measured at `4ab1027c` (what each row needs), `ac7e9023` (the
 2 GB candidate) and `458eac10` (the confirmation at the present default, tagged
-`measured/1186-limits`).
+`measured/1186-limits`); the re-reads after the rebase onto `85930476` were at `093936d6`.
 
 **The present default is 187,500,000 live entries and 3,000,000,000 bytes**, set by #1186 and
 recorded in [its section](#raised-for-the-limit-only-rows-1186). The sections before it record the
@@ -197,7 +197,7 @@ the dispatch hands the signature engine the same bytes. `baseline()` keeps 20,00
 The constants are fixed. They do not scale with the machine's memory or with the worker count, so
 a typed refusal is the same on every host and the same rows complete on the bench host and on a
 laptop. The owner's decision of 2026-11-29 on #1186 was to raise the default and to shrink the
-footprint as well; the footprint half is #1240 and #1291.
+footprint as well; the footprint half is #1240, and #1291, which has since merged.
 
 **A raised limit is not an algorithmic gain.** Every completion below is a completion-frontier
 fact: the row stopped on a default and now does not. The walls are single development-mode runs
@@ -296,8 +296,7 @@ ceiling.
 
 - **Noon-11** (three fields). It needs 2.49 M signature rows against the 2,000,000 limit, and its
   resident size passes 16 GiB with the limits lifted (17.1 GiB at one worker and 17.6 GiB at 16
-  through `m34_matrix`; the guard ended both). It is a footprint row (#1240, #1291), not a limit
-  row.
+  through `m34_matrix`; the guard ended both). It is a footprint row (#1240), not a limit row.
 - **GF(2) MQ n = 14.** Not limit-only at this wall. With the limits lifted neither engine finishes
   in 300 s: the signature engine had reached 2,986,084 rows at degree 12 at one worker and crossed
   a 3,000,000-row limit at 16, and conventional F4 crossed the entry allowance.
@@ -306,18 +305,36 @@ ceiling.
   with `--matrix-side 20000000` F4 completes in 20.2 s at 495,144 × 499,037, 27.3 M peak entries
   and 0.64 GiB, digest equal to grobx's. The row limits are #1386's question, because the
   dispatch scales F4's limit ×10 for the signature engine and that would admit Noon-11.
-- **Dense MQ14 at one worker over a 64-bit field** is not refused by a limit: <<MQ14W1>>
+- **Dense MQ14 at one worker over a 64-bit field** is admitted and does not finish. The two
+  300 s attempts were ended by the external cap, and `mq-full-14-s0@goldilocks` under a 1,200 s
+  wall stopped on it at signature degree 14 with 6.67 GiB resident. It completes at 16 workers
+  (179–182 s) and at one worker over 2³¹ − 1 (298–299 s, at the edge of the 300 s wall), where
+  the lane applies.
 
 ### What the raise costs
 
-- **A refusal comes later and holds more.** Noon-11 now runs about 100 s and reaches 8.6–9.1 GiB
-  before its two stops, and GF(2) n = 14 runs 215–293 s and reaches 3.0 GiB. Cyclic-9 at 2³¹ − 1 on
-  conventional F4 was refused at 52 s and 1.11 GiB under 512 MB (`--live-budget-mb 512`); under
-  the present default it <<CYCLIC>>
-- **Chandrasekhar-H 14 now completes, and #1291 is not fixed.** The signature engine's final
-  interreduction still reads `F4Options::default()` and not the run's limits. The default's
-  allowance is now 187.5 M entries and the closure is 41.1 M, so the stage is admitted. A caller's
-  own limits still do not reach it.
+- **A refusal comes later and holds more.** Noon-11 at 2³¹ − 1 was refused at 18 s and 2.08 GiB
+  at 512 MB (`--live-budget-mb 512`); it now runs about 100 s and reaches 8.6–9.1 GiB before its
+  two stops, and GF(2) n = 14 runs 215–293 s and reaches 3.0 GiB. Under a 300 s wall Cyclic-9
+  at 2³¹ − 1, which the dispatch sends to conventional F4, was refused at 52 s and 1.11 GiB at 512 MB
+  (`--live-budget-mb 512`) and now runs to the wall, at 76.6 M entries and 2.94 GiB.
+- **Cyclic-9 at 2³¹ − 1 is admitted, which nobody asked for.** Under an 1,800 s wall conventional
+  F4 completes it at one worker in 709 s with 131,011,215 peak entries (70% of the allowance) and
+  4.67 GiB, and shipping `Adaptive` (route `Shipping(DegreeSpread)`) at 16 workers in 130 s with
+  133,294,536 entries and 5.02 GiB; 1,344 elements and the same digest, `f3a3aac497a4`, with no
+  external reference. The earlier sections record its peak as unknown past 64 million entries.
+  The 16-worker read is on the rebased tree (`093936d6`). The full-width Poseidon system of the
+  earlier sections was not re-read: its unbounded run reached 15 GiB, so where the present
+  default stops it is not known.
+- **Chandrasekhar-H 14 now completes.** At the measured commit the signature engine's final
+  interreduction still read `F4Options::default()` and not the run's limits (#1291); the
+  default's allowance is now 187.5 M entries and the closure is 41.1 M, so the stage was admitted.
+  #1291 was fixed on `main` (`85930476`) after these reads: the stage now takes the run's limits,
+  which at the defaults is the same 187.5 M entries. On the rebased tree
+  (`093936d6`) seven rows were read again and agree with the table: Chandrasekhar-H 14 at
+  Goldilocks (1 and 16 workers) and 2³¹ − 1 (16), `mq-random-12-s12` (16), Eco-14 at 2³¹ − 1 (1),
+  `mq-full-13-s0` at Goldilocks (16), each complete on the signature route with the same digest
+  and resident size, and Noon-11 at 2³¹ − 1 (16), with the same two stops.
 - **The charge depends on the team over a 31-bit prime** (#1384), so the headroom above is 29%
   over a 64-bit field and is not one number at 2³¹ − 1.
 
