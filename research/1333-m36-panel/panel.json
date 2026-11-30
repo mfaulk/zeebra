@@ -1,0 +1,32 @@
+{
+ "schema": "m36-panel-v1",
+ "issue": 1333,
+ "plan": "docs/MILESTONE-PROBABILISTIC-SOLVING.md §5",
+ "status": "proposed; A (#1321) freezes it",
+ "fields": {
+  "w59": {"characteristic": "18446744073709551557", "why": "2^64 - 59, M35's p64 / w59"},
+  "wide64": {"characteristic": "18446744073709551263", "why": "2^64 - 353, M35's second 64-bit prime and its confirmation support"},
+  "goldilocks": {"characteristic": "18446744069414584321", "why": "2^64 - 2^32 + 1"},
+  "m31": {"characteristic": "2147483647", "why": "2^31 - 1, where grobx's lane is furthest ahead"}
+ },
+ "split": {
+  "untouched_support": "wide64",
+  "untouched_rows": ["gen-chandrasekhar-h-14@w59", "katsura-13@w59", "eco-14@w59"],
+  "rule": "Every row at 2^64 - 353 is untouched, and so are M35's three confirmation rows at 2^64 - 59. Those are #1163's confirmation set: R1 and R2 at wide64, plus Chandrasekhar-H 14, Katsura-13 and Eco-14 at 2^64 - 59. Every other row is development. M34's sealed untouched cohort is not in the panel."
+ },
+ "families": [
+  {"regime": "R1", "lineage": "app/chandrasekhar-h", "generator": "chandrasekhar-h",
+   "rows": ["gen-chandrasekhar-h-11", "gen-chandrasekhar-h-12", "gen-chandrasekhar-h-13", "gen-chandrasekhar-h-14"],
+   "fields": ["w59", "wide64", "goldilocks", "m31"]},
+  {"regime": "R2", "lineage": "katsura", "generator": "qualify",
+   "rows": ["katsura-12", "katsura-13"], "fields": ["w59", "wide64", "goldilocks", "m31"]},
+  {"regime": "R2", "lineage": "eco", "generator": "qualify",
+   "rows": ["eco-12", "eco-13", "eco-14"], "fields": ["w59", "wide64", "goldilocks", "m31"]},
+  {"regime": "R3", "lineage": "wide/dense-mq", "generator": "qualify",
+   "rows": ["mq-full-11-s0"], "candidates": ["mq-full-12-s0", "mq-full-13-s0", "mq-full-14-s0"],
+   "fields": ["w59", "wide64", "goldilocks", "m31"]},
+  {"regime": "R4", "lineage": "noon", "generator": "qualify",
+   "rows": [], "candidates": ["noon-9", "noon-10", "noon-11"],
+   "fields": ["w59", "wide64", "goldilocks", "m31"]}
+ ]
+}
