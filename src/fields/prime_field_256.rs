@@ -127,6 +127,14 @@ impl<M: PrimeModulus256> PrimeFieldElement256<M> {
     /// bit width from the modulus must go through this rather than assume `LIMBS - 1`.
     const TOP_LIMB: usize = montgomery_256::highest_occupied_limb(&M::MODULUS);
 
+    /// Whether inversion takes [`montgomery_256::batched_inverse`]: true for both provided
+    /// 254/255-bit fields, false for a narrower modulus, which keeps the binary inverse.
+    const BATCHED_INVERSE: bool = montgomery_256::batched_inverse_applies(&M::MODULUS);
+
+    /// The batched inverse's correction factors, computed at compile time.
+    const INVERSE_CORRECTIONS: [[u64; LIMBS]; montgomery_256::BATCHES + 1] =
+        montgomery_256::batched_inverse_corrections(&M::MODULUS);
+
     /// The element whose canonical residue is `limbs`, or `None` if `limbs` is not reduced.
     ///
     /// Rejecting rather than reducing: a value outside `[0,p)` did not come from this field, so it
@@ -279,8 +287,18 @@ impl<M: PrimeModulus256> FiniteField for PrimeFieldElement256<M> {
     }
 
     fn inverse(&self) -> Self {
+        let value = if Self::BATCHED_INVERSE {
+            montgomery_256::batched_inverse(
+                &self.value,
+                &M::MODULUS,
+                Self::P_PRIME,
+                &Self::INVERSE_CORRECTIONS,
+            )
+        } else {
+            montgomery_256::inverse(&self.value, &M::MODULUS, &Self::R_SQUARED)
+        };
         Self {
-            value: montgomery_256::inverse(&self.value, &M::MODULUS, &Self::R_SQUARED),
+            value,
             modulus: PhantomData,
         }
     }
@@ -562,7 +580,7 @@ pub const BLS12_381_FR_MODULUS_DECIMAL: &str =
 // of this crate. The derive is only used by the test oracle.
 #[allow(unexpected_cfgs)]
 mod tests {
-    use std::collections::HashSet;
+    use std::{collections::HashSet, hint::black_box};
 
     use ark_ff::{
         fields::{Fp256, MontBackend, MontConfig},
@@ -1508,5 +1526,69 @@ mod tests {
         // so no `u64` argument to `root_of_unity` can name the order one doubling above it.
         assert_eq!((1u64 << 63).leading_zeros(), 0);
         assert!((1u64 << 63).checked_mul(2).is_none());
+    }
+
+    /// Times inversion three ways on the same 4096 operands: `ark-ff`, the shipped route, and the
+    /// binary inverse it replaced over these fields (#1366). Reports the best of seven rounds, in
+    /// ns per inversion. Ignored because it is a measurement, not a test; run it with
+    /// `cargo test --release --lib time_inverse_against_the_oracle -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn time_inverse_against_the_oracle() {
+        fn time<F: Fn()>(rounds: usize, per_round: f64, body: F) -> f64 {
+            (0..rounds)
+                .map(|_| {
+                    let start = std::time::Instant::now();
+                    body();
+                    start.elapsed().as_nanos() as f64 / per_round
+                })
+                .fold(f64::MAX, f64::min)
+        }
+
+        fn compare<M, O>(name: &str)
+        where
+            M: PrimeModulus256,
+            O: PrimeField<BigInt = ark_ff::BigInt<4>>,
+        {
+            type Z<M> = PrimeFieldElement256<M>;
+            let mut rng = StdRng::seed_from_u64(5);
+            let oracle: Vec<O> = (0..4096)
+                .map(|_| O::from_le_bytes_mod_order(&random_bytes(&mut rng)))
+                .filter(|a| !a.is_zero())
+                .collect();
+            let ours: Vec<Z<M>> = oracle.iter().map(|&a| from_oracle(a)).collect();
+            const REPEATS: usize = 50;
+            let per_round = (REPEATS * oracle.len()) as f64;
+
+            let ark = time(7, per_round, || {
+                for _ in 0..REPEATS {
+                    for a in &oracle {
+                        black_box(black_box(a).inverse());
+                    }
+                }
+            });
+            let shipped = time(7, per_round, || {
+                for _ in 0..REPEATS {
+                    for a in &ours {
+                        black_box(black_box(a).inverse());
+                    }
+                }
+            });
+            let binary = time(7, per_round, || {
+                for _ in 0..REPEATS {
+                    for a in &ours {
+                        black_box(montgomery_256::inverse(
+                            &black_box(a).value,
+                            &M::MODULUS,
+                            &Z::<M>::R_SQUARED,
+                        ));
+                    }
+                }
+            });
+            println!("{name}: ark-ff {ark:.0} ns, shipped {shipped:.0} ns, binary {binary:.0} ns");
+        }
+
+        compare::<Bn254FrModulus, ArkBn254Fr>("BN254 Fr");
+        compare::<Bls12_381FrModulus, ArkBls12_381Fr>("BLS12-381 Fr");
     }
 }

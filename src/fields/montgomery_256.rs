@@ -382,6 +382,246 @@ pub fn inverse(a: &[u64; LIMBS], p: &[u64; LIMBS], r_squared: &[u64; LIMBS]) -> 
     }
 }
 
+/// Inner steps of [`batched_inverse`] per batch: `k - 1` in Pornin's notation, with `k = 32`.
+///
+/// Thirty-two is what makes the approximations fit a `u64`: each is the `k - 1` low bits and the
+/// `k + 1` high bits of its operand, `2k` bits in all.
+const BATCH_STEPS: u32 = 31;
+
+/// Batches [`batched_inverse`] runs at most.
+///
+/// Each batch of 31 steps shortens `len(a) + len(b)` by at least 31 bits, and `2 len(p) - 1`
+/// bits are enough (Pornin, §3 and Appendix A), so a 255-bit modulus needs
+/// `ceil(509 / 31) = 17`.
+pub const BATCHES: usize = 17;
+
+/// Whether [`batched_inverse`] serves `p`: moduli of 226 to 255 bits.
+///
+/// The upper bound keeps `a f + b g` and the reduced `u` inside four limbs. The lower bound is
+/// what lets one 64-bit Montgomery reduction step bring `u` back into `[0, p)` with a single
+/// correction: the reduced value lies in `(-2^224, 2^224 + p)`.
+pub const fn batched_inverse_applies(p: &[u64; LIMBS]) -> bool {
+    let top = highest_occupied_limb(p);
+    let bits = 64 * top as u32 + 64 - p[top].leading_zeros();
+    226 <= bits && bits <= 255
+}
+
+/// The correction factors for [`batched_inverse`]: entry `t` is `2^(33t + 768) mod p`.
+///
+/// A batch divides `a` and `b` by `2^31` and `u` and `v` by `2^64`, which moves the invariant
+/// `b = y v` by a factor of `2^33`; after `t` batches `y^{-1} = v 2^{33t}`. For a Montgomery input
+/// `y = xR`, the wanted `x^{-1} R` is `y^{-1} R^2`, which is the Montgomery product of `v` and
+/// `2^{33t} R^3`.
+pub const fn batched_inverse_corrections(p: &[u64; LIMBS]) -> [[u64; LIMBS]; BATCHES + 1] {
+    let mut table = [[0u64; LIMBS]; BATCHES + 1];
+    let mut t = 0;
+    while t <= BATCHES {
+        table[t] = power_of_two_mod_p(33 * t as u32 + 768, p);
+        t += 1;
+    }
+    table
+}
+
+/// The bit length of `x`, zero for zero.
+#[inline(always)]
+fn bit_length(x: &[u64; LIMBS]) -> u32 {
+    let mut i = LIMBS;
+    while i > 0 {
+        i -= 1;
+        if x[i] != 0 {
+            return 64 * i as u32 + 64 - x[i].leading_zeros();
+        }
+    }
+    0
+}
+
+/// The low 64 bits of `x >> shift`.
+#[inline(always)]
+fn bits_from(x: &[u64; LIMBS], shift: u32) -> u64 {
+    let limb = (shift / 64) as usize;
+    let offset = shift % 64;
+    let low = x[limb] >> offset;
+    if offset == 0 || limb + 1 == LIMBS {
+        low
+    } else {
+        low | (x[limb + 1] << (64 - offset))
+    }
+}
+
+/// `x f + y g` as five limbs of two's complement, the top one signed.
+///
+/// `|x f + y g| < 2^256 * 2^32`, so the top limb holds the sign and at most 32 bits.
+#[inline(always)]
+fn linear_combination(x: &[u64; LIMBS], f: i64, y: &[u64; LIMBS], g: i64) -> ([u64; LIMBS], i64) {
+    let mut out = [0u64; LIMBS];
+    let mut carry: i128 = 0;
+    for i in 0..LIMBS {
+        let sum = carry + x[i] as i128 * f as i128 + y[i] as i128 * g as i128;
+        out[i] = sum as u64;
+        carry = sum >> 64;
+    }
+    (out, carry as i64)
+}
+
+/// `(x f + y g) / 2^31`, which the caller guarantees is exact, as a magnitude and a sign.
+#[inline(always)]
+fn update_operand(x: &[u64; LIMBS], f: i64, y: &[u64; LIMBS], g: i64) -> ([u64; LIMBS], bool) {
+    let (low, top) = linear_combination(x, f, y, g);
+    let mut shifted = [0u64; LIMBS];
+    for i in 0..LIMBS - 1 {
+        shifted[i] = (low[i] >> BATCH_STEPS) | (low[i + 1] << (64 - BATCH_STEPS));
+    }
+    shifted[LIMBS - 1] = (low[LIMBS - 1] >> BATCH_STEPS) | ((top as u64) << (64 - BATCH_STEPS));
+
+    let negative = top < 0;
+    if negative {
+        // The quotient's magnitude is below 2^256, so negating its low four limbs gives it.
+        let mut borrow = false;
+        for limb in shifted.iter_mut() {
+            let (difference, borrowed) = 0u64.borrowing_sub(*limb, borrow);
+            *limb = difference;
+            borrow = borrowed;
+        }
+    }
+    (shifted, negative)
+}
+
+/// `(x f + y g) / 2^64 mod p` for `x, y` in `[0, p)`, reduced into `[0, p)`.
+///
+/// One step of Montgomery reduction: adding `q p` clears the low limb without changing the residue
+/// modulo p. Correct only for the moduli [`batched_inverse_applies`] admits.
+#[inline(always)]
+fn update_coefficient(
+    x: &[u64; LIMBS],
+    f: i64,
+    y: &[u64; LIMBS],
+    g: i64,
+    p: &[u64; LIMBS],
+    p_prime: u64,
+) -> [u64; LIMBS] {
+    let (low, top) = linear_combination(x, f, y, g);
+    let q = low[0].wrapping_mul(p_prime);
+
+    let mut sum = [0u64; LIMBS];
+    let mut carry = 0u64;
+    for i in 0..LIMBS {
+        let product = q as u128 * p[i] as u128;
+        let (product_low, product_high) = (product as u64, (product >> 64) as u64);
+        let (partial, first) = low[i].overflowing_add(product_low);
+        let (partial, second) = partial.overflowing_add(carry);
+        sum[i] = partial;
+        carry = product_high + first as u64 + second as u64;
+    }
+    // `sum[0]` is zero by the choice of q; the quotient is `sum[1..]` with `top + carry` on top.
+    let high = top as i128 + carry as i128;
+    let mut reduced = [sum[1], sum[2], sum[3], high as u64];
+
+    if high < 0 {
+        // Above -2^224, so one addition of p lands in [0, p).
+        let mut carry = false;
+        for i in 0..LIMBS {
+            let (total, carried) = reduced[i].carrying_add(p[i], carry);
+            reduced[i] = total;
+            carry = carried;
+        }
+    } else if !less_than(&reduced, p) {
+        // Below 2^224 + p < 2p.
+        sub_assign(&mut reduced, p);
+    }
+    reduced
+}
+
+/// The multiplicative inverse of a nonzero `a`, both in Montgomery form, by Pornin's optimized
+/// binary GCD.
+///
+/// The classic binary algorithm ([`inverse`]) moves one bit per step across all four limbs. This
+/// one runs 31 steps at a time on 64-bit approximations of the operands — their low 31 bits and
+/// their high 33 — and applies the accumulated transition matrix to the full values once per
+/// batch. The low bits are exact, so the division by `2^31` that follows is exact; the high bits
+/// only steer the comparisons, and a wrong steer costs progress but never correctness. Pornin
+/// proves each batch still shortens `len(a) + len(b)` by at least 31 bits.
+///
+/// Variable-time: it stops at the first batch that leaves `a` zero and looks up the matching
+/// correction. Nothing this crate inverts is secret.
+///
+/// Serves only the moduli [`batched_inverse_applies`] admits; `corrections` is
+/// [`batched_inverse_corrections`] of the same modulus.
+///
+/// # Panics
+/// Panics if `a` is zero.
+///
+/// # References
+/// * Pornin, *Optimized Binary GCD for Modular Inversion*, IACR ePrint 2020/972, Algorithm 2.
+pub fn batched_inverse(
+    a: &[u64; LIMBS],
+    p: &[u64; LIMBS],
+    p_prime: u64,
+    corrections: &[[u64; LIMBS]; BATCHES + 1],
+) -> [u64; LIMBS] {
+    assert_ne!(
+        *a, [0u64; LIMBS],
+        "The zero element does not have a multiplicative inverse."
+    );
+    debug_assert!(batched_inverse_applies(p));
+
+    const LOW_MASK: u64 = (1 << BATCH_STEPS) - 1;
+
+    let mut x = *a;
+    let mut y = *p;
+    let mut u = [1u64, 0, 0, 0];
+    let mut v = [0u64; LIMBS];
+
+    for batch in 1..=BATCHES {
+        let n = bit_length(&x).max(bit_length(&y)).max(64);
+        let (mut x_bar, mut y_bar) = if n == 64 {
+            (x[0], y[0])
+        } else {
+            let shift = n - (BATCH_STEPS + 2);
+            (
+                (x[0] & LOW_MASK) | (bits_from(&x, shift) << BATCH_STEPS),
+                (y[0] & LOW_MASK) | (bits_from(&y, shift) << BATCH_STEPS),
+            )
+        };
+
+        let (mut f0, mut g0, mut f1, mut g1) = (1i64, 0i64, 0i64, 1i64);
+        for _ in 0..BATCH_STEPS {
+            if x_bar & 1 == 1 {
+                if x_bar < y_bar {
+                    std::mem::swap(&mut x_bar, &mut y_bar);
+                    std::mem::swap(&mut f0, &mut f1);
+                    std::mem::swap(&mut g0, &mut g1);
+                }
+                x_bar -= y_bar;
+                f0 -= f1;
+                g0 -= g1;
+            }
+            x_bar >>= 1;
+            f1 <<= 1;
+            g1 <<= 1;
+        }
+
+        let (next_x, x_negative) = update_operand(&x, f0, &y, g0);
+        let (next_y, y_negative) = update_operand(&x, f1, &y, g1);
+        if x_negative {
+            f0 = -f0;
+            g0 = -g0;
+        }
+        if y_negative {
+            f1 = -f1;
+            g1 = -g1;
+        }
+        let next_u = update_coefficient(&u, f0, &v, g0, p, p_prime);
+        let next_v = update_coefficient(&u, f1, &v, g1, p, p_prime);
+        (x, y, u, v) = (next_x, next_y, next_u, next_v);
+
+        if x == [0u64; LIMBS] {
+            debug_assert!(is_one(&y), "a nonzero residue modulo a prime is a unit");
+            return mul(&v, &corrections[batch], p, p_prime);
+        }
+    }
+    unreachable!("{BATCHES} batches shorten any pair of operands below 2^255 to zero")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -434,6 +674,108 @@ mod tests {
             halve(&mut halved, &P);
             assert_eq!(halved, x, "halving {x:?} doubled");
         }
+    }
+
+    /// BLS12-381's scalar field modulus, 255 bits: the widest modulus the batched inverse serves.
+    const P_BLS: [u64; LIMBS] = [
+        0xffffffff00000001,
+        0x53bda402fffe5bfe,
+        0x3339d80809a1d805,
+        0x73eda753299d7d48,
+    ];
+
+    /// The batched inverse serves 226- to 255-bit moduli and nothing outside that range.
+    #[test]
+    fn test_batched_inverse_applies_only_to_its_width_range() {
+        assert!(batched_inverse_applies(&P));
+        assert!(batched_inverse_applies(&P_BLS));
+        // 3*2^66 + 1, 68 bits.
+        assert!(!batched_inverse_applies(&[1, 12, 0, 0]));
+        // 2^226 - 5 is too narrow by one bit; 2^256 - 189 is too wide by one bit.
+        assert!(!batched_inverse_applies(&[
+            u64::MAX - 4,
+            u64::MAX,
+            u64::MAX,
+            (1 << 33) - 1
+        ]));
+        assert!(batched_inverse_applies(&[1, 0, 0, 1 << 33]));
+        assert!(!batched_inverse_applies(&[
+            u64::MAX - 188,
+            u64::MAX,
+            u64::MAX,
+            u64::MAX
+        ]));
+    }
+
+    /// Inputs that stress the batched inverse: the edges of the range, powers of two (all the
+    /// length in one value, the paper's worst case), and long runs of ones.
+    fn hard_inputs(p: &[u64; LIMBS]) -> Vec<[u64; LIMBS]> {
+        let mut inputs = vec![[1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0]];
+        let mut p_minus = *p;
+        for _ in 0..3 {
+            p_minus[0] -= 1;
+            inputs.push(p_minus);
+        }
+        let bits =
+            64 * highest_occupied_limb(p) as u32 + 64 - p[highest_occupied_limb(p)].leading_zeros();
+        for k in 0..bits - 1 {
+            let mut power = [0u64; LIMBS];
+            power[(k / 64) as usize] = 1 << (k % 64);
+            inputs.push(power);
+            // 2^(k+1) - 1: a run of k + 1 ones.
+            let mut ones = [0u64; LIMBS];
+            for bit in 0..=k {
+                ones[(bit / 64) as usize] |= 1 << (bit % 64);
+            }
+            inputs.push(ones);
+        }
+        inputs
+    }
+
+    /// The batched inverse agrees with the binary inverse it replaces, on random residues and on
+    /// [`hard_inputs`], over both fields it serves.
+    #[test]
+    fn test_batched_inverse_agrees_with_the_binary_inverse() {
+        for p in [P, P_BLS] {
+            let np = n_prime(p[0]);
+            let r_squared = power_of_two_mod_p(512, &p);
+            let corrections = batched_inverse_corrections(&p);
+
+            // A xorshift generator: the residues need to be varied, not unpredictable.
+            let mut state = 0x9e3779b97f4a7c15u64;
+            let mut next = || {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state
+            };
+            let mut inputs = hard_inputs(&p);
+            while inputs.len() < 20_000 {
+                let mut x = [next(), next(), next(), next()];
+                x[LIMBS - 1] &= p[LIMBS - 1].next_power_of_two() - 1;
+                if less_than(&x, &p) && x != [0; LIMBS] {
+                    inputs.push(x);
+                }
+            }
+
+            for x in inputs {
+                let expected = inverse(&x, &p, &r_squared);
+                let actual = batched_inverse(&x, &p, np, &corrections);
+                assert_eq!(actual, expected, "inverse of {x:x?} modulo {p:x?}");
+            }
+        }
+    }
+
+    /// Zero has no inverse, in the batched routine as in the binary one.
+    #[test]
+    #[should_panic(expected = "does not have a multiplicative inverse")]
+    fn test_batched_inverse_of_zero_panics() {
+        batched_inverse(
+            &[0; LIMBS],
+            &P,
+            n_prime(P[0]),
+            &batched_inverse_corrections(&P),
+        );
     }
 
     /// `less_than` orders on the most significant differing limb, not the least.
