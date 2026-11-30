@@ -46,18 +46,19 @@ pub use fft::{
 pub use fields::{FiniteField, KnownOrder, ParseFieldElementError};
 pub use identities::{One, Zero};
 pub use poly::{
-    berlekamp_massey, compose_mod, compose_mod_horner, factorize, gcd, graeffe_2,
-    graeffe_2_over_domain, graeffe_all_roots, graeffe_l, graeffe_root, graeffe_root_with_stats,
-    inverse_exponent, is_irreducible, is_permutation_exponent, is_permutation_polynomial,
-    kronecker_selected, lagrange_interpolate, lcm, multiply_bivariate, multipoint_evaluate,
-    partial_bezout, permutation_exponents, pow_mod, resultant, resultant_at_formal_degrees,
-    resultant_from_coefficients, roots, try_multiply_kronecker, xgcd, BlockOrder, BlockOrderError,
-    BlockOrderKind, BuildMonomialHasher, DivisionRoute, GcdError, GcdRoute, GraeffeError,
-    GraeffeStats, ModularComposer, Monomial, MonomialHasher, MonomialMap, MonomialOrder,
-    MonomialSet, MultivariatePolynomial, NormalFormError, Polynomial, PolynomialParams,
-    PowerPermutation, RootStream, RootStreamCounters, RootStreamError, SquarefreeError,
-    SubgroupRoute, UnivariatePolynomial, WeightedOrder, WeightedOrderError, WeightedTieBreak, Xgcd,
-    KRONECKER_CROSSOVER,
+    berlekamp_massey, compose_mod, compose_mod_horner, eq_evaluate, eq_table, factorize, gcd,
+    graeffe_2, graeffe_2_over_domain, graeffe_all_roots, graeffe_l, graeffe_root,
+    graeffe_root_with_stats, hypercube_product_sum, inverse_exponent, is_irreducible,
+    is_permutation_exponent, is_permutation_polynomial, kronecker_selected, lagrange_interpolate,
+    lcm, multiply_bivariate, multipoint_evaluate, partial_bezout, permutation_exponents, pow_mod,
+    resultant, resultant_at_formal_degrees, resultant_from_coefficients, roots, sumcheck_fold,
+    sumcheck_round, try_multiply_kronecker, xgcd, BlockOrder, BlockOrderError, BlockOrderKind,
+    BuildMonomialHasher, DenseMultilinearExtension, DivisionRoute, GcdError, GcdRoute,
+    GraeffeError, GraeffeStats, ModularComposer, Monomial, MonomialHasher, MonomialMap,
+    MonomialOrder, MonomialSet, MultilinearError, MultivariatePolynomial, NormalFormError,
+    Polynomial, PolynomialParams, PowerPermutation, RootStream, RootStreamCounters,
+    RootStreamError, SquarefreeError, SubgroupRoute, UnivariatePolynomial, WeightedOrder,
+    WeightedOrderError, WeightedTieBreak, Xgcd, KRONECKER_CROSSOVER,
 };
 pub use rings::Ring;
 // Measurement and differential-testing hooks, not API. Each module keeps its own list in its

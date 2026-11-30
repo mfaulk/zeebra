@@ -1,7 +1,8 @@
 # Polynomials
 
 Multivariate arithmetic and its dense layouts, GCD and squarefree decomposition, composition,
-univariate factorization, and permutation polynomials.
+univariate factorization, permutation polynomials, and multilinear polynomials with the
+algebra of sumcheck.
 
 `MultivariatePolynomial<N, F>` is sparse: a monomial-to-coefficient map over `N` variables, held
 canonically. No coefficient is ever zero, so the zero polynomial is the empty set of terms and a
@@ -512,6 +513,58 @@ one per degree: a further 1.05x–1.9x on random inputs, with nothing lost on in
 all of low degree. `is_irreducible` reaches the Frobenius powers Rabin's test needs by an addition
 chain of compositions, 6x–51x faster than iterating `pow_mod` (§7 of the same document).
 
+
+## Multilinear polynomials and sumcheck
+
+`DenseMultilinearExtension<F>` holds a polynomial of degree at most one in each of `n` variables
+as its `2^n` values on the Boolean hypercube `{0, 1}^n`. That table is the representation the
+multilinear proof systems (HyperPlonk, Spartan, Jolt, Binius) work in, and a sparse
+`MultivariatePolynomial` of `2^20` terms is no substitute for it. Entry `b` is the value at the
+point whose `x_i` is bit `i` of `b`, so `x_0` is the least significant bit: `ark-poly`'s
+convention, and a table moves between the two crates unchanged.
+
+| Operation | Cost |
+|---|---|
+| `evaluate(point)` | `2^n - 1` multiplications, folding one variable at a time |
+| `fix_first_variable(r)`, `fix_variables(rs)` | `2^{n-1}` multiplications per variable, in place |
+| `eq_table(r)` | one multiplication per entry; `f(r) = sum_b f(b) eq(r, b)` |
+| `from_multivariate`, `to_multivariate` | zeta and Möbius transforms, `n 2^{n-1}` additions |
+
+`from_multivariate` accepts any polynomial and returns the multilinear one that agrees with it on
+the hypercube: `x_i^e` with `e >= 1` becomes `x_i`.
+
+The sumcheck functions are the prover's algebra over a product `f_1 ... f_d`, with no transcript
+and no proof object. `sumcheck_round` returns the round polynomial over `x_0` in coefficient form,
+because the points `0, 1, ..., d` are not distinct in characteristic at most `d`;
+`sumcheck_fold` fixes `x_0` to the verifier's challenge in every factor.
+
+```rust
+use zeebra::{
+    fields::KoalaBear, hypercube_product_sum, sumcheck_fold, sumcheck_round,
+    DenseMultilinearExtension, FiniteField, Polynomial,
+};
+
+let table = |values: [u64; 4]| {
+    DenseMultilinearExtension::from_evaluations(values.map(KoalaBear::new).to_vec()).unwrap()
+};
+let mut factors = vec![table([1, 2, 3, 4]), table([5, 6, 7, 8])];
+let original = factors.clone();
+
+let mut claim = hypercube_product_sum(&factors);
+let mut challenges = Vec::new();
+for r in [KoalaBear::new(11), KoalaBear::new(13)] {
+    let s = sumcheck_round(&factors);
+    assert_eq!(s.eval(&KoalaBear::new(0)) + s.eval(&KoalaBear::new(1)), claim);
+    claim = s.eval(&r);
+    sumcheck_fold(&mut factors, r);
+    challenges.push(r);
+}
+// The last claim is the product evaluated at the challenges.
+assert_eq!(claim, original[0].evaluate(&challenges) * original[1].evaluate(&challenges));
+```
+
+Not yet measured against `ark-poly`'s `DenseMultilinearExtension`; that comparison runs on the
+bench host (#1370).
 
 ## Permutation Polynomials
 An arithmetization-friendly hash is built from a **power permutation**: Poseidon's S-box is
