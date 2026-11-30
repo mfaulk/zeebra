@@ -26,9 +26,14 @@ pub use irreducible_polynomials::{Modulus13Pow4, X5_X2_1, X8_X4_X3_X2_1, X8_X4_X
 #[allow(deprecated)]
 pub use prime_field_128::PrimeFieldElement128;
 pub use prime_field_256::{
-    Bls12_381Fr, Bls12_381FrModulus, Bn254Fr, Bn254FrModulus, PrimeFieldElement256,
-    PrimeModulus256, Proth68Fr, Proth68FrModulus, BLS12_381_FR_MODULUS_DECIMAL,
-    BN254_FR_MODULUS_DECIMAL,
+    Bls12_377Fr, Bls12_377FrModulus, Bls12_381Fr, Bls12_381FrModulus, Bn254Fq, Bn254FqModulus,
+    Bn254Fr, Bn254FrModulus, Curve25519Fq, Curve25519FqModulus, Curve25519Fr, Curve25519FrModulus,
+    PallasFq, PallasFr, PallasFrModulus, PrimeFieldElement256, PrimeModulus256, Proth68Fr,
+    Proth68FrModulus, Secp256k1Fq, Secp256k1FqModulus, Secp256k1Fr, Secp256k1FrModulus, VestaFq,
+    VestaFr, VestaFrModulus, BLS12_377_FR_MODULUS_DECIMAL, BLS12_381_FR_MODULUS_DECIMAL,
+    BN254_FQ_MODULUS_DECIMAL, BN254_FR_MODULUS_DECIMAL, CURVE25519_FQ_MODULUS_DECIMAL,
+    CURVE25519_FR_MODULUS_DECIMAL, PALLAS_FR_MODULUS_DECIMAL, SECP256K1_FQ_MODULUS_DECIMAL,
+    SECP256K1_FR_MODULUS_DECIMAL, VESTA_FR_MODULUS_DECIMAL,
 };
 pub use prime_field_32::PrimeFieldElement32;
 pub use prime_field_64::PrimeFieldElement64;
