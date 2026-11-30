@@ -326,13 +326,12 @@ impl<M: PrimeModulus256> KnownOrder for PrimeFieldElement256<M> {
         Err(RootOfUnityError::NoKnownGenerator)
     }
 
-    /// A primitive nth root of unity, for n a power of two.
+    /// A primitive nth root of unity, for any n dividing `q - 1`.
     ///
-    /// The default would factor `q - 1` to find a generator. For a power-of-two n the two-adic
-    /// construction needs no generator at all — see [`two_adic`](super::two_adic) — and a
-    /// power-of-two n is the only kind the NTT uses. Any other n still needs the factorization,
-    /// and so is [`RootOfUnityError::NoKnownGenerator`] however many elements of that order the
-    /// field holds.
+    /// The default would factor `q - 1` to find a generator. Neither route here needs one: a
+    /// power-of-two n takes the two-adic construction (see [`two_adic`](super::two_adic)), and
+    /// any other n raises a random element to `(q-1)/n` and checks the order by factoring n
+    /// alone (#1393). The second is what gives the two-adicity-1 fields roots beyond `-1`.
     ///
     /// `n: u64` still caps the nameable order at `2^63`, which bites over a modulus of
     /// two-adicity above 63 such as `Proth68Fr`'s `3*2^66 + 1`. Call
@@ -346,7 +345,7 @@ impl<M: PrimeModulus256> KnownOrder for PrimeFieldElement256<M> {
             return Err(RootOfUnityError::OrderDoesNotDivide { n });
         }
         if !n.is_power_of_two() {
-            return Err(RootOfUnityError::NoKnownGenerator);
+            return crate::fields::finite_field::root_of_unity_by_cofactor(n, rng);
         }
         Self::try_two_adic_root_of_unity(n.trailing_zeros(), rng)
     }
@@ -1216,13 +1215,57 @@ mod tests {
         }
     }
 
-    /// An order that is not a power of two still needs the factorization of `q - 1`.
+    /// Every order from 1 to 64 is served exactly when it divides `q - 1`, power of two or not,
+    /// and what comes back has that order exactly (#1393).
+    ///
+    /// The two-adicity-1 fields are the point: before this they had no root but `-1`.
     #[test]
-    fn test_root_of_unity_of_non_power_of_two_order_is_an_error() {
-        let mut rng = StdRng::seed_from_u64(22);
+    fn test_root_of_unity_of_every_dividing_order() {
+        fn check<M: PrimeModulus256>(seed: u64) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let group_order = BigUInt::new(&M::MODULUS) - &BigUInt::new_from_u64(1);
+            for n in 1..=64u64 {
+                let divides = (&group_order % &BigUInt::new_from_u64(n)).is_zero();
+                match PrimeFieldElement256::<M>::try_root_of_unity(n, &mut rng) {
+                    Ok(w) => {
+                        assert!(divides, "a root of order {n}, which does not divide q - 1");
+                        assert!(w.is_primitive_nth_root(n, &mut rng), "order is not {n}");
+                    }
+                    Err(e) => {
+                        assert!(!divides, "order {n} divides q - 1 but failed: {e}");
+                        if n.is_power_of_two() {
+                            assert!(matches!(e, RootOfUnityError::TwoAdicityExceeded { .. }));
+                        } else {
+                            assert_eq!(e, RootOfUnityError::OrderDoesNotDivide { n });
+                        }
+                    }
+                }
+            }
+        }
+        check::<Bn254FrModulus>(22);
+        check::<Bn254FqModulus>(23);
+        check::<Secp256k1FqModulus>(24);
+        check::<Curve25519FqModulus>(25);
+    }
+
+    /// The orders a domain of 3 to 16 points needs exist over both two-adicity-1 fields, so the
+    /// Reed-Solomon bodies of `for_each_field!` have a domain there.
+    #[test]
+    fn test_two_adicity_one_fields_have_a_small_odd_root() {
+        let mut rng = StdRng::seed_from_u64(26);
+        let w = Bn254Fq::try_root_of_unity(3, &mut rng).expect("3 divides q - 1 for BN254 Fq");
+        assert!(w.is_primitive_nth_root(3, &mut rng));
+        let w = Secp256k1Fq::try_root_of_unity(3, &mut rng).expect("3 divides q - 1 for secp256k1");
+        assert!(w.is_primitive_nth_root(3, &mut rng));
+    }
+
+    /// Order zero is refused rather than looped on.
+    #[test]
+    fn test_root_of_unity_of_order_zero_is_an_error() {
+        let mut rng = StdRng::seed_from_u64(27);
         assert_eq!(
-            Bn254Fr::try_root_of_unity(3, &mut rng),
-            Err(RootOfUnityError::NoKnownGenerator)
+            Bn254Fq::try_root_of_unity(0, &mut rng),
+            Err(RootOfUnityError::OrderDoesNotDivide { n: 0 })
         );
     }
 

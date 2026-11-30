@@ -468,6 +468,47 @@ pub(crate) fn default_primitive_element<F: KnownOrder, R: RngCore + CryptoRng>(
     }
 }
 
+/// A primitive nth root of unity found without a generator, so without factoring `q - 1`.
+///
+/// For uniform nonzero x, `x^((q-1)/n)` is uniform over the cyclic subgroup of order n, and so
+/// has order exactly n with probability `φ(n)/n`. Only n is factored, to test that order. The
+/// cofactor `(q-1)/n` is taken limb-wise, so this serves fields of any width.
+pub(crate) fn root_of_unity_by_cofactor<F: KnownOrder, R: RngCore + CryptoRng>(
+    n: u64,
+    rng: &mut R,
+) -> Result<F, RootOfUnityError> {
+    if n == 0 {
+        return Err(RootOfUnityError::OrderDoesNotDivide { n });
+    }
+    let divisor = BigUInt::new_from_u64(n);
+    let group_order = BigUInt::new(F::order_limbs()) - &BigUInt::one();
+    if !(&group_order % &divisor).is_zero() {
+        return Err(RootOfUnityError::OrderDoesNotDivide { n });
+    }
+    if n == 1 {
+        return Ok(F::one());
+    }
+
+    let cofactor = &group_order / &divisor;
+    let (prime_factors, _powers) = factor(&divisor, rng);
+    let proper_orders: Vec<u128> = prime_factors
+        .iter()
+        .map(|r| n as u128 / big_uint_to_u128(r))
+        .collect();
+
+    loop {
+        let x = F::random(rng);
+        if x.is_zero() {
+            continue;
+        }
+        // `w^n = 1` by construction; its order is n unless it divides some n / r.
+        let w = x.pow_limbs(cofactor.as_le_words());
+        if proper_orders.iter().all(|&e| w.pow(e) != F::one()) {
+            return Ok(w);
+        }
+    }
+}
+
 /// A finite field whose order is known.
 ///
 /// Separate from [`FiniteField`] so that a field whose order exceeds any machine integer can
@@ -618,8 +659,9 @@ pub trait KnownOrder: FiniteField {
     /// A primitive nth root of unity: an element of order exactly `n`.
     ///
     /// Fails unless `n` divides `q - 1`, which is when such an element exists at all, and unless
-    /// the field has a generator this crate can produce. A power-of-two `n` over a wide field
-    /// needs neither — see [`Self::try_two_adic_root_of_unity`].
+    /// the field has a generator this crate can produce. The 256-bit prime fields override it to
+    /// need no generator for any `n`; a power-of-two `n` needs none over any field — see
+    /// [`Self::try_two_adic_root_of_unity`].
     ///
     /// `n: u64` caps the nameable order at `2^63`, there being no `u64` equal to `2^64`. A field
     /// whose [`Self::two_adicity`] exceeds 63 — `3*2^66 + 1` is one — therefore holds primitive

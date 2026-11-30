@@ -386,10 +386,10 @@ with its `*_MODULUS_DECIMAL` constant and checked against an `ark-ff` oracle (#1
 | `Curve25519Fq` | Curve25519 / Ed25519 base field, 2^255 - 19 | 255 | 2 |
 | `Curve25519Fr` | Curve25519 / Ed25519 scalar field | 253 | 2 |
 
-A field of two-adicity 1 has no root of unity this crate can produce beyond -1, since any other
-order needs a generator and so a factorization of `q - 1`. The NTT and the FFT-domain
-Reed-Solomon code are therefore not available over `Bn254Fq` or `Secp256k1Fq`; F4, FGLM and
-`solve_one` are, and are tested over `Secp256k1Fq` and `PallasFr`.
+A field of two-adicity 1 has no power-of-two root of unity beyond -1, so the radix-2 NTT is not
+available over `Bn254Fq` or `Secp256k1Fq`. Roots of any other order dividing `q - 1` are (#1393),
+so FFT domains of odd or mixed size are, and the FFT-domain Reed-Solomon code is tested over both
+fields. F4, FGLM and `solve_one` are tested over `Secp256k1Fq` and `PallasFr`.
 
 The 381- and 377-bit base fields of the BLS curves need six limbs and are not declared.
 
@@ -405,11 +405,12 @@ What the representation means for a caller:
   would favour the low residues.
 - `try_primitive_element` returns `Err(RootOfUnityError::NoKnownGenerator)`: finding a generator of
   the multiplicative group means factoring a 254-bit `q - 1`, which no algorithm here needs and
-  which should not start by accident. `try_root_of_unity` works for any **power-of-two** order,
-  through the two-adic construction below, and refuses any other — that order is the one that
-  needs the factorization. Its `n: u64` names no order above `2^63`, so over a modulus of
-  two-adicity beyond 63 the higher power-of-two roots are reachable only through
-  `try_two_adic_root_of_unity`, which takes `log_n: u32`.
+  which should not start by accident. `try_root_of_unity` needs no generator for any order `n`
+  dividing `q - 1`. A **power-of-two** `n` takes the two-adic construction below. Any other `n`
+  raises a random element to `(q - 1)/n` and keeps it when its order is exactly `n`, which means
+  factoring `n` alone; a `φ(n)/n` fraction of draws succeed (#1393). Its `n: u64` names no
+  order above `2^63`, so over a modulus of two-adicity beyond 63 the higher power-of-two roots
+  are reachable only through `try_two_adic_root_of_unity`, which takes `log_n: u32`.
 
 ## A generator under an explicit effort budget
 
