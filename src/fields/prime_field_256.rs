@@ -214,6 +214,14 @@ impl<M: PrimeModulus256> One for PrimeFieldElement256<M> {
 impl<M: PrimeModulus256> Ring for PrimeFieldElement256<M> {}
 
 impl<M: PrimeModulus256> FiniteField for PrimeFieldElement256<M> {
+    #[inline]
+    fn square(&self) -> Self {
+        Self {
+            value: montgomery_256::square(&self.value, &M::MODULUS, Self::P_PRIME),
+            modulus: PhantomData,
+        }
+    }
+
     fn concurrent_elimination() -> Option<crate::linalg::concurrent::Dispatch<Self>> {
         Some(crate::linalg::concurrent::Dispatch::new())
     }
@@ -558,7 +566,7 @@ mod tests {
 
     use ark_ff::{
         fields::{Fp256, MontBackend, MontConfig},
-        PrimeField,
+        AdditiveGroup, Field, PrimeField,
     };
     use proptest::{prelude::any, proptest};
     use rand::{prelude::StdRng, SeedableRng};
@@ -637,7 +645,7 @@ mod tests {
             );
             assert_eq!(
                 a.square().into_bigint().0,
-                (za * za).canonical_limbs(),
+                za.square().canonical_limbs(),
                 "square, case {i}"
             );
             assert_eq!(
@@ -714,6 +722,80 @@ mod tests {
     #[test]
     fn test_bls12_381_agrees_with_the_oracle() {
         agrees_with_oracle::<Bls12_381FrModulus, ArkBls12_381Fr>(8, 20_000);
+    }
+
+    /// The 68-bit Proth field in the oracle, at two limbs, for checking squaring off the 4-limb
+    /// paths. 10 is the least generator of the multiplicative group of order 3*2^66.
+    #[derive(MontConfig)]
+    #[modulus = "221360928884514619393"]
+    #[generator = "10"]
+    struct ArkProth68FrConfig;
+    type ArkProth68Fr = ark_ff::Fp128<MontBackend<ArkProth68FrConfig, 2>>;
+
+    /// `montgomery_256::square` is `mul(a, a)`, on random residues and on the raw Montgomery
+    /// representatives 0, 1 and p - 1, which are where a carry or the final subtraction would be
+    /// mishandled.
+    fn square_agrees_with_mul<M: PrimeModulus256>(seed: u64, cases: usize) {
+        type Z<M> = PrimeFieldElement256<M>;
+        let mut rng = StdRng::seed_from_u64(seed);
+
+        let mut p_minus_one = M::MODULUS;
+        p_minus_one[0] -= 1;
+        let mut representatives: Vec<[u64; LIMBS]> =
+            (0..cases).map(|_| Z::<M>::random(&mut rng).value).collect();
+        representatives.extend([[0; LIMBS], [1, 0, 0, 0], p_minus_one]);
+
+        for (i, a) in representatives.into_iter().enumerate() {
+            assert_eq!(
+                montgomery_256::square(&a, &M::MODULUS, Z::<M>::P_PRIME),
+                montgomery_256::mul(&a, &a, &M::MODULUS, Z::<M>::P_PRIME),
+                "square of representative {a:?}, case {i}"
+            );
+        }
+    }
+
+    /// Squaring is multiplication by self over BN254.
+    #[test]
+    fn test_bn254_square_agrees_with_mul() {
+        square_agrees_with_mul::<Bn254FrModulus>(1365, 20_000);
+    }
+
+    /// Squaring is multiplication by self over BLS12-381.
+    #[test]
+    fn test_bls12_381_square_agrees_with_mul() {
+        square_agrees_with_mul::<Bls12_381FrModulus>(1366, 20_000);
+    }
+
+    /// Squaring is multiplication by self over the 2-limb Proth prime, whose high limbs are zero.
+    #[test]
+    fn test_proth_68_square_agrees_with_mul() {
+        square_agrees_with_mul::<Proth68FrModulus>(1367, 20_000);
+    }
+
+    /// Squaring over the 2-limb Proth prime agrees with the oracle at two limbs.
+    #[test]
+    fn test_proth_68_square_agrees_with_the_oracle() {
+        assert_eq!(
+            <ArkProth68Fr as PrimeField>::MODULUS.0,
+            [Proth68FrModulus::MODULUS[0], Proth68FrModulus::MODULUS[1]]
+        );
+
+        let mut rng = StdRng::seed_from_u64(1368);
+        let mut elements: Vec<ArkProth68Fr> = (0..20_000)
+            .map(|_| ArkProth68Fr::from_le_bytes_mod_order(&random_bytes(&mut rng)))
+            .collect();
+        elements.extend([ArkProth68Fr::ZERO, ArkProth68Fr::ONE, -ArkProth68Fr::ONE]);
+
+        for (i, a) in elements.into_iter().enumerate() {
+            let [low, high] = a.into_bigint().0;
+            let za = Proth68Fr::from_canonical_limbs([low, high, 0, 0]).expect("reduced");
+            let [square_low, square_high] = a.square().into_bigint().0;
+            assert_eq!(
+                [square_low, square_high, 0, 0],
+                za.square().canonical_limbs(),
+                "square, case {i}"
+            );
+        }
     }
 
     /// A nonzero element times its inverse is one.

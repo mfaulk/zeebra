@@ -201,6 +201,16 @@ where
         Err(job)
     }
 
+    /// `self * self`.
+    ///
+    /// A hook for fields whose squaring is cheaper than a general product, which is where
+    /// [`Self::pow_limbs`] spends one call per bit of the exponent. The 4-limb prime fields
+    /// override it with a squaring that computes each cross product once.
+    #[inline]
+    fn square(&self) -> Self {
+        *self * self
+    }
+
     /// `self^b`. `0^0 = 1`.
     ///
     /// Exponentiation by squaring through [`Self::pow_limbs`].
@@ -235,7 +245,7 @@ where
             // base and the multiplication that would consume that bit never happens.
             let mut result = *self;
             for index in (0..highest).rev() {
-                result = result * result;
+                result = result.square();
                 if bit(exponent, index) {
                     result *= *self;
                 }
@@ -260,7 +270,7 @@ where
             }
             // The last squaring would be discarded, and for a wide exponent it is not cheap.
             if index < highest {
-                square = square * square;
+                square = square.square();
             }
         }
         result

@@ -165,6 +165,73 @@ pub fn mul(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS], p_prime: u64) -
     t
 }
 
+/// `a * a * R^{-1} mod p`: [`mul`]`(a, a)` with each cross product computed once.
+///
+/// `a[i]*a[j]` and `a[j]*a[i]` are the same limb product, so the eight-limb square is the six
+/// cross products doubled plus the four diagonal squares — ten products where `mul` takes sixteen.
+/// That saving needs the product materialized before it is reduced, so this is the separated form
+/// rather than CIOS: the reduction is a second pass of sixteen products over the eight limbs.
+#[inline(always)]
+pub fn square(a: &[u64; LIMBS], p: &[u64; LIMBS], p_prime: u64) -> [u64; LIMBS] {
+    let mut r = [0u64; 2 * LIMBS];
+
+    // The cross products `a[i]*a[j]` for i < j.
+    for i in 0..LIMBS - 1 {
+        let mut carry = 0u64;
+        for j in i + 1..LIMBS {
+            let wide = (a[i] as u128) * (a[j] as u128) + (r[i + j] as u128) + (carry as u128);
+            r[i + j] = wide as u64;
+            carry = (wide >> 64) as u64;
+        }
+        r[i + LIMBS] = carry;
+    }
+
+    // Doubled. The cross sum is below a^2 / 2 < 2^511, so the shift loses no bit off the top.
+    r[2 * LIMBS - 1] = r[2 * LIMBS - 2] >> 63;
+    for k in (2..2 * LIMBS - 1).rev() {
+        r[k] = (r[k] << 1) | (r[k - 1] >> 63);
+    }
+    r[1] <<= 1;
+
+    // Plus the diagonal squares. The total is a^2 < 2^512, so no carry leaves the top limb.
+    let mut carry = 0u64;
+    for i in 0..LIMBS {
+        let wide = (a[i] as u128) * (a[i] as u128) + (r[2 * i] as u128) + (carry as u128);
+        r[2 * i] = wide as u64;
+        let wide = (r[2 * i + 1] as u128) + (wide >> 64);
+        r[2 * i + 1] = wide as u64;
+        carry = (wide >> 64) as u64;
+    }
+
+    // Montgomery reduction, one low limb cancelled per pass as in `mul`. A carry out of the upper
+    // half's limb `i + LIMBS` belongs to limb `i + LIMBS + 1`, which the next pass adds to, so it
+    // is held in `high` across passes; after the last it is the result's bit 256.
+    let mut high = 0u64;
+    for i in 0..LIMBS {
+        let m = r[i].wrapping_mul(p_prime);
+        let wide = (m as u128) * (p[0] as u128) + (r[i] as u128);
+        debug_assert_eq!(wide as u64, 0, "m must cancel the low limb");
+        let mut carry = (wide >> 64) as u64;
+        for j in 1..LIMBS {
+            let wide = (m as u128) * (p[j] as u128) + (r[i + j] as u128) + (carry as u128);
+            r[i + j] = wide as u64;
+            carry = (wide >> 64) as u64;
+        }
+        let wide = (r[i + LIMBS] as u128) + (carry as u128) + (high as u128);
+        r[i + LIMBS] = wide as u64;
+        high = (wide >> 64) as u64;
+    }
+
+    // (a^2 + M*p) / R < (p^2 + R*p) / R < 2p, so one conditional subtraction finishes it, as in
+    // `mul`.
+    let mut t = [0u64; LIMBS];
+    t.copy_from_slice(&r[LIMBS..]);
+    if high > 0 || !less_than(&t, p) {
+        sub_assign_wrapping(&mut t, p);
+    }
+    t
+}
+
 /// `a + b mod p`, both operands reduced.
 #[inline(always)]
 pub fn add(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIMBS] {
