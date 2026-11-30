@@ -13,7 +13,7 @@ use zeebra::{
 
 type F = Zp2147483647;
 
-fn main() {
+pub fn main() {
     // 1. Field elements: a 31-bit prime field and the 254-bit BN254 scalar field, same trait.
     let a = F::new(3);
     let b = F::new(5);

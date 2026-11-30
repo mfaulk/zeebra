@@ -568,7 +568,7 @@ fn run<const N: usize, F: FiniteField>(input: &Input, args: &Args) -> Vec<(&'sta
     ]
 }
 
-fn main() {
+pub fn main() {
     let started = Instant::now();
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let args = parse_args(&raw).unwrap_or_else(|e| panic!("{e}"));

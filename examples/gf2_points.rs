@@ -59,7 +59,7 @@ fn instance(n: usize, m: usize, seed: u64) -> (Vec<Vec<u64>>, u64) {
     (system, point)
 }
 
-fn main() {
+pub fn main() {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let (mut n, mut m, mut seed, mut workers, mut kept, mut degree) = (0, 0, 1, 1, 0, 0);
     let mut method = "exhaustive".to_string();

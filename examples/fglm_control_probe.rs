@@ -31,7 +31,7 @@ use zeebra::{
 
 const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
-fn main() {
+pub fn main() {
     let reps: usize = std::env::args()
         .nth(1)
         .map(|s| s.parse().expect("REPS is a count"))

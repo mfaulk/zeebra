@@ -99,7 +99,7 @@ fn report<const N: usize>(
     }
 }
 
-fn main() {
+pub fn main() {
     println!(
         "{:<12} {:<8} {:>7} {:>7} {:>7} {:>6} {:>6} {:>13} {:>7} {:>8} {:>7} {:>6} {:>6} {:>6}",
         "system",

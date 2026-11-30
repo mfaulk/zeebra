@@ -63,7 +63,7 @@ fn run<F: FiniteField>(field: &str) {
     .is_complete());
 }
 
-fn main() {
+pub fn main() {
     run::<Zp32003>("GF32003");
     run::<Bn254Fr>("BN254Fr");
 }

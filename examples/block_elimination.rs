@@ -2,7 +2,7 @@ use zeebra::{
     fields::Zp32003, grobner::f4, BlockOrder, BlockOrderKind, MonomialOrder, MultivariatePolynomial,
 };
 
-fn main() {
+pub fn main() {
     let vars = ["x", "y", "z"];
     let system = ["x-y^2", "x*z-1"]
         .map(|text| MultivariatePolynomial::<3, Zp32003>::parse(text, vars).unwrap());

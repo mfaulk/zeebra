@@ -199,7 +199,7 @@ fn measure<F: FiniteField>(name: &str, degree: usize, samples: usize, seed: u64)
     );
 }
 
-fn main() {
+pub fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let mut degree = 243usize;
     let mut samples = 4096usize;

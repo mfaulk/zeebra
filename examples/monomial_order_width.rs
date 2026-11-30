@@ -381,7 +381,7 @@ fn validate_arms() {
     );
 }
 
-fn main() {
+pub fn main() {
     validate_arms();
 
     println!(

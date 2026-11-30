@@ -266,7 +266,7 @@ fn planted_point<const N: usize>() -> Vec<F> {
     (0..N).map(|i| F::new(2 * i as u64 + 3)).collect()
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let wanted = |name: &str| args.is_empty() || args.iter().any(|a| a == name);
 

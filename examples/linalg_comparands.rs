@@ -581,7 +581,7 @@ fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Err(error) = run(&args) {
         eprintln!("linalg_comparands: {error}");

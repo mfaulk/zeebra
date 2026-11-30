@@ -19,7 +19,7 @@ use zeebra::{
     MultivariatePolynomial,
 };
 
-fn main() {
+pub fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.len() != 3 || !matches!(args[0].as_str(), "dump" | "replay" | "sms") {
         eprintln!("usage: f4_matrix_files <dump|replay|sms> <corpus-label> <path>");

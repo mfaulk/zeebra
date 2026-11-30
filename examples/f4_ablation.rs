@@ -269,7 +269,7 @@ fn planted_point<const N: usize>(seed: u64) -> Vec<F> {
     (0..N).map(|_| F::random(&mut rng)).collect()
 }
 
-fn main() {
+pub fn main() {
     let argument = std::env::args().nth(1).unwrap_or_default();
 
     if argument == "list" {

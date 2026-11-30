@@ -294,7 +294,7 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
     emit(target, "naive-check", wall, fields);
 }
 
-fn main() {
+pub fn main() {
     let args = parse_args();
     let (source, field, name) = match args.target.as_str() {
         "mq10-32003" => ("ladder", "32003", "mq-random-10"),

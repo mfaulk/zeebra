@@ -512,7 +512,7 @@ fn run(record: &Record, args: &Args) -> Result<Json, String> {
     Ok(Json::object(fields))
 }
 
-fn main() {
+pub fn main() {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let args = parse_args(&raw).unwrap_or_else(|e| panic!("{e}"));
     let catalog = std::fs::read_to_string(&args.catalog).expect("readable catalog");

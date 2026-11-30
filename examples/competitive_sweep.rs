@@ -61,7 +61,7 @@ fn memory_limit(value: Option<&str>) -> Result<Option<u64>, String> {
         .transpose()
 }
 
-fn main() {
+pub fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let flag = |name: &str| arguments.iter().any(|a| a == name);
     let value = |name: &str| {

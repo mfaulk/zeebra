@@ -358,7 +358,7 @@ fn for_each_system(which: Table, wanted: &dyn Fn(&str) -> bool) {
     }
 }
 
-fn main() {
+pub fn main() {
     // The three tables want different machine conditions — two are single-threaded and the floor
     // needs every core idle — so each is selectable rather than always printed together.
     const TABLES: [&str; 4] = ["per-batch", "floor", "carry", "sweep"];

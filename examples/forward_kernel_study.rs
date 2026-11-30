@@ -318,7 +318,7 @@ fn run<const N: usize, F: FiniteField>(problem: &str, modulus: u64, mut study: S
     );
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let get = |key: &str| {
         args.iter()

@@ -25,7 +25,7 @@ const REPS: usize = 3;
 
 const ARMS: [(&str, Backend); 2] = [("sparse", Backend::Sparse), ("adaptive", Backend::Adaptive)];
 
-fn main() {
+pub fn main() {
     let mode = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "list".to_string());

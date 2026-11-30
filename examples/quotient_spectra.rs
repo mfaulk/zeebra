@@ -17,7 +17,7 @@ fn peak_rss() -> String {
         .unwrap_or_else(|| "VmHWM unavailable".into())
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let dimension: u32 = args.next().unwrap_or_else(|| "4".into()).parse()?;
     let mode = args.next().unwrap_or_else(|| "dense".into());

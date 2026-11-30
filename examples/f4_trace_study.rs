@@ -227,7 +227,7 @@ fn mq<const N: usize, F: KnownOrder>(label: &str, seeds: u64) {
     run::<N, F>(label, Variant::Constants, seeds, |s| dense_mq::<N, F>(0, s));
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let seeds = args
         .iter()

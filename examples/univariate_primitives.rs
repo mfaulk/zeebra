@@ -321,7 +321,7 @@ fn run(path: &Path, reps: usize, out: Option<&Path>) {
     }
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |key: &str| {
         args.iter()

@@ -462,7 +462,7 @@ fn report(instances: &[&str], plan: Plan) {
     println!();
 }
 
-fn main() {
+pub fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments.first().map(String::as_str) == Some("list") {
         for instance in DEFAULT {

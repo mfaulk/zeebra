@@ -615,7 +615,7 @@ fn defaults<F: KnownOrder>(field: &str, n: usize, options: &Options) {
     );
 }
 
-fn main() {
+pub fn main() {
     let mut mode = "steps".to_string();
     let mut dir: Option<PathBuf> = None;
     let mut path: Option<PathBuf> = None;

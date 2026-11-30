@@ -586,7 +586,7 @@ fn git(args: &[&str]) -> String {
         .unwrap_or_default()
 }
 
-fn main() {
+pub fn main() {
     let c = Config::parse();
     let dirty = !git(&["status", "--porcelain", "--untracked-files=no"]).is_empty();
     println!(

@@ -114,7 +114,7 @@ fn run<F: FiniteField>(modulus: u64) {
     );
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = env::args().collect();
     let value = |name: &str| {
         args.iter()

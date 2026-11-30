@@ -201,7 +201,7 @@ fn sweep<F: KnownOrder>(name: &str, seed: u64) {
     }
 }
 
-fn main() {
+pub fn main() {
     let which = std::env::args().nth(1).unwrap_or_else(|| "all".into());
 
     println!("# Bluestein against the quadratic definition at a prime-power factor");

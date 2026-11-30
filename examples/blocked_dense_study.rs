@@ -46,7 +46,7 @@ struct Args {
     verify: bool,
 }
 
-fn main() {
+pub fn main() {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     if raw.first().map(String::as_str) == Some("gemm") {
         return gemm(&raw[1..]);

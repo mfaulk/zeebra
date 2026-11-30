@@ -21,7 +21,7 @@ use zeebra::{
     FiniteField,
 };
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() < 4 || args.len() > 5 {
         eprintln!(

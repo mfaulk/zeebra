@@ -245,7 +245,7 @@ fn truncate(s: &str, width: usize) -> String {
     }
 }
 
-fn main() {
+pub fn main() {
     println!("# F4 degree by degree");
     println!();
     // The live budget is reported as the one that *binds*, not as whichever of the pair is

@@ -14,7 +14,7 @@ use zeebra::{
     MonomialOrder,
 };
 #[allow(clippy::assertions_on_constants)]
-fn main() {
+pub fn main() {
     let args: Vec<_> = std::env::args().collect();
     let value = |name: &str| {
         args.iter()

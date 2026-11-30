@@ -44,7 +44,7 @@ fn system() -> Vec<MultivariatePolynomial<9, F>> {
     .collect()
 }
 
-fn main() {
+pub fn main() {
     let system = system();
     let shape = analyze(&system);
 

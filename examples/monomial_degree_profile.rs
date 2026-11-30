@@ -39,7 +39,7 @@ fn print_basis<const N: usize>(basis: &[MultivariatePolynomial<N, F>], order: Mo
     }
 }
 
-fn main() {
+pub fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("katsura-5-lex") => run::<5>(MonomialOrder::Lexicographic),
         Some("katsura-6-lex") => run::<6>(MonomialOrder::Lexicographic),

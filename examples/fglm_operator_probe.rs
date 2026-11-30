@@ -71,7 +71,7 @@ fn measure<const N: usize, F: FiniteField>(
     println!("{row}");
 }
 
-fn main() {
+pub fn main() {
     let workers: Vec<usize> = std::env::args()
         .skip(1)
         .map(|w| w.parse().expect("worker count"))

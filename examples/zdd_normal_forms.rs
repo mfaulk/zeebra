@@ -383,7 +383,7 @@ fn verdict(rows: &[Row]) -> String {
     lines.join("\n")
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().collect();
     let quick = args.iter().any(|a| a == "--quick");
     let mut out: Box<dyn Write> = match args.iter().position(|a| a == "--out") {

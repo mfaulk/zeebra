@@ -623,7 +623,7 @@ fn megabytes(bytes: usize) -> f64 {
     bytes as f64 / (1024.0 * 1024.0)
 }
 
-fn main() {
+pub fn main() {
     let arms: Vec<String> = std::env::args().skip(1).collect();
     let selected = |name: &str| arms.is_empty() || arms.iter().any(|arm| arm == name);
 

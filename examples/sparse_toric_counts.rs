@@ -219,7 +219,7 @@ fn solve<const N: usize>(shape: &Shape, wall: Duration) -> Vec<(&'static str, Js
     ]
 }
 
-fn main() {
+pub fn main() {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let (shape, wall) = parse_args(&raw).unwrap_or_else(|e| panic!("{e}"));
     let mut fields = vec![

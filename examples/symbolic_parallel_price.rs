@@ -140,7 +140,7 @@ fn run<const N: usize, F: KnownOrder + Send + Sync>(
     );
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().collect();
     let usage =
         "usage: symbolic_parallel_price PROBLEM MODULUS WORKERS [MIN_FRONTIER] [FORWARD_WORKERS]";

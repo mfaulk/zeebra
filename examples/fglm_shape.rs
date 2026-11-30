@@ -254,7 +254,7 @@ macro_rules! corpus {
     }};
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let wanted = |name: &str| args.is_empty() || args.iter().any(|a| a == name);
 

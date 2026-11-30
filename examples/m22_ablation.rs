@@ -368,7 +368,7 @@ fn run_instance(name: &str) {
     }
 }
 
-fn main() {
+pub fn main() {
     let argument = std::env::args().nth(1);
     if argument.as_deref() == Some("list") {
         println!("instances:");

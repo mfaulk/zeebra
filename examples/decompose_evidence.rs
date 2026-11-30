@@ -96,7 +96,7 @@ fn row<const N: usize>(label: &str, sizes: &[usize], order: MonomialOrder, order
     );
 }
 
-fn main() {
+pub fn main() {
     println!(
         "{:<10} {:<8} {:<6} {:>7} {:>7} {:>10} {:>11} {:>7} {:>9}",
         "input", "order", "arm", "rows", "cols", "live", "ops", "batches", "ms"

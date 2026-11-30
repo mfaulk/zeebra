@@ -218,7 +218,7 @@ fn measure_callers<F: KnownOrder>(name: &str, degree: u64) {
 const USAGE: &str =
     "usage: gcd_crossover [all|koalabear|goldilocks|bn254|base|planted|roots-shapes|callers|callers-high]";
 
-fn main() -> ExitCode {
+pub fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let which = args.next().unwrap_or_else(|| "all".into());
     if args.next().is_some() {

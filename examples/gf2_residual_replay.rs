@@ -210,7 +210,7 @@ macro_rules! grid {
     }};
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let set = args.get(1).map(String::as_str);
     match (args.first().map(String::as_str), set) {

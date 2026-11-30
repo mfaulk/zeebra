@@ -88,7 +88,7 @@ fn measure<F: FiniteField>(name: &str, seed: u64, max_degree: u64) {
 
 const USAGE: &str = "usage: bezout_crossover [all|koalabear|goldilocks|zp65537|bn254]";
 
-fn main() -> ExitCode {
+pub fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let which = args.next().unwrap_or_else(|| "all".into());
     if args.next().is_some() {

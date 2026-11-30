@@ -752,7 +752,7 @@ fn pct(value: f64) -> String {
     format!("{:.1}%", 100.0 * value)
 }
 
-fn main() {
+pub fn main() {
     let mode = std::env::args().nth(1);
     if let Some((large, counts_only)) = match mode.as_deref() {
         Some("split") => Some((false, false)),

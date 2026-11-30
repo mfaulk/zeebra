@@ -1841,7 +1841,7 @@ fn divmask_counters() {
     );
 }
 
-fn main() {
+pub fn main() {
     let argument = std::env::args().nth(1).unwrap_or_else(|| "baseline".into());
 
     if argument == "mq-instance" {

@@ -61,7 +61,7 @@ fn report<const N: usize>(name: &str, system: &[MultivariatePolynomial<N, F>]) {
     }
 }
 
-fn main() {
+pub fn main() {
     println!(
         "{:<12} {:<8} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>6} {:>7} {:>6}",
         "system",

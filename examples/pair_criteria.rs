@@ -138,7 +138,7 @@ fn buchberger_row<const N: usize>(
     }
 }
 
-fn main() {
+pub fn main() {
     let engine = std::env::args().nth(1).unwrap_or_else(|| "f4".into());
 
     match engine.as_str() {

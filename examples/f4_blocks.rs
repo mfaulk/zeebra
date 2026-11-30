@@ -207,7 +207,7 @@ fn planted_point<const N: usize>(seed: u64) -> Vec<F> {
     (0..N).map(|_| F::random(&mut rng)).collect()
 }
 
-fn main() {
+pub fn main() {
     let mut reports: Vec<Report> = Vec::new();
     measure("cyclic-4", &cyclic::<4, F>(), &ALL, &mut reports);
     measure("cyclic-5", &cyclic::<5, F>(), &ALL, &mut reports);

@@ -273,7 +273,7 @@ fn emit(row: &Row) {
     std::io::stdout().flush().expect("stdout");
 }
 
-fn main() {
+pub fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let all_orders = arguments.iter().any(|a| a == "--orders");
     let value = |name: &str| {

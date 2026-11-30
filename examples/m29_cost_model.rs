@@ -511,7 +511,7 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
     ])
 }
 
-fn main() {
+pub fn main() {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let args = parse_args(&raw).unwrap_or_else(|e| panic!("{e}"));
     let report = match args.target.as_str() {

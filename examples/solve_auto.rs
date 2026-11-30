@@ -189,7 +189,7 @@ fn parse<const N: usize>(strings: &[&str], vars: [&str; N]) -> Vec<MultivariateP
         .collect()
 }
 
-fn main() {
+pub fn main() {
     println!("# Four policies against an offline best-of-two");
     println!();
     println!("Field GF(2^31 - 1), default budgets. `att` is routes run; `wasted ms` is time on");

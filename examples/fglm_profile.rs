@@ -219,7 +219,7 @@ fn planted_point<const N: usize>() -> Vec<F> {
     (0..N).map(|i| F::new(2 * i as u64 + 3)).collect()
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // `baseline` profiles M17's strategies instead of the shipped ones. It is not a system name,
     // so it is taken out before the rest are read as one.

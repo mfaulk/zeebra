@@ -46,7 +46,7 @@ fn recommended() -> F4Options {
     }
 }
 
-fn main() {
+pub fn main() {
     println!(
         "{:<12} {:<8} {:>7} {:>9} {:>11} {:>9} {:>9}",
         "system", "order", "batches", "cols", "stable/ms", "unstab/ms", "ratio"

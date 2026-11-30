@@ -159,7 +159,7 @@ fn search_row<const N: usize, F: KnownOrder>(
     );
 }
 
-fn main() {
+pub fn main() {
     println!("## Root extraction on one polynomial (ms)\n");
     println!(
         "| field | deg f | roots | eager `roots` | stream: first | stream: all | splits first / all \

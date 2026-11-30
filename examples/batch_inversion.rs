@@ -335,7 +335,7 @@ fn report_f4() {
     }
 }
 
-fn main() {
+pub fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let selector = arguments.first().cloned().unwrap_or_else(|| "all".into());
 

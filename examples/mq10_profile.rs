@@ -638,7 +638,7 @@ fn run<const N: usize, F: KnownOrder + Send + Sync>(
     );
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|arg| arg == "dispatch") {
         assert_eq!(args.len(), 2, "usage: mq10_profile dispatch WORKERS");

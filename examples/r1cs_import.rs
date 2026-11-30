@@ -204,7 +204,7 @@ fn dispatch<F: KnownOrder>(args: &Args) -> Result<(Json, bool), Box<dyn Error>> 
     })
 }
 
-fn main() -> ExitCode {
+pub fn main() -> ExitCode {
     let mut arguments = std::env::args().skip(1);
     let Some(input) = arguments.next() else {
         eprintln!("usage: r1cs_import INPUT --field 7|bn254 --capacity N [--symbols FILE] [--assignment 1,...] [--max-products N]");

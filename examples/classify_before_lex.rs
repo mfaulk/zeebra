@@ -66,7 +66,7 @@ fn measure<const N: usize, F: KnownOrder>(
     );
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.len() != 2 {
         eprintln!("usage: classify_before_lex <planted-8|katsura-5|katsura-6-minus-one|cyclic-4-gf2> <direct|classify>");

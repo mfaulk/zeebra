@@ -307,7 +307,7 @@ fn dispatch<F: FiniteField>(
     macro_rules! go { ($($n:literal),*) => { match row.rsplit_once('-').unwrap().1 { $(stringify!($n) => run::<$n,F>(field,modulus,row,engine,list,workers),)* _ => panic!("unregistered width") } }; }
     go!(4, 7, 8, 9, 10, 11, 12, 14, 16, 18)
 }
-fn main() {
+pub fn main() {
     let args: Vec<_> = std::env::args().collect();
     let value = |key| {
         args.iter()

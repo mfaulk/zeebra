@@ -139,7 +139,7 @@ fn replay<const N: usize>(
     }
 }
 
-fn main() {
+pub fn main() {
     let order = MonomialOrder::GradedReverseLexicographic;
     let input = corpus::instance("mq-random-10", 32003, order).unwrap();
     let names: [&str; 10] = std::array::from_fn(|i| input.variables[i].as_str());

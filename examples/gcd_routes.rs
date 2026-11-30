@@ -408,7 +408,7 @@ fn measure_field<F: KnownOrder>(name: &str, seed: u64) {
     }
 }
 
-fn main() {
+pub fn main() {
     if std::env::args().nth(1).as_deref() == Some("--case") {
         single_case();
         return;

@@ -168,7 +168,7 @@ fn header() {
     );
 }
 
-fn main() {
+pub fn main() {
     println!("# Solving zero-dimensional systems over GF(2^31 - 1), by both routes");
     println!();
     header();

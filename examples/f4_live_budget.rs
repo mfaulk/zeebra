@@ -164,7 +164,7 @@ fn builtin_input(name: &str) -> Option<String> {
     })
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     assert_eq!(args.len(), 3, "usage: f4_live_budget <mq-random-10|katsura-11|cyclic-9|input.system> <entries|default|unbounded> <reduced|echelon>");
     let reduced = match args[2].as_str() {

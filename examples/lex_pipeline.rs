@@ -780,7 +780,7 @@ fn report<const N: usize, F: KnownOrder>(
     fields
 }
 
-fn main() {
+pub fn main() {
     let started = Instant::now();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |flag: &str| {

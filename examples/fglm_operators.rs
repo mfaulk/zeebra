@@ -68,7 +68,7 @@ fn report<const N: usize>(name: &str, system: &[MultivariatePolynomial<N, F>]) {
     );
 }
 
-fn main() {
+pub fn main() {
     println!("# Multiplication-operator density, GF(2^31 - 1), grevlex");
     println!();
     println!(

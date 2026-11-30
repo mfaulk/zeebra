@@ -189,7 +189,7 @@ fn run(name: &str, time_it: bool) {
     }
 }
 
-fn main() {
+pub fn main() {
     let argument = std::env::args().nth(1);
     let time_it = std::env::var("ZEEBRA_SKIP_TIMING").is_err();
 

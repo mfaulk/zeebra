@@ -276,7 +276,7 @@ fn shapes() {
     );
 }
 
-fn main() {
+pub fn main() {
     println!("# M21-0 baseline: both routes, with resources and outcome class");
     println!();
     println!("Field GF(2^31 - 1), `SolveOptions::default()` budgets throughout.");

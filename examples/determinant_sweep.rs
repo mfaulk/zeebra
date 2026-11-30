@@ -303,7 +303,7 @@ fn shape_flag() -> Shape {
     }
 }
 
-fn main() {
+pub fn main() {
     let repeats = flag_value("--repeats").unwrap_or(3).max(1);
     let kernel = kernel_flag();
     let shape = shape_flag();

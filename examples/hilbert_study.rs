@@ -454,7 +454,7 @@ fn the_main_question() {
     println!();
 }
 
-fn main() {
+pub fn main() {
     println!("# Hilbert functions: the model against the measurement");
     println!();
     println!(

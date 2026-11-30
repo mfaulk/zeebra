@@ -114,7 +114,7 @@ fn solve(line: &str, wall: u64) -> Json {
     ])
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().collect();
     let value = |name: &str| {
         args.iter()

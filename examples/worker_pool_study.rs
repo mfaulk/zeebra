@@ -267,7 +267,7 @@ fn border<const N: usize>(
     ])
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     assert!(
         args.len() >= 3,

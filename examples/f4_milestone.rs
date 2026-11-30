@@ -192,7 +192,7 @@ fn header() {
     );
 }
 
-fn main() {
+pub fn main() {
     let hard = std::env::args().nth(1).as_deref() == Some("all");
 
     println!("Classical Buchberger and F4 on identical inputs in one process, GF(2^31 - 1).");

@@ -266,7 +266,7 @@ fn bytes_per_entry<F>() -> usize {
     size_of::<(usize, F)>()
 }
 
-fn main() {
+pub fn main() {
     boolean_restriction_is_the_gf2_field_equation();
 
     let arguments: Vec<String> = std::env::args().skip(1).collect();

@@ -185,7 +185,7 @@ fn parse_list(value: &str) -> Vec<usize> {
         .collect()
 }
 
-fn main() {
+pub fn main() {
     let mut which = "all".to_string();
     let mut sizes = vec![4096, 8192, 13_123, 16_384];
     let mut thresholds = vec![64, 128, 256, 512, 1024, 2048, 4096];

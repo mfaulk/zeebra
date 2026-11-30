@@ -24,7 +24,7 @@ use zeebra::{
 
 type F = Zp2147483647;
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let family = args.first().map(String::as_str).unwrap_or("katsura");
     let size: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(8);

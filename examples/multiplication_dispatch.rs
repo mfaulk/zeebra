@@ -287,7 +287,7 @@ fn sweep<F: KnownOrder>(name: &str, max_log: u32) {
     }
 }
 
-fn main() {
+pub fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let max_log = arguments
         .iter()

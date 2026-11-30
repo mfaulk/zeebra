@@ -139,7 +139,7 @@ fn reference_matches(c: &PublicCase, input: &Instance, basis: &[String]) -> bool
     actual == expected
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<_> = std::env::args().collect();
     if args.iter().any(|s| s == "--list") {
         println!(

@@ -229,7 +229,7 @@ fn mq_random_10() -> Vec<MultivariatePolynomial<10, F>> {
         .collect()
 }
 
-fn main() {
+pub fn main() {
     println!(
         "# #536: the matrix interreduction route's working set\n\n- built for {}",
         isa_floor()

@@ -130,7 +130,7 @@ fn run(request: &Request) -> Json {
     ])
 }
 
-fn main() {
+pub fn main() {
     let path = std::env::args()
         .nth(1)
         .expect("usage: zeebra_driver REQUEST.json");

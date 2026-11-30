@@ -271,7 +271,7 @@ fn compare_msolve<const N: usize>(
     panic!("--msolve requires the external-runners feature");
 }
 
-fn main() {
+pub fn main() {
     let mut args = Args::parse();
     let input = args
         .input

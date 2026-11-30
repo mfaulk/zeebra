@@ -139,7 +139,7 @@ fn row<const N: usize>(
     }
 }
 
-fn main() {
+pub fn main() {
     println!("Reducer selection and the reducer cache, separately, on the counters the two");
     println!("hypotheses are stated in. `reducers` is the closure size; `rows`/`cols` the largest");
     println!("matrix; `scan/q` basis elements examined per divisor lookup; `reuse` the share of");

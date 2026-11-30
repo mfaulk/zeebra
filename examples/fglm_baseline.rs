@@ -302,7 +302,7 @@ const UPPER_RUNGS: &[(&str, bool)] = &[
 const OUT_OF_REACH: &str =
     "classical Buchberger does not finish it in 900 s at ALL criteria (M16 §8.3)";
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let force_all = args.iter().any(|a| a == "all");
     let wanted = |name: &str| args.is_empty() || force_all || args.iter().any(|a| a == name);

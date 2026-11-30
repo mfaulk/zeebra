@@ -1132,7 +1132,7 @@ fn width256(seed: u64) {
 
 use zeebra::{One, Zero};
 
-fn main() {
+pub fn main() {
     let which = std::env::args().nth(1);
     let seed = 0x5eed_0270;
     eprintln!("# isa floor: {}", zeebra::util::isa_floor());

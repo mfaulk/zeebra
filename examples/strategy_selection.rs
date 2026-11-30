@@ -219,7 +219,7 @@ fn point(n: usize) -> Vec<F> {
     (0..n).map(|i| F::new(2 * i as u64 + 3)).collect()
 }
 
-fn main() {
+pub fn main() {
     let repetitions: usize = std::env::args()
         .nth(1)
         .map(|s| s.parse().expect("repetitions is a count"))

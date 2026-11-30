@@ -271,7 +271,7 @@ const WORKLOADS: [&str; 7] = [
     "mq-random-10",
 ];
 
-fn main() {
+pub fn main() {
     let mut reps = 5;
     let mut wanted: Vec<String> = Vec::new();
     let mut arguments = std::env::args().skip(1);

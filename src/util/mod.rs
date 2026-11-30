@@ -8,6 +8,9 @@ mod impl_rem_variants;
 mod impl_sub_variants;
 mod isa_floor;
 mod json;
+// Compiled here only for its tests; `build.rs` is its one caller.
+#[cfg(test)]
+mod lab_registry;
 mod peak_memory;
 mod sha256;
 mod shake128;

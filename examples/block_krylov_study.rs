@@ -546,7 +546,7 @@ fn run<const N: usize, F: FiniteField + Send + Sync>(args: &Args) {
     println!("process-peak-rss-bytes={:?}", peak_resident_bytes());
 }
 
-fn main() {
+pub fn main() {
     let args = Args::parse();
     macro_rules! dispatch {
         ($field:ty) => {

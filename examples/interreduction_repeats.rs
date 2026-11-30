@@ -221,7 +221,7 @@ fn order_named(name: &str) -> Option<(MonomialOrder, &'static str)> {
     }
 }
 
-fn main() {
+pub fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let mut rungs: Vec<String> = Vec::new();
     let mut order = (MonomialOrder::GradedReverseLexicographic, "grevlex");

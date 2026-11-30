@@ -841,7 +841,7 @@ fn preprocess(reps: usize) {
     let _ = fs::remove_dir_all(&dir);
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let reps = args.get(1).and_then(|r| r.parse().ok()).unwrap_or(3);
     match args.first().map(String::as_str) {

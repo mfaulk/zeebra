@@ -116,7 +116,7 @@ fn run<const N: usize, F: FiniteField>(
     );
 }
 
-fn main() {
+pub fn main() {
     let started = Instant::now();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let get = |key: &str| {

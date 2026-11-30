@@ -57,7 +57,7 @@ fn arg(name: &str) -> Option<String> {
         .find_map(|a| a.strip_prefix(&format!("{name}=")).map(str::to_owned))
 }
 
-fn main() {
+pub fn main() {
     let degrees: Vec<u32> = arg("degrees")
         .map(|s| s.split(',').map(|d| d.parse().expect("a degree")).collect())
         .unwrap_or_else(|| vec![3, 6, 9, 15, 27, 40, 54, 81, 121, 243]);

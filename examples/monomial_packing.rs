@@ -98,7 +98,7 @@ fn run<const N: usize>() {
     }
 }
 
-fn main() {
+pub fn main() {
     run::<5>();
     run::<7>();
     run::<8>();

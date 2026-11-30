@@ -23,7 +23,7 @@ use zeebra::{
 
 const ROOT: &str = "research/competitive";
 
-fn main() {
+pub fn main() {
     let write = std::env::args().any(|argument| argument == "--write");
     let root = Path::new(ROOT);
     let history_path = root.join("results").join("history.json");

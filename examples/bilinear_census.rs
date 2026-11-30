@@ -298,7 +298,7 @@ fn run<const N: usize, F: FiniteField>(
     (bilinear_run, control_run, sig_run, start.elapsed())
 }
 
-fn main() {
+pub fn main() {
     let cap = Duration::from_secs(
         std::env::args()
             .nth(1)

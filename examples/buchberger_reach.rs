@@ -66,7 +66,7 @@ fn run<const N: usize>(
     );
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [system, order_name, criteria_name] = args.as_slice() else {
         eprintln!(

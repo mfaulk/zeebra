@@ -299,7 +299,7 @@ fn solve<const N: usize, F: FiniteField + KnownOrder>(input: &Instance) -> Json 
     Json::object(fields)
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<_> = std::env::args().collect();
     let value = |key| {
         args.iter()

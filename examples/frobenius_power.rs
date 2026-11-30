@@ -118,7 +118,7 @@ fn measure_field<F: KnownOrder>(name: &str, options: &Options, seed: u64) {
     }
 }
 
-fn main() {
+pub fn main() {
     let mut selector = "all".to_string();
     let mut options = Options {
         min_log: 8,
