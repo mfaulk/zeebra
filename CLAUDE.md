@@ -297,6 +297,10 @@ the cost is measured and unaffordable — see `docs/guide/development.md`,
 run the coverage assertion from that section before
 merging: CI has no msolve, so those tests pass on the runner without being run.
 
+**Release at the end of each milestone.** A new version goes to crates.io when a milestone
+integrates, unless there is a strong reason not to; the steps are in `docs/guide/development.md`,
+*Releasing*.
+
 ### 7. Keep board state truthful
 
 The next agent's orientation is only as good as the state you leave behind. File
