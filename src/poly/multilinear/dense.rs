@@ -99,10 +99,10 @@ impl<F: FiniteField> DenseMultilinearExtension<F> {
         };
         // The first fold reads the table and writes a half-size scratch, so the table is never
         // copied whole.
-        let mut scratch: Vec<F> = self
-            .evaluations
-            .chunks_exact(2)
-            .map(|pair| interpolate(pair[0], pair[1], *first))
+        let (pairs, _) = self.evaluations.as_chunks::<2>();
+        let mut scratch: Vec<F> = pairs
+            .iter()
+            .map(|[lo, hi]| interpolate(*lo, *hi, *first))
             .collect();
         for r in rest {
             fold_in_place(&mut scratch, *r);
