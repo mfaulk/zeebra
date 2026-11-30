@@ -127,6 +127,14 @@ impl<M: PrimeModulus256> PrimeFieldElement256<M> {
     /// bit width from the modulus must go through this rather than assume `LIMBS - 1`.
     const TOP_LIMB: usize = montgomery_256::highest_occupied_limb(&M::MODULUS);
 
+    /// Whether inversion takes [`montgomery_256::batched_inverse`]: true for both provided
+    /// 254/255-bit fields, false for a narrower modulus, which keeps the binary inverse.
+    const BATCHED_INVERSE: bool = montgomery_256::batched_inverse_applies(&M::MODULUS);
+
+    /// The batched inverse's correction factors, computed at compile time.
+    const INVERSE_CORRECTIONS: [[u64; LIMBS]; montgomery_256::BATCHES + 1] =
+        montgomery_256::batched_inverse_corrections(&M::MODULUS);
+
     /// The element whose canonical residue is `limbs`, or `None` if `limbs` is not reduced.
     ///
     /// Rejecting rather than reducing: a value outside `[0,p)` did not come from this field, so it
@@ -279,8 +287,18 @@ impl<M: PrimeModulus256> FiniteField for PrimeFieldElement256<M> {
     }
 
     fn inverse(&self) -> Self {
+        let value = if Self::BATCHED_INVERSE {
+            montgomery_256::batched_inverse(
+                &self.value,
+                &M::MODULUS,
+                Self::P_PRIME,
+                &Self::INVERSE_CORRECTIONS,
+            )
+        } else {
+            montgomery_256::inverse(&self.value, &M::MODULUS, &Self::R_SQUARED)
+        };
         Self {
-            value: montgomery_256::inverse(&self.value, &M::MODULUS, &Self::R_SQUARED),
+            value,
             modulus: PhantomData,
         }
     }
