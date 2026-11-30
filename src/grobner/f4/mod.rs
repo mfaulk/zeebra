@@ -63,7 +63,8 @@ pub use membership::{
     MembershipStatus, WitnessCertificationReport, WitnessError, WitnessLimit,
 };
 pub use monte_carlo::{
-    MonteCarloStatistics, MonteCarloZeros, ScreeningState, ZeroTestPolicy, MAX_ZERO_TESTS,
+    BlockPolicy, MonteCarloStatistics, MonteCarloZeros, ScreeningState, ZeroTestPolicy,
+    MAX_ZERO_TESTS,
 };
 pub use observer::{trace_batches, BatchObserver, BatchTrace, TracedBatch};
 pub use options::{

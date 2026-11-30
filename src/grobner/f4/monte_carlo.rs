@@ -44,6 +44,25 @@ pub enum ZeroTestPolicy {
     },
 }
 
+/// How a batch's screened rows are cut into blocks.
+///
+/// A block's bounds depend only on what earlier blocks did, which the whole-call bound allows.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum BlockPolicy {
+    /// [`Self::DOUBLING_START`] rows, doubling within the batch after each block that yields no
+    /// pivot. The default: the fewest coefficient products on five of six census targets (#1322).
+    Doubling,
+    /// `ceil(sqrt(screened rows))` (Monagan–Pearce §2).
+    Sqrt,
+    /// This many rows.
+    Fixed(usize),
+}
+
+impl BlockPolicy {
+    /// The first block's rows under [`Self::Doubling`].
+    pub const DOUBLING_START: usize = 64;
+}
+
 /// What [`f4_monte_carlo`](super::f4_monte_carlo) derives from the field and carries between
 /// batches. Leave it at its default; a caller's value is overwritten.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -69,8 +88,8 @@ pub struct MonteCarloZeros {
     /// The stop rule for a block.
     pub policy: ZeroTestPolicy,
 
-    /// Rows per block, or `None` for `ceil(sqrt(pair rows))` per batch (Monagan–Pearce §2).
-    pub block_rows: Option<usize>,
+    /// How screened rows are cut into blocks.
+    pub blocks: BlockPolicy,
 
     /// Repetitions of the randomized output check
     /// ([`randomized_output_check`](crate::grobner::randomized_output_check)) after the run, or `0`
@@ -85,7 +104,7 @@ impl MonteCarloZeros {
     /// `-log2` of the default whole-call bound, the M36 plan's target at 64-bit primes.
     pub const DEFAULT_BOUND_BITS: u32 = 32;
 
-    /// A whole-call bound of `2^-32`, `sqrt` blocks, no output check, and a caller's seed. The
+    /// A whole-call bound of `2^-32`, doubling blocks, no output check, and a caller's seed. The
     /// bound then holds for inputs chosen independently of the seed.
     pub const fn new(seed: u64) -> Self {
         Self {
@@ -94,7 +113,7 @@ impl MonteCarloZeros {
             policy: ZeroTestPolicy::FailureIndexed {
                 bound_bits: Self::DEFAULT_BOUND_BITS,
             },
-            block_rows: None,
+            blocks: BlockPolicy::Doubling,
             output_check: 0,
             state: ScreeningState {
                 millibits: 0,
@@ -197,7 +216,9 @@ fn split_mix(mut z: u64) -> u64 {
 pub struct MonteCarloStatistics {
     /// Batches that were screened.
     pub batches: usize,
-    /// Nonzero pair rows offered to screening.
+    /// Pair rows taken as pivots unreduced, each the first monic row at its lead.
+    pub promoted_rows: usize,
+    /// Nonzero pair rows offered to screening: the ones not promoted.
     pub screened_rows: usize,
     /// Rows left for exact elimination because their block needed more than [`MAX_ZERO_TESTS`].
     pub unscreened_rows: usize,
@@ -226,6 +247,7 @@ pub struct MonteCarloStatistics {
 impl MonteCarloStatistics {
     pub(crate) fn record(&mut self, other: &Self) {
         self.batches += other.batches;
+        self.promoted_rows += other.promoted_rows;
         self.screened_rows += other.screened_rows;
         self.unscreened_rows += other.unscreened_rows;
         self.blocks += other.blocks;
@@ -290,24 +312,36 @@ pub(crate) fn screen<const N: usize, F: FiniteField>(
         ..MonteCarloStatistics::default()
     };
 
-    // Reducers seed the pivot table and pair rows are screened. A reducer whose column is taken,
-    // or that is not monic, is neither: it stays in place for exact elimination, which keeps
-    // every reducer row nonzero for the structured path.
+    // Reducers seed the pivot table. A reducer whose column is taken, or that is not monic, does
+    // not: it stays in place for exact elimination, which keeps every reducer row nonzero for the
+    // structured path.
     let mut pivot = vec![NONE; columns];
+    let monic_lead = |index: usize| {
+        let row = matrix.matrix().row(index);
+        row.leading_column()
+            .filter(|_| row.leading_coefficient() == Some(F::ONE))
+    };
+    for (index, origin) in matrix.row_origins().iter().enumerate() {
+        if origin.kind == RowKind::Reducer {
+            if let Some(lead) = monic_lead(index).filter(|&lead| pivot[lead] == NONE) {
+                pivot[lead] = index;
+            }
+        }
+    }
+    // #1322: the first monic pair row at a lead no pivot holds is a pivot as it stands, and is left
+    // in place unreduced. Only the rest are screened. Without this each such row costs a whole
+    // combination, and they are most of a batch's rank: 1,437 of MQ10's 1,687 pivots.
     let mut screened: Vec<usize> = Vec::new();
     for (index, origin) in matrix.row_origins().iter().enumerate() {
-        let row = matrix.matrix().row(index);
-        let Some(lead) = row.leading_column() else {
+        if origin.kind == RowKind::Reducer || matrix.matrix().row(index).is_zero() {
             continue;
-        };
-        match origin.kind {
-            RowKind::PairComponent { .. } => screened.push(index),
-            RowKind::Reducer
-                if pivot[lead] == NONE && row.leading_coefficient() == Some(F::ONE) =>
-            {
-                pivot[lead] = index
+        }
+        match monic_lead(index).filter(|&lead| pivot[lead] == NONE) {
+            Some(lead) => {
+                pivot[lead] = index;
+                statistics.promoted_rows += 1;
             }
-            RowKind::Reducer => {}
+            None => screened.push(index),
         }
     }
     statistics.screened_rows = screened.len();
@@ -315,17 +349,22 @@ pub(crate) fn screen<const N: usize, F: FiniteField>(
         return statistics;
     }
 
-    let block_rows = configuration
-        .block_rows
-        .unwrap_or_else(|| (screened.len() as f64).sqrt().ceil() as usize)
-        .max(1);
+    let mut block_rows = match configuration.blocks {
+        BlockPolicy::Doubling => BlockPolicy::DOUBLING_START,
+        BlockPolicy::Sqrt => (screened.len() as f64).sqrt().ceil() as usize,
+        BlockPolicy::Fixed(rows) => rows,
+    }
+    .max(1);
     let mut rng = StdRng::seed_from_u64(configuration.seed);
     let mut fresh: Vec<SparseRow<F>> = Vec::new();
     // Where each block's rows go: (destination row, index into `fresh` or NONE for zero).
     let mut writes: Vec<(usize, usize)> = Vec::new();
     let mut cells = vec![F::ZERO; columns];
 
-    for block in screened.chunks(block_rows) {
+    let mut start = 0;
+    while start < screened.len() {
+        let block = &screened[start..screened.len().min(start.saturating_add(block_rows))];
+        start += block.len();
         // The strength is fixed before the block's first draw, from what earlier blocks did.
         let failures = configuration.state.failures + statistics.failed_blocks as u64;
         let Some(zero_tests) = configuration.strength(failures) else {
@@ -386,6 +425,9 @@ pub(crate) fn screen<const N: usize, F: FiniteField>(
         let found = fresh.len() - first_fresh;
         statistics.pivots += found;
         statistics.failed_blocks += usize::from(found > 0);
+        if found == 0 && configuration.blocks == BlockPolicy::Doubling {
+            block_rows = block_rows.saturating_mul(2);
+        }
         statistics.rows_ruled_zero += block.len() - found;
         if found == block.len() {
             statistics.exhausted_blocks += 1;
@@ -417,8 +459,8 @@ pub(crate) fn screen<const N: usize, F: FiniteField>(
 #[cfg(test)]
 mod tests {
     use super::{
-        atom, failure_indexed_strength, per_block_bound, MonteCarloZeros, ZeroTestPolicy,
-        MAX_ZERO_TESTS,
+        atom, failure_indexed_strength, per_block_bound, BlockPolicy, MonteCarloZeros,
+        ZeroTestPolicy, MAX_ZERO_TESTS,
     };
     use crate::{
         fields::{PrimeFieldElement64, Zp2147483647},
@@ -562,9 +604,15 @@ mod tests {
                 let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
                 for options in &presets {
                     for seed in SEEDS {
-                        for block_rows in [None, Some(1), Some(3), Some(1_000)] {
+                        for blocks in [
+                            BlockPolicy::Doubling,
+                            BlockPolicy::Sqrt,
+                            BlockPolicy::Fixed(1),
+                            BlockPolicy::Fixed(3),
+                            BlockPolicy::Fixed(usize::MAX),
+                        ] {
                             let configuration = MonteCarloZeros {
-                                block_rows,
+                                blocks,
                                 ..MonteCarloZeros::new(seed)
                             };
                             agrees(&system, order, options, configuration, &expected);
@@ -597,6 +645,9 @@ mod tests {
                     assert_eq!(counts.rows_ruled_zero, exact.zero_rows, "{name}");
                     assert_eq!(counts.unscreened_rows, 0, "{name}");
                     assert!(counts.blocks > 0, "{name}");
+                    // #1322: a batch's first row at each pair lcm is a pivot without a test, so
+                    // the pivots screening pays a combination for are fewer than those it skips.
+                    assert!(counts.promoted_rows > counts.pivots, "{name}: {counts:?}");
                 }
             }
         }

@@ -1,22 +1,32 @@
 //! #1184: exact F4 against Monte Carlo zero skipping on one frozen target, one worker.
 //!
 //! cargo run --release --example monte_carlo_zeros -- --target mq11-goldilocks \
-//!     [--seeds 1,2,3] [--bound-bits 32 | --tests N] [--block N] [--check N] [--reps 1]
-//!     [--certify]
+//!     [--seeds 1,2,3] [--bound-bits 32 | --tests N] [--block N|sqrt] [--check N] [--reps 1]
+//!     [--certify] [--stages]
+//! cargo run --release --example monte_carlo_zeros -- --target mq11-goldilocks --census
+//!
+//! `--census` (#1322) runs the exact route once and replays every batch matrix under each screening
+//! variant, printing one JSON line of coefficient-product counts per variant. The counts are
+//! deterministic and independent of the machine; no wall is taken.
 //!
 //! Prints one JSON line per run: wall, basis digest, whether the basis equals the exact one, the
 //! exact route's zero rows and row operations, and the Monte Carlo screening counts. Walls are
 //! unpinned development figures unless taken under the bench host's protocol.
+use rand::{rngs::StdRng, SeedableRng};
 use std::time::Instant;
 use zeebra::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp32003},
     grobner::{
-        differential::polynomial_to_string, external::corpus, f4_monte_carlo, f4_reported,
-        F4Options, F4Statistics, MonteCarloZeros, ParallelForward, ParallelSymbolic,
-        ZeroTestPolicy,
+        differential::polynomial_to_string,
+        external::corpus,
+        f4::{macaulay::MacaulayMatrix, symbolic::MonicBasis, symbolic::RowKind},
+        f4_monte_carlo, f4_observed, f4_reported,
+        pairs::CriticalPair,
+        BatchObserver, BlockPolicy, F4Options, F4Statistics, MonteCarloZeros, ParallelForward,
+        ParallelSymbolic, ZeroTestPolicy,
     },
     util::{sha256_hex, Json},
-    KnownOrder, MonomialOrder, MultivariatePolynomial,
+    FiniteField, KnownOrder, MonomialOrder, MultivariatePolynomial,
 };
 
 type Goldilocks = PrimeFieldElement64<18446744069414584321>;
@@ -30,9 +40,11 @@ struct Args {
     tests: Option<u32>,
     bound_bits: u32,
     check: u32,
-    block: Option<usize>,
+    block: Option<String>,
     reps: usize,
     certify: bool,
+    census: bool,
+    stages: bool,
 }
 
 fn parse_args() -> Args {
@@ -45,6 +57,8 @@ fn parse_args() -> Args {
         block: None,
         reps: 1,
         certify: false,
+        census: false,
+        stages: false,
     };
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let mut it = raw.iter();
@@ -56,9 +70,11 @@ fn parse_args() -> Args {
             "--tests" => args.tests = Some(value().parse().unwrap()),
             "--bound-bits" => args.bound_bits = value().parse().unwrap(),
             "--check" => args.check = value().parse().unwrap(),
-            "--block" => args.block = Some(value().parse().unwrap()),
+            "--block" => args.block = Some(value()),
             "--reps" => args.reps = value().parse().unwrap(),
             "--certify" => args.certify = true,
+            "--census" => args.census = true,
+            "--stages" => args.stages = true,
             other => panic!("unexpected argument {other}"),
         }
     }
@@ -95,10 +111,18 @@ fn input(source: &str, field: &str, name: &str) -> (Vec<String>, Vec<String>) {
 
 fn counts(s: &F4Statistics) -> Json {
     let m = s.monte_carlo;
+    let seconds = |d: std::time::Duration| Json::string(format!("{:.3}", d.as_secs_f64()));
     Json::object([
+        ("symbolic_s", seconds(s.stages.symbolic)),
+        ("construction_s", seconds(s.stages.construction)),
+        ("elimination_s", seconds(s.stages.elimination)),
+        ("extraction_s", seconds(s.stages.extraction)),
+        ("interreduction_s", seconds(s.stages.interreduction)),
+        ("total_s", seconds(s.total)),
         ("batches", Json::size(s.batches)),
         ("zero_rows", Json::size(s.zero_rows)),
         ("row_operations", Json::size(s.row_operations)),
+        ("mc_promoted_rows", Json::size(m.promoted_rows)),
         ("mc_screened_rows", Json::size(m.screened_rows)),
         ("mc_unscreened_rows", Json::size(m.unscreened_rows)),
         ("mc_blocks", Json::size(m.blocks)),
@@ -122,8 +146,12 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
         parallel_forward: ParallelForward::Serial,
         parallel_symbolic: ParallelSymbolic::Serial,
         certify: args.certify,
+        measure_stages: args.stages,
         ..F4Options::default()
     };
+    if args.census {
+        return census(&system, &exact_options, args);
+    }
     let digest = |basis: &[MultivariatePolynomial<N, F>]| {
         let mut text: Vec<_> = basis
             .iter()
@@ -173,7 +201,11 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
                         bound_bits: args.bound_bits,
                     },
                 },
-                block_rows: args.block,
+                blocks: match args.block.as_deref() {
+                    None => BlockPolicy::Doubling,
+                    Some("sqrt") => BlockPolicy::Sqrt,
+                    Some(rows) => BlockPolicy::Fixed(rows.parse().unwrap()),
+                },
                 output_check: args.check,
                 ..MonteCarloZeros::new(seed)
             }),
@@ -200,6 +232,365 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
             );
         }
     }
+}
+
+/// How a census variant cuts a batch's pair rows into blocks.
+#[derive(Clone, Copy, Debug)]
+enum Blocks {
+    /// `ceil(sqrt(rows))`, the shipped default.
+    Sqrt,
+    /// `ceil(sqrt(3 rows))`.
+    Sqrt3,
+    /// 64 rows, doubling after each block that makes no pivot.
+    Doubling,
+    /// One block for the whole batch.
+    All,
+}
+
+/// One screening variant: where combinations are formed, how rows are blocked, and the stop rule.
+#[derive(Clone, Copy, Debug)]
+struct Variant {
+    /// Reduce every pair row against the reducer block first, and combine the reduced rows.
+    prereduce: bool,
+    /// Make the first pair row at each uncovered lead a pivot, unreduced, before screening.
+    promote: bool,
+    blocks: Blocks,
+    zero_tests: u32,
+}
+
+/// Coefficient products of one variant over a run, by where they are spent.
+#[derive(Clone, Copy, Debug, Default)]
+struct Tally {
+    rows: u64,
+    /// Reducing single rows against the reducer block.
+    reducer_products: u64,
+    /// Building combinations.
+    build_products: u64,
+    /// Reducing combinations (or, for the exact reference, rows) against anything else.
+    reduce_products: u64,
+    combinations: u64,
+    zero_combinations: u64,
+    pivots: u64,
+}
+
+impl Tally {
+    fn total(&self) -> u64 {
+        self.reducer_products + self.build_products + self.reduce_products
+    }
+}
+
+const NONE: usize = usize::MAX;
+
+/// Reduce `cells` from `lowest` up against the rows `pivot` names, returning the products spent.
+fn reduce<F: FiniteField>(
+    cells: &mut [F],
+    lowest: usize,
+    pivot: &[usize],
+    rows: &[Vec<(usize, F)>],
+) -> u64 {
+    let mut products = 0;
+    for column in lowest..cells.len() {
+        let factor = cells[column];
+        if factor.is_zero() || pivot[column] == NONE {
+            continue;
+        }
+        let row = &rows[pivot[column]];
+        products += row.len() as u64;
+        for &(c, value) in row {
+            cells[c] -= factor * value;
+        }
+    }
+    products
+}
+
+/// The nonzero entries of `cells`, scaled monic, with `cells` cleared.
+fn take<F: FiniteField>(cells: &mut [F]) -> Vec<(usize, F)> {
+    let mut row: Vec<(usize, F)> = Vec::new();
+    for (column, cell) in cells.iter_mut().enumerate() {
+        if !cell.is_zero() {
+            row.push((column, *cell));
+        }
+        *cell = F::ZERO;
+    }
+    if let Some(&(_, lead)) = row.first() {
+        let inverse = lead.inverse();
+        for (_, value) in &mut row {
+            *value *= inverse;
+        }
+    }
+    row
+}
+
+/// The reducer pivots and pair rows of `matrix`, split as the shipped screen splits them.
+#[allow(clippy::type_complexity)]
+fn split<const N: usize, F: FiniteField>(
+    matrix: &MacaulayMatrix<N, F>,
+    promote: bool,
+) -> (Vec<usize>, Vec<Vec<(usize, F)>>, Vec<Vec<(usize, F)>>) {
+    let mut pivot = vec![NONE; matrix.num_columns()];
+    let mut reducers: Vec<Vec<(usize, F)>> = Vec::new();
+    let mut pairs: Vec<Vec<(usize, F)>> = Vec::new();
+    for (index, origin) in matrix.row_origins().iter().enumerate() {
+        let row = matrix.matrix().row(index);
+        let Some(lead) = row.leading_column() else {
+            continue;
+        };
+        match origin.kind {
+            RowKind::PairComponent { .. } => pairs.push(row.entries().to_vec()),
+            RowKind::Reducer
+                if pivot[lead] == NONE && row.leading_coefficient() == Some(F::ONE) =>
+            {
+                pivot[lead] = reducers.len();
+                reducers.push(row.entries().to_vec());
+            }
+            RowKind::Reducer => {}
+        }
+    }
+    if promote {
+        // The first monic pair row at a lead no reducer holds is a pivot as it stands.
+        pairs.retain(|row| {
+            let (lead, coefficient) = row[0];
+            if pivot[lead] != NONE || coefficient != F::ONE {
+                return true;
+            }
+            pivot[lead] = reducers.len();
+            reducers.push(row.clone());
+            false
+        });
+    }
+    (pivot, reducers, pairs)
+}
+
+/// The exact reference: every pair row reduced against the reducers, then against the pivots the
+/// earlier rows made.
+fn exact_tally<const N: usize, F: FiniteField>(
+    matrix: &MacaulayMatrix<N, F>,
+    promote: bool,
+    tally: &mut Tally,
+) {
+    let (reducer_pivot, reducers, pairs) = split(matrix, promote);
+    let columns = matrix.num_columns();
+    let mut fresh_pivot = vec![NONE; columns];
+    let mut fresh: Vec<Vec<(usize, F)>> = Vec::new();
+    let mut cells = vec![F::ZERO; columns];
+    for row in &pairs {
+        tally.rows += 1;
+        for &(c, v) in row {
+            cells[c] = v;
+        }
+        tally.reducer_products += reduce(&mut cells, row[0].0, &reducer_pivot, &reducers);
+        tally.reduce_products += reduce(&mut cells, row[0].0, &fresh_pivot, &fresh);
+        let residual = take(&mut cells);
+        if let Some(&(lead, _)) = residual.first() {
+            fresh_pivot[lead] = fresh.len();
+            fresh.push(residual);
+            tally.pivots += 1;
+            DIAG[2].fetch_add(
+                u64::from(lead == row[0].0),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+        DIAG[1].fetch_add(
+            u64::from(reducer_pivot[row[0].0] != NONE),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+    DIAG[0].fetch_add(reducers.len() as u64, std::sync::atomic::Ordering::Relaxed);
+    DIAG[3].fetch_add(
+        reducers.iter().map(|r| r.len() as u64).sum::<u64>(),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    DIAG[4].fetch_add(
+        pairs.iter().map(|r| r.len() as u64).sum::<u64>(),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
+
+static DIAG: [std::sync::atomic::AtomicU64; 5] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 5];
+
+/// One variant on one matrix.
+fn variant_tally<const N: usize, F: FiniteField>(
+    matrix: &MacaulayMatrix<N, F>,
+    variant: Variant,
+    rng: &mut StdRng,
+    tally: &mut Tally,
+) {
+    let (reducer_pivot, reducers, mut pairs) = split(matrix, variant.promote);
+    let columns = matrix.num_columns();
+    let mut cells = vec![F::ZERO; columns];
+    tally.rows += pairs.len() as u64;
+    if variant.prereduce {
+        for row in &mut pairs {
+            for &(c, v) in row.iter() {
+                cells[c] = v;
+            }
+            tally.reducer_products += reduce(&mut cells, row[0].0, &reducer_pivot, &reducers);
+            *row = take(&mut cells);
+        }
+        pairs.retain(|row| !row.is_empty());
+    }
+    let mut fresh_pivot = vec![NONE; columns];
+    let mut fresh: Vec<Vec<(usize, F)>> = Vec::new();
+    let mut size = match variant.blocks {
+        Blocks::Sqrt => (pairs.len() as f64).sqrt().ceil() as usize,
+        Blocks::Sqrt3 => (3.0 * pairs.len() as f64).sqrt().ceil() as usize,
+        Blocks::Doubling => 64,
+        Blocks::All => pairs.len(),
+    }
+    .max(1);
+    let mut start = 0;
+    while start < pairs.len() {
+        let block = &pairs[start..(start + size).min(pairs.len())];
+        start += block.len();
+        let (mut zeros, mut found) = (0, 0);
+        while zeros < variant.zero_tests && found < block.len() {
+            tally.combinations += 1;
+            let mut lowest = columns;
+            for row in block {
+                let lambda = F::random(rng);
+                if lambda.is_zero() {
+                    continue;
+                }
+                tally.build_products += row.len() as u64;
+                for &(c, v) in row {
+                    cells[c] += lambda * v;
+                }
+                lowest = lowest.min(row[0].0);
+            }
+            if lowest == columns {
+                zeros += 1;
+                tally.zero_combinations += 1;
+                continue;
+            }
+            if !variant.prereduce {
+                tally.reduce_products += reduce(&mut cells, lowest, &reducer_pivot, &reducers);
+            }
+            tally.reduce_products += reduce(&mut cells, lowest, &fresh_pivot, &fresh);
+            let residual = take(&mut cells);
+            match residual.first() {
+                Some(&(lead, _)) => {
+                    fresh_pivot[lead] = fresh.len();
+                    fresh.push(residual);
+                    found += 1;
+                    tally.pivots += 1;
+                }
+                None => {
+                    zeros += 1;
+                    tally.zero_combinations += 1;
+                }
+            }
+        }
+        if matches!(variant.blocks, Blocks::Doubling) && found == 0 {
+            size *= 2;
+        }
+    }
+}
+
+/// Replays every matrix of the exact run under each variant.
+struct Census {
+    variants: Vec<(Variant, StdRng, Tally)>,
+    exact: Tally,
+    exact_promoted: Tally,
+    batches: u64,
+}
+
+impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Census {
+    fn batch(&mut self, _basis: &MonicBasis<N, F>, _pairs: &[CriticalPair<N>]) {}
+
+    fn matrix(&mut self, matrix: &MacaulayMatrix<N, F>) {
+        self.batches += 1;
+        exact_tally(matrix, false, &mut self.exact);
+        exact_tally(matrix, true, &mut self.exact_promoted);
+        for (variant, rng, tally) in &mut self.variants {
+            variant_tally(matrix, *variant, rng, tally);
+        }
+    }
+}
+
+fn census<const N: usize, F: KnownOrder>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &F4Options,
+    args: &Args,
+) {
+    let mut variants = Vec::new();
+    // The block policies are compared where they matter, on promoted raw rows. The other three
+    // arrangements are read at the default policy only: each costs about one exact reduction.
+    for (prereduce, promote) in [(false, false), (true, false), (false, true), (true, true)] {
+        let policies: &[Blocks] = if promote && !prereduce {
+            &[Blocks::Sqrt, Blocks::Sqrt3, Blocks::Doubling, Blocks::All]
+        } else {
+            &[Blocks::Sqrt]
+        };
+        for &blocks in policies {
+            for zero_tests in [1, 2] {
+                let variant = Variant {
+                    prereduce,
+                    promote,
+                    blocks,
+                    zero_tests,
+                };
+                variants.push((
+                    variant,
+                    StdRng::seed_from_u64(args.seeds[0]),
+                    Tally::default(),
+                ));
+            }
+        }
+    }
+    let mut census = Census {
+        variants,
+        exact: Tally::default(),
+        exact_promoted: Tally::default(),
+        batches: 0,
+    };
+    f4_observed(system, ORDER, options, &mut census).expect("exact F4 completes");
+    let line = |name: String, t: &Tally, exact: &Tally| {
+        let fields = [
+            ("target", Json::string(&args.target)),
+            ("variant", Json::string(&name)),
+            ("rows", Json::int(t.rows)),
+            ("pivots", Json::int(t.pivots)),
+            ("combinations", Json::int(t.combinations)),
+            ("zero_combinations", Json::int(t.zero_combinations)),
+            ("reducer_products", Json::int(t.reducer_products)),
+            ("build_products", Json::int(t.build_products)),
+            ("reduce_products", Json::int(t.reduce_products)),
+            ("total_products", Json::int(t.total())),
+            (
+                "of_exact",
+                Json::string(format!("{:.3}", t.total() as f64 / exact.total() as f64)),
+            ),
+        ];
+        println!("{}", Json::object(fields).to_json().replace('\n', ""));
+    };
+    let exact = census.exact;
+    line("exact".to_string(), &exact, &exact);
+    line("exact-promoted".to_string(), &census.exact_promoted, &exact);
+    for (variant, _, tally) in &census.variants {
+        let expected = if variant.promote {
+            census.exact_promoted.pivots
+        } else {
+            exact.pivots
+        };
+        assert_eq!(tally.pivots, expected, "{variant:?} lost a pivot");
+        let name = format!(
+            "{}{}-{:?}-t{}",
+            if variant.prereduce { "reduced" } else { "raw" },
+            if variant.promote { "-promoted" } else { "" },
+            variant.blocks,
+            variant.zero_tests
+        );
+        line(name.to_lowercase(), tally, &exact);
+    }
+    let d: Vec<u64> = DIAG
+        .iter()
+        .map(|a| a.load(std::sync::atomic::Ordering::Relaxed))
+        .collect();
+    eprintln!(
+        "{} batches; reducers {} (nnz {}), pair rows {} (nnz {}), pair rows led at a reducer column {}, pivots at the row's own lead {}",
+        census.batches, d[0], d[3], exact.rows, d[4], d[1], d[2]
+    );
 }
 
 fn main() {

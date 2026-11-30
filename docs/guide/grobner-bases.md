@@ -305,7 +305,9 @@ relations: its leading ideal is strictly inside the true one.
 default, 32 bits) holds `2^-bound_bits` for every input, with no cap on the input's size. A block
 is closed after one zero residual at a 64-bit prime and two at a 31-bit prime, and one more once
 about 65,000 blocks have yielded a pivot. `ZeroTestPolicy::Fixed` tests every block alike and
-states no bound; it exists for experiments and fault injection.
+states no bound; it exists for experiments and fault injection. `MonteCarloZeros::blocks` chooses
+how rows are grouped for testing (`BlockPolicy::Doubling` by default); it changes the cost and
+never the bound.
 
 **Tightening it.** Two options, both off by default:
 
