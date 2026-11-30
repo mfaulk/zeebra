@@ -44,12 +44,14 @@ declares that profile, and `tools/bench-job` refuses a publication job whose bin
 | Gated arm | `grobx-gated` is the build from [`m36-gates/provision.py`](../../tools/external/grobx-driver/research/m36-gates/README.md) (#1332). In the manifest it is `configuration: modified`, with `--gated-patch`, that build's identity digest, as `patch_sha256` and in its build provenance. |
 | Observed modes | `extract` marks a grobx reply `unobserved`, which is not a sample, when its run does not report what its arm claims (`m36-gates/observe.py`). For the gated arm that is a random mode in a `run` line, a random draw, the stock build, or a patch digest other than the manifest's. For a stock arm it is the modified build. |
 
+The panel is [`research/1333-m36-panel/panel.json`](../1333-m36-panel/README.md) (#1333): `--panel`
+for every subcommand. Its `rows` carry `id`, `regime`, `lineage`, `bits` and `split`, and its
+catalog (`catalog.py build`) is `inputs --catalog`. `score --split` reads one split.
+
 ## Not done here
 
 - **The probabilistic arm's flags.** `m34_matrix` has no probabilistic engine yet. Packages B
   (#1322) and F (#1326) define it, and it must print `failure_bound`.
-- **The panel file** is #1333. The reader needs `id`, `regime`, `lineage`, `bits` and `split` per
-  row (`score --split` reads one split).
 - **`bench-job run` on the laptop.** It needs Linux (`taskset`, cpusets). The development-mode
   check of one real row ran each manifest cell's argv directly. It is recorded in the PR that added
   this directory.

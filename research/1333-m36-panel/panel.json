@@ -1,0 +1,488 @@
+{
+ "schema": "m36-panel-v1",
+ "issue": 1333,
+ "plan": "docs/MILESTONE-PROBABILISTIC-SOLVING.md §5",
+ "status": "proposed; A (#1321) freezes it. Rungs chosen by the rule in README.md, committed before any count",
+ "fields": {
+  "w59": {
+   "characteristic": "18446744073709551557",
+   "why": "2^64 - 59, M35's p64 / w59"
+  },
+  "wide64": {
+   "characteristic": "18446744073709551263",
+   "why": "2^64 - 353, M35's second 64-bit prime and its confirmation support"
+  },
+  "goldilocks": {
+   "characteristic": "18446744069414584321",
+   "why": "2^64 - 2^32 + 1"
+  },
+  "m31": {
+   "characteristic": "2147483647",
+   "why": "2^31 - 1, where grobx's lane is furthest ahead"
+  }
+ },
+ "split": {
+  "untouched_support": "wide64",
+  "untouched_rows": [
+   "gen-chandrasekhar-h-14@w59",
+   "katsura-13@w59",
+   "eco-14@w59"
+  ],
+  "rule": "Every row at 2^64 - 353 is untouched, and so are M35's three confirmation rows at 2^64 - 59. Those are #1163's confirmation set: R1 and R2 at wide64, plus Chandrasekhar-H 14, Katsura-13 and Eco-14 at 2^64 - 59. Every other row is development. M34's sealed untouched cohort is not in the panel."
+ },
+ "families": [
+  {
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "generator": "chandrasekhar-h",
+   "rows": [
+    "gen-chandrasekhar-h-11",
+    "gen-chandrasekhar-h-12",
+    "gen-chandrasekhar-h-13",
+    "gen-chandrasekhar-h-14"
+   ],
+   "fields": [
+    "w59",
+    "wide64",
+    "goldilocks",
+    "m31"
+   ]
+  },
+  {
+   "regime": "R2",
+   "lineage": "katsura",
+   "generator": "qualify",
+   "rows": [
+    "katsura-12",
+    "katsura-13"
+   ],
+   "fields": [
+    "w59",
+    "wide64",
+    "goldilocks",
+    "m31"
+   ]
+  },
+  {
+   "regime": "R2",
+   "lineage": "eco",
+   "generator": "qualify",
+   "rows": [
+    "eco-12",
+    "eco-13",
+    "eco-14"
+   ],
+   "fields": [
+    "w59",
+    "wide64",
+    "goldilocks",
+    "m31"
+   ]
+  },
+  {
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "generator": "qualify",
+   "rows": [
+    "mq-full-11-s0",
+    "mq-full-12-s0"
+   ],
+   "fields": [
+    "w59",
+    "wide64",
+    "goldilocks",
+    "m31"
+   ],
+   "frontier": [
+    "mq-full-13-s0",
+    "mq-full-14-s0"
+   ],
+   "selection": "One rung passes the band check: n = 12. At n = 13 and 14 Zeebra exact stops on the shipping 512 MB live-entry budget at every field, and grobx reaches the 300 s cap at both 64-bit fields (it completes at 2^31 - 1 in 13 s and 91 s). They are frontier rows, generated and digested but not scored."
+  },
+  {
+   "regime": "R4",
+   "lineage": "noon",
+   "generator": "qualify",
+   "rows": [
+    "noon-9",
+    "noon-10"
+   ],
+   "fields": [
+    "w59",
+    "wide64",
+    "goldilocks",
+    "m31"
+   ],
+   "frontier": [
+    "noon-11"
+   ],
+   "selection": "Noon 9 and 10 pass the band check on both sides. At Noon 11 Zeebra exact stops on the shipping 512 MB live-entry budget; grobx completes it in 78-199 s on the laptop. Alternative for A: Chandrasekhar-H at BabyBear and KoalaBear (README.md)."
+  }
+ ],
+ "rows": [
+  {
+   "id": "gen-chandrasekhar-h-11@w59",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@wide64",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@goldilocks",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@m31",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@w59",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@wide64",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@goldilocks",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@m31",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-13@w59",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-13@wide64",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-13@goldilocks",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-13@m31",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-14@w59",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-14@wide64",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-14@goldilocks",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-14@m31",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "katsura-12@w59",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "katsura-12@wide64",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "katsura-12@goldilocks",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "katsura-12@m31",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "katsura-13@w59",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "katsura-13@wide64",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "katsura-13@goldilocks",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "katsura-13@m31",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-12@w59",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "eco-12@wide64",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-12@goldilocks",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "eco-12@m31",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-13@w59",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "eco-13@wide64",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-13@goldilocks",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "eco-13@m31",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-14@w59",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-14@wide64",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-14@goldilocks",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "eco-14@m31",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-11-s0@w59",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-11-s0@wide64",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "mq-full-11-s0@goldilocks",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-11-s0@m31",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-12-s0@w59",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-12-s0@wide64",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "mq-full-12-s0@goldilocks",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-12-s0@m31",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "noon-9@w59",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "noon-9@wide64",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "noon-9@goldilocks",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "noon-9@m31",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "noon-10@w59",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "noon-10@wide64",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "noon-10@goldilocks",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "noon-10@m31",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development"
+  }
+ ]
+}
