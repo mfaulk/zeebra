@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# #1321 (M36-A): the five-score session at Z0 on the development split.
+# The M36 five-score session: package A's at Z0 (#1321) and package I's at ZF (#1328).
 #
-#   session.sh STEP...      steps: probe plain r-5 certified r-3 comparands score
+#   session.sh STEP...      steps: probe plain r-5 certified r-3 long comparands score
 #
 # Environment (all required unless a default is shown):
 #   W            work directory on /buildcache holding catalog.json and inputs/
@@ -9,6 +9,10 @@
 #   Z0           the Z0 commit
 #   GROBX        stock grobx driver;  GATED  the #1332 gated driver;  PATCH  its identity digest
 #   MODE         publication (default) or dev
+#   SPLIT        development (default) or untouched;  ISSUE  1321 (default)
+#   LONG         the comma-separated rows of the `long` step: the timed arms once each
+#   COMPARANDS   the split the comparands step reads (default: SPLIT);  COMPARAND_REPS (3)
+#   MSOLVE_ONLY  set to leave Groebner.jl out of the comparands step
 #   AGENT        the claim id (scripts/agent/zb-claim.sh id)
 #
 # Each step writes $W/<step>.json, submits and runs it, and extracts $W/<step>.jsonl.gz. A step
@@ -17,17 +21,19 @@
 set -euo pipefail
 : "${W:?}" "${ZEEBRA:?}" "${Z0:?}" "${GROBX:?}" "${GATED:?}" "${PATCH:?}" "${AGENT:?}"
 MODE=${MODE:-publication}
+SPLIT=${SPLIT:-development}
+ISSUE=${ISSUE:-1321}
 S=research/m36-scoreboard/scoreboard.py
 PANEL=research/1333-m36-panel/panel.json
 JOBS=${ZEEBRA_BENCH_JOBS:-/buildcache/bench-jobs}
 
 manifest() { # job [extra...]
-  local job=$1
-  shift
-  python3 "$S" manifest --panel "$PANEL" --inputs "$W/inputs" --job "$job" --split development \
+  local job=$1 out=$2
+  shift 2
+  python3 "$S" manifest --panel "$PANEL" --inputs "$W/inputs" --job "$job" --split "$SPLIT" \
     --zeebra "$ZEEBRA" --zeebra-commit "$Z0" --probabilistic "--engine mc" \
     --grobx "$GROBX" --grobx-gated "$GATED" --gated-patch "$PATCH" \
-    --mode "$MODE" --issue 1321 --agent "$AGENT" "$@" >"$W/$job.json"
+    --mode "$MODE" --issue "$ISSUE" --agent "$AGENT" "$@" >"$W/$out.json"
 }
 
 run() { # job
@@ -43,31 +49,45 @@ run() { # job
 for step in "$@"; do
   case $step in
   probe)
-    manifest probe
+    manifest probe probe
     run probe
     # The certified arm's deadlines come from the probe's times.
     python3 "$S" inputs --panel "$PANEL" --catalog "$W/catalog.json" --out "$W/inputs" \
       --times "$W/probe.jsonl.gz"
     ;;
   plain | certified)
-    manifest "$step"
+    manifest "$step" "$step"
     run "$step"
     ;;
   r-5 | r-3)
     # The plain job's times class the rows the probe's exact arm did not finish.
-    manifest "$step" --times "$W/probe.jsonl.gz" "$W/plain.jsonl.gz"
+    times=("$W/probe.jsonl.gz")
+    [ -f "$W/plain.jsonl.gz" ] && times+=("$W/plain.jsonl.gz")
+    manifest "$step" "$step" --times "${times[@]}"
     run "$step"
     ;;
+  long)
+    manifest extend long --reps 1 --rows "${LONG:?}"
+    run long
+    ;;
   comparands)
-    manifest comparands --groebner-jl "$W/inputs/groebner-jl.sh"
-    run comparands
+    # msolve reads the 31-bit rows only, all of them development rows; MSOLVE_ONLY=1 leaves
+    # Groebner.jl out so that read does not repeat it on every development row.
+    extra=(--reps "${COMPARAND_REPS:-3}")
+    out=comparands-msolve
+    if [ -z "${MSOLVE_ONLY:-}" ]; then
+      extra+=(--groebner-jl "$W/inputs/groebner-jl.sh")
+      out=comparands
+    fi
+    SPLIT=${COMPARANDS:-$SPLIT} manifest comparands "$out" "${extra[@]}"
+    run "$out"
     ;;
   score)
     files=()
-    for job in r-5 r-3 certified; do
+    for job in r-5 r-3 long certified; do
       [ -f "$W/$job.jsonl.gz" ] && files+=("$W/$job.jsonl.gz")
     done
-    python3 "$S" score --panel "$PANEL" --split development "${files[@]}" >"$W/score.md"
+    python3 "$S" score --panel "$PANEL" --split "$SPLIT" "${files[@]}" >"$W/score.md"
     ;;
   *)
     echo "unknown step $step" >&2
