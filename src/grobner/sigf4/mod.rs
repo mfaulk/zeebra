@@ -88,6 +88,10 @@ pub struct SigF4Options {
     /// The charge is the same at every `workers` and on either cascade (#1271), so a refusal does
     /// not depend on the team. A schedule's own bytes are not charged and are reported as
     /// [`SigF4Statistics::claim_peak_scratch_bytes`]; this does not bound the process's memory.
+    ///
+    /// The final interreduction's matrix answers to it too (#1291): it holds at most the entries
+    /// these bytes pay for over the field, and is refused, falling back to the polynomial route,
+    /// past that.
     pub max_live_bytes: Option<usize>,
     /// Accept `GradedLexicographic`. Off by default: on non-trivial systems the engine there
     /// exhausts memory past every budget but wall time, or runs far slower than conventional F4
@@ -154,9 +158,9 @@ pub struct SigF4Options {
     pub variant: variants::Variant,
     #[cfg(test)]
     pub(crate) adversary: Option<claim::Adversary>,
-    /// The column-space interreduction's live-entry budget in place of F4's default, its row and
-    /// column limits then being this run's own rather than F4's: tests lower it to force the
-    /// fallback, and #1272's diagnostic raises it (`sig_f4_study --interreduction-live-gib`).
+    /// The column-space interreduction's live-entry budget in place of the one
+    /// [`max_live_bytes`](Self::max_live_bytes) pays for (#1291): tests lower it to force the
+    /// fallback, and #1272's diagnostic raised it (`sig_f4_study --interreduction-live-gib`).
     /// Public under `research-sigf4` as `reference_pairs` is.
     #[cfg(any(test, feature = "research-sigf4"))]
     #[doc(hidden)]

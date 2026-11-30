@@ -14,7 +14,7 @@ use crate::{
 
 /// The F4 interreduction budgets the polynomial route applies, which this route keeps.
 #[derive(Clone, Copy)]
-pub(super) struct Limits {
+pub(in crate::grobner::sigf4) struct Limits {
     pub rows: usize,
     pub columns: usize,
     pub live_entries: usize,
