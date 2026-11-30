@@ -731,6 +731,7 @@ not from wherever `main` has moved to since:
 git switch -c release/<version> <last-commit-of-the-milestone>
 # Cargo.toml `version`, the `zeebra` entry in Cargo.lock, and in CHANGELOG.md: rename
 # `[Unreleased]` to `[<version>] - <date>`, add a fresh `[Unreleased]` and the link reference.
+# CITATION.cff: `version` and `date-released` (tests/documentation.rs checks the version).
 cargo publish --dry-run --locked --allow-dirty
 cargo nextest run --profile ci
 git commit -m "chore(release): <version>"

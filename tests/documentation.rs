@@ -88,3 +88,30 @@ fn test_the_readme_stays_a_landing_page() {
         );
     }
 }
+
+/// The value of a top-level `key: value` line in a YAML file, unquoted.
+fn top_level_value(text: &str, key: &str) -> Option<String> {
+    text.lines()
+        .filter(|line| !line.starts_with([' ', '\t', '-', '#']))
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.trim() == key)
+        .map(|(_, value)| value.trim().trim_matches(['"', '\'']).to_owned())
+}
+
+/// `CITATION.cff` cites the version `Cargo.toml` declares, so a release cannot leave the citation
+/// naming the previous one.
+#[test]
+fn test_the_citation_names_the_crate_version() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let citation = fs::read_to_string(root.join("CITATION.cff")).expect("CITATION.cff is readable");
+    let crate_version = env!("CARGO_PKG_VERSION");
+
+    let cited = top_level_value(&citation, "version")
+        .expect("CITATION.cff has a top-level `version:` line");
+    assert_eq!(
+        cited, crate_version,
+        "CITATION.cff cites version {cited}, but Cargo.toml is at {crate_version}. Update \
+         `version` and `date-released` in CITATION.cff with the release (docs/guide/development.md, \
+         Releasing)."
+    );
+}

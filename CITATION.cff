@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: >-
+  If you use Zeebra in your work, please cite it as below, and name the
+  version and commit you used.
+type: software
+title: "Zeebra: computational algebra over finite fields for cryptography"
+abstract: >-
+  A Rust library for computational algebra over finite fields: prime, binary
+  and extension fields, polynomials, the NTT, linear algebra, Gröbner bases
+  (Buchberger, F4, FGLM) and polynomial system solving, for measuring the
+  cost of algebraic attacks on cryptographic constructions.
+authors:
+  - given-names: Matthew
+    family-names: Faulkner
+repository-code: "https://github.com/mfaulk/zeebra"
+url: "https://github.com/mfaulk/zeebra"
+license: MIT
+keywords:
+  - computer algebra
+  - Gröbner bases
+  - finite fields
+  - polynomial system solving
+  - cryptanalysis
+version: 0.2.0
+date-released: "2026-11-29"
