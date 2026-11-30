@@ -7,6 +7,23 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+### Added
+
+- `grobner::ProbabilisticBasis` and `ProbabilisticGuarantee` (#1326): one result type and one
+  guarantee record for every probabilistic route, with `wrong_output_bound()` and `is_exact()`.
+- `grobner::randomized_output_check`: a randomized check of a basis against its generators that
+  also rejects a Gröbner basis of a smaller ideal. `MonteCarloZeros::output_check` runs it after
+  `f4_monte_carlo`, which recomputes exactly on a rejection.
+- `MonteCarloZeros::from_entropy`, and `seed_source` in the guarantee.
+
+### Changed
+
+- Breaking: `f4_monte_carlo` returns `ProbabilisticBasis`; `MonteCarloBasis` and
+  `MonteCarloGuarantee` are removed. `MonteCarloZeros::zero_tests` and `max_blocks` are replaced
+  by `policy`. The default, `ZeroTestPolicy::FailureIndexed`, holds a whole-call bound of `2^-32`
+  for every input with no cap on blocks; `ZeroTestPolicy::Fixed` keeps a fixed strength and states
+  no bound. See `docs/guide/grobner-bases.md`, *Probabilistic bases*.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

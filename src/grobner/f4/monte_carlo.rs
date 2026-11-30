@@ -1,20 +1,59 @@
 //! Opt-in Monte Carlo zero skipping (#1184): random block combinations rule dependent pair rows out.
 //!
-//! The argument, the bound and the output contract are in
-//! `docs/research/monte-carlo-zero-skipping.md`. In short: a batch's pair rows are cut into blocks;
-//! each block is tested by reducing uniformly random combinations of its rows against the current
-//! pivots, a nonzero residual becomes a pivot, and after `zero_tests` zero residuals the rest of the
-//! block is discarded. Every row the matrix keeps is still a combination of its original rows, so the
-//! output stays inside the ideal; the only possible error is a **missing** relation, which
-//! [`F4Options::certify`](super::F4Options::certify) detects.
+//! The argument and the per-block bound are in `docs/research/monte-carlo-zero-skipping.md`; the
+//! whole-call bound is `docs/research/false-zero-bound.md` Theorem 3 (#1309, #1326). In short: a
+//! batch's pair rows are cut into blocks; each block is tested by reducing uniformly random
+//! combinations of its rows against the current pivots, a nonzero residual becomes a pivot, and
+//! after enough zero residuals the rest of the block is discarded. Every row the matrix keeps is
+//! still a combination of its original rows, so the output stays inside the ideal; the only possible
+//! error is a **missing** relation.
+//!
+//! A block with a row outside the pivot span either yields a pivot or is discarded wrongly, so the
+//! blocks that can err are counted by the blocks that have yielded pivots. Block `j` of those is
+//! tested until its error is at most `delta / (j (j + 1))`, which sums to `delta` over any run.
 
 use rand::{rngs::StdRng, SeedableRng};
 
 use crate::{
-    grobner::f4::{macaulay::MacaulayMatrix, symbolic::RowKind, F4Statistics},
+    grobner::{
+        f4::{macaulay::MacaulayMatrix, symbolic::RowKind},
+        probabilistic::SeedSource,
+    },
     linalg::sparse::SparseRow,
-    FiniteField, KnownOrder, MultivariatePolynomial,
+    FiniteField, KnownOrder,
 };
+
+/// The most zero residuals one block is tested to. A block that would need more is reduced exactly.
+pub const MAX_ZERO_TESTS: u32 = 64;
+
+/// How many zero residuals close a block.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ZeroTestPolicy {
+    /// The whole call drops a relation with probability at most `2^-bound_bits`, for every input
+    /// and with no cap on blocks: the strength grows with the number of blocks that yielded a
+    /// pivot (`false-zero-bound.md` Theorem 3).
+    FailureIndexed {
+        /// `-log2` of the whole-call bound.
+        bound_bits: u32,
+    },
+    /// The same strength for every block. No whole-call bound is stated. `0` discards every block
+    /// untested, which is fault injection.
+    Fixed {
+        /// Zero residuals per block.
+        zero_tests: u32,
+    },
+}
+
+/// What [`f4_monte_carlo`](super::f4_monte_carlo) derives from the field and carries between
+/// batches. Leave it at its default; a caller's value is overwritten.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct ScreeningState {
+    /// Evidence one zero residual carries, in 1/1024 bit: `floor(1024 log2((1 - a) / a))` for the
+    /// field's atom `a`. Zero when the field is too small to test.
+    pub millibits: u32,
+    /// Blocks that yielded a pivot in the call's earlier batches.
+    pub failures: u64,
+}
 
 /// The Monte Carlo mode's parameters. Read only by [`f4_monte_carlo`](super::f4_monte_carlo); the
 /// exact entry points refuse an [`F4Options`](super::F4Options) that carries one.
@@ -24,38 +63,125 @@ pub struct MonteCarloZeros {
     /// `k` draws from a stream derived from `(seed, k)`.
     pub seed: u64,
 
-    /// Zero residuals a block must produce before its remaining rows are discarded. Each bounds the
-    /// per-block error by about one more factor of `1/q`. `0` discards every block untested, which
-    /// is useful only as fault injection.
-    pub zero_tests: u32,
+    /// Where [`Self::seed`] came from, reported in the guarantee.
+    pub seed_source: SeedSource,
+
+    /// The stop rule for a block.
+    pub policy: ZeroTestPolicy,
 
     /// Rows per block, or `None` for `ceil(sqrt(pair rows))` per batch (Monagan–Pearce §2).
     pub block_rows: Option<usize>,
 
-    /// The most blocks one call may screen. The rest are reduced exactly. This deterministic cap,
-    /// not the observed block count, is what the whole-call bound is a union over.
-    pub max_blocks: u64,
+    /// Repetitions of the randomized output check
+    /// ([`randomized_output_check`](crate::grobner::randomized_output_check)) after the run, or `0`
+    /// for none. A rejection makes the call recompute exactly.
+    pub output_check: u32,
+
+    /// Derived state; see [`ScreeningState`].
+    pub state: ScreeningState,
 }
 
 impl MonteCarloZeros {
-    /// Two zero tests, `sqrt` blocks and a cap of 2^20 blocks.
+    /// `-log2` of the default whole-call bound, the M36 plan's target at 64-bit primes.
+    pub const DEFAULT_BOUND_BITS: u32 = 32;
+
+    /// A whole-call bound of `2^-32`, `sqrt` blocks, no output check, and a caller's seed. The
+    /// bound then holds for inputs chosen independently of the seed.
     pub const fn new(seed: u64) -> Self {
         Self {
             seed,
-            zero_tests: 2,
+            seed_source: SeedSource::Fixed,
+            policy: ZeroTestPolicy::FailureIndexed {
+                bound_bits: Self::DEFAULT_BOUND_BITS,
+            },
             block_rows: None,
-            max_blocks: 1 << 20,
+            output_check: 0,
+            state: ScreeningState {
+                millibits: 0,
+                failures: 0,
+            },
         }
     }
 
-    /// This configuration for batch `index` of a call, with `used` of the call's blocks spent.
-    pub(crate) fn for_batch(self, index: u64, used: u64) -> Self {
+    /// As [`Self::new`] with a seed drawn from the operating system, so the bound holds for every
+    /// input. The seed is recorded in the configuration and in the result.
+    pub fn from_entropy() -> Self {
+        use rand::RngCore;
         Self {
-            seed: split_mix(self.seed ^ split_mix(index)),
-            max_blocks: self.max_blocks.saturating_sub(used),
+            seed_source: SeedSource::Entropy,
+            ..Self::new(rand::rngs::OsRng.next_u64())
+        }
+    }
+
+    /// This configuration with the field's test evidence filled in.
+    pub(crate) fn resolved<F: KnownOrder>(self) -> Self {
+        let a = atom::<F>();
+        let bits = ((1.0 - a) / a).log2();
+        Self {
+            state: ScreeningState {
+                millibits: if bits > 0.0 {
+                    (bits * 1024.0).floor().min(u32::MAX as f64) as u32
+                } else {
+                    0
+                },
+                failures: 0,
+            },
             ..self
         }
     }
+
+    /// This configuration for batch `index` of a call in which `failures` blocks yielded a pivot.
+    pub(crate) fn for_batch(self, index: u64, failures: u64) -> Self {
+        Self {
+            seed: split_mix(self.seed ^ split_mix(index)),
+            state: ScreeningState {
+                failures,
+                ..self.state
+            },
+            ..self
+        }
+    }
+
+    /// The whole-call bound this configuration states: `2^-bound_bits`, or `1` under a fixed
+    /// strength.
+    pub fn run_bound(&self) -> f64 {
+        match self.policy {
+            ZeroTestPolicy::FailureIndexed { bound_bits } => {
+                0.5_f64.powi(bound_bits.min(i32::MAX as u32) as i32)
+            }
+            ZeroTestPolicy::Fixed { .. } => 1.0,
+        }
+    }
+
+    /// Zero residuals for the next block when `failures` blocks have yielded a pivot, or `None`
+    /// when the block must be reduced exactly.
+    fn strength(&self, failures: u64) -> Option<u32> {
+        match self.policy {
+            ZeroTestPolicy::Fixed { zero_tests } => Some(zero_tests),
+            ZeroTestPolicy::FailureIndexed { bound_bits } => {
+                failure_indexed_strength(self.state.millibits, bound_bits, failures)
+            }
+        }
+    }
+}
+
+/// The least `t` with `t * millibits / 1024 >= bound_bits + log2(j (j + 1))` for `j = failures + 1`,
+/// or `None` if that exceeds [`MAX_ZERO_TESTS`].
+///
+/// One zero residual of a block with a row outside the pivot span has probability at most
+/// `a / (1 - a)` given the earlier ones (the partition sum of [`per_block_bound`], bounded term by
+/// term), so `t` of them have probability at most `2^-bound_bits / (j (j + 1))`. Summed over `j`
+/// that telescopes to `2^-bound_bits`.
+pub fn failure_indexed_strength(millibits: u32, bound_bits: u32, failures: u64) -> Option<u32> {
+    if millibits == 0 {
+        return None;
+    }
+    let j = failures as f64 + 1.0;
+    // One millibit of slack covers the rounding of the two logarithms.
+    let index_millibits = ((j.log2() + (j + 1.0).log2()) * 1024.0).ceil() as u64 + 1;
+    let needed = u64::from(bound_bits) * 1024 + index_millibits;
+    let tests = needed.div_ceil(u64::from(millibits));
+    (tests <= u64::from(MAX_ZERO_TESTS)).then_some(tests as u32)
 }
 
 /// SplitMix64's finalizer, to spread `(seed, batch)` over the seed space.
@@ -73,11 +199,15 @@ pub struct MonteCarloStatistics {
     pub batches: usize,
     /// Nonzero pair rows offered to screening.
     pub screened_rows: usize,
-    /// Rows left for exact elimination because the call's block cap ran out.
+    /// Rows left for exact elimination because their block needed more than [`MAX_ZERO_TESTS`].
     pub unscreened_rows: usize,
-    /// Blocks screened: each is one event under the whole-call bound.
+    /// Blocks screened.
     pub blocks: usize,
-    /// Blocks closed by `zero_tests` zero residuals, their remaining rows discarded.
+    /// Blocks that yielded a pivot: the failed tests the whole-call bound is indexed by.
+    pub failed_blocks: usize,
+    /// The most zero residuals any block was tested to.
+    pub strongest_test: u32,
+    /// Blocks closed by zero residuals, their remaining rows discarded.
     pub discarded_blocks: usize,
     /// Blocks whose every row became a pivot, which needs no test and carries no risk.
     pub exhausted_blocks: usize,
@@ -99,6 +229,8 @@ impl MonteCarloStatistics {
         self.screened_rows += other.screened_rows;
         self.unscreened_rows += other.unscreened_rows;
         self.blocks += other.blocks;
+        self.failed_blocks += other.failed_blocks;
+        self.strongest_test = self.strongest_test.max(other.strongest_test);
         self.discarded_blocks += other.discarded_blocks;
         self.exhausted_blocks += other.exhausted_blocks;
         self.combinations += other.combinations;
@@ -107,36 +239,6 @@ impl MonteCarloStatistics {
         self.pivots += other.pivots;
         self.products = self.products.saturating_add(other.products);
     }
-}
-
-/// The bound a Monte Carlo basis was computed under.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MonteCarloGuarantee {
-    /// The configuration, as passed.
-    pub configuration: MonteCarloZeros,
-    /// The largest probability [`FiniteField::random`] gives any one element, `1/q` when uniform.
-    pub atom: f64,
-    /// Probability that one block discards a row outside the pivot span, under ideal draws.
-    pub per_block_bound: f64,
-    /// `max_blocks * per_block_bound`, capped at 1: the probability that the call drops a relation.
-    pub whole_call_bound: f64,
-    /// Whether [`F4Options::certify`](super::F4Options::certify) ran and passed, in which case the
-    /// basis is exact and the bound no longer applies.
-    pub certified: bool,
-}
-
-/// A basis from [`f4_monte_carlo`](super::f4_monte_carlo): a distinct type, so it cannot be passed
-/// where an exact basis is expected without the caller saying so.
-#[derive(Clone, Debug)]
-pub struct MonteCarloBasis<const N: usize, F: FiniteField> {
-    /// Every element is in the input ideal. Unless [`MonteCarloGuarantee::certified`], it is the
-    /// reduced Gröbner basis with probability at least `1 - whole_call_bound`, and otherwise the
-    /// reduced basis of a smaller leading ideal.
-    pub basis: Vec<MultivariatePolynomial<N, F>>,
-    /// The bound and whether it was discharged by certification.
-    pub guarantee: MonteCarloGuarantee,
-    /// The run's statistics; [`F4Statistics::monte_carlo`] has the screening counts.
-    pub statistics: F4Statistics,
 }
 
 /// `alpha^t / prod_{k=1..t} (1 - alpha^k)`: the sum of `alpha^(r_1 + ... + r_t)` over the
@@ -222,18 +324,19 @@ pub(crate) fn screen<const N: usize, F: FiniteField>(
     // Where each block's rows go: (destination row, index into `fresh` or NONE for zero).
     let mut writes: Vec<(usize, usize)> = Vec::new();
     let mut cells = vec![F::ZERO; columns];
-    let mut budget = configuration.max_blocks;
 
     for block in screened.chunks(block_rows) {
-        if budget == 0 {
+        // The strength is fixed before the block's first draw, from what earlier blocks did.
+        let failures = configuration.state.failures + statistics.failed_blocks as u64;
+        let Some(zero_tests) = configuration.strength(failures) else {
             statistics.unscreened_rows += block.len();
             continue;
-        }
-        budget -= 1;
+        };
         statistics.blocks += 1;
+        statistics.strongest_test = statistics.strongest_test.max(zero_tests);
         let first_fresh = fresh.len();
         let mut zeros = 0;
-        while zeros < configuration.zero_tests && fresh.len() - first_fresh < block.len() {
+        while zeros < zero_tests && fresh.len() - first_fresh < block.len() {
             statistics.combinations += 1;
             let mut lowest = columns;
             for &index in block {
@@ -282,6 +385,7 @@ pub(crate) fn screen<const N: usize, F: FiniteField>(
         }
         let found = fresh.len() - first_fresh;
         statistics.pivots += found;
+        statistics.failed_blocks += usize::from(found > 0);
         statistics.rows_ruled_zero += block.len() - found;
         if found == block.len() {
             statistics.exhausted_blocks += 1;
@@ -312,7 +416,10 @@ pub(crate) fn screen<const N: usize, F: FiniteField>(
 
 #[cfg(test)]
 mod tests {
-    use super::{atom, per_block_bound, MonteCarloZeros};
+    use super::{
+        atom, failure_indexed_strength, per_block_bound, MonteCarloZeros, ZeroTestPolicy,
+        MAX_ZERO_TESTS,
+    };
     use crate::{
         fields::{PrimeFieldElement64, Zp2147483647},
         grobner::{
@@ -321,6 +428,7 @@ mod tests {
                 f4_monte_carlo, f4_reported, f4_with_options, BatchOrder, F4Error, F4Options,
                 GradedEngine, ReductionStrategy,
             },
+            probabilistic::{OutputCheckOutcome, ProbabilisticRoute, SeedSource},
         },
         linalg::Backend,
         poly::MonomialOrder,
@@ -517,33 +625,114 @@ mod tests {
             (a.blocks, a.pivots, a.rows_ruled_zero),
             (b.blocks, b.pivots, b.rows_ruled_zero)
         );
-        assert!(first.guarantee.whole_call_bound <= 2.2e-19 * (1u64 << 20) as f64);
+        assert_eq!(first.guarantee.run_bound, 0.5_f64.powi(32));
+        assert_eq!(first.guarantee.wrong_output_bound(), 0.5_f64.powi(32));
+        assert_eq!(first.guarantee.route, ProbabilisticRoute::ConventionalF4);
+        assert_eq!(
+            (first.guarantee.seed, first.guarantee.seed_source),
+            (3, SeedSource::Fixed)
+        );
+        assert_eq!(first.guarantee.failures, a.failed_blocks as u64);
+        assert!(a.failed_blocks > 0 && a.strongest_test == 2, "{a:?}");
         assert!(!first.guarantee.certified);
     }
 
+    /// A seed from the operating system is recorded, reported as such, and gives the exact basis.
     #[test]
-    fn test_the_block_cap_bounds_the_call_and_the_rest_is_exact() {
+    fn test_an_entropy_seed_is_recorded_in_the_guarantee() {
+        let system = katsura::<4, F>();
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+        let configuration = MonteCarloZeros::from_entropy();
+        assert_eq!(configuration.seed_source, SeedSource::Entropy);
+        let result =
+            f4_monte_carlo(&system, order, &mc(&F4Options::default(), configuration)).unwrap();
+        assert_eq!(result.basis, expected);
+        assert_eq!(result.guarantee.seed, configuration.seed);
+        assert_eq!(result.guarantee.seed_source, SeedSource::Entropy);
+    }
+
+    /// The strength steps up exactly where one more failure would break the telescoping sum, at
+    /// both panel field sizes, and a field too small to test is not screened.
+    #[test]
+    fn test_strengths_follow_the_failure_index() {
+        let millibits = |a: f64| (((1.0 - a) / a).log2() * 1024.0).floor() as u32;
+        let (small, large) = (millibits(atom::<F>()), millibits(atom::<Goldilocks>()));
+        // 2^31 - 1 at 2^-30: two zeros while j (j + 1) <= 2^32, three after.
+        assert_eq!(failure_indexed_strength(small, 30, 0), Some(2));
+        assert_eq!(failure_indexed_strength(small, 30, 60_000), Some(2));
+        assert_eq!(failure_indexed_strength(small, 30, 70_000), Some(3));
+        // A 64-bit prime at 2^-32: one zero, then two.
+        assert_eq!(failure_indexed_strength(large, 32, 0), Some(1));
+        assert_eq!(failure_indexed_strength(large, 32, 60_000), Some(1));
+        assert_eq!(failure_indexed_strength(large, 32, 70_000), Some(2));
+        assert_eq!(failure_indexed_strength(large, 64, 0), Some(2));
+
+        // The allocation is sound: each block's partition-sum bound is within its share, so the
+        // shares sum to at most the stated bound over any number of failures.
+        for (a, m, bits) in [
+            (atom::<F>(), small, 30),
+            (atom::<Goldilocks>(), large, 32),
+            (1.0 / 32003.0, millibits(1.0 / 32003.0), 32),
+        ] {
+            let delta = 0.5_f64.powi(bits as i32);
+            for failures in [0u64, 1, 9, 123, 45_999, 65_535, 65_536, 1 << 20, 1 << 40] {
+                let t = failure_indexed_strength(m, bits, failures).unwrap();
+                let j = failures as f64 + 1.0;
+                assert!(
+                    per_block_bound(a, t) <= delta / (j * (j + 1.0)),
+                    "{a} {failures}"
+                );
+            }
+        }
+
+        assert_eq!(failure_indexed_strength(0, 32, 0), None);
+        // One bit per test at q = 3: 32 bits, one for j (j + 1) = 2, and the rounding slack.
+        assert_eq!(failure_indexed_strength(1024, 32, 0), Some(34));
+        assert_eq!(failure_indexed_strength(1, 32, 0), None);
+        assert!(failure_indexed_strength(small, 32 * MAX_ZERO_TESTS, 0).is_none());
+    }
+
+    /// A fixed strength states no whole-call bound, and still returns the exact basis here.
+    #[test]
+    fn test_a_fixed_strength_states_no_bound() {
         let system = katsura::<5, F>();
         let order = MonomialOrder::GradedReverseLexicographic;
         let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
-        for max_blocks in [0, 1, 3, 17] {
+        for zero_tests in [1, 2, 5] {
             let configuration = MonteCarloZeros {
-                max_blocks,
+                policy: ZeroTestPolicy::Fixed { zero_tests },
                 ..MonteCarloZeros::new(9)
             };
-            let counts = agrees(
-                &system,
-                order,
-                &F4Options::default(),
-                configuration,
-                &expected,
-            );
-            assert!(counts.blocks as u64 <= max_blocks, "{counts:?}");
-            if max_blocks == 0 {
-                assert_eq!(counts.unscreened_rows, counts.screened_rows);
-                assert_eq!(counts.combinations, 0);
-            }
+            let options = mc(&F4Options::default(), configuration);
+            let result = f4_monte_carlo(&system, order, &options).unwrap();
+            assert_eq!(result.basis, expected);
+            assert_eq!(result.guarantee.run_bound, 1.0);
+            assert_eq!(result.statistics.monte_carlo.strongest_test, zero_tests);
         }
+    }
+
+    /// A bound no number of tests under the limit reaches leaves every block to exact elimination.
+    #[test]
+    fn test_an_unreachable_bound_screens_nothing() {
+        let system = katsura::<5, F>();
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+        let configuration = MonteCarloZeros {
+            policy: ZeroTestPolicy::FailureIndexed {
+                bound_bits: 32 * MAX_ZERO_TESTS,
+            },
+            ..MonteCarloZeros::new(9)
+        };
+        let counts = agrees(
+            &system,
+            order,
+            &F4Options::default(),
+            configuration,
+            &expected,
+        );
+        assert_eq!(counts.unscreened_rows, counts.screened_rows);
+        assert_eq!((counts.blocks, counts.combinations), (0, 0));
     }
 
     /// Fault injection: zero tests discard every block untested. The basis loses relations, its
@@ -554,12 +743,12 @@ mod tests {
         let order = MonomialOrder::GradedReverseLexicographic;
         let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
         let blind = MonteCarloZeros {
-            zero_tests: 0,
+            policy: ZeroTestPolicy::Fixed { zero_tests: 0 },
             ..MonteCarloZeros::new(1)
         };
         let wrong = f4_monte_carlo(&system, order, &mc(&F4Options::default(), blind)).unwrap();
         assert_ne!(wrong.basis, expected);
-        assert_eq!(wrong.guarantee.whole_call_bound, 1.0);
+        assert_eq!(wrong.guarantee.wrong_output_bound(), 1.0);
         assert!(wrong.statistics.monte_carlo.discarded_blocks > 0);
 
         let checked = F4Options {
@@ -574,5 +763,41 @@ mod tests {
             f4_monte_carlo(&system, order, &mc(&checked, MonteCarloZeros::new(1))).unwrap();
         assert_eq!(honest.basis, expected);
         assert!(honest.guarantee.certified);
+        assert_eq!(honest.guarantee.wrong_output_bound(), 0.0);
+    }
+
+    /// Fault injection against the output check: it rejects the basis that lost relations, the
+    /// call returns the exact one and says so, and an honest run is accepted with the tighter
+    /// bound.
+    #[test]
+    fn test_a_wrong_zero_is_caught_by_the_output_check() {
+        let system = katsura::<4, F>();
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+        let blind = MonteCarloZeros {
+            policy: ZeroTestPolicy::Fixed { zero_tests: 0 },
+            output_check: 1,
+            ..MonteCarloZeros::new(1)
+        };
+        let rerun = f4_monte_carlo(&system, order, &mc(&F4Options::default(), blind)).unwrap();
+        assert_eq!(rerun.basis, expected);
+        assert_eq!(
+            rerun.guarantee.output_check,
+            OutputCheckOutcome::RejectedThenExact { repetitions: 1 }
+        );
+        assert!(rerun.guarantee.is_exact());
+        assert_eq!(rerun.statistics.monte_carlo.blocks, 0);
+
+        let honest = MonteCarloZeros {
+            output_check: 2,
+            ..MonteCarloZeros::new(1)
+        };
+        let checked = f4_monte_carlo(&system, order, &mc(&F4Options::default(), honest)).unwrap();
+        assert_eq!(checked.basis, expected);
+        assert_eq!(
+            checked.guarantee.output_check,
+            OutputCheckOutcome::Accepted { repetitions: 2 }
+        );
+        assert!(checked.guarantee.wrong_output_bound() < 0.5_f64.powi(61));
     }
 }

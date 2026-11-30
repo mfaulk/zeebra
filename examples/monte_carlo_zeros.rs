@@ -1,7 +1,8 @@
 //! #1184: exact F4 against Monte Carlo zero skipping on one frozen target, one worker.
 //!
 //! cargo run --release --example monte_carlo_zeros -- --target mq11-goldilocks \
-//!     [--seeds 1,2,3] [--tests 2] [--block N] [--reps 1] [--certify]
+//!     [--seeds 1,2,3] [--bound-bits 32 | --tests N] [--block N] [--check N] [--reps 1]
+//!     [--certify]
 //!
 //! Prints one JSON line per run: wall, basis digest, whether the basis equals the exact one, the
 //! exact route's zero rows and row operations, and the Monte Carlo screening counts. Walls are
@@ -12,6 +13,7 @@ use zeebra::{
     grobner::{
         differential::polynomial_to_string, external::corpus, f4_monte_carlo, f4_reported,
         F4Options, F4Statistics, MonteCarloZeros, ParallelForward, ParallelSymbolic,
+        ZeroTestPolicy,
     },
     util::{sha256_hex, Json},
     KnownOrder, MonomialOrder, MultivariatePolynomial,
@@ -25,7 +27,9 @@ const WIDE_CATALOG: &str = include_str!("../research/wide-corpus/cases.json");
 struct Args {
     target: String,
     seeds: Vec<u64>,
-    tests: u32,
+    tests: Option<u32>,
+    bound_bits: u32,
+    check: u32,
     block: Option<usize>,
     reps: usize,
     certify: bool,
@@ -35,7 +39,9 @@ fn parse_args() -> Args {
     let mut args = Args {
         target: String::new(),
         seeds: vec![1, 2, 3],
-        tests: 2,
+        tests: None,
+        bound_bits: 32,
+        check: 0,
         block: None,
         reps: 1,
         certify: false,
@@ -47,7 +53,9 @@ fn parse_args() -> Args {
         match flag.as_str() {
             "--target" => args.target = value(),
             "--seeds" => args.seeds = value().split(',').map(|s| s.parse().unwrap()).collect(),
-            "--tests" => args.tests = value().parse().unwrap(),
+            "--tests" => args.tests = Some(value().parse().unwrap()),
+            "--bound-bits" => args.bound_bits = value().parse().unwrap(),
+            "--check" => args.check = value().parse().unwrap(),
             "--block" => args.block = Some(value().parse().unwrap()),
             "--reps" => args.reps = value().parse().unwrap(),
             "--certify" => args.certify = true,
@@ -159,8 +167,14 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
     for &seed in &args.seeds {
         let options = F4Options {
             monte_carlo: Some(MonteCarloZeros {
-                zero_tests: args.tests,
+                policy: match args.tests {
+                    Some(zero_tests) => ZeroTestPolicy::Fixed { zero_tests },
+                    None => ZeroTestPolicy::FailureIndexed {
+                        bound_bits: args.bound_bits,
+                    },
+                },
                 block_rows: args.block,
+                output_check: args.check,
                 ..MonteCarloZeros::new(seed)
             }),
             ..exact_options.clone()
@@ -179,8 +193,10 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
                 counts(&result.statistics),
             );
             eprintln!(
-                "seed {seed}: per-block bound {:.3e}, whole-call bound {:.3e}",
-                result.guarantee.per_block_bound, result.guarantee.whole_call_bound
+                "seed {seed}: bound {:.3e}, {} failed blocks, check {:?}",
+                result.guarantee.wrong_output_bound(),
+                result.guarantee.failures,
+                result.guarantee.output_check
             );
         }
     }

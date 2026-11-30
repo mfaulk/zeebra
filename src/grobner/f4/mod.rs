@@ -63,7 +63,7 @@ pub use membership::{
     MembershipStatus, WitnessCertificationReport, WitnessError, WitnessLimit,
 };
 pub use monte_carlo::{
-    MonteCarloBasis, MonteCarloGuarantee, MonteCarloStatistics, MonteCarloZeros,
+    MonteCarloStatistics, MonteCarloZeros, ScreeningState, ZeroTestPolicy, MAX_ZERO_TESTS,
 };
 pub use observer::{trace_batches, BatchObserver, BatchTrace, TracedBatch};
 pub use options::{
@@ -102,6 +102,10 @@ use crate::{
             },
         },
         pairs::{CriterionCounts, CriticalPair, PairQueue},
+        probabilistic::{
+            randomized_output_check, OutputCheckOutcome, ProbabilisticBasis,
+            ProbabilisticGuarantee, ProbabilisticRoute,
+        },
     },
     poly::MonomialOrder,
     FiniteField, KnownOrder, Monomial, MultivariatePolynomial,
@@ -290,9 +294,13 @@ fn f4_into<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 ///
 /// Conventional F4 whatever [`F4Options::graded_engine`] says, with `options.monte_carlo` required.
 /// Every returned element is in the input ideal; the basis is the reduced Gröbner basis with
-/// probability at least `1 - whole_call_bound` under ideal draws. With [`F4Options::certify`] set,
-/// a dropped relation is [`F4Error::CertificationFailed`] instead, and a returned basis is exact.
-/// See `docs/research/monte-carlo-zero-skipping.md`.
+/// probability at least `1 - guarantee.wrong_output_bound()`, which under the default policy is
+/// fixed before the run at `2^-32` for every input.
+///
+/// Two options tighten that. [`MonteCarloZeros::output_check`] runs the randomized two-part check
+/// and, on a rejection, recomputes the basis exactly. [`F4Options::certify`] runs the exact
+/// certificate, and a dropped relation is then [`F4Error::CertificationFailed`].
+/// See `docs/guide/grobner-bases.md`, *Probabilistic bases*.
 ///
 /// ```
 /// use zeebra::{fields::Zp2147483647, grobner::{f4, f4_monte_carlo, F4Options, MonteCarloZeros},
@@ -303,9 +311,12 @@ fn f4_into<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 ///     ["x^2 + y*z - 1", "y^2 + x*z - 2", "z^2 + x*y - 3"]
 ///         .iter().map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect();
 /// let order = MonomialOrder::GradedReverseLexicographic;
-/// let options = F4Options { monte_carlo: Some(MonteCarloZeros::new(7)), ..F4Options::default() };
+/// let options = F4Options {
+///     monte_carlo: Some(MonteCarloZeros::from_entropy()),
+///     ..F4Options::default()
+/// };
 /// let result = f4_monte_carlo(&system, order, &options).unwrap();
-/// assert!(result.guarantee.whole_call_bound < 1e-12);
+/// assert!(result.guarantee.wrong_output_bound() <= 0.5_f64.powi(32));
 /// assert_eq!(result.basis, f4(&system, order).unwrap());
 /// ```
 ///
@@ -315,30 +326,63 @@ pub fn f4_monte_carlo<const N: usize, F: KnownOrder>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
     options: &F4Options,
-) -> Result<MonteCarloBasis<N, F>, F4Error> {
+) -> Result<ProbabilisticBasis<N, F>, F4Error> {
     let Some(configuration) = options.monte_carlo else {
         return Err(F4Error::InvalidOptions {
             reason: "f4_monte_carlo needs options.monte_carlo",
         });
     };
+    let configuration = configuration.resolved::<F>();
+    let screened = F4Options {
+        monte_carlo: Some(configuration),
+        ..options.clone()
+    };
     let mut statistics = new_statistics::<F>();
-    let basis = f4_run(
+    let mut basis = f4_run(
         generators,
         order,
-        options,
+        &screened,
         &mut observer::Ignore,
         &mut statistics,
         None,
     )?;
-    let atom = monte_carlo::atom::<F>();
-    let per_block_bound = monte_carlo::per_block_bound(atom, configuration.zero_tests);
-    Ok(MonteCarloBasis {
+    let failures = statistics.monte_carlo.failed_blocks as u64;
+
+    // The check's draws must not depend on the run's, so its seed is a separate stream of the
+    // call's seed. A certified basis is already exact and is not checked again.
+    let mut output_check = OutputCheckOutcome::NotRun;
+    let repetitions = configuration.output_check;
+    if repetitions > 0 && !options.certify {
+        let seed = configuration.for_batch(u64::MAX, 0).seed;
+        if randomized_output_check(generators, &basis, order, seed, repetitions).accepted {
+            output_check = OutputCheckOutcome::Accepted { repetitions };
+        } else {
+            let exact = F4Options {
+                monte_carlo: None,
+                ..options.clone()
+            };
+            statistics = new_statistics::<F>();
+            basis = f4_run(
+                generators,
+                order,
+                &exact,
+                &mut observer::Ignore,
+                &mut statistics,
+                None,
+            )?;
+            output_check = OutputCheckOutcome::RejectedThenExact { repetitions };
+        }
+    }
+    Ok(ProbabilisticBasis {
         basis,
-        guarantee: MonteCarloGuarantee {
-            configuration,
-            atom,
-            per_block_bound,
-            whole_call_bound: (per_block_bound * configuration.max_blocks as f64).min(1.0),
+        guarantee: ProbabilisticGuarantee {
+            route: ProbabilisticRoute::ConventionalF4,
+            seed: configuration.seed,
+            seed_source: configuration.seed_source,
+            atom: monte_carlo::atom::<F>(),
+            run_bound: configuration.run_bound(),
+            failures,
+            output_check,
             certified: options.certify,
         },
         statistics,
@@ -743,7 +787,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 let batch_options = F4Options {
                     monte_carlo: Some(configuration.for_batch(
                         statistics.batches as u64,
-                        statistics.monte_carlo.blocks as u64,
+                        statistics.monte_carlo.failed_blocks as u64,
                     )),
                     ..options.clone()
                 };
