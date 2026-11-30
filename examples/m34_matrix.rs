@@ -197,9 +197,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--hilbert" => a.hilbert = hilbert_selection(&value()?)?,
             "--research-envelope" => a.research_envelope = true,
-            "--matrix-side" => {
-                a.matrix_side = Some(value()?.parse().map_err(|_| "--matrix-side")?)
-            }
+            "--matrix-side" => a.matrix_side = Some(value()?.parse().map_err(|_| "--matrix-side")?),
             "--live-budget-mb" => {
                 let mb: usize = value()?.parse().map_err(|_| "--live-budget-mb")?;
                 a.live_budget = Some(mb.saturating_mul(1_000_000));
