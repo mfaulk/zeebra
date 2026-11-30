@@ -212,6 +212,11 @@ fn solve(input: &Value) -> Result<Value, String> {
     if !matches!(mode, "raw" | "certified") {
         return Err("unsupported objective".into());
     }
+    // #1332: false is the public plain-only route (`Params.signatures`), unmodified grobx.
+    let signatures = match input.get("signatures") {
+        None => true,
+        Some(v) => v.as_bool().ok_or("invalid signatures")?,
+    };
     let header = format!("{}\n{modulus}\n", variables.join(","));
     let mut engine_echo = Vec::new();
     let mut checker_echo = Vec::new();
@@ -241,6 +246,7 @@ fn solve(input: &Value) -> Result<Value, String> {
         input["wall_ns"].as_u64().ok_or("missing deadline")?,
     ));
     params.memory = input["rss_bytes"].as_u64();
+    params.signatures = signatures;
     if mode == "certified" {
         params.checker = Some(grobx::CheckerMode::Exact);
         params.cofactors = true;
@@ -470,5 +476,43 @@ mod tests {
         assert!(result["stopped"].is_string());
         assert!(result["certified"].is_null());
         assert!(result["basis"].is_null());
+    }
+    // #1332: `signatures: false` is grobx's public plain-only route, with the same basis.
+    #[test]
+    fn signatures_off_is_the_plain_route_with_the_same_basis() {
+        let runs = |out: &Value| -> Vec<String> {
+            out["report"]
+                .as_str()
+                .unwrap()
+                .lines()
+                .filter(|l| l.contains(" run number="))
+                .map(str::to_owned)
+                .collect()
+        };
+        for modulus in [32003u64, 2147483647, 18446744073709551557] {
+            let base = json!({"variables":["x","y","z"],"modulus":modulus,"order":"grevlex",
+                "workers":1,"mode":"raw","wall_ns":10000000000u64,"rss_bytes":1073741824u64,
+                "generators":["x^2+y*z-1","x*y+z^2-2","x*z+y^2-3"]});
+            let default = solve(&base).unwrap();
+            let mut plain = base.clone();
+            plain["signatures"] = json!(false);
+            let plain = solve(&plain).unwrap();
+            assert_eq!(plain["basis"], default["basis"]);
+            assert!(
+                runs(&default)
+                    .iter()
+                    .any(|l| l.contains("engine=signature"))
+            );
+            assert!(!runs(&plain).is_empty());
+            assert!(
+                runs(&plain)
+                    .iter()
+                    .all(|l| l.contains("engine=plain engine-by=signatures-off"))
+            );
+        }
+        let mut bad = json!({"variables":["x"],"modulus":32003,"order":"grevlex","workers":1,
+            "mode":"raw","wall_ns":10000000000u64,"rss_bytes":1073741824u64,"generators":["x^2"]});
+        bad["signatures"] = json!("false");
+        assert!(solve(&bad).is_err());
     }
 }

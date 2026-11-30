@@ -179,6 +179,43 @@ class Reader(unittest.TestCase):
             self.assertIn(f'| {label} |', text)
 
 
+class GrobxReplies(unittest.TestCase):
+    """#1332: a grobx arm counts only when its run reports what the arm claims."""
+    RUN = ('0.1 call entry=groebner\n0.2 run number=1 role=call engine=signature engine-by=signatures '
+           'field=gf64 reduce={} handover=on why=start\n')
+
+    def reply(self, reduce='rows reduce-by=research-gate', draws=0, digest='ab' * 32, modified=True):
+        out = dict(report=self.RUN.format(reduce), stopped=None, solve_ns=5, basis='', input=dict(wall_ns=9),
+                   research_gates=dict(random_tests=False, draws=draws),
+                   research_identity=json.dumps(dict(digest=digest)))
+        if modified:
+            out['configuration'] = 'modified'
+        return json.dumps(out).encode()
+
+    def parse(self, arm, stdout, patch='ab' * 32):
+        return sb.parse_reply(arm, stdout, record=None, patch=patch)
+
+    def test_a_gated_reply_that_drew_or_tested_is_unobserved(self):
+        status, _, digest, extra = self.parse('grobx-gated', self.reply(draws=2))
+        self.assertEqual((status, digest, extra['unobserved']), ('unobserved', None, '2 random draws'))
+        status, _, _, extra = self.parse('grobx-gated', self.reply(reduce='tests'))
+        self.assertEqual((status, extra['unobserved']), ('unobserved', 'run took tests'))
+
+    def test_a_gated_reply_from_another_patch_is_unobserved(self):
+        status, _, _, extra = self.parse('grobx-gated', self.reply(digest='cd' * 32))
+        self.assertEqual(status, 'unobserved')
+        self.assertIn('is not the manifest', extra['unobserved'])
+
+    def test_a_stock_arm_refuses_the_modified_build(self):
+        status, _, _, extra = self.parse('grobx', self.reply(reduce='tests'), patch=None)
+        self.assertEqual((status, extra['unobserved']), ('unobserved', 'a modified build on a stock arm'))
+
+    def test_an_unobserved_attempt_is_not_a_sample(self):
+        records = [dict(r, status='unobserved') if r['arm'] == 'grobx-gated' and r['id'] == 'eco-12@p64' else r
+                   for r in campaign()]
+        self.assertEqual(score(records)['Q2b']['per_row']['eco-12@p64'][0], 'incomplete')
+
+
 def bench_job():
     path = ROOT / 'tools' / 'bench-job'
     loader = importlib.machinery.SourceFileLoader('bench_job', str(path))
@@ -240,6 +277,7 @@ class Manifests(unittest.TestCase):
         gated = next(arm for arm in short['arms'] if arm['name'] == 'grobx-gated')
         self.assertEqual(gated['configuration'], 'modified')
         self.assertIn('ab' * 32, gated['build']['comparand'])
+        self.assertEqual(gated['patch_sha256'], 'ab' * 32)
         prob = next(arm for arm in short['arms'] if arm['name'] == 'zeebra-prob')
         self.assertIn('--probabilistic', prob['argv'])
 

@@ -26,6 +26,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import bench_stats  # noqa: E402
+sys.path.insert(0, str(ROOT / 'tools' / 'external' / 'grobx-driver' / 'research' / 'm36-gates'))
+import observe  # noqa: E402
 
 CAP_S = 300                      # the in-solver cap, as M35
 CAP_BYTES = 16 * 2**30
@@ -160,6 +162,7 @@ def grobx_arm(arm, binary, request, patch=None):
                argv=[f'{{inputs[{request}]}}'], workers=[1], library=arm)
     if patch is not None:
         out['configuration'] = 'modified'
+        out['patch_sha256'] = patch  # the provisioner's identity digest (m36-gates/provision.py)
     return out
 
 
@@ -232,8 +235,9 @@ def manifest(a):
 # Extraction: a job's journal to attempt records.
 # ------------------------------------------------------------------------------------------------
 
-def parse_reply(arm, stdout, record):
-    """(status, call_ns, digest, extra) from one attempt's last stdout line."""
+def parse_reply(arm, stdout, record, patch=None):
+    """(status, call_ns, digest, extra) from one attempt's last stdout line. `patch` is the gated
+    arm's patch digest from its manifest; a gated reply from another build is not counted."""
     try:
         reply = json.loads(stdout.decode(errors='replace').strip().splitlines()[-1])
     except (ValueError, IndexError):
@@ -247,8 +251,17 @@ def parse_reply(arm, stdout, record):
         return status, reply.get('call_ns'), reply.get('basis_sha256') if status == 'complete' else None, extra
     deadline = (reply.get('input') or {}).get('wall_ns')
     extra = dict(deadline_ns=deadline, stopped=reply.get('stopped'))
+    if arm == GROBX_GATED:
+        identity = json.loads(reply.get('research_identity') or '{}')
+        extra['patch_digest'] = identity.get('digest')
     if reply.get('stopped'):
         return 'stopped', reply.get('solve_ns'), None, extra
+    # #1332: an arm is what its run reports, not what its request asked for.
+    reason = observe.observed(arm, reply)
+    if reason is None and arm == GROBX_GATED and patch is not None and extra['patch_digest'] != patch:
+        reason = f'patch digest {extra["patch_digest"]} is not the manifest\'s {patch}'
+    if reason is not None:
+        return 'unobserved', reply.get('solve_ns'), None, dict(extra, unobserved=reason)
     if arm == GROBX_CERTIFIED:
         return ('complete' if reply.get('certified') else 'uncertified'), reply.get('solve_ns'), None, extra
     sys.path.insert(0, str(ROOT / 'tools'))
@@ -270,7 +283,8 @@ def extract(a):
         record = json.loads(Path(a.inputs, cell['instance'], 'record.json').read_text())[0]
         verdict = (md.get('contamination') or {}).get('verdict')
         if attempt['status'] == 'ok':
-            status, call_ns, digest, extra = parse_reply(cell['arm'], attempt['stdout'], record)
+            status, call_ns, digest, extra = parse_reply(cell['arm'], attempt['stdout'], record,
+                                                         patch=manifest_arms[cell['arm']].get('patch_sha256'))
         else:
             status, call_ns, digest, extra = attempt['status'], None, None, {}
         out.append(dict(id=f'{row}@{field}', arm=cell['arm'], workers=cell['workers'], rep=cell['rep'],
