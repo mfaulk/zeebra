@@ -631,7 +631,7 @@ fn test_live_budget_that_suffices_at_one_worker_suffices_at_every_team() {
 #[test]
 fn test_default_live_budget_reaches_the_signature_engine() {
     let shipping = F4Options::default();
-    assert_eq!(shipping.max_live_bytes, 2_000_000_000);
+    assert_eq!(shipping.max_live_bytes, 3_000_000_000);
     assert_eq!(
         SigF4Options::default().max_live_bytes,
         Some(shipping.max_live_bytes)

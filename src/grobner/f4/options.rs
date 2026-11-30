@@ -718,7 +718,7 @@ pub struct F4Options {
     /// enforced, and [`live_entry_allowance`](Self::live_entry_allowance) is the smaller of the two.
     ///
     /// **At [`recommended`](Self::recommended) they are numerically identical over a 16-byte
-    /// entry** — `2_000_000_000 / 16` is exactly `125_000_000`. Assigning
+    /// entry** — `3_000_000_000 / 16` is exactly `187_500_000`. Assigning
     /// either alone therefore leaves the other binding at precisely the old value;
     /// [`with_live_budget`](Self::with_live_budget) sets both from one number (#322).
     ///
@@ -1096,10 +1096,10 @@ impl F4Options {
     ///
     /// # Live budgets (#659, #490, #1186)
     ///
-    /// 125 million entries and 2 billion bytes: fixed constants, the same on every machine and at
+    /// 187.5 million entries and 3 billion bytes: fixed constants, the same on every machine and at
     /// every worker count, so a refusal reproduces. They are the smallest round values that admit
     /// the rows #1186 lists as stopping on the earlier 32 million entries and 512 million bytes
-    /// alone, with 21% headroom above the largest charge among them (1,649,544,032 bytes).
+    /// alone, with 29% headroom above the largest charge among them (2,318,108,944 bytes).
     /// See `docs/research/f4-live-budget.md` for each admitted row's measured peak resident
     /// size and for what still refuses. [`baseline`](Self::baseline) retains 20 million entries
     /// and 320 million bytes.
@@ -1109,8 +1109,8 @@ impl F4Options {
     /// [`with_live_entries`](Self::with_live_entries) set both. These are payload limits, not RSS.
     pub fn recommended() -> Self {
         Self {
-            max_live_nonzeros: 125_000_000,
-            max_live_bytes: 2_000_000_000,
+            max_live_nonzeros: 187_500_000,
+            max_live_bytes: 3_000_000_000,
             elimination: Backend::Adaptive,
             reduction: ReductionStrategy::Structured,
             criteria: PairCriteria::ALL,
@@ -1262,8 +1262,8 @@ impl F4Options {
 impl Default for F4Options {
     /// The recommended strategies and live budget.
     ///
-    /// 125 million entries and 2 billion bytes bind together over 16-byte entries. Over
-    /// BN254's 40-byte entries, the byte limit admits 50 million. This does not bound process
+    /// 187.5 million entries and 3 billion bytes bind together over 16-byte entries. Over
+    /// BN254's 40-byte entries, the byte limit admits 75 million. This does not bound process
     /// RSS. [`F4Options::baseline`] retains the earlier budgets and strategies for ablations.
     fn default() -> Self {
         Self::recommended()
@@ -1583,15 +1583,15 @@ mod tests {
         assert_eq!(F4Options::baseline().max_live_bytes, 320_000_000);
     }
 
-    /// #1186: the recommended live budget is 2 GB and 125 million entries, at least 20% above the
+    /// #1186: the recommended live budget is 3 GB and 187.5 million entries, at least 20% above the
     /// largest charge among the limit-only rows it admits, and the baseline keeps its own.
     #[test]
     fn test_recommended_live_budget_admits_the_limit_only_rows() {
         let options = F4Options::recommended();
-        assert_eq!(options.max_live_bytes, 2_000_000_000);
-        assert_eq!(options.max_live_nonzeros, 125_000_000);
-        // `zb-ps-8-8-d3-t10-s1`'s largest signature batch, the largest admitted charge.
-        let largest_admitted_charge = 1_649_544_032usize;
+        assert_eq!(options.max_live_bytes, 3_000_000_000);
+        assert_eq!(options.max_live_nonzeros, 187_500_000);
+        // Dense MQ14 (`mq-full-14-s0`) over a 64-bit field: the largest admitted charge.
+        let largest_admitted_charge = 2_318_108_944usize;
         assert!(options.max_live_bytes >= largest_admitted_charge / 5 * 6);
         assert_eq!(F4Options::baseline().max_live_nonzeros, 20_000_000);
         assert_eq!(F4Options::baseline().max_live_bytes, 320_000_000);
@@ -1622,7 +1622,7 @@ mod tests {
         // The shipping path still contains no timing.
         assert!(!options.measure_stages);
         // The recommended live allowance also covers the measured reduced-row envelope.
-        assert_eq!(options.max_live_nonzeros, 125_000_000);
+        assert_eq!(options.max_live_nonzeros, 187_500_000);
         assert_eq!(
             options.max_matrix_rows,
             F4Options::baseline().max_matrix_rows
@@ -1739,7 +1739,7 @@ mod tests {
             options.max_live_bytes,
             options.max_live_nonzeros * F4Options::bytes_per_entry::<Narrow>()
         );
-        assert_eq!(options.live_entry_allowance::<Narrow>(), 125_000_000);
+        assert_eq!(options.live_entry_allowance::<Narrow>(), 187_500_000);
         assert!(
             !options.bytes_bind_first::<Narrow>(),
             "with the two budgets equal the older one must be the one reported"
@@ -1764,7 +1764,7 @@ mod tests {
             lifted.entry_budget_error::<Narrow>(default.max_live_nonzeros + 112),
             F4Error::TooManyLiveBytes {
                 bytes: (default.max_live_nonzeros + 112) * 16,
-                limit: 2_000_000_000
+                limit: 3_000_000_000
             },
             "the refusal must not name the 800000000 the caller set and the run never met"
         );
@@ -1804,7 +1804,7 @@ mod tests {
     #[test]
     fn test_the_byte_budget_binds_first_over_a_wide_field() {
         let options = F4Options::default();
-        assert_eq!(options.live_entry_allowance::<Bn254Fr>(), 50_000_000);
+        assert_eq!(options.live_entry_allowance::<Bn254Fr>(), 75_000_000);
         assert!(options.bytes_bind_first::<Bn254Fr>());
         // The byte budget keeps the allowed payload constant across field widths.
         assert_eq!(
