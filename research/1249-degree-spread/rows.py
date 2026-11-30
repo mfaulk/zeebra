@@ -3,6 +3,7 @@
 
     rows.py development > development.json
     rows.py held-out    > held-out.json
+    rows.py second      > second.json         # the second read's fresh rows
     rows.py list                              # set, id and role, one per line
 
 Ladder and planted rows come from the #1007 structural generators (`tools/m34_structural_corpus.py`);
@@ -18,7 +19,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import m34_structural_corpus as corpus  # noqa: E402
 
 # The primes `sig_f4_study` instantiates at every variable count, beside the corpus's p31 and p64.
-corpus.FIELDS.update(goldilocks=2**64 - 2**32 + 1, w353=2**64 - 353, gf32003=32003)
+corpus.FIELDS.update(goldilocks=2**64 - 2**32 + 1, w353=2**64 - 353, gf32003=32003, gf31=31)
 PD = 'zb/planted-dense'
 PS = 'zb/planted-sparse'
 P = corpus.P
@@ -92,9 +93,25 @@ def column_minors_family(rng, n, column_degrees):
     return n, corpus.minors(matrix, 2, n), {}, []
 
 
+def products_family(rng, n, factor_degrees):
+    """f_i = g_i * h_i with g_i, h_i dense of the given degrees: dense mixed-degree generators that
+    are reducible, so neither planted nor a chain."""
+    dense = lambda d: corpus.random_poly(rng, corpus.monomials(n, range(n), 0, d))  # noqa: E731
+    return n, [corpus.mul(dense(a), dense(b)) for a, b in factor_degrees], {}, []
+
+
+def homogenized_family(rng, name, n):
+    """A ladder system in n variables made homogeneous with one more variable: every generator
+    homogeneous, on the degree profile of the ladder (Reimer's 2..n+1, Cyclic's 1..n)."""
+    equations = [{k + (max(map(sum, f)) - sum(k),): c for k, c in f.items()} for f in corpus.LADDERS[name](n)]
+    return n + 1, equations, {}, []
+
+
 HOM, CHAIN, MINORS = 'zb1249/sparse-homogeneous', 'zb1249/hidden-chain', 'zb1249/column-minors'
+PROD, HLAD = 'zb1249/dense-products', 'zb1249/homogenized-ladder'
 corpus.FAMILIES.update({THIN: thinned_family, STEPS: steps_family, HOM: homogeneous_family,
-                        CHAIN: hidden_chain_family, MINORS: column_minors_family})
+                        CHAIN: hidden_chain_family, MINORS: column_minors_family,
+                        PROD: products_family, HLAD: homogenized_family})
 
 
 def ladder(name, n):
@@ -114,8 +131,16 @@ def chain(n, degrees, seed, tag):
     return P(f'chain-{n}-{tag}-s{seed}', CHAIN, seed, n=n, degrees=degrees)
 
 
-def column_minors(n, column_degrees, seed):
-    return P(f'cmin-2x{len(column_degrees)}-n{n}-s{seed}', MINORS, seed, n=n, column_degrees=column_degrees)
+def column_minors(n, column_degrees, seed, tag=''):
+    return P(f'cmin-2x{len(column_degrees)}-n{n}{tag}-s{seed}', MINORS, seed, n=n, column_degrees=column_degrees)
+
+
+def products(n, factor_degrees, seed, tag):
+    return P(f'dprod-{n}-{tag}-s{seed}', PROD, seed, n=n, factor_degrees=factor_degrees)
+
+
+def homogenized(name, n):
+    return P(f'h{name}-{n}', HLAD, name=name, n=n)
 
 
 def steps(n, terms, homogeneous, seed):
@@ -187,6 +212,69 @@ HELD_OUT = [
     (ladder('eco', 10), ['p31'], 'adverse'),
 ]
 
+# Second read: declared on #1249 before any of these was solved by either arm. No row of the first
+# read's dense or homogeneous sets is here; shapes it used reappear only at a new seed and prime.
+# Sizes were chosen by analogy with the first read's base times, without solving anything.
+SECOND = [
+    # (A) planted dense: new seeds and primes, and four shapes the first read did not hold.
+    (planted(7, [2] * 4 + [4] * 3, 3, 'd2d4'), ['goldilocks'], 'dense'),
+    (planted(7, [2] * 4 + [4] * 3, 4, 'd2d4'), ['gf31'], 'dense'),
+    (planted(6, [3] * 4 + [5] * 2, 3, 'd3d5'), ['gf32003'], 'dense'),
+    (planted(8, [2] * 6 + [4] * 2, 2, 'd2d4'), ['w353'], 'dense'),
+    (planted(7, [2] * 3 + [3] * 2 + [4] * 2, 1, 'd2d3d4'), ['p31'], 'dense'),
+    (planted(6, [2] * 3 + [4] * 3, 2, 'd2d4'), ['gf32003'], 'dense'),
+    (planted(6, [2] * 4 + [5] * 2, 1, 'd2d5'), ['goldilocks'], 'dense'),
+    (planted(7, [2] * 5 + [4] * 3, 1, 'd2d4'), ['w353'], 'dense'),
+    (planted(6, [3] * 3 + [5] * 3, 1, 'd3x3d5x3'), ['p31'], 'dense'),
+    # (A) thinned planted at densities and sizes the first read did not hold.
+    (thinned(7, [2] * 4 + [4] * 3, 40, 3, 'd2d4'), ['gf32003'], 'dense'),
+    (thinned(6, [3] * 4 + [5] * 2, 30, 3, 'd3d5'), ['p31'], 'dense'),
+    (thinned(8, [2] * 6 + [4] * 2, 50, 1, 'd2d4'), ['goldilocks'], 'dense'),
+    # (A) other dense mixed-degree generators: chains, column minors, and products (new family).
+    (chain(6, [2] * 3 + [4] * 3, 2, 'd2d4'), ['goldilocks'], 'dense'),
+    (chain(7, [2] * 4 + [4] * 3, 1, 'd2d4'), ['p31'], 'dense'),
+    (chain(6, [2, 2, 3, 3, 4, 4], 1, 'd2d3d4'), ['w353'], 'dense'),
+    (column_minors(6, [1] * 3 + [2] * 3 + [3], 2, '-d123'), ['p31'], 'dense'),
+    (column_minors(7, [1] * 4 + [2] * 4, 1), ['gf32003'], 'dense'),
+    (column_minors(6, [1] * 3 + [2] * 3, 1), ['goldilocks'], 'dense'),
+    (products(6, [[1, 1]] * 3 + [[2, 2]] * 3, 1, 'd2d4'), ['p31'], 'dense'),
+    (products(7, [[1, 1]] * 4 + [[1, 3]] * 3, 1, 'd2d4'), ['goldilocks'], 'dense'),
+    # (B) Cyclic at primes no read of this rule has used (Goldilocks was #1076's, which opened #1249).
+    (ladder('cyclic', 7), ['w353'], 'homogeneous'),
+    (ladder('cyclic', 8), ['gf32003', 'w353'], 'homogeneous'),
+    # (B) Cyclic's degree profile on random supports, and sparse homogeneous systems off the ladder.
+    (steps(7, 12, True, 3), ['gf32003'], 'homogeneous'),
+    (steps(7, 8, True, 4), ['goldilocks'], 'homogeneous'),
+    (steps(6, 14, True, 5), ['p31'], 'homogeneous'),
+    (homogeneous(6, [2] * 3 + [4] * 3, 12, 2, 'd2d4'), ['goldilocks'], 'homogeneous'),
+    (homogeneous(7, [2] * 4 + [4] * 3, 8, 2, 'd2d4'), ['p31'], 'homogeneous'),
+    (homogeneous(6, [3] * 4 + [5] * 2, 10, 2, 'd3d5'), ['w353'], 'homogeneous'),
+    # (B) a family the rule never saw: ladders made homogeneous, none of their generators
+    # inhomogeneous. Homogenized Reimer keeps the structure the refusal is right about.
+    (homogenized('reimer', 6), ['p31'], 'homogeneous'),
+    (homogenized('reimer', 5), ['w353'], 'homogeneous'),
+    (homogenized('cyclic', 7), ['goldilocks'], 'homogeneous'),
+    # Adverse controls: the route must not change at any worker count.
+    (ladder('reimer', 6), ['p31', 'goldilocks'], 'adverse'),
+    (ladder('reimer', 7), ['gf32003'], 'adverse'),
+    ('sd-hairer-2', ['p31', 'p64'], 'adverse'),
+    ('sd-butcher', ['p31'], 'adverse'),
+    ('sd-fourbodyproblem', ['p31'], 'adverse'),
+    (steps(6, 8, False, 2), ['p31'], 'adverse'),
+    (steps(6, 10, False, 3), ['goldilocks'], 'adverse'),
+    (thinned(7, [2] * 4 + [4] * 3, 5, 2, 'd2d4'), ['p31'], 'adverse'),
+    (thinned(7, [2] * 4 + [4] * 3, 10, 3, 'd2d4'), ['p31'], 'adverse'),
+    (thinned(6, [3] * 4 + [5] * 2, 15, 3, 'd3d5'), ['gf32003'], 'adverse'),
+    (ladder('eco', 10), ['p31'], 'adverse'),
+    (ladder('katsura', 9), ['p31'], 'adverse'),
+    (ladder('noon', 7), ['goldilocks'], 'adverse'),
+]
+# The first read's 16 route-changing rows and the issues' development rows, re-read as a
+# reproduction. They gate nothing where the candidate changes their route; where it does not
+# (Cyclic at 16 workers) they are adverse controls like any other.
+REPRODUCTION = ([(p, f, r) for p, f, r in HELD_OUT if r != 'adverse']
+                + [(p, f, r) for p, f, r in DEVELOPMENT[:5]])
+
 
 def records(rows, split):
     public = {r['id']: r for r in json.loads(PUBLIC.read_text())}
@@ -206,7 +294,7 @@ def records(rows, split):
 
 
 def main():
-    sets = {'development': DEVELOPMENT, 'held-out': HELD_OUT}
+    sets = {'development': DEVELOPMENT, 'held-out': HELD_OUT, 'second': SECOND}
     if sys.argv[1] == 'list':
         for split, rows in sets.items():
             for rec in records(rows, split):

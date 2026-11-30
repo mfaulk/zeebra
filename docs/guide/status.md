@@ -45,6 +45,13 @@ records every attempt, including those that failed or hit a limit.
   off the rows it slows. On conventional F4's forward pass it stays opt-in
   (`F4Options::prime31_lane`), because forced on it costs Noon 7–9%
   ([control reads](../../research/1273-lane31-default/README.md)).
+- `GradedEngine::Adaptive` still keeps inputs with spread generator degrees on conventional F4
+  (`ShippingReason::DegreeSpread`). A narrower refusal was read twice on held-out rows and not
+  adopted ([note](../research/degree-spread-dispatch.md), measured at `4ab1027c` against
+  `76a024c9`). Dense mixed-degree inputs ran at 0.15× of the default at one worker and 0.34× at 16
+  on the signature engine, but 14 short 16-worker cells never reached nine clean pairs, so its
+  gate was not shown. The one-worker exception for near-homogeneous inputs (Cyclic) is faster and
+  peaks at up to 1.19× the memory, over the 1.15× bound.
 - An opt-in Monte Carlo zero-skipping mode for conventional F4 (`f4_monte_carlo`) returns a
   distinct result type that carries its stated error bound, and certification makes its output
   exact ([note](../research/monte-carlo-zero-skipping.md)). It is never a default.
