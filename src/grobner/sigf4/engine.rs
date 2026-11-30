@@ -554,21 +554,7 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
     let direct = if inconsistent || early.is_some() {
         None
     } else {
-        let defaults = F4Options::default();
-        #[allow(unused_mut)]
-        let mut limits = columns::Limits {
-            rows: defaults.max_matrix_rows,
-            columns: defaults.max_matrix_columns,
-            live_entries: defaults.live_entry_allowance::<F>(),
-        };
-        #[cfg(any(test, feature = "research-sigf4"))]
-        if let Some(live) = options.interreduction_live_entries {
-            limits = columns::Limits {
-                rows: options.max_matrix_rows,
-                columns: options.max_matrix_columns,
-                live_entries: live,
-            };
-        }
+        let limits = interreduction_limits::<F>(options);
         let should_stop = || wall.is_some_and(|(clock, budget)| clock.elapsed() >= budget);
         // The research builds below materialize the signature basis after this stage.
         let release = !cfg!(any(
@@ -728,6 +714,25 @@ fn certified<const N: usize, F: FiniteField>(
     }
     stats.total = started.elapsed();
     Ok(reduced)
+}
+
+/// The column-space interreduction's limits (#1291): the run's own. Its matrix sides are the
+/// batch limits, and its live entries are what [`SigF4Options::max_live_bytes`] pays for over `F`,
+/// so a caller who raises the run's budget raises this stage's with it.
+pub(super) fn interreduction_limits<F: FiniteField>(options: &SigF4Options) -> columns::Limits {
+    #[allow(unused_mut)]
+    let mut live_entries = options.max_live_bytes.map_or(usize::MAX, |bytes| {
+        bytes / F4Options::bytes_per_entry::<F>()
+    });
+    #[cfg(any(test, feature = "research-sigf4"))]
+    if let Some(live) = options.interreduction_live_entries {
+        live_entries = live;
+    }
+    columns::Limits {
+        rows: options.max_matrix_rows,
+        columns: options.max_matrix_columns,
+        live_entries,
+    }
 }
 
 /// Lex, `Weighted` and `Block` are refused (plan §9.3): the engine's batches are degrees.

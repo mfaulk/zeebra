@@ -501,6 +501,48 @@ fn test_interreduction_builds_no_second_row_at_a_seed_lead() {
     assert_eq!((s.interreduction_rows, s.interreduction_products), (2, 0));
 }
 
+/// #1291: the column-space interreduction answers to the run's own limits: its matrix sides, and
+/// the entries its live-byte budget pays for over the field, unbounded when that is `None`.
+#[test]
+fn test_column_interreduction_takes_the_runs_limits() {
+    use super::engine::interreduction_limits;
+    use crate::grobner::F4Options;
+    let defaults = SigF4Options::default();
+    let entry = F4Options::bytes_per_entry::<Goldilocks>();
+    let limits = interreduction_limits::<Goldilocks>(&defaults);
+    assert_eq!(
+        (limits.rows, limits.columns),
+        (defaults.max_matrix_rows, defaults.max_matrix_columns)
+    );
+    assert_eq!(
+        limits.live_entries,
+        defaults.max_live_bytes.unwrap() / entry
+    );
+    let raised = SigF4Options {
+        max_live_bytes: Some(48 << 30),
+        max_matrix_rows: 7,
+        ..SigF4Options::default()
+    };
+    let limits = interreduction_limits::<Goldilocks>(&raised);
+    assert_eq!((limits.rows, limits.live_entries), (7, (48 << 30) / entry));
+    let unbounded = SigF4Options {
+        max_live_bytes: None,
+        ..SigF4Options::default()
+    };
+    assert_eq!(
+        interreduction_limits::<Goldilocks>(&unbounded).live_entries,
+        usize::MAX
+    );
+    let forced = SigF4Options {
+        interreduction_live_entries: Some(10),
+        ..raised
+    };
+    assert_eq!(
+        interreduction_limits::<Goldilocks>(&forced).live_entries,
+        10
+    );
+}
+
 /// A refused column-space interreduction falls back to the polynomial route with the same basis.
 #[test]
 fn test_refused_column_interreduction_falls_back_to_polynomials() {

@@ -27,6 +27,11 @@ change to `y` may break the public API.
   as a pivot unreduced, which was most of a batch's rank. Breaking: `MonteCarloZeros::block_rows`
   is replaced by `blocks: BlockPolicy`, whose default is 64 rows doubling after a block with no
   pivot. Counts and development timings are in `docs/research/m36-screening-census.md`.
+- The signature route's final interreduction answers to the run's limits (#1291), where it took
+  conventional F4's defaults whatever the caller set. Raising `F4Options::max_live_bytes` on
+  `f4_signature`, or `SigF4Options::max_live_bytes`, now raises that stage's matrix budget too.
+  Through `f4_signature` at default options the entry budget is unchanged; the stage's row and
+  column limits become the signature engine's.
 
 ## [0.2.0] - 2026-11-29
 
