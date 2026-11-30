@@ -51,6 +51,7 @@ case "$1" in
         python3 research/m36-scoreboard/test_scoreboard.py
         python3 research/1333-m36-panel/test_catalog.py
         python3 research/1333-m36-panel/catalog.py rows
+        python3 research/1333-m36-panel/catalog.py table research/1333-m36-panel/records/*.jsonl.gz | diff - research/1333-m36-panel/tables.md
         evidence="$(mktemp)"
         python3 research/waiting-row/evidence.py > "$evidence"
         diff -u research/waiting-row/evidence.json "$evidence"

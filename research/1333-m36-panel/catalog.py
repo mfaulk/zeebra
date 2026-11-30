@@ -45,9 +45,9 @@ def bits(p):
 
 
 def expand(declared):
-    """(family, row, field) for every row of every family, candidates included."""
+    """(family, row, field) for every row of every family, frontier rows included."""
     for family in declared['families']:
-        for row in family['rows'] + family.get('candidates', []):
+        for row in family['rows'] + family.get('frontier', []):
             for field in family['fields']:
                 yield family, row, field
 
@@ -230,6 +230,7 @@ def counts(a):
         stats = (out or {}).get('statistics') or {}
         append(a.out, dict(id=rec['id'], kind='counts', status=(out or {}).get('status', error),
                            call_ns=(out or {}).get('call_ns'), process_wall_ns=wall,
+                           basis_m33=(out or {}).get('basis_m33'),
                            **{k: stats.get(k) for k in COUNT_KEYS}))
         print(rec['id'], (out or {}).get('status', error), file=sys.stderr)
 
@@ -271,25 +272,54 @@ def read(paths):
     return out
 
 
+HEADER = [
+    '# #1333: counts, band check and reference digests (development rows only)',
+    '',
+    '**Measured at:** `a99610ad` for `m34_matrix` and `m33_qualify` (release, thin LTO, #1359); '
+    '`9dbe9a7c` for `sig_f4_study` (release, fat LTO). The only library change between them is '
+    "#1337's opt-in false-zero injection, off unless `SigF4Options::false_zero` is set, so the counts "
+    'hold at `a99610ad`. grobx is 0.155.1 (`8005a2a`), the M33 pin, through the normal driver.',
+    '',
+    '**Across profiles:** Zeebra times are from the thin-LTO release build and counts from the fat one. '
+    'Counts do not depend on the profile; the times are a band check, not a ratio.',
+    '',
+    'One worker, macOS aarch64, three streams at once, 300 s cap. Laptop times decide nothing; they '
+    'check that a row completes within 150 s on both sides (README.md). A count on a stopped row is '
+    'the count at the stop. Regenerate with `catalog.py table records/*.jsonl.gz`.',
+    '',
+]
+
+
+def short(status):
+    """A status for a table cell: the live-entry stop by name, a panic by its message, one line."""
+    if 'live entries were needed' in status:
+        return 'stopped: live-entry budget (512 MB)'
+    if 'panicked' in status:
+        return 'not run: ' + status.strip().splitlines()[-2].strip()
+    return status.splitlines()[0]
+
+
 def table(a):
     declared = panel()
     by = {}
     for r in read(a.records):
         by.setdefault(r['id'], {})[r['kind']] = r
-    lines = []
+    lines = list(HEADER)
     for family in declared['families']:
-        if not family.get('candidates'):
+        if 'frontier' not in family:
             continue
         lines += ['', f'### {family["regime"]}: {family["lineage"]}', '',
                   '| Row | Status | Reducer rows | Largest matrix | Products (G) | On zero rows | Peak nonzeros '
                   '| Zeebra exact (s) | grobx (s) |', '|---|---|--:|---|--:|--:|--:|--:|--:|']
-        for row in family['rows'] + family['candidates']:
+        for row in family['rows'] + family['frontier']:
             for field in family['fields']:
                 rid = f'{row}@{field}'
                 if split_of(declared, family, row, field) == 'untouched':
                     continue
                 c, ref, g = (by.get(rid, {}).get(k) or {} for k in ('counts', 'reference', 'grobx'))
-                chosen = '' if row in family['rows'] else ' (candidate)'
+                if c.get('status'):
+                    c = dict(c, status=short(c['status']))
+                chosen = '' if row in family['rows'] else ' (frontier)'
                 def s(ns):
                     return f'{ns / 1e9:.2f}' if ns else '—'
                 prod = c.get('coefficient_products')
@@ -302,6 +332,19 @@ def table(a):
                     f'| `{rid}`{chosen} | {c.get("status", "—")} | — | — | — | — | — ')
                 lines[-1] += (f'| {s(ref.get("call_ns")) if ref.get("status") == "complete" else ref.get("status", "—")} '
                               f'| {s(g.get("solve_ns")) if g.get("status") == "complete" else g.get("status", "—")} |')
+    lines += ['', '### Exact reference digests (development rows)', '',
+              '| Row | Scored | Status | Route | Zeebra exact (s) | `reduced-basis-v1` |', '|---|---|---|---|--:|---|']
+    for family, row, field in expand(declared):
+        if split_of(declared, family, row, field) == 'untouched':
+            continue
+        rid = f'{row}@{field}'
+        ref = by.get(rid, {}).get('reference') or {}
+        status, route = ref.get('status', '—'), ref.get('route') or '—'
+        if 'TooManyLiveBytes' in route:
+            route = 'shipping fallback: live-entry budget (512 MB)'
+        seconds = f'{ref["call_ns"] / 1e9:.2f}' if ref.get('status') == 'complete' else '—'
+        lines.append(f'| `{rid}` | {"yes" if row in family["rows"] else "frontier"} | {status} '
+                     f'| {route} | {seconds} | `{ref.get("basis_sha256") or "—"}` |')
     print('\n'.join(lines).lstrip('\n'))
 
 

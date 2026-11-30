@@ -19,7 +19,7 @@ DECLARED = catalog.panel()
 class Split(unittest.TestCase):
     def split(self, rid):
         row, field = rid.split('@')
-        family = next(f for f in DECLARED['families'] if row in f['rows'] + f.get('candidates', []))
+        family = next(f for f in DECLARED['families'] if row in f['rows'] + f.get('frontier', []))
         return catalog.split_of(DECLARED, family, row, field)
 
     # M35's confirmation set stays untouched; the 2^64 - 353 support is untouched for every regime.
@@ -41,15 +41,15 @@ class Split(unittest.TestCase):
 
 
 class Rows(unittest.TestCase):
-    # The scored rows are the scoreboard's panel shape, with no candidate among them.
+    # The scored rows are the scoreboard's panel shape, with no frontier row among them.
     def test_scoreboard_reads_the_rows(self):
         rows = catalog.scoreboard_rows(DECLARED)
         with tempfile.NamedTemporaryFile('w', suffix='.json') as f:
             json.dump(dict(rows=rows), f)
             f.flush()
             self.assertEqual(scoreboard.load_panel(f.name)['rows'], rows)
-        candidates = {c for f in DECLARED['families'] for c in f.get('candidates', [])}
-        self.assertFalse({r['id'].split('@')[0] for r in rows} & candidates)
+        frontier = {c for f in DECLARED['families'] for c in f.get('frontier', [])}
+        self.assertFalse({r['id'].split('@')[0] for r in rows} & frontier)
         self.assertEqual({r['bits'] for r in rows if r['id'].endswith('@m31')}, {31})
         self.assertEqual({r['bits'] for r in rows if not r['id'].endswith('@m31')}, {64})
 
