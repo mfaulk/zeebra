@@ -23,7 +23,9 @@ python3 $S manifest ... --job extend --rows ID,... --reps 4 > extend.json       
 
 The manifest options name each arm's binary and flags: `--zeebra`, `--zeebra-commit`, `--exact`
 (default `--engine adaptive`), `--probabilistic`, `--grobx`, `--grobx-gated` and `--gated-patch`.
-`--agent` is the claim id.
+`--agent` is the claim id. `--zeebra` is a `cargo build --profile release-fat` binary: the manifest
+declares that profile, and `tools/bench-job` refuses a publication job whose binary says otherwise
+(#1173).
 
 ## How the plan's rules are read
 
