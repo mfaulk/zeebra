@@ -14,6 +14,7 @@ The read was declared on #1249 before it ran.
 | `probe-dev.jsonl`, `tables-dev.md` | Its records and rendered tables. |
 | `attempts-11a8bc4d5bfa.jsonl.gz`, `table-deciding.md` | The deciding read's 1395 attempts (`campaign.py extract`) and its scored table. Development mode. |
 | `campaign.py` | The deciding read: `inputs`, the `tools/bench-job` `manifest`, `extract` and the scored `table`. |
+| `second.py` | The second read: the same four steps for `rows.py second`, plus `short` (the cells the one predeclared extension re-reads). Its `table` applies the 20 ms floor and reads peak RSS against the base arm's own spread. |
 
 ## Reproducing
 
@@ -34,6 +35,15 @@ python3 research/1249-degree-spread/campaign.py manifest --base BASE_BIN --base-
 tools/bench-job submit manifest.json          # prints the job id; run it per docs/guide/benchmarking.md
 python3 research/1249-degree-spread/campaign.py extract --job-dir /buildcache/bench-jobs/<job-id> > attempts.jsonl
 python3 research/1249-degree-spread/campaign.py table attempts.jsonl
+
+# second read: both arms built with `--profile release-fat` from `git archive <commit>`
+python3 research/1249-degree-spread/second.py inputs --out inputs
+python3 research/1249-degree-spread/second.py manifest --base BASE_BIN --base-commit 4ab1027c... \
+    --rule RULE_BIN --rule-commit 76a024c9... --inputs inputs --mode publication \
+    --agent "$(scripts/agent/zb-claim.sh id)" > manifest.json
+tools/bench-job submit manifest.json
+python3 research/1249-degree-spread/second.py extract --job-dir /buildcache/bench-jobs/<job-id> > attempts.jsonl
+python3 research/1249-degree-spread/second.py table attempts.jsonl
 ```
 
 `campaign.py table` scores a cell by what the candidate does to it. A cell whose route changes is

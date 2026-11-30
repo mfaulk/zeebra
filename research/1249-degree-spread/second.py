@@ -36,8 +36,12 @@ PARTS = {'dense': (1, 16), 'homogeneous': (1,)}
 
 def selected():
     """(record, split, role) for every row of the job."""
+    # The development targets carry the role `target` in `rows.py`; here they are reproduction rows of
+    # the part that admits them.
+    part = lambda r: (r['read']['role'] if r['read']['role'] in PARTS  # noqa: E731
+                      else 'homogeneous' if r['id'].startswith('cyclic') else 'dense')
     return ([(r, 'second', r['read']['role']) for r in rows.records(rows.SECOND, 'second')]
-            + [(r, 'reproduction', r['read']['role']) for r in rows.records(rows.REPRODUCTION, 'reproduction')])
+            + [(r, 'reproduction', part(r)) for r in rows.records(rows.REPRODUCTION, 'reproduction')])
 
 
 def inputs(a):
