@@ -374,6 +374,8 @@ Every M33 figure is taken in one of two modes (plan §11.2,
   non-bench CPUs. The clock is fixed if #954 qualifies, otherwise boost, recorded, and the same for
   every arm.
 
+The two modes are also built differently; see *Which profile a figure is built with* below.
+
 `tools/bench_contamination.py` holds the rules, so every runner journals the same verdict:
 
 | rule | dev | publication |
@@ -419,6 +421,58 @@ stricter reading.
 Calibration is pending: an A/A and a 5% A/B on Eco-12 1 w and MQ10 16 w under idle, build,
 memory-bandwidth and fixed-clock conditions, run as `bench-job` jobs (`research/m33-calibration/`). Until it
 does, nobody has measured which conditions dev mode tolerates.
+
+### Which profile a figure is built with (#1173)
+
+`Cargo.toml` has two optimized profiles, and the mode decides which one a measured binary comes from
+(`docs/guide/development.md`, *Build configuration*, has the build times and the measured runtime
+gap):
+
+| mode | profile | build | why |
+|---|---|---|---|
+| dev | `release` (`lto = "thin"`, 16 codegen units) | `cargo build --release …` | a rebuild is about 80 s where the fat build takes eleven minutes, and a paired ratio between two arms of one profile does not need the slower build |
+| publication | `release-fat` (`lto = "fat"`, 1 codegen unit) | `cargo build --profile release-fat …` | the build every published figure and frozen baseline has been taken under, so figures stay comparable across the switch |
+
+Rules that follow:
+
+- **Both arms of a ratio are one profile.** A dev A/B builds both sides with `--release`; a
+  thin-against-fat ratio measures the profile, which is #1171's subject and nobody else's.
+- **A comparand head-to-head is `release-fat` on both sides.** The provisioning scripts build the
+  Rust comparand drivers with `--profile release-fat` (`docs/guide/external-engines.md`), so
+  Zeebra's side is built the same way even for a development-mode look at a competitor.
+- **`cargo bench` is a development read.** `bench` inherits `release`. Criterion output is published
+  only from `cargo bench --profile release-fat`.
+- **Multi-limb field work is read under `release-fat`** until #1350 re-measures the 20–39% loss
+  `release` showed there.
+- **Binaries built before #1173 merged are fat-LTO builds**, whatever their path says: `release` was
+  the fat profile then. A read in flight across the merge measures the binaries it already built
+  and is unaffected; rebuild after rebasing over it and `target/release/` is the thin build.
+
+The profile is read from the binary, not taken from the caller. Every artifact linking `zeebra`
+embeds a `zeebra-build-profile: profile=…; opt-level=…; lto=…; codegen-units=…` line
+(`src/util/build_profile.rs`), and `tools/bench-job submit` reads it:
+
+- A **publication** job is refused at submit unless every Zeebra arm's stamp says `opt-level=3`,
+  `lto=fat`, `codegen-units=1` and names the profile its manifest declares in `build.profile`. A
+  thin-LTO binary therefore never produces a publication figure, and the fix is in the message:
+  rebuild with `--profile release-fat`, or submit in dev mode. A pre-#1173 `release` stamp passes,
+  because it has those settings.
+- A Zeebra binary with **no stamp** — built at a commit before #1173, without having called
+  `build_profile()` — cannot be verified and is refused too, unless the arm says why in
+  `build.profile_unverified` (a sentence: the commit, and how it was built). A frozen baseline at an
+  older commit is the intended use. The report then prints `unverified: <reason>` for that arm.
+- A comparand arm (`build.comparand`) carries no Zeebra stamp and is accepted on its provenance; if
+  it does embed one, the same settings rule applies.
+- In **dev** mode nothing is refused. In both modes the stamps are saved in the job directory as
+  `builds.json`, `report` prints them in the provenance table as *built as*, and `scoreboard` writes
+  the stamp, when there is exactly one, as the row's `environment.build`.
+
+Check a binary by hand with `strings -a <binary> | grep zeebra-build-profile`.
+
+One setting the stamp does not carry: build a measured binary with `CARGO_INCREMENTAL=0`. The
+development workstation's shells export `CARGO_INCREMENTAL=1`, which overrides the profile and makes
+a `--release` or `--profile release-fat` build incremental; its effect on runtime has not been
+measured (#1350).
 
 ### Fixed clock (#954)
 
@@ -480,8 +534,8 @@ tools/bench-reserve.sh release
 **Reading a report.** `report` renders Markdown (`--json` gives the same data) from the journal
 alone, through `tools/bench_stats.py` (*Statistics and verdicts* below):
 
-- **Provenance:** job id, mode, manifest and journal SHA-256s, each arm's commit, binary SHA-256 and
-  build, cpus, reservation (CCD-scoped in dev mode, exclusive in publication mode), clock governor
+- **Provenance:** job id, mode, manifest and journal SHA-256s, each arm's commit, binary SHA-256,
+  declared build and the build stamp read out of the binary at submit (#1173), cpus, reservation (CCD-scoped in dev mode, exclusive in publication mode), clock governor
   the clock rule's grouping (`arm`, or `cell` for a verdict written before #996), how many attempts
   were clocked from each source (`perf-cycles`, `sampled`; from #999), and the session's median
   clock per group.
@@ -666,7 +720,7 @@ cat > /buildcache/cargo-target/zeebra-967/katsura-9.json <<JSON
 {"schema": "bench-job-manifest-v1", "mode": "dev",
  "context": {"issue": 967, "agent": "$(scripts/agent/zb-claim.sh id)"},
  "arms": [{"name": "en", "commit": "$C", "binary": "$B", "sha256": "$(sha256sum "$B" | cut -c1-64)",
-           "build": {"profile": "release", "flags": ".cargo/config.toml (x86-64-v3, fat LTO, 1 CGU)",
+           "build": {"profile": "release", "flags": ".cargo/config.toml (x86-64-v3)",
                      "recipe": "git archive $C | tar -x; cargo build --release --features research-sigf4 --example sig_f4_study"},
            "argv": ["--field", "{field}", "--name", "{name}", "--engine", "entry",
                     "--workers", "{workers}", "--wall-s", "180"]}],
@@ -678,7 +732,10 @@ JSON
 tools/bench-job submit /buildcache/cargo-target/zeebra-967/katsura-9.json
 ```
 
-`tools/test/bench-job-test.sh` covers submit refusals, plan determinism, SIGKILL and resume,
+A publication job uses `--profile release-fat` in the build and the recipe, `"profile":
+"release-fat"` in the manifest, and the binary under `target/release-fat/examples/`.
+
+`tools/test/bench-job-test.sh` covers submit refusals (the publication build rule among them), plan determinism, SIGKILL and resume,
 cancel, timeouts, retries and binary tampering with synthetic children and a fake reservation.
 
 ### Matching a rebuild to a measured binary by hash (#1021)

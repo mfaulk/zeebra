@@ -14,7 +14,9 @@ without saying which.
 ## Summary and recommendation
 
 **Recommended: P1, `lto = "thin"` with `codegen-units = 16`.** Not applied here; #1173 owns the
-change and the owner's sign-off on #1171 gates it.
+change and the owner's sign-off on #1171 gates it. (Signed off 2026-11-29 and applied by #1173: P1
+is `[profile.release]`, P0 is `[profile.release-fat]` and stays the publication build. #1350
+re-runs §3's runtime table on a quiet machine.)
 
 What it saves, against the current profile (P0: `lto = "fat"`, `codegen-units = 1`):
 

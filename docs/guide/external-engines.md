@@ -195,10 +195,10 @@ returns a lex basis, which its adapter does not substitute for an eliminant.
 
 ```sh
 . tools/external/env.sh
-cargo run --release --example competitive_sweep -- --characteristic 32003 --list
+cargo run --profile release-fat --example competitive_sweep -- --characteristic 32003 --list
 ZEEBRA_MACHINE="$(hostname)" ZEEBRA_AFFINITY=2 \
   tools/benchlock.sh eliminant taskset -c 2 \
-  cargo run --release --example competitive_sweep -- \
+  cargo run --profile release-fat --example competitive_sweep -- \
   --characteristic 32003 --row katsura-6 --task univariate-eliminant --measure --write
 cargo run --release --example competitive -- --write
 ```
@@ -360,7 +360,7 @@ export RUSTC_WRAPPER=""
 mkdir -p "$TMPDIR"
 . tools/external/env.sh
 cargo test --lib grobner::external::corpus::tests
-cargo build --release --example competitive_sweep
+cargo build --profile release-fat --example competitive_sweep
 # Checks all three rungs against the provisioned Julia, groebner-rs and grobx drivers.
 tools/benchlock.sh wide-planted-verify taskset -c 2 \
   cargo test --lib test_wide_planted_live_groebner_jl_agrees_on_complete_bases \
@@ -368,7 +368,7 @@ tools/benchlock.sh wide-planted-verify taskset -c 2 \
 # Repeat for each wide rung; keep each measured row in its own process.
 ZEEBRA_MACHINE="$(hostname)" ZEEBRA_AFFINITY=2 \
   tools/benchlock.sh wide-planted taskset -c 2 \
-  "$CARGO_TARGET_DIR/release/examples/competitive_sweep" \
+  "$CARGO_TARGET_DIR/release-fat/examples/competitive_sweep" \
   --characteristic 18446744073709551263 --row mq-planted-wide-6 \
   --task reduced-grobner-basis --wall 60 --measure --write
 ```
@@ -485,7 +485,17 @@ distribution's baseline and one built for the host is not a comparison of algori
 from source, the fix is to **match the floor** rather than record the gap, and raising it makes the
 *comparand* faster, so it is not a self-serving change. `provision.sh` now passes
 `-C target-cpu=x86-64-v3` (overridable with `ZEEBRA_EXT_DRIVER_TARGET_CPU`) and the driver's own
-`Cargo.toml` restates `lto = "fat"` and `codegen-units = 1`.
+`Cargo.toml` restates Zeebra's profiles.
+
+Since #1173 there are two of them, and **a head-to-head is `release-fat` on both sides**: fat LTO
+at one codegen unit, the build every published comparison has used. Each of the four drivers
+(`sagebrush-driver`, `groebner-driver`, `grobx-driver`, `sylvester-driver`) restates
+`[profile.release]` (`lto = "thin"`, 16 units) and `[profile.release-fat]`, the provisioning
+scripts build and install the `--profile release-fat` binary, and the recipes below build Zeebra's
+side with the same flag, into `$CARGO_TARGET_DIR/release-fat/`. `tools/check-driver-profiles.py`
+fails CI when a driver's profiles stop matching the root `Cargo.toml`. A driver installed before
+#1173 was built with `--release` under the old fat profile and is the same build; re-provisioning
+moves it to the new target directory.
 
 The part that makes it checkable is that **the comparand reports its own floor**: the driver prints
 `#isa floor:` from a compile-time `cfg!(target_feature = ..)` — the only sound instrument, since a
@@ -581,7 +591,7 @@ wide/extension fields, orders and tasks remain capability outcomes.
 ```sh
 tools/external/provision-sylvester.sh
 . tools/external/env.sh
-cargo build --release --example sylvester_comparison
+cargo build --profile release-fat --example sylvester_comparison
 ```
 
 Set `ZEEBRA_SYLVESTER_DRIVER` to override `sylvester-driver` on PATH. Build and scratch directories
@@ -603,7 +613,7 @@ One process per digest/engine, 60 s and 2 GiB per child phase:
 ```sh
 ZEEBRA_MACHINE=my-machine ZEEBRA_AFFINITY=2 \
   tools/benchlock.sh sylvester-one taskset -c 2 \
-  "$CARGO_TARGET_DIR/release/examples/sylvester_comparison" \
+  "$CARGO_TARGET_DIR/release-fat/examples/sylvester_comparison" \
   --engine sylvester --row katsura-4 --modulus 32003 --workers 1 \
   --wall 60 --rss-mib 2048 --output /buildcache/cargo-target/sylvester-row.json
 ```
@@ -613,7 +623,7 @@ Build first, then run the three-repetition alternating cohort under the measurem
 ```sh
 ZEEBRA_MACHINE=my-machine ZEEBRA_AFFINITY=2 \
   tools/benchlock.sh sylvester-cohort taskset -c 2 python3 tools/external/sylvester-cohort.py \
-  --binary "$CARGO_TARGET_DIR/release/examples/sylvester_comparison" \
+  --binary "$CARGO_TARGET_DIR/release-fat/examples/sylvester_comparison" \
   --scratch /buildcache/cargo-target/sylvester-cohort \
   --output research/competitive/results/sylvester-684.json.gz
 ```
@@ -645,7 +655,7 @@ tools/external/provision-groebner-rs.sh
 export CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-groebner-comparison
 export TMPDIR="$CARGO_TARGET_DIR/tmp"
 mkdir -p "$TMPDIR"
-RUSTC_WRAPPER='' cargo +1.99.1 build --release --example groebner_comparison
+RUSTC_WRAPPER='' cargo +1.99.1 build --profile release-fat --example groebner_comparison
 ```
 
 `ZEEBRA_GROEBNER_RS_DRIVER` overrides the executable; the default is `groebner-rs-driver` on PATH.
@@ -662,7 +672,7 @@ Use the one-row runner under the measurement lock, timeout and RSS guard from th
 guide, with `ZEEBRA_MACHINE` and `ZEEBRA_AFFINITY` set:
 
 ```sh
-"$CARGO_TARGET_DIR/release/examples/groebner_comparison"   --engine groebner-rs --row katsura-4 --modulus 32003 --workers 1   --wall 30 --rss-mib 1024 --output /buildcache/cargo-target/groebner-row.json
+"$CARGO_TARGET_DIR/release-fat/examples/groebner_comparison"   --engine groebner-rs --row katsura-4 --modulus 32003 --workers 1   --wall 30 --rss-mib 1024 --output /buildcache/cargo-target/groebner-row.json
 ```
 
 Repeat with `--engine zeebra` under identical conditions, interleaving repetitions. The runner
@@ -690,16 +700,16 @@ checks that actual affinity matches the declared affinity. It bounds each parent
 entering the measurement window:
 
 ```sh
-RUSTC_WRAPPER='' cargo +1.99.1 build --release --example groebner_comparison --example competitive
+RUSTC_WRAPPER='' cargo +1.99.1 build --profile release-fat --example groebner_comparison --example competitive
 ZEEBRA_MACHINE=my-machine ZEEBRA_AFFINITY=0-3 tools/benchlock.sh groebner-rs-cohort \
   taskset -c 0-3 python3 tools/external/groebner-cohort.py \
-  --binary "$CARGO_TARGET_DIR/release/examples/groebner_comparison" \
+  --binary "$CARGO_TARGET_DIR/release-fat/examples/groebner_comparison" \
   --scratch "$TMPDIR/groebner-cohort" \
   --output research/competitive/results/groebner-rs-678-v2.json
 ```
 
 `--append-history` explicitly appends those attempts to the main history; it preserves preceding
-records. Regenerate the display with `"$CARGO_TARGET_DIR/release/examples/competitive" --write`.
+records. Regenerate the display with `"$CARGO_TARGET_DIR/release-fat/examples/competitive" --write`.
 The dedicated driver CI workflow tests its locked workspace separately from root-crate CI.
 
 Completed Linux driver runs supplement supervisor RSS polling with a post-serialization kernel
@@ -722,7 +732,7 @@ despite its thread allowance parameter. No GPL engine code enters the root depen
 ```sh
 tools/external/provision-grobx.sh
 . tools/external/env.sh
-cargo build --release --example grobx_comparison
+cargo build --profile release-fat --example grobx_comparison
 ```
 
 `ZEEBRA_GROBX_DRIVER` selects the executable. The [driver contract](../../tools/external/grobx-driver/README.md)
@@ -746,7 +756,7 @@ For one bounded row, set a private `CARGO_TARGET_DIR` and `TMPDIR` on the build-
 ```sh
 ZEEBRA_MACHINE=my-machine ZEEBRA_AFFINITY=2 \
   tools/benchlock.sh grobx-one taskset -c 2 \
-  "$CARGO_TARGET_DIR/release/examples/grobx_comparison" \
+  "$CARGO_TARGET_DIR/release-fat/examples/grobx_comparison" \
   --engine grobx --row katsura-4 --modulus 32003 --workers 1 \
   --wall 60 --rss-mib 2048 --output /buildcache/cargo-target/grobx-row.json
 ```
@@ -759,7 +769,7 @@ for three repetitions and supervises the complete harness process group, includi
 ```sh
 ZEEBRA_MACHINE=my-machine ZEEBRA_AFFINITY=2 \
   tools/benchlock.sh grobx-cohort taskset -c 2 python3 tools/external/grobx-cohort.py \
-  --binary "$CARGO_TARGET_DIR/release/examples/grobx_comparison" \
+  --binary "$CARGO_TARGET_DIR/release-fat/examples/grobx_comparison" \
   --scratch /buildcache/cargo-target/grobx-cohort \
   --output research/competitive/results/grobx-683.json.gz
 cargo run --release --example competitive -- --write
@@ -861,12 +871,12 @@ export CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-giac
 export TMPDIR="$CARGO_TARGET_DIR/tmp"
 export RUSTC_WRAPPER=''
 mkdir -p "$TMPDIR"
-cargo build --release --example groebner_comparison --example competitive_sweep
+cargo build --profile release-fat --example groebner_comparison --example competitive_sweep
 # Exact live checks, including zero/unit ideals and both board primes:
 cargo test --lib grobner::external::giac::tests::live_giac_bases_agree -- --ignored
 # One bounded, artifact-retaining row; affinity must match the worker cohort:
 ZEEBRA_MACHINE=my-machine ZEEBRA_AFFINITY=2 tools/benchlock.sh giac-row \
-  taskset -c 2 "$CARGO_TARGET_DIR/release/examples/groebner_comparison" \
+  taskset -c 2 "$CARGO_TARGET_DIR/release-fat/examples/groebner_comparison" \
   --engine giac --row mq-random-10 --modulus 32003 --workers 1 \
   --wall 30 --rss-mib 1024 --output "$TMPDIR/giac-mq10.json"
 ```

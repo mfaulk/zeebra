@@ -282,8 +282,9 @@ python3 tools/test/bench-contamination-test.py
 Release compilation and execution are separate steps. Cargo's HTML build-timing reports are
 uploaded as `release-build-timings` and `debug-build-timings` from nightly runs. Compare compiler
 time plus test time when tuning a CI profile. Shared runners provide CI latency evidence, not
-publishable algebra benchmark measurements. Local `cargo bench` and `cargo test --release` still use
-the production release profile, with fat LTO and one codegen unit.
+publishable algebra benchmark measurements. Local `cargo bench` and `cargo test --release` use
+`release` (ThinLTO, 16 codegen units); a figure for publication comes from a `--profile release-fat`
+build ([Build configuration](#build-configuration)).
 
 The benchmark smoke run executes because compilation alone missed a setup panic in #586.
 `cargo bench --profile ci-release -- --test` executes each case once and takes no samples;
@@ -379,9 +380,10 @@ runnable when its commit becomes a measurement baseline. Documentation-only PRs 
 to the allowlist above; a changed benchmark source always selects the full suite.
 
 CI never publishes benchmark figures: `--test` executes each case once without sampling. Real
-measurements still use the production profile and `tools/benchlock.sh`: a quiet machine for an
-absolute figure, or a reserved CCD (`tools/bench-reserve.sh`) for an interleaved A/B ratio — see
-`docs/guide/benchmarking.md`, *Reserved CCDs*.
+measurements run under `tools/benchlock.sh`: a `release-fat` build on a quiet machine for a published
+absolute figure, or a `release` build on a reserved CCD (`tools/bench-reserve.sh`) for an
+interleaved development A/B ratio — see `docs/guide/benchmarking.md`, *Reserved CCDs* and *Which
+profile a figure is built with*.
 
 ## Gating a performance candidate
 
@@ -445,25 +447,74 @@ is also a deferral.
 ## Build configuration
 
 `.cargo/config.toml` sets an instruction-set floor of `x86-64-v3` — the Haswell/Excavator feature
-level, which brings AVX2, BMI2, FMA, LZCNT and MOVBE — for `x86_64` targets. `[profile.release]`
-in `Cargo.toml` turns on fat link-time optimization and a single codegen unit.
+level, which brings AVX2, BMI2, FMA, LZCNT and MOVBE — for `x86_64` targets. `Cargo.toml` defines
+two optimized profiles (#1173):
 
-Both exist for measurement. Field arithmetic is a handful of small generic functions called from
-inner loops in other modules, so without cross-codegen-unit inlining the elimination kernels pay a
-function call per field operation. A single codegen unit also makes benchmarks reproducible: with
-the default of 16, moving code between modules repartitions the crate and can shift a measurement
-for reasons unrelated to the change. The cost is build time.
+| profile | `lto` | `codegen-units` | built by | used for |
+|---|---|---:|---|---|
+| `release` | `"thin"` | 16 | `--release`, `cargo bench`, `cargo run --release` | development: the edit loop, research examples, development-mode A/B reads |
+| `release-fat` | `"fat"` | 1 | `--profile release-fat` | publication: published figures, scoreboard rows, milestone baselines, comparand head-to-heads |
 
-That cost and what a parallel profile would give up for it are measured in
-[`docs/research/release-profile.md`](../research/release-profile.md) (#1171): at `079cf302` the
-library alone takes about eleven minutes under this profile, not the 79 s recorded on 2026-11-06.
-The profile itself is unchanged until #1173.
+`release-fat` is the build `release` was until #1173, under a new name. Its artifacts land in
+`target/release-fat/`, beside `target/release/`, so the two never overwrite each other.
+
+**Why two.** Field arithmetic is a handful of small generic functions called from inner loops in
+other modules, so the elimination kernels need inlining across codegen units; both profiles do
+link-time optimization for that reason. Fat LTO at one codegen unit does it most thoroughly and
+keeps a figure from moving when an unrelated edit repartitions the crate, and it compiles the whole
+crate on one core. [`docs/research/release-profile.md`](../research/release-profile.md) (#1171)
+measured the trade at `079cf302`:
+
+| step | `release-fat` | `release` |
+|---|---:|---:|
+| cold `cargo build --lib` | 668 s | 76 s |
+| edit one line, rebuild one example | 760 s | 78–83 s |
+| every example | 5154 s | 671 s |
+| `cargo bench --no-run` | 366 s | 45 s |
+
+At runtime `release` costs nothing measurable on a typical F4 row, 7–15% on `cyclic-7`, and
+**20–39% on arithmetic over the multi-limb prime fields** (BN254, BLS12-381, the 68-bit primes).
+Those ratios come from two sessions that were void under the contamination rule; #1350 re-reads
+them on a quiet machine and looks for the inlining that recovers the losses. Until it does, **read
+multi-limb field work under `release-fat`**.
+
+**Which to build.**
+
+- Iterating, running a research example, or taking a development-mode ratio where both arms are
+  the same profile: `--release`.
+- Anything that will be published, frozen as a baseline, or set beside a comparand:
+  `--profile release-fat`, on both sides. `tools/bench-job` refuses a publication job whose binary
+  was not built this way (`docs/guide/benchmarking.md`, *Which profile a figure is built with*),
+  and the comparand drivers' provisioning scripts build with it.
+- `cargo bench` has no profile of its own: `bench` inherits `release`, so it is a development read.
+  For a publication figure from a Criterion target, pass the profile:
+  `cargo bench --profile release-fat --bench <name>`.
+- A ratio never mixes the two. A document that sets a `release` figure beside a `release-fat` one
+  declares it (**Across profiles:**, `docs/research/external-comparison-protocol.md` §10.4).
+- **Build anything measured with `CARGO_INCREMENTAL=0`.** The environment variable overrides the
+  profile, and the development workstation's shells export `CARGO_INCREMENTAL=1`, which makes a
+  `--release` build incremental (`-C incremental=…` in `cargo build -v`). #1171 measured that as
+  30% slower to build under `release-fat` for no benefit, and never measured its runtime under
+  `release`; the build stamp does not record it. Left at 1 it is worth about 50 s per edit on
+  `release` and is fine for running tests and unmeasured examples. #1350 owns measuring it.
+
+Observed on rustc 1.99.1 with `cargo build -v` (#1173, at `12d80b2b` with the profile change
+applied): under `release` and `bench` the library
+compiles with `-C opt-level=3 -C linker-plugin-lto -C codegen-units=16` (bitcode only) and each
+binary links with `-C lto=thin -C codegen-units=16`; under `release-fat` the library compiles with
+`-C opt-level=3 -C linker-plugin-lto -C codegen-units=1` and each binary with `-C lto=fat
+-C codegen-units=1`.
+
+`ci-release` (opt-level 2, no LTO, 16 units) is CI's test profile and takes no measurements.
 
 Which profile a figure was taken under is recorded, not assumed: `build.rs` resolves the concrete
 `lto`, `codegen-units` and `opt-level` of the profile being built, and `zeebra::util::build_profile()`
 returns them for a measurement record's `build` field. Override profile settings through
 `CARGO_PROFILE_<NAME>_<KEY>` or the manifest, which the stamp reads; a `--config` override is only
-partly visible to it (`docs/research/external-comparison-protocol.md` §10.4).
+partly visible to it (`docs/research/external-comparison-protocol.md` §10.4). The same stamp is
+embedded in every artifact that links the crate, as a `zeebra-build-profile: …` line, whether or
+not the artifact prints it — `strings <binary> | grep zeebra-build-profile` — and that is what
+`tools/bench-job` reads.
 
 `x86-64-v3` rather than `native`: `native` makes a build artifact depend on the machine that
 produced it, so the same commit benchmarks differently on two machines. To measure with everything
@@ -524,8 +575,9 @@ crate wanting these settings must set them itself.
 
 That last paragraph is also **a third way to lose the ISA floor, and the only one with no mistake
 to avoid.** A benchmark harness in its own crate outside this worktree, depending on `zeebra` by
-path, inherits neither the `rustflags` nor the profile — cargo resolves config from the invocation
-directory upward, and `[profile.release]` comes from the crate being built. `RUSTFLAGS` need never
+path, inherits neither the `rustflags` nor the profiles — cargo resolves config from the invocation
+directory upward, and `[profile.release]` and `[profile.release-fat]` come from the crate being
+built, so `--profile release-fat` there is an error until the harness defines it. `RUSTFLAGS` need never
 be set. The build succeeds, the tests pass, and the numbers are smooth and self-consistent.
 
 It happened, and because both runs were kept the cost is measured rather than estimated
@@ -560,7 +612,30 @@ So, for a harness built anywhere but here, in order of what it buys:
    `zeebra::util::has_isa_floor()` is the predicate, for a harness that would rather refuse to
    record a figure than label it.
 
-3. **Pass the build configuration explicitly.** Either put the settings on the invocation —
+3. **Pass the build configuration explicitly.** Restate both profiles in the harness's own
+   `Cargo.toml`, exactly as the root manifest has them —
+
+   ```toml
+   [profile.release]
+   lto = "thin"
+   codegen-units = 16
+
+   [profile.release-fat]
+   inherits = "release"
+   lto = "fat"
+   codegen-units = 1
+   ```
+
+   — and pass the ISA floor on the invocation, or copy `.cargo/config.toml` into the harness crate:
+
+   ```sh
+   cargo build --profile release-fat \
+     --config 'target."cfg(target_arch = \"x86_64\")".rustflags = ["-C", "target-cpu=x86-64-v3"]'
+   ```
+
+   The four comparand drivers under `tools/external/*-driver/` do exactly this, and
+   `tools/check-driver-profiles.py` fails CI when one of them stops matching the root manifest. A
+   one-off harness can instead put the profile on the invocation, for a publication build:
 
    ```sh
    cargo build --release \
@@ -569,17 +644,19 @@ So, for a harness built anywhere but here, in order of what it buys:
      --config 'profile.release.codegen-units = 1'
    ```
 
-   — or copy `.cargo/config.toml` into the harness crate **and** restate `[profile.release]` in its
-   `Cargo.toml`. Copying the config file alone is not enough and is the trap inside the fix:
-   profiles live in `Cargo.toml`, and this repository's `.cargo/config.toml` carries no `[profile]`
-   section, so the copy brings the ISA floor and leaves `lto = "fat"` and `codegen-units = 1`
-   behind.
+   Copying the config file alone is not enough and is the trap inside the fix: profiles live in
+   `Cargo.toml`, and this repository's `.cargo/config.toml` carries no `[profile]` section, so the
+   copy brings the ISA floor and leaves the harness on cargo's default release profile — no
+   cross-crate LTO at all, which is neither of this repository's builds. And the `--config` route
+   is invisible to the build stamp: `zeebra::util::build_profile()` then reports the *root*
+   manifest's `release`, so prefer the restated profiles for anything recorded.
 
    Verified on a throwaway out-of-tree crate, counting VEX-encoded instructions over SIMD registers
    in the resulting binary: **0** for a plain `cargo build --release`, **70** with
-   `.cargo/config.toml` copied, **79** with all three settings passed by `--config`. The profile
-   half is visible in `cargo build -v`: the `--config` route shows `-C lto=fat` and
-   `codegen-units=1` on the rustc command line, and the copied-config route shows neither.
+   `.cargo/config.toml` copied, **79** with all three settings passed by `--config` (measured
+   before #1173, against the fat build). The profile half is visible in `cargo build -v`: the
+   `--config` route shows `-C lto=fat` and `codegen-units=1` on the rustc command line, and the
+   copied-config route shows neither.
 
    One trap while checking any of this, which cost a figure here before it was noticed: if the
    environment sets `CARGO_TARGET_DIR` — this workstation's `~/projects/.cargo/config.toml` does,
@@ -601,19 +678,33 @@ the AVX2 and BMI2 instructions in a baseline-built binary's explicitly dispatche
 
 `.cargo/config.toml` sets `[build] rustc-wrapper = ""`, which **disables** any compiler cache
 configured further up the directory tree — `sccache` typically. That is deliberate, and it is a
-measurement rather than a preference. Three `cargo build --release --lib` runs into fresh output
-directories with a warm `sccache`: **44 of 48 units hit and the wall clock did not move** — 83.1 s,
-82.4 s, 79.4 s. The hits are all cheap leaf dependencies. The unit that matters is `zeebra` itself,
-**79.2 s of the ~83 s** under fat LTO at one codegen unit, and it misses, because at least one
-dependency rlib is not byte-reproducible across output directories and `sccache` hashes `--extern`
-rlib *contents* — so every crate downstream of it gets a fresh key. This crate is also the wrong
-shape for a compiler cache in the first place: one large crate whose cost is a single whole-crate
-codegen, not many small crates compiled repeatedly.
+measurement rather than a preference. This crate is the wrong shape for a compiler cache: one large
+crate whose cost is its own codegen, not many small crates compiled repeatedly.
 
-The second cost is larger than the 4% saved. A compiler cache can only cache non-incremental
-builds, so using one means `CARGO_INCREMENTAL=0`, and that is paid on every edit: `cargo check`
-after a one-line change is **1.9 s** with incremental off against **0.7 s** with it on. Release and
-bench builds are unaffected either way, since cargo disables incremental compilation under LTO.
+First measured on 2026-11-06 under the old fat-LTO profile: 44 of 48 units hit a warm cache and the
+wall clock did not move (83.1 s, 82.4 s, 79.4 s), because the unit that matters, `zeebra` itself,
+missed. Re-measured on 2026-11-29 for #1173 under the thin-LTO `release`, at `12d80b2b` with that
+profile change applied — sccache 0.17.0, rustc 1.99.1, `CARGO_INCREMENTAL=0`, `cargo build
+--release --lib -j24`, on a shared machine at load 7–11:
+
+| build | wall | cacheable units hit |
+|---|---:|---:|
+| no wrapper, fresh output directory | 80.3 s, 78.6 s | — |
+| `sccache`, cache warm, fresh output directory | 83.5 s, 82.2 s, 80.8 s | 0 of 27 |
+| `sccache`, the same output directory, rebuilt from nothing | 3.1 s | 27 of 27 |
+
+The cache now hits only when the output directory is the one that filled it. Every agent here
+builds into a private `CARGO_TARGET_DIR`, so across checkouts nothing hits — the leaf dependencies
+included — and the wrapper costs 2–4 s. Its one win is a from-scratch rebuild of unchanged source
+into the same directory, which cargo's own fingerprints already make rare. The profile switch
+changed the build time and left this conclusion standing.
+
+The second cost is the larger one. A compiler cache can only cache non-incremental builds, so using
+one means `CARGO_INCREMENTAL=0`, and that is paid on every edit: `cargo check` after a one-line
+change is **1.9 s** with incremental off against **0.7 s** with it on, and under the thin `release`
+an incremental rebuild after an edit is 28 s against 78 s
+([`release-profile.md`](../research/release-profile.md) §2.3). Under `release-fat` incremental
+compilation buys nothing and costs 30% of the build.
 
 Two things to know if a cache is enabled anyway:
 
