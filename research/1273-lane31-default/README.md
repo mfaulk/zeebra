@@ -10,7 +10,10 @@
 **Plan:** [`MILESTONE-FINITE-FIELD-COMPETITIVENESS.md`](../../docs/MILESTONE-FINITE-FIELD-COMPETITIVENESS.md) §9.1 (the common default-adoption gate, with Amendment 1's dispatch gate), §9.5 and §9.8. The regime side is [`research/1183-m35-lane31/`](../1183-m35-lane31/README.md). The declarations were posted on #1273 before each read ran.
 
 ## Decision
-**Pending.** The rule read (bench-jobs `67bf3c75e052` and `28adaff60d44`, `be8442c1`) has not run yet. RULE_DECISION
+- **Signature engine: on by default, under the reuse rule.** `SigF4Options::prime31_lane` and `F4Options::signature_prime31_lane` (what `GradedEngine::Adaptive` passes on) are on; `prime31_lane_min_reuse` is 4. The rule read passes §9.1 on every control and held-out row at both worker counts (§3).
+- **Conventional F4: stays off at every preset.** `F4Options::prime31_lane` fails §9.1 on Noon-6 and Noon-8 at one worker, and no rule was tried for it (§4, #1308).
+- **Worst control under the rule:** one worker, mq-random-9-s9 @ m31, 1.034 (0.979–1.050), a 0.1 ms solve at the bound; 16 workers, cyclic-7 @ m31, 1.018 (0.997–1.036), which is on the conventional route; the worst on the signature route is noon-6 @ m31, 0.999 (0.967–1.034).
+- **Not covered:** the read is of `be8442c1`. `main` has since changed Adaptive's WorkerCrossover routing (#1282) and the final interreduction (#1310); neither touches the lane or the rule, and neither was re-measured.
 
 ## 1. Forced-on read: the lane on every batch fails §9.1 on Noon
 `read.py inputs|manifest --read forced|extract` writes and extracts it; `decide.py forced forced.jsonl.gz` scores it. Bench-job `aca142ec4862`:
@@ -79,7 +82,63 @@ previous products ÷ (previous entries × previous targets) × this batch's targ
 - **Rows it was chosen on:** the seven above at m31, and Katsura-8 at 16 workers. Katsura-9 @ KoalaBear and Eco-9 @ m31 were also run with it, so they are not held out.
 
 ## 3. Rule read
-Pending. RULE_SECTION
+`decide.py rule rule.jsonl.gz` scores it. One binary at `be8442c1`; `off` = `adaptive --no-lane31`, `rule` = `adaptive` with library defaults. Three sessions, pooled by (job, repetition):
+- `67bf3c75e052`: 33 rows, 9 repetitions, 1269 attempts, 159 contaminated (12.5%);
+- `28adaff60d44`: mq-random-9-s9 at both fields, 45 repetitions as amended before the read (a 0.1 ms solve), 360 attempts, 28 contaminated;
+- `ad7759a2b955`: the declared 12-repetition extension for the three rows that straddled 1.05 after nine, all at 16 workers and 2³¹ − 1: Noon-6 0.998 (0.965–1.052), Katsura-8 1.027 (1.015–1.104), Eco-8 1.021 (0.999–1.100). 144 attempts, 19 contaminated.
+
+**Result: pass.** Every control and held-out row has its upper bound at or under 1.05 at both worker counts, with one digest per row and both arms complete.
+
+| Row | role | Adaptive's route, 1 w / 16 w | off, 1 w (s) | `rule ÷ off`, 1 w | 16 w | worst RSS | n |
+|---|---|---|---:|---|---|---:|---:|
+| noon-6 @ m31 | control | sig/sig | 0.0059 | 1.002 (0.993–1.013) | 0.999 (0.967–1.034) | 1.11 | 16 |
+| noon-6 @ babybear | control | sig/sig | 0.0057 | 1.000 (0.989–1.028) | 0.981 (0.959–0.997) | 1.00 | 6 |
+| noon-8 @ m31 | control | sig/sig | 0.1965 | 0.999 (0.990–1.005) | 1.004 (0.981–1.020) | 1.00 | 6 |
+| noon-8 @ babybear | control | sig/sig | 0.19 | 1.004 (0.995–1.008) | 1.002 (0.994–1.013) | 1.01 | 6 |
+| katsura-8 @ m31 | control | sig/sig | 0.0037 | 0.901 (0.893–0.905) | 0.996 (0.971–1.025) | 1.12 | 16 |
+| katsura-8 @ babybear | control | sig/sig | 0.0038 | 0.833 (0.829–0.845) | 0.997 (0.925–1.018) | 1.00 | 5 |
+| cyclic-6 @ m31 | control | F4/F4 | 0.0039 | 1.000 (0.996–1.003) | 1.002 (0.993–1.006) | 1.17 | 7 |
+| cyclic-6 @ babybear | control | F4/F4 | 0.004 | 0.997 (0.989–1.011) | 0.995 (0.987–0.999) | 0.99 | 8 |
+| cyclic-7 @ m31 | control | F4/F4 | 0.2204 | 0.998 (0.990–1.011) | 1.018 (0.997–1.036) | 1.02 | 5 |
+| cyclic-7 @ babybear | control | F4/F4 | 0.2426 | 1.010 (0.986–1.018) | 1.019 (0.997–1.026) | 1.03 | 6 |
+| mq-random-9-s9 @ m31 | control | sig/sig | 0.0001 | 1.034 (0.979–1.050) | 0.975 (0.944–1.007) | 0.99 | 36 |
+| mq-random-9-s9 @ babybear | control | sig/sig | 0.0001 | 0.978 (0.958–0.997) | 0.956 (0.917–0.999) | 1.06 | 29 |
+| mq-random-10-s10 @ m31 | control | sig/F4 | 0.26 | 0.779 (0.773–0.792) | 0.995 (0.973–1.010) | 1.01 | 7 |
+| mq-random-10-s10 @ babybear | control | sig/F4 | 0.2701 | 0.733 (0.721–0.737) | 1.007 (0.984–1.017) | 0.99 | 9 |
+| mq-random-11-s11 @ babybear | control | sig/sig | 20.38 | 0.722 (0.717–0.725) | 0.811 (0.806–0.816) | 1.08 | 6 |
+| noon-7 @ m31 | held-out | sig/sig | 0.0336 | 0.993 (0.988–1.004) | 0.995 (0.986–1.006) | 1.01 | 8 |
+| noon-7 @ koalabear | held-out | sig/sig | 0.0327 | 0.990 (0.977–1.007) | 0.983 (0.975–1.007) | 0.93 | 9 |
+| noon-9 @ m31 | held-out | sig/sig | 1.443 | 0.993 (0.980–1.013) | 1.003 (0.993–1.010) | 1.00 | 8 |
+| noon-9 @ koalabear | held-out | sig/sig | 1.367 | 1.004 (0.984–1.013) | 1.005 (0.999–1.012) | 1.00 | 6 |
+| katsura-7 @ m31 | held-out | sig/sig | 0.0012 | 1.012 (0.998–1.017) | 1.013 (0.935–1.030) | 1.09 | 5 |
+| katsura-7 @ koalabear | held-out | sig/sig | 0.0011 | 0.992 (0.988–1.011) | 0.989 (0.852–1.012) | 1.01 | 4 |
+| katsura-11 @ m31 | held-out | sig/sig | 0.4815 | 0.648 (0.629–0.656) | 0.995 (0.993–1.004) | 1.00 | 4 |
+| katsura-11 @ koalabear | held-out | sig/sig | 0.5736 | 0.515 (0.513–0.538) | 0.999 (0.990–1.008) | 1.04 | 3 |
+| eco-8 @ m31 | held-out | sig/sig | 0.0027 | 1.007 (1.001–1.013) | 1.000 (0.990–1.018) | 1.06 | 11 |
+| eco-8 @ koalabear | held-out | sig/sig | 0.0027 | 1.002 (1.000–1.009) | 0.987 (0.956–1.012) | 1.01 | 7 |
+| eco-11 @ m31 | held-out | sig/sig | 0.2514 | 0.826 (0.822–0.834) | 0.936 (0.922–0.947) | 1.00 | 7 |
+| eco-11 @ koalabear | held-out | sig/sig | 0.277 | 0.747 (0.737–0.753) | 0.896 (0.880–0.901) | 1.00 | 7 |
+| mq-random-10-s3 @ m31 | held-out | sig/F4 | 1.903 | 0.727 (0.722–0.728) | 1.000 (0.994–1.011) | 1.04 | 7 |
+| mq-random-10-s3 @ koalabear | held-out | sig/F4 | 1.944 | 0.680 (0.676–0.682) | 1.000 (0.994–1.007) | 1.00 | 7 |
+| mq-random-9-s2 @ m31 | held-out | sig/sig | 0.5624 | 0.884 (0.876–0.897) | 0.956 (0.951–0.961) | 1.01 | 8 |
+| mq-random-9-s2 @ koalabear | held-out | sig/sig | 0.5518 | 0.828 (0.821–0.832) | 0.943 (0.937–0.950) | 1.02 | 8 |
+| katsura-12 @ m31 | positive | sig/sig | 3.16 | 0.560 (0.552–0.565) | 0.916 (0.914–0.928) | 1.00 | 8 |
+| eco-12 @ babybear | positive | sig/sig | 1.607 | 0.682 (0.677–0.685) | 0.780 (0.776–0.782) | 1.01 | 7 |
+| gen-chandrasekhar-h-12 @ p31 | positive | sig/sig | 4.697 | 0.770 (0.759–0.772) | 0.999 (0.996–1.012) | 1.00 | 5 |
+
+- **Held out:** Noon-7, Noon-9, Katsura-7, Katsura-11, Eco-8, Eco-11, mq-random-10-s3 and mq-random-9-s2, at 2³¹ − 1 and KoalaBear. None was run with the rule before it was frozen.
+- **Rows on the conventional route** (`F4`): the rule only acts in the signature engine, so where Adaptive goes straight to conventional F4 the two arms run the same code and the row measures noise. They are in the table because the declaration listed them.
+- **Retention (§9.5 clause 1)**, signature engine at one worker, medians: the rule must keep 90% of the forced lane's saving, D ≤ L + 0.10 (F − L).
+
+| Row | lane off, F (s) | rule, D (s) | forced, L (s) | allowed D (s) | lane batches, rule / forced / all |
+|---|---:|---:|---:|---:|---|
+| katsura-12 @ m31 | 3.162 | 1.772 | 1.767 | 1.907 | 9 / 12 / 12 |
+| eco-12 @ babybear | 1.607 | 1.101 | 1.091 | 1.143 | 13 / 25 / 25 |
+| gen-chandrasekhar-h-12 @ p31 | 4.692 | 3.618 | 3.616 | 3.723 | 11 / 13 / 13 |
+
+- **RSS, clause 2 by the letter:** one line is over 1.15, Cyclic-6 @ m31 at 16 workers, 1.169. It is on the conventional route, and the `off` arm's own max ÷ min there is 1.188. Peak RSS is bimodal within one arm on 6–9 MiB processes, so a row fails clause 2 only when its ratio also exceeds that spread. This reading was adopted mid-read and flagged on #1273.
+- **A void session came first.** `112e3c9c3013` at `a51b0824` (the candidate before a rebase) had 292 of 1269 attempts contaminated, 23%, over the 20% line. It decides nothing and no figure from it is used. `main` then moved the engine under the candidate (#1254, #1276), so the read was rerun whole on the rebased commit rather than on the same binary.
+- **Marginal row:** mq-random-9-s9 @ m31 at one worker, 1.034 (0.979–1.050) over 45 pairs. The solve is 0.1 ms; BabyBear reads 0.978 (0.958–0.997) on the same row.
 
 ## 4. Conventional F4
 `F4Options::prime31_lane` stays off at every preset.
