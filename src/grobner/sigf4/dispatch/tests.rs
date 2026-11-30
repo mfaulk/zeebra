@@ -5,6 +5,7 @@ use super::{
     ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_TERMS,
     SIGNATURE_CROSSOVER_VARIABLES, SIGNATURE_CROSSOVER_WIDE_WORKERS, SIGNATURE_CROSSOVER_WORKERS,
     SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_VARIABLES,
+    SIGNATURE_SPREAD_MAX_INHOMOGENEOUS, SIGNATURE_SPREAD_MIN_DENSITY,
 };
 use crate::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp32003},
@@ -193,19 +194,77 @@ fn mixed_degrees<const N: usize, F: FiniteField>(
         .collect()
 }
 
-/// Every spread-degree shape #1249 and #1151 read stays on the shipping F4 at every worker count:
-/// Cyclic (degrees 1..n), Reimer (2..n+1) and dense planted mixed-degree systems.
+/// Sparse inputs with spread degrees and more than one inhomogeneous generator stay on the
+/// shipping F4 at every worker count: Reimer-6 and Reimer-7 (degrees 2..n+1).
 #[test]
-fn test_spread_degrees_route_to_shipping() {
+fn test_sparse_inhomogeneous_spread_degrees_route_to_shipping() {
     let expected = SignatureRoute::Shipping(ShippingReason::DegreeSpread);
-    assert_eq!(route(&cyclic::<6, Zp32003>()), expected);
-    let dense = mixed_degrees::<7, Zp2147483647>(&[2, 2, 2, 2, 4, 4, 4], 1, 7);
-    assert_eq!(decide(&dense, 1).features.density(), 1.0);
     for count in [1, 2, 16] {
+        assert_eq!(decide(&reimer::<6, Zp2147483647>(), count).route, expected);
+        assert_eq!(decide(&reimer::<7, Goldilocks>(), count).route, expected);
+    }
+    let features = decide(&reimer::<6, Zp2147483647>(), 1).features;
+    assert_eq!(features.inhomogeneous, 6);
+    assert!(features.density() < SIGNATURE_SPREAD_MIN_DENSITY);
+}
+
+/// Cyclic-6, -7 and -8 (degrees 1..n, only the last generator inhomogeneous) take the signature
+/// engine at one worker (#1249).
+#[test]
+fn test_homogeneous_spread_degrees_route_to_signature_at_one_worker() {
+    assert_eq!(route(&cyclic::<6, Zp32003>()), SignatureRoute::Signature);
+    assert_eq!(route(&cyclic::<7, Goldilocks>()), SignatureRoute::Signature);
+    assert_eq!(
+        route(&cyclic::<8, Zp2147483647>()),
+        SignatureRoute::Signature
+    );
+    let features = decide(&cyclic::<8, Zp2147483647>(), 1).features;
+    assert_eq!(features.inhomogeneous, 1);
+    assert_eq!(SIGNATURE_SPREAD_MAX_INHOMOGENEOUS, 1);
+}
+
+/// From two workers up Cyclic stays on the shipping F4, whose elimination scales where the
+/// signature engine's does not (Cyclic-8 at 16 workers).
+#[test]
+fn test_homogeneous_spread_degrees_stay_on_shipping_from_two_workers() {
+    let expected = SignatureRoute::Shipping(ShippingReason::DegreeSpread);
+    for count in [2, 4, 16] {
         assert_eq!(decide(&cyclic::<7, Goldilocks>(), count).route, expected);
         assert_eq!(decide(&cyclic::<8, Zp2147483647>(), count).route, expected);
-        assert_eq!(decide(&reimer::<6, Zp2147483647>(), count).route, expected);
-        assert_eq!(decide(&dense, count).route, expected);
+    }
+}
+
+/// Dense mixed-degree inputs (#1151's planted shapes, degrees 2⁴4³ and 3⁴5²) take the signature
+/// engine at every worker count, whatever their spread.
+#[test]
+fn test_dense_spread_degrees_route_to_signature_at_every_worker_count() {
+    let quartic = mixed_degrees::<7, Zp2147483647>(&[2, 2, 2, 2, 4, 4, 4], 1, 7);
+    let quintic = mixed_degrees::<6, Goldilocks>(&[3, 3, 3, 3, 5, 5], 1, 6);
+    for count in [1, 4, 16] {
+        assert_eq!(decide(&quartic, count).route, SignatureRoute::Signature);
+        assert_eq!(decide(&quintic, count).route, SignatureRoute::Signature);
+    }
+    let features = decide(&quartic, 1).features;
+    assert_eq!(features.density(), 1.0);
+    assert_eq!(features.inhomogeneous, 7);
+}
+
+/// The spread refusal lifts at density `SIGNATURE_SPREAD_MIN_DENSITY`: the same mixed-degree shape
+/// keeping one monomial in four is admitted, one in six is not.
+#[test]
+fn test_spread_degrees_cross_to_signature_at_the_density_threshold() {
+    let degrees = [2, 2, 2, 2, 4, 4, 4];
+    let above = decide(&mixed_degrees::<7, Zp2147483647>(&degrees, 4, 7), 16);
+    assert!(above.features.density() >= SIGNATURE_SPREAD_MIN_DENSITY);
+    assert_eq!(above.route, SignatureRoute::Signature);
+    for count in [1, 16] {
+        let below = decide(&mixed_degrees::<7, Zp2147483647>(&degrees, 6, 7), count);
+        assert!(below.features.density() < SIGNATURE_SPREAD_MIN_DENSITY);
+        assert!(below.features.inhomogeneous > SIGNATURE_SPREAD_MAX_INHOMOGENEOUS);
+        assert_eq!(
+            below.route,
+            SignatureRoute::Shipping(ShippingReason::DegreeSpread)
+        );
     }
 }
 
