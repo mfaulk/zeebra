@@ -35,14 +35,6 @@ pub const SIGNATURE_MIN_VARIABLES: usize = 6;
 /// serially; every row with nonlinear degrees within one of each other ran faster.
 pub const SIGNATURE_MAX_DEGREE_SPREAD: u64 = 1;
 
-/// The least [`DispatchFeatures::density`] at which a wider spread goes to the signature engine
-/// all the same (#1151).
-pub const SIGNATURE_SPREAD_MIN_DENSITY: f64 = 0.2;
-
-/// At one worker, a wider spread goes to the signature engine when at most this many generators
-/// are inhomogeneous (#1249).
-pub const SIGNATURE_SPREAD_MAX_INHOMOGENEOUS: usize = 1;
-
 /// From this many workers a quadratic input in [`SIGNATURE_CROSSOVER_VARIABLES`] with fewer than
 /// [`SIGNATURE_CROSSOVER_TERMS`] terms goes to the shipping F4. On MQ10 the shipping F4 scales 4.1–4.5× from one to 16 workers and the signature
 /// engine 1.25×, its symbolic stage being serial; they cross at four.
@@ -139,8 +131,6 @@ pub struct DispatchFeatures {
     /// Least total degree over the nonlinear generators; 0 when there are none.
     pub min_nonlinear_degree: u64,
     pub max_degree: u64,
-    /// Generators with a term of lower degree than their own.
-    pub inhomogeneous: usize,
     /// Nonzero terms over the nonzero generators.
     pub terms: usize,
     /// Monomials of degree at most each nonzero generator's degree in `variables` variables,
@@ -214,9 +204,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         if degree == 0 {
             covered = [true; N];
         }
-        let mut homogeneous = true;
         for m in p.terms().keys() {
-            homogeneous &= m.degree() == degree;
             let mut support = m.exponents().iter().enumerate().filter(|(_, &e)| e > 0);
             if let (Some((k, &e)), None) = (support.next(), support.next()) {
                 covered[k] |= u64::from(e) == degree;
@@ -225,7 +213,6 @@ pub fn signature_route<const N: usize, F: FiniteField>(
                 *seen |= e > 0;
             }
         }
-        features.inhomogeneous += usize::from(!homogeneous);
         degrees.push(degree);
         features.max_degree = features.max_degree.max(degree);
         if degree > 1
@@ -244,9 +231,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Shipping(ShippingReason::Linear)
     } else if features.variables < SIGNATURE_MIN_VARIABLES {
         SignatureRoute::Shipping(ShippingReason::Small)
-    } else if features.max_degree - features.min_nonlinear_degree > SIGNATURE_MAX_DEGREE_SPREAD
-        && !spread_admitted(&features)
-    {
+    } else if features.max_degree - features.min_nonlinear_degree > SIGNATURE_MAX_DEGREE_SPREAD {
         SignatureRoute::Shipping(ShippingReason::DegreeSpread)
     } else if order != MonomialOrder::GradedReverseLexicographic {
         SignatureRoute::Shipping(ShippingReason::Order)
@@ -283,14 +268,6 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         features,
         dispatch: started.elapsed(),
     })
-}
-
-/// Whether an input whose nonlinear degrees spread wider than [`SIGNATURE_MAX_DEGREE_SPREAD`] goes
-/// to the signature engine all the same: it is dense, or the caller has one worker and at most
-/// [`SIGNATURE_SPREAD_MAX_INHOMOGENEOUS`] generators are inhomogeneous.
-fn spread_admitted(features: &DispatchFeatures) -> bool {
-    features.density() >= SIGNATURE_SPREAD_MIN_DENSITY
-        || (features.workers <= 1 && features.inhomogeneous <= SIGNATURE_SPREAD_MAX_INHOMOGENEOUS)
 }
 
 /// The reduced Gröbner basis under a graded `order`, by the signature engine where the pre-solve
