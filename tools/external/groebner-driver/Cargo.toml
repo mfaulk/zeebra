@@ -11,7 +11,15 @@ groebner = { git = "https://github.com/sdiehl/groebner", rev = "c3e1d630fba9b215
 rayon = "1.11"
 serde_json = "1"
 
+# Zeebra's `[profile.release]` and `[profile.release-fat]`, restated because this crate is built
+# outside Zeebra's workspace and inherits neither (#385). Installed head-to-head builds use
+# `--profile release-fat`; `tools/check-driver-profiles.py` fails when these drift from the root.
 [profile.release]
 opt-level = 3
+lto = "thin"
+codegen-units = 16
+
+[profile.release-fat]
+inherits = "release"
 lto = "fat"
 codegen-units = 1

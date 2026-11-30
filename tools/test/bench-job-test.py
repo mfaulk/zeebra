@@ -32,7 +32,12 @@ case "$1" in
   once) [ -e "$2" ] && exit 0; : > "$2"; [ "$3" = fail ] && exit 1; exec sleep 30 ;;
   spin) i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); done; echo '{"status":"ok"}' ;;
 esac
+# zeebra-build-profile: profile=release; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false; rustflags=none
 '''
+# The stamp `src/util/build_profile.rs` embeds in every artifact, for the two profiles of #1173; the
+# default child above carries the pre-#1173 `release`, which was the fat build under its old name.
+FAT = 'profile=release-fat; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false; rustflags=none'
+THIN = 'profile=release; opt-level=3; lto=thin; codegen-units=16; debug-assertions=false; rustflags=none'
 # LANE_LOG records what each launch asked for; FAKE_GRANT is the lane a lane-offering run is given,
 # as tools/benchlock.sh would export it.
 FAKE_RESERVE = ('#!/bin/sh\n[ "$1" = run ] || exit 64\ncpus="$3"\nshift 3\n'
@@ -366,6 +371,77 @@ class BenchJobTest(unittest.TestCase):
         m['run']['cpus'] = '8-11'
         self.assertEqual(bj.harness_cpus(m, '8'), {9, 10, 11})
         self.assertEqual(bj.harness_cpus(m, '8-11'), set())
+
+    def built(self, stamp, profile, mode='publication'):
+        """A one-repetition manifest whose arms are a child embedding `stamp` (None: no stamp at all)
+        and declaring `profile`."""
+        child = self.child.parent / 'stamped-child'
+        body = CHILD.split('# zeebra-build-profile')[0]
+        child.write_text(body + (f'# zeebra-build-profile: {stamp}\n' if stamp else ''))
+        child.chmod(0o755)
+        m = self.manifest(mode=mode, reps=1)
+        for arm in m['arms']:
+            arm.update(binary=str(child), sha256=sha(child))
+            arm['build']['profile'] = profile
+        return m
+
+    # A publication job handed a thin-LTO binary is refused at submit, whatever the manifest claims (#1173).
+    def test_publication_refuses_a_thin_lto_binary(self):
+        for declared in ('release', 'release-fat'):
+            r = self.submit(self.built(THIN, declared))
+            self.assertEqual(r.returncode, 64, r.stderr)
+            self.assertIn('lto=thin', r.stderr)
+            self.assertIn('--profile release-fat', r.stderr)
+        self.assertFalse(any(p.is_dir() for p in self.jobs.glob('*')) if self.jobs.exists() else False)
+
+    # A release-fat binary is accepted for publication, and the report shows the stamp it was read from.
+    def test_publication_accepts_release_fat_and_reports_the_stamp(self):
+        job = self.job(self.built(FAT, 'release-fat'))
+        doc = json.loads(self.cli('report', job, '--json', check=0).stdout)
+        self.assertEqual([a['built'] for a in doc['provenance']['arms']], [[FAT], [FAT]])
+        self.assertIn('lto=fat; codegen-units=1', self.cli('report', job, check=0).stdout)
+
+    # A publication arm whose declared profile is not the one its binary was built with is refused.
+    def test_publication_refuses_a_mislabelled_profile(self):
+        r = self.submit(self.built(FAT, 'release'))
+        self.assertEqual(r.returncode, 64, r.stderr)
+        self.assertIn("declares profile 'release'", r.stderr)
+
+    # An override cargo applied that the stamp could not resolve makes the stamp unusable for publication.
+    def test_publication_refuses_an_unseen_override(self):
+        r = self.submit(self.built(FAT + '; UNSEEN OVERRIDE (cargo built at opt-level=2)', 'release-fat'))
+        self.assertEqual(r.returncode, 64, r.stderr)
+        self.assertIn('UNSEEN OVERRIDE', r.stderr)
+
+    # A binary with no stamp cannot be verified: refused, unless the manifest says why, which the report repeats.
+    def test_publication_refuses_an_unstamped_binary_without_a_reason(self):
+        m = self.built(None, 'release-fat')
+        r = self.submit(m)
+        self.assertEqual(r.returncode, 64, r.stderr)
+        self.assertIn('no build-profile stamp', r.stderr)
+        for arm in m['arms']:
+            arm['build']['profile_unverified'] = 'commit predates the stamp; built with --release, then fat LTO'
+        job = self.job(m)
+        md = self.cli('report', job, check=0).stdout
+        self.assertIn('unverified: commit predates the stamp', md)
+
+    # Development mode takes the fast profile, and still records what the binary says it is.
+    def test_dev_mode_accepts_and_records_the_fast_profile(self):
+        job = self.job(self.built(THIN, 'release', mode='dev'))
+        doc = json.loads(self.cli('report', job, '--json', check=0).stdout)
+        self.assertEqual(doc['provenance']['arms'][0]['built'], [THIN])
+
+    # A comparand carries no Zeebra stamp and is accepted on its provenance; one that does carry a thin stamp is not.
+    def test_publication_comparand_arms(self):
+        m = self.built(None, 'upstream Makefile, -O2')
+        for arm in m['arms']:
+            arm['build'].update(recipe='tools/external/provision.sh', comparand='msolve 0.11.0 tarball')
+        bj.validate(m)
+        m = self.built(THIN, 'release')
+        for arm in m['arms']:
+            arm['build'].update(recipe='tools/external/provision.sh', comparand='a driver linking zeebra')
+        with self.assertRaisesRegex(bj.JobError, 'lto=thin'):
+            bj.validate(m)
 
     # Publication mode refuses to start while a compiler runs, and journals the refusal.
     def test_publication_refuses_with_a_compiler(self):
@@ -880,6 +956,14 @@ class BenchJobTest(unittest.TestCase):
         dev_state, dev = self.synthetic(dict(a=[1.0]))
         with self.assertRaises(bj.JobError):
             bj.competitive_rows(dev_state, dev, machine='fixture')
+
+    # A scoreboard row's build is the stamp read from the measured binary, not the manifest's own word for it.
+    def test_competitive_rows_carry_the_embedded_build_stamp(self):
+        state, m = self.publication([('z', 1, 1.0, 'd1'), ('m', 1, 2.0, 'd1')], arms=dict(z={}, m=dict(library='msolve')))
+        rows = {r['library']: r['environment']['build']
+                for r in bj.competitive_rows(state, m, machine='x', builds=dict(z=[FAT], m=[]))}
+        self.assertEqual(rows['zeebra'], FAT)
+        self.assertEqual(rows['msolve'], f"{m['arms'][1]['build']['profile']}, {m['arms'][1]['build']['flags']}")
 
     # Rows cover only the worker counts each arm ran: an arm with its own `workers` list gets no row,
     # and so no false "failed", at a count it never ran.

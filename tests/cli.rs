@@ -38,6 +38,28 @@ fn zeebra(arguments: &[&str]) -> Output {
         .expect("the zeebra binary runs")
 }
 
+/// The built binary carries the build-profile stamp `tools/bench-job` reads, without printing it.
+#[test]
+fn test_the_binary_embeds_its_build_profile_stamp() {
+    let binary = std::fs::read(env!("CARGO_BIN_EXE_zeebra")).expect("the zeebra binary");
+    // Assembled at run time so this test binary does not itself contain the marker it looks for.
+    let marker = ["zeebra", "build", "profile: profile="].join("-");
+    let at = binary
+        .windows(marker.len())
+        .position(|window| window == marker.as_bytes())
+        .expect("no build-profile stamp in the binary; `#[used]` did not keep it");
+    let line: Vec<u8> = binary[at..]
+        .iter()
+        .copied()
+        .take_while(|&byte| byte != b'\n')
+        .collect();
+    let line = String::from_utf8(line).expect("the stamp is text");
+    assert!(
+        line.contains("; lto=") && line.contains("; codegen-units="),
+        "{line}"
+    );
+}
+
 fn stdout(output: &Output) -> String {
     assert!(
         output.status.success(),

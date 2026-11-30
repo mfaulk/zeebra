@@ -142,10 +142,12 @@ def write_inputs(panel, catalog, out, times):
 
 def zeebra_arm(arm, binary, commit, engine_args, workers):
     return dict(name=arm, commit=commit, binary=str(binary), sha256=sha(binary),
-                build=dict(profile='release',
+                # The publication profile (#1173): `--release` is the thin development build, and
+                # tools/bench-job refuses it for a publication job.
+                build=dict(profile='release-fat',
                            flags='--features research-sigf4; fat LTO, codegen-units 1 (Cargo.toml)',
-                           recipe=f'git archive {commit} | tar -x; cargo build --release --features '
-                                  'research-sigf4 --example m34_matrix'),
+                           recipe=f'git archive {commit} | tar -x; cargo build --profile release-fat '
+                                  '--features research-sigf4 --example m34_matrix'),
                 argv=['--catalog', '{inputs[record]}', '--id', '{id}', *engine_args,
                       '--workers', '{workers}', '--wall-s', str(CAP_S)],
                 workers=workers, library='zeebra')

@@ -2,8 +2,8 @@
 #
 # This file applies only when cargo is invoked with this directory as the working directory. It is
 # not inherited by crates that depend on `zeebra`, so nothing here constrains a consumer; a
-# downstream build gets whatever that build configures. See the README section "Build
-# configuration" for what a consumer does and does not inherit.
+# downstream build gets whatever that build configures. See "Build configuration" in
+# docs/guide/development.md for what a consumer does and does not inherit.
 #
 # `x86-64-v3` rather than `native`: v3 is the Haswell/Excavator feature level (AVX2, BMI2, FMA,
 # LZCNT, MOVBE), which is the floor the SIMD work in M19 targets. `native` would make a build
@@ -26,21 +26,33 @@ rustflags = ["-C", "target-cpu=x86-64-v3"]
 # No compiler cache for this crate, measured rather than assumed.
 #
 # `sccache` is a reasonable default for a many-crate workspace and a poor one here, because this is
-# one large crate built under `lto = "fat"` with `codegen-units = 1`. Measured on 2026-11-06, three
-# `cargo build --release --lib` runs into fresh output directories with the cache warm: **44 of 48
-# units hit and the wall clock did not move** — 83.1 s, 82.4 s, 79.4 s. The hits are all cheap leaf
-# dependencies. The one unit that matters, `zeebra` itself, is **79.2 s of the ~83 s** and misses,
-# because at least one dependency rlib is not byte-reproducible across output directories and
-# `sccache` hashes `--extern` rlib *contents*, so every crate downstream of it re-keys.
+# one large crate whose cost is its own codegen. First measured on 2026-11-06 under the old fat-LTO
+# release profile: 44 of 48 units hit and the wall clock did not move, because the one unit that
+# matters, `zeebra` itself, missed.
+#
+# Re-measured on 2026-11-29 for #1173, under the thin-LTO `release`, at `12d80b2b` with that profile
+# change applied (sccache 0.17.0, rustc 1.99.1, `CARGO_INCREMENTAL=0`, `cargo build --release --lib
+# -j24`, load 7-11 on a shared machine):
+#
+#   no wrapper, fresh output directory           80.3 s, 78.6 s
+#   sccache, cache warm, fresh output directory  83.5 s, 82.2 s, 80.8 s   0 of 27 cacheable units hit
+#   sccache, same output directory, rebuilt       3.1 s                  27 of 27 hit
+#
+# So the cache now hits only when the output directory is the one that filled it, and every agent
+# here builds into its own `CARGO_TARGET_DIR`; across directories nothing hits, the leaf
+# dependencies included, and the wrapper costs 2-4 s. The one case it wins is a from-scratch
+# rebuild of unchanged source into the same directory, which cargo's own fingerprints already make
+# rare. The profile switch changed the build time and not this conclusion.
 #
 # Worse, `sccache` is only cacheable at all with `CARGO_INCREMENTAL=0`, and that costs the edit loop
-# directly: `cargo check` after a one-line change is 1.9 s at 0 against 0.7 s at 1. So the default
-# trades 2.7x off the loop you run hundreds of times for 4% of a build you run occasionally.
+# directly: `cargo check` after a one-line change is 1.9 s at 0 against 0.7 s at 1, and under the
+# thin `release` an incremental rebuild after an edit is 28 s against 78 s
+# (docs/research/release-profile.md §2.3).
 #
 # An empty string **disables** a wrapper configured further up the tree — on the development
 # workstation `~/projects/.cargo/config.toml` sets one for every project under it. Note that the
 # `RUSTC_WRAPPER` environment variable overrides this file, so the environment must not set it for
-# this to take effect; see the README section "Build configuration".
+# this to take effect; see "Build configuration" in docs/guide/development.md.
 #
 # This is also the setting that prevented a class of confusing failure. A cached stale `libzeebra`
 # rlib surfaces as an example failing to compile against `pub use` items that are plainly present,

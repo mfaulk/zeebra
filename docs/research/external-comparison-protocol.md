@@ -135,7 +135,14 @@ what make it checkable rather than asserted:
 
 1. The rustflag is passed at the build site and the profile is restated in the driver's own
    `Cargo.toml`, because profiles live in `Cargo.toml` and a copied `.cargo/config.toml` carries no
-   `[profile]` section. The recipe is the README's "An out-of-tree measurement harness".
+   `[profile]` section. The recipe is "An out-of-tree measurement harness" in
+   `docs/guide/development.md`. Since #1173 the root crate has two optimized profiles, so each
+   driver restates both — `[profile.release]` (`lto = "thin"`, 16 codegen units) and
+   `[profile.release-fat]` (`lto = "fat"`, one) — and **a head-to-head is built with
+   `--profile release-fat` on both sides**: the provisioning scripts install that build of the
+   driver, and Zeebra's harness is built with the same flag. `tools/check-driver-profiles.py` fails
+   CI when a driver's restated profiles stop matching the root `Cargo.toml`, which is the #385
+   drift caught before it reaches a row.
 2. **The comparand reports its own floor.** `sagebrush-gb-driver` prints `#isa floor:` from a
    compile-time `cfg!(target_feature = ..)` inside the binary that ran, and the adapter carries it
    into the row's `ToolVersion`. The script states what it *asks for*; only the binary can state
@@ -754,10 +761,20 @@ two values of any one of `profile=`, `lto=`, `codegen-units=` or `opt-level=`. I
 copied into a document; it cannot catch a document that never wrote the build down, which is the
 first rule's job.
 
-**A baseline frozen under the old profile is not re-frozen.** A milestone that is open when the
-release profile changes keeps measuring **every** row — its frozen baseline, its new rows and the
-comparands' matched builds — under `release-fat`, the old profile under its new name, until the
-milestone closes. Milestones opened after the switch freeze their baseline under the new `release`.
+**Publication figures stay on the old build, under its new name.** #1173 made `release`
+`lto = "thin"` at 16 codegen units and kept the old build as `release-fat`. On the owner's sign-off
+of #1171 (2026-11-29), every publication-mode figure — a published absolute, a scoreboard row, a
+milestone's frozen baseline and the rows measured against it, and both sides of a comparand
+head-to-head — is built with `--profile release-fat`. Development-mode reads use `release`. So no
+published series changes instrument at the switch, and nothing is re-frozen: a baseline frozen
+before #1173 under `release` and one frozen after it under `release-fat` are the same build and
+carry the same `lto=fat; codegen-units=1`.
+
+`tools/bench-job` enforces the publication half at submit: it reads the stamp out of each measured
+binary and refuses a publication job whose Zeebra arm is not `opt-level=3; lto=fat;
+codegen-units=1`, or whose stamp names a different profile than the manifest declares
+(`docs/guide/benchmarking.md`, *Which profile a figure is built with*). A binary too old to carry a
+stamp needs a stated reason in the manifest, which the report repeats.
 
 The alternative, re-freezing under the new profile, was rejected:
 
@@ -768,10 +785,10 @@ The alternative, re-freezing under the new profile, was rejected:
   for both sides — a profile change inside the milestone confounds every ratio it reports with the
   profile's own cost, which is what #1171 measures separately;
 - `release-fat` exists (#1173) precisely so the old instrument stays reachable, and the comparand
-  drivers gain the same named profile, so matching it costs one `--profile release-fat` flag.
+  drivers have the same named profile, so matching it costs one `--profile release-fat` flag.
 
-The cost is that an open milestone's figures stay on the slower-building profile until it closes;
-that is accepted. Applied to the milestone open when #1173 merges: today that is M35 (#1161), whose
-Z0 baseline (#1162) was frozen under fat LTO. If #1173 lands while M35 is open, M35 measures under
-`release-fat` to its close, and its records carry `lto=fat; codegen-units=1` in `build`, which is
-what lets a reader see that it did.
+The cost is that publication builds stay slow — eleven minutes for the library at `079cf302`
+against 76 s — which is accepted because they are rare beside development builds. M35 (#1161),
+whose Z0 baseline (#1162) was frozen under fat LTO, closed before #1173 merged, so no milestone
+straddled the switch. A later milestone's frozen baseline is a publication figure like any other
+and is built with `release-fat`.

@@ -20,8 +20,8 @@
 //! is made of: `pow_limbs` chooses between them on the exponent's width, so an arm that called it
 //! would measure the shipped choice rather than the walk it names. `production` tracking the arm
 //! the threshold selects — `descending` at `d1` to `d5`, `ascending` above — is therefore the
-//! fidelity check, and it has to be made rather than assumed: this crate builds under fat LTO at
-//! one codegen unit, so a transcription is not automatically compiled like the trait default it
+//! fidelity check, and it has to be made rather than assumed: this crate builds under link-time
+//! optimization, so a transcription is not automatically compiled like the trait default it
 //! copies, and one that does not match the arm it claims to reproduce prices nothing.
 //!
 //! It does not match perfectly, and the `d1` cells are where it shows: at about 2 ns a call the

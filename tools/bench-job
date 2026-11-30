@@ -46,6 +46,8 @@ RETRYABLE = ('failed', 'timeout', 'rss-limit')
 # docs/research/adaptive-selection-contracts.md §2 (#1004).
 TASK_CONTRACTS = ('T-GB', 'T-GB-conv', 'T-RAD', 'T-PT1', 'T-PTALL', 'T-ALG')
 EXIT_REFUSED, EXIT_CANCELLED, EXIT_BUSY, EXIT_USAGE = 3, 4, 75, 64
+# What `src/util/build_profile.rs` embeds in every artifact linking zeebra (#1172, #1173).
+BUILD_STAMP = re.compile(rb'zeebra-build-profile: (profile=[ -~]*)')
 
 
 def _module(name, path):
@@ -144,6 +146,35 @@ def _source_problem(binary, commit):
     return None
 
 
+def embedded_profiles(binary):
+    """The build-profile stamps `binary` carries: what the compiler was told, not what a manifest claims."""
+    return sorted({stamp.decode() for stamp in BUILD_STAMP.findall(Path(binary).read_bytes())})
+
+
+def publication_build_problem(arm):
+    """Why `arm`'s binary is not the publication instrument (`release-fat`: fat LTO, one codegen
+    unit), or None (#1173). Judged on the embedded stamp's settings, so a pre-#1173 `release` build,
+    which was this build under its old name, still qualifies."""
+    build, stamps = arm['build'], embedded_profiles(arm['binary'])
+    comparand = isinstance(build.get('comparand'), str)
+    if not stamps:
+        reason = build.get('profile_unverified')
+        if comparand or (isinstance(reason, str) and reason.strip()):
+            return None
+        return ('carries no build-profile stamp, so nothing shows it is a fat-LTO build; rebuild with '
+                '`--profile release-fat` at a commit that has #1173, or say in build.profile_unverified '
+                'why this binary cannot carry one')
+    for stamp in stamps:
+        settings = dict(part.split('=', 1) for part in stamp.split('; ') if '=' in part)
+        fat = (settings.get('opt-level'), settings.get('lto'), settings.get('codegen-units')) == ('3', 'fat', '1')
+        if not fat or 'UNSEEN OVERRIDE' in stamp:
+            return (f'was built as `{stamp}`; a publication figure is taken from a `--profile release-fat` '
+                    f'build (opt-level=3, lto=fat, codegen-units=1). Rebuild, or submit in dev mode')
+        if not comparand and settings.get('profile') != build['profile']:
+            return f'declares profile {build["profile"]!r} but was built as `{stamp}`'
+    return None
+
+
 def validate(m):
     _require(isinstance(m, dict) and m.get('schema') == SCHEMA, f'schema must be {SCHEMA!r}')
     _require(m.get('mode') in MODES, f'mode must be one of {MODES}, not {m.get("mode")!r}')
@@ -179,6 +210,10 @@ def validate(m):
                  f'arm {name}: binary must be an absolute path to an executable')
         _require(sha256_file(binary) == arm.get('sha256'), f'arm {name}: {binary} does not match its sha256')
         problem = _source_problem(binary, commit)
+        _require(problem is None, f'arm {name}: {problem}')
+        _require(build.get('profile_unverified') is None or isinstance(build['profile_unverified'], str),
+                 f'arm {name}: build.profile_unverified must be a string')
+        problem = publication_build_problem(arm) if m['mode'] == 'publication' else None
         _require(problem is None, f'arm {name}: {problem}')
     for inst in instances:
         for key, spec in _inputs(inst):
@@ -355,6 +390,7 @@ def submit(path):
         for key, spec in _inputs(inst):
             _install(Path(spec['path']), input_path(stage, inst, key), spec['sha256'])
     (stage / 'manifest.json').write_bytes(canonical(m) + b'\n')
+    (stage / 'builds.json').write_bytes(canonical({a['name']: embedded_profiles(a['binary']) for a in m['arms']}) + b'\n')
     aj.StudyJournal.create(stage / 'journal', journal_header(job_id, m), expand(m), journal_limits(m))
     stage.rename(final)
     with open(root / 'queue', 'a') as q:
@@ -483,7 +519,15 @@ def _reference_digest(references, instance):
     return ref.get('basis_digest') if isinstance(ref, dict) else ref
 
 
-def summarize(state, m, *, baseline=None, bound=1.05, references=None):
+def load_builds(directory):
+    """Each arm's embedded build stamps as read at submit, or {} for a job submitted before #1173."""
+    try:
+        return json.loads((directory / 'builds.json').read_bytes())
+    except FileNotFoundError:
+        return {}
+
+
+def summarize(state, m, *, baseline=None, bound=1.05, references=None, builds=None):
     """The report as data. Contaminated attempts are counted and listed but never timed (#968), and
     only a completed attempt's wall is a completion time (#1008): every other selection status is
     counted, and a timeout is censored at the cap."""
@@ -545,7 +589,8 @@ def summarize(state, m, *, baseline=None, bound=1.05, references=None):
                         clock_grouping=session.get('grouping', 'cell') if session else None,
                         clock_sources=session.get('clock_sources'),
                         reservation='exclusive' if job['mode'] == 'publication' else 'ccd-scoped',
-                        arms=[dict(name=a['name'], commit=a['commit'], sha256=a['sha256'], **a['build'])
+                        arms=[dict(name=a['name'], commit=a['commit'], sha256=a['sha256'],
+                                   built=(builds or {}).get(a['name']), **a['build'])
                               for a in m['arms']]),
         counts=dict(attempts=len(state['attempts']), statuses=dict(statuses), contaminated=len(flagged),
                     void=bool(session.get('void')), stopped=stop.get('reason') != 'complete',
@@ -589,6 +634,14 @@ def _fmt(value, spec='.1f'):
     return '—' if value is None else format(value, spec)
 
 
+def _built(arm):
+    if arm.get('built'):
+        return '<br>'.join(f'`{stamp}`' for stamp in arm['built'])
+    if arm.get('built') is None:
+        return 'not recorded'
+    return f"unverified: {arm['profile_unverified']}" if arm.get('profile_unverified') else 'no stamp'
+
+
 def render(doc):
     p, c = doc['provenance'], doc['counts']
     out = [f"# bench-job {p['job_id']} ({p['mode']})\n", '## Provenance\n',
@@ -598,9 +651,9 @@ def render(doc):
            f"clock rule grouped per {p['clock_grouping'] or '—'}"
            + (f" (clock from {', '.join(f'{k} {v}' for k, v in p['clock_sources'].items())})"
               if p.get('clock_sources') else '') + ', '
-           'median clock (kHz) ' + (', '.join(f'{k} {_fmt(v, ".0f")}' for k, v in (p['median_khz'] or {}).items()) or '—'), '', '| arm | commit | sha256 | profile | flags |',
-           '|---|---|---|---|---|']
-    out += [f"| {a['name']} | `{a['commit'][:12]}` | `{a['sha256'][:16]}` | {a['profile']} | {a['flags']} |"
+           'median clock (kHz) ' + (', '.join(f'{k} {_fmt(v, ".0f")}' for k, v in (p['median_khz'] or {}).items()) or '—'), '', '| arm | commit | sha256 | profile | flags | built as (stamp in the binary) |',
+           '|---|---|---|---|---|---|']
+    out += [f"| {a['name']} | `{a['commit'][:12]}` | `{a['sha256'][:16]}` | {a['profile']} | {a['flags']} | {_built(a)} |"
             for a in p['arms']]
     out += ['\n## Attempts\n',
             f"{c['attempts']} attempts: " + ', '.join(f'{k} {v}' for k, v in sorted(c['statuses'].items()))
@@ -683,7 +736,14 @@ def _scored_arm(m, scored):
     return zeebra[0]
 
 
-def competitive_rows(state, m, *, machine, scored=None, references=None, attempt_digests=None):
+def _row_build(arm, builds):
+    """`Environment::build` for a scoreboard row: the stamp read out of the measured binary when it
+    carries exactly one (protocol §10.4), else what the manifest declares."""
+    stamps = (builds or {}).get(arm['name']) or []
+    return stamps[0] if len(stamps) == 1 else f"{arm['build']['profile']}, {arm['build']['flags']}"
+
+
+def competitive_rows(state, m, *, machine, scored=None, references=None, attempt_digests=None, builds=None):
     """`CompetitiveRecord` rows (src/grobner/external/board.rs) for a publication job: one per
     instance carrying a `competitive` identity block, arm, and worker count that arm ran.
 
@@ -720,7 +780,7 @@ def competitive_rows(state, m, *, machine, scored=None, references=None, attempt
                            library_version=arm.get('library_version'),
                            environment=dict(commit=arm['commit'][:8] if zeebra else stamp, base_commit='',
                                             patch_id='', machine=machine, cpu=f'affinity {attempt_cpus(m, w)}',
-                                            concurrency=w, build=f"{arm['build']['profile']}, {arm['build']['flags']}",
+                                            concurrency=w, build=_row_build(arm, builds),
                                             policy=policy),
                            limits=dict(wall_nanos=int(limits['wall_seconds'] * 1e9), workers=w,
                                        max_rss_bytes=limits.get('rss_bytes'), tool_caps=[]),
@@ -1263,7 +1323,8 @@ def main(args=None):
         elif a.command == 'report':
             d = job_dir(a.job)
             doc = summarize(aj.load(d / 'journal'), placed_manifest(d), baseline=a.baseline, bound=a.bound,
-                            references=json.loads(a.references.read_text()) if a.references else None)
+                            references=json.loads(a.references.read_text()) if a.references else None,
+                            builds=load_builds(d))
             doc.pop('timed')
             print(json.dumps(doc, indent=1, sort_keys=True) if a.json else render(doc).rstrip('\n'))
         elif a.command == 'scoreboard':
@@ -1271,7 +1332,7 @@ def main(args=None):
             rows = competitive_rows(aj.load(d / 'journal'), load_manifest(d), machine=a.machine, scored=a.scored,
                                     references=json.loads(a.references.read_text()) if a.references else None,
                                     attempt_digests=json.loads(a.attempt_digests.read_text())
-                                    if a.attempt_digests else None)
+                                    if a.attempt_digests else None, builds=load_builds(d))
             if a.append:
                 append_history(a.append, rows)
             print(json.dumps(rows, indent=1))

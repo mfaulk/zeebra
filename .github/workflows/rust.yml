@@ -318,6 +318,7 @@ jobs:
           python3 tools/test/m34-structural-corpus-test.py
           bash tools/test/check-archive-reproducible-test.sh
           bash tools/test/check-agent-authorship-test.sh
+          python3 tools/test/check-driver-profiles-test.py
 
       - name: M29 baseline campaign helpers
         if: ${{ !cancelled() }}
@@ -416,6 +417,12 @@ jobs:
       - name: Measurement provenance
         if: ${{ !cancelled() }}
         run: bash tools/check-measurement-provenance.sh
+
+      # The out-of-tree comparand drivers restate the root crate's `release` and `release-fat`
+      # profiles; one that drifts is a comparand built unlike Zeebra's side (#385, #1173).
+      - name: Comparand driver profiles
+        if: ${{ !cancelled() }}
+        run: python3 tools/check-driver-profiles.py
 
   merge-staleness:
     name: Merge base staleness

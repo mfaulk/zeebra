@@ -359,6 +359,8 @@ bash tools/test/check-archive-reproducible-test.sh
 bash tools/test/check-measurement-provenance-test.sh
 bash tools/check-measurement-provenance.sh
 bash tools/test/check-agent-authorship-test.sh
+python3 tools/test/check-driver-profiles-test.py
+python3 tools/check-driver-profiles.py
 shellcheck -S warning scripts/agent/*.sh scripts/agent/test/*.sh \
   scripts/fetch-eprint scripts/test/*.sh scripts/ci-lint.sh .githooks/pre-push \
   tools/*.sh tools/test/*.sh tools/external/*.sh tools/external/smoke/*.sh
@@ -376,6 +378,12 @@ or memory figure must say in its header which commit it came from. A finding is 
 document to fix, not a broken script. Writing a new figure means writing the
 commit beside it — `docs/research/external-comparison-protocol.md` §10 is the
 rule, and #335 is what it costs when nobody does.
+
+`tools/check-driver-profiles.py` reads the four comparand drivers' manifests: each restates the
+root crate's `[profile.release]` and `[profile.release-fat]`, and a finding is a driver `Cargo.toml`
+to fix (#1173). Publication figures and comparand head-to-heads are built with `--profile
+release-fat`; `--release` is the fast development build (`docs/guide/development.md`, *Build
+configuration*).
 
 All of the above run in CI (the `agent-scripts` job). The subcommands that call `gh` are
 deliberately not unit-tested: they are thin wrappers whose failure modes are the
