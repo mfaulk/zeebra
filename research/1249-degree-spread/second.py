@@ -150,11 +150,17 @@ def score(attempts, extended):
             c['reasons'].append(f'rule stops: {stops["rule"][0]}')
         if scored == 'CHANGED':
             c['reasons'].append('an adverse control changed route')
-        c['evidence'] = bool(tb) and not stops['base']
-        c['floor'] = bool(tb) and statistics.median(tb.values()) < FLOOR_NS
+        # The floor is read on the clean base attempts, or on all of them when none is clean.
+        sample = tb or {k: r['call_ns'] for k, r in base.items() if r.get('status') == 'complete' and r.get('call_ns')}
+        c['evidence'] = bool(sample) and not stops['base']
+        c['floor'] = bool(sample) and statistics.median(sample.values()) < FLOOR_NS
+        c['gates'] = c['evidence'] and not c['floor'] and scored != 'reproduction'
         pairs = bs.paired_ratios(tr, tb)
         if not pairs:
             c['verdict'] = '; '.join(stops['base'] + stops['rule']) or 'no clean pair'
+            # A gating cell must be read: none of its pairs being clean is not a pass.
+            if c['gates'] and not stops['rule']:
+                c['reasons'].append('stopped: no clean pair')
             continue
         ci = c['ci'] = bs.paired_ratio(pairs, seed=f'{rid} {w} rule base')
         rb, rr = first.clean(base, 'peak_rss_bytes'), first.clean(rule, 'peak_rss_bytes')
@@ -170,12 +176,10 @@ def score(attempts, extended):
             timed = ci.hi <= BOUND and ci.n >= bs.BASE_N
             c['extend'] = ci.n < bs.BASE_N or ci.lo <= BOUND < ci.hi
             c['verdict'] = f'upper {"≤" if ci.hi <= BOUND else ">"} {BOUND}' + ('' if ci.n >= bs.BASE_N else f'; n < {bs.BASE_N}')
-        gates = c['evidence'] and not c['floor'] and scored != 'reproduction'
-        if gates and not timed:
+        if c['gates'] and not timed:
             c['reasons'].append(c['verdict'])
-        if gates and c['rss'] > RSS_BOUND and c['rss'] > c['rss_spread']:
-            c['reasons'].append(f'RSS {c["rss"]:.2f} > {RSS_BOUND} and > base spread {c["rss_spread"]:.2f}')
-        c['gates'] = gates
+        if c['gates'] and c['rss'] > RSS_BOUND and c['rss'] > c['rss_spread']:
+            c['reasons'].append(f'RSS {c["rss"]:.3f} > {RSS_BOUND} and > base spread {c["rss_spread"]:.3f}')
     return out
 
 
@@ -187,8 +191,9 @@ def table(a):
     for c in cells:
         ci = c['ci']
         if ci is None:
+            gate = 'FAIL' if c['reasons'] else 'under floor' if c['floor'] else 'not evidence'
             print(f'| `{c["id"]}` | {c["split"]} | {c["w"]} | {c["scored"]} | {c["routes"][0]} | {c["routes"][1]} | - | - '
-                  f'| - | 0 | {c["verdict"]} | - | - | - | {c["agree"]} | {"FAIL" if c["reasons"] else "not evidence"} |')
+                  f'| - | 0 | {c["verdict"]} | - | - | - | {c["agree"]} | {gate} |')
             continue
         gate = ('FAIL' if c['reasons'] else 'pass') if c['gates'] else (
             'FAIL' if c['reasons'] else 'under floor' if c['floor'] else 'reproduction' if c['evidence'] else 'not evidence')
@@ -231,7 +236,7 @@ def table(a):
 def short(a):
     """`id/workers` of every gating cell the one predeclared extension re-reads."""
     print(','.join(f'{c["id"]}/{c["w"]}' for c in score(a.attempts, False)
-                   if c['ci'] is None and c['evidence'] or c['ci'] and c['gates'] and c['extend']))
+                   if c['gates'] and (c['ci'] is None or c['extend'])))
 
 
 def main():
