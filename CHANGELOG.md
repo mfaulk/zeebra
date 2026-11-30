@@ -23,6 +23,10 @@ change to `y` may break the public API.
   by `policy`. The default, `ZeroTestPolicy::FailureIndexed`, holds a whole-call bound of `2^-32`
   for every input with no cap on blocks; `ZeroTestPolicy::Fixed` keeps a fixed strength and states
   no bound. See `docs/guide/grobner-bases.md`, *Probabilistic bases*.
+- `f4_monte_carlo` screens fewer rows (#1322): the first pair row at each uncovered lead is taken
+  as a pivot unreduced, which was most of a batch's rank. Breaking: `MonteCarloZeros::block_rows`
+  is replaced by `blocks: BlockPolicy`, whose default is 64 rows doubling after a block with no
+  pivot. Counts and development timings are in `docs/research/m36-screening-census.md`.
 
 ## [0.2.0] - 2026-11-29
 

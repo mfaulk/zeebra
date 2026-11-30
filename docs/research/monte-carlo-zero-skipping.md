@@ -14,6 +14,9 @@ strengths with no cap ([`false-zero-bound.md`](false-zero-bound.md) Theorem 3; g
 [*Probabilistic bases*](../guide/grobner-bases.md#probabilistic-bases)). The mechanism, the
 per-block bound and the counts here are unchanged; a count taken at `zero_tests = 2` is the new
 default's count at a 31-bit prime.
+**Superseded in part (#1322):** the screen now promotes lcm-leading pair rows and blocks by
+doubling, so §6's counts and walls describe the mode before that
+([`m36-screening-census.md`](m36-screening-census.md)).
 **Related:** #955, #1080 (exact Hilbert-count skipping, a separate option that this work does not
 touch), #714 ([`grobx-randomization.md`](grobx-randomization.md)), and
 [`m33-grobx-attribution.md`](m33-grobx-attribution.md) §3.
