@@ -42,7 +42,7 @@ any parallel arm is admitted.
 |---|---|---|
 | `m33_safety`: every budget M33 relies on, tripped at 1 and 16 workers | `tests/m33_safety.rs` (4 tests: cancellation, live bytes, matrix rows, wall) | pass, 4/4 |
 | `m33_thread_cap`: thread high-water within the worker cap | `tests/m33_thread_cap.rs` | pass |
-| #1042 team test: no more than `workers` live worker threads across back-to-back teams | `grobner::f4::tests::test_parallel_f4_teams_never_exceed_the_worker_cap` | pass |
+| #1042 team test: no more than `workers` live worker threads across back-to-back teams | `grobner::f4::tests::symbolic::test_parallel_f4_teams_never_exceed_the_worker_cap` | pass |
 | #961 routing: graded-lex goes to the shipping F4 on every #961 row shape, at 1/4/8/16 workers | `grobner::sigf4::dispatch::tests::test_graded_lex_routes_to_shipping_on_every_961_row` | pass |
 
 The parallel arms P2, P3, P5, P6 and P8 are therefore cleared on safety at Z0. Correctness and the

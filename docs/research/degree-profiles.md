@@ -46,7 +46,7 @@ new basis elements = rank - |L|,    |L| = reducer_rows + distinct lcms in the ba
 ```
 
 Both identities are asserted on real batches in
-`src/grobner/f4/tests.rs::test_the_rank_attribution_identity_holds_on_real_batches`, not assumed.
+`src/grobner/f4/tests/degrees.rs::test_the_rank_attribution_identity_holds_on_real_batches`, not assumed.
 
 ## 2. How much of F4's work is redundant
 
