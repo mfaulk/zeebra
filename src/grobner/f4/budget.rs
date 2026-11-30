@@ -191,8 +191,8 @@ impl F4Options {
     /// cheap answer and this does not pretend to give one. For how close a run actually came, see
     /// [`F4Statistics::budget_pressure`].
     ///
-    /// Generic over `F` because the live pair's coupling is: `512_000_000 / 16` is exactly
-    /// `32_000_000`, so at [`recommended`](Self::recommended) the two budgets are the same number
+    /// Generic over `F` because the live pair's coupling is: `3_000_000_000 / 16` is exactly
+    /// `187_500_000`, so at [`recommended`](Self::recommended) the two budgets are the same number
     /// over a 64-bit field and `max_live_bytes` binds alone over a 254-bit one.
     pub fn budget_report<F: FiniteField>(&self) -> BudgetReport {
         let bytes_per_entry = Self::bytes_per_entry::<F>();
@@ -396,7 +396,7 @@ mod tests {
     fn test_the_report_says_which_live_budget_binds_over_a_narrow_field() {
         let report = F4Options::recommended().budget_report::<Zp13>();
         assert_eq!(report.bytes_per_entry(), 16);
-        assert_eq!(report.live_entry_allowance(), 32_000_000);
+        assert_eq!(report.live_entry_allowance(), 187_500_000);
         assert!(report.line("max_live_nonzeros").expect("the line").binding);
         assert!(!report.line("max_live_bytes").expect("the line").binding);
     }
@@ -406,7 +406,7 @@ mod tests {
     fn test_the_report_says_which_live_budget_binds_over_a_wide_field() {
         let report = F4Options::recommended().budget_report::<Bn254Fr>();
         assert_eq!(report.bytes_per_entry(), 40);
-        assert_eq!(report.live_entry_allowance(), 512_000_000 / 40);
+        assert_eq!(report.live_entry_allowance(), 3_000_000_000 / 40);
         assert!(!report.line("max_live_nonzeros").expect("the line").binding);
         assert!(report.line("max_live_bytes").expect("the line").binding);
     }
@@ -476,12 +476,12 @@ mod tests {
     #[test]
     fn test_budget_pressure_ranks_the_budget_that_was_nearly_crossed_first() {
         let options = F4Options::recommended();
-        let statistics = statistics_at(100, 100, 31_680_000);
+        let statistics = statistics_at(100, 100, 185_625_000);
 
         let pressure = statistics.budget_pressure(&options);
         assert_eq!(pressure[0].budget, "max_live_nonzeros");
-        assert_eq!(pressure[0].observed, 31_680_000);
-        assert_eq!(pressure[0].allowance, 32_000_000);
+        assert_eq!(pressure[0].observed, 185_625_000);
+        assert_eq!(pressure[0].allowance, 187_500_000);
         assert!((pressure[0].utilisation() - 0.99).abs() < 1e-9);
 
         // Still reported, and below it: 100 of 200 000 rows is 0.05%.
@@ -496,7 +496,7 @@ mod tests {
     #[test]
     fn test_near_budget_filters_on_the_threshold() {
         let options = F4Options::recommended();
-        let statistics = statistics_at(100, 100, 31_680_000);
+        let statistics = statistics_at(100, 100, 185_625_000);
 
         let near: Vec<&str> = statistics
             .near_budget(&options, 0.9)
@@ -511,7 +511,7 @@ mod tests {
     #[test]
     fn test_pressure_on_the_live_pair_is_reported_in_the_binding_budget_s_unit() {
         let options = F4Options {
-            max_live_nonzeros: 100_000_000,
+            max_live_nonzeros: 800_000_000,
             ..F4Options::recommended()
         };
         let statistics = statistics_at(10, 10, 19_000_000);
@@ -523,7 +523,7 @@ mod tests {
             .expect("bytes bind once the entry budget is lifted alone");
         assert_eq!(live.unit, "bytes");
         assert_eq!(live.observed, 19_000_000 * 16);
-        assert_eq!(live.allowance, 512_000_000);
+        assert_eq!(live.allowance, 3_000_000_000);
     }
 
     // Live pressure counts the candidate-finishing reservation when it exceeds the peak.
@@ -549,7 +549,7 @@ mod tests {
         let mut statistics = statistics_at(10, 10, 588);
         statistics.candidate_reduction.reserved_entries = 612;
         let options = F4Options {
-            max_live_nonzeros: 100_000_000,
+            max_live_nonzeros: 800_000_000,
             ..F4Options::recommended()
         };
 

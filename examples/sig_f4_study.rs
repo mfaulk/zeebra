@@ -34,8 +34,8 @@
 //! NAME` (f4) sets the symbolic reducer selection by its `ReducerSelection` variant name.
 //!
 //! `--live-gib G` (f4, entry, sigf4) raises the live-entry budget to G GiB, for #1033's information-only arm:
-//! at the shipping 512 MB the parallel forward pass falls back to serial on the largest dense
-//! batches.
+//! at the 512 MB default of the time (3 GB since #1186) the parallel forward pass falls back to
+//! serial on the largest dense batches.
 //!
 //! `--matrix-side N` (sigf4) sets the batch row and column limits, and `--interreduction-live-gib G`
 //! (sigf4) gives the column-space final interreduction a `G` GiB live budget under those limits in
