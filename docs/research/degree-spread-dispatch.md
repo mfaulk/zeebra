@@ -3,11 +3,15 @@
 **Measured at:** development read (§3) at `079cf302` (`main`); deciding read (§5) with arm `base`
 at `079cf302` and arm `rule` at `3e8513b6` (tag `measured/1249-degree-spread`), both
 `sig_f4_study` built from a `git archive` of the commit: release, fat LTO, one codegen unit,
-x86-64-v3, `--features research-sigf4`.
-**Status:** complete. **Both parts of the candidate rule failed the declared read and neither
-ships; the dispatcher is unchanged.** Every figure is development mode (shared reservation, other
-agents' builds beside it); only ratios paired per repetition are reported as results.
-**Declared before the read:** [#1249, comment of 2026-11-29](https://github.com/mfaulk/zeebra/issues/1249#issuecomment-7260750873).
+x86-64-v3, `--features research-sigf4`. Second read (§6) with `base` at `4ab1027c` (`main`) and
+`rule` at `76a024c9` (tag `measured/1249-second-read`), built the same way under
+`--profile release-fat`.
+**Status:** complete. **The candidate rule was read twice and neither part ships; the dispatcher is
+unchanged.** The first read (§5) is development mode (shared reservation, other agents' builds
+beside it). The second (§6) is publication mode. Only ratios paired per repetition are reported as
+results.
+**Declared before each read:** [#1249, comment of 2026-11-29](https://github.com/mfaulk/zeebra/issues/1249#issuecomment-7260750873)
+and, for the second, [#1249, comment of 2026-11-30](https://github.com/mfaulk/zeebra/issues/1249#issuecomment-7268183482).
 **Data and scripts:** [`research/1249-degree-spread/`](../../research/1249-degree-spread/README.md).
 
 `GradedEngine::Adaptive` and `grobner::f4_signature` share one pre-solve dispatcher
@@ -34,6 +38,13 @@ as it stands after M31–M35 and reports a narrower rule that was not adopted.
   `cmin-2x7-n6-s1@p31` at 16 workers is 1.62× (1.55–1.64) slower, which fails (A), and
   `cyclic-8@p64` at one worker peaks at 1.16× the RSS against a bound of 1.15, which fails (B).
   The rule was not re-tuned on either.
+- **Second read (§6): still not adopted.** The same rule on 32 fresh rows, publication mode, with a
+  20 ms floor declared up front. The dense part ran at a geometric mean of 0.15× at one worker and
+  0.34× at 16 with no row above 0.41×, and no control that could be read moved. It does not pass,
+  because 14 cells at 16 workers never reached the nine clean pairs the declaration asks for: the
+  contamination rule's clock test flags a quarter of the attempts on 20–110 ms solves at 16
+  workers, and it voided the extension that was to re-read them, twice. The homogeneous part fails
+  on memory again: homogenized Reimer-6 peaks at 1.19× and Cyclic-8 at 1.151× against 1.15.
 
 ## 2. What the refusal was put there for
 
@@ -145,7 +156,8 @@ condition comes from Cyclic, not from them.
 
 ## 4. The candidate rule
 
-Not adopted (§5); it exists at `3e8513b6` only. The refusal would have stayed, with two exceptions.
+Not adopted (§5, §6); it exists at `3e8513b6` and, re-applied on a later `main`, at `76a024c9`.
+The refusal would have stayed, with two exceptions.
 An input whose nonlinear degrees spread more than
 `SIGNATURE_MAX_DEGREE_SPREAD` (1) goes to the signature engine when
 
@@ -228,8 +240,113 @@ controls are therefore **not shown clean**; they are unread.
   F4. That is the engine's, not the dispatcher's. With it under 1.15, (B) as declared has no other
   failing row here.
 
-## 6. Not covered
+## 6. Second held-out read
 
+The owner asked for the frozen candidate to be read again on a quiet machine, on rows nobody had
+timed for it, with a solve-time floor stated before the data. Declared on #1249 before any timed
+run; the rule is §4's, with no threshold changed.
+
+- **Arms:** `base` and `rule` are `sig_f4_study --engine entry` at `4ab1027c` and `76a024c9` (the
+  dispatcher diff of `3e8513b6` re-applied; it conflicted only in a doc comment). `main` had moved
+  since the first read: #1282 changed the worker-crossover band, #1320 turned the 31-bit lane on in
+  the signature engine and #1359 made `release` thin-LTO, so both arms are `--profile release-fat`
+  and `bench-job` checked the fat-LTO stamp in each binary.
+- **Rows** (`rows.py second`): 20 dense (planted at new seeds, primes and four new shapes; thinned
+  at 30–50%; chains; column minors; products of dense forms, a new family), 12 homogeneous (Cyclic-7
+  and -8 at 2⁶⁴ − 353 and 32003; random-support ladders; sparse homogeneous systems; Reimer and
+  Cyclic made homogeneous with one more variable, a new family), 15 adverse controls. The first
+  read's 16 route-changing rows and the five development targets were re-read as a reproduction
+  and gate nothing where the candidate changes their route.
+- **Floor:** a cell whose `base` median is under 20 ms is reported and does not gate. It is the
+  floor of the #978 and #1141 crossover reads. Wrong output, a new stop or a changed control route
+  fail at any size.
+- **Peak RSS:** a cell fails only if `rule ÷ base` exceeds 1.15 and also exceeds the `base` arm's
+  own max ÷ min over its clean attempts (the #1273 reading, adopted here before the data).
+- **Pass rule:** plan §9.1, the two parts scored independently. Every gating cell needs nine clean
+  pairs. A route-changing row needs an upper 95% bound of at most 1.05 and its part a geometric
+  mean of at most 0.80 over at least four gating rows; a control needs `no-regression` at 1.05.
+- **Protocol:** `tools/bench-job`, 1 and 16 workers, 12 repetitions, arms rotated, 120 s cap. One
+  predeclared extension of 12 repetitions for cells short of nine clean pairs, pooled.
+
+### 6.1 Sessions
+
+| job | mode | attempts | contaminated | verdict |
+|---|---|---:|---:|---|
+| `55f1a52f1818` | publication | 0 of 2448 | | cancelled after 35 minutes: every poll refused on other sessions' compilers |
+| `dd1f04f07636` | dev | 3264 | 733 (22.5%) | **void**, not scored |
+| `627103bb23a0` | publication | 3264 | 257 (7.9%) | valid: the read |
+| `f73e45242c16` | publication | 72 | 14 (19.4%) | valid: extension, 3 cells at one worker, pooled |
+| `760e89187652` | publication | 336 | 96 (28.6%) | **void**: extension, 14 cells at 16 workers |
+| `1b3ddbd5f774` | publication | 336 | 100 (29.8%) | **void**: its one re-run |
+
+Every attempt of every job completed, with one basis digest per row. Every contamination flag in
+the publication jobs is the clock test (an attempt's clock more than 3% off its arm's session
+median); no attempt was flagged for foreign load. The dev session ran overnight beside other
+sessions' builds and lost 675 attempts to the same test.
+
+**The clock test is what the 16-worker cells could not get past.** In `627103bb23a0` it flagged
+55 one-worker attempts and 202 at 16 workers, 193 of those on solves under 110 ms: a quarter of
+the 16-worker attempts on 20–110 ms solves, and a third in the cells that ended short. On
+`eco-10@p31` at 16 workers the cycle-count clock of the `rule` arm ranged from 2.6 to 3.7 GHz over
+its 12 attempts, each started under the publication gate, and all 12 were flagged. An extension made only of such
+cells is over the 20% line by construction, and both runs of it were. Its rule was fixed on #1249
+before it ran: a void extension is re-run once, and after that its cells stay as the main session
+left them. Whether those flags are real clock movement or what a cycle count reads on a 50 ms
+16-thread process was not investigated here.
+
+### 6.2 Result
+
+Jobs `627103bb23a0` and `f73e45242c16`, publication mode, `rule ÷ base` on the library call,
+paired per repetition. Full table: [`table-second.md`](../../research/1249-degree-spread/table-second.md).
+
+| part | workers | gating rows | read (≥ 9 clean pairs) | geometric mean, read rows | best row | worst row (95%) | worst peak RSS |
+|---|---:|---:|---:|---:|---|---|---:|
+| (A) dense | 1 | 17 | 17 | 0.153 | 0.079 `pd-6-6-d3x3d5x3-s1@p31` | 0.212 (0.210–0.214) `chain-6-d2d4-s2@goldilocks` | 0.78 |
+| (A) dense | 16 | 17 | **12** | 0.343 | 0.294 `thin-8-8-d2d4-50pc-s1@goldilocks` | 0.405 (0.403–0.409) `thin-6-6-d3d5-30pc-s3@p31` | 0.74 |
+| (B) homogeneous | 1 | 11 | 11 | 0.294 | 0.139 `shom-7-d2d4-t8-s2@p31` | 0.548 (0.547–0.551) `cyclic-8@gf32003` | **1.19** |
+| controls, route unchanged | 1 | 11 | 11 | 0.999 | | 1.004 (0.995–1.013) `reimer-6@goldilocks` | 1.02 |
+| controls, route unchanged | 16 | 29 | **20** | 1.002 | | 1.015 (0.994–1.026) `cyclic-7@gf32003` | 1.06 |
+
+No control changed route. Every control that was read reads `no-regression`.
+
+**(A) does not pass, on unread cells.** At one worker all 17 gating rows and all 11 controls are
+read and pass. At 16 workers five dense rows have 1–7 clean pairs (`pd-6-6-d2d5-s1@goldilocks` 1,
+`chain-6-d2d3d4-s1@w353` 5, `dprod-6-d2d4-s1@p31` 6, `pd-7-8-d2d4-s1@w353` 6,
+`pd-6-6-d2d4-s2@gf32003` 7; medians 0.30–0.35 on the pairs they have) and nine controls have 0–8:
+`eco-10@p31` 0, `shom-6-d2d4-t8-s1@p31` 5, `shom-7-d2d4-t8-s2@p31` 5, `noon-7@goldilocks` 6,
+`reimer-6@goldilocks` 6, `sd-hairer-2@p31` 6, `sd-hairer-2@p64` 6, `thin-7-7-d2d4-5pc-s2@p31` 7,
+`reimer-6@p31` 8. Reimer and Hairer-2 at 16 workers are among them, and the declaration requires
+each control to be read. No cell of (A) reads against it; the gate is not shown, which is not a
+pass.
+
+**(B) fails on memory.** `hreimer-6@p31` (Reimer-6 made homogeneous, seven variables) runs at 0.39×
+the time and peaks at 1.194× the RSS, 79 MiB against 66, with a base spread of 1.05.
+`cyclic-8@w353` runs at 0.50× and peaks at 1.151×, 171 MiB against 149, with a base spread of
+1.01. The reproduction rows `cyclic-8@p64` and `cyclic-8@p31` read 1.148 and 1.146, where the
+first read had 1.16 and 1.17; `cyclic-8@gf32003` reads 1.00. Cyclic-8 sits on the bound and one of
+its two gating rows is over it; homogenized Reimer-6 is clearly over.
+
+**The floor.** Seven route-changing cells are under 20 ms and do not gate: the three column-minor
+rows at both worker counts (0.29–0.74×) and `steps-hom-6-t14-s5@p31` at one worker (0.28×). None is
+slower on the candidate. The row that blocked (A) in the first read, `cmin-2x7-n6-s1@p31` at 16
+workers, reproduces: 1.2 ms against 1.9 ms, 1.57× (1.53–1.60).
+
+**Reproduction.** The first read's 13 dense and 8 homogeneous rows at one worker read 0.07–0.63×
+and its dense rows over the floor at 16 workers 0.28–0.60×, as before.
+
+### 6.3 What would settle each part
+
+- **(A):** nine clean pairs on the 14 cells above. Every one is a 20–110 ms solve at 16 workers.
+  That needs either a repetition count for such cells declared with the clock test's flag rate in
+  mind (a third of the attempts in these cells, all of one arm on `eco-10@p31`), or a clock test that reads them.
+  The time evidence is one-sided; what is missing is the read, not a margin.
+- **(B):** the signature engine's peak memory. Two reads now put Cyclic-8 at 1.15–1.17× and this
+  one adds a second family at 1.19×. That is the engine's, not the dispatcher's.
+
+## 7. Not covered
+
+- The second read measured `4ab1027c`. `main` has since changed the signature engine's final
+  interreduction (#1291); nothing here was re-timed on it.
 - Cyclic-9 does not finish on conventional F4 inside the 300 s research envelope, so the Cyclic
   family is held out by prime, not by size.
 - (B) is fitted at exactly one inhomogeneous generator. Inputs with two are untested and stay on

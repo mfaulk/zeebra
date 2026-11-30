@@ -1,10 +1,11 @@
 # #1249 / #1151: the `DegreeSpread` refusal against the current signature engine
 
 **Measured at:** development read at `079cf302` (`main`); deciding read with `base` at `079cf302`
-and `rule` at `3e8513b6` (tag `measured/1249-degree-spread`).
+and `rule` at `3e8513b6` (tag `measured/1249-degree-spread`); second read with `base` at `4ab1027c`
+and `rule` at `76a024c9` (tag `measured/1249-second-read`).
 
 Findings: [`docs/research/degree-spread-dispatch.md`](../../docs/research/degree-spread-dispatch.md).
-The read was declared on #1249 before it ran.
+Each read was declared on #1249 before it ran. Neither adopted the rule.
 
 | File | What it is |
 |---|---|
@@ -15,6 +16,8 @@ The read was declared on #1249 before it ran.
 | `attempts-11a8bc4d5bfa.jsonl.gz`, `table-deciding.md` | The deciding read's 1395 attempts (`campaign.py extract`) and its scored table. Development mode. |
 | `campaign.py` | The deciding read: `inputs`, the `tools/bench-job` `manifest`, `extract` and the scored `table`. |
 | `second.py` | The second read: the same four steps for `rows.py second`, plus `short` (the cells the one predeclared extension re-reads). Its `table` applies the 20 ms floor and reads peak RSS against the base arm's own spread. |
+| `attempts-second-627103bb23a0.jsonl.gz`, `table-second.md` | The second read's scored attempts (job `627103bb23a0`, 3264, and its one-worker extension `f73e45242c16`, 72) and its scored table. Publication mode. |
+| `attempts-void-*.jsonl.gz` | The second read's three void sessions, kept for the record and scored nowhere: the dev-mode session `dd1f04f07636` and both runs of the 16-worker extension, `760e89187652` and `1b3ddbd5f774`. |
 
 ## Reproducing
 
@@ -44,6 +47,8 @@ python3 research/1249-degree-spread/second.py manifest --base BASE_BIN --base-co
 tools/bench-job submit manifest.json
 python3 research/1249-degree-spread/second.py extract --job-dir /buildcache/bench-jobs/<job-id> > attempts.jsonl
 python3 research/1249-degree-spread/second.py table attempts.jsonl
+python3 research/1249-degree-spread/second.py short attempts.jsonl     # cells for the extension
+# after the extension: extract with every valid job's --job-dir, then `table --extended`
 ```
 
 `campaign.py table` scores a cell by what the candidate does to it. A cell whose route changes is
@@ -51,3 +56,8 @@ scored on its part's regime gate (upper 95% bound at most 1.05, and the part's g
 most 0.80). A cell whose route does not change is an adverse control under
 `bench_stats.regression_verdict` at 1.05. Peak RSS must stay within 1.15× and digests must agree
 in both.
+
+`second.py table` adds what the second read declared: a cell whose `base` median is under 20 ms is
+reported and does not gate; a gating cell needs nine clean pairs, and one with fewer has not been
+read; peak RSS fails only when the ratio exceeds 1.15 and the `base` arm's own max ÷ min. The first
+read's rows appear as `reproduction` and gate nothing where the candidate changes their route.
