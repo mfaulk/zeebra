@@ -40,6 +40,7 @@ GROBX = dict(commit='8005a2a1670a7264617a6f49eeb2618d7fa21701',
 # The seven arms of plan §8 rule 4, as (manifest arm, workers). The two Zeebra arms run at 1 and 16.
 EXACT, PROB = 'zeebra-exact', 'zeebra-prob'
 GROBX_DEFAULT, GROBX_GATED, GROBX_CERTIFIED = 'grobx', 'grobx-gated', 'grobx-certified'
+GROBX_PLAIN = observe.PLAIN      # unmodified grobx with `signatures: false` (#1332): its plain F4 route
 ARMS = [(EXACT, 1), (PROB, 1), (EXACT, 16), (PROB, 16),
         (GROBX_DEFAULT, 1), (GROBX_GATED, 1), (GROBX_CERTIFIED, 1)]
 PROBABILISTIC = {PROB}
@@ -61,7 +62,8 @@ GROEBNER_JL_PIN = dict(commit='c9197abb898233928ea1c110a1882629920a6b7c',
 EXACT_CLASS, STATED, UNSTATED = 'exact', 'probabilistic, bound stated', 'probabilistic, no bound stated'
 GUARANTEE = {EXACT: EXACT_CLASS, PROB: STATED, GROBX_DEFAULT: UNSTATED, GROBX_GATED: EXACT_CLASS,
              GROBX_CERTIFIED: EXACT_CLASS, 'msolve-exact': EXACT_CLASS, 'msolve-prob-42': UNSTATED,
-             'msolve-prob-44': UNSTATED, 'groebner-jl': UNSTATED, 'groebner-jl-certified': EXACT_CLASS}
+             'msolve-prob-44': UNSTATED, 'groebner-jl': UNSTATED, 'groebner-jl-certified': EXACT_CLASS,
+             GROBX_PLAIN: UNSTATED}
 
 # Plan §1. Each score is (Zeebra arm, grobx arm); Q2 and Q4 are read against both exact grobx arms.
 SCORES = [
@@ -153,6 +155,7 @@ def write_inputs(panel, catalog, out, times):
                     order='grevlex', workers=1, generators=public.generator_texts(record),
                     wall_ns=CAP_S * 10**9, rss_bytes=CAP_BYTES)
         (d / 'grobx.json').write_text(json.dumps(dict(base, mode='raw')))
+        (d / 'grobx-plain.json').write_text(json.dumps(dict(base, mode='raw', signatures=False)))
         if True:  # msolve's input format, which the Groebner.jl driver reads too
             (d / 'in.ms').write_text(','.join(record['variables']) + '\n' + record['field']['characteristic']
                                      + '\n' + ',\n'.join(base['generators']) + '\n')
@@ -172,8 +175,8 @@ def zeebra_arm(arm, binary, commit, engine_args, workers):
                            flags='--features research-sigf4; fat LTO, codegen-units 1 (Cargo.toml)',
                            recipe=f'git archive {commit} | tar -x; cargo build --profile release-fat '
                                   '--features research-sigf4 --example m34_matrix'),
-                argv=['--catalog', '{inputs[record]}', '--id', '{id}', *engine_args,
-                      '--workers', '{workers}', '--wall-s', str(CAP_S)],
+                argv=['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}',
+                      '--wall-s', str(CAP_S), *engine_args],
                 workers=workers, library='zeebra')
 
 
@@ -233,6 +236,8 @@ def cells(job, panel, times, rows, groebner_jl=False):
         return [(rid, EXACT) for rid in ids]
     if job == 'certified':
         return [(rid, GROBX_CERTIFIED) for rid in ids]
+    if job == 'plain':
+        return [(rid, arm) for rid in ids for arm in (PROB, GROBX_PLAIN)]
     if job == 'comparands':
         return [(r['id'], arm) for r in panel['rows'] if r['bits'] <= MSOLVE_BITS for arm in MSOLVE] \
             + [(r['id'], arm) for r in panel['rows'] for arm in (GROEBNER_JL if groebner_jl else ())]
@@ -249,6 +254,10 @@ def cells(job, panel, times, rows, groebner_jl=False):
 
 def manifest(a):
     panel = load_panel(a.panel)
+    if getattr(a, 'split', None):
+        panel = dict(panel, rows=[r for r in panel['rows'] if r['split'] == a.split])
+        if not panel['rows']:
+            raise SystemExit(f'no {a.split} rows in the panel')
     rows = a.rows.split(',') if a.rows else []
     chosen = cells(a.job, panel, a.times, rows, groebner_jl=bool(getattr(a, 'groebner_jl', None)))
     if a.job == 'certified':
@@ -261,7 +270,10 @@ def manifest(a):
     builders = {
         EXACT: lambda: zeebra_arm(EXACT, a.zeebra, a.zeebra_commit, a.exact.split(),
                                   [1] if a.job == 'probe' else [1, 16]),
-        PROB: lambda: zeebra_arm(PROB, a.zeebra, a.zeebra_commit, a.probabilistic.split(), [1, 16]),
+        PROB: lambda: zeebra_arm(PROB, a.zeebra, a.zeebra_commit, a.probabilistic.split(), [1, 16])
+        if a.job != 'plain' else
+        zeebra_arm(PROB, a.zeebra, a.zeebra_commit, [*a.probabilistic.split(), '--stages'], [1]),
+        GROBX_PLAIN: lambda: grobx_arm(GROBX_PLAIN, a.grobx, 'grobx_plain'),
         GROBX_DEFAULT: lambda: grobx_arm(GROBX_DEFAULT, a.grobx, 'grobx'),
         GROBX_GATED: lambda: grobx_arm(GROBX_GATED, a.grobx_gated, 'grobx', patch=a.gated_patch),
         GROBX_CERTIFIED: lambda: grobx_arm(GROBX_CERTIFIED, a.grobx, 'grobx_certified'),
@@ -272,6 +284,8 @@ def manifest(a):
     files = dict(record='record.json', grobx='grobx.json')
     if a.job == 'comparands':
         files = dict(record='record.json', ms='in.ms')
+    if a.job == 'plain':
+        files = dict(record='record.json', grobx_plain='grobx-plain.json')
     if a.job == 'certified':
         files['grobx_certified'] = 'grobx-certified.json'
     instances = []
@@ -280,7 +294,7 @@ def manifest(a):
         instances.append(dict(name=key(rid), params=dict(id=rid),
                               inputs={k: dict(path=str((d / f).resolve()), sha256=sha(d / f))
                                       for k, f in files.items()}))
-    reps = dict(probe=1, certified=1, extend=a.reps or 4, comparands=a.reps or 3).get(
+    reps = dict(probe=1, certified=1, extend=a.reps or 4, comparands=a.reps or 3, plain=a.reps or 3).get(
         a.job, {'r-5': 5, 'r-3': 3}.get(a.job))
     workers = sorted({w for arm in arms for w in arm['workers']})
     m = dict(schema='bench-job-manifest-v1', mode=a.mode,
@@ -328,6 +342,8 @@ def parse_reply(arm, stdout, record, patch=None):
             # m34_matrix prints it as a decimal string: its record format has no floats.
             bound = reply.get('failure_bound')
             extra['failure_bound'] = None if bound is None else float(bound)
+            if reply.get('stages') is not None:
+                extra['stages'] = reply['stages']
         return status, reply.get('call_ns'), reply.get('basis_sha256') if status == 'complete' else None, extra
     deadline = (reply.get('input') or {}).get('wall_ns')
     extra = dict(deadline_ns=deadline, stopped=reply.get('stopped'))
@@ -660,7 +676,7 @@ def main():
     m = sub.add_parser('manifest')
     m.add_argument('--panel', required=True)
     m.add_argument('--inputs', required=True)
-    m.add_argument('--job', required=True, choices=('probe', 'r-5', 'r-3', 'certified', 'extend', 'comparands'))
+    m.add_argument('--job', required=True, choices=('probe', 'r-5', 'r-3', 'certified', 'extend', 'comparands', 'plain'))
     m.add_argument('--zeebra', required=True)
     m.add_argument('--zeebra-commit', required=True)
     m.add_argument('--exact', default='--engine adaptive')
@@ -673,6 +689,8 @@ def main():
     m.add_argument('--groebner-jl', help='the launcher `inputs --groebner-jl-launcher` wrote; '
                                          'adds the Groebner.jl arms to the comparands job')
     m.add_argument('--times', nargs='*')
+    m.add_argument('--split', choices=('development', 'untouched'),
+                   help='restrict the job to one split of the panel')
     m.add_argument('--rows')
     m.add_argument('--reps', type=int)
     m.add_argument('--mode', default='publication', choices=('dev', 'publication'))

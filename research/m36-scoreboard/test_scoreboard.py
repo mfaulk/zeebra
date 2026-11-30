@@ -247,7 +247,7 @@ class Comparands(unittest.TestCase):
         self.assertEqual(sb.parse_reply('msolve-exact', b'msolve: out of memory\n', self.RECORD)[0], 'unparsed')
 
     def test_every_arm_has_a_guarantee_class_and_no_class_mixes_exact_with_probabilistic(self):
-        arms = {arm for arm, _ in sb.ARMS} | set(sb.MSOLVE) | set(sb.GROEBNER_JL)
+        arms = {arm for arm, _ in sb.ARMS} | set(sb.MSOLVE) | set(sb.GROEBNER_JL) | {sb.GROBX_PLAIN}
         self.assertEqual(arms, set(sb.GUARANTEE))
         self.assertEqual(sb.GUARANTEE['zeebra-prob'], 'probabilistic, bound stated')
         for arm in ('grobx', 'msolve-prob-42', 'msolve-prob-44', 'groebner-jl'):
@@ -355,6 +355,21 @@ class Manifests(unittest.TestCase):
         self.assertEqual((status, call_ns), ('complete', 7))
         self.assertEqual(digest, sb.parse_reply('msolve-exact', b'[1*y^2+100,\n1*x^1+100*y^1]:', record)[2])
         self.assertEqual(sb.parse_reply('groebner-jl-certified', reply, record)[0], 'unparsed')
+
+    # #1321 item 5 and B's go rule: Monte Carlo F4 with stage clocks against grobx on its plain route.
+    def test_the_plain_job_pairs_the_probabilistic_arm_with_grobx_plain_only(self):
+        m = self.manifest('plain')
+        by = {a['name']: a for a in m['arms']}
+        self.assertEqual(sorted(by), ['grobx-plain', 'zeebra-prob'])
+        self.assertEqual((by['zeebra-prob']['workers'], by['zeebra-prob']['argv'][-1]), ([1], '--stages'))
+        request = json.loads(Path(m['instances'][0]['inputs']['grobx_plain']['path']).read_text())
+        self.assertIs(request['signatures'], False)
+        self.assertEqual(m['run']['repetitions'], 3)
+
+    def test_a_split_restricts_a_job_to_its_rows(self):
+        self.assertEqual(len(self.manifest('probe', split='development')['instances']), 2)
+        with self.assertRaises(SystemExit):
+            self.manifest('probe', split='untouched')
 
     def test_a_timed_job_refuses_rows_without_a_time(self):
         with self.assertRaises(SystemExit):
