@@ -44,6 +44,25 @@ ARMS = [(EXACT, 1), (PROB, 1), (EXACT, 16), (PROB, 16),
         (GROBX_DEFAULT, 1), (GROBX_GATED, 1), (GROBX_CERTIFIED, 1)]
 PROBABILISTIC = {PROB}
 
+# #1335: msolve's arms for the published scoreboard's unscored columns, as (arm, `-l` value). `2` is
+# its exact sparse linear algebra and its default; 42 and 44 are its probabilistic linearizations.
+MSOLVE = {'msolve-exact': '2', 'msolve-prob-42': '42', 'msolve-prob-44': '44'}
+MSOLVE_PIN = dict(commit='b364edcb',
+                  comparand='msolve 0.11.0 release tarball: tools/external/provision.sh, pins.json')
+MSOLVE_BITS = 31                 # msolve reads primes below 2^31
+# Groebner.jl's arms, as (arm, the driver's mode). Its default reducer is randomized and states no
+# bound; `certify=true` is its exact route. `tools/external/groebner-jl-m36.jl` is the driver.
+GROEBNER_JL = {'groebner-jl': 'default', 'groebner-jl-certified': 'certified'}
+# `commit` is the package's git-tree-sha1 in the provisioned depot's Manifest.toml.
+GROEBNER_JL_PIN = dict(commit='c9197abb898233928ea1c110a1882629920a6b7c',
+                       comparand='Groebner.jl 0.10.11 under Julia 1.11.7: tools/external/provision.sh')
+# What each arm's result is guaranteed to be. A table never puts two classes in one column
+# (#1222, #1201). Only Zeebra's probabilistic arm states a failure bound.
+EXACT_CLASS, STATED, UNSTATED = 'exact', 'probabilistic, bound stated', 'probabilistic, no bound stated'
+GUARANTEE = {EXACT: EXACT_CLASS, PROB: STATED, GROBX_DEFAULT: UNSTATED, GROBX_GATED: EXACT_CLASS,
+             GROBX_CERTIFIED: EXACT_CLASS, 'msolve-exact': EXACT_CLASS, 'msolve-prob-42': UNSTATED,
+             'msolve-prob-44': UNSTATED, 'groebner-jl': UNSTATED, 'groebner-jl-certified': EXACT_CLASS}
+
 # Plan §1. Each score is (Zeebra arm, grobx arm); Q2 and Q4 are read against both exact grobx arms.
 SCORES = [
     ('Q1', 'one worker, probabilistic', (PROB, 1), (GROBX_DEFAULT, 1)),
@@ -134,6 +153,9 @@ def write_inputs(panel, catalog, out, times):
                     order='grevlex', workers=1, generators=public.generator_texts(record),
                     wall_ns=CAP_S * 10**9, rss_bytes=CAP_BYTES)
         (d / 'grobx.json').write_text(json.dumps(dict(base, mode='raw')))
+        if True:  # msolve's input format, which the Groebner.jl driver reads too
+            (d / 'in.ms').write_text(','.join(record['variables']) + '\n' + record['field']['characteristic']
+                                     + '\n' + ',\n'.join(base['generators']) + '\n')
         if row['id'] in zeebra:
             deadline = min(CAP_S, certified_deadline_s(zeebra[row['id']]))
             (d / 'grobx-certified.json').write_text(json.dumps(
@@ -168,12 +190,41 @@ def grobx_arm(arm, binary, request, patch=None):
     return out
 
 
+def msolve_arm(arm, binary):
+    return dict(name=arm, commit=MSOLVE_PIN['commit'], binary=str(binary), sha256=sha(binary),
+                build=dict(profile='release', flags='as provisioned (pins.json)',
+                           recipe=MSOLVE_PIN['comparand'], comparand=MSOLVE_PIN['comparand']),
+                argv=['-f', '{inputs[ms]}', '-o', '/dev/stdout', '-t', '{workers}', '-g', '2',
+                      '-l', MSOLVE[arm]],
+                workers=[1, 16], library='msolve', guarantee=GUARANTEE[arm])
+
+
+def write_groebner_jl_launcher(path, julia, depot):
+    """A launcher `tools/bench-job` can copy: a copied `julia` cannot find its libraries, so the
+    arm's binary is this script, with the interpreter, its depot and the driver by absolute path."""
+    driver = ROOT / 'tools/external/groebner-jl-m36.jl'
+    path = Path(path)
+    path.write_text('#!/bin/sh\n# usage: THREADS IN.ms default|certified\n'
+                    f'# driver sha256 {sha(driver)}\n'
+                    f'JULIA_DEPOT_PATH="{depot}" exec "{julia}" --startup-file=no -t "$1" "{driver}" "$2" "$3"\n')
+    path.chmod(0o755)
+    return path
+
+
+def groebner_jl_arm(arm, launcher):
+    return dict(name=arm, commit=GROEBNER_JL_PIN['commit'], binary=str(launcher), sha256=sha(launcher),
+                build=dict(profile='release', flags='as provisioned (pins.json)',
+                           recipe=GROEBNER_JL_PIN['comparand'], comparand=GROEBNER_JL_PIN['comparand']),
+                argv=['{workers}', '{inputs[ms]}', GROEBNER_JL[arm]],
+                workers=[1, 16], library='groebner-jl', guarantee=GUARANTEE[arm])
+
+
 def sha(path):
     import hashlib
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def cells(job, panel, times, rows):
+def cells(job, panel, times, rows, groebner_jl=False):
     """(row id, arm) for one job. `probe` is Zeebra exact at one worker, once, for rule 5's class
     and the certified deadline; `r-5` and `r-3` are the six timed arms by class; `certified` is the
     truncated exact arm; `extend` adds repetitions to the rows named."""
@@ -182,6 +233,9 @@ def cells(job, panel, times, rows):
         return [(rid, EXACT) for rid in ids]
     if job == 'certified':
         return [(rid, GROBX_CERTIFIED) for rid in ids]
+    if job == 'comparands':
+        return [(r['id'], arm) for r in panel['rows'] if r['bits'] <= MSOLVE_BITS for arm in MSOLVE] \
+            + [(r['id'], arm) for r in panel['rows'] for arm in (GROEBNER_JL if groebner_jl else ())]
     timed = [EXACT, PROB, GROBX_DEFAULT, GROBX_GATED]
     if job == 'extend':
         return [(rid, arm) for rid in rows for arm in timed]
@@ -196,7 +250,7 @@ def cells(job, panel, times, rows):
 def manifest(a):
     panel = load_panel(a.panel)
     rows = a.rows.split(',') if a.rows else []
-    chosen = cells(a.job, panel, a.times, rows)
+    chosen = cells(a.job, panel, a.times, rows, groebner_jl=bool(getattr(a, 'groebner_jl', None)))
     if a.job == 'certified':
         absent = [rid for rid, _ in chosen if not Path(a.inputs, key(rid), 'grobx-certified.json').is_file()]
         if absent:
@@ -212,8 +266,12 @@ def manifest(a):
         GROBX_GATED: lambda: grobx_arm(GROBX_GATED, a.grobx_gated, 'grobx', patch=a.gated_patch),
         GROBX_CERTIFIED: lambda: grobx_arm(GROBX_CERTIFIED, a.grobx, 'grobx_certified'),
     }
+    builders.update({arm: (lambda arm=arm: msolve_arm(arm, a.msolve)) for arm in MSOLVE})
+    builders.update({arm: (lambda arm=arm: groebner_jl_arm(arm, a.groebner_jl)) for arm in GROEBNER_JL})
     arms = [dict(builders[arm](), instances=sorted(names)) for arm, names in sorted(by_arm.items())]
     files = dict(record='record.json', grobx='grobx.json')
+    if a.job == 'comparands':
+        files = dict(record='record.json', ms='in.ms')
     if a.job == 'certified':
         files['grobx_certified'] = 'grobx-certified.json'
     instances = []
@@ -222,7 +280,8 @@ def manifest(a):
         instances.append(dict(name=key(rid), params=dict(id=rid),
                               inputs={k: dict(path=str((d / f).resolve()), sha256=sha(d / f))
                                       for k, f in files.items()}))
-    reps = dict(probe=1, certified=1, extend=a.reps or 4).get(a.job, {'r-5': 5, 'r-3': 3}.get(a.job))
+    reps = dict(probe=1, certified=1, extend=a.reps or 4, comparands=a.reps or 3).get(
+        a.job, {'r-5': 5, 'r-3': 3}.get(a.job))
     workers = sorted({w for arm in arms for w in arm['workers']})
     m = dict(schema='bench-job-manifest-v1', mode=a.mode,
              context=dict(issue=a.issue, agent=a.agent, job=a.job), arms=arms, instances=instances,
@@ -240,10 +299,27 @@ def manifest(a):
 def parse_reply(arm, stdout, record, patch=None):
     """(status, call_ns, digest, extra) from one attempt's last stdout line. `patch` is the gated
     arm's patch digest from its manifest; a gated reply from another build is not counted."""
+    if arm in MSOLVE:
+        # msolve prints its basis as text and no clock of its own: the row is timed by the
+        # process, startup and printing included, which `extract` records as `clock`.
+        text = stdout.decode(errors='replace')
+        if '[' not in text or ']' not in text:
+            return 'unparsed', None, None, {}
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import m34_public_corpus as public  # noqa: E402
+        basis = public.parse_grobx_basis(text[text.find('['):text.rfind(']') + 1], record['variables'])
+        return 'complete', None, public.basis_digest(record, basis), dict(clock='process')
     try:
         reply = json.loads(stdout.decode(errors='replace').strip().splitlines()[-1])
     except (ValueError, IndexError):
         return 'unparsed', None, None, {}
+    if arm in GROEBNER_JL:
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import m34_public_corpus as public  # noqa: E402
+        if reply.get('status') != 'complete' or reply.get('certify') != (arm == 'groebner-jl-certified'):
+            return 'unparsed', None, None, {}
+        basis = public.parse_grobx_basis(reply['basis'], record['variables'])
+        return 'complete', reply.get('solve_ns'), public.basis_digest(record, basis), {}
     if arm in (EXACT, PROB):
         status = reply.get('status')
         extra = dict(route=reply.get('route'), error=reply.get('error'))
@@ -291,11 +367,13 @@ def extract(a):
                                                          patch=manifest_arms[cell['arm']].get('patch_sha256'))
         else:
             status, call_ns, digest, extra = attempt['status'], None, None, {}
+        if extra.get('clock') == 'process':
+            call_ns = md['process_wall_ns']
         out.append(dict(id=f'{row}@{field}', arm=cell['arm'], workers=cell['workers'], rep=cell['rep'],
                         job=state['header']['bench_job']['job_id'], attempt=md['attempt_id'],
                         harness_status=attempt['status'], status=status, call_ns=call_ns,
                         process_wall_ns=md['process_wall_ns'], peak_rss_bytes=md['observed_peak_rss_bytes'],
-                        basis_sha256=digest,
+                        basis_sha256=digest, guarantee=GUARANTEE.get(cell['arm']),
                         modified=manifest_arms[cell['arm']].get('configuration') == 'modified',
                         contaminated=bool(verdict and verdict['contaminated'])
                         or md['attempt_id'] in session.get('flagged', {}), **extra))
@@ -577,10 +655,12 @@ def main():
     i.add_argument('--catalog', required=True)
     i.add_argument('--out', required=True)
     i.add_argument('--times', nargs='*')
+    i.add_argument('--groebner-jl-launcher', nargs=2, metavar=('JULIA', 'DEPOT'),
+                   help='also write OUT/groebner-jl.sh for this julia binary and depot')
     m = sub.add_parser('manifest')
     m.add_argument('--panel', required=True)
     m.add_argument('--inputs', required=True)
-    m.add_argument('--job', required=True, choices=('probe', 'r-5', 'r-3', 'certified', 'extend'))
+    m.add_argument('--job', required=True, choices=('probe', 'r-5', 'r-3', 'certified', 'extend', 'comparands'))
     m.add_argument('--zeebra', required=True)
     m.add_argument('--zeebra-commit', required=True)
     m.add_argument('--exact', default='--engine adaptive')
@@ -589,6 +669,9 @@ def main():
     m.add_argument('--grobx', required=True)
     m.add_argument('--grobx-gated', required=True)
     m.add_argument('--gated-patch', required=True, help='sha256 of the #714 gate patch (#1332)')
+    m.add_argument('--msolve', default=str(Path.home() / '.local/opt/zeebra-ext/bin/msolve'))
+    m.add_argument('--groebner-jl', help='the launcher `inputs --groebner-jl-launcher` wrote; '
+                                         'adds the Groebner.jl arms to the comparands job')
     m.add_argument('--times', nargs='*')
     m.add_argument('--rows')
     m.add_argument('--reps', type=int)
@@ -607,6 +690,8 @@ def main():
     a = p.parse_args()
     if a.cmd == 'inputs':
         rows = write_inputs(load_panel(a.panel), a.catalog, a.out, a.times)
+        if a.groebner_jl_launcher:
+            write_groebner_jl_launcher(Path(a.out, 'groebner-jl.sh'), *a.groebner_jl_launcher)
         print(f'{len(rows)} rows -> {a.out}', file=sys.stderr)
     elif a.cmd == 'manifest':
         m = manifest(a)

@@ -234,6 +234,29 @@ def bench_job():
     return module
 
 
+class Comparands(unittest.TestCase):
+    """#1335: msolve's exact and probabilistic arms, and a guarantee class on every arm."""
+    RECORD = dict(variables=['x', 'y'], field=dict(characteristic='101'), order='grevlex')
+
+    def test_an_msolve_reply_is_digested_from_its_basis_text_and_has_no_library_clock(self):
+        text = b'#Reduced Groebner basis data\n#---\n#field characteristic: 101\n[1*x^1+100*y^1,\n1*y^2+100]:\n'
+        status, call_ns, digest, extra = sb.parse_reply('msolve-prob-44', text, self.RECORD)
+        self.assertEqual((status, call_ns, extra['clock']), ('complete', None, 'process'))
+        other = b'[1*y^2+100,\n1*x^1+100*y^1]:\n'
+        self.assertEqual(digest, sb.parse_reply('msolve-exact', other, self.RECORD)[2])
+        self.assertEqual(sb.parse_reply('msolve-exact', b'msolve: out of memory\n', self.RECORD)[0], 'unparsed')
+
+    def test_every_arm_has_a_guarantee_class_and_no_class_mixes_exact_with_probabilistic(self):
+        arms = {arm for arm, _ in sb.ARMS} | set(sb.MSOLVE) | set(sb.GROEBNER_JL)
+        self.assertEqual(arms, set(sb.GUARANTEE))
+        self.assertEqual(sb.GUARANTEE['zeebra-prob'], 'probabilistic, bound stated')
+        for arm in ('grobx', 'msolve-prob-42', 'msolve-prob-44', 'groebner-jl'):
+            self.assertEqual(sb.GUARANTEE[arm], 'probabilistic, no bound stated')
+        for arm in ('zeebra-exact', 'grobx-gated', 'grobx-certified', 'msolve-exact',
+                    'groebner-jl-certified'):
+            self.assertEqual(sb.GUARANTEE[arm], 'exact')
+
+
 class Manifests(unittest.TestCase):
     """The manifests pass `tools/bench-job`'s own validation, with the rule-4 arms and rule-5 counts."""
 
@@ -248,7 +271,7 @@ class Manifests(unittest.TestCase):
         cls.panel = dict(rows=[dict(id=r['id'], regime='R4', lineage='heron', split='development',
                                     bits=31 if r['id'].endswith('p31') else 64) for r in chosen])
         (tmp / 'panel.json').write_text(json.dumps(cls.panel))
-        for exe in ('m34_matrix', 'grobx-driver', 'grobx-driver-gated'):
+        for exe in ('m34_matrix', 'grobx-driver', 'grobx-driver-gated', 'msolve'):
             (tmp / exe).write_text('#!/bin/sh\n')
             (tmp / exe).chmod(stat.S_IRWXU)
         # The p31 row is short and the p64 row long, by the probe's times.
@@ -269,7 +292,8 @@ class Manifests(unittest.TestCase):
                                exact='--engine adaptive', probabilistic='--engine adaptive --probabilistic',
                                grobx=tmp / 'grobx-driver', grobx_gated=tmp / 'grobx-driver-gated',
                                gated_patch='ab' * 32, times=self.times, rows=None, reps=None,
-                               mode='dev', issue=1321, agent='test@test', cpus='0-15')
+                               mode='dev', issue=1321, agent='test@test', cpus='0-15',
+                               msolve=tmp / 'msolve')
         vars(a).update(extra)
         m = sb.manifest(a)
         bench_job().validate(m)
@@ -303,6 +327,34 @@ class Manifests(unittest.TestCase):
         m = self.manifest('probe')
         self.assertEqual([(a['name'], a['workers']) for a in m['arms']], [('zeebra-exact', [1])])
         self.assertEqual(len(m['instances']), 2)
+
+    # #1335: msolve reads primes below 2^31 only, so its arms run on the 31-bit rows.
+    def test_the_comparand_job_runs_three_msolve_arms_on_31_bit_rows_at_1_and_16_threads(self):
+        m = self.manifest('comparands')
+        self.assertEqual([(a['name'], a['workers'], a['argv'][-1]) for a in m['arms']],
+                         [('msolve-exact', [1, 16], '2'), ('msolve-prob-42', [1, 16], '42'),
+                          ('msolve-prob-44', [1, 16], '44')])
+        self.assertEqual([i['params']['id'] for i in m['instances']], ['sd-geometry-heron-1@p31'])
+        ms = Path(m['instances'][0]['inputs']['ms']['path']).read_text().splitlines()
+        self.assertEqual(ms[1], '2147483647')
+
+    def test_groebner_jl_arms_run_on_every_row_through_a_copyable_launcher(self):
+        tmp = Path(self.tmp.name)
+        launcher = sb.write_groebner_jl_launcher(tmp / 'groebner-jl.sh', '/opt/julia/bin/julia', '/opt/depot')
+        self.assertIn('exec "/opt/julia/bin/julia" --startup-file=no -t "$1"', launcher.read_text())
+        m = self.manifest('comparands', groebner_jl=launcher)
+        by = {a['name']: a for a in m['arms']}
+        self.assertEqual(by['groebner-jl-certified']['argv'], ['{workers}', '{inputs[ms]}', 'certified'])
+        self.assertEqual(len(by['groebner-jl']['instances']), 2)
+        self.assertEqual(len(by['msolve-exact']['instances']), 1)
+
+    def test_a_groebner_jl_reply_must_have_run_the_mode_its_arm_claims(self):
+        record = dict(variables=['x', 'y'], field=dict(characteristic='101'), order='grevlex')
+        reply = json.dumps(dict(status='complete', solve_ns=7, certify=False, basis='[x+100*y,y^2+100]')).encode()
+        status, call_ns, digest, _ = sb.parse_reply('groebner-jl', reply, record)
+        self.assertEqual((status, call_ns), ('complete', 7))
+        self.assertEqual(digest, sb.parse_reply('msolve-exact', b'[1*y^2+100,\n1*x^1+100*y^1]:', record)[2])
+        self.assertEqual(sb.parse_reply('groebner-jl-certified', reply, record)[0], 'unparsed')
 
     def test_a_timed_job_refuses_rows_without_a_time(self):
         with self.assertRaises(SystemExit):

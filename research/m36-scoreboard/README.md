@@ -48,6 +48,26 @@ The panel is [`research/1333-m36-panel/panel.json`](../1333-m36-panel/README.md)
 for every subcommand. Its `rows` carry `id`, `regime`, `lineage`, `bits` and `split`, and its
 catalog (`catalog.py build`) is `inputs --catalog`. `score --split` reads one split.
 
+## Comparand columns (#1335)
+
+`manifest --job comparands [--msolve BIN] [--groebner-jl LAUNCHER] [--reps N]` writes msolve's three arms, at 1 and 16
+threads, on the panel's 31-bit rows (msolve reads primes below 2^31): `msolve-exact` (`-l 2`, its
+default), `msolve-prob-42` and `msolve-prob-44` (its probabilistic linearizations). `inputs` writes
+their `in.ms`. They are unscored: no score reads them.
+
+- `inputs --groebner-jl-launcher JULIA DEPOT` writes `groebner-jl.sh`, and `manifest --job
+  comparands --groebner-jl LAUNCHER` adds `groebner-jl` (its default, randomized reducer) and
+  `groebner-jl-certified` (`certify=true`) on every row. The launcher exists because
+  `tools/bench-job` copies an arm's binary and a copied `julia` cannot find its libraries. The
+  driver, `tools/external/groebner-jl-m36.jl`, warms up on a two-generator system in the same
+  ring and times the call inside the process.
+- msolve prints no clock of its own. Its rows are timed by the process, startup and printing
+  included, and their records carry `clock: process`.
+- Every extracted record carries `guarantee`: `exact`, `probabilistic, bound stated` (Zeebra's
+  probabilistic arm only) or `probabilistic, no bound stated` (grobx's default, msolve's two
+  probabilistic arms, Groebner.jl's default). A published table keeps the classes in separate columns.
+- `extract` digests msolve's basis text with the corpus digest, so its rows join the digest check.
+
 ## Not done here
 
 - **The probabilistic arm beyond conventional F4.** `--probabilistic "--engine mc"` is
