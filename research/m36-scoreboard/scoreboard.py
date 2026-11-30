@@ -138,8 +138,8 @@ def certified_deadline_s(zeebra_median_s):
 def write_inputs(panel, catalog, out, times):
     """One directory per panel row: the record and the grobx requests.
 
-    `grobx-certified.json`'s deadline is twice Zeebra's exact one-worker median from `times`, so it is
-    written only for rows those times cover; rerun once the probe job has read them.
+    `grobx-certified.json`'s deadline is twice Zeebra's exact one-worker median from `times`, or the cap
+    on a row Zeebra did not finish. It is written only when `times` is given.
     """
     records = {r['id']: r for r in json.loads(Path(catalog).read_text())}
     zeebra = medians(times)
@@ -159,8 +159,9 @@ def write_inputs(panel, catalog, out, times):
         if True:  # msolve's input format, which the Groebner.jl driver reads too
             (d / 'in.ms').write_text(','.join(record['variables']) + '\n' + record['field']['characteristic']
                                      + '\n' + ',\n'.join(base['generators']) + '\n')
-        if row['id'] in zeebra:
-            deadline = min(CAP_S, certified_deadline_s(zeebra[row['id']]))
+        if times:
+            # A row Zeebra did not finish has no median to double: the arm runs to the cap.
+            deadline = min(CAP_S, certified_deadline_s(zeebra.get(row['id'], CAP_S)))
             (d / 'grobx-certified.json').write_text(json.dumps(
                 dict(base, mode='certified', digest_only=True, wall_ns=int(deadline * 1e9))))
         written.append(row['id'])

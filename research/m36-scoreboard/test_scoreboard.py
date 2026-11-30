@@ -323,6 +323,16 @@ class Manifests(unittest.TestCase):
         self.assertEqual(request['wall_ns'], int(180 * 1e9))
         self.assertTrue(request['digest_only'])
 
+    def test_a_row_zeebra_did_not_finish_gets_the_certified_arm_to_the_cap(self):
+        with tempfile.TemporaryDirectory() as out:
+            times = Path(out, 'times.jsonl')
+            sb.write_jsonl(times, attempts('sd-geometry-heron-1@p31', 'zeebra-exact', 1, 5.0, reps=1))
+            sb.write_inputs(self.panel, Path(self.tmp.name) / 'catalog.json', Path(out, 'inputs'), [str(times)])
+            request = json.loads(Path(out, 'inputs/p64/sd-geometry-heron-1/grobx-certified.json').read_text())
+            self.assertEqual(request['wall_ns'], sb.CAP_S * 10**9)
+            sb.write_inputs(self.panel, Path(self.tmp.name) / 'catalog.json', Path(out, 'none'), None)
+            self.assertFalse(Path(out, 'none/p64/sd-geometry-heron-1/grobx-certified.json').exists())
+
     def test_the_probe_is_zeebra_exact_at_one_worker(self):
         m = self.manifest('probe')
         self.assertEqual([(a['name'], a['workers']) for a in m['arms']], [('zeebra-exact', [1])])
