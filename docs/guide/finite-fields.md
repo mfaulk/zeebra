@@ -328,7 +328,7 @@ reader would guess: `cells_per_entry` goes from two to **four**, since the entry
 ## 254- and 255-bit prime fields
 
 `PrimeFieldElement256<M>` is the scalar field of a pairing-friendly curve, held in Montgomery form
-over four 64-bit limbs — CIOS multiplication, binary extended Euclid inversion, and `R mod p` /
+over four 64-bit limbs — CIOS multiplication, batched-step binary GCD inversion, and `R mod p` /
 `R^2 mod p` as compile-time constants. Two fields are provided:
 
 ```rust
@@ -448,6 +448,12 @@ Squaring has its own routine at four limbs: `FiniteField::square` defaults to `s
 the 256-bit fields override it with one that computes each cross product once, so every squaring
 in `pow_limbs` (and so in Fermat inversion, `sqrt` and the Frobenius power) takes it (#1365;
 [the measurements](../research/montgomery-squaring.md)).
+
+Inversion over a modulus of 226 to 255 bits, which includes both provided fields, is Pornin's
+optimized binary GCD: 31 steps at a time on 64-bit approximations, with the full-width update applied
+once per batch. On a laptop it is 3.0x faster than the binary extended Euclid it replaced and 3.2x
+faster than `ark-ff`'s (#1366; [the measurements](../research/batched-inverse.md)). Narrower
+moduli keep the binary routine. The inverse column of the table above predates the change.
 
 ## `FiniteField` and `KnownOrder`
 
