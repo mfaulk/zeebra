@@ -9,7 +9,7 @@ use super::{
 use crate::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp32003},
     grobner::{
-        benchmark_systems::{cyclic, eco, katsura, noon},
+        benchmark_systems::{cyclic, eco, katsura, noon, reimer},
         f4::{
             certify_f4_output, f4_with_options, F4Error, F4Options, ParallelForward,
             ParallelSymbolic,
@@ -153,12 +153,60 @@ fn test_every_non_graded_order_is_unsupported_on_every_route() {
     refused(&katsura::<7, Goldilocks>());
 }
 
-/// Cyclic-n's nonlinear degrees run 2..n, so from six variables up it goes to the shipping F4.
+/// One generator per entry of `degrees`, holding one monomial in `stride` of those of degree at
+/// most its own, the pure power of the first variable always among them, with nonzero pseudorandom
+/// coefficients: the planted mixed-degree shape (#1151) at density about `1 / stride`.
+fn mixed_degrees<const N: usize, F: FiniteField>(
+    degrees: &[u32],
+    stride: usize,
+    seed: u64,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    fn extend<const N: usize>(at: usize, left: u32, e: &mut [u32; N], out: &mut Vec<[u32; N]>) {
+        if at == N {
+            out.push(*e);
+            return;
+        }
+        for k in (0..=left).rev() {
+            e[at] = k;
+            extend(at + 1, left - k, e, out);
+        }
+        e[at] = 0;
+    }
+    let mut state = seed;
+    degrees
+        .iter()
+        .map(|&degree| {
+            let mut monomials = Vec::new();
+            extend(0, degree, &mut [0; N], &mut monomials);
+            let terms: Vec<_> = monomials
+                .iter()
+                .step_by(stride)
+                .map(|e| {
+                    state = state
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    (crate::Monomial::new(e), F::new(1 + (state >> 33) % 30000))
+                })
+                .collect();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect()
+}
+
+/// Every spread-degree shape #1249 and #1151 read stays on the shipping F4 at every worker count:
+/// Cyclic (degrees 1..n), Reimer (2..n+1) and dense planted mixed-degree systems.
 #[test]
 fn test_spread_degrees_route_to_shipping() {
     let expected = SignatureRoute::Shipping(ShippingReason::DegreeSpread);
     assert_eq!(route(&cyclic::<6, Zp32003>()), expected);
-    assert_eq!(route(&cyclic::<7, Goldilocks>()), expected);
+    let dense = mixed_degrees::<7, Zp2147483647>(&[2, 2, 2, 2, 4, 4, 4], 1, 7);
+    assert_eq!(decide(&dense, 1).features.density(), 1.0);
+    for count in [1, 2, 16] {
+        assert_eq!(decide(&cyclic::<7, Goldilocks>(), count).route, expected);
+        assert_eq!(decide(&cyclic::<8, Zp2147483647>(), count).route, expected);
+        assert_eq!(decide(&reimer::<6, Zp2147483647>(), count).route, expected);
+        assert_eq!(decide(&dense, count).route, expected);
+    }
 }
 
 /// Inputs in fewer than six variables go to the shipping F4, counting only variables that appear.
@@ -218,6 +266,7 @@ fn test_entry_point_equals_shipping_f4_on_every_route() {
     agrees(&katsura::<6, Zp32003>());
     agrees(&eco::<6, Goldilocks>());
     agrees(&noon::<6, Goldilocks>());
+    agrees(&mixed_degrees::<6, Zp2147483647>(&[2, 2, 2, 2, 2, 4], 1, 9));
 }
 
 /// A zero wall budget on the signature route is the shipping F4's typed time stop.

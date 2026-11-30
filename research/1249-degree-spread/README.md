@@ -1,0 +1,43 @@
+# #1249 / #1151: the `DegreeSpread` refusal against the current signature engine
+
+**Measured at:** development read at `079cf302` (`main`); deciding read with `base` at `079cf302`
+and `rule` at `3e8513b6` (tag `measured/1249-degree-spread`).
+
+Findings: [`docs/research/degree-spread-dispatch.md`](../../docs/research/degree-spread-dispatch.md).
+The read was declared on #1249 before it ran.
+
+| File | What it is |
+|---|---|
+| `rows.py` | The development and held-out rows as `corpus-instance-v1` catalogs. Ladders and planted rows come from `tools/m34_structural_corpus.py`; five local families (thinned planted, Cyclic's degree profile on random supports, sparse homogeneous, hidden triangular chain, minors with mixed column degrees) are defined here. It asserts that every copied public-corpus row is in the M34 development cohort. |
+| `features.py` | The pre-solve features of a catalog's records, as `signature_route` reads them. |
+| `probe.py` | The development read: conventional F4 and the forced signature engine per row at 1 and 16 workers, plus a staged F4 run for its counters. Unpinned single runs. |
+| `probe-dev.jsonl`, `tables-dev.md` | Its records and rendered tables. |
+| `attempts-11a8bc4d5bfa.jsonl.gz`, `table-deciding.md` | The deciding read's 1395 attempts (`campaign.py extract`) and its scored table. Development mode. |
+| `campaign.py` | The deciding read: `inputs`, the `tools/bench-job` `manifest`, `extract` and the scored `table`. |
+
+## Reproducing
+
+```sh
+export CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-1249 RUSTC_WRAPPER=""
+cargo build --release --features research-sigf4 --example sig_f4_study
+
+# development read
+python3 research/1249-degree-spread/rows.py development > development.json
+python3 research/1249-degree-spread/probe.py run --binary $CARGO_TARGET_DIR/release/examples/sig_f4_study \
+    --catalog development.json > probe-dev.jsonl
+python3 research/1249-degree-spread/probe.py table probe-dev.jsonl
+
+# deciding read: one binary per arm, each built from `git archive <commit>` in its own target dir
+python3 research/1249-degree-spread/campaign.py inputs --out inputs
+python3 research/1249-degree-spread/campaign.py manifest --base BASE_BIN --base-commit 079cf302... \
+    --rule RULE_BIN --rule-commit 3e8513b6... --inputs inputs > manifest.json
+tools/bench-job submit manifest.json          # prints the job id; run it per docs/guide/benchmarking.md
+python3 research/1249-degree-spread/campaign.py extract --job-dir /buildcache/bench-jobs/<job-id> > attempts.jsonl
+python3 research/1249-degree-spread/campaign.py table attempts.jsonl
+```
+
+`campaign.py table` scores a cell by what the candidate does to it. A cell whose route changes is
+scored on its part's regime gate (upper 95% bound at most 1.05, and the part's geometric mean at
+most 0.80). A cell whose route does not change is an adverse control under
+`bench_stats.regression_verdict` at 1.05. Peak RSS must stay within 1.15× and digests must agree
+in both.
