@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-multirow research-sigf4
-    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-zdd)
+    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-zdd seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -50,6 +50,7 @@ case "$1" in
         python3 -m unittest discover -s research/waiting-row -p 'test_*.py'
         python3 research/m36-scoreboard/test_scoreboard.py
         python3 research/1333-m36-panel/test_catalog.py
+        python3 research/1334-seed-agreement/test_agreement.py
         python3 research/1333-m36-panel/catalog.py rows
         python3 research/1333-m36-panel/catalog.py table research/1333-m36-panel/records/*.jsonl.gz | diff - research/1333-m36-panel/tables.md
         evidence="$(mktemp)"
@@ -168,6 +169,11 @@ case "$1" in
     research-zdd)
         cargo test --features research-zdd --lib boolean
         cargo test --features research-zdd --example zdd_normal_forms
+        ;;
+    seed-agreement)
+        # #1334: every probabilistic route at three seeds, digest-equal to the exact basis.
+        cargo build --release --example m34_matrix
+        python3 research/1334-seed-agreement/agreement.py run --binary "${CARGO_TARGET_DIR:-target}/release/examples/m34_matrix"
         ;;
     *)
         set +x
