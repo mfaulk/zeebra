@@ -2,8 +2,9 @@
 
 **Measured at:** stage 1 at `3cc32d41` (`src/` as on `origin/main`; the harness,
 `examples/field_vs_arkworks.rs`, is the only addition). Stages 3–4 at `f2ca942e` for `src/`, with
-the harness `examples/poly_vs_arkworks.rs` at `86540b79`. `ark-ff` and `ark-poly` 0.6.0, features
-`std` only (no `asm`), except the `parallel` rows, which come from `tools/external/ark-poly-driver`.
+the harness `examples/poly_vs_arkworks.rs` as merged here (it has not changed since the run).
+`ark-ff` and `ark-poly` 0.6.0, features `std` only (no `asm`), except the `parallel` rows, which
+come from `tools/external/ark-poly-driver`.
 **Mode:** development, on a laptop (Apple M4 Pro, 14 cores, macOS). Unpinned, unreserved. Built
 with `--release` (thin LTO, 16 codegen units), not the repository's `release-fat` publication
 profile. The stage 3–4 runs shared the machine with other agents' jobs at a load average of 16–21,
