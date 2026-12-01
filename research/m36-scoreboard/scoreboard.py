@@ -172,26 +172,28 @@ def write_inputs(panel, catalog, out, times):
     return written
 
 
-def zeebra_arm(arm, binary, commit, engine_args, workers):
+# What each profile is, for the manifest's `build.flags` (#1173, #1459).
+PROFILES = {'release': 'thin LTO, codegen-units 16', 'release-fat': 'fat LTO, codegen-units 1'}
+
+
+def zeebra_arm(arm, binary, commit, engine_args, workers, profile='release'):
     return dict(name=arm, commit=commit, binary=str(binary), sha256=sha(binary),
-                # The publication profile (#1173): `--release` is the thin development build, and
-                # tools/bench-job refuses it for a publication job.
-                build=dict(profile='release-fat',
-                           flags='--features research-sigf4; fat LTO, codegen-units 1 (Cargo.toml)',
-                           recipe=f'git archive {commit} | tar -x; cargo build --profile release-fat '
+                build=dict(profile=profile,
+                           flags=f'--features research-sigf4; {PROFILES[profile]} (Cargo.toml)',
+                           recipe=f'git archive {commit} | tar -x; cargo build --profile {profile} '
                                   '--features research-sigf4 --example m34_matrix'),
                 argv=['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}',
                       '--wall-s', str(CAP_S), *engine_args],
                 workers=workers, library='zeebra')
 
 
-def grobx_arm(arm, binary, request, patch=None):
+def grobx_arm(arm, binary, request, patch=None, profile='release'):
     comparand = GROBX['comparand'] if patch is None else \
         f'{GROBX["comparand"]}; MODIFIED: #714 random-test gates, patch sha256 {patch} (#1332)'
     out = dict(name=arm, commit=GROBX['commit'], binary=str(binary), sha256=sha(binary),
-               # The driver is built at release with fat LTO and one codegen unit, by its
-               # `release-fat` profile or by the provisioner's overrides of `release`.
-               build=dict(profile='release', flags='fat LTO, codegen-units 1, -C target-cpu=x86-64-v3',
+               # The driver restates Zeebra's two profiles and is built with the one the Zeebra
+               # arms use, so no ratio mixes them.
+               build=dict(profile=profile, flags=f'{PROFILES[profile]}, -C target-cpu=x86-64-v3',
                           recipe=comparand, comparand=comparand),
                argv=[f'{{inputs[{request}]}}'], workers=[1], library=arm)
     if patch is not None:
@@ -276,14 +278,15 @@ def manifest(a):
         by_arm[arm].append(key(rid))
     builders = {
         EXACT: lambda: zeebra_arm(EXACT, a.zeebra, a.zeebra_commit, a.exact.split(),
-                                  [1] if a.job == 'probe' else [1, 16]),
-        PROB: lambda: zeebra_arm(PROB, a.zeebra, a.zeebra_commit, a.probabilistic.split(), [1, 16])
+                                  [1] if a.job == 'probe' else [1, 16], a.profile),
+        PROB: lambda: zeebra_arm(PROB, a.zeebra, a.zeebra_commit, a.probabilistic.split(), [1, 16], a.profile)
         if a.job != 'plain' else
-        zeebra_arm(PROB, a.zeebra, a.zeebra_commit, [*a.probabilistic.split(), '--stages'], [1]),
-        GROBX_PLAIN: lambda: grobx_arm(GROBX_PLAIN, a.grobx, 'grobx_plain'),
-        GROBX_DEFAULT: lambda: grobx_arm(GROBX_DEFAULT, a.grobx, 'grobx'),
-        GROBX_GATED: lambda: grobx_arm(GROBX_GATED, a.grobx_gated, 'grobx', patch=a.gated_patch),
-        GROBX_CERTIFIED: lambda: grobx_arm(GROBX_CERTIFIED, a.grobx, 'grobx_certified'),
+        zeebra_arm(PROB, a.zeebra, a.zeebra_commit, [*a.probabilistic.split(), '--stages'], [1], a.profile),
+        GROBX_PLAIN: lambda: grobx_arm(GROBX_PLAIN, a.grobx, 'grobx_plain', profile=a.profile),
+        GROBX_DEFAULT: lambda: grobx_arm(GROBX_DEFAULT, a.grobx, 'grobx', profile=a.profile),
+        GROBX_GATED: lambda: grobx_arm(GROBX_GATED, a.grobx_gated, 'grobx', patch=a.gated_patch,
+                                       profile=a.profile),
+        GROBX_CERTIFIED: lambda: grobx_arm(GROBX_CERTIFIED, a.grobx, 'grobx_certified', profile=a.profile),
     }
     builders.update({arm: (lambda arm=arm: msolve_arm(arm, a.msolve)) for arm in MSOLVE})
     builders.update({arm: (lambda arm=arm: groebner_jl_arm(arm, a.groebner_jl)) for arm in GROEBNER_JL})
@@ -686,6 +689,8 @@ def main():
     m.add_argument('--job', required=True, choices=('probe', 'r-5', 'r-3', 'certified', 'extend', 'comparands', 'plain'))
     m.add_argument('--zeebra', required=True)
     m.add_argument('--zeebra-commit', required=True)
+    m.add_argument('--profile', default='release', choices=sorted(PROFILES),
+                   help='the cargo profile every Rust arm was built with (#1459)')
     m.add_argument('--exact', default='--engine adaptive')
     m.add_argument('--probabilistic', required=True,
                    help='the m34_matrix flags of the probabilistic route, once B/F provide one')

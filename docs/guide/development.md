@@ -452,8 +452,12 @@ two optimized profiles (#1173):
 
 | profile | `lto` | `codegen-units` | built by | used for |
 |---|---|---:|---|---|
-| `release` | `"thin"` | 16 | `--release`, `cargo bench`, `cargo run --release` | development: the edit loop, research examples, development-mode A/B reads |
-| `release-fat` | `"fat"` | 1 | `--profile release-fat` | publication: published figures, scoreboard rows, milestone baselines, comparand head-to-heads |
+| `release` | `"thin"` | 16 | `--release`, `cargo bench`, `cargo run --release` | everything: the edit loop, research examples, A/B reads, and from M37 on milestone baselines, scoreboard rows and comparand head-to-heads (#1459) |
+| `release-fat` | `"fat"` | 1 | `--profile release-fat` | figures up to M36; a final read when the owner asks for one |
+
+**A development or milestone build finishes in about ten minutes.** That is the rule `release`
+serves and `release-fat` cannot: a cold fat build of one example took 80 minutes on 2026-12-01.
+Do not start a `release-fat` build without being asked to.
 
 `release-fat` is the build `release` was until #1173, under a new name. Its artifacts land in
 `target/release-fat/`, beside `target/release/`, so the two never overwrite each other.
@@ -475,22 +479,20 @@ measured the trade at `079cf302`:
 At runtime `release` costs nothing measurable on a typical F4 row, 7–15% on `cyclic-7`, and
 **20–39% on arithmetic over the multi-limb prime fields** (BN254, BLS12-381, the 68-bit primes).
 Those ratios come from two sessions that were void under the contamination rule; #1350 re-reads
-them on a quiet machine and looks for the inlining that recovers the losses. Until it does, **read
-multi-limb field work under `release-fat`**.
+them on a quiet machine and looks for the inlining that recovers the losses. Until it does, a
+figure on a multi-limb field says which profile it was built with.
 
 **Which to build.**
 
-- Iterating, running a research example, or taking a development-mode ratio where both arms are
-  the same profile: `--release`.
-- Anything that will be published, frozen as a baseline, or set beside a comparand:
-  `--profile release-fat`, on both sides. `tools/bench-job` refuses a publication job whose binary
-  was not built this way (`docs/guide/benchmarking.md`, *Which profile a figure is built with*),
-  and the comparand drivers' provisioning scripts build with it.
-- `cargo bench` has no profile of its own: `bench` inherits `release`, so it is a development read.
-  For a publication figure from a Criterion target, pass the profile:
-  `cargo bench --profile release-fat --bench <name>`.
+- `--release`, for iterating, research examples, and anything published, frozen as a baseline or
+  set beside a comparand. `tools/bench-job` takes either profile in publication mode and refuses a
+  job whose arms mix them (`docs/guide/benchmarking.md`, *Which profile a figure is built with*).
+- A comparand driver set beside a `release` arm is built with `--release` too. The provisioning
+  scripts default to `--profile release-fat`, so rebuild the driver.
+- `cargo bench` has no profile of its own: `bench` inherits `release`.
 - A ratio never mixes the two. A document that sets a `release` figure beside a `release-fat` one
-  declares it (**Across profiles:**, `docs/research/external-comparison-protocol.md` §10.4).
+  declares it (**Across profiles:**, `docs/research/external-comparison-protocol.md` §10.4). Every
+  figure up to M36 is `release-fat`.
 - **Build anything measured with `CARGO_INCREMENTAL=0`.** The environment variable overrides the
   profile, and the development workstation's shells export `CARGO_INCREMENTAL=1`, which makes a
   `--release` build incremental (`-C incremental=…` in `cargo build -v`). #1171 measured that as

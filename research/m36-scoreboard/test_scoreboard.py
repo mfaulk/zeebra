@@ -293,11 +293,21 @@ class Manifests(unittest.TestCase):
                                grobx=tmp / 'grobx-driver', grobx_gated=tmp / 'grobx-driver-gated',
                                gated_patch='ab' * 32, times=self.times, rows=None, reps=None,
                                mode='dev', issue=1321, agent='test@test', cpus='0-15',
-                               msolve=tmp / 'msolve')
+                               msolve=tmp / 'msolve', profile='release')
         vars(a).update(extra)
         m = sb.manifest(a)
         bench_job().validate(m)
         return m
+
+    # Every Rust arm declares the cargo profile the manifest was asked for, in its profile and its recipe (#1459).
+    def test_arms_declare_the_requested_profile(self):
+        for profile in ('release', 'release-fat'):
+            arms = self.manifest('r-5', profile=profile)['arms']
+            rust = [arm for arm in arms if arm['name'].startswith(('zeebra', 'grobx'))]
+            self.assertTrue(rust)
+            self.assertEqual({arm['build']['profile'] for arm in rust}, {profile})
+            self.assertTrue(all(f'--profile {profile} ' in arm['build']['recipe']
+                                for arm in rust if arm['name'].startswith('zeebra')))
 
     def test_r5_and_r3_split_rows_at_60_seconds_and_carry_six_timed_arm_cells(self):
         short, long_ = self.manifest('r-5'), self.manifest('r-3')

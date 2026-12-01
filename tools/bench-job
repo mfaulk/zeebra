@@ -151,27 +151,50 @@ def embedded_profiles(binary):
     return sorted({stamp.decode() for stamp in BUILD_STAMP.findall(Path(binary).read_bytes())})
 
 
+# The optimisation settings a publication figure may be built with: `release` (thin LTO, 16 units),
+# the default since #1459 because it builds in minutes, and `release-fat` (#1173).
+PUBLICATION_BUILDS = {('3', 'thin', '16'): '--release', ('3', 'fat', '1'): '--profile release-fat'}
+
+
+def _settings(stamp):
+    parts = dict(part.split('=', 1) for part in stamp.split('; ') if '=' in part)
+    return parts, (parts.get('opt-level'), parts.get('lto'), parts.get('codegen-units'))
+
+
 def publication_build_problem(arm):
-    """Why `arm`'s binary is not the publication instrument (`release-fat`: fat LTO, one codegen
-    unit), or None (#1173). Judged on the embedded stamp's settings, so a pre-#1173 `release` build,
-    which was this build under its old name, still qualifies."""
+    """Why `arm`'s binary is not a publication instrument (`PUBLICATION_BUILDS`), or None. Judged on
+    the embedded stamp's settings, so a pre-#1173 `release` build, which was the fat build under its
+    old name, still qualifies."""
     build, stamps = arm['build'], embedded_profiles(arm['binary'])
     comparand = isinstance(build.get('comparand'), str)
     if not stamps:
         reason = build.get('profile_unverified')
         if comparand or (isinstance(reason, str) and reason.strip()):
             return None
-        return ('carries no build-profile stamp, so nothing shows it is a fat-LTO build; rebuild with '
-                '`--profile release-fat` at a commit that has #1173, or say in build.profile_unverified '
+        return ('carries no build-profile stamp, so nothing shows how it was optimised; rebuild with '
+                '`--release` at a commit that has #1173, or say in build.profile_unverified '
                 'why this binary cannot carry one')
     for stamp in stamps:
-        settings = dict(part.split('=', 1) for part in stamp.split('; ') if '=' in part)
-        fat = (settings.get('opt-level'), settings.get('lto'), settings.get('codegen-units')) == ('3', 'fat', '1')
-        if not fat or 'UNSEEN OVERRIDE' in stamp:
-            return (f'was built as `{stamp}`; a publication figure is taken from a `--profile release-fat` '
-                    f'build (opt-level=3, lto=fat, codegen-units=1). Rebuild, or submit in dev mode')
+        settings, key = _settings(stamp)
+        if key not in PUBLICATION_BUILDS or 'UNSEEN OVERRIDE' in stamp:
+            return (f'was built as `{stamp}`; a publication figure is taken from a `--release` build '
+                    f'(opt-level=3, lto=thin, codegen-units=16) or a `--profile release-fat` one. '
+                    f'Rebuild, or submit in dev mode')
         if not comparand and settings.get('profile') != build['profile']:
             return f'declares profile {build["profile"]!r} but was built as `{stamp}`'
+    return None
+
+
+def mixed_profiles_problem(arms):
+    """Why the stamped arms of a publication job cannot share a ratio, or None: they must all carry
+    the same optimisation settings (#1459)."""
+    seen = {}
+    for arm in arms:
+        for stamp in embedded_profiles(arm['binary']):
+            seen.setdefault(_settings(stamp)[1], arm['name'])
+    if len(seen) > 1:
+        listed = ', '.join(f'{name}: {PUBLICATION_BUILDS.get(key, key)}' for key, name in sorted(seen.items()))
+        return f'the job mixes build profiles ({listed}); build every arm with one'
     return None
 
 
@@ -215,6 +238,8 @@ def validate(m):
                  f'arm {name}: build.profile_unverified must be a string')
         problem = publication_build_problem(arm) if m['mode'] == 'publication' else None
         _require(problem is None, f'arm {name}: {problem}')
+    problem = mixed_profiles_problem(arms) if m['mode'] == 'publication' else None
+    _require(problem is None, problem)
     for inst in instances:
         for key, spec in _inputs(inst):
             path = Path(spec['path'])

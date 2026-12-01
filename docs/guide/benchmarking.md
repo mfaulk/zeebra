@@ -424,26 +424,31 @@ does, nobody has measured which conditions dev mode tolerates.
 
 ### Which profile a figure is built with (#1173)
 
-`Cargo.toml` has two optimized profiles, and the mode decides which one a measured binary comes from
-(`docs/guide/development.md`, *Build configuration*, has the build times and the measured runtime
-gap):
+`Cargo.toml` has two optimized profiles (`docs/guide/development.md`, *Build configuration*, has the
+build times and the measured runtime gap). **Both modes build with `release`** since #1459: a
+development or milestone build has to finish in about ten minutes, and the fat build does not.
 
-| mode | profile | build | why |
-|---|---|---|---|
-| dev | `release` (`lto = "thin"`, 16 codegen units) | `cargo build --release …` | a rebuild is about 80 s where the fat build takes eleven minutes, and a paired ratio between two arms of one profile does not need the slower build |
-| publication | `release-fat` (`lto = "fat"`, 1 codegen unit) | `cargo build --profile release-fat …` | the build every published figure and frozen baseline has been taken under, so figures stay comparable across the switch |
+| profile | build | used for |
+|---|---|---|
+| `release` (`lto = "thin"`, 16 codegen units) | `cargo build --release …` | every dev read, and publication reads from M37 on. A rebuild is about 80 s |
+| `release-fat` (`lto = "fat"`, 1 codegen unit) | `cargo build --profile release-fat …` | the build every figure up to M36 was taken under. Still accepted for publication; build it only when the owner asks for a final read, because one example takes 13 to 80 minutes on one core |
 
 Rules that follow:
 
-- **Both arms of a ratio are one profile.** A dev A/B builds both sides with `--release`; a
-  thin-against-fat ratio measures the profile, which is #1171's subject and nobody else's.
-- **A comparand head-to-head is `release-fat` on both sides.** The provisioning scripts build the
-  Rust comparand drivers with `--profile release-fat` (`docs/guide/external-engines.md`), so
-  Zeebra's side is built the same way even for a development-mode look at a competitor.
-- **`cargo bench` is a development read.** `bench` inherits `release`. Criterion output is published
-  only from `cargo bench --profile release-fat`.
-- **Multi-limb field work is read under `release-fat`** until #1350 re-measures the 20–39% loss
-  `release` showed there.
+- **Both arms of a ratio are one profile.** A thin-against-fat ratio measures the profile, which is
+  #1171's subject and nobody else's. `tools/bench-job` refuses a publication job whose stamped arms
+  differ.
+- **A comparand head-to-head is one profile on both sides.** The provisioning scripts build the
+  Rust comparand drivers with `--profile release-fat` by default
+  (`docs/guide/external-engines.md`); a driver set beside a `release` Zeebra arm is rebuilt with
+  `--release` first. A comparand that links no Zeebra code carries no stamp, so this one is the
+  caller's to check.
+- **A `release` figure is not comparable with a `release-fat` one in absolute terms.** M36 and
+  earlier are `release-fat`. A document that sets the two side by side declares it
+  (**Across profiles:**, `docs/research/external-comparison-protocol.md` §10.4).
+- **`cargo bench` inherits `release`.**
+- **Multi-limb field work loses 20–39% under `release`** in #1171's read (#1350 re-measures it). A
+  figure on BN254, BLS12-381 or the 68-bit primes says which profile it is.
 - **Binaries built before #1173 merged are fat-LTO builds**, whatever their path says: `release` was
   the fat profile then. A read in flight across the merge measures the binaries it already built
   and is unaffected; rebuild after rebasing over it and `target/release/` is the thin build.
@@ -452,11 +457,12 @@ The profile is read from the binary, not taken from the caller. Every artifact l
 embeds a `zeebra-build-profile: profile=…; opt-level=…; lto=…; codegen-units=…` line
 (`src/util/build_profile.rs`), and `tools/bench-job submit` reads it:
 
-- A **publication** job is refused at submit unless every Zeebra arm's stamp says `opt-level=3`,
-  `lto=fat`, `codegen-units=1` and names the profile its manifest declares in `build.profile`. A
-  thin-LTO binary therefore never produces a publication figure, and the fix is in the message:
-  rebuild with `--profile release-fat`, or submit in dev mode. A pre-#1173 `release` stamp passes,
-  because it has those settings.
+- A **publication** job is refused at submit unless every Zeebra arm's stamp reads `opt-level=3`
+  with either `lto=thin; codegen-units=16` or `lto=fat; codegen-units=1`, and names the profile its
+  manifest declares in `build.profile`. Any other build (no LTO, a lower `opt-level`, an override
+  the stamp could not resolve) never produces a publication figure. The job is also refused when
+  its stamped arms do not all carry the same settings (#1459). A pre-#1173 `release` stamp passes
+  as the fat build it was.
 - A Zeebra binary with **no stamp** — built at a commit before #1173, without having called
   `build_profile()` — cannot be verified and is refused too, unless the arm says why in
   `build.profile_unverified` (a sentence: the commit, and how it was built). A frozen baseline at an
@@ -732,8 +738,9 @@ JSON
 tools/bench-job submit /buildcache/cargo-target/zeebra-967/katsura-9.json
 ```
 
-A publication job uses `--profile release-fat` in the build and the recipe, `"profile":
-"release-fat"` in the manifest, and the binary under `target/release-fat/examples/`.
+A publication job differs only in `"mode": "publication"`: the same `--release` build, recipe and
+`"profile": "release"`. A `release-fat` job names that profile in all three and takes its binary
+from `target/release-fat/examples/`.
 
 `tools/test/bench-job-test.sh` covers submit refusals (the publication build rule among them), plan determinism, SIGKILL and resume,
 cancel, timeouts, retries and binary tampering with synthetic children and a fake reservation.
