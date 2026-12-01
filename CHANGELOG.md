@@ -7,6 +7,8 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
 ### Added
 
 - `DenseMultilinearExtension` (#1370): a multilinear polynomial as its `2^n` hypercube values,
@@ -269,5 +271,6 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.3.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.1.0
