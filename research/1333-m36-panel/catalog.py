@@ -9,6 +9,10 @@ choose its MQ rungs and its application family.
     catalog.py grobx     --catalog CATALOG --driver BIN --out RECORDS [--ids ID,...]
     catalog.py table     RECORDS ...                          # counts.md
 
+`--panel-dir DIR`, before the subcommand, reads another panel's `panel.json` and writes its
+`catalog-digests.json` there: M37's is `research/1424-m37-panel` (#1424). Such a panel may name
+several untouched supports, a `lineage_label`, and `reported_fields` whose rows are run but not scored.
+
 Generators, as M35 used them: Chandrasekhar-H by `m34_public_corpus.reduce_record` from its exact M34
 input; Katsura, Eco, Noon and dense MQ by `m33_qualify --input-only`, and Eco-14 by #1163's transcription
 of `benchmark_systems::eco`. Dense MQ is `mq-full-N-s0`, which is the frozen wide-corpus `mq-random-N`
@@ -36,8 +40,11 @@ import m34_public_corpus as public  # noqa: E402
 CAP_S = 300
 
 
-def panel():
-    return json.loads((HERE / 'panel.json').read_text())
+M36_LABEL = 'm36-panel-v1 (#1333)'
+
+
+def panel(directory=HERE):
+    return json.loads((Path(directory) / 'panel.json').read_text())
 
 
 def bits(p):
@@ -55,16 +62,17 @@ def expand(declared):
 def split_of(declared, family, row, field):
     rid = f'{row}@{field}'
     rule = declared['split']
-    if field == rule['untouched_support'] or rid in rule['untouched_rows']:
+    support = rule['untouched_support']
+    if field in ([support] if isinstance(support, str) else support) or rid in rule['untouched_rows']:
         return 'untouched'
     return 'development'
 
 
-def finish(rec, family, split, generator):
+def finish(rec, family, split, generator, label=M36_LABEL):
     rec = dict(rec, generator=generator)
     rec['lineage'] = dict(rec.get('lineage') or {}, family_id=family['lineage'],
                           formulation_id=rec.get('lineage', {}).get('formulation_id') or f'{family["lineage"]}/{rec["id"].split("@")[0]}',
-                          split=split, regime=family['regime'], panel='m36-panel-v1 (#1333)')
+                          split=split, regime=family['regime'], panel=label)
     rec['lineage']['support_id'] = corpus_lineage.support_digest(rec)
     rec['normalized_input_digest'] = corpus_lineage.input_digest(rec)
     return rec
@@ -123,13 +131,14 @@ def record(declared, family, row, field, binary):
     rid = f'{row}@{field}'
     split = split_of(declared, family, row, field)
     kind = family['generator']
+    label = declared.get('lineage_label', M36_LABEL)
     if kind == 'chandrasekhar-h':
         rec = chandrasekhar(row, field, p)
-        return finish(rec, family, split, {'call': ['m34_public_corpus.reduce_record', row, field, str(p)]})
+        return finish(rec, family, split, {'call': ['m34_public_corpus.reduce_record', row, field, str(p)]}, label)
     if row == 'eco-14':
         names, equations = eco14(binary, field, p)
         rec = base_record(rid, p, names, equations)
-        return finish(rec, family, split, {'call': ['confirm.py', 'eco_equations', '14', str(p)]})
+        return finish(rec, family, split, {'call': ['confirm.py', 'eco_equations', '14', str(p)]}, label)
     argv, case = qualify(binary, field, row)
     assert int(case['modulus']) == p, rid
     rec = base_record(rid, p, case['variables'], equations_mod(case['generators'], case['variables'], p))
@@ -140,11 +149,11 @@ def record(declared, family, row, field, binary):
             same = equations_mod(frozen['generators'], frozen['variables'], p)
             assert same == rec['equations'], f'{rid} is not the frozen wide-corpus row'
     return finish(rec, family, split, {'call': [Path(argv[0]).name, *argv[1:]],
-                                       'zeebra_input_digest': case['digest']})
+                                       'zeebra_input_digest': case['digest']}, label)
 
 
 def build(a):
-    declared = panel()
+    declared = panel(a.panel_dir)
     out = []
     for family, row, field in expand(declared):
         rec = record(declared, family, row, field, a.qualify)
@@ -157,34 +166,39 @@ def build(a):
     # The catalog is rebuilt, not committed; its digests are, so a rebuild is checkable.
     digests = {'catalog_sha256': hashlib.sha256(text.encode()).hexdigest(),
                'records': {r['id']: r['normalized_input_digest'] for r in out}}
-    (HERE / 'catalog-digests.json').write_text(json.dumps(digests, indent=1, sort_keys=True) + '\n')
+    (Path(a.panel_dir) / 'catalog-digests.json').write_text(json.dumps(digests, indent=1, sort_keys=True) + '\n')
 
 
 def scoreboard_rows(declared):
-    """The scored rows (no candidates), in `research/m36-scoreboard`'s panel shape."""
+    """The scoreboard's rows (no candidates), in `research/m36-scoreboard`'s panel shape. A row at
+    a reported field is run and carries `scored: false`; a reader's scores leave it out."""
+    reported = declared.get('reported_fields', [])
     rows = []
     for family in declared['families']:
         for row in family['rows']:
             for field in family['fields']:
                 p = int(declared['fields'][field]['characteristic'])
                 rows.append(dict(id=f'{row}@{field}', regime=family['regime'], lineage=family['lineage'],
-                                 bits=bits(p), split=split_of(declared, family, row, field)))
+                                 bits=bits(p), split=split_of(declared, family, row, field),
+                                 **({'scored': False} if field in reported else {})))
     return rows
 
 
 def rows(a):
-    declared = panel()
+    declared = panel(a.panel_dir)
     want = scoreboard_rows(declared)
     if declared.get('rows') != want:
         raise SystemExit('panel.json rows differ from its families; rerun with --write')
+    unscored = sum(r.get('scored') is False for r in want)
     print(f'{len(want)} rows: ' + ', '.join(f'{s} {sum(r["split"] == s for r in want)}'
-                                            for s in ('development', 'untouched')))
+                                            for s in ('development', 'untouched'))
+          + (f'; {unscored} reported, not scored' if unscored else ''))
 
 
-def write_rows():
-    declared = panel()
+def write_rows(directory=HERE):
+    declared = panel(directory)
     declared['rows'] = scoreboard_rows(declared)
-    (HERE / 'panel.json').write_text(json.dumps(declared, indent=1, ensure_ascii=False) + '\n')
+    (Path(directory) / 'panel.json').write_text(json.dumps(declared, indent=1, ensure_ascii=False) + '\n')
 
 
 def catalog_records(path, ids):
@@ -300,7 +314,7 @@ def short(status):
 
 
 def table(a):
-    declared = panel()
+    declared = panel(a.panel_dir)
     by = {}
     for r in read(a.records):
         by.setdefault(r['id'], {})[r['kind']] = r
@@ -350,6 +364,8 @@ def table(a):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--panel-dir', type=Path, default=HERE,
+                   help='the directory holding panel.json and catalog-digests.json (default: M36\'s)')
     sub = p.add_subparsers(dest='cmd', required=True)
     b = sub.add_parser('build')
     b.add_argument('--qualify', required=True)
@@ -366,7 +382,7 @@ def main():
     t.add_argument('records', nargs='+')
     a = p.parse_args()
     if a.cmd == 'rows' and a.write:
-        write_rows()
+        write_rows(a.panel_dir)
     {'build': build, 'rows': rows, 'counts': counts, 'reference': reference, 'grobx': grobx,
      'table': table}[a.cmd](a)
 

@@ -11,6 +11,10 @@ python3 research/1333-m36-panel/catalog.py rows            # the scoreboard rows
 python3 research/1333-m36-panel/test_catalog.py
 ```
 
+`catalog.py --panel-dir DIR <subcommand>` builds another panel from the same generators. M37's is
+[`research/1424-m37-panel`](../1424-m37-panel/README.md) (#1424), which names two untouched
+supports, its own lineage label and a reported field. Without the option everything here is M36's.
+
 `panel.json`'s `rows` is the scoreboard's panel shape (`research/m36-scoreboard`): `id`, `regime`,
 `lineage`, `bits`, `split`.
 
