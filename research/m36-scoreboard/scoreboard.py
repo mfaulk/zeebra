@@ -189,8 +189,10 @@ def grobx_arm(arm, binary, request, patch=None):
     comparand = GROBX['comparand'] if patch is None else \
         f'{GROBX["comparand"]}; MODIFIED: #714 random-test gates, patch sha256 {patch} (#1332)'
     out = dict(name=arm, commit=GROBX['commit'], binary=str(binary), sha256=sha(binary),
-               build=dict(profile='release', flags='as provisioned (pins.json)', recipe=comparand,
-                          comparand=comparand),
+               # The driver is built at release with fat LTO and one codegen unit, by its
+               # `release-fat` profile or by the provisioner's overrides of `release`.
+               build=dict(profile='release', flags='fat LTO, codegen-units 1, -C target-cpu=x86-64-v3',
+                          recipe=comparand, comparand=comparand),
                argv=[f'{{inputs[{request}]}}'], workers=[1], library=arm)
     if patch is not None:
         out['configuration'] = 'modified'
