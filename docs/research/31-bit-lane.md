@@ -56,7 +56,9 @@ rule and stays opt-in for that reason.
 
 What the conversion and the batches the rule keeps off the lane cost on the 31-bit panel rows is
 counted in [`m37-lane-conversion-count.md`](m37-lane-conversion-count.md) (#1414): 3.6–7.7% of the
-call together, with the kernel's time split by arm.
+call together, with the kernel's time split by arm. How the sparse arm's columns fall into
+consecutive runs, the census for segmented pivots, is in
+[`m37-sparse-arm-runs.md`](m37-sparse-arm-runs.md) (#1438).
 
 ## 2. The overflow proof
 
