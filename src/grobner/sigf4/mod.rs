@@ -121,6 +121,12 @@ pub struct SigF4Options {
     /// shares the products the pass repays. A run's first batch never takes it. `0` forces the
     /// lane on every batch. 4 by default.
     pub prime31_lane_min_reuse: u32,
+    /// #1407: on a batch that reduces in the field (no lane), find each row's nonzero columns by
+    /// scanning its cells and not by marking a touched word per coefficient product. Every row is
+    /// unchanged. A batch scans when the batch before it spent at least one product per four
+    /// columns on each target; Noon's wide, sparse batches do not, and keep the touched words.
+    /// A run's first batch never scans. On by default.
+    pub column_scan: bool,
     /// #1240 prototype: hold each signature-basis term as its run-wide monomial-table id and its
     /// coefficient, in place of the monomial, coefficient and additive hash. Every batch and basis
     /// is unchanged. Off by default.
@@ -198,6 +204,7 @@ impl Default for SigF4Options {
             small_prime_lane: false,
             prime31_lane: true,
             prime31_lane_min_reuse: 4,
+            column_scan: true,
             id_terms: false,
             lane_min_entries: 0,
             #[cfg(feature = "research-sigf4")]
@@ -304,6 +311,9 @@ pub struct SigF4Statistics {
     pub max_matrix_columns: usize,
     /// #1123: batches whose reducer block ran in a lane.
     pub lane_batches: usize,
+    /// #1407: batches reduced in the field by scanning columns
+    /// ([`SigF4Options::column_scan`]). Disjoint from `lane_batches`.
+    pub scan_batches: usize,
     pub elements_added: usize,
     /// #1140: the run handed its elements at minimal leads to conventional F4 once a signature
     /// degree added no new lead, whether F4 kept exactly those leads, and the handoff's wall.

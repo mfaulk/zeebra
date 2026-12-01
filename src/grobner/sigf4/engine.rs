@@ -66,7 +66,22 @@ impl LaneReuse {
         let needed = u128::from(min_reuse) * u128::from(self.targets) * u128::from(self.entries);
         min_reuse == 0 || (needed > 0 && predicted >= needed)
     }
+
+    /// #1407: whether a batch over `ncols` columns should find its nonzero columns by scanning
+    /// (`Workspace::scanning`) and not by a touched word per product. A scan visits up to `ncols`
+    /// cells per target, and saves a load, an OR and a store per product, so it pays when the
+    /// batch before spent at least one product per [`SCAN_CELLS_PER_PRODUCT`] columns on each
+    /// target. Nothing is predicted from an empty batch, so a run's first batch never scans.
+    pub(super) fn scans(self, ncols: usize) -> bool {
+        self.targets > 0
+            && u128::from(self.products) * u128::from(SCAN_CELLS_PER_PRODUCT)
+                >= u128::from(self.targets) * ncols as u128
+    }
 }
+
+/// #1407: how many scanned cells one product's saved bookkeeping pays for. Measured, not derived:
+/// see `docs/research/reducer-column-scan.md`.
+pub(super) const SCAN_CELLS_PER_PRODUCT: u64 = 4;
 
 /// A row after reduction: its remaining entries in column order, and the products spent.
 pub(super) type Reduced<F> = (Vec<(u32, F)>, u64);
@@ -1475,6 +1490,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(feature = "research-run-test")]
         let lane = lane.filter(|_| self.options.run_test.is_none());
         self.stats.lane_batches += usize::from(lane.is_some());
+        // #1407. The density trace of `research-work` reads the touched path's counters.
+        let scan = lane.is_none()
+            && self.options.column_scan
+            && !cfg!(feature = "research-work")
+            && self.lane_reuse.scans(ncols);
+        self.stats.scan_batches += usize::from(scan);
         // Each pivot is held once (#945's corrective iteration): in lane form only, unless a
         // research census reads the field rows.
         #[cfg(feature = "research-reuse")]
@@ -1501,6 +1522,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             sigs: &reducer_sigs,
             at: &reducer_at,
             ncols,
+            scan,
             lane: lane.map(|lane| (lane, lane_rows.as_slice())),
             field_copies,
         };
@@ -2315,6 +2337,8 @@ pub(super) struct ReducerBlock<'a, const N: usize, F> {
     pub(super) sigs: &'a [Signature<N>],
     pub(super) at: &'a [u32],
     pub(super) ncols: usize,
+    /// #1407: whether a field workspace scans its columns; see [`LaneReuse::scans`].
+    pub(super) scan: bool,
     /// #945: the field's lane and `rows` in lane form, when the batch reduces in `u32` lanes.
     pub(super) lane: Option<(Lane<F>, &'a [LaneRow])>,
     /// Whether `rows` and each element's field row are kept beside their lane forms. Without
@@ -2397,7 +2421,11 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     where
         F: FiniteField,
     {
-        Workspace::with_lane(self.ncols, self.lane.as_ref().map(|(lane, _)| *lane))
+        match &self.lane {
+            Some((lane, _)) => Workspace::with_lane(self.ncols, Some(*lane)),
+            None if self.scan => Workspace::scanning(self.ncols),
+            None => Workspace::new(self.ncols),
+        }
     }
 
     /// What [`Self::workspace`] holds, as the live budget charges it: a lane's cells where they
@@ -2443,6 +2471,8 @@ impl<F> PivotRow<'_, F> {
 pub(super) struct Workspace<F> {
     acc: Vec<F>,
     touched: Vec<u64>,
+    /// #1407: find nonzero columns by scanning `acc`; `touched` is then empty.
+    scan: bool,
     /// #945: when present, every row is reduced here and `acc` is empty.
     lane: Option<LaneWorkspace<F>>,
 }
@@ -2466,13 +2496,27 @@ impl<F: FiniteField> Workspace<F> {
             Some(lane) => Self {
                 acc: Vec::new(),
                 touched: Vec::new(),
+                scan: false,
                 lane: Some(LaneWorkspace::new(lane, ncols)),
             },
             None => Self {
                 acc: vec![F::zero(); ncols],
                 touched: vec![0; ncols.div_ceil(64)],
+                scan: false,
                 lane: None,
             },
+        }
+    }
+
+    /// #1407: a field workspace that keeps no touched words and scans its cells instead, from a
+    /// row's first column to the furthest column any applied pivot reached. Same rows as
+    /// [`Self::new`]; cheaper per product, dearer per column.
+    pub(super) fn scanning(ncols: usize) -> Self {
+        Self {
+            acc: vec![F::zero(); ncols],
+            touched: Vec::new(),
+            scan: true,
+            lane: None,
         }
     }
 
@@ -2522,6 +2566,9 @@ impl<F: FiniteField> Workspace<F> {
         let Some(&(first, _)) = entries.first() else {
             return (Vec::new(), 0);
         };
+        if self.scan {
+            return self.reduce_scanning(entries, pivot);
+        }
         for &(c, v) in entries {
             let c = c as usize;
             self.acc[c] = v;
@@ -2594,6 +2641,64 @@ impl<F: FiniteField> Workspace<F> {
                 out.first().map_or(0, |e| e.0 as usize),
                 ncols,
             );
+        }
+        (out, products)
+    }
+}
+
+/// How many cells [`Workspace::reduce_scanning`] tests at once while skipping a run of zeros.
+const SCAN_STRIDE: usize = 8;
+
+impl<F: FiniteField> Workspace<F> {
+    /// [`Self::reduce`] with no touched words (#1407). Pivot tails only reach columns to the
+    /// right, so every nonzero cell lies in `column..tail`, and `tail` grows only by the pivots
+    /// applied. The inner loop is then the arithmetic alone.
+    fn reduce_scanning<'p>(
+        &mut self,
+        entries: &[(u32, F)],
+        mut pivot: impl FnMut(usize) -> Option<&'p [(u32, F)]>,
+    ) -> Reduced<F>
+    where
+        F: 'p,
+    {
+        let (mut column, mut tail) = (usize::MAX, 0);
+        for &(c, v) in entries {
+            let c = c as usize;
+            self.acc[c] = v;
+            column = column.min(c);
+            tail = tail.max(c + 1);
+        }
+        let (mut out, mut products) = (Vec::new(), 0u64);
+        while column < tail {
+            // Zeros come in runs; one branch per stride of them, and the fold has no early exit
+            // so the test is a vector compare where the field is a machine word.
+            while column + SCAN_STRIDE <= tail
+                && self.acc[column..column + SCAN_STRIDE]
+                    .iter()
+                    .fold(true, |zero, cell| zero & cell.is_zero())
+            {
+                column += SCAN_STRIDE;
+            }
+            if column >= tail {
+                break;
+            }
+            let c = column;
+            column += 1;
+            if self.acc[c].is_zero() {
+                continue;
+            }
+            let coefficient = std::mem::replace(&mut self.acc[c], F::zero());
+            match pivot(c) {
+                Some(row) => {
+                    let factor = coefficient.prepare_factor();
+                    for (cc, v) in &row[1..] {
+                        self.acc[*cc as usize] -= v.mul_prepared(&factor);
+                    }
+                    products += (row.len() - 1) as u64;
+                    tail = tail.max(row.last().map_or(0, |e| e.0 as usize + 1));
+                }
+                None => out.push((c as u32, coefficient)),
+            }
         }
         (out, products)
     }
@@ -2685,6 +2790,115 @@ mod lane_rule_tests {
             entries: 1,
         };
         assert!(wide.admits(4, 4) && !wide.admits(3, 4));
+    }
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::{LaneReuse, Workspace, SCAN_CELLS_PER_PRODUCT, SCAN_STRIDE};
+    use crate::{
+        fields::{Zp13, Zp18446744069414584321},
+        FiniteField,
+    };
+    use rand::{rngs::StdRng, Rng, SeedableRng};
+
+    /// Monic pivots on a random subset of `ncols` columns, each with a lead and a random tail
+    /// strictly to its right, and one random target row.
+    #[allow(clippy::type_complexity)]
+    fn instance<F: FiniteField>(
+        rng: &mut StdRng,
+        ncols: usize,
+        modulus: u64,
+    ) -> (Vec<Option<Vec<(u32, F)>>>, Vec<(u32, F)>) {
+        let nonzero = |rng: &mut StdRng| F::new(rng.gen_range(1..modulus));
+        let pivots = (0..ncols)
+            .map(|lead| {
+                rng.gen_bool(0.6).then(|| {
+                    let mut row = vec![(lead as u32, F::one())];
+                    for c in lead + 1..ncols {
+                        if rng.gen_bool(0.3) {
+                            row.push((c as u32, nonzero(rng)));
+                        }
+                    }
+                    row
+                })
+            })
+            .collect();
+        let mut target = Vec::new();
+        for c in 0..ncols {
+            if rng.gen_bool(0.2) {
+                target.push((c as u32, nonzero(rng)));
+            }
+        }
+        (pivots, target)
+    }
+
+    fn agree<F: FiniteField>(seed: u64, modulus: u64) {
+        let mut rng = StdRng::seed_from_u64(seed);
+        // Widths on both sides of the stride, and one spanning several.
+        for ncols in [
+            1,
+            2,
+            SCAN_STRIDE - 1,
+            SCAN_STRIDE,
+            SCAN_STRIDE + 1,
+            3 * SCAN_STRIDE + 5,
+            200,
+        ] {
+            let (mut touched, mut scanning) =
+                (Workspace::<F>::new(ncols), Workspace::<F>::scanning(ncols));
+            // Several rows through one pair of workspaces: each must leave its cells zero.
+            for _ in 0..20 {
+                let (pivots, target) = instance::<F>(&mut rng, ncols, modulus);
+                let expected = touched.reduce(&target, |c| pivots[c].as_deref());
+                let scanned = scanning.reduce(&target, |c| pivots[c].as_deref());
+                assert_eq!(scanned, expected, "{ncols} columns");
+            }
+        }
+    }
+
+    /// #1407: a scanning workspace returns the touched workspace's rows and product counts, over
+    /// a small field where sums cancel to zero often.
+    #[test]
+    fn test_scanning_matches_touched_words_over_gf13() {
+        agree::<Zp13>(1, 13);
+    }
+
+    /// #1407: the same over Goldilocks, the 64-bit field the scan was measured on.
+    #[test]
+    fn test_scanning_matches_touched_words_over_goldilocks() {
+        agree::<Zp18446744069414584321>(2, 18_446_744_069_414_584_321);
+    }
+
+    /// #1407: a pivot's tail extends the scan past the target's own last column, and a lone
+    /// nonzero sits beyond a full stride of zeros.
+    #[test]
+    fn test_scanning_follows_a_pivot_tail_past_the_target() {
+        type F = Zp13;
+        let far = 4 * SCAN_STRIDE as u32;
+        let pivot = vec![(0, F::new(1)), (far, F::new(5))];
+        let mut workspace = Workspace::<F>::scanning(far as usize + 1);
+        let (row, products) =
+            workspace.reduce(&[(0, F::new(2))], |c| (c == 0).then_some(pivot.as_slice()));
+        assert_eq!(row, vec![(far, -F::new(10))]);
+        assert_eq!(products, 1);
+        assert_eq!(workspace.reduce(&[], |_| None), (Vec::new(), 0));
+    }
+
+    /// #1407: a batch scans when the batch before spent one product per
+    /// `SCAN_CELLS_PER_PRODUCT` columns on each target, and never after an empty batch.
+    #[test]
+    fn test_scan_rule_compares_products_per_target_with_the_width() {
+        let earlier = LaneReuse {
+            products: 1_000,
+            targets: 10,
+            entries: 1,
+        };
+        // 100 products per target.
+        let width = 100 * SCAN_CELLS_PER_PRODUCT as usize;
+        assert!(earlier.scans(width));
+        assert!(!earlier.scans(width + 1));
+        assert!(!LaneReuse::default().scans(1));
     }
 }
 

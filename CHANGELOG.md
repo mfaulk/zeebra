@@ -13,6 +13,10 @@ change to `y` may break the public API.
   `Bls12_377Fr`, `PallasFr` and `VestaFr` (with `PallasFq` and `VestaFq` aliasing them across the
   cycle), `Secp256k1Fq`, `Secp256k1Fr`, `Curve25519Fq` and `Curve25519Fr`, each with its modulus
   marker and published decimal constant. The secp256k1 moduli fill all 256 bits.
+- `SigF4Options::column_scan` and `SigF4Statistics::scan_batches` (#1407): the signature engine's
+  field reducer finds a row's nonzero columns by scanning its cells, on batches that spend enough
+  products per column. On by default; the basis is unchanged. Adding a field to these structs
+  breaks code that builds them without `..Default::default()`.
 
 ## [0.3.0] - 2026-12-01
 
