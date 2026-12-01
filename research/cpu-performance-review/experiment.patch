@@ -1,0 +1,414 @@
+diff --git a/src/fields/finite_field.rs b/src/fields/finite_field.rs
+index a8f36535..a568bb1f 100644
+--- a/src/fields/finite_field.rs
++++ b/src/fields/finite_field.rs
+@@ -189,6 +189,31 @@ where
+         None
+     }
+ 
++    /// EXPERIMENT (cpu-performance-review): the modulus when this field supports the 128-bit
++    /// delayed-reduction cell, a prime in `[2^32, 2^64)`.
++    #[doc(hidden)]
++    fn exp_wide_modulus() -> Option<u64> {
++        None
++    }
++
++    /// EXPERIMENT: the raw representative, with `raw(a * b) == raw(a) * canonical(b) mod p`.
++    #[doc(hidden)]
++    fn exp_raw(&self) -> u64 {
++        unreachable!("no wide cell for this field")
++    }
++
++    /// EXPERIMENT: the canonical residue in `[0, p)`.
++    #[doc(hidden)]
++    fn exp_canonical(&self) -> u64 {
++        unreachable!("no wide cell for this field")
++    }
++
++    /// EXPERIMENT: the element whose raw representative is `t mod p`, for any `t`.
++    #[doc(hidden)]
++    fn exp_from_wide(_t: u128) -> Self {
++        unreachable!("no wide cell for this field")
++    }
++
+     /// Runs `job` with `Self: Send + Sync` in scope, or hands it back for a field without them.
+     ///
+     /// [`Self::concurrent_elimination`]'s proof, for work whose types carry more parameters than
+diff --git a/src/fields/prime_field_64.rs b/src/fields/prime_field_64.rs
+index ce3fccc2..7bd5c64c 100644
+--- a/src/fields/prime_field_64.rs
++++ b/src/fields/prime_field_64.rs
+@@ -260,6 +260,34 @@ impl<const P: u64> FiniteField for PrimeFieldElement64<P> {
+         Ok(job.run())
+     }
+ 
++    fn exp_wide_modulus() -> Option<u64> {
++        (P >> 32 != 0 && (P == GOLDILOCKS || montgomery::uses_montgomery(P))).then_some(P)
++    }
++
++    #[inline(always)]
++    fn exp_raw(&self) -> u64 {
++        self.value
++    }
++
++    #[inline(always)]
++    fn exp_canonical(&self) -> u64 {
++        self.value()
++    }
++
++    #[inline(always)]
++    fn exp_from_wide(t: u128) -> Self {
++        let value = if P == GOLDILOCKS {
++            reduce_goldilocks(t)
++        } else {
++            // `t' = (hi mod P) 2^64 + lo` is congruent to `t` and below `P R`, so `redc` gives
++            // `t R^-1`, and a Montgomery product with `R^2` gives `t mod P`.
++            let high = ((t >> 64) as u64) % P;
++            let folded = ((high as u128) << 64) | (t as u64 as u128);
++            montgomery::mul::<P>(montgomery::redc::<P>(folded), montgomery::r2_mod_p(P))
++        };
++        Self { value }
++    }
++
+     fn prime31_lane() -> Option<crate::linalg::lane::Lane<Self>> {
+         if P <= crate::linalg::lane::MAX_LANE_PRIME as u64
+             || P > crate::linalg::lane::MAX_LANE31_PRIME as u64
+diff --git a/src/grobner/sigf4/engine.rs b/src/grobner/sigf4/engine.rs
+index 9b39ca77..d6563342 100644
+--- a/src/grobner/sigf4/engine.rs
++++ b/src/grobner/sigf4/engine.rs
+@@ -2442,6 +2442,8 @@ impl<F> PivotRow<'_, F> {
+ /// A dense accumulator with a bitset of possibly-nonzero columns, reused across rows.
+ pub(super) struct Workspace<F> {
+     acc: Vec<F>,
++    /// EXPERIMENT: 128-bit delayed-reduction cells, used instead of `acc` by variants 2 and 3.
++    wide: Vec<u128>,
+     touched: Vec<u64>,
+     /// #945: when present, every row is reduced here and `acc` is empty.
+     lane: Option<LaneWorkspace<F>>,
+@@ -2465,11 +2467,17 @@ impl<F: FiniteField> Workspace<F> {
+         match lane {
+             Some(lane) => Self {
+                 acc: Vec::new(),
++                wide: Vec::new(),
+                 touched: Vec::new(),
+                 lane: Some(LaneWorkspace::new(lane, ncols)),
+             },
+             None => Self {
+                 acc: vec![F::zero(); ncols],
++                wide: if matches!(exp_variant(), 2..=4) && F::exp_wide_modulus().is_some() {
++                    vec![0; ncols]
++                } else {
++                    Vec::new()
++                },
+                 touched: vec![0; ncols.div_ceil(64)],
+                 lane: None,
+             },
+@@ -2519,9 +2527,43 @@ impl<F: FiniteField> Workspace<F> {
+             self.lane.is_none(),
+             "a lane workspace reduces through reduce_pivots"
+         );
++        let variant = exp_variant();
++        if !self.wide.is_empty() {
++            return self.reduce_wide(entries, pivot, variant);
++        }
+         let Some(&(first, _)) = entries.first() else {
+             return (Vec::new(), 0);
+         };
++        #[cfg(not(feature = "research-work"))]
++        if variant == 5 {
++            // The shipped arithmetic, with the column scan in place of the touched words.
++            let last = entries.last().expect("nonempty").0;
++            for &(c, v) in entries {
++                self.acc[c as usize] = v;
++            }
++            let (mut column, mut tail) = (first as usize, last as usize + 1);
++            let (mut out, mut products) = (Vec::new(), 0u64);
++            while column < tail {
++                let c = column;
++                column += 1;
++                if self.acc[c].is_zero() {
++                    continue;
++                }
++                let coefficient = std::mem::replace(&mut self.acc[c], F::zero());
++                match pivot(c) {
++                    Some(row) => {
++                        let factor = coefficient.prepare_factor();
++                        for (cc, v) in &row[1..] {
++                            self.acc[*cc as usize] -= v.mul_prepared(&factor);
++                        }
++                        products += (row.len() - 1) as u64;
++                        tail = tail.max(row.last().map_or(0, |e| e.0 as usize + 1));
++                    }
++                    None => out.push((c as u32, coefficient)),
++                }
++            }
++            return (out, products);
++        }
+         for &(c, v) in entries {
+             let c = c as usize;
+             self.acc[c] = v;
+@@ -2563,6 +2605,29 @@ impl<F: FiniteField> Workspace<F> {
+                         nonzeros -= 1;
+                     }
+                     let factor = coefficient.prepare_factor();
++                    #[cfg(not(feature = "research-work"))]
++                    if variant == 1 {
++                        // Columns ascend, so the touched word changes rarely: OR into a register
++                        // and store once per word, with no load-modify-store chain per entry.
++                        let (mut word, mut mask) = (usize::MAX, 0u64);
++                        for (cc, v) in &row[1..] {
++                            let cc = *cc as usize;
++                            self.acc[cc] -= v.mul_prepared(&factor);
++                            if cc >> 6 != word {
++                                if word != usize::MAX {
++                                    self.touched[word] |= mask;
++                                }
++                                word = cc >> 6;
++                                mask = 0;
++                            }
++                            mask |= 1 << (cc & 63);
++                        }
++                        if word != usize::MAX {
++                            self.touched[word] |= mask;
++                        }
++                        products += (row.len() - 1) as u64;
++                        continue;
++                    }
+                     for (cc, v) in &row[1..] {
+                         let cc = *cc as usize;
+                         #[cfg(feature = "research-work")]
+@@ -2599,6 +2664,139 @@ impl<F: FiniteField> Workspace<F> {
+     }
+ }
+ 
++/// EXPERIMENT: `ZB_EXP` selects the generic reducer's inner loop. 0 baseline, 1 batched touched
++/// words, 2 128-bit delayed-reduction cells, 3 both.
++fn exp_variant() -> u8 {
++    static VARIANT: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
++    *VARIANT.get_or_init(|| {
++        std::env::var("ZB_EXP")
++            .ok()
++            .and_then(|v| v.parse().ok())
++            .unwrap_or(0)
++    })
++}
++
++impl<F: FiniteField> Workspace<F> {
++    /// EXPERIMENT: [`Self::reduce`] with one 128-bit cell per column and no reduction per product.
++    ///
++    /// A cell is any `u128` congruent to the entry's raw representative. A product
++    /// `raw(v) * (p - f)` is at most `(p - 1)^2`. When the 128-bit add carries, the wrapped sum is
++    /// at most `(p - 1)^2 - 1`, and adding `K = 2^128 mod p < p` restores the congruence without a
++    /// second carry, since `(p - 1)^2 - 1 + p - 1 < p^2 < 2^128`.
++    fn reduce_wide<'p>(
++        &mut self,
++        entries: &[(u32, F)],
++        mut pivot: impl FnMut(usize) -> Option<&'p [(u32, F)]>,
++        variant: u8,
++    ) -> Reduced<F>
++    where
++        F: 'p,
++    {
++        let Some(&(first, _)) = entries.first() else {
++            return (Vec::new(), 0);
++        };
++        let p = F::exp_wide_modulus().expect("a wide workspace over a wide field");
++        let k = ((((1u128 << 127) % u128::from(p)) * 2) % u128::from(p)) as u64;
++        let batched = variant == 3;
++        if variant == 4 {
++            // No touched words at all: scan the cells from the first column to the furthest
++            // column any applied pivot reached, as `linalg::lane` does.
++            let last = entries.last().expect("nonempty").0;
++            for &(c, v) in entries {
++                self.wide[c as usize] = u128::from(v.exp_raw());
++            }
++            let (mut column, mut tail) = (first as usize, last as usize + 1);
++            let (mut out, mut products) = (Vec::new(), 0u64);
++            while column < tail {
++                let c = column;
++                column += 1;
++                let cell = self.wide[c];
++                if cell == 0 {
++                    continue;
++                }
++                self.wide[c] = 0;
++                let coefficient = F::exp_from_wide(cell);
++                if coefficient.is_zero() {
++                    continue;
++                }
++                match pivot(c) {
++                    Some(row) => {
++                        let negated = u128::from(p - coefficient.exp_canonical());
++                        for (cc, v) in &row[1..] {
++                            let cc = *cc as usize;
++                            let (sum, carry) =
++                                self.wide[cc].overflowing_add(u128::from(v.exp_raw()) * negated);
++                            self.wide[cc] = sum.wrapping_add(u128::from(if carry { k } else { 0 }));
++                        }
++                        products += (row.len() - 1) as u64;
++                        tail = tail.max(row.last().map_or(0, |e| e.0 as usize + 1));
++                    }
++                    None => out.push((c as u32, coefficient)),
++                }
++            }
++            return (out, products);
++        }
++        for &(c, v) in entries {
++            let c = c as usize;
++            self.wide[c] = u128::from(v.exp_raw());
++            self.touched[c >> 6] |= 1 << (c & 63);
++        }
++        let words = self.touched.len();
++        let mut products = 0u64;
++        let mut out = Vec::new();
++        let mut w = first as usize >> 6;
++        while w < words {
++            let bits = self.touched[w];
++            if bits == 0 {
++                w += 1;
++                continue;
++            }
++            let c = (w << 6) | bits.trailing_zeros() as usize;
++            self.touched[w] &= bits - 1;
++            let coefficient = F::exp_from_wide(std::mem::take(&mut self.wide[c]));
++            if coefficient.is_zero() {
++                continue;
++            }
++            match pivot(c) {
++                Some(row) => {
++                    let negated = u128::from(p - coefficient.exp_canonical());
++                    if batched {
++                        let (mut word, mut mask) = (usize::MAX, 0u64);
++                        for (cc, v) in &row[1..] {
++                            let cc = *cc as usize;
++                            let (sum, carry) =
++                                self.wide[cc].overflowing_add(u128::from(v.exp_raw()) * negated);
++                            self.wide[cc] = sum.wrapping_add(u128::from(if carry { k } else { 0 }));
++                            if cc >> 6 != word {
++                                if word != usize::MAX {
++                                    self.touched[word] |= mask;
++                                }
++                                word = cc >> 6;
++                                mask = 0;
++                            }
++                            mask |= 1 << (cc & 63);
++                        }
++                        if word != usize::MAX {
++                            self.touched[word] |= mask;
++                        }
++                    } else {
++                        for (cc, v) in &row[1..] {
++                            let cc = *cc as usize;
++                            let (sum, carry) =
++                                self.wide[cc].overflowing_add(u128::from(v.exp_raw()) * negated);
++                            self.wide[cc] = sum.wrapping_add(u128::from(if carry { k } else { 0 }));
++                            self.touched[cc >> 6] |= 1 << (cc & 63);
++                        }
++                    }
++                    products += (row.len() - 1) as u64;
++                }
++                None => out.push((c as u32, coefficient)),
++            }
++        }
++        (out, products)
++    }
++}
++
+ /// Design 2's parallel pass: every target reduced against the reducer block only.
+ struct PhaseA<'a, const N: usize, F> {
+     block: &'a ReducerBlock<'a, N, F>,
+diff --git a/src/linalg/lane.rs b/src/linalg/lane.rs
+index 39826851..efe89737 100644
+--- a/src/linalg/lane.rs
++++ b/src/linalg/lane.rs
+@@ -261,10 +261,54 @@ trait Word {
+         negated: u32,
+         bound: Self::Cell,
+     );
++    /// EXPERIMENT: `cell -= value * factor`, then `+= bound` when that went negative. Needs every
++    /// cell below `bound`, `bound >= (p - 1)^2` and `bound < 2^63`.
++    fn step_signed(
++        _cell: &mut Self::Cell,
++        _value: Self::Value,
++        _factor: u32,
++        _bound: Self::Cell,
++    ) {
++        unreachable!("no signed step in this lane")
++    }
++    /// EXPERIMENT: the signed step's bound, `p (p - 1)`, or `None` where it is not offered.
++    fn signed_bound<F>(_lane: &Lane<F>) -> Option<Self::Cell> {
++        None
++    }
+     fn wrap(pivot: Pivot<Self::Value>) -> Body;
+     fn unwrap(body: &Body) -> &Pivot<Self::Value>;
+ }
+ 
++/// EXPERIMENT: `ZB_LANE=1` selects the signed correction in the 31-bit lane.
++fn exp_signed() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("ZB_LANE").is_ok_and(|v| v == "1"))
++}
++
++/// EXPERIMENT: `cells -= factor * pivot` with the signed correction.
++#[inline(always)]
++fn apply_signed<W: Word>(
++    cells: &mut [W::Cell],
++    pivot: &Pivot<W::Value>,
++    factor: u32,
++    bound: W::Cell,
++) {
++    match pivot {
++        Pivot::Dense { start, values } => {
++            let start = *start as usize;
++            let target = &mut cells[start..start + values.len()];
++            for (cell, &value) in target.iter_mut().zip(values) {
++                W::step_signed(cell, value, factor, bound);
++            }
++        }
++        Pivot::Sparse { columns, values } => {
++            for (&c, &value) in columns.iter().zip(values) {
++                W::step_signed(&mut cells[c as usize], value, factor, bound);
++            }
++        }
++    }
++}
++
+ /// The small lane: `u16` values, `u32` cells.
+ struct Small;
+ 
+@@ -362,6 +406,21 @@ impl Word for Wide {
+         };
+     }
+ 
++    #[inline(always)]
++    fn step_signed(cell: &mut u64, value: u32, factor: u32, bound: u64) {
++        let difference = cell.wrapping_sub(u64::from(value) * u64::from(factor));
++        *cell = if (difference as i64) < 0 {
++            difference.wrapping_add(bound)
++        } else {
++            difference
++        };
++    }
++
++    fn signed_bound<F>(lane: &Lane<F>) -> Option<u64> {
++        let p = u64::from(lane.modulus);
++        Some(p * (p - 1))
++    }
++
+     fn wrap(pivot: Pivot<u32>) -> Body {
+         Body::ThirtyOne(pivot)
+     }
+@@ -740,7 +799,11 @@ fn reduce_in<'p, W: Word, F: FiniteField>(
+                     Some(row) => {
+                         let body = W::unwrap(&row.body);
+                         let negated = lane.modulus - (lane.canonical)(&(lane.element)(r));
+-                        if correct {
++                        if let (true, Some(signed)) =
++                            (correct && exp_signed(), W::signed_bound(lane))
++                        {
++                            apply_signed::<W>(cells, body, lane.modulus - negated, signed);
++                        } else if correct {
+                             apply::<W, true>(cells, body, negated, bound);
+                         } else {
+                             apply::<W, false>(cells, body, negated, bound);

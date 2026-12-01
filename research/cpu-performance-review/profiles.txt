@@ -1,0 +1,236 @@
+## eco-12@m31 w1 complete route=Signature call=1.05s rss=100MiB
+   36.33% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+   10.24% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    5.59% <zeebra::grobner::sigf4::engine::Engine<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::batch    
+    4.90% <zeebra::grobner::sigf4::signature::SyzygyStore<>>::covering_masked                                           
+    4.57% <>::cmp::<>                                                                                                   
+    3.70% <>::compress                                                                                                  
+    3.15% zeebra::grobner::sigf4::engine::run::<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>              
+    2.87% <&zeebra::poly::multivariate::monomial::Monomial<> as core::ops::arith::Mul>::mul                             
+    2.11% <>::fmt                                                                                                       
+    2.06% core::fmt::write                                                                                              
+    1.63% 0000000000000000                                                                                              
+    1.45% <zeebra::grobner::sigf4::engine::ReducerBlock<12, zeebra::fields::prime_field_256::PrimeFieldElement256<>>>::a
+## eco-12@w59 w1 complete route=Signature call=1.68s rss=105MiB
+   63.22% <zeebra::grobner::sigf4::engine::Engine<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::batch    
+    7.44% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    3.03% <zeebra::grobner::sigf4::signature::SyzygyStore<>>::covering_masked                                           
+    2.95% <>::compress                                                                                                  
+    2.72% zeebra::grobner::sigf4::engine::run::<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>              
+    2.60% <>::cmp::<>                                                                                                   
+    1.52% <&zeebra::poly::multivariate::monomial::Monomial<> as core::ops::arith::Mul>::mul                             
+    1.21% <>::fmt                                                                                                       
+    1.14% 0000000000000000                                                                                              
+    1.13% core::fmt::write                                                                                              
+    1.10% <>::write_str                                                                                                 
+    1.05% <alloc::vec::Vec<(u32, zeebra::fields::prime_field_64::PrimeFieldElement64<>)> as alloc::vec::spec_from_iter::
+## gen-chandrasekhar-h-12@goldilocks w1 complete route=Signature call=5.18s rss=450MiB
+   50.27% <zeebra::grobner::sigf4::engine::Engine<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::batch    
+    7.44% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    6.57% <>::compress                                                                                                  
+    5.73% <zeebra::grobner::sigf4::signature::SyzygyStore<>>::covering_masked                                           
+    2.66% core::fmt::write                                                                                              
+    2.56% <>::fmt                                                                                                       
+    2.23% <>::write_str                                                                                                 
+    2.17% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+    2.10% <>::cmp::<>                                                                                                   
+    1.69% <&zeebra::poly::multivariate::monomial::Monomial<> as core::ops::arith::Mul>::mul                             
+    1.44% <hashbrown::map::HashMap<zeebra::poly::multivariate::monomial::Monomial<>, zeebra::fields::prime_field_64::Pri
+    1.40% __memmove_avx_unaligned_erms                                                                                  
+## katsura-12@goldilocks w1 complete route=Signature call=3.65s rss=227MiB
+   69.96% <zeebra::grobner::sigf4::engine::Engine<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::batch    
+    5.82% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    4.85% <>::compress                                                                                                  
+    2.00% <>::fmt                                                                                                       
+    1.88% core::fmt::write                                                                                              
+    1.66% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+    1.34% <>::write_str                                                                                                 
+    1.20% <hashbrown::map::HashMap<zeebra::poly::multivariate::monomial::Monomial<>, zeebra::fields::prime_field_64::Pri
+    0.99% <>::cmp::<>                                                                                                   
+    0.93% <&zeebra::poly::multivariate::monomial::Monomial<> as core::ops::arith::Mul>::mul                             
+    0.85% <alloc::vec::Vec<(u32, zeebra::fields::prime_field_64::PrimeFieldElement64<>)> as alloc::vec::spec_from_iter::
+    0.84% 0000000000000000                                                                                              
+## katsura-12@m31 w1 complete route=Signature call=1.63s rss=216MiB
+   40.50% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+    9.85% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    7.54% <>::compress                                                                                                  
+    3.68% <>::write_str                                                                                                 
+    3.50% <>::fmt                                                                                                       
+    3.37% core::fmt::write                                                                                              
+    2.75% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+    2.10% <zeebra::grobner::sigf4::engine::Engine<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::batch    
+    1.95% <hashbrown::map::HashMap<zeebra::poly::multivariate::monomial::Monomial<>, zeebra::fields::prime_field_64::Pri
+    1.89% __memmove_avx_unaligned_erms                                                                                  
+    1.88% <>::cmp::<>                                                                                                   
+    1.81% <&zeebra::poly::multivariate::monomial::Monomial<> as core::ops::arith::Mul>::mul                             
+## mq-full-12-s0@goldilocks w1 complete route=Signature call=27.49s rss=724MiB
+   83.44% <zeebra::grobner::sigf4::engine::Engine<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::batch    
+    3.62% zeebra::grobner::sigf4::engine::run::<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>              
+    2.28% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    2.25% <>::compress                                                                                                  
+    0.94% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+    0.88% <>::fmt                                                                                                       
+    0.86% core::fmt::write                                                                                              
+    0.73% <>::write_str                                                                                                 
+    0.46% 0000000000000000                                                                                              
+    0.43% __memmove_avx_unaligned_erms                                                                                  
+    0.41% <alloc::vec::Vec<(u32, zeebra::fields::prime_field_64::PrimeFieldElement64<>)> as alloc::vec::spec_from_iter::
+    0.37% <>::pad_integral                                                                                              
+## mq-full-12-s0@m31 w1 complete route=Signature call=6.95s rss=678MiB
+   47.04% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+    9.00% zeebra::grobner::sigf4::engine::run::<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>              
+    7.39% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    6.15% <>::compress                                                                                                  
+    3.07% core::fmt::write                                                                                              
+    2.97% <>::fmt                                                                                                       
+    2.82% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+    2.26% <>::write_str                                                                                                 
+    1.79% 0000000000000000                                                                                              
+    1.45% <&zeebra::poly::multivariate::monomial::Monomial<> as core::ops::arith::Mul>::mul                             
+    1.44% __memmove_avx_unaligned_erms                                                                                  
+    1.36% <hashbrown::map::HashMap<zeebra::poly::multivariate::monomial::Monomial<>, zeebra::fields::prime_field_64::Pri
+## noon-9@m31 w1 complete route=Signature call=1.32s rss=282MiB
+   12.62% <zeebra::grobner::sigf4::engine::Engine<9, zeebra::fields::prime_field_32::PrimeFieldElement32<>>>::reducer   
+   10.81% <>::compress                                                                                                  
+    9.63% <zeebra::grobner::sigf4::engine::Engine<9, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::batch     
+    9.28% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    5.21% core::fmt::write                                                                                              
+    4.61% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+    4.21% <zeebra::grobner::sigf4::signature::SyzygyStore<>>::covering_masked                                           
+    4.18% <>::fmt                                                                                                       
+    3.97% <>::write_str                                                                                                 
+    3.11% <>::cmp::<>                                                                                                   
+    3.03% zeebra::grobner::sigf4::signature::mask::<>                                                                   
+    2.85% <hashbrown::map::HashMap<zeebra::poly::multivariate::monomial::Monomial<>, zeebra::fields::prime_field_64::Pri
+## eco-12@m31 w16 complete route=Signature call=1.06s rss=108MiB
+   16.64% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+   15.42% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+    9.02% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    8.12% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+    6.37% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+    4.40% <>::cmp::<>                                                                                                   
+    4.15% 0000000000000000                                                                                              
+    3.46% <zeebra::grobner::sigf4::engine::Engine<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::batch    
+    3.20% <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce_piv
+    3.06% <zeebra::grobner::sigf4::signature::SyzygyStore<>>::covering_masked                                           
+    2.22% <>::compress                                                                                                  
+    2.15% <zeebra::grobner::sigf4::engine::ReducerBlock<12, zeebra::fields::prime_field_256::PrimeFieldElement256<>>>::a
+## gen-chandrasekhar-h-12@goldilocks w16 complete route=Signature call=2.69s rss=494MiB
+   34.50% <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce_piv
+    9.47% <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce_piv
+    6.90% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    6.36% <>::compress                                                                                                  
+    5.26% <zeebra::grobner::sigf4::signature::SyzygyStore<>>::covering_masked                                           
+    4.05% 0000000000000000                                                                                              
+    3.53% <zeebra::grobner::sigf4::engine::Engine<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::batch    
+    2.75% core::fmt::write                                                                                              
+    2.43% <>::fmt                                                                                                       
+    2.37% <>::cmp::<>                                                                                                   
+    2.13% <>::write_str                                                                                                 
+    2.12% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+## katsura-12@goldilocks w16 complete route=Signature call=1.12s rss=224MiB
+   57.24% <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce_piv
+    6.55% <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce_piv
+    6.46% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    4.61% <>::compress                                                                                                  
+    2.80% <zeebra::grobner::sigf4::engine::PhaseA<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce_on
+    1.95% core::fmt::write                                                                                              
+    1.92% 0000000000000000                                                                                              
+    1.80% <zeebra::grobner::sigf4::engine::Engine<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::batch    
+    1.78% <>::fmt                                                                                                       
+    1.52% <>::write_str                                                                                                 
+    1.49% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+    1.12% <&zeebra::poly::multivariate::monomial::Monomial<> as core::ops::arith::Mul>::mul                             
+## katsura-12@m31 w16 complete route=Signature call=0.96s rss=220MiB
+   24.13% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+   15.24% <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce_piv
+   11.36% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    6.31% <>::compress                                                                                                  
+    3.65% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+    3.26% <>::fmt                                                                                                       
+    2.92% core::fmt::write                                                                                              
+    2.55% <>::write_str                                                                                                 
+    2.43% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+    2.14% 0000000000000000                                                                                              
+    1.98% <hashbrown::map::HashMap<zeebra::poly::multivariate::monomial::Monomial<>, zeebra::fields::prime_field_64::Pri
+    1.88% <>::cmp::<>                                                                                                   
+## mq-full-12-s0@goldilocks w16 complete route=Signature call=4.85s rss=721MiB
+   73.86% <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce_piv
+    8.88% <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce_piv
+    3.67% zeebra::grobner::sigf4::engine::run::<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>              
+    2.39% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    2.30% <>::compress                                                                                                  
+    0.94% <>::fmt                                                                                                       
+    0.87% core::fmt::write                                                                                              
+    0.85% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+    0.76% <>::write_str                                                                                                 
+    0.51% 0000000000000000                                                                                              
+    0.44% __memmove_avx_unaligned_erms                                                                                  
+    0.40% <alloc::vec::Vec<(u32, zeebra::fields::prime_field_64::PrimeFieldElement64<>)> as alloc::vec::spec_from_iter::
+## mq-full-12-s0@m31 w16 complete route=Signature call=3.32s rss=671MiB
+   40.84% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+    8.38% <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce_piv
+    7.72% zeebra::grobner::sigf4::engine::run::<12, zeebra::fields::prime_field_64::PrimeFieldElement64<>>              
+    7.48% <zeebra::grobner::sigf4::table::MonomialTable<>>::find_or_insert                                              
+    5.22% <>::compress                                                                                                  
+    3.49% <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_64::PrimeFieldElement64<>>>::reduce::<<zeebra
+    2.64% core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<>, &zeebr
+    2.57% core::fmt::write                                                                                              
+    2.46% <>::fmt                                                                                                       
+    2.09% <>::write_str                                                                                                 
+    1.93% 0000000000000000                                                                                              
+    1.24% <&zeebra::poly::multivariate::monomial::Monomial<> as core::ops::arith::Mul>::mul                             
+## eco-12_m31.adaptive.w16.perf.data: main thread 29.4% of 7789 samples
+   94.8% of main  [unknown]
+    1.2% of main  __memmove_avx_unaligned_erms
+    1.2% of main  _int_malloc
+    0.7% of main  _int_free_chunk
+    0.7% of main  _int_free_create_chunk
+    0.4% of main  unlink_chunk.isra.0
+    0.2% of main  _int_free_merge_chunk
+    0.2% of main  malloc
+## gen-chandrasekhar-h-12_goldilocks.adaptive.w16.perf.data: main thread 42.5% of 19278 samples
+   96.8% of main  [unknown]
+    2.0% of main  __memmove_avx_unaligned_erms
+    0.4% of main  _int_free_create_chunk
+    0.2% of main  _int_malloc
+    0.1% of main  _int_free_chunk
+    0.1% of main  _int_free_merge_chunk
+    0.1% of main  unlink_chunk.isra.0
+    0.1% of main  __libc_malloc2
+## katsura-12_goldilocks.adaptive.w16.perf.data: main thread 28.9% of 12497 samples
+   96.1% of main  [unknown]
+    2.4% of main  __memmove_avx_unaligned_erms
+    0.5% of main  _int_free_create_chunk
+    0.2% of main  _int_free_merge_chunk
+    0.1% of main  _int_malloc
+    0.1% of main  cfree@GLIBC_2.2.5
+    0.1% of main  realloc
+    0.1% of main  _int_free_chunk
+## katsura-12_m31.adaptive.w16.perf.data: main thread 41.8% of 7868 samples
+   95.8% of main  [unknown]
+    2.0% of main  __memmove_avx_unaligned_erms
+    0.5% of main  _int_free_create_chunk
+    0.5% of main  _int_malloc
+    0.2% of main  _int_free_chunk
+    0.2% of main  __libc_malloc2
+    0.2% of main  cfree@GLIBC_2.2.5
+    0.1% of main  __memset_avx2_unaligned_erms
+## mq-full-12-s0_goldilocks.adaptive.w16.perf.data: main thread 21.4% of 67562 samples
+   97.7% of main  [unknown]
+    1.9% of main  __memmove_avx_unaligned_erms
+    0.2% of main  _int_free_create_chunk
+    0.1% of main  _int_malloc
+    0.0% of main  _int_free_merge_chunk
+    0.0% of main  _int_free_chunk
+    0.0% of main  realloc
+    0.0% of main  __libc_malloc2
+## mq-full-12-s0_m31.adaptive.w16.perf.data: main thread 43.7% of 25594 samples
+   96.9% of main  [unknown]
+    2.3% of main  __memmove_avx_unaligned_erms
+    0.3% of main  _int_free_create_chunk
+    0.1% of main  __memset_avx2_unaligned_erms
+    0.1% of main  _int_malloc
+    0.1% of main  _int_free_chunk
+    0.0% of main  __libc_malloc2
+    0.0% of main  _int_realloc
