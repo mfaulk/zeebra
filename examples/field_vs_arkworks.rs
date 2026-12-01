@@ -25,6 +25,12 @@
 //! cargo run --release --example field_vs_arkworks -- bn254_fr quick    # batch sizes to 2^14
 //! ```
 //!
+//! The `asm` arm (stage 2) is this file built again by `tools/external/ark-asm-driver`, with
+//! `ark-ff`'s x86-64 assembly for `mul` and `square`. That assembly needs `bmi2` and `adx` at
+//! compile time, so build it with `RUSTFLAGS="-C target-cpu=native"` on an x86-64 host. A binary
+//! that has the `asm` feature but compiled the assembly out refuses to run, so an inert arm cannot
+//! be reported as the `asm` one.
+//!
 //! Output is one tab-separated line per (field, op) with each arm's minimum ns/op across the
 //! interleaved rounds, the ratio of those minima (`zeebra / ark`, below 1 means Zeebra is faster)
 //! and the median of the per-round ratios, which is the figure that survives load drift. Laptop
@@ -58,7 +64,20 @@ const MAX_SAMPLES: usize = 31;
 const MIN_SAMPLES: usize = 3;
 const SAMPLE_BUDGET: Duration = Duration::from_millis(300);
 
-// `MontConfig` expands to a check of ark-ff's own `asm` feature, which this crate does not declare.
+/// Whether this build asked for `ark-ff`'s assembly: only `tools/external/ark-asm-driver` declares
+/// the feature, and `#[derive(MontConfig)]` reads it from the crate that builds this file.
+#[allow(unexpected_cfgs)]
+const ASM_REQUESTED: bool = cfg!(feature = "asm");
+/// Whether the assembly was compiled in, which takes the same conditions `ark-ff` gates it on.
+#[allow(unexpected_cfgs)]
+const ASM_LIVE: bool = cfg!(all(
+    feature = "asm",
+    target_arch = "x86_64",
+    target_feature = "bmi2",
+    target_feature = "adx"
+));
+
+// `MontConfig` expands to a check of an `asm` feature, which the root crate does not declare.
 #[allow(unexpected_cfgs)]
 mod oracle {
     use super::{Fp256, MontBackend, MontConfig};
@@ -381,8 +400,22 @@ fn main() {
     let only = args.iter().find(|a| *a != "quick").map(String::as_str);
     let max_log = if quick { 14 } else { 20 };
 
+    if ASM_REQUESTED && !ASM_LIVE {
+        eprintln!(
+            "error: built with ark-ff's `asm` feature, but the assembly needs x86_64 with bmi2 and \
+             adx at compile time; rebuild with RUSTFLAGS=\"-C target-cpu=native\" on such a host"
+        );
+        std::process::exit(2);
+    }
     eprintln!("# isa floor: {}", zeebra::util::isa_floor());
-    eprintln!("# ark-ff 0.6, features: std (no asm, no parallel); ratio = zeebra / ark");
+    eprintln!(
+        "# ark-ff 0.6, features: std{} (no parallel); ratio = zeebra / ark",
+        if ASM_LIVE {
+            ", asm (live)"
+        } else {
+            " (no asm)"
+        }
+    );
     println!("field\top\tzeebra_ns\tark_ns\tratio_of_min\tmedian_round_ratio");
     if only.is_none() || only == Some("bn254_fr") {
         bench::<Bn254FrModulus, ArkBn254Fr>("bn254_fr", max_log, 1364);

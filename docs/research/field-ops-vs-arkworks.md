@@ -11,7 +11,8 @@ anything;** the deciding run is the bench host's (below).
 ## Scope
 
 Stage 1 of #1364: every field operation the two libraries share, over BN254 Fr and BLS12-381 Fr,
-both declared to `ark-ff` from their moduli through `MontConfig`. Stages 2 (`asm` arm), 3
+both declared to `ark-ff` from their moduli through `MontConfig`. Stage 2, the `asm` arm, is the
+harness and build path in *The `asm` arm* below; its timings need an x86-64 host. Stages 3
 (`ark-poly` transforms and polynomials) and 4 (small fields) are not covered here.
 
 Every operation is checked against the other implementation on random and boundary operands
@@ -73,10 +74,64 @@ ns per operation (batch inversion: per element inverted).
   faster. The difference is per element, about 4.5 ns of the 38, so it is the prefix and backward
   loops of `fields::batch_inverse`, not the one inversion.
 
+## The `asm` arm (stage 2)
+
+`ark-ff` 0.6 has hand-written x86-64 assembly for Montgomery `mul` and `square` at 2–6 limbs. Its
+`asm` feature also routes the big-integer add-with-carry through `_addcarry_u64`, so `add`, `sub`
+and `double` change too, and everything built on `mul` follows. The arm is
+`tools/external/ark-asm-driver`, which builds `examples/field_vs_arkworks.rs` unchanged as the
+binary `field_vs_arkworks_asm`, with the `asm` feature on by default.
+
+**What #1364 assumed and what holds in 0.6.0:**
+
+- **No nightly toolchain.** The macros emit `core::arch::asm!`, which has been stable since Rust
+  1.59. The driver builds on the stable toolchain the root crate uses.
+- **A separate crate is required, not just a separate binary.** `#[derive(MontConfig)]` emits
+  `cfg(feature = "asm")` into the crate that *declares* the field, so the feature has to belong to
+  that crate. The root crate should not grow a feature of that name. It also could not switch one
+  on, because the root's `ark-ff` is a dev-dependency.
+- **The declaring crate must depend on `ark-std`.** The macros expand to an unqualified
+  `ark_std::arch::asm!`. Without `ark-std` the asm build fails with `E0433`, while the plain build
+  compiles because it never expands them.
+- **`bmi2` and `adx` are compile-time conditions** (`target_feature`), not runtime detection. A
+  default x86-64 build compiles the assembly out without any warning. The harness therefore
+  refuses to run, exiting with status 2, when the `asm` feature is on but the assembly is not live.
+  Its header prints `asm (live)` when it is.
+
+**Build and run, on the bench host:**
+
+```text
+cd tools/external/ark-asm-driver
+RUSTFLAGS="-C target-cpu=native" cargo build --profile release-fat                        # asm
+RUSTFLAGS="-C target-cpu=native" cargo build --profile release-fat --no-default-features  # same flags, no asm
+```
+
+The paired read is the asm binary against the `--no-default-features` binary. Both are built with
+the same `RUSTFLAGS`, so the `ark` column moves only because of the assembly. The `zeebra` column in
+both is Zeebra built for `native`, not for the root's ISA floor, and the header says so ("RUSTFLAGS
+probably displaced the ISA floor"). Compare Zeebra with the asm arm only inside one binary, as
+every row already does.
+
+**On this laptop, nothing in the asm arm can be timed.** An arm64 build compiles the assembly out
+and refuses to run, as intended. Under Rosetta 2, an `x86_64-apple-darwin` build with
+`+bmi2,+adx` dies with `SIGILL` (exit 132): Rosetta exposes no leaf-7 CPUID features, so it has no
+BMI2, ADX or AVX2 (`arch -x86_64 sysctl machdep.cpu.features`). A static
+`x86_64-unknown-linux-musl` build with `+bmi2,+adx` links with `rust-lld`, but it has not been run:
+QEMU user mode (`-cpu max`), the one local emulator with ADX, was out of reach because Docker's
+daemon hung.
+
+**The assembly path agrees with Zeebra on the bench host** (Threadripper PRO 5995WX, rustc 1.99.1,
+this branch rebased onto `b0655a74`). With `RUSTFLAGS="-C target-cpu=native"`, the driver's
+`cargo test --release` passes both field checks in the asm build, and the binary's header prints
+`asm (live)`. Built without those flags, the same binary exits with status 2 and the rebuild
+message, so the refusal works on x86-64 too. No timing was taken: that run was not under a
+reservation.
+
 ## Left for the bench host
 
 1. The same harness under `tools/bench-reserve.sh run`, built with `--profile release-fat`, for the
    absolute figures and the verdicts #1364's gate names.
-2. A perf issue under #1363 for each row the bench host confirms behind by more than noise. `sqrt`
+2. The asm pair above, under the same reservation, giving a `zeebra / ark-asm` ratio for each row.
+3. A perf issue under #1363 for each row the bench host confirms behind by more than noise. `sqrt`
    and `neg` are expected to be among them on any machine, given the causes above.
-3. Stages 2–4 of #1364.
+4. Stages 3–4 of #1364.
