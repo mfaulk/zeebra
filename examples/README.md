@@ -172,6 +172,7 @@ gives its arguments. `support/` holds modules shared by several examples and is 
 | `sig_f4_study` | The signature engine against the shipping F4 on a frozen target. |
 | `false_zero_study` | Fault injection: each nonzero row of a signature run forced to zero. |
 | `reuse_census` | How often reduced multiples are reused. |
+| `batch_policy_census` | grobx's round split and fall deferral, counted against the shipped pair loop. |
 | `bilinear_census` | Matrix-level counts for the bilinear cohort, by bidegree. |
 | `sparse_toric_counts` | F4's largest matrix on overdetermined multihomogeneous shapes. |
 
