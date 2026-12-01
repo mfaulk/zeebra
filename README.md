@@ -97,6 +97,10 @@ the current standing against each engine.
 | `proptest` | off | `Arbitrary` implementations for the public types |
 | `research-*` | off | Research instrumentation, with no stability guarantee |
 
+## Citing Zeebra
+
+See [Citing Zeebra](docs/guide/README.md#citing-zeebra), or use GitHub's *Cite this repository* button.
+
 ## Licence
 
 [MIT](LICENSE-MIT).
