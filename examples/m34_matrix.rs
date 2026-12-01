@@ -7,13 +7,15 @@
 //!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--no-column-scan]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
-//!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--lane-census batches|arms]
+//!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
+//!     [--lane-census batches|arms|runs]
 //!
 //! `--lane-census` (#1414; needs `--features research-lane-census`) adds `lane_census`: what the
 //! serial signature cascade converted into and out of lane form, the batches the reuse rule kept
 //! on field rows, and the lane kernel's work by arm (`sigf4::lane_census`), with `call_ticks`, the
 //! engine call on the same clock. `arms` also stamps every pivot consultation, which costs time,
-//! so read conversion shares from `batches`. One worker only; never a timing record.
+//! so read conversion shares from `batches`. `runs` (#1438) adds the sparse arm's products by
+//! consecutive-column run length, a count only. One worker only; never a timing record.
 //!
 //! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
 //! reply adds `failure_bound` (a decimal string: the record format has no floats), `seed`,
@@ -150,8 +152,16 @@ struct Args {
     task: Task,
     /// `--seed`: the probabilistic route's seed, or `None` for the operating system's.
     seed: Option<u64>,
-    /// `--lane-census`: whether the kernel's arms are clocked too.
-    lane_census: Option<bool>,
+    /// `--lane-census`: how finely the lane is counted.
+    lane_census: Option<CensusDetail>,
+}
+
+/// `--lane-census`'s detail, mirroring `sigf4::lane_census::Detail`, which only its feature builds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum CensusDetail {
+    Batches,
+    Arms,
+    Runs,
 }
 
 /// `--task` (#1189): what the attempt computes. Every task starts from the engine's grevlex basis.
@@ -233,9 +243,14 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--carry" => a.carry = Some(carry(&value()?)?),
             "--lane-census" => {
                 a.lane_census = Some(match value()?.as_str() {
-                    "batches" => false,
-                    "arms" => true,
-                    d => return Err(format!("--lane-census takes batches or arms, not {d}")),
+                    "batches" => CensusDetail::Batches,
+                    "arms" => CensusDetail::Arms,
+                    "runs" => CensusDetail::Runs,
+                    d => {
+                        return Err(format!(
+                            "--lane-census takes batches, arms or runs, not {d}"
+                        ))
+                    }
                 })
             }
             "--task" => {
@@ -654,9 +669,13 @@ const RESEARCH_LIVE_BYTES: usize = 48 << 30;
 fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'static str, Json)> {
     let system = polynomials::<N, F>(record);
     #[cfg(feature = "research-lane-census")]
-    let census_start = args.lane_census.map(|arms| {
+    let census_start = args.lane_census.map(|detail| {
         use zeebra::grobner::sigf4::lane_census::{start, ticks, Detail};
-        start(if arms { Detail::Arms } else { Detail::Batches });
+        start(match detail {
+            CensusDetail::Batches => Detail::Batches,
+            CensusDetail::Arms => Detail::Arms,
+            CensusDetail::Runs => Detail::Runs,
+        });
         ticks()
     });
     let clock = Instant::now();
@@ -1208,17 +1227,37 @@ mod tests {
         assert!(args(&["--stages"]).unwrap().stages);
     }
 
-    /// `--lane-census` takes `batches` or `arms` at one worker, and only under its feature.
+    /// `--lane-census` takes `batches`, `arms` or `runs` at one worker, and only under its feature.
     #[test]
     fn lane_census_flag_is_parsed() {
         assert_eq!(args(&[]).unwrap().lane_census, None);
         assert!(args(&["--lane-census", "rows"]).is_err());
         assert!(args(&["--lane-census", "arms", "--workers", "2"]).is_err());
         let on = cfg!(feature = "research-lane-census");
-        for (detail, arms) in [("batches", false), ("arms", true)] {
-            let parsed = args(&["--lane-census", detail]);
-            assert_eq!(parsed.ok().and_then(|a| a.lane_census), on.then_some(arms));
+        for (name, detail) in [
+            ("batches", CensusDetail::Batches),
+            ("arms", CensusDetail::Arms),
+            ("runs", CensusDetail::Runs),
+        ] {
+            let parsed = args(&["--lane-census", name]);
+            assert_eq!(parsed.ok().and_then(|a| a.lane_census), on.then_some(detail));
         }
+    }
+
+    /// Under `--lane-census runs` the run buckets hold every sparse-arm product.
+    #[cfg(feature = "research-lane-census")]
+    #[test]
+    fn lane_census_runs_sum_to_the_sparse_arm() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let argv = ["--engine", "sig", "--stages", "--lane-census", "runs"];
+        let out = solve(&record, &args(&argv).unwrap()).unwrap();
+        let census = field_of(&out, "lane_census").expect("lane_census");
+        let int = |k: &str| census.get(k).and_then(Json::as_int).expect("an integer");
+        let buckets: i128 = [1, 2, 3, 4, 8, 16, 32, 64]
+            .iter()
+            .map(|from| int(&format!("sparse_run_products_from_{from}")))
+            .sum();
+        assert_eq!(buckets, int("sparse_products"));
     }
 
     /// A `sig` attempt under `--lane-census` reports counts that sum to the engine's own.
