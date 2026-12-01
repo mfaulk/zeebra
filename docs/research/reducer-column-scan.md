@@ -8,8 +8,10 @@
 8-23, no CCD reservation and no exclusive lock, so read the paired ratios. Both arms are one
 binary's `--engine sig`, with and without `--no-column-scan`. The calibration in §3 is a separate,
 earlier session and says so. The branch was then rebased over #1428 (the 64-bit lane, off by
-default), which edits the same function; nothing was re-measured after it, and a pinned bench-host
-read of the merged tree is owed (§5). Records and scripts:
+default), which edits the same function; §6 is the pinned bench-host read of that rebased tree, at
+`f9ebb826`, and it is the read the adoption rests on.
+**Across profiles:** §3 and §4 are `release-fat` builds at `49897681`; §6 is a `release` build
+(thin LTO, 16 units, #1459) at `f9ebb826`. No ratio crosses the two. Records and scripts:
 [`research/1407-column-scan/`](../../research/1407-column-scan/README.md).
 
 ## 1. What changed
@@ -117,3 +119,58 @@ Against the issue's acceptance:
   columns. The scan is generic over the field, so those take it too.
 - The rule predicts from the previous batch. A run whose batches change character abruptly can
   scan one batch that should not have, at a cost bounded by §3's `all` column.
+
+## 6. Pinned read (M37 package K)
+
+**Measured at:** `f9ebb826` (this branch rebased over #1428), `examples/m34_matrix.rs` built with
+`--release --features research-sigf4` from `git archive`, binary sha256 `6723c00fa20d90d7…`.
+**Publication mode:** `tools/bench-job` job `8e08e9a15569`, exclusive lock, CCDs 1–2 reserved, one
+worker pinned to CPU 8, nine repetitions with the arms rotated, clock from cycle counts. 513
+attempts, all complete; 61 were flagged contaminated and are not timed, so a row has 6 to 9 clean
+pairs and the tool's own verdict column reads *stopped* below nine. The session is not void.
+Manifest, report and journal: [`research/1407-column-scan/pinned/`](../../research/1407-column-scan/pinned/).
+
+Three arms of one binary on `--engine sig`: `touched` (`--no-column-scan --no-lane64`), `scan`
+(`--no-lane64`, the default) and `scan-lane64` (`--lane64`, #1408's lane, under which a lane batch
+does not scan). Rows are development rows of the M36 panel. Ratios are arm ÷ `touched`, paired per
+repetition, with the 95% bootstrap interval.
+
+| Row | `touched` | `scan` | `scan-lane64` |
+|---|---:|---:|---:|
+| Katsura-12, 2⁶⁴ − 59 | 4.27 s | 0.821 (0.816–0.823) | 0.951 (0.948–0.955) |
+| Katsura-12, Goldilocks | 4.43 s | 0.798 (0.793–0.803) | 0.918 (0.912–0.944) |
+| Katsura-13, Goldilocks | 30.5 s | 0.793 (0.792–0.813) | 0.892 (0.892–0.916) |
+| Eco-12, 2⁶⁴ − 59 | 1.93 s | 0.853 (0.849–0.855) | 0.972 (0.962–0.977) |
+| Eco-13, 2⁶⁴ − 59 | 12.6 s | 0.860 (0.858–0.863) | 0.945 (0.944–0.954) |
+| Eco-13, Goldilocks | 13.0 s | 0.825 (0.822–0.829) | 0.910 (0.908–0.911) |
+| MQ-11, 2⁶⁴ − 59 | 4.52 s | 0.802 (0.797–0.808) | 1.374 (1.363–1.385) |
+| MQ-11, Goldilocks | 4.68 s | 0.788 (0.784–0.789) | 1.331 (1.321–1.336) |
+| MQ-12, 2⁶⁴ − 59 | 28.7 s | 0.788 (0.786–0.790) | 1.436 (1.428–1.440) |
+| Chandrasekhar-H 11, 2⁶⁴ − 59 | 1.52 s | 0.914 (0.905–0.922) | 1.005 (0.992–1.022) |
+| Chandrasekhar-H 12, 2⁶⁴ − 59 | 6.66 s | 0.887 (0.877–0.903) | 0.985 (0.979–0.991) |
+| Chandrasekhar-H 12, Goldilocks | 6.84 s | 0.881 (0.880–0.883) | 0.960 (0.954–0.962) |
+| Chandrasekhar-H 13, 2⁶⁴ − 59 | 31.8 s | 0.899 (0.893–0.907) | 0.984 (0.974–0.989) |
+| Noon-9, 2⁶⁴ − 59 | 2.40 s | 1.002 (0.977–1.016) | 0.994 (0.967–1.000) |
+| Noon-9, Goldilocks | 2.40 s | 0.999 (0.983–1.004) | 0.997 (0.994–0.999) |
+| Noon-10, 2⁶⁴ − 59 | 17.0 s | 1.001 (0.993–1.007) | 1.001 (0.993–1.004) |
+| Katsura-12, 2³¹ − 1 | 2.37 s | 1.001 (0.997–1.009) | 1.007 (1.001–1.012) |
+| Eco-12, 2³¹ − 1 | 1.29 s | 1.001 (0.995–1.008) | 1.001 (0.997–1.010) |
+| Noon-9, 2³¹ − 1 | 2.28 s | 1.004 (1.000–1.015) | 1.002 (0.995–1.008) |
+
+The `touched` column is the report's median wall over that arm's clean attempts; the ratios are
+its paired ratios.
+
+**K's rule** (plan §6): at least 1.10× at one worker on two families at a 64-bit prime, no row
+above 1.02× of the baseline, Noon included, and the basis digest unchanged.
+
+- **The column scan is adopted.** It is 1.16–1.27× on Katsura, Eco and dense MQ at both 64-bit
+  primes, and 1.09–1.14× on Chandrasekhar-H. No row's median is above 1.004 and no interval
+  reaches 1.02. Every row has one basis digest across the three arms.
+- **The 64-bit lane (#1408) is rejected as a default** and stays off. Beside the scan it is slower
+  on every 64-bit row but Noon, by 1.09–1.16× on Katsura, Eco and Chandrasekhar-H and by 1.69–1.82×
+  on dense MQ, where it is 1.33–1.44× slower than the engine with neither change. The CPU review's
+  0.59–0.78× for the two changes together does not reproduce here: the scan alone gives
+  0.79–0.91×, and the lane takes part of it back.
+
+Not read: the 14-variable rungs, the rows at 2⁶⁴ − 353 (untouched, left for package A) and 16
+workers. The lane without the scan was not an arm.

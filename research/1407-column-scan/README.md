@@ -6,6 +6,7 @@ Raw material for [`docs/research/reducer-column-scan.md`](../../docs/research/re
 `--profile release-fat --features research-sigf4`, rustc 1.99.1. Development mode on the
 Threadripper PRO 5995WX. `calibration-w1.jsonl.gz` is an earlier Thin-LTO session on an uncommitted
 tree that read the rule's constant from `ZB_SCAN_K`; that knob is not in the tree.
+**Across profiles:** everything outside `pinned/` is `release-fat`; `pinned/` is `release` (#1459).
 
 | File | What it is |
 |---|---|
@@ -14,6 +15,7 @@ tree that read the rule's constant from `ZB_SCAN_K`; that knob is not in the tre
 | `staged.jsonl.gz` | one `--stages` run per row, for `scan_batches`; not a timing record |
 | `calibration-w1.jsonl.gz`, `calibration.md` | the constant's calibration, ratios against no scan |
 | `summarize.py`, `tables.md` | the tables; fails on any digest disagreement between arms |
+| `pinned/` | the publication-mode read of the note's §6, a `--release` build at `f9ebb826`: `manifest.py` writes `manifest.json` for `tools/bench-job`; `report.md` is `bench-job report --baseline touched --bound 1.02`; `journal.jsonl.gz` is the job's journal |
 
 ## Reproduce
 
