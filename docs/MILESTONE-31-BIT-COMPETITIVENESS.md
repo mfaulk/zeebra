@@ -12,8 +12,9 @@ beside it and keeps that source's commit and mode.
 **Project:** [Zeebra #7](https://github.com/users/mfaulk/projects/7); label `M37`.
 
 **Focus.** M36 ended with the exact dispatcher level with grobx at 64-bit primes on every row but
-one, and 1.7–3.8× behind at the 31-bit field. M37 goes after the 31-bit field, finishes the exact
-quadrants at 64 bits, and re-bases memory. The probabilistic gap stays a capped research track.
+one, and 1.7–3.8× behind at the 31-bit field. M37 lands the two measured 64-bit kernel changes of
+the CPU review (#1406), goes after the 31-bit field, finishes the exact quadrants at 64 bits, and
+re-bases memory. The probabilistic gap stays a capped research track.
 
 ## 1. Objective
 
@@ -42,14 +43,30 @@ probabilistic routes stay opt-in for bases.
 | D31 | 1.79–3.76 behind, Noon-10 aside | Z0 note §2 |
 | D64 | 0.92–1.03 on Chandrasekhar-H and Katsura, 1.11–1.40 on Eco, 1.34–1.38 on dense MQ, 1.86 on Noon-9 | M36 §13.3 |
 
-Four things stand between this and the scores:
+**One result postdates M36's read.** The CPU review
+([`cpu-performance-review.md`](research/cpu-performance-review.md), at `3176a60e`, development
+mode, Thin LTO) found one scalar loop in the signature engine's reducer to be 50–83% of
+single-worker cycles on 64-bit fields. A column scan in place of its per-entry bitset, plus 128-bit
+delayed-reduction cells, took whole solves to 0.59–0.78× at one worker with identical digests
+(MQ-12 at Goldilocks 27.4 → 16.2 s, Eco-13 12.2 → 8.6 s), and Noon-9 to 1.07×. Neither change is in
+any figure above. Applied to D64 they would put Eco and dense MQ near or under 1.00, but that is a
+product of ratios from two modes and two builds, not a measurement.
 
+Five things stand between this and the scores:
+
+0. **The 64-bit reducer loop** is instruction-bound, and a third of its instructions are
+   bookkeeping (CPU review §4.1). This is the best-evidenced gain available and it is not landed:
+   #1407 is in progress and #1408 is open.
 1. **The 31-bit field.** Off Noon, grobx is 2.6–8.2× faster at 2³¹ − 1 than at 2⁶⁴ − 59 on the
    same system; the dispatcher is 1.4–3.8× (M36 §13.5). The lane (#1183) is a per-batch view: rows
    live as field elements and convert to words and back, under a reuse rule (#1273). grobx stores
-   `u32` coefficients for the whole run.
+   `u32` coefficients for the whole run. On 31-bit rows the lane kernel is only 36–47% of cycles,
+   its dense arm is already 4-lane AVX2, and on Katsura and Eco 71–95% of lane time is the scalar
+   sparse arm (CPU review §4.1, §5). So the gap is not a missing SIMD kernel.
 2. **Noon-9.** It is 1.9× behind on every M36 score while Noon-10 is 2× ahead. It alone keeps E64
-   from being met, and no note explains it.
+   from being met, and no note explains it. The reducer kernel is under 10% of its cycles (CPU
+   review §4.1), so no kernel change helps it, and both 64-bit kernel changes cost it 5–7% without
+   a guard.
 3. **Memory has no current baseline.** Every published figure predates the interreduction fixes.
 4. **grobx's randomization.** On Eco and dense MQ the D64 gap is the size of grobx's own gain from
    its random tests (M36 §13.5). Zero rows are 39–77% of the signature route's products
@@ -57,11 +74,16 @@ Four things stand between this and the scores:
 
 ## 3. Central bets
 
+- **B0, the measured kernel changes hold in publication mode.** The column scan with a sparsity
+  guard (#1407) and a 128-bit lane for primes in [2³², 2⁶⁴) (#1408) were measured in development
+  mode on a Thin-LTO build. The bet is that 0.59–0.78× survives fat LTO, a pinned read and the
+  guard Noon needs.
 - **B1, storage chosen once.** Choosing the coefficient storage per call, words for a field with a
   lane and field elements otherwise, removes the per-batch conversion and puts basis storage, the
   cascade and interreduction on words (#1414). The existing lane gave 1.3–1.9× in the signature
   engine ([`31-bit-lane.md`](research/31-bit-lane.md)). How much of the rest is conversion is not
-  measured; #1414's first step counts it.
+  measured; #1414's first step counts it. The same count should split the lane's time by arm: if
+  the sparse arm dominates, segmented pivots (CPU review O7, a hypothesis) are the next candidate.
 - **B2, Noon-9 has one cause.** A route choice, a fixed cost or a stage (#1416). The bet is that it
   is found by attribution and removed without a new mechanism.
 - **B3, representation.** Id-backed terms (#1240, prototype: term bytes 72 → 12), rows that read
@@ -75,10 +97,11 @@ Four things stand between this and the scores:
 
 | WP | Issue | Work | Depends on | Bench host |
 |---|---|---|---|---|
-| A | #1424 | Freeze Z0. Declare the panel with untouched 31-bit rows (§5). Read every score. Re-measure memory | — | yes |
-| B | #1414, then #1196; #1308 conditional | Count the conversion share; on a pass, prototype per-call storage in the signature engine. Multirow bands in the lane. The conventional-F4 lane rule only if conversion remains | A's Z0 for deciding reads | deciding reads |
+| A | #1424 | Freeze Z0. Declare the panel with untouched 31-bit rows (§5). Read every score. Re-measure memory | K landed or rejected | yes |
+| K | #1407, #1408 | The column scan with a sparsity guard, then a 128-bit lane for 64-bit primes, in the signature engine | #1407 before #1408 | deciding reads |
+| B | #1414; #1308 conditional | Count the conversion share and the lane's time by arm; on a pass, prototype per-call storage in the signature engine. The conventional-F4 lane rule only if conversion remains | A's Z0 for deciding reads | deciding reads |
 | C | #1416, #1421 | Attribute Noon-9. Count linear generators across the corpus and decide on input preprocessing | — | #1416's clocks |
-| D | #1240, #1415, #1342, #1410 | Pinned read and default decision for id-backed terms. Re-count duplicated coefficients on current `main`, then coefficient-free rows. Output type. Table lookups | A's memory baseline | deciding reads |
+| D | #1240, #1415, #1342, #1410, #1411 | Pinned read and default decision for id-backed terms. Re-count duplicated coefficients on current `main`, then coefficient-free rows. Output type. Table lookups. Vectorizable monomial product | A's memory baseline | deciding reads |
 | E | #1417, #1184 (item 2), #1292 | The 64-bit dense MQ handover read. A count for a zero test that does not depend on run length. Elements the reduced basis drops | — | #1417's pinned read only |
 | I | #1425 | Integrate, confirm on untouched rows, write §13 | all | yes |
 
@@ -87,15 +110,18 @@ step 1 and #1421. Each is deterministic or reuses an existing harness, and none 
 
 **Laptop-doable stages (`laptop-dev`):** all five counts; the implementation and bit-identical
 tests of B, D and C's preprocessing harness; E's product counts. Deciding timings, every grobx
-ratio and the memory reads stay on the bench host. #1196's explicit x86 SIMD cannot be exercised
-on an arm64 laptop.
+ratio and the memory reads stay on the bench host. K's arithmetic, proof and bit-identical tests
+are laptop work; its gains are x86 instruction counts and are read on the bench host.
 
-**Writers are sequential where files overlap.** In `src/grobner/sigf4/`: #1240, then #1415, then
-#1414, with #1410 and #1407 in the same engine. In `src/grobner/f4/`: #1308 and anything #1417
+**Writers are sequential where files overlap.** In `src/grobner/sigf4/` and `src/linalg/lane.rs`:
+#1407, then #1408, then #1240, #1415 and #1414, with #1410 in the same engine. K goes first: it is
+measured, and it moves the baseline every later package gates against. In `src/grobner/f4/`: #1308 and anything #1417
 reopens.
 
 **Outside the milestone unless #1417 passes:** #1419, #1420, #1422 and #1423, the conventional-F4
-studies. Also out: pair bookkeeping (the last round gave 1.031×, #1185), parallel scaling on Eco
+studies, and #1409, the same kernel changes in conventional F4's accumulator. Also out: #1196
+(the CPU review recommends against retrying the 4-lane band and finds little left for explicit
+AVX2 in the lane), pair bookkeeping (the last round gave 1.031×, #1185), parallel scaling on Eco
 and Noon (#1216), GF(2), and primes below 46341.
 
 ## 5. Panel (declared by A before any read)
@@ -116,6 +142,9 @@ and Noon (#1216), GF(2), and primes below 46341.
   `R` is at most 1.00 with an upper 95% bound at most 1.05, and no row's median `R` exceeds 1.10.
 - **M is met** when the library's peak is at most 1.5× grobx's process peak on every memory row,
   with the call no slower than 1.02× of Z0.
+- **K's rule.** Each change is adopted on a pinned read of at least 1.10× at one worker on two
+  families at a 64-bit prime, with no panel row above 1.02× of Z0, Noon included, and the basis
+  digest unchanged.
 - **B's go rule (#1414).** The counted conversion and off-lane share is at least 15% of the call on
   two families. Adoption: at least 1.2× at one worker on two families at 2³¹ − 1, no row slower at
   a 64-bit prime, the basis digest and work counters unchanged.
@@ -128,14 +157,15 @@ and Noon (#1216), GF(2), and primes below 46341.
 ## 7. Success tiers
 
 - **Research delivered:** A and I complete; every package has an adopt, defer or reject.
+- **64-bit kernel:** K adopted, and D64 at or under 1.00 on Eco and dense MQ.
 - **64-bit exact:** E64 met, Noon-9 included.
 - **31-bit exact:** E31 met.
 - **Memory:** M met.
-- **Stretch:** D31 or D64 met on any regime.
+- **Stretch:** D64 met on every regime, or D31 on any.
 
 ## 8. Budget and stopping
 
-23 bench-session hours: A 4, B 6, C 1, D 3, E 3, I 6. One initial experiment and one corrective
+26 bench-session hours: A 4, K 3, B 6, C 1, D 3, E 3, I 6. One initial experiment and one corrective
 iteration per package. Insufficient evidence at the cap is *defer*. M36 spent 10.89 of its 30.
 
 M36's rules hold: grobx is read twice, by A and by I; go rules read counts where they can;
@@ -145,17 +175,19 @@ M36's rules hold: grobx is read twice, by A and by I; go rules read counts where
 
 ```
 counts (#1414.1, #1415.1, #1416, #1417.1, #1421) ─┐
-A ─┬─► B (#1414 ─► #1196, #1308?) ────────────────┤
-   ├─► D (#1240 ─► #1415; #1342; #1410) ──────────┼─► I
+K (#1407 ─► #1408) ─► A ─┬─► B (#1414, #1308?) ───┤
+   ├─► D (#1240 ─► #1415; #1342; #1410; #1411) ───┼─► I
    C (#1416, #1421) ──────────────────────────────┤
    E (#1417 ─► #1419–#1423 if it passes) ─────────┘
 ```
 
 ## 10. Risks
 
+- **K may shrink under fat LTO or behind its guard.** The review's build was Thin LTO and its
+  reads were unreserved. A is read after K lands, so Z0 already contains whatever K is worth.
 - **The conversion share may be small.** Then B1 fails its go rule and the 31-bit gap needs a
-  different explanation. #1196 and the stage attribution in A are the fallback, and E31 is
-  reported as missed.
+  different explanation. The lane's sparse arm and the stage attribution in A are the fallback,
+  and E31 is reported as missed.
 - **Two storage implementations** must stay bit-identical. The lane's equality tests are the
   pattern; the cost is permanent.
 - **Noon-9 may be a fixed cost that Noon-10 amortizes**, with no rule to change.
@@ -169,9 +201,10 @@ A ─┬─► B (#1414 ─► #1196, #1308?) ───────────�
 1. **Merge with the small-prime candidate (#1358)?** It targets msolve and Singular under 2³¹ and
    lists #1308 and #1196. Package B is the same engineering. The alternative is to keep msolve and
    Singular as unscored columns, as M36 did.
-2. **The memory gate** (1.5×) and **the budget** (23 hours).
+2. **The memory gate** (1.5×) and **the budget** (26 hours).
 3. **E31's fields:** all three 31-bit fields, or 2³¹ − 1 only.
-4. **Whether D31 and D64 are scored** or stay reported.
+4. **Whether D31 and D64 are scored** or stay reported. K makes D64 plausible on Eco and dense MQ,
+   which M36 could not say.
 
 ## 12. Report
 
