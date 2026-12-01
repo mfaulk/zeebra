@@ -31,7 +31,7 @@ use crate::{
             F4Error, F4Options,
         },
     },
-    linalg::lane::{Lane, LaneKernel, LaneRow, LaneWorkspace},
+    linalg::lane::{Lane, LaneRow, LaneWorkspace},
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -1502,11 +1502,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             None => Vec::new(),
             Some(lane) if field_copies => reducer_rows
                 .iter()
-                .map(|row| LaneRow::from_monic(lane, LaneKernel::default(), row))
+                .map(|row| LaneRow::from_monic(lane, lane.kernel(), row))
                 .collect(),
             Some(lane) => std::mem::take(&mut reducer_rows)
                 .into_iter()
-                .map(|row| LaneRow::from_monic(lane, LaneKernel::default(), &row))
+                .map(|row| LaneRow::from_monic(lane, lane.kernel(), &row))
                 .collect(),
         };
         let lane_bytes: usize = lane_rows.iter().map(LaneRow::bytes).sum();
@@ -2429,7 +2429,7 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     {
         self.lane
             .as_ref()
-            .map(|(lane, _)| LaneRow::from_monic(lane, LaneKernel::default(), row))
+            .map(|(lane, _)| LaneRow::from_monic(lane, lane.kernel(), row))
     }
 }
 
