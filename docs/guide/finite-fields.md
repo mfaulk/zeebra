@@ -325,6 +325,34 @@ The dense entry-budget conversion in `linalg::dense::rows` does move, and not by
 reader would guess: `cells_per_entry` goes from two to **four**, since the entry cost is pinned at
 16 bytes by the index while the cell cost halves.
 
+## A prime chosen at run time
+
+`RuntimePrimeField` serves any prime up to `2^31 - 1` from one monomorphization. Every other prime
+field here fixes its modulus as a const generic, so each prime is another copy of everything
+generic over the field. That is how the `zeebra` command line could serve only seven primes
+(#1315). Here the modulus is process state:
+
+```rust
+use zeebra::{fields::RuntimePrimeField, FiniteField};
+
+// SAFETY: once, before any other thread exists and before the first element.
+unsafe { RuntimePrimeField::set_modulus(65521) }.unwrap();
+let a = RuntimePrimeField::new(65520);
+assert_eq!((a * a).value(), 1);
+```
+
+- **Once per process.** Setting the modulus already in force again is a no-op. Setting a
+  different one returns `ModulusError::AlreadySet`, so two moduli cannot coexist in one process.
+  A library that needs two primes at once should use the const-generic types.
+- **`set_modulus` is `unsafe`.** Arithmetic reads the modulus from a plain static so loops can
+  hoist it: with an atomic read, F4 on Katsura-9 ran 1.8x slower than over the const-generic
+  fields, and with a plain read it is level with them. The contract is that no other thread uses
+  the type while the first call runs. Setting it at program start satisfies that.
+- **Canonical residues**, so `ZERO` and `ONE` are constants under every modulus, including 2.
+  Multiplication reduces by Barrett, with a reciprocal computed when the modulus is set.
+- **Both elimination lanes** take their modulus at run time, so F4's dense kernels serve it as
+  they serve `PrimeFieldElement32<P>`.
+
 ## Prime fields up to 256 bits
 
 `PrimeFieldElement256<M>` is a prime field of up to 256 bits, such as the scalar field of a

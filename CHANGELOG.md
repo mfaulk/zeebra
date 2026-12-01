@@ -13,8 +13,17 @@ change to `y` may break the public API.
   `Bls12_377Fr`, `PallasFr` and `VestaFr` (with `PallasFq` and `VestaFq` aliasing them across the
   cycle), `Secp256k1Fq`, `Secp256k1Fr`, `Curve25519Fq` and `Curve25519Fr`, each with its modulus
   marker and published decimal constant. The secp256k1 moduli fill all 256 bits.
+- `RuntimePrimeField` (#1315): a prime field whose modulus is set at run time, once per process,
+  with `RuntimePrimeField::set_modulus`, for any prime up to `MAX_RUNTIME_MODULUS = 2^31 - 1`.
+  One monomorphization serves every such prime, and both elimination lanes serve it.
+  `set_modulus` is `unsafe`: no other thread may use the type while the first call runs.
+  `ModulusError` says why a modulus was refused.
 
 ### Changed
+
+- The `zeebra` command line serves any prime up to `2^31 - 1` at 1 to 14 variables, not only the
+  harness's built-in pairs (#1315). A characteristic below `2^31` that is not prime now exits
+  with status 1 instead of 2.
 
 - `PrimeFieldElement256::try_root_of_unity` serves every order dividing `q - 1`, not only powers
   of two (#1393). It used to return `NoKnownGenerator` for the others; it now finds the root

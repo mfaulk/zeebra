@@ -18,6 +18,7 @@ use std::{
     time::Duration,
 };
 
+use zeebra::fields::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
 use zeebra::grobner::external::{
     ExternalSolver, LimitStop, Limits, RunFailure, RunStatus, Task, Unsupported, ZeebraSolver,
 };
@@ -36,6 +37,55 @@ const EXIT_UNSUPPORTED: u8 = 2;
 const EXIT_LIMIT: u8 = 3;
 /// The engine failed. A defect: please report it with the input file.
 const EXIT_FAILURE: u8 = 4;
+
+/// The most variables a prime outside the built-in pairs is served at.
+///
+/// Each width is one more copy of F4 and FGLM over [`RuntimePrimeField`] in this binary, about
+/// 10 s of release-build CPU and 0.6 MB apiece (#1315), so the range stops where the corpus does.
+const MAX_RUNTIME_WIDTH: usize = 14;
+
+/// Serve `GF(p)` at `width` variables through [`RuntimePrimeField`], for a pair the library does
+/// not compile.
+fn serve_at_runtime(solver: ZeebraSolver, p: u64, width: usize) -> Result<ZeebraSolver, Exit> {
+    let unsupported = |why: String| {
+        Exit::new(
+            EXIT_UNSUPPORTED,
+            format!(
+                "GF({}) with {} variables is not built into this binary, and {}; zeebra --help \
+                 lists what it serves",
+                p, width, why
+            ),
+        )
+    };
+    if p > u64::from(MAX_RUNTIME_MODULUS) {
+        return Err(unsupported(format!(
+            "other primes are served only up to {}",
+            MAX_RUNTIME_MODULUS
+        )));
+    }
+    if width > MAX_RUNTIME_WIDTH {
+        return Err(unsupported(format!(
+            "other primes are served only up to {} variables",
+            MAX_RUNTIME_WIDTH
+        )));
+    }
+    // SAFETY: the command is still single-threaded here. No worker exists until the solver runs,
+    // and nothing has used the field yet.
+    unsafe { RuntimePrimeField::set_modulus(p) }.map_err(|error| match error {
+        ModulusError::NotPrime(_) => Exit::new(EXIT_BAD_INPUT, error.to_string()),
+        _ => Exit::new(EXIT_FAILURE, error.to_string()),
+    })?;
+    macro_rules! register {
+        ($($n:literal),+) => {
+            match width {
+                $( $n => solver.with_instantiation::<$n, RuntimePrimeField>(), )+
+                _ => unreachable!("the width was checked against MAX_RUNTIME_WIDTH"),
+            }
+        };
+    }
+    register!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+        .map_err(|failure| Exit::new(EXIT_FAILURE, failure.to_string()))
+}
 
 /// What the command was asked to do.
 struct Arguments {
@@ -67,7 +117,7 @@ fn usage() -> String {
     let mut fields = String::new();
     for (characteristic, widths) in ZeebraSolver::built_in_instantiations() {
         fields.push_str(&format!(
-            "    GF({}): {:?} variables\n",
+            "        GF({}): {:?} variables\n",
             characteristic, widths
         ));
     }
@@ -100,6 +150,8 @@ OPTIONS
     -h, --help                 Print this help.
 
 FIELDS AND VARIABLE COUNTS THIS BUILD SERVES
+    Any prime up to {max_runtime}: 1 to {max_width} variables.
+    Built in at these pairs, including primes above that bound:
 {fields}    Characteristic 0 and extension fields are not served.
 
 EXIT STATUS
@@ -110,7 +162,9 @@ EXIT STATUS
     4  internal failure; please report it with the input file
 ",
         version = env!("CARGO_PKG_VERSION"),
-        fields = fields
+        fields = fields,
+        max_runtime = MAX_RUNTIME_MODULUS,
+        max_width = MAX_RUNTIME_WIDTH,
     )
 }
 
@@ -243,6 +297,12 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
             ..FglmOptions::default()
         })
         .serving_solution_tasks();
+    let built_in = ZeebraSolver::built_in_instantiations()
+        .iter()
+        .any(|(p, widths)| *p == characteristic && widths.contains(&variables.len()));
+    if !built_in {
+        solver = serve_at_runtime(solver, characteristic, variables.len())?;
+    }
     // Without --time-limit nothing stops the run on the clock; the contract still needs a value.
     let wall = arguments
         .time_limit

@@ -11,6 +11,7 @@ mod prime_field_128;
 mod prime_field_256;
 mod prime_field_32;
 mod prime_field_64;
+mod runtime_prime;
 mod sqrt;
 pub mod two_adic;
 
@@ -37,6 +38,7 @@ pub use prime_field_256::{
 };
 pub use prime_field_32::PrimeFieldElement32;
 pub use prime_field_64::PrimeFieldElement64;
+pub use runtime_prime::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
 pub use sqrt::legendre_symbol;
 
 // === non-prime fields ===
