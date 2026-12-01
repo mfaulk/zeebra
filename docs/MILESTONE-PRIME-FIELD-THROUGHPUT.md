@@ -1,6 +1,6 @@
-# M37 — 31-Bit Throughput and the Exact Quadrants against grobx
+# M37 — Prime-Field Throughput and the Exact Quadrants against grobx
 
-**Status:** proposed 2026-12-01. Nothing here is accepted until the owner settles §11.
+**Status:** accepted 2026-12-01, with the owner's decisions in §11.
 **Tracking issue:** [#1426](https://github.com/mfaulk/zeebra/issues/1426).
 **Predecessor:** M36 — Probabilistic Solving and Four-Quadrant Competitiveness with grobx
 ([`MILESTONE-PROBABILISTIC-SOLVING.md`](MILESTONE-PROBABILISTIC-SOLVING.md); tracker #1329, report
@@ -23,11 +23,12 @@ exact arm, at 31-bit and 64-bit primes.
 
 | Score | Zeebra arm | grobx arm |
 |---|---|---|
-| E31: exact, 31-bit fields | dispatcher, 1 worker | random tests gated off (`grobx-gated`, *modified*, #1332) |
+| E31: exact, at 2³¹ − 1 and BabyBear | dispatcher, 1 worker | random tests gated off (`grobx-gated`, *modified*, #1332) |
 | E64: exact, 64-bit primes | dispatcher, 1 worker | as E31 |
 | M: memory | library peak resident memory | whole process |
 | D31, D64 (reported, stretch) | dispatcher, 1 worker | default route (probabilistic, no bound stated) |
 | Q4b (reported) | dispatcher, 16 workers | `grobx-gated`, one thread |
+| msolve, Singular (reported) | dispatcher | read by A and by I, unscored |
 
 The owner's 2026-11-29 decisions carry over: comparisons are guarantee matched to guarantee, so
 exact Zeebra against grobx's probabilistic default is a stretch score and not the target;
@@ -126,8 +127,10 @@ and Noon (#1216), GF(2), and primes below 46341.
 
 ## 5. Panel (declared by A before any read)
 
-- **Fields.** 2³¹ − 1, BabyBear and KoalaBear; 2⁶⁴ − 59 and 2⁶⁴ − 353. A laptop read has grobx
-  2–9× faster on the grevlex basis at the three 31-bit fields
+- **Fields.** Scored: 2³¹ − 1 and BabyBear; 2⁶⁴ − 59 and 2⁶⁴ − 353. Reported: KoalaBear.
+  2³¹ − 1 is stored as a canonical residue and BabyBear in Montgomery form, so the two exercise
+  different representations through the lane; KoalaBear takes BabyBear's path. A laptop read has
+  grobx 2–9× faster on the grevlex basis at the three 31-bit fields
   ([`ao-field-panel.md`](research/ao-field-panel.md)).
 - **Regimes.** M36's: R1 Chandrasekhar-H, R2 Katsura and Eco, R3 dense MQ, R4 Noon.
 - **Splits.** M36's development and untouched rows, plus untouched rows at the 31-bit fields,
@@ -141,7 +144,9 @@ and Noon (#1216), GF(2), and primes below 46341.
 - **A score is met** under M36's rule: every regime completes on both sides, the geometric-mean
   `R` is at most 1.00 with an upper 95% bound at most 1.05, and no row's median `R` exceeds 1.10.
 - **M is met** when the library's peak is at most 1.5× grobx's process peak on every memory row,
-  with the call no slower than 1.02× of Z0.
+  with the call no slower than 1.02× of Z0. The 1.5× is provisional: no figure postdates #1310 and
+  #1341, so A reads the ratio and fixes the gate in its note before any package D read, tighter if
+  the baseline is already under 1.5×.
 - **K's rule.** Each change is adopted on a pinned read of at least 1.10× at one worker on two
   families at a 64-bit prime, with no panel row above 1.02× of Z0, Noon included, and the basis
   digest unchanged.
@@ -196,15 +201,16 @@ K (#1407 ─► #1408) ─► A ─┬─► B (#1414, #1308?) ───┤
 - **Three writers in one engine.** #1240, #1415 and #1414 all change the signature engine's
   storage and must land in order.
 
-## 11. Open for the owner
+## 11. Owner decisions (2026-12-01)
 
-1. **Merge with the small-prime candidate (#1358)?** It targets msolve and Singular under 2³¹ and
-   lists #1308 and #1196. Package B is the same engineering. The alternative is to keep msolve and
-   Singular as unscored columns, as M36 did.
-2. **The memory gate** (1.5×) and **the budget** (26 hours).
-3. **E31's fields:** all three 31-bit fields, or 2³¹ − 1 only.
-4. **Whether D31 and D64 are scored** or stay reported. K makes D64 plausible on Eco and dense MQ,
-   which M36 could not say.
+1. **The small-prime candidate (#1358) is not merged.** msolve and Singular are unscored columns,
+   read by A and by I as in M36. Package B's engineering serves both, and those two reads give
+   #1358 current figures to plan from.
+2. **The budget is 26 bench-session hours. The memory gate is provisional at 1.5×** and is fixed
+   by A once the baseline reads (§6).
+3. **E31 is scored at 2³¹ − 1 and BabyBear.** KoalaBear is reported.
+4. **D31 and D64 stay reported.** The one tier that reads them is *64-bit kernel*: D64 at or under
+   1.00 on Eco and dense MQ.
 
 ## 12. Report
 
