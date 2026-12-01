@@ -43,3 +43,23 @@ New to Zeebra? Start with [finite fields](finite-fields.md), then
 | [Benchmarking and measurement](benchmarking.md) | Benchmark suites, instrumented examples, and the rules for publishing a measurement |
 | [External engines](external-engines.md) | Differential testing against Singular, and driving msolve, Groebner.jl and other engines as comparands |
 | [Status](status.md) | A running record of what Zeebra implements |
+
+## Citing Zeebra
+
+If you use Zeebra in a paper, cite the software. [`CITATION.cff`](../../CITATION.cff) at the
+repository root carries the metadata, and GitHub's "Cite this repository" button exports it as
+BibTeX or APA. For the current release:
+
+```bibtex
+@software{zeebra,
+  author  = {Faulkner, Matthew},
+  title   = {Zeebra: computational algebra over finite fields for cryptography},
+  version = {0.3.0},
+  year    = {2026},
+  url     = {https://github.com/mfaulk/zeebra},
+  license = {MIT}
+}
+```
+
+Name the version you used and, if you built from a clone rather than a crates.io release, the
+commit (`git rev-parse --short HEAD`). 
