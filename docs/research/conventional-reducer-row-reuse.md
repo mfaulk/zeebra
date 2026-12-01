@@ -3,7 +3,7 @@
 **Status:** count and design note done. The count half of the prototype gate is met on all four
 families. The prototype is **deferred, not built**: the issue's other condition, #1417, is still
 open, and even a free symbolic stage would not make the conventional leg competitive on these rows (§5).
-**Measured at:** `a7c50bba`, `cargo build --release --example reducer_row_reuse_census` with thin
+**Measured at:** `a7c50bba` (on `0760db62`; the same example is `0713b5a8` after a rebase onto `4b7e7fc8`), `cargo build --release --example reducer_row_reuse_census` with thin
 LTO and 16 codegen units (binary sha256 prefix `438f75bd0dc8f7c8`), rustc 1.95.0, Apple M4 Pro
 laptop, one worker, one process at a time. The row and term counts are deterministic and do not
 depend on the machine or the field (`laptop-dev`). Every time in §4 is an **unpinned development
@@ -199,7 +199,7 @@ The cross-batch state has to be an explicit argument, and `ReducerCache` is alre
 (it carries `InternScratch` from batch to batch). Two risks need tests and not just argument. First,
 the parallel symbolic merge must give the same first-occurrence handles when some rows arrive as
 ids and not as terms. Second, any path that rebuilds `MonicBasis` mid-run must invalidate the buffer.
-#1422's mid-run interreduction would be such a path, and so would grobx's degree-1 inter-reduction
+A mid-run interreduction such as #1422's (measured and rejected) would be such a path, and so would grobx's degree-1 inter-reduction
 (its `MANUAL.md`, *The basis inter-reduced*).
 
 **What a prototype would be.** Port `MonomialTable` and #1075's flat buffer (lookup by lead id,
