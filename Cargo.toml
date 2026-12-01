@@ -358,13 +358,12 @@ test = false
 lto = "thin"
 codegen-units = 16
 
-# The whole-program build `release` was until #1173, kept under its own name as the publication
-# instrument: publication-mode benchmarks (`tools/bench-job`, mode `publication`), scoreboard rows
-# and comparand head-to-heads are built with `--profile release-fat`, so published figures and
-# milestone baselines keep the build they have always had. One codegen unit also keeps a figure
-# from moving when an unrelated edit repartitions the crate. The four out-of-tree comparand drivers
-# restate both profiles, and `tools/check-driver-profiles.py` fails when one drifts from these.
-# Artifacts land in `target/release-fat/`.
+# The whole-program build `release` was until #1173, kept under its own name. Every figure up to
+# M36 was built with it. It compiles the crate on one core (13 to 80 minutes per example), so from
+# #1459 milestone and publication reads use `release` and this one is built only when the owner
+# asks for a final read. The four out-of-tree comparand drivers restate both profiles, and
+# `tools/check-driver-profiles.py` fails when one drifts from these. Artifacts land in
+# `target/release-fat/`.
 [profile.release-fat]
 inherits = "release"
 lto = "fat"

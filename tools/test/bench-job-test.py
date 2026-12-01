@@ -38,6 +38,7 @@ esac
 # default child above carries the pre-#1173 `release`, which was the fat build under its old name.
 FAT = 'profile=release-fat; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false; rustflags=none'
 THIN = 'profile=release; opt-level=3; lto=thin; codegen-units=16; debug-assertions=false; rustflags=none'
+SLOW = 'profile=release; opt-level=3; lto=off; codegen-units=16; debug-assertions=false; rustflags=none'
 # LANE_LOG records what each launch asked for; FAKE_GRANT is the lane a lane-offering run is given,
 # as tools/benchlock.sh would export it.
 FAKE_RESERVE = ('#!/bin/sh\n[ "$1" = run ] || exit 64\ncpus="$3"\nshift 3\n'
@@ -385,14 +386,33 @@ class BenchJobTest(unittest.TestCase):
             arm['build']['profile'] = profile
         return m
 
-    # A publication job handed a thin-LTO binary is refused at submit, whatever the manifest claims (#1173).
-    def test_publication_refuses_a_thin_lto_binary(self):
+    # A publication job takes a `release` build (thin LTO, 16 units), and the report shows its stamp (#1459).
+    def test_publication_accepts_release_and_reports_the_stamp(self):
+        job = self.job(self.built(THIN, 'release'))
+        doc = json.loads(self.cli('report', job, '--json', check=0).stdout)
+        self.assertEqual([a['built'] for a in doc['provenance']['arms']], [[THIN], [THIN]])
+        self.assertIn('lto=thin; codegen-units=16', self.cli('report', job, check=0).stdout)
+
+    # A publication job handed a build that is neither release profile is refused at submit, whatever the manifest claims.
+    def test_publication_refuses_an_unoptimised_binary(self):
         for declared in ('release', 'release-fat'):
-            r = self.submit(self.built(THIN, declared))
+            r = self.submit(self.built(SLOW, declared))
             self.assertEqual(r.returncode, 64, r.stderr)
-            self.assertIn('lto=thin', r.stderr)
-            self.assertIn('--profile release-fat', r.stderr)
+            self.assertIn('lto=off', r.stderr)
+            self.assertIn('--release', r.stderr)
         self.assertFalse(any(p.is_dir() for p in self.jobs.glob('*')) if self.jobs.exists() else False)
+
+    # A publication job whose arms were built with different optimisation settings is refused: a ratio never mixes them.
+    def test_publication_refuses_arms_built_with_different_profiles(self):
+        m = self.built(THIN, 'release')
+        fat = self.child.parent / 'fat-child'
+        fat.write_text(CHILD.split('# zeebra-build-profile')[0] + f'# zeebra-build-profile: {FAT}\n')
+        fat.chmod(0o755)
+        m['arms'][1].update(binary=str(fat), sha256=sha(fat))
+        m['arms'][1]['build']['profile'] = 'release-fat'
+        r = self.submit(m)
+        self.assertEqual(r.returncode, 64, r.stderr)
+        self.assertIn('mixes build profiles', r.stderr)
 
     # A release-fat binary is accepted for publication, and the report shows the stamp it was read from.
     def test_publication_accepts_release_fat_and_reports_the_stamp(self):
@@ -431,16 +451,16 @@ class BenchJobTest(unittest.TestCase):
         doc = json.loads(self.cli('report', job, '--json', check=0).stdout)
         self.assertEqual(doc['provenance']['arms'][0]['built'], [THIN])
 
-    # A comparand carries no Zeebra stamp and is accepted on its provenance; one that does carry a thin stamp is not.
+    # A comparand carries no Zeebra stamp and is accepted on its provenance; one that carries the stamp of an unoptimised build is not.
     def test_publication_comparand_arms(self):
         m = self.built(None, 'upstream Makefile, -O2')
         for arm in m['arms']:
             arm['build'].update(recipe='tools/external/provision.sh', comparand='msolve 0.11.0 tarball')
         bj.validate(m)
-        m = self.built(THIN, 'release')
+        m = self.built(SLOW, 'release')
         for arm in m['arms']:
             arm['build'].update(recipe='tools/external/provision.sh', comparand='a driver linking zeebra')
-        with self.assertRaisesRegex(bj.JobError, 'lto=thin'):
+        with self.assertRaisesRegex(bj.JobError, 'lto=off'):
             bj.validate(m)
 
     # Publication mode refuses to start while a compiler runs, and journals the refusal.

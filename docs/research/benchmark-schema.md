@@ -185,7 +185,7 @@ missing.
 | `arms[].name` | unique; `[A-Za-z0-9._/-]`, the rotation unit |
 | `arms[].commit` | 7–40 hex; the source the binary was built from |
 | `arms[].binary`, `arms[].sha256` | absolute path at submit time and its SHA-256, which must match; the job copies it |
-| `arms[].build.{profile,flags,recipe}` | strings; `recipe` must contain `git archive <commit>`. In `publication` mode `profile` must be the one named by the stamp embedded in the binary, and that stamp must read `opt-level=3; lto=fat; codegen-units=1` — a `--profile release-fat` build (#1173) |
+| `arms[].build.{profile,flags,recipe}` | strings; `recipe` must contain `git archive <commit>`. In `publication` mode `profile` must be the one named by the stamp embedded in the binary, and that stamp must carry the settings of a `--release` or a `--profile release-fat` build (#1173; `docs/guide/benchmarking.md`, *Which profile a figure is built with*). Every stamped arm of the job must carry the same settings (#1459) |
 | `arms[].build.profile_unverified` | optional string; why a Zeebra binary carries no build-profile stamp (a commit before #1173). Required for such an arm in `publication` mode, and printed by `report` |
 | `arms[].build.comparand` | optional; an externally provisioned comparand's provenance (provision script, upstream pin). It stands in for the `git archive` recipe, which a Zeebra arm still needs (#966) |
 | `arms[].workers` | optional subset of `run.workers`; the arm runs only at those counts (Track G's 16-worker best-supported arm beside 1-worker arms, #966) |

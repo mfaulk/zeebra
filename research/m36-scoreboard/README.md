@@ -23,9 +23,9 @@ python3 $S manifest ... --job extend --rows ID,... --reps 4 > extend.json       
 
 The manifest options name each arm's binary and flags: `--zeebra`, `--zeebra-commit`, `--exact`
 (default `--engine adaptive`), `--probabilistic`, `--grobx`, `--grobx-gated` and `--gated-patch`.
-`--agent` is the claim id. `--zeebra` is a `cargo build --profile release-fat` binary: the manifest
-declares that profile, and `tools/bench-job` refuses a publication job whose binary says otherwise
-(#1173).
+`--agent` is the claim id. `--profile` (default `release`, #1459) is the cargo profile `--zeebra`
+and both grobx drivers were built with; M36 itself was read under `release-fat`. The manifest
+declares it, and `tools/bench-job` refuses a publication job whose binary says otherwise (#1173).
 
 ## How the plan's rules are read
 

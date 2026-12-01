@@ -487,8 +487,12 @@ from source, the fix is to **match the floor** rather than record the gap, and r
 `-C target-cpu=x86-64-v3` (overridable with `ZEEBRA_EXT_DRIVER_TARGET_CPU`) and the driver's own
 `Cargo.toml` restates Zeebra's profiles.
 
-Since #1173 there are two of them, and **a head-to-head is `release-fat` on both sides**: fat LTO
-at one codegen unit, the build every published comparison has used. Each of the four drivers
+Since #1173 there are two of them, and **a head-to-head is one profile on both sides**. Up to M36
+that was `release-fat`, fat LTO at one codegen unit, which the provisioning scripts and the recipes
+below still name. From M37 a new read builds both sides with `--release`, because a build has to
+finish in about ten minutes (#1459, `docs/guide/development.md`, *Build configuration*): build the
+driver with `cargo build --release --locked` in its directory and substitute `--release` and
+`release/` in the recipe. Each of the four drivers
 (`sagebrush-driver`, `groebner-driver`, `grobx-driver`, `sylvester-driver`) restates
 `[profile.release]` (`lto = "thin"`, 16 units) and `[profile.release-fat]`, the provisioning
 scripts build and install the `--profile release-fat` binary, and the recipes below build Zeebra's
