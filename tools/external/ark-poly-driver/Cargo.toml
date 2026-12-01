@@ -1,0 +1,42 @@
+[package]
+name = "ark-poly-driver"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+# The `parallel` arm of #1364, stage 3: the harness `examples/poly_vs_arkworks.rs`, unchanged, built
+# with `ark-poly`'s rayon-parallel transforms. It is its own crate because the root's `ark-poly` is
+# a dev-dependency, which a root feature cannot switch on, and the root should not grow a
+# `parallel` feature for a comparand's sake. Set the worker count with `RAYON_NUM_THREADS`. Build and
+# run: `docs/research/field-ops-vs-arkworks.md`, *Transforms and polynomials*.
+
+[workspace]
+
+[features]
+default = ["parallel"]
+parallel = ["ark-poly/parallel", "ark-ff/parallel"]
+
+[dependencies]
+zeebra = { path = "../../.." }
+ark-ff = { version = "0.6", default-features = false, features = ["std"] }
+ark-poly = { version = "0.6", default-features = false, features = ["std"] }
+rand = "0.8.5"
+
+[[bin]]
+name = "poly_vs_arkworks_parallel"
+path = "../../../examples/poly_vs_arkworks.rs"
+test = true
+
+# Zeebra's `[profile.release]` and `[profile.release-fat]`, restated because this crate is built
+# outside Zeebra's workspace and inherits neither (#385). Installed head-to-head builds use
+# `--profile release-fat`; `tools/check-driver-profiles.py` fails when these drift from the root.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+
+[profile.release-fat]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
