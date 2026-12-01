@@ -42,6 +42,10 @@ change to `y` may break the public API.
 
 - `linalg::lane::Lane::modulus` and `Lane::canonical` return `u64`, not `u32`, so one type serves
   the 64-bit lane too (#1408).
+- `SigF4Options::column_scan` and `SigF4Statistics::scan_batches` (#1407): the signature engine's
+  field reducer finds a row's nonzero columns by scanning its cells, on batches that spend enough
+  products per column. On by default; the basis is unchanged. Adding a field to these structs
+  breaks code that builds them without `..Default::default()`.
 
 ## [0.3.0] - 2026-12-01
 

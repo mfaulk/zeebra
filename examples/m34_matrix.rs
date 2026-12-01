@@ -5,6 +5,7 @@
 //!     [--engine f4|cap16|adaptive|sig|fallback|mc|handover] [--workers N] [--wall-s S] [--stages]
 //!     [--seed N] [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
 //!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
+//!     [--no-column-scan]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
 //!
@@ -43,6 +44,8 @@
 //! the 64-bit lane (`u128` cells) in the signature engine's reduction, for the 64-bit primes from
 //! 2^32 up. `--no-lane64` clears both; with neither flag each keeps its library default (off).
 //! `--lane-min-reuse N` sets `SigF4Options::prime64_lane_min_reuse` too: a field has one lane.
+//! `--no-column-scan` (#1407) clears `SigF4Options::column_scan` on the `sig` arm, which reports
+//! `scan_batches` too.
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
 //! library's `BabyBear` and `KoalaBear` (`u32`-backed); 2^31 - 1 stays `Zp2147483647`.
 //!
@@ -126,6 +129,7 @@ struct Args {
     /// `--lane64` or `--no-lane64`; `None` keeps the library defaults.
     lane64: Option<bool>,
     lane_min_reuse: Option<u32>,
+    no_column_scan: bool,
     reference_pairs: bool,
     lane16: bool,
     lane_min_entries: usize,
@@ -174,6 +178,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         lane31: None,
         lane64: None,
         lane_min_reuse: None,
+        no_column_scan: false,
         reference_pairs: false,
         lane16: false,
         lane_min_entries: 0,
@@ -203,6 +208,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--lane-min-reuse" => {
                 a.lane_min_reuse = Some(value()?.parse().map_err(|_| "--lane-min-reuse")?)
             }
+            "--no-column-scan" => a.no_column_scan = true,
             "--reference-pairs" => a.reference_pairs = true,
             "--lane16" => a.lane16 = true,
             "--lane-min-entries" => {
@@ -590,6 +596,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             .lane_min_reuse
             .unwrap_or(default.prime64_lane_min_reuse),
         small_prime_lane: args.lane16,
+        column_scan: !args.no_column_scan,
         lane_min_entries: args.lane_min_entries,
         carry: args.carry.map(|(proceed, degree)| {
             use zeebra::grobner::sigf4::carry::{Boundary, Carry, CarryMode};
@@ -649,6 +656,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                 Json::size(statistics.max_matrix_columns),
             ));
             staged.push(("lane_batches", Json::size(statistics.lane_batches)));
+            staged.push(("scan_batches", Json::size(statistics.scan_batches)));
             if let Some(report) = &statistics.carry {
                 staged.push((
                     "carry",
@@ -1577,6 +1585,7 @@ mod tests {
                     lane31: None,
                     lane64: None,
                     lane_min_reuse: None,
+                    no_column_scan: false,
                     reference_pairs: false,
                     lane16: false,
                     lane_min_entries: 0,
