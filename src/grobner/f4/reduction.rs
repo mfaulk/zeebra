@@ -269,6 +269,15 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         .map(|configuration| super::monte_carlo::screen(&mut matrix, &configuration))
         .unwrap_or_default();
 
+    // #1423: a research option. Reordering pair rows changes the forward pass's work and never its
+    // candidates, which are the reduced rows of one row space.
+    if options.promote_first
+        && options.reduction == ReductionStrategy::Structured
+        && options.batch_order == BatchOrder::Forward
+    {
+        matrix.promote_first();
+    }
+
     let rows = matrix.num_rows();
     let columns = matrix.num_columns();
 

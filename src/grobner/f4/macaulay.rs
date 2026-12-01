@@ -494,6 +494,54 @@ impl<const N: usize, F: FiniteField> MacaulayMatrix<N, F> {
             .count()
     }
 
+    /// Move the first pair row at each leading column no reducer leads ahead of the other pair
+    /// rows, keeping arrival order within each group, and report how many moved ahead (#1423).
+    ///
+    /// Such a row is a pivot as it stands. Ahead of the rest, the forward pass takes it before a
+    /// row it head-reduces first can come to lead at the same column. Reducer rows keep their
+    /// positions relative to one another, and [`Self::partition_reducers_first`] keeps this order.
+    pub fn promote_first(&mut self) -> usize {
+        let leads: Vec<Option<usize>> = self
+            .matrix
+            .rows()
+            .iter()
+            .map(SparseRow::leading_column)
+            .collect();
+        let mut taken = vec![false; self.matrix.num_columns()];
+        for (lead, origin) in leads.iter().zip(&self.rows) {
+            if let (RowKind::Reducer, Some(lead)) = (origin.kind, lead) {
+                taken[*lead] = true;
+            }
+        }
+        let mut group = vec![0u8; self.rows.len()];
+        let mut promoted = 0;
+        for (index, (lead, origin)) in leads.iter().zip(&self.rows).enumerate() {
+            if origin.kind == RowKind::Reducer {
+                continue;
+            }
+            group[index] = 2;
+            if let Some(lead) = *lead {
+                if !taken[lead] {
+                    taken[lead] = true;
+                    group[index] = 1;
+                    promoted += 1;
+                }
+            }
+        }
+        let mut arrangement: Vec<usize> = (0..self.rows.len()).collect();
+        arrangement.sort_by_key(|&index| (group[index], index));
+        let origins: Vec<PreprocessedRow<N>> =
+            arrangement.iter().map(|&index| self.rows[index]).collect();
+        let matrix_rows = self.matrix.rows_mut();
+        let coefficients: Vec<SparseRow<F>> = arrangement
+            .iter()
+            .map(|&index| std::mem::take(&mut matrix_rows[index]))
+            .collect();
+        *matrix_rows = coefficients;
+        self.rows = origins;
+        promoted
+    }
+
     /// The monomial labelling each column, descending under the order.
     pub fn columns(&self) -> &[Monomial<N>] {
         &self.columns

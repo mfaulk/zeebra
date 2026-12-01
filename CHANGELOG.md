@@ -9,6 +9,10 @@ change to `y` may break the public API.
 
 ### Added
 
+- `F4Options::promote_first` and `MacaulayMatrix::promote_first` (#1423), a research option off at
+  every preset: structured forward elimination takes the first pair row at each lead no reducer
+  holds as a pivot before the other pair rows. The basis is unchanged; on MQ10 and Katsura-12 the
+  elimination products fall to 0.61x and 0.77x (`docs/research/exact-pass-promotion.md`).
 - Eight more 253- to 256-bit prime fields on the four-limb backend (#1369): `Bn254Fq`,
   `Bls12_377Fr`, `PallasFr` and `VestaFr` (with `PallasFq` and `VestaFq` aliasing them across the
   cycle), `Secp256k1Fq`, `Secp256k1Fr`, `Curve25519Fq` and `Curve25519Fr`, each with its modulus

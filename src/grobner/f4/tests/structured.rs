@@ -610,3 +610,80 @@ fn test_bytes_per_entry_is_reported_without_a_matrix() {
     assert_eq!(statistics.bytes_per_entry, 16);
     assert_eq!(statistics.peak_live_bytes(), 0);
 }
+
+/// #1423: taking the first pair row at each lead no reducer holds as a pivot before the rest leaves
+/// every batch's candidates unchanged, coefficient for coefficient, and spends fewer row operations.
+///
+/// The candidates are the reduced echelon form of one row space on the columns no input row leads,
+/// which is unique, so reordering the pair rows may change only the work. The sweep must reach a
+/// batch whose work it changed, or the agreement is vacuous.
+#[test]
+fn test_promoting_first_returns_the_same_candidates_batch_by_batch() {
+    use crate::grobner::{f4::reduce_batch, trace_batches, ParallelForward};
+    type G = Zp2147483647;
+
+    let shipped = F4Options {
+        parallel_forward: ParallelForward::Serial,
+        ..F4Options::default()
+    };
+    let promoted = F4Options {
+        promote_first: true,
+        ..shipped.clone()
+    };
+    let mut operations = [0usize; 2];
+
+    fn check<const N: usize>(
+        name: &str,
+        generators: &[MultivariatePolynomial<N, G>],
+        order: MonomialOrder,
+        shipped: &F4Options,
+        promoted: &F4Options,
+        operations: &mut [usize; 2],
+    ) {
+        let (expected, _) = f4_with_options(generators, order, shipped).expect("within limits");
+        let (actual, _) = f4_with_options(generators, order, promoted).expect("within limits");
+        assert_eq!(actual, expected, "{} under {}", name, order.name());
+
+        let (_, _, trace) = trace_batches(generators, order, shipped).expect("within limits");
+        for (index, batch) in trace.batches().iter().enumerate() {
+            let left =
+                reduce_batch(&batch.basis, &batch.pairs, order, shipped).expect("within limits");
+            let right =
+                reduce_batch(&batch.basis, &batch.pairs, order, promoted).expect("within limits");
+            assert_eq!(
+                right.candidates,
+                left.candidates,
+                "{} under {}: batch {}",
+                name,
+                order.name(),
+                index
+            );
+            operations[0] += left.statistics.elimination.row_operations;
+            operations[1] += right.statistics.elimination.row_operations;
+        }
+    }
+
+    for order in ALL_ORDERS {
+        check(
+            "cyclic-5",
+            &cyclic::<5, G>(),
+            order,
+            &shipped,
+            &promoted,
+            &mut operations,
+        );
+        check(
+            "katsura-6",
+            &katsura::<6, G>(),
+            order,
+            &shipped,
+            &promoted,
+            &mut operations,
+        );
+    }
+    assert!(
+        operations[1] < operations[0],
+        "promoting first did not reduce the row operations ({operations:?}), so the sweep never \
+         reached a batch it reorders"
+    );
+}
