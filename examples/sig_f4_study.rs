@@ -2055,6 +2055,24 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
             "basis_elements",
             result.as_ref().map_or(Json::Null, |b| Json::size(b.len())),
         ),
+        // #1415: what the returned basis holds. A polynomial is a hash map, so its storage is its
+        // map's slots (`basis_map_capacity` is usable capacity, 7/8 of them), not its terms.
+        (
+            "basis_terms",
+            result.as_ref().map_or(Json::Null, |b| {
+                Json::size(b.iter().map(|p| p.terms().len()).sum())
+            }),
+        ),
+        (
+            "basis_map_capacity",
+            result.as_ref().map_or(Json::Null, |b| {
+                Json::size(b.iter().map(|p| p.terms().capacity()).sum())
+            }),
+        ),
+        (
+            "basis_slot_bytes",
+            Json::size(std::mem::size_of::<(zeebra::Monomial<N>, F)>()),
+        ),
         (
             "basis_sha256",
             basis.as_ref().map_or(Json::Null, |b| {
