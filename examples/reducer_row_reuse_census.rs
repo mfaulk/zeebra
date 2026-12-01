@@ -172,7 +172,7 @@ impl<const N: usize> Model<N> {
             } else {
                 for term in *terms {
                     let fresh = self.table.len() as u32;
-                    let id = *self.table.entry(term * &key.1).or_insert(fresh);
+                    let id = *self.table.entry(term * key.1).or_insert(fresh);
                     if id as usize == self.marked.len() {
                         self.marked.push(false);
                     }
@@ -282,7 +282,7 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Census<N> {
         }
         if let Some(model) = self.model.as_mut() {
             // Alternate which loop runs first, so neither always finds the terms in cache.
-            if self.batches.len() % 2 == 0 {
+            if self.batches.len().is_multiple_of(2) {
                 batch.build = model.build(&ordered);
                 batch.reuse = model.reuse(&ordered);
             } else {
@@ -330,7 +330,10 @@ fn find_record(catalog: &str, id: &str) -> Record {
     assert_eq!(text(record.get("schema")), "corpus-instance-v1");
     assert_eq!(text(record.get("order")), "grevlex");
     let field = record.get("field").unwrap();
-    assert_eq!(field.get("extension_degree").and_then(Json::as_int), Some(1));
+    assert_eq!(
+        field.get("extension_degree").and_then(Json::as_int),
+        Some(1)
+    );
     let variables: Vec<String> = record
         .get("variables")
         .unwrap()
@@ -470,7 +473,10 @@ fn run<const N: usize, F: FiniteField>(record: &Record, model: bool, per_batch: 
         ("id", Json::string(&record.id)),
         ("input_digest", Json::string(&record.digest)),
         ("basis_elements", Json::size(basis.len())),
-        ("basis_debug_sha256", Json::string(sha256_hex(elements.join("\n").as_bytes()))),
+        (
+            "basis_debug_sha256",
+            Json::string(sha256_hex(elements.join("\n").as_bytes())),
+        ),
         ("batches", Json::size(census.batches.len())),
         ("pairs", Json::size(total.pairs)),
         ("columns", Json::size(total.columns)),
@@ -482,12 +488,18 @@ fn run<const N: usize, F: FiniteField>(record: &Record, model: bool, per_batch: 
         ("earlier_reducer", total.earlier_reducer.json()),
         ("earlier_any", total.earlier_any.json()),
         ("pair_adjacent", total.pair_adjacent.json()),
-        ("adjacent_row_share", share(total.adjacent.rows, total.reducers.rows)),
+        (
+            "adjacent_row_share",
+            share(total.adjacent.rows, total.reducers.rows),
+        ),
         (
             "adjacent_term_share_of_reducers",
             share(total.adjacent.terms, total.reducers.terms),
         ),
-        ("adjacent_term_share_of_all_rows", share(reused_terms, all_terms)),
+        (
+            "adjacent_term_share_of_all_rows",
+            share(reused_terms, all_terms),
+        ),
         (
             "earlier_reducer_row_share",
             share(total.earlier_reducer.rows, total.reducers.rows),
@@ -497,19 +509,31 @@ fn run<const N: usize, F: FiniteField>(record: &Record, model: bool, per_batch: 
             median_share(&census.batches, |b| b.adjacent.rows, |b| b.reducers.rows),
         ),
         ("large_batches", Json::size(large.len())),
-        ("large_batch_adjacent_row_share", share(large_adjacent, large_reducers)),
+        (
+            "large_batch_adjacent_row_share",
+            share(large_adjacent, large_reducers),
+        ),
         (
             "median_large_batch_adjacent_row_share",
             median_share(&large, |b| b.adjacent.rows, |b| b.reducers.rows),
         ),
-        ("peak_buffer_entries", peak_buffer.map_or(Json::Null, Json::int)),
-        ("max_live_nonzeros", Json::size(statistics.max_live_nonzeros)),
+        (
+            "peak_buffer_entries",
+            peak_buffer.map_or(Json::Null, Json::int),
+        ),
+        (
+            "max_live_nonzeros",
+            Json::size(statistics.max_live_nonzeros),
+        ),
         ("bytes_per_entry", Json::size(statistics.bytes_per_entry)),
         ("model_table_monomials", Json::size(table)),
         ("model_build_ns", Json::nanos(total.build)),
         ("model_reuse_ns", Json::nanos(total.reuse)),
         ("symbolic_ns", Json::nanos(symbolic)),
-        ("construction_ns", Json::nanos(statistics.stages.construction)),
+        (
+            "construction_ns",
+            Json::nanos(statistics.stages.construction),
+        ),
         ("elimination_ns", Json::nanos(statistics.stages.elimination)),
         ("f4_total_ns", Json::nanos(statistics.total)),
         ("wall_ns", Json::nanos(wall)),
