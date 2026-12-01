@@ -7,6 +7,13 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+### Added
+
+- Eight more 253- to 256-bit prime fields on the four-limb backend (#1369): `Bn254Fq`,
+  `Bls12_377Fr`, `PallasFr` and `VestaFr` (with `PallasFq` and `VestaFq` aliasing them across the
+  cycle), `Secp256k1Fq`, `Secp256k1Fr`, `Curve25519Fq` and `Curve25519Fr`, each with its modulus
+  marker and published decimal constant. The secp256k1 moduli fill all 256 bits.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

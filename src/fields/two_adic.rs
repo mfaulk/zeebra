@@ -179,8 +179,9 @@ mod tests {
     use super::{deterministic_two_adic_root, two_adic_decomposition, two_adic_root_of_unity};
     use crate::{
         fields::{
-            BabyBear, Bls12_381Fr, Bn254Fr, Gf13Pow4, Gf256, KoalaBear, Mersenne31,
-            PrimeFieldElement64, Proth68Fr, Zp13, Zp18446744069414584321, Zp2147483647, Zp65537,
+            BabyBear, Bls12_377Fr, Bls12_381Fr, Bn254Fq, Bn254Fr, Curve25519Fq, Curve25519Fr,
+            Gf13Pow4, Gf256, KoalaBear, Mersenne31, PallasFr, PrimeFieldElement64, Proth68Fr,
+            Secp256k1Fq, Secp256k1Fr, VestaFr, Zp13, Zp18446744069414584321, Zp2147483647, Zp65537,
         },
         integers::big_uint::BigUInt,
         FiniteField, KnownOrder, One, Zero,
@@ -251,6 +252,14 @@ mod tests {
         decomposition_reconstructs_the_group_order::<Goldilocks>();
         decomposition_reconstructs_the_group_order::<Bn254Fr>();
         decomposition_reconstructs_the_group_order::<Bls12_381Fr>();
+        decomposition_reconstructs_the_group_order::<Bn254Fq>();
+        decomposition_reconstructs_the_group_order::<Bls12_377Fr>();
+        decomposition_reconstructs_the_group_order::<PallasFr>();
+        decomposition_reconstructs_the_group_order::<VestaFr>();
+        decomposition_reconstructs_the_group_order::<Secp256k1Fq>();
+        decomposition_reconstructs_the_group_order::<Secp256k1Fr>();
+        decomposition_reconstructs_the_group_order::<Curve25519Fq>();
+        decomposition_reconstructs_the_group_order::<Curve25519Fr>();
     }
 
     /// The two-adicity of each field of interest, against the value its modulus implies.
@@ -276,6 +285,17 @@ mod tests {
         assert_eq!(Zp65537::two_adicity(), 16);
         assert_eq!(Bn254Fr::two_adicity(), 28);
         assert_eq!(Bls12_381Fr::two_adicity(), 32);
+        // The #1369 fields, against the values their curves' specifications publish.
+        assert_eq!(Bls12_377Fr::two_adicity(), 47);
+        assert_eq!(PallasFr::two_adicity(), 32);
+        assert_eq!(VestaFr::two_adicity(), 32);
+        assert_eq!(Secp256k1Fr::two_adicity(), 6);
+        // p = 3 mod 4 for these two, so no NTT beyond size two.
+        assert_eq!(Bn254Fq::two_adicity(), 1);
+        assert_eq!(Secp256k1Fq::two_adicity(), 1);
+        // 2^255 - 19 = 5 mod 8, and so is the Ed25519 group order.
+        assert_eq!(Curve25519Fq::two_adicity(), 2);
+        assert_eq!(Curve25519Fr::two_adicity(), 2);
     }
 
     /// A `2^log_n`-th root of unity has order exactly `2^log_n`, not merely dividing it.
@@ -410,6 +430,11 @@ mod tests {
         transform_roots_have_exact_order::<Proth68Fr>();
         transform_roots_have_exact_order::<Bn254Fr>();
         transform_roots_have_exact_order::<Bls12_381Fr>();
+        transform_roots_have_exact_order::<Bls12_377Fr>();
+        transform_roots_have_exact_order::<PallasFr>();
+        transform_roots_have_exact_order::<Secp256k1Fq>();
+        transform_roots_have_exact_order::<Secp256k1Fr>();
+        transform_roots_have_exact_order::<Curve25519Fq>();
     }
 
     #[test]

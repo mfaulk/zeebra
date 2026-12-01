@@ -7,7 +7,8 @@
 ///
 /// The list spans every implementation family — the four prime field widths, a binary field and an
 /// extension field — and within the prime fields the moduli whose structure differs: a Mersenne
-/// prime of two-adicity 1, two NTT-friendly primes, and the two 254-bit fields.
+/// prime of two-adicity 1, two NTT-friendly primes, and the declared 253- to 256-bit fields that
+/// host a small FFT domain, secp256k1's scalar field among them, whose modulus fills all 256 bits.
 ///
 /// ```ignore
 /// for_each_field!(fn inverse_undoes_multiplication<F>() {
@@ -45,6 +46,15 @@ macro_rules! for_each_field {
             }
             $crate::for_each_field_test!(body, bn254_fr, $crate::fields::Bn254Fr);
             $crate::for_each_field_test!(body, bls12_381_fr, $crate::fields::Bls12_381Fr);
+            // `Bn254Fq` and `Secp256k1Fq` are absent: their two-adicity is 1, and a 256-bit field
+            // reaches no other root of unity without factoring `q - 1`, so the Reed-Solomon bodies
+            // have no domain over them. Their oracle, two-adic and pipeline tests cover them.
+            $crate::for_each_field_test!(body, bls12_377_fr, $crate::fields::Bls12_377Fr);
+            $crate::for_each_field_test!(body, pallas_fr, $crate::fields::PallasFr);
+            $crate::for_each_field_test!(body, vesta_fr, $crate::fields::VestaFr);
+            $crate::for_each_field_test!(body, secp256k1_fr, $crate::fields::Secp256k1Fr);
+            $crate::for_each_field_test!(body, curve25519_fq, $crate::fields::Curve25519Fq);
+            $crate::for_each_field_test!(body, curve25519_fr, $crate::fields::Curve25519Fr);
             $crate::for_each_field_test!(body, gf256, $crate::fields::Gf256);
             $crate::for_each_field_test!(body, gf13_pow_4, $crate::fields::Gf13Pow4);
         }

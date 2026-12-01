@@ -325,11 +325,12 @@ The dense entry-budget conversion in `linalg::dense::rows` does move, and not by
 reader would guess: `cells_per_entry` goes from two to **four**, since the entry cost is pinned at
 16 bytes by the index while the cell cost halves.
 
-## 254- and 255-bit prime fields
+## Prime fields up to 256 bits
 
-`PrimeFieldElement256<M>` is the scalar field of a pairing-friendly curve, held in Montgomery form
-over four 64-bit limbs — CIOS multiplication, batched-step binary GCD inversion, and `R mod p` /
-`R^2 mod p` as compile-time constants. Two fields are provided:
+`PrimeFieldElement256<M>` is a prime field of up to 256 bits, such as the scalar field of a
+pairing-friendly curve, held in Montgomery form over four 64-bit limbs — CIOS multiplication,
+batched-step binary GCD inversion, and `R mod p` / `R^2 mod p` as compile-time constants. The two
+pairing-curve scalar fields:
 
 ```rust
 use zeebra::{fields::{Bls12_381Fr, Bn254Fr}, FiniteField, KnownOrder, One};
@@ -370,6 +371,27 @@ fits a machine integer again, so `KnownOrder::order_u128` starts returning `Some
 
 `BN254_FR_MODULUS_DECIMAL` and `BLS12_381_FR_MODULUS_DECIMAL` are public so the compiled-in limbs
 can be checked against the published values, which the module's own tests do.
+
+The fields that hash functions and circuits are instantiated over are declared the same way, each
+with its `*_MODULUS_DECIMAL` constant and checked against an `ark-ff` oracle (#1369):
+
+| Type | Field | Bits | Two-adicity |
+|---|---|---|---|
+| `Bn254Fq` | BN254 base field, Grumpkin's scalar field | 254 | 1 |
+| `Bls12_377Fr` | BLS12-377 scalar field | 253 | 47 |
+| `PallasFr` (= `VestaFq`) | Pallas scalar field, Vesta base field | 255 | 32 |
+| `VestaFr` (= `PallasFq`) | Vesta scalar field, Pallas base field | 255 | 32 |
+| `Secp256k1Fq` | secp256k1 base field, 2^256 - 2^32 - 977 | 256 | 1 |
+| `Secp256k1Fr` | secp256k1 scalar field | 256 | 6 |
+| `Curve25519Fq` | Curve25519 / Ed25519 base field, 2^255 - 19 | 255 | 2 |
+| `Curve25519Fr` | Curve25519 / Ed25519 scalar field | 253 | 2 |
+
+A field of two-adicity 1 has no root of unity this crate can produce beyond -1, since any other
+order needs a generator and so a factorization of `q - 1`. The NTT and the FFT-domain
+Reed-Solomon code are therefore not available over `Bn254Fq` or `Secp256k1Fq`; F4, FGLM and
+`solve_one` are, and are tested over `Secp256k1Fq` and `PallasFr`.
+
+The 381- and 377-bit base fields of the BLS curves need six limbs and are not declared.
 
 What the representation means for a caller:
 
@@ -449,11 +471,12 @@ the 256-bit fields override it with one that computes each cross product once, s
 in `pow_limbs` (and so in Fermat inversion, `sqrt` and the Frobenius power) takes it (#1365;
 [the measurements](../research/montgomery-squaring.md)).
 
-Inversion over a modulus of 226 to 255 bits, which includes both provided fields, is Pornin's
+Inversion over a modulus of 226 to 255 bits, which is every provided field but the two secp256k1
+ones, is Pornin's
 optimized binary GCD: 31 steps at a time on 64-bit approximations, with the full-width update applied
 once per batch. On a laptop it is 3.0x faster than the binary extended Euclid it replaced and 3.2x
 faster than `ark-ff`'s (#1366; [the measurements](../research/batched-inverse.md)). Narrower
-moduli keep the binary routine. The inverse column of the table above predates the change.
+moduli, and the full 256-bit secp256k1 ones, keep the binary routine. The inverse column of the table above predates the change.
 
 ## `FiniteField` and `KnownOrder`
 

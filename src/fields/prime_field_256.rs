@@ -127,8 +127,9 @@ impl<M: PrimeModulus256> PrimeFieldElement256<M> {
     /// bit width from the modulus must go through this rather than assume `LIMBS - 1`.
     const TOP_LIMB: usize = montgomery_256::highest_occupied_limb(&M::MODULUS);
 
-    /// Whether inversion takes [`montgomery_256::batched_inverse`]: true for both provided
-    /// 254/255-bit fields, false for a narrower modulus, which keeps the binary inverse.
+    /// Whether inversion takes [`montgomery_256::batched_inverse`]: true for a modulus of 226 to
+    /// 255 bits. A narrower one, and a full 256-bit one such as secp256k1's, keeps the binary
+    /// inverse.
     const BATCHED_INVERSE: bool = montgomery_256::batched_inverse_applies(&M::MODULUS);
 
     /// The batched inverse's correction factors, computed at compile time.
@@ -574,6 +575,183 @@ pub const BN254_FR_MODULUS_DECIMAL: &str =
 /// BLS12-381's scalar field modulus in decimal, as published.
 pub const BLS12_381_FR_MODULUS_DECIMAL: &str =
     "52435875175126190479447740508185965837690552500527637822603658699938581184513";
+
+// === fields that hash functions and circuits are instantiated over (#1369) ===
+//
+// Each is one modulus declaration on the same four-limb backend. The limbs are checked against
+// the decimal constant beside them, and the arithmetic against an `ark-ff` oracle declared from
+// that decimal, in this module's tests.
+
+/// The BN254 curve's base field modulus, 254 bits: the scalar field of Grumpkin.
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub struct Bn254FqModulus;
+
+impl PrimeModulus256 for Bn254FqModulus {
+    const MODULUS: [u64; LIMBS] = [
+        0x3c208c16d87cfd47,
+        0x97816a916871ca8d,
+        0xb85045b68181585d,
+        0x30644e72e131a029,
+    ];
+}
+
+/// The BLS12-377 curve's scalar field modulus, 253 bits, of two-adicity 47.
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub struct Bls12_377FrModulus;
+
+impl PrimeModulus256 for Bls12_377FrModulus {
+    const MODULUS: [u64; LIMBS] = [
+        0x0a11800000000001,
+        0x59aa76fed0000001,
+        0x60b44d1e5c37b001,
+        0x12ab655e9a2ca556,
+    ];
+}
+
+/// The Pallas curve's scalar field modulus, 255 bits, which is also Vesta's base field.
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub struct PallasFrModulus;
+
+impl PrimeModulus256 for PallasFrModulus {
+    // 2^254 + 45560315531506369815346746415080538113. Its third limb is zero.
+    const MODULUS: [u64; LIMBS] = [
+        0x8c46eb2100000001,
+        0x224698fc0994a8dd,
+        0,
+        0x4000000000000000,
+    ];
+}
+
+/// The Vesta curve's scalar field modulus, 255 bits, which is also Pallas' base field.
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub struct VestaFrModulus;
+
+impl PrimeModulus256 for VestaFrModulus {
+    // 2^254 + 45560315531419706090280762371685220353. Its third limb is zero.
+    const MODULUS: [u64; LIMBS] = [
+        0x992d30ed00000001,
+        0x224698fc094cf91b,
+        0,
+        0x4000000000000000,
+    ];
+}
+
+/// The secp256k1 curve's base field modulus, 2^256 - 2^32 - 977.
+///
+/// A full 256 bits, with no spare bit in the top limb, which is the one structural case the
+/// pairing-curve fields did not exercise.
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub struct Secp256k1FqModulus;
+
+impl PrimeModulus256 for Secp256k1FqModulus {
+    const MODULUS: [u64; LIMBS] = [
+        0xfffffffefffffc2f,
+        0xffffffffffffffff,
+        0xffffffffffffffff,
+        0xffffffffffffffff,
+    ];
+}
+
+/// The secp256k1 curve's scalar field modulus (the group order), a full 256 bits.
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub struct Secp256k1FrModulus;
+
+impl PrimeModulus256 for Secp256k1FrModulus {
+    const MODULUS: [u64; LIMBS] = [
+        0xbfd25e8cd0364141,
+        0xbaaedce6af48a03b,
+        0xfffffffffffffffe,
+        0xffffffffffffffff,
+    ];
+}
+
+/// The base field modulus of Curve25519 and Ed25519, 2^255 - 19.
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub struct Curve25519FqModulus;
+
+impl PrimeModulus256 for Curve25519FqModulus {
+    const MODULUS: [u64; LIMBS] = [
+        0xffffffffffffffed,
+        0xffffffffffffffff,
+        0xffffffffffffffff,
+        0x7fffffffffffffff,
+    ];
+}
+
+/// The scalar field modulus of Curve25519 and Ed25519, 2^252 + 27742317777372353535851937790883648493.
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub struct Curve25519FrModulus;
+
+impl PrimeModulus256 for Curve25519FrModulus {
+    const MODULUS: [u64; LIMBS] = [
+        0x5812631a5cf5d3ed,
+        0x14def9dea2f79cd6,
+        0,
+        0x1000000000000000,
+    ];
+}
+
+/// The BN254 curve's base field, of 254-bit prime order. Grumpkin's scalar field.
+pub type Bn254Fq = PrimeFieldElement256<Bn254FqModulus>;
+
+/// The BLS12-377 curve's scalar field, of 253-bit prime order and two-adicity 47.
+pub type Bls12_377Fr = PrimeFieldElement256<Bls12_377FrModulus>;
+
+/// The Pallas curve's scalar field, of 255-bit prime order and two-adicity 32.
+pub type PallasFr = PrimeFieldElement256<PallasFrModulus>;
+
+/// The Vesta curve's scalar field, of 255-bit prime order and two-adicity 32.
+pub type VestaFr = PrimeFieldElement256<VestaFrModulus>;
+
+/// The Pallas curve's base field: the same type as [`VestaFr`], since the two curves form a cycle.
+pub type PallasFq = VestaFr;
+
+/// The Vesta curve's base field: the same type as [`PallasFr`], since the two curves form a cycle.
+pub type VestaFq = PallasFr;
+
+/// The secp256k1 curve's base field, of order 2^256 - 2^32 - 977.
+pub type Secp256k1Fq = PrimeFieldElement256<Secp256k1FqModulus>;
+
+/// The secp256k1 curve's scalar field, of 256-bit prime order.
+pub type Secp256k1Fr = PrimeFieldElement256<Secp256k1FrModulus>;
+
+/// The base field of Curve25519 and Ed25519, of order 2^255 - 19.
+pub type Curve25519Fq = PrimeFieldElement256<Curve25519FqModulus>;
+
+/// The scalar field of Curve25519 and Ed25519, of 253-bit prime order.
+pub type Curve25519Fr = PrimeFieldElement256<Curve25519FrModulus>;
+
+/// BN254's base field modulus in decimal, as published.
+pub const BN254_FQ_MODULUS_DECIMAL: &str =
+    "21888242871839275222246405745257275088696311157297823662689037894645226208583";
+
+/// BLS12-377's scalar field modulus in decimal, as published.
+pub const BLS12_377_FR_MODULUS_DECIMAL: &str =
+    "8444461749428370424248824938781546531375899335154063827935233455917409239041";
+
+/// Pallas' scalar field modulus (Vesta's base field) in decimal, as published.
+pub const PALLAS_FR_MODULUS_DECIMAL: &str =
+    "28948022309329048855892746252171976963363056481941647379679742748393362948097";
+
+/// Vesta's scalar field modulus (Pallas' base field) in decimal, as published.
+pub const VESTA_FR_MODULUS_DECIMAL: &str =
+    "28948022309329048855892746252171976963363056481941560715954676764349967630337";
+
+/// secp256k1's base field modulus in decimal, as published.
+pub const SECP256K1_FQ_MODULUS_DECIMAL: &str =
+    "115792089237316195423570985008687907853269984665640564039457584007908834671663";
+
+/// secp256k1's scalar field modulus in decimal, as published.
+pub const SECP256K1_FR_MODULUS_DECIMAL: &str =
+    "115792089237316195423570985008687907852837564279074904382605163141518161494337";
+
+/// Curve25519's base field modulus in decimal, as published.
+pub const CURVE25519_FQ_MODULUS_DECIMAL: &str =
+    "57896044618658097711785492504343953926634992332820282019728792003956564819949";
+
+/// Curve25519's scalar field modulus in decimal, as published.
+pub const CURVE25519_FR_MODULUS_DECIMAL: &str =
+    "7237005577332262213973186563042994240857116359379907606001950938285454250989";
 
 #[cfg(test)]
 // `ark_ff::MontConfig` expands to a check of ark-ff's own `asm` feature, which is not a feature
@@ -1590,5 +1768,183 @@ mod tests {
 
         compare::<Bn254FrModulus, ArkBn254Fr>("BN254 Fr");
         compare::<Bls12_381FrModulus, ArkBls12_381Fr>("BLS12-381 Fr");
+    }
+
+    // === the #1369 fields ===
+    //
+    // Oracles declared from the same decimal strings as the constants above. The generators are
+    // the ones the arkworks curve crates publish; `MontConfig` requires one and nothing here uses it.
+
+    #[derive(MontConfig)]
+    #[modulus = "21888242871839275222246405745257275088696311157297823662689037894645226208583"]
+    #[generator = "3"]
+    struct ArkBn254FqConfig;
+    type ArkBn254Fq = Fp256<MontBackend<ArkBn254FqConfig, 4>>;
+
+    #[derive(MontConfig)]
+    #[modulus = "8444461749428370424248824938781546531375899335154063827935233455917409239041"]
+    #[generator = "22"]
+    struct ArkBls12_377FrConfig;
+    type ArkBls12_377Fr = Fp256<MontBackend<ArkBls12_377FrConfig, 4>>;
+
+    #[derive(MontConfig)]
+    #[modulus = "28948022309329048855892746252171976963363056481941647379679742748393362948097"]
+    #[generator = "5"]
+    struct ArkPallasFrConfig;
+    type ArkPallasFr = Fp256<MontBackend<ArkPallasFrConfig, 4>>;
+
+    #[derive(MontConfig)]
+    #[modulus = "28948022309329048855892746252171976963363056481941560715954676764349967630337"]
+    #[generator = "5"]
+    struct ArkVestaFrConfig;
+    type ArkVestaFr = Fp256<MontBackend<ArkVestaFrConfig, 4>>;
+
+    #[derive(MontConfig)]
+    #[modulus = "115792089237316195423570985008687907853269984665640564039457584007908834671663"]
+    #[generator = "3"]
+    struct ArkSecp256k1FqConfig;
+    type ArkSecp256k1Fq = Fp256<MontBackend<ArkSecp256k1FqConfig, 4>>;
+
+    #[derive(MontConfig)]
+    #[modulus = "115792089237316195423570985008687907852837564279074904382605163141518161494337"]
+    #[generator = "7"]
+    struct ArkSecp256k1FrConfig;
+    type ArkSecp256k1Fr = Fp256<MontBackend<ArkSecp256k1FrConfig, 4>>;
+
+    #[derive(MontConfig)]
+    #[modulus = "57896044618658097711785492504343953926634992332820282019728792003956564819949"]
+    #[generator = "2"]
+    struct ArkCurve25519FqConfig;
+    type ArkCurve25519Fq = Fp256<MontBackend<ArkCurve25519FqConfig, 4>>;
+
+    #[derive(MontConfig)]
+    #[modulus = "7237005577332262213973186563042994240857116359379907606001950938285454250989"]
+    #[generator = "2"]
+    struct ArkCurve25519FrConfig;
+    type ArkCurve25519Fr = Fp256<MontBackend<ArkCurve25519FrConfig, 4>>;
+
+    /// One declared field against its published decimal, its bit width and its oracle, then its
+    /// arithmetic against that oracle and squaring against multiplication.
+    ///
+    /// The limbs are checked against the decimal without the oracle, and the oracle's modulus
+    /// against the limbs, so agreement on arithmetic is agreement over the published field.
+    fn declared_field_is_the_published_one<M, O>(decimal: &str, bits: u32, seed: u64)
+    where
+        M: PrimeModulus256,
+        O: PrimeField<BigInt = ark_ff::BigInt<4>>,
+    {
+        let parsed = BigUInt::from_dec_str(decimal).expect("valid decimal");
+        assert_eq!(
+            limbs_from_big_uint(&parsed),
+            M::MODULUS,
+            "limbs of {decimal}"
+        );
+        assert_eq!(
+            256 - M::MODULUS[LIMBS - 1].leading_zeros(),
+            bits,
+            "bit width of {decimal}"
+        );
+        assert_eq!(O::MODULUS.0, M::MODULUS, "the oracle's modulus");
+
+        agrees_with_oracle::<M, O>(seed, 5_000);
+        square_agrees_with_mul::<M>(seed + 1, 5_000);
+    }
+
+    #[test]
+    fn test_bn254_fq_is_the_published_field() {
+        declared_field_is_the_published_one::<Bn254FqModulus, ArkBn254Fq>(
+            BN254_FQ_MODULUS_DECIMAL,
+            254,
+            13_690,
+        );
+    }
+
+    #[test]
+    fn test_bls12_377_fr_is_the_published_field() {
+        declared_field_is_the_published_one::<Bls12_377FrModulus, ArkBls12_377Fr>(
+            BLS12_377_FR_MODULUS_DECIMAL,
+            253,
+            13_691,
+        );
+    }
+
+    #[test]
+    fn test_pallas_fr_is_the_published_field() {
+        declared_field_is_the_published_one::<PallasFrModulus, ArkPallasFr>(
+            PALLAS_FR_MODULUS_DECIMAL,
+            255,
+            13_692,
+        );
+    }
+
+    #[test]
+    fn test_vesta_fr_is_the_published_field() {
+        declared_field_is_the_published_one::<VestaFrModulus, ArkVestaFr>(
+            VESTA_FR_MODULUS_DECIMAL,
+            255,
+            13_693,
+        );
+    }
+
+    #[test]
+    fn test_secp256k1_fq_is_the_published_field() {
+        declared_field_is_the_published_one::<Secp256k1FqModulus, ArkSecp256k1Fq>(
+            SECP256K1_FQ_MODULUS_DECIMAL,
+            256,
+            13_694,
+        );
+    }
+
+    #[test]
+    fn test_secp256k1_fr_is_the_published_field() {
+        declared_field_is_the_published_one::<Secp256k1FrModulus, ArkSecp256k1Fr>(
+            SECP256K1_FR_MODULUS_DECIMAL,
+            256,
+            13_695,
+        );
+    }
+
+    #[test]
+    fn test_curve25519_fq_is_the_published_field() {
+        declared_field_is_the_published_one::<Curve25519FqModulus, ArkCurve25519Fq>(
+            CURVE25519_FQ_MODULUS_DECIMAL,
+            255,
+            13_696,
+        );
+    }
+
+    #[test]
+    fn test_curve25519_fr_is_the_published_field() {
+        declared_field_is_the_published_one::<Curve25519FrModulus, ArkCurve25519Fr>(
+            CURVE25519_FR_MODULUS_DECIMAL,
+            253,
+            13_697,
+        );
+    }
+
+    /// Pallas and Vesta form a cycle: each curve's base field is the other's scalar field.
+    #[test]
+    fn test_pallas_and_vesta_base_fields_are_each_others_scalar_fields() {
+        assert_eq!(PallasFq::order_limbs(), VestaFr::order_limbs());
+        assert_eq!(VestaFq::order_limbs(), PallasFr::order_limbs());
+        assert_ne!(PallasFr::order_limbs(), VestaFr::order_limbs());
+    }
+
+    /// The edge residues a full-width modulus reaches: an input whose top limb is all ones
+    /// reduces, `p - 1` doubles to `p - 2` through the carry out of the top limb, and `-1` squares
+    /// to one. A 254-bit modulus leaves two spare bits, so none of these carries happen there.
+    #[test]
+    fn test_a_full_width_modulus_carries_out_of_the_top_limb() {
+        let minus_one = -Secp256k1Fq::one();
+        let mut p_minus_two = Secp256k1FqModulus::MODULUS;
+        p_minus_two[0] -= 2;
+        assert_eq!((minus_one + minus_one).canonical_limbs(), p_minus_two);
+        assert!((minus_one * minus_one).is_one());
+        assert!(minus_one.square().is_one());
+
+        let reduced = Secp256k1Fq::from_limbs_reduced([u64::MAX; LIMBS]);
+        // 2^256 - 1 - p = 2^32 + 976.
+        assert_eq!(reduced.canonical_limbs(), [(1 << 32) + 976, 0, 0, 0]);
+        assert!(Secp256k1Fq::from_canonical_limbs([u64::MAX; LIMBS]).is_none());
     }
 }

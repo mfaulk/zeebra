@@ -115,8 +115,8 @@ mod tests {
 
     use crate::{
         fields::{
-            Bls12_381FrModulus, Bn254Fr, Bn254FrModulus, Gf256, PrimeFieldElement256,
-            PrimeModulus256, Zp2, Zp2147483647,
+            Bls12_381FrModulus, Bn254Fr, Bn254FrModulus, Gf256, PallasFrModulus,
+            PrimeFieldElement256, PrimeModulus256, Secp256k1FqModulus, Zp2, Zp2147483647,
         },
         grobner::{
             benchmark_systems::{cyclic, planted},
@@ -346,6 +346,33 @@ mod tests {
                 "3",
                 "5",
                 "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+            ],
+        );
+    }
+
+    /// The same over Pallas' scalar field, the first declared modulus with a zero interior limb
+    /// (#1369): nothing above the field layer may assume the two original moduli.
+    #[test]
+    fn test_the_whole_pipeline_over_pallas_fr() {
+        the_whole_pipeline_over::<PallasFrModulus>(
+            3,
+            [
+                "2",
+                "13",
+                "28948022309329048855892746252171976963363056481941647379679742748393362948096",
+            ],
+        );
+    }
+
+    /// The same over secp256k1's base field, whose modulus fills all 256 bits.
+    #[test]
+    fn test_the_whole_pipeline_over_secp256k1_fq() {
+        the_whole_pipeline_over::<Secp256k1FqModulus>(
+            4,
+            [
+                "17",
+                "115792089237316195423570985008687907853269984665640564039457584007908834671662",
+                "98765432109876543210987654321098765432109876543210",
             ],
         );
     }
