@@ -86,4 +86,5 @@ Repeats at boundaries 7 and 8, seeds 2 and 3: Eco-12 2.91–3.09 s against 1.51 
 - No reserved, pinned read. The margins here (1.2× at the closest row, over 3× on four) are
   larger than this box's side-by-side noise, which the seed repeats put near 10%.
 - Katsura-11 is not in the M36 panel and was not run. Untouched rows were not run.
-- 64-bit primes beyond Eco-12 at Goldilocks.
+- 64-bit primes beyond Eco-12 at Goldilocks. Counted since on dense MQ and Eco-13:
+  [`m37-handover-64-bit.md`](m37-handover-64-bit.md) (#1417).
