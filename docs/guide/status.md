@@ -21,9 +21,20 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
-- **M36**, [probabilistic solving](../MILESTONE-PROBABILISTIC-SOLVING.md), the current milestone
-  (planned, nothing measured yet): probabilistic routes with a stated error bound, scored against
-  grobx guarantee for guarantee at one worker and in parallel, plus one verified solution point.
+- **M36**, [probabilistic solving](../MILESTONE-PROBABILISTIC-SOLVING.md#13-integration-report-1328),
+  closed as research delivered with its probabilistic target missed (measured at `c1dc7157`,
+  untouched rows, 64-bit primes, bench host):
+  - No probabilistic route in Zeebra beats its exact signature route. Monte Carlo conventional F4
+    is 1.34–2.46× behind grobx's default at one worker and slower than Zeebra's exact arm at 16.
+  - The exact dispatcher against grobx's probabilistic default, one worker: 0.92–1.03 on
+    Chandrasekhar-H and Katsura, 1.11–1.40 on Eco, 1.34–1.38 on dense MQ, 0.49 on Noon-10 and
+    1.86 on Noon-9.
+  - Against grobx with its random tests closed, an exact comparison, Zeebra is at or under 1.06
+    on every row but Noon-9 (1.92). At 16 workers against grobx's one thread it is 0.12–0.82,
+    Noon-9 aside.
+  - The largest gap is the 31-bit field: 1.79–3.76× behind grobx's default at 2³¹ − 1 (measured
+    at `4ab1027c`, development rows).
+  - Eco-14 and Chandrasekhar-H 14 now complete under the default 3 GB live budget.
 - **M35**, [finite-field competitiveness](../MILESTONE-FINITE-FIELD-COMPETITIVENESS.md), closed
   as research delivered with its competitive target missed: close the one-worker gap to grobx on
   prime-field reduced bases by improving the engines themselves, through exact certified zero skipping, carrying signature work into
