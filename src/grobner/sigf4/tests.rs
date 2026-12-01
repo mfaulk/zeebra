@@ -1172,6 +1172,73 @@ fn test_prime31_lane_min_reuse_bounds_the_rule() {
     assert_eq!(prime31_lane_batches(&system, u32::MAX).0, 0);
 }
 
+/// The basis and `(scan_batches, lane_batches, batches)` of a run with `column_scan` set.
+fn column_scan_run<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    column_scan: bool,
+    workers: usize,
+) -> (Vec<MultivariatePolynomial<N, F>>, (usize, usize, usize)) {
+    let options = SigF4Options {
+        column_scan,
+        workers,
+        parallel_cascade: workers > 1,
+        ..SigF4Options::default()
+    };
+    let (basis, statistics) = sig_f4_reported(system, GREVLEX, &options);
+    (
+        basis.unwrap(),
+        (
+            statistics.scan_batches,
+            statistics.lane_batches,
+            statistics.batches,
+        ),
+    )
+}
+
+/// #1407: over a 64-bit field the column scan is on by default, takes some Katsura-7 batches and
+/// never the first, and leaves the basis the touched-word route's, serially and on a team.
+#[test]
+fn test_column_scan_keeps_the_basis_over_goldilocks() {
+    use crate::fields::Zp18446744069414584321 as Goldilocks;
+    assert!(SigF4Options::default().column_scan);
+    let system = katsura::<7, Goldilocks>();
+    let (expected, (none, _, _)) = column_scan_run(&system, false, 1);
+    assert_eq!(none, 0);
+    for workers in [1, 4] {
+        let (basis, (scans, lanes, batches)) = column_scan_run(&system, true, workers);
+        assert_eq!(basis, expected, "{workers} workers");
+        assert_eq!(lanes, 0);
+        assert!(0 < scans && scans < batches, "{scans} of {batches} batches");
+    }
+}
+
+/// #1407: Noon's batches are wide and spend few products on each target, so the rule scans a
+/// smaller share of them than of Katsura's, and the basis is unchanged either way.
+#[test]
+fn test_column_scan_rule_scans_less_of_noon() {
+    use crate::{fields::Zp18446744069414584321 as Goldilocks, grobner::benchmark_systems::noon};
+    let system = noon::<6, Goldilocks>();
+    let (expected, _) = column_scan_run(&system, false, 1);
+    let (basis, (noon_scans, _, noon_batches)) = column_scan_run(&system, true, 1);
+    assert_eq!(basis, expected);
+    let (_, (scans, _, batches)) = column_scan_run(&katsura::<7, Goldilocks>(), true, 1);
+    assert!(
+        noon_scans * batches < scans * noon_batches,
+        "Noon {noon_scans} of {noon_batches}, Katsura {scans} of {batches}"
+    );
+}
+
+/// #1407: a lane batch does not scan; the two counts are disjoint.
+#[test]
+fn test_column_scan_yields_to_the_lane() {
+    use crate::fields::BabyBear;
+    let (_, (scans, lanes, batches)) = column_scan_run(&katsura::<7, BabyBear>(), true, 1);
+    assert!(
+        lanes > 0 && scans + lanes <= batches,
+        "{scans} + {lanes} of {batches}"
+    );
+}
+
 /// #1240: the run with id-backed basis terms against the default, under `options`: the same
 /// pairs, batches (rows and outcomes, term for term), counters and reduced basis. Returns the two
 /// runs' basis term bytes, default first.
