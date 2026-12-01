@@ -118,9 +118,14 @@ and refuses to run, as intended. Under Rosetta 2, an `x86_64-apple-darwin` build
 BMI2, ADX or AVX2 (`arch -x86_64 sysctl machdep.cpu.features`). A static
 `x86_64-unknown-linux-musl` build with `+bmi2,+adx` links with `rust-lld`, but it has not been run:
 QEMU user mode (`-cpu max`), the one local emulator with ADX, was out of reach because Docker's
-daemon hung. **So the assembly path's agreement with Zeebra is not yet verified anywhere.** The
-harness checks every row before it times anything, and the driver's `cargo test` runs the same
-checks. Run that test first on the bench host, in the asm build.
+daemon hung.
+
+**The assembly path agrees with Zeebra on the bench host** (Threadripper PRO 5995WX, rustc 1.99.1,
+this branch rebased onto `b0655a74`). With `RUSTFLAGS="-C target-cpu=native"`, the driver's
+`cargo test --release` passes both field checks in the asm build, and the binary's header prints
+`asm (live)`. Built without those flags, the same binary exits with status 2 and the rebuild
+message, so the refusal works on x86-64 too. No timing was taken: that run was not under a
+reservation.
 
 ## Left for the bench host
 
