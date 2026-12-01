@@ -28,6 +28,8 @@ pub mod dispatch;
 mod engine;
 #[cfg(feature = "research-sigf4")]
 pub mod handover;
+#[cfg(feature = "research-lane-census")]
+pub mod lane_census;
 #[cfg(feature = "research-sigf4-replay")]
 pub mod replay;
 #[cfg(feature = "research-run-test")]

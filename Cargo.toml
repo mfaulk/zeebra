@@ -134,6 +134,11 @@ research-adjacent = ["research-sigf4"]
 # combinations cost when reduced for real. Serial cascade only; off in every timed binary.
 research-run-test = ["research-sigf4"]
 
+# #1414's count (`sigf4::lane_census`): rows and entries the serial signature cascade converts into
+# and out of lane form, the batches the reuse rule keeps on field rows, and the lane kernel's work
+# by arm, on TSC clocks. Opt-in per thread; off in every timed binary.
+research-lane-census = ["research-sigf4"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 research-zdd = []

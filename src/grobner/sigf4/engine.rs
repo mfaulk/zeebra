@@ -1483,6 +1483,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let field_copies = lane.is_none();
         #[cfg(feature = "research-sigf4-split")]
         let reducer_entries: u64 = reducer_rows.iter().map(|r| r.len() as u64).sum();
+        #[cfg(feature = "research-lane-census")]
+        let census_start = super::lane_census::ticks();
         let lane_rows: Vec<LaneRow> = match &lane {
             None => Vec::new(),
             Some(lane) if field_copies => reducer_rows
@@ -1494,6 +1496,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .map(|row| LaneRow::from_monic(lane, LaneKernel::default(), &row))
                 .collect(),
         };
+        #[cfg(feature = "research-lane-census")]
+        super::lane_census::batch(
+            census_start,
+            lane.as_ref().map(|_| lane_rows.as_slice()),
+            reducer_count,
+            entries,
+            targets.iter().map(|t| t.1.len()).sum(),
+        );
         let lane_bytes: usize = lane_rows.iter().map(LaneRow::bytes).sum();
         let block = ReducerBlock {
             order,
@@ -1648,6 +1658,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
             #[cfg(feature = "research-sigf4-split")]
             let mut cascade = 0u64;
+            #[cfg(feature = "research-lane-census")]
+            super::lane_census::row_begin(entries.len());
             let (mut out, later) = workspace.reduce_pivots(&entries, |c| {
                 let pivot = if let Some(pivot) = block.admissible_pivot(c, &t) {
                     Some(pivot)
@@ -1675,8 +1687,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     pivot.as_ref().map(|p| p.products() as usize + 1),
                     pivot.is_some() && !block.admits(c, &t),
                 );
+                #[cfg(feature = "research-lane-census")]
+                super::lane_census::pivot(pivot.as_ref());
                 pivot
             });
+            #[cfg(feature = "research-lane-census")]
+            super::lane_census::row_end(out.len(), later);
             #[cfg(feature = "research-sigf4-replay")]
             replay.end(earlier, out.first().map(|e| e.0));
             #[cfg(feature = "research-sigf4-split")]
@@ -2376,7 +2392,14 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
         F: FiniteField,
     {
         match (&self.lane, lane_row) {
-            (Some((lane, _)), Some(lane_row)) if row.is_empty() => lane_row.to_field(lane),
+            (Some((lane, _)), Some(lane_row)) if row.is_empty() => {
+                #[cfg(feature = "research-lane-census")]
+                let census_start = super::lane_census::ticks();
+                let row = lane_row.to_field(lane);
+                #[cfg(feature = "research-lane-census")]
+                super::lane_census::back(census_start, row.len());
+                row
+            }
             _ => row,
         }
     }
@@ -2387,7 +2410,14 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
         F: FiniteField,
     {
         match &self.lane {
-            Some((lane, rows)) if !self.field_copies => rows[k].to_field(lane),
+            Some((lane, rows)) if !self.field_copies => {
+                #[cfg(feature = "research-lane-census")]
+                let census_start = super::lane_census::ticks();
+                let row = rows[k].to_field(lane);
+                #[cfg(feature = "research-lane-census")]
+                super::lane_census::back(census_start, row.len());
+                row
+            }
             _ => self.rows[k].clone(),
         }
     }
@@ -2412,9 +2442,17 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     where
         F: FiniteField,
     {
-        self.lane
+        #[cfg(feature = "research-lane-census")]
+        let census_start = super::lane_census::ticks();
+        let lane_row = self
+            .lane
             .as_ref()
-            .map(|(lane, _)| LaneRow::from_monic(lane, LaneKernel::default(), row))
+            .map(|(lane, _)| LaneRow::from_monic(lane, LaneKernel::default(), row));
+        #[cfg(feature = "research-lane-census")]
+        if lane_row.is_some() {
+            super::lane_census::element_in(census_start, row.len());
+        }
+        lane_row
     }
 }
 

@@ -657,6 +657,16 @@ impl LaneRow {
         self.nonzeros
     }
 
+    /// #1414's census: the cells one application visits if the row is stored dense.
+    #[cfg(feature = "research-lane-census")]
+    pub fn census_dense_cells(&self) -> Option<u64> {
+        match &self.body {
+            Body::Small(Pivot::Dense { values, .. }) => Some(values.len() as u64),
+            Body::ThirtyOne(Pivot::Dense { values, .. }) => Some(values.len() as u64),
+            _ => None,
+        }
+    }
+
     /// Bytes the row holds on the heap.
     pub fn bytes(&self) -> usize {
         match &self.body {
