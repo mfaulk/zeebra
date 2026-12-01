@@ -277,6 +277,23 @@ impl<const P: u64> FiniteField for PrimeFieldElement64<P> {
         )
     }
 
+    fn prime64_lane() -> Option<crate::linalg::lane::Lane<Self>> {
+        // Goldilocks is held canonically and every other odd modulus from 2^32 in Montgomery
+        // form; both are linear, and `lane_fold` reads either.
+        if P < crate::linalg::lane::MIN_LANE64_PRIME
+            || !(P == GOLDILOCKS || montgomery::uses_montgomery(P))
+        {
+            return None;
+        }
+        crate::linalg::lane::Lane::new_64(
+            P,
+            |element| element.value,
+            |raw| Self { value: raw },
+            Self::value,
+            lane_fold::<P>,
+        )
+    }
+
     fn new(val: u64) -> Self {
         Self {
             value: montgomery::to_internal::<P>(val % P),
@@ -450,6 +467,23 @@ const fn reduce_goldilocks(t: u128) -> u64 {
         r - GOLDILOCKS
     } else {
         r
+    }
+}
+
+/// `t mod P` for any `t < 2^128`: the 64-bit lane's read of a cell (#1408), for Goldilocks and the
+/// Montgomery moduli.
+///
+/// Goldilocks reduces `t` directly. For a Montgomery modulus, `t' = (hi mod P) 2^64 + lo` is
+/// congruent to `t` and below `P R`, so `redc(t')` is `t R^-1 mod P`, and a Montgomery product
+/// with `R^2` gives `t mod P`. Representation plays no part: the result is the residue of `t`.
+#[inline(always)]
+fn lane_fold<const P: u64>(t: u128) -> u64 {
+    if P == GOLDILOCKS {
+        reduce_goldilocks(t)
+    } else {
+        let high = ((t >> 64) as u64) % P;
+        let folded = (u128::from(high) << 64) | u128::from(t as u64);
+        montgomery::mul::<P>(montgomery::redc::<P>(folded), montgomery::r2_mod_p(P))
     }
 }
 

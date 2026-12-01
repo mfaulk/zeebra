@@ -163,7 +163,10 @@ fn run<const N: usize, F: FiniteField>(args: &Args) {
 /// with the order rotated, every output checked against the first.
 fn tune<F: FiniteField>(matrix: SparseMatrix<F>, split: usize, head: &str) {
     let lane = lane::<F>();
-    let modulus = Modulus::new(lane.modulus()).expect("a prime below 2^26");
+    let modulus = u32::try_from(lane.modulus())
+        .ok()
+        .and_then(Modulus::new)
+        .expect("a prime below 2^26");
     let (mut residual, _) = sweep_to_dense(&lane, &matrix, split, &mut BlockedCounts::default());
     drop(matrix);
     residual.retain_nonzero_rows();
@@ -209,7 +212,10 @@ fn tune<F: FiniteField>(matrix: SparseMatrix<F>, split: usize, head: &str) {
 
 fn split_arm<F: FiniteField>(args: &Args, matrix: SparseMatrix<F>, split: usize, head: &str) {
     let lane = lane::<F>();
-    let modulus = Modulus::new(lane.modulus()).expect("a prime below 2^26");
+    let modulus = u32::try_from(lane.modulus())
+        .ok()
+        .and_then(Modulus::new)
+        .expect("a prime below 2^26");
     let columns = matrix.num_columns();
     let mut reducer_lead = vec![false; columns];
     for row in &matrix.rows()[..split] {

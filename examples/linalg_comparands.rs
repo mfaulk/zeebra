@@ -274,7 +274,11 @@ fn rref_arm<F: FiniteField + Send + Sync>(
         }
         "blocked" => {
             let lane = F::small_prime_lane().ok_or("no small-prime lane for this prime")?;
-            if Modulus::new(lane.modulus()).is_none() {
+            if u32::try_from(lane.modulus())
+                .ok()
+                .and_then(Modulus::new)
+                .is_none()
+            {
                 return Err("the blocked arm needs a prime below 2^26".into());
             }
             let columns: Vec<usize> = (0..matrix.num_columns()).collect();
