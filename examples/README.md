@@ -227,3 +227,4 @@ These drive cross-engine comparisons; see
 | `m5gb_paper_reference` | Zeebra's side of the M5GB paper-reference harness. |
 | `public_corpus` | One public corpus input per process, checked against its reference basis. |
 | `wide_corpus` | The wide corpus, every input reproducing its frozen SHA-256 pin. |
+| `linear_generator_count` | Linear generators, led variables and substitutions across the corpora ([note](../docs/research/m37-linear-generator-count.md)). |
