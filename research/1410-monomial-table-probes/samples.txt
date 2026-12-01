@@ -1,0 +1,51 @@
+== gen-chandrasekhar-h-12.txt
+Sort by top of stack, same collapsed (when >= 5):
+        zeebra::linalg::lane::LaneWorkspace$LT$F$GT$::reduce  (in m34_base)        672
+        zeebra::grobner::sigf4::signature::SyzygyStore$LT$_$GT$::covering_masked  (in m34_base)        360
+        zeebra::util::sha256::Sha256::compress  (in m34_base)        227
+        zeebra::grobner::sigf4::engine::Engine$LT$_$C$F$GT$::batch  (in m34_base)        157
+        <deduplicated_symbol>  (in m34_base)        142
+        zeebra::grobner::sigf4::table::MonomialTable$LT$_$GT$::find_or_insert  (in m34_base)        109
+        zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp  (in m34_base)        78
+        core::slice::sort::unstable::quicksort::quicksort  (in m34_base)        77
+        _platform_memmove  (in libsystem_platform.dylib)        72
+        _RNvNtCsl8K0bEFm1U0_4core3fmt5write  (in m34_base)        70
+        _RNvMsa_NtCsl8K0bEFm1U0_4core3fmtNtB5_9Formatter12pad_integral  (in m34_base)        57
+        _RNvXsZ_NtCs1OjIl8oxbrv_5alloc6stringNtB5_6StringNtNtCsl8K0bEFm1U0_4core3fmt5Write9write_str  (in m34_base)        45
+        zeebra::poly::multivariate::monomial_arithmetic::_$LT$impl$u20$core..ops..arith..Mul$u20$for$u20$$RF$zeebra..poly..multivariate..monomial..Monomial$LT$_$GT$$GT$::mul  (in m34_base)        37
+        _RNvMsa_NtCsl8K0bEFm1U0_4core3fmtNtB5_9Formatter3pad  (in m34_base)        36
+        _RNvXs8_NtNtNtCsl8K0bEFm1U0_4core3fmt3num3impmNtB9_7Display3fmt  (in m34_base)        31
+== katsura-12.txt
+Sort by top of stack, same collapsed (when >= 5):
+        zeebra::linalg::lane::LaneWorkspace$LT$F$GT$::reduce  (in m34_base)        415
+        zeebra::util::sha256::Sha256::compress  (in m34_base)        105
+        <deduplicated_symbol>  (in m34_base)        70
+        core::slice::sort::unstable::quicksort::quicksort  (in m34_base)        51
+        zeebra::grobner::sigf4::table::MonomialTable$LT$_$GT$::find_or_insert  (in m34_base)        44
+        _RNvMsa_NtCsl8K0bEFm1U0_4core3fmtNtB5_9Formatter12pad_integral  (in m34_base)        29
+        _RNvNtCsl8K0bEFm1U0_4core3fmt5write  (in m34_base)        29
+        _platform_memmove  (in libsystem_platform.dylib)        26
+        zeebra::poly::multivariate::monomial_arithmetic::_$LT$impl$u20$core..ops..arith..Mul$u20$for$u20$$RF$zeebra..poly..multivariate..monomial..Monomial$LT$_$GT$$GT$::mul  (in m34_base)        25
+        _RNvXsZ_NtCs1OjIl8oxbrv_5alloc6stringNtB5_6StringNtNtCsl8K0bEFm1U0_4core3fmt5Write9write_str  (in m34_base)        20
+        _RNvMsa_NtCsl8K0bEFm1U0_4core3fmtNtB5_9Formatter3pad  (in m34_base)        16
+        zeebra::grobner::sigf4::engine::Engine$LT$_$C$F$GT$::batch  (in m34_base)        13
+        zeebra::grobner::sigf4::engine::Engine$LT$_$C$F$GT$::eliminate  (in m34_base)        11
+        zeebra::grobner::sigf4::engine::View$LT$_$C$F$GT$::intern_times  (in m34_base)        11
+        zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp  (in m34_base)        11
+== mq-full-12-s0.txt
+Sort by top of stack, same collapsed (when >= 5):
+        zeebra::linalg::lane::LaneWorkspace$LT$F$GT$::reduce  (in m34_base)        2143
+        zeebra::grobner::sigf4::engine::columns::_$LT$impl$u20$zeebra..grobner..sigf4..engine..Engine$LT$_$C$F$GT$$GT$::interreduce_in_columns  (in m34_base)        744
+        zeebra::util::sha256::Sha256::compress  (in m34_base)        344
+        <deduplicated_symbol>  (in m34_base)        224
+        core::slice::sort::unstable::quicksort::quicksort  (in m34_base)        182
+        zeebra::grobner::sigf4::table::MonomialTable$LT$_$GT$::find_or_insert  (in m34_base)        171
+        _RNvNtCsl8K0bEFm1U0_4core3fmt5write  (in m34_base)        99
+        _platform_memmove  (in libsystem_platform.dylib)        84
+        _RNvMsa_NtCsl8K0bEFm1U0_4core3fmtNtB5_9Formatter12pad_integral  (in m34_base)        75
+        _RNvXsZ_NtCs1OjIl8oxbrv_5alloc6stringNtB5_6StringNtNtCsl8K0bEFm1U0_4core3fmt5Write9write_str  (in m34_base)        70
+        _RNvMsa_NtCsl8K0bEFm1U0_4core3fmtNtB5_9Formatter3pad  (in m34_base)        63
+        _RNvXs8_NtNtNtCsl8K0bEFm1U0_4core3fmt3num3impmNtB9_7Display3fmt  (in m34_base)        50
+        madvise  (in libsystem_kernel.dylib)        48
+        zeebra::poly::multivariate::monomial_arithmetic::_$LT$impl$u20$core..ops..arith..Mul$u20$for$u20$$RF$zeebra..poly..multivariate..monomial..Monomial$LT$_$GT$$GT$::mul  (in m34_base)        48
+        zeebra::grobner::sigf4::engine::View$LT$_$C$F$GT$::intern_times  (in m34_base)        34
