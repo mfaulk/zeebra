@@ -56,6 +56,9 @@ def main():
     p.add_argument('--target', type=Path, required=True)
     p.add_argument('--test', action='store_true', help="run the gate's and the driver's tests")
     p.add_argument('--jobs', type=int, default=8)
+    p.add_argument('--profile', choices=('release', 'release-fat'), default='release',
+                   help="the driver's own `release` (thin LTO, 16 units; #1459), or fat LTO at one "
+                        'unit as M36 was built. Build it as the Zeebra arm beside it is built')
     a = p.parse_args()
     target = a.target.resolve()
     for forbidden in (Path.home().resolve(), REPO.resolve()):
@@ -74,8 +77,9 @@ def main():
     ident = identity(changed, tree)
     (driver / 'research-identity.json').write_text(json.dumps(ident, sort_keys=True, indent=2) + '\n')
     (target / 'tmp').mkdir()
-    env = dict(os.environ, CARGO_TARGET_DIR=str(target / 'build'), TMPDIR=str(target / 'tmp'),
-               RUSTC_WRAPPER='', CARGO_PROFILE_RELEASE_LTO='fat', CARGO_PROFILE_RELEASE_CODEGEN_UNITS='1')
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target / 'build'), TMPDIR=str(target / 'tmp'), RUSTC_WRAPPER='')
+    if a.profile == 'release-fat':
+        env.update(CARGO_PROFILE_RELEASE_LTO='fat', CARGO_PROFILE_RELEASE_CODEGEN_UNITS='1')
     if platform.machine() in ('x86_64', 'AMD64'):
         env['RUSTFLAGS'] = '-C target-cpu=x86-64-v3'  # as the normal driver (grobx-pin.sh)
     run = lambda *argv, cwd=driver: subprocess.run(argv, cwd=cwd, env=env, check=True)  # noqa: E731
@@ -88,7 +92,7 @@ def main():
             '-p', 'grobx', '--lib', 'research_gates::tests')
     binary = target / 'build/release/grobx-driver'
     print(json.dumps({'binary': str(binary), 'sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
-                      'identity': ident}, indent=2))
+                      'profile': a.profile, 'identity': ident}, indent=2))
 
 
 if __name__ == '__main__':

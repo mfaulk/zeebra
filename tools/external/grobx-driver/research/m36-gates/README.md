@@ -44,7 +44,9 @@ python3 tools/external/grobx-driver/research/m36-gates/provision.py \
 
 The provisioner checks the tree against a pinned digest and each edited file against its own,
 copies both into the private target, applies `overlay.py` and builds. The build uses the normal
-driver's toolchain and release settings, with `x86-64-v3` on x86. It prints the binary, its SHA-256
+driver's toolchain and its `release` profile (thin LTO, 16 units), with `x86-64-v3` on x86;
+`--profile release-fat` builds it with fat LTO at one unit, as M36's was. Build it the way the
+Zeebra arm beside it is built (#1459). It prints the binary, its SHA-256
 and the identity. `--test` runs the driver's tests with the gate's (`driver-tests.rs`) and the gate
 module's own. That last step resolves upstream's whole workspace and may fetch registry metadata,
 locked.
