@@ -236,6 +236,17 @@ impl<F> Lane<F> {
         }
     }
 
+    /// The storage policy for this lane's rows: [`LaneKernel::default`] in the narrow lanes. A
+    /// 64-bit lane's pivot goes dense only from [`LaneKernel::DENSE_PERCENT_64`] of its span.
+    pub fn kernel(&self) -> LaneKernel {
+        match self.kind {
+            Kind::Small | Kind::ThirtyOne => LaneKernel::default(),
+            Kind::SixtyFour => LaneKernel {
+                dense_percent: LaneKernel::DENSE_PERCENT_64,
+            },
+        }
+    }
+
     /// Bytes one working-row cell takes: 4 in the small lane, 8 in the 31-bit lane, 16 in the
     /// 64-bit lane.
     pub fn cell_bytes(&self) -> usize {
@@ -630,6 +641,12 @@ impl Default for LaneKernel {
 }
 
 impl LaneKernel {
+    /// The 64-bit lane's density threshold, from [`Lane::kernel`]. From half its span a dense row
+    /// of `u64` values takes no more bytes than the `(u32, u64)` field row it replaces. At the
+    /// default 25%, Katsura-12 over Goldilocks took 1.3x the field route's peak RSS and ran 1.35x
+    /// slower than at 50% (#1408): cells for the zeros cost 16 bytes and an add each.
+    pub const DENSE_PERCENT_64: u32 = 50;
+
     /// [`crate::linalg::reduce_rows_against_pivots_with`] through a lane.
     ///
     /// # Panics
@@ -1863,5 +1880,33 @@ mod tests {
         assert_eq!(sparse.to_field(&lane), row);
         assert_eq!(lane.cell_bytes(), 16);
         assert_eq!(lane.canonical(&Gf59::new(W59 - 1)), W59 - 1);
+    }
+
+    /// A 64-bit lane row goes dense only from half its span, where it is no larger than its field
+    /// row; the narrow lanes keep the default.
+    #[test]
+    fn test_64_bit_lane_rows_go_dense_from_half_their_span() {
+        let lane = Goldilocks::prime64_lane().unwrap();
+        assert_eq!(lane.kernel().dense_percent, 50);
+        assert_eq!(
+            Zp31::small_prime_lane().unwrap().kernel(),
+            LaneKernel::default()
+        );
+        assert_eq!(
+            BabyBear::prime31_lane().unwrap().kernel(),
+            LaneKernel::default()
+        );
+        // Lead at 0, then 100 columns of span holding 49 or 50 nonzeros.
+        let row = |nonzeros: u32| -> Vec<(u32, Goldilocks)> {
+            std::iter::once((0, Goldilocks::one()))
+                .chain((1..=nonzeros).map(|k| (2 * k - 1, Goldilocks::new(7))))
+                .chain(std::iter::once((100, Goldilocks::new(3))))
+                .collect()
+        };
+        let sparse = LaneRow::from_monic(&lane, lane.kernel(), &row(48));
+        let dense = LaneRow::from_monic(&lane, lane.kernel(), &row(49));
+        assert_eq!(sparse.bytes(), 49 * 12);
+        assert_eq!(dense.bytes(), 100 * 8);
+        assert!(dense.bytes() <= 50 * std::mem::size_of::<(u32, Goldilocks)>());
     }
 }
