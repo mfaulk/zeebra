@@ -39,7 +39,8 @@
 //! cargo run --release --example poly_vs_arkworks -- stage4 quick
 //! ```
 //!
-//! `max=K` caps the transform rows at `2^K` (default 20), `poly-max=K` the polynomial rows
+//! `min=K` starts every size range at `2^K` (default 10; above 10 the multiplication kernels are
+//! skipped), `max=K` caps the transform rows at `2^K` (default 20), `poly-max=K` the polynomial rows
 //! (default 18), `quick` sets both to 14, and a field name (`bn254_fr`, `bls12_381_fr`,
 //! `babybear`, `goldilocks`) restricts the run to that field.
 //!
@@ -480,14 +481,15 @@ fn time_case<Z: FromLimbs, A: FftField + PrimeField>(field: &str, c: &Case<Z, A>
     }
 }
 
-/// Stage 3 over one field: transforms to `2^max_log`, polynomial rows to `2^poly_max`.
+/// Stage 3 over one field: transforms from `2^min_log` to `2^max_log`, polynomial rows to `2^poly_max`.
 fn stage3<Z: FromLimbs, A: FftField + PrimeField>(
     field: &str,
+    min_log: u32,
     max_log: u32,
     poly_max: u32,
     seed: u64,
 ) {
-    for k in (10..=max_log.max(poly_max)).step_by(2) {
+    for k in (min_log..=max_log.max(poly_max)).step_by(2) {
         let ops: Vec<&str> = STAGE3_OPS
             .iter()
             .copied()
@@ -515,7 +517,12 @@ fn check_mul<Z: FromLimbs, A: PrimeField>(a: &[A], b: &[A]) {
 }
 
 /// Stage 4 over one (field, ark representation) pair: `mul`, `mul_chain`, and `fft` to `2^max_log`.
-fn stage4<Z: FromLimbs, A: FftField + PrimeField>(field: &str, max_log: u32, seed: u64) {
+fn stage4<Z: FromLimbs, A: FftField + PrimeField>(
+    field: &str,
+    min_log: u32,
+    max_log: u32,
+    seed: u64,
+) {
     let mut rng = StdRng::seed_from_u64(seed);
     let mut aa = random_vec::<A>(N, &mut rng);
     let ab = random_vec::<A>(N, &mut rng);
@@ -525,47 +532,50 @@ fn stage4<Z: FromLimbs, A: FftField + PrimeField>(field: &str, max_log: u32, see
     let mut out_z = vec![Z::one(); N];
     let mut out_a = vec![A::ONE; N];
 
-    row(
-        field,
-        "mul_chain",
-        "4096",
-        ROUNDS,
-        N,
-        || {
-            let mut x = black_box(za[3]);
-            for &y in black_box(&zb) {
-                x *= y;
-            }
-            black_box(x);
-        },
-        || {
-            let mut x = black_box(aa[3]);
-            for &y in black_box(&ab) {
-                x *= y;
-            }
-            black_box(x);
-        },
-    );
-    row(
-        field,
-        "mul",
-        "4096",
-        ROUNDS,
-        N,
-        || {
-            for ((o, &x), &y) in out_z.iter_mut().zip(black_box(&za)).zip(black_box(&zb)) {
-                *o = x * y;
-            }
-            black_box(&out_z);
-        },
-        || {
-            for ((o, &x), &y) in out_a.iter_mut().zip(black_box(&aa)).zip(black_box(&ab)) {
-                *o = x * y;
-            }
-            black_box(&out_a);
-        },
-    );
-    for k in (10..=max_log).step_by(2) {
+    // The multiplication kernels belong to the first size range, so a large-size run skips them.
+    if min_log <= 10 {
+        row(
+            field,
+            "mul_chain",
+            "4096",
+            ROUNDS,
+            N,
+            || {
+                let mut x = black_box(za[3]);
+                for &y in black_box(&zb) {
+                    x *= y;
+                }
+                black_box(x);
+            },
+            || {
+                let mut x = black_box(aa[3]);
+                for &y in black_box(&ab) {
+                    x *= y;
+                }
+                black_box(x);
+            },
+        );
+        row(
+            field,
+            "mul",
+            "4096",
+            ROUNDS,
+            N,
+            || {
+                for ((o, &x), &y) in out_z.iter_mut().zip(black_box(&za)).zip(black_box(&zb)) {
+                    *o = x * y;
+                }
+                black_box(&out_z);
+            },
+            || {
+                for ((o, &x), &y) in out_a.iter_mut().zip(black_box(&aa)).zip(black_box(&ab)) {
+                    *o = x * y;
+                }
+                black_box(&out_a);
+            },
+        );
+    }
+    for k in (min_log..=max_log).step_by(2) {
         let c = Case::<Z, A>::new(1 << k, seed);
         check_case(&c, &["fft"]);
         time_case(field, &c, &["fft"]);
@@ -581,6 +591,7 @@ fn main() {
             .map_or(default, |v| v.parse().expect("a number"))
     };
     let quick = flag("quick");
+    let min_log = value("min", 10);
     let max_log = value("max", if quick { 14 } else { 20 });
     let poly_max = value("poly-max", if quick { 14 } else { 18 });
     let (s3, s4) = match (flag("stage3"), flag("stage4")) {
@@ -606,24 +617,25 @@ fn main() {
     println!("field\top\tsize\tunit\tzeebra\tark\tratio_of_min\tmedian_round_ratio");
     if s3 && run("bn254_fr") {
         stage3::<PrimeFieldElement256<Bn254FrModulus>, ArkBn254Fr>(
-            "bn254_fr", max_log, poly_max, 1364,
+            "bn254_fr", min_log, max_log, poly_max, 1364,
         );
     }
     if s3 && run("bls12_381_fr") {
         stage3::<PrimeFieldElement256<Bls12_381FrModulus>, ArkBls12_381Fr>(
             "bls12_381_fr",
+            min_log,
             max_log,
             poly_max,
             1365,
         );
     }
     if s4 && run("babybear") {
-        stage4::<BabyBear, ArkBabyBear>("babybear/fp64", max_log, 1366);
-        stage4::<BabyBear, ArkBabyBearSmall>("babybear/smallfp", max_log, 1366);
+        stage4::<BabyBear, ArkBabyBear>("babybear/fp64", min_log, max_log, 1366);
+        stage4::<BabyBear, ArkBabyBearSmall>("babybear/smallfp", min_log, max_log, 1366);
     }
     if s4 && run("goldilocks") {
-        stage4::<Goldilocks, ArkGoldilocks>("goldilocks/fp64", max_log, 1367);
-        stage4::<Goldilocks, ArkGoldilocksSmall>("goldilocks/smallfp", max_log, 1367);
+        stage4::<Goldilocks, ArkGoldilocks>("goldilocks/fp64", min_log, max_log, 1367);
+        stage4::<Goldilocks, ArkGoldilocksSmall>("goldilocks/smallfp", min_log, max_log, 1367);
     }
 }
 
