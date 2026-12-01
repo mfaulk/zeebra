@@ -153,6 +153,7 @@ gives its arguments. `support/` holds modules shared by several examples and is 
 | `interreduction_routes` | Both final-interreduction routes over the corpus ladder. |
 | `interreduction_repeats` | How much final-interreduction work repeats earlier reductions. |
 | `interreduce_working_set` | Where the matrix interreduction route's memory goes. |
+| `midrun_interreduction_census` | What reducer rows carry that a mid-run interreduction at a degree-1 element would remove. |
 
 **Strategies, ablations and variants**
 
