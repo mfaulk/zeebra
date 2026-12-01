@@ -54,6 +54,10 @@ batch's targets. A run's first batch never takes it, and 0 forces the lane every
 the lane fails plan §9.1 on Noon-6 and Noon-8 on both engines; conventional F4's pass has no such
 rule and stays opt-in for that reason.
 
+What the conversion and the batches the rule keeps off the lane cost on the 31-bit panel rows is
+counted in [`m37-lane-conversion-count.md`](m37-lane-conversion-count.md) (#1414): 3.6–7.7% of the
+call together, with the kernel's time split by arm.
+
 ## 2. The overflow proof
 
 Let 2 ≤ p ≤ 2³¹ − 1 and let `B = ⌊(2⁶⁴ − 1 − (p − 1)²) / p⌋ · p`, the lane's `bound`.
