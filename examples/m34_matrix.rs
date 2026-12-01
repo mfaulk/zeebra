@@ -1200,6 +1200,42 @@ mod tests {
         assert!(args(&["--stages"]).unwrap().stages);
     }
 
+    /// `--lane-census` takes `batches` or `arms` at one worker, and only under its feature.
+    #[test]
+    fn lane_census_flag_is_parsed() {
+        assert_eq!(args(&[]).unwrap().lane_census, None);
+        assert!(args(&["--lane-census", "rows"]).is_err());
+        assert!(args(&["--lane-census", "arms", "--workers", "2"]).is_err());
+        let on = cfg!(feature = "research-lane-census");
+        for (detail, arms) in [("batches", false), ("arms", true)] {
+            let parsed = args(&["--lane-census", detail]);
+            assert_eq!(parsed.ok().and_then(|a| a.lane_census), on.then_some(arms));
+        }
+    }
+
+    /// A `sig` attempt under `--lane-census` reports counts that sum to the engine's own.
+    #[cfg(feature = "research-lane-census")]
+    #[test]
+    fn lane_census_counts_sum_to_the_engines() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let argv = ["--engine", "sig", "--stages", "--lane-census", "batches"];
+        let out = solve(&record, &args(&argv).unwrap()).unwrap();
+        let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
+        let (census, counters) = (
+            field_of(&out, "lane_census").expect("lane_census"),
+            field_of(&out, "counters").expect("counters"),
+        );
+        assert!(int(census, "call_ticks") > 0);
+        assert_eq!(
+            int(census, "lane_batches") + int(census, "field_batches"),
+            int(counters, "batches")
+        );
+        assert_eq!(
+            int(census, "lane_products") + int(census, "field_products"),
+            int(counters, "coefficient_products")
+        );
+    }
+
     fn record_at(p: &str) -> Record {
         find_record(&CATALOG.replace("2147483647", p), "x@p31").unwrap()
     }
