@@ -1,0 +1,608 @@
+{
+ "schema": "m37-panel-v1",
+ "issue": 1424,
+ "plan": "docs/MILESTONE-PRIME-FIELD-THROUGHPUT.md §5",
+ "status": "declared by A (#1424) before any M37 read",
+ "lineage_label": "m37-panel-v1 (#1424)",
+ "fields": {
+  "w59": {
+   "characteristic": "18446744073709551557",
+   "why": "2^64 - 59, as M36"
+  },
+  "wide64": {
+   "characteristic": "18446744073709551263",
+   "why": "2^64 - 353, the untouched 64-bit support, as M36"
+  },
+  "m31": {
+   "characteristic": "2147483647",
+   "why": "2^31 - 1, stored as a canonical residue. M36 tuned on these rows, so they are development"
+  },
+  "babybear": {
+   "characteristic": "2013265921",
+   "why": "15 * 2^27 + 1, stored in Montgomery form: the untouched 31-bit support"
+  },
+  "koalabear": {
+   "characteristic": "2130706433",
+   "why": "2^31 - 2^24 + 1, which takes BabyBear's Montgomery path: its development proxy, reported and not scored"
+  }
+ },
+ "reported_fields": [
+  "koalabear"
+ ],
+ "split": {
+  "untouched_support": [
+   "wide64",
+   "babybear"
+  ],
+  "untouched_rows": [
+   "gen-chandrasekhar-h-14@w59",
+   "katsura-13@w59",
+   "eco-14@w59"
+  ],
+  "rule": "Fixed before any read. Every row at 2^64 - 353 is untouched, and so are M36's three untouched rows at 2^64 - 59 (Chandrasekhar-H 14, Katsura-13, Eco-14). Every row at BabyBear is untouched. Every row at 2^31 - 1 is development. Every row at KoalaBear is development and reported, not scored. Every other row at 2^64 - 59 is development."
+ },
+ "families": [
+  {
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "generator": "chandrasekhar-h",
+   "rows": [
+    "gen-chandrasekhar-h-11",
+    "gen-chandrasekhar-h-12",
+    "gen-chandrasekhar-h-13",
+    "gen-chandrasekhar-h-14"
+   ],
+   "fields": [
+    "w59",
+    "wide64",
+    "m31",
+    "babybear",
+    "koalabear"
+   ]
+  },
+  {
+   "regime": "R2",
+   "lineage": "katsura",
+   "generator": "qualify",
+   "rows": [
+    "katsura-12",
+    "katsura-13"
+   ],
+   "fields": [
+    "w59",
+    "wide64",
+    "m31",
+    "babybear",
+    "koalabear"
+   ]
+  },
+  {
+   "regime": "R2",
+   "lineage": "eco",
+   "generator": "qualify",
+   "rows": [
+    "eco-12",
+    "eco-13",
+    "eco-14"
+   ],
+   "fields": [
+    "w59",
+    "wide64",
+    "m31",
+    "babybear",
+    "koalabear"
+   ]
+  },
+  {
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "generator": "qualify",
+   "rows": [
+    "mq-full-11-s0",
+    "mq-full-12-s0"
+   ],
+   "fields": [
+    "w59",
+    "wide64",
+    "m31",
+    "babybear",
+    "koalabear"
+   ],
+   "frontier": [
+    "mq-full-13-s0",
+    "mq-full-14-s0"
+   ],
+   "selection": "M36's rungs and frontier rows, unchanged (research/1333-m36-panel/README.md)."
+  },
+  {
+   "regime": "R4",
+   "lineage": "noon",
+   "generator": "qualify",
+   "rows": [
+    "noon-9",
+    "noon-10"
+   ],
+   "fields": [
+    "w59",
+    "wide64",
+    "m31",
+    "babybear",
+    "koalabear"
+   ],
+   "frontier": [
+    "noon-11"
+   ],
+   "selection": "M36's rungs and frontier rows, unchanged (research/1333-m36-panel/README.md)."
+  }
+ ],
+ "rows": [
+  {
+   "id": "gen-chandrasekhar-h-11@w59",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@wide64",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@m31",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@babybear",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@koalabear",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@w59",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@wide64",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@m31",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@babybear",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@koalabear",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "gen-chandrasekhar-h-13@w59",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-13@wide64",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-13@m31",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-13@babybear",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-13@koalabear",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "gen-chandrasekhar-h-14@w59",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-14@wide64",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-14@m31",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-14@babybear",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-14@koalabear",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "katsura-12@w59",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "katsura-12@wide64",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "katsura-12@m31",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "katsura-12@babybear",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "katsura-12@koalabear",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "katsura-13@w59",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "katsura-13@wide64",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "katsura-13@m31",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "katsura-13@babybear",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "katsura-13@koalabear",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "eco-12@w59",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "eco-12@wide64",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-12@m31",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-12@babybear",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-12@koalabear",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "eco-13@w59",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "eco-13@wide64",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-13@m31",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-13@babybear",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-13@koalabear",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "eco-14@w59",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-14@wide64",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-14@m31",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-14@babybear",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-14@koalabear",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "mq-full-11-s0@w59",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-11-s0@wide64",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "mq-full-11-s0@m31",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-11-s0@babybear",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "mq-full-11-s0@koalabear",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "mq-full-12-s0@w59",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-12-s0@wide64",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "mq-full-12-s0@m31",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-12-s0@babybear",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "mq-full-12-s0@koalabear",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "noon-9@w59",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "noon-9@wide64",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "noon-9@m31",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "noon-9@babybear",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "noon-9@koalabear",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  },
+  {
+   "id": "noon-10@w59",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 64,
+   "split": "development"
+  },
+  {
+   "id": "noon-10@wide64",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 64,
+   "split": "untouched"
+  },
+  {
+   "id": "noon-10@m31",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "noon-10@babybear",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "noon-10@koalabear",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development",
+   "scored": false
+  }
+ ]
+}

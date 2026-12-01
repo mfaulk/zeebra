@@ -44,6 +44,8 @@ GROBX_PLAIN = observe.PLAIN      # unmodified grobx with `signatures: false` (#1
 ARMS = [(EXACT, 1), (PROB, 1), (EXACT, 16), (PROB, 16),
         (GROBX_DEFAULT, 1), (GROBX_GATED, 1), (GROBX_CERTIFIED, 1)]
 PROBABILISTIC = {PROB}
+# The arms of the `r-5`, `r-3` and `extend` jobs. M37 (`research/m37-scoreboard`) passes its own.
+TIMED = [EXACT, PROB, GROBX_DEFAULT, GROBX_GATED]
 
 # #1335: msolve's arms for the published scoreboard's unscored columns, as (arm, `-l` value). `2` is
 # its exact sparse linear algebra and its default; 42 and 44 are its probabilistic linearizations.
@@ -236,7 +238,7 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def cells(job, panel, times, rows, groebner_jl=False):
+def cells(job, panel, times, rows, groebner_jl=False, timed=None):
     """(row id, arm) for one job. `probe` is Zeebra exact at one worker, once, for rule 5's class
     and the certified deadline; `r-5` and `r-3` are the six timed arms by class; `certified` is the
     truncated exact arm; `extend` adds repetitions to the rows named."""
@@ -250,7 +252,7 @@ def cells(job, panel, times, rows, groebner_jl=False):
     if job == 'comparands':
         return [(r['id'], arm) for r in panel['rows'] if r['bits'] <= MSOLVE_BITS for arm in MSOLVE] \
             + [(r['id'], arm) for r in panel['rows'] for arm in (GROEBNER_JL if groebner_jl else ())]
-    timed = [EXACT, PROB, GROBX_DEFAULT, GROBX_GATED]
+    timed = TIMED if timed is None else timed
     if job == 'extend':
         return [(rid, arm) for rid in rows for arm in timed]
     slow = slowest(times)
@@ -268,7 +270,8 @@ def manifest(a):
         if not panel['rows']:
             raise SystemExit(f'no {a.split} rows in the panel')
     rows = a.rows.split(',') if a.rows else []
-    chosen = cells(a.job, panel, a.times, rows, groebner_jl=bool(getattr(a, 'groebner_jl', None)))
+    chosen = cells(a.job, panel, a.times, rows, groebner_jl=bool(getattr(a, 'groebner_jl', None)),
+                   timed=getattr(a, 'timed', None))
     if a.job == 'certified':
         absent = [rid for rid, _ in chosen if not Path(a.inputs, key(rid), 'grobx-certified.json').is_file()]
         if absent:
@@ -346,7 +349,10 @@ def parse_reply(arm, stdout, record, patch=None):
         return 'complete', reply.get('solve_ns'), public.basis_digest(record, basis), {}
     if arm in (EXACT, PROB):
         status = reply.get('status')
-        extra = dict(route=reply.get('route'), error=reply.get('error'))
+        # `call_peak_rss_bytes` is the library's peak plus the parsed input, read before the digest
+        # renders the basis (#1294); M37's memory table reads it (#1424).
+        extra = dict(route=reply.get('route'), error=reply.get('error'),
+                     call_peak_rss_bytes=reply.get('call_peak_rss_bytes'))
         if arm in PROBABILISTIC:
             # The probabilistic arm's whole-call bound, as the M36 contract (#1326) states it.
             # m34_matrix prints it as a decimal string: its record format has no floats.
@@ -356,7 +362,8 @@ def parse_reply(arm, stdout, record, patch=None):
                 extra['stages'] = reply['stages']
         return status, reply.get('call_ns'), reply.get('basis_sha256') if status == 'complete' else None, extra
     deadline = (reply.get('input') or {}).get('wall_ns')
-    extra = dict(deadline_ns=deadline, stopped=reply.get('stopped'))
+    extra = dict(deadline_ns=deadline, stopped=reply.get('stopped'),
+                 kernel_peak_rss_bytes=reply.get('kernel_peak_rss_bytes'))
     if arm == GROBX_GATED:
         identity = json.loads(reply.get('research_identity') or '{}')
         extra['patch_digest'] = identity.get('digest')
@@ -399,6 +406,7 @@ def extract(a):
                         job=state['header']['bench_job']['job_id'], attempt=md['attempt_id'],
                         harness_status=attempt['status'], status=status, call_ns=call_ns,
                         process_wall_ns=md['process_wall_ns'], peak_rss_bytes=md['observed_peak_rss_bytes'],
+                        solver_peak_rss_bytes=md.get('solver_peak_rss_bytes'),
                         basis_sha256=digest, guarantee=GUARANTEE.get(cell['arm']),
                         modified=manifest_arms[cell['arm']].get('configuration') == 'modified',
                         contaminated=bool(verdict and verdict['contaminated'])

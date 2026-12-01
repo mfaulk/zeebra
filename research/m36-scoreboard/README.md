@@ -76,6 +76,13 @@ their `in.ms`. They are unscored: no score reads them.
   probabilistic arms, Groebner.jl's default). A published table keeps the classes in separate columns.
 - `extract` digests msolve's basis text with the corpus digest, so its rows join the digest check.
 
+## Reused by M37 (#1424)
+
+[`research/m37-scoreboard`](../m37-scoreboard/README.md) imports this module. Two things here exist
+for it: `cells` and `manifest` take the timed arms as `timed` (default `TIMED`, the four above), and
+`extract` keeps three memory figures on each record: `solver_peak_rss_bytes` from the journal,
+`call_peak_rss_bytes` from a Zeebra reply and `kernel_peak_rss_bytes` from a grobx reply.
+
 ## Not done here
 
 - **The probabilistic arm beyond conventional F4.** `--probabilistic "--engine mc"` is
