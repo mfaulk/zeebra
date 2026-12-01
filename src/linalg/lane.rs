@@ -936,6 +936,17 @@ impl LaneRow {
         }
     }
 
+    /// #1438's census: the columns right of the lead, ascending, if the row is stored sparse.
+    #[cfg(feature = "research-lane-census")]
+    pub fn census_sparse_columns(&self) -> Option<&[u32]> {
+        match &self.body {
+            Body::Small(Pivot::Sparse { columns, .. }) => Some(columns),
+            Body::ThirtyOne(Pivot::Sparse { columns, .. }) => Some(columns),
+            Body::SixtyFour(Pivot::Sparse { columns, .. }) => Some(columns),
+            _ => None,
+        }
+    }
+
     /// Bytes the row holds on the heap.
     pub fn bytes(&self) -> usize {
         match &self.body {
