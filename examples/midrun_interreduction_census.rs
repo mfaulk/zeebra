@@ -1,6 +1,6 @@
 //! #1422: what reducer rows carry after a degree-1 element joins the basis, counted.
 //!
-//! cargo run --release --example midrun_interreduction_census -- --target eco12-m31
+//! cargo run --release --features external-runners --example midrun_interreduction_census -- --target eco12-m31
 //!
 //! Runs exact conventional F4 once (default options, one worker, grevlex) and reads every batch
 //! from the observer hook. A reducer row is `t·g` for a basis element `g`; its entries are `g`'s

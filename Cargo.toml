@@ -439,6 +439,10 @@ name = "exact_promotion_census"
 required-features = ["external-runners"]
 
 [[example]]
+name = "midrun_interreduction_census"
+required-features = ["external-runners"]
+
+[[example]]
 name = "zero_acceptance_cost"
 test = true
 required-features = ["external-runners", "research-work"]

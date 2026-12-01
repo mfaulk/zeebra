@@ -2,8 +2,9 @@
 
 **Status:** Counted. **No-go**: the gate is not met on any of the four rows, so there is no
 prototype and no library change.
-**Measured at:** `4921c60a`, `cargo build --release --example midrun_interreduction_census` with
-thin LTO and 16 codegen units, rustc 1.95.0, Apple M4 Pro laptop, one worker. Every figure is an
+**Measured at:** `4921c60a`, `cargo build --release --features external-runners --example
+midrun_interreduction_census` with thin LTO and 16 codegen units, rustc 1.95.0, Apple M4 Pro
+laptop, one worker. Every figure is an
 entry, row or product count: deterministic and independent of the machine (`laptop-dev`). No
 wall is reported.
 **Instrument:** [`examples/midrun_interreduction_census.rs`](../../examples/midrun_interreduction_census.rs).
@@ -97,7 +98,7 @@ The issue's own caveat stands as well: the signature engine is the route on thes
 ## 5. Reproduce
 
 ```bash
-cargo run --release --example midrun_interreduction_census -- --target eco12-m31 --per-batch
+cargo run --release --features external-runners --example midrun_interreduction_census -- --target eco12-m31 --per-batch
 ```
 
 Targets: `eco12-m31`, `katsura12-m31`, `mq11-goldilocks`, `chandra11-m31`, `mqdense12-m31` and
