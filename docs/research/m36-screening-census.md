@@ -143,6 +143,9 @@ code on both routes.
   regimes, read on the bench host after package A freezes Z0.
 - **Symbolic preprocessing under the mode.** It is now the largest stage on three rows. The
   parallel-symbolic work (#861, #888) was sized against an elimination-dominated profile.
+- **Promotion in the exact route** (#1423): the shipped forward pass already promotes a row that
+  arrives first at its lead, but only 896 of MQ10's 1,437 do. Taking them first is 0.61x the
+  exact route's products on MQ10; see [`exact-pass-promotion.md`](exact-pass-promotion.md).
 - **Cyclic-7.** 585 of 2,691 screened rows are pivots, more than twice the share elsewhere, so the
   screen saves less. Nothing here addresses that.
 - **Zero combinations.** They are 5–17% of combinations under doubling in the shipped screen, and
