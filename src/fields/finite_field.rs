@@ -189,6 +189,13 @@ where
         None
     }
 
+    /// This field as a 64-bit lane (#1408: `u64` values, `u128` cells), or `None` unless it is a
+    /// prime field with [`crate::linalg::lane::MIN_LANE64_PRIME`] <= p < 2^64. Disjoint from the
+    /// other two. See [`crate::linalg::lane`].
+    fn prime64_lane() -> Option<crate::linalg::lane::Lane<Self>> {
+        None
+    }
+
     /// Runs `job` with `Self: Send + Sync` in scope, or hands it back for a field without them.
     ///
     /// [`Self::concurrent_elimination`]'s proof, for work whose types carry more parameters than
