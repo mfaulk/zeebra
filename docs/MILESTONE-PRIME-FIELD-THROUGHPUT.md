@@ -87,6 +87,11 @@ Five things stand between this and the scores:
   the sparse arm dominates, segmented pivots (CPU review O7, a hypothesis) are the next candidate.
 - **B2, Noon-9 has one cause.** A route choice, a fixed cost or a stage (#1416). The bet is that it
   is found by attribution and removed without a new mechanism.
+  **Read (#1416):** it does not have one.
+  [`m37-noon-9-attribution.md`](research/m37-noon-9-attribution.md), at `41a6f456`: the route is
+  right and nothing is amortized; symbolic preprocessing is 63% of the gap and its linear reducer
+  search is the one removable part (#1434). Noon-10 is ahead because grobx hands over to its
+  plain run there.
 - **B3, representation.** Id-backed terms (#1240, prototype: term bytes 72 → 12), rows that read
   coefficients from their element (#1415), and a leaner output type (#1342) bring the library's
   peak within 1.5× of grobx's.
