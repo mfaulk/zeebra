@@ -6,7 +6,13 @@
 //!     [--seed N] [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
 //!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
-//!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
+//!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--lane-census batches|arms]
+//!
+//! `--lane-census` (#1414; needs `--features research-lane-census`) adds `lane_census`: what the
+//! serial signature cascade converted into and out of lane form, the batches the reuse rule kept
+//! on field rows, and the lane kernel's work by arm (`sigf4::lane_census`), with `call_ticks`, the
+//! engine call on the same clock. `arms` also stamps every pivot consultation, which costs time,
+//! so read conversion shares from `batches`. One worker only; never a timing record.
 //!
 //! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
 //! reply adds `failure_bound` (a decimal string: the record format has no floats), `seed`,
@@ -140,6 +146,8 @@ struct Args {
     task: Task,
     /// `--seed`: the probabilistic route's seed, or `None` for the operating system's.
     seed: Option<u64>,
+    /// `--lane-census`: whether the kernel's arms are clocked too.
+    lane_census: Option<bool>,
 }
 
 /// `--task` (#1189): what the attempt computes. Every task starts from the engine's grevlex basis.
@@ -184,6 +192,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         carry: None,
         task: Task::GrevlexBasis,
         seed: None,
+        lane_census: None,
     };
     let mut it = raw.iter();
     while let Some(arg) = it.next() {
@@ -216,6 +225,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 a.live_budget = Some(mb.saturating_mul(1_000_000));
             }
             "--carry" => a.carry = Some(carry(&value()?)?),
+            "--lane-census" => {
+                a.lane_census = Some(match value()?.as_str() {
+                    "batches" => false,
+                    "arms" => true,
+                    d => return Err(format!("--lane-census takes batches or arms, not {d}")),
+                })
+            }
             "--task" => {
                 a.task = match value()?.as_str() {
                     "gb" => Task::GrevlexBasis,
@@ -235,6 +251,11 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     }
     if a.workers == 0 {
         return Err("--workers must be positive".into());
+    }
+    if a.lane_census.is_some() && (a.workers != 1 || !cfg!(feature = "research-lane-census")) {
+        return Err(
+            "--lane-census counts one worker's serial cascade, under research-lane-census".into(),
+        );
     }
     Ok(a)
 }
@@ -625,6 +646,12 @@ const RESEARCH_LIVE_BYTES: usize = 48 << 30;
 
 fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'static str, Json)> {
     let system = polynomials::<N, F>(record);
+    #[cfg(feature = "research-lane-census")]
+    let census_start = args.lane_census.map(|arms| {
+        use zeebra::grobner::sigf4::lane_census::{start, ticks, Detail};
+        start(if arms { Detail::Arms } else { Detail::Batches });
+        ticks()
+    });
     let clock = Instant::now();
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
     let mut fallback_from = Json::Null;
@@ -817,6 +844,16 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         }
     };
     let grevlex = clock.elapsed();
+    #[cfg(feature = "research-lane-census")]
+    if let Some(started) = census_start {
+        use zeebra::grobner::sigf4::lane_census::{finish, ticks};
+        let call = ("call_ticks".to_string(), ticks() - started);
+        let counts = std::iter::once(call).chain(finish().fields());
+        staged.push((
+            "lane_census",
+            Json::object(counts.map(|(name, n)| (name, Json::int(n)))),
+        ));
+    }
     let (result, order) = match (args.task, result) {
         (Task::GrevlexBasis, result) => (result, "grevlex"),
         (task, Ok(basis)) => {
@@ -1587,6 +1624,7 @@ mod tests {
                     carry: None,
                     task: Task::GrevlexBasis,
                     seed: None,
+                    lane_census: None,
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();
