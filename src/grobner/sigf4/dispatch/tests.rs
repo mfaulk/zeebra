@@ -947,6 +947,19 @@ fn test_signature_prime31_lane_reaches_the_dispatched_signature_engine() {
     assert!(!signature_options::<Zp32003>(&off, 1).prime31_lane);
 }
 
+/// #1408: `F4Options::signature_prime64_lane` alone decides the 64-bit lane of the signature
+/// engine Adaptive dispatches to.
+#[test]
+fn test_signature_prime64_lane_reaches_the_dispatched_signature_engine() {
+    for on in [false, true] {
+        let options = F4Options {
+            signature_prime64_lane: on,
+            ..F4Options::default()
+        };
+        assert_eq!(signature_options::<Zp32003>(&options, 1).prime64_lane, on);
+    }
+}
+
 /// #1273: a default Adaptive solve over BabyBear takes the signature route, where the lane is on,
 /// and returns the basis it returns with the lane off.
 #[test]

@@ -31,7 +31,7 @@ use crate::{
             F4Error, F4Options,
         },
     },
-    linalg::lane::{Lane, LaneKernel, LaneRow, LaneWorkspace},
+    linalg::lane::{Lane, LaneRow, LaneWorkspace},
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -1450,8 +1450,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             reducer_at[entries[0].0 as usize] = k as u32;
         }
 
-        // #945, #1183: the reducer block in lane form, when the options and the field allow it
-        // and the batch is large enough (#1123). A field has at most one of the two lanes.
+        // #945, #1183, #1408: the reducer block in lane form, when the options and the field
+        // allow it and the batch is large enough (#1123). A field has at most one of the lanes.
         let entries: usize = reducer_rows.iter().map(Vec::len).sum::<usize>()
             + targets.iter().map(|t| t.1.len()).sum::<usize>();
         let small = || {
@@ -1461,15 +1461,30 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .flatten()
         };
         // #1273, per worker: the pass into lane form is serial, the products are the team's.
-        let rule =
-            u64::from(self.options.prime31_lane_min_reuse) * self.options.workers.max(1) as u64;
+        let workers = self.options.workers.max(1) as u64;
+        let admits = |on: bool, min_reuse: u32| {
+            on && self
+                .lane_reuse
+                .admits(target_count, u64::from(min_reuse) * workers)
+        };
         let wide = || {
-            (self.options.prime31_lane && self.lane_reuse.admits(target_count, rule))
-                .then(F::prime31_lane)
-                .flatten()
+            admits(
+                self.options.prime31_lane,
+                self.options.prime31_lane_min_reuse,
+            )
+            .then(F::prime31_lane)
+            .flatten()
+        };
+        let long = || {
+            admits(
+                self.options.prime64_lane,
+                self.options.prime64_lane_min_reuse,
+            )
+            .then(F::prime64_lane)
+            .flatten()
         };
         let lane = (entries >= self.options.lane_min_entries)
-            .then(|| small().or_else(wide))
+            .then(|| small().or_else(wide).or_else(long))
             .flatten();
         // #1296's census reduces its combinations against field rows.
         #[cfg(feature = "research-run-test")]
@@ -1487,11 +1502,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             None => Vec::new(),
             Some(lane) if field_copies => reducer_rows
                 .iter()
-                .map(|row| LaneRow::from_monic(lane, LaneKernel::default(), row))
+                .map(|row| LaneRow::from_monic(lane, lane.kernel(), row))
                 .collect(),
             Some(lane) => std::mem::take(&mut reducer_rows)
                 .into_iter()
-                .map(|row| LaneRow::from_monic(lane, LaneKernel::default(), &row))
+                .map(|row| LaneRow::from_monic(lane, lane.kernel(), &row))
                 .collect(),
         };
         let lane_bytes: usize = lane_rows.iter().map(LaneRow::bytes).sum();
@@ -2414,7 +2429,7 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     {
         self.lane
             .as_ref()
-            .map(|(lane, _)| LaneRow::from_monic(lane, LaneKernel::default(), row))
+            .map(|(lane, _)| LaneRow::from_monic(lane, lane.kernel(), row))
     }
 }
 
