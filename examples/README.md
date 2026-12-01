@@ -149,6 +149,7 @@ gives its arguments. `support/` holds modules shared by several examples and is 
 |---|---|
 | `symbolic_attribution` | Symbolic ablations on frozen batches, with the pair trajectory held fixed. |
 | `symbolic_cost_model` | A per-batch cost model of symbolic preprocessing. |
+| `reducer_row_reuse_census` | How many reducer rows the previous batch already built, in conventional F4. |
 | `symbolic_parallel_price` | The per-batch price of level-parallel symbolic preprocessing. |
 | `interreduction_routes` | Both final-interreduction routes over the corpus ladder. |
 | `interreduction_repeats` | How much final-interreduction work repeats earlier reductions. |
