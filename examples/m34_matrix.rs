@@ -3,8 +3,8 @@
 //!
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
 //!     [--engine f4|cap16|adaptive|sig|fallback|mc|handover] [--workers N] [--wall-s S] [--stages]
-//!     [--seed N] [--lane31|--no-lane31] [--lane-min-reuse N] [--lane16] [--lane-min-entries N]
-//!     [--hilbert off|observe|certified-zeros+N] [--research-envelope]
+//!     [--seed N] [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
+//!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
 //!
@@ -39,6 +39,10 @@
 //! with neither flag each keeps its library default (#1273: on in the signature engine, off on
 //! F4's pass). `--lane-min-reuse N` sets `SigF4Options::prime31_lane_min_reuse` on the `sig` arm;
 //! 0 forces the lane on every batch. `sig` reports `lane_batches` beside `batches`.
+//! `--lane64` (#1408) sets `F4Options::signature_prime64_lane` and `SigF4Options::prime64_lane`:
+//! the 64-bit lane (`u128` cells) in the signature engine's reduction, for the 64-bit primes from
+//! 2^32 up. `--no-lane64` clears both; with neither flag each keeps its library default (off).
+//! `--lane-min-reuse N` sets `SigF4Options::prime64_lane_min_reuse` too: a field has one lane.
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
 //! library's `BabyBear` and `KoalaBear` (`u32`-backed); 2^31 - 1 stays `Zp2147483647`.
 //!
@@ -119,6 +123,8 @@ struct Args {
     stages: bool,
     /// `--lane31` or `--no-lane31`; `None` keeps the library defaults.
     lane31: Option<bool>,
+    /// `--lane64` or `--no-lane64`; `None` keeps the library defaults.
+    lane64: Option<bool>,
     lane_min_reuse: Option<u32>,
     reference_pairs: bool,
     lane16: bool,
@@ -166,6 +172,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         wall: Duration::from_secs(300),
         stages: false,
         lane31: None,
+        lane64: None,
         lane_min_reuse: None,
         reference_pairs: false,
         lane16: false,
@@ -191,6 +198,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--seed" => a.seed = Some(value()?.parse().map_err(|_| "--seed")?),
             "--lane31" => a.lane31 = Some(true),
             "--no-lane31" => a.lane31 = Some(false),
+            "--lane64" => a.lane64 = Some(true),
+            "--no-lane64" => a.lane64 = Some(false),
             "--lane-min-reuse" => {
                 a.lane_min_reuse = Some(value()?.parse().map_err(|_| "--lane-min-reuse")?)
             }
@@ -463,6 +472,9 @@ fn options(args: &Args) -> F4Options {
         signature_prime31_lane: args
             .lane31
             .unwrap_or(F4Options::default().signature_prime31_lane),
+        signature_prime64_lane: args
+            .lane64
+            .unwrap_or(F4Options::default().signature_prime64_lane),
         small_prime_lane: args.lane16,
         lane_min_entries: args.lane_min_entries,
         hilbert: args.hilbert,
@@ -573,6 +585,10 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         prime31_lane_min_reuse: args
             .lane_min_reuse
             .unwrap_or(default.prime31_lane_min_reuse),
+        prime64_lane: args.lane64.unwrap_or(default.prime64_lane),
+        prime64_lane_min_reuse: args
+            .lane_min_reuse
+            .unwrap_or(default.prime64_lane_min_reuse),
         small_prime_lane: args.lane16,
         lane_min_entries: args.lane_min_entries,
         carry: args.carry.map(|(proceed, degree)| {
@@ -1027,6 +1043,7 @@ fn main() {
         ("engine", Json::string(&args.engine)),
         ("workers", Json::size(args.workers)),
         ("lane31", args.lane31.map_or(Json::Null, Json::Bool)),
+        ("lane64", args.lane64.map_or(Json::Null, Json::Bool)),
         ("reference_pairs", Json::Bool(args.reference_pairs)),
     ];
     match solve(&record, &args) {
@@ -1508,6 +1525,35 @@ mod tests {
         }
     }
 
+    /// #1408: `--lane64`, the default and a forced lane give every engine the basis digest
+    /// `--no-lane64` gives at Goldilocks and 2^64 - 59.
+    #[test]
+    fn lane64_keeps_the_digest_at_64_bit_primes() {
+        assert_eq!(args(&[]).unwrap().lane64, None);
+        assert_eq!(args(&["--lane64"]).unwrap().lane64, Some(true));
+        assert_eq!(args(&["--no-lane64"]).unwrap().lane64, Some(false));
+        let mut engines = vec!["adaptive"];
+        if cfg!(feature = "research-sigf4") {
+            engines.push("sig");
+        }
+        for p in ["18446744069414584321", "18446744073709551557"] {
+            for engine in &engines {
+                let digest = |extra: &[&str]| {
+                    let mut flags = vec!["--engine", engine];
+                    flags.extend(extra);
+                    let out = solve(&record_at(p), &args(&flags).unwrap()).unwrap();
+                    assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
+                    field_of(&out, "basis_sha256").unwrap().to_json()
+                };
+                let off = digest(&["--no-lane64"]);
+                assert_eq!(digest(&["--lane64"]), off, "p = {p}, {engine}");
+                assert_eq!(digest(&[]), off, "p = {p}, {engine}");
+                let forced = digest(&["--lane64", "--lane-min-reuse", "0"]);
+                assert_eq!(forced, off, "p = {p}, {engine}");
+            }
+        }
+    }
+
     /// Every engine on a small record returns the same reduced basis.
     #[test]
     fn engines_agree_on_a_small_record() {
@@ -1527,6 +1573,7 @@ mod tests {
                     wall: Duration::from_secs(10),
                     stages: false,
                     lane31: None,
+                    lane64: None,
                     lane_min_reuse: None,
                     reference_pairs: false,
                     lane16: false,

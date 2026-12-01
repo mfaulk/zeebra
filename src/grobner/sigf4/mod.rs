@@ -121,6 +121,16 @@ pub struct SigF4Options {
     /// shares the products the pass repays. A run's first batch never takes it. `0` forces the
     /// lane on every batch. 4 by default.
     pub prime31_lane_min_reuse: u32,
+    /// #1408: reduce each batch in the 64-bit lane (`u64` values, `u128` cells, one reduction per
+    /// column; see [`crate::linalg::lane`]) when the field offers one, a prime from
+    /// [`crate::linalg::lane::MIN_LANE64_PRIME`] = 2^32 up such as Goldilocks; ignored otherwise.
+    /// Every row is unchanged. Which batches take it is
+    /// [`prime64_lane_min_reuse`](Self::prime64_lane_min_reuse)'s rule. Off by default.
+    pub prime64_lane: bool,
+    /// #1408: the 64-bit lane's per-batch rule, read as
+    /// [`prime31_lane_min_reuse`](Self::prime31_lane_min_reuse) is. `0` forces the lane on every
+    /// batch. 4 by default.
+    pub prime64_lane_min_reuse: u32,
     /// #1240 prototype: hold each signature-basis term as its run-wide monomial-table id and its
     /// coefficient, in place of the monomial, coefficient and additive hash. Every batch and basis
     /// is unchanged. Off by default.
@@ -198,6 +208,8 @@ impl Default for SigF4Options {
             small_prime_lane: false,
             prime31_lane: true,
             prime31_lane_min_reuse: 4,
+            prime64_lane: false,
+            prime64_lane_min_reuse: 4,
             id_terms: false,
             lane_min_entries: 0,
             #[cfg(feature = "research-sigf4")]
