@@ -11,8 +11,8 @@
 //! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
 //! reply adds `failure_bound` (a decimal string: the record format has no floats), `seed`,
 //! `seed_source`, `failed_blocks` and `screening`: the always-on screening counts (`blocks`,
-//! `discarded_blocks`, `rows_ruled_zero`, `strongest_test`; #1334). The seed is the operating
-//! system's unless `--seed` fixes it.
+//! `discarded_blocks`, `rows_ruled_zero`, `strongest_test`, `products`; #1334, #1417). The seed is
+//! the operating system's unless `--seed` fixes it.
 //!
 //! `--task` (#1189) picks what the attempt computes. `gb`, the default, is the reduced grevlex
 //! basis. `lex` converts the engine's grevlex basis to the reduced lex basis by FGLM, inside what
@@ -761,6 +761,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                             ("discarded_blocks", Json::size(s.discarded_blocks)),
                             ("rows_ruled_zero", Json::size(s.rows_ruled_zero)),
                             ("strongest_test", Json::size(s.strongest_test as usize)),
+                            ("products", Json::size(s.products)),
                         ]),
                     ));
                     if args.stages {
@@ -1230,6 +1231,7 @@ mod tests {
             "discarded_blocks",
             "rows_ruled_zero",
             "strongest_test",
+            "products",
         ] {
             assert!(screening.get(key).and_then(Json::as_int).is_some(), "{key}");
         }
