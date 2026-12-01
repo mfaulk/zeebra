@@ -94,19 +94,30 @@ only.
 
 ## Fields and variable counts
 
-The engine is generic over the field and the variable count at compile time, and the binary serves
-the pairs the competitive harness compiles (`ZeebraSolver::built_in_instantiations`):
-`GF(2)`, `GF(32003)`, `GF(1073741827)`, KoalaBear `GF(2130706433)`, `GF(2^31-1)` and two 64-bit
-primes, each at a fixed set of widths. `zeebra --help` prints the list. Any other pair exits with
-status 2 and says so. A Rust caller who needs another pair registers it with
-`ZeebraSolver::with_instantiation`.
+**Any prime up to `2^31 - 1`, at 1 to 14 variables.** The engine is generic over the field and the
+variable count at compile time, so the binary serves two kinds of pair:
+
+- **Built in.** The pairs the competitive harness compiles (`ZeebraSolver::built_in_instantiations`):
+  `GF(2)`, `GF(32003)`, `GF(1073741827)`, KoalaBear `GF(2130706433)`, `GF(2^31-1)` and two 64-bit
+  primes, each at a fixed set of widths. These are the only pairs above `2^31 - 1`.
+- **Every other prime up to `2^31 - 1`.** Served through `fields::RuntimePrimeField`, whose modulus
+  is read from the input file and fixed for the run. The binary compiles that one field at each
+  width from 1 to 14.
+
+`zeebra --help` prints both. A characteristic below `2^31` that is not prime exits with status 1.
+A prime above `2^31 - 1` outside the built-in pairs, or more than 14 variables, exits with status 2.
+A Rust caller who needs another pair registers it with `ZeebraSolver::with_instantiation`.
+
+Why a runtime modulus and not a wider compiled grid: each compiled (prime, width) pair is another
+copy of F4 and FGLM, which measured about 10 s of release-build CPU and 0.6 MB of binary per pair
+on an M4 Pro (#1315). No grid of compiled primes reaches an arbitrary one.
 
 ## Exit status
 
 | Status | Meaning |
 |---|---|
 | 0 | The answer was written |
-| 1 | Bad input or command line: unreadable file, malformed format, unparsable generator |
+| 1 | Bad input or command line: unreadable file, malformed format, unparsable generator, a characteristic below `2^31` that is not prime |
 | 2 | Unsupported: the field or variable count is not served, or the ideal is positive-dimensional for a task that needs a finite quotient |
 | 3 | Stopped by `--time-limit` or by a computation budget before there was an answer |
 | 4 | Internal failure. Please report it with the input file |

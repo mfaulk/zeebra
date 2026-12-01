@@ -11,7 +11,9 @@ use std::process::{Command, Output};
 
 use zeebra::fields::{FiniteField, PrimeFieldElement64, Zp32003};
 use zeebra::grobner::external::corpus::SMALL_PRIME_CHARACTERISTIC;
-use zeebra::grobner::external::{instance, msolve::input_file, Instance, REFERENCE_CHARACTERISTIC};
+use zeebra::grobner::external::{
+    instance, msolve::input_file, FieldSpec, Instance, REFERENCE_CHARACTERISTIC,
+};
 use zeebra::grobner::{f4, solve_zero_dimensional};
 use zeebra::{MonomialOrder, MultivariatePolynomial, Zero};
 
@@ -202,6 +204,105 @@ fn test_solutions_are_the_librarys_and_satisfy_the_system() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Three generic quadrics in three variables over `GF(p)`: zero-dimensional, with points over most
+/// primes. Written with canonical residues, which is all the library's parser accepts.
+fn quadrics(p: u64) -> Instance {
+    let system = vec![
+        format!("x^2+y*z+{}", p - 3),
+        format!("y^2+{}*x*z+1", p - 1),
+        format!("z^2+x*y+{}*x+5", p - 2),
+    ];
+    Instance::new(
+        format!("quadrics-{}", p),
+        "quadrics",
+        FieldSpec::prime(p),
+        ["x", "y", "z"].map(String::from).to_vec(),
+        system,
+        GREVLEX,
+    )
+}
+
+// Primes that no compiled pair serves, at a width the built-in primes do not compile (#1315).
+#[test]
+fn test_primes_outside_the_built_in_pairs_are_served() {
+    type Gf65521 = PrimeFieldElement64<65521>;
+    type Gf7919 = PrimeFieldElement64<7919>;
+    assert_basis_agrees::<3, Gf65521>(&quadrics(65521), "gb", GREVLEX);
+    assert_basis_agrees::<3, Gf65521>(&quadrics(65521), "lex", MonomialOrder::Lexicographic);
+    // Below the small lane's ceiling, so the other elimination kernel is exercised too.
+    assert_basis_agrees::<3, Gf7919>(&quadrics(7919), "gb", GREVLEX);
+    // The issue's example: a built-in prime at a width it does not compile.
+    assert_basis_agrees::<3, Reference>(&quadrics(REFERENCE_CHARACTERISTIC), "gb", GREVLEX);
+}
+
+#[test]
+fn test_runtime_prime_solutions_satisfy_the_system() {
+    type Gf7919 = PrimeFieldElement64<7919>;
+    let rung = quadrics(7919);
+    let dir = scratch("runtime-solutions");
+    let path = write_input(&dir, &rung);
+    let out = stdout(&zeebra(&[
+        "-f",
+        path.to_str().unwrap(),
+        "--task",
+        "solutions",
+    ]));
+    let (system, _) = generators::<3, Gf7919>(&rung);
+    let mut ours: Vec<Vec<u64>> = if out.contains("\n[]:") {
+        Vec::new()
+    } else {
+        listed(&out)
+            .iter()
+            .map(|point| {
+                point
+                    .trim_matches(|c| c == '[' || c == ']')
+                    .split(", ")
+                    .map(|value| value.parse().expect("a residue"))
+                    .collect()
+            })
+            .collect()
+    };
+    let mut library: Vec<Vec<u64>> = solve_zero_dimensional(&system, &mut rand::rngs::OsRng)
+        .expect("library solutions")
+        .iter()
+        .map(|point| {
+            point
+                .iter()
+                .map(|v| v.to_string().parse().unwrap())
+                .collect()
+        })
+        .collect();
+    ours.sort();
+    library.sort();
+    assert!(
+        !library.is_empty(),
+        "the quadrics have points over GF(7919)"
+    );
+    assert_eq!(ours, library);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// The acceptance criterion: an arbitrary prime below 2^31 at every width from 1 to 14.
+#[test]
+fn test_every_width_from_one_to_fourteen_is_served() {
+    let dir = scratch("widths");
+    for width in 1..=14usize {
+        let names: Vec<String> = (1..=width).map(|i| format!("v{}", i)).collect();
+        // v_i - i, plus a redundant product, whose reduced basis is the linear part alone.
+        let mut system: Vec<String> = (1..=width).map(|i| format!("v{}-{}", i, i)).collect();
+        system.push(format!("v1*v{}-{}", width, width));
+        let path = dir.join(format!("w{}.ms", width));
+        std::fs::write(
+            &path,
+            format!("{}\n65521\n{}\n", names.join(","), system.join(",\n")),
+        )
+        .unwrap();
+        let out = stdout(&zeebra(&["-f", path.to_str().unwrap()]));
+        assert_eq!(listed(&out).len(), width, "width {}: {}", width, out);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn test_exit_statuses_distinguish_input_support_and_limits() {
     let dir = scratch("exit");
@@ -218,8 +319,18 @@ fn test_exit_statuses_distinguish_input_support_and_limits() {
         code(&["-f", &dir.join("missing.ms").to_string_lossy()]),
         Some(1)
     );
-    // GF(13) is not built in, characteristic 0 is out of scope, and so are extension fields.
-    assert_eq!(code(&["-f", &file("gf13.ms", "x,y\n13\nx-1,y\n")]), Some(2));
+    // GF(13) is not built in but is below 2^31, so it is served. 15 is not a field at all.
+    assert_eq!(code(&["-f", &file("gf13.ms", "x,y\n13\nx-1,y\n")]), Some(0));
+    assert_eq!(code(&["-f", &file("z15.ms", "x,y\n15\nx-1,y\n")]), Some(1));
+    // A prime above 2^31 that is not built in, and a width past the served range.
+    assert_eq!(
+        code(&["-f", &file("wide.ms", "x,y\n2147483659\nx-1,y\n")]),
+        Some(2)
+    );
+    let wide: Vec<String> = (1..=15).map(|i| format!("v{}", i)).collect();
+    let fifteen = format!("{}\n13\n{}\n", wide.join(","), wide.join(","));
+    assert_eq!(code(&["-f", &file("fifteen.ms", &fifteen)]), Some(2));
+    // Characteristic 0 is out of scope, and so are extension fields.
     assert_eq!(code(&["-f", &file("q.ms", "x,y\n0\nx-1,y\n")]), Some(2));
     assert_eq!(
         code(&["-f", &file("gf256.ms", "x,y\n2^8/283\nx-1,y\n")]),
