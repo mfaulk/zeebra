@@ -14,6 +14,12 @@ change to `y` may break the public API.
   cycle), `Secp256k1Fq`, `Secp256k1Fr`, `Curve25519Fq` and `Curve25519Fr`, each with its modulus
   marker and published decimal constant. The secp256k1 moduli fill all 256 bits.
 
+### Changed
+
+- `PrimeFieldElement256::try_root_of_unity` serves every order dividing `q - 1`, not only powers
+  of two (#1393). It used to return `NoKnownGenerator` for the others; it now finds the root
+  without a generator, so `Bn254Fq` and `Secp256k1Fq` gain FFT domains of odd size.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added
