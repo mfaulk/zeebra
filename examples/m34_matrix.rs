@@ -1240,7 +1240,10 @@ mod tests {
             ("runs", CensusDetail::Runs),
         ] {
             let parsed = args(&["--lane-census", name]);
-            assert_eq!(parsed.ok().and_then(|a| a.lane_census), on.then_some(detail));
+            assert_eq!(
+                parsed.ok().and_then(|a| a.lane_census),
+                on.then_some(detail)
+            );
         }
     }
 
