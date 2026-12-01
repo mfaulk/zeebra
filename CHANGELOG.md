@@ -21,7 +21,8 @@ change to `y` may break the public API.
 - A 64-bit elimination lane (#1408): `u64` values and `u128` cells that accumulate raw products
   and reduce once per column. `FiniteField::prime64_lane` offers it, and `PrimeFieldElement64`
   does so for primes from `MIN_LANE64_PRIME = 2^32` up, Goldilocks included; `Lane::new_64`
-  builds one. `SigF4Options::prime64_lane` and `prime64_lane_min_reuse` turn it on in the
+  builds one. `Lane::kernel` is each width's row-storage policy, and a 64-bit row goes dense only
+  from `LaneKernel::DENSE_PERCENT_64 = 50` percent of its span. `SigF4Options::prime64_lane` and `prime64_lane_min_reuse` turn it on in the
   signature engine under the 31-bit lane's per-batch rule, and `F4Options::signature_prime64_lane`
   passes the switch through Adaptive. Off by default; the basis is unchanged either way.
 
