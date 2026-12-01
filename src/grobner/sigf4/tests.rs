@@ -1078,6 +1078,88 @@ fn test_prime31_lane_rule_scales_with_the_workers() {
     assert_eq!(prime31_lane_batches_at(&system, 1, 4).0, one);
 }
 
+// #1408: the 64-bit lane.
+
+/// 2^64 - 59 and the first prime above 2^32, both held in Montgomery form.
+type Gf59 = PrimeFieldElement64<18_446_744_073_709_551_557>;
+type Above32 = PrimeFieldElement64<4_294_967_311>;
+
+/// #1408: the 64-bit lane's basis, targets and elements against the field route's, on design 1,
+/// design 2 and the parallel cascade, with the lane forced on every batch and the 31-bit lane off.
+fn prime64_lane_agrees<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+    for (workers, parallel_cascade) in [(1, false), (3, false), (4, true)] {
+        let options = |prime64_lane| SigF4Options {
+            workers,
+            parallel_cascade,
+            prime31_lane: false,
+            prime64_lane,
+            prime64_lane_min_reuse: 0,
+            check_signatures: true,
+            ..SigF4Options::default()
+        };
+        let (field, field_stats) = sig_f4_reported(system, GREVLEX, &options(false));
+        let (lane, lane_stats) = sig_f4_reported(system, GREVLEX, &options(true));
+        assert_eq!(lane.unwrap(), field.unwrap(), "{workers} workers");
+        assert_eq!(field_stats.lane_batches, 0);
+        assert_eq!(
+            lane_stats.lane_batches > 0,
+            F::prime64_lane().is_some(),
+            "{workers} workers"
+        );
+        assert_eq!(
+            (lane_stats.targets, lane_stats.elements_added),
+            (field_stats.targets, field_stats.elements_added)
+        );
+    }
+}
+
+/// #1408: the 64-bit lane keeps the basis over Goldilocks, 2^64 - 59 and 2^32 + 15, on dense
+/// quadratics and on Katsura-5 and Eco-6.
+#[test]
+fn test_prime64_lane_keeps_the_basis() {
+    for seed in 0..2 {
+        prime64_lane_agrees(&dense_quadratics::<6, Goldilocks>(seed));
+        prime64_lane_agrees(&dense_quadratics::<6, Gf59>(seed));
+        prime64_lane_agrees(&dense_quadratics::<6, Above32>(seed));
+    }
+    prime64_lane_agrees(&katsura::<5, Goldilocks>());
+    prime64_lane_agrees(&eco::<6, Gf59>());
+}
+
+/// #1408: fields below 2^32 ignore the option.
+#[test]
+fn test_prime64_lane_is_ignored_outside_its_range() {
+    use crate::fields::Zp2147483647;
+    prime64_lane_agrees(&dense_quadratics::<5, Zp2147483647>(1));
+    prime64_lane_agrees(&dense_quadratics::<5, Zp32003>(1));
+}
+
+/// #1408: the 64-bit lane takes the 31-bit lane's per-batch rule, with its own threshold: at four
+/// products per entry it stays off every Noon-6 batch and takes some Katsura-7 batches, and the
+/// basis is the field route's on both.
+#[test]
+fn test_prime64_lane_rule_follows_reducer_reuse() {
+    assert_eq!(prime64_lane_batches(&noon::<6, Goldilocks>()).0, 0);
+    let (lane, total) = prime64_lane_batches(&katsura::<7, Goldilocks>());
+    assert!(0 < lane && lane < total, "{lane} of {total} batches");
+}
+
+/// The batches a run over `system` reduced in the 64-bit lane at four products per entry, after
+/// checking its basis against the run with the lane off.
+fn prime64_lane_batches<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+) -> (usize, usize) {
+    let options = |prime64_lane| SigF4Options {
+        prime64_lane,
+        prime64_lane_min_reuse: 4,
+        ..SigF4Options::default()
+    };
+    let (field, _) = sig_f4_reported(system, GREVLEX, &options(false));
+    let (lane, statistics) = sig_f4_reported(system, GREVLEX, &options(true));
+    assert_eq!(lane.unwrap(), field.unwrap());
+    (statistics.lane_batches, statistics.batches)
+}
+
 /// #1273: a zero threshold forces the lane on every batch that eliminates, the run's first
 /// included, and an unreachable one keeps it off every batch.
 #[test]

@@ -70,6 +70,11 @@
 //! `statistics.run_test`; and `output_check`, the count of one random S-pair combination of the
 //! output reduced by it. Lanes are off and extra combinations are reduced, so the run is untimed.
 //!
+//! With `--features research-reuse`, `--tail-store` (sigf4, one worker, no `--claim`) adds #1198's
+//! per-batch count under `statistics.tail_store`: each batch's columns, its target and reducer
+//! entries as built, the basis' terms after it and the bytes its elimination charged (#1415 reads
+//! these). The count reduces nothing and changes no row, but the run is untimed.
+//!
 //! `--basis` prints the reduced basis's SHA-256 (sorted rendered text), which is how two engines'
 //! outputs are compared coefficient for coefficient without holding both in one process. With
 //! `--features research-work`, `--density` (f4 or sigf4, one worker) adds #1033's
@@ -175,6 +180,7 @@ struct Args {
     rewrite: String,
     reverse: bool,
     run_test: bool,
+    tail_store: bool,
 }
 
 /// The engines that compute a basis independently of Zeebra's F4 and signature engines (#941).
@@ -217,6 +223,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         rewrite: "ratio".into(),
         reverse: false,
         run_test: false,
+        tail_store: false,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -252,6 +259,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--lane" => parsed.lane = true,
             "--id-terms" => parsed.id_terms = true,
             "--run-test" => parsed.run_test = true,
+            "--tail-store" => parsed.tail_store = true,
             "--m" => {
                 parsed.equations = Some(
                     value()?
@@ -361,6 +369,19 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     {
         return Err(
             "--matrix-side and --interreduction-live-gib configure the signature engine".into(),
+        );
+    }
+    if parsed.tail_store
+        && (!cfg!(feature = "research-reuse")
+            || parsed.engine != "sigf4"
+            || parsed.workers != 1
+            || parsed.claim
+            || parsed.replay)
+    {
+        return Err(
+            "--tail-store counts the serial signature engine's batches: --engine sigf4, \
+             --features research-reuse"
+                .into(),
         );
     }
     if parsed.lane && (parsed.engine != "sigf4" || parsed.replay) {
@@ -873,6 +894,11 @@ fn sig_statistics(s: &SigF4Statistics) -> Json {
         ("claim_peak_scratch_bytes", size(s.claim_peak_scratch_bytes)),
         ("claim_phase_a_ns", Json::nanos(s.claim_phase_a)),
         ("claim_cascade_ns", Json::nanos(s.claim_cascade)),
+        #[cfg(feature = "research-reuse")]
+        (
+            "tail_store",
+            Json::Array(s.tail_store.iter().map(|b| b.json()).collect()),
+        ),
         #[cfg(feature = "research-sigf4-split")]
         ("split", split(&s.split)),
         #[cfg(feature = "research-sigf4-usage")]
@@ -1853,6 +1879,8 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                 interreduction_live_entries: args
                     .interreduction_live_gib
                     .map(|gib| (gib << 30) / F4Options::bytes_per_entry::<F>()),
+                #[cfg(feature = "research-reuse")]
+                tail_store_census: args.tail_store,
                 #[cfg(feature = "research-sigf4-variants")]
                 variant: variant(args),
                 #[cfg(feature = "research-run-test")]
@@ -2026,6 +2054,24 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
         (
             "basis_elements",
             result.as_ref().map_or(Json::Null, |b| Json::size(b.len())),
+        ),
+        // #1415: what the returned basis holds. A polynomial is a hash map, so its storage is its
+        // map's slots (`basis_map_capacity` is usable capacity, 7/8 of them), not its terms.
+        (
+            "basis_terms",
+            result.as_ref().map_or(Json::Null, |b| {
+                Json::size(b.iter().map(|p| p.terms().len()).sum())
+            }),
+        ),
+        (
+            "basis_map_capacity",
+            result.as_ref().map_or(Json::Null, |b| {
+                Json::size(b.iter().map(|p| p.terms().capacity()).sum())
+            }),
+        ),
+        (
+            "basis_slot_bytes",
+            Json::size(std::mem::size_of::<(zeebra::Monomial<N>, F)>()),
         ),
         (
             "basis_sha256",
@@ -2267,6 +2313,19 @@ mod tests {
             assert!(args(&[&base[..], &[engine, "--certify"]].concat()).is_err());
         }
         assert!(args(&[&base[..], &["f4", "--order", "lex"]].concat()).is_err());
+    }
+
+    // `--tail-store` is accepted only for the serial signature engine in a `research-reuse` build.
+    #[test]
+    fn tail_store_counts_the_serial_signature_engine() {
+        let base = ["--field", "wide64", "--name", "eco-12", "--engine"];
+        let reuse = cfg!(feature = "research-reuse");
+        let parsed = args(&[&base[..], &["sigf4", "--tail-store"]].concat());
+        assert_eq!(parsed.is_ok(), reuse);
+        assert!(parsed.map_or(true, |a| a.tail_store));
+        assert!(args(&[&base[..], &["f4", "--tail-store"]].concat()).is_err());
+        assert!(args(&[&base[..], &["sigf4", "--workers", "2", "--tail-store"]].concat()).is_err());
+        assert!(args(&[&base[..], &["sigf4", "--claim", "--tail-store"]].concat()).is_err());
     }
 
     // `--repeat` takes a positive count and times the solve alone, so it refuses the add-ons.

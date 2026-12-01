@@ -862,7 +862,10 @@ pub fn reduced_echelon_of_sparse<F: FiniteField>(
     options: BlockedOptions,
     counts: &mut BlockedCounts,
 ) -> SparseMatrix<F> {
-    let modulus = Modulus::new(lane.modulus()).expect("a prime below 2^26");
+    let modulus = u32::try_from(lane.modulus())
+        .ok()
+        .and_then(Modulus::new)
+        .expect("a prime below 2^26");
     let mut position = vec![usize::MAX; matrix.num_columns()];
     for (i, &c) in columns.iter().enumerate() {
         position[c] = i;
@@ -873,7 +876,7 @@ pub fn reduced_echelon_of_sparse<F: FiniteField>(
         for (c, v) in row.entries() {
             let at = position[*c];
             assert!(at != usize::MAX, "row {i} has an entry in column {c}");
-            to[at] = f64::from(lane.canonical(v));
+            to[at] = lane.canonical(v) as f64;
         }
     }
     let (echelon, _) = reduced_echelon(modulus, dense, options, counts);
@@ -927,7 +930,10 @@ pub fn sweep_to_dense<F: FiniteField>(
     split: usize,
     counts: &mut BlockedCounts,
 ) -> (DenseMatrix, Vec<usize>) {
-    let modulus = Modulus::new(lane.modulus()).expect("a prime below 2^26");
+    let modulus = u32::try_from(lane.modulus())
+        .ok()
+        .and_then(Modulus::new)
+        .expect("a prime below 2^26");
     sweep(modulus, lane, matrix, split, counts)
 }
 
@@ -959,7 +965,7 @@ fn sweep<F: FiniteField>(
             Some(&(last, _)) if body.len() * 4 >= last - lead => {
                 let mut values = vec![0.0; last - lead];
                 for (c, v) in body {
-                    values[c - lead - 1] = f64::from(lane.canonical(v));
+                    values[c - lead - 1] = lane.canonical(v) as f64;
                 }
                 Reducer::Dense {
                     start: lead + 1,
@@ -968,10 +974,7 @@ fn sweep<F: FiniteField>(
             }
             _ => Reducer::Sparse {
                 columns: body.iter().map(|(c, _)| *c as u32).collect(),
-                values: body
-                    .iter()
-                    .map(|(_, v)| f64::from(lane.canonical(v)))
-                    .collect(),
+                values: body.iter().map(|(_, v)| lane.canonical(v) as f64).collect(),
             },
         };
         reducers.push(reducer);
@@ -990,7 +993,7 @@ fn sweep<F: FiniteField>(
                 lead = lead.min(l);
                 tail = tail.max(t + 1);
                 for (c, v) in row.entries() {
-                    work[c * SWEEP + r] = f64::from(lane.canonical(v));
+                    work[c * SWEEP + r] = lane.canonical(v) as f64;
                 }
             }
         }
@@ -1079,7 +1082,10 @@ pub fn residual_reduced_echelon<F: FiniteField>(
     options: BlockedOptions,
     counts: &mut BlockedCounts,
 ) -> SparseMatrix<F> {
-    let modulus = Modulus::new(lane.modulus()).expect("a prime below 2^26");
+    let modulus = u32::try_from(lane.modulus())
+        .ok()
+        .and_then(Modulus::new)
+        .expect("a prime below 2^26");
     let (residual, free) = sweep_to_dense(lane, matrix, split, counts);
     let (echelon, _) = reduced_echelon(modulus, residual, options, counts);
     to_sparse(&echelon, &free, matrix.num_columns())

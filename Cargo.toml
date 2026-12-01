@@ -509,6 +509,12 @@ required-features = ["research-work"]
 name = "bilinear_census"
 required-features = ["research-sigf4"]
 
+# #1421's count of linear generators across the corpora. Counts only.
+[[example]]
+name = "linear_generator_count"
+required-features = ["external-runners"]
+test = true
+
 [[test]]
 name = "cli"
 required-features = ["external-runners"]

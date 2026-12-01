@@ -1022,6 +1022,14 @@ pub struct F4Options {
     ///
     /// On at [`recommended`](Self::recommended); off at [`baseline`](Self::baseline).
     pub signature_prime31_lane: bool,
+    /// #1408: under [`GradedEngine::Adaptive`], set `SigF4Options::prime64_lane` on the signature
+    /// engine the dispatcher runs, for a prime from 2^32 up whose field offers the 64-bit lane
+    /// (`u128` cells; see [`crate::linalg::lane`]). Each batch takes the lane or not by the
+    /// engine's reuse rule (`SigF4Options::prime64_lane_min_reuse`), and the basis is unchanged.
+    /// Conventional F4 ignores it.
+    ///
+    /// Off at every preset.
+    pub signature_prime64_lane: bool,
 
     /// #1184's opt-in Monte Carlo zero skipping on conventional F4. See
     /// [`MonteCarloZeros`](super::monte_carlo::MonteCarloZeros).
@@ -1075,6 +1083,7 @@ impl F4Options {
             small_prime_lane: false,
             lane_min_entries: 0,
             signature_prime31_lane: false,
+            signature_prime64_lane: false,
             monte_carlo: None,
         }
     }
