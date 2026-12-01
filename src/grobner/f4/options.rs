@@ -961,6 +961,20 @@ pub struct F4Options {
     /// [`recommended`](Self::recommended).
     pub batch_order: BatchOrder,
 
+    /// #1423: under [`BatchOrder::Forward`], move the first pair row at each lead no reducer holds
+    /// ahead of the other pair rows, so it becomes a pivot unreduced before a row reduced earlier
+    /// can take its lead.
+    ///
+    /// In arrival order the forward pass already takes such a row as a pivot without a subtraction,
+    /// but only when it arrives first; a pivot made by head-reducing an earlier row often holds the
+    /// lead by then, and the row is reduced against that longer pivot instead. The candidates are
+    /// the same either way, being the reduced echelon form of one row space on the candidate
+    /// columns, so only the work changes: 0.61x the elimination products on MQ10 and 0.77x on
+    /// Katsura-12 (`docs/research/exact-pass-promotion.md`). A research option, off at every
+    /// preset; no effect under [`ReductionStrategy::Unstructured`] or
+    /// [`BatchOrder::FaugereLachartre`].
+    pub promote_first: bool,
+
     /// Whether symbolic preprocessing seeds a repeated pair multiple once. See [`PairMultiples`].
     ///
     /// [`PairMultiples::Distinct`] at [`recommended`](Self::recommended);
@@ -1061,6 +1075,7 @@ impl F4Options {
             gf2_elimination: Gf2Elimination::Generic,
             parallel_forward: ParallelForward::Serial,
             batch_order: BatchOrder::Forward,
+            promote_first: false,
             pair_multiples: PairMultiples::Every,
             parallel_symbolic: ParallelSymbolic::Serial,
             graded_engine: GradedEngine::Conventional,
