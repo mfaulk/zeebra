@@ -520,7 +520,11 @@ fn parse_stages(log: &str) -> Vec<(String, Duration)> {
 }
 
 /// `-g` output as an answer, with every header line checked against the instance.
-fn parse_basis(output: &str, instance: &Instance, log: &str) -> Result<Answer, RunFailure> {
+pub(super) fn parse_basis(
+    output: &str,
+    instance: &Instance,
+    log: &str,
+) -> Result<Answer, RunFailure> {
     let inconsistent = |detail: String| RunFailure::SelfInconsistent { detail };
 
     let characteristic = header(output, "field characteristic").ok_or({

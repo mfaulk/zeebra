@@ -83,6 +83,9 @@ pub struct ProbabilisticGuarantee {
     pub certified: bool,
 }
 
+// Its probabilities are never NaN: each is an atom, a bound in `[0, 1]`, or `1.0`.
+impl Eq for ProbabilisticGuarantee {}
+
 impl ProbabilisticGuarantee {
     /// Whether the returned basis is exact: certified, or recomputed exactly after a rejection.
     pub fn is_exact(&self) -> bool {

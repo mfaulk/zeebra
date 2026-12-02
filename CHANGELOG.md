@@ -9,6 +9,22 @@ change to `y` may break the public API.
 
 ### Added
 
+- Binomial extension fields (#1371): `BabyBear4`, `KoalaBear4`, `Goldilocks2`, `Goldilocks3` and
+  `Mersenne31Complex`, as `fields::BinomialExtension`, with binomial-modulus multiplication, a
+  precomputed Frobenius, norm-based inversion, and the `binomial_extension!` macro.
+- `grobner::external::ZeebraCliSolver` (#1316): the `zeebra` binary as a subprocess comparand,
+  id `zeebra-cli`, for the basis task under the same supervisor and RSS accounting as msolve.
+- `zeebra --probabilistic`, with `--error-bound` and `--seed` (#1336): the `gb`, `lex` and
+  `eliminant` tasks compute their basis by `f4_monte_carlo` and state the bound and seed in the
+  output header; `one-solution` takes the screened basis and still checks its point. In the
+  library, `ZeebraSolver` runs `f4_monte_carlo` when its `F4Options::monte_carlo` is set, and
+  `external::Answer::probabilistic` carries the guarantee. It is a new public field, so a struct
+  literal of `Answer` needs `..`. `ProbabilisticGuarantee` is `Eq`.
+- The negacyclic transform and `F[x]/(x^n + 1)` arithmetic (#1372): `NegacyclicDomain` (forward,
+  inverse, leaf products, and incomplete transforms that stop at `x^leaf - γ_i` as ML-KEM's
+  does), `NegacyclicPolynomial` with `+`, `-` and transform-backed `*`, and
+  `negacyclic_schoolbook`. Also `fields::Zp3329`, `Zp8380417` and `Zp12289`, the ML-KEM, ML-DSA
+  and Falcon moduli, and `examples/ring_lwe_toy.rs`.
 - `F4Options::promote_first` and `MacaulayMatrix::promote_first` (#1423), a research option off at
   every preset: structured forward elimination takes the first pair row at each lead no reducer
   holds as a pivot before the other pair rows. The basis is unchanged; on MQ10 and Katsura-12 the

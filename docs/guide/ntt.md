@@ -84,6 +84,42 @@ are a separate matter and are available on Mersenne-31 too, as the next section 
 `FiniteField::pow_limbs` takes its exponent as little-endian limbs, which is what makes the above
 possible at all: the odd part of BN254's `q - 1` is 226 bits, so `pow`'s `u128` cannot hold it.
 
+## The negacyclic transform: `F[x]/(x^n + 1)`
+
+Lattice schemes compute in `Z_q[x]/(x^n + 1)`: ML-KEM at `q = 3329`, ML-DSA at `q = 8380417`,
+Falcon at `q = 12289`. All three moduli are declared (`Zp3329`, `Zp8380417`, `Zp12289`) (#1372).
+`x^n + 1` vanishes at the odd powers of a primitive `2n`th root `ζ`, so `NegacyclicDomain`
+evaluates there. It folds the twist by `ζ`'s powers into the butterflies, as FIPS 203 and 204
+specify, rather than applying it as a separate pass. Its outputs are in bit-reversed order, and its
+`zetas()` table is the FIPS one: `ζ^{br(k)}`.
+
+**Incomplete transforms.** `3329 - 1 = 2^8 · 13`, so ML-KEM's field has a primitive 256th root (17)
+and no 512th. Its degree-256 ring therefore splits only into 128 quadratics `x^2 - γ_i`. The
+constructor's `leaf` argument is the width at which the transform stops: `leaf = 2` for ML-KEM and
+`leaf = 1` for a complete transform. Leaves are multiplied modulo their own `x^leaf - γ_i`, and
+`gammas()` lists the `γ_i`.
+
+```rust
+use std::sync::Arc;
+use zeebra::{fields::Zp3329, negacyclic_schoolbook, FiniteField, NegacyclicDomain,
+    NegacyclicPolynomial};
+
+let ring = Arc::new(NegacyclicDomain::new(Zp3329::new(17), 256, 2).unwrap());
+let a: Vec<Zp3329> = (0..256).map(|i| Zp3329::new(i * i + 1)).collect();
+let b: Vec<Zp3329> = (0..256).map(|i| Zp3329::new(3 * i + 7)).collect();
+assert_eq!(ring.multiply(&a, &b), negacyclic_schoolbook(&a, &b));
+
+let (a, b) = (NegacyclicPolynomial::new(ring.clone(), a), NegacyclicPolynomial::new(ring, b));
+let product = &a * &b;
+assert_eq!(product.coefficients().len(), 256);
+```
+
+`NegacyclicDomain::for_field(n, leaf, rng)` finds the root itself, and fails with
+`NegacyclicError::NoRoot` when the field's two-adicity is too small, as it is for ML-KEM at
+`leaf = 1`. `examples/ring_lwe_toy.rs` builds a toy ring-LWE instance with ternary secret and errors
+and recovers the secret by solving: each coefficient of `b - a·s` is a root of `t^3 - t`, which is
+Arora and Ge's system. It uses four unknowns and is not an attack on any parameter set.
+
 ## Sizes that are not a power of two
 
 A size `n` with `n | q - 1` needs no padding, whatever its factorization:

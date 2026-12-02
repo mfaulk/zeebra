@@ -1197,6 +1197,10 @@ pub struct Answer {
 
     /// Invariants extracted from the answer, which is what a cross-library check compares.
     pub invariants: Invariants,
+
+    /// The guarantee a probabilistic basis was computed under, and so every answer derived from
+    /// it (#1336). `None` for an exact answer.
+    pub probabilistic: Option<crate::grobner::ProbabilisticGuarantee>,
 }
 
 impl Answer {
@@ -1223,6 +1227,15 @@ impl Answer {
     /// Attach the eliminant.
     pub fn with_eliminant(mut self, eliminant: impl Into<String>) -> Self {
         self.eliminant = Some(eliminant.into());
+        self
+    }
+
+    /// Mark the answer probabilistic, under `guarantee`; `None` leaves it exact.
+    pub fn with_probabilistic(
+        mut self,
+        guarantee: Option<crate::grobner::ProbabilisticGuarantee>,
+    ) -> Self {
+        self.probabilistic = guarantee;
         self
     }
 }

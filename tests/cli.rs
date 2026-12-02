@@ -142,6 +142,48 @@ fn test_grevlex_bases_agree_with_the_library() {
     assert_basis_agrees::<5, Zp32003>(&rung, "gb", GREVLEX);
 }
 
+// #1336: --probabilistic writes the exact run's answer with the guarantee in the header, and an
+// exact run's header says nothing about one.
+#[test]
+fn test_a_probabilistic_answer_states_its_bound_and_seed() {
+    let rung = instance("katsura-4", REFERENCE_CHARACTERISTIC, GREVLEX).expect("corpus");
+    let dir = scratch("probabilistic");
+    let path = write_input(&dir, &rung);
+    let file = path.to_str().unwrap();
+    for task in ["gb", "lex", "eliminant"] {
+        let exact = stdout(&zeebra(&["-f", file, "--task", task]));
+        assert!(!exact.contains("#answer:"), "{}", task);
+        let screened = stdout(&zeebra(&[
+            "-f",
+            file,
+            "--task",
+            task,
+            "--probabilistic",
+            "--error-bound",
+            "1e-12",
+            "--seed",
+            "7",
+        ]));
+        for line in [
+            "#answer:               probabilistic\n",
+            "#error bound:          2^-40\n",
+            "#seed:                 7 (given)\n",
+        ] {
+            assert!(
+                screened.contains(line),
+                "{} lacks {:?}:\n{}",
+                task,
+                line,
+                screened
+            );
+        }
+        assert_eq!(listed(&screened), listed(&exact), "{}", task);
+    }
+    let point = zeebra(&["-f", file, "--task", "solutions", "--probabilistic"]);
+    assert_eq!(point.status.code(), Some(1), "solutions is always exact");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 // A reduced lex basis is unique, so the FGLM route must match lex F4 run directly.
 #[test]
 fn test_the_lex_basis_agrees_with_direct_lex_f4() {
@@ -300,6 +342,76 @@ fn test_every_width_from_one_to_fourteen_is_served() {
         let out = stdout(&zeebra(&["-f", path.to_str().unwrap()]));
         assert_eq!(listed(&out).len(), width, "width {}: {}", width, out);
     }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// #1316: the board's subprocess adapter drives this binary, reads its answer with msolve's parser,
+// and agrees with the in-process adapter on the basis and its leading monomials.
+#[test]
+fn test_the_subprocess_adapter_agrees_with_the_in_process_one() {
+    use std::time::Duration;
+    use zeebra::grobner::external::{
+        ExternalSolver, Limits, RunStatus, Task, ZeebraCliSolver, ZeebraSolver,
+    };
+    let dir = scratch("adapter");
+    let mut cli = ZeebraCliSolver::new(env!("CARGO_BIN_EXE_zeebra"), &dir);
+    let version = cli.probe_version().expect("zeebra -V");
+    assert_eq!(version.version, env!("CARGO_PKG_VERSION"));
+    let limits = Limits::wall(Duration::from_secs(60)).with_workers(2);
+    for name in ["katsura-4", "cyclic-4"] {
+        let rung = instance(name, REFERENCE_CHARACTERISTIC, GREVLEX).expect("corpus");
+        let report = cli.run(&rung, Task::ReducedGrobnerBasis, &limits);
+        assert_eq!(report.solver, "zeebra-cli");
+        let RunStatus::Complete(theirs) = report.status else {
+            panic!("{}: {:?}", name, report.status)
+        };
+        let RunStatus::Complete(ours) = ZeebraSolver::new()
+            .run(&rung, Task::ReducedGrobnerBasis, &limits)
+            .status
+        else {
+            panic!("{}: the in-process adapter failed", name)
+        };
+        let (mut theirs_leading, mut ours_leading) = (
+            theirs.invariants.leading_monomials.clone().unwrap(),
+            ours.invariants.leading_monomials.clone().unwrap(),
+        );
+        theirs_leading.sort();
+        ours_leading.sort();
+        assert_eq!(theirs_leading, ours_leading, "{}", name);
+        let (system, names) = generators::<4, Reference>(&rung);
+        let refs: [&str; 4] = std::array::from_fn(|i| names[i].as_str());
+        let mut parsed: Vec<String> = theirs
+            .basis
+            .unwrap()
+            .iter()
+            .map(|t| {
+                format!(
+                    "{:?}",
+                    MultivariatePolynomial::<4, Reference>::parse(t, refs).unwrap()
+                )
+            })
+            .collect();
+        let mut library: Vec<String> = f4(&system, GREVLEX)
+            .unwrap()
+            .iter()
+            .map(|p| format!("{:?}", p))
+            .collect();
+        parsed.sort();
+        library.sort();
+        assert_eq!(parsed, library, "{}", name);
+    }
+    // The binary's own time limit is a wall-clock stop, not a failure.
+    let hard = instance("katsura-9", REFERENCE_CHARACTERISTIC, GREVLEX).expect("corpus");
+    let report = cli.run(
+        &hard,
+        Task::ReducedGrobnerBasis,
+        &Limits::wall(Duration::from_millis(1)),
+    );
+    assert!(
+        matches!(report.status, RunStatus::StoppedByLimit(_)),
+        "{:?}",
+        report.status
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 

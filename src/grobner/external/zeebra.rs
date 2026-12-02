@@ -26,7 +26,7 @@ use crate::{
     fields::{KnownOrder, PrimeFieldElement64, Zp2, Zp32003},
     grobner::{
         differential::polynomial_to_string,
-        f4_reported,
+        f4_monte_carlo, f4_reported,
         fglm::{classify_ideal, fglm_to_lex_with_options, FglmOptions, QuotientBasis},
         F4Error, F4Options, IdealClass, InterreductionRoute, ParallelForward, ParallelSymbolic,
     },
@@ -355,9 +355,15 @@ fn solve_points<const N: usize, F: KnownOrder>(
         solve_one_with_outcome, solve_zero_dimensional_with_options, SolveError, SolveOptions,
         SolveStrategy,
     };
+    // #1336: a screened basis serves only the one-point solve, which checks its point by
+    // substitution, so every answer here is exact. The exact entry points refuse such F4 options.
     let options = SolveOptions {
-        f4: f4_options.clone(),
+        f4: F4Options {
+            monte_carlo: None,
+            ..f4_options.clone()
+        },
         fglm: *fglm_options,
+        monte_carlo: f4_options.monte_carlo,
         ..SolveOptions::with_strategy(SolveStrategy::GrevlexF4ThenFglm)
     };
     let mut rng = rand::rngs::OsRng;
@@ -420,7 +426,17 @@ fn solve<const N: usize, F: KnownOrder>(
     let started = Instant::now();
 
     let at = Instant::now();
-    let (result, statistics) = f4_reported(generators, order, f4_options);
+    // #1336: with `monte_carlo` set the basis is screened, and every answer derived from it
+    // carries the guarantee. The exact entry points refuse such options.
+    let (result, batches, guarantee) = if f4_options.monte_carlo.is_some() {
+        match f4_monte_carlo(generators, order, f4_options) {
+            Ok(run) => (Ok(run.basis), run.statistics.batches, Some(run.guarantee)),
+            Err(error) => (Err(error), 0, None),
+        }
+    } else {
+        let (result, statistics) = f4_reported(generators, order, f4_options);
+        (result, statistics.batches, None)
+    };
     let basis_time = at.elapsed();
     stages.push(("basis".to_string(), basis_time));
 
@@ -492,7 +508,9 @@ fn solve<const N: usize, F: KnownOrder>(
             }
             Solved {
                 status: RunStatus::Complete(
-                    Answer::from_invariants(invariants).with_basis(basis_text),
+                    Answer::from_invariants(invariants)
+                        .with_basis(basis_text)
+                        .with_probabilistic(guarantee),
                 ),
                 // Excludes the invariant stage above, so the published figure is the task's cost.
                 wall: basis_time,
@@ -580,11 +598,15 @@ fn solve<const N: usize, F: KnownOrder>(
                         }
                     }
 
-                    let mut answer = Answer::from_invariants(invariants).with_basis(
-                        lex.iter()
-                            .map(|p| polynomial_to_string(p, names, MonomialOrder::Lexicographic))
-                            .collect(),
-                    );
+                    let mut answer = Answer::from_invariants(invariants)
+                        .with_basis(
+                            lex.iter()
+                                .map(|p| {
+                                    polynomial_to_string(p, names, MonomialOrder::Lexicographic)
+                                })
+                                .collect(),
+                        )
+                        .with_probabilistic(guarantee);
                     if let Some(eliminant) = answer_eliminant {
                         answer = answer.with_eliminant(eliminant);
                     }
@@ -611,14 +633,14 @@ fn solve<const N: usize, F: KnownOrder>(
                 }
             }
         }
-        // `statistics` is read here only so that a reader can see the basis stage was genuinely
+        // `batches` is read here only so that a reader can see the basis stage was genuinely
         // measured rather than reported from an unrelated run.
         _ => Solved {
             status: RunStatus::Unsupported(Unsupported::Task { task }),
             wall: started.elapsed(),
             stages: {
                 let mut stages = stages;
-                stages.push((format!("batches {}", statistics.batches), Duration::ZERO));
+                stages.push((format!("batches {}", batches), Duration::ZERO));
                 stages
             },
         },
@@ -1333,6 +1355,78 @@ mod tests {
             Task::UnivariateEliminant,
         ] {
             assert_eq!(solver.supports(&katsura, task), Support::Yes, "{:?}", task);
+        }
+    }
+
+    // #1336: with `monte_carlo` set the basis tasks run `f4_monte_carlo`, and the answer carries
+    // the guarantee it was computed under. Without it every answer is exact and carries none.
+    #[test]
+    fn test_a_monte_carlo_answer_carries_its_guarantee() {
+        use crate::grobner::{F4Options, MonteCarloZeros, SeedSource};
+        let katsura = instance("katsura-4", REFERENCE_CHARACTERISTIC, GREVLEX).expect("builds");
+        let answer =
+            |solver: &mut ZeebraSolver, task| match solver.run(&katsura, task, &limits()).status {
+                RunStatus::Complete(answer) => answer,
+                other => panic!("{:?}: expected Complete, got {:?}", task, other),
+            };
+        let mut exact = ZeebraSolver::new();
+        let mut screened = ZeebraSolver::new().with_f4_options(F4Options {
+            monte_carlo: Some(MonteCarloZeros::new(7)),
+            ..F4Options::default()
+        });
+        for task in [
+            Task::ReducedGrobnerBasis,
+            Task::LexBasisByConversion,
+            Task::UnivariateEliminant,
+        ] {
+            let (exact, screened) = (answer(&mut exact, task), answer(&mut screened, task));
+            assert_eq!(exact.probabilistic, None, "{:?}", task);
+            let guarantee = screened.probabilistic.expect("a guarantee");
+            assert_eq!(guarantee.seed, 7, "{:?}", task);
+            assert_eq!(guarantee.seed_source, SeedSource::Fixed, "{:?}", task);
+            assert!(
+                guarantee.wrong_output_bound() <= 0.5_f64.powi(32),
+                "{:?}",
+                task
+            );
+            assert_eq!(screened.basis, exact.basis, "{:?}", task);
+            assert_eq!(screened.eliminant, exact.eliminant, "{:?}", task);
+        }
+    }
+
+    // #1336: a one-point solve takes `monte_carlo` as `SolveOptions::monte_carlo`, whose point is
+    // checked by substitution, and an all-points solve stays exact; neither is refused.
+    #[test]
+    fn test_monte_carlo_options_reach_the_point_solvers() {
+        use crate::grobner::{F4Options, MonteCarloZeros};
+        let input = crate::grobner::external::Instance::new(
+            "two-points",
+            "caller",
+            crate::grobner::external::FieldSpec::prime(REFERENCE_CHARACTERISTIC),
+            vec!["x1".into(), "x2".into(), "x3".into(), "x4".into()],
+            vec![
+                "x1^2 - 1".into(),
+                "x2 - x1".into(),
+                "x3 - 2".into(),
+                "x4 + x1".into(),
+            ],
+            GREVLEX,
+        );
+        let mut solver = ZeebraSolver::new()
+            .serving_solution_tasks()
+            .with_f4_options(F4Options {
+                monte_carlo: Some(MonteCarloZeros::new(7)),
+                ..F4Options::default()
+            });
+        for (task, count) in [
+            (Task::OneFiniteFieldSolution, 1),
+            (Task::AllFiniteFieldSolutions, 2),
+        ] {
+            let RunStatus::Complete(answer) = solver.run(&input, task, &limits()).status else {
+                panic!("{:?}", task)
+            };
+            assert_eq!(answer.solutions.map(|s| s.len()), Some(count), "{:?}", task);
+            assert_eq!(answer.probabilistic, None, "{:?}: a point is exact", task);
         }
     }
 

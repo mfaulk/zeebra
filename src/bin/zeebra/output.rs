@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 
+use zeebra::grobner::{ProbabilisticGuarantee, SeedSource};
 use zeebra::MonomialOrder;
 
 /// One term of a polynomial printed by Zeebra: its coefficient and exponent vector.
@@ -89,6 +90,33 @@ fn header(title: &str, fields: &[(&str, String)]) -> String {
     text
 }
 
+/// The header lines a probabilistic answer adds (#1336): that it is one, the probability it is
+/// wrong, and the seed that reproduces it. An exact answer adds none, so it stays msolve's.
+fn guarantee_fields(guarantee: Option<&ProbabilisticGuarantee>) -> Vec<(&'static str, String)> {
+    let Some(guarantee) = guarantee else {
+        return Vec::new();
+    };
+    if guarantee.is_exact() {
+        return vec![("answer", "exact, after a probabilistic attempt".to_string())];
+    }
+    let bound = guarantee.wrong_output_bound();
+    let bits = -bound.log2();
+    let bound = if bits.fract() == 0.0 {
+        format!("2^-{}", bits)
+    } else {
+        format!("{:e}", bound)
+    };
+    let source = match guarantee.seed_source {
+        SeedSource::Fixed => "given",
+        SeedSource::Entropy => "drawn",
+    };
+    vec![
+        ("answer", "probabilistic".to_string()),
+        ("error bound", bound),
+        ("seed", format!("{} ({})", guarantee.seed, source)),
+    ]
+}
+
 /// A basis under `order`, sorted by increasing leading monomial as msolve sorts it.
 ///
 /// `title` and `order_name` are msolve's for grevlex. msolve has no lex-basis output, so the lex
@@ -98,6 +126,7 @@ pub fn basis(
     variables: &[String],
     characteristic: u64,
     order: MonomialOrder,
+    guarantee: Option<&ProbabilisticGuarantee>,
 ) -> Result<String, String> {
     let mut parsed = elements
         .iter()
@@ -124,15 +153,14 @@ pub fn basis(
         n => format!("{} elements sorted by increasing leading monomials", n),
     };
     let rendered: Vec<String> = parsed.iter().map(|t| render(t, variables)).collect();
-    Ok(header(
-        title,
-        &[
-            ("field characteristic", characteristic.to_string()),
-            ("variable order", variables.join(", ")),
-            ("monomial order", order_name.to_string()),
-            ("length of basis", length),
-        ],
-    ) + &list(&rendered))
+    let mut fields = vec![
+        ("field characteristic", characteristic.to_string()),
+        ("variable order", variables.join(", ")),
+        ("monomial order", order_name.to_string()),
+        ("length of basis", length),
+    ];
+    fields.extend(guarantee_fields(guarantee));
+    Ok(header(title, &fields) + &list(&rendered))
 }
 
 /// The univariate eliminant in the last variable.
@@ -140,18 +168,18 @@ pub fn eliminant(
     element: &str,
     variables: &[String],
     characteristic: u64,
+    guarantee: Option<&ProbabilisticGuarantee>,
 ) -> Result<String, String> {
     let mut terms = terms(element, variables)?;
     terms.sort_by(|a, b| b.exponents.cmp(&a.exponents));
     let degree = terms.first().map_or(0, |t| t.exponents.iter().sum::<u64>());
-    Ok(header(
-        "Univariate eliminant data",
-        &[
-            ("field characteristic", characteristic.to_string()),
-            ("variable", variables.last().cloned().unwrap_or_default()),
-            ("degree", degree.to_string()),
-        ],
-    ) + &list(&[render(&terms, variables)]))
+    let mut fields = vec![
+        ("field characteristic", characteristic.to_string()),
+        ("variable", variables.last().cloned().unwrap_or_default()),
+        ("degree", degree.to_string()),
+    ];
+    fields.extend(guarantee_fields(guarantee));
+    Ok(header("Univariate eliminant data", &fields) + &list(&[render(&terms, variables)]))
 }
 
 /// Points over the base field, each in the declared variable order.
@@ -187,6 +215,7 @@ mod tests {
             &variables,
             7,
             MonomialOrder::GradedReverseLexicographic,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -226,6 +255,7 @@ mod tests {
             &names(&["x"]),
             5,
             MonomialOrder::Lexicographic,
+            None,
         )
         .unwrap();
         assert!(out.contains("#length of basis:      1 element\n"));
