@@ -58,7 +58,7 @@ const SCAN_AT_MOST: u32 = 32;
 /// A lead index entry visited costs about this many lead masks scanned: the index is asked only
 /// when the elements to scan outnumber its mean entries per query this many times (#1434). Read
 /// on x86-64 (`docs/research/m37-reducer-index.md` §5): Noon-9's symbolic stage is flat from 8 to
-/// 16 and loses the index's whole gain at 32.
+/// 16 and loses most of the index's gain at 32.
 const VISIT_COST: u64 = 8;
 
 /// #1273: one batch's reducer reuse, from which the next batch's is predicted. Putting a batch
