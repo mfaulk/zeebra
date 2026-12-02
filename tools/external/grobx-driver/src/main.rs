@@ -303,7 +303,12 @@ fn solve(input: &Value) -> Result<Value, String> {
         // #1020: Eco-12's certified texts gzip to 1.7 GB, past the journal's output budget.
         let start = Instant::now();
         let digests = match &outcome.basis {
-            Some(basis) => Some(basis_digests(basis, modulus, &variables, input["order"].as_str().unwrap_or("grevlex"))?),
+            Some(basis) => Some(basis_digests(
+                basis,
+                modulus,
+                &variables,
+                input["order"].as_str().unwrap_or("grevlex"),
+            )?),
             None => None,
         };
         output["basis_m33"] = json!(digests.as_ref().map(|d| &d.0));
@@ -436,7 +441,9 @@ mod tests {
     fn reduced_basis_digest_matches_the_python_digest() {
         let named = |names: &[&str]| names.iter().map(|v| v.to_string()).collect::<Vec<_>>();
         let digest = |text, modulus, names: &[&str], order| {
-            basis_digests(text, modulus, &named(names), order).unwrap().1
+            basis_digests(text, modulus, &named(names), order)
+                .unwrap()
+                .1
         };
         assert_eq!(
             digest("[y^2+x,\nx*y+6,\nx^2+y]:\n", 7, &["x", "y"], "grevlex"),
@@ -456,7 +463,12 @@ mod tests {
             "5e5066e7fe8251552e35e35d8a85e2784148b95f59c023bc54575c24baf9f558"
         );
         assert_eq!(
-            digest("[z^3+5*z,y+2*z^2,x-z]", 18446744073709551557, &["x", "y", "z"], "lex"),
+            digest(
+                "[z^3+5*z,y+2*z^2,x-z]",
+                18446744073709551557,
+                &["x", "y", "z"],
+                "lex"
+            ),
             "0da1d37b0eb05e069738fb2b1fa03bf03af0ce0d300dbb742c462beb8f3a4ff5"
         );
     }
@@ -473,7 +485,12 @@ mod tests {
         input["digest_only"] = json!(true);
         let digest = solve(&input).unwrap();
         assert_eq!(digest["basis_m33"], expected);
-        let reduced = basis_digests(full["basis"].as_str().unwrap(), 32003, &variables, "grevlex");
+        let reduced = basis_digests(
+            full["basis"].as_str().unwrap(),
+            32003,
+            &variables,
+            "grevlex",
+        );
         assert_eq!(digest["basis_reduced_v1"], reduced.unwrap().1);
         assert!(full.get("basis_reduced_v1").is_none());
         assert!(full["call_peak_rss_bytes"].as_u64() <= full["kernel_peak_rss_bytes"].as_u64());
