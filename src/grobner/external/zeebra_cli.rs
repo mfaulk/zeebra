@@ -1,5 +1,5 @@
 //! The `zeebra` binary driven as a subprocess comparand (#1316), beside the in-process
-//! [`ZeebraSolver`](super::ZeebraSolver).
+//! [`ZeebraSolver`].
 //!
 //! **What its rows measure.** The in-process adapter times the library call alone. This one times
 //! what a user of the command line gets: process start, reading and parsing the msolve-format
