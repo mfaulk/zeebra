@@ -1265,6 +1265,35 @@ mod tests {
         assert_eq!(buckets, int("sparse_products"));
     }
 
+    /// Two `--lane-census runs` attempts report the same counts, and the digest of an uncounted one.
+    #[cfg(feature = "research-lane-census")]
+    #[test]
+    fn lane_census_runs_are_deterministic_and_keep_the_digest() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let counted = ["--engine", "sig", "--stages", "--lane-census", "runs"];
+        let counts = |out: &[(&'static str, Json)]| -> String {
+            let census = field_of(out, "lane_census").expect("lane_census").to_json();
+            census
+                .split(',')
+                .filter(|field| !field.contains("_ticks"))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let first = solve(&record, &args(&counted).unwrap()).unwrap();
+        let second = solve(&record, &args(&counted).unwrap()).unwrap();
+        let plain = solve(&record, &args(&["--engine", "sig", "--stages"]).unwrap()).unwrap();
+        assert!(counts(&first).contains("field_run_products_from_8"));
+        assert_eq!(counts(&first), counts(&second));
+        assert!(field_of(&plain, "lane_census").is_none());
+        let basis = |out: &[(&'static str, Json)]| field_of(out, "basis_sha256").unwrap().to_json();
+        let products = |out: &[(&'static str, Json)]| {
+            let counters = field_of(out, "counters").expect("counters");
+            counters.get("coefficient_products").and_then(Json::as_int)
+        };
+        assert_eq!(basis(&first), basis(&plain));
+        assert_eq!(products(&first), products(&plain));
+    }
+
     /// A `sig` attempt under `--lane-census` reports counts that sum to the engine's own.
     #[cfg(feature = "research-lane-census")]
     #[test]

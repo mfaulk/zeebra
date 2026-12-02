@@ -6,8 +6,8 @@
 //! x86-64), so a figure is a share of a span measured in the same run and never a duration.
 //! [`Detail::Arms`] stamps every pivot consultation, which costs time; read the conversion
 //! shares from a [`Detail::Batches`] run. [`Detail::Runs`] (#1438) splits every sparse-arm
-//! application into runs of consecutive columns, which costs a second pass over the pivot; it is
-//! a count, and its clocks are not read.
+//! application into runs of consecutive columns, and every field-row pivot's likewise, which
+//! costs a second pass over the pivot; it is a count, and its clocks are not read.
 
 use std::cell::RefCell;
 
@@ -22,7 +22,8 @@ pub enum Detail {
     Batches,
     /// Also per pivot consultation, attributing the kernel's time to its arms.
     Arms,
-    /// Per batch, and the sparse arm's run lengths ([`LaneCensus::sparse_runs`]).
+    /// Per batch, and the run lengths of sparse-arm and field-row pivots
+    /// ([`LaneCensus::sparse_runs`], [`LaneCensus::field_runs`]).
     Runs,
 }
 
@@ -40,17 +41,27 @@ pub struct RunCount {
 
 impl RunCount {
     /// Adds one application of a pivot whose columns right of the lead are `columns`, ascending.
-    pub fn add(&mut self, columns: &[u32]) {
-        let mut start = 0;
-        for k in 1..=columns.len() {
-            if k == columns.len() || columns[k] != columns[k - 1] + 1 {
-                let length = (k - start) as u32;
-                let bucket = RUN_BUCKETS.iter().rposition(|&b| length >= b).unwrap_or(0);
-                self.runs[bucket] += 1;
-                self.products[bucket] += u64::from(length);
-                start = k;
-            }
+    pub fn add(&mut self, columns: impl IntoIterator<Item = u32>) {
+        let mut run: Option<(u32, u32)> = None;
+        for column in columns {
+            run = match run {
+                Some((last, length)) if column == last + 1 => Some((column, length + 1)),
+                Some((_, length)) => {
+                    self.close(length);
+                    Some((column, 1))
+                }
+                None => Some((column, 1)),
+            };
         }
+        if let Some((_, length)) = run {
+            self.close(length);
+        }
+    }
+
+    fn close(&mut self, length: u32) {
+        let bucket = RUN_BUCKETS.iter().rposition(|&b| length >= b).unwrap_or(0);
+        self.runs[bucket] += 1;
+        self.products[bucket] += u64::from(length);
     }
 }
 
@@ -124,6 +135,9 @@ pub struct LaneCensus {
     pub unpivoted: ArmCount,
     /// Under [`Detail::Runs`]: the sparse arm's applications by consecutive-column run.
     pub sparse_runs: RunCount,
+    /// Under [`Detail::Runs`]: the same split of field-row pivots, the contrast at a field with
+    /// no lane.
+    pub field_runs: RunCount,
 }
 
 impl LaneCensus {
@@ -180,14 +194,13 @@ impl LaneCensus {
                 (format!("{name}_ticks"), a.ticks),
             ]);
         }
-        for (k, from) in RUN_BUCKETS.iter().enumerate() {
-            out.extend([
-                (format!("sparse_runs_from_{from}"), self.sparse_runs.runs[k]),
-                (
-                    format!("sparse_run_products_from_{from}"),
-                    self.sparse_runs.products[k],
-                ),
-            ]);
+        for (name, count) in [("sparse", &self.sparse_runs), ("field", &self.field_runs)] {
+            for (k, from) in RUN_BUCKETS.iter().enumerate() {
+                out.extend([
+                    (format!("{name}_runs_from_{from}"), count.runs[k]),
+                    (format!("{name}_run_products_from_{from}"), count.products[k]),
+                ]);
+            }
         }
         out
     }
@@ -314,10 +327,16 @@ pub(super) fn pivot<F>(pivot: Option<&PivotRow<'_, F>>) {
             },
         };
         if s.detail == Detail::Runs {
-            if let Some(PivotRow::Lane(row)) = pivot {
-                if let Some(columns) = row.census_sparse_columns() {
-                    s.census.sparse_runs.add(columns);
+            match pivot {
+                Some(PivotRow::Lane(row)) => {
+                    if let Some(columns) = row.census_sparse_columns() {
+                        s.census.sparse_runs.add(columns.iter().copied());
+                    }
                 }
+                Some(PivotRow::Field(row)) => {
+                    s.census.field_runs.add(row[1..].iter().map(|entry| entry.0));
+                }
+                None => {}
             }
         }
         let count = s.census.arm(arm);
@@ -490,16 +509,16 @@ mod tests {
     #[test]
     fn test_run_count_splits_maximal_runs() {
         let mut runs = RunCount::default();
-        runs.add(&[]);
+        runs.add([]);
         assert_eq!(runs, RunCount::default());
         // Runs of 1, 3, 8 and 2.
         let mut columns = vec![2, 5, 6, 7];
         columns.extend(20..28);
         columns.extend([40, 41]);
-        runs.add(&columns);
+        runs.add(columns);
         assert_eq!(runs.runs, [1, 1, 1, 0, 1, 0, 0, 0]);
         assert_eq!(runs.products, [1, 2, 3, 0, 8, 0, 0, 0]);
-        runs.add(&(100..300).collect::<Vec<_>>());
+        runs.add(100..300);
         assert_eq!(runs.runs[7], 1);
         assert_eq!(runs.products.iter().sum::<u64>(), 14 + 200);
     }
@@ -511,7 +530,7 @@ mod tests {
         let (coarse, ..) = counted(&system, 0, Detail::Batches);
         let (runs, ..) = counted(&system, 0, Detail::Runs);
         for (a, b) in coarse.fields().iter().zip(runs.fields()) {
-            if !a.0.ends_with("_ticks") && !a.0.starts_with("sparse_run") {
+            if !a.0.ends_with("_ticks") && !a.0.contains("_run") {
                 assert_eq!(a.1, b.1, "{}", a.0);
             }
         }
@@ -523,6 +542,52 @@ mod tests {
         );
         let runs_total: u64 = runs.sparse_runs.runs.iter().sum();
         assert!(runs_total > 0 && runs_total <= runs.sparse.products);
+    }
+
+    // Under `Runs`, a field with no lane has every product in a field-pivot run and no sparse run.
+    #[test]
+    fn test_runs_cover_field_pivots_on_a_field_without_the_lane() {
+        let (census, ..) = counted(&katsura::<5, Zp32003>(), 4, Detail::Runs);
+        assert_eq!(census.sparse_runs, RunCount::default());
+        assert!(census.field_pivots.products > 0);
+        assert_eq!(
+            census.field_runs.products.iter().sum::<u64>(),
+            census.field_pivots.products
+        );
+    }
+
+    // Two runs of the same system report the same counts: only the clocks differ.
+    #[test]
+    fn test_run_counts_are_deterministic() {
+        let system = katsura::<6, Zp2147483647>();
+        let (first, ..) = counted(&system, 4, Detail::Runs);
+        let (second, ..) = counted(&system, 4, Detail::Runs);
+        assert!(first.sparse_runs.products.iter().sum::<u64>() > 0);
+        assert!(first.field_runs.products.iter().sum::<u64>() > 0);
+        for (a, b) in first.fields().iter().zip(second.fields()) {
+            if !a.0.ends_with("_ticks") {
+                assert_eq!(a, &b);
+            }
+        }
+    }
+
+    // A run counted under `Runs` returns the basis and work counters of an uncounted run.
+    #[test]
+    fn test_counting_runs_leaves_the_basis_and_work_unchanged() {
+        let system = katsura::<6, Zp2147483647>();
+        let options = SigF4Options::default();
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let _ = finish();
+        let (plain, plain_stats) = sig_f4_reported(&system, order, &options);
+        start(Detail::Runs);
+        let (counted, counted_stats) = sig_f4_reported(&system, order, &options);
+        assert!(finish().sparse.products > 0);
+        assert_eq!(plain.expect("completes"), counted.expect("completes"));
+        assert_eq!(
+            plain_stats.coefficient_products,
+            counted_stats.coefficient_products
+        );
+        assert_eq!(plain_stats.batches, counted_stats.batches);
     }
 
     // Nothing is counted before `start` or after `finish`.
