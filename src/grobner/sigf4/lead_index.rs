@@ -2,10 +2,12 @@
 //!
 //! A trie on the lead's exponent vector, one level per variable, each level's children sorted by
 //! exponent. Every distinct lead keeps one element: the least sig-lead ratio among the elements
-//! with that lead, the newest on a tie. A query walks only the children whose exponent is at most
-//! the query's at that level and whose subtree's mask floor, the `and` of `mask(lead)` over the
-//! leads below, fits inside the query's mask: a prefix is left as soon as any variable, at its
-//! level or below, rules out every lead under it.
+//! with that lead, the newest on a tie. A prefix that only one lead has ends in a leaf holding that
+//! lead, and grows a level only when a second lead shares it. A query walks only the children whose
+//! exponent is at most the query's at that level and whose subtree's mask floor, the `and` of
+//! `mask(lead)` over the leads below, fits inside the query's mask: a prefix is left as soon as
+//! any variable, at its level or below, rules out every lead under it. A leaf's remaining
+//! exponents are compared directly.
 //!
 //! The answer is the one `engine::least_ratio` returns from a scan of the whole basis: the
 //! least-ratio element whose lead divides the query, the newest on a tie. Keeping only one element
@@ -18,6 +20,9 @@ use std::cmp::Ordering;
 use super::NONE;
 use crate::{grobner::sigf4::signature::mask, Monomial};
 
+/// Set in [`Child::next`] when it names a leaf and not a node.
+const LEAF: u32 = 1 << 31;
+
 /// One trie level's node: its children, ascending by exponent.
 #[derive(Debug, Default)]
 struct Node {
@@ -27,21 +32,30 @@ struct Node {
 #[derive(Clone, Copy, Debug)]
 struct Child {
     exponent: u32,
-    /// The next level's node, or at the last level the element kept for that lead.
+    /// The next level's node, or with [`LEAF`] set the one lead below.
     next: u32,
     /// `mask(lead)` and-ed over every lead below.
     floor: u64,
 }
 
+/// The only lead under its prefix, and the element kept for it.
+#[derive(Clone, Copy, Debug)]
+struct Leaf<const N: usize> {
+    lead: Monomial<N>,
+    element: u32,
+}
+
 #[derive(Debug)]
 pub(super) struct LeadIndex<const N: usize> {
     nodes: Vec<Node>,
+    leaves: Vec<Leaf<N>>,
 }
 
 impl<const N: usize> Default for LeadIndex<N> {
     fn default() -> Self {
         Self {
             nodes: vec![Node::default()],
+            leaves: Vec::new(),
         }
     }
 }
@@ -59,35 +73,49 @@ impl<const N: usize> LeadIndex<N> {
         let lead_mask = mask(lead);
         let mut node = 0usize;
         for (level, &e) in lead.exponents().iter().enumerate() {
-            let last = level + 1 == N;
+            let fresh = self.nodes.len();
             let children = &mut self.nodes[node].children;
             let at = children.partition_point(|c| c.exponent < e);
-            if let Some(child) = children.get_mut(at).filter(|c| c.exponent == e) {
+            let Some(child) = children.get_mut(at).filter(|c| c.exponent == e) else {
+                children.insert(
+                    at,
+                    Child {
+                        exponent: e,
+                        next: LEAF | self.leaves.len() as u32,
+                        floor: lead_mask,
+                    },
+                );
+                self.leaves.push(Leaf {
+                    lead: *lead,
+                    element: id,
+                });
+                return;
+            };
+            if child.next & LEAF == 0 {
                 child.floor &= lead_mask;
-                if last {
-                    if cmp(id, child.next) != Ordering::Greater {
-                        child.next = id;
-                    }
-                    return;
-                }
                 node = child.next as usize;
                 continue;
             }
-            let next = if last {
-                id
-            } else {
-                self.nodes.push(Node::default());
-                (self.nodes.len() - 1) as u32
+            let kept = &mut self.leaves[(child.next & !LEAF) as usize];
+            if kept.lead == *lead {
+                if cmp(id, kept.element) != Ordering::Greater {
+                    kept.element = id;
+                }
+                return;
+            }
+            // A second lead shares the prefix: the leaf moves one level down, under a new node.
+            // Two distinct leads differ at a later level, so this is never the last one.
+            let moved = Child {
+                exponent: kept.lead.exponents()[level + 1],
+                next: child.next,
+                floor: child.floor,
             };
-            self.nodes[node].children.insert(
-                at,
-                Child {
-                    exponent: e,
-                    next,
-                    floor: lead_mask,
-                },
-            );
-            node = next as usize;
+            child.floor &= lead_mask;
+            child.next = fresh as u32;
+            node = fresh;
+            self.nodes.push(Node {
+                children: vec![moved],
+            });
         }
     }
 
@@ -100,6 +128,7 @@ impl<const N: usize> LeadIndex<N> {
     ) -> (u32, u64) {
         let mut query = Query {
             nodes: &self.nodes,
+            leaves: &self.leaves,
             bounds: m.exponents(),
             outside: !mask(m),
             best: NONE,
@@ -113,8 +142,9 @@ impl<const N: usize> LeadIndex<N> {
     }
 }
 
-struct Query<'a, C> {
+struct Query<'a, const N: usize, C> {
     nodes: &'a [Node],
+    leaves: &'a [Leaf<N>],
     bounds: &'a [u32],
     /// `!mask(m)`: a subtree whose floor meets it holds no divisor of `m`.
     outside: u64,
@@ -123,10 +153,9 @@ struct Query<'a, C> {
     cmp: C,
 }
 
-impl<C: Fn(u32, u32) -> Ordering> Query<'_, C> {
+impl<const N: usize, C: Fn(u32, u32) -> Ordering> Query<'_, N, C> {
     fn walk(&mut self, node: u32, level: usize) {
         let bound = self.bounds[level];
-        let last = level + 1 == self.bounds.len();
         let nodes = self.nodes;
         for &Child {
             exponent,
@@ -141,16 +170,25 @@ impl<C: Fn(u32, u32) -> Ordering> Query<'_, C> {
             if floor & self.outside != 0 {
                 continue;
             }
-            if !last {
+            if next & LEAF == 0 {
                 self.walk(next, level + 1);
-            } else if self.best == NONE
-                || match (self.cmp)(next, self.best) {
-                    Ordering::Less => true,
-                    Ordering::Equal => next > self.best,
-                    Ordering::Greater => false,
-                }
+                continue;
+            }
+            let leaf = &self.leaves[(next & !LEAF) as usize];
+            let below = level + 1;
+            let divides = leaf.lead.exponents()[below..]
+                .iter()
+                .zip(&self.bounds[below..])
+                .all(|(e, b)| e <= b);
+            if divides
+                && (self.best == NONE
+                    || match (self.cmp)(leaf.element, self.best) {
+                        Ordering::Less => true,
+                        Ordering::Equal => leaf.element > self.best,
+                        Ordering::Greater => false,
+                    })
             {
-                self.best = next;
+                self.best = leaf.element;
             }
         }
     }
@@ -217,6 +255,7 @@ mod tests {
         }
     }
 
+    /// The index returns the scan's element when many elements tie on ratio.
     #[test]
     fn test_lead_index_matches_the_scan_with_many_ties() {
         for seed in 0..20 {
@@ -224,6 +263,7 @@ mod tests {
         }
     }
 
+    /// The index returns the scan's element when ratios are nearly all distinct.
     #[test]
     fn test_lead_index_matches_the_scan_with_distinct_ratios() {
         for seed in 0..10 {
@@ -231,6 +271,16 @@ mod tests {
         }
     }
 
+    /// The index returns the scan's element on sparse leads over many variables, where most
+    /// prefixes hold one lead.
+    #[test]
+    fn test_lead_index_matches_the_scan_with_lone_prefixes() {
+        for seed in 0..10 {
+            agree::<10>(seed, 300, 1, 1 << 30);
+        }
+    }
+
+    /// The index returns the scan's element with one variable, where the first level is the last.
     #[test]
     fn test_lead_index_matches_the_scan_with_one_variable() {
         for seed in 0..10 {
@@ -238,6 +288,7 @@ mod tests {
         }
     }
 
+    /// Of two elements with one lead and equal ratios the index keeps the newer.
     #[test]
     fn test_lead_index_keeps_the_newest_of_equal_leads_and_ratios() {
         let mut index = LeadIndex::<2>::default();
@@ -247,5 +298,24 @@ mod tests {
         index.insert(&lead, 1, cmp);
         assert_eq!(index.least_ratio(&Monomial::new(&[1, 2]), cmp).0, 1);
         assert_eq!(index.least_ratio(&Monomial::new(&[0, 2]), cmp).0, NONE);
+    }
+
+    /// A lead alone under its prefix is one entry however many variables follow, and a second
+    /// lead sharing the prefix splits it only as far as the two agree.
+    #[test]
+    fn test_lead_index_holds_a_lone_prefix_in_one_entry() {
+        let cmp = |a: u32, b: u32| a.cmp(&b);
+        let mut index = LeadIndex::<6>::default();
+        index.insert(&Monomial::new(&[1, 0, 2, 0, 0, 1]), 0, cmp);
+        let all = Monomial::new(&[3, 3, 3, 3, 3, 3]);
+        assert_eq!(index.least_ratio(&all, cmp), (0, 1));
+        let short = Monomial::new(&[3, 3, 3, 3, 3, 0]);
+        assert_eq!(index.least_ratio(&short, cmp).0, NONE);
+        index.insert(&Monomial::new(&[1, 0, 2, 1, 0, 0]), 1, cmp);
+        // Levels 0 to 2 are shared and the two leads part at level 3: three entries, then two.
+        assert_eq!(index.least_ratio(&all, cmp), (0, 5));
+        assert_eq!(index.least_ratio(&short, cmp).0, 1);
+        let between = Monomial::new(&[1, 0, 2, 0, 5, 0]);
+        assert_eq!(index.least_ratio(&between, cmp).0, NONE);
     }
 }
