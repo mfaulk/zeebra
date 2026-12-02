@@ -158,6 +158,10 @@ pub struct ReducerCache<const N: usize> {
 
     /// Multiples needed for the first time.
     firsts: usize,
+
+    /// The last batch's forward-pass row operations and matrix rows, which decide whether the
+    /// next batch's serial pass takes a lane (#1308, `F4Options::forward_lane_min_reuse`).
+    pub(crate) lane_reuse: Option<(usize, usize)>,
 }
 
 impl<const N: usize> Clone for ReducerCache<N> {
@@ -168,6 +172,7 @@ impl<const N: usize> Clone for ReducerCache<N> {
             seen: self.seen.clone(),
             repeats: self.repeats,
             firsts: self.firsts,
+            lane_reuse: self.lane_reuse,
         }
     }
 }
@@ -179,6 +184,7 @@ impl<const N: usize> std::fmt::Debug for ReducerCache<N> {
             .field("seen", &self.seen)
             .field("repeats", &self.repeats)
             .field("firsts", &self.firsts)
+            .field("lane_reuse", &self.lane_reuse)
             .finish_non_exhaustive()
     }
 }
@@ -191,6 +197,7 @@ impl<const N: usize> ReducerCache<N> {
             seen: HashSet::default(),
             repeats: 0,
             firsts: 0,
+            lane_reuse: None,
         }
     }
 

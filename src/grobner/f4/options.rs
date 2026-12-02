@@ -1007,6 +1007,13 @@ pub struct F4Options {
     /// 2^32 up such as Goldilocks, and the backend is [`Backend::Adaptive`]. The echelon form is
     /// the same entry for entry. Off at every preset.
     pub prime64_lane: bool,
+    /// #1308: with [`prime31_lane`](Self::prime31_lane) or [`prime64_lane`](Self::prime64_lane)
+    /// set, a batch's serial forward pass takes the lane only when the batch before it did at
+    /// least this many row operations per matrix row. A run's first batch then never does.
+    /// Putting pivots in lane form is a pass over them, which only rows that are reduced many
+    /// times repay: Noon does a few operations per row, Katsura and dense MQ hundreds. `0` admits
+    /// every batch.
+    pub forward_lane_min_reuse: usize,
     /// #945, #1123: under [`GradedEngine::Adaptive`], set `SigF4Options::small_prime_lane` on the
     /// signature engine the dispatcher runs: its batches reduce in `u32` delayed-reduction lanes
     /// when the field is a prime at most [`crate::linalg::lane::MAX_LANE_PRIME`]. Conventional F4
@@ -1086,6 +1093,7 @@ impl F4Options {
             graded_engine: GradedEngine::Conventional,
             prime31_lane: false,
             prime64_lane: false,
+            forward_lane_min_reuse: Self::FORWARD_LANE_MIN_REUSE,
             small_prime_lane: false,
             lane_min_entries: 0,
             signature_prime31_lane: false,
@@ -1094,11 +1102,24 @@ impl F4Options {
         }
     }
 
+    /// [`forward_lane_min_reuse`](Self::forward_lane_min_reuse) at every preset (#1308).
+    pub const FORWARD_LANE_MIN_REUSE: usize = 40;
+
     /// The lane a structured batch's serial forward pass runs in, if
-    /// [`prime31_lane`](Self::prime31_lane) or [`prime64_lane`](Self::prime64_lane) asks for one
-    /// and the field and backend admit it.
-    pub(crate) fn forward_lane<F: FiniteField>(&self) -> Option<crate::linalg::lane::Lane<F>> {
-        if self.elimination != Backend::Adaptive {
+    /// [`prime31_lane`](Self::prime31_lane) or [`prime64_lane`](Self::prime64_lane) asks for one,
+    /// the field and backend admit it, and `previous`, the last batch's row operations and
+    /// matrix rows, meets [`forward_lane_min_reuse`](Self::forward_lane_min_reuse).
+    pub(crate) fn forward_lane<F: FiniteField>(
+        &self,
+        previous: Option<(usize, usize)>,
+    ) -> Option<crate::linalg::lane::Lane<F>> {
+        let reused = match previous {
+            None => self.forward_lane_min_reuse == 0,
+            Some((operations, rows)) => {
+                operations >= self.forward_lane_min_reuse.saturating_mul(rows)
+            }
+        };
+        if self.elimination != Backend::Adaptive || !reused {
             return None;
         }
         let narrow = self.prime31_lane.then(F::prime31_lane).flatten();

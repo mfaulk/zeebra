@@ -421,12 +421,13 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
                 plan,
                 RowForm::Echelon,
                 options.elimination,
-                options.forward_lane::<F>().as_ref(),
+                options.forward_lane::<F>(cache.lane_reuse).as_ref(),
                 matrix,
                 allowance,
             )
             .map_err(budget)?,
         };
+        cache.lane_reuse = Some((block.statistics.row_operations, matrix.matrix().num_rows()));
         stages.forward = split_clock.lap();
         if form == RowForm::Reduced {
             let has_candidates = matrix.matrix().rows().iter().any(|row| {
