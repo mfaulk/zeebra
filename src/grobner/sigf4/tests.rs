@@ -1252,6 +1252,76 @@ fn test_column_scan_rule_scans_less_of_noon() {
     );
 }
 
+/// #1434: the run with the reducer search's lead index off against the default: the same pairs,
+/// batches (rows and outcomes, term for term), counters and reduced basis. Returns the default
+/// run's index queries; the other run must make none.
+fn lead_index_agrees<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    workers: usize,
+) -> u64 {
+    let indexed = SigF4Options {
+        workers,
+        parallel_cascade: workers > 1,
+        ..SigF4Options::default()
+    };
+    let scanning = SigF4Options {
+        lead_index: false,
+        ..indexed.clone()
+    };
+    let (expected, before) = sig_f4_reported(system, GREVLEX, &scanning);
+    let (actual, after) = sig_f4_reported(system, GREVLEX, &indexed);
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.pairs_created,
+            s.pairs_singular,
+            s.rejected_product,
+            s.rejected_koszul,
+            s.rejected_zero_row,
+            s.rejected_rewrite,
+            s.rejected_duplicate,
+            s.targets,
+            s.reducer_rows,
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before), "counters differ");
+    assert_eq!(
+        before.lead_index_queries, 0,
+        "the scanning run asked the index"
+    );
+    after.lead_index_queries
+}
+
+/// #1434: the lead index is on by default and is asked on Noon-7 and Katsura-8, and turning it off
+/// changes no pair, batch, counter or basis, at a 64-bit and a 31-bit prime, serially and on a team.
+#[test]
+fn test_lead_index_keeps_the_batches_and_basis() {
+    use crate::{
+        fields::{Mersenne31, Zp18446744069414584321 as Goldilocks},
+        grobner::benchmark_systems::noon,
+    };
+    assert!(SigF4Options::default().lead_index);
+    for workers in [1, 4] {
+        assert!(lead_index_agrees(&noon::<7, Goldilocks>(), workers) > 0);
+        assert!(lead_index_agrees(&katsura::<8, Goldilocks>(), workers) > 0);
+        assert!(lead_index_agrees(&noon::<7, Mersenne31>(), workers) > 0);
+    }
+}
+
 /// #1407: a lane batch does not scan; the two counts are disjoint.
 #[test]
 fn test_column_scan_yields_to_the_lane() {

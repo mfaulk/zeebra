@@ -1,6 +1,7 @@
 # The reducer search's lead index (#1434)
 
 The note is [`docs/research/m37-reducer-index.md`](../../docs/research/m37-reducer-index.md).
+This directory is the laptop stage; the bench-host stage is in [`bench-host/`](bench-host/README.md).
 
 **Measured at:** Zeebra `0a2336e7` (base, `origin/main`) against `0084228d` (the index), both built
 `--release` with `CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`; Apple M4

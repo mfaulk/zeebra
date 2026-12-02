@@ -63,6 +63,9 @@ change to `y` may break the public API.
   from `LaneKernel::DENSE_PERCENT_64 = 50` percent of its span. `SigF4Options::prime64_lane` and `prime64_lane_min_reuse` turn it on in the
   signature engine under the 31-bit lane's per-batch rule, and `F4Options::signature_prime64_lane`
   passes the switch through Adaptive. Off by default; the basis is unchanged either way.
+- `SigF4Options::lead_index` (#1434): the switch for the reducer search's lead index. On by
+  default; off, the search scans, and the basis and every statistic are the same. Adding a field
+  to this struct breaks code that builds it without `..Default::default()`.
 - `FFTDomain::is_power_sequence` (#1465): whether a domain is known to be the powers of a
   primitive root from one. True for `try_from_generator`, `from_generator`, the even half of their
   `split` and their `inverse`; false for `FFTDomain::new`, which does not check its vector.
@@ -70,8 +73,9 @@ change to `y` may break the public API.
 ### Changed
 
 - The signature engine finds reducers through an index over the basis leads (#1434) when its
-  per-column scan would be long. The basis and every statistic are unchanged. On the laptop,
-  Noon-9 is 10% faster and Noon-10 22% faster at one worker (`docs/research/m37-reducer-index.md`).
+  per-column scan would be long. The basis and every statistic are unchanged. Switched in one
+  binary on the bench host, Noon-9 is 1.11–1.14× faster and Noon-10 1.28× at one worker
+  (`docs/research/m37-reducer-index.md`).
   Under `research-sigf4-usage`, `reducer_scanned` also counts index entries visited.
 - The grobx comparand's identity names the system allocator (#1403): `GrobxSolver` records
   `allocator=system`, not `allocator=grobx-small-blocks`, and the driver's `allocator` field
