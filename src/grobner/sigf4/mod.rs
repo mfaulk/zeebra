@@ -649,6 +649,9 @@ pub fn sig_f4_columns_reported<const N: usize, F: FiniteField>(
     options: &SigF4Options,
 ) -> (Result<ColumnBasis<N, F>, SigF4Error>, SigF4Statistics) {
     let mut statistics = SigF4Statistics::default();
+    if let Err(refusal) = engine::refuse_sketch(options) {
+        return (Err(refusal), statistics);
+    }
     let result = engine::run_as(generators, order, options, &mut statistics, None, true);
     (result.map(|basis| basis.into_columns(order)), statistics)
 }

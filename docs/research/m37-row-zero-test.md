@@ -8,7 +8,8 @@ four families. `sig_f4_monte_carlo` stays an opt-in prototype; it is not a defau
 **Measured at:** `76bfec67` (tag `measured/1184-row-zero-test-prototype`) for read 2 and the
 16-worker read, and its parent `64255dc3` for read 1. `examples/m34_matrix.rs` built with
 `--release --features research-sigf4` (Thin LTO, 16 codegen units). The branch's later commits
-change no measured path: a lint rewrite of one division, and documents.
+change no measured path: a lint rewrite of one division, one refusal, documents, and a rebase
+onto #1342.
 
 **Mode:** development. One binary per read, fresh process per attempt, `taskset` to CPU 40 (one
 worker) or CPUs 32–47 (16 workers), arms interleaved with the order alternating by round, medians

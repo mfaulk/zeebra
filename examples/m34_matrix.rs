@@ -849,7 +849,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                     staged.push(("lane_batches", Json::size(statistics.lane_batches)));
                     staged.push(("scan_batches", Json::size(statistics.scan_batches)));
                     (
-                        Ok(run.basis),
+                        Ok(Basis::Polynomials(run.basis)),
                         Some(("SignatureMonteCarlo".to_string(), args.workers)),
                     )
                 }

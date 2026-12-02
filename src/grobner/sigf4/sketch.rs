@@ -496,7 +496,10 @@ mod tests {
             benchmark_systems::{eco, katsura},
             f4::{certify_f4_output, f4, F4Error},
             randomized_output_check,
-            sigf4::{sig_f4_monte_carlo, sig_f4_reported, SigF4Error, SigF4Options},
+            sigf4::{
+                sig_f4_columns_reported, sig_f4_monte_carlo, sig_f4_reported, SigF4Error,
+                SigF4Options,
+            },
             OutputCheckOutcome, ProbabilisticRoute,
         },
         Monomial, MultivariatePolynomial,
@@ -729,6 +732,8 @@ mod tests {
         let carrying = options(SketchZeros::new(1), 1);
         let (result, _) = sig_f4_reported(&system, GREVLEX, &carrying);
         assert!(matches!(result, Err(SigF4Error::Unsupported { .. })));
+        let (columns, _) = sig_f4_columns_reported(&system, GREVLEX, &carrying);
+        assert!(matches!(columns, Err(SigF4Error::Unsupported { .. })));
         let missing = sig_f4_monte_carlo(&system, GREVLEX, &SigF4Options::default());
         assert!(matches!(missing, Err(SigF4Error::Unsupported { .. })));
         let cascade = SigF4Options {
