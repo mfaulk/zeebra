@@ -3,8 +3,9 @@
 //! A trie on the lead's exponent vector, one level per variable, each level's children sorted by
 //! exponent. Every distinct lead keeps one element: the least sig-lead ratio among the elements
 //! with that lead, the newest on a tie. A query walks only the children whose exponent is at most
-//! the query's at that level, so it visits the leads that divide the query and their prefixes, not
-//! the whole basis.
+//! the query's at that level and whose subtree's mask floor, the `and` of `mask(lead)` over the
+//! leads below, fits inside the query's mask: a prefix is left as soon as any variable, at its
+//! level or below, rules out every lead under it.
 //!
 //! The answer is the one `engine::least_ratio` returns from a scan of the whole basis: the
 //! least-ratio element whose lead divides the query, the newest on a tie. Keeping only one element
@@ -15,14 +16,21 @@
 use std::cmp::Ordering;
 
 use super::NONE;
-use crate::Monomial;
+use crate::{grobner::sigf4::signature::mask, Monomial};
 
-/// One trie level's node: the exponents present at this level, ascending, and per exponent the
-/// next level's node, or at the last level the element kept for that lead.
+/// One trie level's node: its children, ascending by exponent.
 #[derive(Debug, Default)]
 struct Node {
-    exponents: Vec<u32>,
-    next: Vec<u32>,
+    children: Vec<Child>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Child {
+    exponent: u32,
+    /// The next level's node, or at the last level the element kept for that lead.
+    next: u32,
+    /// `mask(lead)` and-ed over every lead below.
+    floor: u64,
 }
 
 #[derive(Debug)]
@@ -48,22 +56,21 @@ impl<const N: usize> LeadIndex<N> {
         id: u32,
         cmp: impl Fn(u32, u32) -> Ordering,
     ) {
-        if N == 0 {
-            return;
-        }
+        let lead_mask = mask(lead);
         let mut node = 0usize;
         for (level, &e) in lead.exponents().iter().enumerate() {
             let last = level + 1 == N;
-            let at = self.nodes[node].exponents.partition_point(|&x| x < e);
-            if self.nodes[node].exponents.get(at) == Some(&e) {
-                let next = self.nodes[node].next[at];
+            let children = &mut self.nodes[node].children;
+            let at = children.partition_point(|c| c.exponent < e);
+            if let Some(child) = children.get_mut(at).filter(|c| c.exponent == e) {
+                child.floor &= lead_mask;
                 if last {
-                    if cmp(id, next) != Ordering::Greater {
-                        self.nodes[node].next[at] = id;
+                    if cmp(id, child.next) != Ordering::Greater {
+                        child.next = id;
                     }
                     return;
                 }
-                node = next as usize;
+                node = child.next as usize;
                 continue;
             }
             let next = if last {
@@ -72,12 +79,14 @@ impl<const N: usize> LeadIndex<N> {
                 self.nodes.push(Node::default());
                 (self.nodes.len() - 1) as u32
             };
-            let n = &mut self.nodes[node];
-            n.exponents.insert(at, e);
-            n.next.insert(at, next);
-            if last {
-                return;
-            }
+            self.nodes[node].children.insert(
+                at,
+                Child {
+                    exponent: e,
+                    next,
+                    floor: lead_mask,
+                },
+            );
             node = next as usize;
         }
     }
@@ -89,36 +98,61 @@ impl<const N: usize> LeadIndex<N> {
         m: &Monomial<N>,
         cmp: impl Fn(u32, u32) -> Ordering,
     ) -> (u32, u64) {
-        let mut best = NONE;
-        let mut visited = 0u64;
-        if N == 0 {
-            return (best, visited);
+        let mut query = Query {
+            nodes: &self.nodes,
+            bounds: m.exponents(),
+            outside: !mask(m),
+            best: NONE,
+            visited: 0,
+            cmp,
+        };
+        if N > 0 {
+            query.walk(0, 0);
         }
-        let exponents = m.exponents();
-        let mut stack: Vec<(u32, usize)> = Vec::with_capacity(4 * N);
-        stack.push((0, 0));
-        while let Some((node, level)) = stack.pop() {
-            let n = &self.nodes[node as usize];
-            let bound = exponents[level];
-            let fits = n.exponents.partition_point(|&x| x <= bound);
-            visited += fits as u64;
-            if level + 1 == N {
-                for &id in &n.next[..fits] {
-                    let better = best == NONE
-                        || match cmp(id, best) {
-                            Ordering::Less => true,
-                            Ordering::Equal => id > best,
-                            Ordering::Greater => false,
-                        };
-                    if better {
-                        best = id;
-                    }
+        (query.best, query.visited)
+    }
+}
+
+struct Query<'a, C> {
+    nodes: &'a [Node],
+    bounds: &'a [u32],
+    /// `!mask(m)`: a subtree whose floor meets it holds no divisor of `m`.
+    outside: u64,
+    best: u32,
+    visited: u64,
+    cmp: C,
+}
+
+impl<C: Fn(u32, u32) -> Ordering> Query<'_, C> {
+    fn walk(&mut self, node: u32, level: usize) {
+        let bound = self.bounds[level];
+        let last = level + 1 == self.bounds.len();
+        let nodes = self.nodes;
+        for &Child {
+            exponent,
+            next,
+            floor,
+        } in &nodes[node as usize].children
+        {
+            if exponent > bound {
+                break;
+            }
+            self.visited += 1;
+            if floor & self.outside != 0 {
+                continue;
+            }
+            if !last {
+                self.walk(next, level + 1);
+            } else if self.best == NONE
+                || match (self.cmp)(next, self.best) {
+                    Ordering::Less => true,
+                    Ordering::Equal => next > self.best,
+                    Ordering::Greater => false,
                 }
-            } else {
-                stack.extend(n.next[..fits].iter().map(|&next| (next, level + 1)));
+            {
+                self.best = next;
             }
         }
-        (best, visited)
     }
 }
 

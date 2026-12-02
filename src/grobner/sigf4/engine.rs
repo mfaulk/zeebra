@@ -51,9 +51,13 @@ mod lead_index;
 
 pub(super) const NONE: u32 = u32::MAX;
 
-/// The reducer search scans at most this many elements added since a column's cached search, and
-/// asks the lead index past it (#1434).
+/// The reducer search scans at most this many elements added since a column's cached search
+/// before it considers the lead index (#1434).
 const SCAN_AT_MOST: u32 = 32;
+
+/// A lead index entry visited costs about this many lead masks scanned: the index is asked only
+/// when the elements to scan outnumber its mean entries per query this many times (#1434).
+const VISIT_COST: u64 = 4;
 
 /// #1273: one batch's reducer reuse, from which the next batch's is predicted. Putting a batch
 /// in lane form costs one pass over its entries, and only products repay it.
@@ -354,6 +358,8 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     lead_masks: Vec<u64>,
     /// The leads, indexed for the reducer search's fresh lookups (#1434).
     lead_index: lead_index::LeadIndex<N>,
+    /// The lead index's entries visited and queries answered, for the reducer search's choice.
+    index_work: (u64, u64),
     /// Per signature index, the elements in insertion order with their signature masks.
     by_index: Vec<Vec<(u64, u32)>>,
     /// Per element, its place in the sig-lead ratio order (`ratio_cmp`), equal ratios sharing
@@ -455,6 +461,7 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
         basis: Vec::new(),
         lead_masks: Vec::new(),
         lead_index: lead_index::LeadIndex::default(),
+        index_work: (0, 0),
         queue: BTreeMap::new(),
         pending: 0,
         new_leads: 0,
@@ -993,9 +1000,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     }
 
     /// The least-signature reducer multiple for column `id`, i.e. the least-ratio element whose
-    /// lead divides its monomial. Cached per monomial. A short run of elements added since the
-    /// cached search is scanned; a longer one asks the lead index, which answers for the whole
-    /// basis. Both give `least_ratio`'s element (Lemma 1 of `m32-parallel-symbolic.md` §3).
+    /// lead divides its monomial. Cached per monomial. The elements added since the cached search
+    /// are scanned, unless they outnumber what the lead index has cost per query so far; then the
+    /// index answers for the whole basis. Both give `least_ratio`'s element (Lemma 1 of
+    /// `m32-parallel-symbolic.md` §3). The choice reads counts only, so it is deterministic.
     fn reducer(&mut self, id: u32) -> u32 {
         let cached = self.table.reducer(id);
         let total = self.basis.len() as u32;
@@ -1008,13 +1016,19 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             return cached.0;
         }
         let m = self.table.mono(id);
-        let (best, _examined) = if added <= SCAN_AT_MOST {
+        let (visited, queries) = self.index_work;
+        let indexed = added > SCAN_AT_MOST
+            && (queries == 0 || u64::from(added) * queries > VISIT_COST * visited);
+        let (best, _examined) = if indexed {
+            let ranks = &self.ratio_rank;
+            let (best, visited) = self
+                .lead_index
+                .least_ratio(m, |a, b| ranks[a as usize].cmp(&ranks[b as usize]));
+            self.index_work = (self.index_work.0 + visited, queries + 1);
+            (best, visited)
+        } else {
             let (best, _) = least_ratio(&self.basis, &self.lead_masks, self.order, m, Some(cached));
             (best, u64::from(added))
-        } else {
-            let ranks = &self.ratio_rank;
-            self.lead_index
-                .least_ratio(m, |a, b| ranks[a as usize].cmp(&ranks[b as usize]))
         };
         if self.options.check_signatures {
             let scanned = least_ratio(&self.basis, &self.lead_masks, self.order, m, None).0;
