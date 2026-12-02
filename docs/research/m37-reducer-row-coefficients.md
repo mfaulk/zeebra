@@ -3,14 +3,15 @@
 **Status:** M37 package D. **Re-count: go. Adopted: `SigF4Options::shared_coefficients` is on by
 default.** The gate is met on the code that ships. It was not met on two earlier builds of the
 loop, and the third read came after one more change than the gate allowed for; §4 has the
-sequence.
+sequence. A pinned read of the PR head confirms it (§6).
 **Measured at:** the re-count at `42eb0a30` (tag `measured/1415-recount`): `origin/main` at
 `e41edbf3` plus a harness-only edit to `examples/sig_f4_study.rs`. The read at `39ccf106` (tag
 `measured/1415-reducer-rows`), with the default still off. `examples/m34_matrix.rs` built with `--release` (thin LTO, 16 codegen units):
 plain at `39ccf106` (sha256 `884e4a6bffc16b14…`) for the off and on arms, plain at `42eb0a30`
 (`462422f0349ef178…`) for the `main` arm, and with `--features research-sigf4` at `39ccf106`
 (`61607c696623aa5f…`) for the work counters. The off and on arms name their flag, so neither
-depends on the default.
+depends on the default. The pinned read of §6 at `66b4170f` (tag `measured/1415-pinned`), in
+publication mode, with `883d1a77` as its `main` arm.
 **Mode.** Development, bench host, 2026-12-02, no reservation held, other agents free to build
 beside it. One worker: `taskset -c 20`, 5 rounds. Sixteen workers: `taskset -c 16-31`, 3 rounds.
 The arm order rotates by round and is reversed on odd rounds. Time is `call_ns`, memory is
@@ -233,9 +234,52 @@ at return". "Before" is the off arm, which is `main`'s peak to within 1 MiB.
 Six of the eight cells are now inside 1.5 × grobx, where two were. Eco-13 is the row left, at
 both fields: 2.60 at `m31` and 1.57 at `w59`.
 
-## 6. A pinned read
+## 6. The pinned read
 
-Per row and field, from one `--release` binary of `39ccf106` or later:
+**The gate holds in publication mode on the PR head.** Job `2b232353b39d`, 2026-12-02, CPUs 8–23
+under the bench reservation: 300 attempts, all completed, 12 excluded from timing for clock drift,
+0.87 bench hours. Three arms, five rounds, 1 and 16 workers, every arm with `--column-basis`:
+`off` and `on` are one binary of `66b4170f` (sha256 `b7ad8c3368f8bc39…`), `main` is the PR's base
+`883d1a77` (`7cd574f714ac8804…`). Time ratios are of process wall, paired by round; peaks are the
+medians of `call_peak_rss_bytes`.
+
+| Condition | Result |
+|---|---|
+| Peak down ≥ 20% on two of three memory rows | Met at both fields and both worker counts (table) |
+| No row slower than 1.02× | Met: on ÷ off 0.940–1.000 at 1 worker, 0.946–1.002 at 16 |
+| Digests unchanged | Met: one digest per row across the three arms |
+
+Against `main`, on is 0.937–0.995 at 1 worker and 0.908–0.982 at 16. With the switch off the new
+code is 0.965–1.011 of `main` at 1 worker and 0.955–1.007 at 16.
+
+Library peak (MiB) and the cut from off to on:
+
+| Row | 1 worker: off | on | cut | 16 workers: off | on | cut |
+|---|--:|--:|--:|--:|--:|--:|
+| `eco-13@m31` | 214 | 159 | 25.8% | 250 | 195 | 22.0% |
+| `gen-chandrasekhar-h-13@m31` | 630 | 513 | 18.6% | 800 | 566 | 29.3% |
+| `katsura-12@m31` | 113 | 77 | 31.6% | 129 | 87 | 32.1% |
+| `mq-full-12-s0@m31` | 218 | 145 | 33.4% | 225 | 160 | 28.8% |
+| `noon-9@m31` | 131 | 108 | 17.9% | 143 | 118 | 17.8% |
+| `eco-13@w59` | 229 | 126 | 44.8% | 267 | 165 | 38.3% |
+| `gen-chandrasekhar-h-13@w59` | 675 | 449 | 33.5% | 799 | 565 | 29.3% |
+| `katsura-12@w59` | 115 | 55 | 51.9% | 122 | 69 | 43.4% |
+| `mq-full-12-s0@w59` | 224 | 144 | 35.5% | 222 | 150 | 32.3% |
+| `noon-9@w59` | 132 | 105 | 20.8% | 144 | 116 | 19.4% |
+
+The stray 141 MiB peak of §7 did not recur: the on arm's peaks span at most 9 MiB within a cell.
+
+**The process peak does not follow the library's on every row.** The job's own RSS column
+([`report.md`](../../research/1415-reducer-row-coefficients/pinned/report.md)) is unchanged on
+Chandrasekhar-H 13 (735 MiB at `w59` in both arms, against a library peak of 449) and nearly so
+on Katsura-12 and MQ-12: on those rows the process's peak falls outside the library call, in
+`m34_matrix` itself. Where in the harness was not traced. It is not counted against the gate,
+which is on the library's peak.
+
+Records: [`research/1415-reducer-row-coefficients/pinned/`](../../research/1415-reducer-row-coefficients/pinned/)
+(`manifest.py`, `manifest.json`, both reports, and `peaks.py` with its table).
+
+The argv, per row and field, from one `--release` binary:
 
 ```
 taskset -c CPU m34_matrix --catalog INPUTS/FIELD/ROW/record.json --id ROW@FIELD --wall-s 900 \
@@ -256,7 +300,7 @@ directory issues exactly these, interleaved, and `--control BIN` adds the `main`
   where to look.
 - **The third read.** It is one read of the shipped code, in development mode, after two that
   failed on different code. Its margins are not small (the worst row is 0.991, and 16 of 20
-  one-worker rows are under 0.98), but the pinned read is the check on it.
+  one-worker rows are under 0.98), and the pinned read of §6 confirms it on the PR head.
 - **Why `as_chunks` is faster** was not established; the loop's assembly was read for the second
   read's build only.
 - **Development mode.** Other agents were building beside the reads. Ratios are paired by round.
