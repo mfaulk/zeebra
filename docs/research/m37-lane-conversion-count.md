@@ -14,6 +14,9 @@ on two families. The lane's sparse arm is where the 31-bit rows spend their time
 every attempt. Every time figure is a **share inside one attempt** on the TSC; none is a duration
 and none is a publication figure.
 
+The figures predate the column scan (#1407, `58b045ae`), which changes the field-row kernel but
+not the conversion or off-lane counts. The census counts a scanning batch as a batch on field rows.
+
 **Data:** [`research/1414-lane-conversion-count/`](../../research/1414-lane-conversion-count/README.md).
 **Plan:** [`MILESTONE-PRIME-FIELD-THROUGHPUT.md`](../MILESTONE-PRIME-FIELD-THROUGHPUT.md) §3 B1 and
 the go rule in §6.
