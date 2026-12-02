@@ -146,6 +146,8 @@ struct Input {
     digest: String,
     variables: Vec<String>,
     generators: Vec<String>,
+    /// The contract's transformation line, which the digest covers (#1442).
+    transformation: Option<String>,
 }
 
 /// The frozen #738 catalog, compiled in so the binary does not embed its build directory (#1021).
@@ -186,6 +188,7 @@ fn catalog(field: &str, name: &str) -> Result<Input, String> {
         digest,
         variables: strings("variables"),
         generators: strings("generators"),
+        transformation: None,
     })
 }
 
@@ -297,6 +300,7 @@ fn generated(name: &str, p: u64) -> Result<Input, String> {
         digest: instance.digest(),
         variables: instance.variables.clone(),
         generators: instance.system.clone(),
+        transformation: instance.transformation.clone(),
     })
 }
 
@@ -588,6 +592,13 @@ fn main() {
     if args.input_only {
         fields.push(("variables", strings(&input.variables)));
         fields.push(("generators", strings(&input.generators)));
+        fields.push((
+            "transformation",
+            input
+                .transformation
+                .as_deref()
+                .map_or(Json::Null, Json::string),
+        ));
     } else {
         fields.push(("order", Json::string(args.order.name())));
         fields.push(("engine", Json::string(&args.engine)));

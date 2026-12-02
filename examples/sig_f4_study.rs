@@ -539,6 +539,8 @@ struct Input {
     digest: String,
     variables: Vec<String>,
     generators: Vec<String>,
+    /// The contract's transformation line, which the digest covers (#1442).
+    transformation: Option<String>,
 }
 
 /// MQ10 at the two M29 primes, from the published ladder under its pinned digest.
@@ -558,6 +560,7 @@ fn ladder(field: &str, name: &str) -> Input {
         digest: input.digest(),
         variables: input.variables.clone(),
         generators: input.system.clone(),
+        transformation: input.transformation.clone(),
     }
 }
 
@@ -634,6 +637,7 @@ fn held_out(field: &str, name: &str) -> Option<Input> {
         digest: instance.digest(),
         variables: instance.variables.clone(),
         generators: instance.system.clone(),
+        transformation: instance.transformation.clone(),
     })
 }
 
@@ -691,6 +695,7 @@ fn catalog_input(catalog: &str, id: &str, field: &str) -> Result<Input, String> 
         digest: text(record.get("normalized_input_digest")),
         variables,
         generators,
+        transformation: None,
     })
 }
 
@@ -788,6 +793,7 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
         digest: instance.digest(),
         variables: instance.variables.clone(),
         generators: instance.system.clone(),
+        transformation: instance.transformation.clone(),
     })
 }
 
@@ -831,6 +837,7 @@ fn wide(field: &str, name: &str) -> Input {
         digest,
         variables: strings("variables"),
         generators: strings("generators"),
+        transformation: None,
     }
 }
 
@@ -2128,6 +2135,13 @@ fn main() {
             ("digest", Json::string(&input.digest)),
             ("variables", strings(&input.variables)),
             ("generators", strings(&input.generators)),
+            (
+                "transformation",
+                input
+                    .transformation
+                    .as_deref()
+                    .map_or(Json::Null, Json::string),
+            ),
         ]);
         println!("{}", row.to_json().replace('\n', ""));
         return;
