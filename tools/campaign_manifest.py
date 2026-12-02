@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""#1442 gaps 5 and 7: the challenge campaign's rows and tier presets (research/1442-campaign/).
+
+    tools/campaign_manifest.py check
+    tools/campaign_manifest.py catalog --bin DIR [--gamba DIR] [--row ID ...] > catalog.json
+    tools/campaign_manifest.py flags --tier discovery --engine adaptive
+
+`check` validates the manifest and rebuilds the Chandrasekhar-H rows, which need no binary.
+`catalog` regenerates rows with the `sig_f4_study` and `m33_qualify` examples in DIR, refuses any
+whose identity is not the frozen one, and writes the `m34_matrix --catalog` file. MinRank fixtures
+are GPL-3.0 and are read from `--gamba DIR`; the catalog then holds them, so do not commit it.
+`catalog --freeze` writes the identities into the manifest instead: for new rows only.
+`flags` prints a tier's `m34_matrix` flags and the limits of its `bench-job` manifest.
+"""
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import campaign_record  # noqa: E402
+import corpus_lineage  # noqa: E402
+import m34_public_corpus as public  # noqa: E402
+
+MANIFEST = ROOT / 'research/1442-campaign/manifest.json'
+SCHEMA = 'campaign-manifest-v1'
+TIERS = ('default', 'discovery', 'selected')
+TASKS = ('T-GB', 'T-GB-conv', 'T-PT1', 'T-PTALL')
+# `quoted` rows are M36/M37 panel rows: the campaign cites their records and never runs them (#1441).
+ROLES = ('smoke', 'control', 'quoted', 'initial', 'next', 'stretch', 'separate')
+FAMILY_ISSUES = (1443, 1444, 1445, 1446, 1447, 1448, 1449, 1450, 1451, 1452)
+GENERATORS = ('sig_f4_study', 'm33_qualify')
+ADMISSION = ('live_budget_mb', 'matrix_side', 'conversion_mb', 'conversion_dimension')
+
+
+def field_equation(equation, p):
+    """Whether `equation` is `x^p - x` up to a scalar."""
+    terms = {tuple(t['exponents']): int(t['coefficient'][0]) for t in equation}
+    if len(terms) != 2 or sum(terms.values()) % p:
+        return False
+    (a, b) = sorted(terms, key=sum)
+    return sum(a) == 1 and tuple(p * e for e in a) == b
+
+
+def identity(record):
+    """The frozen identity of a `corpus-instance-v1` record (#1441, *Instance identity*)."""
+    p = int(record['field']['characteristic'])
+    degrees = Counter(max((sum(t['exponents']) for t in e), default=0) for e in record['equations'])
+    return dict(
+        characteristic=str(p), order=record['order'], variables=len(record['variables']),
+        equations=len(record['equations']),
+        degrees={str(d): n for d, n in sorted(degrees.items())},
+        field_equations=any(field_equation(e, p) for e in record['equations']),
+        normalized_input_digest=record['normalized_input_digest'])
+
+
+def chandrasekhar_record(source):
+    """H-N from the M34 generator, as the panel's problems are built."""
+    panel = json.loads((ROOT / 'research/m34-public-corpus/panel.json').read_text())
+    n, c = source['n'], source['c']
+    problem = dict(id=f'gen-chandrasekhar-h-{n}', source='chandrasekhar-h', generator='chandrasekhar-h',
+                   generator_parameters=dict(n=n, c=c), family_id='app/chandrasekhar-h',
+                   source_id='chandrasekhar-h/kelley-1980',
+                   formulation_id=f'chandrasekhar-h/n={n},c={c[0]}/{c[1]}', family_parameters=dict(n=n))
+    record = public.reduce_record(problem, public.problem_entry(problem, panel, {}), source['field'],
+                                  int(source['characteristic']))
+    corpus_lineage.validate_record(record)
+    return record
+
+
+def build(row, binaries=None, gamba=None):
+    """The row's record from its source, under the row's id. `None` when its inputs were not given."""
+    source, kind = row['source'], row['source']['kind']
+    if kind == 'chandrasekhar-h':
+        record = chandrasekhar_record(source)
+    elif kind == 'gamba':
+        if gamba is None:
+            return None
+        path = Path(gamba) / source['file']
+        data = path.read_bytes()
+        if source.get('sha256') and hashlib.sha256(data).hexdigest() != source['sha256']:
+            raise ValueError(f'{row["id"]}: {path} is not the pinned fixture')
+        record = campaign_record.gamba_record(data, source['file'], source['revision'])
+    else:
+        if binaries is None:
+            return None
+        call = [str(Path(binaries) / kind)]
+        if kind == 'sig_f4_study':
+            call += ['--generate', '--engine', 'f4']
+        call += ['--field', source['field'], '--name', source['name'], '--input-only']
+        out = subprocess.run(call, capture_output=True, text=True)
+        if out.returncode:
+            raise ValueError(f'{row["id"]}: {" ".join(call)}: {out.stderr.strip()[-300:]}')
+        record = campaign_record.record(json.loads(out.stdout), kind, campaign_record.head())
+    return dict(record, id=row['id'], task=row['task'])
+
+
+def _require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def validate(m):
+    _require(m.get('schema') == SCHEMA, f'schema must be {SCHEMA}')
+    _require(tuple(m['tiers']) == TIERS, f'tiers must be {TIERS}')
+    for name, tier in m['tiers'].items():
+        _require(0 < tier['solver_wall_seconds'] < tier['wall_seconds'] and tier['rss_bytes'] > 0,
+                 f'tier {name}: the solver wall must be inside the job wall, and the RSS ceiling positive')
+        admission = tier['admission']
+        _require(set(admission) == (set() if name == 'default' else set(ADMISSION)),
+                 f'tier {name}: admission must name {ADMISSION}, and nothing at the default tier')
+        for key in ('live_budget_mb', 'conversion_mb'):
+            _require(not admission or admission[key] * 10**6 >= tier['rss_bytes'] - 10**6,
+                     f'tier {name}: {key} would bind before the RSS ceiling')
+    ids = [r['id'] for r in m['rows']]
+    _require(len(set(ids)) == len(ids), 'row ids must be unique')
+    for r in m['rows']:
+        name, source = r['id'], r['source']
+        _require(re.fullmatch('[A-Za-z0-9._@-]+', name), f'{name}: not a plain id')
+        _require(r['issue'] in FAMILY_ISSUES, f'{name}: {r["issue"]} is not a family issue')
+        _require(r['role'] in ROLES and r['task'] in TASKS, f'{name}: unknown role or task')
+        _require(r['tier'] in TIERS if r['role'] != 'quoted' else r['tier'] is None,
+                 f'{name}: a row names its first tier, and a quoted row names none')
+        _require(source['kind'] in GENERATORS + ('chandrasekhar-h', 'gamba'), f'{name}: unknown source')
+        _require(source['kind'] != 'gamba' or re.fullmatch('[0-9a-f]{64}', source.get('sha256', '')),
+                 f'{name}: a fixture needs its sha256')
+        i = r.get('identity') or {}
+        _require(re.fullmatch('[0-9a-f]{64}', i.get('normalized_input_digest', '')),
+                 f'{name}: no frozen identity')
+        _require(sum(i['degrees'].values()) == i['equations'], f'{name}: degree profile and equation count differ')
+    for issue in FAMILY_ISSUES:
+        roles = {r['role'] for r in m['rows'] if r['issue'] == issue}
+        _require('initial' in roles, f'#{issue} has no initial rung')
+
+
+def check_identity(row, record):
+    got = identity(record)
+    if got != row['identity']:
+        changed = sorted(k for k in got if got[k] != row['identity'].get(k))
+        raise ValueError(f'{row["id"]}: regenerated row differs from the manifest in {", ".join(changed)}')
+
+
+def flags(m, tier, engine):
+    """`m34_matrix` flags of a tier. The wall is the solver's, inside the job's."""
+    t = m['tiers'][tier]
+    out = ['--engine', engine, '--wall-s', str(t['solver_wall_seconds'])]
+    for key, value in t['admission'].items():
+        out += ['--' + key.replace('_', '-'), str(value)]
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser(description='The challenge campaign manifest (#1442).')
+    sub = parser.add_subparsers(dest='command', required=True)
+    sub.add_parser('check', help='validate the manifest and the rows that need no binary')
+    cat = sub.add_parser('catalog', help='regenerate rows, verify their identity, write a catalog')
+    cat.add_argument('--bin', help='directory holding the sig_f4_study and m33_qualify examples')
+    cat.add_argument('--gamba', help='directory holding the gamba fixtures')
+    cat.add_argument('--row', action='append', help='only these row ids')
+    cat.add_argument('--freeze', action='store_true', help='write identities of rows that have none')
+    show = sub.add_parser('flags', help="a tier's runner flags and job limits")
+    show.add_argument('--tier', choices=TIERS, required=True)
+    show.add_argument('--engine', default='adaptive')
+    args = parser.parse_args()
+    m = json.loads(MANIFEST.read_text())
+    if args.command == 'flags':
+        t = m['tiers'][args.tier]
+        print(' '.join(flags(m, args.tier, args.engine)))
+        print(json.dumps(dict(wall_seconds=t['wall_seconds'], rss_bytes=t['rss_bytes'])))
+        return
+    if args.command == 'check':
+        validate(m)
+        for row in m['rows']:
+            if row['source']['kind'] == 'chandrasekhar-h':
+                check_identity(row, build(row))
+        print(f'{len(m["rows"])} rows valid')
+        return
+    unknown = set(args.row or ()) - {r['id'] for r in m['rows']}
+    if unknown:
+        raise SystemExit(f'no row {", ".join(sorted(unknown))}')
+    records = []
+    for row in m['rows']:
+        if args.row and row['id'] not in args.row:
+            continue
+        record = build(row, args.bin, args.gamba)
+        if record is None:
+            print(f'skipped {row["id"]}: no --{"gamba" if row["source"]["kind"] == "gamba" else "bin"}',
+                  file=sys.stderr)
+            continue
+        if args.freeze and 'identity' not in row:
+            row['identity'] = identity(record)
+            if row['source']['kind'] == 'gamba':
+                data = (Path(args.gamba) / row['source']['file']).read_bytes()
+                row['source'].setdefault('sha256', hashlib.sha256(data).hexdigest())
+        else:
+            check_identity(row, record)
+        records.append(record)
+    if args.freeze:
+        rows = ',\n'.join('  ' + json.dumps(r) for r in m['rows'])
+        head = json.dumps({k: v for k, v in m.items() if k != 'rows'}, indent=1)
+        MANIFEST.write_text(head[:-2] + ',\n "rows": [\n' + rows + '\n ]\n}\n')
+        return
+    json.dump(records, sys.stdout)
+    sys.stdout.write('\n')
+
+
+if __name__ == '__main__':
+    main()

@@ -555,6 +555,37 @@ independent ones. At the commit above, all 32 classical fixtures tried match `m3
 Reimer 5–9, Cyclic 7–10, Eco 10, 12, 13 and 15, and Katsura 10, 12 and 15, each at 32003 and
 2³¹ − 1. The corpus is GPL-3.0, so do not commit its fixtures, or catalogs made from them, here.
 
+### The challenge campaign's manifest and tiers (#1441, #1442)
+
+`research/1442-campaign/manifest.json` names the campaign's rows and its tiers.
+
+```sh
+tools/campaign_manifest.py check
+tools/campaign_manifest.py catalog --bin target/release/examples --gamba DIR > catalog.json
+tools/campaign_manifest.py flags --tier discovery --engine adaptive   # m34_matrix flags, then job limits
+```
+
+`catalog` needs the `sig_f4_study` (with `--features research-sigf4`) and `m33_qualify` examples in
+`--bin`. It skips the MinRank rows without `--gamba`, a directory of the pinned fixtures.
+
+| Tier | Wall | RSS ceiling | Solver admission |
+|---|---:|---:|---|
+| `default` | 30 min | 64 GiB | the library's own limits |
+| `discovery` | 30 min | 64 GiB | raised, below |
+| `selected` | 4 h | 256 GiB | raised, below |
+
+- **A default-options refusal is its own observation.** It is recorded under `default`, never mixed
+  with a campaign-tier attempt.
+- **The raised limits are set so that the wall or the RSS ceiling binds.** The live budget and the
+  conversion budgets equal the RSS ceiling, the matrix side is 100,000,000, and the conversion
+  dimension is 40,000, above Cyclic-10's 34,940.
+- **The solver's wall is 1/30 inside the job's**, so a solver that reaches its check returns a typed
+  stop before the harness kills it. A batch in progress can still overrun it.
+- **The RSS ceiling goes to `run.limits.rss_bytes`.** The 16 GiB guard of earlier records is too low
+  for either campaign tier.
+- **These are budgets, not authorization.** A `selected` attempt needs the exclusive lock, `TMPDIR`
+  off tmpfs and the owner's go-ahead for each run (#1441).
+
 ## Submitting a benchmark job
 
 `tools/bench-job` (#967) turns a campaign into a job an agent can submit, leave and read back
