@@ -46,7 +46,14 @@ mod columns;
 #[path = "lead_ideal.rs"]
 mod lead_ideal;
 
+#[path = "lead_index.rs"]
+mod lead_index;
+
 pub(super) const NONE: u32 = u32::MAX;
+
+/// The reducer search scans at most this many elements added since a column's cached search, and
+/// asks the lead index past it (#1434).
+const SCAN_AT_MOST: u32 = 32;
 
 /// #1273: one batch's reducer reuse, from which the next batch's is predicted. Putting a batch
 /// in lane form costs one pass over its entries, and only products repay it.
@@ -345,6 +352,8 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     /// `mask(lead)` per basis element, apart from the elements so the reducer scan reads eight
     /// bytes per element.
     lead_masks: Vec<u64>,
+    /// The leads, indexed for the reducer search's fresh lookups (#1434).
+    lead_index: lead_index::LeadIndex<N>,
     /// Per signature index, the elements in insertion order with their signature masks.
     by_index: Vec<Vec<(u64, u32)>>,
     /// Per element, its place in the sig-lead ratio order (`ratio_cmp`), equal ratios sharing
@@ -445,6 +454,7 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
         syzygies: SyzygyStore::new(inputs.len()),
         basis: Vec::new(),
         lead_masks: Vec::new(),
+        lead_index: lead_index::LeadIndex::default(),
         queue: BTreeMap::new(),
         pending: 0,
         new_leads: 0,
@@ -983,19 +993,41 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     }
 
     /// The least-signature reducer multiple for column `id`, i.e. the least-ratio element whose
-    /// lead divides its monomial. Cached per monomial; only elements added since are rescanned.
+    /// lead divides its monomial. Cached per monomial. A short run of elements added since the
+    /// cached search is scanned; a longer one asks the lead index, which answers for the whole
+    /// basis. Both give `least_ratio`'s element (Lemma 1 of `m32-parallel-symbolic.md` §3).
     fn reducer(&mut self, id: u32) -> u32 {
         let cached = self.table.reducer(id);
-        let m = self.table.mono(id);
-        let (best, total) = least_ratio(&self.basis, &self.lead_masks, self.order, m, Some(cached));
-        let scanned = cached.1;
-        if scanned < total {
-            self.table.set_reducer(id, (best, total));
+        let total = self.basis.len() as u32;
+        let added = total - cached.1;
+        if added == 0 {
+            #[cfg(feature = "research-sigf4-usage")]
+            self.usage
+                .report
+                .reducer(cached.0, 0, self.stats.batches - 1);
+            return cached.0;
         }
+        let m = self.table.mono(id);
+        let (best, _examined) = if added <= SCAN_AT_MOST {
+            let (best, _) = least_ratio(&self.basis, &self.lead_masks, self.order, m, Some(cached));
+            (best, u64::from(added))
+        } else {
+            let ranks = &self.ratio_rank;
+            self.lead_index
+                .least_ratio(m, |a, b| ranks[a as usize].cmp(&ranks[b as usize]))
+        };
+        if self.options.check_signatures {
+            let scanned = least_ratio(&self.basis, &self.lead_masks, self.order, m, None).0;
+            assert_eq!(
+                best, scanned,
+                "the lead index disagrees with the reducer scan"
+            );
+        }
+        self.table.set_reducer(id, (best, total));
         #[cfg(feature = "research-sigf4-usage")]
         self.usage
             .report
-            .reducer(best, total.saturating_sub(scanned), self.stats.batches - 1);
+            .reducer(best, _examined, self.stats.batches - 1);
         best
     }
 
@@ -2088,6 +2120,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.new_leads += usize::from(!covered);
         self.by_index[sig.index as usize].push((mask(&sig.mono), id));
         self.lead_masks.push(lead_mask);
+        let ranks = &self.ratio_rank;
+        self.lead_index
+            .insert(&lead, id, |a, b| ranks[a as usize].cmp(&ranks[b as usize]));
         // Id-backed terms read their hashes from the table.
         let terms = match terms {
             Terms::Full { terms, .. } => {

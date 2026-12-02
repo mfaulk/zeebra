@@ -1,0 +1,217 @@
+//! #1434: the reducer search's index over the signature basis's leads.
+//!
+//! A trie on the lead's exponent vector, one level per variable, each level's children sorted by
+//! exponent. Every distinct lead keeps one element: the least sig-lead ratio among the elements
+//! with that lead, the newest on a tie. A query walks only the children whose exponent is at most
+//! the query's at that level, so it visits the leads that divide the query and their prefixes, not
+//! the whole basis.
+//!
+//! The answer is the one `engine::least_ratio` returns from a scan of the whole basis: the
+//! least-ratio element whose lead divides the query, the newest on a tie. Keeping only one element
+//! per lead loses nothing, because an element beaten inside its lead is beaten by the same rule in
+//! any scan. Inserting never reorders the elements already kept: a new element's ratio rank moves
+//! the others' ranks up together.
+
+use std::cmp::Ordering;
+
+use super::NONE;
+use crate::Monomial;
+
+/// One trie level's node: the exponents present at this level, ascending, and per exponent the
+/// next level's node, or at the last level the element kept for that lead.
+#[derive(Debug, Default)]
+struct Node {
+    exponents: Vec<u32>,
+    next: Vec<u32>,
+}
+
+#[derive(Debug)]
+pub(super) struct LeadIndex<const N: usize> {
+    nodes: Vec<Node>,
+}
+
+impl<const N: usize> Default for LeadIndex<N> {
+    fn default() -> Self {
+        Self {
+            nodes: vec![Node::default()],
+        }
+    }
+}
+
+impl<const N: usize> LeadIndex<N> {
+    /// Adds element `id` with lead `lead`. `cmp(a, b)` orders two elements by sig-lead ratio; `id`
+    /// is newer than every element already in the index, so it replaces a kept element whose ratio
+    /// is not less than its own.
+    pub(super) fn insert(
+        &mut self,
+        lead: &Monomial<N>,
+        id: u32,
+        cmp: impl Fn(u32, u32) -> Ordering,
+    ) {
+        if N == 0 {
+            return;
+        }
+        let mut node = 0usize;
+        for (level, &e) in lead.exponents().iter().enumerate() {
+            let last = level + 1 == N;
+            let at = self.nodes[node].exponents.partition_point(|&x| x < e);
+            if self.nodes[node].exponents.get(at) == Some(&e) {
+                let next = self.nodes[node].next[at];
+                if last {
+                    if cmp(id, next) != Ordering::Greater {
+                        self.nodes[node].next[at] = id;
+                    }
+                    return;
+                }
+                node = next as usize;
+                continue;
+            }
+            let next = if last {
+                id
+            } else {
+                self.nodes.push(Node::default());
+                (self.nodes.len() - 1) as u32
+            };
+            let n = &mut self.nodes[node];
+            n.exponents.insert(at, e);
+            n.next.insert(at, next);
+            if last {
+                return;
+            }
+            node = next as usize;
+        }
+    }
+
+    /// The least-ratio element whose lead divides `m`, the newest on a tie, or `NONE`; with the
+    /// number of trie entries the query visited.
+    pub(super) fn least_ratio(
+        &self,
+        m: &Monomial<N>,
+        cmp: impl Fn(u32, u32) -> Ordering,
+    ) -> (u32, u64) {
+        let mut best = NONE;
+        let mut visited = 0u64;
+        if N == 0 {
+            return (best, visited);
+        }
+        let exponents = m.exponents();
+        let mut stack: Vec<(u32, usize)> = Vec::with_capacity(4 * N);
+        stack.push((0, 0));
+        while let Some((node, level)) = stack.pop() {
+            let n = &self.nodes[node as usize];
+            let bound = exponents[level];
+            let fits = n.exponents.partition_point(|&x| x <= bound);
+            visited += fits as u64;
+            if level + 1 == N {
+                for &id in &n.next[..fits] {
+                    let better = best == NONE
+                        || match cmp(id, best) {
+                            Ordering::Less => true,
+                            Ordering::Equal => id > best,
+                            Ordering::Greater => false,
+                        };
+                    if better {
+                        best = id;
+                    }
+                }
+            } else {
+                stack.extend(n.next[..fits].iter().map(|&next| (next, level + 1)));
+            }
+        }
+        (best, visited)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grobner::sigf4::signature::divides;
+
+    /// A deterministic generator, so a failure reproduces without a crate dependency.
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self, below: u64) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (self.0 >> 33) % below
+        }
+    }
+
+    fn monomial<const N: usize>(rng: &mut Lcg, top: u64) -> Monomial<N> {
+        let e: Vec<u32> = (0..N).map(|_| rng.next(top + 1) as u32).collect();
+        Monomial::new(&e)
+    }
+
+    /// The scan `engine::least_ratio` runs, over plain `(lead, rank)` pairs.
+    fn scan<const N: usize>(leads: &[Monomial<N>], ranks: &[u32], m: &Monomial<N>) -> u32 {
+        let mut best = NONE;
+        for (id, lead) in leads.iter().enumerate() {
+            let id = id as u32;
+            if divides(lead, m) && (best == NONE || ranks[id as usize] <= ranks[best as usize]) {
+                best = id;
+            }
+        }
+        best
+    }
+
+    fn agree<const N: usize>(seed: u64, elements: usize, top: u64, distinct_ranks: u64) {
+        let mut rng = Lcg(seed);
+        let mut index = LeadIndex::<N>::default();
+        let mut leads = Vec::new();
+        let mut ranks: Vec<u32> = Vec::new();
+        for id in 0..elements as u32 {
+            let lead = monomial::<N>(&mut rng, top);
+            // Ranks of earlier elements keep their order, as the engine's re-ranking does.
+            let rank = rng.next(distinct_ranks) as u32;
+            leads.push(lead);
+            ranks.push(rank);
+            let r = &ranks;
+            index.insert(&lead, id, |a, b| r[a as usize].cmp(&r[b as usize]));
+            for _ in 0..8 {
+                let m = monomial::<N>(&mut rng, top + 1);
+                let (got, visited) =
+                    index.least_ratio(&m, |a, b| r[a as usize].cmp(&r[b as usize]));
+                assert_eq!(
+                    got,
+                    scan(&leads, &ranks, &m),
+                    "seed {seed}, element {id}, query {m:?}"
+                );
+                assert!(visited <= (N * leads.len()) as u64);
+            }
+        }
+    }
+
+    #[test]
+    fn test_lead_index_matches_the_scan_with_many_ties() {
+        for seed in 0..20 {
+            agree::<3>(seed, 200, 3, 4);
+        }
+    }
+
+    #[test]
+    fn test_lead_index_matches_the_scan_with_distinct_ratios() {
+        for seed in 0..10 {
+            agree::<6>(seed, 300, 4, 1 << 30);
+        }
+    }
+
+    #[test]
+    fn test_lead_index_matches_the_scan_with_one_variable() {
+        for seed in 0..10 {
+            agree::<1>(seed, 50, 10, 5);
+        }
+    }
+
+    #[test]
+    fn test_lead_index_keeps_the_newest_of_equal_leads_and_ratios() {
+        let mut index = LeadIndex::<2>::default();
+        let lead = Monomial::new(&[1, 2]);
+        let cmp = |_: u32, _: u32| Ordering::Equal;
+        index.insert(&lead, 0, cmp);
+        index.insert(&lead, 1, cmp);
+        assert_eq!(index.least_ratio(&Monomial::new(&[1, 2]), cmp).0, 1);
+        assert_eq!(index.least_ratio(&Monomial::new(&[0, 2]), cmp).0, NONE);
+    }
+}
