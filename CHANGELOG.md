@@ -9,6 +9,11 @@ change to `y` may break the public API.
 
 ### Added
 
+- `F4Options::forward_lane_min_reuse` (#1308), 40 at every preset, and
+  `F4Options::FORWARD_LANE_MIN_REUSE`. With `prime31_lane` or `prime64_lane` set, a batch's serial
+  forward pass takes the lane only when the batch before it did at least that many row operations
+  per matrix row. `0` restores the forced pass. The lanes stay off by default
+  (`docs/research/f4-lane-rule.md`).
 - `F4Options::prime64_lane` (#1409), off at every preset. It runs conventional F4's serial
   structured forward pass in the 64-bit lane (`u128` cells, one reduction per column) for a prime
   from 2^32 up whose field offers it, such as Goldilocks or 2^64 - 59. The echelon form and the
