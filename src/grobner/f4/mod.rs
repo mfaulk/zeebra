@@ -95,6 +95,7 @@ use crate::{
             minimal_basis_for_interreduction, reduce_grobner_basis_counted,
             reduce_grobner_basis_measured, reduce_grobner_basis_until, InterreductionReport,
         },
+        column_basis::{ColumnBasis, Output},
         f4::{
             count_route::{Step, ZeroSkip},
             interreduce::{
@@ -141,8 +142,8 @@ pub fn f4_with_options<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
 ) -> Result<(Vec<MultivariatePolynomial<N, F>>, F4Statistics), F4Error> {
-    if let Some((basis, statistics)) = graded_engine(generators, order, options) {
-        return basis.map(|basis| (basis, statistics));
+    if let Some((basis, statistics)) = graded_engine(generators, order, options, false) {
+        return basis.map(|basis| (basis.into_polynomials(), statistics));
     }
     f4_observed(generators, order, options, &mut observer::Ignore)
 }
@@ -153,6 +154,7 @@ fn graded_engine<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
     options: &F4Options,
+    as_columns: bool,
 ) -> Option<crate::grobner::sigf4::dispatch::Reported<N, F>> {
     // The Monte Carlo mode is conventional F4's; `f4_into` refuses it on these entry points.
     if options.monte_carlo.is_some() {
@@ -161,7 +163,7 @@ fn graded_engine<const N: usize, F: FiniteField>(
     match options.graded_engine {
         GradedEngine::Conventional => None,
         GradedEngine::Adaptive => {
-            crate::grobner::sigf4::dispatch::adaptive_f4(generators, order, options)
+            crate::grobner::sigf4::dispatch::adaptive_f4(generators, order, options, as_columns)
         }
     }
 }
@@ -195,8 +197,8 @@ pub fn f4_reported<const N: usize, F: FiniteField>(
     Result<Vec<MultivariatePolynomial<N, F>>, F4Error>,
     F4Statistics,
 ) {
-    if let Some(routed) = graded_engine(generators, order, options) {
-        return routed;
+    if let Some((basis, statistics)) = graded_engine(generators, order, options, false) {
+        return (basis.map(Output::into_polynomials), statistics);
     }
     let mut statistics = new_statistics::<F>();
     let basis = f4_into(
@@ -207,6 +209,36 @@ pub fn f4_reported<const N: usize, F: FiniteField>(
         &mut statistics,
     );
     (basis, statistics)
+}
+
+/// As [`f4_reported`], with the basis as a [`ColumnBasis`]: the same elements in the same order,
+/// as sparse rows over one shared monomial list (#1342).
+///
+/// Under [`GradedEngine::Adaptive`], when the signature engine runs and its final interreduction
+/// stays in its own columns, the reduced rows are returned as they are and no hash-map polynomial
+/// is built. Every other route builds the polynomials first and converts them, which saves
+/// nothing during the call. With [`F4Options::certify`] the signature route certifies a copy of
+/// the basis as polynomials, so the peak is then the polynomial entry point's.
+pub fn f4_columns_reported<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &F4Options,
+) -> (Result<ColumnBasis<N, F>, F4Error>, F4Statistics) {
+    if let Some((basis, statistics)) = graded_engine(generators, order, options, true) {
+        return (basis.map(|basis| basis.into_columns(order)), statistics);
+    }
+    let mut statistics = new_statistics::<F>();
+    let basis = f4_into(
+        generators,
+        order,
+        options,
+        &mut observer::Ignore,
+        &mut statistics,
+    );
+    (
+        basis.map(|basis| ColumnBasis::from_polynomials(basis, order)),
+        statistics,
+    )
 }
 
 /// [`f4_observed`] and [`f4_reported`] at once: an observer, and statistics even on refusal.

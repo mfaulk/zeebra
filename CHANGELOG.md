@@ -9,6 +9,12 @@ change to `y` may break the public API.
 
 ### Added
 
+- `grobner::ColumnBasis` and `grobner::f4_columns_reported` (#1342): the Gröbner basis as sparse
+  rows over one shared, descending monomial list, at `size_of::<(u32, F)>()` bytes a term, beside
+  the `Vec<MultivariatePolynomial>` entry points, which are unchanged. On
+  `GradedEngine::Adaptive`'s signature route the reduced rows are returned as they are and no
+  hash-map polynomial is built; other routes convert. `ColumnBasis::into_polynomials` gives the
+  same polynomials in the same order (`docs/research/m37-output-type.md`).
 - `ccs::Ccs` (#1368): customizable constraint systems, with `Ccs::from_r1cs`, assignment checking,
   and expansion to the same `r1cs::Expansion` that R1CS produces.
 - `zeebra --task saturate --by <g>` (#1357): the saturation `I : g^∞` from the command line, by

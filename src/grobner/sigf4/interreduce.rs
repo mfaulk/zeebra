@@ -8,8 +8,12 @@
 
 use super::{divides, mask, Engine, View, Workspace, NONE};
 use crate::{
-    grobner::f4::interreduce::MatrixInterreductionReport, poly::MonomialOrder, FiniteField,
-    Monomial, MultivariatePolynomial,
+    grobner::{
+        column_basis::{ColumnBasis, Output},
+        f4::interreduce::MatrixInterreductionReport,
+    },
+    poly::MonomialOrder,
+    FiniteField, Monomial, MultivariatePolynomial,
 };
 
 /// The F4 interreduction budgets the polynomial route applies, which this route keeps.
@@ -28,10 +32,7 @@ pub(super) enum Declined {
     Stopped { elements: usize },
 }
 
-type Reduced<const N: usize, F> = (
-    Vec<MultivariatePolynomial<N, F>>,
-    MatrixInterreductionReport,
-);
+type Reduced<const N: usize, F> = (Output<N, F>, MatrixInterreductionReport);
 
 /// The minimal elements: one per minimal generator of the lead ideal, the earliest inserted on a
 /// tied lead, in ascending lead order.
@@ -62,10 +63,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     ///
     /// With `release`, the signature basis' terms are dropped once the matrix is built when no
     /// budget can then refuse the sweep: a caller that sets it reads no terms after an `Ok`.
+    /// With `as_columns` the reduced rows are returned over the matrix's columns (#1342), and no
+    /// polynomial is built.
     pub(super) fn interreduce_in_columns(
         &mut self,
         limits: Limits,
         release: bool,
+        as_columns: bool,
         mut should_stop: impl FnMut() -> bool,
     ) -> Result<Reduced<N, F>, Declined> {
         let order = self.order;
@@ -186,20 +190,32 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
         // Tails only: each seed's tail swept against the fixed rows; its own lead is kept.
         let mut workspace = Workspace::new(ncols);
-        let mut reduced = Vec::with_capacity(elements);
+        let mut reduced = Vec::with_capacity(if as_columns { 0 } else { elements });
+        let mut kept: Vec<Vec<(u32, F)>> =
+            Vec::with_capacity(if as_columns { elements } else { 0 });
         let mut peak = nonzeros;
         self.stats.interreduction_rows = rows.len();
         // Leads ascending by position are the output's descending order, so no polynomial's lead
         // is searched for afterwards.
         let mut by_lead: Vec<usize> = (0..elements).collect();
         by_lead.sort_unstable_by_key(|&k| rows[k][0].0);
+        // A row reduces only columns right of its own lead, so once the sweep reaches a lead every
+        // row whose lead is left of it is dead: the matrix is freed as the output is built (#1342).
+        let mut swept = 0;
         for k in by_lead {
-            let seed = &rows[k];
+            let seed = std::mem::take(&mut rows[k]);
             let lead = seed[0].0 as usize;
-            let (out, products) = workspace.reduce(seed, |c| {
+            for &dead in &pivot_at[swept..lead] {
+                if dead != NONE {
+                    rows[dead as usize] = Vec::new();
+                }
+            }
+            swept = lead;
+            let (mut out, products) = workspace.reduce(&seed, |c| {
                 let k = pivot_at[c];
                 (c != lead && k != NONE).then(|| rows[k as usize].as_slice())
             });
+            drop(seed);
             debug_assert_eq!(
                 out[0],
                 (lead as u32, F::one()),
@@ -213,9 +229,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 self.stats.interreduction_products = 0;
                 return Err(Declined::Refused);
             }
-            reduced.push(MultivariatePolynomial::from_distinct_terms(
-                out.into_iter().map(|(c, v)| (columns[c as usize], v)),
-            ));
+            if as_columns {
+                out.shrink_to_fit();
+                kept.push(out);
+            } else {
+                reduced.push(MultivariatePolynomial::from_distinct_terms(
+                    out.into_iter().map(|(c, v)| (columns[c as usize], v)),
+                ));
+            }
         }
         let report = MatrixInterreductionReport {
             rows: rows.len(),
@@ -224,6 +245,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             peak_nonzeros: peak,
             peak_entry_capacity: nonzeros + ncols,
             elements,
+        };
+        let reduced = if as_columns {
+            Output::Columns(ColumnBasis::from_rows(order, columns, kept))
+        } else {
+            Output::Polynomials(reduced)
         };
         Ok((reduced, report))
     }
