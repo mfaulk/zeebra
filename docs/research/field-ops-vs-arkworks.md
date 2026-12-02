@@ -4,7 +4,8 @@
 `examples/field_vs_arkworks.rs`, is the only addition). Stages 3–4 at `f2ca942e` for `src/`, with
 the harness `examples/poly_vs_arkworks.rs` as merged here (it has not changed since the run).
 `ark-ff` and `ark-poly` 0.6.0, features `std` only (no `asm`), except the `parallel` rows, which
-come from `tools/external/ark-poly-driver`.
+come from `tools/external/ark-poly-driver`. The #1465 re-read (2026-12-01) is `a8717c50` against
+its base `246d258c`, with the same harness and build.
 **Mode:** development, on a laptop (Apple M4 Pro, 14 cores, macOS). Unpinned, unreserved. Built
 with `--release` (thin LTO, 16 codegen units), not the repository's `release-fat` publication
 profile. The stage 3–4 runs shared the machine with other agents' jobs at a load average of 16–21,
@@ -262,7 +263,8 @@ cargo run --release --example poly_vs_arkworks -- stage3 min=20 max=24 poly-max=
   transform is ahead. `interpolate` rebuilds the inverse domain with a batch inversion on every
   call (`FFTDomain::inverse`). At `2^10` that inversion is about the whole difference between
   Zeebra's `ifft` and `fft`. Filed as **#1465**: for a power-sequence domain the inverse table is
-  the same table reversed, so no inversion is needed.
+  the same table reversed, so no inversion is needed. Fixed there; see *Inverse transform after
+  #1465* below.
 - **Coset evaluation and evaluation over a domain follow the forward transform.** The coset row
   also pays the scaling pass and the extra copy. Zeebra is ahead only at `2^10`, where ark's coset
   path also scales and computes its twiddles.
@@ -375,6 +377,82 @@ the table shows the one from the `Fp64` pairing. Sizes up to `2^18` come from th
   is 1 MiB. That is consistent with a memory-layout cause, the twiddle-layout hypothesis in #1367,
   and not with anything specific to a field.
 
+## Inverse transform after #1465 (2026-12-01)
+
+**Measured at:** `a8717c50` (the #1465 branch) against `246d258c` (its base on `origin/main`),
+the same laptop and the same thin-LTO `--release` build. Unpinned laptop reads at a load average
+of 2.4–5.7, so only the paired ratios carry over.
+
+#1465 stops `interpolate` from building an inverse domain. A domain now records whether it is a
+power sequence from one, and over one the inverse transform is the forward transform over `w`
+itself, with output `k` read from index `(n - k) mod n` (since `w^{-i} = w^{n-i}`). That read
+shares its pass with the `1/n` scaling. `FFTDomain::new` and the odd half of `split` keep the
+batch-inversion route.
+
+The two builds ran as alternating processes: three of each from `2^10` to `2^18` (polynomial rows
+to `2^16`), then one of each at `2^20` and one at `2^22`, transforms only.
+```text
+poly_vs_arkworks stage3 max=18 poly-max=16          # x3 per build, alternating
+poly_vs_arkworks stage3 min=20 max=20 poly-max=0    # x1 per build
+poly_vs_arkworks stage3 min=22 max=22 poly-max=0    # x1 per build
+```
+
+The ratio is `zeebra / ark`, the median of the per-round ratios, then the median across processes.
+The time is Zeebra's median per-arm minimum. *ifft / fft* divides Zeebra's own `ifft` time by its
+`fft` time at the same commit. `ark-poly`'s own figure for the same quotient is 1.02–1.13 in these
+runs, because its `ifft` also pays a `1/n` scaling pass.
+
+| BN254 Fr | `fft` ratio | `ifft` before | `ifft` after | ratio before | ratio after | ifft / fft before | ifft / fft after |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2^10 | 0.85 | 113 µs | 77 µs | 1.37 | 0.93 | 1.64 | 1.15 |
+| 2^12 | 1.07 | 581 µs | 399 µs | 1.32 | 1.08 | 1.54 | 0.95 |
+| 2^14 | 1.19 | 3.2 ms | 2.5 ms | 1.44 | 1.17 | 1.30 | 1.06 |
+| 2^16 | 1.21 | 15.0 ms | 12.1 ms | 1.45 | 1.16 | 1.30 | 1.05 |
+| 2^18 | 1.24 | 68.6 ms | 57.8 ms | 1.42 | 1.21 | 1.25 | 1.05 |
+| 2^20 | 1.24 | 297.4 ms | 257.2 ms | 1.41 | 1.22 | 1.21 | 1.04 |
+| 2^22 | 1.31 | 1.39 s | 1.21 s | 1.45 | 1.27 | 1.17 | 1.04 |
+
+| BLS12-381 Fr | `fft` ratio | `ifft` before | `ifft` after | ratio before | ratio after | ifft / fft before | ifft / fft after |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2^10 | 0.85 | 113 µs | 71 µs | 1.39 | 0.93 | 1.76 | 1.06 |
+| 2^12 | 0.81 | 535 µs | 383 µs | 1.29 | 0.94 | 1.60 | 1.15 |
+| 2^14 | 1.10 | 3.1 ms | 2.4 ms | 1.43 | 1.14 | 1.34 | 1.06 |
+| 2^16 | 1.14 | 14.8 ms | 11.7 ms | 1.45 | 1.16 | 1.32 | 1.05 |
+| 2^18 | 1.18 | 67.6 ms | 56.9 ms | 1.41 | 1.20 | 1.26 | 1.06 |
+| 2^20 | 1.21 | 295.9 ms | 252.4 ms | 1.40 | 1.20 | 1.22 | 1.04 |
+| 2^22 | 1.27 | 1.37 s | 1.19 s | 1.45 | 1.25 | 1.18 | 1.03 |
+
+The `fft` ratio is the #1465 build's. The base build's agrees with it to within 0.03 everywhere
+except `2^12`, where the two builds read 0.93 and 1.07 (BN254) and 0.91 and 0.81 (BLS12-381). Its
+forward transform is unchanged code, so that spread is the noise at `2^12`.
+
+The products and divisions carry the inverse transform, so they gain less:
+
+| | `mul` ratio before | `mul` ratio after | `divrem` ratio before | `divrem` ratio after |
+|---|---:|---:|---:|---:|
+| BN254 2^10 | 1.17 | 1.03 | 1.30 | 1.25 |
+| BN254 2^12 | 1.26 | 1.16 | 1.38 | 1.26 |
+| BN254 2^14 | 1.30 | 1.19 | 1.39 | 1.27 |
+| BN254 2^16 | 1.31 | 1.23 | 1.39 | 1.29 |
+| BLS12-381 2^10 | 1.13 | 1.02 | 1.30 | 1.24 |
+| BLS12-381 2^12 | 1.23 | 1.09 | 1.35 | 1.23 |
+| BLS12-381 2^14 | 1.26 | 1.17 | 1.36 | 1.26 |
+| BLS12-381 2^16 | 1.28 | 1.19 | 1.36 | 1.27 |
+
+- **The inverse transform now tracks the forward one.** From `2^14` to `2^22` Zeebra's `ifft`
+  costs 1.03–1.06x its `fft`, against `ark-poly`'s 1.04–1.10x for the same quotient. The `ifft`
+  ratio is within 0.05 of the `fft` ratio at every size from `2^14`. At `2^10` and `2^12` the
+  quotient spreads from 0.95 to 1.15, and the `fft` row there moved by 0.14 between two builds of
+  the same code. The issue's gate (`ifft` within noise of `fft`) holds on this laptop from `2^10`
+  to `2^22`. `2^24` was not run here.
+- **What is left of the `ifft` gap is the forward transform's.** At `2^10` Zeebra's `ifft` is now
+  ahead of `ark-poly`'s, as its `fft` is, and at `2^12` both are within noise of parity. From
+  `2^14` both are behind by the same 1.1–1.3x, which is #1367.
+- **Dense multiply gains 7–21%, and division 4–9%.** Each product makes one inverse transform
+  against two forward ones, so the products still carry the forward transform's large-size gap
+  twice. Division keeps a gap of about 1.25x at every size, which the multiply alone does not
+  account for at `2^10`.
+
 ## Left for the bench host
 
 1. The same harness under `tools/bench-reserve.sh run`, built with `--profile release-fat`, for the
@@ -388,5 +466,5 @@ the table shows the one from the `Fp64` pairing. Sizes up to `2^18` come from th
    worker counts #1367's gate names.
 5. A perf issue under #1363 for each row the bench host confirms behind by more than noise. `sqrt`
    and `neg` are expected to be among them on any machine, given the causes above. Already filed
-   from stage 3: #1465 (`interpolate`'s per-call inversion), and the transform rows belong to
-   #1367.
+   from stage 3: #1465 (`interpolate`'s per-call inversion, fixed and re-read above), and the
+   transform rows belong to #1367. The bench host's `ifft` rows should be read after #1465.

@@ -29,8 +29,17 @@ change to `y` may break the public API.
   from `LaneKernel::DENSE_PERCENT_64 = 50` percent of its span. `SigF4Options::prime64_lane` and `prime64_lane_min_reuse` turn it on in the
   signature engine under the 31-bit lane's per-batch rule, and `F4Options::signature_prime64_lane`
   passes the switch through Adaptive. Off by default; the basis is unchanged either way.
+- `FFTDomain::is_power_sequence` (#1465): whether a domain is known to be the powers of a
+  primitive root from one. True for `try_from_generator`, `from_generator`, the even half of their
+  `split` and their `inverse`; false for `FFTDomain::new`, which does not check its vector.
 
 ### Changed
+
+- `interpolate` no longer builds an inverse domain over a power-sequence domain (#1465). It runs
+  the forward transform and reads the outputs in reverse, so the per-call batch inversion and
+  `n`-element table are gone, and `FFTDomain::inverse` of such a domain is a reversed copy.
+  Domains from `FFTDomain::new` keep the batch-inversion route; build with `from_generator` to get
+  the faster one. Results are unchanged.
 
 - The `zeebra` command line serves any prime up to `2^31 - 1` at 1 to 14 variables, not only the
   harness's built-in pairs (#1315). A characteristic below `2^31` that is not prime now exits

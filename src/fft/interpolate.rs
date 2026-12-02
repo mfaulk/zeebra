@@ -36,10 +36,11 @@ impl std::error::Error for InterpolateError {}
 ///
 /// n must be a power of 2.
 ///
-/// The same kernel as [`crate::evaluate`], run over the inverse domain and scaled by `1/n`. There
-/// is no separate inverse pass: after batch inversion of the domain (#118) the two directions are
-/// within a few percent of each other, so a second kernel would be a second place for the
-/// butterfly to be wrong.
+/// The same kernel as [`crate::evaluate`], scaled by `1/n`. There is no separate inverse kernel,
+/// so there is no second place for the butterfly to be wrong. Over a power sequence
+/// ([`FFTDomain::is_power_sequence`]) the forward transform runs over `w` itself and its outputs
+/// are read back in the order `0, n-1, ..., 1`, since `w^{-i} = w^{n-i}`: no inverse table is
+/// built (#1465). Any other domain is transformed over its inverse, built by batch inversion.
 ///
 /// # Panics
 /// Panics on a length mismatch, and on a size the field's characteristic divides. See
@@ -72,6 +73,16 @@ pub fn try_interpolate<F: FiniteField>(
     }
     let size_inverse = size.inverse();
 
+    if w.is_power_sequence() {
+        // The transform over `w^{-i} = w^{n-i}` is the transform over `w` with its outputs read at
+        // `(n - k) mod n`, so no inverse table is built at all (#1465). That holds whichever
+        // kernel `transform_any` dispatches to, and the reversal shares its pass with the scaling.
+        let mut coefficients = x.to_vec();
+        transform_any(&mut coefficients, w.powers(), w.bluestein_domain());
+        reverse_tail_and_scale(&mut coefficients, size_inverse);
+        return Ok(UnivariatePolynomial::from_coefficients(coefficients));
+    }
+
     // The inverse domain is built before the coefficient buffer, not after: `batch_inverse` holds
     // a vector of prefix products alongside its result, and that transient is the peak. Taking it
     // while only one n-element vector is live keeps the whole call at two.
@@ -88,6 +99,25 @@ pub fn try_interpolate<F: FiniteField>(
     Ok(UnivariatePolynomial::from_coefficients(coefficients))
 }
 
+/// Replace `values[k]` by `scale * values[(n - k) mod n]`, in place: one pass over the vector.
+pub(crate) fn reverse_tail_and_scale<F: FiniteField>(values: &mut [F], scale: F) {
+    let Some((first, tail)) = values.split_first_mut() else {
+        return;
+    };
+    *first *= scale;
+    let half = tail.len() / 2;
+    let (front, back) = tail.split_at_mut(tail.len() - half);
+    // An odd-length tail leaves its middle element in place, as the last of `front`.
+    if front.len() > half {
+        front[half] *= scale;
+    }
+    for (a, b) in front[..half].iter_mut().zip(back.iter_mut().rev()) {
+        let t = *a * scale;
+        *a = *b * scale;
+        *b = t;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{
@@ -98,6 +128,9 @@ mod tests {
         UnivariatePolynomial,
     };
     use rand::{prelude::StdRng, SeedableRng};
+
+    /// `2^64 - 2^32 + 1`: `q - 1 = 2^32 * 3 * 5 * 17 * 257 * 65537`.
+    type Goldilocks = PrimeFieldElement64<18_446_744_069_414_584_321>;
 
     #[test]
     // Recover p(x) = 5 + x + 4x^2 + x^3 from its values.
@@ -213,6 +246,88 @@ mod tests {
             for (i, value) in values.iter().enumerate() {
                 assert_eq!(q.eval(&domain[i]), *value, "n = {n}, point {i}");
             }
+        }
+    }
+
+    /// Interpolation inverts evaluation at every power-of-two size from 1 to 2^12, over a 64-bit
+    /// field and BN254 Fr (#1465).
+    #[test]
+    fn test_interpolate_inverts_evaluate_to_2_pow_12() {
+        use crate::fields::Bn254Fr;
+
+        fn round_trip<F: KnownOrder>(seed: u64) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            for log_n in 0..=12u32 {
+                let n = 1usize << log_n;
+                let w = F::two_adic_root_of_unity(log_n, &mut rng);
+                let domain = FFTDomain::from_generator(w, n);
+                let p = UnivariatePolynomial::<F>::rand(n as u64 - 1, &mut rng);
+                assert_eq!(interpolate(&evaluate(&p, &domain), &domain), p, "n = {n}");
+            }
+        }
+
+        round_trip::<Goldilocks>(0x1465);
+        round_trip::<Bn254Fr>(0x1466);
+    }
+
+    /// The reversed-table route agrees element for element with the batch-inversion route.
+    ///
+    /// `FFTDomain::new` over the same points does not claim a power sequence, so it takes the
+    /// batch-inversion route; `from_generator` takes the reversed one. Radix-2, prime-factor and
+    /// Bluestein-prepared domains, so every kernel the inverse can reach is covered.
+    #[test]
+    fn test_the_reversed_route_agrees_with_batch_inversion() {
+        use crate::with_bluestein;
+
+        fn agree<F: FiniteField>(domain: &FFTDomain<F>, rng: &mut StdRng) {
+            assert!(domain.is_power_sequence());
+            let mut unchecked = FFTDomain::new(domain.powers().to_vec());
+            if let Some(convolution) = domain.bluestein_domain() {
+                unchecked = unchecked.with_bluestein_domain(convolution.clone());
+            }
+            assert!(!unchecked.is_power_sequence());
+            let values: Vec<F> = (0..domain.size()).map(|_| F::random(rng)).collect();
+            assert_eq!(
+                interpolate(&values, domain).coefficients(),
+                interpolate(&values, &unchecked).coefficients(),
+                "n = {}",
+                domain.size()
+            );
+        }
+
+        let mut rng = StdRng::seed_from_u64(0x1467);
+        for log_n in 0..=12u32 {
+            let w = Goldilocks::two_adic_root_of_unity(log_n, &mut rng);
+            agree(&FFTDomain::from_generator(w, 1 << log_n), &mut rng);
+        }
+        // Goldilocks: q - 1 = 2^32 * 3 * 5 * 17 * 257 * 65537, so 257 is a prime size Bluestein
+        // serves, and 2^4 * 3 * 5 * 17 a size the prime-factor decomposition splits.
+        for n in [3u64, 15, 255, 257, 4080] {
+            let domain =
+                FFTDomain::from_generator(Goldilocks::root_of_unity(n, &mut rng), n as usize);
+            agree(&domain, &mut rng);
+            let prepared = with_bluestein(domain, &mut rng).expect("Goldilocks hosts it");
+            agree(&prepared, &mut rng);
+        }
+    }
+
+    /// The even half of a split domain is a power sequence and round-trips; the odd half is not,
+    /// and keeps the batch-inversion route for its inverse.
+    #[test]
+    fn test_interpolate_over_the_halves_of_a_split_domain() {
+        type F = PrimeFieldElement64<65537>;
+        let mut rng = StdRng::seed_from_u64(0x1468);
+        let n = 64usize;
+        let domain = FFTDomain::from_generator(F::root_of_unity(n as u64, &mut rng), n);
+        let (evens, odds) = domain.split();
+
+        assert!(evens.is_power_sequence());
+        let p = UnivariatePolynomial::<F>::rand(n as u64 / 2 - 1, &mut rng);
+        assert_eq!(interpolate(&evaluate(&p, &evens), &evens), p);
+
+        assert!(!odds.is_power_sequence());
+        for (w_i, inverse) in odds.iter().zip(odds.inverse().iter()) {
+            assert!((*w_i * *inverse).is_one(), "odd point {w_i}");
         }
     }
 
