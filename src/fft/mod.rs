@@ -6,6 +6,7 @@ mod evaluate;
 mod interpolate;
 pub(crate) mod multimodular;
 pub(crate) mod multiply;
+mod negacyclic;
 pub(crate) mod prime_factor;
 pub(crate) mod transform;
 
@@ -21,6 +22,9 @@ pub use multimodular::{try_multiply_multimodular, MultimodularError, AUXILIARY_P
 pub use multiply::{
     fft_multiplication_crossover, multimodular_multiplication_crossover, multiply, multiply_above,
     multiply_over_domain, try_multiply_via_fft,
+};
+pub use negacyclic::{
+    negacyclic_schoolbook, NegacyclicDomain, NegacyclicError, NegacyclicPolynomial,
 };
 
 /// Measurement hooks for `examples/bluestein_crossover.rs`, not API.

@@ -92,6 +92,19 @@ pub type Zp32003 = PrimeFieldElement32<32003>;
 /// Z mod 65537, Proth prime 2^16 + 1. [`Zp65537`] is the same field backed by a `u64`.
 pub type Zp65537_32 = PrimeFieldElement32<65537>;
 
+/// Z mod 3329, ML-KEM's modulus (FIPS 203). `3329 - 1 = 2^8 · 13`: 17 is a primitive 256th
+/// root of unity and there is no 512th, so its ring's transform stops at quadratic factors
+/// ([`NegacyclicDomain`](crate::NegacyclicDomain) with `leaf = 2`).
+pub type Zp3329 = PrimeFieldElement32<3329>;
+
+/// Z mod 12289, Falcon's modulus. `12289 - 1 = 2^12 · 3`, so the transform of its degree-512 and
+/// degree-1024 rings is complete.
+pub type Zp12289 = PrimeFieldElement32<12289>;
+
+/// Z mod 8380417 = 2^23 - 2^13 + 1, ML-DSA's modulus (FIPS 204). 1753 is a primitive 512th root of
+/// unity, so the transform of its degree-256 ring is complete.
+pub type Zp8380417 = PrimeFieldElement32<8380417>;
+
 /// Mersenne prime 2^31 - 1. [`Zp2147483647`] is the same field backed by a `u64`.
 pub type Mersenne31 = PrimeFieldElement32<2147483647>;
 

@@ -168,6 +168,10 @@ name = "f4_live_budget"
 test = true
 
 [[example]]
+name = "ring_lwe_toy"
+test = true
+
+[[example]]
 name = "sat_algebra"
 test = true
 
