@@ -9,6 +9,8 @@ change to `y` may break the public API.
 
 ### Added
 
+- `zeebra-differential --ideal-operations` (#1356): compares `saturate`, `ideal_quotient`,
+  `intersect` and `saturate_by_variable` with Singular. 48 recorded cases run in CI.
 - `F4Options::signature_id_terms` (#1240), on at every preset: passes `SigF4Options::id_terms`
   through `GradedEngine::Adaptive`. Adding the field breaks an exhaustive `F4Options` literal;
   `..F4Options::default()` is unaffected.

@@ -34,6 +34,7 @@ pub mod comparison;
 pub mod field;
 pub mod fixture;
 pub mod generator;
+pub mod ideal_operations;
 pub mod singular;
 pub mod sweep;
 pub mod text;
@@ -72,6 +73,10 @@ pub use fixture::{
     emit_failure, emit_fixture, emit_fixture_module, emit_named_fixture_module, DifferentialFixture,
 };
 pub use generator::{GeneratedSystem, GeneratedTerm, SystemShape};
+pub use ideal_operations::{
+    check_ideal_operations, read_ideal_operation_cases, IdealOperationCase, IdealOperationFailure,
+    OPERATION_VARIABLES,
+};
 pub use singular::{Oracle, OracleError, OracleQuery, SingularOracle, MAX_CHARACTERISTIC};
 pub use sweep::{run_sweep, Failure, SweepOptions, SweepReport};
 pub use text::{monomial_to_string, polynomial_to_string};

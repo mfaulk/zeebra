@@ -104,6 +104,23 @@ cargo test --release --lib -- --ignored --exact \
 ```
 
 
+### Ideal operations
+
+`--ideal-operations` sweeps `saturate`, `ideal_quotient`, `intersect` and `saturate_by_variable`
+(#1356) at 2 to 4 variables instead. Singular answers with its kernel `quotient` and `intersect`,
+and saturates by repeating the quotient until it stops growing. Zeebra eliminates an added
+variable, so the two constructions are different. The sweep takes no `--jobs` and does not shrink a
+failure; it prints the question. `--fixtures` writes a text table:
+
+```sh
+cargo run --release --features differential-tool --bin zeebra-differential -- \
+    --ideal-operations --seed 1356 --systems 48 \
+    --fixtures src/grobner/differential/ideal_operations.txt   # regenerate the committed cases
+```
+
+The 48 committed cases cover every supported field at 2, 3 and 4 variables. A 2,400-system sweep
+from seed 500,000 agreed on every one (Singular build 44105, 2026-12-02).
+
 ## Completed processes and RSS evidence
 
 A child can exit after the supervisor checks its status but before `/proc` supplies its first RSS
