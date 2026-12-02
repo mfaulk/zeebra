@@ -170,6 +170,7 @@ case "$1" in
         cargo test --features research-run-test --example sig_f4_study
         python3 research/1296-run-test-census/summarize.py | diff - research/1296-run-test-census/tables.md
         python3 research/1184-row-zero-test/summarize.py | diff - research/1184-row-zero-test/tables.md
+        python3 research/1496-lane-sketch/summarize.py | diff - research/1496-lane-sketch/tables.md
         ;;
     research-lane-census)
         cargo test --features research-lane-census --lib grobner::sigf4::lane_census
