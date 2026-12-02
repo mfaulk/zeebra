@@ -17,6 +17,8 @@
 
 #[cfg(feature = "research-adjacent")]
 pub mod adjacent;
+#[cfg(test)]
+mod capacity_tests;
 #[cfg(feature = "research-sigf4")]
 pub mod carry;
 #[cfg(all(test, feature = "research-sigf4"))]
