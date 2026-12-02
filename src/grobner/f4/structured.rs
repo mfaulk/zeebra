@@ -964,6 +964,7 @@ mod tests {
         let options = |on: bool| F4Options {
             prime31_lane: on && !wide,
             prime64_lane: on && wide,
+            forward_lane_min_reuse: 0,
             parallel_forward: ParallelForward::Serial,
             ..F4Options::default()
         };
@@ -1011,6 +1012,70 @@ mod tests {
         // Below 2^32 the field offers no 64-bit lane and the option is ignored.
         lane_keeps_the_basis(&katsura::<5, Zp2147483647>(), true);
         lane_keeps_the_basis(&katsura::<5, F>(), true);
+    }
+
+    /// #1308: the lane is offered only after a batch with enough row operations per row, never
+    /// to a run's first batch, and to every batch at a threshold of zero.
+    #[test]
+    fn test_forward_lane_follows_the_previous_batch_reuse() {
+        use crate::fields::{Mersenne31, Zp18446744069414584321};
+        let options = |prime31_lane, prime64_lane, forward_lane_min_reuse| F4Options {
+            prime31_lane,
+            prime64_lane,
+            forward_lane_min_reuse,
+            ..F4Options::default()
+        };
+        let on = options(true, true, 40);
+        assert!(on.forward_lane::<Mersenne31>(None).is_none());
+        assert!(on.forward_lane::<Mersenne31>(Some((39 * 10, 10))).is_none());
+        assert!(on.forward_lane::<Mersenne31>(Some((40 * 10, 10))).is_some());
+        assert!(on
+            .forward_lane::<Zp18446744069414584321>(Some((40 * 10, 10)))
+            .is_some());
+        // Each lane needs its own switch, and a field outside both ranges takes none.
+        assert!(options(false, true, 40)
+            .forward_lane::<Mersenne31>(Some((400, 1)))
+            .is_none());
+        assert!(options(true, false, 40)
+            .forward_lane::<Zp18446744069414584321>(Some((400, 1)))
+            .is_none());
+        assert!(on.forward_lane::<F>(Some((400, 1))).is_none());
+        // Zero admits every batch, the first included.
+        assert!(options(true, true, 0)
+            .forward_lane::<Mersenne31>(None)
+            .is_some());
+        assert!(F4Options::default().forward_lane_min_reuse > 0);
+    }
+
+    /// #1308: F4 under the rule returns the basis it returns with the lane off.
+    #[test]
+    fn test_forward_lane_rule_keeps_the_f4_basis() {
+        use crate::{
+            fields::{Mersenne31, Zp18446744069414584321},
+            grobner::f4::{f4_with_options, ParallelForward},
+        };
+        let order = MonomialOrder::GradedReverseLexicographic;
+        for min in [1, 40, 1000] {
+            let options = |on: bool| F4Options {
+                prime31_lane: on,
+                prime64_lane: on,
+                forward_lane_min_reuse: min,
+                parallel_forward: ParallelForward::Serial,
+                ..F4Options::default()
+            };
+            let system = katsura::<6, Mersenne31>();
+            assert_eq!(
+                f4_with_options(&system, order, &options(true)).unwrap().0,
+                f4_with_options(&system, order, &options(false)).unwrap().0,
+                "minimum {min}"
+            );
+            let system = cyclic::<5, Zp18446744069414584321>();
+            assert_eq!(
+                f4_with_options(&system, order, &options(true)).unwrap().0,
+                f4_with_options(&system, order, &options(false)).unwrap().0,
+                "minimum {min}"
+            );
+        }
     }
 
     /// #1273: conventional F4's lane pass is opt-in at every preset, and the signature engine's

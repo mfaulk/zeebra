@@ -9,6 +9,11 @@ change to `y` may break the public API.
 
 ### Added
 
+- `F4Options::forward_lane_min_reuse` (#1308), 40 at every preset, and
+  `F4Options::FORWARD_LANE_MIN_REUSE`. With `prime31_lane` or `prime64_lane` set, a batch's serial
+  forward pass takes the lane only when the batch before it did at least that many row operations
+  per matrix row. `0` restores the forced pass. The lanes stay off by default
+  (`docs/research/f4-lane-rule.md`).
 - `grobner::{saturate, saturate_by_variable, ideal_quotient, intersect}` (#1356): saturation,
   ideal quotients and intersections by elimination, under the caller's order and F4 budgets.
 - `F4Options::prime64_lane` (#1409), off at every preset. It runs conventional F4's serial

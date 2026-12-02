@@ -54,7 +54,8 @@
 //! (`SigF4Options::prime31_lane`, forced on every batch); the basis is unchanged. Without it both
 //! lanes are off. Under `--engine f4` it sets `F4Options::prime31_lane` and `prime64_lane`
 //! (#1409), the serial forward pass's lanes, which apply above 46,337 and below 2^31, and from
-//! 2^32 up.
+//! 2^32 up. `--lane-min-reuse N` sets `F4Options::forward_lane_min_reuse` (#1308), the row
+//! operations per row the batch before must reach; `0` puts every batch in the lane.
 //!
 //! `--id-terms` (sigf4) holds the signature basis's terms as monomial-table ids
 //! (`SigF4Options::id_terms`, #1240); the basis is unchanged. `--m M` (with `--generate`) gives the
@@ -158,6 +159,7 @@ struct Args {
     replay: bool,
     claim: bool,
     lane: bool,
+    lane_min_reuse: Option<usize>,
     id_terms: bool,
     equations: Option<usize>,
     symbolic: bool,
@@ -201,6 +203,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         replay: false,
         claim: false,
         lane: false,
+        lane_min_reuse: None,
         id_terms: false,
         equations: None,
         symbolic: false,
@@ -259,6 +262,13 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--replay" => parsed.replay = true,
             "--claim" => parsed.claim = true,
             "--lane" => parsed.lane = true,
+            "--lane-min-reuse" => {
+                parsed.lane_min_reuse = Some(
+                    value()?
+                        .parse()
+                        .map_err(|_| "--lane-min-reuse takes a count")?,
+                )
+            }
             "--id-terms" => parsed.id_terms = true,
             "--run-test" => parsed.run_test = true,
             "--tail-store" => parsed.tail_store = true,
@@ -460,6 +470,10 @@ fn f4_options(args: &Args) -> F4Options {
         // #1409: `--lane` puts conventional F4's serial forward pass in the field's lane.
         prime31_lane: args.lane,
         prime64_lane: args.lane,
+        // #1308: the per-batch rule's threshold, for the sweep that chose its default.
+        forward_lane_min_reuse: args
+            .lane_min_reuse
+            .unwrap_or(F4Options::FORWARD_LANE_MIN_REUSE),
         reducer_selection: args.reducer,
         batch_order: if args.fl {
             BatchOrder::FaugereLachartre
