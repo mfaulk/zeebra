@@ -171,6 +171,6 @@ No time share was measured for MQ-12 or Noon-9 here. By products, MQ-12's bound 
 Noon-9's is 1.00×.
 
 Segmented pivots at runs of 8 or more can therefore meet package B's adoption rule (1.2× on two
-families at 2³¹ − 1) on at most one family. #1438 already holds the prototype as its steps 3–4,
-so no separate implementation issue is filed. Whether to build it for Katsura alone, or to close
-#1438 as a reject, is the orchestrator's decision.
+families at 2³¹ − 1) on at most one family. The rule as written is a go, so the prototype that
+#1438 listed as its steps 3–4 is filed as #1486, which states this bound. Whether to build it for
+Katsura alone is the orchestrator's decision, to be taken before any code.
