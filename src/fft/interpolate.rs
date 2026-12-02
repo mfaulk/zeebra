@@ -303,7 +303,8 @@ mod tests {
         // Goldilocks: q - 1 = 2^32 * 3 * 5 * 17 * 257 * 65537, so 257 is a prime size Bluestein
         // serves, and 2^4 * 3 * 5 * 17 a size the prime-factor decomposition splits.
         for n in [3u64, 15, 255, 257, 4080] {
-            let domain = FFTDomain::from_generator(Goldilocks::root_of_unity(n, &mut rng), n as usize);
+            let domain =
+                FFTDomain::from_generator(Goldilocks::root_of_unity(n, &mut rng), n as usize);
             agree(&domain, &mut rng);
             let prepared = with_bluestein(domain, &mut rng).expect("Goldilocks hosts it");
             agree(&prepared, &mut rng);
