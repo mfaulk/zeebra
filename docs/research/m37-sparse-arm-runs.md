@@ -3,11 +3,14 @@
 **Status:** census done, 2026-12-01. **The go rule is met to the letter, on Katsura and dense MQ,
 and the prototype is not built.** Dense MQ passes on a sparse arm that is 3% of its call, so only
 Katsura could reach the acceptance's 1.2×. The issue also sequences the prototype after #1407,
-which is still open.
+which is still open. §6 repeats the census on the M37 scoreboard's rows through the dispatcher,
+at 2³¹ − 1 and 2⁶⁴ − 59, on 2026-12-02, with the same reading.
 
 **Measured at:** `0dc3909a` (tag `measured/1438-sparse-arm-runs`) for the counts: `main` at
 `f527774b` plus #1437's `research-lane-census` instrument and this note's `runs` detail. The time
-shares in §3 are #1414's, measured at `942bd421` (`m37-lane-conversion-count.md`).
+shares in §3 are #1414's, measured at `942bd421` (`m37-lane-conversion-count.md`). §6's counts:
+`14504b65` (tag `measured/1438-z0-rows`), which is `main` at `004440f8` plus the field-row run
+count; they are deterministic counts and no clock was read.
 
 **Mode:** counts. Every figure in §1 and §2 is a deterministic count, taken on an Apple M4 Pro
 laptop. Each work counter and basis digest is identical to #1414's x86-64 records, so the counts
@@ -106,3 +109,68 @@ Tests: `lane_census::tests::test_run_count_splits_maximal_runs` (the bucketing) 
 `test_runs_partition_the_sparse_arms_products` (counting runs changes no other count, and the runs
 hold every sparse-arm product, on Eco-7 with the lane forced), plus `m34_matrix`'s
 `lane_census_runs_sum_to_the_sparse_arm`.
+
+## 6. The M37 scoreboard rows, through the dispatcher (2026-12-02)
+
+**Go rule, set before the counts:** at least half of the sparse arm's products, on two families,
+fall in runs of 8 or more consecutive columns. A go justifies an implementation issue. A no-go is
+a recorded reject.
+
+Rows: Katsura-12, Eco-13, dense MQ-12, Chandrasekhar-H 12 and Noon-9, as the Z0 scoreboard runs
+them (`m34_matrix --engine adaptive --workers 1`, `m37-z0-scores.md`), at 2³¹ − 1 and, for
+contrast, at 2⁶⁴ − 59. Every row takes the signature route. A 64-bit field has no lane, so
+`Detail::Runs` now splits field-row pivots into runs as well (`LaneCensus::field_runs`). Every
+basis digest is the Z0 scoreboard's. On the three rows §1 also counted, every count is the one
+§1 reports, from another machine and the other entry point.
+
+### 6.1 The sparse arm at 2³¹ − 1
+
+| Row | Z0 E31 | Sparse-arm products | Of all products | 1 | 2–3 | 4–7 | 8–15 | 16–31 | ≥ 32 | **Runs ≥ 8** | Runs ≥ 8, of all products |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| katsura-12 | 1.953 | 886,567,409 | 60.7% | 4.8% | 14.7% | 28.5% | 15.0% | 27.2% | 9.8% | **52.0%** | 31.6% |
+| eco-13 | 2.086 | 4,043,525,367 | 93.6% | 5.1% | 38.1% | 48.5% | 7.5% | 0.5% | 0.2% | **8.2%** | 7.7% |
+| mq-full-12-s0 | 1.689 | 267,350,758 | 2.2% | 1.9% | 0.0% | 0.2% | 10.4% | 2.2% | 85.2% | **97.9%** | 2.1% |
+| gen-chandrasekhar-h-12 | 1.806 | 1,332,519,360 | 89.5% | 18.1% | 27.8% | 40.5% | 9.9% | 2.6% | 1.1% | **13.6%** | 12.1% |
+| noon-9 | 2.051 | 0 | 0.0% | – | – | – | – | – | – | **–** | 0.0% |
+
+The run-length columns and "Runs ≥ 8" are shares of the sparse arm's products. The last column is
+the same products as a share of every product the cascade spends on the row. E31 is the Z0 median
+of exact ÷ `grobx-gated` at one worker (`research/1424-m37-z0/score.md`, measured at `3778ffd4`).
+
+Noon-9 has no sparse arm: the reuse rule (#1273) keeps all 17 of its batches on field rows. Its
+field-row pivots are counted in §6.2.
+
+### 6.2 Field-row pivots at 2⁶⁴ − 59, and Noon-9 at 2³¹ − 1
+
+| Row | Field-row products | 1 | 2–3 | 4–7 | 8–15 | 16–31 | ≥ 32 | Runs ≥ 8 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| katsura-12@w59 | 1,460,142,845 | 4.6% | 14.7% | 27.5% | 14.1% | 27.3% | 11.8% | 53.2% |
+| eco-13@w59 | 4,320,103,539 | 4.9% | 37.9% | 48.8% | 7.6% | 0.6% | 0.2% | 8.4% |
+| mq-full-12-s0@w59 | 12,269,906,657 | 0.1% | 0.0% | 0.0% | 0.8% | 0.8% | 98.2% | 99.9% |
+| gen-chandrasekhar-h-12@w59 | 1,489,616,166 | 17.9% | 28.9% | 39.8% | 9.5% | 2.5% | 1.4% | 13.4% |
+| noon-9@w59 | 17,448,049 | 56.3% | 20.9% | 13.5% | 5.7% | 2.0% | 1.6% | 9.3% |
+| noon-9@m31 | 17,448,049 | 56.3% | 20.9% | 13.5% | 5.7% | 2.0% | 1.6% | 9.3% |
+
+The product totals are the same at both fields on every row, so the run structure belongs to the
+matrices and not to the field. At 2³¹ − 1 the lane's dense storage already takes the rows with the
+longest runs: 97.8% of MQ-12's products and 38.8% of Katsura-12's go through the dense arm.
+Katsura's sparse arm keeps the same shape as the whole (52.0% against 53.2%). Eco, Chandrasekhar-H
+and Noon have 8–13% of their products in runs of 8 or more at either field. Over half of Noon-9's
+products are single columns.
+
+### 6.3 Verdict
+
+**The rule is met to the letter and by one family in substance.** Katsura (52.0%) and dense MQ
+(97.9%) pass. MQ-12's sparse arm is 2.2% of its products, so its long runs are 2.1% of the row's
+work. Katsura's are 31.6%. The other three rows have 0–12.1% of their work in such runs.
+
+This is §2's reading on the scoreboard's rows, with MQ-12 for MQ-11 and Noon-9 added. §3's bound
+used #1414's arm times for Katsura-12, Eco-13 and Chandrasekhar-H 12, and those rows' counts have
+not changed: 1.27× on Katsura-12 if its runs of 8 or more cost nothing, 1.05× on the other two.
+No time share was measured for MQ-12 or Noon-9 here. By products, MQ-12's bound is under 1.03× and
+Noon-9's is 1.00×.
+
+Segmented pivots at runs of 8 or more can therefore meet package B's adoption rule (1.2× on two
+families at 2³¹ − 1) on at most one family. #1438 already holds the prototype as its steps 3–4,
+so no separate implementation issue is filed. Whether to build it for Katsura alone, or to close
+#1438 as a reject, is the orchestrator's decision.

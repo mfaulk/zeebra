@@ -14,8 +14,8 @@
 //! serial signature cascade converted into and out of lane form, the batches the reuse rule kept
 //! on field rows, and the lane kernel's work by arm (`sigf4::lane_census`), with `call_ticks`, the
 //! engine call on the same clock. `arms` also stamps every pivot consultation, which costs time,
-//! so read conversion shares from `batches`. `runs` (#1438) adds the sparse arm's products by
-//! consecutive-column run length, a count only. One worker only; never a timing record.
+//! so read conversion shares from `batches`. `runs` (#1438) adds the sparse arm's and the
+//! field-row pivots' products by consecutive-column run length, a count only. One worker only; never a timing record.
 //!
 //! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
 //! reply adds `failure_bound` (a decimal string: the record format has no floats), `seed`,
