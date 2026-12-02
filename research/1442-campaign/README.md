@@ -15,5 +15,5 @@ manifest and tiers*, has the commands.
 - **The second-field and fresh-seed rows** that depend on which rung completes are not here. Add them
   with `catalog --freeze` once that is known.
 - **The MinRank rows** are public gamba fixtures under GPL-3.0. The manifest holds their revision,
-  SHA-256 and digest, not their equations. Their parameters are the file name's, uninterpreted
-  (#1451).
+  SHA-256 and digest, not their equations. Their parameters are the file name's;
+  `docs/research/minrank-fixtures.md` says what they mean (#1451).
