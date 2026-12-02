@@ -157,6 +157,25 @@ pub fn elimination(
     )
 }
 
+/// The saturation `I : g^∞` (#1357): its reduced grevlex basis, in the `gb` layout with a
+/// `#saturated by` line.
+pub fn saturation(
+    elements: &[String],
+    variables: &[String],
+    by: &str,
+    characteristic: u64,
+    guarantee: Option<&ProbabilisticGuarantee>,
+) -> Result<String, String> {
+    basis_with(
+        elements,
+        variables,
+        characteristic,
+        MonomialOrder::GradedReverseLexicographic,
+        vec![("saturated by", by.trim().to_string())],
+        guarantee,
+    )
+}
+
 /// Whether no term of `element` involves any of the first `count` variables.
 pub fn free_of_first(element: &str, variables: &[String], count: usize) -> Result<bool, String> {
     Ok(terms(element, variables)?

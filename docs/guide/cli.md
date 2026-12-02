@@ -48,6 +48,7 @@ with one call.
 | `one-solution` | One point over `GF(p)`, or an empty list if there is none |
 | `eliminate` | With `--eliminate <k>`: the reduced grevlex basis of `I ∩ k[x_{k+1}, …]`, the elimination ideal of the first `k` variables |
 | `dimension` | The Krull dimension, the degree and the Hilbert series of `R/I` |
+| `saturate` | With `--by <g>`: the reduced grevlex basis of the saturation `I : g^∞` |
 
 `eliminate` and `dimension` (#1357) are computed from a basis, as `eliminant` is. `eliminate`
 computes the basis under the two-block order that eliminates the first `k` variables, with grevlex
@@ -60,8 +61,16 @@ and writing it as `h(t)/(1 − t)^d` gives the degree `h(1)`. For an inhomogeneo
 series of the leading-term ideal, which has the same dimension and the same degree as the affine
 variety. It is not the graded structure of the ideal itself. The unit ideal has dimension `-1`.
 A positive-dimensional ideal is an answer here, not an error. The zero-dimensional tasks (`lex`,
-`eliminant`, the solution tasks) still exit 2 on one. `saturate` waits on a saturation entry point
-in the library (#1356).
+`eliminant`, the solution tasks) still exit 2 on one.
+
+`saturate` computes `I : g^∞`, which removes the components of `V(I)` on which `g` vanishes. It
+uses the Rabinowitsch construction that `grobner::saturate` uses
+([grobner-bases.md](grobner-bases.md), *Saturation, ideal quotients and intersections*). The
+command line adds a variable `t` that the input does not use, adds the generator `1 − t·g`, and
+eliminates `t` exactly as `eliminate` does. So `saturate` serves one variable fewer than the other
+tasks: up to 13 at a prime outside the built-in pairs. `--by` takes `g` in the input's grammar, such
+as `--by "x^2 - 3*y + 5"`. Parentheses are not part of that grammar, and a `--by` the grammar does
+not accept exits with status 1.
 
 ## Output
 
@@ -90,7 +99,8 @@ with `#number of solutions` and a list of points such as `[[1, 2, 3],\n[4, 5, 6]
 is `[]:`.
 
 `eliminate` writes the `gb` layout over the retained variables, with an
-`#eliminated variables` line after the monomial order. `dimension` writes `#Dimension data`:
+`#eliminated variables` line after the monomial order. `saturate` writes the same layout over the
+input's variables, with a `#saturated by` line. `dimension` writes `#Dimension data`:
 
 ```text
 #Dimension data
