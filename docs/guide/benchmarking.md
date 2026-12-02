@@ -522,6 +522,8 @@ design. Reading RAPL energy as a user needs a similar step (`chmod 0444` on
 `tools/campaign_record.py`:
 - Katsura, Eco, Cyclic and Noon up to 16 variables;
 - Reimer, from `m33_qualify`;
+- the planted affine bilinear rows of #1034's census, as `bilinear-KxL-sS` (`K + L` equations at
+  full support, the first `K` variables being the `x` block), up to 18 variables;
 - the seeded MQ families, with dense planted MQ at any size `sig_f4_study --generate` builds.
 
 The tool reads the rows that `--input-only` prints, and writes a catalog that carries the
@@ -535,6 +537,23 @@ sig_f4_study --generate --engine f4 --field gf31 --name mq-dense-26-s26 --input-
   | tools/campaign_record.py --tool sig_f4_study > catalog.json
 m34_matrix --catalog catalog.json --id mq-dense-26-s26@gf31 --engine f4
 ```
+
+**Public gamba fixtures.** `--gamba` imports the text fixtures of
+[gamba](https://github.com/gblanco92/gamba) instead. A record carries the gamba commit, the file's
+SHA-256 and the parameters as the file name spells them, with no interpretation. A characteristic
+that is not prime is refused, which leaves out the `-0` fixtures over the rationals.
+
+```sh
+R=f18c2db3a288f20f63f752b44e0171cf1cb86163
+curl -fsSO https://raw.githubusercontent.com/gblanco92/gamba/$R/examples/reimer6-15.txt
+tools/campaign_record.py --gamba reimer6-15.txt --revision $R --same-as zeebra.json > catalog.json
+```
+
+`--same-as` requires each fixture to have the equations of a record in that catalog, up to variable
+names and generator order, and gives it that record's lineage, so one system is not counted as two
+independent ones. At the commit above, all 32 classical fixtures tried match `m33_qualify`'s rows:
+Reimer 5–9, Cyclic 7–10, Eco 10, 12, 13 and 15, and Katsura 10, 12 and 15, each at 32003 and
+2³¹ − 1. The corpus is GPL-3.0, so do not commit its fixtures, or catalogs made from them, here.
 
 ## Submitting a benchmark job
 

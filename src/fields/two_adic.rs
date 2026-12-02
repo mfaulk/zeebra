@@ -179,9 +179,10 @@ mod tests {
     use super::{deterministic_two_adic_root, two_adic_decomposition, two_adic_root_of_unity};
     use crate::{
         fields::{
-            BabyBear, Bls12_377Fr, Bls12_381Fr, Bn254Fq, Bn254Fr, Curve25519Fq, Curve25519Fr,
-            Gf13Pow4, Gf256, KoalaBear, Mersenne31, PallasFr, PrimeFieldElement64, Proth68Fr,
-            Secp256k1Fq, Secp256k1Fr, VestaFr, Zp13, Zp18446744069414584321, Zp2147483647, Zp65537,
+            BabyBear, Bls12_377Fq, Bls12_377Fr, Bls12_381Fq, Bls12_381Fr, Bn254Fq, Bn254Fr,
+            Curve25519Fq, Curve25519Fr, Gf13Pow4, Gf256, KoalaBear, Mersenne31, PallasFr,
+            PrimeFieldElement64, Proth68Fr, Secp256k1Fq, Secp256k1Fr, VestaFr, Zp13,
+            Zp18446744069414584321, Zp2147483647, Zp65537,
         },
         integers::big_uint::BigUInt,
         FiniteField, KnownOrder, One, Zero,
@@ -257,6 +258,8 @@ mod tests {
         decomposition_reconstructs_the_group_order::<PallasFr>();
         decomposition_reconstructs_the_group_order::<VestaFr>();
         decomposition_reconstructs_the_group_order::<Secp256k1Fq>();
+        decomposition_reconstructs_the_group_order::<Bls12_381Fq>();
+        decomposition_reconstructs_the_group_order::<Bls12_377Fq>();
         decomposition_reconstructs_the_group_order::<Secp256k1Fr>();
         decomposition_reconstructs_the_group_order::<Curve25519Fq>();
         decomposition_reconstructs_the_group_order::<Curve25519Fr>();
@@ -296,6 +299,9 @@ mod tests {
         // 2^255 - 19 = 5 mod 8, and so is the Ed25519 group order.
         assert_eq!(Curve25519Fq::two_adicity(), 2);
         assert_eq!(Curve25519Fr::two_adicity(), 2);
+        // The 6-limb base fields.
+        assert_eq!(Bls12_381Fq::two_adicity(), 1);
+        assert_eq!(Bls12_377Fq::two_adicity(), 46);
     }
 
     /// A `2^log_n`-th root of unity has order exactly `2^log_n`, not merely dividing it.
@@ -433,6 +439,8 @@ mod tests {
         transform_roots_have_exact_order::<Bls12_377Fr>();
         transform_roots_have_exact_order::<PallasFr>();
         transform_roots_have_exact_order::<Secp256k1Fq>();
+        transform_roots_have_exact_order::<Bls12_381Fq>();
+        transform_roots_have_exact_order::<Bls12_377Fq>();
         transform_roots_have_exact_order::<Secp256k1Fr>();
         transform_roots_have_exact_order::<Curve25519Fq>();
     }

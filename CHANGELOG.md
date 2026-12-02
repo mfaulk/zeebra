@@ -14,6 +14,8 @@ change to `y` may break the public API.
   library route: it names the field by its type, so the characteristic need not fit a `u64`.
 - `sage-zeebra` (#1345), in `bindings/sage`: `groebner_basis`, `variety` and `eliminant` on a Sage
   ideal over a prime field, through the `zeebra` binary (`docs/guide/sage.md`).
+- `fields::PrimeFieldElement384` and `PrimeModulus384` (#1369): prime fields of up to 384 bits, with
+  `Bls12_381Fq` and `Bls12_377Fq` declared. The 4-limb fields are unchanged.
 - `zeebra-differential --ideal-operations` (#1356): compares `saturate`, `ideal_quotient`,
   `intersect` and `saturate_by_variable` with Singular. 48 recorded cases run in CI.
 - `F4Options::signature_id_terms` (#1240), on at every preset: passes `SigF4Options::id_terms`
