@@ -8,6 +8,7 @@
 //!     [--no-column-scan]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
+//!     [--conversion-dimension N] [--conversion-mb N]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
@@ -89,6 +90,10 @@
 //! `--matrix-side N` sets `F4Limits::max_matrix_rows` and `max_matrix_columns` on the conventional
 //! arms, which Adaptive's signature attempt reads scaled as the dispatcher scales any caller's.
 //!
+//! `--conversion-dimension N` and `--conversion-mb N` (#1442, for #1452) set the limits `--task lex`
+//! and `point` convert under: `FglmOptions::max_quotient_dimension`, which caps the classical walk,
+//! and `N` MB (10^6 bytes) each for the operators and the span, with the entry caps lifted.
+//!
 //! `--carry` (#1076, M35 plan §7.3 arms 4 and 5) sets `SigF4Options::carry` on the `sig` arm: once
 //! signature degree `D` is finished, the run stops and conventional F4 finishes it on the same
 //! workers, from the original inputs (`restart`) or from the elements at minimal leads plus the
@@ -158,6 +163,10 @@ struct Args {
     live_budget: Option<usize>,
     /// `--matrix-side`; `None` keeps the library default.
     matrix_side: Option<usize>,
+    /// `--conversion-dimension`; `None` keeps the library default.
+    conversion_dimension: Option<usize>,
+    /// `--conversion-mb`, in bytes; `None` keeps the library default.
+    conversion_bytes: Option<usize>,
     /// `--carry`: continue (true) or restart, and the boundary degree (`None` for `@fall`).
     carry: Option<(bool, Option<u64>)>,
     task: Task,
@@ -225,6 +234,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         research_envelope: false,
         live_budget: None,
         matrix_side: None,
+        conversion_dimension: None,
+        conversion_bytes: None,
         carry: None,
         task: Task::GrevlexBasis,
         seed: None,
@@ -263,6 +274,14 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--live-budget-mb" => {
                 let mb: usize = value()?.parse().map_err(|_| "--live-budget-mb")?;
                 a.live_budget = Some(mb.saturating_mul(1_000_000));
+            }
+            "--conversion-dimension" => {
+                a.conversion_dimension =
+                    Some(value()?.parse().map_err(|_| "--conversion-dimension")?)
+            }
+            "--conversion-mb" => {
+                let mb: usize = value()?.parse().map_err(|_| "--conversion-mb")?;
+                a.conversion_bytes = Some(mb.saturating_mul(1_000_000));
             }
             "--carry" => a.carry = Some(carry(&value()?)?),
             "--column-basis" => a.column_basis = true,
@@ -1055,6 +1074,21 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
     fields
 }
 
+/// FGLM's options under `--conversion-dimension` and `--conversion-mb`.
+fn fglm_options(args: &Args) -> FglmOptions {
+    let mut options = FglmOptions::default();
+    if let Some(dimension) = args.conversion_dimension {
+        options.max_quotient_dimension = dimension;
+    }
+    if let Some(bytes) = args.conversion_bytes {
+        options.max_operator_bytes = bytes;
+        options.max_span_bytes = bytes;
+        options.max_operator_entries = usize::MAX;
+        options.max_span_entries = usize::MAX;
+    }
+    options
+}
+
 /// The lex and point tasks after the engine's grevlex `basis` (#1189), inside what remains of the
 /// wall budget: FGLM to the reduced lex basis, then for `point` the library's search over it. The
 /// result is the lex basis; the point, its outcome and the stage clocks go to `staged`.
@@ -1068,7 +1102,7 @@ fn finish_task<const N: usize, F: KnownOrder>(
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, String> {
     let clock = Instant::now();
     let control = FglmControl::unlimited().with_time_limit(args.wall.saturating_sub(spent));
-    let (lex, _) = fglm_to_lex_with_control(basis, ORDER, &FglmOptions::default(), &control);
+    let (lex, _) = fglm_to_lex_with_control(basis, ORDER, &fglm_options(args), &control);
     staged.push(("fglm_ns", Json::nanos(clock.elapsed())));
     let lex = lex.map_err(|e| format!("{e:?}"))?;
     if task == Task::OnePoint {
@@ -1749,6 +1783,52 @@ mod tests {
         assert_eq!(side.limits.max_live_bytes, default.limits.max_live_bytes);
     }
 
+    /// #1442, #1452: the conversion flags set FGLM's limits for `--task lex` and `point`, lifting the
+    /// entry caps so the bytes bind; without them each limit keeps the library default.
+    #[test]
+    fn conversion_flags_set_the_fglm_limits() {
+        assert_eq!(fglm_options(&args(&[]).unwrap()), FglmOptions::default());
+        let a = args(&[
+            "--conversion-dimension",
+            "40000",
+            "--conversion-mb",
+            "64000",
+        ])
+        .unwrap();
+        let set = fglm_options(&a);
+        assert_eq!(set.max_quotient_dimension, 40_000);
+        assert_eq!(set.max_operator_bytes, 64_000_000_000);
+        assert_eq!(set.max_span_bytes, 64_000_000_000);
+        assert_eq!(set.max_operator_entries, usize::MAX);
+        assert_eq!(set.max_span_entries, usize::MAX);
+        assert!(args(&["--conversion-mb", "x"]).is_err());
+        // A limit that binds is a typed stop, and a raised one leaves the basis alone.
+        let record = record_at("2147483647");
+        let run = |flags: &[&str]| {
+            let out = solve(
+                &record,
+                &args(&[&["--task", "lex"], flags].concat()).unwrap(),
+            )
+            .unwrap();
+            let get = |k| field_of(&out, k).unwrap().to_json();
+            (get("status"), get("error"), get("basis_sha256"))
+        };
+        let stopped = run(&["--conversion-mb", "0"]);
+        assert_eq!(stopped.0, "\"stopped\"");
+        assert!(stopped.1.contains("Exceeded"), "{}", stopped.1);
+        let plain = run(&[]);
+        assert_eq!(plain.0, "\"complete\"");
+        assert_eq!(
+            run(&[
+                "--conversion-dimension",
+                "40000",
+                "--conversion-mb",
+                "64000"
+            ]),
+            plain
+        );
+    }
+
     /// #1200: BabyBear and KoalaBear records solve, not refuse.
     #[test]
     fn thirty_one_bit_ao_primes_are_instantiated() {
@@ -1955,6 +2035,8 @@ mod tests {
                     research_envelope: false,
                     live_budget: None,
                     matrix_side: None,
+                    conversion_dimension: None,
+                    conversion_bytes: None,
                     carry: None,
                     task: Task::GrevlexBasis,
                     seed: None,
