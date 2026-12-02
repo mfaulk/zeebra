@@ -56,8 +56,10 @@ pub(super) const NONE: u32 = u32::MAX;
 const SCAN_AT_MOST: u32 = 32;
 
 /// A lead index entry visited costs about this many lead masks scanned: the index is asked only
-/// when the elements to scan outnumber its mean entries per query this many times (#1434).
-const VISIT_COST: u64 = 4;
+/// when the elements to scan outnumber its mean entries per query this many times (#1434). Read
+/// on x86-64 (`docs/research/m37-reducer-index.md` §5): Noon-9's symbolic stage is flat from 8 to
+/// 16 and loses the index's whole gain at 32.
+const VISIT_COST: u64 = 8;
 
 /// #1273: one batch's reducer reuse, from which the next batch's is predicted. Putting a batch
 /// in lane form costs one pass over its entries, and only products repay it.
@@ -1017,7 +1019,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         let m = self.table.mono(id);
         let (visited, queries) = self.index_work;
-        let indexed = added > SCAN_AT_MOST
+        let indexed = self.options.lead_index
+            && added > SCAN_AT_MOST
             && (queries == 0 || u64::from(added) * queries > VISIT_COST * visited);
         let (best, _examined) = if indexed {
             let ranks = &self.ratio_rank;
@@ -1025,6 +1028,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .lead_index
                 .least_ratio(m, |a, b| ranks[a as usize].cmp(&ranks[b as usize]));
             self.index_work = (self.index_work.0 + visited, queries + 1);
+            #[cfg(test)]
+            {
+                self.stats.lead_index_queries += 1;
+            }
             (best, visited)
         } else {
             let (best, _) = least_ratio(&self.basis, &self.lead_masks, self.order, m, Some(cached));
@@ -2134,9 +2141,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.new_leads += usize::from(!covered);
         self.by_index[sig.index as usize].push((mask(&sig.mono), id));
         self.lead_masks.push(lead_mask);
-        let ranks = &self.ratio_rank;
-        self.lead_index
-            .insert(&lead, id, |a, b| ranks[a as usize].cmp(&ranks[b as usize]));
+        if self.options.lead_index {
+            let ranks = &self.ratio_rank;
+            self.lead_index
+                .insert(&lead, id, |a, b| ranks[a as usize].cmp(&ranks[b as usize]));
+        }
         // Id-backed terms read their hashes from the table.
         let terms = match terms {
             Terms::Full { terms, .. } => {
