@@ -10,7 +10,7 @@ use super::{
     SigF4Error, SigF4Options,
 };
 use crate::{
-    fields::{PrimeFieldElement64, Zp13, Zp32003},
+    fields::{Mersenne31, PrimeFieldElement64, Zp13, Zp2147483647, Zp32003},
     grobner::{
         benchmark_systems::{cyclic, eco, katsura, noon, reimer},
         f4::{certify_f4_output, f4, F4Error},
@@ -405,6 +405,30 @@ fn test_live_budget_does_not_depend_on_the_worker_count() {
     }
     independent::<Zp32003>();
     independent::<Goldilocks>();
+    independent::<Mersenne31>();
+    independent::<Zp2147483647>();
+}
+
+/// #1384: over a 31-bit prime the lane's reuse rule is per worker, so a batch one worker reduces
+/// in lane form sixteen reduce in field form. The charge does not depend on the form.
+#[test]
+fn test_live_charge_does_not_depend_on_the_lane() {
+    fn charged<F: FiniteField>() {
+        let system = katsura::<6, F>();
+        let run = |workers| {
+            let options = SigF4Options {
+                workers,
+                parallel_cascade: false,
+                ..SigF4Options::checked()
+            };
+            sig_f4_reported(&system, GREVLEX, &options).1
+        };
+        let (one, sixteen) = (run(1), run(16));
+        assert!(one.lane_batches > sixteen.lane_batches, "the teams differ");
+        assert_eq!(one.claim_peak_live_bytes, sixteen.claim_peak_live_bytes);
+    }
+    charged::<Mersenne31>();
+    charged::<Zp2147483647>();
 }
 
 /// The serial cascades (design 1 at one worker, design 2's pre-reduction at four) charge the live

@@ -1498,9 +1498,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .then(F::prime64_lane)
             .flatten()
         };
-        let lane = (entries >= self.options.lane_min_entries)
-            .then(|| small().or_else(wide).or_else(long))
-            .flatten();
+        let sized = entries >= self.options.lane_min_entries;
+        let lane = sized.then(|| small().or_else(wide).or_else(long)).flatten();
+        // #1384: the workspace is charged at the cell of the lane this run's options and field
+        // allow, whether or not the reuse rule, which is per worker, admits this batch to it.
+        let charged_cell = sized
+            .then(|| {
+                small()
+                    .or_else(|| self.options.prime31_lane.then(F::prime31_lane).flatten())
+                    .or_else(|| self.options.prime64_lane.then(F::prime64_lane).flatten())
+            })
+            .flatten()
+            .map_or(0, |lane| lane.cell_bytes());
         // #1296's census reduces its combinations against field rows.
         #[cfg(feature = "research-run-test")]
         let lane = lane.filter(|_| self.options.run_test.is_none());
@@ -1540,7 +1549,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             entries,
             targets.iter().map(|t| t.1.len()).sum(),
         );
-        let lane_bytes: usize = lane_rows.iter().map(LaneRow::bytes).sum();
         let block = ReducerBlock {
             order,
             rows: &reducer_rows,
@@ -1550,9 +1558,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             scan,
             lane: lane.map(|lane| (lane, lane_rows.as_slice())),
             field_copies,
+            charged_cell,
         };
         if self.options.parallel_cascade {
-            if let Some(done) = self.claim(&block, &targets, columns, clock, lane_bytes)? {
+            if let Some(done) = self.claim(&block, &targets, columns, clock, entries)? {
                 return Ok(done);
             }
         }
@@ -1576,7 +1585,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         } else {
             0
         };
-        if let Err(stop) = live.charge(batch_fixed_bytes(&block, &targets, lane_bytes)) {
+        if let Err(stop) = live.charge(batch_fixed_bytes(&block, entries)) {
             return Err(self.abandon(&live, clock, stop));
         }
         #[cfg(feature = "research-sigf4-split")]
@@ -1774,11 +1783,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             } else {
                 None
             };
+            // #1384: charged in field form, whichever form is kept.
+            let bytes = std::mem::size_of_val(out.as_slice());
             if out_lane.is_some() && !block.field_copies {
                 out = Vec::new();
             }
-            let bytes =
-                std::mem::size_of_val(out.as_slice()) + out_lane.as_ref().map_or(0, LaneRow::bytes);
             if let Err(stop) = live.charge(bytes) {
                 return Err(self.abandon(&live, clock, stop));
             }
@@ -1915,9 +1924,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         targets: &[(Signature<N>, Vec<(u32, F)>)],
         columns: &[Monomial<N>],
         clock: Instant,
-        lane_bytes: usize,
+        entries: usize,
     ) -> Result<Option<Vec<(Signature<N>, Terms<N, F>)>>, SigF4Error> {
-        let rows_bytes = batch_fixed_bytes(block, targets, lane_bytes);
+        let rows_bytes = batch_fixed_bytes(block, entries);
         let job = Claim {
             block,
             targets,
@@ -2262,30 +2271,22 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     }
 }
 
-/// The batch's sparse rows, targets and reducers, already allocated when elimination starts.
-fn batch_rows_bytes<const N: usize, F>(
-    block: &ReducerBlock<'_, N, F>,
-    targets: &[(Signature<N>, Vec<(u32, F)>)],
-) -> usize {
-    (targets.iter().map(|(_, r)| r.len()).sum::<usize>()
-        + block.rows.iter().map(Vec::len).sum::<usize>())
-        * size_of::<(u32, F)>()
-}
-
-/// What a batch's live budget is charged before any target is finished (#1271): its sparse rows,
-/// their lane forms, the two pivot maps and one workspace, which is what one worker's serial
-/// cascade holds. It is the same at every worker count and on either cascade. A schedule's own
-/// scratch (further workspaces, phase A's pre-reduced rows, the claim slots) is not charged, so
-/// the budget bounds the batch's rows and not the process's memory.
+/// What a batch's live budget is charged before any target is finished (#1271): its `entries`
+/// sparse-row entries, targets and reducers, the two pivot maps and one workspace, which is what
+/// one worker's serial cascade holds. It is the same at every worker count and on either cascade.
+/// A schedule's own scratch (further workspaces, phase A's pre-reduced rows, the claim slots) is
+/// not charged, so the budget bounds the batch's rows and not the process's memory.
+///
+/// #1384: rows are charged in field form and the workspace at [`ReducerBlock::charged_cell`],
+/// whether or not the batch reduces in a lane. Over a 31-bit or 64-bit prime the lane's reuse
+/// rule is per worker, so a charge that followed the form would follow the team.
 fn batch_fixed_bytes<const N: usize, F: FiniteField>(
     block: &ReducerBlock<'_, N, F>,
-    targets: &[(Signature<N>, Vec<(u32, F)>)],
-    lane_bytes: usize,
+    entries: usize,
 ) -> usize {
-    batch_rows_bytes(block, targets)
-        + lane_bytes
+    entries * size_of::<(u32, F)>()
         + 2 * block.ncols * size_of::<u32>()
-        + block.workspace_bytes()
+        + Workspace::<F>::bytes_with_cells(block.ncols, block.charged_cell)
 }
 
 /// The serial cascade's live-byte account, in the parallel cascade's units (#962): crossing the
@@ -2375,6 +2376,9 @@ pub(super) struct ReducerBlock<'a, const N: usize, F> {
     /// Whether `rows` and each element's field row are kept beside their lane forms. Without
     /// lanes, always; with them, only for a research census, so each pivot is held once.
     pub(super) field_copies: bool,
+    /// #1384: the cell width the live budget charges a workspace: that of the lane the run's
+    /// options and field allow a batch of this size, whether or not this batch takes it.
+    pub(super) charged_cell: usize,
 }
 
 impl<const N: usize, F> ReducerBlock<'_, N, F> {
@@ -2473,8 +2477,8 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
         }
     }
 
-    /// What [`Self::workspace`] holds, as the live budget charges it: a lane's cells where they
-    /// are wider than `F` (#1183's are `u64`).
+    /// What [`Self::workspace`] holds: a lane's cells where they are wider than `F` (#1183's are
+    /// `u64`). Scratch only; the live budget charges [`Self::charged_cell`] instead (#1384).
     pub(super) fn workspace_bytes(&self) -> usize {
         let cell = self.lane.as_ref().map_or(0, |(lane, _)| lane.cell_bytes());
         Workspace::<F>::bytes_with_cells(self.ncols, cell)
