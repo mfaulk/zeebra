@@ -108,3 +108,48 @@ Only the active assignment wires are copied into a padded polynomial point.
 The Rust integration suite is offline; Circom, Node and the independent reader are required
 only to regenerate the pinned fixture and research evidence. See the
 [reproduction commands](../../research/r1cs-725/README.md).
+
+## Customizable constraint systems
+
+`zeebra::ccs::Ccs` (#1368) is the form R1CS, Plonkish and AIR all lower to (Setty, Thaler and
+Wahby, *Customizable constraint systems for succinct arguments*, ePrint 2023/552). A system has
+sparse `m × n` matrices `M_1..M_t` and terms `(c_i, S_i)`, where each `S_i` is a multiset of matrix
+indices. An assignment `z` satisfies the system when `Σ_i c_i · ∘_{j ∈ S_i} M_j z = 0`, with `∘`
+the entrywise product. A repeated index in `S_i` is a repeated factor, and an empty `S_i` is the
+constant `c_i` in every row. The system's degree is the largest multiset.
+
+Columns follow the R1CS convention above: column 0 is the constant one and column `i > 0` is
+variable `i − 1`. The paper lays `z` out as `(w, 1, x)`; that is the same set of systems with the
+columns in another order. `Ccs::from_r1cs` is R1CS as the special case `M = (A, B, C)` with terms
+`+1·(A∘B)` and `−1·C`. `evaluate_assignment` computes the residuals straight from the matrices.
+`expand` returns the same `Expansion` that `R1cs::expand` does, under the same `ImportLimits`, so
+whatever takes an R1CS expansion takes this one too.
+
+```rust
+use zeebra::{
+    ccs::{Ccs, SparseMatrix, Term},
+    fields::Zp32003,
+    FiniteField, MultivariatePolynomial, One, Zero,
+};
+
+// x^3 = y over z = (1, x, y): one matrix picks x, one picks y, and x's appears three times.
+let one = Zp32003::one();
+let x = SparseMatrix::new(3, vec![vec![(1, one)]]).unwrap();
+let y = SparseMatrix::new(3, vec![vec![(2, one)]]).unwrap();
+let cube = Term { coefficient: one, matrices: vec![0, 0, 0] };
+let minus_y = Term { coefficient: -one, matrices: vec![1] };
+let ccs = Ccs::new(1, 3, vec![x, y], vec![cube, minus_y]).unwrap();
+assert_eq!(ccs.degree(), 3);
+
+let z = [one, Zp32003::new(2), Zp32003::new(8)];
+assert!(ccs.evaluate_assignment(&z).unwrap().iter().all(Zero::is_zero));
+let system = ccs.expand::<2>().unwrap();
+let expected = MultivariatePolynomial::<2, Zp32003>::parse("x^3-y", ["x", "y"]).unwrap();
+assert_eq!(system.polynomials, vec![expected]);
+```
+
+Plonkish per-row selectors fit by folding them into the matrices. For a gate
+`q_L·a + q_R·b + q_O·c + q_M·a·b + q_C = 0`, one matrix holds each row's linear part
+`q_L·a + q_R·b + q_O·c + q_C·1`, and the product term is `(q_M·a) ∘ b`. The module's tests lower a
+two-gate circuit that way. Importers for Plonkish, AIR and ACIR exports, and the lookups they
+carry, are the rest of #1368.
