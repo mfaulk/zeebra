@@ -15,6 +15,11 @@ change to `y` may break the public API.
   library, `ZeebraSolver` runs `f4_monte_carlo` when its `F4Options::monte_carlo` is set, and
   `external::Answer::probabilistic` carries the guarantee. It is a new public field, so a struct
   literal of `Answer` needs `..`. `ProbabilisticGuarantee` is `Eq`.
+- The negacyclic transform and `F[x]/(x^n + 1)` arithmetic (#1372): `NegacyclicDomain` (forward,
+  inverse, leaf products, and incomplete transforms that stop at `x^leaf - γ_i` as ML-KEM's
+  does), `NegacyclicPolynomial` with `+`, `-` and transform-backed `*`, and
+  `negacyclic_schoolbook`. Also `fields::Zp3329`, `Zp8380417` and `Zp12289`, the ML-KEM, ML-DSA
+  and Falcon moduli, and `examples/ring_lwe_toy.rs`.
 - `F4Options::promote_first` and `MacaulayMatrix::promote_first` (#1423), a research option off at
   every preset: structured forward elimination takes the first pair row at each lead no reducer
   holds as a pivot before the other pair rows. The basis is unchanged; on MQ10 and Katsura-12 the
