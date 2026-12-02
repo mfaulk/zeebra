@@ -18,6 +18,8 @@ FAMILIES = [('eco', 'Eco'), ('katsura', 'Katsura'), ('gen-chandrasekhar-h', 'Cha
 # Sketches a 2^-31 test needs at each field: the least s with (p - 1)^s >= 2^31.
 S = {'m31': 2, 'w59': 1}
 RULE = 0.15
+# §5's gate: products an entry the batch before must have spent.
+GATE = 2
 REFERENCE = HERE.parent / '1296-run-test-census' / 'runs.jsonl.gz'
 
 
@@ -138,6 +140,25 @@ def main():
                    f'meet the rule on every row ({", ".join(families) or "none"}).')
     go = any(sum(1 for (n, f), oks in met.items() if f == field and all(oks)) >= 2 for field in S)
     out += ['', f'**Rule: {"met" if go else "not met"}.**']
+
+    out += ['', '## 5. A gate by batch', '',
+            f'Eager schedule at the field\'s `s`. "Gated" sketches a batch when the batch before it spent '
+            f'at least {GATE} products an entry (its pivots\' and rows\' entries), and never the first; '
+            '"oracle" sketches exactly the batches where the sketch nets a saving.', '',
+            '| Row | Batches | Net, every batch | Batches sketched, gated | Net, gated | Batches, oracle '
+            '| Net, oracle |',
+            '|---|---:|---:|---:|---:|---:|---:|']
+    for r in runs:
+        st, batches = r['statistics'], r['statistics']['row_sketch']['batches']
+        c, s = st['coefficient_products'], S[r['field']]
+        nets = [b['saved_products'][s - 1] - eager(b, s) for b in batches]
+        spent = [b['zero_products'] + b['singular_products'] + b['element_products'] for b in batches]
+        entries = [b['admitted_entries'] + b['element_entries'] + b['row_entries'] for b in batches]
+        on = [i > 0 and spent[i - 1] >= GATE * entries[i - 1] for i in range(len(batches))]
+        out.append(
+            f"| {r['id']} | {len(batches)} | {100 * sum(nets) / c:+.1f}% | {sum(on)} "
+            f"| {100 * sum(n for n, g in zip(nets, on) if g) / c:+.1f}% | {sum(n > 0 for n in nets)} "
+            f"| {100 * sum(n for n in nets if n > 0) / c:+.1f}% |")
     print('\n'.join(out))
 
 

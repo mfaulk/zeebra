@@ -5,7 +5,7 @@
 
 `DIR/<field>/<row>/record.json` is the M37 scoreboard's input tree (`m37_scoreboard.py inputs`): a
 one-record `corpus-instance-v1` catalog a row. Each output record is the study's JSON line plus `id`
-and `commit`, with the per-batch records dropped. Counts only: nothing here is timed.
+and `commit`. Counts only: nothing here is timed.
 """
 import argparse
 import json
@@ -46,9 +46,6 @@ def main():
                 if done.returncode != 0:
                     sys.exit(f'{rid}: exit {done.returncode}\n{done.stderr}')
                 record = json.loads(done.stdout)
-                count = record['statistics']['row_sketch']
-                record['statistics']['row_sketch'] = {'total': count['total'],
-                                                      'batches': len(count['batches'])}
                 record = {'id': rid, 'commit': head, **record}
                 out.write(json.dumps(record, sort_keys=True) + '\n')
                 out.flush()
