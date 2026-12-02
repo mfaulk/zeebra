@@ -17,3 +17,28 @@ as rows over shared columns (#1342), so the count is repeated on current `main` 
   least 20% on two of the three rows at either field. The share is of the sampled library peak,
   as in step 1's note.
 - **Otherwise stop:** the note records the reject and no engine code is written.
+
+The re-count went: `recount-tables.md`, from `recount.py` over `records/recount-*.jsonl.gz`.
+
+## Gate for the default, written before the development read
+
+`SigF4Options::shared_coefficients` off against on from one `--release` binary,
+`--engine adaptive --column-basis`, each arm's flag explicit, `taskset`:
+
+- ten rows at `m31` and `w59` on one worker, 5 rounds, the arm order alternating by round;
+- Eco-13, Katsura-12, MQ-full 12 and Noon-9 at both fields on 16 workers, 3 rounds.
+
+The default flips only if all of these hold:
+
+1. the library's peak (`call_peak_rss_bytes`, median) is down at least 20% on two of Eco-13,
+   Chandrasekhar-H 13 and Katsura-12, at `m31` and at `w59`, on one worker;
+2. no row's paired median of on ÷ off exceeds 1.02 at 1 or 16 workers;
+3. one basis digest per row across arms and worker counts, and the forced engine's work counters
+   equal between the arms on every row.
+
+One corrective iteration at most.
+
+**Control, added before the read.** A two-row pre-check showed the off arm is not the code it
+replaces: the change moves both forms of the pivot loop out of line (see the note, §4). So a third
+arm runs a binary built at the re-count commit (`main` plus a harness-only edit) with neither
+flag, and condition 2 is read on all three pairs: on ÷ off, off ÷ main and on ÷ main.

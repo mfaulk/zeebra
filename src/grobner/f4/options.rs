@@ -1048,6 +1048,14 @@ pub struct F4Options {
     ///
     /// On at every preset; off restores the full terms.
     pub signature_id_terms: bool,
+    /// #1415: under [`GradedEngine::Adaptive`], set `SigF4Options::shared_coefficients` on the
+    /// signature engine the dispatcher runs: a reducer row is its columns and a reference to its
+    /// basis element's coefficients, not a copy of them. The basis and every batch are
+    /// unchanged. It needs [`signature_id_terms`](Self::signature_id_terms). Conventional F4
+    /// ignores it.
+    ///
+    /// Off at every preset.
+    pub signature_shared_coefficients: bool,
 
     /// #1184's opt-in Monte Carlo zero skipping on conventional F4. See
     /// [`MonteCarloZeros`](super::monte_carlo::MonteCarloZeros).
@@ -1105,6 +1113,7 @@ impl F4Options {
             signature_prime31_lane: false,
             signature_prime64_lane: false,
             signature_id_terms: true,
+            signature_shared_coefficients: false,
             monte_carlo: None,
         }
     }
