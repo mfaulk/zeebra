@@ -425,6 +425,11 @@ pub enum F4Error {
     /// that starts over the limit is over the limit.
     TooManyBasisElements { elements: usize, limit: usize },
 
+    /// A batch under a graded order needs monomials of total degree `degree`, above `limit`, where an
+    /// exponent could pass `u32` (#1505). No option raises it. Other orders are not checked: there a
+    /// product whose exponent passes `u32::MAX` panics.
+    DegreeTooLarge { degree: u64, limit: u64 },
+
     /// The options cannot be satisfied by any computation.
     InvalidOptions { reason: &'static str },
 
@@ -465,7 +470,8 @@ impl F4Error {
             | Self::TooManyNonzeros { .. }
             | Self::TooManyLiveBytes { .. }
             | Self::TooManyBatches { .. }
-            | Self::TooManyBasisElements { .. } => StopKind::Resource,
+            | Self::TooManyBasisElements { .. }
+            | Self::DegreeTooLarge { .. } => StopKind::Resource,
             Self::TimeBudgetExceeded { .. }
             | Self::InterreductionTimeBudgetExceeded { .. }
             | Self::CertificationTimeBudgetExceeded { .. } => StopKind::Time,
@@ -486,6 +492,7 @@ impl F4Error {
             Self::TooManyLiveBytes { .. } => "max_live_bytes",
             Self::TooManyBatches { .. } => "max_batches",
             Self::TooManyBasisElements { .. } => "max_basis_elements",
+            Self::DegreeTooLarge { .. } => "monomial_degree",
             Self::TimeBudgetExceeded { .. } | Self::InterreductionTimeBudgetExceeded { .. } => {
                 "max_wall_time"
             }
@@ -548,6 +555,11 @@ impl Display for F4Error {
                 f,
                 "the basis held {} elements, over the limit of {}",
                 elements, limit
+            ),
+            Self::DegreeTooLarge { degree, limit } => write!(
+                f,
+                "a batch reached total degree {}, over the {} that monomial exponents can hold",
+                degree, limit
             ),
             Self::InvalidOptions { reason } => {
                 write!(f, "the options are unsatisfiable: {}", reason)

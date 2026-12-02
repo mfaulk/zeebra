@@ -507,6 +507,7 @@ fn is_signature_size_limit(error: &F4Error) -> bool {
             | F4Error::TooManyRows { .. }
             | F4Error::TooManyColumns { .. }
             | F4Error::TooManyLiveBytes { .. }
+            | F4Error::DegreeTooLarge { .. }
     )
 }
 
