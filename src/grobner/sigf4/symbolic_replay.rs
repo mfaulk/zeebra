@@ -513,7 +513,11 @@ mod tests {
     fn test_parallel_closure_reproduces_every_batch() {
         let system = katsura4();
         let order = MonomialOrder::GradedReverseLexicographic;
-        let options = SigF4Options::default();
+        // The replay reads full terms off its own threads.
+        let options = SigF4Options {
+            id_terms: false,
+            ..SigF4Options::default()
+        };
         let (plain, _) = sig_f4_reported(&system, order, &options);
         let ((recorded, stats), records) = record(1, || sig_f4_reported(&system, order, &options));
         assert_eq!(recorded.unwrap(), plain.unwrap());

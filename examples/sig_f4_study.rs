@@ -59,7 +59,8 @@
 //! operations per row the batch before must reach; `0` puts every batch in the lane.
 //!
 //! `--id-terms` (sigf4) holds the signature basis's terms as monomial-table ids
-//! (`SigF4Options::id_terms`, #1240); the basis is unchanged. `--m M` (with `--generate`) gives the
+//! (`SigF4Options::id_terms`, #1240); the basis is unchanged. Without the flag this harness keeps
+//! full terms, though the library default is ids since #1240's decision. `--m M` (with `--generate`) gives the
 //! `mq-dense` rows `M` equations instead of `2n`, as #1030's `(n, m)` shapes (`--field gf31` also at
 //! n = 16).
 //!
@@ -1668,10 +1669,12 @@ mod closure {
         digest: &str,
         args: &Args,
     ) -> Json {
+        // The replay reads full terms off its own threads.
         let options = SigF4Options {
             max_wall_time: Some(args.wall),
             workers: args.workers,
             parallel_cascade: args.claim,
+            id_terms: false,
             ..SigF4Options::default()
         };
         let (plain, plain_stats) = sig_f4_reported(system, ORDER, &options);

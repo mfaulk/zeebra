@@ -8,12 +8,14 @@
 //!     [--no-column-scan]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
-//!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms]
+//!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
 //! `basis_sha256` is the default route's. Only the `gb` task. `--id-terms` (#1240) sets
-//! `SigF4Options::id_terms` on the `sig` arm.
+//! `F4Options::signature_id_terms` and `SigF4Options::id_terms`, so it reaches `adaptive`'s
+//! signature route and the `sig` arm; `--no-id-terms` clears both, and with neither flag each
+//! keeps its library default.
 //!
 //! `--lane-census` (#1414; needs `--features research-lane-census`) adds `lane_census`: what the
 //! serial signature cascade converted into and out of lane form, the batches the reuse rule kept
@@ -175,7 +177,8 @@ struct Args {
     /// `--lane-census`: how finely the lane is counted.
     lane_census: Option<CensusDetail>,
     column_basis: bool,
-    id_terms: bool,
+    /// `--id-terms` or `--no-id-terms`; `None` keeps the library defaults.
+    id_terms: Option<bool>,
 }
 
 /// The basis in the form its entry point returned.
@@ -240,7 +243,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         sketch_min_reuse: None,
         lane_census: None,
         column_basis: false,
-        id_terms: false,
+        id_terms: None,
     };
     let mut it = raw.iter();
     while let Some(arg) = it.next() {
@@ -280,7 +283,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--carry" => a.carry = Some(carry(&value()?)?),
             "--column-basis" => a.column_basis = true,
-            "--id-terms" => a.id_terms = true,
+            "--id-terms" => a.id_terms = Some(true),
+            "--no-id-terms" => a.id_terms = Some(false),
             "--lane-census" => {
                 a.lane_census = Some(match value()?.as_str() {
                     "batches" => CensusDetail::Batches,
@@ -316,9 +320,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     let columns = ["f4", "cap16", "adaptive", "sig"].contains(&a.engine.as_str());
     if a.column_basis && !(columns && a.task == Task::GrevlexBasis) {
         return Err("--column-basis is for f4, cap16, adaptive and sig on the gb task".into());
-    }
-    if a.id_terms && a.engine != "sig" {
-        return Err("--id-terms is for the sig engine".into());
     }
     if a.lane_census.is_some() && (a.workers != 1 || !cfg!(feature = "research-lane-census")) {
         return Err(
@@ -586,6 +587,7 @@ fn options(args: &Args) -> F4Options {
         signature_prime64_lane: args
             .lane64
             .unwrap_or(F4Options::default().signature_prime64_lane),
+        signature_id_terms: args.id_terms.unwrap_or(default.signature_id_terms),
         small_prime_lane: args.lane16,
         lane_min_entries: args.lane_min_entries,
         hilbert: args.hilbert,
@@ -716,7 +718,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             }
         }),
         reference_pairs: args.reference_pairs,
-        id_terms: args.id_terms,
+        id_terms: args.id_terms.unwrap_or(default.id_terms),
         max_live_bytes: args.live_budget.map_or(default.max_live_bytes, Some),
         ..zeebra::grobner::sigf4::SigF4Options::default()
     };
@@ -1331,14 +1333,20 @@ mod tests {
 
     /// #1342: `--column-basis` gives the default route's digest and element count at a 31-bit and
     /// a 64-bit prime on 1 and 4 workers, is refused off the gb task and the engines that have
-    /// the entry point, and `--id-terms` is the `sig` arm's.
+    /// the entry point, with and without `--id-terms`.
     #[test]
     fn column_basis_keeps_the_digest() {
         assert!(args(&["--column-basis", "--task", "lex"]).is_err());
         assert!(args(&["--column-basis", "--engine", "mc"]).is_err());
-        assert!(args(&["--id-terms"]).is_err());
-        assert!(args(&["--engine", "sig", "--id-terms"]).unwrap().id_terms);
-        let mut arms = vec![vec!["--engine", "f4"], vec!["--engine", "adaptive"]];
+        assert_eq!(args(&[]).unwrap().id_terms, None);
+        assert_eq!(args(&["--id-terms"]).unwrap().id_terms, Some(true));
+        assert_eq!(args(&["--no-id-terms"]).unwrap().id_terms, Some(false));
+        let mut arms = vec![
+            vec!["--engine", "f4"],
+            vec!["--engine", "adaptive"],
+            vec!["--engine", "adaptive", "--id-terms"],
+            vec!["--engine", "adaptive", "--no-id-terms"],
+        ];
         if cfg!(feature = "research-sigf4") {
             arms.push(vec!["--engine", "sig"]);
             arms.push(vec!["--engine", "sig", "--id-terms"]);
@@ -2019,7 +2027,7 @@ mod tests {
                     sketch_min_reuse: None,
                     lane_census: None,
                     column_basis: false,
-                    id_terms: false,
+                    id_terms: None,
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();

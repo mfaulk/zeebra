@@ -960,6 +960,25 @@ fn test_signature_prime64_lane_reaches_the_dispatched_signature_engine() {
     }
 }
 
+/// #1240: `F4Options::signature_id_terms` alone decides the term layout of the signature engine
+/// Adaptive dispatches to, and the basis is the same either way.
+#[test]
+fn test_signature_id_terms_reach_the_dispatched_signature_engine() {
+    let system = katsura::<7, Zp32003>();
+    let mut bases = Vec::new();
+    for on in [false, true] {
+        let options = F4Options {
+            signature_id_terms: on,
+            ..workers(1)
+        };
+        assert_eq!(signature_options::<Zp32003>(&options, 1).id_terms, on);
+        let (basis, report) = f4_signature_reported(&system, GREVLEX, &options);
+        assert_eq!(report.route, SignatureRoute::Signature);
+        bases.push(basis.unwrap());
+    }
+    assert_eq!(bases[0], bases[1]);
+}
+
 /// #1273: a default Adaptive solve over BabyBear takes the signature route, where the lane is on,
 /// and returns the basis it returns with the lane off.
 #[test]

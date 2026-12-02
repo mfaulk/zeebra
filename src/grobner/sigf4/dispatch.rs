@@ -477,6 +477,7 @@ pub(super) fn signature_options<F: FiniteField>(
         max_live_bytes: Some(live),
         prime31_lane: options.signature_prime31_lane,
         prime64_lane: options.signature_prime64_lane,
+        id_terms: options.signature_id_terms,
         small_prime_lane: options.small_prime_lane,
         lane_min_entries: options.lane_min_entries,
         ..SigF4Options::default()

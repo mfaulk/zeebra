@@ -1,0 +1,310 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 1240,
+  "agent": "typed-meandering-wave@feat/1184-sketch-zero-test",
+  "job": "id-terms-default-pinned"
+ },
+ "arms": [
+  {
+   "name": "off",
+   "commit": "a4ddd68318fa9d39d6eacb30f51c6a8b8d4e2a77",
+   "binary": "/buildcache/cargo-target/zeebra-1240-pin/target/release/examples/m34_matrix",
+   "sha256": "7de327c80c8e85113df88516f82fcb136e3566efd302212ec3e0b0d335bf86da",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16",
+    "recipe": "git archive a4ddd68318fa9d39d6eacb30f51c6a8b8d4e2a77 | tar -x; cargo build --release --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive",
+    "--no-id-terms"
+   ],
+   "workers": [
+    1,
+    16
+   ],
+   "library": "zeebra"
+  },
+  {
+   "name": "on",
+   "commit": "a4ddd68318fa9d39d6eacb30f51c6a8b8d4e2a77",
+   "binary": "/buildcache/cargo-target/zeebra-1240-pin/target/release/examples/m34_matrix",
+   "sha256": "7de327c80c8e85113df88516f82fcb136e3566efd302212ec3e0b0d335bf86da",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16",
+    "recipe": "git archive a4ddd68318fa9d39d6eacb30f51c6a8b8d4e2a77 | tar -x; cargo build --release --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive",
+    "--id-terms"
+   ],
+   "workers": [
+    1,
+    16
+   ],
+   "library": "zeebra"
+  },
+  {
+   "name": "off-columns",
+   "commit": "a4ddd68318fa9d39d6eacb30f51c6a8b8d4e2a77",
+   "binary": "/buildcache/cargo-target/zeebra-1240-pin/target/release/examples/m34_matrix",
+   "sha256": "7de327c80c8e85113df88516f82fcb136e3566efd302212ec3e0b0d335bf86da",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16",
+    "recipe": "git archive a4ddd68318fa9d39d6eacb30f51c6a8b8d4e2a77 | tar -x; cargo build --release --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive",
+    "--no-id-terms",
+    "--column-basis"
+   ],
+   "workers": [
+    1
+   ],
+   "library": "zeebra"
+  },
+  {
+   "name": "on-columns",
+   "commit": "a4ddd68318fa9d39d6eacb30f51c6a8b8d4e2a77",
+   "binary": "/buildcache/cargo-target/zeebra-1240-pin/target/release/examples/m34_matrix",
+   "sha256": "7de327c80c8e85113df88516f82fcb136e3566efd302212ec3e0b0d335bf86da",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16",
+    "recipe": "git archive a4ddd68318fa9d39d6eacb30f51c6a8b8d4e2a77 | tar -x; cargo build --release --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive",
+    "--id-terms",
+    "--column-basis"
+   ],
+   "workers": [
+    1
+   ],
+   "library": "zeebra"
+  }
+ ],
+ "instances": [
+  {
+   "name": "m31/eco-13",
+   "params": {
+    "id": "eco-13@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/m31/eco-13/record.json",
+     "sha256": "247b6f2544654c39471127bebb03285ce4d7ab5ae54984bffed27c7828d9522a"
+    },
+    "grobx": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/m31/eco-13/grobx.json",
+     "sha256": "0acfd960c315b164721335a5e060d490934e9e5a562f318d397b83ed39a8f4a9"
+    }
+   }
+  },
+  {
+   "name": "w59/eco-13",
+   "params": {
+    "id": "eco-13@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/w59/eco-13/record.json",
+     "sha256": "f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1"
+    },
+    "grobx": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/w59/eco-13/grobx.json",
+     "sha256": "f1d1120b3ac3dc63c9062766d279fa8e1aa1d7bbd76238632089227f22d339b6"
+    }
+   }
+  },
+  {
+   "name": "m31/gen-chandrasekhar-h-13",
+   "params": {
+    "id": "gen-chandrasekhar-h-13@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/m31/gen-chandrasekhar-h-13/record.json",
+     "sha256": "d659812991a29f9b73f8281b1ec1d8bdddfc46a1db2816ca7499020b0a3bc60a"
+    },
+    "grobx": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/m31/gen-chandrasekhar-h-13/grobx.json",
+     "sha256": "856ff4c8c574569bb482ce31f5809bc7f95a02e463850972bbdcb84f55796c99"
+    }
+   }
+  },
+  {
+   "name": "w59/gen-chandrasekhar-h-13",
+   "params": {
+    "id": "gen-chandrasekhar-h-13@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/w59/gen-chandrasekhar-h-13/record.json",
+     "sha256": "48fd73011cfd53990e2391ba53534a793570f78ee56db036441cbb6ee266540b"
+    },
+    "grobx": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/w59/gen-chandrasekhar-h-13/grobx.json",
+     "sha256": "9897d6b2fe528c8fe44f1aa00993b20f978d4632c9d563c91fbc0dee671d10f1"
+    }
+   }
+  },
+  {
+   "name": "m31/katsura-12",
+   "params": {
+    "id": "katsura-12@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/m31/katsura-12/record.json",
+     "sha256": "c14821651c4a860b5b3cf4f9f4542990ba9e121df761e5761e3c97fe77be67ec"
+    },
+    "grobx": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/m31/katsura-12/grobx.json",
+     "sha256": "206010bad8a96660a3830245c39076adc2e48c370b72efa6a6eff92e6a5c6e8e"
+    }
+   }
+  },
+  {
+   "name": "w59/katsura-12",
+   "params": {
+    "id": "katsura-12@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/w59/katsura-12/record.json",
+     "sha256": "59fd4199c7f3b7df600e425dd113a531f3df8e4b8542a02550d8d2df42792f6f"
+    },
+    "grobx": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/w59/katsura-12/grobx.json",
+     "sha256": "4c9eee7e115fd4b3eb79858ca2a05badc81a050f995902a3683ed34426cffb80"
+    }
+   }
+  },
+  {
+   "name": "m31/mq-full-12-s0",
+   "params": {
+    "id": "mq-full-12-s0@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/m31/mq-full-12-s0/record.json",
+     "sha256": "7103ea5c496051c263a6531f17793522a3450bc0f30518444f150b51e8d5ef0d"
+    },
+    "grobx": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/m31/mq-full-12-s0/grobx.json",
+     "sha256": "e4a26c00e6032ce8d01b222b42f985589cfd7d6732cad43c35da6933017f485e"
+    }
+   }
+  },
+  {
+   "name": "w59/mq-full-12-s0",
+   "params": {
+    "id": "mq-full-12-s0@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/w59/mq-full-12-s0/record.json",
+     "sha256": "ca5b39b40c2762899d3d6ee60be645823a0c061802f1f2fa12d5540eca9e9e54"
+    },
+    "grobx": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/w59/mq-full-12-s0/grobx.json",
+     "sha256": "d3096eb40fdb1596b50c9a741755a256ab0d558cc73ec54edec2407fb57d4851"
+    }
+   }
+  },
+  {
+   "name": "m31/noon-9",
+   "params": {
+    "id": "noon-9@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/m31/noon-9/record.json",
+     "sha256": "ebc146292c55ff5131f490105cca4ded08b3ce525f0aca76412aad1c033c9d6a"
+    },
+    "grobx": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/m31/noon-9/grobx.json",
+     "sha256": "79ee29d27aad7303bc2d6b94169a441e7db5730e26994613446a75a73e429859"
+    }
+   }
+  },
+  {
+   "name": "w59/noon-9",
+   "params": {
+    "id": "noon-9@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/w59/noon-9/record.json",
+     "sha256": "1faf4428580bfd999d681231ce3a0ba4c7c9e2f708835754514df9f65969fd64"
+    },
+    "grobx": {
+     "path": "/buildcache/cargo-target/zeebra-1424/inputs/w59/noon-9/grobx.json",
+     "sha256": "3b572472cd4a039dff83b0844de19b441fd38ca36aec1738969e8cc0ae83e012"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1,
+   16
+  ],
+  "cpus": "8-23",
+  "repetitions": 5,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 3600,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 17179869184,
+   "live_bytes": null,
+   "output_bytes": 1073741824
+  }
+ }
+}
