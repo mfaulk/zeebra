@@ -20,6 +20,10 @@
 //! cargo run --release --example sat_algebra -- preprocess 3
 //! ```
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::{
     collections::{BTreeSet, HashMap},
     env, fs,
@@ -275,10 +279,6 @@ fn scratch() -> PathBuf {
 
 fn micros(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1e6
-}
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1e3
 }
 
 fn uncut_label(length: usize) -> String {

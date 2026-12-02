@@ -83,7 +83,8 @@ pub struct UsageReport {
     pub rewriter_scanned: Cell<u64>,
     pub rewriter_divisible: Cell<u64>,
     pub reducer_lookups: u64,
-    /// Basis elements the reducer search scanned past its per-monomial cache.
+    /// What the reducer search examined past its per-monomial cache: the lead masks of a short
+    /// scan, or the lead index's trie entries (#1434).
     pub reducer_scanned: u64,
     /// The final minimal-basis selection on the whole signature basis, timed apart.
     pub minimal_selection: Duration,
@@ -114,9 +115,9 @@ impl UsageReport {
         }
     }
 
-    pub(super) fn reducer(&mut self, id: u32, scanned: u32, batch: usize) {
+    pub(super) fn reducer(&mut self, id: u32, scanned: u64, batch: usize) {
         self.reducer_lookups += 1;
-        self.reducer_scanned += u64::from(scanned);
+        self.reducer_scanned += scanned;
         if let Some(e) = self.elements.get_mut(id as usize) {
             e.reducer_rows += 1;
             e.rows_after_dominated += u64::from(e.dominated_from.is_some_and(|d| d < batch));

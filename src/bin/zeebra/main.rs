@@ -24,8 +24,8 @@ use zeebra::grobner::external::{
     ExternalSolver, LimitStop, Limits, RunFailure, RunStatus, Task, Unsupported, ZeebraSolver,
 };
 use zeebra::grobner::fglm::{ConversionStrategy, FglmOptions};
-use zeebra::grobner::{F4Options, MonteCarloZeros, ZeroTestPolicy};
-use zeebra::MonomialOrder;
+use zeebra::grobner::{F4Options, HilbertSeries, MonteCarloZeros, ZeroTestPolicy};
+use zeebra::{BlockOrder, BlockOrderKind, Monomial, MonomialOrder};
 
 use input::Field;
 
@@ -88,11 +88,23 @@ fn serve_at_runtime(solver: ZeebraSolver, p: u64, width: usize) -> Result<Zeebra
         .map_err(|failure| Exit::new(EXIT_FAILURE, failure.to_string()))
 }
 
+/// A task the command line answers from a basis, beyond the contract's [`Task`]s (#1357).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Derived {
+    /// `--task eliminate --eliminate <k>`: `I ∩ k[x_{k+1}, ...]`, from the basis under the
+    /// two-block order that eliminates the first `k` variables.
+    Eliminate(usize),
+    /// `--task dimension`: Krull dimension and degree, from the grevlex leading-term ideal.
+    Dimension,
+}
+
 /// What the command was asked to do.
 struct Arguments {
     file: String,
     output: Option<String>,
+    /// The contract task run. A [`Derived`] task runs [`Task::ReducedGrobnerBasis`].
     task: Task,
+    derived: Option<Derived>,
     threads: usize,
     time_limit: Option<Duration>,
     conversion: ConversionStrategy,
@@ -164,6 +176,11 @@ OPTIONS
                                eliminant     univariate eliminant in the last variable
                                solutions     every solution over GF(p)
                                one-solution  one solution over GF(p), if there is one
+                               eliminate     reduced basis of the elimination ideal of the
+                                             first k variables; needs --eliminate <k>
+                               dimension     Krull dimension, degree and Hilbert series
+        --eliminate <k>        With --task eliminate: how many leading variables to eliminate,
+                               from 1 to one fewer than the variable count.
     -t, --threads <n>          Worker threads. Default: every available core.
         --time-limit <s>       Stop after this many seconds, with exit status 3.
         --conversion <s>       adaptive (default) | classical | wiedemann. How FGLM converts;
@@ -209,6 +226,7 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         file: String::new(),
         output: None,
         task: Task::ReducedGrobnerBasis,
+        derived: None,
         threads: std::thread::available_parallelism().map_or(1, usize::from),
         time_limit: None,
         conversion: ConversionStrategy::default(),
@@ -216,6 +234,7 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         monte_carlo: None,
     };
     let (mut probabilistic, mut bound, mut seed) = (false, None, None);
+    let (mut eliminating, mut eliminate) = (false, None);
     let mut iter = arguments.iter();
     while let Some(flag) = iter.next() {
         let mut value = || {
@@ -235,7 +254,14 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
             "-f" | "--file" => file = Some(value()?),
             "-o" | "--output" => parsed.output = Some(value()?),
             "--task" => {
-                parsed.task = match value()?.as_str() {
+                let task = value()?;
+                (parsed.derived, eliminating) = match task.as_str() {
+                    "eliminate" => (None, true),
+                    "dimension" => (Some(Derived::Dimension), false),
+                    _ => (None, false),
+                };
+                parsed.task = match task.as_str() {
+                    "eliminate" | "dimension" => Task::ReducedGrobnerBasis,
                     "gb" => Task::ReducedGrobnerBasis,
                     "lex" => Task::LexBasisByConversion,
                     "eliminant" => Task::UnivariateEliminant,
@@ -243,6 +269,17 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
                     "one-solution" => Task::OneFiniteFieldSolution,
                     other => return Err(bad(format!("unknown task {:?}", other))),
                 }
+            }
+            "--eliminate" => {
+                let text = value()?;
+                eliminate = Some(text.parse::<usize>().ok().filter(|&k| k > 0).ok_or_else(
+                    || {
+                        bad(format!(
+                            "--eliminate takes a positive number of variables, not {:?}",
+                            text
+                        ))
+                    },
+                )?);
             }
             "-t" | "--threads" => {
                 let text = value()?;
@@ -304,6 +341,18 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         }
     }
     parsed.file = file.ok_or_else(|| bad("an input file is required: -f <path>".to_string()))?;
+    match (eliminating, eliminate) {
+        (true, Some(k)) => parsed.derived = Some(Derived::Eliminate(k)),
+        (true, None) => {
+            return Err(bad(
+                "--task eliminate needs --eliminate <k>, the number of leading variables to \
+                 eliminate"
+                    .to_string(),
+            ))
+        }
+        (false, Some(_)) => return Err(bad("--eliminate needs --task eliminate".to_string())),
+        (false, None) => {}
+    }
     if probabilistic {
         if parsed.task == Task::AllFiniteFieldSolutions {
             return Err(bad(
@@ -358,8 +407,25 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
             ))
         }
     };
-    let instance = parsed.instance;
+    let mut instance = parsed.instance;
     let variables = instance.variables.clone();
+    if let Some(Derived::Eliminate(k)) = arguments.derived {
+        if k >= variables.len() {
+            return Err(Exit::new(
+                EXIT_BAD_INPUT,
+                format!(
+                    "--eliminate {} leaves no variable of the {}; it takes 1 to {}",
+                    k,
+                    variables.len(),
+                    variables.len().saturating_sub(1)
+                ),
+            ));
+        }
+        let grevlex = BlockOrderKind::GradedReverseLexicographic;
+        let blocks = BlockOrder::checked(variables.len(), k, grevlex, grevlex)
+            .map_err(|error| Exit::new(EXIT_FAILURE, error.to_string()))?;
+        instance.order = MonomialOrder::Block(blocks);
+    }
 
     let mut solver = ZeebraSolver::new()
         .with_f4_options(F4Options {
@@ -434,6 +500,42 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
 
     let missing = |what: &str| Exit::new(EXIT_FAILURE, format!("the engine reported no {}", what));
     let guarantee = answer.probabilistic;
+    let render_failed =
+        |error: String| Exit::new(EXIT_FAILURE, format!("cannot render the answer: {}", error));
+    match arguments.derived {
+        Some(Derived::Eliminate(k)) => {
+            // Under an elimination order the basis elements free of the eliminated block are a
+            // Gröbner basis of the elimination ideal, reduced and under grevlex in what is left.
+            let mut kept = Vec::new();
+            for element in answer.basis.ok_or_else(|| missing("basis"))? {
+                if output::free_of_first(&element, &variables, k).map_err(render_failed)? {
+                    kept.push(element);
+                }
+            }
+            return output::elimination(
+                &kept,
+                &variables[k..],
+                &variables[..k],
+                characteristic,
+                guarantee.as_ref(),
+            )
+            .map_err(render_failed);
+        }
+        Some(Derived::Dimension) => {
+            let leading = answer
+                .invariants
+                .leading_monomials
+                .ok_or_else(|| missing("leading monomials"))?;
+            let numerator = hilbert_numerator(&leading, &variables)?;
+            return Ok(output::dimension(
+                &output::Dimension::from_series(&numerator, variables.len()),
+                &variables,
+                characteristic,
+                guarantee.as_ref(),
+            ));
+        }
+        None => {}
+    }
     let rendered = match arguments.task {
         Task::ReducedGrobnerBasis => output::basis(
             &answer.basis.ok_or_else(|| missing("basis"))?,
@@ -463,6 +565,44 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
     };
     rendered
         .map_err(|error| Exit::new(EXIT_FAILURE, format!("cannot render the answer: {}", error)))
+}
+
+/// The Hilbert series numerator of the monomial ideal the `leading` monomials generate.
+fn hilbert_numerator(leading: &[String], variables: &[String]) -> Result<Vec<i128>, Exit> {
+    let mut exponents = Vec::with_capacity(leading.len());
+    for monomial in leading {
+        let vector = output::exponents(monomial, variables)
+            .map_err(|error| Exit::new(EXIT_FAILURE, error))?;
+        let vector: Vec<u32> = vector
+            .into_iter()
+            .map(u32::try_from)
+            .collect::<Result<_, _>>()
+            .map_err(|_| {
+                Exit::new(
+                    EXIT_FAILURE,
+                    format!("{} has an exponent past u32", monomial),
+                )
+            })?;
+        exponents.push(vector);
+    }
+    macro_rules! series {
+        ($($n:literal),+) => {
+            match variables.len() {
+                $( $n => HilbertSeries::of_monomial_ideal(
+                    &exponents.iter().map(|e| Monomial::<$n>::new(e)).collect::<Vec<_>>(),
+                ), )+
+                width => {
+                    return Err(Exit::new(
+                        EXIT_UNSUPPORTED,
+                        format!("--task dimension serves 1 to 14 variables, not {}", width),
+                    ))
+                }
+            }
+        };
+    }
+    let series = series!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+        .map_err(|error| Exit::new(EXIT_LIMIT, format!("the Hilbert series: {}", error)))?;
+    Ok(series.numerator().to_vec())
 }
 
 fn main() -> ExitCode {
@@ -515,6 +655,18 @@ mod tests {
         assert!(parsed.monte_carlo.is_none());
     }
 
+    // #1357: the derived tasks run the basis task, and eliminate carries its count.
+    #[test]
+    fn test_derived_tasks_parse() {
+        let parsed = |list: &[&str]| arguments(list).ok().flatten().unwrap();
+        let eliminate = parsed(&["-f", "x", "--eliminate", "2", "--task", "eliminate"]);
+        assert_eq!(eliminate.derived, Some(Derived::Eliminate(2)));
+        assert_eq!(eliminate.task, Task::ReducedGrobnerBasis);
+        let dimension = parsed(&["-f", "x", "--task", "dimension"]);
+        assert_eq!(dimension.derived, Some(Derived::Dimension));
+        assert_eq!(parsed(&["-f", "x", "--task", "lex"]).derived, None);
+    }
+
     // #1336: --probabilistic sets the whole-call bound and the seed it was given.
     #[test]
     fn test_probabilistic_flags_set_the_bound_and_seed() {
@@ -559,6 +711,10 @@ mod tests {
             &["-f", "x", "--probabilistic", "--error-bound", "2^-1023"],
             &["-f", "x", "--probabilistic", "--seed", "-1"],
             &["-f", "x", "--probabilistic", "--task", "solutions"],
+            &["-f", "x", "--task", "eliminate"],
+            &["-f", "x", "--task", "eliminate", "--eliminate", "0"],
+            &["-f", "x", "--eliminate", "1"],
+            &["-f", "x", "--task", "gb", "--eliminate", "1"],
         ] {
             let Err(exit) = arguments(list) else {
                 panic!("{:?} should be refused", list)

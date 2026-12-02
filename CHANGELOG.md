@@ -14,7 +14,8 @@ change to `y` may break the public API.
   from 2^32 up whose field offers it, such as Goldilocks or 2^64 - 59. The echelon form and the
   basis are unchanged. On a laptop, Goldilocks Katsura-11 and Eco-12 ran in 0.55-0.63x the time
   (`docs/research/m37-f4-accumulator-profile.md`).
-
+- `zeebra --task eliminate --eliminate <k>` and `zeebra --task dimension` (#1357): the
+  elimination ideal of the first `k` variables, and the Krull dimension, degree and Hilbert series.
 - Binomial extension fields (#1371): `BabyBear4`, `KoalaBear4`, `Goldilocks2`, `Goldilocks3` and
   `Mersenne31Complex`, as `fields::BinomialExtension`, with binomial-modulus multiplication, a
   precomputed Frobenius, norm-based inversion, and the `binomial_extension!` macro.
@@ -57,6 +58,10 @@ change to `y` may break the public API.
 
 ### Changed
 
+- The signature engine finds reducers through an index over the basis leads (#1434) when its
+  per-column scan would be long. The basis and every statistic are unchanged. On the laptop,
+  Noon-9 is 10% faster and Noon-10 22% faster at one worker (`docs/research/m37-reducer-index.md`).
+  Under `research-sigf4-usage`, `reducer_scanned` also counts index entries visited.
 - The grobx comparand's identity names the system allocator (#1403): `GrobxSolver` records
   `allocator=system`, not `allocator=grobx-small-blocks`, and the driver's `allocator` field
   says the same. grobx 0.155.1 forwards every request to the system allocator; records made

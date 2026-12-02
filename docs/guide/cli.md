@@ -46,6 +46,22 @@ with one call.
 | `eliminant` | The univariate polynomial in the last variable that generates the elimination ideal |
 | `solutions` | Every point over `GF(p)`, sorted |
 | `one-solution` | One point over `GF(p)`, or an empty list if there is none |
+| `eliminate` | With `--eliminate <k>`: the reduced grevlex basis of `I ∩ k[x_{k+1}, …]`, the elimination ideal of the first `k` variables |
+| `dimension` | The Krull dimension, the degree and the Hilbert series of `R/I` |
+
+`eliminate` and `dimension` (#1357) are computed from a basis, as `eliminant` is. `eliminate`
+computes the basis under the two-block order that eliminates the first `k` variables, with grevlex
+in each block (*Two-block elimination orders* in [grobner-bases.md](grobner-bases.md)). Its
+elements that involve none of those `k` variables form the reduced grevlex basis of the
+elimination ideal. `k` runs from 1 to one fewer than the variable count, and anything else exits
+with status 1. `dimension` reads the Hilbert series of the grevlex leading-term ideal
+(`HilbertSeries::of_monomial_ideal`). The order of its pole at `t = 1` is the Krull dimension `d`,
+and writing it as `h(t)/(1 − t)^d` gives the degree `h(1)`. For an inhomogeneous system this is the
+series of the leading-term ideal, which has the same dimension and the same degree as the affine
+variety. It is not the graded structure of the ideal itself. The unit ideal has dimension `-1`.
+A positive-dimensional ideal is an answer here, not an error. The zero-dimensional tasks (`lex`,
+`eliminant`, the solution tasks) still exit 2 on one. `saturate` waits on a saturation entry point
+in the library (#1356).
 
 ## Output
 
@@ -72,6 +88,26 @@ prime field, so those tasks use the same layout with their own header:
 `#Univariate eliminant data` with `#variable` and `#degree`, and `#Solutions over the base field`
 with `#number of solutions` and a list of points such as `[[1, 2, 3],\n[4, 5, 6]]:`. An empty list
 is `[]:`.
+
+`eliminate` writes the `gb` layout over the retained variables, with an
+`#eliminated variables` line after the monomial order. `dimension` writes `#Dimension data`:
+
+```text
+#Dimension data
+#---
+#field characteristic: 32003
+#variable order:       x, y, z
+#monomial order:       graded reverse lexicographical
+#krull dimension:      1
+#degree:               3
+#hilbert numerator:    [1, 2]
+#hilbert denominator:  (1-t)^1
+#---
+[1, 3]:
+```
+
+The data list is `[dimension, degree]`. A zero-dimensional ideal adds `#quotient dimension`, which
+is its degree, the number of points over the algebraic closure counted with multiplicity.
 
 ## Options
 

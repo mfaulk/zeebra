@@ -415,6 +415,75 @@ fn test_the_subprocess_adapter_agrees_with_the_in_process_one() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+// #1357: the elimination and dimension tasks, on ideals whose answers are known.
+#[test]
+fn test_eliminate_and_dimension_answer_known_ideals() {
+    let dir = scratch("derived");
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let run = |path: &str, task: &[&str]| {
+        let mut arguments = vec!["-f", path, "--task"];
+        arguments.extend_from_slice(task);
+        stdout(&zeebra(&arguments))
+    };
+
+    // x = y^2 and x*z = 1: substituting gives y^2*z = 1.
+    let curve = file("curve.ms", "x,y,z\n32003\nx-y^2,x*z-1\n");
+    let out = run(&curve, &["eliminate", "--eliminate", "1"]);
+    assert!(out.contains("#variable order:       y, z\n"), "{}", out);
+    assert!(out.contains("#eliminated variables: x\n"), "{}", out);
+    assert_eq!(listed(&out), vec!["1*y^2*z^1+32002"]);
+
+    // The twisted cubic (t, t^2, t^3): eliminating t leaves its three quadrics, and the curve has
+    // dimension 1 and degree 3.
+    let cubic = file("cubic.ms", "t,x,y,z\n32003\nx-t,y-t^2,z-t^3\n");
+    let out = run(&cubic, &["eliminate", "--eliminate", "1"]);
+    let mut quadrics = listed(&out);
+    quadrics.sort();
+    assert_eq!(
+        quadrics,
+        vec![
+            "1*x^1*y^1+32002*z^1",
+            "1*x^2+32002*y^1",
+            "1*y^2+32002*x^1*z^1"
+        ],
+        "{}",
+        out
+    );
+    let image = file("image.ms", "x,y,z\n32003\nx^2-y,x*y-z,y^2-x*z\n");
+    let out = run(&image, &["dimension"]);
+    assert!(out.contains("#krull dimension:      1\n"), "{}", out);
+    assert!(out.contains("#degree:               3\n"), "{}", out);
+    assert!(!out.contains("quotient dimension"), "{}", out);
+    assert_eq!(listed(&out), vec!["1, 3"]);
+
+    // Four points, the unit ideal, and x*y = 0, which is two lines.
+    let points = file("points.ms", "x,y\n7\nx^2-1,y^2-1\n");
+    let out = run(&points, &["dimension"]);
+    assert!(out.contains("#quotient dimension:   4\n"), "{}", out);
+    assert_eq!(listed(&out), vec!["0, 4"]);
+    assert_eq!(
+        listed(&run(&file("unit.ms", "x,y\n7\nx,x-1\n"), &["dimension"])),
+        vec!["-1, 0"]
+    );
+    assert_eq!(
+        listed(&run(&file("lines.ms", "x,y\n7\nx*y\n"), &["dimension"])),
+        vec!["1, 2"]
+    );
+
+    // Eliminating every variable, or none, is a malformed command line.
+    let code = |arguments: &[&str]| zeebra(arguments).status.code();
+    assert_eq!(
+        code(&["-f", &curve, "--task", "eliminate", "--eliminate", "3"]),
+        Some(1)
+    );
+    assert_eq!(code(&["-f", &curve, "--task", "eliminate"]), Some(1));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn test_exit_statuses_distinguish_input_support_and_limits() {
     let dir = scratch("exit");

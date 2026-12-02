@@ -12,7 +12,11 @@
 //! cargo run --release --example solve_baseline
 //! ```
 
-use std::time::{Duration, Instant};
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
+use std::time::Instant;
 
 use rand::{prelude::StdRng, SeedableRng};
 
@@ -29,10 +33,6 @@ use zeebra::{
 };
 
 type F = Zp2147483647;
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
 
 /// One route's cost and outcome on one system.
 struct Row {

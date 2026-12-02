@@ -26,6 +26,10 @@
 //! cargo run --release --example f4_blocks
 //! ```
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::time::{Duration, Instant};
 
 use zeebra::{
@@ -175,10 +179,6 @@ fn ratio(value: usize, reference: usize) -> f64 {
     } else {
         value as f64 / reference as f64
     }
-}
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1e3
 }
 
 fn random_system<const N: usize>(seed: u64) -> Vec<MultivariatePolynomial<N, F>> {

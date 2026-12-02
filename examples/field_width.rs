@@ -29,6 +29,10 @@
 //! `montgomery_replica_agrees_with_the_field` checks it against the shipped type's products before
 //! any timing is taken, so a kernel that is fast and wrong cannot be reported.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::{
     hint::black_box,
     time::{Duration, Instant},
@@ -613,10 +617,6 @@ fn f4_row<const N: usize>(
 
 fn order_name(order: MonomialOrder) -> &'static str {
     order.name()
-}
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1e3
 }
 
 fn megabytes(bytes: usize) -> f64 {

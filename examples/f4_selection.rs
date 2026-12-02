@@ -20,7 +20,9 @@
 //! cargo run --release --example f4_selection
 //! ```
 
-use std::time::Duration;
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
 
 use zeebra::{
     fields::Zp2147483647,
@@ -43,10 +45,6 @@ const GRADED: [(&str, MonomialOrder); 2] = [
     ("grlex", MonomialOrder::GradedLexicographic),
     ("grevlex", MonomialOrder::GradedReverseLexicographic),
 ];
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1e3
-}
 
 fn header() {
     println!(

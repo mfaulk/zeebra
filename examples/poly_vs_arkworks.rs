@@ -48,6 +48,10 @@
 //! `tools/external/ark-poly-driver`, with the worker count set by `RAYON_NUM_THREADS`. Zeebra's
 //! transform is serial in every build.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::upper_median as median;
+
 use std::{
     hint::black_box,
     time::{Duration, Instant},
@@ -351,11 +355,6 @@ fn time_min(per_call: usize, mut f: impl FnMut()) -> f64 {
     best
 }
 
-fn median(mut xs: Vec<f64>) -> f64 {
-    xs.sort_by(f64::total_cmp);
-    xs[xs.len() / 2]
-}
-
 /// Interleaved rounds of the two arms of one row; prints the row.
 fn row(
     field: &str,
@@ -379,7 +378,7 @@ fn row(
     }
     let zmin = zt.iter().copied().fold(f64::INFINITY, f64::min);
     let amin = at.iter().copied().fold(f64::INFINITY, f64::min);
-    let ratio = median(zt.iter().zip(&at).map(|(z, a)| z / a).collect());
+    let ratio = median(zt.iter().zip(&at).map(|(z, a)| z / a).collect::<Vec<f64>>());
     // Per-call rows in microseconds; per-element rows (the word-size kernels) in ns.
     let (zv, av) = if per_call == 1 {
         (zmin / 1e3, amin / 1e3)

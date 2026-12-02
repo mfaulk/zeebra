@@ -12,6 +12,10 @@
 //! sort cannot reorder anything. The arms assert equal output as well as timing it, because a
 //! timing for two different column orders would mean nothing.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
@@ -29,10 +33,6 @@ use zeebra::{
 type F = Zp2147483647;
 
 const REPETITIONS: usize = 9;
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1000.0
-}
 
 /// `configuration("recommended")` from `examples/f4_profile.rs`, mirrored so the batches replayed
 /// here are the batches §8.5 and #582's tables were taken over. Keep the two in step.

@@ -128,6 +128,145 @@ pub fn basis(
     order: MonomialOrder,
     guarantee: Option<&ProbabilisticGuarantee>,
 ) -> Result<String, String> {
+    basis_with(
+        elements,
+        variables,
+        characteristic,
+        order,
+        Vec::new(),
+        guarantee,
+    )
+}
+
+/// The elimination ideal `I ∩ k[retained]` (#1357): its reduced grevlex basis in the retained
+/// variables, in the `gb` layout with an `#eliminated variables` line.
+pub fn elimination(
+    elements: &[String],
+    retained: &[String],
+    eliminated: &[String],
+    characteristic: u64,
+    guarantee: Option<&ProbabilisticGuarantee>,
+) -> Result<String, String> {
+    basis_with(
+        elements,
+        retained,
+        characteristic,
+        MonomialOrder::GradedReverseLexicographic,
+        vec![("eliminated variables", eliminated.join(", "))],
+        guarantee,
+    )
+}
+
+/// Whether no term of `element` involves any of the first `count` variables.
+pub fn free_of_first(element: &str, variables: &[String], count: usize) -> Result<bool, String> {
+    Ok(terms(element, variables)?
+        .iter()
+        .all(|term| term.exponents[..count].iter().all(|&e| e == 0)))
+}
+
+/// The exponent vector of a monomial as `monomial_to_string` prints it, such as `x^2*y` or `1`.
+pub fn exponents(monomial: &str, variables: &[String]) -> Result<Vec<u64>, String> {
+    match terms(monomial, variables)?.as_slice() {
+        [term] => Ok(term.exponents.clone()),
+        _ => Err(format!("{:?} is not a monomial", monomial)),
+    }
+}
+
+/// What `--task dimension` reports, from the Hilbert series `numerator / (1 − t)^n` of the
+/// leading-term ideal.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Dimension {
+    /// The Krull dimension of `R/I`; `None` for the unit ideal.
+    pub krull: Option<usize>,
+    /// The degree: `h(1)` once the series is written `h(t) / (1 − t)^krull`.
+    pub degree: i128,
+    /// `h`, lowest degree first.
+    pub numerator: Vec<i128>,
+}
+
+impl Dimension {
+    /// The pole order at `t = 1` is the Krull dimension; dividing `(1 − t)` out of the numerator
+    /// until `t = 1` is no longer a root leaves `h`, and `h(1)` is the degree.
+    pub fn from_series(numerator: &[i128], variables: usize) -> Self {
+        let mut h: Vec<i128> = numerator.to_vec();
+        while h.len() > 1 && h.last() == Some(&0) {
+            h.pop();
+        }
+        if h.iter().all(|&c| c == 0) {
+            return Self {
+                krull: None,
+                degree: 0,
+                numerator: vec![0],
+            };
+        }
+        let mut divided = 0;
+        while divided < variables && h.iter().sum::<i128>() == 0 {
+            // h = (1 − t) q, so q_j = h_0 + ... + h_j, and the last partial sum is h(1) = 0.
+            let mut sum = 0;
+            h = h[..h.len() - 1]
+                .iter()
+                .map(|c| {
+                    sum += c;
+                    sum
+                })
+                .collect();
+            divided += 1;
+        }
+        Self {
+            krull: Some(variables - divided),
+            degree: h.iter().sum(),
+            numerator: h,
+        }
+    }
+}
+
+/// `--task dimension`'s answer: the dimension and degree in the header and as the data list
+/// `[dimension, degree]`, with `-1` the dimension of the unit ideal.
+pub fn dimension(
+    answer: &Dimension,
+    variables: &[String],
+    characteristic: u64,
+    guarantee: Option<&ProbabilisticGuarantee>,
+) -> String {
+    let krull = answer.krull.map_or(-1, |d| d as i64);
+    let mut fields = vec![
+        ("field characteristic", characteristic.to_string()),
+        ("variable order", variables.join(", ")),
+        (
+            "monomial order",
+            "graded reverse lexicographical".to_string(),
+        ),
+        (
+            "krull dimension",
+            match answer.krull {
+                Some(d) => d.to_string(),
+                None => "-1 (the unit ideal)".to_string(),
+            },
+        ),
+        ("degree", answer.degree.to_string()),
+    ];
+    if answer.krull == Some(0) {
+        fields.push(("quotient dimension", answer.degree.to_string()));
+    }
+    let numerator: Vec<String> = answer.numerator.iter().map(i128::to_string).collect();
+    fields.push(("hilbert numerator", format!("[{}]", numerator.join(", "))));
+    fields.push((
+        "hilbert denominator",
+        format!("(1-t)^{}", answer.krull.unwrap_or(0)),
+    ));
+    fields.extend(guarantee_fields(guarantee));
+    header("Dimension data", &fields) + &list(&[format!("{}, {}", krull, answer.degree)])
+}
+
+/// [`basis`], with `extra` header lines after the monomial order.
+fn basis_with(
+    elements: &[String],
+    variables: &[String],
+    characteristic: u64,
+    order: MonomialOrder,
+    extra: Vec<(&'static str, String)>,
+    guarantee: Option<&ProbabilisticGuarantee>,
+) -> Result<String, String> {
     let mut parsed = elements
         .iter()
         .map(|element| {
@@ -149,6 +288,7 @@ pub fn basis(
         ),
     };
     let length = match parsed.len() {
+        0 => "0 elements".to_string(),
         1 => "1 element".to_string(),
         n => format!("{} elements sorted by increasing leading monomials", n),
     };
@@ -157,8 +297,9 @@ pub fn basis(
         ("field characteristic", characteristic.to_string()),
         ("variable order", variables.join(", ")),
         ("monomial order", order_name.to_string()),
-        ("length of basis", length),
     ];
+    fields.extend(extra);
+    fields.push(("length of basis", length));
     fields.extend(guarantee_fields(guarantee));
     Ok(header(title, &fields) + &list(&rendered))
 }
@@ -269,5 +410,52 @@ mod tests {
         let out = solutions(&[vec!["1".into(), "2".into()]], &variables, 7);
         assert!(out.ends_with("#---\n[[1, 2]]:\n"));
         assert!(solutions(&[], &variables, 7).ends_with("#number of solutions:  0\n#---\n[]:\n"));
+    }
+
+    // #1357: the pole order at t = 1 is the dimension and h(1) the degree.
+    #[test]
+    fn test_dimension_reads_the_hilbert_series() {
+        // R/(x^2-1, y^2-1): (1 - t^2)^2 / (1 - t)^2, four points.
+        let points = Dimension::from_series(&[1, 0, -2, 0, 1], 2);
+        assert_eq!(points.krull, Some(0));
+        assert_eq!(
+            (points.degree, points.numerator.clone()),
+            (4, vec![1, 2, 1])
+        );
+        // R/(x*y): (1 - t^2) / (1 - t)^2 = (1 + t) / (1 - t), two lines.
+        let lines = Dimension::from_series(&[1, 0, -1], 2);
+        assert_eq!((lines.krull, lines.degree), (Some(1), 2));
+        // The zero ideal and the unit ideal.
+        assert_eq!(Dimension::from_series(&[1], 3).krull, Some(3));
+        let unit = Dimension::from_series(&[0], 2);
+        assert_eq!((unit.krull, unit.degree), (None, 0));
+        let out = dimension(&points, &names(&["x", "y"]), 7, None);
+        assert!(out.starts_with("#Dimension data\n#---\n"), "{}", out);
+        assert!(out.contains("#krull dimension:      0\n"), "{}", out);
+        assert!(out.contains("#quotient dimension:   4\n"), "{}", out);
+        assert!(out.ends_with("#---\n[0, 4]:\n"), "{}", out);
+        let unit = dimension(&unit, &names(&["x", "y"]), 7, None);
+        assert!(unit.ends_with("[-1, 0]:\n"), "{}", unit);
+        assert!(!unit.contains("quotient dimension"));
+    }
+
+    #[test]
+    fn test_elimination_names_what_it_eliminated() {
+        let out = elimination(
+            &["y^2*z+32002".into()],
+            &names(&["y", "z"]),
+            &names(&["x"]),
+            32003,
+            None,
+        )
+        .unwrap();
+        assert!(out.contains("#variable order:       y, z\n"), "{}", out);
+        assert!(out.contains("#eliminated variables: x\n"), "{}", out);
+        assert!(out.ends_with("[1*y^2*z^1+32002]:\n"), "{}", out);
+        let variables = names(&["x", "y", "z"]);
+        assert!(free_of_first("y^2*z+32002", &variables, 1).unwrap());
+        assert!(!free_of_first("x*z+1", &variables, 1).unwrap());
+        assert_eq!(exponents("x^2*z", &variables).unwrap(), vec![2, 0, 1]);
+        assert_eq!(exponents("1", &variables).unwrap(), vec![0, 0, 0]);
     }
 }

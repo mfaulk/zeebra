@@ -29,6 +29,10 @@
 //! says, so the largest instances are not in the default set: katsura-7 grevlex builds a
 //! 6810 x 6862 matrix, which is 374 MB of field elements for a matrix holding 105k entries.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::time::{Duration, Instant};
 
 use zeebra::{
@@ -235,10 +239,6 @@ fn time_conversion(matrices: &[SparseMatrix<F>]) -> Duration {
         assert_eq!(&back, matrix, "conversion must round-trip");
     }
     elapsed
-}
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1000.0
 }
 
 fn main() {
