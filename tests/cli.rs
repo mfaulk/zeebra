@@ -142,6 +142,48 @@ fn test_grevlex_bases_agree_with_the_library() {
     assert_basis_agrees::<5, Zp32003>(&rung, "gb", GREVLEX);
 }
 
+// #1336: --probabilistic writes the exact run's answer with the guarantee in the header, and an
+// exact run's header says nothing about one.
+#[test]
+fn test_a_probabilistic_answer_states_its_bound_and_seed() {
+    let rung = instance("katsura-4", REFERENCE_CHARACTERISTIC, GREVLEX).expect("corpus");
+    let dir = scratch("probabilistic");
+    let path = write_input(&dir, &rung);
+    let file = path.to_str().unwrap();
+    for task in ["gb", "lex", "eliminant"] {
+        let exact = stdout(&zeebra(&["-f", file, "--task", task]));
+        assert!(!exact.contains("#answer:"), "{}", task);
+        let screened = stdout(&zeebra(&[
+            "-f",
+            file,
+            "--task",
+            task,
+            "--probabilistic",
+            "--error-bound",
+            "1e-12",
+            "--seed",
+            "7",
+        ]));
+        for line in [
+            "#answer:               probabilistic\n",
+            "#error bound:          2^-40\n",
+            "#seed:                 7 (given)\n",
+        ] {
+            assert!(
+                screened.contains(line),
+                "{} lacks {:?}:\n{}",
+                task,
+                line,
+                screened
+            );
+        }
+        assert_eq!(listed(&screened), listed(&exact), "{}", task);
+    }
+    let point = zeebra(&["-f", file, "--task", "solutions", "--probabilistic"]);
+    assert_eq!(point.status.code(), Some(1), "solutions is always exact");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 // A reduced lex basis is unique, so the FGLM route must match lex F4 run directly.
 #[test]
 fn test_the_lex_basis_agrees_with_direct_lex_f4() {

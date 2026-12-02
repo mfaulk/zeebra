@@ -83,14 +83,36 @@ is `[]:`.
 | `-t`, `--threads <n>` | Worker threads. Default: every available core |
 | `--time-limit <s>` | Stop after this many seconds, with exit status 3 |
 | `--conversion <s>` | FGLM route: `adaptive` (default), `classical` or `wiedemann` |
+| `--probabilistic` | Compute the basis by Monte Carlo F4, for `gb`, `lex`, `eliminant` and `one-solution` |
+| `--error-bound <p>` | With `--probabilistic`: the whole-call bound, a probability such as `1e-12` or `2^-k`. Default `2^-32` |
+| `--seed <n>` | With `--probabilistic`: a fixed seed, so the run can be reproduced. Default: drawn from the operating system |
 | `-v`, `--verbose` | Stage timings on standard error |
 | `-V`, `--version` | Print the version |
 | `-h`, `--help` | Print help, including the fields this build serves |
 
-There is no exact/probabilistic switch, because there is nothing probabilistic to switch off. F4 is
-deterministic, and the Wiedemann conversion certifies every basis it returns and falls back to the
-classical walk when it cannot, so every route gives the same answer. `--conversion` chooses speed
-only.
+Every answer is exact unless `--probabilistic` is given. F4 is deterministic, and the Wiedemann
+conversion certifies every basis it returns and falls back to the classical walk when it cannot, so
+`--conversion` chooses speed only.
+
+**`--probabilistic` (#1336)** computes the grevlex basis with `f4_monte_carlo`, which screens rows
+by random combinations instead of reducing each one. The answer is then wrong with probability at
+most the error bound, for every input when the seed is drawn and for inputs not chosen against it
+when `--seed` fixes it. A `p` that is not a power of two is rounded down to the next one: `1e-12`
+gives `2^-40`. The `lex` and `eliminant` tasks convert that basis exactly, so they carry the same
+bound. The header states it, after the msolve fields:
+
+```text
+#answer:               probabilistic
+#error bound:          2^-40
+#seed:                 7 (given)
+```
+
+An exact answer has none of these lines, so its output stays msolve's. The exit status is 0 either
+way. A probabilistic answer is still an answer, and a nonzero status would read as a failure to
+every caller that checks it. For `one-solution` the point found from the screened basis is
+substituted into the generators before it is written, and the exact pipeline runs if no point
+checks, so the answer is exact and has no such header. `solutions` with `--probabilistic` exits
+with status 1: it has no screened route.
 
 ## Fields and variable counts
 

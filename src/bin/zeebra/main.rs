@@ -4,6 +4,7 @@
 //! ```text
 //! zeebra -f system.ms                 # reduced grevlex basis to stdout
 //! zeebra -f system.ms --task lex -o lex.txt
+//! zeebra -f system.ms --probabilistic --error-bound 1e-12
 //! zeebra --help
 //! ```
 //!
@@ -23,7 +24,7 @@ use zeebra::grobner::external::{
     ExternalSolver, LimitStop, Limits, RunFailure, RunStatus, Task, Unsupported, ZeebraSolver,
 };
 use zeebra::grobner::fglm::{ConversionStrategy, FglmOptions};
-use zeebra::grobner::F4Options;
+use zeebra::grobner::{F4Options, MonteCarloZeros, ZeroTestPolicy};
 use zeebra::MonomialOrder;
 
 use input::Field;
@@ -96,6 +97,28 @@ struct Arguments {
     time_limit: Option<Duration>,
     conversion: ConversionStrategy,
     verbose: bool,
+    /// `--probabilistic`: the screened basis, its whole-call bound and its seed (#1336).
+    monte_carlo: Option<MonteCarloZeros>,
+}
+
+/// The largest `k` in `--error-bound 2^-k`: `2^-k` is then still a normal `f64`.
+const MAX_BOUND_BITS: u32 = 1022;
+
+/// `--error-bound`'s value as `-log2` of the bound: `2^-k` exactly, or a probability `p` in
+/// `(0, 1)`, rounded down to the next power of two at or below it.
+fn bound_bits(text: &str) -> Option<u32> {
+    let bits = match text.strip_prefix("2^-") {
+        Some(k) => k.parse::<u32>().ok()?,
+        None => {
+            let p: f64 = text.parse().ok().filter(|p: &f64| *p > 0.0 && *p < 1.0)?;
+            let bits = (-p.log2()).ceil();
+            if bits > f64::from(MAX_BOUND_BITS) {
+                return None;
+            }
+            bits as u32
+        }
+    };
+    (1..=MAX_BOUND_BITS).contains(&bits).then_some(bits)
 }
 
 /// How a run ended, as the process reports it.
@@ -145,6 +168,15 @@ OPTIONS
         --time-limit <s>       Stop after this many seconds, with exit status 3.
         --conversion <s>       adaptive (default) | classical | wiedemann. How FGLM converts;
                                every route's answer is certified, so none is probabilistic.
+        --probabilistic        Compute the basis by Monte Carlo F4 (gb, lex, eliminant): wrong
+                               with probability at most the error bound, which the output
+                               states. For one-solution the point is checked by substitution,
+                               so the answer stays exact. Not for solutions.
+        --error-bound <p>      With --probabilistic: the whole-call bound, a probability such
+                               as 1e-12, or 2^-k. Default: 2^-32.
+        --seed <n>             With --probabilistic: a fixed seed, for a reproducible run; the
+                               bound then holds for inputs not chosen against it. Default: drawn
+                               from the operating system.
     -v, --verbose              Stage timings on standard error.
     -V, --version              Print the version.
     -h, --help                 Print this help.
@@ -181,7 +213,9 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         time_limit: None,
         conversion: ConversionStrategy::default(),
         verbose: false,
+        monte_carlo: None,
     };
+    let (mut probabilistic, mut bound, mut seed) = (false, None, None);
     let mut iter = arguments.iter();
     while let Some(flag) = iter.next() {
         let mut value = || {
@@ -246,10 +280,50 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
                 }
             }
             "-v" | "--verbose" => parsed.verbose = true,
+            "--probabilistic" => probabilistic = true,
+            "--error-bound" => {
+                let text = value()?;
+                bound = Some(bound_bits(&text).ok_or_else(|| {
+                    bad(format!(
+                        "--error-bound takes a probability between 0 and 1, or 2^-k for k from 1 \
+                         to {}, not {:?}",
+                        MAX_BOUND_BITS, text
+                    ))
+                })?);
+            }
+            "--seed" => {
+                let text = value()?;
+                seed = Some(text.parse::<u64>().map_err(|_| {
+                    bad(format!(
+                        "--seed takes an unsigned 64-bit integer, not {:?}",
+                        text
+                    ))
+                })?);
+            }
             other => return Err(bad(format!("unknown argument {:?}", other))),
         }
     }
     parsed.file = file.ok_or_else(|| bad("an input file is required: -f <path>".to_string()))?;
+    if probabilistic {
+        if parsed.task == Task::AllFiniteFieldSolutions {
+            return Err(bad(
+                "--probabilistic serves gb, lex, eliminant and one-solution; solutions is always \
+                 exact"
+                    .to_string(),
+            ));
+        }
+        let zeros = seed.map_or_else(MonteCarloZeros::from_entropy, MonteCarloZeros::new);
+        parsed.monte_carlo = Some(MonteCarloZeros {
+            policy: ZeroTestPolicy::FailureIndexed {
+                bound_bits: bound.unwrap_or(MonteCarloZeros::DEFAULT_BOUND_BITS),
+            },
+            ..zeros
+        });
+    } else if bound.is_some() || seed.is_some() {
+        return Err(bad(
+            "--error-bound and --seed need --probabilistic".to_string()
+        ));
+    }
     Ok(Some(parsed))
 }
 
@@ -290,6 +364,7 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
     let mut solver = ZeebraSolver::new()
         .with_f4_options(F4Options {
             max_wall_time: arguments.time_limit,
+            monte_carlo: arguments.monte_carlo,
             ..F4Options::default()
         })
         .with_fglm_options(FglmOptions {
@@ -358,23 +433,27 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
     };
 
     let missing = |what: &str| Exit::new(EXIT_FAILURE, format!("the engine reported no {}", what));
+    let guarantee = answer.probabilistic;
     let rendered = match arguments.task {
         Task::ReducedGrobnerBasis => output::basis(
             &answer.basis.ok_or_else(|| missing("basis"))?,
             &variables,
             characteristic,
             MonomialOrder::GradedReverseLexicographic,
+            guarantee.as_ref(),
         ),
         Task::LexBasisByConversion => output::basis(
             &answer.basis.ok_or_else(|| missing("basis"))?,
             &variables,
             characteristic,
             MonomialOrder::Lexicographic,
+            guarantee.as_ref(),
         ),
         Task::UnivariateEliminant => output::eliminant(
             &answer.eliminant.ok_or_else(|| missing("eliminant"))?,
             &variables,
             characteristic,
+            guarantee.as_ref(),
         ),
         _ => Ok(output::solutions(
             &answer.solutions.ok_or_else(|| missing("solutions"))?,
@@ -433,6 +512,34 @@ mod tests {
         assert!(parsed.time_limit.is_none());
         let parsed = arguments(&["-f", "in.ms"]).ok().flatten().unwrap();
         assert_eq!(parsed.task, Task::ReducedGrobnerBasis);
+        assert!(parsed.monte_carlo.is_none());
+    }
+
+    // #1336: --probabilistic sets the whole-call bound and the seed it was given.
+    #[test]
+    fn test_probabilistic_flags_set_the_bound_and_seed() {
+        use zeebra::grobner::SeedSource;
+        let zeros = |list: &[&str]| {
+            arguments(list)
+                .ok()
+                .flatten()
+                .unwrap()
+                .monte_carlo
+                .expect("probabilistic")
+        };
+        let bits = |zeros: MonteCarloZeros| match zeros.policy {
+            ZeroTestPolicy::FailureIndexed { bound_bits } => bound_bits,
+            other => panic!("{:?}", other),
+        };
+        let default = zeros(&["-f", "x", "--probabilistic"]);
+        assert_eq!(bits(default), 32);
+        assert_eq!(default.seed_source, SeedSource::Entropy);
+        let given = zeros(&["-f", "x", "--probabilistic", "--seed", "7"]);
+        assert_eq!((given.seed, given.seed_source), (7, SeedSource::Fixed));
+        for (text, expected) in [("2^-40", 40), ("1e-12", 40), ("0.25", 2), ("0.3", 2)] {
+            let list = ["-f", "x", "--probabilistic", "--error-bound", text];
+            assert_eq!(bits(zeros(&list)), expected, "{}", text);
+        }
     }
 
     #[test]
@@ -444,6 +551,14 @@ mod tests {
             &["-f", "x", "--threads", "0"],
             &["-f", "x", "--time-limit", "-1"],
             &["-f", "x", "--frobnicate"],
+            &["-f", "x", "--seed", "7"],
+            &["-f", "x", "--error-bound", "1e-9"],
+            &["-f", "x", "--probabilistic", "--error-bound", "0"],
+            &["-f", "x", "--probabilistic", "--error-bound", "1"],
+            &["-f", "x", "--probabilistic", "--error-bound", "2^-0"],
+            &["-f", "x", "--probabilistic", "--error-bound", "2^-1023"],
+            &["-f", "x", "--probabilistic", "--seed", "-1"],
+            &["-f", "x", "--probabilistic", "--task", "solutions"],
         ] {
             let Err(exit) = arguments(list) else {
                 panic!("{:?} should be refused", list)
