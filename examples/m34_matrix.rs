@@ -1325,8 +1325,11 @@ mod tests {
         assert_eq!(off.shared_coefficients, Some(false));
         assert!(options(&on).signature_shared_coefficients);
         assert!(!options(&off).signature_shared_coefficients);
-        assert!(sig_options(&on, on.wall).shared_coefficients);
-        assert!(!sig_options(&off, off.wall).shared_coefficients);
+        #[cfg(feature = "research-sigf4")]
+        {
+            assert!(sig_options(&on, on.wall).shared_coefficients);
+            assert!(!sig_options(&off, off.wall).shared_coefficients);
+        }
         let mut engines = vec!["adaptive"];
         if cfg!(feature = "research-sigf4") {
             engines.push("sig");

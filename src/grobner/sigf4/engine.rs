@@ -2982,7 +2982,7 @@ fn subtract_field<F: FiniteField>(
     if odd == 1 {
         subtract(row[0].0, &row[0].1);
     }
-    for pair in row[odd..].chunks_exact(2) {
+    for pair in row[odd..].as_chunks::<2>().0 {
         subtract(pair[0].0, &pair[0].1);
         subtract(pair[1].0, &pair[1].1);
     }
@@ -3011,8 +3011,8 @@ fn subtract_shared<F: FiniteField>(
     if odd == 1 {
         subtract(columns[0], &values[0]);
     }
-    let pairs = columns[odd..].chunks_exact(2);
-    for (columns, values) in pairs.zip(values[odd..].chunks_exact(2)) {
+    let pairs = columns[odd..].as_chunks::<2>().0;
+    for (columns, values) in pairs.iter().zip(values[odd..].as_chunks::<2>().0) {
         subtract(columns[0], &values[0]);
         subtract(columns[1], &values[1]);
     }
