@@ -97,7 +97,7 @@ anything that might run long.
 | `InputError` (a `ValueError`) | A malformed system, or a characteristic that is not prime |
 | `UnsupportedError` | The field is not served at this number of variables |
 | `PositiveDimensionalError` (an `UnsupportedError`) | The task needs finitely many points |
-| `BudgetExceeded` | A budget ran out. `limit` is its keyword, or `None` for a limit of the order conversion. Says nothing about the ideal |
+| `BudgetExceeded` | A budget ran out. `limit` is its keyword, or `None` for a limit that no keyword raises, such as one of the order conversion. Says nothing about the ideal |
 | `InternalError` | The engine failed. Please report it with the system |
 
 All derive from `ZeebraError`.

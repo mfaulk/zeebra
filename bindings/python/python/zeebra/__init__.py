@@ -63,8 +63,8 @@ class PositiveDimensionalError(UnsupportedError):
 class BudgetExceeded(ZeebraError):
     """A budget stopped the computation. Says nothing about the ideal.
 
-    ``limit`` is the keyword argument of the budget that ran out, or ``None`` for a limit of the
-    order conversion, which has no keyword argument. The message carries the figures.
+    ``limit`` is the keyword argument of the budget that ran out, or ``None`` for a limit
+    that no keyword raises, such as one of the order conversion. The message carries the figures.
     """
 
     def __init__(self, message, limit=None):
