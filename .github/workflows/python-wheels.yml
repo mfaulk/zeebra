@@ -1,0 +1,76 @@
+name: Python wheels
+
+# Nightly and on a version tag, never on a pull request (#1344). Builds and tests the wheels. It
+# uploads them to PyPI only when dispatched by hand from main with `publish` ticked.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Upload the tested wheels to PyPI. A version can be uploaded only once.
+        type: boolean
+        default: false
+  schedule:
+    - cron: '47 9 * * *'
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: read
+
+env:
+  # An abi3 wheel has to run on any x86-64 machine, so displace .cargo/config.toml's x86-64-v3
+  # floor. maturin does not accept that file's empty rustc-wrapper.
+  RUSTFLAGS: ''
+  RUSTC_WRAPPER: ''
+
+jobs:
+  wheel:
+    name: Wheel (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-latest, target: x86_64, manylinux: '2_28' }
+          - { name: macos-arm64, os: macos-latest, target: aarch64, manylinux: 'off' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          working-directory: bindings/python
+          args: --release --out dist
+          docker-options: -e RUSTFLAGS= -e RUSTC_WRAPPER=
+      - name: Test the installed wheel
+        run: |
+          python -m pip install pytest bindings/python/dist/zeebra-*.whl
+          python -m pytest bindings/python/tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.name }}
+          path: bindings/python/dist/
+          if-no-files-found: error
+
+  # Trusted publishing: PyPI accepts this workflow's identity in the `pypi` environment, so there is
+  # no stored token. The publisher is registered on PyPI under these exact names.
+  publish:
+    name: Publish to PyPI
+    needs: wheel
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/zeebra/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1

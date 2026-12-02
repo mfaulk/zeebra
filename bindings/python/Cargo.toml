@@ -1,0 +1,31 @@
+# Built outside Zeebra's package, as the comparand drivers are, so PyO3 stays out of the core
+# crate's dependency graph and lock file (#1344).
+[workspace]
+
+[package]
+name = "zeebra-python"
+# PyPI spells this 0.4.0a1. A version can be uploaded once, so bump it before publishing again.
+version = "0.4.0-alpha.1"
+edition = "2021"
+rust-version = "1.91"
+license = "MIT"
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+doctest = false
+test = false
+
+[dependencies]
+# One abi3 wheel per platform serves every CPython from 3.9.
+pyo3 = { version = "0.30", features = ["abi3-py39"] }
+zeebra = { path = "../.." }
+
+# Zeebra's own `[profile.release]` and `[profile.dev]`, which a separate package does not inherit.
+[profile.release]
+lto = "thin"
+codegen-units = 16
+
+[profile.dev]
+debug = "line-tables-only"

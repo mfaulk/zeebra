@@ -32,6 +32,7 @@ exclude = [
     "/research",
     "/scripts",
     "/tests/committed_records.rs",
+    "/tests/python_agreement.rs",
     "/tools",
     "/zeebra.jpg",
 ]
