@@ -237,6 +237,16 @@ class Memory(unittest.TestCase):
         row = m37.memory_table(records, PANEL)[rid]
         self.assertEqual((row['grobx_process'], row['grobx_basis']), (99 * MIB, ['kernel_peak_rss_bytes']))
 
+    # #1476: a reply that reports grobx's peak at the call's return is read by it, not by the process.
+    def test_grobx_is_read_at_the_calls_return_when_the_reply_has_it(self):
+        rid = 'katsura-12@w59'
+        records = [dict(r, call_peak_rss_bytes=70 * MIB) if r['id'] == rid and r['arm'] == 'grobx' else r
+                   for r in campaign()]
+        row = m37.memory_table(records, PANEL)[rid]
+        self.assertEqual((row['grobx_process'], row['grobx_basis']), (70 * MIB, ['call_peak_rss_bytes']))
+        self.assertAlmostEqual(row['ratio'], 2.0)
+        self.assertIn('| 5/5 (call_peak_rss_bytes) |', m37.render_memory(m37.memory_table(records, PANEL)))
+
     # A row with no complete attempt on one side has no ratio, and a stopped attempt is not a sample.
     def test_an_incomplete_side_has_no_ratio(self):
         rid = 'eco-13@wide64'

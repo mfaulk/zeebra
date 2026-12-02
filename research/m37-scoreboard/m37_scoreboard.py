@@ -53,6 +53,10 @@ ZEEBRA_LIBRARY_KEY = 'call_peak_rss_bytes'
 # A whole process: GNU time's `wait4` of the binary alone (`tools/bench-job`, #990), or the driver's
 # own VmHWM at exit. Never `peak_rss_bytes`, the wrapper tree's upper bound.
 PROCESS_KEYS = ('solver_peak_rss_bytes', 'kernel_peak_rss_bytes')
+# grobx's like-for-like figure (#1476): the driver's high-water mark when grobx returned, which is
+# what `ZEEBRA_LIBRARY_KEY` is on Zeebra's side. Its whole process also digests the basis (about 2.6x
+# this figure on Katsura-12, Eco-13 and Chandrasekhar-H 13) or, before #1476, printed it (about 1.5x).
+GROBX_CALL_KEY = 'call_peak_rss_bytes'
 
 
 def scored(panel_rows):
@@ -165,6 +169,14 @@ def process_peak(record):
     return None, None
 
 
+def grobx_peak(record):
+    """(bytes, key) of a grobx attempt's peak: at the call's return where the reply has it, else the
+    whole process."""
+    if record.get(GROBX_CALL_KEY):
+        return record[GROBX_CALL_KEY], GROBX_CALL_KEY
+    return process_peak(record)
+
+
 def memory_table(records, panel_rows):
     """Plan §1's M per memory row: Zeebra's library peak over grobx's whole-process peak, each a
     median over the row's complete one-worker attempts. Peak memory does not depend on a neighbour's
@@ -181,7 +193,7 @@ def memory_table(records, panel_rows):
         zeebra, grobx = by.get((rid, EXACT), []), by.get((rid, GROBX_DEFAULT), [])
         library = [r[ZEEBRA_LIBRARY_KEY] for r in zeebra if r.get(ZEEBRA_LIBRARY_KEY)]
         z_process = [p for p, _ in map(process_peak, zeebra) if p]
-        g_process = [(p, key) for p, key in map(process_peak, grobx) if p]
+        g_process = [(p, key) for p, key in map(grobx_peak, grobx) if p]
         med = lambda values: statistics.median(values) if values else None  # noqa: E731
         z, g = med(library), med([p for p, _ in g_process])
         out[rid] = dict(zeebra_library=z, zeebra_process=med(z_process), grobx_process=g,
@@ -198,9 +210,10 @@ def render_memory(table):
     lines = ['## Memory (plan §1 M, §6)', '',
              f'Zeebra library peak is `{ZEEBRA_LIBRARY_KEY}` from `zeebra-exact@1`\'s reply; a process '
              f'peak is `{PROCESS_KEYS[0]}` from the journal (GNU time), or the driver\'s `{PROCESS_KEYS[1]}` '
-             'where a row names it. Medians over complete attempts, MiB. '
-             f'M is library ÷ grobx process; {MEMORY_GATE} is provisional.', '',
-             '| Row | Zeebra library | Zeebra process | grobx process | M | Gate | n |',
+             'where a row names it. grobx\'s figure is the driver\'s peak when grobx returned where a '
+             f'row names `{GROBX_CALL_KEY}`, else its process peak. Medians over complete attempts, MiB. '
+             f'M is library ÷ grobx; {MEMORY_GATE} is provisional.', '',
+             '| Row | Zeebra library | Zeebra process | grobx | M | Gate | n |',
              '|---|--:|--:|--:|--:|---|---|']
     for rid, row in table.items():
         ratio = row['ratio']
