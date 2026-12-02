@@ -94,13 +94,18 @@ and Katsura-12 at every scored field of the split.
 |---|---|
 | Zeebra library | `call_peak_rss_bytes` in `m34_matrix`'s reply, from `zeebra-exact@1` |
 | Zeebra process | `solver_peak_rss_bytes`, GNU time's figure in the journal, for the same attempts |
-| grobx process | `solver_peak_rss_bytes` for `grobx@1`; the driver's `kernel_peak_rss_bytes` if the journal has none, and the row then names it |
-| M | Zeebra library ÷ grobx process |
+| grobx | the driver's `call_peak_rss_bytes` for `grobx@1` (#1476), and the row names it; for a journal from before #1476, `solver_peak_rss_bytes`, or the driver's `kernel_peak_rss_bytes` if the journal has none |
+| M | Zeebra library ÷ grobx |
 
 `call_peak_rss_bytes` is the process high-water mark read when the library call returns, before the
 digest renders the basis (#1294). It therefore holds the library's peak, the parsed input and the
 process image, and not the rendered basis that the reply's own `peak_rss_bytes` (read at exit)
-adds. grobx's figure is its whole process, which includes the basis text the scored arms print. An
+adds. grobx's figure is the same reading in its driver: the high-water mark when grobx returned,
+which holds the basis text grobx's API returns and not the driver's digest of it. grobx's whole
+process is not like for like: measured at #1476 on Katsura-12 and Chandrasekhar-H 13 at 2⁶⁴ − 59 and
+Eco-13 at 2³¹ − 1, it is 2.6× the call figure once the driver digests the basis, and was 1.5× when
+the driver printed it. A journal from before #1476 has only the process figure, so its M is low by
+about that 1.5. An
 extracted record's `peak_rss_bytes` is the journal's `observed_peak_rss_bytes`, the wrapper tree's
 upper bound, and is never read.
 

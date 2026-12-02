@@ -41,7 +41,19 @@ fn strings(input: &Value, key: &str) -> Result<Vec<String>, String> {
 // `m33-basis-v1`, ported from `tools/external/basis_digest.py` (its `canonical_polynomial` and
 // `digest_canonical`, over the elements `research/m33-baseline/admission.py::grobx_digest` splits
 // out of a reply), so a digest-only reply is compared with the reference as a full one is.
+#[cfg(test)]
 fn basis_m33(text: &str, modulus: u64, variables: &[String]) -> Result<String, String> {
+    Ok(basis_digests(text, modulus, variables, "grevlex")?.0)
+}
+// Both digests of one basis text from one parse: `m33-basis-v1` as above, and `reduced-basis-v1`,
+// exactly `tools/m34_public_corpus.py basis_digest` over `parse_grobx_basis` (#1476), which is the
+// digest the scoreboards compare with Zeebra's `basis_sha256`.
+fn basis_digests(
+    text: &str,
+    modulus: u64,
+    variables: &[String],
+    order: &str,
+) -> Result<(String, String), String> {
     let p = u128::from(modulus);
     let mul = |a: u128, b: u128| a * b % p;
     let pow = |mut b: u128, mut e: u64| {
@@ -61,6 +73,7 @@ fn basis_m33(text: &str, modulus: u64, variables: &[String]) -> Result<String, S
         .map(|(i, v)| (v.as_str(), i))
         .collect();
     let mut elements = Vec::new();
+    let mut reduced = Vec::new();
     for element in text.split([',', '\n', '[', ']', ':']) {
         if element.trim().is_empty() {
             continue;
@@ -123,7 +136,12 @@ fn basis_m33(text: &str, modulus: u64, variables: &[String]) -> Result<String, S
         }
         let scale = t0.rem_euclid(p as i128) as u128;
         let mut bytes = Vec::new();
+        let mut json = String::from("[");
         for (monomial, c) in &terms {
+            json.push_str(if json.len() == 1 { "[[" } else { ",[[" });
+            let exponents: Vec<String> = monomial.iter().map(u64::to_string).collect();
+            json.push_str(&exponents.join(","));
+            json.push_str(&format!("],[\"{}\"]]", mul(*c, scale)));
             for &e in monomial {
                 let mut e = e;
                 while e >= 0x80 {
@@ -135,19 +153,35 @@ fn basis_m33(text: &str, modulus: u64, variables: &[String]) -> Result<String, S
             bytes.extend_from_slice(format!("{};", mul(*c, scale)).as_bytes());
         }
         elements.push(bytes);
+        json.push(']');
+        reduced.push(json);
     }
     elements.sort_unstable();
+    reduced.sort_unstable();
+    let hex = |h: Sha256| -> String { h.finalize().iter().map(|b| format!("{b:02x}")).collect() };
+    let quoted: Vec<String> = variables.iter().map(|v| format!("\"{v}\"")).collect();
+    let mut document = Sha256::new();
+    document.update(b"{\"basis\":[");
+    for (i, element) in reduced.iter().enumerate() {
+        if i > 0 {
+            document.update(b",");
+        }
+        document.update(element.as_bytes());
+    }
+    document.update(
+        format!(
+            "],\"field\":{{\"characteristic\":\"{modulus}\",\"defining_polynomial\":[],\"extension_degree\":1}},\"format\":\"reduced-basis-v1\",\"order\":\"{order}\",\"variables\":[{}]}}",
+            quoted.join(",")
+        )
+        .as_bytes(),
+    );
     let mut hasher = Sha256::new();
     hasher.update(format!("m33-basis-v1 {modulus} {}\n", variables.len()).as_bytes());
     for element in &elements {
         hasher.update((element.len() as u32).to_le_bytes());
         hasher.update(element);
     }
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect())
+    Ok((hex(hasher), hex(document)))
 }
 fn solve(input: &Value) -> Result<Value, String> {
     let start = Instant::now();
@@ -255,6 +289,8 @@ fn solve(input: &Value) -> Result<Value, String> {
     let start = Instant::now();
     let outcome = grobx::groebner(&text, &params).map_err(|e| e.to_string())?;
     let solve_ns = start.elapsed().as_nanos() as u64;
+    // #1476: the peak before a digest-only reply parses the basis, which a full reply never does.
+    let call_peak = peak_rss();
     let mut output = identity();
     output["input"] = input.clone();
     output["input_text"] = json!(text);
@@ -266,11 +302,17 @@ fn solve(input: &Value) -> Result<Value, String> {
     if digest_only {
         // #1020: Eco-12's certified texts gzip to 1.7 GB, past the journal's output budget.
         let start = Instant::now();
-        let digest = match &outcome.basis {
-            Some(basis) => Some(basis_m33(basis, modulus, &variables)?),
+        let digests = match &outcome.basis {
+            Some(basis) => Some(basis_digests(
+                basis,
+                modulus,
+                &variables,
+                input["order"].as_str().unwrap_or("grevlex"),
+            )?),
             None => None,
         };
-        output["basis_m33"] = json!(digest);
+        output["basis_m33"] = json!(digests.as_ref().map(|d| &d.0));
+        output["basis_reduced_v1"] = json!(digests.as_ref().map(|d| &d.1));
         output["basis_m33_ns"] = json!(start.elapsed().as_nanos() as u64);
         output["basis_bytes"] = json!(outcome.basis.as_ref().map(String::len));
         output["cofactors_bytes"] = json!(outcome.cofactors.as_ref().map(String::len));
@@ -286,6 +328,7 @@ fn solve(input: &Value) -> Result<Value, String> {
     output["report"] = json!(outcome.report);
     output["parse_ns"] = json!(parse_ns);
     output["solve_ns"] = json!(solve_ns);
+    output["call_peak_rss_bytes"] = json!(call_peak);
     output["kernel_peak_rss_bytes"] = json!(peak_rss());
     Ok(output)
 }
@@ -392,6 +435,43 @@ mod tests {
         );
         assert!(basis_m33("[z]:\n", 32003, &x).is_err());
     }
+    // The second digest equals `m34_public_corpus.py basis_digest` over grevlex and lex bases, a
+    // rescaled and reordered print of one basis, the unit ideal and a 64-bit prime.
+    #[test]
+    fn reduced_basis_digest_matches_the_python_digest() {
+        let named = |names: &[&str]| names.iter().map(|v| v.to_string()).collect::<Vec<_>>();
+        let digest = |text, modulus, names: &[&str], order| {
+            basis_digests(text, modulus, &named(names), order)
+                .unwrap()
+                .1
+        };
+        assert_eq!(
+            digest("[y^2+x,\nx*y+6,\nx^2+y]:\n", 7, &["x", "y"], "grevlex"),
+            "12c8cc5d646e5d5f6be290e1302cdfc25c55f578fe92b4358a0dab078fa00222"
+        );
+        for text in [
+            "[2*x1*x2+4,\nx2^2+32002,\nx1^2+3*x2]:\n",
+            "[1*x1^2+3*x2^1,x2^2-1,x1*x2+2]",
+        ] {
+            assert_eq!(
+                digest(text, 32003, &["x1", "x2"], "grevlex"),
+                "14d1d4aee13d14401ccfa0010077c5e72090fe716ef7b152cc8a78d119594009"
+            );
+        }
+        assert_eq!(
+            digest("[1]:\n", 32003, &["x"], "grevlex"),
+            "5e5066e7fe8251552e35e35d8a85e2784148b95f59c023bc54575c24baf9f558"
+        );
+        assert_eq!(
+            digest(
+                "[z^3+5*z,y+2*z^2,x-z]",
+                18446744073709551557,
+                &["x", "y", "z"],
+                "lex"
+            ),
+            "0da1d37b0eb05e069738fb2b1fa03bf03af0ce0d300dbb742c462beb8f3a4ff5"
+        );
+    }
     // A digest-only certified reply drops the basis and cofactor texts and carries the full reply's digest.
     #[test]
     fn digest_only_reply_carries_the_full_replys_digest() {
@@ -405,6 +485,15 @@ mod tests {
         input["digest_only"] = json!(true);
         let digest = solve(&input).unwrap();
         assert_eq!(digest["basis_m33"], expected);
+        let reduced = basis_digests(
+            full["basis"].as_str().unwrap(),
+            32003,
+            &variables,
+            "grevlex",
+        );
+        assert_eq!(digest["basis_reduced_v1"], reduced.unwrap().1);
+        assert!(full.get("basis_reduced_v1").is_none());
+        assert!(full["call_peak_rss_bytes"].as_u64() <= full["kernel_peak_rss_bytes"].as_u64());
         assert_eq!(digest["certified"], true);
         assert!(digest["basis"].is_null() && digest["cofactors"].is_null());
         assert_eq!(digest["basis_bytes"], full["basis"].as_str().unwrap().len());

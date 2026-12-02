@@ -195,6 +195,19 @@ class GrobxReplies(unittest.TestCase):
     def parse(self, arm, stdout, patch='ab' * 32):
         return sb.parse_reply(arm, stdout, record=None, patch=patch)
 
+    # #1476: a digest-only reply is read by the driver's digest, with no basis text to parse.
+    def test_a_digest_only_reply_is_read_by_the_drivers_digest(self):
+        reply = json.loads(self.reply())
+        reply.update(basis=None, basis_reduced_v1='cd' * 32, call_peak_rss_bytes=456)
+        status, call_ns, digest, extra = self.parse('grobx-gated', json.dumps(reply).encode())
+        self.assertEqual((status, call_ns, digest), ('complete', 5, 'cd' * 32))
+        self.assertEqual(extra['call_peak_rss_bytes'], 456)
+
+    # #1476: a digest-only reply from a driver that predates the digest is not a result.
+    def test_a_digest_only_reply_without_the_digest_is_unparsed(self):
+        reply = dict(json.loads(self.reply()), basis=None)
+        self.assertEqual(self.parse('grobx-gated', json.dumps(reply).encode())[:3], ('unparsed', 5, None))
+
     def test_a_gated_reply_that_drew_or_tested_is_unobserved(self):
         status, _, digest, extra = self.parse('grobx-gated', self.reply(draws=2))
         self.assertEqual((status, digest, extra['unobserved']), ('unobserved', None, '2 random draws'))
@@ -332,6 +345,13 @@ class Manifests(unittest.TestCase):
         request = json.loads((tmp / 'inputs/p64/sd-geometry-heron-1/grobx-certified.json').read_text())
         self.assertEqual(request['wall_ns'], int(180 * 1e9))
         self.assertTrue(request['digest_only'])
+
+    # #1476: the default, gated and plain arms ask for the digest too, so no journal keeps a basis.
+    def test_every_grobx_request_is_digest_only(self):
+        self.manifest('certified')
+        row = Path(self.tmp.name) / 'inputs/p64/sd-geometry-heron-1'
+        for name in ('grobx.json', 'grobx-plain.json', 'grobx-certified.json'):
+            self.assertTrue(json.loads((row / name).read_text())['digest_only'], name)
 
     def test_a_row_zeebra_did_not_finish_gets_the_certified_arm_to_the_cap(self):
         with tempfile.TemporaryDirectory() as out:

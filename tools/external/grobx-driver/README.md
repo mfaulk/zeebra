@@ -74,7 +74,14 @@ reads in place of the text), its cost `basis_m33_ns`, and the texts' lengths `ba
 `solve_ns` stops, so it is in process wall but not in-process solve time. grobx's API returns the
 basis only as text, so its own render stays inside `solve_ns`; what leaves process wall is the JSON
 encoding and printing of the texts — Eco-12's certified pair gzips to 1.70 GB, past `tools/bench-job`'s
-1 GiB default output budget. A full reply is unchanged and carries no `basis_m33`.
+1 GiB default output budget. A full reply carries no `basis_m33`.
+
+A digest-only reply also carries `basis_reduced_v1` (#1476), the `reduced-basis-v1` digest that
+`tools/m34_public_corpus.py basis_digest` computes and Zeebra's `m34_matrix` reports as
+`basis_sha256`. The scoreboards (`research/m36-scoreboard/`, `research/m37-scoreboard/`) send every
+grobx request digest-only and compare that field, so their journals hold no basis text. Every reply,
+full or not, carries `call_peak_rss_bytes`: the process high-water mark when grobx returned, before
+the reply is digested, encoded or printed. `kernel_peak_rss_bytes` is read after those.
 
 ```sh
 CARGO_TARGET_DIR=/buildcache/cargo-target/grobx-driver-tests \

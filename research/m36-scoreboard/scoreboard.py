@@ -160,8 +160,11 @@ def write_inputs(panel, catalog, out, times):
         base = dict(variables=record['variables'], modulus=int(record['field']['characteristic']),
                     order='grevlex', workers=1, generators=public.generator_texts(record),
                     wall_ns=CAP_S * 10**9, rss_bytes=CAP_BYTES)
-        (d / 'grobx.json').write_text(json.dumps(dict(base, mode='raw')))
-        (d / 'grobx-plain.json').write_text(json.dumps(dict(base, mode='raw', signatures=False)))
+        # #1476: every grobx request asks for the digest and not the basis text. A full reply's
+        # texts made one 680-attempt journal 11 GB, and `extract` parsed them for over an hour.
+        (d / 'grobx.json').write_text(json.dumps(dict(base, mode='raw', digest_only=True)))
+        (d / 'grobx-plain.json').write_text(json.dumps(dict(base, mode='raw', signatures=False,
+                                                            digest_only=True)))
         if True:  # msolve's input format, which the Groebner.jl driver reads too
             (d / 'in.ms').write_text(','.join(record['variables']) + '\n' + record['field']['characteristic']
                                      + '\n' + ',\n'.join(base['generators']) + '\n')
@@ -364,6 +367,9 @@ def parse_reply(arm, stdout, record, patch=None):
     deadline = (reply.get('input') or {}).get('wall_ns')
     extra = dict(deadline_ns=deadline, stopped=reply.get('stopped'),
                  kernel_peak_rss_bytes=reply.get('kernel_peak_rss_bytes'))
+    if reply.get('call_peak_rss_bytes') is not None:
+        # The driver's peak when grobx returned, before the reply is digested or printed (#1476).
+        extra['call_peak_rss_bytes'] = reply['call_peak_rss_bytes']
     if arm == GROBX_GATED:
         identity = json.loads(reply.get('research_identity') or '{}')
         extra['patch_digest'] = identity.get('digest')
@@ -377,6 +383,11 @@ def parse_reply(arm, stdout, record, patch=None):
         return 'unobserved', reply.get('solve_ns'), None, dict(extra, unobserved=reason)
     if arm == GROBX_CERTIFIED:
         return ('complete' if reply.get('certified') else 'uncertified'), reply.get('solve_ns'), None, extra
+    if reply.get('basis') is None:
+        # A digest-only reply (#1476): the driver computed `reduced-basis-v1` itself. One without
+        # the digest is from a driver older than the request and cannot be compared.
+        digest = reply.get('basis_reduced_v1')
+        return ('complete' if digest else 'unparsed'), reply.get('solve_ns'), digest, extra
     sys.path.insert(0, str(ROOT / 'tools'))
     import m34_public_corpus as public  # noqa: E402
     digest = public.basis_digest(record, public.parse_grobx_basis(reply['basis'], record['variables']))
