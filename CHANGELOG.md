@@ -15,6 +15,13 @@ change to `y` may break the public API.
   `GradedEngine::Adaptive`'s signature route the reduced rows are returned as they are and no
   hash-map polynomial is built; other routes convert. `ColumnBasis::into_polynomials` gives the
   same polynomials in the same order (`docs/research/m37-output-type.md`).
+- `grobner::sig_f4_monte_carlo` (#1184), a prototype: the signature engine with a randomized
+  zero test, returning a `ProbabilisticBasis`. `SigF4Options::sketch_zeros` carries its
+  `SketchZeros` (seed, sketch vectors, a cap on tested nonzero rows, a batch gate, an optional
+  output check); it is `None` by default and the exact signature entry points refuse it.
+  `SigF4Options`, `SigF4Statistics`, `SketchZeros`, `SketchState` and `SketchStatistics` are
+  exported from `grobner` for it. A false zero here also prunes later pairs; see
+  `docs/guide/grobner-bases.md`, *Probabilistic bases*, and `docs/research/m37-row-zero-test.md`.
 - `ccs::Ccs` (#1368): customizable constraint systems, with `Ccs::from_r1cs`, assignment checking,
   and expansion to the same `r1cs::Expansion` that R1CS produces.
 - `zeebra --task saturate --by <g>` (#1357): the saturation `I : g^∞` from the command line, by

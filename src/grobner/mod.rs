@@ -107,7 +107,9 @@ pub use sigf4::{
         SIGNATURE_CROSSOVER_WORKERS, SIGNATURE_MAX_DEGREE_SPREAD, SIGNATURE_MIN_VARIABLES,
         SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_VARIABLES,
     },
-    SigF4Error,
+    sig_f4_monte_carlo,
+    sketch::{SketchState, SketchStatistics, SketchZeros},
+    SigF4Error, SigF4Options, SigF4Statistics,
 };
 pub use solve::solve;
 pub use solve_zero_dimensional::{

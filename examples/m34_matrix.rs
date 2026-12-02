@@ -2,8 +2,8 @@
 //! for the development-panel performance matrix (`research/m34-gate-h/`).
 //!
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
-//!     [--engine f4|cap16|adaptive|sig|fallback|mc|handover] [--workers N] [--wall-s S] [--stages]
-//!     [--seed N] [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
+//!     [--engine f4|cap16|adaptive|sig|sig-mc|fallback|mc|handover] [--workers N] [--wall-s S]
+//!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
 //!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--no-column-scan]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
@@ -31,6 +31,14 @@
 //! `--task` (#1189) picks what the attempt computes. `gb`, the default, is the reduced grevlex
 //! basis. `lex` converts the engine's grevlex basis to the reduced lex basis by FGLM, inside what
 //! remains of the wall budget, and `basis_sha256` is then the lex basis' digest with order "lex".
+//! `--engine sig-mc` (#1184) is the signature engine's Monte Carlo zero test, `sig_f4_monte_carlo`:
+//! `sig`'s options with the serial cascade at every worker count (the test runs there only) and
+//! `SketchZeros` at its defaults, the seed as for `mc`. `--sketches N` fixes the sketch vectors a
+//! test reads in place of the field's own (2 at a 31-bit prime, 1 at a 64-bit one), and
+//! `--sketch-min-reuse N` sets the batch gate (`0` sketches every batch). Its reply adds
+//! `failure_bound`, `seed`, `seed_source` and `sketch`: `batches`, `tests`, `rows_ruled_zero`,
+//! `failures`, `products`, `capped`.
+//!
 //! `point` adds the library's one-point search over that lex basis (`solve_from_lex_basis`, seeded
 //! RNG) and reports `point` (found / none / inconsistent) and `coordinates`. `call_ns` charges every
 //! stage; `grevlex_ns`, `fglm_ns` and `search_ns` split it.
@@ -127,8 +135,8 @@ use zeebra::{
 };
 
 const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
-const ENGINES: [&str; 7] = [
-    "f4", "cap16", "adaptive", "sig", "fallback", "mc", "handover",
+const ENGINES: [&str; 8] = [
+    "f4", "cap16", "adaptive", "sig", "sig-mc", "fallback", "mc", "handover",
 ];
 
 #[derive(Debug, PartialEq)]
@@ -160,6 +168,10 @@ struct Args {
     task: Task,
     /// `--seed`: the probabilistic route's seed, or `None` for the operating system's.
     seed: Option<u64>,
+    /// `--sketches` and `--sketch-min-reuse`: the `sig-mc` arm's test strength and batch gate, or
+    /// `None` for `SketchZeros`'s own.
+    sketches: Option<u32>,
+    sketch_min_reuse: Option<u32>,
     /// `--lane-census`: how finely the lane is counted.
     lane_census: Option<CensusDetail>,
     column_basis: bool,
@@ -224,6 +236,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         carry: None,
         task: Task::GrevlexBasis,
         seed: None,
+        sketches: None,
+        sketch_min_reuse: None,
         lane_census: None,
         column_basis: false,
         id_terms: false,
@@ -239,6 +253,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--wall-s" => a.wall = Duration::from_secs(value()?.parse().map_err(|_| "--wall-s")?),
             "--stages" => a.stages = true,
             "--seed" => a.seed = Some(value()?.parse().map_err(|_| "--seed")?),
+            "--sketches" => a.sketches = Some(value()?.parse().map_err(|_| "--sketches")?),
+            "--sketch-min-reuse" => {
+                a.sketch_min_reuse = Some(value()?.parse().map_err(|_| "--sketch-min-reuse")?)
+            }
             "--lane31" => a.lane31 = Some(true),
             "--no-lane31" => a.lane31 = Some(false),
             "--lane64" => a.lane64 = Some(true),
@@ -785,6 +803,60 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             )
         }
         #[cfg(feature = "research-sigf4")]
+        "sig-mc" => {
+            use zeebra::grobner::{sig_f4_monte_carlo, SketchZeros};
+            let zeros = args
+                .seed
+                .map_or_else(SketchZeros::from_entropy, SketchZeros::new);
+            let options = zeebra::grobner::sigf4::SigF4Options {
+                parallel_cascade: false,
+                sketch_zeros: Some(SketchZeros {
+                    sketches: args.sketches,
+                    min_reuse: args.sketch_min_reuse.unwrap_or(zeros.min_reuse),
+                    ..zeros
+                }),
+                ..sig_options(args, args.wall)
+            };
+            match sig_f4_monte_carlo(&system, ORDER, &options) {
+                Ok(run) => {
+                    let (g, statistics) = (run.guarantee, &run.statistics);
+                    staged.push((
+                        "failure_bound",
+                        Json::string(format!("{:e}", g.wrong_output_bound())),
+                    ));
+                    staged.push(("seed", Json::string(g.seed.to_string())));
+                    staged.push(("seed_source", Json::string(format!("{:?}", g.seed_source))));
+                    let s = &statistics.sketch;
+                    staged.push((
+                        "sketch",
+                        Json::object([
+                            ("batches", Json::size(s.batches)),
+                            ("tests", Json::size(s.tests)),
+                            ("rows_ruled_zero", Json::size(s.rows_ruled_zero)),
+                            ("failures", Json::int(s.failures)),
+                            ("products", Json::int(s.products)),
+                            ("capped", Json::Bool(s.capped)),
+                        ]),
+                    ));
+                    if args.stages {
+                        staged.push(("counters", sig_counters(statistics)));
+                    }
+                    staged.push(("batches", Json::size(statistics.batches)));
+                    staged.push((
+                        "peak_live_bytes",
+                        Json::size(statistics.claim_peak_live_bytes),
+                    ));
+                    staged.push(("lane_batches", Json::size(statistics.lane_batches)));
+                    staged.push(("scan_batches", Json::size(statistics.scan_batches)));
+                    (
+                        Ok(run.basis),
+                        Some(("SignatureMonteCarlo".to_string(), args.workers)),
+                    )
+                }
+                Err(e) => (Err(format!("{e:?}")), None),
+            }
+        }
+        #[cfg(feature = "research-sigf4")]
         "fallback" => {
             let (result, report) =
                 fallback(&system, &options(args), |wall| sig_options(args, wall));
@@ -863,7 +935,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             }
         }
         #[cfg(not(feature = "research-sigf4"))]
-        "sig" | "fallback" | "handover" => (
+        "sig" | "sig-mc" | "fallback" | "handover" => (
             Err("Unsupported: built without research-sigf4".to_string()),
             None,
         ),
@@ -1541,6 +1613,52 @@ mod tests {
         assert!(args(&["--seed", "x"]).is_err());
     }
 
+    /// #1184: the signature Monte Carlo engine returns the exact route's digest at 1 and 4
+    /// workers, states its bound and seed, and reports what the sketch did under its flags.
+    #[cfg(feature = "research-sigf4")]
+    #[test]
+    fn the_signature_monte_carlo_engine_states_its_bound_and_keeps_the_basis() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let reply = |extra: &[&str]| solve(&record, &args(extra).unwrap()).unwrap();
+        let text = |out: &[(&'static str, Json)], key: &str| {
+            field_of(out, key).unwrap().as_str().unwrap().to_string()
+        };
+        let exact = reply(&["--engine", "sig"]);
+        let flags = ["--sketches", "3", "--sketch-min-reuse", "0"];
+        let fixed = reply(&[&["--engine", "sig-mc", "--seed", "7"], &flags[..]].concat());
+        let team = reply(&["--engine", "sig-mc", "--workers", "4"]);
+        for out in [&fixed, &team] {
+            assert_eq!(text(out, "basis_sha256"), text(&exact, "basis_sha256"));
+            let bound: f64 = text(out, "failure_bound").parse().unwrap();
+            assert!(bound > 0.0 && bound <= 0.5_f64.powi(40));
+            assert_eq!(text(out, "route"), "SignatureMonteCarlo");
+            let sketch = field_of(out, "sketch").expect("sketch");
+            for key in [
+                "batches",
+                "tests",
+                "rows_ruled_zero",
+                "failures",
+                "products",
+            ] {
+                assert!(sketch.get(key).and_then(Json::as_int).is_some(), "{key}");
+            }
+        }
+        assert_eq!(
+            (text(&fixed, "seed"), text(&fixed, "seed_source")),
+            ("7".to_string(), "Fixed".to_string())
+        );
+        assert_eq!(text(&team, "seed_source"), "Entropy");
+        let tests = |out: &[(&'static str, Json)]| {
+            field_of(out, "sketch")
+                .unwrap()
+                .get("tests")
+                .and_then(Json::as_int)
+        };
+        assert!(tests(&fixed) > Some(0), "an ungated sketch tests rows");
+        assert!(field_of(&exact, "sketch").is_none());
+        assert!(args(&["--sketches", "x"]).is_err());
+    }
+
     /// #1324: the handover engine returns the exact route's digest under a stated bound, at a
     /// fixed boundary and at the lead-fall boundary, and reports the prefix it handed over.
     #[cfg(feature = "research-sigf4")]
@@ -1897,6 +2015,8 @@ mod tests {
                     carry: None,
                     task: Task::GrevlexBasis,
                     seed: None,
+                    sketches: None,
+                    sketch_min_reuse: None,
                     lane_census: None,
                     column_basis: false,
                     id_terms: false,

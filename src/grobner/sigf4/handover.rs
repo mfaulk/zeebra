@@ -84,6 +84,7 @@ pub fn f4_handover<const N: usize, F: KnownOrder>(
         }),
         ..options.signature.clone()
     };
+    engine::refuse_sketch(&signature)?;
     let mut statistics = HandoverStatistics::default();
     let mut exported = None;
     let basis = engine::run_to(
