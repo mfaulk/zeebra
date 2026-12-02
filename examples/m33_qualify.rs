@@ -246,7 +246,7 @@ fn generated(name: &str, p: u64) -> Result<Input, String> {
                 }
             };
         }
-        sized!(4 5 6 7 8 9 10 11 12 13)
+        sized!(4 5 6 7 8 9 10 11 12 13 14 15 16)
     }
     fn full<F: FiniteField>(name: &str, n: usize, seed: u64, p: u64) -> Option<Instance> {
         macro_rules! sized {
@@ -688,6 +688,42 @@ mod tests {
         let fresh = generated("mq-full-10-s1", p).unwrap();
         assert_ne!(parse(&fresh), parse(&frozen));
         assert!(parse(&fresh).iter().all(|q| q.terms().len() == 1 + 10 + 55));
+    }
+
+    /// #1442: the classical families generate up to 16 variables, the campaign's Katsura and Eco
+    /// rungs. A row that was generated before keeps its digest, and Katsura-14 matches the
+    /// digest `sig_f4_study --generate` gives it.
+    #[test]
+    fn classical_families_generate_to_sixteen_variables() {
+        let wide = 18446744073709551263;
+        for (name, pinned) in [
+            (
+                "katsura-13",
+                "51704f9e9a1b6d96cb3a9a403a3c683e65ddd8f15797882ed856c43aaaaf68b4",
+            ),
+            (
+                "eco-13",
+                "278ce3951b1544f991880ef1722cd5d5ea6f6074b19a60bd2fbdcba71d2cd73a",
+            ),
+            (
+                "katsura-14",
+                "d08db410b9442d8428de9ba5cfcbf091f5376d9a478755b01659e4c288ebc94d",
+            ),
+            (
+                "eco-14",
+                "7710262112ca1248caf324ec7882cff02800a8988a1e3d525f20dcd264939008",
+            ),
+        ] {
+            assert_eq!(generated(name, wide).unwrap().digest, pinned, "{name}");
+        }
+        for n in [15, 16] {
+            for family in ["katsura", "eco"] {
+                let input = generated(&format!("{family}-{n}"), wide).unwrap();
+                assert_eq!(input.variables.len(), n, "{family}-{n}");
+                assert_eq!(input.generators.len(), n, "{family}-{n}");
+            }
+        }
+        assert!(generated("katsura-17", wide).is_err());
     }
 
     /// #1076: `reimer-N` renders the library's Reimer system, whose generators span degrees 2..=N+1.

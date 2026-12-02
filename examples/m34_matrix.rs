@@ -1079,6 +1079,8 @@ fn solve(record: &Record, args: &Args) -> Result<Vec<(&'static str, Json)>, Stri
                   ($p, 20) => run::<20, $f>(record, args), ($p, 21) => run::<21, $f>(record, args),
                   ($p, 22) => run::<22, $f>(record, args), ($p, 24) => run::<24, $f>(record, args),
                   ($p, 25) => run::<25, $f>(record, args), ($p, 34) => run::<34, $f>(record, args),)*
+                // #1442: dense planted MQ's n = 26 rung, over GF(31) only.
+                ("31", 26) => run::<26, Zp31>(record, args),
                 (p, n) => return Err(format!("no instantiation for p = {p} with {n} variables")),
             }
         };
@@ -1537,6 +1539,29 @@ mod tests {
                 "p = {p}"
             );
         }
+    }
+
+    /// #1442: a 26-variable record over GF(31), dense planted MQ's n = 26 rung, solves, not
+    /// refuses.
+    #[test]
+    fn twenty_six_variables_over_gf31_are_instantiated() {
+        let variables: Vec<String> = (1..=26).map(|i| format!("x{i}")).collect();
+        let equations = (0..26)
+            .map(|i| {
+                let mut exponents = vec![0; 26];
+                exponents[i] = 1;
+                vec![("1".to_string(), exponents)]
+            })
+            .collect();
+        let record = Record {
+            id: "unit-26@p31".into(),
+            digest: String::new(),
+            characteristic: "31".into(),
+            variables,
+            equations,
+        };
+        let out = solve(&record, &args(&[]).unwrap()).unwrap();
+        assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
     }
 
     /// #1080: the wide-corpus dense MQ primes, Goldilocks and 2^64 - 353, solve, not refuse.

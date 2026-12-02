@@ -17,7 +17,8 @@
 //! seed S), or `mq-dense-N-sS` / `mq-dense-unplanted-N-sS` (#945's `m = 2n` dense family, #1033;
 //! also `--field gf31`, and n = 15, 18, 20 at gf31 and gf32003), each in the external contract's canonical form, as M33's candidate pool is digested
 //! (`research/m33-baseline/admission.py`); `--input-only` prints the row's digest, variables and
-//! generators and solves nothing.
+//! generators and solves nothing. The classical families go up to 16 variables. A run takes 15 or
+//! 16 at m31 and wide64 only (#1442).
 //!
 //! Every complete run reports `basis_m33`, the `m33-basis-v1` digest
 //! (`tools/external/basis_digest.py`) every M33 solver is compared by. `--digest-only` skips the
@@ -746,7 +747,7 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
                 }
             };
         }
-        sized!(4 5 6 7 8 9 10 11 12 13 14)
+        sized!(4 5 6 7 8 9 10 11 12 13 14 15 16)
     }
     let p = modulus(field);
     let refused = || format!("--generate has no generator for {name}");
@@ -2160,6 +2161,9 @@ fn main() {
                 ("gf31", 15 | 16 | 18 | 20) | ("gf32003", 15 | 18 | 20) => large(input, &args),
                 // #1248: the M35 panel's signature-routed rows outside the instantiations above.
                 ("m31" | "w59" | "babybear" | "koalabear" | "gf2", _) => m35(input, &args),
+                // #1442: the campaign's 15- and 16-variable rungs at 2^64 - 353 (m31 has both).
+                ("wide64", 15) => run::<15, Wide>(input, &args),
+                ("wide64", 16) => run::<16, Wide>(input, &args),
                 (field, n) => panic!("no instantiation for {field} with {n} variables"),
             }
         };
@@ -2444,6 +2448,29 @@ mod tests {
                 "{field}/{name}"
             );
         }
+    }
+
+    /// #1442: `--generate` reaches the campaign's 15- and 16-variable Katsura and Eco rungs, and a
+    /// row it generated before keeps its digest.
+    #[test]
+    fn generate_reaches_sixteen_variables() {
+        assert_eq!(
+            generated("wide64", "katsura-14").unwrap().digest,
+            "d08db410b9442d8428de9ba5cfcbf091f5376d9a478755b01659e4c288ebc94d"
+        );
+        assert_eq!(
+            generated("wide64", "eco-14").unwrap().digest,
+            "7710262112ca1248caf324ec7882cff02800a8988a1e3d525f20dcd264939008"
+        );
+        for n in [15, 16] {
+            for family in ["katsura", "eco"] {
+                for field in ["wide64", "m31"] {
+                    let input = generated(field, &format!("{family}-{n}")).unwrap();
+                    assert_eq!(input.variables.len(), n, "{field}/{family}-{n}");
+                }
+            }
+        }
+        assert!(generated("wide64", "katsura-17").is_err());
     }
 
     /// `--generate` refuses a family it has no generator for and an unseeded MQ row.
