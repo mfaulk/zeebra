@@ -1,0 +1,72 @@
+## katsura-11@goldilocks, whole run: 4809 samples at 1 ms
+
+   4310   89.6%  zeebra::linalg::dense::accumulator::DenseAccumulator<F>::subtract_scaled
+    175    3.6%  zeebra::grobner::f4::candidate::finish
+     77    1.6%  zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp
+     63    1.3%  zeebra::grobner::f4::symbolic::close_over_rows
+     42    0.9%  zeebra::linalg::dense::accumulator::eliminate_from
+     40    0.8%  <deduplicated_symbol>
+     23    0.5%  zeebra::util::sha256::Sha256::compress
+     20    0.4%  _<core..iter..adapters..chain..Chain<A,B> as core..iter..traits..iterator..Iterator>::try_fold
+     15    0.3%  zeebra::linalg::dense::accumulator::DenseAccumulator<F>::take
+     12    0.2%  zeebra::linalg::dense::accumulator::DenseAccumulator<F>::normalize
+      9    0.2%  zeebra::grobner::f4::symbolic::MonicBasis<_,F>::find_divisor_with
+      7    0.1%  core::slice::sort::unstable::quicksort::quicksort
+      6    0.1%  _platform_memmove
+      5    0.1%  madvise
+      5    0.1%  small_free_list_add_ptr
+
+## eco-12@goldilocks, whole run: 6243 samples at 1 ms
+
+   5113   81.9%  zeebra::linalg::dense::accumulator::DenseAccumulator<F>::subtract_scaled
+    329    5.3%  zeebra::grobner::f4::candidate::finish
+    180    2.9%  zeebra::linalg::sparse::row::SparseRow<F>::subtract_scaled
+    107    1.7%  zeebra::grobner::f4::symbolic::close_over_rows
+     93    1.5%  zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp
+     91    1.5%  zeebra::linalg::dense::accumulator::eliminate_from
+     66    1.1%  <deduplicated_symbol>
+     66    1.1%  zeebra::poly::multivariate::monomial_arithmetic::_<impl zeebra..poly..multivariate..monomial..Monomial<_>>::checked_div
+     51    0.8%  _<core..iter..adapters..chain..Chain<A,B> as core..iter..traits..iterator..Iterator>::try_fold
+     26    0.4%  zeebra::poly::multivariate::monomial_arithmetic::_<impl core..ops..arith..Mul for $RF$zeebra..poly..multivariate..monomial..Monomial<_>>::mul
+     23    0.4%  _platform_memmove
+     22    0.4%  zeebra::util::sha256::Sha256::compress
+     19    0.3%  zeebra::linalg::dense::accumulator::DenseAccumulator<F>::take
+     13    0.2%  core::slice::sort::unstable::quicksort::quicksort
+     13    0.2%  small_free_list_add_ptr
+     11    0.2%  zeebra::linalg::sparse::elimination::back_substitute_pivots_tracked
+      5    0.1%  hashbrown::map::HashMap<K,V,S,A>::contains_key
+      5    0.1%  mach_msg2_trap
+      5    0.1%  madvise
+      5    0.1%  zeebra::grobner::f4::symbolic::MonicBasis<_,F>::find_divisor_with
+
+## katsura-12@goldilocks, first 20 s after 3 s: 15257 samples at 1 ms
+
+  14001   91.8%  zeebra::linalg::dense::accumulator::DenseAccumulator<F>::subtract_scaled
+    793    5.2%  zeebra::grobner::f4::candidate::finish
+    111    0.7%  zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp
+     87    0.6%  zeebra::linalg::dense::accumulator::eliminate_from
+     78    0.5%  zeebra::grobner::f4::symbolic::close_over_rows
+     59    0.4%  <deduplicated_symbol>
+     37    0.2%  zeebra::linalg::dense::accumulator::DenseAccumulator<F>::take
+     35    0.2%  _<core..iter..adapters..chain..Chain<A,B> as core..iter..traits..iterator..Iterator>::try_fold
+     16    0.1%  zeebra::poly::multivariate::monomial_arithmetic::_<impl zeebra..poly..multivariate..monomial..Monomial<_>>::checked_div
+     15    0.1%  zeebra::linalg::dense::accumulator::DenseAccumulator<F>::normalize
+     15    0.1%  zeebra::poly::multivariate::monomial_arithmetic::_<impl core..ops..arith..Mul for $RF$zeebra..poly..multivariate..monomial..Monomial<_>>::mul
+      5    0.0%  core::slice::sort::stable::quicksort::quicksort
+      5    0.0%  madvise
+
+## mq-random-11-s0@m31, first 30 s: 23139 samples at 1 ms
+
+  21749   94.0%  zeebra::linalg::dense::accumulator::eliminate_from
+    870    3.8%  zeebra::grobner::f4::candidate::finish
+    207    0.9%  zeebra::grobner::f4::symbolic::close_over_rows
+     95    0.4%  zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp
+     68    0.3%  <deduplicated_symbol>
+     55    0.2%  zeebra::linalg::dense::accumulator::DenseAccumulator<F>::take
+     47    0.2%  _<core..iter..adapters..chain..Chain<A,B> as core..iter..traits..iterator..Iterator>::try_fold
+     16    0.1%  zeebra::grobner::f4::symbolic::MonicBasis<_,F>::find_divisor_with
+      8    0.0%  core::slice::sort::stable::quicksort::quicksort
+      7    0.0%  hashbrown::raw::RawTable<T,A>::reserve_rehash
+      6    0.0%  hashbrown::map::HashMap<K,V,S,A>::contains_key
+      6    0.0%  madvise
+      5    0.0%  core::slice::sort::stable::quicksort::quicksort
