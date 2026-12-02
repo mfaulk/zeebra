@@ -9,6 +9,8 @@ change to `y` may break the public API.
 
 ### Added
 
+- `zeebra --task eliminate --eliminate <k>` and `zeebra --task dimension` (#1357): the
+  elimination ideal of the first `k` variables, and the Krull dimension, degree and Hilbert series.
 - Binomial extension fields (#1371): `BabyBear4`, `KoalaBear4`, `Goldilocks2`, `Goldilocks3` and
   `Mersenne31Complex`, as `fields::BinomialExtension`, with binomial-modulus multiplication, a
   precomputed Frobenius, norm-based inversion, and the `binomial_extension!` macro.
