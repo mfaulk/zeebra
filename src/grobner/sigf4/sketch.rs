@@ -75,7 +75,7 @@ impl SketchZeros {
     pub const TEST_BITS: u32 = 31;
     /// The default cap on tested nonzero rows.
     pub const DEFAULT_MAX_FAILURES: u64 = 1 << 20;
-    /// The default gate, from `docs/research/m37-row-zero-test-count.md` §6.
+    /// The default gate; see [`Self::min_reuse`] and `docs/research/m37-row-zero-test.md` §3.
     pub const DEFAULT_MIN_REUSE: u32 = 2;
 
     /// The field's own test strength, a cap of `2^20` tested nonzero rows, the gate at 2, no output
@@ -255,11 +255,8 @@ impl SketchRun {
         stats.capped = self.failures >= self.config.max_failures;
         self.sketched = Some((sketch.ruled, sketch.products));
         let reduced = rows.saturating_sub(sketch.ruled) as u128;
-        self.skipped = if reduced == 0 {
-            0
-        } else {
-            (u128::from(products) * sketch.ruled as u128 / reduced).min(u128::from(u64::MAX)) as u64
-        };
+        let skipped = (u128::from(products) * sketch.ruled as u128).checked_div(reduced);
+        self.skipped = skipped.unwrap_or(0).min(u128::from(u64::MAX)) as u64;
     }
 }
 

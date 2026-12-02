@@ -12,6 +12,7 @@ units), rustc 1.99.1. Counts only: no clock and no memory figure.
 | `runs.jsonl.gz` | The 14 records. `statistics.row_sketch` is the count (`sigf4::row_sketch::RowSketchBatch`): `total`, then each batch |
 | `summarize.py` | The tables: the split against the engine and #1296, what the test rules, what a sketch costs, the net and the go rule, and a gate by batch |
 | `tables.md` | `summarize.py`'s output |
+| `prototype/` | The follow-up: the opt-in mode built on this count and its development read ([README](prototype/README.md)) |
 
 In a record, arrays of two are `s = 1` then `s = 2` for `ruled`, `saved_products`, `false_zeros`
 and `missed_zeros`, and the first and second sketch vector for `refresh_products` and
