@@ -584,6 +584,24 @@ independent: with batches left reduced the autoreduce matrix is 252 x 606 rather
 nothing — #536's budget refuses its pass and it falls back — while the pair is **8.10x**. So
 neither flag could have been decided without the other.
 
+## Zeebra as a subprocess: `zeebra-cli`
+
+`ZeebraCliSolver` (#1316) drives the `zeebra` binary the way `MsolveSolver` drives msolve. It
+writes the msolve-format input, runs `zeebra -f in -o out -t <workers> --time-limit <wall>` under
+the same `Supervisor`, and reads the `gb` answer with msolve's own parser, because the output is
+msolve's `-g 2` layout byte for byte. Its id is `zeebra-cli`, and `probe_version` reads
+`zeebra -V`.
+
+**How its rows relate to the in-process `zeebra` rows.** The binary computes with `ZeebraSolver`
+at its default options, so the two agree on every basis
+(`tests/cli.rs::test_the_subprocess_adapter_agrees_with_the_in_process_one`). A `zeebra` row times
+the library call. A `zeebra-cli` row times what a command-line user gets: process start, parsing,
+the same computation, and writing the answer, with RSS accounting identical to msolve's. The gap
+between the two rows is the command line's overhead, and a `zeebra-cli` row against an `msolve` row
+compares like with like. Only the basis task under grevlex is served, at any prime up to
+`2^31 - 1` with 1 to 14 variables, and above that at the built-in pairs. The binary's exit status
+3 is a limit stop, 2 is `Unsupported`, and 1 or 4 is a failure.
+
 ## sylvester
 
 `SylvesterSolver` drives sylvester 0.4.0 at `ea34ddf3c9b9a275265576cd881c39c0c473e9f9`
