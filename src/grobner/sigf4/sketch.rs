@@ -19,12 +19,21 @@
 //! prunes later pairs, so the output can be short of a Gröbner basis while every element stays in
 //! the ideal. The bound is on that event for the whole call ([`SketchZeros::run_bound`]).
 
-use std::{cmp::Ordering, collections::BinaryHeap};
+use std::cmp::Ordering;
 
 use rand::{rngs::StdRng, SeedableRng};
 
 use super::signature::Signature;
-use crate::{fields::KnownOrder, grobner::SeedSource, poly::MonomialOrder, FiniteField};
+use crate::{
+    fields::KnownOrder,
+    grobner::SeedSource,
+    linalg::lane::{
+        annihilator::{annihilator, Annihilator, RowRef},
+        Lane,
+    },
+    poly::MonomialOrder,
+    FiniteField,
+};
 
 const NONE: u32 = u32::MAX;
 
@@ -52,6 +61,15 @@ pub struct SketchZeros {
     /// that ruled no row or whose sketch cost more products than its reductions. `0` sketches
     /// every batch, the first included.
     pub min_reuse: u32,
+    /// #1496: every `sample`-th ruled row is reduced anyway, so the gate and the engine's reuse
+    /// rules read what a ruled row would have cost; `0` for none.
+    pub sample: u32,
+    /// #1496 item 3's count: rows tested between two refreshes of the vectors. Above 1 the test
+    /// misses the rows that are zero only through a pivot of their own window.
+    pub window: u32,
+    /// #1496: an element moves the free column of its row that the fewest pivots read, in place
+    /// of its lead.
+    pub steer: bool,
     /// Repetitions of the randomized output check
     /// ([`randomized_output_check`](crate::grobner::randomized_output_check)) after the run, or `0`
     /// for none. A rejection makes the call recompute exactly.
@@ -88,6 +106,9 @@ impl SketchZeros {
             sketches: None,
             max_failures: Self::DEFAULT_MAX_FAILURES,
             min_reuse: Self::DEFAULT_MIN_REUSE,
+            sample: 32,
+            window: 1,
+            steer: true,
             output_check: 0,
             state: SketchState {
                 millibits: 0,
@@ -149,6 +170,14 @@ pub struct SketchStatistics {
     pub failures: u64,
     /// Coefficient products the sketches cost: recomputing columns, pushing changes and the tests.
     pub products: u64,
+    /// Ruled rows reduced anyway to price the others.
+    pub sampled: usize,
+    /// The products those rows cost.
+    pub sampled_products: u64,
+    /// Times the vectors were brought up to date.
+    pub refreshes: usize,
+    /// The most bytes one batch's sketch held at its close.
+    pub peak_bytes: usize,
     /// Whether the cap stopped the tests before the run ended.
     pub capped: bool,
 }
@@ -173,10 +202,12 @@ pub(super) struct SketchRun {
     batch: u64,
     /// Whether the gate is open for the next batch.
     on: bool,
-    /// The batch just closed, if it was sketched: rows ruled and the sketch's products.
-    sketched: Option<(usize, u64)>,
-    /// Products the last batch's ruled rows would have cost, estimated at its reduced rows' mean,
-    /// so the reuse rules that read a batch's products see about the exact run's figure.
+    /// The batch just closed, if it was sketched: the sketch's products.
+    sketched: Option<u64>,
+    /// Products a zero row cost in the last batch that showed one.
+    price: u64,
+    /// That price on the ruled rows not reduced in the batch just closed. The reuse rules that
+    /// read a batch's products then see about the exact run's figure.
     pub(super) skipped: u64,
 }
 
@@ -188,6 +219,7 @@ impl SketchRun {
             batch: 0,
             on: config.min_reuse == 0,
             sketched: None,
+            price: 0,
             skipped: 0,
         }
     }
@@ -197,294 +229,268 @@ impl SketchRun {
         self.on && self.failures < self.config.max_failures
     }
 
-    /// Sets the gate from the batch just eliminated: its `products`, those spent on zero rows, and
-    /// its matrix `entries`. A sketched batch has no zero-row products to read, so it is judged by
-    /// what the sketch did.
-    pub(super) fn observe(&mut self, products: u64, zero_products: u64, entries: u64) {
+    /// Sets the gate from the batch just eliminated: the products and the number of the zero rows
+    /// it reduced, and its matrix `entries`. One comparison either way: what the zero rows cost,
+    /// or would have, against `min_reuse` times what a sketch costs. An unsketched batch's sketch
+    /// is priced at one product an entry and vector.
+    pub(super) fn observe(&mut self, zero_products: u64, zero_rows: usize, entries: u64) {
         let sketched = self.sketched.take();
+        if zero_rows > 0 && sketched.is_none() {
+            self.price = zero_products / zero_rows as u64;
+        }
         if self.config.min_reuse == 0 {
             return;
         }
-        self.on = match sketched {
-            Some((ruled, cost)) => ruled > 0 && cost <= products,
-            None => {
-                let needed = u128::from(self.config.min_reuse)
-                    * u128::from(self.config.state.sketches)
-                    * u128::from(entries);
-                entries > 0 && u128::from(zero_products) >= needed
-            }
+        let (worth, cost) = match sketched {
+            Some(cost) => (self.skipped, cost),
+            None => (
+                zero_products,
+                entries.saturating_mul(u64::from(self.config.state.sketches)),
+            ),
         };
+        self.on = worth > 0
+            && u128::from(worth) >= u128::from(self.config.min_reuse) * u128::from(cost);
     }
 
-    /// The sketch of a batch whose monic reducer rows are `reducers`, with `at[c]` the reducer
-    /// leading at column `c`.
-    pub(super) fn begin<'a, const N: usize, F: FiniteField>(
+    /// The sketch of a batch with reducer signatures `sigs`, `at[c]` the reducer leading at column
+    /// `c`. `None` over a field without a lane or past 8 vectors: every row is then reduced.
+    pub(super) fn begin<'a, const N: usize, F: FiniteField + 'a>(
         &mut self,
-        reducers: &'a [Vec<(u32, F)>],
         sigs: &[Signature<N>],
         at: &[u32],
         order: MonomialOrder,
-    ) -> BatchSketch<'a, N, F> {
+    ) -> Option<BatchSketch<'a, N, F>> {
         let seed = stream(self.config.seed, self.batch);
         self.batch += 1;
-        BatchSketch::new(
-            reducers,
-            sigs,
-            at,
-            order,
-            self.config.state.sketches as usize,
-            seed,
-            self.config.max_failures - self.failures,
-        )
+        let budget = self.config.max_failures - self.failures;
+        BatchSketch::new(&self.config, sigs, at, order, seed, budget)
     }
 
-    /// Closes a batch of `rows` rows whose reduced ones cost `products`.
-    pub(super) fn end<const N: usize, F>(
+    /// Closes a sketched batch.
+    pub(super) fn end<const N: usize, F: FiniteField>(
         &mut self,
         sketch: &BatchSketch<'_, N, F>,
         stats: &mut SketchStatistics,
-        products: u64,
-        rows: usize,
     ) {
         self.failures += sketch.failures;
         stats.batches += 1;
         stats.tests += sketch.tests;
         stats.rows_ruled_zero += sketch.ruled;
         stats.failures += sketch.failures;
-        stats.products += sketch.products;
+        stats.products += sketch.products();
+        stats.sampled += sketch.sampled;
+        stats.sampled_products += sketch.sampled_products;
+        stats.refreshes += sketch.refreshes;
+        stats.peak_bytes = stats.peak_bytes.max(sketch.bytes());
         stats.capped = self.failures >= self.config.max_failures;
-        self.sketched = Some((sketch.ruled, sketch.products));
-        let reduced = rows.saturating_sub(sketch.ruled) as u128;
-        let skipped = (u128::from(products) * sketch.ruled as u128).checked_div(reduced);
-        self.skipped = skipped.unwrap_or(0).min(u128::from(u64::MAX)) as u64;
+        self.sketched = Some(sketch.products());
+        if let Some(price) = sketch.sampled_products.checked_div(sketch.sampled as u64) {
+            self.price = price;
+        }
+        self.skipped = self
+            .price
+            .saturating_mul((sketch.ruled - sketch.sampled) as u64);
     }
+}
+
+/// Where the engine holds the pivots a sketch reads.
+pub(super) trait PivotRows<F> {
+    /// The batch's reducer `r`.
+    fn reducer(&self, r: usize) -> RowRef<'_, F>;
+    /// The element that is the batch's final row `k`.
+    fn element(&self, k: usize) -> RowRef<'_, F>;
 }
 
 /// One batch's sketch vectors, kept current as the cascade moves through the batch.
 pub(super) struct BatchSketch<'a, const N: usize, F> {
     order: MonomialOrder,
-    reducers: &'a [Vec<(u32, F)>],
-    s: usize,
-    /// The reducers that lead a column, by increasing signature, and how many are admitted.
-    queue: Vec<(Signature<N>, u32)>,
+    vectors: Box<dyn Annihilator<F> + 'a>,
+    /// The reducers that lead a column, by increasing signature: each one's signature, row and
+    /// lead. `next` of them are admitted.
+    queue: Vec<(Signature<N>, u32, u32)>,
     next: usize,
-    /// Each reducer's lead column, and this batch's elements as pivot rows (pivot id
-    /// `reducers.len() + k`).
-    column_of: Vec<u32>,
-    elements: Vec<Vec<(u32, F)>>,
-    /// The pivot at each column, and by pivot id the column it holds: `NONE` for a reducer not
-    /// yet admitted and an element a reducer replaced.
-    pivot: Vec<u32>,
-    lead_of: Vec<u32>,
-    /// By column, the pivots admitted so far with an entry there right of their lead, and the
-    /// entry's coefficient.
-    users: Vec<Vec<(u32, F)>>,
-    /// `s` values a column, for `w` and for the changes waiting to reach a column.
-    w: Vec<F>,
-    pending: Vec<F>,
-    changed: Vec<bool>,
-    queued: Vec<bool>,
-    heap: BinaryHeap<u32>,
-    delta: Vec<F>,
+    /// By column, the element in the sketch that leads there, as a final row.
+    held: Vec<u32>,
+    /// Elements made since the last refresh: signature, final row and lead.
+    made: Vec<(Signature<N>, u32, u32)>,
+    /// Whether an element moves the cheapest free column of its tail ([`Annihilator::absorb`]).
+    steer: bool,
+    /// Rows tested between refreshes, and how many are left before the next.
+    window: u32,
+    left: u32,
+    sample: u32,
     budget: u64,
     pub(super) failures: u64,
     pub(super) tests: usize,
     pub(super) ruled: usize,
-    pub(super) products: u64,
+    /// Ruled rows reduced anyway, and their products: what a ruled row would have cost.
+    pub(super) sampled: usize,
+    pub(super) sampled_products: u64,
+    pub(super) refreshes: usize,
 }
 
-impl<'a, const N: usize, F: FiniteField> BatchSketch<'a, N, F> {
+impl<'a, const N: usize, F: FiniteField + 'a> BatchSketch<'a, N, F> {
     fn new(
-        reducers: &'a [Vec<(u32, F)>],
+        config: &SketchZeros,
         sigs: &[Signature<N>],
         at: &[u32],
         order: MonomialOrder,
-        s: usize,
         seed: u64,
         budget: u64,
-    ) -> Self {
-        let ncols = at.len();
-        let mut column_of = vec![NONE; reducers.len()];
-        let mut queue = Vec::new();
-        for (c, &r) in at.iter().enumerate() {
-            if r != NONE {
-                column_of[r as usize] = c as u32;
-                queue.push((sigs[r as usize], r));
-            }
-        }
+    ) -> Option<Self> {
+        let mut queue: Vec<(Signature<N>, u32, u32)> = at
+            .iter()
+            .enumerate()
+            .filter(|(_, &r)| r != NONE)
+            .map(|(c, &r)| (sigs[r as usize], r, c as u32))
+            .collect();
         queue.sort_by(|a, b| a.0.cmp_in(&b.0, order).then(a.1.cmp(&b.1)));
         let mut rng = StdRng::seed_from_u64(seed);
-        Self {
+        Some(Self {
             order,
-            reducers,
-            s,
+            vectors: annihilator(
+                lane::<F>()?,
+                at.len(),
+                config.state.sketches as usize,
+                &mut rng,
+            )?,
             queue,
             next: 0,
-            column_of,
-            elements: Vec::new(),
-            pivot: vec![NONE; ncols],
-            lead_of: vec![NONE; reducers.len()],
-            users: vec![Vec::new(); ncols],
-            w: (0..ncols * s).map(|_| F::random(&mut rng)).collect(),
-            pending: vec![F::zero(); ncols * s],
-            changed: vec![false; ncols],
-            queued: vec![false; ncols],
-            heap: BinaryHeap::new(),
-            delta: vec![F::zero(); s],
+            held: vec![NONE; at.len()],
+            made: Vec::new(),
+            steer: config.steer,
+            window: config.window.max(1),
+            left: 0,
+            sample: config.sample,
             budget,
             failures: 0,
             tests: 0,
             ruled: 0,
-            products: 0,
-        }
+            sampled: 0,
+            sampled_products: 0,
+            refreshes: 0,
+        })
     }
 
-    fn mark(&mut self, c: usize) {
-        self.changed[c] = true;
-        if !self.queued[c] {
-            self.queued[c] = true;
-            self.heap.push(c as u32);
-        }
+    pub(super) fn products(&self) -> u64 {
+        self.vectors.products()
     }
 
-    /// Recomputes the changed columns and pushes each change to the pivots that read it, rightmost
-    /// column first: a pivot's tail lies right of its lead.
-    fn sweep(&mut self) {
-        let Self {
-            reducers,
-            s,
-            elements,
-            pivot,
-            lead_of,
-            users,
-            w,
-            pending,
-            changed,
-            queued,
-            heap,
-            delta,
-            products,
-            ..
-        } = self;
-        let s = *s;
-        let count = reducers.len();
-        while let Some(j) = heap.pop() {
-            let j = j as usize;
-            queued[j] = false;
-            if std::mem::take(&mut changed[j]) {
-                let id = pivot[j] as usize;
-                let tail = match id.checked_sub(count) {
-                    Some(k) => &elements[k][1..],
-                    None => &reducers[id][1..],
-                };
-                delta.fill(F::zero());
-                for &(cc, v) in tail {
-                    let at = cc as usize * s;
-                    for (d, &x) in delta.iter_mut().zip(&w[at..at + s]) {
-                        *d -= v * x;
-                    }
+    pub(super) fn bytes(&self) -> usize {
+        self.vectors.bytes()
+            + self.queue.len() * size_of::<(Signature<N>, u32, u32)>()
+            + self.held.len() * size_of::<u32>()
+    }
+
+    /// Admits every reducer below `t` and every element made so far, in signature order.
+    fn refresh(&mut self, t: &Signature<N>, rows: &dyn PivotRows<F>) {
+        self.refreshes += 1;
+        let made = std::mem::take(&mut self.made);
+        let mut made = made.iter();
+        loop {
+            // Reducers up to the next element's signature, or to `t` after the last.
+            let element = made.next();
+            let below = element.map_or(t, |(s, ..)| s);
+            let from = self.next;
+            while let Some((s, _, lead)) = self.queue.get(self.next) {
+                if s.cmp_in(below, self.order) != Ordering::Less {
+                    break;
                 }
-                *products += (tail.len() * s) as u64;
-                for (k, d) in delta.iter_mut().enumerate() {
-                    *d -= w[j * s + k];
-                    pending[j * s + k] = F::zero();
+                let old = std::mem::replace(&mut self.held[*lead as usize], NONE);
+                if old != NONE {
+                    self.vectors.retire(rows.element(old as usize));
                 }
+                self.next += 1;
+            }
+            let Self {
+                queue,
+                vectors,
+                held,
+                next,
+                steer,
+                ..
+            } = self;
+            let reducer = |k: usize| rows.reducer(queue[k].1 as usize);
+            let total = queue.len();
+            if from < *next {
+                vectors.admit(from..*next, total, &reducer, &[]);
+            }
+            let Some(&(_, k, lead)) = element else { break };
+            held[lead as usize] = k;
+            let row = rows.element(k as usize);
+            if *steer {
+                vectors.absorb(row, total, &reducer);
             } else {
-                for (k, d) in delta.iter_mut().enumerate() {
-                    *d = std::mem::replace(&mut pending[j * s + k], F::zero());
-                }
-            }
-            if delta.iter().all(F::is_zero) {
-                continue;
-            }
-            for (k, &d) in delta.iter().enumerate() {
-                w[j * s + k] += d;
-            }
-            let mut push = |at: usize, a: F| {
-                // A changed column is recomputed whole when the sweep reaches it.
-                if changed[at] {
-                    return;
-                }
-                for (k, &d) in delta.iter().enumerate() {
-                    pending[at * s + k] -= a * d;
-                }
-                *products += s as u64;
-                if !queued[at] {
-                    queued[at] = true;
-                    heap.push(at as u32);
-                }
-            };
-            for &(id, a) in &users[j] {
-                let at = lead_of[id as usize];
-                if at != NONE {
-                    push(at as usize, a);
-                }
+                vectors.admit(0..0, total, &reducer, &[row]);
             }
         }
     }
 
-    /// Whether the test rules the row of signature `t`, built as `entries`, zero. Admits the
-    /// reducers below `t` and brings the sketches up to date first. Past the cap it tests nothing.
-    pub(super) fn rules_zero(&mut self, t: &Signature<N>, entries: &[(u32, F)]) -> bool {
+    /// Whether a reducer below `t` takes a column from an element: the pivots' span may then lose
+    /// the element, so a stale sketch no longer proves a row zero.
+    fn loses(&self, t: &Signature<N>) -> bool {
+        self.queue[self.next..]
+            .iter()
+            .take_while(|(s, ..)| s.cmp_in(t, self.order) == Ordering::Less)
+            .any(|&(_, _, lead)| self.held[lead as usize] != NONE)
+    }
+
+    /// Whether the test rules the row of signature `t`, built as `entries`, zero. Past the cap it
+    /// tests nothing. Within a window the vectors may be stale: they annihilate fewer pivots than
+    /// the row may use, so a pass is still a zero row and some zero rows fail.
+    pub(super) fn rules_zero(
+        &mut self,
+        t: &Signature<N>,
+        entries: &[(u32, F)],
+        rows: &dyn PivotRows<F>,
+    ) -> Verdict {
         if self.failures >= self.budget {
-            return false;
+            return Verdict::Reduce;
         }
-        while let Some(&(sig, r)) = self.queue.get(self.next) {
-            if sig.cmp_in(t, self.order) != Ordering::Less {
-                break;
-            }
-            self.next += 1;
-            let c = self.column_of[r as usize] as usize;
-            let old = self.pivot[c];
-            if old != NONE {
-                self.lead_of[old as usize] = NONE;
-            }
-            self.pivot[c] = r;
-            self.lead_of[r as usize] = c as u32;
-            for &(cc, v) in &self.reducers[r as usize][1..] {
-                self.users[cc as usize].push((r, v));
-            }
-            self.mark(c);
+        if self.left == 0 || self.loses(t) {
+            self.refresh(t, rows);
+            self.left = self.window;
         }
-        if !self.heap.is_empty() {
-            self.sweep();
-        }
+        self.left -= 1;
         self.tests += 1;
-        self.products += (entries.len() * self.s) as u64;
-        let s = self.s;
-        self.delta.fill(F::zero());
-        for &(c, v) in entries {
-            let at = c as usize * s;
-            for (d, &x) in self.delta.iter_mut().zip(&self.w[at..at + s]) {
-                *d += v * x;
-            }
-        }
-        let zero = self.delta.iter().all(F::is_zero);
-        if zero {
-            self.ruled += 1;
-        } else {
+        if !self.vectors.annihilates(entries) {
             self.failures += 1;
+            return Verdict::Reduce;
         }
-        zero
+        self.ruled += 1;
+        if self.sample > 0 && self.ruled as u32 % self.sample == self.sample / 2 {
+            return Verdict::Sample;
+        }
+        Verdict::Zero
     }
 
-    /// A new element's monic row: the pivot at its lead for every later row no reducer serves
-    /// there.
-    pub(super) fn element(&mut self, row: &[(u32, F)]) {
-        if self.failures >= self.budget {
-            return;
-        }
-        let c = row[0].0 as usize;
-        debug_assert_eq!(self.pivot[c], NONE);
-        let id = (self.reducers.len() + self.elements.len()) as u32;
-        self.pivot[c] = id;
-        self.lead_of.push(c as u32);
-        for &(cc, v) in &row[1..] {
-            self.users[cc as usize].push((id, v));
-        }
-        self.elements.push(row.to_vec());
-        self.mark(c);
+    /// A ruled row reduced anyway, for `products`.
+    pub(super) fn sampled(&mut self, products: u64) {
+        self.sampled += 1;
+        self.sampled_products += products;
     }
+
+    /// A new element, final row `k` with lead column `lead`.
+    pub(super) fn element(&mut self, t: &Signature<N>, k: usize, lead: u32) {
+        self.made.push((*t, k as u32, lead));
+    }
+}
+
+/// What to do with a row the sketch has read.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Verdict {
+    Reduce,
+    /// Ruled zero.
+    Zero,
+    /// Ruled zero, and reduced to price the rows that are not.
+    Sample,
+}
+
+/// The lane the field offers, whatever form the batch reduces in.
+fn lane<F: FiniteField>() -> Option<Lane<F>> {
+    F::small_prime_lane()
+        .or_else(F::prime31_lane)
+        .or_else(F::prime64_lane)
 }
 
 #[cfg(test)]
@@ -520,12 +526,35 @@ mod tests {
             .collect()
     }
 
-    fn sketch<'a>(
-        reducers: &'a [Vec<(u32, M31)>],
+    /// The rows a test's batch holds: reducers by row, elements by final row.
+    struct Rows(Vec<Vec<(u32, M31)>>, Vec<Vec<(u32, M31)>>);
+
+    impl PivotRows<M31> for Rows {
+        fn reducer(&self, r: usize) -> RowRef<'_, M31> {
+            RowRef::Field(&self.0[r])
+        }
+        fn element(&self, k: usize) -> RowRef<'_, M31> {
+            RowRef::Field(&self.1[k])
+        }
+    }
+
+    fn config(steer: bool) -> SketchZeros {
+        SketchZeros {
+            sample: 0,
+            steer,
+            ..SketchZeros::new(1)
+        }
+        .resolved::<M31>()
+        .unwrap()
+    }
+
+    fn sketch(
+        config: &SketchZeros,
         sigs: &[Signature<1>],
         at: &[u32],
-    ) -> BatchSketch<'a, 1, M31> {
-        BatchSketch::new(reducers, sigs, at, GREVLEX, 2, 7, u64::MAX)
+        budget: u64,
+    ) -> BatchSketch<'static, 1, M31> {
+        BatchSketch::new(config, sigs, at, GREVLEX, 7, budget).unwrap()
     }
 
     /// The field decides the strength: two vectors at a 31-bit prime and one at a 64-bit prime,
@@ -557,71 +586,128 @@ mod tests {
     /// reducer of larger signature is not ruled zero and a later copy of it is.
     #[test]
     fn test_a_reducer_enters_the_sketch_when_a_signature_passes_it() {
-        let reducers = [row(&[(0, 1), (2, 5)]), row(&[(1, 1), (2, 7), (3, 1)])];
-        let mut sketch = sketch(&reducers, &[sig(4), sig(2)], &[0, 1, NONE, NONE]);
-        assert!(!sketch.rules_zero(&sig(3), &reducers[0]));
-        assert!(sketch.rules_zero(&sig(3), &reducers[1]));
-        assert!(sketch.rules_zero(&sig(5), &reducers[0]));
-        assert_eq!((sketch.tests, sketch.ruled, sketch.failures), (3, 2, 1));
+        let rows = Rows(
+            vec![row(&[(0, 1), (2, 5)]), row(&[(1, 1), (2, 7), (3, 1)])],
+            Vec::new(),
+        );
+        let mut z = sketch(
+            &config(true),
+            &[sig(4), sig(2)],
+            &[0, 1, NONE, NONE],
+            u64::MAX,
+        );
+        assert_eq!(z.rules_zero(&sig(3), &rows.0[0], &rows), Verdict::Reduce);
+        assert_eq!(z.rules_zero(&sig(3), &rows.0[1], &rows), Verdict::Zero);
+        assert_eq!(z.rules_zero(&sig(5), &rows.0[0], &rows), Verdict::Zero);
+        assert_eq!((z.tests, z.ruled, z.failures), (3, 2, 1));
     }
 
     /// An element is a pivot for the rows after it, through the pivot left of it that reads its
-    /// column, until a reducer admitted at its column replaces it.
+    /// column, until a reducer admitted at its column replaces it: whichever column its admission
+    /// moved, and in a window long enough to have left the vectors stale.
     #[test]
     fn test_an_element_is_a_pivot_until_a_reducer_takes_its_column() {
-        let reducers = [row(&[(0, 1), (1, 3), (3, 2)]), row(&[(1, 1), (2, 4)])];
-        let mut sketch = sketch(&reducers, &[sig(1), sig(6)], &[0, 1, NONE, NONE]);
-        let element = row(&[(1, 1), (3, 9)]);
-        assert!(!sketch.rules_zero(&sig(2), &element));
-        sketch.element(&element);
-        // 2·(reducer 0) − 6·(the element): in the span only through the element.
-        let target = row(&[(0, 2), (3, 2147483647 - 50)]);
-        assert!(sketch.rules_zero(&sig(3), &target));
-        // Past signature 6 the reducer holds column 1, so the element is no longer in the span.
-        assert!(!sketch.rules_zero(&sig(7), &element));
-        assert!(sketch.rules_zero(&sig(7), &reducers[1]));
+        for (steer, window) in [(false, 1), (true, 1), (true, 2)] {
+            let element = row(&[(1, 1), (3, 9)]);
+            let rows = Rows(
+                vec![
+                    row(&[(0, 1), (1, 3), (3, 2)]),
+                    row(&[(1, 1), (2, 4)]),
+                    row(&[(4, 1), (5, 1)]),
+                ],
+                vec![element.clone()],
+            );
+            let config = SketchZeros {
+                window,
+                ..config(steer)
+            };
+            let at = [0, 1, NONE, NONE, 2, NONE];
+            let mut z = sketch(&config, &[sig(1), sig(6), sig(9)], &at, u64::MAX);
+            assert_eq!(z.rules_zero(&sig(2), &element, &rows), Verdict::Reduce);
+            z.element(&sig(2), 0, 1);
+            // 2·(reducer 0) − 6·(the element): in the span only through the element.
+            let target = row(&[(0, 2), (3, 2147483647 - 50)]);
+            if window == 2 {
+                // Stale: the element is not in the vectors yet, and the row is only missed.
+                assert_eq!(z.rules_zero(&sig(3), &target, &rows), Verdict::Reduce);
+            }
+            assert_eq!(z.rules_zero(&sig(4), &target, &rows), Verdict::Zero);
+            // Past signature 6 the reducer holds column 1, so the element has left the span. A
+            // window does not carry the old vectors over that.
+            assert_eq!(z.rules_zero(&sig(7), &element, &rows), Verdict::Reduce);
+            assert_eq!(z.rules_zero(&sig(8), &rows.0[1], &rows), Verdict::Zero);
+        }
     }
 
     /// Past its budget of failures a sketch tests nothing and rules nothing.
     #[test]
     fn test_a_spent_budget_stops_the_tests() {
-        let reducers = [row(&[(0, 1), (1, 3)])];
-        let mut sketch =
-            BatchSketch::<1, M31>::new(&reducers, &[sig(1)], &[0, NONE], GREVLEX, 2, 7, 1);
-        assert!(!sketch.rules_zero(&sig(2), &row(&[(1, 1)])));
-        assert!(!sketch.rules_zero(&sig(2), &reducers[0]));
-        assert_eq!((sketch.tests, sketch.failures), (1, 1));
+        let rows = Rows(vec![row(&[(0, 1), (1, 3)])], Vec::new());
+        let mut z = sketch(&config(true), &[sig(1)], &[0, NONE], 1);
+        let other = row(&[(1, 1)]);
+        assert_eq!(z.rules_zero(&sig(2), &other, &rows), Verdict::Reduce);
+        assert_eq!(z.rules_zero(&sig(2), &rows.0[0], &rows), Verdict::Reduce);
+        assert_eq!((z.tests, z.failures), (1, 1));
     }
 
-    /// The gate opens after a full batch whose zero rows repay a sketch, stays open while a
-    /// sketched batch rules rows for less than its reductions cost, and closes otherwise.
+    /// The gate compares what the zero rows cost, or the ruled ones would have, with `min_reuse`
+    /// times the sketch's products.
     #[test]
     fn test_the_gate_follows_what_the_last_batch_shows() {
         let config = SketchZeros::new(1).resolved::<M31>().unwrap();
         let mut run = SketchRun::new(config);
         assert!(!run.admits(), "never the first batch");
-        run.observe(1000, 399, 100);
+        run.observe(399, 3, 100);
         assert!(
             !run.admits(),
             "zero rows below 2 products an entry and vector"
         );
-        run.observe(1000, 400, 100);
+        run.observe(400, 4, 100);
         assert!(run.admits());
-        run.sketched = Some((3, 50));
-        run.observe(60, 0, 100);
-        assert!(run.admits(), "a sketched batch that ruled rows cheaply");
-        run.sketched = Some((3, 61));
-        run.observe(60, 0, 100);
-        assert!(!run.admits(), "the sketch cost more than the reductions");
-        run.observe(1000, 400, 100);
-        run.sketched = Some((0, 5));
-        run.observe(60, 0, 100);
+        assert_eq!(run.price, 100);
+        // Cheap reductions beside dear ruled rows keep the gate open, as Eco needs.
+        (run.sketched, run.skipped) = (Some(50), 100);
+        run.observe(0, 0, 100);
+        assert!(run.admits());
+        (run.sketched, run.skipped) = (Some(51), 100);
+        run.observe(0, 0, 100);
+        assert!(!run.admits(), "a sketch dearer than half what it saved");
+        run.observe(400, 4, 100);
+        (run.sketched, run.skipped) = (Some(0), 0);
+        run.observe(0, 0, 100);
         assert!(!run.admits(), "a sketched batch that ruled nothing");
         let every = SketchZeros {
             min_reuse: 0,
             ..config
         };
         assert!(SketchRun::new(every).admits());
+    }
+
+    /// Every sampled row reduces to zero, a window only misses rows, and neither the window nor
+    /// the column an element moves changes the basis.
+    #[test]
+    fn test_the_basis_does_not_depend_on_window_sample_or_steering() {
+        let system = katsura::<7, M31>();
+        let (exact, plain) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
+        let exact = exact.unwrap();
+        let mut ruled = Vec::new();
+        for (steer, window) in [(false, 1), (true, 1), (true, 4), (true, 64)] {
+            let zeros = SketchZeros {
+                min_reuse: 0,
+                sample: 2,
+                steer,
+                window,
+                ..SketchZeros::new(3)
+            };
+            let run = sig_f4_monte_carlo(&system, GREVLEX, &options(zeros, 1)).unwrap();
+            let st = &run.statistics;
+            assert_eq!(run.basis, exact, "steer {steer}, window {window}");
+            assert_eq!(st.zero_rows, plain.zero_rows);
+            assert!(window > 1 || st.sketch.sampled > 0 && st.sketch.sampled_products > 0);
+            ruled.push(st.sketch.rows_ruled_zero);
+        }
+        assert_eq!((ruled[0], ruled[1]), (plain.zero_rows, plain.zero_rows));
+        assert!(ruled[2] <= ruled[1] && ruled[3] < ruled[1], "{ruled:?}");
     }
 
     fn options(sketch_zeros: SketchZeros, workers: usize) -> SigF4Options {
@@ -681,6 +767,7 @@ mod tests {
         let system = katsura::<7, Goldilocks>();
         let all = SketchZeros {
             min_reuse: 0,
+            sample: 0,
             ..SketchZeros::new(5)
         };
         let run = sig_f4_monte_carlo(&system, GREVLEX, &options(all, 1)).unwrap();

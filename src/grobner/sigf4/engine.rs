@@ -18,6 +18,7 @@ use super::{
     table::{hash, MonomialTable},
     SigF4Error, SigF4Options, SigF4Statistics,
 };
+use super::sketch::{PivotRows, Verdict};
 use crate::{
     fields::ConcurrentJob,
     grobner::{
@@ -32,7 +33,7 @@ use crate::{
             F4Error, F4Options,
         },
     },
-    linalg::lane::{Lane, LaneRow, LaneWorkspace},
+    linalg::lane::{annihilator::RowRef, Lane, LaneRow, LaneWorkspace},
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -1234,11 +1235,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             entries: handles.iter().map(|h| h.len() as u64).sum(),
         };
         let zero_products = self.stats.products_on_zero_rows;
+        let zero_rows = self.stats.zero_rows;
         let new = self.eliminate(&columns, &rows, handles, reducer_count, targets.len());
         reuse.products = self.stats.coefficient_products - reuse.products;
         if let Some(run) = self.sketch.as_mut() {
             let zero_products = self.stats.products_on_zero_rows - zero_products;
-            run.observe(reuse.products, zero_products, reuse.entries);
+            let zero_rows = self.stats.zero_rows - zero_rows;
+            run.observe(zero_products, zero_rows, reuse.entries);
             // Rows the zero test ruled cost nothing; the reuse rules read about what they would
             // have.
             reuse.products += std::mem::take(&mut run.skipped);
@@ -1640,12 +1643,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let field_copies = lane.is_none() || self.reuse.is_some();
         #[cfg(not(feature = "research-reuse"))]
         let field_copies = lane.is_none();
-        // #1184: the zero test reads the pivots as field rows.
-        let sketched = self
-            .sketch
-            .as_ref()
-            .is_some_and(super::sketch::SketchRun::admits);
-        let field_copies = field_copies || sketched;
         #[cfg(feature = "research-sigf4-split")]
         let reducer_entries: u64 = reducer_rows.iter().map(|r| r.len() as u64).sum();
         #[cfg(feature = "research-lane-census")]
@@ -1794,7 +1791,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             )
         });
         let mut zero_test = match self.sketch.as_mut() {
-            Some(run) if sketched => Some(run.begin(block.rows, block.sigs, block.at, order)),
+            Some(run) if run.admits() => run.begin::<N, F>(block.sigs, block.at, order),
             _ => None,
         };
         let mut next = 0;
@@ -1847,10 +1844,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             #[cfg(feature = "research-lane-census")]
             super::lane_census::row_begin(entries.len());
             // #1184: a row the zero test rules is settled as zero without being reduced.
-            let ruled = zero_test
-                .as_mut()
-                .is_some_and(|z| z.rules_zero(&t, &entries));
-            let unreduced: &[(u32, F)] = if ruled { &[] } else { &entries };
+            let verdict = zero_test.as_mut().map(|z| {
+                let rows = SketchRows {
+                    block: &block,
+                    finals: &finals,
+                    lanes: &final_lanes,
+                };
+                z.rules_zero(&t, &entries, &rows)
+            });
+            let unreduced: &[(u32, F)] = match verdict {
+                Some(Verdict::Zero) => &[],
+                _ => &entries,
+            };
             let (mut out, later) = workspace.reduce_pivots(unreduced, |c| {
                 let pivot = if let Some(pivot) = block.admissible_pivot(c, &t) {
                     Some(pivot)
@@ -1923,8 +1928,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             if let (Some(sketch), Kind::Element) = (sketch.as_mut(), kind) {
                 sketch.element(&out);
             }
-            if let (Some(z), Kind::Element) = (zero_test.as_mut(), kind) {
-                z.element(&out);
+            if let Some(z) = zero_test.as_mut() {
+                if verdict == Some(Verdict::Sample) {
+                    z.sampled(earlier + later);
+                }
+                if kind == Kind::Element {
+                    z.element(&t, finals.len(), out[0].0);
+                }
             }
             if kind == Kind::Element {
                 let lead = out[0].0;
@@ -1983,8 +1993,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             self.stats.split.batches.push(split);
         }
         if let (Some(run), Some(z)) = (self.sketch.as_mut(), zero_test.as_ref()) {
-            let products = finals.iter().map(|f| f.3).sum();
-            run.end(z, &mut self.stats.sketch, products, finals.len());
+            run.end(z, &mut self.stats.sketch);
         }
         self.stats.claim_peak_live_bytes = self.stats.claim_peak_live_bytes.max(live.peak);
         let mut results = Vec::new();
@@ -2673,6 +2682,29 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
             super::lane_census::element_in(census_start, row.len());
         }
         lane_row
+    }
+}
+
+/// The serial cascade's pivots as the zero test reads them (#1496).
+struct SketchRows<'a, const N: usize, F> {
+    block: &'a ReducerBlock<'a, N, F>,
+    finals: &'a [(Signature<N>, Kind, Vec<(u32, F)>, u64)],
+    lanes: &'a [Option<LaneRow>],
+}
+
+impl<const N: usize, F> PivotRows<F> for SketchRows<'_, N, F> {
+    fn reducer(&self, r: usize) -> RowRef<'_, F> {
+        match &self.block.lane {
+            Some((_, rows)) => RowRef::Lane(&rows[r]),
+            None => RowRef::Field(&self.block.rows[r]),
+        }
+    }
+
+    fn element(&self, k: usize) -> RowRef<'_, F> {
+        match &self.lanes[k] {
+            Some(row) => RowRef::Lane(row),
+            None => RowRef::Field(&self.finals[k].2),
+        }
     }
 }
 
