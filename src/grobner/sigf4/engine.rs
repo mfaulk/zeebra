@@ -1200,13 +1200,16 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             targets: targets.len() as u64,
             entries: handles.iter().map(|h| h.len() as u64).sum(),
         };
+        let zero_products = self.stats.products_on_zero_rows;
         let new = self.eliminate(&columns, &rows, handles, reducer_count, targets.len());
-        // Rows the zero test ruled cost nothing; the reuse rules read about what they would have.
-        reuse.products = self.stats.coefficient_products - reuse.products
-            + self
-                .sketch
-                .as_mut()
-                .map_or(0, |run| std::mem::take(&mut run.skipped));
+        reuse.products = self.stats.coefficient_products - reuse.products;
+        if let Some(run) = self.sketch.as_mut() {
+            let zero_products = self.stats.products_on_zero_rows - zero_products;
+            run.observe(reuse.products, zero_products, reuse.entries);
+            // Rows the zero test ruled cost nothing; the reuse rules read about what they would
+            // have.
+            reuse.products += std::mem::take(&mut run.skipped);
+        }
         self.lane_reuse = reuse;
         #[cfg(feature = "research-reuse")]
         if let Some(earlier) = earlier_peak {
@@ -1608,7 +1611,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let sketched = self
             .sketch
             .as_ref()
-            .is_some_and(|run| run.admits(self.lane_reuse));
+            .is_some_and(super::sketch::SketchRun::admits);
         let field_copies = field_copies || sketched;
         #[cfg(feature = "research-sigf4-split")]
         let reducer_entries: u64 = reducer_rows.iter().map(|r| r.len() as u64).sum();
