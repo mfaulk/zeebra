@@ -618,3 +618,96 @@ fn test_the_basis_output_is_msolves_byte_for_byte() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// The quadrics over a wide prime, as an input file: with negative, unreduced and full-width
+/// coefficients, which the command line reduces before the library parses them.
+fn wide_quadrics(modulus: &str) -> String {
+    format!("x,y,z\n{modulus}\nx^2+y*z-3,\ny^2-x*z+1,\nz^2+x*y+{modulus}*x-2*x+5\n")
+}
+
+/// `--task` over a 256-bit field agrees with the library, for the basis and the lex basis.
+fn assert_wide_field_agrees<F: FiniteField>(modulus: &str, tag: &str) {
+    let minus = |k: u64| (F::zero() - F::new(k)).to_string();
+    let names = ["x", "y", "z"];
+    let system: Vec<MultivariatePolynomial<3, F>> = [
+        format!("x^2+y*z+{}", minus(3)),
+        format!("y^2+{}*x*z+1", minus(1)),
+        format!("z^2+x*y+{}*x+5", minus(2)),
+    ]
+    .iter()
+    .map(|text| MultivariatePolynomial::parse(text, names).expect("parses"))
+    .collect();
+    let dir = scratch(tag);
+    let path = dir.join("wide.ms");
+    std::fs::write(&path, wide_quadrics(modulus)).unwrap();
+    for (task, order) in [("gb", GREVLEX), ("lex", MonomialOrder::Lexicographic)] {
+        let out = stdout(&zeebra(&["-f", path.to_str().unwrap(), "--task", task]));
+        assert!(
+            out.contains(&format!("#field characteristic: {}\n", modulus)),
+            "{}",
+            out
+        );
+        let sorted = |basis: &[MultivariatePolynomial<3, F>]| {
+            let mut text: Vec<String> = basis.iter().map(|p| format!("{:?}", p)).collect();
+            text.sort();
+            text
+        };
+        assert_eq!(
+            sorted(&parsed::<3, F>(&out, names)),
+            sorted(&f4(&system, order).expect("library basis")),
+            "{} --task {}",
+            tag,
+            task
+        );
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// #1345: Goldilocks, and the pairing scalar fields that no `u64` characteristic names.
+#[test]
+fn test_the_wide_fields_are_served() {
+    use zeebra::fields::{
+        Bls12_381Fr, Bn254Fr, BLS12_381_FR_MODULUS_DECIMAL, BN254_FR_MODULUS_DECIMAL,
+    };
+    type Goldilocks = PrimeFieldElement64<18446744069414584321>;
+    assert_wide_field_agrees::<Goldilocks>("18446744069414584321", "goldilocks");
+    assert_wide_field_agrees::<Bn254Fr>(BN254_FR_MODULUS_DECIMAL, "bn254");
+    assert_wide_field_agrees::<Bls12_381Fr>(BLS12_381_FR_MODULUS_DECIMAL, "bls12-381");
+}
+
+#[test]
+fn test_wide_field_points_budgets_and_refusals() {
+    use zeebra::fields::BN254_FR_MODULUS_DECIMAL as BN254;
+    let dir = scratch("wide-edges");
+    let run = |text: String, extra: &[&str]| {
+        let path = dir.join("in.ms");
+        std::fs::write(&path, text).unwrap();
+        let mut arguments = vec!["-f", path.to_str().unwrap()];
+        arguments.extend(extra);
+        zeebra(&arguments)
+    };
+    // x = -1 and y = 2, so the answer needs a full-width residue.
+    let out = stdout(&run(
+        format!("x,y\n{BN254}\nx+1,\ny-2\n"),
+        &["--task", "solutions"],
+    ));
+    let minus_one = "21888242871839275222246405745257275088548364400416034343698204186575808495616";
+    assert_eq!(
+        listed(&out),
+        vec![format!("[[{}, 2]", minus_one)[1..].to_string()]
+    );
+
+    // A 256-bit prime with no compiled field, and a width past the range: unsupported input.
+    let refused = run(
+        wide_quadrics(zeebra::fields::CURVE25519_FQ_MODULUS_DECIMAL),
+        &[],
+    );
+    assert_eq!(refused.status.code(), Some(2), "{:?}", refused);
+    let names: Vec<String> = (1..=15).map(|i| format!("v{}", i)).collect();
+    let refused = run(format!("{}\n{BN254}\nv1-1\n", names.join(",")), &[]);
+    assert_eq!(refused.status.code(), Some(2), "{:?}", refused);
+
+    let stopped = run(wide_quadrics(BN254), &["--time-limit", "0.000000001"]);
+    assert_eq!(stopped.status.code(), Some(3), "{:?}", stopped);
+    let _ = std::fs::remove_dir_all(dir);
+}

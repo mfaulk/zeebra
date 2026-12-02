@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sage-zeebra"
+version = "0.3.0"
+description = "Sage interface to Zeebra: Gröbner bases and solving over finite fields"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+
+[project.urls]
+Repository = "https://github.com/mfaulk/zeebra"
+
+[tool.setuptools]
+packages = ["sage_zeebra"]

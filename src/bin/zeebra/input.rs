@@ -1,7 +1,6 @@
 //! The msolve input format: variables on line 1, the field on line 2, then the generators.
 
-use zeebra::grobner::external::{FieldSpec, Instance};
-use zeebra::MonomialOrder;
+use zeebra::integers::big_uint::BigUInt;
 
 /// The field line, before any question of whether this build serves it.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -10,6 +9,8 @@ pub enum Field {
     Zero,
     /// `p`: the prime field of that characteristic.
     Prime(u64),
+    /// `p` at or above `2^64`, in canonical decimal.
+    WidePrime(String),
     /// `p^k/m`: `GF(p^k)` modulo the polynomial whose base-`p` digits are `m`, as in the
     /// differential tool's `2^8/283`.
     Extension {
@@ -31,6 +32,12 @@ impl Field {
             })
         };
         let Some((power, modulus)) = line.split_once('/') else {
+            let line = line.trim();
+            if line.bytes().all(|b| b.is_ascii_digit()) && line.parse::<u64>().is_err() {
+                let p = BigUInt::from_dec_str(line)
+                    .map_err(|error| format!("the characteristic {:?}: {:?}", line, error))?;
+                return Ok(Self::WidePrime(p.to_dec_str()));
+            }
             return match number(line, "characteristic")? {
                 0 => Ok(Self::Zero),
                 1 => Err("characteristic 1 is not a field".to_string()),
@@ -47,32 +54,23 @@ impl Field {
             modulus: number(modulus, "modulus")?,
         })
     }
-
-    fn spec(&self) -> FieldSpec {
-        match *self {
-            Self::Zero => FieldSpec::prime(0).named("Q"),
-            Self::Prime(p) => FieldSpec::prime(p),
-            Self::Extension {
-                characteristic,
-                degree,
-                modulus,
-            } => FieldSpec::extension(characteristic, degree, modulus.to_string()),
-        }
-    }
 }
 
 /// A parsed input file.
 #[derive(Clone, Debug)]
 pub struct Input {
     pub field: Field,
-    pub instance: Instance,
+    /// The variables, greatest first.
+    pub variables: Vec<String>,
+    /// The generators, their coefficients reduced modulo a prime characteristic.
+    pub system: Vec<String>,
 }
 
 /// Read an msolve input file.
 ///
 /// Integer coefficients are reduced modulo a prime characteristic before they reach the
 /// polynomial parser, which accepts only canonical residues; msolve reduces them the same way.
-pub fn parse(text: &str, name: &str) -> Result<Input, String> {
+pub fn parse(text: &str) -> Result<Input, String> {
     let mut lines = text.lines().filter(|line| !line.trim().is_empty());
     let variables: Vec<String> = lines
         .next()
@@ -101,24 +99,23 @@ pub fn parse(text: &str, name: &str) -> Result<Input, String> {
             at + 1
         ));
     }
-    let generators = match field {
-        Field::Prime(p) => generators
+    let modulus = match &field {
+        Field::Prime(p) => Some(BigUInt::new_from_u64(*p)),
+        Field::WidePrime(p) => BigUInt::from_dec_str(p).ok(),
+        _ => None,
+    };
+    let system = match modulus {
+        Some(p) => generators
             .iter()
-            .map(|g| reduce_coefficients(g, p))
+            .map(|g| reduce_coefficients(g, &p))
             .collect(),
-        _ => generators,
+        None => generators,
     };
 
     Ok(Input {
-        instance: Instance::new(
-            name,
-            "input",
-            field.spec(),
-            variables,
-            generators,
-            MonomialOrder::GradedReverseLexicographic,
-        ),
         field,
+        variables,
+        system,
     })
 }
 
@@ -126,23 +123,21 @@ pub fn parse(text: &str, name: &str) -> Result<Input, String> {
 ///
 /// A digit run is a coefficient unless it follows `^` (an exponent) or continues an identifier
 /// (`x10`).
-fn reduce_coefficients(generator: &str, p: u64) -> String {
+pub fn reduce_coefficients(generator: &str, p: &BigUInt) -> String {
     let mut out = String::with_capacity(generator.len());
     let mut chars = generator.chars().peekable();
     let mut previous: Option<char> = None;
     while let Some(c) = chars.next() {
         let in_word = previous.is_some_and(|p| p.is_ascii_alphanumeric() || p == '_');
         if c.is_ascii_digit() && !in_word && previous != Some('^') {
-            let mut residue = u128::from(c as u8 - b'0');
-            let mut last = c;
+            let mut digits = c.to_string();
             while let Some(&d) = chars.peek().filter(|d| d.is_ascii_digit()) {
-                residue = (residue * 10 + u128::from(d as u8 - b'0')) % u128::from(p);
-                last = d;
+                digits.push(d);
                 chars.next();
             }
-            residue %= u128::from(p);
-            out.push_str(&residue.to_string());
-            previous = Some(last);
+            let coefficient = BigUInt::from_dec_str(&digits).expect("a run of decimal digits");
+            out.push_str(&(&coefficient % p).to_dec_str());
+            previous = Some('0');
             continue;
         }
         if !c.is_whitespace() {
@@ -159,22 +154,28 @@ mod tests {
 
     #[test]
     fn test_reads_the_three_part_layout_across_lines() {
-        let input = parse("x,y\n7\nx^2 + 9*y,\n  x*y\n - 1\n", "t").unwrap();
+        let input = parse("x,y\n7\nx^2 + 9*y,\n  x*y\n - 1\n").unwrap();
         assert_eq!(input.field, Field::Prime(7));
-        assert_eq!(input.instance.variables, vec!["x", "y"]);
-        assert_eq!(input.instance.system, vec!["x^2 + 2*y", "x*y  - 1"]);
+        assert_eq!(input.variables, vec!["x", "y"]);
+        assert_eq!(input.system, vec!["x^2 + 2*y", "x*y  - 1"]);
     }
 
     #[test]
     fn test_reduces_coefficients_but_not_exponents_or_names() {
-        assert_eq!(reduce_coefficients("12*x10^12 - 15", 7), "5*x10^12 - 1");
+        assert_eq!(
+            reduce_coefficients("12*x10^12 - 15", &BigUInt::new_from_u64(7)),
+            "5*x10^12 - 1"
+        );
         // 10^40 does not fit in u128; reduced digit by digit it still has a residue.
         let mut residue = 1u128;
         for _ in 0..40 {
             residue = residue * 10 % 2147483647;
         }
         assert_eq!(
-            reduce_coefficients(&format!("1{}*x", "0".repeat(40)), 2147483647),
+            reduce_coefficients(
+                &format!("1{}*x", "0".repeat(40)),
+                &BigUInt::new_from_u64(2147483647)
+            ),
             format!("{}*x", residue)
         );
     }
@@ -190,6 +191,10 @@ mod tests {
                 modulus: 283
             }
         );
+        assert_eq!(
+            Field::parse("18446744073709551616").unwrap(),
+            Field::WidePrime("18446744073709551616".to_string())
+        );
         assert!(Field::parse("1").is_err());
         assert!(Field::parse("-5").is_err());
         assert!(Field::parse("2^8").is_err());
@@ -197,12 +202,12 @@ mod tests {
 
     #[test]
     fn test_malformed_files_are_errors() {
-        assert!(parse("", "t").is_err());
-        assert!(parse("x,y\n", "t").is_err());
-        assert!(parse("x,y\n7\n", "t").is_err());
-        assert!(parse("x,x\n7\nx\n", "t").is_err());
-        assert!(parse("x,,y\n7\nx\n", "t").is_err());
-        assert!(parse("x,y\n7\nx,\n", "t").is_err());
-        assert!(parse("x,y\n7\nx,,y\n", "t").is_err());
+        assert!(parse("").is_err());
+        assert!(parse("x,y\n").is_err());
+        assert!(parse("x,y\n7\n").is_err());
+        assert!(parse("x,x\n7\nx\n").is_err());
+        assert!(parse("x,,y\n7\nx\n").is_err());
+        assert!(parse("x,y\n7\nx,\n").is_err());
+        assert!(parse("x,y\n7\nx,,y\n").is_err());
     }
 }

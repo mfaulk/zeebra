@@ -210,6 +210,30 @@ jobs:
           cargo build --profile ci-release --features research-sigf4 --example sig_f4_study
           tools/bench-job-smoke.sh target/ci-release/examples/sig_f4_study "$GITHUB_SHA" /tmp/bench-job-smoke  # $RUNNER_TEMP is under $HOME, which bench-job refuses
 
+  # Nightly (#1345): the interface against Sage's own Singular answers. Sage is a 1 GB install.
+  sage:
+    name: Sage interface
+    needs: changes
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build the binary
+        run: cargo build --profile ci-release --bin zeebra
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: sage
+          create-args: --channel conda-forge sage
+          cache-environment: true
+      - name: Agreement with Sage
+        run: micromamba run -n sage python bindings/sage/tests/sage_checks.py
+        env:
+          ZEEBRA: ${{ github.workspace }}/target/ci-release/zeebra
+
   lint:
     name: Format and lint
     needs: changes
@@ -321,6 +345,10 @@ jobs:
           bash tools/test/check-agent-authorship-test.sh
           python3 tools/test/check-driver-profiles-test.py
           python3 tools/test/migrate-f4-options-test.py
+
+      - name: Sage interface formats and exit statuses
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s bindings/sage/tests -p 'test_*.py'
 
       - name: M29 baseline campaign helpers
         if: ${{ !cancelled() }}
