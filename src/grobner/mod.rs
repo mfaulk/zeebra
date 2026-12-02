@@ -123,8 +123,8 @@ mod tests {
 
     use crate::{
         fields::{
-            Bls12_381FrModulus, Bn254Fr, Bn254FrModulus, Gf256, PallasFrModulus,
-            PrimeFieldElement256, PrimeModulus256, Secp256k1FqModulus, Zp2, Zp2147483647,
+            Bls12_377Fq, Bls12_381Fq, Bls12_381Fr, Bn254Fr, Gf256, PallasFr, Secp256k1Fq, Zp2,
+            Zp2147483647,
         },
         grobner::{
             benchmark_systems::{cyclic, planted},
@@ -168,21 +168,19 @@ mod tests {
     /// solver returns is re-evaluated against the original system rather than against the basis
     /// it was derived from.
     ///
-    /// Generic over the modulus so the two target fields run the same body and cannot drift.
-    fn the_whole_pipeline_over<M: PrimeModulus256>(seed: u64, decimals: [&str; 3]) {
-        type Z<M> = PrimeFieldElement256<M>;
-
+    /// Generic over the field so the target fields run the same body and cannot drift.
+    fn the_whole_pipeline_over<F: KnownOrder>(seed: u64, decimals: [&str; 3]) {
         let grevlex = MonomialOrder::GradedReverseLexicographic;
         let lex = MonomialOrder::Lexicographic;
 
         // Coordinates that are not small, so a truncated or mis-reduced coefficient would show.
-        let point: Vec<Z<M>> = decimals
+        let point: Vec<F> = decimals
             .iter()
-            .map(|d| <Z<M> as FiniteField>::from_str(d).expect("valid decimal"))
+            .map(|d| F::from_str(d).expect("valid decimal"))
             .collect();
-        let system = planted::<3, Z<M>>(&point);
+        let system = planted::<3, F>(&point);
 
-        let mut assignment = [Z::<M>::zero(); 3];
+        let mut assignment = [F::zero(); 3];
         assignment.copy_from_slice(&point);
         for polynomial in &system {
             assert!(
@@ -339,7 +337,7 @@ mod tests {
     /// The milestone's demonstration over BN254's 254-bit scalar field.
     #[test]
     fn test_the_whole_pipeline_over_bn254_fr() {
-        the_whole_pipeline_over::<Bn254FrModulus>(
+        the_whole_pipeline_over::<Bn254Fr>(
             1,
             ["7", "11", "98765432109876543210987654321098765432"],
         );
@@ -348,7 +346,7 @@ mod tests {
     /// The same, over BLS12-381's 255-bit scalar field, whose modulus differs in every limb.
     #[test]
     fn test_the_whole_pipeline_over_bls12_381_fr() {
-        the_whole_pipeline_over::<Bls12_381FrModulus>(
+        the_whole_pipeline_over::<Bls12_381Fr>(
             2,
             [
                 "3",
@@ -362,7 +360,7 @@ mod tests {
     /// (#1369): nothing above the field layer may assume the two original moduli.
     #[test]
     fn test_the_whole_pipeline_over_pallas_fr() {
-        the_whole_pipeline_over::<PallasFrModulus>(
+        the_whole_pipeline_over::<PallasFr>(
             3,
             [
                 "2",
@@ -375,13 +373,26 @@ mod tests {
     /// The same over secp256k1's base field, whose modulus fills all 256 bits.
     #[test]
     fn test_the_whole_pipeline_over_secp256k1_fq() {
-        the_whole_pipeline_over::<Secp256k1FqModulus>(
+        the_whole_pipeline_over::<Secp256k1Fq>(
             4,
             [
                 "17",
                 "115792089237316195423570985008687907853269984665640564039457584007908834671662",
                 "98765432109876543210987654321098765432109876543210",
             ],
+        );
+    }
+
+    /// The same over the 6-limb base fields (#1369), with `p - 1` as one coordinate of each.
+    #[test]
+    fn test_the_whole_pipeline_over_the_6_limb_fields() {
+        the_whole_pipeline_over::<Bls12_381Fq>(
+            5,
+            ["7", "98765432109876543210987654321098765432", "4002409555221667393417789825735904156556882819939007885332058136124031650490837864442687629129015664037894272559786"],
+        );
+        the_whole_pipeline_over::<Bls12_377Fq>(
+            6,
+            ["3", "98765432109876543210987654321098765432", "258664426012969094010652733694893533536393512754914660539884262666720468348340822774968888139573360124440321458176"],
         );
     }
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """tools/campaign_record.py: a generated `--input-only` row as a valid corpus-instance-v1 record."""
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -85,6 +86,46 @@ class CampaignRecord(unittest.TestCase):
             campaign.record(signed(dict(ROW, generators=['x3 + 1'])), 'sig_f4_study', REVISION)
         with self.assertRaises(ValueError):
             campaign.record(ROW, 'sig_f4_study', 'not-a-sha')
+
+    # The gamba format, written by hand: trailing commas, spaces and a final generator without one.
+    FIXTURE = b'a, b, \n31,\n2*a^2 - 2*b^2 - 1,\n-a*b^3 + 40*b,\n'
+
+    def test_gamba_fixture_becomes_a_valid_record(self):
+        r = campaign.gamba_record(self.FIXTURE, 'examples/toy_d_2_q_13-15.txt', REVISION)
+        self.assertEqual(r['id'], 'gamba/toy_d_2_q_13-15')
+        self.assertEqual(r['variables'], ['a', 'b'])
+        self.assertEqual(r['field']['characteristic'], '31')
+        self.assertEqual(r['equations'][1], [dict(exponents=[1, 3], coefficient=['30']),
+                                             dict(exponents=[0, 1], coefficient=['9'])])
+        self.assertEqual(r['lineage']['family_parameters'], dict(d=2, q=13))
+        self.assertEqual(r['source']['revision'], REVISION)
+        self.assertTrue(r['source']['url'].endswith(f'{REVISION}/examples/toy_d_2_q_13-15.txt'))
+        self.assertEqual([t['description'] for t in r['transformations']],
+                         ['gamba fixture, file sha256 ' + hashlib.sha256(self.FIXTURE).hexdigest()])
+
+    def test_gamba_fixture_equal_to_a_known_row_takes_its_lineage(self):
+        known = campaign.record(signed(dict(ROW, name='toy-2', generators=[
+            '30*x1*x2^3+9*x2', '2*x1^2+29*x2^2+30'])), 'm33_qualify', REVISION)
+        r = campaign.gamba_record(self.FIXTURE, 'toy-15.txt', REVISION, same_as=[known])
+        for key in ('formulation_id', 'family_id', 'support_id', 'family_parameters'):
+            self.assertEqual(r['lineage'][key], known['lineage'][key])
+        self.assertIn('toy-2@gf31', r['transformations'][1]['description'])
+        # One coefficient apart is a different row.
+        other = self.FIXTURE.replace(b'40', b'41')
+        r = campaign.gamba_record(other, 'toy-15.txt', REVISION, same_as=[known])
+        self.assertEqual(r['lineage']['formulation_id'], 'gamba/toy')
+
+    def test_gamba_refusals(self):
+        for data, name, revision in [
+                (self.FIXTURE.replace(b'31', b'0'), 'toy-0.txt', REVISION),
+                (self.FIXTURE.replace(b'31', b'33'), 'toy-33.txt', REVISION),
+                (self.FIXTURE.replace(b'a*b^3', b'c*b^3'), 'toy-15.txt', REVISION),
+                (self.FIXTURE.replace(b'-a*b', b',a*b'), 'toy-15.txt', REVISION),
+                (self.FIXTURE, 'reimer3-15.txt', REVISION),
+                (b'a, b\n31\n', 'toy-15.txt', REVISION),
+                (self.FIXTURE, 'toy-15.txt', 'f18c2db3')]:
+            with self.assertRaises(ValueError, msg=(data, name, revision)):
+                campaign.gamba_record(data, name, revision)
 
     def test_command_line_reads_back_to_back_rows(self):
         text = json.dumps(ROW, indent=2) + '\n' + json.dumps(signed(dict(ROW, name='mq-dense-2-s8')))
