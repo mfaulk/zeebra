@@ -1565,7 +1565,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .map_or(0, |lane| lane.cell_bytes());
         // #1296's census reduces its combinations against field rows.
         #[cfg(feature = "research-run-test")]
-        let lane = lane.filter(|_| self.options.run_test.is_none());
+        let lane = lane.filter(|_| self.options.run_test.is_none() && !self.options.row_sketch);
         self.stats.lane_batches += usize::from(lane.is_some());
         // #1407. The density trace of `research-work` reads the touched path's counters.
         let scan = lane.is_none()
@@ -1716,6 +1716,16 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 true,
             )
         });
+        #[cfg(feature = "research-run-test")]
+        let mut sketch = (self.options.row_sketch && !phase_a).then(|| {
+            super::row_sketch::RowSketch::<N, F>::new(
+                self.stats.batches,
+                block.rows,
+                block.sigs,
+                block.at,
+                order,
+            )
+        });
         let mut next = 0;
         loop {
             let from_targets = match (targets.get(next), promoted.last()) {
@@ -1755,6 +1765,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     },
                 );
             }
+            #[cfg(feature = "research-run-test")]
+            if let Some(sketch) = sketch.as_mut() {
+                sketch.before(&t, &entries);
+            }
+            #[cfg(feature = "research-run-test")]
+            let mut cascaded = false;
             #[cfg(feature = "research-sigf4-split")]
             let mut cascade = 0u64;
             #[cfg(feature = "research-lane-census")]
@@ -1775,6 +1791,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     #[cfg(feature = "research-sigf4-split")]
                     {
                         cascade += pivot.products();
+                    }
+                    #[cfg(feature = "research-run-test")]
+                    {
+                        cascaded = true;
                     }
                     Some(pivot)
                 } else {
@@ -1809,6 +1829,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             {
                 census.after(index, kind, earlier + later);
             }
+            #[cfg(feature = "research-run-test")]
+            if let Some(sketch) = sketch.as_mut() {
+                sketch.after(kind, earlier + later, cascaded, index.is_none());
+            }
             #[cfg(any(test, feature = "research-sigf4"))]
             if kind != Kind::Zero {
                 kind = self.inject_false_zero(&t, kind);
@@ -1818,6 +1842,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 for (_, v) in &mut out {
                     *v *= inverse;
                 }
+            }
+            #[cfg(feature = "research-run-test")]
+            if let (Some(sketch), Kind::Element) = (sketch.as_mut(), kind) {
+                sketch.element(&out);
             }
             if kind == Kind::Element {
                 let lead = out[0].0;
@@ -1856,6 +1884,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(feature = "research-run-test")]
         if let Some(census) = cross_census {
             self.stats.run_test_cross.push(census.finish());
+        }
+        #[cfg(feature = "research-run-test")]
+        if let Some(sketch) = sketch {
+            self.stats.row_sketch.push(sketch.record);
         }
         #[cfg(feature = "research-reuse")]
         self.census_reuse(
