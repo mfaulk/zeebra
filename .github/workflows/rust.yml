@@ -492,7 +492,7 @@ jobs:
   # A scheduled failure would otherwise reach only the owner's email; an open issue reaches `orient`.
   nightly-report:
     name: Report nightly failure
-    needs: [changes, test, doctest, research, release-tests, bench-smoke, lint, msrv, agent-scripts]
+    needs: [changes, test, doctest, research, release-tests, bench-smoke, sage, lint, msrv, agent-scripts]
     if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     permissions:
@@ -517,7 +517,7 @@ jobs:
 
   complete:
     name: CI complete
-    needs: [changes, test, doctest, research, release-tests, bench-smoke, lint, msrv, agent-scripts, merge-staleness]
+    needs: [changes, test, doctest, research, release-tests, bench-smoke, sage, lint, msrv, agent-scripts, merge-staleness]
     if: always()
     runs-on: ubuntu-latest
     steps:
