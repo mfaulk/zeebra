@@ -11,6 +11,7 @@ pub mod fglm;
 pub mod field_equations;
 pub mod gf2_points;
 pub mod hilbert;
+pub mod ideal_operations;
 pub mod pairs;
 pub mod planning;
 pub mod probabilistic;
@@ -78,6 +79,9 @@ pub use hilbert::{
     is_homogeneous, leading_generators_by_degree, monomials_of_degree, top_forms,
     BigradedHilbertSeries, DegreeAgreement, HilbertComparison, HilbertError, HilbertSeries,
     SemiregularSeries,
+};
+pub use ideal_operations::{
+    ideal_quotient, intersect, saturate, saturate_by_variable, IdealOperationError,
 };
 pub use pairs::{
     CriterionCounts, CriticalPair, PairCriteria, PairQueue, PairQueueFootprint, PairSchedule,

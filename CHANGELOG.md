@@ -9,6 +9,8 @@ change to `y` may break the public API.
 
 ### Added
 
+- `grobner::{saturate, saturate_by_variable, ideal_quotient, intersect}` (#1356): saturation,
+  ideal quotients and intersections by elimination, under the caller's order and F4 budgets.
 - `F4Options::prime64_lane` (#1409), off at every preset. It runs conventional F4's serial
   structured forward pass in the 64-bit lane (`u128` cells, one reduction per column) for a prime
   from 2^32 up whose field offers it, such as Goldilocks or 2^64 - 59. The echelon form and the
