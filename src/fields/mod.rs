@@ -8,9 +8,11 @@ mod extension_field;
 mod finite_field;
 mod irreducible_polynomials;
 mod montgomery_256;
+mod montgomery_384;
 mod prime_field_128;
 mod prime_field_256;
 mod prime_field_32;
+mod prime_field_384;
 mod prime_field_64;
 mod runtime_prime;
 mod sqrt;
@@ -42,6 +44,10 @@ pub use prime_field_256::{
     SECP256K1_FR_MODULUS_DECIMAL, VESTA_FR_MODULUS_DECIMAL,
 };
 pub use prime_field_32::PrimeFieldElement32;
+pub use prime_field_384::{
+    Bls12_377Fq, Bls12_377FqModulus, Bls12_381Fq, Bls12_381FqModulus, PrimeFieldElement384,
+    PrimeModulus384, BLS12_377_FQ_MODULUS_DECIMAL, BLS12_381_FQ_MODULUS_DECIMAL,
+};
 pub use prime_field_64::PrimeFieldElement64;
 pub use runtime_prime::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
 pub use sqrt::legendre_symbol;
