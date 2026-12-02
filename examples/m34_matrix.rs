@@ -1898,6 +1898,8 @@ mod tests {
                     task: Task::GrevlexBasis,
                     seed: None,
                     lane_census: None,
+                    column_basis: false,
+                    id_terms: false,
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();
