@@ -522,6 +522,8 @@ design. Reading RAPL energy as a user needs a similar step (`chmod 0444` on
 `tools/campaign_record.py`:
 - Katsura, Eco, Cyclic and Noon up to 16 variables;
 - Reimer, from `m33_qualify`;
+- the planted affine bilinear rows of #1034's census, as `bilinear-KxL-sS` (`K + L` equations at
+  full support, the first `K` variables being the `x` block), up to 18 variables;
 - the seeded MQ families, with dense planted MQ at any size `sig_f4_study --generate` builds.
 
 The tool reads the rows that `--input-only` prints, and writes a catalog that carries the
