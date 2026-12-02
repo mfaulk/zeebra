@@ -1,11 +1,11 @@
 //! #1442 gap 8: the engines carry the challenge campaign's 26 variables and its degrees.
 
-use super::sig_f4;
+use super::{dispatch::f4_signature, sig_f4, SigF4Error};
 use crate::{
     fields::{Zp2147483647, Zp31},
     grobner::{
         benchmark_systems::{bilinear, BilinearSpec},
-        f4_reported, F4Options,
+        f4_reported, F4Error, F4Options, StopKind,
     },
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial, One, Zero,
 };
@@ -73,16 +73,35 @@ fn engines_carry_exponents_past_sixteen_bits() {
     }
 }
 
-/// Past `u32` exponents the product is refused by a panic, never a wrap (#1505).
+/// Past `u32` degrees every entry point refuses with a typed resource stop, under both graded orders,
+/// and neither panics nor wraps (#1505).
 #[test]
-#[should_panic(expected = "monomial exponent overflow")]
-fn f4_panics_past_the_u32_edge() {
-    let _ = f4_reported(&binomials(u32::MAX - 1), GREVLEX, &F4Options::default());
+fn degrees_past_the_u32_edge_are_refused() {
+    let system = binomials(u32::MAX - 1);
+    let refused = |error: F4Error| {
+        assert!(matches!(error, F4Error::DegreeTooLarge { .. }), "{error:?}");
+        assert_eq!(error.stop_kind(), StopKind::Resource);
+    };
+    for order in [GREVLEX, MonomialOrder::GradedLexicographic] {
+        refused(
+            f4_reported(&system, order, &F4Options::default())
+                .0
+                .unwrap_err(),
+        );
+        match f4_signature(&system, order, &F4Options::default()).unwrap_err() {
+            SigF4Error::Budget(error) => refused(error),
+            other => panic!("{other:?}"),
+        }
+    }
+    match sig_f4(&system, GREVLEX).unwrap_err() {
+        SigF4Error::Budget(error) => refused(error),
+        other => panic!("{other:?}"),
+    }
 }
 
-/// As [`f4_panics_past_the_u32_edge`], for the signature engine.
+/// The refusal starts at the edge: exponents of 2^29 still complete, in both engines.
 #[test]
-#[should_panic(expected = "monomial exponent overflow")]
-fn sig_f4_panics_past_the_u32_edge() {
-    let _ = sig_f4(&binomials(u32::MAX - 1), GREVLEX);
+fn degrees_below_the_edge_are_not_refused() {
+    let small = both(&binomials(40)).len();
+    assert_eq!(both(&binomials(1 << 29)).len(), small);
 }

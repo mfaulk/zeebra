@@ -1,0 +1,19 @@
+# Challenge campaign manifest (#1442, for #1441)
+
+`manifest.json` names every row of the campaign's family issues, with its frozen identity, role,
+task contract and first tier. It holds no result. `tools/campaign_manifest.py` validates it and
+builds the `m34_matrix --catalog` file; `docs/guide/benchmarking.md`, *The challenge campaign's
+manifest and tiers*, has the commands.
+
+- **Identity** is what #1441 asks of every row: characteristic, order, variable and equation counts,
+  degree profile, whether a field equation is present, and the normalized input digest. `catalog`
+  refuses a row that regenerates differently.
+- **Roles:** `smoke` (a small row per family for the end-to-end check), `control`, `initial`,
+  `next`, `stretch`, `separate` (MinRank's `d = 3` target), and `quoted`. A `quoted` row is an M36 or
+  M37 panel size: the campaign cites its record and does not run it, so it has no tier. #1452's
+  Katsura-13 is a `control` for the conversion and not a basis read.
+- **The second-field and fresh-seed rows** that depend on which rung completes are not here. Add them
+  with `catalog --freeze` once that is known.
+- **The MinRank rows** are public gamba fixtures under GPL-3.0. The manifest holds their revision,
+  SHA-256 and digest, not their equations. Their parameters are the file name's, uninterpreted
+  (#1451).

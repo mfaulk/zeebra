@@ -269,6 +269,29 @@ Nothing new is journaled, so every journal written before this schema replays un
   nothing: the attempt stays at the status it already had, which is `completed-unverified` unless
   its own check passed.
 
+### 8.1.1 Campaign classes (#1441, #1442)
+
+`report --json` also gives each selection record a `campaign` object, and `counts.campaign` the
+totals. `campaign_class()` in `tools/bench-job` derives it, so nothing new is journaled. `class` is
+one of:
+
+| Class | From |
+|---|---|
+| `completion` | `completed-verified`, `completed-unverified` |
+| `internal-limit-refusal` | `memory-refusal`, or a conversion limit (`QuotientDimensionExceeded`, `OperatorStorageExceeded` and the other `FglmError` and `SolveError` limits) |
+| `memory-stop` | `rss-limit` |
+| `timeout` | `timeout`, or a conversion's `DeadlineExceeded` |
+| `unsupported-capability` | `unsupported`, or a conversion's `PositiveDimensional` |
+| `infrastructure-failure` | `process-failure`, `not-run`, and a contaminated completion or timeout |
+
+- **A refusal says what bound it:** `limit` is the error variant, `value` the limit's value and
+  `charge` what was needed at the stop. `charge` is null where the error does not carry one
+  (`TooManyRows`, `TooManyColumns`, `QuotientDimensionExceeded`).
+- **`incorrect-output` is a seventh value, outside the six.** A wrong answer stops its rung and is
+  filed as a bug. It is never a bounded negative result.
+- **The selection status is unchanged.** It still reads a conversion limit as `process-failure`, so
+  the committed lex studies replay as they did.
+
 ### 8.2 What a child reports
 
 Every key below is optional. A child reporting none of them reads as a completion when it exits 0,
