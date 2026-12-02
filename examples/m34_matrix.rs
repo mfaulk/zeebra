@@ -88,7 +88,8 @@
 //! attempt reports `peak_live_entries`, `max_matrix_rows` and `max_matrix_columns` (conventional
 //! arms; zero when the dispatcher's signature route answered) or `peak_live_bytes` (`sig`).
 //! `--matrix-side N` sets `F4Limits::max_matrix_rows` and `max_matrix_columns` on the conventional
-//! arms, which Adaptive's signature attempt reads scaled as the dispatcher scales any caller's.
+//! arms, which Adaptive's signature attempt reads scaled as the dispatcher scales any caller's, and
+//! `SigF4Options`' on `sig` (#1442). Either flag replaces `--research-envelope`'s figure for it.
 //!
 //! `--conversion-dimension N` and `--conversion-mb N` (#1442, for #1452) set the limits `--task lex`
 //! and `point` convert under: `FglmOptions::max_quotient_dimension`, which caps the classical walk,
@@ -750,15 +751,17 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         reference_pairs: args.reference_pairs,
         id_terms: args.id_terms.unwrap_or(default.id_terms),
         max_live_bytes: args.live_budget.map_or(default.max_live_bytes, Some),
+        max_matrix_rows: args.matrix_side.unwrap_or(default.max_matrix_rows),
+        max_matrix_columns: args.matrix_side.unwrap_or(default.max_matrix_columns),
         ..zeebra::grobner::sigf4::SigF4Options::default()
     };
     if !args.research_envelope {
         return shipping;
     }
     zeebra::grobner::sigf4::SigF4Options {
-        max_matrix_rows: RESEARCH_MATRIX_SIDE,
-        max_matrix_columns: RESEARCH_MATRIX_SIDE,
-        max_live_bytes: Some(RESEARCH_LIVE_BYTES),
+        max_matrix_rows: args.matrix_side.unwrap_or(RESEARCH_MATRIX_SIDE),
+        max_matrix_columns: args.matrix_side.unwrap_or(RESEARCH_MATRIX_SIDE),
+        max_live_bytes: Some(args.live_budget.unwrap_or(RESEARCH_LIVE_BYTES)),
         ..shipping
     }
 }
@@ -1739,6 +1742,35 @@ mod tests {
         assert_eq!(
             options(&a).limits.max_live_bytes,
             zeebra::grobner::F4Options::default().limits.max_live_bytes
+        );
+    }
+
+    /// #1442: explicit limits reach the forced signature arm, with and without the envelope, whose
+    /// figures stand only where no flag replaces them.
+    #[cfg(feature = "research-sigf4")]
+    #[test]
+    fn explicit_limits_reach_the_signature_arm() {
+        let wall = Duration::from_secs(9);
+        let limits = |flags: &[&str]| {
+            let o = sig_options(
+                &args(&[&["--engine", "sig"], flags].concat()).unwrap(),
+                wall,
+            );
+            (o.max_matrix_rows, o.max_matrix_columns, o.max_live_bytes)
+        };
+        let default = zeebra::grobner::sigf4::SigF4Options::default();
+        let side = ["--matrix-side", "50000000"];
+        let live = ["--live-budget-mb", "200000"];
+        assert_eq!(
+            limits(&side),
+            (50_000_000, 50_000_000, default.max_live_bytes)
+        );
+        let both = [&side[..], &live[..]].concat();
+        let expected = (50_000_000, 50_000_000, Some(200_000_000_000));
+        assert_eq!(limits(&both), expected);
+        assert_eq!(
+            limits(&[&["--research-envelope"], &both[..]].concat()),
+            expected
         );
     }
 
