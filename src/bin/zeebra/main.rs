@@ -96,6 +96,8 @@ enum Derived {
     Eliminate(usize),
     /// `--task dimension`: Krull dimension and degree, from the grevlex leading-term ideal.
     Dimension,
+    /// `--task saturate --by <g>`: `I : g^∞`, by eliminating `t` from `I + ⟨1 − t·g⟩`.
+    Saturate,
 }
 
 /// What the command was asked to do.
@@ -105,6 +107,8 @@ struct Arguments {
     /// The contract task run. A [`Derived`] task runs [`Task::ReducedGrobnerBasis`].
     task: Task,
     derived: Option<Derived>,
+    /// `--by`: the polynomial `--task saturate` saturates by.
+    saturate_by: Option<String>,
     threads: usize,
     time_limit: Option<Duration>,
     conversion: ConversionStrategy,
@@ -179,8 +183,12 @@ OPTIONS
                                eliminate     reduced basis of the elimination ideal of the
                                              first k variables; needs --eliminate <k>
                                dimension     Krull dimension, degree and Hilbert series
+                               saturate      reduced basis of the saturation I : g^inf;
+                                             needs --by <g>
         --eliminate <k>        With --task eliminate: how many leading variables to eliminate,
                                from 1 to one fewer than the variable count.
+        --by <g>               With --task saturate: the polynomial to saturate by, in the
+                               input's variables, such as x1*x2-1.
     -t, --threads <n>          Worker threads. Default: every available core.
         --time-limit <s>       Stop after this many seconds, with exit status 3.
         --conversion <s>       adaptive (default) | classical | wiedemann. How FGLM converts;
@@ -227,6 +235,7 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         output: None,
         task: Task::ReducedGrobnerBasis,
         derived: None,
+        saturate_by: None,
         threads: std::thread::available_parallelism().map_or(1, usize::from),
         time_limit: None,
         conversion: ConversionStrategy::default(),
@@ -258,10 +267,11 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
                 (parsed.derived, eliminating) = match task.as_str() {
                     "eliminate" => (None, true),
                     "dimension" => (Some(Derived::Dimension), false),
+                    "saturate" => (Some(Derived::Saturate), false),
                     _ => (None, false),
                 };
                 parsed.task = match task.as_str() {
-                    "eliminate" | "dimension" => Task::ReducedGrobnerBasis,
+                    "eliminate" | "dimension" | "saturate" => Task::ReducedGrobnerBasis,
                     "gb" => Task::ReducedGrobnerBasis,
                     "lex" => Task::LexBasisByConversion,
                     "eliminant" => Task::UnivariateEliminant,
@@ -270,6 +280,7 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
                     other => return Err(bad(format!("unknown task {:?}", other))),
                 }
             }
+            "--by" => parsed.saturate_by = Some(value()?),
             "--eliminate" => {
                 let text = value()?;
                 eliminate = Some(text.parse::<usize>().ok().filter(|&k| k > 0).ok_or_else(
@@ -353,6 +364,18 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         (false, Some(_)) => return Err(bad("--eliminate needs --task eliminate".to_string())),
         (false, None) => {}
     }
+    match (
+        parsed.derived == Some(Derived::Saturate),
+        &parsed.saturate_by,
+    ) {
+        (true, None) => {
+            return Err(bad(
+                "--task saturate needs --by <g>, the polynomial to saturate by".to_string(),
+            ))
+        }
+        (false, Some(_)) => return Err(bad("--by needs --task saturate".to_string())),
+        _ => {}
+    }
     if probabilistic {
         if parsed.task == Task::AllFiniteFieldSolutions {
             return Err(bad(
@@ -426,6 +449,22 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
             .map_err(|error| Exit::new(EXIT_FAILURE, error.to_string()))?;
         instance.order = MonomialOrder::Block(blocks);
     }
+    if arguments.derived == Some(Derived::Saturate) {
+        // Rabinowitsch: I : g^∞ = (I + <1 - t*g>) ∩ k[x], with t first so the two-block order
+        // eliminates it as `--task eliminate --eliminate 1` would.
+        let by = arguments.saturate_by.as_deref().unwrap_or_default();
+        let t = fresh_variable(&variables);
+        let generator = rabinowitsch(&t, by)
+            .map_err(|error| Exit::new(EXIT_BAD_INPUT, format!("--by {:?}: {}", by, error)))?;
+        instance.variables.insert(0, t);
+        instance.system.push(generator);
+        let grevlex = BlockOrderKind::GradedReverseLexicographic;
+        let blocks = BlockOrder::checked(instance.variables.len(), 1, grevlex, grevlex)
+            .map_err(|error| Exit::new(EXIT_FAILURE, error.to_string()))?;
+        instance.order = MonomialOrder::Block(blocks);
+    }
+    // The width the solver runs at: one more than the input's for saturation.
+    let width = instance.variables.len();
 
     let mut solver = ZeebraSolver::new()
         .with_f4_options(F4Options {
@@ -440,9 +479,9 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
         .serving_solution_tasks();
     let built_in = ZeebraSolver::built_in_instantiations()
         .iter()
-        .any(|(p, widths)| *p == characteristic && widths.contains(&variables.len()));
+        .any(|(p, widths)| *p == characteristic && widths.contains(&width));
     if !built_in {
-        solver = serve_at_runtime(solver, characteristic, variables.len())?;
+        solver = serve_at_runtime(solver, characteristic, width)?;
     }
     // Without --time-limit nothing stops the run on the clock; the contract still needs a value.
     let wall = arguments
@@ -469,8 +508,7 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
                 format!(
                     "GF({}) with {} variables is not built into this binary; zeebra --help lists \
                      the pairs it serves",
-                    characteristic,
-                    variables.len()
+                    characteristic, width
                 ),
             ))
         }
@@ -521,6 +559,17 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
             )
             .map_err(render_failed);
         }
+        Some(Derived::Saturate) => {
+            let mut kept = Vec::new();
+            for element in answer.basis.ok_or_else(|| missing("basis"))? {
+                if output::free_of_first(&element, &instance.variables, 1).map_err(render_failed)? {
+                    kept.push(element);
+                }
+            }
+            let by = arguments.saturate_by.as_deref().unwrap_or_default();
+            return output::saturation(&kept, &variables, by, characteristic, guarantee.as_ref())
+                .map_err(render_failed);
+        }
         Some(Derived::Dimension) => {
             let leading = answer
                 .invariants
@@ -565,6 +614,66 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
     };
     rendered
         .map_err(|error| Exit::new(EXIT_FAILURE, format!("cannot render the answer: {}", error)))
+}
+
+/// A variable name the input does not use, for the `t` of the Rabinowitsch construction: `t`, or
+/// else the first free `t1`, `t2`, ... (letters and digits only, as the polynomial parser reads).
+fn fresh_variable(variables: &[String]) -> String {
+    let mut name = "t".to_string();
+    let mut suffix = 0;
+    while variables.contains(&name) {
+        suffix += 1;
+        name = format!("t{}", suffix);
+    }
+    name
+}
+
+/// `1 - t*g`, written out term by term because the input grammar has no parentheses.
+///
+/// `g` is a sum of terms in the input's grammar, where `+` and `-` only ever separate terms: an
+/// exponent is a non-negative integer, so neither sign can appear inside a term.
+fn rabinowitsch(t: &str, g: &str) -> Result<String, String> {
+    let g: String = g.chars().filter(|c| !c.is_whitespace()).collect();
+    if g.is_empty() {
+        return Err("an empty polynomial".to_string());
+    }
+    if let Some(c) = g.chars().find(|c| matches!(c, '(' | ')' | ',')) {
+        return Err(format!("{:?} is not part of the input grammar", c));
+    }
+    // The term's sign flips: 1 - t*(+a) is 1 - a*t, and 1 - t*(-a) is 1 + a*t. A leading
+    // coefficient stays first, where the grammar expects it.
+    let flush = |sign: char, term: &str, generator: &mut String| {
+        if term.is_empty() {
+            return Err("a sign with no term after it".to_string());
+        }
+        generator.push(if sign == '-' { '+' } else { '-' });
+        match term.split_once('*') {
+            Some((coefficient, rest)) if coefficient.chars().all(|c| c.is_ascii_digit()) => {
+                generator.push_str(&format!("{}*{}*{}", coefficient, t, rest))
+            }
+            None if term.chars().all(|c| c.is_ascii_digit()) => {
+                generator.push_str(&format!("{}*{}", term, t))
+            }
+            _ => generator.push_str(&format!("{}*{}", t, term)),
+        }
+        Ok(())
+    };
+    let mut generator = "1".to_string();
+    let mut sign = '+';
+    let mut term = String::new();
+    for (i, c) in g.chars().enumerate() {
+        if c == '+' || c == '-' {
+            if i > 0 {
+                flush(sign, &term, &mut generator)?;
+                term.clear();
+            }
+            sign = c;
+        } else {
+            term.push(c);
+        }
+    }
+    flush(sign, &term, &mut generator)?;
+    Ok(generator)
 }
 
 /// The Hilbert series numerator of the monomial ideal the `leading` monomials generate.
@@ -665,6 +774,26 @@ mod tests {
         let dimension = parsed(&["-f", "x", "--task", "dimension"]);
         assert_eq!(dimension.derived, Some(Derived::Dimension));
         assert_eq!(parsed(&["-f", "x", "--task", "lex"]).derived, None);
+        let saturate = parsed(&["-f", "x", "--task", "saturate", "--by", "x*y-1"]);
+        assert_eq!(saturate.derived, Some(Derived::Saturate));
+        assert_eq!(saturate.saturate_by.as_deref(), Some("x*y-1"));
+    }
+
+    // 1 - t*g term by term, each sign flipped and each coefficient kept first.
+    #[test]
+    fn test_rabinowitsch_writes_one_minus_t_g() {
+        assert_eq!(rabinowitsch("t", "x").unwrap(), "1-t*x");
+        assert_eq!(
+            rabinowitsch("t", "x^2 - 3*y + 5").unwrap(),
+            "1-t*x^2+3*t*y-5*t"
+        );
+        assert_eq!(rabinowitsch("t", "-x*y").unwrap(), "1+t*x*y");
+        for bad in ["", "x+", "x+-y", "(x)", "x,y"] {
+            assert!(rabinowitsch("t", bad).is_err(), "{:?}", bad);
+        }
+        let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(fresh_variable(&names(&["x", "y"])), "t");
+        assert_eq!(fresh_variable(&names(&["t", "t1", "x"])), "t2");
     }
 
     // #1336: --probabilistic sets the whole-call bound and the seed it was given.
@@ -715,6 +844,9 @@ mod tests {
             &["-f", "x", "--task", "eliminate", "--eliminate", "0"],
             &["-f", "x", "--eliminate", "1"],
             &["-f", "x", "--task", "gb", "--eliminate", "1"],
+            &["-f", "x", "--task", "saturate"],
+            &["-f", "x", "--by", "y"],
+            &["-f", "x", "--task", "dimension", "--by", "y"],
         ] {
             let Err(exit) = arguments(list) else {
                 panic!("{:?} should be refused", list)

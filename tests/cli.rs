@@ -484,6 +484,66 @@ fn test_eliminate_and_dimension_answer_known_ideals() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+// #1357: --task saturate is the library's `saturate`, and removes the component where g vanishes.
+#[test]
+fn test_saturate_agrees_with_the_library() {
+    let dir = scratch("saturate");
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let saturate =
+        |path: &str, by: &str| stdout(&zeebra(&["-f", path, "--task", "saturate", "--by", by]));
+
+    // The line x = 0 and the point (1, 0): saturating by x leaves the point.
+    let component = file("component.ms", "x,y\n32003\nx*y,x^2-x\n");
+    let out = saturate(&component, "x");
+    assert!(out.contains("#variable order:       x, y\n"), "{}", out);
+    assert!(out.contains("#saturated by:         x\n"), "{}", out);
+    let mut point = listed(&out);
+    point.sort();
+    assert_eq!(point, vec!["1*x^1+32002", "1*y^1"], "{}", out);
+
+    // A multi-term g, against the library's saturation.
+    let names = ["x", "y", "z"];
+    let texts = ["x^3*y-x*z", "x*y^2-x*z^2", "y*z^2-z"];
+    let path = file("three.ms", &format!("x,y,z\n32003\n{}\n", texts.join(",")));
+    let by = "x^2 - 3*y + 5";
+    let ideal: Vec<MultivariatePolynomial<3, Zp32003>> = texts
+        .iter()
+        .map(|t| MultivariatePolynomial::parse(t, names).unwrap())
+        .collect();
+    let g = MultivariatePolynomial::parse("x^2-3*y+5", names).unwrap();
+    let library = zeebra::grobner::saturate::<3, 4, _>(
+        &ideal,
+        &g,
+        GREVLEX,
+        &zeebra::grobner::F4Options::default(),
+    )
+    .unwrap();
+    let mut ours: Vec<String> = parsed::<3, Zp32003>(&saturate(&path, by), names)
+        .iter()
+        .map(|p| format!("{:?}", p))
+        .collect();
+    let mut theirs: Vec<String> = library.iter().map(|p| format!("{:?}", p)).collect();
+    ours.sort();
+    theirs.sort();
+    assert_eq!(ours, theirs);
+
+    // Saturating by something in the ideal is the unit ideal; a malformed --by is bad input.
+    assert_eq!(listed(&saturate(&component, "x*y")), vec!["1"]);
+    let code = |by: &str| {
+        zeebra(&["-f", &component, "--task", "saturate", "--by", by])
+            .status
+            .code()
+    };
+    assert_eq!(code("(x)"), Some(1));
+    assert_eq!(code("x+"), Some(1));
+    assert_eq!(code("q"), Some(1));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn test_exit_statuses_distinguish_input_support_and_limits() {
     let dir = scratch("exit");

@@ -9,6 +9,8 @@ change to `y` may break the public API.
 
 ### Added
 
+- `zeebra --task saturate --by <g>` (#1357): the saturation `I : g^∞` from the command line, by
+  the Rabinowitsch construction on the `eliminate` path.
 - `F4Options::forward_lane_min_reuse` (#1308), 40 at every preset, and
   `F4Options::FORWARD_LANE_MIN_REUSE`. With `prime31_lane` or `prime64_lane` set, a batch's serial
   forward pass takes the lane only when the batch before it did at least that many row operations
