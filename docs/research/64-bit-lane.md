@@ -3,6 +3,7 @@
 **Status:** the lane, its carry proof as tests and its wiring into the signature engine are in
 (laptop stage, 2026-12-01). The engine's switch, `SigF4Options::prime64_lane`, is **off by
 default**: the issue's acceptance read is the bench host's, against the column scan of #1407.
+**That read rejected it as a default** ([`reducer-column-scan.md`](reducer-column-scan.md) §6).
 
 **Measured at:** `dc49376b` (branch `perf/1408-u128-lane`) against `fb2c1966` (`origin/main`).
 Apple M4 Pro laptop, unpinned, other agents' builds running (load average 5 to 18). rustc 1.95.0,

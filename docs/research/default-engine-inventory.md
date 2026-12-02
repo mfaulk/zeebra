@@ -1,0 +1,84 @@
+# One default engine: the opt-ins and what blocks each (#1354, item 1)
+
+**Options read at:** `acdce5362b3a836b90615a57f0c07c34a6c412db`.
+**Measured at:** unrecorded: nothing was timed for this note. Every figure is quoted from its linked
+source, which names its own commit, so figures in different rows were taken on different engines and
+cannot be compared with each other.
+**Status:** inventory. No default changes. The last column is a proposal for item 2, which belongs
+to the bench host and the owner.
+
+Scope: options that change speed or memory and not the reduced basis. Budgets, diagnostics,
+certification and options behind research Cargo features are out.
+
+## 1. The main finding
+
+**The three conditions #937 set for a grevlex-only `Adaptive` default are closed.** The owner kept
+`GradedEngine::Adaptive` opt-in after Gate Q failed on T4, T7 and T8
+([M32 qualification](m32-qualification.md) §3), and said a grevlex-only default may be proposed once
+these are resolved:
+
+| Condition | State | What changed |
+|---|---|---|
+| #961 graded-lex exhausts memory | closed | The dispatcher sends graded-lex to conventional F4 (`ShippingReason::Order`) |
+| #962 no live budget at one worker | closed | The serial cascade charges `max_live_bytes`, the same at every worker count (#1271) |
+| #958 katsura-9, M32 against M31 | closed | Not re-read here; see the issue |
+
+The issue's other blockers: #978 (crossover band) and #1186 (limit stops) are closed. **#1249 is
+open** for an owner decision. It is not a regression against today's default, because the rows it
+names run conventional F4 either way. What remains is a qualification read of `Adaptive` as the
+default on the current engine, since Gate Q's figures are from M32.
+
+## 2. Off at `recommended()`
+
+| Opt-in | Last measured effect | What blocks a default | Proposal |
+|---|---|---|---|
+| `F4Reduction::graded_engine = Adaptive` (and `f4_signature`) | M32, bench host, 16 workers, against F4: 0.46 on Katsura-11 and MQ11, 0.73 on Eco-12; small and unfavourable rows ≤ 1.03 ([note](m32-qualification.md)) | A fresh qualification. MQ10's crossover band is fitted to one row ([note](m32-adaptive-dispatch.md)) | **Read for default**, grevlex only |
+| Wider signature routing for spread degrees (#1249; no switch today) | Bench host: dense mixed-degree 0.15 at one worker, 0.34 at 16; near-homogeneous 0.29 at one worker ([note](degree-spread-dispatch.md)) | 14 cells at 16 workers never reached nine clean pairs; near-homogeneous peaks at up to 1.19× RSS against a 1.15× bound | Owner decision on #1249 |
+| `F4Lanes::small_prime_lane` (signature, p ≤ 46,337) | Bench host, dev: 0.15 on dense MQ-15 and MQ-18 at one worker ([#1123](../../research/1123-m35-lane-dispatch/README.md)) | Forced on at 16 workers, katsura-8 and cyclic-6 lose 3.6–7.3% ([#945](../../research/945-lane-kernel/README.md)). It has an entry-count threshold but not the 31-bit lane's reuse rule | **Read for default** behind a rule; largest unused gain here |
+| `F4Lanes::prime31_lane` (conventional F4) | Laptop, with #1308's rule: Noon-8 0.98, MQ-10 0.83 ([note](f4-lane-rule.md)) | Bench-host read and the RSS item of #1308 | Read under #1308 |
+| `F4Lanes::prime64_lane` (conventional F4) | Laptop: 0.55 on Katsura-11 and 0.63 on Eco-12 at Goldilocks, +23% peak RSS on Katsura-11 ([note](m37-f4-accumulator-profile.md)) | Bench-host read, #1409. The signature engine's lane reversed there (next row) | Read under #1409 |
+| `F4Lanes::signature_prime64_lane` | **Bench host: rejected.** Beside the column scan, 1.09–1.16 on Katsura, Eco and Chandrasekhar-H and 1.69–1.82 on dense MQ, the opposite of the laptop's 0.46–0.59 ([note](reducer-column-scan.md) §6, #1408) | Failed M37 package K's rule | **Retire, or keep with that reason** |
+| `F4Reduction::tail_only_interreduction` | Katsura-11 with echelon tails: 2,880 → 636 MB; level under the shipping default, one unpinned rep ([note](interreduction-cost.md) §3k) | #877: pinned A/B, lex included | Read under #877 |
+| `F4Reduction::promote_first` | Products 0.61 on MQ10, 0.77 on Katsura-12, 0.91 on MQ11, 0.96 on Eco-12; walls are unpinned laptop only ([note](exact-pass-promotion.md)) | Bench-host wall read. #1423, which added it, is closed, and a search found no open issue naming it | **Read for default**; needs an issue |
+| `F4Reduction::batch_order = FaugereLachartre` | 1.23–1.28× faster on Katsura-11 but 0.94–0.98× on Cyclic-7, 16 workers ([note](residual-split.md) §8) | Regresses Cyclic-7 | Keep: no rule separates them |
+| `F4Reduction::reducer_selection` | `LargestLeadingMonomial`: Katsura-7 887 → 3,045 ms (M16). `FewestTerms` regresses 25–30% under grlex, 100–230% under lex ([note](pair-scheduling.md)) | Rejected twice | Keep for ablation, or retire |
+| `F4Reduction::reducer_cache` | Counts only; serving was slower and was removed | Not a speed option | Move to diagnostics, or retire |
+| `F4Pairs::schedule` | Structural counters improve 7–14.5% on large instances, under M22-I's 20% bar ([note](pair-scheduling.md)) | Below threshold | Keep for ablation, or retire |
+| `F4Pairs::max_pairs_per_batch` | A clear win on overdetermined MQ, a clear loss on square Poseidon systems ([note](pair-scheduling.md)) | Input-dependent. grobx's two batch rules miss their 15% gate ([note](batch-size-policy.md)) | Keep: it also bounds the matrix |
+| `F4Pairs::hilbert`, limiting modes | Deferral ran 1.28× faster on one Fukuoka row and 214× slower on one Poseidon row ([note](hilbert-driven.md)) | Rejected | Keep for ablation, or retire |
+| `F4Pairs::hilbert = CertifiedZeros` | No gate measurement taken ([note](hilbert-count-acceptance.md)) | Unread | Read or close |
+| `F4Verification::monte_carlo` | 1.34–2.46× behind grobx's default at one worker ([status](../guide/status.md)) | Probabilistic; opt-in by owner decision | **Keep**: settled |
+| `f4_columns_reported` (`ColumnBasis`) | With `id_terms`, 38–52% lower peak, no row slower ([note](m37-id-terms-default.md)) | A different return type, so not a switch | Keep: document as the low-memory call |
+
+`F4Lanes::min_entries` (0) and `F4Lanes::forward_lane_min_reuse` (40) are thresholds of the rows
+above and follow them.
+
+## 3. Already adopted
+
+These were opt-ins and are now on at `recommended()` or in `SigF4Options::default()`. The first is
+on the issue's own list; the issue's `id_terms` entry is the second.
+
+| Option | Adopted by | Remaining reason for a switch |
+|---|---|---|
+| `F4Lanes::signature_prime31_lane` | #1273 | Control arm |
+| `F4Reduction::signature_id_terms` | #1240 | #933's symbolic replay needs full terms |
+| `SigF4Options::column_scan` | #1407 | Control arm |
+| `SigF4Options::lead_index` | #1434 | Control arm |
+
+They reach a caller only through the signature engine. **A default `f4_with_options` call gets none
+of them** while `graded_engine` is `Conventional`, so the first row of §2 decides how much of M35 to
+M37 a default call sees.
+
+## 4. Suggested order for item 2
+
+1. `Adaptive` as the grevlex default, on the small-prime and M36 panels, controls included.
+2. `small_prime_lane` behind a reuse rule, read on top of 1.
+3. `promote_first` and the two conventional lanes. They matter on rows `Adaptive` keeps on
+   conventional F4, and for lex and block orders, so read them after 1 fixes which rows those are.
+4. The retirements, in one breaking change.
+
+## 5. Not checked
+
+- No figure was re-measured, and several are laptop or single-run figures, marked as such.
+- FGLM, solver and linear-algebra options were not inventoried; the issue's list is F4's.
+- The guide page and the default change (items 3 and 4) wait for item 2.
