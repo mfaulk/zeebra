@@ -331,25 +331,7 @@ impl SingularOracle {
         let script = self.script(query)?;
         let output = self.run(&script)?;
 
-        // Before anything is read from the ring: a ring reducing by a different polynomial is a
-        // different field, and every answer below would be about that field instead. Asserted
-        // rather than assumed — Singular is entitled to normalize or reject a `minpoly`.
-        if let Some(CaseField::Binary { modulus }) = Some(query.field).filter(|f| f.degree() > 1) {
-            let reported = marker(&output, "@minpoly")
-                .ok_or(OracleError::MissingMarker { marker: "@minpoly" })?;
-            let parsed = CaseField::read_binary_polynomial(reported).map_err(|_| {
-                OracleError::ModulusMismatch {
-                    asked: modulus,
-                    reported: reported.to_string(),
-                }
-            })?;
-            if parsed != modulus {
-                return Err(OracleError::ModulusMismatch {
-                    asked: modulus,
-                    reported: reported.to_string(),
-                });
-            }
-        }
+        check_minpoly(query.field, &output)?;
 
         // Every polynomial Singular printed, back in Zeebra's syntax. The identity over a prime
         // field, so the recorded prime corpus is byte-for-byte what it was.
@@ -631,6 +613,29 @@ impl Oracle for SingularOracle {
     fn interrogate(&mut self, query: &OracleQuery<'_>) -> Result<DifferentialCase, OracleError> {
         SingularOracle::interrogate(self, query)
     }
+}
+
+/// Check that the ring reduces by the modulus `field` names, from the `@minpoly` line.
+///
+/// Before anything is read from the ring: a ring reducing by a different polynomial is a different
+/// field, and every answer would be about that field instead. Asserted rather than assumed, since
+/// Singular is entitled to normalize or reject a `minpoly`. A prime field has nothing to check.
+pub(super) fn check_minpoly(field: CaseField, output: &str) -> Result<(), OracleError> {
+    let CaseField::Binary { modulus } = field else {
+        return Ok(());
+    };
+    if field.degree() <= 1 {
+        return Ok(());
+    }
+    let reported =
+        marker(output, "@minpoly").ok_or(OracleError::MissingMarker { marker: "@minpoly" })?;
+    if CaseField::read_binary_polynomial(reported) == Ok(modulus) {
+        return Ok(());
+    }
+    Err(OracleError::ModulusMismatch {
+        asked: modulus,
+        reported: reported.to_string(),
+    })
 }
 
 /// Singular's first error line, if it printed one.

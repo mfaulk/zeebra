@@ -25,8 +25,9 @@ use zeebra::grobner::F4Options;
 
 use zeebra::grobner::differential::{
     check::{SUPPORTED_FIELDS, SUPPORTED_VARIABLES},
-    emit_failure, emit_named_fixture_module, run_sweep, CaseField, Failure, SingularOracle,
-    SweepOptions, SweepReport, SystemOutcome,
+    check_ideal_operations, emit_failure, emit_named_fixture_module, run_sweep, CaseField, Failure,
+    IdealOperationCase, SingularOracle, SweepOptions, SweepReport, SystemOutcome,
+    OPERATION_VARIABLES,
 };
 
 /// Per-system Singular time limit when `--timeout` is not given.
@@ -46,6 +47,7 @@ struct Arguments {
     fixture_table: String,
     failures: PathBuf,
     quiet: bool,
+    ideal_operations: bool,
 }
 
 const USAGE: &str = "\
@@ -78,6 +80,11 @@ OPTIONS
     --jobs <n>               Systems to check concurrently, one Singular each. Default: 1.
                              The report does not depend on this: the systems are independent
                              and it is assembled in index order whatever finishes first.
+    --ideal-operations       Compare saturation, ideal quotients and intersections instead of the
+                             zero-dimensional pipeline, at 2 to 4 variables. Reads --seed,
+                             --systems, --fields, the variable range, --timeout, --work-dir,
+                             --keep-files, --quiet and --fixtures (a text table); the rest
+                             is ignored.
     --fixtures <path>        Write the agreeing cases as a Rust fixture module.
     --fixture-table <name>   Constant the fixture module declares. Default: FIXTURES
     --failures <dir>         Where to write failing cases. Default: target/differential-failures
@@ -104,6 +111,17 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
+    if arguments.ideal_operations {
+        return match run_ideal_operations(arguments) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => ExitCode::FAILURE,
+            Err(message) => {
+                eprintln!("{}", message);
+                ExitCode::FAILURE
+            }
+        };
+    }
 
     match run(arguments) {
         Ok(report) if report.clean() => ExitCode::SUCCESS,
@@ -215,6 +233,92 @@ fn run(arguments: Arguments) -> Result<SweepReport, String> {
 
     summarize(&report, elapsed);
     Ok(report)
+}
+
+/// Sweep the ideal operations, and say whether every system agreed.
+///
+/// System `i` takes seed `seed + i` and walks fields within variable counts, as [`run_sweep`]'s
+/// systems do, so a multiple of their product covers every pair equally.
+fn run_ideal_operations(arguments: Arguments) -> Result<bool, String> {
+    let sweep = &arguments.sweep;
+    let variables: Vec<usize> = OPERATION_VARIABLES
+        .iter()
+        .copied()
+        .filter(|count| sweep.variables.contains(count))
+        .collect();
+    if variables.is_empty() {
+        return Err(format!(
+            "the ideal operations are checked at {:?} variables",
+            OPERATION_VARIABLES
+        ));
+    }
+    let mut oracle = SingularOracle::new(
+        &arguments.singular,
+        &arguments.work_dir,
+        arguments.timeout,
+        arguments.keep_files,
+    )
+    .map_err(|e| format!("cannot prepare the oracle: {}", e))?;
+    let version = oracle
+        .version()
+        .map_err(|e| format!("cannot run Singular: {}", e))?;
+
+    let mut agreed: Vec<IdealOperationCase> = Vec::new();
+    let mut failed = 0;
+    for index in 0..sweep.systems {
+        let seed = sweep.seed + index as u64;
+        let count = variables[index % variables.len()];
+        let field = sweep.fields[index / variables.len() % sweep.fields.len()];
+        let name = format!("{}-v{}-{}", seed, count, field);
+        match check_ideal_operations(seed, count, field, &mut oracle, &sweep.f4) {
+            Ok(case) => {
+                if !arguments.quiet {
+                    println!("ok   [{:>4}] {}", index, name);
+                }
+                agreed.push(case);
+            }
+            Err(failure) => {
+                failed += 1;
+                println!("FAIL [{:>4}] {} {}", index, name, failure);
+                if let Ok(question) = IdealOperationCase::draw(seed, count, field) {
+                    println!("{}", question);
+                }
+            }
+        }
+    }
+
+    if let Some(path) = &arguments.fixtures {
+        let fields: Vec<String> = sweep.fields.iter().map(|f| f.to_string()).collect();
+        let timeout = match arguments.timeout {
+            DEFAULT_TIMEOUT => String::new(),
+            given => format!(" --timeout {}", given.as_secs()),
+        };
+        let mut text = format!(
+            "# Singular build {}. Written by\n# zeebra-differential --ideal-operations --seed {} \
+             --systems {} --min-variables {} --max-variables {} --fields {}{} --fixtures {}\n",
+            version,
+            sweep.seed,
+            sweep.systems,
+            variables[0],
+            variables[variables.len() - 1],
+            fields.join(","),
+            timeout,
+            path.display()
+        );
+        for case in &agreed {
+            text.push_str(&format!("\n{}", case));
+        }
+        std::fs::write(path, text)
+            .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+    }
+    println!(
+        "Singular build {}: {} agreed, {} did not, of {}",
+        version,
+        agreed.len(),
+        failed,
+        sweep.systems
+    );
+    Ok(failed == 0)
 }
 
 /// The flags that reproduce this sweep, for the generated fixture module's header.
@@ -368,6 +472,7 @@ fn parse_arguments() -> Result<Option<Arguments>, String> {
     let mut fixture_table = "FIXTURES".to_string();
     let mut failures = PathBuf::from("target/differential-failures");
     let mut quiet = false;
+    let mut ideal_operations = false;
     let mut min_variables = *SUPPORTED_VARIABLES.first().expect("a supported count");
     let mut max_variables = *SUPPORTED_VARIABLES.last().expect("a supported count");
 
@@ -386,6 +491,7 @@ fn parse_arguments() -> Result<Option<Arguments>, String> {
         match flag {
             "-h" | "--help" => return Ok(None),
             "--quiet" => quiet = false_to(&mut quiet),
+            "--ideal-operations" => ideal_operations = false_to(&mut ideal_operations),
             "--keep-files" => keep_files = false_to(&mut keep_files),
             "--oracle" => {
                 let name = value()?;
@@ -497,6 +603,7 @@ fn parse_arguments() -> Result<Option<Arguments>, String> {
         fixture_table,
         failures,
         quiet,
+        ideal_operations,
     }))
 }
 
