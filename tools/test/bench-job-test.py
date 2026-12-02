@@ -733,7 +733,7 @@ class BenchJobTest(unittest.TestCase):
         doc = json.loads(self.cli('report', job, '--json', check=0).stdout)
         self.assertEqual(doc['counts'], dict(attempts=4, statuses=dict(ok=4), contaminated=0, void=False,
                                              stopped=False, inconclusive=0,
-                                             selection={'completed-unverified': 4}))
+                                             selection={'completed-unverified': 4}, campaign={'completion': 4}))
         a = next(r for r in doc['cells'] if r['arm'] == 'a')
         self.assertEqual((a['n'], a['stages_ms']), (2, dict(symbolic=2.0, elimination=3.0)))
         self.assertEqual(doc['digests'], {'i1': ['d1']})
@@ -1094,6 +1094,91 @@ class BenchJobTest(unittest.TestCase):
         doc = bj.summarize(state, m, references={'goldilocks/katsura-4': 'd1'})
         self.assertEqual(doc['counts']['selection'], {'completed-verified': 1, 'incorrect-output': 1})
         self.assertEqual(doc['cells'][0]['n'], 1)
+
+
+class CampaignClassTest(unittest.TestCase):
+    """#1441's outcome classes, read off a record without a human (#1442 gap 6)."""
+
+    MD = dict(process_wall_ns=2_000_000_000, wall_seconds=2.0, exit=0)
+
+    def read(self, run_status='ok', child=None, contaminated=False, reference=None):
+        child = child or {}
+        outcome = bj.selection_outcome(run_status, self.MD, child, 30, reference)
+        return bj.campaign_class(outcome, child, contaminated)
+
+    def stopped(self, error):
+        return self.read(child=dict(status='stopped', error=error))
+
+    def test_every_class_is_reachable(self):
+        cases = [
+            (('ok', dict(status='complete')), 'completion'),
+            (('ok', dict(status='stopped', error='TooManyRows { limit: 10 }')), 'internal-limit-refusal'),
+            (('rss-limit', {}), 'memory-stop'),
+            (('timeout', {}), 'timeout'),
+            (('ok', dict(status='refused', error='Unsupported: no arm for 19 variables')), 'unsupported-capability'),
+            (('failed', {}), 'infrastructure-failure'),
+        ]
+        for (run_status, child), name in cases:
+            self.assertEqual(self.read(run_status, child)['class'], name, (run_status, child))
+        self.assertEqual(tuple(n for _, n in cases), bj.CAMPAIGN_CLASSES)
+
+    # A refusal names its limit, the limit's value and the charge at the stop where the error has one.
+    def test_a_refusal_names_limit_value_and_charge(self):
+        for error, limit, value, charge in [
+                ('TooManyColumns { limit: 200000 }', 'TooManyColumns', 200000, None),
+                ('Budget(TooManyLiveBytes { bytes: 9, limit: 8 })', 'TooManyLiveBytes', 8, 9),
+                ('QuotientDimensionExceeded { limit: 4096 }', 'QuotientDimensionExceeded', 4096, None),
+                ('Fglm(OperatorStorageExceeded { entries: 12, limit: 10 })', 'OperatorStorageExceeded', 10, 12),
+                ('ConversionInfeasible { dimension: 3, needed: 12, limit: 10, budget: "span cells" }',
+                 'ConversionInfeasible', 10, 12),
+                ('BorderBatchExceeded { reason: "rows", limit: 7 }', 'BorderBatchExceeded', 7, None)]:
+            got = self.stopped(error)
+            self.assertEqual((got['class'], got['limit'], got['value'], got['charge']),
+                             ('internal-limit-refusal', limit, value, charge), error)
+
+    def test_other_typed_stops(self):
+        for error, name in [('DeadlineExceeded { stage: Span }', 'timeout'),
+                            ('Grobner(TimeBudgetExceeded { degree: 5, elapsed_millis: 9, budget_millis: 8 })', 'timeout'),
+                            ('PositiveDimensional', 'unsupported-capability'),
+                            ('InvalidOptions { reason: "x" }', 'infrastructure-failure'),
+                            ('something new', 'infrastructure-failure')]:
+            self.assertEqual(self.stopped(error)['class'], name, error)
+
+    # Contamination spoils a time; it does not change which deterministic limit a run met.
+    def test_contamination(self):
+        self.assertEqual(self.read(contaminated=True)['class'], 'infrastructure-failure')
+        self.assertEqual(self.read('timeout', contaminated=True)['class'], 'infrastructure-failure')
+        refused = dict(status='stopped', error='TooManyRows { limit: 10 }')
+        self.assertEqual(self.read(child=refused, contaminated=True)['class'], 'internal-limit-refusal')
+
+    # The report carries a class per record and the totals, from a journal state alone.
+    def test_the_report_carries_the_class(self):
+        def attempt(i, status, child, contaminated=False):
+            md = dict(self.MD, attempt_id=f'j:{i}:0', contamination=dict(verdict=dict(contaminated=contaminated)))
+            return dict(status=status, metadata=md, stdout=json.dumps(child).encode(),
+                        cell=dict(arm='a', instance='i', workers=1, rep=i, seed=0))
+        state = dict(journal_sha256='0', stop=None, attempts=[
+            attempt(0, 'ok', dict(status='complete')),
+            attempt(1, 'ok', dict(status='complete'), contaminated=True),
+            attempt(2, 'ok', dict(status='stopped', error='TooManyLiveBytes { bytes: 9, limit: 8 }'))],
+            header=dict(bench_job=dict(job_id='j', mode='dev', manifest_sha256='0',
+                                       context=dict(issue=1442, agent='x'))))
+        build = dict(profile='release', flags='', recipe='git archive 0')
+        m = dict(arms=[dict(name='a', commit='0' * 40, sha256='0' * 64, build=build)], instances=[dict(name='i')],
+                 run=dict(cpus='8', limits=dict(wall_seconds=30)))
+        doc = bj.summarize(state, m)
+        self.assertEqual([s['campaign']['class'] for s in doc['selection']],
+                         ['completion', 'infrastructure-failure', 'internal-limit-refusal'])
+        self.assertEqual(doc['selection'][2]['campaign']['charge'], 9)
+        self.assertEqual(doc['counts']['campaign'],
+                         {'completion': 1, 'infrastructure-failure': 1, 'internal-limit-refusal': 1})
+        self.assertIn('completion 1, infrastructure-failure 1, internal-limit-refusal 1.', bj.render(doc))
+
+    # A wrong answer is none of the six classes, and must not be filed as one.
+    def test_a_wrong_answer_is_not_folded_into_a_class(self):
+        wrong = self.read(child=dict(status='complete', basis_sha256='a'), reference='b', contaminated=True)
+        self.assertEqual(wrong['class'], 'incorrect-output')
+        self.assertNotIn(wrong['class'], bj.CAMPAIGN_CLASSES)
 
 
 class SelectionOutcomeTest(unittest.TestCase):

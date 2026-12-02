@@ -727,6 +727,18 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         }
         statistics.pairs_reduced += batch.len();
 
+        // #1505: under a graded order no row of the batch has a term above the pairs' lcm degree, so
+        // one comparison keeps every exponent product in `u32`.
+        let limit = u64::from(u32::MAX);
+        if degree > limit
+            && matches!(
+                order,
+                MonomialOrder::GradedReverseLexicographic | MonomialOrder::GradedLexicographic
+            )
+        {
+            return Err(F4Error::DegreeTooLarge { degree, limit });
+        }
+
         // Checked here rather than at the top of the loop, so the limit counts matrices actually
         // built. A pass whose every pair is eliminated by a criterion builds nothing and must not
         // consume a batch's worth of budget.

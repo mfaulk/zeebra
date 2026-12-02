@@ -341,6 +341,7 @@ jobs:
           python3 tools/test/m34-public-corpus-test.py
           python3 tools/test/m34-structural-corpus-test.py
           python3 tools/test/campaign-record-test.py
+          python3 tools/test/campaign-manifest-test.py
           bash tools/test/check-archive-reproducible-test.sh
           bash tools/test/check-agent-authorship-test.sh
           python3 tools/test/check-driver-profiles-test.py

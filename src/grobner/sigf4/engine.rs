@@ -532,6 +532,15 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
                 }));
             }
         }
+        // #1505: a pair multiplies a signature by at most a lead, and both have degree at most the
+        // highest batch degree so far, so twice that bounds every exponent the batch can create.
+        let limit = u64::from(u32::MAX / 2);
+        if degree > limit {
+            return Err(SigF4Error::Budget(F4Error::DegreeTooLarge {
+                degree,
+                limit,
+            }));
+        }
         let entries = engine.queue.remove(&degree).unwrap_or_default();
         engine.pending -= entries.len();
         stop.observe(degree, engine.new_leads);

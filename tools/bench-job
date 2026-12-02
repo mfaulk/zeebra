@@ -560,7 +560,7 @@ def summarize(state, m, *, baseline=None, bound=1.05, references=None, builds=No
     base = baseline or m['arms'][0]['name']
     timed = defaultdict(lambda: defaultdict(dict))  # (instance, workers) -> arm -> (seed, rep) -> sample
     digests, verification, statuses = defaultdict(set), [], defaultdict(int)
-    selection, selected = [], defaultdict(int)
+    selection, selected, classes = [], defaultdict(int), defaultdict(int)
     cap = m['run']['limits']['wall_seconds']
     arms, instances = {a['name']: a for a in m['arms']}, {i['name']: i for i in m['instances']}
     for a in state['attempts']:
@@ -568,11 +568,14 @@ def summarize(state, m, *, baseline=None, bound=1.05, references=None, builds=No
         statuses[a['status']] += 1
         outcome = selection_outcome(a['status'], md, child, cap, _reference_digest(references, cell['instance']))
         selected[outcome['status']] += 1
+        campaign_record = campaign_class(outcome, child, md['attempt_id'] in flagged)
+        classes[campaign_record['class']] += 1
         arm = arms.get(cell['arm'], {})
         selection.append(dict(attempt=md['attempt_id'], arm=cell['arm'], instance=cell['instance'],
                               workers=cell['workers'], rep=cell['rep'], contract=arm.get('contract'),
                               configuration=arm.get('configuration', cell['arm']),
-                              lineage=instances.get(cell['instance'], {}).get('lineage', {}), **outcome))
+                              lineage=instances.get(cell['instance'], {}).get('lineage', {}),
+                              campaign=campaign_record, **outcome))
         verification.append(dict(attempt=md['attempt_id'], arm=cell['arm'], instance=cell['instance'],
                                  workers=cell['workers'], rep=cell['rep'], status=a['status'],
                                  contaminated=md['attempt_id'] in flagged, basis_sha256=child.get('basis_sha256')))
@@ -620,7 +623,7 @@ def summarize(state, m, *, baseline=None, bound=1.05, references=None, builds=No
         counts=dict(attempts=len(state['attempts']), statuses=dict(statuses), contaminated=len(flagged),
                     void=bool(session.get('void')), stopped=stop.get('reason') != 'complete',
                     inconclusive=sum(r['verdict']['outcome'] == 'inconclusive' for r in ratios),
-                    selection=dict(selected)),
+                    selection=dict(selected), campaign=dict(classes)),
         cells=cells, ratios=ratios, digests={k: sorted(v) for k, v in sorted(digests.items())},
         verification=verification, selection=selection, timed=timed,
         interference=[r for r in map(interference_row, state['attempts']) if r is not None])
@@ -687,6 +690,8 @@ def render(doc):
             f'\n## Selection outcomes ({SELECTION_SCHEMA})\n',
             ', '.join(f'{k} {c["selection"][k]}' for k in SELECTION_STATUSES if k in c['selection'])
             + '. Only completed attempts are timed; a timeout is censored at the cap.',
+            '\nCampaign classes (#1441): '
+            + ', '.join(f'{k} {v}' for k, v in sorted(c['campaign'].items())) + '.',
             '\n## Wall and RSS (medians of clean completed attempts)\n', '| instance | w | arm | n | wall ms | RSS MiB |',
             '|---|---:|---|---:|---:|---:|']
     out += [f"| {r['instance']} | {r['workers']} | {r['arm']} | {r['n']} | {_fmt(r['wall_ms'], ',.2f')} | "
@@ -994,7 +999,7 @@ CHARGED_COSTS = ('feature', 'inference', 'probe', 'discarded', 'conversion', 've
 AUDIT_COSTS = ('audit',)
 # `F4Error` variants by `StopKind` (src/grobner/f4/options.rs), for children that report a Debug string.
 _RESOURCE_STOPS = ('TooManyRows', 'TooManyColumns', 'TooManyNonzeros', 'TooManyLiveBytes', 'TooManyBatches',
-                   'TooManyBasisElements')
+                   'TooManyBasisElements', 'DegreeTooLarge')
 _TIME_STOPS = ('TimeBudgetExceeded', 'InterreductionTimeBudgetExceeded', 'CertificationTimeBudgetExceeded')
 _GROBX_STOPS = dict(deadline='time-stop', memory='memory-refusal', cancel='cancelled')
 
@@ -1092,6 +1097,51 @@ def selection_outcome(run_status, metadata, child, cap_seconds, reference=None):
                 completion_ms=wall_ms if status.startswith('completed-') else None,
                 censored_at_ms=cap_seconds * 1e3 if status == 'timeout' else None,
                 charged_ms=_costs(child, CHARGED_COSTS), audit_ms=_costs(child, AUDIT_COSTS))
+
+
+# #1441's outcome classes (#1442 gap 6), derived from a selection outcome at report time.
+CAMPAIGN_CLASSES = ('completion', 'internal-limit-refusal', 'memory-stop', 'timeout', 'unsupported-capability',
+                    'infrastructure-failure')
+_CAMPAIGN_STATUS = {
+    'completed-verified': 'completion', 'completed-unverified': 'completion',
+    'memory-refusal': 'internal-limit-refusal', 'rss-limit': 'memory-stop', 'timeout': 'timeout',
+    'unsupported': 'unsupported-capability', 'process-failure': 'infrastructure-failure',
+    'not-run': 'infrastructure-failure', 'incorrect-output': 'incorrect-output',
+}
+# `FglmError` and `SolveError` variants, which selection-outcome-v1 reads as unclassified stops. They
+# are named here and not there, so the committed lex studies replay unchanged.
+_CONVERSION_STOPS = dict(
+    {name: 'internal-limit-refusal' for name in (
+        'QuotientDimensionExceeded', 'OperatorStorageExceeded', 'OperatorBytesExceeded', 'SpanStorageExceeded',
+        'SpanBytesExceeded', 'BorderBatchExceeded', 'ConversionInfeasible', 'TooManyBranches', 'TooManySolutions')},
+    DeadlineExceeded='timeout', PositiveDimensional='unsupported-capability')
+
+
+def campaign_class(outcome, child, contaminated=False):
+    """#1441's class of one attempt, with the limit that stopped it, the limit's value and the charge
+    at the stop, where the error carries them. `incorrect-output` is kept apart from the six classes:
+    a wrong answer stops its rung and is never a bounded negative result."""
+    error = child.get('error') or child.get('detail') or ''
+    found = re.match(r'(?:(?:Budget|Grobner|Fglm)\()*([A-Za-z]+)(?: \{(.*)\})?', error)
+    name, body = (found.group(1), found.group(2) or '') if found else ('', '')
+    result = _CAMPAIGN_STATUS[outcome['status']]
+    if result == 'infrastructure-failure' and child.get('status') == 'stopped':
+        if name in _TIME_STOPS:
+            result = 'timeout'
+        elif name in _RESOURCE_STOPS:
+            result = 'internal-limit-refusal'
+        else:
+            result = _CONVERSION_STOPS.get(name, result)
+    reason = outcome['reason']
+    if contaminated and result in ('completion', 'timeout'):
+        result, reason = 'infrastructure-failure', f'contaminated {result}'
+    limit = value = charge = None
+    if result == 'internal-limit-refusal':
+        limit = name or reason
+        numbers = {k: int(v) for k, v in re.findall(r'([a-z_]+): ([0-9]+)', body)}
+        value = numbers.get('limit')
+        charge = next((numbers[k] for k in ('nonzeros', 'bytes', 'elements', 'entries', 'needed') if k in numbers), None)
+    return {'class': result, 'limit': limit, 'value': value, 'charge': charge, 'reason': reason}
 
 
 class Deferred:

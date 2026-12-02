@@ -90,6 +90,10 @@ change to `y` may break the public API.
 
 ### Changed
 
+- `F4Error::DegreeTooLarge` (#1505): under a graded order, a batch whose degree could take an
+  exponent past `u32` is a typed `StopKind::Resource` stop, where both engines used to panic with
+  `monomial exponent overflow`. The new variant breaks an exhaustive match on `F4Error`. Orders that
+  are not graded still panic there.
 - **Breaking:** `F4Options` groups its fields into `F4Limits`, `F4Pairs`, `F4Reduction`,
   `F4Parallel`, `F4Lanes`, `F4Verification` and `F4Diagnostics` (#1304), each `Copy` with
   `baseline()`, `recommended()` and `Default`. `options.max_wall_time` is now
