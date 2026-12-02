@@ -147,3 +147,6 @@ S5-hardware exception is explicit). A clean check is not proof of scientific ind
 wide catalog, public corpus and upstream inventory, M33 candidate/held-out lists, baseline input
 manifests, final reference identities and correctness-qualification references. Partial legacy metadata is reported separately; it cannot
 be passed off as an admitted `corpus-instance-v1` catalog. No actual M34 cohort is frozen here.
+
+The gamba MinRank family is admitted and wholly exposed; see [its note](minrank-fixtures.md) and
+[exposure list](../../research/1451-minrank/exposed.json) (#1451).
