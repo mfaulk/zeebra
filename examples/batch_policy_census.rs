@@ -16,6 +16,11 @@
 //!   with more than 128 live pairs. **defer-always** keeps the step for the whole run.
 //! - **both**: split and defer together.
 //! - **cap512**: the library's `F4Options::max_pairs_per_batch = Some(512)`, for comparison.
+//! - **rows:R** (#1458): each batch takes the longest prefix of its degree's pairs, in queue order,
+//!   whose symbolic matrix has at most `R` rows, found by bisection with the library's own
+//!   `symbolic_preprocessing_seeded`; at least one pair. **fill:E** does the same with the symbolic
+//!   matrix's nonzeros (its rows' term counts) at most `E`. **cap:P** is the same loop with a pair
+//!   count, the first `P` pairs of the degree.
 //!
 //! A product is one coefficient multiplication, counted by replaying every batch matrix from the
 //! observer hook in the shipped order (reducers first, pair rows head-reduced in arrival order, then
@@ -28,7 +33,7 @@ use zeebra::{
     grobner::{
         benchmark_systems::{eco, katsura},
         f4::{macaulay::MacaulayMatrix, reduce_batch_observed_in, symbolic::RowKind},
-        f4::{MonicBasis, ReducerCache},
+        f4::{symbolic_preprocessing_seeded, MonicBasis, PreprocessedRow, ReducerCache},
         f4_observed, interreduce_for_benchmark,
         pairs::{are_relatively_prime, divides, CriticalPair},
         BatchObserver, F4Options, ParallelForward, ParallelSymbolic,
@@ -137,6 +142,8 @@ fn replay<F: FiniteField>(
 struct Census {
     /// Per batch: (pair rows, reducer rows, forward products, finish products, row operations).
     batches: Vec<(u64, u64, u64, u64, u64)>,
+    /// Per matrix: (rows, nonzeros) as built, before elimination.
+    shapes: Vec<(u64, u64)>,
 }
 
 impl Census {
@@ -149,6 +156,11 @@ impl Census {
     fn products(&self) -> u64 {
         self.sum(2) + self.sum(3)
     }
+    fn max_shape(&self) -> (u64, u64) {
+        let rows = self.shapes.iter().map(|s| s.0).max().unwrap_or(0);
+        let nonzeros = self.shapes.iter().map(|s| s.1).max().unwrap_or(0);
+        (rows, nonzeros)
+    }
 }
 
 impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Census {
@@ -156,6 +168,8 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Census {
 
     fn matrix(&mut self, matrix: &MacaulayMatrix<N, F>) {
         let columns = matrix.num_columns();
+        self.shapes
+            .push((matrix.num_rows() as u64, matrix.nonzeros() as u64));
         let (mut reducers, mut pairs): (Vec<Row<F>>, Vec<Row<F>>) = (Vec::new(), Vec::new());
         let mut original_leads = HashSet::new();
         for (i, origin) in matrix.row_origins().iter().enumerate() {
@@ -208,11 +222,82 @@ enum Defer {
     Always,
 }
 
-#[derive(Clone, Copy)]
+/// A bound on one batch's matrix, applied to a prefix of the least degree's pairs (#1458).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Limit {
+    None,
+    /// Symbolic rows, pair rows and reducer rows together.
+    Rows(usize),
+    /// Symbolic nonzeros: the term counts of every row, before elimination.
+    Fill(usize),
+    /// Pairs, the first in queue order: `max_pairs_per_batch` replayed in this loop.
+    Pairs(usize),
+}
+
 struct Policy {
-    name: &'static str,
+    name: String,
     split: bool,
     defer: Defer,
+    limit: Limit,
+}
+
+/// The longest prefix of `pairs` whose symbolic matrix stays within `limit`, by bisection, and at
+/// least one pair. The closure grows as pairs are added, except where a later pair's lcm replaces
+/// a reducer row, so bisection finds the boundary or a prefix next to it.
+fn limited_prefix<const N: usize, F: FiniteField>(
+    basis: &MonicBasis<N, F>,
+    pairs: &[CriticalPair<N>],
+    limit: Limit,
+    options: &F4Options,
+    probes: &mut u64,
+) -> usize {
+    let bound = match limit {
+        Limit::None => return pairs.len(),
+        Limit::Pairs(p) => return pairs.len().min(p),
+        Limit::Rows(r) => r,
+        // Every row has a term, so a fill bound is also a row bound.
+        Limit::Fill(e) => e,
+    };
+    let mut fits = |k: usize| -> bool {
+        *probes += 1;
+        let symbolic = symbolic_preprocessing_seeded(
+            basis,
+            &pairs[..k],
+            bound,
+            options.reducer_selection,
+            &mut ReducerCache::disabled(),
+            options.pair_multiples,
+        );
+        match (symbolic, limit) {
+            (Err(_), _) => false,
+            (Ok(p), Limit::Fill(e)) => fill(basis, &p.rows) <= e,
+            (Ok(_), _) => true,
+        }
+    };
+    if fits(pairs.len()) {
+        return pairs.len();
+    }
+    // `lo` is taken whether it fits or not; `hi` does not fit.
+    let (mut lo, mut hi) = (1, pairs.len());
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        if fits(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// The symbolic matrix's nonzeros: each row is a shifted basis element, all of its terms.
+fn fill<const N: usize, F: FiniteField>(
+    basis: &MonicBasis<N, F>,
+    rows: &[PreprocessedRow<N>],
+) -> usize {
+    rows.iter()
+        .map(|row| basis.element(row.basis_index).terms.len())
+        .sum()
 }
 
 /// Where a pending pair came from, for attributing what the criteria later did to it.
@@ -255,6 +340,11 @@ struct Counts {
     max_pairs_per_batch: u64,
     /// The most live pairs any selection degree held when it was selected.
     max_at_degree: u64,
+    /// Batches a row, fill or pair limit cut short of their degree, and the symbolic probes spent.
+    cut: u64,
+    probes: u64,
+    /// Limited batches whose built matrix differs from the symbolic estimate's rows or fill.
+    estimate_mismatch: u64,
 }
 
 type Key<const N: usize> = (u64, CriticalPair<N>);
@@ -359,7 +449,7 @@ fn options() -> F4Options {
 
 fn run_policy<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
-    policy: Policy,
+    policy: &Policy,
 ) -> Outcome<N, F> {
     let options = options();
     let mut basis: Vec<MultivariatePolynomial<N, F>> = Vec::new();
@@ -430,6 +520,20 @@ fn run_policy<const N: usize, F: FiniteField>(
                     }
                 }
                 least
+            } else if policy.limit != Limit::None {
+                let candidates: Vec<CriticalPair<N>> =
+                    at_degree.iter().map(|k| k.1.clone()).collect();
+                let take = limited_prefix(
+                    &monic,
+                    &candidates,
+                    policy.limit,
+                    &options,
+                    &mut counts.probes,
+                );
+                if take < at_degree.len() {
+                    counts.cut += 1;
+                }
+                at_degree[..take].to_vec()
             } else {
                 at_degree
             };
@@ -476,9 +580,24 @@ fn run_policy<const N: usize, F: FiniteField>(
         if batch.iter().any(|p| p.degree != batch[0].degree) {
             counts.mixed_batches += 1;
         }
+        let estimate = matches!(policy.limit, Limit::Rows(_) | Limit::Fill(_)).then(|| {
+            let p = symbolic_preprocessing_seeded(
+                &monic,
+                &batch,
+                usize::MAX,
+                options.reducer_selection,
+                &mut ReducerCache::disabled(),
+                options.pair_multiples,
+            )
+            .expect("unbounded");
+            (p.rows.len() as u64, fill(&monic, &p.rows) as u64)
+        });
         let outcome =
             reduce_batch_observed_in(&monic, &batch, ORDER, &options, &mut cache, &mut census)
                 .expect("batch reduces");
+        if let Some(estimate) = estimate {
+            counts.estimate_mismatch += (census.shapes.last() != Some(&estimate)) as u64;
+        }
         let s = &outcome.statistics;
         statistics.push((
             s.pairs,
@@ -557,6 +676,9 @@ fn json_counts(c: &Counts) -> Json {
         ),
         ("left_reduced", Json::int(c.left_reduced)),
         ("mixed_batches", Json::int(c.mixed_batches)),
+        ("cut", Json::int(c.cut)),
+        ("probes", Json::int(c.probes)),
+        ("estimate_mismatch", Json::int(c.estimate_mismatch)),
     ])
 }
 
@@ -573,6 +695,8 @@ fn arm_line(target: &str, arm: &str, census: &Census, extra: Json, reference: u6
         ("finish_products", Json::int(census.sum(3))),
         ("products", Json::int(products)),
         ("row_operations", Json::int(census.sum(4))),
+        ("max_rows", Json::int(census.max_shape().0)),
+        ("max_nonzeros", Json::int(census.max_shape().1)),
         (
             "products_over_plain",
             Json::string(format!("{:.4}", products as f64 / reference as f64)),
@@ -610,6 +734,19 @@ fn run<const N: usize, F: FiniteField>(target: &str, system: &[MultivariatePolyn
             ("basis_digest", Json::string(&reference)),
             ("batches", Json::size(statistics.batches)),
             ("products", Json::int(plain_products)),
+            ("max_rows", Json::int(library.max_shape().0)),
+            ("max_nonzeros", Json::int(library.max_shape().1)),
+            (
+                "shapes",
+                Json::string(
+                    library
+                        .shapes
+                        .iter()
+                        .map(|(r, e)| format!("{r}:{e}"))
+                        .collect::<Vec<_>>()
+                        .join(","),
+                ),
+            ),
         ])
         .to_json()
         .replace('\n', "")
@@ -631,35 +768,35 @@ fn run<const N: usize, F: FiniteField>(target: &str, system: &[MultivariatePolyn
             println!("{}", arm_line(target, arm, &census, extra, plain_products));
             continue;
         }
-        let policy = match arm.as_str() {
-            "plain" => Policy {
-                name: "plain",
-                split: false,
-                defer: Defer::Off,
-            },
-            "split" => Policy {
-                name: "split",
-                split: true,
-                defer: Defer::Off,
-            },
-            "defer" => Policy {
-                name: "defer",
-                split: false,
-                defer: Defer::Bounded,
-            },
-            "defer-always" => Policy {
-                name: "defer-always",
-                split: false,
-                defer: Defer::Always,
-            },
-            "both" => Policy {
-                name: "both",
-                split: true,
-                defer: Defer::Bounded,
-            },
+        let bound = |prefix: &str| -> Option<usize> {
+            arm.strip_prefix(prefix)
+                .map(|n| n.parse().expect("a numeric bound"))
+        };
+        let limit = if let Some(r) = bound("rows:") {
+            Limit::Rows(r)
+        } else if let Some(e) = bound("fill:") {
+            Limit::Fill(e)
+        } else if let Some(p) = bound("cap:") {
+            Limit::Pairs(p)
+        } else {
+            Limit::None
+        };
+        let (split, defer) = match arm.as_str() {
+            "plain" => (false, Defer::Off),
+            "split" => (true, Defer::Off),
+            "defer" => (false, Defer::Bounded),
+            "defer-always" => (false, Defer::Always),
+            "both" => (true, Defer::Bounded),
+            _ if limit != Limit::None => (false, Defer::Off),
             other => panic!("unknown arm {other}"),
         };
-        let outcome = run_policy(system, policy);
+        let policy = Policy {
+            name: arm.clone(),
+            split,
+            defer,
+            limit,
+        };
+        let outcome = run_policy(system, &policy);
         let reduced = interreduce_for_benchmark(outcome.basis, ORDER);
         assert_eq!(
             digest(&reduced),
@@ -679,7 +816,7 @@ fn run<const N: usize, F: FiniteField>(target: &str, system: &[MultivariatePolyn
             "{}",
             arm_line(
                 target,
-                policy.name,
+                &policy.name,
                 &outcome.census,
                 json_counts(&outcome.counts),
                 plain_products

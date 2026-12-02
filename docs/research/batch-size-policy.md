@@ -187,7 +187,8 @@ the cap shows that more directly than either rule.
   `promote_first`), with no pair avoided. That is a property of the elimination, not of pair
   selection. A row-count or fill-based batch bound, rather than a pair count, would be the thing
   to test. It is below the gate on the other three rows, and a wall read would be the bench
-  host's.
+  host's. [`batch-row-limit.md`](batch-row-limit.md) (#1458) counts that bound: it meets #1458's
+  gate only where most batches hold one or two pairs.
 - **Rows the dispatcher keeps on conventional F4.** The issue's *Why it may not matter* still holds:
   these four rows run faster on the signature engine (`m36-handover.md` §1). Rows with many falls
   (wide degree spread) are where the deferral could matter, and none of the four is one.
