@@ -25,3 +25,15 @@ python3 research/1417-m37-handover-64-bit/sweep.py --matrix $B/m34_matrix --cata
   --out sweep.jsonl [--rows ID,...] [--degrees 2-9] [--seeds 1-3] [--jobs 12]
 python3 research/1417-m37-handover-64-bit/table.py sweep.jsonl
 ```
+
+## The pinned read (`pinned/`)
+
+**Measured at:** Zeebra `3778ffd4` (tag `measured/1424-z0`, package A's Z0 binary) and grobx
+`8005a2a1`, both `--release`; `tools/bench-job` job `8d7bfa9be058` in publication mode on CPUs
+8–23 under the exclusive reservation, 2026-12-02, one worker, 9 repetitions.
+
+| File | What |
+|---|---|
+| `manifest.py` | writes the job's manifest from a Z0 manifest |
+| `manifest.json` | the manifest as submitted |
+| `report.md` | `tools/bench-job report 8d7bfa9be058 --baseline sig` |
