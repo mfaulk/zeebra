@@ -1,0 +1,26 @@
+# zeebra for Python
+
+Gröbner bases and polynomial system solving over prime fields, including the BN254 and BLS12-381
+scalar fields.
+
+```python
+import zeebra
+
+zeebra.solutions(["x", "y"], 13, ["x + y", "x*y - 1"])       # [(5, 8), (8, 5)]
+zeebra.groebner_basis(["x", "y"], "BN254", ["x^2 - y", "x*y - 1"], time_limit=60)
+```
+
+Tasks, budgets, exceptions and the fields served are in
+[the Python guide](https://github.com/mfaulk/zeebra/blob/main/docs/guide/python.md).
+
+## Building from a clone
+
+```sh
+pip install maturin pytest
+cd bindings/python
+RUSTC_WRAPPER="" maturin develop   # unoptimized, for the tests; add --release to use it
+pytest tests
+```
+
+The answers in `tests/agreement/` are checked against the Rust API by `tests/python_agreement.rs` at
+the repository root, and against this package by `tests/test_zeebra.py`.

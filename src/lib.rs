@@ -92,6 +92,7 @@ pub use poly::unstable::*;
 #[doc = include_str!("../docs/guide/ntt.md")]
 #[doc = include_str!("../docs/guide/number-theory.md")]
 #[doc = include_str!("../docs/guide/polynomials.md")]
+#[doc = include_str!("../docs/guide/python.md")]
 #[doc = include_str!("../docs/guide/reed-solomon.md")]
 #[doc = include_str!("../docs/guide/r1cs.md")]
 #[doc = include_str!("../docs/guide/sage.md")]

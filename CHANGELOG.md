@@ -9,6 +9,12 @@ change to `y` may break the public API.
 
 ### Added
 
+- Python bindings (#1344), in `bindings/python`: `groebner_basis`, `lex_basis`, `eliminant`,
+  `solutions` and `one_solution` over any prime up to 2^31 - 1, Goldilocks, and the BN254 and
+  BLS12-381 scalar fields, with budgets and typed exceptions (`docs/guide/python.md`). A separate
+  PyO3 crate, so the core crate gains no dependency.
+- `RuntimePrimeField::replace_modulus` (#1344): changes the runtime modulus between solves, under a
+  stricter `unsafe` contract than `set_modulus`, which still refuses to change one.
 - The `zeebra` command line serves Goldilocks and the BN254 and BLS12-381 scalar fields at 1 to 10
   variables (#1345), and reads a characteristic of any size. `ZeebraSolver::run_over::<N, F>` is the
   library route: it names the field by its type, so the characteristic need not fit a `u64`.

@@ -210,6 +210,42 @@ jobs:
           cargo build --profile ci-release --features research-sigf4 --example sig_f4_study
           tools/bench-job-smoke.sh target/ci-release/examples/sig_f4_study "$GITHUB_SHA" /tmp/bench-job-smoke  # $RUNNER_TEMP is under $HOME, which bench-job refuses
 
+  # Unoptimized, for its tests alone; `python-wheels.yml` builds the release wheels nightly (#1344).
+  python:
+    name: Python bindings
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    env:
+      # maturin does not accept .cargo/config.toml's empty rustc-wrapper.
+      RUSTC_WRAPPER: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bindings/python
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and install
+        working-directory: bindings/python
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install maturin pytest
+          VIRTUAL_ENV="$PWD/.venv" .venv/bin/maturin develop --locked
+      - name: Test
+        run: bindings/python/.venv/bin/python -m pytest bindings/python/tests
+      - name: Lint
+        if: ${{ !cancelled() }}
+        working-directory: bindings/python
+        run: |
+          cargo fmt --check
+          cargo clippy --no-deps --locked -- -D warnings
+
   # Nightly (#1345): the interface against Sage's own Singular answers. Sage is a 1 GB install.
   sage:
     name: Sage interface
