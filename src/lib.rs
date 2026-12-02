@@ -17,6 +17,7 @@ extern crate pest;
 pub mod macros;
 #[cfg(feature = "research-zdd")]
 pub mod boolean;
+pub mod ccs;
 pub mod codes;
 mod fft;
 pub mod fields;
