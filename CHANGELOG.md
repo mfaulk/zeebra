@@ -9,6 +9,9 @@ change to `y` may break the public API.
 
 ### Added
 
+- Binomial extension fields (#1371): `BabyBear4`, `KoalaBear4`, `Goldilocks2`, `Goldilocks3` and
+  `Mersenne31Complex`, as `fields::BinomialExtension`, with binomial-modulus multiplication, a
+  precomputed Frobenius, norm-based inversion, and the `binomial_extension!` macro.
 - `grobner::external::ZeebraCliSolver` (#1316): the `zeebra` binary as a subprocess comparand,
   id `zeebra-cli`, for the basis task under the same supervisor and RSS accounting as msolve.
 - `zeebra --probabilistic`, with `--error-bound` and `--seed` (#1336): the `gb`, `lex` and
