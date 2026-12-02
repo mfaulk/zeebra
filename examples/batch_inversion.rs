@@ -134,7 +134,8 @@ fn domain_inverse_elementwise<F: FiniteField>(domain: &FFTDomain<F>) -> Vec<F> {
 ///
 /// Three of the four combinations are reported, which is what separates the two contributions:
 /// `(false, false)` is the original, `(true, false)` is the original with only the domain inverse
-/// batched, and `(true, true)` is what the library now does.
+/// batched, and `(true, true)` is what the library did from #118 until #1465 removed the domain
+/// inverse from a power-sequence domain's `interpolate` altogether.
 fn interpolate_variant<F: FiniteField>(
     x: &[F],
     w: &FFTDomain<F>,
@@ -142,7 +143,7 @@ fn interpolate_variant<F: FiniteField>(
     hoisted_scale: bool,
 ) -> UnivariatePolynomial<F> {
     let w_inv = if batched_domain {
-        w.inverse()
+        FFTDomain::new(batch_inverse(w.powers()))
     } else {
         FFTDomain::new(domain_inverse_elementwise(w))
     };
@@ -186,14 +187,15 @@ fn fft_for_field<F: KnownOrder>(name: &str, seed: u64) {
         let w = F::two_adic_root_of_unity(log_n, &mut rng);
         let domain = FFTDomain::from_generator(w, n);
 
-        // `FFTDomain::inverse`.
+        // `FFTDomain::inverse` as #118 left it. Since #1465 a power-sequence domain's inverse is a
+        // reversed copy, so the batch inversion it used to run is called directly.
         assert_eq!(
-            domain.inverse().powers(),
+            batch_inverse(domain.powers()),
             domain_inverse_elementwise(&domain),
             "{name}: the batched domain inverse disagrees at n = {n}"
         );
         let before = fastest(|| domain_inverse_elementwise(&domain));
-        let after = fastest(|| domain.inverse());
+        let after = fastest(|| batch_inverse(domain.powers()));
         println!(
             "| {:>8} | {:<28} | {:>11.3} µs | {:>11.3} µs | {:>8.2}x |",
             n,
