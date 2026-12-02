@@ -9,6 +9,11 @@ change to `y` may break the public API.
 
 ### Added
 
+- `F4Options::prime64_lane` (#1409), off at every preset. It runs conventional F4's serial
+  structured forward pass in the 64-bit lane (`u128` cells, one reduction per column) for a prime
+  from 2^32 up whose field offers it, such as Goldilocks or 2^64 - 59. The echelon form and the
+  basis are unchanged. On a laptop, Goldilocks Katsura-11 and Eco-12 ran in 0.55-0.63x the time
+  (`docs/research/m37-f4-accumulator-profile.md`).
 - `zeebra --task eliminate --eliminate <k>` and `zeebra --task dimension` (#1357): the
   elimination ideal of the first `k` variables, and the Krull dimension, degree and Hilbert series.
 - Binomial extension fields (#1371): `BabyBear4`, `KoalaBear4`, `Goldilocks2`, `Goldilocks3` and
