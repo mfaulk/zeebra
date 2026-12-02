@@ -252,10 +252,11 @@ fn cyclic_product<Q: FiniteField>(a: &[u64], b: &[u64], log_size: u32) -> Vec<Q>
             *v *= *w;
         }
     }
-    // The inverse transform runs over `w^{-i} = w^{size - i}`, the same table read backwards.
-    let inverse: Vec<Q> = (0..size).map(|i| domain[(size - i) % size]).collect();
+    // The inverse transform over `w^{-i} = w^{size - i}` is the forward one with its outputs read
+    // at `(size - k) mod size`, so no second table is built (#1465).
+    transform_in_place(&mut values, &domain);
     drop(domain);
-    transform_in_place(&mut values, &inverse);
+    values[1..].reverse();
     values.truncate(a.len() + b.len() - 1);
     // Odd modulus, so the power of two is invertible.
     let scale = Q::new(size as u64).inverse();

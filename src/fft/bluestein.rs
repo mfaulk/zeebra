@@ -177,11 +177,19 @@ pub fn bluestein_transform<F: FiniteField>(
     for (a, b) in chirped.iter_mut().zip(kernel.iter()) {
         *a *= *b;
     }
-    transform_in_place(&mut chirped, convolution_domain.inverse().powers());
     let length_inverse = F::new(length as u64).inverse();
-
-    for (k, slot) in values.iter_mut().enumerate() {
-        *slot = chirped[k] * length_inverse * w[t[k]];
+    if convolution_domain.is_power_sequence() {
+        // The inverse transform is the forward one read at `(length - k) mod length`, so no
+        // inverse table is built (#1465).
+        transform_in_place(&mut chirped, convolution_domain.powers());
+        for (k, slot) in values.iter_mut().enumerate() {
+            *slot = chirped[(length - k) % length] * length_inverse * w[t[k]];
+        }
+    } else {
+        transform_in_place(&mut chirped, convolution_domain.inverse().powers());
+        for (k, slot) in values.iter_mut().enumerate() {
+            *slot = chirped[k] * length_inverse * w[t[k]];
+        }
     }
 }
 

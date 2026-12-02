@@ -20,8 +20,8 @@ use crate::FiniteField;
 /// `values` holds the coefficients on entry and the evaluations `p(w^0), ..., p(w^{n-1})` on exit.
 /// One buffer, no recursion, no allocation: `log n` passes of `n / 2` butterflies each.
 ///
-/// The inverse transform is this same kernel over the inverse domain, scaled by `1/n` afterwards;
-/// see [`crate::interpolate`].
+/// The inverse transform is this same kernel over `domain` with its outputs read at
+/// `(n - k) mod n` and scaled by `1/n`; see [`crate::interpolate`].
 pub(crate) fn transform_in_place<F: FiniteField>(values: &mut [F], domain: &[F]) {
     let n = values.len();
     assert_eq!(

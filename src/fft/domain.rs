@@ -65,6 +65,14 @@ pub struct FFTDomain<F: FiniteField> {
     /// Powers of the generator: 1, g, g^2, ...
     powers: Vec<F>,
 
+    /// Whether `powers` is known to be `1, g, ..., g^{n-1}` for a primitive `n`-th root `g`.
+    ///
+    /// Recorded by the constructors that know it, never inferred: `new` takes a vector unchecked
+    /// and does not claim it, and the odd half from `split` is not one. A power sequence's inverse
+    /// is the same table reversed, `g^{-i} = g^{n-i}`, which is what lets `inverse` and
+    /// `interpolate` skip the batch inversion (#1465).
+    power_sequence: bool,
+
     /// The convolution domain for Bluestein, when one has been prepared.
     ///
     /// `Box` rather than inline because the type is recursive, and the inner domain never carries
@@ -73,10 +81,11 @@ pub struct FFTDomain<F: FiniteField> {
     bluestein: Option<Box<FFTDomain<F>>>,
 }
 
-/// Two domains are equal when their points are, whatever either has cached.
+/// Two domains are equal when their points are, whatever either has cached or knows.
 ///
 /// Hand-written rather than derived, and that is the point: `bluestein` is a *prepared
-/// capability*, not part of the mathematical object. A derived `PartialEq` would make a domain
+/// capability*, and `power_sequence` a recorded fact about the points, not part of the
+/// mathematical object. A derived `PartialEq` would make a domain
 /// stop being equal to itself after preparation, which would silently change the meaning of every
 /// existing assertion over domains.
 impl<F: FiniteField> PartialEq for FFTDomain<F> {
@@ -93,6 +102,10 @@ impl<F: FiniteField> FFTDomain<F> {
     /// Any size: a transform whose size is not a power of two goes through the prime-factor
     /// decomposition rather than the radix-2 kernel. See `prime_factor`.
     ///
+    /// The vector is not checked, so the domain does not claim to be a power sequence
+    /// ([`Self::is_power_sequence`] is false) and its [`Self::inverse`] takes the batch-inversion
+    /// route. [`Self::try_from_generator`] builds the same points with the claim.
+    ///
     /// # Arguments
     /// * `powers` - Powers of the generator `g` : 1, g, g^2, ...
     pub fn new(powers: Vec<F>) -> Self {
@@ -102,6 +115,7 @@ impl<F: FiniteField> FFTDomain<F> {
         );
         Self {
             powers,
+            power_sequence: false,
             bluestein: None,
         }
     }
@@ -137,6 +151,7 @@ impl<F: FiniteField> FFTDomain<F> {
 
         Ok(Self {
             powers: powers_of(&generator, size),
+            power_sequence: true,
             bluestein: None,
         })
     }
@@ -179,13 +194,29 @@ impl<F: FiniteField> FFTDomain<F> {
             self.size()
         );
         let (evens, odds) = evens_and_odds(self.powers());
-        (FFTDomain::new(evens), FFTDomain::new(odds))
+        // The even powers of a power sequence are the powers of `g^2`, which has order exactly
+        // `n / 2`; the odd powers start at `g`, not at one.
+        let mut evens = FFTDomain::new(evens);
+        evens.power_sequence = self.power_sequence;
+        (evens, FFTDomain::new(odds))
+    }
+
+    /// Whether this domain is known to be `1, g, ..., g^{n-1}` for a primitive `n`-th root `g`.
+    ///
+    /// True for a domain from [`Self::try_from_generator`], the even half of such a domain's
+    /// [`Self::split`], and the [`Self::inverse`] of any of these. False for [`Self::new`], which
+    /// does not check its vector, and for the odd half of a split. It decides the route
+    /// [`Self::inverse`] and [`crate::interpolate`] take, never the result.
+    pub fn is_power_sequence(&self) -> bool {
+        self.power_sequence
     }
 
     /// Inverse powers 1, g^{-1}, g^{-2}, ...
     ///
-    /// One inversion for the whole domain rather than one per element, by Montgomery's trick —
-    /// see [`batch_inverse`]. Every power of a root of unity is a unit, so no element is skipped.
+    /// For a power sequence, the same table reversed after its first entry: `g^{-i} = g^{n-i}`,
+    /// one `n`-element copy and no field arithmetic (#1465). Otherwise one inversion for the whole
+    /// domain rather than one per element, by Montgomery's trick — see [`batch_inverse`]. Every
+    /// power of a root of unity is a unit, so no element is skipped.
     ///
     /// Not `from_generator(self.generator().inverse(), self.size())`, which is what this used to
     /// hold as commented-out code. A domain is not required to be a power sequence starting at
@@ -193,7 +224,16 @@ impl<F: FiniteField> FFTDomain<F> {
     /// `g^3` and whose inverses are *not* the powers of `g^-3`. That form would also panic on such
     /// a domain, since `(g^3)^(n/2)` is `-1` rather than one.
     pub fn inverse(&self) -> FFTDomain<F> {
-        FFTDomain::new(batch_inverse(self.powers()))
+        if !self.power_sequence {
+            return FFTDomain::new(batch_inverse(self.powers()));
+        }
+        let n = self.size();
+        let powers = (0..n).map(|i| self.powers[(n - i) % n]).collect();
+        FFTDomain {
+            powers,
+            power_sequence: true,
+            bluestein: None,
+        }
     }
 
     /// Returns an iterator over the elements of this domain.
@@ -427,6 +467,60 @@ mod tests {
         // The odd part really is not a power sequence from one, so the cheaper form is unavailable.
         assert_ne!(odds[0], F::one());
         assert_eq!(odds.generator().pow((n / 2) as u128), F::zero() - F::one());
+    }
+
+    /// A domain records whether it is a power sequence from one, and does not infer it.
+    ///
+    /// `try_from_generator` and the even half of a split power sequence know it; the odd half is
+    /// not one, and `new` takes a vector it has not checked, so it does not claim one (#1465).
+    #[test]
+    fn test_a_domain_knows_whether_it_is_a_power_sequence() {
+        type F = PrimeFieldElement64<65537>;
+        let mut rng = StdRng::seed_from_u64(1465);
+        let n: usize = 32;
+        let g = F::root_of_unity(n as u64, &mut rng);
+        let domain = FFTDomain::from_generator(g, n);
+        assert!(domain.is_power_sequence());
+
+        let (evens, odds) = domain.split();
+        assert!(evens.is_power_sequence());
+        assert!(!odds.is_power_sequence());
+
+        // The same points, unchecked: equal as a domain, but no claim about its kind.
+        let unchecked = FFTDomain::new(powers_of(&g, n));
+        assert_eq!(unchecked, domain);
+        assert!(!unchecked.is_power_sequence());
+
+        assert!(domain.inverse().is_power_sequence());
+        assert!(!odds.inverse().is_power_sequence());
+        assert!(!unchecked.inverse().is_power_sequence());
+    }
+
+    /// The reversed-table inverse of a power sequence agrees with batch inversion element for
+    /// element, at every power-of-two size to 2^12 and at sizes that are not powers of two.
+    #[test]
+    fn test_the_reversed_inverse_agrees_with_batch_inversion() {
+        use crate::fields::batch_inverse;
+        type F = PrimeFieldElement64<65521>; // 65520 = 2^4 * 3^2 * 5 * 7 * 13
+        type G = PrimeFieldElement64<18_446_744_069_414_584_321>; // Goldilocks
+        let mut rng = StdRng::seed_from_u64(0x1465);
+        for n in [1u64, 2, 3, 12, 16, 45, 2520] {
+            let domain = FFTDomain::from_generator(F::root_of_unity(n, &mut rng), n as usize);
+            assert_eq!(
+                domain.inverse().powers(),
+                batch_inverse(domain.powers()),
+                "n = {n}"
+            );
+        }
+        for log_n in 0..=12u32 {
+            let n = 1usize << log_n;
+            let domain = FFTDomain::from_generator(G::two_adic_root_of_unity(log_n, &mut rng), n);
+            assert_eq!(
+                domain.inverse().powers(),
+                batch_inverse(domain.powers()),
+                "n = {n}"
+            );
+        }
     }
 
     #[test]
