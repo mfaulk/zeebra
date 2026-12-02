@@ -733,7 +733,7 @@ class BenchJobTest(unittest.TestCase):
         doc = json.loads(self.cli('report', job, '--json', check=0).stdout)
         self.assertEqual(doc['counts'], dict(attempts=4, statuses=dict(ok=4), contaminated=0, void=False,
                                              stopped=False, inconclusive=0,
-                                             selection={'completed-unverified': 4}))
+                                             selection={'completed-unverified': 4}, campaign={'completion': 4}))
         a = next(r for r in doc['cells'] if r['arm'] == 'a')
         self.assertEqual((a['n'], a['stages_ms']), (2, dict(symbolic=2.0, elimination=3.0)))
         self.assertEqual(doc['digests'], {'i1': ['d1']})
