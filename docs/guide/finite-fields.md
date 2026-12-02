@@ -419,7 +419,23 @@ available over `Bn254Fq` or `Secp256k1Fq`. Roots of any other order dividing `q 
 so FFT domains of odd or mixed size are, and the FFT-domain Reed-Solomon code is tested over both
 fields. F4, FGLM and `solve_one` are tested over `Secp256k1Fq` and `PallasFr`.
 
-The 381- and 377-bit base fields of the BLS curves need six limbs and are not declared.
+### Six-limb prime fields
+
+The base fields of the BLS12 curves are wider than 256 bits. They are served by
+`PrimeFieldElement384<M>`, the same Montgomery representation at `R = 2^384` (#1369), over a
+`PrimeModulus384` that any odd prime up to 384 bits can implement:
+
+| Type | Field | Bits | Two-adicity |
+|---|---|---|---|
+| `Bls12_381Fq` | BLS12-381 base field | 381 | 1 |
+| `Bls12_377Fq` | BLS12-377 base field | 377 | 46 |
+
+Both are checked against `ark-ff` and run F4, FGLM and `solve_one` in the tests. The type is a
+sibling of `PrimeFieldElement256` and not a limb count on it, so the 4-limb fields compile to the
+code they did before. Inversion is the binary algorithm; the batched inverse of the 4-limb fields
+is not ported. The byte encoding is 48 bytes. Use the 4-limb type for any modulus that fits it.
+
+### Representation and encoding
 
 What the representation means for a caller:
 

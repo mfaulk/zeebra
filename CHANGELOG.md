@@ -9,6 +9,8 @@ change to `y` may break the public API.
 
 ### Added
 
+- `fields::PrimeFieldElement384` and `PrimeModulus384` (#1369): prime fields of up to 384 bits, with
+  `Bls12_381Fq` and `Bls12_377Fq` declared. The 4-limb fields are unchanged.
 - `F4Options::signature_id_terms` (#1240), on at every preset: passes `SigF4Options::id_terms`
   through `GradedEngine::Adaptive`. Adding the field breaks an exhaustive `F4Options` literal;
   `..F4Options::default()` is unaffected.

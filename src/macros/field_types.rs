@@ -5,10 +5,11 @@
 /// once, generic over `F: KnownOrder + Arbitrary`, and expands to one `#[test]` per field named after that
 /// field, so a failure says which one.
 ///
-/// The list spans every implementation family — the four prime field widths, a binary field and an
+/// The list spans every implementation family — the five prime field widths, a binary field and an
 /// extension field — and within the prime fields the moduli whose structure differs: a Mersenne
 /// prime of two-adicity 1, two NTT-friendly primes, and the declared 253- to 256-bit fields that
-/// host a small FFT domain, secp256k1's scalar field among them, whose modulus fills all 256 bits.
+/// host a small FFT domain, secp256k1's scalar field among them, whose modulus fills all 256 bits, and the two
+/// 6-limb base fields.
 ///
 /// ```ignore
 /// for_each_field!(fn inverse_undoes_multiplication<F>() {
@@ -55,6 +56,8 @@ macro_rules! for_each_field {
             $crate::for_each_field_test!(body, secp256k1_fr, $crate::fields::Secp256k1Fr);
             $crate::for_each_field_test!(body, curve25519_fq, $crate::fields::Curve25519Fq);
             $crate::for_each_field_test!(body, curve25519_fr, $crate::fields::Curve25519Fr);
+            $crate::for_each_field_test!(body, bls12_381_fq, $crate::fields::Bls12_381Fq);
+            $crate::for_each_field_test!(body, bls12_377_fq, $crate::fields::Bls12_377Fq);
             $crate::for_each_field_test!(body, gf256, $crate::fields::Gf256);
             $crate::for_each_field_test!(body, gf13_pow_4, $crate::fields::Gf13Pow4);
         }
