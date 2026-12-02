@@ -52,7 +52,9 @@
 //! `--lane` (sigf4) reduces each batch in a `u32` delayed-reduction lane: #945's below 46,337
 //! (`SigF4Options::small_prime_lane`) or #1183's 31-bit one above it, for `m31`
 //! (`SigF4Options::prime31_lane`, forced on every batch); the basis is unchanged. Without it both
-//! lanes are off.
+//! lanes are off. Under `--engine f4` it sets `F4Options::prime31_lane` and `prime64_lane`
+//! (#1409), the serial forward pass's lanes, which apply above 46,337 and below 2^31, and from
+//! 2^32 up.
 //!
 //! `--id-terms` (sigf4) holds the signature basis's terms as monomial-table ids
 //! (`SigF4Options::id_terms`, #1240); the basis is unchanged. `--m M` (with `--generate`) gives the
@@ -384,8 +386,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 .into(),
         );
     }
-    if parsed.lane && (parsed.engine != "sigf4" || parsed.replay) {
-        return Err("--lane configures the signature engine: --engine sigf4".into());
+    if parsed.lane && (!["sigf4", "f4"].contains(&parsed.engine.as_str()) || parsed.replay) {
+        return Err("--lane configures --engine sigf4 or --engine f4".into());
     }
     if parsed.claim && (parsed.engine != "sigf4" || parsed.replay) {
         return Err("--claim runs the signature engine's parallel cascade: --engine sigf4".into());
@@ -455,6 +457,9 @@ fn f4_options(args: &Args) -> F4Options {
             }
         },
         measure_stages: args.stages,
+        // #1409: `--lane` puts conventional F4's serial forward pass in the field's lane.
+        prime31_lane: args.lane,
+        prime64_lane: args.lane,
         reducer_selection: args.reducer,
         batch_order: if args.fl {
             BatchOrder::FaugereLachartre

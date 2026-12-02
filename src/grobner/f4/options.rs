@@ -1002,6 +1002,11 @@ pub struct F4Options {
     /// Off at every preset: forced on, it costs Noon-6 and Noon-8 7–9% at one worker
     /// (`research/1273-lane31-default/`), and this pass has no per-batch rule.
     pub prime31_lane: bool,
+    /// #1409: run a structured batch's serial forward pass in the 64-bit lane (`u128` cells, one
+    /// reduction per column; see [`crate::linalg::lane`]) when the field offers it, a prime from
+    /// 2^32 up such as Goldilocks, and the backend is [`Backend::Adaptive`]. The echelon form is
+    /// the same entry for entry. Off at every preset.
+    pub prime64_lane: bool,
     /// #945, #1123: under [`GradedEngine::Adaptive`], set `SigF4Options::small_prime_lane` on the
     /// signature engine the dispatcher runs: its batches reduce in `u32` delayed-reduction lanes
     /// when the field is a prime at most [`crate::linalg::lane::MAX_LANE_PRIME`]. Conventional F4
@@ -1080,6 +1085,7 @@ impl F4Options {
             parallel_symbolic: ParallelSymbolic::Serial,
             graded_engine: GradedEngine::Conventional,
             prime31_lane: false,
+            prime64_lane: false,
             small_prime_lane: false,
             lane_min_entries: 0,
             signature_prime31_lane: false,
@@ -1089,13 +1095,14 @@ impl F4Options {
     }
 
     /// The lane a structured batch's serial forward pass runs in, if
-    /// [`prime31_lane`](Self::prime31_lane) asks for one and the field and backend admit it.
+    /// [`prime31_lane`](Self::prime31_lane) or [`prime64_lane`](Self::prime64_lane) asks for one
+    /// and the field and backend admit it.
     pub(crate) fn forward_lane<F: FiniteField>(&self) -> Option<crate::linalg::lane::Lane<F>> {
-        if self.prime31_lane && self.elimination == Backend::Adaptive {
-            F::prime31_lane()
-        } else {
-            None
+        if self.elimination != Backend::Adaptive {
+            return None;
         }
+        let narrow = self.prime31_lane.then(F::prime31_lane).flatten();
+        narrow.or_else(|| self.prime64_lane.then(F::prime64_lane).flatten())
     }
 
     /// Every strategy the milestone's measurements justified.

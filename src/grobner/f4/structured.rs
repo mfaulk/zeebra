@@ -32,7 +32,7 @@ use crate::{
     grobner::f4::{macaulay::MacaulayMatrix, symbolic::RowKind},
     linalg::{
         echelon::{reduce_rows_against_pivots_with, row_echelon_with, Backend},
-        lane::{Lane, LaneKernel},
+        lane::Lane,
         sparse::{back_substitute_pivots_within, EliminationStatistics, SparseMatrix},
     },
     FiniteField,
@@ -264,9 +264,9 @@ fn eliminate_in_echelon<const N: usize, F: FiniteField>(
     max_nonzeros: usize,
 ) -> Result<BlockOutcome, usize> {
     let forward = |matrix: &mut SparseMatrix<F>, split| match lane {
-        Some(lane) => {
-            LaneKernel::default().reduce_rows_against_pivots(lane, matrix, split, max_nonzeros)
-        }
+        Some(lane) => lane
+            .kernel()
+            .reduce_rows_against_pivots(lane, matrix, split, max_nonzeros),
         None => reduce_rows_against_pivots_with(backend, matrix, split, max_nonzeros),
     };
     if plan == BlockPlan::Baseline {
@@ -885,14 +885,20 @@ mod tests {
         );
     }
 
-    /// #1183: on every batch of each system, the 31-bit lane leaves the adaptive backend's
-    /// echelon and reduced rows exactly, with its work counters, under both block plans.
+    /// #1183, #1409: on every batch of each system, the 31-bit lane, or with `wide` the 64-bit
+    /// lane, leaves the adaptive backend's echelon and reduced rows exactly, with its work
+    /// counters, under both block plans.
     fn lane_reproduces_every_batch<const N: usize, G: FiniteField>(
         generators: &[MultivariatePolynomial<N, G>],
+        wide: bool,
     ) {
         use super::{eliminate_to_in, RowForm};
         let order = MonomialOrder::GradedReverseLexicographic;
-        let lane = G::prime31_lane().expect("a 31-bit prime");
+        let lane = if wide {
+            G::prime64_lane().expect("a prime from 2^32 with a 64-bit lane")
+        } else {
+            G::prime31_lane().expect("a 31-bit prime")
+        };
         let (_, _, trace) =
             trace_batches(generators, order, &F4Options::default()).expect("within limits");
         assert!(!trace.batches().is_empty());
@@ -933,20 +939,31 @@ mod tests {
     #[test]
     fn test_31_bit_lane_reproduces_the_adaptive_echelon_form() {
         use crate::fields::{BabyBear, KoalaBear, Mersenne31};
-        lane_reproduces_every_batch(&katsura::<6, Mersenne31>());
-        lane_reproduces_every_batch(&cyclic::<5, BabyBear>());
-        lane_reproduces_every_batch(&katsura::<5, KoalaBear>());
-        lane_reproduces_every_batch(&cyclic::<5, Zp2147483647>());
+        lane_reproduces_every_batch(&katsura::<6, Mersenne31>(), false);
+        lane_reproduces_every_batch(&cyclic::<5, BabyBear>(), false);
+        lane_reproduces_every_batch(&katsura::<5, KoalaBear>(), false);
+        lane_reproduces_every_batch(&cyclic::<5, Zp2147483647>(), false);
     }
 
-    /// #1183: F4 with the 31-bit lane on its serial forward pass returns the reduced basis and
-    /// batch counters it returns without it.
+    #[test]
+    fn test_64_bit_lane_reproduces_the_adaptive_echelon_form() {
+        use crate::fields::{PrimeFieldElement64, Zp18446744069414584321, Zp18446744073709551557};
+        type Zp4294967311 = PrimeFieldElement64<4294967311>;
+        lane_reproduces_every_batch(&katsura::<6, Zp18446744069414584321>(), true);
+        lane_reproduces_every_batch(&cyclic::<5, Zp18446744073709551557>(), true);
+        lane_reproduces_every_batch(&katsura::<5, Zp4294967311>(), true);
+    }
+
+    /// #1183, #1409: F4 with the 31-bit lane, or with `wide` the 64-bit lane, on its serial
+    /// forward pass returns the reduced basis and batch counters it returns without it.
     fn lane_keeps_the_basis<const N: usize, G: FiniteField>(
         generators: &[MultivariatePolynomial<N, G>],
+        wide: bool,
     ) {
         use crate::grobner::f4::{f4_reported, ParallelForward};
-        let options = |prime31_lane| F4Options {
-            prime31_lane,
+        let options = |on: bool| F4Options {
+            prime31_lane: on && !wide,
+            prime64_lane: on && wide,
             parallel_forward: ParallelForward::Serial,
             ..F4Options::default()
         };
@@ -973,12 +990,27 @@ mod tests {
             fields::{BabyBear, KoalaBear, Mersenne31},
             grobner::benchmark_systems::eco,
         };
-        lane_keeps_the_basis(&katsura::<6, Mersenne31>());
-        lane_keeps_the_basis(&cyclic::<5, BabyBear>());
-        lane_keeps_the_basis(&eco::<6, KoalaBear>());
-        lane_keeps_the_basis(&katsura::<5, Zp2147483647>());
+        lane_keeps_the_basis(&katsura::<6, Mersenne31>(), false);
+        lane_keeps_the_basis(&cyclic::<5, BabyBear>(), false);
+        lane_keeps_the_basis(&eco::<6, KoalaBear>(), false);
+        lane_keeps_the_basis(&katsura::<5, Zp2147483647>(), false);
         // Outside the range the option is ignored.
-        lane_keeps_the_basis(&katsura::<5, F>());
+        lane_keeps_the_basis(&katsura::<5, F>(), false);
+    }
+
+    #[test]
+    fn test_64_bit_lane_keeps_the_f4_basis() {
+        use crate::{
+            fields::{PrimeFieldElement64, Zp18446744069414584321, Zp18446744073709551557},
+            grobner::benchmark_systems::eco,
+        };
+        type Zp4294967311 = PrimeFieldElement64<4294967311>;
+        lane_keeps_the_basis(&katsura::<6, Zp18446744069414584321>(), true);
+        lane_keeps_the_basis(&cyclic::<5, Zp18446744073709551557>(), true);
+        lane_keeps_the_basis(&eco::<6, Zp4294967311>(), true);
+        // Below 2^32 the field offers no 64-bit lane and the option is ignored.
+        lane_keeps_the_basis(&katsura::<5, Zp2147483647>(), true);
+        lane_keeps_the_basis(&katsura::<5, F>(), true);
     }
 
     /// #1273: conventional F4's lane pass is opt-in at every preset, and the signature engine's
@@ -988,6 +1020,7 @@ mod tests {
         assert!(!F4Options::default().prime31_lane);
         assert!(!F4Options::baseline().prime31_lane);
         assert!(!F4Options::recommended().prime31_lane);
+        assert!(!F4Options::default().prime64_lane);
         assert!(F4Options::default().signature_prime31_lane);
         assert!(F4Options::recommended().signature_prime31_lane);
         assert!(!F4Options::baseline().signature_prime31_lane);
