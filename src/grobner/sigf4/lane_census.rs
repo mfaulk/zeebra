@@ -324,6 +324,9 @@ pub(super) fn pivot<F>(pivot: Option<&PivotRow<'_, F>>) {
         let (arm, products, cells) = match pivot {
             None => (Arm::Unpivoted, 0, 0),
             Some(PivotRow::Field(row)) => (Arm::Field, row.len() as u64 - 1, row.len() as u64 - 1),
+            Some(shared @ PivotRow::Shared(..)) => {
+                (Arm::Field, shared.products(), shared.products())
+            }
             Some(PivotRow::Lane(row)) => match row.census_dense_cells() {
                 Some(cells) => (Arm::Dense, row.nonzeros(), cells),
                 None => (Arm::Sparse, row.nonzeros(), row.nonzeros()),
@@ -340,6 +343,9 @@ pub(super) fn pivot<F>(pivot: Option<&PivotRow<'_, F>>) {
                     s.census
                         .field_runs
                         .add(row[1..].iter().map(|entry| entry.0));
+                }
+                Some(PivotRow::Shared(columns, _)) => {
+                    s.census.field_runs.add(columns[1..].iter().copied());
                 }
                 None => {}
             }

@@ -565,6 +565,15 @@ pub struct F4Reduction {
     ///
     /// On at every preset; off restores the full terms.
     pub signature_id_terms: bool,
+
+    /// #1415: under [`GradedEngine::Adaptive`], set `SigF4Options::shared_coefficients` on the
+    /// signature engine the dispatcher runs: a reducer row is its columns and a reference to its
+    /// basis element's coefficients, not a copy of them. The basis and every batch are
+    /// unchanged. It needs [`signature_id_terms`](Self::signature_id_terms). Conventional F4
+    /// ignores it.
+    ///
+    /// On at every preset.
+    pub signature_shared_coefficients: bool,
 }
 
 impl F4Reduction {
@@ -585,6 +594,7 @@ impl F4Reduction {
             promote_first: false,
             graded_engine: GradedEngine::Conventional,
             signature_id_terms: true,
+            signature_shared_coefficients: true,
         }
     }
 
