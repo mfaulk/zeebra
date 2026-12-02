@@ -73,8 +73,9 @@ change to `y` may break the public API.
 ### Changed
 
 - The signature engine finds reducers through an index over the basis leads (#1434) when its
-  per-column scan would be long. The basis and every statistic are unchanged. On the laptop,
-  Noon-9 is 10% faster and Noon-10 22% faster at one worker (`docs/research/m37-reducer-index.md`).
+  per-column scan would be long. The basis and every statistic are unchanged. Switched in one
+  binary on the bench host, Noon-9 is 1.11–1.14× faster and Noon-10 1.28× at one worker
+  (`docs/research/m37-reducer-index.md`).
   Under `research-sigf4-usage`, `reducer_scanned` also counts index entries visited.
 - The grobx comparand's identity names the system allocator (#1403): `GrobxSolver` records
   `allocator=system`, not `allocator=grobx-small-blocks`, and the driver's `allocator` field
