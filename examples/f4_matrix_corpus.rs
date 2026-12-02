@@ -1,5 +1,9 @@
 //! Inspect, pin and verify live F4 matrix captures; large modes are explicit opt-in.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::upper_median as median;
+
 use std::time::{Duration, Instant};
 
 use zeebra::{
@@ -324,11 +328,6 @@ fn predict() {
         compared,
         predict.rows.len()
     );
-}
-
-fn median(samples: &mut [Duration]) -> Duration {
-    samples.sort_unstable();
-    samples[samples.len() / 2]
 }
 
 fn ms(duration: Duration) -> f64 {

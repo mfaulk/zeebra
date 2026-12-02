@@ -36,6 +36,10 @@
 //! and the median of the per-round ratios, which is the figure that survives load drift. Laptop
 //! runs are indicative; published figures come from the bench host (`docs/guide/benchmarking.md`).
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::upper_median as median;
+
 use std::{
     hint::black_box,
     time::{Duration, Instant},
@@ -355,11 +359,6 @@ fn round<M: PrimeModulus256, O: PrimeField<BigInt = BigInt<4>>>(
     rows
 }
 
-fn median(mut xs: Vec<f64>) -> f64 {
-    xs.sort_by(f64::total_cmp);
-    xs[xs.len() / 2]
-}
-
 fn bench<M: PrimeModulus256, O: PrimeField<BigInt = BigInt<4>>>(
     name: &str,
     max_log: u32,
@@ -386,7 +385,7 @@ fn bench<M: PrimeModulus256, O: PrimeField<BigInt = BigInt<4>>>(
     for (i, (op, _, _)) in rounds[0].iter().enumerate() {
         let zmin = rounds.iter().map(|r| r[i].1).fold(f64::INFINITY, f64::min);
         let amin = rounds.iter().map(|r| r[i].2).fold(f64::INFINITY, f64::min);
-        let ratio = median(rounds.iter().map(|r| r[i].1 / r[i].2).collect());
+        let ratio = median(rounds.iter().map(|r| r[i].1 / r[i].2).collect::<Vec<f64>>());
         println!(
             "{name}\t{op}\t{zmin:.3}\t{amin:.3}\t{:.3}\t{ratio:.3}",
             zmin / amin

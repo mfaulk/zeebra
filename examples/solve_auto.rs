@@ -14,7 +14,11 @@
 //! Takes about 35 seconds, nearly all of it explicit direct lex on katsura-7 — which is the
 //! measurement, not an inconvenience.
 
-use std::time::{Duration, Instant};
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
+use std::time::Instant;
 
 use rand::{prelude::StdRng, SeedableRng};
 
@@ -29,10 +33,6 @@ use zeebra::{
 };
 
 type F = Zp2147483647;
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
 
 /// What one configuration did with one system.
 struct Result_ {

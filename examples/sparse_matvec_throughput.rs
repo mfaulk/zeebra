@@ -12,6 +12,10 @@
 //! cargo run --release --example sparse_matvec_throughput -- --quick
 //! ```
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::median;
+
 #[path = "support/sparse_matvec.rs"]
 mod sparse_matvec;
 
@@ -557,16 +561,6 @@ fn add_field<F: FiniteField + Send + Sync + 'static>(
     }
 }
 
-fn median(mut v: Vec<f64>) -> f64 {
-    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let m = v.len() / 2;
-    if v.len() % 2 == 1 {
-        v[m]
-    } else {
-        (v[m - 1] + v[m]) / 2.0
-    }
-}
-
 fn spread(v: &[f64]) -> f64 {
     let lo = v.iter().cloned().fold(f64::INFINITY, f64::min);
     let hi = v.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
@@ -752,16 +746,16 @@ fn main() {
         .filter(|(_, a)| a.kind == Kind::Kernel)
     {
         let r: Vec<f64> = reps.clone().map(|rep| rate(rep, i)).collect();
-        let g = median(reps.clone().map(|rep| gbps(rep, i)).collect());
+        let g = median(reps.clone().map(|rep| gbps(rep, i)).collect::<Vec<f64>>());
         let ar = median(
             reps.clone()
                 .map(|rep| 100.0 * rate(rep, i) / (a.threads as f64 * rate(rep, arith[a.field])))
-                .collect(),
+                .collect::<Vec<f64>>(),
         );
         let bw = median(
             reps.clone()
                 .map(|rep| 100.0 * gbps(rep, i) / gbps(rep, bandwidth[&a.threads]))
-                .collect(),
+                .collect::<Vec<f64>>(),
         );
         // Same matrix, same format, width 1 at the same thread count: the block-reuse gain.
         let vs_w1 = arms
@@ -779,7 +773,7 @@ fn main() {
                 median(
                     reps.clone()
                         .map(|rep| rate(rep, i) / rate(rep, j))
-                        .collect(),
+                        .collect::<Vec<f64>>(),
                 )
             });
         let vs_t1 = arms
@@ -797,7 +791,7 @@ fn main() {
                 median(
                     reps.clone()
                         .map(|rep| rate(rep, i) / rate(rep, j))
-                        .collect(),
+                        .collect::<Vec<f64>>(),
                 )
             });
         let fmt = |v: Option<f64>| v.map_or("".to_string(), |v| format!("{v:.2}x"));

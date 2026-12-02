@@ -15,7 +15,11 @@
 //! S-polynomial (Buchberger); `prod`, `chain` and `gm` are the pairs each criterion discarded.
 //! Gebauer–Möller's are never selected, so they are not in `considered`.
 
-use std::time::{Duration, Instant};
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
+use std::time::Instant;
 
 use zeebra::{
     fields::Zp2147483647,
@@ -68,10 +72,6 @@ const CONFIGURATIONS: [(&str, PairCriteria); 5] = [
     ),
     ("all", PairCriteria::ALL),
 ];
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1e3
-}
 
 fn f4_row<const N: usize>(
     name: &str,

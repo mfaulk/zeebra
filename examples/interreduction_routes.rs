@@ -33,6 +33,10 @@
 //! millisecond, and the board sweep already carries their timings. What is reported here is the
 //! classical ladder, which is where `#507`'s unmeasured question lives.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::{io::Write, time::Duration};
 
 use zeebra::{
@@ -64,10 +68,6 @@ struct Row {
     shape: Option<(usize, usize, usize)>,
     fell_back: Option<MatrixRefusal>,
     basis: usize,
-}
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
 }
 
 /// Run one instance through both routes and compare, or explain why it was not run.

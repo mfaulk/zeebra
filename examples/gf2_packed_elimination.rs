@@ -14,6 +14,10 @@
 //! taskset -c 5 tools/benchlock.sh 272 target/release/examples/gf2_packed_elimination square 5
 //! ```
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::time::{Duration, Instant};
 
 use rand::{rngs::StdRng, Rng, SeedableRng};
@@ -145,10 +149,6 @@ fn time_arm(arm: Arm, matrix: &SparseMatrix<Zp2>, expected: &[SparseRow<Zp2>]) -
             Timing { whole, kernel }
         }
     }
-}
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1e3
 }
 
 fn f4_instance<const N: usize>(

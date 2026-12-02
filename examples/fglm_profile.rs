@@ -25,6 +25,10 @@
 //! cargo run --release --example fglm_profile -- katsura-7 planted-8
 //! ```
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::{
     io::Write,
     time::{Duration, Instant},
@@ -42,10 +46,6 @@ use zeebra::{
 };
 
 type F = Zp2147483647;
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
 
 fn kilobytes(bytes: usize) -> f64 {
     bytes as f64 / 1024.0

@@ -19,6 +19,10 @@
 //! Byte counts are logical (`(usize, F)` pivot entry read, accumulator cell read and written), not
 //! DRAM traffic: no hardware counters are readable on the host (#87 §1).
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::upper_median as median;
+
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
@@ -131,11 +135,6 @@ fn stream_read(buffer: &[u64], passes: usize) -> (usize, Duration) {
 /// The crate's `Json` has no float; rates are printed to four decimals.
 fn fl(x: f64) -> Json {
     Json::string(format!("{x:.4}"))
-}
-
-fn median(mut v: Vec<f64>) -> f64 {
-    v.sort_by(f64::total_cmp);
-    v[v.len() / 2]
 }
 
 /// One field's arms: name, bytes per product, and per-repetition rates.

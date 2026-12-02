@@ -32,6 +32,10 @@
 //! cargo run --release --example fglm_parallel -- sweep katsura-7 planted-10
 //! ```
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::time::{Duration, Instant};
 
 use zeebra::{
@@ -53,10 +57,6 @@ const SOURCE: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
 /// Worker counts the sweep reports, up to this machine's 128 hardware threads.
 const WORKERS: [usize; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
 
 fn planted_point<const N: usize>() -> Vec<F> {
     (0..N).map(|i| F::new(2 * i as u64 + 3)).collect()

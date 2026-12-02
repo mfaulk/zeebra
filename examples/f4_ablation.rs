@@ -24,6 +24,10 @@
 //! limits, and the basis is asserted equal to the baseline's on every row — a configuration that
 //! changes the answer is a defect, not a trade-off.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::time::{Duration, Instant};
 
 use zeebra::{
@@ -182,10 +186,6 @@ fn measure<const N: usize>(
         basis = b;
     }
     Ok((best.expect("at least one round"), basis))
-}
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
 }
 
 fn header() {

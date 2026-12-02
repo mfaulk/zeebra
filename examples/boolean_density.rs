@@ -31,6 +31,10 @@
 //! cargo run --release --example boolean_density -- 6 8 10
 //! ```
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use rand::{rngs::StdRng, Rng, SeedableRng};
 use std::time::{Duration, Instant};
 
@@ -233,10 +237,6 @@ fn measure<F: FiniteField>(matrices: &[SparseMatrix<F>]) -> Measured {
         row_operations,
         elapsed,
     }
-}
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1000.0
 }
 
 /// That the degree-two restriction used here really is `GF(2)`'s field equation.
