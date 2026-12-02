@@ -76,8 +76,8 @@ impl CheckpointIdentity {
             order: format!("{order:?}"),
             pairs: format!(
                 "{:?} schedule={}",
-                options.criteria,
-                options.schedule.name()
+                options.pairs.criteria,
+                options.pairs.schedule.name()
             ),
             input_digest: input_digest(generators),
         }
@@ -742,12 +742,12 @@ pub(crate) fn checkpointed_observed<
 /// finish, returns exactly the basis an uninterrupted run returns. The batch limit counts from the
 /// start of the whole computation, not of the call.
 ///
-/// Conventional F4 whatever [`F4Options::graded_engine`] says. Options whose stages keep state the
-/// checkpoint does not record — Hilbert-driven selection, the count route and Monte Carlo zero
+/// Conventional F4 whatever [`F4Reduction::graded_engine`] says. Options whose stages keep state
+/// the checkpoint does not record — Hilbert-driven selection, the count route and Monte Carlo zero
 /// skipping — are refused with [`CheckpointError::Unsupported`].
 ///
 /// ```
-/// use zeebra::{fields::Zp2147483647, grobner::{f4, f4_resumable, F4Options, ResumableError},
+/// use zeebra::{fields::Zp2147483647, grobner::{f4, f4_resumable, F4Limits, F4Options, ResumableError},
 ///     MonomialOrder, MultivariatePolynomial};
 ///
 /// let names = ["x", "y", "z"];
@@ -755,12 +755,17 @@ pub(crate) fn checkpointed_observed<
 ///     ["x^2 + y*z - 1", "y^2 + x*z - 2", "z^2 + x*y - 3"]
 ///         .iter().map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect();
 /// let order = MonomialOrder::GradedReverseLexicographic;
-/// let short = F4Options { max_batches: Some(1), ..F4Options::default() };
+/// let short = F4Options {
+///     limits: F4Limits { max_batches: Some(1), ..F4Limits::default() },
+///     ..F4Options::default()
+/// };
 /// let Err(ResumableError::Stopped { checkpoint, .. }) = f4_resumable(&system, order, &short, None).0
 /// else { panic!("one batch does not finish this system") };
 /// let resumed = f4_resumable(&system, order, &F4Options::default(), Some(&checkpoint)).0;
 /// assert_eq!(resumed.unwrap(), f4(&system, order).unwrap());
 /// ```
+///
+/// [`F4Reduction::graded_engine`]: crate::grobner::F4Reduction::graded_engine
 pub fn f4_resumable<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
@@ -850,9 +855,9 @@ fn run<const N: usize, F: FiniteField, O: super::observer::BatchObserver<N, F>>(
 
 /// The option that makes a run non-resumable, if any.
 fn unsupported(options: &F4Options) -> Option<&'static str> {
-    if options.monte_carlo.is_some() {
+    if options.verification.monte_carlo.is_some() {
         Some("Monte Carlo zero skipping derives per-batch seeds the checkpoint does not record")
-    } else if options.hilbert.is_active() {
+    } else if options.pairs.hilbert.is_active() {
         Some("Hilbert-driven selection and the count route keep state the checkpoint does not record")
     } else {
         None

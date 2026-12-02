@@ -64,7 +64,7 @@ pub fn profile<const N: usize, F: KnownOrder>(
         ("f4_call_ns", Json::nanos(f4_elapsed)),
         (
             "statistics",
-            super::statistics(&stats, options.measure_stages),
+            super::statistics(&stats, options.diagnostics.measure_stages),
         ),
         ("work", work),
         ("point", Json::Null),
@@ -89,14 +89,14 @@ pub fn profile<const N: usize, F: KnownOrder>(
             ("f4_call_ns", Json::nanos(f4_elapsed)),
             (
                 "statistics",
-                super::statistics(&stats, options.measure_stages),
+                super::statistics(&stats, options.diagnostics.measure_stages),
             ),
         ]));
         if !classify_ideal(&basis, order).is_finite_dimensional() {
             outcome = "positive-dimensional";
         } else {
             let fglm_options = FglmOptions {
-                measure_stages: options.measure_stages,
+                measure_stages: options.diagnostics.measure_stages,
                 ..Default::default()
             };
             if route == "fglm" {
@@ -237,7 +237,7 @@ pub fn profile<const N: usize, F: KnownOrder>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zeebra::{fields::Zp32003, MonomialOrder};
+    use zeebra::{fields::Zp32003, grobner::F4Limits, MonomialOrder};
 
     // Scalar subphase clocks refine dependence and never enlarge the conversion partition.
     #[test]
@@ -275,7 +275,10 @@ mod tests {
         let names = ["x", "y"];
         let system = vec![MultivariatePolynomial::<2, Zp32003>::parse("x^2+y^2-1", names).unwrap()];
         let options = F4Options {
-            max_basis_elements: Some(0),
+            limits: F4Limits {
+                max_basis_elements: Some(0),
+                ..Default::default()
+            },
             ..Default::default()
         };
         let report = profile(&system, &names, &options, "fglm", false);

@@ -47,8 +47,10 @@ pub struct BatchOutcome<const N: usize, F: FiniteField> {
 /// Each budget is enforced while the resource it bounds is being consumed — rows as preprocessing
 /// discovers them, columns as the monomial set grows, entries as rows are written and as
 /// elimination fills them in — so a limit refuses the allocation rather than reporting it after
-/// the fact. See [`F4Options::max_live_nonzeros`] for what the entry budget does and does not
+/// the fact. See [`F4Limits::max_live_nonzeros`] for what the entry budget does and does not
 /// account for.
+///
+/// [`F4Limits::max_live_nonzeros`]: crate::grobner::F4Limits::max_live_nonzeros
 pub fn reduce_batch<const N: usize, F: FiniteField>(
     basis: &MonicBasis<N, F>,
     pairs: &[CriticalPair<N>],
@@ -60,7 +62,7 @@ pub fn reduce_batch<const N: usize, F: FiniteField>(
         pairs,
         order,
         options,
-        &mut ReducerCache::new(options.reducer_cache),
+        &mut ReducerCache::new(options.reduction.reducer_cache),
     )
 }
 
@@ -161,10 +163,10 @@ fn build_batch_matrix_in<const N: usize, F: FiniteField>(
         symbolic_preprocessing_seeded(
             basis,
             pairs,
-            options.max_matrix_rows,
-            options.reducer_selection,
+            options.limits.max_matrix_rows,
+            options.reduction.reducer_selection,
             cache,
-            options.pair_multiples,
+            options.pairs.pair_multiples,
         )
         .map_err(|exceeded| F4Error::TooManyRows {
             limit: exceeded.limit,
@@ -182,9 +184,9 @@ fn build_batch_matrix_in<const N: usize, F: FiniteField>(
         basis,
         &preprocessed,
         order,
-        options.max_matrix_columns,
+        options.limits.max_matrix_columns,
         options.live_entry_allowance::<F>(),
-        options.measure_stages,
+        options.diagnostics.measure_stages,
     )
     .map_err(|exceeded| match exceeded {
         BuildBudgetExceeded::Columns { limit } => F4Error::TooManyColumns { limit },
@@ -226,7 +228,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     cache: &mut ReducerCache<N>,
     observer: &mut O,
 ) -> Result<BatchOutcome<N, F>, F4Error> {
-    let mut clock = StageClock::new(options.measure_stages);
+    let mut clock = StageClock::new(options.diagnostics.measure_stages);
     let mut stages = StageTimings::default();
 
     // The entry and byte budgets are collapsed to one entry allowance here, so that construction
@@ -265,15 +267,16 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     // #1184: screening rewrites pair rows before any backend sees them, so every elimination
     // route below runs unchanged on the screened matrix. Its time is charged to elimination.
     let monte_carlo = options
+        .verification
         .monte_carlo
         .map(|configuration| super::monte_carlo::screen(&mut matrix, &configuration))
         .unwrap_or_default();
 
     // #1423: a research option. Reordering pair rows changes the forward pass's work and never its
     // candidates, which are the reduced rows of one row space.
-    if options.promote_first
-        && options.reduction == ReductionStrategy::Structured
-        && options.batch_order == BatchOrder::Forward
+    if options.reduction.promote_first
+        && options.reduction.strategy == ReductionStrategy::Structured
+        && options.reduction.batch_order == BatchOrder::Forward
     {
         matrix.promote_first();
     }
@@ -285,7 +288,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     // `Backend::Dense` it is a function of the shape alone — which the row and column budgets
     // already bound — and charging it to `max_live_bytes` would make the default refuse
     // computations the entry budget admits, on katsura-7 among others.
-    let dense_buffer_bytes = match options.elimination {
+    let dense_buffer_bytes = match options.reduction.elimination {
         Backend::Sparse => 0,
         Backend::Dense => rows.saturating_mul(columns).saturating_mul(size_of::<F>()),
         Backend::Adaptive => columns.saturating_mul(size_of::<F>()),
@@ -293,12 +296,12 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
 
     // The one elimination call site, so that a structured path and a dense backend can be chosen
     // independently of each other and neither has to touch the other's files.
-    let structured = matches!(options.reduction, ReductionStrategy::Structured);
-    let plan = match options.reduction {
+    let structured = matches!(options.reduction.strategy, ReductionStrategy::Structured);
+    let plan = match options.reduction.strategy {
         ReductionStrategy::Unstructured => BlockPlan::Baseline,
         ReductionStrategy::Structured => BlockPlan::ReducersFirstBlock,
     };
-    let form = if options.reduce_batch_rows {
+    let form = if options.reduction.reduce_batch_rows {
         RowForm::Reduced
     } else {
         RowForm::Echelon
@@ -329,14 +332,14 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     let packed_eligible = structured
         && form == RowForm::Reduced
         && super::packed::characteristic_two::<F>()
-        && options.gf2_elimination.selects_packed(
+        && options.reduction.gf2_elimination.selects_packed(
             rows,
             rows - reducer_rows,
             columns,
             matrix.nonzeros(),
         );
     let mut production = |matrix: &mut MacaulayMatrix<N, F>| -> Result<_, F4Error> {
-        let mut split_clock = StageClock::new(options.measure_stages);
+        let mut split_clock = StageClock::new(options.diagnostics.measure_stages);
         let candidate_columns = |matrix: &MacaulayMatrix<N, F>| -> Vec<bool> {
             matrix
                 .columns()
@@ -346,16 +349,19 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         };
         if packed_eligible {
             let selected = candidate_columns(matrix);
-            let packed = match options.gf2_elimination {
+            let packed = match options.reduction.gf2_elimination {
                 super::options::Gf2Elimination::FullWidth
-                | super::options::Gf2Elimination::AutoFullWidth => {
-                    super::packed::eliminate(matrix, &selected, allowance, options.max_live_bytes)
-                }
+                | super::options::Gf2Elimination::AutoFullWidth => super::packed::eliminate(
+                    matrix,
+                    &selected,
+                    allowance,
+                    options.limits.max_live_bytes,
+                ),
                 _ => super::packed_residual::eliminate(
                     matrix,
                     &selected,
                     allowance,
-                    options.max_live_bytes,
+                    options.limits.max_live_bytes,
                 ),
             };
             match packed {
@@ -371,17 +377,17 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
                 Err(super::packed::Refusal::Bytes(bytes)) => {
                     return Err(F4Error::TooManyLiveBytes {
                         bytes,
-                        limit: options.max_live_bytes,
+                        limit: options.limits.max_live_bytes,
                     })
                 }
             }
         }
         let budget = |nonzeros| options.entry_budget_error::<F>(nonzeros);
-        if structured && options.batch_order == BatchOrder::FaugereLachartre {
+        if structured && options.reduction.batch_order == BatchOrder::FaugereLachartre {
             let selected = candidate_columns(matrix);
             let (block, report) = super::faugere_lachartre::eliminate(
-                options.elimination,
-                options.parallel_forward,
+                options.reduction.elimination,
+                options.parallel.forward,
                 matrix,
                 &selected,
                 form == RowForm::Reduced,
@@ -407,12 +413,12 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             return Ok(block);
         }
         let parallel = super::parallel::forward(
-            options.parallel_forward,
+            options.parallel.forward,
             plan,
-            options.elimination,
+            options.reduction.elimination,
             matrix,
             allowance,
-            options.measure_stages,
+            options.diagnostics.measure_stages,
             &mut parallel_forward,
         );
         let mut block = match parallel {
@@ -420,7 +426,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             None => eliminate_to_in(
                 plan,
                 RowForm::Echelon,
-                options.elimination,
+                options.reduction.elimination,
                 options.forward_lane::<F>(cache.lane_reuse).as_ref(),
                 matrix,
                 allowance,
@@ -446,8 +452,8 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             } else if has_candidates {
                 let selected = candidate_columns(matrix);
                 match super::parallel::finish(
-                    options.parallel_forward,
-                    options.elimination,
+                    options.parallel.forward,
+                    options.reduction.elimination,
                     matrix.matrix_mut(),
                     &selected,
                     allowance,
@@ -535,7 +541,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     // One scan of the column vector, and only when asked for. The columns are the matrix's
     // monomials, so this is the degree the *matrix* reached rather than the degree it was selected
     // at — the two differ because reducer multiples can exceed the lcm.
-    let max_column_degree = if options.profile_degrees {
+    let max_column_degree = if options.diagnostics.profile_degrees {
         matrix
             .columns()
             .iter()
@@ -595,7 +601,7 @@ mod tests {
     use crate::{
         grobner::{
             f4::{
-                options::{F4Error, F4Options},
+                options::{F4Error, F4Limits, F4Options, F4Pairs, F4Reduction},
                 symbolic::MonicBasis,
             },
             pairs::CriticalPair,
@@ -674,9 +680,12 @@ mod tests {
                         let basis = MonicBasis::new(&polynomials, order);
                         let pairs = all_pairs(&polynomials, order);
                         let options = F4Options {
-                            elimination: backend,
-                            reduction,
-                            batch_order,
+                            reduction: F4Reduction {
+                                batch_order,
+                                elimination: backend,
+                                strategy: reduction,
+                                ..F4Reduction::default()
+                            },
                             ..F4Options::default()
                         };
                         let actual = reduce_batch(&basis, &pairs, order, &options).unwrap();
@@ -941,7 +950,10 @@ mod tests {
             let pairs = all_pairs(&polynomials, order);
             let run = |pair_multiples| {
                 let options = F4Options {
-                    pair_multiples,
+                    pairs: F4Pairs {
+                        pair_multiples,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 };
                 reduce_batch(&basis, &pairs, order, &options).expect("within limits")
@@ -1081,7 +1093,10 @@ mod tests {
                 &pairs,
                 order,
                 &F4Options {
-                    max_matrix_rows: 1,
+                    limits: F4Limits {
+                        max_matrix_rows: 1,
+                        ..F4Limits::default()
+                    },
                     ..F4Options::default()
                 }
             ),
@@ -1094,7 +1109,10 @@ mod tests {
                 &pairs,
                 order,
                 &F4Options {
-                    max_matrix_columns: 1,
+                    limits: F4Limits {
+                        max_matrix_columns: 1,
+                        ..F4Limits::default()
+                    },
                     ..F4Options::default()
                 }
             ),
@@ -1107,7 +1125,10 @@ mod tests {
                 &pairs,
                 order,
                 &F4Options {
-                    max_live_nonzeros: 1,
+                    limits: F4Limits {
+                        max_live_nonzeros: 1,
+                        ..F4Limits::default()
+                    },
                     ..F4Options::default()
                 }
             ),
@@ -1129,11 +1150,17 @@ mod tests {
     #[test]
     fn test_the_row_form_does_not_change_candidate_selection() {
         let echelon = F4Options {
-            reduce_batch_rows: false,
+            reduction: F4Reduction {
+                reduce_batch_rows: false,
+                ..F4Reduction::default()
+            },
             ..F4Options::default()
         };
         let reduced = F4Options {
-            reduce_batch_rows: true,
+            reduction: F4Reduction {
+                reduce_batch_rows: true,
+                ..F4Reduction::default()
+            },
             ..F4Options::default()
         };
 
@@ -1193,7 +1220,10 @@ mod tests {
     #[test]
     fn test_the_reduced_route_leaves_no_candidate_reducible_by_another() {
         let reduced = F4Options {
-            reduce_batch_rows: true,
+            reduction: F4Reduction {
+                reduce_batch_rows: true,
+                ..F4Reduction::default()
+            },
             ..F4Options::default()
         };
 

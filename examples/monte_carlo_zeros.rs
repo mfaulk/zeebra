@@ -22,8 +22,8 @@ use zeebra::{
         f4::{macaulay::MacaulayMatrix, symbolic::MonicBasis, symbolic::RowKind},
         f4_monte_carlo, f4_observed, f4_reported,
         pairs::CriticalPair,
-        BatchObserver, BlockPolicy, F4Options, F4Statistics, MonteCarloZeros, ParallelForward,
-        ParallelSymbolic, ZeroTestPolicy,
+        BatchObserver, BlockPolicy, F4Diagnostics, F4Options, F4Parallel, F4Statistics,
+        F4Verification, MonteCarloZeros, ParallelForward, ParallelSymbolic, ZeroTestPolicy,
     },
     util::{sha256_hex, Json},
     FiniteField, KnownOrder, MonomialOrder, MultivariatePolynomial,
@@ -143,10 +143,18 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
     let exact_options = F4Options {
-        parallel_forward: ParallelForward::Serial,
-        parallel_symbolic: ParallelSymbolic::Serial,
-        certify: args.certify,
-        measure_stages: args.stages,
+        parallel: F4Parallel {
+            forward: ParallelForward::Serial,
+            symbolic: ParallelSymbolic::Serial,
+        },
+        verification: F4Verification {
+            certify: args.certify,
+            ..F4Verification::default()
+        },
+        diagnostics: F4Diagnostics {
+            measure_stages: args.stages,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     };
     if args.census {
@@ -194,21 +202,24 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
     let exact = exact.expect("--reps is at least one");
     for &seed in &args.seeds {
         let options = F4Options {
-            monte_carlo: Some(MonteCarloZeros {
-                policy: match args.tests {
-                    Some(zero_tests) => ZeroTestPolicy::Fixed { zero_tests },
-                    None => ZeroTestPolicy::FailureIndexed {
-                        bound_bits: args.bound_bits,
+            verification: F4Verification {
+                monte_carlo: Some(MonteCarloZeros {
+                    policy: match args.tests {
+                        Some(zero_tests) => ZeroTestPolicy::Fixed { zero_tests },
+                        None => ZeroTestPolicy::FailureIndexed {
+                            bound_bits: args.bound_bits,
+                        },
                     },
-                },
-                blocks: match args.block.as_deref() {
-                    None => BlockPolicy::Doubling,
-                    Some("sqrt") => BlockPolicy::Sqrt,
-                    Some(rows) => BlockPolicy::Fixed(rows.parse().unwrap()),
-                },
-                output_check: args.check,
-                ..MonteCarloZeros::new(seed)
-            }),
+                    blocks: match args.block.as_deref() {
+                        None => BlockPolicy::Doubling,
+                        Some("sqrt") => BlockPolicy::Sqrt,
+                        Some(rows) => BlockPolicy::Fixed(rows.parse().unwrap()),
+                    },
+                    output_check: args.check,
+                    ..MonteCarloZeros::new(seed)
+                }),
+                ..exact_options.verification
+            },
             ..exact_options.clone()
         };
         for _ in 0..args.reps {

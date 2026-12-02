@@ -210,11 +210,11 @@ fn solve<const N: usize, F: FiniteField + KnownOrder>(
     let mut options = SolveOptions::with_strategy(SolveStrategy::GrevlexF4ThenFglm);
     // The machine's memory, not the shipping row and column caps, bounds the attempt.
     options.f4 = options.f4.with_live_entries::<F>(LIVE_ENTRIES);
-    options.f4.max_matrix_rows = usize::MAX;
-    options.f4.max_matrix_columns = usize::MAX;
-    options.f4.parallel_forward = ParallelForward::Serial;
-    options.f4.parallel_symbolic = ParallelSymbolic::Serial;
-    options.f4.max_wall_time = Some(wall);
+    options.f4.limits.max_matrix_rows = usize::MAX;
+    options.f4.limits.max_matrix_columns = usize::MAX;
+    options.f4.parallel.forward = ParallelForward::Serial;
+    options.f4.parallel.symbolic = ParallelSymbolic::Serial;
+    options.f4.limits.max_wall_time = Some(wall);
     let solved = if q == 2 {
         with_field_equations(&system).expect("GF(2) field equations")
     } else {

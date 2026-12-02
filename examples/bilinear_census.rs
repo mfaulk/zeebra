@@ -38,8 +38,8 @@ use zeebra::{
         benchmark_systems::{bilinear, BilinearSpec},
         bilinear_census::{BidegreeCensus, CensusSummary},
         f4::{
-            f4_observed, BatchObserver, F4Options, MacaulayMatrix, MonicBasis, ParallelForward,
-            ParallelSymbolic,
+            f4_observed, BatchObserver, F4Limits, F4Options, MacaulayMatrix, MonicBasis,
+            ParallelForward, ParallelSymbolic,
         },
         pairs::CriticalPair,
         planning::BlockSplit,
@@ -101,7 +101,10 @@ fn census<const N: usize, F: FiniteField>(
     let system = bilinear::<N, F>(spec).generators;
     let split = BlockSplit::two_blocks(N, spec.x_variables).expect("valid split");
     let mut options = F4Options {
-        max_wall_time: Some(cap),
+        limits: F4Limits {
+            max_wall_time: Some(cap),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     if let Some(entries) = std::env::var("ZB_ENTRIES")
@@ -109,17 +112,17 @@ fn census<const N: usize, F: FiniteField>(
         .and_then(|s| s.parse().ok())
     {
         options = options.with_live_entries::<F>(entries);
-        options.max_matrix_rows = usize::MAX;
-        options.max_matrix_columns = usize::MAX;
+        options.limits.max_matrix_rows = usize::MAX;
+        options.limits.max_matrix_columns = usize::MAX;
     }
     if let Some(workers) = std::env::var("ZB_WORKERS")
         .ok()
         .and_then(|s| s.parse().ok())
     {
-        options.parallel_forward = ParallelForward::Auto {
+        options.parallel.forward = ParallelForward::Auto {
             max_workers: workers,
         };
-        options.parallel_symbolic = ParallelSymbolic::Auto {
+        options.parallel.symbolic = ParallelSymbolic::Auto {
             max_workers: workers,
         };
     }

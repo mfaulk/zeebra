@@ -14,7 +14,7 @@ use zeebra::{
             RunFailure, RunReport, RunStatus, SagebrushSolver, SingularSolver, Task, ZeebraSolver,
         },
         record::Environment,
-        F4Options, InterreductionRoute,
+        F4Limits, F4Options, InterreductionRoute,
     },
     util::Json,
 };
@@ -329,14 +329,17 @@ fn run_one(
     // *returns* and carries its statistics, rather than being abandoned.
     if wanted("zeebra") {
         let mut options = F4Options {
-            max_wall_time: Some(limits.wall),
+            limits: F4Limits {
+                max_wall_time: Some(limits.wall),
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         };
         if let Some(route) = interreduction {
-            options.interreduction = route;
+            options.reduction.interreduction = route;
         }
         if let Some(reduced) = reduce_batch_rows {
-            options.reduce_batch_rows = reduced;
+            options.reduction.reduce_batch_rows = reduced;
         }
         let mut zeebra = ZeebraSolver::new().with_f4_options(options);
         if measure {

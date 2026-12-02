@@ -227,9 +227,9 @@ fn main() {
                 structured::eliminate_to(
                     BlockPlan::ReducersFirstBlock,
                     RowForm::Reduced,
-                    options.elimination,
+                    options.reduction.elimination,
                     &mut matrix,
-                    options.max_live_nonzeros,
+                    options.limits.max_live_nonzeros,
                 )
                 .unwrap()
             });

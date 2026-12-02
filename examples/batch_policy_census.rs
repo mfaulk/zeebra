@@ -15,7 +15,7 @@
 //!   batch that made it) is selected one degree past its lcm's, until the first update that begins
 //!   with more than 128 live pairs. **defer-always** keeps the step for the whole run.
 //! - **both**: split and defer together.
-//! - **cap512**: the library's `F4Options::max_pairs_per_batch = Some(512)`, for comparison.
+//! - **cap512**: the library's `F4Pairs::max_pairs_per_batch = Some(512)`, for comparison.
 //! - **rows:R** (#1458): each batch takes the longest prefix of its degree's pairs, in queue order,
 //!   whose symbolic matrix has at most `R` rows, found by bisection with the library's own
 //!   `symbolic_preprocessing_seeded`; at least one pair. **fill:E** does the same with the symbolic
@@ -36,7 +36,8 @@ use zeebra::{
         f4::{symbolic_preprocessing_seeded, MonicBasis, PreprocessedRow, ReducerCache},
         f4_observed, interreduce_for_benchmark,
         pairs::{are_relatively_prime, divides, CriticalPair},
-        BatchObserver, F4Options, ParallelForward, ParallelSymbolic,
+        BatchObserver, F4Options, F4Pairs, F4Parallel, F4Reduction, ParallelForward,
+        ParallelSymbolic,
     },
     util::{sha256_hex, Json},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -264,9 +265,9 @@ fn limited_prefix<const N: usize, F: FiniteField>(
             basis,
             &pairs[..k],
             bound,
-            options.reducer_selection,
+            options.reduction.reducer_selection,
             &mut ReducerCache::disabled(),
-            options.pair_multiples,
+            options.pairs.pair_multiples,
         );
         match (symbolic, limit) {
             (Err(_), _) => false,
@@ -440,9 +441,14 @@ fn promote_first() -> bool {
 
 fn options() -> F4Options {
     F4Options {
-        parallel_forward: ParallelForward::Serial,
-        parallel_symbolic: ParallelSymbolic::Serial,
-        promote_first: promote_first(),
+        parallel: F4Parallel {
+            forward: ParallelForward::Serial,
+            symbolic: ParallelSymbolic::Serial,
+        },
+        reduction: F4Reduction {
+            promote_first: promote_first(),
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     }
 }
@@ -469,7 +475,7 @@ fn run_policy<const N: usize, F: FiniteField>(
     };
     let mut defer_on = policy.defer != Defer::Off;
     let mut split_done: BTreeSet<u64> = BTreeSet::new();
-    let mut cache = ReducerCache::new(options.reducer_cache);
+    let mut cache = ReducerCache::new(options.reduction.reducer_cache);
     let mut census = Census::default();
     let mut statistics = Vec::new();
 
@@ -585,9 +591,9 @@ fn run_policy<const N: usize, F: FiniteField>(
                 &monic,
                 &batch,
                 usize::MAX,
-                options.reducer_selection,
+                options.reduction.reducer_selection,
                 &mut ReducerCache::disabled(),
-                options.pair_multiples,
+                options.pairs.pair_multiples,
             )
             .expect("unbounded");
             (p.rows.len() as u64, fill(&monic, &p.rows) as u64)
@@ -754,7 +760,10 @@ fn run<const N: usize, F: FiniteField>(target: &str, system: &[MultivariatePolyn
     for arm in &arms {
         if arm == "cap512" {
             let options = F4Options {
-                max_pairs_per_batch: Some(SPLIT_TAKE),
+                pairs: F4Pairs {
+                    max_pairs_per_batch: Some(SPLIT_TAKE),
+                    ..options().pairs
+                },
                 ..options()
             };
             let mut census = Census::default();

@@ -77,8 +77,8 @@ fn run<const N: usize, FF: KnownOrder>(
     route: Route,
 ) -> Run {
     let mut options = PlannedSolveOptions::with_policy(SolvePolicy::Explicit(route.strategy));
-    options.attempt.f4.max_pairs_per_batch = route.pair_cap;
-    options.attempt.f4.max_wall_time = Some(ROUTE_BUDGET);
+    options.attempt.f4.pairs.max_pairs_per_batch = route.pair_cap;
+    options.attempt.f4.limits.max_wall_time = Some(ROUTE_BUDGET);
     let at = Instant::now();
     let (outcome, plan) = solve_one_planned(system, &mut StdRng::seed_from_u64(273), &options);
     let elapsed = at.elapsed();

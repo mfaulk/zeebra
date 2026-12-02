@@ -790,7 +790,7 @@ mod tests {
     #[test]
     fn refused_batch_does_not_contaminate_later_solve() {
         use crate::{
-            grobner::{f4_with_options, F4Options},
+            grobner::{f4_with_options, F4Limits, F4Options},
             MonomialOrder, MultivariatePolynomial,
         };
         let names = ["x", "y", "z"];
@@ -800,7 +800,10 @@ mod tests {
             .collect();
         let order = MonomialOrder::GradedReverseLexicographic;
         let bounded = F4Options {
-            max_live_nonzeros: 6,
+            limits: F4Limits {
+                max_live_nonzeros: 6,
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         };
         let expected = f4_with_options(&system, order, &F4Options::default())

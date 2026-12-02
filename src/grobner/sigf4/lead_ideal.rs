@@ -146,8 +146,8 @@ mod tests {
     #[test]
     fn handoff_runs_on_the_engine_workers() {
         let one = handoff_options(&SigF4Options::default(), None);
-        assert_eq!(one.parallel_forward, ParallelForward::Serial);
-        assert_eq!(one.parallel_symbolic, ParallelSymbolic::Serial);
+        assert_eq!(one.parallel.forward, ParallelForward::Serial);
+        assert_eq!(one.parallel.symbolic, ParallelSymbolic::Serial);
         let four = handoff_options(
             &SigF4Options {
                 workers: 4,
@@ -155,9 +155,10 @@ mod tests {
             },
             Some((Instant::now(), Duration::from_secs(60))),
         );
-        assert_eq!(four.parallel_forward.max_workers(), 4);
-        assert_eq!(four.parallel_symbolic.workers(), 4);
+        assert_eq!(four.parallel.forward.max_workers(), 4);
+        assert_eq!(four.parallel.symbolic.workers(), 4);
         assert!(four
+            .limits
             .max_wall_time
             .is_some_and(|w| w <= Duration::from_secs(60)));
     }

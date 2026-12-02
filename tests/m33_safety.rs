@@ -8,8 +8,8 @@ use zeebra::{
     fields::{PrimeFieldElement64, Zp2147483647},
     grobner::{
         benchmark_systems::katsura, f4::symbolic::MonicBasis, f4_observed_reported, f4_reported,
-        f4_signature_reported, BatchObserver, Cascade, CriticalPair, F4Error, F4Options,
-        ParallelForward, ParallelSymbolic, ShippingReason, SigF4Error, SignatureRoute,
+        f4_signature_reported, BatchObserver, Cascade, CriticalPair, F4Error, F4Limits, F4Options,
+        F4Parallel, ParallelForward, ParallelSymbolic, ShippingReason, SigF4Error, SignatureRoute,
     },
     FiniteField, MonomialOrder, MultivariatePolynomial,
 };
@@ -27,19 +27,21 @@ const OVERSHOOT: Duration = Duration::from_secs(20);
 /// The options the M33 harness gives a `workers`-worker call (`examples/m33_qualify.rs`).
 fn at(workers: usize) -> F4Options {
     F4Options {
-        parallel_forward: if workers == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto {
-                max_workers: workers,
-            }
-        },
-        parallel_symbolic: if workers == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto {
-                max_workers: workers,
-            }
+        parallel: F4Parallel {
+            forward: if workers == 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto {
+                    max_workers: workers,
+                }
+            },
+            symbolic: if workers == 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto {
+                    max_workers: workers,
+                }
+            },
         },
         ..F4Options::default()
     }
@@ -85,7 +87,10 @@ fn test_wall_budget_stops_the_signature_route_typed_at_1_and_16_workers() {
     for workers in [1, 16] {
         let budget = Duration::from_millis(WALL_BUDGET_MILLIS);
         let options = F4Options {
-            max_wall_time: Some(budget),
+            limits: F4Limits {
+                max_wall_time: Some(budget),
+                ..at(workers).limits
+            },
             ..at(workers)
         };
         let (result, route, elapsed) = entry(&system, &options, workers);
@@ -114,7 +119,10 @@ fn test_matrix_row_budget_falls_back_typed_at_1_and_16_workers() {
         let system = signature_row::<F>();
         for workers in [1, 16] {
             let options = F4Options {
-                max_matrix_rows: 20,
+                limits: F4Limits {
+                    max_matrix_rows: 20,
+                    ..at(workers).limits
+                },
                 ..at(workers)
             };
             let (result, route, _) = entry(&system, &options, workers);
@@ -145,7 +153,10 @@ fn test_live_byte_budget_binds_on_the_signature_route_at_1_and_16_workers() {
         let system = signature_row::<F>();
         for workers in [1, 16] {
             let options = F4Options {
-                max_live_bytes: 1 << 16,
+                limits: F4Limits {
+                    max_live_bytes: 1 << 16,
+                    ..at(workers).limits
+                },
                 ..at(workers)
             };
             let (result, route, _) = entry(&system, &options, workers);

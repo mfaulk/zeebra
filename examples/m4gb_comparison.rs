@@ -21,7 +21,7 @@ use zeebra::{
             contract::generators_agree, corpus::dense_mq_shaped, grobx, ExternalSolver,
             GrobxSolver, Limits, M4gbCounters, M4gbSolver, RunStatus, Task, ZeebraSolver,
         },
-        F4Options, GradedEngine,
+        F4Options, F4Reduction, GradedEngine,
     },
     util::Json,
     MonomialOrder,
@@ -80,7 +80,10 @@ fn main() {
         "zeebra" => zeebra().measuring_one_row().run(&instance, task, &limits),
         "zeebra-adaptive" => zeebra()
             .with_f4_options(F4Options {
-                graded_engine: GradedEngine::Adaptive,
+                reduction: F4Reduction {
+                    graded_engine: GradedEngine::Adaptive,
+                    ..F4Reduction::default()
+                },
                 ..F4Options::default()
             })
             .measuring_one_row()

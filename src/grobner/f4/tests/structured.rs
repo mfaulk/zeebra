@@ -20,7 +20,10 @@ fn test_structured_elimination_agrees_batch_by_batch() {
 
     let unstructured = F4Options::baseline();
     let structured = F4Options {
-        reduction: ReductionStrategy::Structured,
+        reduction: F4Reduction {
+            strategy: ReductionStrategy::Structured,
+            ..F4Reduction::baseline()
+        },
         ..F4Options::baseline()
     };
 
@@ -119,7 +122,10 @@ fn test_structured_elimination_agrees_batch_by_batch_on_the_benchmark_families()
     ) {
         let unstructured = F4Options::baseline();
         let structured = F4Options {
-            reduction: ReductionStrategy::Structured,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                ..F4Reduction::baseline()
+            },
             ..F4Options::baseline()
         };
         let (_, _, trace) = trace_batches(generators, order, &unstructured).expect("within limits");
@@ -174,11 +180,17 @@ fn test_reducing_batch_rows_returns_the_same_basis_on_the_corpus() {
     // Named explicitly rather than taken from `default()`, which carries `reduce_batch_rows: true`
     // since #575 — a control inherited from the default would be the same arm twice.
     let echelon = F4Options {
-        reduce_batch_rows: false,
+        reduction: F4Reduction {
+            reduce_batch_rows: false,
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     };
     let reduced = F4Options {
-        reduce_batch_rows: true,
+        reduction: F4Reduction {
+            reduce_batch_rows: true,
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     };
     for order in ALL_ORDERS {
@@ -205,11 +217,17 @@ fn test_reducing_batch_rows_agrees_on_the_benchmark_families() {
     // Named explicitly rather than taken from `default()`, which carries `reduce_batch_rows: true`
     // since #575 — a control inherited from the default would be the same arm twice.
     let echelon = F4Options {
-        reduce_batch_rows: false,
+        reduction: F4Reduction {
+            reduce_batch_rows: false,
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     };
     let reduced = F4Options {
-        reduce_batch_rows: true,
+        reduction: F4Reduction {
+            reduce_batch_rows: true,
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     };
     let mut tails_differed = 0usize;
@@ -306,7 +324,10 @@ fn test_structured_elimination_agrees_on_the_benchmark_systems() {
             generators,
             order,
             &F4Options {
-                reduction: ReductionStrategy::Structured,
+                reduction: F4Reduction {
+                    strategy: ReductionStrategy::Structured,
+                    ..F4Reduction::baseline()
+                },
                 ..F4Options::baseline()
             },
         )
@@ -358,8 +379,14 @@ fn test_structured_elimination_on_degenerate_batches() {
 
             for max_pairs_per_batch in [None, Some(1), Some(2)] {
                 let options = F4Options {
-                    reduction: ReductionStrategy::Structured,
-                    max_pairs_per_batch,
+                    reduction: F4Reduction {
+                        strategy: ReductionStrategy::Structured,
+                        ..F4Reduction::baseline()
+                    },
+                    pairs: F4Pairs {
+                        max_pairs_per_batch,
+                        ..F4Pairs::baseline()
+                    },
                     ..F4Options::baseline()
                 };
                 let (actual, _) =
@@ -385,7 +412,10 @@ fn test_structured_elimination_enforces_the_budgets() {
     let order = MonomialOrder::Lexicographic;
     let generators = system(&["x^3 - y", "x^2 - z", "x - y*z", "y^2 - 1"]);
     let structured = F4Options {
-        reduction: ReductionStrategy::Structured,
+        reduction: F4Reduction {
+            strategy: ReductionStrategy::Structured,
+            ..F4Reduction::baseline()
+        },
         ..F4Options::baseline()
     };
 
@@ -394,7 +424,10 @@ fn test_structured_elimination_enforces_the_budgets() {
             &generators,
             order,
             &F4Options {
-                max_matrix_rows: 1,
+                limits: F4Limits {
+                    max_matrix_rows: 1,
+                    ..structured.limits
+                },
                 ..structured.clone()
             }
         ),
@@ -405,7 +438,10 @@ fn test_structured_elimination_enforces_the_budgets() {
             &generators,
             order,
             &F4Options {
-                max_matrix_columns: 1,
+                limits: F4Limits {
+                    max_matrix_columns: 1,
+                    ..structured.limits
+                },
                 ..structured.clone()
             }
         ),
@@ -416,7 +452,10 @@ fn test_structured_elimination_enforces_the_budgets() {
             &generators,
             order,
             &F4Options {
-                max_live_nonzeros: 1,
+                limits: F4Limits {
+                    max_live_nonzeros: 1,
+                    ..structured.limits
+                },
                 ..structured.clone()
             }
         ),
@@ -431,7 +470,10 @@ fn test_structured_elimination_enforces_the_budgets() {
             &generators,
             order,
             &F4Options {
-                max_live_bytes: 16,
+                limits: F4Limits {
+                    max_live_bytes: 16,
+                    ..structured.limits
+                },
                 ..structured.clone()
             }
         ),
@@ -446,8 +488,11 @@ fn test_structured_elimination_enforces_the_budgets() {
         &generators,
         order,
         &F4Options {
-            max_live_nonzeros: 200_000_000,
-            max_live_bytes: 16,
+            limits: F4Limits {
+                max_live_nonzeros: 200_000_000,
+                max_live_bytes: 16,
+                ..structured.limits
+            },
             ..structured.clone()
         },
     ) {
@@ -471,7 +516,10 @@ fn test_the_byte_budget_is_what_makes_a_budget_mean_the_same_at_every_field_widt
 
     let order = MonomialOrder::GradedReverseLexicographic;
     let unbounded = F4Options {
-        max_live_bytes: usize::MAX,
+        limits: F4Limits {
+            max_live_bytes: usize::MAX,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
 
@@ -496,7 +544,10 @@ fn test_the_byte_budget_is_what_makes_a_budget_mean_the_same_at_every_field_widt
     // wide one. The requirement, not the peak: candidate finishing reserves against the same
     // allowance, and on katsura-5 its reservation is the larger of the two.
     let budget = F4Options {
-        max_live_bytes: narrow.live_entry_requirement() * narrow.bytes_per_entry,
+        limits: F4Limits {
+            max_live_bytes: narrow.live_entry_requirement() * narrow.bytes_per_entry,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     assert!(f4_with_options(&katsura::<5, Narrow>(), order, &budget).is_ok());
@@ -508,8 +559,11 @@ fn test_the_byte_budget_is_what_makes_a_budget_mean_the_same_at_every_field_widt
     // The entry budget at that same requirement admits both, because it cannot tell them apart.
     // This is the behaviour that was wrong, asserted so that it is not mistaken for the fix.
     let entries_only = F4Options {
-        max_live_nonzeros: narrow.live_entry_requirement(),
-        max_live_bytes: usize::MAX,
+        limits: F4Limits {
+            max_live_nonzeros: narrow.live_entry_requirement(),
+            max_live_bytes: usize::MAX,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     assert!(f4_with_options(&katsura::<5, Narrow>(), order, &entries_only).is_ok());
@@ -533,7 +587,10 @@ fn test_reported_statistics_survive_a_crossed_budget() {
 
     // Enough batches to do real work, not enough to finish.
     let options = F4Options {
-        max_batches: Some(2),
+        limits: F4Limits {
+            max_batches: Some(2),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
 
@@ -576,19 +633,31 @@ fn test_a_crossed_budget_yields_no_basis() {
 
     for options in [
         F4Options {
-            max_batches: Some(1),
+            limits: F4Limits {
+                max_batches: Some(1),
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         },
         F4Options {
-            max_live_nonzeros: 1,
+            limits: F4Limits {
+                max_live_nonzeros: 1,
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         },
         F4Options {
-            max_live_bytes: 16,
+            limits: F4Limits {
+                max_live_bytes: 16,
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         },
         F4Options {
-            max_matrix_rows: 1,
+            limits: F4Limits {
+                max_matrix_rows: 1,
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         },
     ] {
@@ -623,11 +692,17 @@ fn test_promoting_first_returns_the_same_candidates_batch_by_batch() {
     type G = Zp2147483647;
 
     let shipped = F4Options {
-        parallel_forward: ParallelForward::Serial,
+        parallel: F4Parallel {
+            forward: ParallelForward::Serial,
+            ..F4Parallel::default()
+        },
         ..F4Options::default()
     };
     let promoted = F4Options {
-        promote_first: true,
+        reduction: F4Reduction {
+            promote_first: true,
+            ..shipped.reduction
+        },
         ..shipped.clone()
     };
     let mut operations = [0usize; 2];

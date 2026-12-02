@@ -20,8 +20,8 @@ fn measure<const N: usize, F: KnownOrder>(
 ) {
     let mut options = PlannedSolveOptions::with_policy(policy);
     // Bound the direct-lex refusal as well as the preclassification on the same inputs.
-    options.attempt.f4.max_matrix_rows = 1000;
-    options.attempt.f4.max_matrix_columns = 1000;
+    options.attempt.f4.limits.max_matrix_rows = 1000;
+    options.attempt.f4.limits.max_matrix_columns = 1000;
     let at = Instant::now();
     let (outcome, plan) = solve_one_planned(system, &mut StdRng::seed_from_u64(417), &options);
     let elapsed = at.elapsed();

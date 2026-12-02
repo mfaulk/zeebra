@@ -9,9 +9,9 @@ use crate::{
         f4,
         f4::observer,
         f4_observed_reported, f4_reported, f4_with_options, signature_route,
-        solve_zero_dimensional_with_options, F4Error, F4Options, F4Statistics, GradedEngine,
-        ParallelForward, ParallelSymbolic, ShippingReason, SignatureRoute, SolveOptions,
-        SolveStrategy, StopKind,
+        solve_zero_dimensional_with_options, F4Error, F4Limits, F4Options, F4Pairs, F4Parallel,
+        F4Reduction, F4Statistics, F4Verification, GradedEngine, ParallelForward, ParallelSymbolic,
+        ShippingReason, SignatureRoute, SolveOptions, SolveStrategy, StopKind,
     },
     poly::{BlockOrder, BlockOrderKind, MonomialOrder, WeightedTieBreak},
     FiniteField, MultivariatePolynomial,
@@ -27,12 +27,17 @@ const GRADED: [MonomialOrder; 2] = [
 
 fn options(engine: GradedEngine, count: usize) -> F4Options {
     F4Options {
-        graded_engine: engine,
-        parallel_forward: ParallelForward::Forced { workers: count },
-        parallel_symbolic: if count == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto { max_workers: count }
+        reduction: F4Reduction {
+            graded_engine: engine,
+            ..F4Reduction::default()
+        },
+        parallel: F4Parallel {
+            forward: ParallelForward::Forced { workers: count },
+            symbolic: if count == 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto { max_workers: count }
+            },
         },
         ..F4Options::default()
     }
@@ -90,15 +95,15 @@ fn agrees<const N: usize, F: FiniteField>(
 fn test_graded_engine_is_conventional_by_default() {
     assert_eq!(GradedEngine::default(), GradedEngine::Conventional);
     assert_eq!(
-        F4Options::default().graded_engine,
+        F4Options::default().reduction.graded_engine,
         GradedEngine::Conventional
     );
     assert_eq!(
-        F4Options::recommended().graded_engine,
+        F4Options::recommended().reduction.graded_engine,
         GradedEngine::Conventional
     );
     assert_eq!(
-        F4Options::baseline().graded_engine,
+        F4Options::baseline().reduction.graded_engine,
         GradedEngine::Conventional
     );
     let (_, statistics) =
@@ -200,7 +205,10 @@ fn test_reported_entry_point_routes_and_observed_does_not() {
 fn test_wall_budget_is_typed_on_the_adaptive_route() {
     for count in [1, 4] {
         let options = F4Options {
-            max_wall_time: Some(Duration::ZERO),
+            limits: F4Limits {
+                max_wall_time: Some(Duration::ZERO),
+                ..adaptive(count).limits
+            },
             ..adaptive(count)
         };
         let (result, statistics) = f4_reported(&katsura::<7, Zp32003>(), GREVLEX, &options);
@@ -221,8 +229,11 @@ fn test_wall_budget_is_typed_on_the_adaptive_route() {
 #[test]
 fn test_certification_budget_is_typed_on_the_adaptive_route() {
     let options = F4Options {
-        certify: true,
-        max_certify_time: Some(Duration::ZERO),
+        verification: F4Verification {
+            certify: true,
+            max_certify_time: Some(Duration::ZERO),
+            ..adaptive(2).verification
+        },
         ..adaptive(2)
     };
     let error = f4_with_options(&katsura::<7, Goldilocks>(), GREVLEX, &options).expect_err("stop");
@@ -231,8 +242,11 @@ fn test_certification_budget_is_typed_on_the_adaptive_route() {
         F4Error::CertificationTimeBudgetExceeded { .. }
     ));
     let certified = F4Options {
-        certify: true,
-        max_certify_time: Some(Duration::from_secs(600)),
+        verification: F4Verification {
+            certify: true,
+            max_certify_time: Some(Duration::from_secs(600)),
+            ..adaptive(2).verification
+        },
         ..adaptive(2)
     };
     assert!(f4_with_options(&katsura::<7, Goldilocks>(), GREVLEX, &certified).is_ok());
@@ -244,7 +258,10 @@ fn test_certification_budget_is_typed_on_the_adaptive_route() {
 fn test_size_limit_falls_back_once_and_stays_typed() {
     let system = katsura::<7, Zp32003>();
     let tight = |engine| F4Options {
-        max_matrix_rows: 1,
+        limits: F4Limits {
+            max_matrix_rows: 1,
+            ..options(engine, 1).limits
+        },
         ..options(engine, 1)
     };
     let (result, statistics) = f4_reported(&system, GREVLEX, &tight(GradedEngine::Adaptive));
@@ -324,16 +341,25 @@ fn test_batch_budgets_keep_conventional_f4() {
     let system = katsura::<7, Zp32003>();
     for capped in [
         F4Options {
-            max_batches: Some(2),
+            limits: F4Limits {
+                max_batches: Some(2),
+                ..adaptive(1).limits
+            },
             ..adaptive(1)
         },
         F4Options {
-            max_pairs_per_batch: Some(4),
+            pairs: F4Pairs {
+                max_pairs_per_batch: Some(4),
+                ..adaptive(2).pairs
+            },
             ..adaptive(2)
         },
     ] {
         let plain = F4Options {
-            graded_engine: GradedEngine::Conventional,
+            reduction: F4Reduction {
+                graded_engine: GradedEngine::Conventional,
+                ..capped.reduction
+            },
             ..capped.clone()
         };
         let (result, statistics) = f4_reported(&system, GREVLEX, &capped);
@@ -344,7 +370,10 @@ fn test_batch_budgets_keep_conventional_f4() {
         &system,
         GREVLEX,
         &F4Options {
-            max_batches: Some(1),
+            limits: F4Limits {
+                max_batches: Some(1),
+                ..adaptive(1).limits
+            },
             ..adaptive(1)
         },
     )
@@ -363,11 +392,17 @@ fn test_live_budgets_bind_on_the_signature_route_at_every_team() {
         for count in [1, 4] {
             for tight in [
                 F4Options {
-                    max_live_nonzeros: 8,
+                    limits: F4Limits {
+                        max_live_nonzeros: 8,
+                        ..adaptive(count).limits
+                    },
                     ..adaptive(count)
                 },
                 F4Options {
-                    max_live_bytes: 64,
+                    limits: F4Limits {
+                        max_live_bytes: 64,
+                        ..adaptive(count).limits
+                    },
                     ..adaptive(count)
                 },
             ] {
@@ -385,7 +420,10 @@ fn test_live_budgets_bind_on_the_signature_route_at_every_team() {
                     "{count} workers: {route:?}"
                 );
                 let plain = F4Options {
-                    graded_engine: GradedEngine::Conventional,
+                    reduction: F4Reduction {
+                        graded_engine: GradedEngine::Conventional,
+                        ..tight.reduction
+                    },
                     ..tight
                 };
                 assert_eq!(result, f4_reported(&system, GREVLEX, &plain).0);

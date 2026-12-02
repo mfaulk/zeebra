@@ -33,7 +33,8 @@ use zeebra::{
         f4::{macaulay::MacaulayMatrix, symbolic::MonicBasis, symbolic::RowKind},
         f4_observed,
         pairs::CriticalPair,
-        BatchObserver, CacheMode, F4Options, ParallelForward, ParallelSymbolic,
+        BatchObserver, CacheMode, F4Diagnostics, F4Options, F4Parallel, F4Reduction,
+        ParallelForward, ParallelSymbolic,
     },
     util::{sha256_hex, Json},
     BuildMonomialHasher, FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -415,10 +416,18 @@ fn median_share(batches: &[Batch], part: fn(&Batch) -> u64, whole: fn(&Batch) ->
 fn run<const N: usize, F: FiniteField>(record: &Record, model: bool, per_batch: bool) {
     let system: Vec<MultivariatePolynomial<N, F>> = polynomials(record);
     let options = F4Options {
-        parallel_forward: ParallelForward::Serial,
-        parallel_symbolic: ParallelSymbolic::Serial,
-        reducer_cache: CacheMode::Count,
-        measure_stages: true,
+        parallel: F4Parallel {
+            forward: ParallelForward::Serial,
+            symbolic: ParallelSymbolic::Serial,
+        },
+        reduction: F4Reduction {
+            reducer_cache: CacheMode::Count,
+            ..F4Reduction::default()
+        },
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     };
     let mut census = Census::<N> {

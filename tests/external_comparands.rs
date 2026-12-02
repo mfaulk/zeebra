@@ -39,7 +39,7 @@ use zeebra::{
             corpus, ExternalSolver, FieldSpec, GroebnerJlSolver, Instance, Invariants, Limits,
             RunFailure, RunStatus, SagebrushSolver, Task,
         },
-        f4, f4_with_options, F4Options,
+        f4, f4_with_options, F4Limits, F4Options,
     },
     Monomial, MonomialOrder, MultivariatePolynomial, One, Zero,
 };
@@ -244,7 +244,10 @@ fn zeebra_for<const N: usize>(instance: &Instance) -> Option<(Invariants, Vec<St
         })
         .collect();
     let options = F4Options {
-        max_wall_time: Some(ZEEBRA_ORACLE_BUDGET),
+        limits: F4Limits {
+            max_wall_time: Some(ZEEBRA_ORACLE_BUDGET),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (basis, _statistics) = f4_with_options(&system, instance.order, &options).ok()?;

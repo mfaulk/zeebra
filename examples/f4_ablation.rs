@@ -34,8 +34,8 @@ use zeebra::{
     fields::Zp2147483647,
     grobner::{
         benchmark_systems::{cyclic, katsura, planted},
-        f4_with_options, F4Options, F4Statistics, PairCriteria, ReducerSelection,
-        ReductionStrategy,
+        f4_with_options, F4Diagnostics, F4Options, F4Pairs, F4Reduction, F4Statistics,
+        PairCriteria, ReducerSelection, ReductionStrategy,
     },
     linalg::Backend,
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -60,7 +60,10 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "A",
         purpose: "structured elimination",
         options: |base| F4Options {
-            reduction: ReductionStrategy::Structured,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                ..base.reduction
+            },
             ..base
         },
     },
@@ -68,7 +71,10 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "b-selection",
         purpose: "M16-B's rejected reducer-selection policy, kept to show the rejection",
         options: |base| F4Options {
-            reducer_selection: ReducerSelection::LargestLeadingMonomial,
+            reduction: F4Reduction {
+                reducer_selection: ReducerSelection::LargestLeadingMonomial,
+                ..base.reduction
+            },
             ..base
         },
     },
@@ -76,7 +82,10 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "C",
         purpose: "chain criterion and Gebauer-Moller",
         options: |base| F4Options {
-            criteria: PairCriteria::ALL,
+            pairs: F4Pairs {
+                criteria: PairCriteria::ALL,
+                ..base.pairs
+            },
             ..base
         },
     },
@@ -84,7 +93,10 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "D",
         purpose: "dense accumulator",
         options: |base| F4Options {
-            elimination: Backend::Adaptive,
+            reduction: F4Reduction {
+                elimination: Backend::Adaptive,
+                ..base.reduction
+            },
             ..base
         },
     },
@@ -92,7 +104,10 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "d-dense",
         purpose: "fully dense rows, the control D is compared against",
         options: |base| F4Options {
-            elimination: Backend::Dense,
+            reduction: F4Reduction {
+                elimination: Backend::Dense,
+                ..base.reduction
+            },
             ..base
         },
     },
@@ -100,8 +115,11 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "A+b-sel",
         purpose: "does a different reducer choice help structured elimination?",
         options: |base| F4Options {
-            reduction: ReductionStrategy::Structured,
-            reducer_selection: ReducerSelection::LargestLeadingMonomial,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                reducer_selection: ReducerSelection::LargestLeadingMonomial,
+                ..base.reduction
+            },
             ..base
         },
     },
@@ -109,8 +127,14 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "A+C",
         purpose: "do the criteria remove the matrices A optimizes?",
         options: |base| F4Options {
-            reduction: ReductionStrategy::Structured,
-            criteria: PairCriteria::ALL,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                ..base.reduction
+            },
+            pairs: F4Pairs {
+                criteria: PairCriteria::ALL,
+                ..base.pairs
+            },
             ..base
         },
     },
@@ -118,8 +142,11 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "A+D",
         purpose: "does a sparser matrix leave the accumulator anything to win?",
         options: |base| F4Options {
-            reduction: ReductionStrategy::Structured,
-            elimination: Backend::Adaptive,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                elimination: Backend::Adaptive,
+                ..base.reduction
+            },
             ..base
         },
     },
@@ -127,8 +154,14 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "C+D",
         purpose: "fewer matrices against faster elimination",
         options: |base| F4Options {
-            criteria: PairCriteria::ALL,
-            elimination: Backend::Adaptive,
+            pairs: F4Pairs {
+                criteria: PairCriteria::ALL,
+                ..base.pairs
+            },
+            reduction: F4Reduction {
+                elimination: Backend::Adaptive,
+                ..base.reduction
+            },
             ..base
         },
     },
@@ -136,9 +169,15 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "A+C+D",
         purpose: "the complete optimized engine",
         options: |base| F4Options {
-            reduction: ReductionStrategy::Structured,
-            criteria: PairCriteria::ALL,
-            elimination: Backend::Adaptive,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                elimination: Backend::Adaptive,
+                ..base.reduction
+            },
+            pairs: F4Pairs {
+                criteria: PairCriteria::ALL,
+                ..base.pairs
+            },
             ..base
         },
     },
@@ -146,10 +185,16 @@ const CONFIGURATIONS: &[Configuration] = &[
         name: "A+b-sel+C+D",
         purpose: "everything, including what was rejected",
         options: |base| F4Options {
-            reduction: ReductionStrategy::Structured,
-            reducer_selection: ReducerSelection::LargestLeadingMonomial,
-            criteria: PairCriteria::ALL,
-            elimination: Backend::Adaptive,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                reducer_selection: ReducerSelection::LargestLeadingMonomial,
+                elimination: Backend::Adaptive,
+                ..base.reduction
+            },
+            pairs: F4Pairs {
+                criteria: PairCriteria::ALL,
+                ..base.pairs
+            },
             ..base
         },
     },
@@ -215,7 +260,10 @@ fn run<const N: usize>(
     header();
 
     let base_options = F4Options {
-        measure_stages: true,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::baseline()
+        },
         ..F4Options::baseline()
     };
     let mut reference: Option<(f64, Vec<MultivariatePolynomial<N, F>>)> = None;

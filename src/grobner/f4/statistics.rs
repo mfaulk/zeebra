@@ -75,7 +75,9 @@ pub enum MatrixRefusal {
 /// A total says a computation was slow. Only a breakdown says whether to attack preprocessing,
 /// construction, or the linear algebra — and, after a change, whether cost was removed or merely
 /// moved from one stage to another. Zero throughout unless
-/// [`F4Options::measure_stages`](super::F4Options::measure_stages) is set.
+/// [`F4Diagnostics::measure_stages`] is set.
+///
+/// [`F4Diagnostics::measure_stages`]: crate::grobner::F4Diagnostics::measure_stages
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct StageTimings {
     /// Symbolic preprocessing: finding the rows the batch needs.
@@ -333,10 +335,12 @@ impl StageClock {
 
 /// What a Hilbert-driven selection predicted and what happened.
 ///
-/// Zero throughout unless [`F4Options::hilbert`](super::F4Options::hilbert) is active. The two
+/// Zero throughout unless [`F4Pairs::hilbert`] is active. The two
 /// element counts are the comparison the strategy has to be judged on: a prediction that is
 /// consistently *below* what a degree yields is capping too hard and costing batches, and one that
 /// is consistently above is inert.
+///
+/// [`F4Pairs::hilbert`]: crate::grobner::F4Pairs::hilbert
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct HilbertCounts {
     /// Degrees at which the predicted quota was smaller than the pairs available.
@@ -462,8 +466,10 @@ pub struct ParallelForwardStatistics {
     pub workspace_bytes: usize,
     /// Concurrent passes timed: one per forward-order batch, up to two per FL batch. This and
     /// every field below are zero unless
-    /// [`F4Options::measure_stages`](super::F4Options::measure_stages) is set, which also turns on
+    /// [`F4Diagnostics::measure_stages`] is set, which also turns on
     /// the workers' per-row scheduling and publication clocks.
+    ///
+    /// [`F4Diagnostics::measure_stages`]: crate::grobner::F4Diagnostics::measure_stages
     pub passes: usize,
     /// Workers summed over those passes; `busy_ns / worker_slots` is the mean worker's time.
     pub worker_slots: usize,
@@ -599,15 +605,20 @@ pub struct BatchStatistics {
 
     /// Bytes the elimination backend allocated outside the sparse rows.
     ///
-    /// `rows * columns` cells under [`Backend::Dense`](crate::linalg::echelon::Backend::Dense),
+    /// `rows * columns` cells under [`Backend::Dense`],
     /// one row-wide accumulator under
-    /// [`Adaptive`](crate::linalg::echelon::Backend::Adaptive), nothing under
-    /// [`Sparse`](crate::linalg::echelon::Backend::Sparse).
+    /// [`Adaptive`], nothing under
+    /// [`Sparse`].
     ///
-    /// **Not covered by [`F4Options::max_live_bytes`](super::F4Options::max_live_bytes)**, and
+    /// **Not covered by [`F4Limits::max_live_bytes`]**, and
     /// reported here so that the figure the budget omits is at least visible. Under the dense
     /// backend it dwarfs the entries: katsura-7's largest grevlex matrix is 6810x6862, which is
     /// 374 MB of cells against roughly 22 MB of entries.
+    ///
+    /// [`Adaptive`]: crate::linalg::echelon::Backend::Adaptive
+    /// [`Backend::Dense`]: crate::linalg::echelon::Backend::Dense
+    /// [`F4Limits::max_live_bytes`]: crate::grobner::F4Limits::max_live_bytes
+    /// [`Sparse`]: crate::linalg::echelon::Backend::Sparse
     pub dense_buffer_bytes: usize,
 
     /// Where this batch's time went. Zero unless stage measurement is on.
@@ -631,7 +642,9 @@ pub struct BatchStatistics {
 
     /// Divisibility tests the divmask probe replayed; see
     /// [`SymbolicCounts::divmask_tests`](super::SymbolicCounts::divmask_tests). Zero unless
-    /// [`F4Options::measure_divmask`](super::F4Options::measure_divmask) is set.
+    /// [`F4Diagnostics::measure_divmask`] is set.
+    ///
+    /// [`F4Diagnostics::measure_divmask`]: crate::grobner::F4Diagnostics::measure_divmask
     pub divmask_tests: usize,
 
     /// Of those, the tests that answered not-divisible.
@@ -703,9 +716,11 @@ pub struct BatchStatistics {
 
     /// The largest total degree of any monomial appearing as a matrix column.
     ///
-    /// Zero unless [`F4Options::profile_degrees`](super::F4Options::profile_degrees) is set: it is
+    /// Zero unless [`F4Diagnostics::profile_degrees`] is set: it is
     /// a scan of the column vector, which costs nothing against building the matrix but is still
     /// work the shipping path has no use for.
+    ///
+    /// [`F4Diagnostics::profile_degrees`]: crate::grobner::F4Diagnostics::profile_degrees
     pub max_column_degree: u64,
 }
 
@@ -734,8 +749,10 @@ impl BatchStatistics {
     }
     /// Bytes of matrix entries live at this batch's peak.
     ///
-    /// One of the figures [`F4Options::max_live_bytes`](super::F4Options::max_live_bytes) is
+    /// One of the figures [`F4Limits::max_live_bytes`] is
     /// enforced on; candidate finishing also checks its reservation against it, which this omits.
+    ///
+    /// [`F4Limits::max_live_bytes`]: crate::grobner::F4Limits::max_live_bytes
     pub fn peak_live_bytes(&self) -> usize {
         self.elimination
             .peak_nonzeros
@@ -745,8 +762,10 @@ impl BatchStatistics {
     /// Bytes this batch is estimated to have held at once: its entries plus its dense buffers.
     ///
     /// The two are live together, so they are added rather than maxed. Still an estimate of the
-    /// matrix alone — see [`F4Options::max_live_bytes`](super::F4Options::max_live_bytes) for what
+    /// matrix alone — see [`F4Limits::max_live_bytes`] for what
     /// no figure here accounts for.
+    ///
+    /// [`F4Limits::max_live_bytes`]: crate::grobner::F4Limits::max_live_bytes
     pub fn estimated_bytes(&self) -> usize {
         self.peak_live_bytes()
             .saturating_add(self.dense_buffer_bytes)
@@ -924,9 +943,11 @@ pub struct F4Statistics {
     /// Summed over every batch: divisibility tests the divmask probe replayed.
     ///
     /// Equal to [`Self::divisor_scan_steps`] when
-    /// [`F4Options::measure_divmask`](super::F4Options::measure_divmask) is set and zero when it
+    /// [`F4Diagnostics::measure_divmask`] is set and zero when it
     /// is not, which is what makes the two figures below read against the population the shipping
     /// path actually performs rather than against a second traversal of the basis.
+    ///
+    /// [`F4Diagnostics::measure_divmask`]: crate::grobner::F4Diagnostics::measure_divmask
     pub divmask_tests: usize,
 
     /// Summed over every batch: of those tests, the ones that answered not-divisible.
@@ -947,15 +968,19 @@ pub struct F4Statistics {
     /// counters at all — and §4's attribution of it to intermediate swell was explicitly recorded
     /// as inferred rather than measured. This is the measurement.
     ///
-    /// Zero unless [`F4Options::measure_stages`](super::F4Options::measure_stages) is set.
+    /// Zero unless [`F4Diagnostics::measure_stages`] is set.
+    ///
+    /// [`F4Diagnostics::measure_stages`]: crate::grobner::F4Diagnostics::measure_stages
     pub interreduction: NormalFormCounts,
 
     /// What the matrix interreduction route did, when
-    /// [`F4Options::interreduction`](super::F4Options::interreduction) selected it.
+    /// [`F4Reduction::interreduction`] selected it.
     ///
     /// `None` when the division route ran — either because the flag was off, or because a budget
     /// refused the matrix and the run fell back. The distinction is recorded rather than silent,
     /// because a figure taken from a run that fell back is a figure about the division route.
+    ///
+    /// [`F4Reduction::interreduction`]: crate::grobner::F4Reduction::interreduction
     pub interreduction_matrix: Option<MatrixInterreduction>,
 
     /// Elements in the minimized basis that final interreduction reduced.
@@ -981,10 +1006,12 @@ pub struct F4Statistics {
     /// The largest the pending monomial queue grew in any batch, in monomials.
     ///
     /// Costs `size_of::<Monomial<N>>()` each — 80 bytes at twenty variables — and is still **not**
-    /// covered by [`F4Options::max_live_bytes`](super::F4Options::max_live_bytes), which bounds
+    /// covered by [`F4Limits::max_live_bytes`], which bounds
     /// matrix entries. It is nonetheless bounded, by `max_matrix_columns`: the queue holds only
     /// distinct monomials, and a batch's distinct monomials are its columns. A maximum rather than
     /// a sum: one batch's queue is dropped before the next one's is built.
+    ///
+    /// [`F4Limits::max_live_bytes`]: crate::grobner::F4Limits::max_live_bytes
     pub max_pending_monomials: usize,
 
     /// The pair queue at its largest, in entries, measured once per batch.
@@ -1016,7 +1043,7 @@ pub struct F4Statistics {
     pub free_pivots: usize,
 
     /// Summed over every batch: rows the back-substitution pass examined, or `None` when
-    /// [`super::F4Options::reduce_batch_rows`] was off for every batch.
+    /// [`super::F4Reduction::reduce_batch_rows`] was off for every batch.
     ///
     /// Candidate-only and full-RREF visit units differ; consult `candidate_reduction` before
     /// comparing this count across routes or historical revisions.
@@ -1072,27 +1099,35 @@ pub struct F4Statistics {
     /// reducer multiples carry monomials above the lcm their batch was selected at. Neither figure
     /// is the solving degree or the degree of regularity, which are properties of the ideal and not
     /// of a run. Zero unless
-    /// [`F4Options::profile_degrees`](super::F4Options::profile_degrees) is set.
+    /// [`F4Diagnostics::profile_degrees`] is set.
+    ///
+    /// [`F4Diagnostics::profile_degrees`]: crate::grobner::F4Diagnostics::profile_degrees
     pub max_monomial_degree: u64,
 
     /// What a Hilbert-driven selection predicted and what happened.
     ///
-    /// Zero throughout unless [`F4Options::hilbert`](super::F4Options::hilbert) is active.
+    /// Zero throughout unless [`F4Pairs::hilbert`] is active.
+    ///
+    /// [`F4Pairs::hilbert`]: crate::grobner::F4Pairs::hilbert
     pub hilbert: HilbertCounts,
 
     /// What certifying the returned basis checked and cost.
     ///
-    /// `None` unless [`F4Options::certify`](super::F4Options::certify) is set. Reported separately
+    /// `None` unless [`F4Verification::certify`] is set. Reported separately
     /// from [`F4Statistics::total`] — which includes it — so that a strategy that skips work can be
     /// compared on its cost both with and without the check, which is what the milestone plan's
     /// §8.5 requires.
+    ///
+    /// [`F4Verification::certify`]: crate::grobner::F4Verification::certify
     pub certification: Option<super::certify::CertificationReport>,
 
     /// What happened at each selection degree.
     ///
-    /// Empty unless [`F4Options::profile_degrees`](super::F4Options::profile_degrees) is set. The
+    /// Empty unless [`F4Diagnostics::profile_degrees`] is set. The
     /// counters above are sums and maxima over the whole run; this is the same work broken out by
     /// the degree it was done at.
+    ///
+    /// [`F4Diagnostics::profile_degrees`]: crate::grobner::F4Diagnostics::profile_degrees
     pub degrees: super::degrees::DegreeProfile,
 }
 
@@ -1236,10 +1271,12 @@ impl F4Statistics {
 
     /// The reduction loop's share of the final interreduction stage, as a fraction in `[0, 1]`.
     ///
-    /// Zero unless [`F4Options::measure_stages`](super::F4Options::measure_stages) is set. #436
+    /// Zero unless [`F4Diagnostics::measure_stages`] is set. #436
     /// measured **0.9994** on `mq-random-10`, against `minimize_grobner_basis`'s 0.0006: the
     /// stage's cost is a statement about `normal_form`, not about the duplicated basis storage
     /// #304 removed.
+    ///
+    /// [`F4Diagnostics::measure_stages`]: crate::grobner::F4Diagnostics::measure_stages
     pub fn interreduction_reduce_share(&self) -> f64 {
         let total = self.stages.interreduction_minimize + self.stages.interreduction_reduce;
         if total.is_zero() {
@@ -1303,12 +1340,14 @@ impl F4Statistics {
     /// Bytes of matrix entries live at the peak of the largest elimination.
     ///
     /// [`max_live_nonzeros`](Self::max_live_nonzeros) in the unit
-    /// [`F4Options::max_live_bytes`](super::F4Options::max_live_bytes) is enforced in. This is the
+    /// [`F4Limits::max_live_bytes`] is enforced in. This is the
     /// figure that differs between field widths on an otherwise identical computation, by the ratio
     /// of their [`bytes_per_entry`](Self::bytes_per_entry).
     ///
     /// A peak, not the byte budget a run needs: for that, multiply
     /// [`live_entry_requirement`](Self::live_entry_requirement) by `bytes_per_entry`.
+    ///
+    /// [`F4Limits::max_live_bytes`]: crate::grobner::F4Limits::max_live_bytes
     pub fn peak_live_bytes(&self) -> usize {
         self.max_live_nonzeros.saturating_mul(self.bytes_per_entry)
     }

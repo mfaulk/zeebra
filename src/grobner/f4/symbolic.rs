@@ -160,7 +160,7 @@ pub struct ReducerCache<const N: usize> {
     firsts: usize,
 
     /// The last batch's forward-pass row operations and matrix rows, which decide whether the
-    /// next batch's serial pass takes a lane (#1308, `F4Options::forward_lane_min_reuse`).
+    /// next batch's serial pass takes a lane (#1308, `F4Lanes::forward_lane_min_reuse`).
     pub(crate) lane_reuse: Option<(usize, usize)>,
 }
 
@@ -891,7 +891,7 @@ pub fn symbolic_preprocessing_within<const N: usize, F: FiniteField>(
 ///
 /// Seeds every pair half, repeats included ([`PairMultiples::Every`]): the fixed reference the
 /// research comparators and stage benchmarks replay against. F4 itself calls
-/// [`symbolic_preprocessing_seeded`] with [`F4Options::pair_multiples`](super::F4Options).
+/// [`symbolic_preprocessing_seeded`] with [`F4Pairs::pair_multiples`](super::F4Options).
 /// `cache` carries whatever a reducer-reuse implementation keeps between batches; a disabled cache
 /// stores nothing and misses every lookup, which is also how repetition is *measured* before
 /// anything is cached.

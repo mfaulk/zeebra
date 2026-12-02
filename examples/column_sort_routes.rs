@@ -24,7 +24,8 @@ use zeebra::{
     grobner::{
         benchmark_systems::{cyclic, katsura},
         f4::symbolic_preprocessing,
-        trace_batches, F4Options, PairCriteria, ReductionStrategy,
+        trace_batches, F4Diagnostics, F4Options, F4Pairs, F4Reduction, PairCriteria,
+        ReductionStrategy,
     },
     linalg::Backend,
     Monomial, MonomialOrder,
@@ -38,10 +39,19 @@ const REPETITIONS: usize = 9;
 /// here are the batches §8.5 and #582's tables were taken over. Keep the two in step.
 fn recommended() -> F4Options {
     F4Options {
-        reduction: ReductionStrategy::Structured,
-        criteria: PairCriteria::ALL,
-        elimination: Backend::Adaptive,
-        measure_stages: true,
+        reduction: F4Reduction {
+            strategy: ReductionStrategy::Structured,
+            elimination: Backend::Adaptive,
+            ..F4Reduction::baseline()
+        },
+        pairs: F4Pairs {
+            criteria: PairCriteria::ALL,
+            ..F4Pairs::baseline()
+        },
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::baseline()
+        },
         ..F4Options::baseline()
     }
 }

@@ -28,7 +28,8 @@ use zeebra::{
     fields::Zp2147483647,
     grobner::{
         benchmark_systems::{cyclic, katsura},
-        f4_with_options, CacheMode, F4Options, F4Statistics, ReducerSelection,
+        f4_with_options, CacheMode, F4Diagnostics, F4Options, F4Reduction, F4Statistics,
+        ReducerSelection,
     },
     MonomialOrder, MultivariatePolynomial,
 };
@@ -96,9 +97,15 @@ fn row<const N: usize>(
         let mut reference: Option<Vec<MultivariatePolynomial<N, F>>> = None;
         for (label, selection, cache) in configurations() {
             let options = F4Options {
-                reducer_selection: selection,
-                reducer_cache: cache,
-                measure_stages: true,
+                reduction: F4Reduction {
+                    reducer_selection: selection,
+                    reducer_cache: cache,
+                    ..F4Reduction::baseline()
+                },
+                diagnostics: F4Diagnostics {
+                    measure_stages: true,
+                    ..F4Diagnostics::baseline()
+                },
                 ..F4Options::baseline()
             };
             let (basis, s): (Vec<_>, F4Statistics) = match f4_with_options(system, order, &options)

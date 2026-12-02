@@ -5,7 +5,10 @@ use crate::{
     fields::{Gf13Pow4, Zp13, Zp2147483647},
     grobner::{
         benchmark_systems::{cyclic, eco, katsura},
-        f4::{F4Error, F4Options, F4Statistics, HilbertSelection, MonteCarloZeros},
+        f4::{
+            F4Error, F4Limits, F4Options, F4Pairs, F4Statistics, F4Verification, HilbertSelection,
+            MonteCarloZeros,
+        },
         pairs::PairCriteria,
     },
     poly::MonomialOrder,
@@ -24,7 +27,10 @@ const CRITERIA: [PairCriteria; 2] = [PairCriteria::PRODUCT_ONLY, PairCriteria::A
 
 fn with_criteria(criteria: PairCriteria) -> F4Options {
     F4Options {
-        criteria,
+        pairs: F4Pairs {
+            criteria,
+            ..F4Pairs::default()
+        },
         ..F4Options::default()
     }
 }
@@ -86,7 +92,10 @@ fn check_every_boundary<const N: usize>(system: &[MultivariatePolynomial<N, F>])
             assert!(full.batches > 1, "the system has boundaries to stop at");
             for limit in 0..full.batches {
                 let short = F4Options {
-                    max_batches: Some(limit),
+                    limits: F4Limits {
+                        max_batches: Some(limit),
+                        ..options.limits
+                    },
                     ..options.clone()
                 };
                 let (error, checkpoint) = stopped(system, order, &short, None);
@@ -116,7 +125,10 @@ fn test_a_chain_of_one_batch_calls_reaches_the_uninterrupted_run() {
         let mut calls = 0;
         let basis = loop {
             let options = F4Options {
-                max_batches: Some(calls + 1),
+                limits: F4Limits {
+                    max_batches: Some(calls + 1),
+                    ..F4Limits::default()
+                },
                 ..F4Options::default()
             };
             calls += 1;
@@ -147,7 +159,10 @@ fn test_a_time_stop_resumes_and_every_resumed_call_makes_progress() {
     let order = MonomialOrder::GradedReverseLexicographic;
     let (expected, full) = complete(&system, order, &F4Options::default(), None);
     let zero = F4Options {
-        max_wall_time: Some(Duration::ZERO),
+        limits: F4Limits {
+            max_wall_time: Some(Duration::ZERO),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let mut checkpoint: Option<F4Checkpoint<5, F>> = None;
@@ -192,7 +207,10 @@ fn test_a_basis_size_stop_mid_batch_resumes_to_the_same_basis() {
                     continue;
                 }
                 let short = F4Options {
-                    max_basis_elements: Some(limit),
+                    limits: F4Limits {
+                        max_basis_elements: Some(limit),
+                        ..options.limits
+                    },
                     ..options.clone()
                 };
                 let (error, checkpoint) = stopped(&system, order, &short, None);
@@ -211,7 +229,10 @@ fn test_coefficients_round_trip_over_an_extension_field() {
     let order = MonomialOrder::GradedReverseLexicographic;
     let (expected, _) = complete(&system, order, &F4Options::default(), None);
     let short = F4Options {
-        max_batches: Some(1),
+        limits: F4Limits {
+            max_batches: Some(1),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (_, checkpoint) = stopped(&system, order, &short, None);
@@ -222,7 +243,10 @@ fn test_coefficients_round_trip_over_an_extension_field() {
 fn one_batch_checkpoint() -> (Vec<MultivariatePolynomial<4, F>>, F4Checkpoint<4, F>) {
     let system = katsura::<4, F>();
     let short = F4Options {
-        max_batches: Some(1),
+        limits: F4Limits {
+            max_batches: Some(1),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (_, checkpoint) = stopped(
@@ -283,9 +307,12 @@ fn test_resume_refuses_another_computation() {
 
     // Limits are not part of the identity: raising one is what resuming is for.
     let raised = F4Options {
-        max_batches: Some(1_000),
-        max_wall_time: Some(Duration::from_secs(60)),
-        max_basis_elements: Some(1_000),
+        limits: F4Limits {
+            max_batches: Some(1_000),
+            max_wall_time: Some(Duration::from_secs(60)),
+            max_basis_elements: Some(1_000),
+            ..options.limits
+        },
         ..options
     };
     assert!(f4_resumable(&system, grevlex, &raised, Some(&checkpoint))
@@ -369,11 +396,17 @@ fn test_stateful_selection_is_refused() {
     let order = MonomialOrder::GradedReverseLexicographic;
     for options in [
         F4Options {
-            hilbert: HilbertSelection::Deferred { slack: 0 },
+            pairs: F4Pairs {
+                hilbert: HilbertSelection::Deferred { slack: 0 },
+                ..F4Pairs::default()
+            },
             ..F4Options::default()
         },
         F4Options {
-            monte_carlo: Some(MonteCarloZeros::new(7)),
+            verification: F4Verification {
+                monte_carlo: Some(MonteCarloZeros::new(7)),
+                ..F4Verification::default()
+            },
             ..F4Options::default()
         },
     ] {
@@ -565,7 +598,10 @@ fn test_a_limit_stop_leaves_its_checkpoint_and_the_next_call_resumes_it() {
         ..CheckpointSchedule::new(&path)
     };
     let short = F4Options {
-        max_batches: Some(2),
+        limits: F4Limits {
+            max_batches: Some(2),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     match f4_checkpointed(&system, order, &short, &schedule).0 {
@@ -635,7 +671,10 @@ fn test_stateful_selection_is_refused_by_the_checkpointed_entry_point() {
     let directory = scratch("stateful");
     let path = directory.join("run.zbck");
     let options = F4Options {
-        hilbert: HilbertSelection::Deferred { slack: 0 },
+        pairs: F4Pairs {
+            hilbert: HilbertSelection::Deferred { slack: 0 },
+            ..F4Pairs::default()
+        },
         ..F4Options::default()
     };
     let (result, _) = f4_checkpointed(

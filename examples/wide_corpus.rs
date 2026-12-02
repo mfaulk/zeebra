@@ -13,7 +13,8 @@ use zeebra::{
             ExternalSolver, FieldSpec, GrobxSolver, GroebnerJlSolver, GroebnerRsSolver, Instance,
             Limits, Task,
         },
-        f4_reported, F4Options, ParallelForward, ParallelSymbolic,
+        f4_reported, F4Diagnostics, F4Limits, F4Options, F4Parallel, ParallelForward,
+        ParallelSymbolic,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -138,22 +139,30 @@ fn build<const N: usize, F: FiniteField>(field: &str, modulus: &str, row: &str) 
 /// symbolic team capped at `workers` and serial at one, so a cohort's recorded worker count bounds the threads it used.
 fn zeebra_options(workers: usize) -> F4Options {
     F4Options {
-        max_wall_time: Some(Duration::from_secs(60)),
-        max_live_bytes: 2 * 1024 * 1024 * 1024,
-        measure_stages: true,
-        parallel_forward: if workers <= 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto {
-                max_workers: workers,
-            }
+        limits: F4Limits {
+            max_wall_time: Some(Duration::from_secs(60)),
+            max_live_bytes: 2 * 1024 * 1024 * 1024,
+            ..F4Limits::default()
         },
-        parallel_symbolic: if workers <= 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto {
-                max_workers: workers,
-            }
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        parallel: F4Parallel {
+            forward: if workers <= 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto {
+                    max_workers: workers,
+                }
+            },
+            symbolic: if workers <= 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto {
+                    max_workers: workers,
+                }
+            },
         },
         ..F4Options::default()
     }
@@ -401,16 +410,19 @@ mod tests {
     #[test]
     fn zeebra_options_cap_forward_workers() {
         use zeebra::grobner::ParallelForward;
-        assert_eq!(zeebra_options(1).parallel_forward, ParallelForward::Serial);
+        assert_eq!(zeebra_options(1).parallel.forward, ParallelForward::Serial);
         assert_eq!(
-            zeebra_options(16).parallel_forward,
+            zeebra_options(16).parallel.forward,
             ParallelForward::Auto { max_workers: 16 }
         );
         assert_eq!(
-            zeebra_options(16).max_wall_time,
+            zeebra_options(16).limits.max_wall_time,
             Some(Duration::from_secs(60))
         );
-        assert_eq!(zeebra_options(16).max_live_bytes, 2 * 1024 * 1024 * 1024);
+        assert_eq!(
+            zeebra_options(16).limits.max_live_bytes,
+            2 * 1024 * 1024 * 1024
+        );
     }
 
     // The symbolic team is capped at the worker count too: serial at one, `w` above (#883).
@@ -418,11 +430,11 @@ mod tests {
     fn zeebra_options_cap_the_symbolic_team() {
         use zeebra::grobner::ParallelSymbolic;
         assert_eq!(
-            zeebra_options(1).parallel_symbolic,
+            zeebra_options(1).parallel.symbolic,
             ParallelSymbolic::Serial
         );
         assert_eq!(
-            zeebra_options(4).parallel_symbolic,
+            zeebra_options(4).parallel.symbolic,
             ParallelSymbolic::Auto { max_workers: 4 }
         );
     }

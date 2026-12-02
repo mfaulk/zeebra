@@ -17,7 +17,7 @@ use zeebra::{
     fields::Zp2147483647,
     grobner::{
         benchmark_systems::{cyclic, eco, katsura},
-        f4_resumable, F4Checkpoint, F4Options, ResumableError,
+        f4_resumable, F4Checkpoint, F4Limits, F4Options, ResumableError,
     },
     MonomialOrder, MultivariatePolynomial,
 };
@@ -76,7 +76,10 @@ fn measure<const N: usize>(
     for quarter in 1..=3 {
         let stop = full.batches * quarter / 4;
         let short = F4Options {
-            max_batches: Some(stop),
+            limits: F4Limits {
+                max_batches: Some(stop),
+                ..options.limits
+            },
             ..options.clone()
         };
         let Err(ResumableError::Stopped { checkpoint, .. }) =

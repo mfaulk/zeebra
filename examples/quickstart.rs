@@ -7,7 +7,7 @@
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
     fields::{Bn254Fr, Zp2147483647},
-    grobner::{f4, f4_with_options, solve, F4Error, F4Options},
+    grobner::{f4, f4_with_options, solve, F4Error, F4Limits, F4Options},
     FiniteField, MonomialOrder, MultivariatePolynomial, Polynomial, UnivariatePolynomial,
 };
 
@@ -52,7 +52,10 @@ fn main() {
     ]
     .map(|text| MultivariatePolynomial::<3, F>::parse(text, ["x", "y", "z"]).unwrap());
     let tight = F4Options {
-        max_matrix_rows: 2,
+        limits: F4Limits {
+            max_matrix_rows: 2,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     match f4_with_options(

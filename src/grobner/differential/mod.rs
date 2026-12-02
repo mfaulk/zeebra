@@ -100,6 +100,7 @@ mod tests {
         grobner::{
             f4::F4Options,
             fglm::{FglmOptions, OperatorConstruction, OperatorStorage},
+            F4Limits, F4Pairs, F4Reduction, F4Verification,
         },
     };
 
@@ -271,72 +272,105 @@ mod tests {
             (
                 "small-multiplier degree",
                 F4Options {
-                    schedule: PairSchedule::SmallMultiplierDegree,
+                    pairs: F4Pairs {
+                        schedule: PairSchedule::SmallMultiplierDegree,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "small-multiplier monomial",
                 F4Options {
-                    schedule: PairSchedule::SmallMultiplierMonomial,
+                    pairs: F4Pairs {
+                        schedule: PairSchedule::SmallMultiplierMonomial,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "short-pair",
                 F4Options {
-                    schedule: PairSchedule::ShortPair,
+                    pairs: F4Pairs {
+                        schedule: PairSchedule::ShortPair,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "fewest-terms",
                 F4Options {
-                    reducer_selection: ReducerSelection::FewestTerms,
+                    reduction: F4Reduction {
+                        reducer_selection: ReducerSelection::FewestTerms,
+                        ..F4Reduction::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "hilbert observe",
                 F4Options {
-                    hilbert: HilbertSelection::Observe,
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::Observe,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "hilbert limited+4",
                 F4Options {
-                    hilbert: HilbertSelection::CertifiedLimited { slack: 4 },
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::CertifiedLimited { slack: 4 },
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "hilbert deferred+4",
                 F4Options {
-                    hilbert: HilbertSelection::Deferred { slack: 4 },
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::Deferred { slack: 4 },
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "hilbert certified-zeros+0",
                 F4Options {
-                    hilbert: HilbertSelection::CertifiedZeros { slack: 0 },
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::CertifiedZeros { slack: 0 },
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "certified",
                 F4Options {
-                    certify: true,
+                    verification: F4Verification {
+                        certify: true,
+                        ..F4Verification::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "combined",
                 F4Options {
-                    schedule: PairSchedule::SmallMultiplierMonomial,
-                    hilbert: HilbertSelection::CertifiedLimited { slack: 4 },
-                    certify: true,
+                    pairs: F4Pairs {
+                        schedule: PairSchedule::SmallMultiplierMonomial,
+                        hilbert: HilbertSelection::CertifiedLimited { slack: 4 },
+                        ..F4Pairs::default()
+                    },
+                    verification: F4Verification {
+                        certify: true,
+                        ..F4Verification::default()
+                    },
                     ..F4Options::default()
                 },
             ),
@@ -460,7 +494,10 @@ mod tests {
         verify_recorded(&case, &options).expect("the fixture agrees under the default");
 
         let one_batch = F4Options {
-            max_batches: Some(1),
+            limits: F4Limits {
+                max_batches: Some(1),
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         };
         let disagreement = verify_recorded_with(&case, &options, &one_batch)
@@ -575,58 +612,85 @@ mod tests {
             (
                 "small-multiplier degree",
                 F4Options {
-                    schedule: PairSchedule::SmallMultiplierDegree,
+                    pairs: F4Pairs {
+                        schedule: PairSchedule::SmallMultiplierDegree,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "small-multiplier monomial",
                 F4Options {
-                    schedule: PairSchedule::SmallMultiplierMonomial,
+                    pairs: F4Pairs {
+                        schedule: PairSchedule::SmallMultiplierMonomial,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "hilbert observe",
                 F4Options {
-                    hilbert: HilbertSelection::Observe,
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::Observe,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "hilbert limited+4",
                 F4Options {
-                    hilbert: HilbertSelection::CertifiedLimited { slack: 4 },
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::CertifiedLimited { slack: 4 },
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "hilbert deferred+4",
                 F4Options {
-                    hilbert: HilbertSelection::Deferred { slack: 4 },
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::Deferred { slack: 4 },
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "hilbert certified-zeros+0",
                 F4Options {
-                    hilbert: HilbertSelection::CertifiedZeros { slack: 0 },
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::CertifiedZeros { slack: 0 },
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "certified",
                 F4Options {
-                    certify: true,
+                    verification: F4Verification {
+                        certify: true,
+                        ..F4Verification::default()
+                    },
                     ..F4Options::default()
                 },
             ),
             (
                 "combined",
                 F4Options {
-                    schedule: PairSchedule::SmallMultiplierMonomial,
-                    hilbert: HilbertSelection::CertifiedLimited { slack: 4 },
-                    certify: true,
+                    pairs: F4Pairs {
+                        schedule: PairSchedule::SmallMultiplierMonomial,
+                        hilbert: HilbertSelection::CertifiedLimited { slack: 4 },
+                        ..F4Pairs::default()
+                    },
+                    verification: F4Verification {
+                        certify: true,
+                        ..F4Verification::default()
+                    },
                     ..F4Options::default()
                 },
             ),

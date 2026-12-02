@@ -30,8 +30,8 @@ use zeebra::{
     fields::PrimeFieldElement64,
     grobner::{
         benchmark_systems::{cyclic, katsura, planted},
-        certify_f4_output, classify_ideal, f4_reported, F4Options, F4Statistics, HilbertSelection,
-        IdealClass, PairSchedule,
+        certify_f4_output, classify_ideal, f4_reported, F4Diagnostics, F4Limits, F4Options,
+        F4Pairs, F4Statistics, HilbertSelection, IdealClass, PairSchedule,
     },
     FiniteField, MonomialOrder, MultivariatePolynomial,
 };
@@ -45,10 +45,16 @@ const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 /// Named as §11.1 names them, with the two departures the module docs explain.
 fn configurations() -> Vec<(&'static str, F4Options)> {
     let base = || F4Options {
-        profile_degrees: true,
-        max_matrix_columns: 60_000,
-        max_live_bytes: 400_000_000,
-        max_batches: Some(20_000),
+        diagnostics: F4Diagnostics {
+            profile_degrees: true,
+            ..F4Diagnostics::default()
+        },
+        limits: F4Limits {
+            max_matrix_columns: 60_000,
+            max_live_bytes: 400_000_000,
+            max_batches: Some(20_000),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     vec![
@@ -56,51 +62,72 @@ fn configurations() -> Vec<(&'static str, F4Options)> {
         (
             "A  small-mult monomial",
             F4Options {
-                schedule: PairSchedule::SmallMultiplierMonomial,
+                pairs: F4Pairs {
+                    schedule: PairSchedule::SmallMultiplierMonomial,
+                    ..base().pairs
+                },
                 ..base()
             },
         ),
         (
             "A' small-mult degree",
             F4Options {
-                schedule: PairSchedule::SmallMultiplierDegree,
+                pairs: F4Pairs {
+                    schedule: PairSchedule::SmallMultiplierDegree,
+                    ..base().pairs
+                },
                 ..base()
             },
         ),
         (
             "B  hilbert observe",
             F4Options {
-                hilbert: HilbertSelection::Observe,
+                pairs: F4Pairs {
+                    hilbert: HilbertSelection::Observe,
+                    ..base().pairs
+                },
                 ..base()
             },
         ),
         (
             "C  A + hilbert+16",
             F4Options {
-                schedule: PairSchedule::SmallMultiplierMonomial,
-                hilbert: HilbertSelection::CertifiedLimited { slack: 16 },
+                pairs: F4Pairs {
+                    schedule: PairSchedule::SmallMultiplierMonomial,
+                    hilbert: HilbertSelection::CertifiedLimited { slack: 16 },
+                    ..base().pairs
+                },
                 ..base()
             },
         ),
         (
             "Cap  fixed cap 64",
             F4Options {
-                max_pairs_per_batch: Some(64),
+                pairs: F4Pairs {
+                    max_pairs_per_batch: Some(64),
+                    ..base().pairs
+                },
                 ..base()
             },
         ),
         (
             "A+Cap",
             F4Options {
-                schedule: PairSchedule::SmallMultiplierMonomial,
-                max_pairs_per_batch: Some(64),
+                pairs: F4Pairs {
+                    schedule: PairSchedule::SmallMultiplierMonomial,
+                    max_pairs_per_batch: Some(64),
+                    ..base().pairs
+                },
                 ..base()
             },
         ),
         (
             "D  = A (no mutant mode)",
             F4Options {
-                schedule: PairSchedule::SmallMultiplierMonomial,
+                pairs: F4Pairs {
+                    schedule: PairSchedule::SmallMultiplierMonomial,
+                    ..base().pairs
+                },
                 ..base()
             },
         ),

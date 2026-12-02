@@ -13,7 +13,7 @@
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
 //! `basis_sha256` is the default route's. Only the `gb` task. `--id-terms` (#1240) sets
-//! `F4Options::signature_id_terms` and `SigF4Options::id_terms`, so it reaches `adaptive`'s
+//! `F4Reduction::signature_id_terms` and `SigF4Options::id_terms`, so it reaches `adaptive`'s
 //! signature route and the `sig` arm; `--no-id-terms` clears both, and with neither flag each
 //! keeps its library default.
 //!
@@ -45,17 +45,17 @@
 //! (`SigF4Options::reference_pairs`), the control arm of #1185's read. It changes the time,
 //! not the basis or the per-criterion rejection counts.
 //!
-//! `--lane16` (#945, #1123) sets `F4Options::small_prime_lane` and `SigF4Options::small_prime_lane`, the
+//! `--lane16` (#945, #1123) sets `F4Lanes::small_prime_lane` and `SigF4Options::small_prime_lane`, the
 //! `u32` lane for primes at most 46,337, which Adaptive reaches through its signature route.
 //! `--lane-min-entries N` keeps either lane off any batch with fewer than `N` entries (#1123's rule).
 //!
-//! `--lane31` (#1183) sets `F4Options::prime31_lane`, `F4Options::signature_prime31_lane` and
+//! `--lane31` (#1183) sets `F4Lanes::prime31_lane`, `F4Lanes::signature_prime31_lane` and
 //! `SigF4Options::prime31_lane`: the 31-bit lane on F4's serial forward pass and in the signature
 //! engine's reduction, for primes between 46,337 and 2^31. `--no-lane31` clears all three, and
 //! with neither flag each keeps its library default (#1273: on in the signature engine, off on
 //! F4's pass). `--lane-min-reuse N` sets `SigF4Options::prime31_lane_min_reuse` on the `sig` arm;
 //! 0 forces the lane on every batch. `sig` reports `lane_batches` beside `batches`.
-//! `--lane64` (#1408) sets `F4Options::signature_prime64_lane` and `SigF4Options::prime64_lane`:
+//! `--lane64` (#1408) sets `F4Lanes::signature_prime64_lane` and `SigF4Options::prime64_lane`:
 //! the 64-bit lane (`u128` cells) in the signature engine's reduction, for the 64-bit primes from
 //! 2^32 up. `--no-lane64` clears both; with neither flag each keeps its library default (off).
 //! `--lane-min-reuse N` sets `SigF4Options::prime64_lane_min_reuse` too: a field has one lane.
@@ -65,12 +65,12 @@
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
 //! library's `BabyBear` and `KoalaBear` (`u32`-backed); 2^31 - 1 stays `Zp2147483647`.
 //!
-//! `--stages` (#1162) sets `F4Options::measure_stages` and adds the conventional engine's stage
+//! `--stages` (#1162) sets `F4Diagnostics::measure_stages` and adds the conventional engine's stage
 //! clocks (`stages`) and always-on counters (`counters`); `sig` adds its always-on
-//! `SigF4Statistics` as `counters`. The stage clocks cost 4–12% (`F4Options::measure_stages`), so a
+//! `SigF4Statistics` as `counters`. The stage clocks cost 4–12% (`F4Diagnostics::measure_stages`), so a
 //! staged attempt attributes time and is never a timing record.
 //!
-//! `--hilbert` (#1080) sets `F4Options::hilbert` on the conventional arms. An active mode adds
+//! `--hilbert` (#1080) sets `F4Pairs::hilbert` on the conventional arms. An active mode adds
 //! `hilbert`: the count route's outcome, the degrees it certified, the pairs it dropped as certified
 //! zeros and the pairs its sub-batch cap withheld (over-splitting). These are always-on counters,
 //! so a `--hilbert` attempt is still a timing record.
@@ -81,12 +81,12 @@
 //! default-limit completion (plan §8.3).
 //!
 //! `--live-budget-mb N` (#1186) sets the live budget to `N` MB (10^6 bytes) on every arm:
-//! `F4Options::max_live_bytes` with the entry cap lifted, so the byte budget binds at every field
+//! `F4Limits::max_live_bytes` with the entry cap lifted, so the byte budget binds at every field
 //! width, and `SigF4Options::max_live_bytes` on `sig`. It is how a candidate shipping default is
 //! read before it ships; a result under it is labelled like one under `--research-envelope`. Every
 //! attempt reports `peak_live_entries`, `max_matrix_rows` and `max_matrix_columns` (conventional
 //! arms; zero when the dispatcher's signature route answered) or `peak_live_bytes` (`sig`).
-//! `--matrix-side N` sets `F4Options::max_matrix_rows` and `max_matrix_columns` on the conventional
+//! `--matrix-side N` sets `F4Limits::max_matrix_rows` and `max_matrix_columns` on the conventional
 //! arms, which Adaptive's signature attempt reads scaled as the dispatcher scales any caller's.
 //!
 //! `--carry` (#1076, M35 plan §7.3 arms 4 and 5) sets `SigF4Options::carry` on the `sig` arm: once
@@ -120,7 +120,8 @@ use zeebra::{
     },
     grobner::{
         f4_columns_reported, f4_monte_carlo, f4_reported, fglm_to_lex_with_control,
-        solve_from_lex_basis, ColumnBasis, F4Options, F4Statistics, FglmControl, FglmOptions,
+        solve_from_lex_basis, ColumnBasis, F4Diagnostics, F4Lanes, F4Limits, F4Options, F4Pairs,
+        F4Parallel, F4Reduction, F4Statistics, F4Verification, FglmControl, FglmOptions,
         GradedEngine, HilbertSelection, MonteCarloZeros, ParallelForward, ParallelSymbolic,
         SolveOptions, SolveOutcome,
     },
@@ -560,44 +561,71 @@ fn options(args: &Args) -> F4Options {
     let w = args.workers;
     let default = F4Options::default();
     let shared = F4Options {
-        max_wall_time: Some(args.wall),
-        measure_stages: args.stages,
-        prime31_lane: args.lane31 == Some(true),
-        signature_prime31_lane: args
-            .lane31
-            .unwrap_or(F4Options::default().signature_prime31_lane),
-        signature_prime64_lane: args
-            .lane64
-            .unwrap_or(F4Options::default().signature_prime64_lane),
-        signature_id_terms: args.id_terms.unwrap_or(default.signature_id_terms),
-        small_prime_lane: args.lane16,
-        lane_min_entries: args.lane_min_entries,
-        hilbert: args.hilbert,
-        max_matrix_rows: args.matrix_side.unwrap_or(default.max_matrix_rows),
-        max_matrix_columns: args.matrix_side.unwrap_or(default.max_matrix_columns),
-        max_live_bytes: args.live_budget.unwrap_or(default.max_live_bytes),
-        max_live_nonzeros: args
-            .live_budget
-            .map_or(default.max_live_nonzeros, |_| usize::MAX),
-        parallel_forward: if w == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto { max_workers: w }
+        limits: F4Limits {
+            max_wall_time: Some(args.wall),
+            max_matrix_rows: args.matrix_side.unwrap_or(default.limits.max_matrix_rows),
+            max_matrix_columns: args
+                .matrix_side
+                .unwrap_or(default.limits.max_matrix_columns),
+            max_live_bytes: args.live_budget.unwrap_or(default.limits.max_live_bytes),
+            max_live_nonzeros: args
+                .live_budget
+                .map_or(default.limits.max_live_nonzeros, |_| usize::MAX),
+            ..F4Limits::default()
         },
-        parallel_symbolic: if w == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto { max_workers: w }
+        diagnostics: F4Diagnostics {
+            measure_stages: args.stages,
+            ..F4Diagnostics::default()
+        },
+        lanes: F4Lanes {
+            prime31_lane: args.lane31 == Some(true),
+            signature_prime31_lane: args
+                .lane31
+                .unwrap_or(F4Options::default().lanes.signature_prime31_lane),
+            signature_prime64_lane: args
+                .lane64
+                .unwrap_or(F4Options::default().lanes.signature_prime64_lane),
+            small_prime_lane: args.lane16,
+            min_entries: args.lane_min_entries,
+            ..F4Lanes::default()
+        },
+        reduction: F4Reduction {
+            signature_id_terms: args
+                .id_terms
+                .unwrap_or(default.reduction.signature_id_terms),
+            ..F4Reduction::default()
+        },
+        pairs: F4Pairs {
+            hilbert: args.hilbert,
+            ..F4Pairs::default()
+        },
+        parallel: F4Parallel {
+            forward: if w == 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto { max_workers: w }
+            },
+            symbolic: if w == 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto { max_workers: w }
+            },
         },
         ..F4Options::default()
     };
     match args.engine.as_str() {
         "cap16" => F4Options {
-            max_pairs_per_batch: Some(16),
+            pairs: F4Pairs {
+                max_pairs_per_batch: Some(16),
+                ..shared.pairs
+            },
             ..shared
         },
         "adaptive" | "fallback" => F4Options {
-            graded_engine: GradedEngine::Adaptive,
+            reduction: F4Reduction {
+                graded_engine: GradedEngine::Adaptive,
+                ..shared.reduction
+            },
             ..shared
         },
         _ => shared,
@@ -649,6 +677,7 @@ fn fallback<const N: usize, F: FiniteField>(
         Err(error) if conventional && is_size_refusal(&error) => {
             let first = clock.elapsed();
             let remaining = options
+                .limits
                 .max_wall_time
                 .map_or(Duration::MAX, |w| w.saturating_sub(first));
             let (result, _) =
@@ -871,10 +900,13 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         ),
         "mc" => {
             let screened = F4Options {
-                monte_carlo: Some(
-                    args.seed
-                        .map_or_else(MonteCarloZeros::from_entropy, MonteCarloZeros::new),
-                ),
+                verification: F4Verification {
+                    monte_carlo: Some(
+                        args.seed
+                            .map_or_else(MonteCarloZeros::from_entropy, MonteCarloZeros::new),
+                    ),
+                    ..options(args).verification
+                },
                 ..options(args)
             };
             match f4_monte_carlo(&system, ORDER, &screened) {
@@ -1059,7 +1091,7 @@ fn finish_task<const N: usize, F: KnownOrder>(
     Ok(lex)
 }
 
-/// The stage clocks `F4Options::measure_stages` fills (`src/grobner/f4/statistics.rs`).
+/// The stage clocks `F4Diagnostics::measure_stages` fills (`src/grobner/f4/statistics.rs`).
 fn f4_stages(s: &F4Statistics) -> Json {
     let st = &s.stages;
     Json::object([
@@ -1345,14 +1377,23 @@ mod tests {
             ..Default::default()
         };
         let adaptive = F4Options {
-            max_wall_time: Some(wall),
-            graded_engine: GradedEngine::Adaptive,
+            limits: F4Limits {
+                max_wall_time: Some(wall),
+                ..F4Limits::default()
+            },
+            reduction: F4Reduction {
+                graded_engine: GradedEngine::Adaptive,
+                ..F4Reduction::default()
+            },
             ..F4Options::default()
         };
         let (plain, quiet) = fallback(&system, &adaptive, sig);
         assert!(quiet.first.is_none(), "a completion never falls back");
         let tight = F4Options {
-            max_matrix_columns: 1,
+            limits: F4Limits {
+                max_matrix_columns: 1,
+                ..adaptive.limits
+            },
             ..adaptive
         };
         let (rescued, fired) = fallback(&system, &tight, sig);
@@ -1489,9 +1530,9 @@ mod tests {
             "40",
         ])
         .unwrap();
-        assert!(options(&a).small_prime_lane);
-        assert_eq!(options(&a).lane_min_entries, 40);
-        assert!(!options(&args(&[]).unwrap()).small_prime_lane);
+        assert!(options(&a).lanes.small_prime_lane);
+        assert_eq!(options(&a).lanes.min_entries, 40);
+        assert!(!options(&args(&[]).unwrap()).lanes.small_prime_lane);
         assert!(args(&["--lane-min-entries", "many"]).is_err());
         #[cfg(feature = "research-sigf4")]
         {
@@ -1589,11 +1630,14 @@ mod tests {
     /// an active mode reports the count route's outcome without `--stages`.
     #[test]
     fn hilbert_selection_is_selectable_and_reported() {
-        assert_eq!(options(&args(&[]).unwrap()).hilbert, HilbertSelection::Off);
+        assert_eq!(
+            options(&args(&[]).unwrap()).pairs.hilbert,
+            HilbertSelection::Off
+        );
         for engine in ["f4", "adaptive"] {
             let a = args(&["--engine", engine, "--hilbert", "certified-zeros+2"]).unwrap();
             assert_eq!(
-                options(&a).hilbert,
+                options(&a).pairs.hilbert,
                 HilbertSelection::CertifiedZeros { slack: 2 }
             );
         }
@@ -1659,8 +1703,8 @@ mod tests {
         assert_eq!(lifted.max_live_bytes, Some(RESEARCH_LIVE_BYTES));
         assert_eq!(lifted.max_wall_time, Some(wall));
         assert_eq!(
-            options(&a).max_live_bytes,
-            zeebra::grobner::F4Options::default().max_live_bytes
+            options(&a).limits.max_live_bytes,
+            zeebra::grobner::F4Options::default().limits.max_live_bytes
         );
     }
 
@@ -1671,11 +1715,17 @@ mod tests {
     fn limit_flags_set_the_live_budget_and_the_matrix_side() {
         let default = F4Options::default();
         let shipping = options(&args(&["--engine", "adaptive"]).unwrap());
-        assert_eq!(shipping.max_live_bytes, default.max_live_bytes);
-        assert_eq!(shipping.max_live_nonzeros, default.max_live_nonzeros);
+        assert_eq!(
+            shipping.limits.max_live_bytes,
+            default.limits.max_live_bytes
+        );
+        assert_eq!(
+            shipping.limits.max_live_nonzeros,
+            default.limits.max_live_nonzeros
+        );
         let a = args(&["--engine", "adaptive", "--live-budget-mb", "3000"]).unwrap();
         let lifted = options(&a);
-        assert_eq!(lifted.max_live_bytes, 3_000_000_000);
+        assert_eq!(lifted.limits.max_live_bytes, 3_000_000_000);
         assert_eq!(
             lifted.live_entry_allowance::<Zp18446744073709551557>(),
             3_000_000_000 / 16
@@ -1687,13 +1737,16 @@ mod tests {
             Some(3_000_000_000)
         );
         assert!(args(&["--live-budget-mb", "x"]).is_err());
-        assert_eq!(shipping.max_matrix_rows, default.max_matrix_rows);
+        assert_eq!(
+            shipping.limits.max_matrix_rows,
+            default.limits.max_matrix_rows
+        );
         let side = options(&args(&["--matrix-side", "700000"]).unwrap());
         assert_eq!(
-            (side.max_matrix_rows, side.max_matrix_columns),
+            (side.limits.max_matrix_rows, side.limits.max_matrix_columns),
             (700_000, 700_000)
         );
-        assert_eq!(side.max_live_bytes, default.max_live_bytes);
+        assert_eq!(side.limits.max_live_bytes, default.limits.max_live_bytes);
     }
 
     /// #1200: BabyBear and KoalaBear records solve, not refuse.

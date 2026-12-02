@@ -1442,7 +1442,7 @@ mod tests {
                 RunFailure, RunReport, RunStatus, Support, Task, Unsupported,
                 REFERENCE_CHARACTERISTIC,
             },
-            f4, f4_with_options, F4Options,
+            f4, f4_with_options, F4Limits, F4Options,
         },
         FiniteField, MonomialOrder, MultivariatePolynomial,
     };
@@ -1856,7 +1856,10 @@ rational param(cpu)             0.75 sec
             })
             .collect();
         let options = F4Options {
-            max_wall_time: Some(ZEEBRA_ORACLE_BUDGET),
+            limits: F4Limits {
+                max_wall_time: Some(ZEEBRA_ORACLE_BUDGET),
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         };
         let (basis, _statistics) = f4_with_options(&system, GREVLEX, &options).ok()?;

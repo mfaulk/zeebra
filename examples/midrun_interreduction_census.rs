@@ -31,7 +31,7 @@ use zeebra::{
         f4::{macaulay::MacaulayMatrix, symbolic::MonicBasis, symbolic::RowKind},
         f4_observed,
         pairs::CriticalPair,
-        BatchObserver, F4Options, ParallelForward, ParallelSymbolic,
+        BatchObserver, F4Options, F4Parallel, ParallelForward, ParallelSymbolic,
     },
     util::{sha256_hex, Json},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -432,8 +432,10 @@ fn share(part: u64, whole: u64) -> Json {
 
 fn run<const N: usize, F: FiniteField>(target: &str, system: &[MultivariatePolynomial<N, F>]) {
     let options = F4Options {
-        parallel_forward: ParallelForward::Serial,
-        parallel_symbolic: ParallelSymbolic::Serial,
+        parallel: F4Parallel {
+            forward: ParallelForward::Serial,
+            symbolic: ParallelSymbolic::Serial,
+        },
         ..F4Options::default()
     };
     let mut census = Census::default();

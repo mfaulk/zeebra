@@ -28,7 +28,7 @@ pub mod statistics;
 pub mod structured;
 pub mod symbolic;
 pub mod tracing;
-// The serial-merge path ships behind `F4Options::parallel_symbolic` (#861); the rest of the
+// The serial-merge path ships behind `F4Parallel::symbolic` (#861); the rest of the
 // module — the sharded merge, the live override, the replay entry points — is #860's research.
 #[cfg(feature = "research-work")]
 pub mod symbolic_intern;
@@ -68,9 +68,9 @@ pub use monte_carlo::{
 };
 pub use observer::{trace_batches, BatchObserver, BatchTrace, TracedBatch};
 pub use options::{
-    BatchOrder, F4Error, F4Options, Gf2Elimination, GradedEngine, InterreductionRoute,
-    PairMultiples, ParallelForward, ParallelSymbolic, ReducerSelection, ReductionStrategy,
-    StopKind,
+    BatchOrder, F4Diagnostics, F4Error, F4Lanes, F4Limits, F4Options, F4Pairs, F4Parallel,
+    F4Reduction, F4Verification, Gf2Elimination, GradedEngine, InterreductionRoute, PairMultiples,
+    ParallelForward, ParallelSymbolic, ReducerSelection, ReductionStrategy, StopKind,
 };
 pub use reduction::{
     build_batch_matrix, reduce_batch, reduce_batch_in, reduce_batch_observed_in, BatchOutcome,
@@ -133,10 +133,13 @@ pub fn f4<const N: usize, F: FiniteField>(
 
 /// As [`f4`], under the given limits, additionally reporting the work performed.
 ///
-/// With [`F4Options::graded_engine`] set to [`GradedEngine::Adaptive`], a graded order goes
-/// through [`f4_signature`](crate::grobner::f4_signature)'s dispatch, which returns the same
+/// With [`F4Reduction::graded_engine`] set to [`GradedEngine::Adaptive`], a graded order goes
+/// through [`f4_signature`]'s dispatch, which returns the same
 /// basis; every other order, and the default, runs conventional F4. [`f4_reported`] routes the
 /// same way.
+///
+/// [`F4Reduction::graded_engine`]: crate::grobner::F4Reduction::graded_engine
+/// [`f4_signature`]: crate::grobner::f4_signature
 pub fn f4_with_options<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
@@ -148,7 +151,9 @@ pub fn f4_with_options<const N: usize, F: FiniteField>(
     f4_observed(generators, order, options, &mut observer::Ignore)
 }
 
-/// [`F4Options::graded_engine`]'s route, when it applies.
+/// [`F4Reduction::graded_engine`]'s route, when it applies.
+///
+/// [`F4Reduction::graded_engine`]: crate::grobner::F4Reduction::graded_engine
 #[inline]
 fn graded_engine<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
@@ -157,10 +162,10 @@ fn graded_engine<const N: usize, F: FiniteField>(
     as_columns: bool,
 ) -> Option<crate::grobner::sigf4::dispatch::Reported<N, F>> {
     // The Monte Carlo mode is conventional F4's; `f4_into` refuses it on these entry points.
-    if options.monte_carlo.is_some() {
+    if options.verification.monte_carlo.is_some() {
         return None;
     }
-    match options.graded_engine {
+    match options.reduction.graded_engine {
         GradedEngine::Conventional => None,
         GradedEngine::Adaptive => {
             crate::grobner::sigf4::dispatch::adaptive_f4(generators, order, options, as_columns)
@@ -180,10 +185,13 @@ fn graded_engine<const N: usize, F: FiniteField>(
 /// describe work, never an answer.
 ///
 /// ```
-/// use zeebra::{fields::Zp13, grobner::{f4_reported, F4Options}, MonomialOrder, MultivariatePolynomial};
+/// use zeebra::{fields::Zp13, grobner::{f4_reported, F4Limits, F4Options}, MonomialOrder, MultivariatePolynomial};
 ///
 /// let system = vec![MultivariatePolynomial::<2, Zp13>::parse("x^2 - y", ["x", "y"]).unwrap()];
-/// let budget = F4Options { max_live_bytes: 16, ..F4Options::default() };
+/// let budget = F4Options {
+///     limits: F4Limits { max_live_bytes: 16, ..F4Limits::default() },
+///     ..F4Options::default()
+/// };
 /// let (result, statistics) = f4_reported(&system, MonomialOrder::Lexicographic, &budget);
 /// // The field's entry size is known even when nothing was built.
 /// assert_eq!(statistics.bytes_per_entry, 16);
@@ -217,8 +225,10 @@ pub fn f4_reported<const N: usize, F: FiniteField>(
 /// Under [`GradedEngine::Adaptive`], when the signature engine runs and its final interreduction
 /// stays in its own columns, the reduced rows are returned as they are and no hash-map polynomial
 /// is built. Every other route builds the polynomials first and converts them, which saves
-/// nothing during the call. With [`F4Options::certify`] the signature route certifies a copy of
-/// the basis as polynomials, so the peak is then the polynomial entry point's.
+/// nothing during the call. With [`F4Verification::certify`] the signature route certifies a copy
+/// of the basis as polynomials, so the peak is then the polynomial entry point's.
+///
+/// [`F4Verification::certify`]: crate::grobner::F4Verification::certify
 pub fn f4_columns_reported<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
@@ -248,7 +258,7 @@ pub fn f4_columns_reported<const N: usize, F: FiniteField>(
 /// it needs per-batch notification so that an external supervisor can say how far the computation
 /// had got if it had to be abandoned outright.
 ///
-/// For a wall clock, prefer [`F4Options::max_wall_time`]: a cooperative stop **returns**, so the
+/// For a wall clock, prefer [`F4Limits::max_wall_time`]: a cooperative stop **returns**, so the
 /// statistics come back through this function's second element and the observer is not the only
 /// account of the state. An external supervisor remains the right backstop for a single batch that
 /// outlasts the budget, which no per-batch check can interrupt.
@@ -314,7 +324,7 @@ fn f4_into<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     observer: &mut O,
     statistics: &mut F4Statistics,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, F4Error> {
-    if options.monte_carlo.is_some() {
+    if options.verification.monte_carlo.is_some() {
         return Err(F4Error::InvalidOptions {
             reason: "monte_carlo is accepted only by f4_monte_carlo, whose result says it is \
                      probabilistic",
@@ -325,18 +335,19 @@ fn f4_into<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 
 /// The reduced basis under #1184's Monte Carlo zero skipping, with the bound it holds under.
 ///
-/// Conventional F4 whatever [`F4Options::graded_engine`] says, with `options.monte_carlo` required.
-/// Every returned element is in the input ideal; the basis is the reduced Gröbner basis with
-/// probability at least `1 - guarantee.wrong_output_bound()`, which under the default policy is
-/// fixed before the run at `2^-32` for every input.
+/// Conventional F4 whatever [`F4Reduction::graded_engine`] says, with
+/// `options.verification.monte_carlo` required. Every returned element is in the input ideal; the
+/// basis is the reduced Gröbner basis with probability at least `1 -
+/// guarantee.wrong_output_bound()`, which under the default policy is fixed before the run at
+/// `2^-32` for every input.
 ///
 /// Two options tighten that. [`MonteCarloZeros::output_check`] runs the randomized two-part check
-/// and, on a rejection, recomputes the basis exactly. [`F4Options::certify`] runs the exact
+/// and, on a rejection, recomputes the basis exactly. [`F4Verification::certify`] runs the exact
 /// certificate, and a dropped relation is then [`F4Error::CertificationFailed`].
 /// See `docs/guide/grobner-bases.md`, *Probabilistic bases*.
 ///
 /// ```
-/// use zeebra::{fields::Zp2147483647, grobner::{f4, f4_monte_carlo, F4Options, MonteCarloZeros},
+/// use zeebra::{fields::Zp2147483647, grobner::{f4, f4_monte_carlo, F4Options, F4Verification, MonteCarloZeros},
 ///     MonomialOrder, MultivariatePolynomial};
 ///
 /// let names = ["x", "y", "z"];
@@ -345,7 +356,10 @@ fn f4_into<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 ///         .iter().map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect();
 /// let order = MonomialOrder::GradedReverseLexicographic;
 /// let options = F4Options {
-///     monte_carlo: Some(MonteCarloZeros::from_entropy()),
+///     verification: F4Verification {
+///         monte_carlo: Some(MonteCarloZeros::from_entropy()),
+///         ..F4Verification::default()
+///     },
 ///     ..F4Options::default()
 /// };
 /// let result = f4_monte_carlo(&system, order, &options).unwrap();
@@ -355,19 +369,25 @@ fn f4_into<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 ///
 /// # Errors
 /// As [`f4_with_options`], and [`F4Error::InvalidOptions`] without `options.monte_carlo`.
+///
+/// [`F4Reduction::graded_engine`]: crate::grobner::F4Reduction::graded_engine
+/// [`F4Verification::certify`]: crate::grobner::F4Verification::certify
 pub fn f4_monte_carlo<const N: usize, F: KnownOrder>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
     options: &F4Options,
 ) -> Result<ProbabilisticBasis<N, F>, F4Error> {
-    let Some(configuration) = options.monte_carlo else {
+    let Some(configuration) = options.verification.monte_carlo else {
         return Err(F4Error::InvalidOptions {
             reason: "f4_monte_carlo needs options.monte_carlo",
         });
     };
     let configuration = configuration.resolved::<F>();
     let screened = F4Options {
-        monte_carlo: Some(configuration),
+        verification: F4Verification {
+            monte_carlo: Some(configuration),
+            ..options.verification
+        },
         ..options.clone()
     };
     let mut statistics = new_statistics::<F>();
@@ -385,13 +405,16 @@ pub fn f4_monte_carlo<const N: usize, F: KnownOrder>(
     // call's seed. A certified basis is already exact and is not checked again.
     let mut output_check = OutputCheckOutcome::NotRun;
     let repetitions = configuration.output_check;
-    if repetitions > 0 && !options.certify {
+    if repetitions > 0 && !options.verification.certify {
         let seed = configuration.for_batch(u64::MAX, 0).seed;
         if randomized_output_check(generators, &basis, order, seed, repetitions).accepted {
             output_check = OutputCheckOutcome::Accepted { repetitions };
         } else {
             let exact = F4Options {
-                monte_carlo: None,
+                verification: F4Verification {
+                    monte_carlo: None,
+                    ..options.verification
+                },
                 ..options.clone()
             };
             statistics = new_statistics::<F>();
@@ -416,7 +439,7 @@ pub fn f4_monte_carlo<const N: usize, F: KnownOrder>(
             run_bound: configuration.run_bound(),
             failures,
             output_check,
-            certified: options.certify,
+            certified: options.verification.certify,
         },
         statistics,
     })
@@ -459,18 +482,18 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             reason: "monomial order arity differs from the polynomial ring",
         });
     }
-    let total_clock = StageClock::new(options.measure_stages);
+    let total_clock = StageClock::new(options.diagnostics.measure_stages);
 
     // `Some` only when a time budget was asked for. An `Option<Instant>` rather than an always-on
     // clock because the shipping path must contain no timing at all: `None` means the per-batch
     // check below reads nothing. Separate from `total_clock`, whose activation is tied to stage
     // measurement and which a caller may therefore have left off.
-    let wall_clock = options.max_wall_time.map(|_| Instant::now());
+    let wall_clock = options.limits.max_wall_time.map(|_| Instant::now());
 
     // A batch of no pairs makes no progress, so a zero limit is unsatisfiable rather than merely
     // strict. Rejected here, which is also what keeps `PairQueue::select_batch`'s precondition
     // from being reachable through this function.
-    if options.max_pairs_per_batch == Some(0) {
+    if options.pairs.max_pairs_per_batch == Some(0) {
         return Err(F4Error::InvalidOptions {
             reason: "max_pairs_per_batch of zero would select no pairs and make no progress",
         });
@@ -497,7 +520,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     #[cfg(feature = "research-work")]
     live_symbolic::initialize(basis.len());
     let mut monic = MonicBasis::new(&basis, order);
-    if options.measure_divmask {
+    if options.diagnostics.measure_divmask {
         // Calibrated from the system as read, not from the basis as it grows: thresholds that move
         // mid-run would make one batch's counters incomparable with the next's (#331).
         monic.probe_divmask_from(basis.iter());
@@ -527,8 +550,8 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         None => PairQueue::seeded_from_leads_ranked(
             &leads,
             &term_counts,
-            &options.criteria,
-            options.schedule,
+            &options.pairs.criteria,
+            options.pairs.schedule,
             order,
             &mut criteria_counts,
         ),
@@ -536,7 +559,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             checkpoint.counters.restore_into(statistics);
             criteria_counts = checkpoint.counters.criteria;
             PairQueue::restored(
-                options.schedule,
+                options.pairs.schedule,
                 order,
                 &leads,
                 &term_counts,
@@ -546,13 +569,13 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             )
         }
     };
-    let mut cache = ReducerCache::new(options.reducer_cache);
+    let mut cache = ReducerCache::new(options.reduction.reducer_cache);
 
     // The Hilbert prediction, computed once from the generators' degrees. A failure to compute it
     // is not fatal: the strategy becomes inert, which is counted, because a run whose cap was never
     // computed is not the same result as a run whose cap did not bite.
-    let limits = if options.hilbert.is_active() {
-        match SelectionLimits::new(generators, options.hilbert.slack()) {
+    let limits = if options.pairs.hilbert.is_active() {
+        match SelectionLimits::new(generators, options.pairs.hilbert.slack()) {
             Ok(limits) => {
                 statistics.hilbert.degree_of_regularity = limits.degree_of_regularity();
                 Some(limits)
@@ -567,7 +590,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     };
 
     // The count route (#1080): on only when asked for and the input passes its predicate.
-    let mut zero_skip = if options.hilbert.certifies_zeros() {
+    let mut zero_skip = if options.pairs.hilbert.certifies_zeros() {
         match ZeroSkip::new(generators, order) {
             Ok(route) => Some(route),
             Err(refusal) => {
@@ -614,10 +637,10 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             }
         }
         let predicted_cap = match zero_skip.as_ref().filter(|route| route.is_live()) {
-            Some(route) => route.cap(options.hilbert.slack()),
+            Some(route) => route.cap(options.pairs.hilbert.slack()),
             None => limits
                 .as_ref()
-                .filter(|_| options.hilbert.limits())
+                .filter(|_| options.pairs.hilbert.limits())
                 .and_then(|limits| {
                     let degree = next_degree?;
                     match limits.cap(degree, &leads) {
@@ -629,7 +652,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                     }
                 }),
         };
-        let cap = match (options.max_pairs_per_batch, predicted_cap) {
+        let cap = match (options.pairs.max_pairs_per_batch, predicted_cap) {
             (Some(caller), Some(predicted)) => Some(caller.min(predicted)),
             (caller, None) => caller,
             (None, predicted) => predicted,
@@ -688,8 +711,13 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // The pair criteria, applied before anything is built. A pair a criterion discards is one
         // whose S-polynomial is guaranteed to reduce to zero modulo relations the computation
         // already has, so there is no reason to put its rows in a matrix.
-        let batch = pending.filter_batch(selected, &leads, &options.criteria, &mut criteria_counts);
-        if options.profile_degrees {
+        let batch = pending.filter_batch(
+            selected,
+            &leads,
+            &options.pairs.criteria,
+            &mut criteria_counts,
+        );
+        if options.diagnostics.profile_degrees {
             statistics
                 .degrees
                 .record_selection(degree, considered, considered - batch.len());
@@ -702,7 +730,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // Checked here rather than at the top of the loop, so the limit counts matrices actually
         // built. A pass whose every pair is eliminated by a criterion builds nothing and must not
         // consume a batch's worth of budget.
-        if let Some(limit) = options.max_batches {
+        if let Some(limit) = options.limits.max_batches {
             if statistics.batches >= limit {
                 if let Some(session) = session.as_deref_mut() {
                     capture_before_batch(
@@ -748,7 +776,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // reproduce that with a different error. One batch is therefore always reduced, so the
         // report is never empty. A budget too small to admit a single batch is not satisfiable by
         // any faster code, only by a smaller problem.
-        if let (Some(clock), Some(budget)) = (wall_clock.as_ref(), options.max_wall_time) {
+        if let (Some(clock), Some(budget)) = (wall_clock.as_ref(), options.limits.max_wall_time) {
             let elapsed = clock.elapsed();
             if statistics.batches > batches_at_start && elapsed >= budget {
                 if let Some(session) = session.as_deref_mut() {
@@ -772,7 +800,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // same one-batch rule.
         symbolic_intern::arm_deadline(
             wall_clock
-                .zip(options.max_wall_time)
+                .zip(options.limits.max_wall_time)
                 .filter(|_| statistics.batches > batches_at_start),
         );
 
@@ -796,7 +824,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         observer.batch(&monic, &batch);
 
         // #1184: each batch screens under its own derived seed and what is left of the call's cap.
-        let outcome = match options.monte_carlo {
+        let outcome = match options.verification.monte_carlo {
             None => {
                 match reduce_batch_observed_in(&monic, &batch, order, options, &mut cache, observer)
                 {
@@ -818,10 +846,13 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             }
             Some(configuration) => {
                 let batch_options = F4Options {
-                    monte_carlo: Some(configuration.for_batch(
-                        statistics.batches as u64,
-                        statistics.monte_carlo.failed_blocks as u64,
-                    )),
+                    verification: F4Verification {
+                        monte_carlo: Some(configuration.for_batch(
+                            statistics.batches as u64,
+                            statistics.monte_carlo.failed_blocks as u64,
+                        )),
+                        ..options.verification
+                    },
                     ..options.clone()
                 };
                 reduce_batch_observed_in(
@@ -838,7 +869,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // Beside `record`, which is what increments `batches`, so the sequence and the count stay
         // the same length by construction rather than by agreement.
         statistics.record_step_degree(degree);
-        if options.profile_degrees {
+        if options.diagnostics.profile_degrees {
             statistics.degrees.record(degree, &outcome.statistics);
         }
         if let Some(quota) = quota {
@@ -859,7 +890,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // pairs are promoted back before the loop can end, so this reorders work and never skips
         // it — see [`hilbert_driven`] for why that is the only form of the idea the measurements
         // support.
-        if options.hilbert.defers() && predicted_cap.is_some() {
+        if options.pairs.hilbert.defers() && predicted_cap.is_some() {
             statistics.hilbert.pairs_deferred += pending.defer_degree(degree);
         }
 
@@ -881,7 +912,12 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             statistics.elements_added += 1;
 
             // Only the pairs involving the new element are new.
-            pending.push_pairs_from_leads(&leads, added, &options.criteria, &mut criteria_counts);
+            pending.push_pairs_from_leads(
+                &leads,
+                added,
+                &options.pairs.criteria,
+                &mut criteria_counts,
+            );
 
             // After the element's pairs are in, so a checkpoint taken here is consistent: see
             // `capture_mid_batch`.
@@ -955,15 +991,15 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     drop(leads);
     drop(term_counts);
 
-    let mut interreduction_clock = StageClock::new(options.measure_stages);
-    let should_stop = || match (wall_clock.as_ref(), options.max_wall_time) {
+    let mut interreduction_clock = StageClock::new(options.diagnostics.measure_stages);
+    let should_stop = || match (wall_clock.as_ref(), options.limits.max_wall_time) {
         (Some(clock), Some(budget)) => clock.elapsed() >= budget,
         _ => false,
     };
     // The measured variant is the same code behind a const-generic flag, so the split and the
     // operation counters cannot drift from the path that runs when nothing is being measured.
     let mut report = InterreductionReport::default();
-    let interreduction = if options.interreduction.builds_a_matrix(order) {
+    let interreduction = if options.reduction.interreduction.builds_a_matrix(order) {
         // One matrix, not 247 divisions. The budgets are the batch loop's, so a basis whose
         // closure is too wide falls back rather than exceeding a limit the rest of the
         // computation obeyed — and the fallback is recorded, because a timing from a run that
@@ -973,7 +1009,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // fallback costs no clone. #304/#437 took this stage from three live copies of the basis
         // to one, and a fallback written with `minimal.clone()` would put a second one back for
         // the whole matrix pass.
-        let method = if options.tail_only_interreduction {
+        let method = if options.reduction.tail_only_interreduction {
             MatrixInterreductionMethod::TailsOnly
         } else {
             MatrixInterreductionMethod::FullEchelon
@@ -981,8 +1017,8 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         match interreduce_by_matrix_with(
             minimal,
             order,
-            options.max_matrix_rows,
-            options.max_matrix_columns,
+            options.limits.max_matrix_rows,
+            options.limits.max_matrix_columns,
             options.live_entry_allowance::<F>(),
             method,
             should_stop,
@@ -1032,7 +1068,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 // a refusal is a fallback rather than a failure. It takes its own stop predicate,
                 // at its own per-element granularity.
                 reduce_grobner_basis_until(minimal, order, || {
-                    match (wall_clock.as_ref(), options.max_wall_time) {
+                    match (wall_clock.as_ref(), options.limits.max_wall_time) {
                         (Some(clock), Some(budget)) => clock.elapsed() >= budget,
                         _ => false,
                     }
@@ -1040,9 +1076,9 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             }
             Err(MatrixInterreductionAborted::Stopped(stopped)) => Err(stopped),
         }
-    } else if options.count_interreduction {
+    } else if options.diagnostics.count_interreduction {
         reduce_grobner_basis_counted(basis, order, should_stop, &mut report)
-    } else if options.measure_stages {
+    } else if options.diagnostics.measure_stages {
         reduce_grobner_basis_measured(basis, order, should_stop, &mut report)
     } else {
         reduce_grobner_basis_until(basis, order, should_stop)
@@ -1057,14 +1093,14 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // two halves inside it. The clock therefore reads at least the report's total and not much
     // more, and a split that drifted from the total it refines would be worse than no split.
     debug_assert!(
-        !(options.measure_stages || options.count_interreduction)
+        !(options.diagnostics.measure_stages || options.diagnostics.count_interreduction)
             || report.total() <= statistics.stages.interreduction,
         "the interreduction split ({:?}) cannot exceed the stage clock ({:?})",
         report.total(),
         statistics.stages.interreduction
     );
     debug_assert!(
-        !(options.measure_stages || options.count_interreduction)
+        !(options.diagnostics.measure_stages || options.diagnostics.count_interreduction)
             || report.elements == 0
             || (0.0..=1.0).contains(&report.reduce_share()),
         "a share is a fraction"
@@ -1090,6 +1126,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 elements: stopped.elements,
                 elapsed_millis: elapsed.as_millis().min(u128::from(u64::MAX)) as u64,
                 budget_millis: options
+                    .limits
                     .max_wall_time
                     .unwrap_or_default()
                     .as_millis()
@@ -1102,7 +1139,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // exact strategy here discards a pair on heuristic grounds, and the deferred set is drained by
     // the loop's own termination test. Under #1184's Monte Carlo mode it is what makes it exact — but a correctness claim that cannot fail is not a check, and
     // the plan's §8.5 needs its cost reported separately from the work it is checking.
-    if options.certify {
+    if options.verification.certify {
         // `certify_f4_output` and not the submitted-basis entry point: this *is* F4's output,
         // run on these generators, so the derivation invariant holds and `is_complete` means what
         // it says. A caller certifying a basis from elsewhere gets the weaker conclusion.
@@ -1110,15 +1147,16 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // On as many workers as the options let either parallel stage use: the report does not
         // depend on the count, and serially Eco-12's certificate outran its 600 s budget (#887).
         let workers = options
-            .parallel_forward
+            .parallel
+            .forward
             .max_workers()
-            .max(options.parallel_symbolic.workers());
+            .max(options.parallel.symbolic.workers());
         //
         // Under its own budget when one is set, started here: the solver's `max_wall_time` clock
         // is not consulted, so verification time is never charged to the solver's budget. A stop
         // is its own error and leaves `statistics.certification` empty, so no partial report can
         // be read as a verdict (#899).
-        let report = match options.max_certify_time {
+        let report = match options.verification.max_certify_time {
             None => certify::certify_f4_output_with_workers(generators, &reduced, order, workers),
             Some(budget) => {
                 match certify::certify_f4_output_within(
@@ -1247,7 +1285,7 @@ fn unprocessed<const N: usize>(
 
 /// Reject a basis larger than `options` allows.
 fn check_basis_size(elements: usize, options: &F4Options) -> Result<(), F4Error> {
-    match options.max_basis_elements {
+    match options.limits.max_basis_elements {
         Some(limit) if elements > limit => Err(F4Error::TooManyBasisElements { elements, limit }),
         _ => Ok(()),
     }

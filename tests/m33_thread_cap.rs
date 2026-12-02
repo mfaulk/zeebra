@@ -12,8 +12,8 @@ use std::{
 use zeebra::{
     fields::PrimeFieldElement64,
     grobner::{
-        benchmark_systems::katsura, f4_reported, f4_signature_reported, F4Options, ParallelForward,
-        ParallelSymbolic, SignatureRoute,
+        benchmark_systems::katsura, f4_reported, f4_signature_reported, F4Limits, F4Options,
+        F4Parallel, ParallelForward, ParallelSymbolic, SignatureRoute,
     },
     MonomialOrder,
 };
@@ -125,12 +125,17 @@ fn settled_excess(before: usize) -> usize {
 
 fn capped(workers: usize) -> F4Options {
     F4Options {
-        max_wall_time: Some(Duration::from_secs(3)),
-        parallel_forward: ParallelForward::Auto {
-            max_workers: workers,
+        limits: F4Limits {
+            max_wall_time: Some(Duration::from_secs(3)),
+            ..F4Limits::default()
         },
-        parallel_symbolic: ParallelSymbolic::Auto {
-            max_workers: workers,
+        parallel: F4Parallel {
+            forward: ParallelForward::Auto {
+                max_workers: workers,
+            },
+            symbolic: ParallelSymbolic::Auto {
+                max_workers: workers,
+            },
         },
         ..F4Options::default()
     }

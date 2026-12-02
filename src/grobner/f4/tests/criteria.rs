@@ -96,14 +96,20 @@ fn test_each_criterion_combination_agrees_with_the_baseline() {
     for order in ALL_ORDERS {
         for (name, f) in &systems {
             let baseline = F4Options {
-                criteria: COMBINATIONS[0],
+                pairs: F4Pairs {
+                    criteria: COMBINATIONS[0],
+                    ..F4Pairs::baseline()
+                },
                 ..F4Options::baseline()
             };
             let (expected, _) = f4_with_options(f, order, &baseline).expect("within limits");
 
             for criteria in COMBINATIONS {
                 let options = F4Options {
-                    criteria,
+                    pairs: F4Pairs {
+                        criteria,
+                        ..F4Pairs::baseline()
+                    },
                     ..F4Options::baseline()
                 };
                 let (actual, _) = f4_with_options(f, order, &options).expect("within limits");
@@ -143,13 +149,19 @@ fn test_criteria_reduce_the_matrices_built() {
         let system = katsura::<5, G>();
 
         let baseline = F4Options {
-            criteria: PairCriteria::PRODUCT_ONLY,
+            pairs: F4Pairs {
+                criteria: PairCriteria::PRODUCT_ONLY,
+                ..F4Pairs::baseline()
+            },
             ..F4Options::baseline()
         };
         let (expected, before) = f4_with_options(&system, order, &baseline).expect("within limits");
 
         let options = F4Options {
-            criteria: PairCriteria::ALL,
+            pairs: F4Pairs {
+                criteria: PairCriteria::ALL,
+                ..F4Pairs::baseline()
+            },
             ..F4Options::baseline()
         };
         let (actual, after) = f4_with_options(&system, order, &options).expect("within limits");

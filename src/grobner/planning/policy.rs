@@ -145,7 +145,7 @@ impl std::fmt::Display for PlanObjective {
 /// # The two budgets are enforced differently, and the difference is not cosmetic
 ///
 /// `max_total_batches` is **enforced inside each attempt**: the remaining allowance becomes that
-/// attempt's [`F4Options::max_batches`](crate::grobner::F4Options::max_batches), tightened by
+/// attempt's [`F4Limits::max_batches`], tightened by
 /// whatever per-attempt limit the caller set. So `Some(0)` really does permit no batch, and a
 /// fallback starting with one batch left can spend one. F4 already counts batches and refuses at a
 /// limit; the budget rides that mechanism rather than inventing a second one.
@@ -153,21 +153,29 @@ impl std::fmt::Display for PlanObjective {
 /// `max_elapsed` **gates additional attempts and does not interrupt a running attempt**. The first
 /// attempt always starts, even with `Some(Duration::ZERO)`; a retry or fallback starts only if
 /// elapsed time remains. The planner does not pass the remaining allowance into
-/// [`F4Options::max_wall_time`](crate::grobner::F4Options::max_wall_time). That separate cooperative
+/// [`F4Limits::max_wall_time`]. That separate cooperative
 /// limit stays at the caller's value and applies to each F4 basis computation independently.
 ///
 /// Neither limit guarantees a wall bound for the whole plan: F4 can overrun its cooperative limit,
 /// and the planner passes no deadline to FGLM. A single conversion can be bounded in-process with
-/// [`FglmControl`](crate::grobner::FglmControl) through
-/// [`fglm_to_lex_with_control`](crate::grobner::fglm_to_lex_with_control), but the planner does
+/// [`FglmControl`] through
+/// [`fglm_to_lex_with_control`], but the planner does
 /// not use it: `max_elapsed` keeps its meaning above. Use an external supervisor when the complete
 /// solve must be bounded.
+///
+/// [`F4Limits::max_batches`]: crate::grobner::F4Limits::max_batches
+/// [`F4Limits::max_wall_time`]: crate::grobner::F4Limits::max_wall_time
+/// [`FglmControl`]: crate::grobner::FglmControl
+/// [`fglm_to_lex_with_control`]: crate::grobner::fglm_to_lex_with_control
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct PlanBudget {
-    /// Elapsed-time gate for retries and fallbacks, checked **between** attempts. `None` for no limit.
+    /// Elapsed-time gate for retries and fallbacks, checked **between** attempts. `None` for no
+    /// limit.
     ///
     /// The first attempt always starts, even with `Some(Duration::ZERO)`. Does not interrupt an
-    /// attempt or tighten the caller's [`F4Options::max_wall_time`](crate::grobner::F4Options::max_wall_time).
+    /// attempt or tighten the caller's [`F4Limits::max_wall_time`].
+    ///
+    /// [`F4Limits::max_wall_time`]: crate::grobner::F4Limits::max_wall_time
     pub max_elapsed: Option<Duration>,
 
     /// F4 batches summed over every attempt, discarded work included. `None` for no limit.
@@ -180,7 +188,7 @@ impl PlanBudget {
     /// The batches one attempt may spend, given `spent` already consumed.
     ///
     /// The smaller of what the shared budget has left and what the caller's per-attempt
-    /// `F4Options::max_batches` allows — so neither can be escaped by the other, and a plan with
+    /// `F4Limits::max_batches` allows — so neither can be escaped by the other, and a plan with
     /// no shared budget behaves exactly as the per-attempt limit alone did.
     ///
     /// Saturating: a `spent` beyond the limit gives zero rather than wrapping, and zero is a
@@ -291,7 +299,7 @@ pub fn solve_one_planned<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         _ => Choice::ConservativeOpening,
     };
 
-    let caller_cap = options.attempt.f4.max_pairs_per_batch;
+    let caller_cap = options.attempt.f4.pairs.max_pairs_per_batch;
     let opening_cap = options.objective.opening_cap(options.policy, caller_cap);
     let outcome = run(system, first, opening, opening_cap, rng, options, &mut plan);
     let Err(mut error) = outcome else {
@@ -393,7 +401,7 @@ fn run<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     let options = match pair_cap {
         Some(cap) => {
             let mut with_cap = options.clone();
-            with_cap.attempt.f4.max_pairs_per_batch = Some(cap);
+            with_cap.attempt.f4.pairs.max_pairs_per_batch = Some(cap);
             capped = with_cap;
             &capped
         }
@@ -403,7 +411,7 @@ fn run<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     // inside `attempt`, which has no view of the plan.
     let batches = options
         .budget
-        .batches_for_attempt(plan.total_batches(), options.attempt.f4.max_batches);
+        .batches_for_attempt(plan.total_batches(), options.attempt.f4.limits.max_batches);
 
     // Whether a crossed lex budget is worth diagnosing, which it is not once some attempt has
     // already computed — or failed to compute — a grevlex basis of the same system.
@@ -415,7 +423,7 @@ fn run<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     let at = Instant::now();
     let (outcome, statistics) = if options.policy == SolvePolicy::ClassifyThenDirectLex {
         let mut f4_options = options.attempt.f4.clone();
-        f4_options.max_batches = batches;
+        f4_options.limits.max_batches = batches;
         let order = MonomialOrder::GradedReverseLexicographic;
         let (basis, diagnosis) = f4_reported(system, order, &f4_options);
         let classified = basis.map_err(SolveError::Grobner).and_then(|basis| {
@@ -519,7 +527,7 @@ fn attempt<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     };
     // What the shared budget has left for this attempt, which is how `max_total_batches` is
     // enforced rather than merely checked between attempts.
-    per_attempt.f4.max_batches = batches;
+    per_attempt.f4.limits.max_batches = batches;
     let mut statistics = crate::grobner::SolveStatistics::default();
 
     let order = match strategy {
@@ -624,8 +632,8 @@ mod tests {
         grobner::{
             benchmark_systems::{cyclic, eco, katsura, planted},
             planning::report::{Choice, OutcomeClass},
-            ConversionRoute, ConversionStrategy, F4Options, FglmError, FglmOptions, SolveError,
-            SolveOptions, SolveOutcome, SolveStrategy,
+            ConversionRoute, ConversionStrategy, F4Limits, F4Options, F4Pairs, FglmError,
+            FglmOptions, SolveError, SolveOptions, SolveOutcome, SolveStrategy,
         },
         FiniteField, MultivariatePolynomial, Zero,
     };
@@ -695,7 +703,7 @@ mod tests {
     #[test]
     fn test_classify_before_lex_keeps_unproved_dimension_inconclusive() {
         let mut options = PlannedSolveOptions::with_policy(SolvePolicy::ClassifyThenDirectLex);
-        options.attempt.f4.max_batches = Some(0);
+        options.attempt.f4.limits.max_batches = Some(0);
         let (outcome, plan) =
             solve_one_planned(&cyclic::<4, F>(), &mut StdRng::seed_from_u64(417), &options);
         assert!(outcome.unwrap_err().is_resource_failure());
@@ -737,7 +745,7 @@ mod tests {
             &F4Options::default(),
         );
         let mut options = PlannedSolveOptions::with_policy(SolvePolicy::ClassifyThenDirectLex);
-        options.attempt.f4.max_batches = Some(classification.batches);
+        options.attempt.f4.limits.max_batches = Some(classification.batches);
         let (outcome, plan) = solve_one_planned(&system, &mut StdRng::seed_from_u64(417), &options);
         assert!(outcome.unwrap_err().is_resource_failure());
         assert_eq!(plan.total_batches(), classification.batches);
@@ -756,8 +764,8 @@ mod tests {
     #[test]
     fn test_classify_before_lex_does_not_repeat_a_completed_dimension_check() {
         let mut options = PlannedSolveOptions::with_policy(SolvePolicy::ClassifyThenDirectLex);
-        options.attempt.f4.max_matrix_rows = 1000;
-        options.attempt.f4.max_matrix_columns = 1000;
+        options.attempt.f4.limits.max_matrix_rows = 1000;
+        options.attempt.f4.limits.max_matrix_columns = 1000;
         let system = cyclic::<6, F>();
         let (outcome, plan) = solve_one_planned(&system, &mut StdRng::seed_from_u64(417), &options);
         assert!(outcome.unwrap_err().is_resource_failure());
@@ -998,8 +1006,11 @@ mod tests {
         let options = PlannedSolveOptions {
             attempt: SolveOptions {
                 f4: F4Options {
-                    max_matrix_rows: 1000,
-                    max_matrix_columns: 1000,
+                    limits: F4Limits {
+                        max_matrix_rows: 1000,
+                        max_matrix_columns: 1000,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 ..Default::default()
@@ -1031,8 +1042,11 @@ mod tests {
         let options = PlannedSolveOptions {
             attempt: SolveOptions {
                 f4: F4Options {
-                    max_matrix_rows: 1000,
-                    max_matrix_columns: 1000,
+                    limits: F4Limits {
+                        max_matrix_rows: 1000,
+                        max_matrix_columns: 1000,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 ..Default::default()
@@ -1112,7 +1126,10 @@ mod tests {
                 objective: PlanObjective::Time,
                 attempt: SolveOptions {
                     f4: F4Options {
-                        max_matrix_rows: 1,
+                        limits: F4Limits {
+                            max_matrix_rows: 1,
+                            ..F4Limits::default()
+                        },
                         ..F4Options::default()
                     },
                     ..SolveOptions::default()
@@ -1150,7 +1167,10 @@ mod tests {
                 },
                 attempt: SolveOptions {
                     f4: F4Options {
-                        max_batches: Some(1),
+                        limits: F4Limits {
+                            max_batches: Some(1),
+                            ..F4Limits::default()
+                        },
                         ..F4Options::default()
                     },
                     ..SolveOptions::default()
@@ -1260,7 +1280,10 @@ mod tests {
                 },
                 attempt: SolveOptions {
                     f4: F4Options {
-                        max_batches: Some(1),
+                        limits: F4Limits {
+                            max_batches: Some(1),
+                            ..F4Limits::default()
+                        },
                         ..F4Options::default()
                     },
                     ..SolveOptions::default()
@@ -1288,7 +1311,10 @@ mod tests {
                 },
                 attempt: SolveOptions {
                     f4: F4Options {
-                        max_matrix_rows: 1,
+                        limits: F4Limits {
+                            max_matrix_rows: 1,
+                            ..F4Limits::default()
+                        },
                         ..F4Options::default()
                     },
                     ..SolveOptions::default()
@@ -1456,7 +1482,10 @@ mod tests {
                 objective: PlanObjective::Time,
                 attempt: SolveOptions {
                     f4: F4Options {
-                        max_pairs_per_batch: Some(0),
+                        pairs: F4Pairs {
+                            max_pairs_per_batch: Some(0),
+                            ..F4Pairs::default()
+                        },
                         ..F4Options::default()
                     },
                     fglm: FglmOptions::default(),
@@ -1533,7 +1562,7 @@ mod tests {
     #[test]
     fn test_peak_memory_keeps_a_tighter_caller_cap() {
         let mut options = with_objective(SolvePolicy::ConservativeAuto, PlanObjective::PeakMemory);
-        options.attempt.f4.max_pairs_per_batch = Some(4);
+        options.attempt.f4.pairs.max_pairs_per_batch = Some(4);
         let (outcome, plan) =
             solve_one_planned(&katsura::<4, F>(), &mut StdRng::seed_from_u64(1), &options);
         assert!(outcome.is_ok());
@@ -1558,7 +1587,10 @@ mod tests {
         let system = katsura::<6, F>();
         let order = crate::MonomialOrder::GradedReverseLexicographic;
         let capped = F4Options {
-            max_pairs_per_batch: Some(PlanObjective::MEMORY_PAIR_CAP),
+            pairs: F4Pairs {
+                max_pairs_per_batch: Some(PlanObjective::MEMORY_PAIR_CAP),
+                ..F4Pairs::default()
+            },
             ..F4Options::default()
         };
         let (_, lean) = crate::grobner::f4_reported(&system, order, &capped);
@@ -1601,7 +1633,7 @@ mod tests {
             SolvePolicy::ConservativeAuto,
             PlanObjective::CompletionWithinBudget,
         );
-        options.attempt.f4.max_batches = Some(1);
+        options.attempt.f4.limits.max_batches = Some(1);
         let (outcome, plan) =
             solve_one_planned(&katsura::<6, F>(), &mut StdRng::seed_from_u64(4), &options);
         assert!(outcome.unwrap_err().is_resource_failure());

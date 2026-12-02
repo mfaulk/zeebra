@@ -27,7 +27,8 @@ use zeebra::{
     fields::PrimeFieldElement64,
     grobner::{
         benchmark_systems::{cyclic, katsura},
-        f4_with_options, F4Options, F4Statistics, HilbertSelection,
+        f4_with_options, F4Diagnostics, F4Limits, F4Options, F4Pairs, F4Statistics, F4Verification,
+        HilbertSelection,
     },
     FiniteField, MonomialOrder, MultivariatePolynomial,
 };
@@ -71,13 +72,25 @@ fn configurations() -> Vec<(String, Option<usize>, HilbertSelection)> {
 /// The resource policy, stated once.
 fn options(cap: Option<usize>, hilbert: HilbertSelection, certify: bool) -> F4Options {
     F4Options {
-        max_pairs_per_batch: cap,
-        hilbert,
-        certify,
-        profile_degrees: true,
-        max_matrix_columns: 60_000,
-        max_live_bytes: 400_000_000,
-        max_batches: Some(20_000),
+        pairs: F4Pairs {
+            max_pairs_per_batch: cap,
+            hilbert,
+            ..F4Pairs::default()
+        },
+        verification: F4Verification {
+            certify,
+            ..F4Verification::default()
+        },
+        diagnostics: F4Diagnostics {
+            profile_degrees: true,
+            ..F4Diagnostics::default()
+        },
+        limits: F4Limits {
+            max_matrix_columns: 60_000,
+            max_live_bytes: 400_000_000,
+            max_batches: Some(20_000),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     }
 }

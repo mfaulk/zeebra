@@ -1,6 +1,8 @@
 use zeebra::{
     fields::Zp2147483647 as F,
-    grobner::{benchmark_systems::katsura, f4_with_options, F4Options},
+    grobner::{
+        benchmark_systems::katsura, f4_with_options, F4Diagnostics, F4Options, F4Pairs, F4Reduction,
+    },
     util::peak_resident_bytes,
     MonomialOrder, MultivariatePolynomial,
 };
@@ -8,13 +10,22 @@ use zeebra::{
 fn run<const N: usize>(order: MonomialOrder) {
     // Match f4_profile's recommended preset, including its division interreduction route.
     let options = F4Options {
-        measure_stages: true,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::baseline()
+        },
         ..F4Options::baseline()
     };
     let options = F4Options {
-        reduction: zeebra::grobner::ReductionStrategy::Structured,
-        criteria: zeebra::grobner::PairCriteria::ALL,
-        elimination: zeebra::linalg::Backend::Adaptive,
+        reduction: F4Reduction {
+            strategy: zeebra::grobner::ReductionStrategy::Structured,
+            elimination: zeebra::linalg::Backend::Adaptive,
+            ..options.reduction
+        },
+        pairs: F4Pairs {
+            criteria: zeebra::grobner::PairCriteria::ALL,
+            ..options.pairs
+        },
         ..options
     };
     let (basis, statistics) = f4_with_options(&katsura::<N, F>(), order, &options).unwrap();

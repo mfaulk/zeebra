@@ -24,7 +24,7 @@ use zeebra::{
         f4,
         f4::MonicBasis,
         f4_observed, f4_with_options, top_forms, BatchObserver, CountRoute, CriticalPair,
-        F4Options, HilbertSelection, HilbertSeries, SemiregularSeries,
+        F4Options, F4Pairs, HilbertSelection, HilbertSeries, SemiregularSeries,
     },
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
@@ -980,7 +980,10 @@ fn design_d<const N: usize, F: FiniteField>(
     let mut outcome = CountRoute::Unused;
     for slack in [0, 2] {
         let options = F4Options {
-            hilbert: HilbertSelection::CertifiedZeros { slack },
+            pairs: F4Pairs {
+                hilbert: HilbertSelection::CertifiedZeros { slack },
+                ..F4Pairs::default()
+            },
             ..F4Options::default()
         };
         let (basis, statistics) = f4_with_options(system, GREVLEX, &options).unwrap();
@@ -1111,7 +1114,10 @@ fn affine_search<const N: usize, F: FiniteField>(p: u64, seeds: u64) -> (usize, 
             let expected = f4(&system, GREVLEX).unwrap();
             for slack in [0, 2] {
                 let options = F4Options {
-                    hilbert: HilbertSelection::CertifiedZeros { slack },
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::CertifiedZeros { slack },
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 };
                 let (basis, statistics) = f4_with_options(&system, GREVLEX, &options).unwrap();

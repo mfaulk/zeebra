@@ -21,7 +21,7 @@
 //! The shipped replay's row operations and candidate products are checked against the run's own
 //! counters, and every arm's candidates must agree entry for entry: they are the reduced echelon
 //! form of one row space on the candidate columns. Counts are deterministic and independent of the
-//! machine. The run is then repeated with the library's `F4Options::promote_first`, which must
+//! machine. The run is then repeated with the library's `F4Reduction::promote_first`, which must
 //! return the same basis in the *first* arm's row operations. `--reps N` adds N alternating timed
 //! runs of each, which are unpinned development walls.
 use std::{collections::HashSet, time::Instant};
@@ -33,7 +33,7 @@ use zeebra::{
         f4::{macaulay::MacaulayMatrix, symbolic::MonicBasis, symbolic::RowKind},
         f4_observed, f4_reported,
         pairs::CriticalPair,
-        BatchObserver, F4Options, ParallelForward, ParallelSymbolic,
+        BatchObserver, F4Options, F4Parallel, F4Reduction, ParallelForward, ParallelSymbolic,
     },
     util::{sha256_hex, Json},
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -397,15 +397,20 @@ fn parse<const N: usize, F: FiniteField>(
 
 fn run<const N: usize, F: FiniteField>(target: &str, system: &[MultivariatePolynomial<N, F>]) {
     let options = F4Options {
-        parallel_forward: ParallelForward::Serial,
-        parallel_symbolic: ParallelSymbolic::Serial,
+        parallel: F4Parallel {
+            forward: ParallelForward::Serial,
+            symbolic: ParallelSymbolic::Serial,
+        },
         ..F4Options::default()
     };
     let mut census = Census::default();
     let (basis, statistics) = f4_observed(system, ORDER, &options, &mut census).expect("exact F4");
     // The library's own `promote_first` must be the *first* arm: same basis, same row operations.
     let promoted_options = F4Options {
-        promote_first: true,
+        reduction: F4Reduction {
+            promote_first: true,
+            ..options.reduction
+        },
         ..options.clone()
     };
     let (promoted_basis, promoted_statistics) = f4_reported(system, ORDER, &promoted_options);

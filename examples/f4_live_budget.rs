@@ -47,21 +47,21 @@ fn run<const N: usize, F: KnownOrder>(name: &str, text: &str, entries: &str, red
     match entries {
         "default" => {}
         "unbounded" => {
-            options.max_matrix_rows = usize::MAX;
-            options.max_matrix_columns = usize::MAX;
-            options.max_live_nonzeros = usize::MAX;
-            options.max_live_bytes = usize::MAX;
+            options.limits.max_matrix_rows = usize::MAX;
+            options.limits.max_matrix_columns = usize::MAX;
+            options.limits.max_live_nonzeros = usize::MAX;
+            options.limits.max_live_bytes = usize::MAX;
         }
         count => options = options.with_live_entries::<F>(count.parse().expect("entry count")),
     }
-    options.reduce_batch_rows = reduced;
-    options.max_wall_time = Some(Duration::from_secs(
+    options.reduction.reduce_batch_rows = reduced;
+    options.limits.max_wall_time = Some(Duration::from_secs(
         std::env::var("ZEEBRA_WALL_SECONDS")
             .unwrap_or_else(|_| "120".into())
             .parse()
             .expect("wall seconds"),
     ));
-    options.measure_stages = true;
+    options.diagnostics.measure_stages = true;
     let at = Instant::now();
     let (result, statistics) =
         f4_reported(&system, MonomialOrder::GradedReverseLexicographic, &options);
@@ -87,9 +87,9 @@ fn run<const N: usize, F: KnownOrder>(name: &str, text: &str, entries: &str, red
         policy: format!(
             "{}; reduced batch rows={reduced}; rows={}; columns={}; wall={:?}",
             options.live_budget_policy::<F>(),
-            options.max_matrix_rows,
-            options.max_matrix_columns,
-            options.max_wall_time
+            options.limits.max_matrix_rows,
+            options.limits.max_matrix_columns,
+            options.limits.max_wall_time
         ),
         ..Environment::from_git()
     };

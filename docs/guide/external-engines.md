@@ -393,7 +393,7 @@ The msolve corpus agreement test runs whenever msolve is installed, so by defaul
 oracles only up to seven variables, which is 1.4 s for nine rungs where `mq-random-10` alone did
 not finish in ten minutes. **`ZEEBRA_FULL_CORPUS_ORACLE=1` lifts that ceiling** for a machine that
 wants the ten- and fourteen-variable rungs covered. Rungs left out are printed with the remedy,
-never silently dropped. (`F4Options::max_wall_time` does not substitute for the ceiling: it is
+never silently dropped. (`F4Limits::max_wall_time` does not substitute for the ceiling: it is
 checked once per batch, so one long matrix reduction overruns it.)
 
 Callers can compile additional prime fields and variable counts in their own harness without
@@ -571,7 +571,7 @@ the cost.
 **Two strategy flags now sit off by default in that position, not one.** #477 found that the 80%
 interreduction share is a debt the *main loop* accrues — candidates are extracted from an echelon
 form that was never back-substituted, so every batch emits elements whose tails are still
-reducible — and `F4Options::reduce_batch_rows` pays it where it is incurred. That takes the final
+reducible — and `F4Reduction::reduce_batch_rows` pays it where it is incurred. That takes the final
 autoreduce matrix from 7 642 x 7 996 to **252 x 606**, which is Groebner.jl's 250 x 604 to within
 six columns, and the stage from 2 400 ms to **16.4 ms**. On the shipping division route it is
 **4.92x** end to end — more than `interreduce_by_matrix` is worth on its own — and the two together

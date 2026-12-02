@@ -5,7 +5,7 @@
 //! move. The two are complementary: a change that halves the row count and does not shorten the
 //! computation is visible here and not there.
 //!
-//! The stage columns come from `F4Options::measure_stages`, which reads a clock four times per
+//! The stage columns come from `F4Diagnostics::measure_stages`, which reads a clock four times per
 //! batch, plus once for the final interreduction. `other` is the total less every stage: pair
 //! selection and basis bookkeeping. A large `other` means the breakdown is looking in the wrong
 //! place.
@@ -45,8 +45,9 @@ use zeebra::{
         benchmark_systems::{cyclic, katsura, planted},
         external::{instance, REFERENCE_CHARACTERISTIC},
         f4::{symbolic_preprocessing, MacaulayMatrix, ScatterPrefix},
-        f4_with_options, trace_batches, CacheMode, ConstructionTimings, F4Options, F4Statistics,
-        InterreductionRoute, PairCriteria, ReducerSelection, ReductionStrategy,
+        f4_with_options, trace_batches, CacheMode, ConstructionTimings, F4Diagnostics, F4Options,
+        F4Pairs, F4Reduction, F4Statistics, InterreductionRoute, PairCriteria, ReducerSelection,
+        ReductionStrategy,
     },
     linalg::Backend,
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -73,75 +74,117 @@ const GRADED: [(&str, MonomialOrder); 2] = [
 /// measuring is common to every row.
 fn configuration(name: &str) -> Option<F4Options> {
     let base = F4Options {
-        measure_stages: true,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::baseline()
+        },
         ..F4Options::baseline()
     };
     let options = match name {
         "baseline" => base,
         // A only: structured elimination.
         "a" => F4Options {
-            reduction: ReductionStrategy::Structured,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                ..base.reduction
+            },
             ..base
         },
         // B only: preprocessing. Two sub-configurations, because the reducer cache has to be
         // measured before it is used, and `count` is how that is done.
         "b" => F4Options {
-            reducer_selection: ReducerSelection::LargestLeadingMonomial,
-            reducer_cache: CacheMode::Count,
+            reduction: F4Reduction {
+                reducer_selection: ReducerSelection::LargestLeadingMonomial,
+                reducer_cache: CacheMode::Count,
+                ..base.reduction
+            },
             ..base
         },
         "b-count" => F4Options {
-            reducer_cache: CacheMode::Count,
+            reduction: F4Reduction {
+                reducer_cache: CacheMode::Count,
+                ..base.reduction
+            },
             ..base
         },
         // C only: pair criteria.
         "c" => F4Options {
-            criteria: PairCriteria::ALL,
+            pairs: F4Pairs {
+                criteria: PairCriteria::ALL,
+                ..base.pairs
+            },
             ..base
         },
         // D only: the linear-algebra backend.
         "d" => F4Options {
-            elimination: Backend::Adaptive,
+            reduction: F4Reduction {
+                elimination: Backend::Adaptive,
+                ..base.reduction
+            },
             ..base
         },
         "d-dense" => F4Options {
-            elimination: Backend::Dense,
+            reduction: F4Reduction {
+                elimination: Backend::Dense,
+                ..base.reduction
+            },
             ..base
         },
         "ab" => F4Options {
-            reduction: ReductionStrategy::Structured,
-            reducer_selection: ReducerSelection::LargestLeadingMonomial,
-            reducer_cache: CacheMode::Count,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                reducer_selection: ReducerSelection::LargestLeadingMonomial,
+                reducer_cache: CacheMode::Count,
+                ..base.reduction
+            },
             ..base
         },
         "ad" => F4Options {
-            reduction: ReductionStrategy::Structured,
-            elimination: Backend::Adaptive,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                elimination: Backend::Adaptive,
+                ..base.reduction
+            },
             ..base
         },
         // What the milestone recommends. M16-B's merged contribution is a cheaper monomial hash,
         // which is unconditional and so already in every configuration including `baseline`; its
         // two *optional* strategies were measured and rejected, which is why they are not here.
         "recommended" | "acd" => F4Options {
-            reduction: ReductionStrategy::Structured,
-            criteria: PairCriteria::ALL,
-            elimination: Backend::Adaptive,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                elimination: Backend::Adaptive,
+                ..base.reduction
+            },
+            pairs: F4Pairs {
+                criteria: PairCriteria::ALL,
+                ..base.pairs
+            },
             ..base
         },
         // What `F4Options::default()` ships, which `recommended` above is not: it also carries
         // #575's batch-row reduction and by-order interreduction, and the shipped live budgets
         // rather than the baseline's (#614).
         "shipped" => F4Options {
-            measure_stages: true,
+            diagnostics: F4Diagnostics {
+                measure_stages: true,
+                ..F4Diagnostics::recommended()
+            },
             ..F4Options::recommended()
         },
         // Everything, including what measurement rejected, for the ablation's sake.
         "abcd" => F4Options {
-            reduction: ReductionStrategy::Structured,
-            reducer_selection: ReducerSelection::LargestLeadingMonomial,
-            reducer_cache: CacheMode::Count,
-            criteria: PairCriteria::ALL,
-            elimination: Backend::Adaptive,
+            reduction: F4Reduction {
+                strategy: ReductionStrategy::Structured,
+                reducer_selection: ReducerSelection::LargestLeadingMonomial,
+                reducer_cache: CacheMode::Count,
+                elimination: Backend::Adaptive,
+                ..base.reduction
+            },
+            pairs: F4Pairs {
+                criteria: PairCriteria::ALL,
+                ..base.pairs
+            },
             ..base
         },
         _ => return None,
@@ -530,9 +573,15 @@ fn compare_batch_row_forms() {
 
     let order = MonomialOrder::GradedReverseLexicographic;
     let arm = |interreduction: InterreductionRoute, reduce_batch_rows: bool| F4Options {
-        measure_stages: true,
-        interreduction,
-        reduce_batch_rows,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        reduction: F4Reduction {
+            interreduction,
+            reduce_batch_rows,
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     };
     // Named routes rather than `ByOrder`, because this table is a 2x2 over the two flags and
@@ -620,7 +669,10 @@ fn compare_batch_row_forms_on_the_rungs() {
 
     let echelon = F4Options::default();
     let reduced = F4Options {
-        reduce_batch_rows: true,
+        reduction: F4Reduction {
+            reduce_batch_rows: true,
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     };
 
@@ -755,7 +807,10 @@ fn construction_split() {
         (
             "default",
             F4Options {
-                measure_stages: true,
+                diagnostics: F4Diagnostics {
+                    measure_stages: true,
+                    ..F4Diagnostics::default()
+                },
                 ..F4Options::default()
             },
         ),
@@ -853,9 +908,12 @@ fn construction_routes() {
             let order = $order;
             let system = $system;
             let traced = F4Options {
+diagnostics: F4Diagnostics {
                 measure_stages: true,
-                ..configuration("recommended").expect("a named configuration")
-            };
+..configuration("recommended").expect("a named configuration").diagnostics
+},
+..configuration("recommended").expect("a named configuration")
+};
             let trace = match trace_batches(&system, order, &traced) {
                 Ok((_, _, trace)) => Some(trace),
                 Err(_) => {
@@ -1007,9 +1065,12 @@ fn scatter_routes() {
             let order = $order;
             let system = $system;
             let traced = F4Options {
+diagnostics: F4Diagnostics {
                 measure_stages: true,
-                ..configuration("recommended").expect("a named configuration")
-            };
+..configuration("recommended").expect("a named configuration").diagnostics
+},
+..configuration("recommended").expect("a named configuration")
+};
             let trace = match trace_batches(&system, order, &traced) {
                 Ok((_, _, trace)) => Some(trace),
                 Err(_) => {
@@ -1163,9 +1224,12 @@ fn scatter_split() {
             let order = $order;
             let system = $system;
             let traced = F4Options {
+diagnostics: F4Diagnostics {
                 measure_stages: true,
-                ..configuration("recommended").expect("a named configuration")
-            };
+..configuration("recommended").expect("a named configuration").diagnostics
+},
+..configuration("recommended").expect("a named configuration")
+};
             let trace = match trace_batches(&system, order, &traced) {
                 Ok((_, _, trace)) => Some(trace),
                 Err(_) => {
@@ -1345,12 +1409,21 @@ fn compare_interreduction_routes() {
 
     let order = MonomialOrder::GradedReverseLexicographic;
     let division = F4Options {
-        measure_stages: true,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     };
     let matrix = F4Options {
-        measure_stages: true,
-        interreduction: InterreductionRoute::Matrix,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        reduction: F4Reduction {
+            interreduction: InterreductionRoute::Matrix,
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     };
 
@@ -1476,7 +1549,7 @@ fn competitive_mq(options: &F4Options) {
         options,
     );
 
-    if options.count_interreduction {
+    if options.diagnostics.count_interreduction {
         println!();
         println!("### Inside the interreduction stage — #436's split, and #447 §4's loose end");
         println!();
@@ -1580,9 +1653,12 @@ fn symbolic_split() {
             // `measure_stages` only, never `measure_divmask`: that one replays every scan and
             // would be timing a different program.
             let options = F4Options {
+diagnostics: F4Diagnostics {
                 measure_stages: true,
-                ..F4Options::default()
-            };
+..F4Diagnostics::default()
+},
+..F4Options::default()
+};
             let (basis, statistics) = f4_with_options(&system, $order, &options)
                 .expect("the instance finishes under the default budget");
 
@@ -1723,7 +1799,7 @@ fn per_step_cost<const N: usize>(
     )
 }
 
-/// Counters only, which is what the issue asks for: `F4Options::measure_divmask` replays each
+/// Counters only, which is what the issue asks for: `F4Diagnostics::measure_divmask` replays each
 /// divisibility test against the mask *after* the real answer is known, so nothing a mask could get
 /// wrong can reach the basis. The run is therefore slower than a shipping one and its durations are
 /// not quotable — the three columns are exact and machine-independent, which is the whole reason to
@@ -1778,7 +1854,10 @@ fn divmask_counters() {
         ($n:literal, $label:expr, $system:expr, $order:expr, $order_name:expr) => {{
             let system: Vec<MultivariatePolynomial<$n, F>> = $system;
             let options = F4Options {
-                measure_divmask: true,
+                diagnostics: F4Diagnostics {
+                    measure_divmask: true,
+                    ..F4Diagnostics::default()
+                },
                 ..F4Options::default()
             };
             let maximum_exponent = system
@@ -1870,7 +1949,10 @@ fn main() {
         // configurations share. Profiling the ablation's starting point would be a stage split of
         // a computation no record describes.
         let options = F4Options {
-            measure_stages: true,
+            diagnostics: F4Diagnostics {
+                measure_stages: true,
+                ..F4Diagnostics::default()
+            },
             ..F4Options::default()
         };
         competitive_mq(&options);
@@ -1997,9 +2079,12 @@ fn main() {
     if argument == "mq-counts" {
         // Operation counts rather than durations. Separate from `mq` because the per-reducer
         // counter costs about a third of the stage, so one run cannot report both a trustworthy
-        // stage split and these counters — see `F4Options::count_interreduction`.
+        // stage split and these counters — see `F4Diagnostics::count_interreduction`.
         let options = F4Options {
-            count_interreduction: true,
+            diagnostics: F4Diagnostics {
+                count_interreduction: true,
+                ..F4Diagnostics::default()
+            },
             ..F4Options::default()
         };
         competitive_mq(&options);

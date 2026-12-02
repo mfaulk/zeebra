@@ -28,8 +28,9 @@ use zeebra::{
         benchmark_systems::{cyclic, eco, katsura, noon, reimer},
         differential::polynomial_to_string,
         external::{corpus, FieldSpec, Instance},
-        f4_reported, f4_signature_reported, BatchOrder, F4Options, GradedEngine, ParallelForward,
-        ParallelSymbolic, ReducerSelection,
+        f4_reported, f4_signature_reported, BatchOrder, F4Diagnostics, F4Limits, F4Options,
+        F4Pairs, F4Parallel, F4Reduction, GradedEngine, ParallelForward, ParallelSymbolic,
+        ReducerSelection,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -60,7 +61,7 @@ struct Args {
     wall: Duration,
     repeat: usize,
     sample_threads: bool,
-    /// Sets `F4Options::measure_stages`; only the #974 thread diagnosis uses it.
+    /// Sets `F4Diagnostics::measure_stages`; only the #974 thread diagnosis uses it.
     measure_stages: bool,
     input_only: bool,
     catalog: bool,
@@ -440,16 +441,25 @@ fn options(args: &Args) -> F4Options {
     let shared = shared_options(args);
     match args.engine.as_str() {
         "cap16" => F4Options {
-            max_pairs_per_batch: Some(16),
+            pairs: F4Pairs {
+                max_pairs_per_batch: Some(16),
+                ..shared.pairs
+            },
             ..shared
         },
         "adaptive" => F4Options {
-            graded_engine: GradedEngine::Adaptive,
+            reduction: F4Reduction {
+                graded_engine: GradedEngine::Adaptive,
+                ..shared.reduction
+            },
             ..shared
         },
         "fewest-fl" => F4Options {
-            reducer_selection: ReducerSelection::FewestTerms,
-            batch_order: BatchOrder::FaugereLachartre,
+            reduction: F4Reduction {
+                batch_order: BatchOrder::FaugereLachartre,
+                reducer_selection: ReducerSelection::FewestTerms,
+                ..shared.reduction
+            },
             ..shared
         },
         _ => shared,
@@ -460,18 +470,26 @@ fn options(args: &Args) -> F4Options {
 fn shared_options(args: &Args) -> F4Options {
     let w = args.workers;
     F4Options {
-        max_wall_time: Some(args.wall),
-        parallel_forward: if w == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto { max_workers: w }
+        limits: F4Limits {
+            max_wall_time: Some(args.wall),
+            ..F4Limits::default()
         },
-        parallel_symbolic: if w == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto { max_workers: w }
+        parallel: F4Parallel {
+            forward: if w == 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto { max_workers: w }
+            },
+            symbolic: if w == 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto { max_workers: w }
+            },
         },
-        measure_stages: args.measure_stages,
+        diagnostics: F4Diagnostics {
+            measure_stages: args.measure_stages,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     }
 }
@@ -768,9 +786,11 @@ mod tests {
         assert!(args(&["--field", "gf2", "--name", "katsura-4", "--engine", "sigf4"]).is_err());
         let measured =
             args(&["--field", "gf2", "--name", "katsura-4", "--measure-stages"]).unwrap();
-        assert!(measured.measure_stages && options(&measured).measure_stages);
+        assert!(measured.measure_stages && options(&measured).diagnostics.measure_stages);
         assert!(
-            !options(&args(&["--field", "gf2", "--name", "katsura-4"]).unwrap()).measure_stages
+            !options(&args(&["--field", "gf2", "--name", "katsura-4"]).unwrap())
+                .diagnostics
+                .measure_stages
         );
     }
 
@@ -795,33 +815,45 @@ mod tests {
             parse_args(&raw)
         };
         let base = options(&args("f4").unwrap());
-        assert_eq!(base.max_pairs_per_batch, None);
-        assert_eq!(base.graded_engine, GradedEngine::Conventional);
-        assert_eq!(base.reducer_selection, ReducerSelection::FirstApplicable);
-        assert_eq!(base.batch_order, BatchOrder::Forward);
+        assert_eq!(base.pairs.max_pairs_per_batch, None);
+        assert_eq!(base.reduction.graded_engine, GradedEngine::Conventional);
         assert_eq!(
-            base.parallel_forward,
+            base.reduction.reducer_selection,
+            ReducerSelection::FirstApplicable
+        );
+        assert_eq!(base.reduction.batch_order, BatchOrder::Forward);
+        assert_eq!(
+            base.parallel.forward,
             ParallelForward::Auto { max_workers: 4 }
         );
         assert_eq!(
             options(&args("cap16").unwrap()),
             F4Options {
-                max_pairs_per_batch: Some(16),
+                pairs: F4Pairs {
+                    max_pairs_per_batch: Some(16),
+                    ..base.pairs
+                },
                 ..base.clone()
             }
         );
         assert_eq!(
             options(&args("adaptive").unwrap()),
             F4Options {
-                graded_engine: GradedEngine::Adaptive,
+                reduction: F4Reduction {
+                    graded_engine: GradedEngine::Adaptive,
+                    ..base.reduction
+                },
                 ..base.clone()
             }
         );
         assert_eq!(
             options(&args("fewest-fl").unwrap()),
             F4Options {
-                reducer_selection: ReducerSelection::FewestTerms,
-                batch_order: BatchOrder::FaugereLachartre,
+                reduction: F4Reduction {
+                    batch_order: BatchOrder::FaugereLachartre,
+                    reducer_selection: ReducerSelection::FewestTerms,
+                    ..base.reduction
+                },
                 ..base.clone()
             }
         );

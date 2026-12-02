@@ -26,7 +26,7 @@ use zeebra::{
         },
         f4_observed_reported,
         pairs::CriticalPair,
-        F4Options, ParallelForward, ParallelSymbolic,
+        F4Options, F4Parallel, ParallelForward, ParallelSymbolic,
     },
     linalg::{concurrent, sparse::SparseRow, Backend, DenseAccumulator},
     util::Json,
@@ -269,8 +269,10 @@ fn run<const N: usize, F: FiniteField>(problem: &str, modulus: u64, mut study: S
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
     let options = F4Options {
-        parallel_forward: ParallelForward::Serial,
-        parallel_symbolic: ParallelSymbolic::Serial,
+        parallel: F4Parallel {
+            forward: ParallelForward::Serial,
+            symbolic: ParallelSymbolic::Serial,
+        },
         ..F4Options::default()
     };
     let (basis, _) = f4_observed_reported(&system, order, &options, &mut study);

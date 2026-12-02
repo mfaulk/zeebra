@@ -27,7 +27,7 @@ use zeebra::{
         benchmark_systems::{cyclic, katsura, planted},
         classify_ideal,
         f4::f4_reported,
-        DegreeProfile, F4Options, F4Statistics, IdealClass,
+        DegreeProfile, F4Diagnostics, F4Limits, F4Options, F4Statistics, IdealClass,
     },
     FiniteField, MonomialOrder, MultivariatePolynomial,
 };
@@ -41,10 +41,16 @@ type P = PrimeFieldElement64<2_147_483_647>;
 /// F4 has no cooperative time check, and "it took too long on this machine" is not a result.
 fn options() -> F4Options {
     F4Options {
-        profile_degrees: true,
-        measure_stages: true,
-        max_matrix_columns: 60_000,
-        max_live_bytes: 400_000_000,
+        diagnostics: F4Diagnostics {
+            profile_degrees: true,
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        limits: F4Limits {
+            max_matrix_columns: 60_000,
+            max_live_bytes: 400_000_000,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     }
 }
@@ -256,7 +262,7 @@ fn main() {
         "Configuration: `F4Options::recommended()` with `profile_degrees` and `measure_stages` \
          set, `max_matrix_columns = {}`, {}. Order: grevlex throughout. \
          Reproduce with `cargo run --release --example f4_degrees`.",
-        options().max_matrix_columns,
+        options().limits.max_matrix_columns,
         options().live_budget_policy::<P>()
     );
     println!();

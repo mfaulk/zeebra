@@ -117,7 +117,7 @@ pub fn f4_handover<const N: usize, F: KnownOrder>(
         .max_wall_time
         .map(|budget| budget.saturating_sub(started.elapsed()));
     let mut leg = conventional_options(&signature, remaining);
-    leg.monte_carlo = Some(configuration);
+    leg.verification.monte_carlo = Some(configuration);
     let clock = Instant::now();
     let run = f4_monte_carlo(&seed, order, &leg).map_err(SigF4Error::Budget)?;
     statistics.leg = clock.elapsed();

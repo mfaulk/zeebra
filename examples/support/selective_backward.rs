@@ -29,7 +29,7 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Observer<'_> {
         matrix: &mut MacaulayMatrix<N, F>,
         options: &F4Options,
     ) -> Option<Result<BlockOutcome, usize>> {
-        assert!(options.reduce_batch_rows);
+        assert!(options.reduction.reduce_batch_rows);
         let mut input_leads = vec![false; matrix.num_columns()];
         for row in matrix.matrix().rows() {
             if let Some(c) = row.leading_column() {
@@ -44,7 +44,7 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Observer<'_> {
         let mut block = match eliminate_to(
             BlockPlan::ReducersFirstBlock,
             RowForm::Echelon,
-            options.elimination,
+            options.reduction.elimination,
             matrix,
             allowance,
         ) {

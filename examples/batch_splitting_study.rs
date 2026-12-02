@@ -103,8 +103,8 @@ fn initial<const N: usize>(
     let queue = PairQueue::seeded_from_leads_ranked(
         &leads,
         &terms,
-        &options.criteria,
-        options.schedule,
+        &options.pairs.criteria,
+        options.pairs.schedule,
         ORDER,
         &mut CriterionCounts::default(),
     );
@@ -126,7 +126,7 @@ fn trial<const N: usize>(
     let pairs = queue.filter_batch(
         selected,
         leads,
-        &options.criteria,
+        &options.pairs.criteria,
         &mut CriterionCounts::default(),
     );
     let a = committed.footprint();
@@ -218,9 +218,9 @@ fn solve<const N: usize>(
     retries: &mut usize,
     final_nanos: &mut u128,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, Failure> {
-    if options.solver.max_pairs_per_batch == Some(0)
-        || options.solver.reducer_cache != CacheMode::Off
-        || options.solver.hilbert.is_active()
+    if options.solver.pairs.max_pairs_per_batch == Some(0)
+        || options.solver.reduction.reducer_cache != CacheMode::Off
+        || options.solver.pairs.hilbert.is_active()
     {
         return Err(Failure::new(
             "options",
@@ -231,6 +231,7 @@ fn solve<const N: usize>(
     let (mut monic, mut pending, mut leads) = initial(input, &options.solver);
     if options
         .solver
+        .limits
         .max_basis_elements
         .is_some_and(|limit| basis.len() > limit)
     {
@@ -248,7 +249,7 @@ fn solve<const N: usize>(
             pending.promote_deferred();
             continue;
         }
-        let mut cap = options.solver.max_pairs_per_batch;
+        let mut cap = options.solver.pairs.max_pairs_per_batch;
         loop {
             if at.elapsed() >= options.deadline {
                 return Err(Failure::new("deadline", "before retry"));
@@ -282,6 +283,7 @@ fn solve<const N: usize>(
                     }
                     if options
                         .solver
+                        .limits
                         .max_batches
                         .is_some_and(|limit| batches >= limit)
                     {
@@ -330,6 +332,7 @@ fn solve<const N: usize>(
                         basis.push(candidate);
                         if options
                             .solver
+                            .limits
                             .max_basis_elements
                             .is_some_and(|limit| basis.len() > limit)
                         {
@@ -338,7 +341,7 @@ fn solve<const N: usize>(
                         pending.push_pairs_from_leads(
                             &leads,
                             basis.len() - 1,
-                            &options.solver.criteria,
+                            &options.solver.pairs.criteria,
                             &mut CriterionCounts::default(),
                         );
                     }
@@ -466,24 +469,24 @@ fn execute<const N: usize>(
         max_retries,
         ..Default::default()
     };
-    options.solver.max_wall_time = Some(options.deadline);
-    options.solver.measure_stages = true;
+    options.solver.limits.max_wall_time = Some(options.deadline);
+    options.solver.diagnostics.measure_stages = true;
     options.adaptive = policy == "adaptive";
-    options.solver.max_pairs_per_batch = match policy {
+    options.solver.pairs.max_pairs_per_batch = match policy {
         "static1" => Some(1),
         "static2" => Some(2),
         "adaptive" | "static-none" | "shipping" => None,
         _ => return Err("policy must be shipping|static-none|static1|static2|adaptive".into()),
     };
     match kind {
-        "rows" => options.solver.max_matrix_rows = allowance,
-        "columns" => options.solver.max_matrix_columns = allowance,
+        "rows" => options.solver.limits.max_matrix_rows = allowance,
+        "columns" => options.solver.limits.max_matrix_columns = allowance,
         "entries" => options.solver = options.solver.with_live_entries::<F>(allowance),
         "unbounded" => {
-            options.solver.max_matrix_rows = usize::MAX;
-            options.solver.max_matrix_columns = usize::MAX;
-            options.solver.max_live_nonzeros = usize::MAX;
-            options.solver.max_live_bytes = usize::MAX;
+            options.solver.limits.max_matrix_rows = usize::MAX;
+            options.solver.limits.max_matrix_columns = usize::MAX;
+            options.solver.limits.max_live_nonzeros = usize::MAX;
+            options.solver.limits.max_live_bytes = usize::MAX;
         }
         _ => return Err("budget must be rows|columns|entries|unbounded".into()),
     }
@@ -717,6 +720,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zeebra::grobner::{F4Limits, F4Pairs};
 
     // A failed construction trial never changes the committed queue or its handled witnesses.
     #[test]
@@ -725,7 +729,10 @@ mod tests {
         let (basis, queue, leads) = initial(&input, &F4Options::default());
         let before = queue.footprint();
         let options = F4Options {
-            max_matrix_rows: 0,
+            limits: F4Limits {
+                max_matrix_rows: 0,
+                ..Default::default()
+            },
             ..Default::default()
         };
         assert!(trial(&basis, &queue, &leads, None, &options).is_err());
@@ -737,7 +744,7 @@ mod tests {
     fn impossible_and_retry_exhaustion_refuse() {
         let input = katsura::<3, F>();
         let mut options = StudyOptions::default();
-        options.solver.max_matrix_rows = 0;
+        options.solver.limits.max_matrix_rows = 0;
         let result = run(&input, &options);
         assert!(result.basis.is_err());
         assert!(result.attempts.len() <= 33);
@@ -766,7 +773,7 @@ mod tests {
         let expected = zeebra::grobner::f4(&input, ORDER).unwrap();
         for cap in [None, Some(1), Some(2)] {
             let mut options = StudyOptions::default();
-            options.solver.max_pairs_per_batch = cap;
+            options.solver.pairs.max_pairs_per_batch = cap;
             let first = run(&input, &options);
             assert_eq!(first.basis.unwrap(), expected);
             let second = run(&input, &options);
@@ -792,7 +799,7 @@ mod tests {
             let expected = zeebra::grobner::f4(&input, ORDER).unwrap();
             for rows in 1..=80 {
                 let mut options = StudyOptions::default();
-                options.solver.max_matrix_rows = rows;
+                options.solver.limits.max_matrix_rows = rows;
                 let adaptive = run(&input, &options);
                 if let (Ok(answer), true) = (adaptive.basis, adaptive.retries > 0) {
                     options.adaptive = false;
@@ -830,7 +837,10 @@ mod tests {
         let expected = sequence(&queue);
         queue.promote_deferred();
         let options = F4Options {
-            max_matrix_rows: 0,
+            limits: F4Limits {
+                max_matrix_rows: 0,
+                ..Default::default()
+            },
             ..Default::default()
         };
         assert!(trial(&basis, &queue, &leads, Some(1), &options).is_err());
@@ -849,9 +859,9 @@ mod tests {
             let expected = zeebra::grobner::f4(&input, ORDER).unwrap();
             for cap in [None, Some(1), Some(2)] {
                 let mut options = StudyOptions::default();
-                options.solver.criteria.gebauer_moller = false;
-                options.solver.criteria.chain = true;
-                options.solver.max_pairs_per_batch = cap;
+                options.solver.pairs.criteria.gebauer_moller = false;
+                options.solver.pairs.criteria.chain = true;
+                options.solver.pairs.max_pairs_per_batch = cap;
                 assert_eq!(run(&input, &options).basis.unwrap(), expected);
             }
         }
@@ -863,21 +873,24 @@ mod tests {
         let parse = |s| MultivariatePolynomial::<3, F>::parse(s, ["x", "y", "z"]).unwrap();
         let input = [parse("x"), parse("y"), parse("x*y")];
         let mut options = F4Options {
-            criteria: zeebra::grobner::pairs::PairCriteria {
-                product: false,
-                chain: true,
-                gebauer_moller: false,
+            pairs: F4Pairs {
+                criteria: zeebra::grobner::pairs::PairCriteria {
+                    product: false,
+                    chain: true,
+                    gebauer_moller: false,
+                },
+                ..Default::default()
             },
             ..Default::default()
         };
         let (basis, queue, leads) = initial(&input, &options);
         let before = queue.clone().select_batch(None);
-        options.max_matrix_rows = 0;
+        options.limits.max_matrix_rows = 0;
         assert!(trial(&basis, &queue, &leads, None, &options).is_err());
         let after = queue.clone().select_batch(None);
         assert_eq!(before, after);
         assert_eq!(queue.footprint().handled, 0);
-        options.max_matrix_rows = 100;
+        options.limits.max_matrix_rows = 100;
         let resumed = trial(&basis, &queue, &leads, Some(1), &options).unwrap();
         assert_eq!(resumed.pairs.len(), 1);
         assert_eq!(resumed.pairs[0], before[0]);
@@ -890,13 +903,13 @@ mod tests {
         let parse = |s| MultivariatePolynomial::<3, F>::parse(s, ["x", "y", "z"]).unwrap();
         let input = [parse("x^2*z"), parse("y^2*z"), parse("x*y")];
         let mut options = F4Options::default();
-        options.criteria.product = false;
+        options.pairs.criteria.product = false;
         let basis = MonicBasis::new(&input, ORDER);
         let leads: Vec<_> = basis.leading_monomials().collect();
         let mut queue = PairQueue::new();
         let mut counts = CriterionCounts::default();
-        queue.push_pairs_from_leads(&leads, 1, &options.criteria, &mut counts);
-        queue.push_pairs_from_leads(&leads, 2, &options.criteria, &mut counts);
+        queue.push_pairs_from_leads(&leads, 1, &options.pairs.criteria, &mut counts);
+        queue.push_pairs_from_leads(&leads, 2, &options.pairs.criteria, &mut counts);
         assert_eq!(queue.footprint().removed, 1);
         let selected = trial(&basis, &queue, &leads, None, &options).unwrap();
         assert!(selected.pairs.iter().all(|p| (p.left, p.right) != (0, 1)));
@@ -927,7 +940,7 @@ mod tests {
     #[test]
     fn batch_limit_retains_uncommitted_attempt() {
         let mut options = StudyOptions::default();
-        options.solver.max_batches = Some(0);
+        options.solver.limits.max_batches = Some(0);
         let result = run(&cyclic::<3, F>(), &options);
         assert_eq!(result.basis.unwrap_err().kind, "batch-limit");
         assert_eq!(result.attempts.len(), 1);

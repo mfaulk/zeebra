@@ -54,7 +54,7 @@ use std::time::Duration;
 use crate::{
     grobner::{
         column_basis::ColumnBasis,
-        f4::{F4Error, F4Options, ParallelForward, ParallelSymbolic},
+        f4::{F4Error, F4Limits, F4Options, F4Parallel, ParallelForward, ParallelSymbolic},
     },
     poly::MonomialOrder,
     FiniteField, MultivariatePolynomial,
@@ -75,8 +75,8 @@ pub struct SigF4Options {
     /// Run [`crate::grobner::f4::certify_f4_output`] on the result, on `workers` threads, and
     /// refuse a failure.
     pub certify: bool,
-    /// The certificate's own wall budget, as [`crate::grobner::F4Options::max_certify_time`]: a
-    /// stop is [`F4Error::CertificationTimeBudgetExceeded`], never a rejection.
+    /// The certificate's own wall budget, as [`crate::grobner::F4Verification::max_certify_time`]:
+    /// a stop is [`F4Error::CertificationTimeBudgetExceeded`], never a rejection.
     pub max_certify_time: Option<Duration>,
     /// Assert the signature discipline on every row operation and re-verify each new element's
     /// signature invariants. Expensive; for tests.
@@ -227,7 +227,7 @@ impl Default for SigF4Options {
             check_signatures: false,
             workers: 1,
             parallel_cascade: false,
-            max_live_bytes: Some(crate::grobner::F4Options::default().max_live_bytes),
+            max_live_bytes: Some(crate::grobner::F4Options::default().limits.max_live_bytes),
             allow_graded_lex: false,
             lead_ideal_stop: true,
             small_prime_lane: false,
@@ -648,20 +648,25 @@ pub fn sig_f4_columns_reported<const N: usize, F: FiniteField>(
 fn conventional_options(options: &SigF4Options, wall: Option<Duration>) -> F4Options {
     let workers = options.workers.max(1);
     F4Options {
-        max_wall_time: wall,
-        parallel_forward: if workers == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto {
-                max_workers: workers,
-            }
+        limits: F4Limits {
+            max_wall_time: wall,
+            ..F4Limits::default()
         },
-        parallel_symbolic: if workers == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto {
-                max_workers: workers,
-            }
+        parallel: F4Parallel {
+            forward: if workers == 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto {
+                    max_workers: workers,
+                }
+            },
+            symbolic: if workers == 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto {
+                    max_workers: workers,
+                }
+            },
         },
         ..F4Options::default()
     }

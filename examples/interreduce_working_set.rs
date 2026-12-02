@@ -20,7 +20,7 @@
 //!   that already looked fine.
 //! - `default` is the shipped allowance, where the pass refuses and falls back.
 //! - `division` is the comparand the memory ratio is against.
-//! - `tails` is `unbounded` with `F4Options::tail_only_interreduction` (#808): each element's tail
+//! - `tails` is `unbounded` with `F4Reduction::tail_only_interreduction` (#808): each element's tail
 //!   reduced against the fixed reducer rows, with no reduced row echelon form.
 //!
 //! `--echelon-batches` turns `reduce_batch_rows` off, the regime #536's fill-in was measured in.
@@ -37,7 +37,8 @@ use zeebra::{
     grobner::{
         benchmark_systems::{cyclic, katsura},
         external::{instance, REFERENCE_CHARACTERISTIC},
-        f4_reported, F4Options, F4Statistics, InterreductionRoute, MatrixRefusal,
+        f4_reported, F4Diagnostics, F4Limits, F4Options, F4Reduction, F4Statistics,
+        InterreductionRoute, MatrixRefusal,
     },
     util::{isa_floor, peak_resident_bytes},
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -69,24 +70,33 @@ enum Arm {
 
 fn options(arm: Arm, wall: Option<Duration>, echelon_batches: bool) -> F4Options {
     let mut options = F4Options {
-        measure_stages: true,
-        interreduction: if arm == Arm::Division {
-            InterreductionRoute::Division
-        } else {
-            InterreductionRoute::Matrix
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
         },
-        max_wall_time: wall,
-        tail_only_interreduction: arm == Arm::Tails,
+        reduction: F4Reduction {
+            interreduction: if arm == Arm::Division {
+                InterreductionRoute::Division
+            } else {
+                InterreductionRoute::Matrix
+            },
+            tail_only_interreduction: arm == Arm::Tails,
+            ..F4Reduction::default()
+        },
+        limits: F4Limits {
+            max_wall_time: wall,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     if echelon_batches {
-        options.reduce_batch_rows = false;
+        options.reduction.reduce_batch_rows = false;
     }
     if matches!(arm, Arm::Unbounded | Arm::Tails) {
         // Both halves of the coupled pair, because `live_entry_allowance` is their `min` and
         // lifting one alone moves nothing (#322).
-        options.max_live_nonzeros = usize::MAX;
-        options.max_live_bytes = usize::MAX;
+        options.limits.max_live_nonzeros = usize::MAX;
+        options.limits.max_live_bytes = usize::MAX;
     }
     options
 }

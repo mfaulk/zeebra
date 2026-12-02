@@ -10,7 +10,7 @@ use zeebra::{
             },
         },
         pairs::CriticalPair,
-        F4Options, PairMultiples,
+        F4Options, F4Pairs, PairMultiples,
     },
     BlockOrder, BlockOrderKind, FiniteField, MonomialOrder, MultivariatePolynomial,
     WeightedTieBreak,
@@ -85,7 +85,10 @@ fn complete<F: FiniteField>() {
         for order_initial in [false, true] {
             for pair_multiples in [PairMultiples::Every, PairMultiples::Distinct] {
                 let options = F4Options {
-                    pair_multiples,
+                    pairs: F4Pairs {
+                        pair_multiples,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 };
                 let actual =

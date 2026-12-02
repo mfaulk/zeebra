@@ -33,7 +33,7 @@ use zeebra::{
     fields::PrimeFieldElement64,
     grobner::{
         benchmark_systems::{cyclic, katsura},
-        f4_with_options, F4Options, F4Statistics, PairSchedule,
+        f4_with_options, F4Diagnostics, F4Limits, F4Options, F4Pairs, F4Statistics, PairSchedule,
     },
     util::peak_resident_bytes,
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -54,12 +54,21 @@ const CAPS: [Option<usize>; 4] = [None, Some(64), Some(16), Some(4)];
 /// count is the bound that can be enforced from inside.
 fn options(schedule: PairSchedule, cap: Option<usize>) -> F4Options {
     F4Options {
-        schedule,
-        max_pairs_per_batch: cap,
-        profile_degrees: true,
-        max_matrix_columns: 60_000,
-        max_live_bytes: 400_000_000,
-        max_batches: Some(20_000),
+        pairs: F4Pairs {
+            schedule,
+            max_pairs_per_batch: cap,
+            ..F4Pairs::default()
+        },
+        diagnostics: F4Diagnostics {
+            profile_degrees: true,
+            ..F4Diagnostics::default()
+        },
+        limits: F4Limits {
+            max_matrix_columns: 60_000,
+            max_live_bytes: 400_000_000,
+            max_batches: Some(20_000),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     }
 }

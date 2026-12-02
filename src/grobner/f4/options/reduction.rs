@@ -1,0 +1,614 @@
+//! `F4Reduction`: how a batch is reduced, and by which engine.
+
+use crate::{grobner::f4::symbolic::CacheMode, linalg::echelon::Backend, MonomialOrder};
+
+/// How the rows of a Macaulay matrix are eliminated.
+///
+/// Symbolic preprocessing produces two kinds of row: the halves of the selected critical pairs,
+/// and the reducer multiples added so that the matrix can perform the reductions polynomial
+/// division would. The second kind is 27% to 96% of the rows in the instances measured in the
+/// preceding milestone, and the two kinds play different roles — one is the work, the other is the
+/// machinery that reduces it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ReductionStrategy {
+    /// One echelon pass over every row in the order preprocessing produced them.
+    ///
+    /// The measured baseline. Reducer rows are reduced against pair rows and against one another
+    /// as readily as the other way round, because the elimination knows nothing about which is
+    /// which.
+    #[default]
+    Unstructured,
+
+    /// Reducer rows are established as pivots first, and the pair rows are reduced against them.
+    ///
+    /// Reducer multiples have distinct leading monomials by construction, so putting them first
+    /// and in column order makes them a pivot set that needs no discovering and no reducing
+    /// against itself. This performs **more** row operations than the unstructured path, not
+    /// fewer, and far less fill-in: on katsura-7 grevlex it takes peak live entries from 1 390 812
+    /// to 63 087. See `f4/structured.rs` and `docs/MILESTONE-F4-OPTIMIZATION.md` §7.1.
+    ///
+    /// Row echelon form depends on the order the rows are taken in, so the two paths produce
+    /// different candidate *polynomials*. They cannot produce different leading monomials — pivot
+    /// columns are fixed by the columns' ranks — so the reduced basis is identical, which is
+    /// asserted. What is **not** comparable across the two paths is the trajectory: different
+    /// candidates make different later batches, so `batches` and `pairs_reduced` differ.
+    Structured,
+}
+
+/// Whether a batch over `GF(2)` is eliminated as packed bits rather than sparse entries (#777).
+///
+/// The packed path ([`crate::linalg::gf2`]) applies only where its answer is provably the generic
+/// path's: [`ReductionStrategy::Structured`] with [`F4Reduction::reduce_batch_rows`], a field of
+/// characteristic two, and a matrix whose every coefficient is one. Under that contract the
+/// candidates are fully reduced rows of the batch's row space, which are unique, so **the basis is
+/// identical** whichever path ran — asserted on every measured instance. Anywhere else a batch
+/// takes the generic path whatever this says.
+///
+/// A packed batch sweeps its pair rows against the reducer block on the residual columns only,
+/// the columns no reducer leads (#1092; `docs/research/gf2-residual-packing.md`).
+/// [`FullWidth`](Self::FullWidth) and [`AutoFullWidth`](Self::AutoFullWidth) keep the earlier
+/// full-width sweep reachable for measurement.
+///
+/// It also declines, rather than refuses, a batch whose packed working set would not fit in
+/// [`F4Limits::max_live_bytes`] beside the sparse matrix: the generic path then runs under its own
+/// budget, so selecting packing never refuses a computation the generic path admits.
+///
+/// [`F4Limits::max_live_bytes`]: crate::grobner::F4Limits::max_live_bytes
+/// [`F4Reduction::reduce_batch_rows`]: crate::grobner::F4Reduction::reduce_batch_rows
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Gf2Elimination {
+    /// Always the generic sparse elimination.
+    Generic,
+
+    /// Packed when the matrix is dense enough to pay for walking every column; generic otherwise.
+    ///
+    /// The rule is [`Gf2Elimination::prefers_packed`]; its thresholds are measured in
+    /// `docs/research/characteristic-two-linear-algebra.md` §7.
+    #[default]
+    Auto,
+
+    /// Packed whenever the contract allows, regardless of density. For measurement.
+    Packed,
+
+    /// For measurement: as [`Packed`](Self::Packed), but with the full-width reducer sweep that
+    /// the residual-width kernel replaced (#1092). Same eligibility, budgets and basis.
+    FullWidth,
+
+    /// For measurement: [`Auto`](Self::Auto)'s choice of batches, each packed one swept at the
+    /// full width. The default dispatch before #1092.
+    AutoFullWidth,
+}
+
+impl Gf2Elimination {
+    /// The least density, in entries per million cells, at which [`Gf2Elimination::Auto`] packs.
+    ///
+    /// Measured: sparse-MQ-12's largest batches (1.6%) lose at 0.78x-0.98x and cyclic-9's
+    /// 1.9% batch wins at 2.2x, as does overdetermined-MQ-16's 6958x3146 batch at 1.9% (7.9x).
+    /// The margin between the two sides is narrow, and the research doc says so.
+    pub const MIN_DENSITY_PPM: u64 = 18_000;
+
+    /// The fewest columns at which [`Gf2Elimination::Auto`] packs.
+    ///
+    /// Every measured batch under two words that the packed route lost (0.34x-0.59x) was 66-105
+    /// columns wide and cost the generic route under 25 microseconds; there is nothing to win
+    /// there.
+    pub const MIN_COLUMNS: usize = 128;
+
+    /// The fewest pair rows at which [`Gf2Elimination::Auto`] packs.
+    ///
+    /// The reducer block is never packed, so a batch of two pair rows against hundreds of reducers
+    /// is pure conversion; cyclic-8/9's late batches are exactly that shape and lose 0.85x.
+    pub const MIN_PAIR_ROWS: usize = 16;
+
+    /// The fewest entries at which [`Gf2Elimination::Auto`] packs a matrix below
+    /// [`MIN_DENSITY_PPM`](Self::MIN_DENSITY_PPM).
+    ///
+    /// Large batches win at any measured density, because generic fill grows with size and packed
+    /// work does not (#794): mq-16's 12840x9622 batch is 1.5% dense and 13.8x faster packed. 4000
+    /// keeps sparse-MQ-12's 2239-entry, 0.78x batch generic.
+    pub const LARGE_ENTRIES: usize = 4_000;
+
+    /// The least density, in entries per million cells, at which a batch of
+    /// [`LARGE_ENTRIES`](Self::LARGE_ENTRIES) or more packs.
+    ///
+    /// The sparsest large batch measured, mq-16 at 0.75%, won 2.6x. Nothing sparser is measured,
+    /// and a packed row operation walks every word however empty, so the rule stops there.
+    pub const LARGE_MIN_DENSITY_PPM: u64 = 7_000;
+
+    /// Whether [`Gf2Elimination::Auto`] packs a matrix of this shape and entry count.
+    ///
+    /// A packed row operation costs one word per 64 columns whatever the row holds, and a sparse
+    /// one costs a merge over the nonzeros, so on small batches density is the axis the two cross
+    /// on. On large ones the sparse rows fill in as elimination proceeds, which the input density
+    /// does not show, so size admits a batch down to a lower density floor (#794).
+    pub fn prefers_packed(rows: usize, pair_rows: usize, columns: usize, nonzeros: usize) -> bool {
+        let cells = (rows as u128) * (columns as u128);
+        let dense_at = |ppm: u64| (nonzeros as u128) * 1_000_000 >= cells * u128::from(ppm);
+        columns >= Self::MIN_COLUMNS
+            && pair_rows >= Self::MIN_PAIR_ROWS
+            && (dense_at(Self::MIN_DENSITY_PPM)
+                || (nonzeros >= Self::LARGE_ENTRIES && dense_at(Self::LARGE_MIN_DENSITY_PPM)))
+    }
+
+    /// Whether this setting packs a matrix of this shape, before the field and coefficients are
+    /// checked.
+    pub fn selects_packed(
+        self,
+        rows: usize,
+        pair_rows: usize,
+        columns: usize,
+        nonzeros: usize,
+    ) -> bool {
+        match self {
+            Self::Generic => false,
+            Self::Packed | Self::FullWidth => true,
+            Self::Auto | Self::AutoFullWidth => {
+                Self::prefers_packed(rows, pair_rows, columns, nonzeros)
+            }
+        }
+    }
+}
+
+/// How final interreduction reduces each basis element against the others.
+///
+/// Both routes return the **same object**: a reduced Gröbner basis is determined by its leading
+/// monomials, so the choice is purely a cost one, and
+/// `interreduce::tests::test_the_matrix_route_reproduces_the_division_route` asserts exact equality
+/// over three orders and two fields.
+///
+/// # Why a route is worth conditioning on the order
+///
+/// `docs/research/groebner-jl-gap.md` §3 measured the division route at **13 871x** Groebner.jl's
+/// on `mq-random-10`, against 11.6x–97.1x for every other stage, and §4 attributes the outlier to
+/// the stage computing the right thing the wrong way. The matrix route is the same computation
+/// Groebner.jl's `f4_autoreduce!` performs — and #507 measured it across the whole corpus ladder,
+/// where it splits cleanly on the order (`docs/research/interreduction-cost.md` §3e):
+///
+/// | order | over the rungs above the noise floor | worst rung |
+/// |---|---|---|
+/// | grevlex | **1.01x–3.78x faster** | katsura-6, a wash at 1.01x |
+/// | grlex | **1.15x–1.71x faster** | katsura-5 at 1.15x |
+/// | lex | **1.59x–6.25x slower** | katsura-6 at 6.25x |
+///
+/// "Above the noise floor" is the thirteen rungs taking 0.5 ms or more. The four that run in
+/// 25–170 µs are excluded because their ratios cross 1.00x between runs of identical work — see
+/// §3e.2, which quotes the case.
+///
+/// The mechanism is shape position, and the matrix shape shows it: katsura-6 under lex builds a
+/// **7 983 × 8 015** matrix for a **six-element** basis, where grevlex builds 217 × 249 for
+/// twenty-two, and that shape is exact and reproduces to the digit across trees. A lex basis in
+/// shape position — linear elements over one univariate of high degree
+/// — is the **best** case for iterated division, because the ascending-order sort leaves every
+/// substituted tail already in normal form, and the **worst** case for a matrix, which must carry
+/// columns spanning the univariate's whole degree range.
+///
+/// So the criterion is the order, which is free to read. Shape position is the *explanation* and
+/// would be the finer criterion; `fglm::shape` ships a tested detector that is deliberately
+/// unwired, and choosing a route from the instance as well as the order is **#273**'s.
+///
+/// # Why [`InterreductionRoute::ByOrder`] is the default, and only together with
+/// [`F4Reduction::reduce_batch_rows`]
+///
+/// #507 measured the route ahead on every graded rung and declined to move the default, because
+/// peak RSS said the matrix route's memory did not scale with its speedup — `katsura-11` went
+/// 534.6 MB to **13 148.3 MB** with every budget satisfied, since the refusal tested the matrix as
+/// built and the cost is the elimination's fill-in over #477's closure.
+///
+/// **Two things then landed.** #536 made that working set a budgeted quantity, so the pass is
+/// refused rather than taken. And #477's [`F4Reduction::reduce_batch_rows`] removed the closure
+/// itself: a candidate leaves a batch already in normal form, so there is almost nothing for the
+/// autoreduce matrix to close over.
+///
+/// #575 measured the 2x2 over both flags as a five-engine board cohort, three reps an arm, peak RSS
+/// beside every time (`docs/research/interreduction-cost.md` §3f):
+///
+/// | arm | `mq-random-10` | RSS | `katsura-11` | RSS |
+/// |---|---:|---:|---:|---:|
+/// | division + echelon, the old default | 27 536 ms | 162 MB | 241 043 ms | 539 MB |
+/// | division + reduced | 5 954 ms | 418 MB | 55 299 ms | 665 MB |
+/// | matrix + echelon | 7 437 ms | 603 MB | 233 294 ms *(fell back)* | 1 087 MB |
+/// | **ByOrder + reduced** | **4 696 ms** | **419 MB** | **29 769 ms** | **667 MB** |
+///
+/// Three things that table settles:
+///
+/// * **The memory objection is gone.** `matrix + reduced` costs *less* than `matrix + echelon`
+///   — 419 MB against 603 MB on `mq-random-10`, 667 MB against 1 087 MB on `katsura-11` — because
+///   the closure it is not building was the cost. Against the old default it is 2.58x and 1.24x.
+/// * **Neither flag is worth much alone at the top.** On `katsura-11` the matrix route by itself
+///   now **falls back**, exactly as #536 intends, and buys nothing (233 294 ms against 241 043 ms).
+///   It is `reduce_batch_rows` that makes the pass small enough to run, and the route that then
+///   makes it fast: **8.10x** together against 1.03x for the route alone.
+/// * **Both arms beat Singular**, which M27 set as the target: **1.57x ahead** on `mq-random-10`
+///   and **1.80x ahead** on `katsura-11`, where the old default was 3.74x and 4.50x behind.
+///
+/// And the order criterion is unchanged by the pair. Re-run over the ladder with
+/// `reduce_batch_rows` on both arms, the matrix route still wins every graded rung (1.13x–1.93x)
+/// and still loses lex — milder than before, because the matrix is smaller, but a regression
+/// (katsura-6 lex 2.04x slower). So [`InterreductionRoute::ByOrder`] routes lex to division, and
+/// [`InterreductionRoute::Matrix`] stays selectable for measuring that.
+///
+/// # When the matrix route falls back
+///
+/// The matrix is subject to the same row, column and entry budgets as any batch's — a stage exempt
+/// from them would be a way to exceed the computation's budgets by waiting until the end. If any
+/// budget would be crossed, the division route runs instead, and the fallback is recorded in
+/// [`F4Statistics::interreduction_matrix`] rather than being silent.
+///
+/// **The entry budget covers the elimination and not only the construction**, which is #536:
+/// back-substitution clears every pivot column out of every row holding one, and on `katsura-11`
+/// under grevlex that takes 9.18x the entries the matrix was built with and 5.19x the allowance
+/// that admitted the construction. Until the budget looked at that number, the route could take a
+/// 533.0 MB computation to 13 144.3 MB with every limit satisfied. So a rung whose interreduction
+/// working set exceeds [`live_entry_allowance`](crate::grobner::F4Options::live_entry_allowance)
+/// now **falls back by default**, and running it by matrix is a matter of raising the allowance
+/// deliberately — see [`with_live_budget`](crate::grobner::F4Options::with_live_budget).
+///
+/// Note what that does to the ladder table above: it was taken **before** #536, so every rung in it
+/// ran the route to completion. Which of them still do is #575's first question.
+///
+/// [`F4Reduction::reduce_batch_rows`]: crate::grobner::F4Reduction::reduce_batch_rows
+/// [`F4Statistics::interreduction_matrix`]: crate::grobner::F4Statistics::interreduction_matrix
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum InterreductionRoute {
+    /// One division per basis element, whatever the order.
+    ///
+    /// The configuration every figure before #575 was taken in, and still
+    /// [`F4Options::baseline`]'s. Kept nameable separately from [`F4Options::default`] so that an
+    /// ablation against it stays possible now that the default has moved — which is the same
+    /// reason `baseline` exists at all. It is also the fallback when a budget refuses the matrix,
+    /// and the oracle the matrix route is tested against.
+    ///
+    /// `#[default]` stays here rather than on [`InterreductionRoute::ByOrder`] so that
+    /// `InterreductionRoute::default()` is the conservative route: the shipping default lives in
+    /// [`F4Options::recommended`], where every other strategy decision does, and not in this
+    /// enum's `Default`.
+    ///
+    /// [`F4Options::baseline`]: crate::grobner::F4Options::baseline
+    /// [`F4Options::default`]: crate::grobner::F4Options::default
+    /// [`F4Options::recommended`]: crate::grobner::F4Options::recommended
+    #[default]
+    Division,
+
+    /// One Macaulay matrix under a graded order, division under lex or block orders.
+    ///
+    /// Block-order matrix costs are unmeasured, so they retain the conservative division route.
+    ///
+    /// **The default since #575**, together with [`F4Reduction::reduce_batch_rows`] — measured
+    /// ahead on every graded rung and behind on every lex one, which is what the order criterion
+    /// exists for. See the two tables above for why it moved and why the pair had to move together.
+    ///
+    /// [`F4Reduction::reduce_batch_rows`]: crate::grobner::F4Reduction::reduce_batch_rows
+    ByOrder,
+
+    /// One Macaulay matrix, whatever the order.
+    ///
+    /// Needed to measure the lex regression [`InterreductionRoute::ByOrder`] exists to avoid: a
+    /// route no option can ask for is a route no A/B can reach.
+    Matrix,
+}
+
+impl InterreductionRoute {
+    /// Whether this route builds a matrix under `order`.
+    ///
+    /// The one place the order criterion is written down, so the dispatch and anything reporting
+    /// which route will run cannot disagree about it.
+    pub fn builds_a_matrix(self, order: MonomialOrder) -> bool {
+        match self {
+            Self::Division => false,
+            Self::Matrix => true,
+            Self::ByOrder => !matches!(
+                order,
+                MonomialOrder::Lexicographic | MonomialOrder::Block(_)
+            ),
+        }
+    }
+}
+
+/// How symbolic preprocessing chooses which basis element reduces a monomial.
+///
+/// Any choice gives a correct closure, so this is purely a cost decision — but it is not a local
+/// one: a different divisor gives a different multiplier, hence a different row, hence different
+/// columns and a different matrix.
+///
+/// Two axes are offered. [`ReducerSelection::LargestLeadingMonomial`] ranks by **multiplier size**,
+/// which every [`PairSchedule`] does too; [`ReducerSelection::FewestTerms`] ranks by **term
+/// count**, which is orthogonal to it — the monomial being covered is the row's leading monomial
+/// under either, so what the two choices trade is the row's tail against the row's length.
+///
+/// [`PairSchedule`]: crate::grobner::PairSchedule
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ReducerSelection {
+    /// The first basis element, in index order, whose leading monomial divides. The baseline.
+    #[default]
+    FirstApplicable,
+
+    /// The element whose leading monomial is largest, giving the smallest multiplier.
+    ///
+    /// **Measured and rejected as a default.** The intuition is that a smaller multiplier gives a
+    /// smaller multiple and so a smaller closure; the measurement says the opposite, because the
+    /// reducer row leads with the monomial `u` being covered either way, so what the choice
+    /// changes is the row's *tail*. A large divisor's tail sits just below `u` and is still
+    /// reducible, so each such row spawns more rows. On katsura-7 grevlex this takes the largest
+    /// matrix from 6810x6862 to 16750x16812 and the computation from 887 ms to 3045 ms. Only the
+    /// lex instances of cyclic gain. Selectable for ablation; see
+    /// `docs/MILESTONE-F4-OPTIMIZATION.md` §7.2.
+    LargestLeadingMonomial,
+
+    /// The divisor with the fewest terms, which is the sparsest row the closure can be given.
+    ///
+    /// Singular's measured winner. It keeps its reduction set sorted so the first divisor found is
+    /// the preferred one, and `initBuchMoraPos` records that `posInT_EcartpLength` beat the
+    /// alternatives in a bake-off; that comparator orders by ecart and then by `pLength`, the term
+    /// count, and in a global order the ecart is zero. In F4's symbolic preprocessing the reducer
+    /// chosen *is* the row added, so the sparsest reducer is directly the sparsest row. See
+    /// `docs/research/singular-engine-notes.md` §4.
+    ///
+    /// Equal term counts are broken by the smaller basis index, because "fewest" alone is not a
+    /// total order on the basis and preprocessing has to be deterministic.
+    FewestTerms,
+
+    /// The divisor with the *most* terms. The control for [`ReducerSelection::FewestTerms`], and
+    /// not optional.
+    ///
+    /// If sparse reducer rows narrow the matrix, dense ones should widen it. A policy that beats
+    /// the baseline in both directions is measuring run-to-run variation, and without the opposite
+    /// direction there is no way to tell — which is the argument
+    /// `docs/research/pair-scheduling.md` §4 rests on for the schedules.
+    MostTerms,
+}
+
+impl ReducerSelection {
+    /// Every policy, for an ablation that should not have to be edited when one is added.
+    pub const ALL: [Self; 4] = [
+        Self::FirstApplicable,
+        Self::LargestLeadingMonomial,
+        Self::FewestTerms,
+        Self::MostTerms,
+    ];
+
+    /// A short name, for a table column.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::FirstApplicable => "first",
+            Self::LargestLeadingMonomial => "largest",
+            Self::FewestTerms => "fewest-terms",
+            Self::MostTerms => "most-terms",
+        }
+    }
+}
+
+/// The algorithm [`f4_with_options`] and
+/// [`f4_reported`], and the solvers built on them, use for a graded
+/// order (`GradedReverseLexicographic`, `GradedLexicographic`).
+///
+/// Lex, `Weighted` and `Block` orders ignore this field and always run conventional F4, as do
+/// [`f4_observed`] and
+/// [`f4_observed_reported`], whose observer sees
+/// conventional F4's batches. Every choice returns the same reduced basis.
+///
+/// ```
+/// use zeebra::{
+///     fields::Zp32003,
+///     grobner::{benchmark_systems::katsura, f4_with_options, F4Options, F4Reduction, GradedEngine},
+///     MonomialOrder,
+/// };
+///
+/// let system = katsura::<7, Zp32003>();
+/// let order = MonomialOrder::GradedReverseLexicographic;
+/// let adaptive = F4Options {
+///     reduction: F4Reduction { graded_engine: GradedEngine::Adaptive, ..F4Reduction::default() },
+///     ..F4Options::default()
+/// };
+/// let (basis, statistics) = f4_with_options(&system, order, &adaptive).unwrap();
+/// assert_eq!(basis, f4_with_options(&system, order, &F4Options::default()).unwrap().0);
+/// // The dispatch's decision, its features and its cost.
+/// assert!(statistics.graded_route.is_some());
+/// ```
+///
+/// [`f4_observed`]: crate::grobner::f4_observed
+/// [`f4_observed_reported`]: crate::grobner::f4_observed_reported
+/// [`f4_reported`]: crate::grobner::f4_reported
+/// [`f4_with_options`]: crate::grobner::f4_with_options
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum GradedEngine {
+    /// Conventional F4. The default.
+    #[default]
+    Conventional,
+
+    /// [`f4_signature`]'s pre-solve dispatch: the signature engine
+    /// where its thresholds expect it to win, conventional F4 elsewhere and as the fallback from a
+    /// signature-engine size limit. Wall, basis-size and certification budgets keep their meaning;
+    /// the signature engine reads the matrix limits scaled by its own default over F4's (10× at the
+    /// presets, #1186), since its matrices are not conventional F4's. The team never exceeds the
+    /// caller's worker caps. The live budget binds on the signature engine's parallel cascade only;
+    /// at one worker it is not charged. A call with `max_batches` or `max_pairs_per_batch` set
+    /// stays on conventional F4, whose batches those count. [`F4Statistics::graded_route`] records
+    /// the decision. On the signature route the statistics carry only batches, matrix extents and
+    /// elements added, and the rest stay zero.
+    ///
+    /// Under `GradedLexicographic` the dispatch always takes conventional F4 (`Order`, #986): on
+    /// non-trivial systems the signature engine there exhausted memory past every budget but wall
+    /// time, or ran far slower than conventional F4 (#961). The engine itself refuses graded-lex
+    /// unless its research options opt in (#1049).
+    ///
+    /// Measured by #941 (`docs/research/m32-qualification.md`), which did not pass Gate Q; it stays
+    /// opt-in, and whether it becomes the default is #937's decision.
+    ///
+    /// [`F4Statistics::graded_route`]: crate::grobner::F4Statistics::graded_route
+    /// [`f4_signature`]: crate::grobner::f4_signature
+    Adaptive,
+}
+
+/// The order a structured batch's elimination does its passes in (#816).
+///
+/// Both orders produce the same candidate rows, coefficient for coefficient, when batch rows are
+/// reduced: those are the reduced row echelon form of one row space restricted to the columns no
+/// reducer leads, which is unique. They differ in how much work reaching it takes.
+///
+/// Applies under [`ReductionStrategy::Structured`] only, and only to the generic route: a
+/// characteristic-two batch the packed route takes is unaffected (see [`Gf2Elimination`]).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum BatchOrder {
+    /// Head-reduce each pair row against reducer and discovered pivots in one forward pass, then
+    /// clear pivot columns from the candidates. A pair row that becomes a pivot keeps its entries
+    /// in reducer columns right of its lead, and every later row it reduces inherits them.
+    #[default]
+    Forward,
+
+    /// Sweep every pair row against the whole reducer block first, giving
+    /// `D' = D - C A^-1 B` on the columns no reducer leads, then eliminate `D'` alone.
+    ///
+    /// Pair rows never meet each other until every reducer column is gone, so pair-against-pair
+    /// work is confined to the columns of `D'` and the backward pass never touches a reducer
+    /// column. Both passes take workers under [`ParallelForward`], behind the forward order's
+    /// gate. Opt-in: 1.23-1.28x the 16-worker forward order on `katsura-11` but 0.94-0.98x on
+    /// `cyclic-7` (`docs/research/residual-split.md` §8).
+    ///
+    /// [`ParallelForward`]: crate::grobner::ParallelForward
+    FaugereLachartre,
+}
+
+impl BatchOrder {
+    /// Every order, for tests and measurements that sweep them.
+    pub const ALL: [Self; 2] = [Self::Forward, Self::FaugereLachartre];
+}
+
+/// How a batch is reduced, and by which engine.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct F4Reduction {
+    /// Which representation elimination uses. See [`Backend`].
+    pub elimination: Backend,
+
+    /// How the Macaulay matrix's rows are eliminated. See [`ReductionStrategy`].
+    pub strategy: ReductionStrategy,
+
+    /// How symbolic preprocessing picks a reducer. See [`ReducerSelection`].
+    pub reducer_selection: ReducerSelection,
+
+    /// Whether reducer multiples are tracked between batches. See [`CacheMode`].
+    ///
+    /// **Nothing is served from this**, and that is the measured conclusion: the repetition rate
+    /// is high — 43% to 95% of multiples had been built in an earlier batch — and serving them is
+    /// still slower than rebuilding them, because rebuilding is one integer addition per variable
+    /// per term. [`CacheMode::Count`] measures the rate without changing what is computed.
+    pub reducer_cache: CacheMode,
+
+    /// Fully reduce every extracted candidate against batch pivots, rather than emit echelon tails.
+    ///
+    /// Enabled by default with `InterreductionRoute::ByOrder`. Candidate leading columns do not
+    /// change, but reducing their tails avoids transferring batch reduction debt into the final
+    /// interreduction. Unused inherited rows can retain echelon tails: this is a private F4 output
+    /// contract, and public matrix RREF still reduces every row.
+    ///
+    /// Candidate-only substitution reserves whole-pass possible output growth plus a temporary
+    /// row before mutation, with a separate 64-MiB dense/index/selection workspace ceiling.
+    /// If either bound cannot be met, the original full-RREF pass preserves existing budget
+    /// admission and error behavior. Statistics separate mathematical entries, reservations,
+    /// sparse capacities, workspace and fallback batches. Forward elimination before it may be
+    /// parallel; see [`F4Parallel::forward`].
+    /// Still off in [`F4Options::baseline`] for historical ablations.
+    ///
+    /// [`F4Options::baseline`]: crate::grobner::F4Options::baseline
+    /// [`F4Parallel::forward`]: crate::grobner::F4Parallel::forward
+    pub reduce_batch_rows: bool,
+
+    /// How final interreduction is performed. See [`InterreductionRoute`].
+    pub interreduction: InterreductionRoute,
+
+    /// When final interreduction builds a matrix, reduce only each element's tail against the
+    /// fixed, never-reduced reducer rows instead of taking the whole matrix to reduced row echelon
+    /// form (#808).
+    ///
+    /// The basis is identical either way. The full echelon form also back-substitutes among the
+    /// reducer rows and then discards them, which is where the route's fill-in comes from; this
+    /// route's live entries never exceed the matrix as built plus one working row. A research
+    /// option, off by default and in [`F4Options::baseline`]; no effect when
+    /// [`Self::interreduction`] runs the division route.
+    ///
+    /// [`F4Options::baseline`]: crate::grobner::F4Options::baseline
+    pub tail_only_interreduction: bool,
+
+    /// Whether a characteristic-two batch may be eliminated bit-packed. See [`Gf2Elimination`].
+    ///
+    /// [`Gf2Elimination::Auto`] at [`recommended`](Self::recommended);
+    /// [`Gf2Elimination::Generic`] at [`baseline`](Self::baseline), which is held fixed.
+    pub gf2_elimination: Gf2Elimination,
+
+    /// The order a structured batch's elimination runs its passes in. See [`BatchOrder`].
+    ///
+    /// [`BatchOrder::Forward`] at both [`baseline`](Self::baseline) and
+    /// [`recommended`](Self::recommended).
+    pub batch_order: BatchOrder,
+
+    /// #1423: under [`BatchOrder::Forward`], move the first pair row at each lead no reducer holds
+    /// ahead of the other pair rows, so it becomes a pivot unreduced before a row reduced earlier
+    /// can take its lead.
+    ///
+    /// In arrival order the forward pass already takes such a row as a pivot without a subtraction,
+    /// but only when it arrives first; a pivot made by head-reducing an earlier row often holds the
+    /// lead by then, and the row is reduced against that longer pivot instead. The candidates are
+    /// the same either way, being the reduced echelon form of one row space on the candidate
+    /// columns, so only the work changes: 0.61x the elimination products on MQ10 and 0.77x on
+    /// Katsura-12 (`docs/research/exact-pass-promotion.md`). A research option, off at every
+    /// preset; no effect under [`ReductionStrategy::Unstructured`] or
+    /// [`BatchOrder::FaugereLachartre`].
+    pub promote_first: bool,
+
+    /// Which algorithm computes a basis under a graded order. See [`GradedEngine`].
+    ///
+    /// [`GradedEngine::Conventional`] at every preset; nothing changes unless a caller opts in.
+    pub graded_engine: GradedEngine,
+
+    /// #1240: under [`GradedEngine::Adaptive`], set `SigF4Options::id_terms` on the signature
+    /// engine the dispatcher runs: each signature-basis term is held as a monomial-table id and a
+    /// coefficient. The basis and every batch are unchanged. Conventional F4 ignores it.
+    ///
+    /// On at every preset; off restores the full terms.
+    pub signature_id_terms: bool,
+}
+
+impl F4Reduction {
+    /// This group at [`F4Options::baseline`].
+    ///
+    /// [`F4Options::baseline`]: crate::grobner::F4Options::baseline
+    pub fn baseline() -> Self {
+        Self {
+            elimination: Backend::Sparse,
+            strategy: ReductionStrategy::Unstructured,
+            reducer_selection: ReducerSelection::FirstApplicable,
+            reducer_cache: CacheMode::Off,
+            reduce_batch_rows: false,
+            interreduction: InterreductionRoute::Division,
+            tail_only_interreduction: false,
+            gf2_elimination: Gf2Elimination::Generic,
+            batch_order: BatchOrder::Forward,
+            promote_first: false,
+            graded_engine: GradedEngine::Conventional,
+            signature_id_terms: true,
+        }
+    }
+
+    /// This group at [`F4Options::recommended`].
+    ///
+    /// [`F4Options::recommended`]: crate::grobner::F4Options::recommended
+    pub fn recommended() -> Self {
+        Self {
+            elimination: Backend::Adaptive,
+            strategy: ReductionStrategy::Structured,
+            // #575 moved both of these together, because neither is worth much without the
+            // other and the pair is worth more than the sum of their parts suggests. See
+            // `InterreductionRoute` and `Self::reduce_batch_rows`.
+            reduce_batch_rows: true,
+            interreduction: InterreductionRoute::ByOrder,
+            gf2_elimination: Gf2Elimination::Auto,
+            ..Self::baseline()
+        }
+    }
+}
+
+impl Default for F4Reduction {
+    /// [`recommended`](Self::recommended).
+    fn default() -> Self {
+        Self::recommended()
+    }
+}

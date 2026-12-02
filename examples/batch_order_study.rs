@@ -5,7 +5,10 @@
 use std::time::Instant;
 use zeebra::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp32003},
-    grobner::{external::corpus, f4_reported, BatchOrder, F4Options, ParallelForward},
+    grobner::{
+        external::corpus, f4_reported, BatchOrder, F4Diagnostics, F4Options, F4Parallel,
+        F4Reduction, ParallelForward,
+    },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, MonomialOrder, MultivariatePolynomial,
 };
@@ -25,10 +28,18 @@ fn options(batch_order: BatchOrder, forward: &str) -> F4Options {
         _ => panic!("forward: serial | auto:MAX | forced:WORKERS"),
     };
     F4Options {
-        batch_order,
-        parallel_forward,
-        parallel_symbolic: symbolic_team::capped_to(parallel_forward),
-        measure_stages: true,
+        reduction: F4Reduction {
+            batch_order,
+            ..F4Reduction::default()
+        },
+        parallel: F4Parallel {
+            forward: parallel_forward,
+            symbolic: symbolic_team::capped_to(parallel_forward),
+        },
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     }
 }
@@ -81,7 +92,10 @@ fn run<const N: usize, F: FiniteField>(
             ("problem", Json::string(problem)),
             ("modulus", Json::int(modulus)),
             ("arm", Json::string(arm)),
-            ("live_entries_budget", Json::size(options.max_live_nonzeros)),
+            (
+                "live_entries_budget",
+                Json::size(options.limits.max_live_nonzeros)
+            ),
             ("f4_ns", Json::int(f4_ns as u64)),
             ("process_ns", Json::int(started.elapsed().as_nanos() as u64)),
             ("forward_ns", Json::int(stages.forward.as_nanos() as u64)),
@@ -178,15 +192,15 @@ mod tests {
     #[test]
     fn forward_arm_caps_the_symbolic_team() {
         let serial = options(BatchOrder::Forward, "serial");
-        assert_eq!(serial.parallel_symbolic, ParallelSymbolic::Serial);
+        assert_eq!(serial.parallel.symbolic, ParallelSymbolic::Serial);
         let auto = options(BatchOrder::Forward, "auto:4");
         assert_eq!(
-            auto.parallel_symbolic,
+            auto.parallel.symbolic,
             ParallelSymbolic::Auto { max_workers: 4 }
         );
         let forced = options(BatchOrder::FaugereLachartre, "forced:8");
         assert_eq!(
-            forced.parallel_symbolic,
+            forced.parallel.symbolic,
             ParallelSymbolic::Auto { max_workers: 8 }
         );
     }

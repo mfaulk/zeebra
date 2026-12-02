@@ -16,7 +16,10 @@ fn test_reducer_selection_does_not_change_the_basis() {
 
             for reducer_selection in ReducerSelection::ALL {
                 let options = F4Options {
-                    reducer_selection,
+                    reduction: F4Reduction {
+                        reducer_selection,
+                        ..F4Reduction::baseline()
+                    },
                     ..F4Options::baseline()
                 };
                 let (actual, _) = f4_with_options(&f, order, &options).expect("within limits");
@@ -70,7 +73,10 @@ fn test_reducer_selection_under_permuted_and_redundant_generators() {
         for reducer_selection in ReducerSelection::ALL {
             for (which, variant) in variants.iter().enumerate() {
                 let options = F4Options {
-                    reducer_selection,
+                    reduction: F4Reduction {
+                        reducer_selection,
+                        ..F4Reduction::baseline()
+                    },
                     ..F4Options::baseline()
                 };
                 let (actual, _) = f4_with_options(variant, order, &options).expect("within limits");
@@ -97,8 +103,11 @@ fn test_reducer_selection_is_deterministic() {
         for reducer_selection in ReducerSelection::ALL {
             for reducer_cache in [CacheMode::Off, CacheMode::Count] {
                 let options = F4Options {
-                    reducer_selection,
-                    reducer_cache,
+                    reduction: F4Reduction {
+                        reducer_selection,
+                        reducer_cache,
+                        ..F4Reduction::baseline()
+                    },
                     ..F4Options::baseline()
                 };
                 let f = katsura::<4, G>();

@@ -26,7 +26,10 @@ use zeebra::{
     fields::Zp2,
     grobner::{
         benchmark_systems::cyclic,
-        f4::{f4_with_options, F4Options, Gf2Elimination, ParallelForward},
+        f4::{
+            f4_with_options, F4Diagnostics, F4Options, F4Parallel, F4Reduction, Gf2Elimination,
+            ParallelForward,
+        },
         field_equations::with_field_equations,
     },
     Monomial, MonomialOrder, MultivariatePolynomial, One, Zero,
@@ -79,8 +82,14 @@ fn arm(name: &str) -> F4Options {
         other => panic!("unknown arm {other}"),
     };
     F4Options {
-        measure_stages: true,
-        gf2_elimination,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        reduction: F4Reduction {
+            gf2_elimination,
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     }
 }
@@ -117,7 +126,10 @@ fn one<const N: usize>(label: &str, system: &[MultivariatePolynomial<N, Zp2>], t
         ParallelForward::Serial
     };
     let options = F4Options {
-        parallel_forward,
+        parallel: F4Parallel {
+            forward: parallel_forward,
+            ..arm(&target.arm).parallel
+        },
         ..arm(&target.arm)
     };
     let start = Instant::now();

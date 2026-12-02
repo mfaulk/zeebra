@@ -26,7 +26,8 @@ use zeebra::{
     grobner::{
         benchmark_systems::cyclic,
         f4::{
-            f4_observed, options::F4Options, symbolic::MonicBasis, BatchObserver, MacaulayMatrix,
+            f4_observed, options::F4Options, symbolic::MonicBasis, BatchObserver, F4Diagnostics,
+            MacaulayMatrix,
         },
         field_equations::with_field_equations,
         pairs::CriticalPair,
@@ -158,7 +159,10 @@ fn f4_instance<const N: usize>(
 ) {
     let system = with_field_equations(system).expect("GF(2) has an order");
     let options = F4Options {
-        measure_stages: true,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     };
     let mut collect = Collect(Vec::new());

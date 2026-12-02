@@ -4,7 +4,10 @@ use std::time::Duration;
 use super::{f4_decomposed, DecomposeRoute};
 use crate::{
     fields::{Zp2147483647, Zp31},
-    grobner::{benchmark_systems::dense_blocks, buchberger, f4_with_options, F4Error, F4Options},
+    grobner::{
+        benchmark_systems::dense_blocks, buchberger, f4_with_options, F4Error, F4Limits, F4Options,
+        F4Reduction,
+    },
     poly::{BlockOrder, BlockOrderKind, MonomialOrder},
     FiniteField, MultivariatePolynomial,
 };
@@ -223,7 +226,10 @@ fn test_batches_are_one_budget_across_components() {
     let largest = *per_component.iter().max().unwrap();
     assert!(largest < total);
     let options = F4Options {
-        max_batches: Some(largest),
+        limits: F4Limits {
+            max_batches: Some(largest),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (basis, report) = f4_decomposed(&system, order, &options, None);
@@ -245,7 +251,10 @@ fn test_batches_are_one_budget_across_components() {
     assert!(spent <= largest, "spent {spent} of {largest}");
 
     let options = F4Options {
-        max_batches: Some(total),
+        limits: F4Limits {
+            max_batches: Some(total),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (basis, _) = f4_decomposed(&system, order, &options, None);
@@ -267,7 +276,10 @@ fn test_basis_element_budget_is_shared() {
     let limit = largest + 3;
     assert!(limit < added.iter().sum::<usize>() + 3);
     let options = F4Options {
-        max_basis_elements: Some(limit),
+        limits: F4Limits {
+            max_basis_elements: Some(limit),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (basis, _) = f4_decomposed(&system, order, &options, None);
@@ -295,7 +307,10 @@ fn test_retained_outputs_are_charged_to_the_byte_budget() {
 
     // Enough for the second component alone, not with the first one's output still held.
     let options = F4Options {
-        max_live_bytes: need[1],
+        limits: F4Limits {
+            max_live_bytes: need[1],
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (basis, report) = f4_decomposed(&system, order, &options, None);
@@ -333,7 +348,10 @@ fn test_cancellation_is_a_caller_stop_without_fallback() {
 fn test_spent_wall_time_is_not_refunded() {
     let system = dense_blocks::<6, Zp31>(&[3, 3], 5);
     let options = F4Options {
-        max_wall_time: Some(Duration::ZERO),
+        limits: F4Limits {
+            max_wall_time: Some(Duration::ZERO),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (basis, report) = f4_decomposed(
@@ -356,7 +374,10 @@ fn test_adaptive_engine_matches() {
     let system = dense_blocks::<6, Zp31>(&[2, 4], 9);
     let order = MonomialOrder::GradedReverseLexicographic;
     let options = F4Options {
-        graded_engine: crate::grobner::GradedEngine::Adaptive,
+        reduction: F4Reduction {
+            graded_engine: crate::grobner::GradedEngine::Adaptive,
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     };
     let (basis, report) = f4_decomposed(&system, order, &options, None);

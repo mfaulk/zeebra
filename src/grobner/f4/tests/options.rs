@@ -50,12 +50,18 @@ fn test_every_configuration_agrees_with_the_baseline() {
                                     super::super::PairMultiples::Distinct,
                                 ] {
                                     let options = F4Options {
-                                        elimination,
-                                        reduction,
-                                        reducer_selection,
-                                        reducer_cache,
-                                        criteria,
-                                        pair_multiples,
+                                        reduction: F4Reduction {
+                                            elimination,
+                                            strategy: reduction,
+                                            reducer_selection,
+                                            reducer_cache,
+                                            ..F4Reduction::baseline()
+                                        },
+                                        pairs: F4Pairs {
+                                            criteria,
+                                            pair_multiples,
+                                            ..F4Pairs::baseline()
+                                        },
                                         ..F4Options::baseline()
                                     };
                                     let (actual, _) =
@@ -98,14 +104,20 @@ fn test_pair_criteria_do_not_change_the_basis() {
 
         for (name, f) in [("katsura-4", &katsura4), ("cyclic-4", &cyclic4)] {
             let reference = F4Options {
-                criteria: PairCriteria::NONE,
+                pairs: F4Pairs {
+                    criteria: PairCriteria::NONE,
+                    ..F4Pairs::baseline()
+                },
                 ..F4Options::baseline()
             };
             let (expected, _) = f4_with_options(f, order, &reference).expect("within limits");
 
             for criteria in [PairCriteria::PRODUCT_ONLY, PairCriteria::ALL] {
                 let options = F4Options {
-                    criteria,
+                    pairs: F4Pairs {
+                        criteria,
+                        ..F4Pairs::baseline()
+                    },
                     ..F4Options::baseline()
                 };
                 let (actual, _) = f4_with_options(f, order, &options).expect("within limits");
@@ -150,7 +162,10 @@ fn test_stage_measurement() {
     assert_eq!(off.stage_coverage(), 0.0);
 
     let options = F4Options {
-        measure_stages: true,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::baseline()
+        },
         ..F4Options::baseline()
     };
     let (_, on) = f4_with_options(&f, order, &options).expect("within limits");
@@ -195,7 +210,10 @@ fn test_the_construction_split_refines_its_stage() {
         &f,
         order,
         &F4Options {
-            measure_stages: true,
+            diagnostics: F4Diagnostics {
+                measure_stages: true,
+                ..F4Diagnostics::baseline()
+            },
             ..F4Options::baseline()
         },
     )
@@ -228,7 +246,10 @@ fn test_stage_measurement_does_not_change_the_result() {
             &f,
             order,
             &F4Options {
-                measure_stages: true,
+                diagnostics: F4Diagnostics {
+                    measure_stages: true,
+                    ..F4Diagnostics::baseline()
+                },
                 ..F4Options::baseline()
             },
         )
@@ -262,7 +283,10 @@ fn test_counting_the_reducer_cache_changes_nothing() {
             &f,
             order,
             &F4Options {
-                reducer_cache: CacheMode::Count,
+                reduction: F4Reduction {
+                    reducer_cache: CacheMode::Count,
+                    ..F4Reduction::baseline()
+                },
                 ..F4Options::baseline()
             },
         )
@@ -325,7 +349,10 @@ fn test_elimination_backend_does_not_change_the_basis() {
 
             for elimination in [Backend::Dense, Backend::Adaptive] {
                 let options = F4Options {
-                    elimination,
+                    reduction: F4Reduction {
+                        elimination,
+                        ..F4Reduction::baseline()
+                    },
                     ..F4Options::baseline()
                 };
                 let (actual, _) = f4_with_options(&f, order, &options).expect("within limits");
@@ -363,7 +390,10 @@ fn test_every_backend_agrees_on_the_benchmark_systems() {
 
         for elimination in [Backend::Dense, Backend::Adaptive] {
             let options = F4Options {
-                elimination,
+                reduction: F4Reduction {
+                    elimination,
+                    ..F4Reduction::baseline()
+                },
                 ..F4Options::baseline()
             };
             assert_eq!(
@@ -411,8 +441,8 @@ fn test_every_backend_reports_the_same_elimination_statistics() {
             let Some(preprocessed) = crate::grobner::f4::symbolic::symbolic_preprocessing_with(
                 &batch.basis,
                 &batch.pairs,
-                options.max_matrix_rows,
-                options.reducer_selection,
+                options.limits.max_matrix_rows,
+                options.reduction.reducer_selection,
                 &mut crate::grobner::f4::symbolic::ReducerCache::disabled(),
             )
             .ok() else {

@@ -16,8 +16,9 @@ use std::time::{Duration, Instant};
 use zeebra::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp32003},
     grobner::{
-        differential::polynomial_to_string, external::corpus, f4_reported, BatchOrder, F4Options,
-        F4Statistics, HilbertSelection, PairMultiples, ParallelForward, ParallelSymbolic,
+        differential::polynomial_to_string, external::corpus, f4_reported, BatchOrder,
+        F4Diagnostics, F4Limits, F4Options, F4Pairs, F4Parallel, F4Reduction, F4Statistics,
+        F4Verification, HilbertSelection, PairMultiples, ParallelForward, ParallelSymbolic,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -62,8 +63,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         target: String::new(),
         workers: 0,
         stages: false,
-        pair_multiples: F4Options::default().pair_multiples,
-        batch_order: F4Options::default().batch_order,
+        pair_multiples: F4Options::default().pairs.pair_multiples,
+        batch_order: F4Options::default().reduction.batch_order,
         wall: Duration::from_secs(180),
         work: false,
         discovery: false,
@@ -152,25 +153,42 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
 /// at `workers` above.
 fn options(args: &Args) -> F4Options {
     F4Options {
-        measure_stages: args.stages,
-        max_wall_time: Some(args.wall),
-        pair_multiples: args.pair_multiples,
-        batch_order: args.batch_order,
-        hilbert: args.hilbert,
-        certify: args.certify,
-        parallel_forward: if args.workers == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto {
-                max_workers: args.workers,
-            }
+        diagnostics: F4Diagnostics {
+            measure_stages: args.stages,
+            ..F4Diagnostics::default()
         },
-        parallel_symbolic: if args.workers == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto {
-                max_workers: args.workers,
-            }
+        limits: F4Limits {
+            max_wall_time: Some(args.wall),
+            ..F4Limits::default()
+        },
+        pairs: F4Pairs {
+            pair_multiples: args.pair_multiples,
+            hilbert: args.hilbert,
+            ..F4Pairs::default()
+        },
+        reduction: F4Reduction {
+            batch_order: args.batch_order,
+            ..F4Reduction::default()
+        },
+        verification: F4Verification {
+            certify: args.certify,
+            ..F4Verification::default()
+        },
+        parallel: F4Parallel {
+            forward: if args.workers == 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto {
+                    max_workers: args.workers,
+                }
+            },
+            symbolic: if args.workers == 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto {
+                    max_workers: args.workers,
+                }
+            },
         },
         ..F4Options::default()
     }
@@ -541,28 +559,28 @@ mod tests {
     #[test]
     fn workers_map_to_the_forward_policy_and_keep_defaults() {
         let one = options(&args(&["--target", "mq10-32003", "--workers", "1"]).unwrap());
-        assert_eq!(one.parallel_forward, ParallelForward::Serial);
+        assert_eq!(one.parallel.forward, ParallelForward::Serial);
         let sixteen = options(&args(&["--target", "mq10-m31", "--workers", "16"]).unwrap());
         assert_eq!(
-            sixteen.parallel_forward,
+            sixteen.parallel.forward,
             ParallelForward::Auto { max_workers: 16 }
         );
         let default = F4Options::default();
-        assert_eq!(sixteen.pair_multiples, default.pair_multiples);
+        assert_eq!(sixteen.pairs.pair_multiples, default.pairs.pair_multiples);
         assert_eq!(sixteen.reduction, default.reduction);
-        assert_eq!(sixteen.elimination, default.elimination);
-        assert_eq!(sixteen.max_live_bytes, default.max_live_bytes);
-        assert!(!sixteen.measure_stages);
+        assert_eq!(sixteen.reduction.elimination, default.reduction.elimination);
+        assert_eq!(sixteen.limits.max_live_bytes, default.limits.max_live_bytes);
+        assert!(!sixteen.diagnostics.measure_stages);
     }
 
     // The symbolic team is capped at the worker count, as forward elimination is (#883).
     #[test]
     fn workers_cap_the_symbolic_team() {
         let one = options(&args(&["--target", "eco12-wide64", "--workers", "1"]).unwrap());
-        assert_eq!(one.parallel_symbolic, ParallelSymbolic::Serial);
+        assert_eq!(one.parallel.symbolic, ParallelSymbolic::Serial);
         let four = options(&args(&["--target", "eco12-wide64", "--workers", "4"]).unwrap());
         assert_eq!(
-            four.parallel_symbolic,
+            four.parallel.symbolic,
             ParallelSymbolic::Auto { max_workers: 4 }
         );
     }
@@ -571,12 +589,12 @@ mod tests {
     #[test]
     fn certify_is_opt_in() {
         let plain = options(&args(&["--target", "eco12-wide64", "--workers", "16"]).unwrap());
-        assert!(!plain.certify);
+        assert!(!plain.verification.certify);
         let certified =
             options(&args(&["--target", "eco12-wide64", "--workers", "16", "--certify"]).unwrap());
-        assert!(certified.certify);
-        assert_eq!(certified.parallel_forward, plain.parallel_forward);
-        assert_eq!(certified.pair_multiples, plain.pair_multiples);
+        assert!(certified.verification.certify);
+        assert_eq!(certified.parallel.forward, plain.parallel.forward);
+        assert_eq!(certified.pairs.pair_multiples, plain.pairs.pair_multiples);
     }
 
     // The pre-#831 arm is selectable, and an unknown policy, target or worker count is refused.
@@ -592,8 +610,8 @@ mod tests {
             "--stages",
         ])
         .unwrap();
-        assert_eq!(options(&every).pair_multiples, PairMultiples::Every);
-        assert!(options(&every).measure_stages);
+        assert_eq!(options(&every).pairs.pair_multiples, PairMultiples::Every);
+        assert!(options(&every).diagnostics.measure_stages);
         assert!(args(&["--target", "katsura-11", "--workers", "1"]).is_err());
         assert!(args(&["--target", "katsura11-m31", "--workers", "1"]).is_ok());
         assert!(args(&["--target", "mq10-32003", "--workers", "0"]).is_err());
@@ -615,23 +633,23 @@ mod tests {
         let base = ["--target", "mq11-goldilocks", "--workers", "1"];
         let with = |mode: &str| args(&[&base[..], &["--hilbert", mode]].concat());
         assert_eq!(
-            options(&args(&base).unwrap()).hilbert,
+            options(&args(&base).unwrap()).pairs.hilbert,
             HilbertSelection::Off
         );
         assert_eq!(
-            options(&with("observe").unwrap()).hilbert,
+            options(&with("observe").unwrap()).pairs.hilbert,
             HilbertSelection::Observe
         );
         assert_eq!(
-            options(&with("limited+100").unwrap()).hilbert,
+            options(&with("limited+100").unwrap()).pairs.hilbert,
             HilbertSelection::CertifiedLimited { slack: 100 }
         );
         assert_eq!(
-            options(&with("deferred+0").unwrap()).hilbert,
+            options(&with("deferred+0").unwrap()).pairs.hilbert,
             HilbertSelection::Deferred { slack: 0 }
         );
         assert_eq!(
-            options(&with("certified-zeros+4").unwrap()).hilbert,
+            options(&with("certified-zeros+4").unwrap()).pairs.hilbert,
             HilbertSelection::CertifiedZeros { slack: 4 }
         );
         assert!(with("limited+x").is_err());
@@ -643,13 +661,16 @@ mod tests {
     fn batch_order_is_selectable() {
         let base = ["--target", "eco12-wide64", "--workers", "16"];
         assert_eq!(
-            options(&args(&base).unwrap()).batch_order,
-            F4Options::default().batch_order
+            options(&args(&base).unwrap()).reduction.batch_order,
+            F4Options::default().reduction.batch_order
         );
         let fl = args(&[&base[..], &["--batch-order", "fl"]].concat()).unwrap();
-        assert_eq!(options(&fl).batch_order, BatchOrder::FaugereLachartre);
+        assert_eq!(
+            options(&fl).reduction.batch_order,
+            BatchOrder::FaugereLachartre
+        );
         let fwd = args(&[&base[..], &["--batch-order", "forward"]].concat()).unwrap();
-        assert_eq!(options(&fwd).batch_order, BatchOrder::Forward);
+        assert_eq!(options(&fwd).reduction.batch_order, BatchOrder::Forward);
         assert!(args(&[&base[..], &["--batch-order", "x"]].concat()).is_err());
     }
 

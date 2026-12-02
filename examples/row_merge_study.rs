@@ -14,7 +14,7 @@ use zeebra::{
             structured::{self, BlockPlan},
             RowKind,
         },
-        f4_reported, F4Options,
+        f4_reported, F4Diagnostics, F4Limits, F4Options,
     },
     linalg::{
         sparse::{back_substitute_pivots_within, SparseMatrix},
@@ -136,7 +136,10 @@ fn matrix<const N: usize, F: FiniteField>(
     diagnose: bool,
 ) -> Json {
     let options = F4Options {
-        max_wall_time: Some(Duration::from_secs(60)),
+        limits: F4Limits {
+            max_wall_time: Some(Duration::from_secs(60)),
+            ..spec.options.options().limits
+        },
         ..spec.options.options()
     };
     let captured = capture_matrix(
@@ -255,8 +258,14 @@ fn parsed<const N: usize, F: FiniteField + KnownOrder>(
 fn solve<const N: usize, F: FiniteField + KnownOrder>(input: &Instance) -> Json {
     let system = parsed::<N, F>(input);
     let options = F4Options {
-        measure_stages: true,
-        max_wall_time: Some(Duration::from_secs(60)),
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        limits: F4Limits {
+            max_wall_time: Some(Duration::from_secs(60)),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let started = Instant::now();

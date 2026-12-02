@@ -18,10 +18,16 @@ fn test_the_matrix_interreduction_falls_back_on_its_elimination_working_set() {
     // about the interreduction. That the default shrinks this pass is #575's finding; this test is
     // about the budget seeing the pass's elimination, so it keeps the configuration that has one.
     let unbounded = F4Options {
-        interreduction: InterreductionRoute::Matrix,
-        reduce_batch_rows: false,
-        max_live_nonzeros: usize::MAX,
-        max_live_bytes: usize::MAX,
+        reduction: F4Reduction {
+            interreduction: InterreductionRoute::Matrix,
+            reduce_batch_rows: false,
+            ..F4Reduction::default()
+        },
+        limits: F4Limits {
+            max_live_nonzeros: usize::MAX,
+            max_live_bytes: usize::MAX,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (basis, statistics) =
@@ -46,10 +52,16 @@ fn test_the_matrix_interreduction_falls_back_on_its_elimination_working_set() {
     // One entry below what the pass needs. Everything else in the computation fits.
     let entries = matrix.peak_nonzeros - 1;
     let bounded = F4Options {
-        interreduction: InterreductionRoute::Matrix,
-        reduce_batch_rows: false,
-        max_live_nonzeros: entries,
-        max_live_bytes: entries * F4Options::bytes_per_entry::<G>(),
+        reduction: F4Reduction {
+            interreduction: InterreductionRoute::Matrix,
+            reduce_batch_rows: false,
+            ..F4Reduction::default()
+        },
+        limits: F4Limits {
+            max_live_nonzeros: entries,
+            max_live_bytes: entries * F4Options::bytes_per_entry::<G>(),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (fallback, statistics) =
@@ -96,10 +108,13 @@ fn test_the_defaults_are_by_order_and_reduced_batch_rows() {
     type G = Zp2147483647;
     let options = F4Options::default();
     assert!(
-        options.reduce_batch_rows,
+        options.reduction.reduce_batch_rows,
         "#575 made a reduced batch form the default"
     );
-    assert_eq!(options.interreduction, InterreductionRoute::ByOrder);
+    assert_eq!(
+        options.reduction.interreduction,
+        InterreductionRoute::ByOrder
+    );
 
     for order in [
         MonomialOrder::GradedReverseLexicographic,
@@ -128,7 +143,10 @@ fn test_the_defaults_are_by_order_and_reduced_batch_rows() {
 fn test_by_order_builds_a_matrix_under_the_graded_orders_only() {
     type G = Zp2147483647;
     let options = F4Options {
-        interreduction: InterreductionRoute::ByOrder,
+        reduction: F4Reduction {
+            interreduction: InterreductionRoute::ByOrder,
+            ..F4Reduction::default()
+        },
         ..F4Options::default()
     };
 
@@ -160,7 +178,10 @@ fn test_an_explicit_route_overrides_the_order() {
         &katsura::<4, G>(),
         MonomialOrder::Lexicographic,
         &F4Options {
-            interreduction: InterreductionRoute::Matrix,
+            reduction: F4Reduction {
+                interreduction: InterreductionRoute::Matrix,
+                ..F4Reduction::default()
+            },
             ..F4Options::default()
         },
     );
@@ -173,7 +194,10 @@ fn test_an_explicit_route_overrides_the_order() {
         &katsura::<4, G>(),
         MonomialOrder::GradedReverseLexicographic,
         &F4Options {
-            interreduction: InterreductionRoute::Division,
+            reduction: F4Reduction {
+                interreduction: InterreductionRoute::Division,
+                ..F4Reduction::default()
+            },
             ..F4Options::default()
         },
     );
@@ -195,9 +219,12 @@ fn test_tail_only_interreduction_matches_the_other_routes() {
                 &system,
                 order,
                 &F4Options {
-                    interreduction,
-                    tail_only_interreduction,
-                    reduce_batch_rows,
+                    reduction: F4Reduction {
+                        interreduction,
+                        tail_only_interreduction,
+                        reduce_batch_rows,
+                        ..F4Reduction::default()
+                    },
                     ..F4Options::default()
                 },
             )

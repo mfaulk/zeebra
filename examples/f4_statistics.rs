@@ -143,7 +143,7 @@ fn main() {
     println!("scaffld share of matrix rows added by symbolic preprocessing to enable reduction");
     println!(
         "peak MB those entries in megabytes, at {} bytes each over this field — what \
-         F4Options::max_live_bytes budgets",
+         F4Limits::max_live_bytes budgets",
         F4Options::bytes_per_entry::<F>()
     );
     println!("worst   the largest fill-in ratio over all batches: how badly elimination densifies");

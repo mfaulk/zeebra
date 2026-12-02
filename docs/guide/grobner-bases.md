@@ -243,11 +243,14 @@ exactly the basis an uninterrupted run returns:
 
 ```rust
 use zeebra::{fields::Zp2147483647, grobner::{benchmark_systems::katsura, f4, f4_resumable,
-    F4Checkpoint, F4Options, ResumableError}, MonomialOrder};
+    F4Checkpoint, F4Limits, F4Options, ResumableError}, MonomialOrder};
 
 let system = katsura::<5, Zp2147483647>();
 let order = MonomialOrder::GradedReverseLexicographic;
-let short = F4Options { max_batches: Some(2), ..F4Options::default() };
+let short = F4Options {
+    limits: F4Limits { max_batches: Some(2), ..F4Limits::default() },
+    ..F4Options::default()
+};
 let Err(ResumableError::Stopped { checkpoint, .. }) = f4_resumable(&system, order, &short, None).0
 else { panic!("two batches do not finish Katsura-5") };
 
@@ -325,7 +328,7 @@ refuse options that carry the mode.
 ```rust
 use zeebra::{
     fields::Zp2147483647,
-    grobner::{f4_monte_carlo, F4Options, MonteCarloZeros},
+    grobner::{f4_monte_carlo, F4Options, F4Verification, MonteCarloZeros},
     MonomialOrder, MultivariatePolynomial,
 };
 
@@ -336,7 +339,10 @@ let system: Vec<MultivariatePolynomial<3, Zp2147483647>> =
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
 let options = F4Options {
-    monte_carlo: Some(MonteCarloZeros::from_entropy()),
+    verification: F4Verification {
+        monte_carlo: Some(MonteCarloZeros::from_entropy()),
+        ..F4Verification::default()
+    },
     ..F4Options::default()
 };
 let result =
@@ -361,7 +367,7 @@ never the bound.
 | Option | Effect | Cost |
 |---|---|---|
 | `MonteCarloZeros::output_check = n` | `n` repetitions of a randomized check of the result. A rejection proves the result wrong, and the call then recomputes it exactly. The bound becomes `min(2^-bound_bits, 1/q^n)` | 1–22% of the elimination's coefficient products on the rows counted so far |
-| `F4Options::certify` | The exact certificate. The result is exact, or the call fails with `CertificationFailed` | 1.2–1.8× the run |
+| `F4Verification::certify` | The exact certificate. The result is exact, or the call fails with `CertificationFailed` | 1.2–1.8× the run |
 
 `randomized_output_check` is also a function of its own, for a basis from any engine. It combines
 the generators as well as the S-pairs, because a check of S-pairs alone accepts a Gröbner basis of

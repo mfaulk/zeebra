@@ -19,7 +19,7 @@ use super::{engine, SigF4Error, SigF4Options, SigF4Statistics};
 use crate::{
     grobner::{
         column_basis::Output,
-        f4::{f4_reported, F4Error, F4Options, F4Statistics, GradedEngine},
+        f4::{f4_reported, F4Error, F4Limits, F4Options, F4Reduction, F4Statistics, GradedEngine},
         planning::monomials_up_to_degree,
     },
     poly::MonomialOrder,
@@ -277,9 +277,9 @@ pub fn signature_route<const N: usize, F: FiniteField>(
 ///
 /// From `options` the signature engine takes the wall, basis-size and live-byte budgets, the
 /// matrix limits scaled by its own default over F4's (10× at the presets, #1186),
-/// [`F4Options::certify`] with [`F4Options::max_certify_time`], and a team of at most the larger
-/// of the `parallel_forward` and `parallel_symbolic` caps, never more; more than one worker runs
-/// its parallel cascade. The shipping route uses `options` unchanged.
+/// [`F4Verification::certify`] with [`F4Verification::max_certify_time`], and a team of at most the
+/// larger of the `parallel.forward` and `parallel.symbolic` caps, never more; more than one worker
+/// runs its parallel cascade. The shipping route uses `options` unchanged.
 ///
 /// # Performance caveat
 /// The dispatch thresholds were fitted to the M31/M32 development corpus, eleven rows in five
@@ -310,6 +310,9 @@ pub fn signature_route<const N: usize, F: FiniteField>(
 /// [`SigF4Error::Unsupported`] for a non-graded order, whatever the dispatch would choose;
 /// [`SigF4Error::Budget`] for a crossed budget, a certification stop or a certification failure,
 /// in the shipping F4's terms.
+///
+/// [`F4Verification::certify`]: crate::grobner::F4Verification::certify
+/// [`F4Verification::max_certify_time`]: crate::grobner::F4Verification::max_certify_time
 pub fn f4_signature<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
@@ -378,10 +381,14 @@ fn dispatched<const N: usize, F: FiniteField>(
     match result {
         Err(SigF4Error::Budget(limit)) if is_signature_size_limit(&limit) => {
             let remaining = options
+                .limits
                 .max_wall_time
                 .map(|budget| budget.saturating_sub(started.elapsed()));
             let fallback = F4Options {
-                max_wall_time: remaining,
+                limits: F4Limits {
+                    max_wall_time: remaining,
+                    ..options.limits
+                },
                 ..options.clone()
             };
             report.route = SignatureRoute::Shipping(ShippingReason::Fallback(limit));
@@ -407,7 +414,7 @@ pub(crate) fn adaptive_f4<const N: usize, F: FiniteField>(
 ) -> Option<Reported<N, F>> {
     engine::graded(order).ok()?;
     // Budgets counted in conventional F4's batches have no signature-engine meaning.
-    if options.max_batches.is_some() || options.max_pairs_per_batch.is_some() {
+    if options.limits.max_batches.is_some() || options.pairs.max_pairs_per_batch.is_some() {
         return None;
     }
     let (result, report, work) = dispatched(generators, order, options, as_columns);
@@ -435,9 +442,10 @@ pub(crate) fn adaptive_f4<const N: usize, F: FiniteField>(
 /// The larger of the forward and symbolic worker caps in `options`.
 fn caller_workers(options: &F4Options) -> usize {
     options
-        .parallel_forward
+        .parallel
+        .forward
         .max_workers()
-        .max(options.parallel_symbolic.workers())
+        .max(options.parallel.symbolic.workers())
 }
 
 /// The signature engine's budgets, read from the shipping F4's options, on `workers` threads.
@@ -455,31 +463,31 @@ pub(super) fn signature_options<F: FiniteField>(
     let live = options
         .live_entry_allowance::<F>()
         .saturating_mul(F4Options::bytes_per_entry::<F>())
-        .min(options.max_live_bytes);
+        .min(options.limits.max_live_bytes);
     let (conventional, signature) = (F4Options::default(), SigF4Options::default());
     SigF4Options {
-        max_wall_time: options.max_wall_time,
-        max_basis_elements: options.max_basis_elements,
+        max_wall_time: options.limits.max_wall_time,
+        max_basis_elements: options.limits.max_basis_elements,
         max_matrix_rows: scaled(
-            options.max_matrix_rows,
+            options.limits.max_matrix_rows,
             signature.max_matrix_rows,
-            conventional.max_matrix_rows,
+            conventional.limits.max_matrix_rows,
         ),
         max_matrix_columns: scaled(
-            options.max_matrix_columns,
+            options.limits.max_matrix_columns,
             signature.max_matrix_columns,
-            conventional.max_matrix_columns,
+            conventional.limits.max_matrix_columns,
         ),
-        certify: options.certify,
-        max_certify_time: options.max_certify_time,
+        certify: options.verification.certify,
+        max_certify_time: options.verification.max_certify_time,
         workers,
         parallel_cascade: workers > 1,
         max_live_bytes: Some(live),
-        prime31_lane: options.signature_prime31_lane,
-        prime64_lane: options.signature_prime64_lane,
-        id_terms: options.signature_id_terms,
-        small_prime_lane: options.small_prime_lane,
-        lane_min_entries: options.lane_min_entries,
+        prime31_lane: options.lanes.signature_prime31_lane,
+        prime64_lane: options.lanes.signature_prime64_lane,
+        id_terms: options.reduction.signature_id_terms,
+        small_prime_lane: options.lanes.small_prime_lane,
+        lane_min_entries: options.lanes.min_entries,
         ..SigF4Options::default()
     }
 }
@@ -510,7 +518,10 @@ fn shipping<const N: usize, F: FiniteField>(
     options: &F4Options,
 ) -> (Result<Output<N, F>, SigF4Error>, Work) {
     let conventional = F4Options {
-        graded_engine: GradedEngine::Conventional,
+        reduction: F4Reduction {
+            graded_engine: GradedEngine::Conventional,
+            ..options.reduction
+        },
         ..options.clone()
     };
     let (result, statistics) = f4_reported(generators, order, &conventional);

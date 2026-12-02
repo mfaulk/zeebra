@@ -1602,7 +1602,7 @@ mod tests {
                 benchmark_systems::{cyclic, katsura},
                 f4_observed,
                 sigf4::{sig_f4_reported, SigF4Options},
-                F4Options, ParallelForward, ParallelSymbolic,
+                F4Options, F4Parallel, ParallelForward, ParallelSymbolic,
             },
             MonomialOrder,
         };
@@ -1629,8 +1629,10 @@ mod tests {
             check(&totals, hits as u64, &format!("sigf4 {name}"));
 
             let options = F4Options {
-                parallel_forward: ParallelForward::Serial,
-                parallel_symbolic: ParallelSymbolic::Serial,
+                parallel: F4Parallel {
+                    forward: ParallelForward::Serial,
+                    symbolic: ParallelSymbolic::Serial,
+                },
                 ..F4Options::default()
             };
             let mut observer = F4Census::<6>::new();
@@ -1674,17 +1676,22 @@ mod tests {
             fields::Zp2147483647,
             grobner::{
                 benchmark_systems::{cyclic, katsura},
-                f4_observed, f4_with_options, CacheMode, F4Options, ParallelForward,
-                ParallelSymbolic,
+                f4_observed, f4_with_options, CacheMode, F4Options, F4Parallel, F4Reduction,
+                ParallelForward, ParallelSymbolic,
             },
             MonomialOrder,
         };
         type G = Zp2147483647;
         let order = MonomialOrder::GradedReverseLexicographic;
         let options = F4Options {
-            reducer_cache: CacheMode::Count,
-            parallel_forward: ParallelForward::Serial,
-            parallel_symbolic: ParallelSymbolic::Serial,
+            reduction: F4Reduction {
+                reducer_cache: CacheMode::Count,
+                ..F4Reduction::default()
+            },
+            parallel: F4Parallel {
+                forward: ParallelForward::Serial,
+                symbolic: ParallelSymbolic::Serial,
+            },
             ..F4Options::default()
         };
         let systems: [Vec<crate::MultivariatePolynomial<6, G>>; 2] = [katsura(), cyclic()];

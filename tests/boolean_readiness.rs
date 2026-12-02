@@ -14,7 +14,8 @@ use zeebra::{
     grobner::{
         classify_ideal, f4, f4_with_options, fglm_to_lex, field_equations, is_grobner_basis,
         rational_points_by_enumeration, solve_one, solve_one_with_options, solve_zero_dimensional,
-        with_field_equations, F4Options, IdealClass, QuotientBasis, SolveOptions, SolveStrategy,
+        with_field_equations, F4Limits, F4Options, IdealClass, QuotientBasis, SolveOptions,
+        SolveStrategy,
     },
     roots, FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial, One,
     UnivariatePolynomial, Zero,
@@ -137,8 +138,11 @@ fn the_gf2_solver_finds_exactly_the_enumerated_points() {
 fn a_missing_field_equation_is_diagnosed_on_both_routes() {
     let (_plant, system) = boolean_system::<8>(9, 6);
     let f4_options = F4Options {
-        max_matrix_rows: 10_000,
-        max_matrix_columns: 10_000,
+        limits: F4Limits {
+            max_matrix_rows: 10_000,
+            max_matrix_columns: 10_000,
+            ..Default::default()
+        },
         ..Default::default()
     };
 
@@ -187,7 +191,10 @@ fn one_missing_field_equation_is_still_a_resource_failure() {
     // about the error's *class*, that a budget stop on a zero-dimensional ideal stays a resource
     // failure rather than being misdiagnosed, and not about which budget stopped it.
     let f4_options = F4Options {
-        max_batches: Some(10),
+        limits: F4Limits {
+            max_batches: Some(10),
+            ..Default::default()
+        },
         ..Default::default()
     };
 

@@ -23,8 +23,11 @@ fn test_every_schedule_returns_the_same_basis() {
                     &f,
                     order,
                     &F4Options {
-                        criteria,
-                        schedule: PairSchedule::DegreeThenLcm,
+                        pairs: F4Pairs {
+                            criteria,
+                            schedule: PairSchedule::DegreeThenLcm,
+                            ..F4Pairs::baseline()
+                        },
                         ..F4Options::baseline()
                     },
                 )
@@ -36,8 +39,11 @@ fn test_every_schedule_returns_the_same_basis() {
                         &f,
                         order,
                         &F4Options {
-                            criteria,
-                            schedule,
+                            pairs: F4Pairs {
+                                criteria,
+                                schedule,
+                                ..F4Pairs::baseline()
+                            },
                             ..F4Options::baseline()
                         },
                     )
@@ -79,7 +85,10 @@ fn test_every_schedule_agrees_under_a_batch_cap() {
                     &system,
                     order,
                     &F4Options {
-                        max_pairs_per_batch: cap,
+                        pairs: F4Pairs {
+                            max_pairs_per_batch: cap,
+                            ..F4Pairs::default()
+                        },
                         ..F4Options::default()
                     },
                 )
@@ -91,8 +100,11 @@ fn test_every_schedule_agrees_under_a_batch_cap() {
                         &system,
                         order,
                         &F4Options {
-                            max_pairs_per_batch: cap,
-                            schedule,
+                            pairs: F4Pairs {
+                                max_pairs_per_batch: cap,
+                                schedule,
+                                ..F4Pairs::default()
+                            },
                             ..F4Options::default()
                         },
                     )
@@ -138,15 +150,21 @@ fn test_what_an_uncapped_schedule_changes() {
             &katsura::<5, G>(),
             order,
             &F4Options {
-                max_pairs_per_batch: cap,
-                schedule,
-                // Echelon representatives explicitly. This test's subject is row order reaching
-                // later batches *through* them, and #575's `reduce_batch_rows` default normalizes
-                // a candidate's tail — which is the mechanism, so under it every schedule reaches
-                // the same widths and the measurement below has nothing to observe. That the
-                // default erases this effect is a finding about the default, not a reason to stop
-                // measuring the schedule.
-                reduce_batch_rows: false,
+                pairs: F4Pairs {
+                    max_pairs_per_batch: cap,
+                    schedule,
+                    ..F4Pairs::default()
+                },
+                reduction: F4Reduction {
+                    // Echelon representatives explicitly. This test's subject is row order reaching
+                    // later batches *through* them, and #575's `reduce_batch_rows` default normalizes
+                    // a candidate's tail — which is the mechanism, so under it every schedule reaches
+                    // the same widths and the measurement below has nothing to observe. That the
+                    // default erases this effect is a finding about the default, not a reason to stop
+                    // measuring the schedule.
+                    reduce_batch_rows: false,
+                    ..F4Reduction::default()
+                },
                 ..F4Options::default()
             },
         )

@@ -75,7 +75,10 @@ fn test_resource_limits_are_reported() {
             &f,
             order,
             &F4Options {
-                max_batches: Some(1),
+                limits: F4Limits {
+                    max_batches: Some(1),
+                    ..F4Limits::default()
+                },
                 ..F4Options::default()
             }
         ),
@@ -87,7 +90,10 @@ fn test_resource_limits_are_reported() {
             &f,
             order,
             &F4Options {
-                max_basis_elements: Some(1),
+                limits: F4Limits {
+                    max_basis_elements: Some(1),
+                    ..F4Limits::default()
+                },
                 ..F4Options::default()
             }
         ),
@@ -99,7 +105,10 @@ fn test_resource_limits_are_reported() {
             &f,
             order,
             &F4Options {
-                max_matrix_rows: 1,
+                limits: F4Limits {
+                    max_matrix_rows: 1,
+                    ..F4Limits::default()
+                },
                 ..F4Options::default()
             }
         ),
@@ -111,7 +120,10 @@ fn test_resource_limits_are_reported() {
             &f,
             order,
             &F4Options {
-                max_live_nonzeros: 1,
+                limits: F4Limits {
+                    max_live_nonzeros: 1,
+                    ..F4Limits::default()
+                },
                 ..F4Options::default()
             }
         ),
@@ -134,7 +146,10 @@ fn test_basis_size_limit_covers_the_initial_generators() {
     for order in ALL_ORDERS {
         let f = system(&["x", "y"]);
         let options = F4Options {
-            max_basis_elements: Some(1),
+            limits: F4Limits {
+                max_basis_elements: Some(1),
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         };
         assert_eq!(
@@ -150,7 +165,10 @@ fn test_basis_size_limit_covers_the_initial_generators() {
         // The same system is fine at a limit that covers it, and the basis really is the one the
         // limit was being compared against.
         let options = F4Options {
-            max_basis_elements: Some(2),
+            limits: F4Limits {
+                max_basis_elements: Some(2),
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         };
         let (basis, _) = f4_with_options(&f, order, &options).expect("within limits");
@@ -173,7 +191,10 @@ fn test_basis_size_limit_is_applied_after_normalization() {
         parse("3*y"),
     ];
     let options = F4Options {
-        max_basis_elements: Some(2),
+        limits: F4Limits {
+            max_basis_elements: Some(2),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     assert!(
@@ -205,7 +226,10 @@ fn test_batch_limit_counts_matrices_not_passes() {
             ("default", F4Options::default()),
         ] {
             let options = F4Options {
-                max_batches: Some(0),
+                limits: F4Limits {
+                    max_batches: Some(0),
+                    ..base.limits
+                },
                 ..base
             };
             let (basis, statistics) = f4_with_options(&f, order, &options)
@@ -232,7 +256,10 @@ fn test_batch_limit_counts_matrices_not_passes() {
 
         // And under the baseline specifically, it really is the product criterion.
         let options = F4Options {
-            max_batches: Some(0),
+            limits: F4Limits {
+                max_batches: Some(0),
+                ..F4Limits::baseline()
+            },
             ..F4Options::baseline()
         };
         let (_, statistics) = f4_with_options(&f, order, &options).expect("no matrices needed");
@@ -249,7 +276,10 @@ fn test_batch_limit_counts_matrices_not_passes() {
 fn test_zero_pairs_per_batch_is_rejected() {
     let order = MonomialOrder::Lexicographic;
     let options = F4Options {
-        max_pairs_per_batch: Some(0),
+        pairs: F4Pairs {
+            max_pairs_per_batch: Some(0),
+            ..F4Pairs::default()
+        },
         ..F4Options::default()
     };
     assert!(matches!(
@@ -271,12 +301,18 @@ fn test_generous_limits_change_nothing() {
     let (expected, _) = f4_with_options(&f, order, &F4Options::default()).unwrap();
 
     let options = F4Options {
-        max_batches: Some(10_000),
-        max_basis_elements: Some(10_000),
-        max_matrix_rows: 10_000,
-        max_matrix_columns: 10_000,
-        max_live_nonzeros: 10_000_000,
-        max_pairs_per_batch: Some(10_000),
+        limits: F4Limits {
+            max_batches: Some(10_000),
+            max_basis_elements: Some(10_000),
+            max_matrix_rows: 10_000,
+            max_matrix_columns: 10_000,
+            max_live_nonzeros: 10_000_000,
+            ..F4Limits::default()
+        },
+        pairs: F4Pairs {
+            max_pairs_per_batch: Some(10_000),
+            ..F4Pairs::default()
+        },
         ..F4Options::default()
     };
     assert_eq!(f4_with_options(&f, order, &options).unwrap().0, expected);

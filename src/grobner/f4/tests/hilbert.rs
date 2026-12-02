@@ -31,8 +31,11 @@ fn test_every_hilbert_mode_returns_the_same_basis() {
                         &f,
                         order,
                         &F4Options {
-                            hilbert,
-                            criteria,
+                            pairs: F4Pairs {
+                                hilbert,
+                                criteria,
+                                ..F4Pairs::baseline()
+                            },
                             ..F4Options::baseline()
                         },
                     )
@@ -87,7 +90,10 @@ fn test_observe_is_inert() {
                 &system,
                 order,
                 &F4Options {
-                    hilbert: HilbertSelection::Observe,
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::Observe,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             )
@@ -143,7 +149,10 @@ fn test_the_limiting_modes_do_something() {
             &katsura::<6, G>(),
             order,
             &F4Options {
-                hilbert,
+                pairs: F4Pairs {
+                    hilbert,
+                    ..F4Pairs::default()
+                },
                 ..F4Options::default()
             },
         )

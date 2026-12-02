@@ -32,7 +32,7 @@
 //! *set* of reducer rows and the pair rows' order reach the matrix; exact handle identity is kept
 //! here so the result can be compared with `==`, not because the matrix needs it.
 //!
-//! #861 ships the serial merge behind `F4Options::parallel_symbolic`, with steps below
+//! #861 ships the serial merge behind `F4Parallel::symbolic`, with steps below
 //! `min_frontier` interned straight into the columns on the caller (no candidates, no scratch).
 //! The sharded merge and the replay entry points remain `research-work` instruments.
 #![cfg_attr(not(feature = "research-work"), allow(dead_code))]
@@ -1544,9 +1544,11 @@ thread_local! {
 }
 
 /// Run `f` with live F4 on this thread taking [`symbolic_preprocessing_interned`] under `config`,
-/// whatever [`F4Options::parallel_symbolic`](super::F4Options::parallel_symbolic) says, and return
+/// whatever [`F4Parallel::symbolic`] says, and return
 /// the reports of every batch it served, summed. Each F4 run's batches share one
 /// [`InternScratch`], freed when the run returns.
+///
+/// [`F4Parallel::symbolic`]: crate::grobner::F4Parallel::symbolic
 #[cfg(feature = "research-work")]
 pub fn with_live<R>(config: InternConfig, f: impl FnOnce() -> R) -> (R, InternReport) {
     struct Reset(Option<(InternConfig, InternReport)>);
@@ -1622,11 +1624,10 @@ thread_local! {
         const { std::cell::Cell::new(None) };
 }
 
-/// Called by the F4 batch loop where it checks [`F4Options::max_wall_time`]: `Some` once a batch
+/// Called by the F4 batch loop where it checks [`F4Limits::max_wall_time`]: `Some` once a batch
 /// has been reduced, which is when the loop's own check starts to apply, so the parallel closure
 /// honors the budget under the same rule; `None` before that.
 ///
-/// [`F4Options::max_wall_time`]: super::F4Options::max_wall_time
 pub(crate) fn arm_deadline(armed: Option<(Instant, Duration)>) {
     DEADLINE.set(armed);
 }
@@ -1634,7 +1635,7 @@ pub(crate) fn arm_deadline(armed: Option<(Instant, Duration)>) {
 /// The configuration `options` asks for, or `None` for the serial closure (#861).
 pub(crate) fn configured(options: &super::F4Options) -> Option<InternConfig> {
     use super::ParallelSymbolic;
-    let workers = options.parallel_symbolic.workers();
+    let workers = options.parallel.symbolic.workers();
     (workers > 1).then_some(InternConfig {
         workers,
         merge: Merge::Serial,
@@ -1645,7 +1646,7 @@ pub(crate) fn configured(options: &super::F4Options) -> Option<InternConfig> {
     })
 }
 
-/// The live F4 hook: `Some` when [`F4Options::parallel_symbolic`] (or, under `research-work`, a
+/// The live F4 hook: `Some` when [`F4Parallel::symbolic`] (or, under `research-work`, a
 /// [`with_live`] override on this thread) asks for a team, the batch is uncached and the field can
 /// be shared across threads; `None` sends the caller down the serial closure.
 ///
@@ -1655,7 +1656,7 @@ pub(crate) fn configured(options: &super::F4Options) -> Option<InternConfig> {
 /// [`F4Error::StoppedByObserver`]) or by the armed wall-time budget (as
 /// [`F4Error::TimeBudgetExceeded`]).
 ///
-/// [`F4Options::parallel_symbolic`]: super::F4Options::parallel_symbolic
+/// [`F4Parallel::symbolic`]: super::F4Parallel::symbolic
 pub(crate) fn live<const N: usize, F: FiniteField>(
     basis: &MonicBasis<N, F>,
     pairs: &[CriticalPair<N>],
@@ -1686,9 +1687,9 @@ pub(crate) fn live<const N: usize, F: FiniteField>(
     let job = LiveJob {
         basis,
         pairs,
-        max_rows: options.max_matrix_rows,
-        selection: options.reducer_selection,
-        multiples: options.pair_multiples,
+        max_rows: options.limits.max_matrix_rows,
+        selection: options.reduction.reducer_selection,
+        multiples: options.pairs.pair_multiples,
         config,
         scratch: &mut cache.intern,
         limits: Limits {

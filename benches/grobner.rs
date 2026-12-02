@@ -20,7 +20,7 @@ use zeebra::{
     fields::Zp2147483647,
     grobner::{
         benchmark_systems::{cyclic, katsura, planted},
-        buchberger, f4, f4_with_options, F4Options, GradedEngine,
+        buchberger, f4, f4_with_options, F4Options, F4Reduction, GradedEngine,
     },
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
@@ -155,7 +155,10 @@ fn bench_adaptive<const N: usize>(
     for &order in &GRADED {
         for engine in [GradedEngine::Conventional, GradedEngine::Adaptive] {
             let options = F4Options {
-                graded_engine: engine,
+                reduction: F4Reduction {
+                    graded_engine: engine,
+                    ..F4Reduction::default()
+                },
                 ..F4Options::default()
             };
             group.bench_with_input(

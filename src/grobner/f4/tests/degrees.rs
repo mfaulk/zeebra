@@ -14,7 +14,10 @@ fn test_profiling_degrees_changes_nothing() {
                 &f,
                 order,
                 &F4Options {
-                    profile_degrees: true,
+                    diagnostics: F4Diagnostics {
+                        profile_degrees: true,
+                        ..F4Diagnostics::default()
+                    },
                     ..F4Options::default()
                 },
             )
@@ -52,7 +55,10 @@ fn test_profiling_degrees_changes_nothing() {
 fn test_the_degree_profile_reconciles_with_the_totals() {
     type G = Zp2147483647;
     let options = F4Options {
-        profile_degrees: true,
+        diagnostics: F4Diagnostics {
+            profile_degrees: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     };
 
@@ -150,7 +156,10 @@ fn test_the_degree_profile_reconciles_with_the_totals() {
 fn test_the_matrix_degree_is_at_least_the_selection_degree() {
     type G = Zp2147483647;
     let options = F4Options {
-        profile_degrees: true,
+        diagnostics: F4Diagnostics {
+            profile_degrees: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     };
 
@@ -186,8 +195,14 @@ fn test_a_failed_computation_retains_its_degree_profile() {
 
     // Large enough that several degrees complete before the budget bites.
     let budget = F4Options {
-        max_live_nonzeros: 4_000,
-        profile_degrees: true,
+        limits: F4Limits {
+            max_live_nonzeros: 4_000,
+            ..F4Limits::default()
+        },
+        diagnostics: F4Diagnostics {
+            profile_degrees: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     };
     let (result, statistics) = f4_reported(&katsura::<6, G>(), order, &budget);
@@ -345,7 +360,10 @@ fn test_the_sequence_maximum_agrees_with_max_pair_degree() {
 fn test_the_sequence_agrees_with_the_per_degree_profile() {
     type G = Zp2147483647;
     let options = F4Options {
-        profile_degrees: true,
+        diagnostics: F4Diagnostics {
+            profile_degrees: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     };
 
@@ -451,7 +469,10 @@ fn test_descents_in_the_sequence_are_within_the_regression_count() {
 fn test_a_failed_computation_retains_its_degree_sequence() {
     type G = Zp2147483647;
     let options = F4Options {
-        max_batches: Some(3),
+        limits: F4Limits {
+            max_batches: Some(3),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (_, statistics) = f4_reported(&katsura::<5, G>(), MonomialOrder::Lexicographic, &options);
