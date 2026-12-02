@@ -48,6 +48,14 @@ class CampaignRecord(unittest.TestCase):
         self.assertIn(dict(exponents=[0, 1], coefficient=['29']), r['equations'][2])
         self.assertEqual(r['normalized_input_digest'], campaign.corpus_lineage.input_digest(r))
 
+    def test_bilinear_row_carries_its_block_split(self):
+        row = signed(dict(ROW, name='bilinear-1x1-s3'))
+        r = campaign.record(row, 'sig_f4_study', REVISION)
+        self.assertEqual(r['generator']['parameters'], dict(n=2, x=1, y=1, seed=3))
+        self.assertEqual(r['lineage']['family_id'], 'zb/bilinear')
+        with self.assertRaises(ValueError):
+            campaign.parameters('bilinear-1x1')
+
     def test_unseeded_classical_row(self):
         r = campaign.record(KATSURA_4, 'm33_qualify', REVISION)
         self.assertEqual(r['id'], 'katsura-4@wide64')

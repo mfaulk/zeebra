@@ -18,7 +18,9 @@
 //! also `--field gf31`, and n = 15, 18, 20 at gf31 and gf32003), each in the external contract's canonical form, as M33's candidate pool is digested
 //! (`research/m33-baseline/admission.py`); `--input-only` prints the row's digest, variables and
 //! generators and solves nothing. The classical families go up to 16 variables. A run takes 15 or
-//! 16 at m31 and wide64 only (#1442).
+//! 16 at m31 and wide64 only (#1442). `bilinear-KxL-sS` is #1034's census row: `K + L` planted affine
+//! bilinear equations at full support, the first `K` variables being the `x` block, at m31, wide64,
+//! gf31 and gf32003 up to 18 variables.
 //!
 //! Every complete run reports `basis_m33`, the `m33-basis-v1` digest
 //! (`tools/external/basis_digest.py`) every M33 solver is compared by. `--digest-only` skips the
@@ -117,7 +119,7 @@ use zeebra::{
         Zp2147483647, Zp31, Zp32003,
     },
     grobner::{
-        benchmark_systems::{cyclic, eco, katsura, noon},
+        benchmark_systems::{bilinear, cyclic, eco, katsura, noon, BilinearSpec},
         certify_f4_output_with_workers,
         differential::polynomial_to_string,
         external::{corpus, ExternalSolver, FieldSpec, Instance, Limits, SingularSolver, Task},
@@ -783,8 +785,64 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
         }
         sized!(4 5 6 7 8 9 10 11 12 13 14 15 16)
     }
+    /// #1034's census spec at `x + y` variables and as many equations (#1442).
+    fn census<F: FiniteField>(
+        name: &str,
+        x: usize,
+        y: usize,
+        seed: u64,
+        p: u64,
+    ) -> Option<Instance> {
+        let equations = x.checked_add(y).filter(|_| x > 0 && y > 0)?;
+        let spec = BilinearSpec {
+            x_variables: x,
+            equations,
+            affine: true,
+            support_per_mille: 1000,
+            perturbation: 0,
+            planted: true,
+            seed,
+        };
+        macro_rules! sized {
+            ($($k:literal)*) => {
+                match equations {
+                    $($k => render(name, "bilinear", &bilinear::<$k, F>(&spec).generators, p),)*
+                    _ => return None,
+                }
+            };
+        }
+        let instance = sized!(4 5 6 7 8 9 10 11 12 13 14 15 16 17 18);
+        Some(instance.transformed(format!(
+            "seeded affine bilinear generation (#1034): seed {seed}, blocks {x} + {y}, \
+             m = {equations}, full support, constant planted"
+        )))
+    }
     let p = modulus(field);
     let refused = || format!("--generate has no generator for {name}");
+    if let Some(row) = name.strip_prefix("bilinear-") {
+        let (shape, seed) = row.split_once("-s").ok_or_else(refused)?;
+        let (x, y) = shape.split_once('x').ok_or_else(refused)?;
+        let size = |t: &str| t.parse::<usize>().map_err(|_| refused());
+        let (x, y) = (size(x)?, size(y)?);
+        let seed = seed.parse::<u64>().map_err(|_| refused())?;
+        if equations.is_some() {
+            return Err("--m does not apply to bilinear rows".into());
+        }
+        let instance = match field {
+            "m31" => census::<Zp2147483647>(name, x, y, seed, p),
+            "wide64" => census::<Wide>(name, x, y, seed, p),
+            "gf31" => census::<Zp31>(name, x, y, seed, p),
+            "gf32003" => census::<Zp32003>(name, x, y, seed, p),
+            _ => None,
+        }
+        .ok_or_else(refused)?;
+        return Ok(Input {
+            digest: instance.digest(),
+            variables: instance.variables.clone(),
+            generators: instance.system.clone(),
+            transformation: instance.transformation.clone(),
+        });
+    }
     let (stem, seed) = match name.rsplit_once("-s") {
         Some((stem, seed)) if stem.starts_with("mq-random-") || stem.starts_with("mq-dense-") => {
             (stem, Some(seed.parse::<u64>().map_err(|_| refused())?))
@@ -2569,6 +2627,48 @@ mod tests {
         assert_eq!(planted.generators.len(), 12);
         assert_eq!(unplanted.generators.len(), 12);
         assert_ne!(planted.digest, unplanted.digest);
+    }
+
+    /// #1442: `bilinear-KxL-sS` is #1034's census instance, at every shape #1449's ladder names.
+    #[test]
+    fn generate_builds_the_census_bilinear_rows() {
+        let spec = BilinearSpec {
+            x_variables: 7,
+            equations: 14,
+            affine: true,
+            support_per_mille: 1000,
+            perturbation: 0,
+            planted: true,
+            seed: 1,
+        };
+        let names: Vec<String> = (1..=14).map(|i| format!("x{i}")).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let census: Vec<String> = bilinear::<14, Zp2147483647>(&spec)
+            .generators
+            .iter()
+            .map(|p| polynomial_to_string(p, &refs, ORDER))
+            .collect();
+        let row = generated("m31", "bilinear-7x7-s1").unwrap();
+        assert_eq!(row.variables, names);
+        assert_eq!(row.generators, census);
+        for (shape, n) in [("8x8", 16), ("4x12", 16), ("9x9", 18)] {
+            for field in ["m31", "wide64"] {
+                let row = generated(field, &format!("bilinear-{shape}-s2")).unwrap();
+                assert_eq!((row.variables.len(), row.generators.len()), (n, n));
+            }
+        }
+        let digest = |name| generated("m31", name).unwrap().digest;
+        assert_ne!(digest("bilinear-8x8-s1"), digest("bilinear-8x8-s2"));
+        assert_ne!(digest("bilinear-8x8-s1"), digest("bilinear-4x12-s1"));
+        for refused in [
+            "bilinear-7x7",
+            "bilinear-14-s1",
+            "bilinear-0x8-s1",
+            "bilinear-20x20-s1",
+        ] {
+            assert!(generated("m31", refused).is_err(), "{refused}");
+        }
+        assert!(generated_shaped("m31", "bilinear-7x7-s1", Some(15)).is_err());
     }
 
     /// `--m` sets the dense rows' equation count; without it the row is `2n`, unchanged.

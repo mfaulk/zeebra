@@ -32,8 +32,14 @@ TOOLS = {'sig_f4_study': 'examples/sig_f4_study.rs', 'm33_qualify': 'examples/m3
 # `katsura-15`, `mq-dense-26-s26`, `mq-dense-unplanted-22-s0`, `mq-full-16-s1`.
 NAME = re.compile(r'(?P<family>[a-z][a-z-]*?)-(?P<n>[0-9]+)(?:-s(?P<seed>[0-9]+))?')
 
+# `bilinear-8x8-s1`: the x and y block sizes.
+BILINEAR = re.compile(r'bilinear-(?P<x>[0-9]+)x(?P<y>[0-9]+)-s(?P<seed>[0-9]+)')
+
 
 def parameters(name):
+    if b := BILINEAR.fullmatch(name):
+        x, y, seed = int(b['x']), int(b['y']), int(b['seed'])
+        return 'bilinear', dict(n=x + y, x=x, y=y, seed=seed), seed
     m = NAME.fullmatch(name)
     if not m:
         raise ValueError(f'{name}: not a generated row name (family-N or family-N-sS)')
