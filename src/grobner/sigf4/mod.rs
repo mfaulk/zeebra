@@ -141,6 +141,10 @@ pub struct SigF4Options {
     /// columns on each target; Noon's wide, sparse batches do not, and keep the touched words.
     /// A run's first batch never scans. On by default.
     pub column_scan: bool,
+    /// #1434: answer the reducer search from an index over the basis's leads when a column has
+    /// many elements left to scan. The reducer chosen is the scan's, so every batch is unchanged.
+    /// Off, the search scans every element added since the column's cached search. On by default.
+    pub lead_index: bool,
     /// #1240 prototype: hold each signature-basis term as its run-wide monomial-table id and its
     /// coefficient, in place of the monomial, coefficient and additive hash. Every batch and basis
     /// is unchanged. Off by default.
@@ -221,6 +225,7 @@ impl Default for SigF4Options {
             prime64_lane: false,
             prime64_lane_min_reuse: 4,
             column_scan: true,
+            lead_index: true,
             id_terms: false,
             lane_min_entries: 0,
             #[cfg(feature = "research-sigf4")]
@@ -404,6 +409,9 @@ pub struct SigF4Statistics {
     /// Every pending entry queued, in order, with its source (#1185's exactness oracle).
     #[cfg(test)]
     pub(crate) pair_trace: Vec<String>,
+    /// Reducer searches the lead index answered (#1434).
+    #[cfg(test)]
+    pub(crate) lead_index_queries: u64,
     /// #901's elimination split and glue clocks; collected only under `research-sigf4-split`.
     #[cfg(feature = "research-sigf4-split")]
     pub split: SplitLog,
