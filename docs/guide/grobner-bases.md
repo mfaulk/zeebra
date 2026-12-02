@@ -78,6 +78,53 @@ hypothesis certificates reject block orders as ungraded. General partitions,
 nested or weighted blocks remain outside this API. No performance gain is claimed;
 comparator timing would require a separate pinned measurement.
 
+## Saturation, ideal quotients and intersections
+
+`grobner::{saturate, ideal_quotient, intersect}` (#1356) are the standard elimination
+constructions on the two-block order above. Each adds one variable `t` and keeps the basis
+elements free of it:
+
+| Operation | Construction |
+|---|---|
+| `saturate(I, g)`: `I : g^∞ = {f : g^k f ∈ I for some k}` | `(I + ⟨1 − t·g⟩) ∩ k[x]` |
+| `intersect(I, J)`: `I ∩ J` | `(t·I + (1 − t)·J) ∩ k[x]` |
+| `ideal_quotient(I, g)`: `I : g = {f : g·f ∈ I}` | `(1/g)·(I ∩ ⟨g⟩)` |
+
+Saturation is how a degenerate component is removed before solving: `V(I : g^∞)` is the closure of
+`V(I)` minus the zeros of `g`.
+
+```rust
+use zeebra::{fields::Zp32003, grobner::{ideal_quotient, saturate, F4Options},
+             MonomialOrder, MultivariatePolynomial};
+let parse = |text| MultivariatePolynomial::<2, Zp32003>::parse(text, ["x", "y"]).unwrap();
+let order = MonomialOrder::GradedReverseLexicographic;
+// The line x = 0 and the point (1, 0). Saturating by x keeps only the point.
+let ideal = [parse("x*y"), parse("x^2-x")];
+let point = saturate::<2, 3, _>(&ideal, &parse("x"), order, &F4Options::default()).unwrap();
+assert_eq!(point, vec![parse("x-1"), parse("y")]);
+// One quotient by x is already enough here.
+let once = ideal_quotient::<2, 3, _>(&ideal, &parse("x"), order, &F4Options::default()).unwrap();
+assert_eq!(once, point);
+```
+
+**The second width.** Stable Rust cannot write `N + 1` in a type, so the caller names the extended
+width: `saturate::<N, M, _>` with `M = N + 1`, checked at compile time. `AffineElimination::project`
+takes its second width the same way.
+
+**Results and limits.** Each answer is the reduced Gröbner basis under the `order` passed. Saturating
+or dividing by zero gives the unit ideal. Every F4 run is under the caller's `F4Options`, so a budget
+returns `IdealOperationError::F4` with the typed stop, as `f4_with_options` does.
+
+**Saturation by a variable** has a cheaper route when the ideal is homogeneous.
+`saturate_by_variable(I, i, ..)` takes a grevlex basis with `x_i` last and divides each element by
+the largest power of `x_i` that divides it (Bayer). That needs no extra variable, but it is only
+correct for homogeneous ideals, so any other input returns `IdealOperationError::NotHomogeneous`.
+Use `saturate` with `g = x_i` there.
+
+The differential sweep against Singular (#1356, item 4) has not run yet. The module's tests check
+known answers and that the two saturation routes agree. They also check that `I : g^k` reaches
+`I : g^∞`.
+
 ## Weighted monomial orders
 
 `MonomialOrder::Weighted` grades by a weighted degree `Σ wᵢeᵢ` instead of the total degree, with a
