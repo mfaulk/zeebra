@@ -2999,6 +2999,8 @@ fn subtract_shared<F: FiniteField>(
     mut touch: impl FnMut(usize),
 ) {
     debug_assert_eq!(columns.len(), values.len(), "a coefficient per column");
+    prefetch_ahead(columns);
+    prefetch_ahead(values);
     let (columns, values) = (&columns[1..], &values[1..]);
     let mut subtract = |cc: u32, v: &F| {
         let cc = cc as usize;
@@ -3014,6 +3016,27 @@ fn subtract_shared<F: FiniteField>(
         subtract(columns[0], &values[0]);
         subtract(columns[1], &values[1]);
     }
+}
+
+/// Asks for the two cache lines after a slice's first, where the target has a prefetch.
+///
+/// A shared pivot is two arrays, so each application starts two streams the hardware prefetcher
+/// has to find, against a field pivot's one (#1415).
+#[inline(always)]
+fn prefetch_ahead<T>(slice: &[T]) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use core::arch::x86_64::{_mm_prefetch, _MM_HINT_T0};
+        let first = slice.as_ptr().cast::<i8>();
+        // SAFETY: a prefetch reads no memory and faults on no address.
+        #[allow(unused_unsafe)]
+        unsafe {
+            _mm_prefetch::<_MM_HINT_T0>(first.wrapping_add(64));
+            _mm_prefetch::<_MM_HINT_T0>(first.wrapping_add(128));
+        }
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = slice;
 }
 
 /// How many cells [`Workspace::reduce_scanning`] tests at once while skipping a run of zeros.
