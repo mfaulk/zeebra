@@ -380,6 +380,7 @@ impl<F: FiniteField> Synthetic<F> {
             scan: false,
             lane: None,
             field_copies: true,
+            charged_cell: 0,
         }
     }
 

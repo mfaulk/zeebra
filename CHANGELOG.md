@@ -39,6 +39,12 @@ change to `y` may break the public API.
   `allocator=system`, not `allocator=grobx-small-blocks`, and the driver's `allocator` field
   says the same. grobx 0.155.1 forwards every request to the system allocator; records made
   before this carry the old string and the driver's old build identity.
+- The signature engine's live budget charges a batch the same whether or not it reduces in a lane
+  (#1384). Rows are charged in field form and the workspace at the cells of the lane the field and
+  options allow. Over a prime between 46,337 and 2^31 the 31-bit lane's per-worker reuse rule had
+  made the charge, and so a `TooManyLiveBytes` refusal, depend on the worker count. A batch that
+  took the lane is now charged more over `u64`-backed fields such as `Zp2147483647`, whose field
+  entries are twice a lane entry's width.
 - `interpolate` no longer builds an inverse domain over a power-sequence domain (#1465). It runs
   the forward transform and reads the outputs in reverse, so the per-call batch inversion and
   `n`-element table are gone, and `FFTDomain::inverse` of such a domain is a reversed copy.

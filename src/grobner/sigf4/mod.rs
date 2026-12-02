@@ -84,11 +84,13 @@ pub struct SigF4Options {
     /// (M31-S2, #904) instead of design 2's serial pass. Every result row equals design 1's.
     pub parallel_cascade: bool,
     /// Bytes one batch's elimination may hold as one worker's serial cascade holds them: its
-    /// sparse rows and their lane forms, the pivot maps, one workspace and each final row.
+    /// sparse rows, the pivot maps, one workspace and each final row.
     /// Crossing it abandons the batch with [`F4Error::TooManyLiveBytes`]. `None` is unbounded.
     ///
     /// The charge is the same at every `workers` and on either cascade (#1271), so a refusal does
-    /// not depend on the team. A schedule's own bytes are not charged and are reported as
+    /// not depend on the team. Rows are charged in field form, and the workspace at the cells of
+    /// the lane the field and options allow, whether or not a batch reduces in it (#1384): the
+    /// 31-bit and 64-bit lanes' reuse rules are per worker. A schedule's own bytes are not charged and are reported as
     /// [`SigF4Statistics::claim_peak_scratch_bytes`]; this does not bound the process's memory.
     ///
     /// The final interreduction's matrix answers to it too (#1291): it holds at most the entries
