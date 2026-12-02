@@ -9,6 +9,9 @@ change to `y` may break the public API.
 
 ### Added
 
+- `F4Options::signature_id_terms` (#1240), on at every preset: passes `SigF4Options::id_terms`
+  through `GradedEngine::Adaptive`. Adding the field breaks an exhaustive `F4Options` literal;
+  `..F4Options::default()` is unaffected.
 - `grobner::ColumnBasis` and `grobner::f4_columns_reported` (#1342): the Gröbner basis as sparse
   rows over one shared, descending monomial list, at `size_of::<(u32, F)>()` bytes a term, beside
   the `Vec<MultivariatePolynomial>` entry points, which are unchanged. On
@@ -78,6 +81,10 @@ change to `y` may break the public API.
 
 ### Changed
 
+- `SigF4Options::id_terms` is on by default (#1240): the signature engine holds each basis term
+  as a monomial-table id and a coefficient. Bases, batches and work counters are unchanged, and
+  the engine's peak memory is lower (`docs/research/m37-id-terms-default.md`). Set it to `false`
+  for the previous layout.
 - The signature engine finds reducers through an index over the basis leads (#1434) when its
   per-column scan would be long. The basis and every statistic are unchanged. Switched in one
   binary on the bench host, Noon-9 is 1.11–1.14× faster and Noon-10 1.28× at one worker

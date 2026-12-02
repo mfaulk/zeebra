@@ -594,10 +594,15 @@ fn test_raised_column_interreduction_budget_keeps_the_basis() {
     assert_eq!(raised.unwrap(), f4(&system, GREVLEX).unwrap());
 }
 
-/// Hashing new elements' terms is clocked on its own, inside bookkeeping (#971 Gate C).
+/// Hashing new elements' terms is clocked on its own, inside bookkeeping (#971 Gate C). Only
+/// full terms carry hashes; id-backed terms have none to compute.
 #[test]
 fn test_element_hashing_is_clocked_inside_bookkeeping() {
-    let (result, s) = sig_f4_reported(&katsura::<6, Zp32003>(), GREVLEX, &SigF4Options::default());
+    let full = SigF4Options {
+        id_terms: false,
+        ..SigF4Options::default()
+    };
+    let (result, s) = sig_f4_reported(&katsura::<6, Zp32003>(), GREVLEX, &full);
     result.unwrap();
     assert!(s.element_hashing > std::time::Duration::ZERO);
     assert!(s.element_hashing <= s.bookkeeping);
@@ -1345,7 +1350,11 @@ fn id_terms_agree<const N: usize, F: FiniteField>(
         id_terms: true,
         ..options.clone()
     };
-    let (expected, before) = sig_f4_reported(system, order, options);
+    let full = SigF4Options {
+        id_terms: false,
+        ..options.clone()
+    };
+    let (expected, before) = sig_f4_reported(system, order, &full);
     let (actual, after) = sig_f4_reported(system, order, &ids);
     assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
     assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
@@ -1434,7 +1443,7 @@ fn test_id_terms_keep_the_batches_and_basis() {
 }
 
 /// #1240: id-backed terms hold the basis in a table id and a coefficient per term, which on a
-/// 32-bit field is 8 bytes against the default's monomial, coefficient and hash.
+/// 32-bit field is 8 bytes against the full terms' monomial, coefficient and hash.
 #[test]
 fn test_id_terms_shrink_the_basis_terms() {
     let system = dense_quadratics::<8, crate::fields::Zp31>(3);
@@ -1446,17 +1455,25 @@ fn test_id_terms_shrink_the_basis_terms() {
     let per_term = size_of::<Monomial<8>>() + size_of::<crate::fields::Zp31>() + 8;
     assert!(
         full >= terms * per_term,
-        "default {full} < {terms} × {per_term}"
+        "full {full} < {terms} × {per_term}"
     );
     assert!(ids >= terms * 8, "ids {ids} < {terms} × 8");
-    assert!(ids < full / 4, "ids {ids} against default {full}");
+    assert!(ids < full / 4, "ids {ids} against full {full}");
 }
 
-/// #1240: id-backed terms are opt-in.
+/// #1240: id-backed terms are the default, on the forced engine and through the dispatcher.
 #[test]
-fn test_id_terms_are_off_by_default() {
-    assert!(!SigF4Options::default().id_terms);
-    assert!(!checked_any_graded().id_terms);
+fn test_id_terms_are_on_by_default() {
+    assert!(SigF4Options::default().id_terms);
+    assert!(checked_any_graded().id_terms);
+    for options in [
+        crate::grobner::F4Options::default(),
+        crate::grobner::F4Options::recommended(),
+        crate::grobner::F4Options::baseline(),
+    ] {
+        assert!(options.signature_id_terms);
+        assert!(super::dispatch::signature_options::<Zp32003>(&options, 1).id_terms);
+    }
 }
 
 /// #961: a reducer multiple of the batch's degree whose lead an element of smaller signature has

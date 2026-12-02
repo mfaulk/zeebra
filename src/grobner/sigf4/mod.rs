@@ -150,9 +150,10 @@ pub struct SigF4Options {
     /// many elements left to scan. The reducer chosen is the scan's, so every batch is unchanged.
     /// Off, the search scans every element added since the column's cached search. On by default.
     pub lead_index: bool,
-    /// #1240 prototype: hold each signature-basis term as its run-wide monomial-table id and its
+    /// #1240: hold each signature-basis term as its run-wide monomial-table id and its
     /// coefficient, in place of the monomial, coefficient and additive hash. Every batch and basis
-    /// is unchanged. Off by default.
+    /// is unchanged. On by default (`docs/research/m37-id-terms-default.md`); off restores the
+    /// full terms, which #933's symbolic replay needs.
     pub id_terms: bool,
     /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
     /// together, known before any row is converted. `0`, the default, admits every batch.
@@ -236,7 +237,7 @@ impl Default for SigF4Options {
             prime64_lane_min_reuse: 4,
             column_scan: true,
             lead_index: true,
-            id_terms: false,
+            id_terms: true,
             lane_min_entries: 0,
             #[cfg(feature = "research-sigf4")]
             carry: None,
@@ -383,7 +384,8 @@ pub struct SigF4Statistics {
     pub signature_basis_term_bytes: usize,
     /// Pair generation, the queue and every criterion: the bookkeeping RFC §5 leaves unpriced.
     pub bookkeeping: Duration,
-    /// The part of `bookkeeping` spent hashing new elements' terms for the monomial table.
+    /// The part of `bookkeeping` spent hashing new elements' terms for the monomial table. Zero
+    /// under [`SigF4Options::id_terms`], which keeps no hashes.
     pub element_hashing: Duration,
     /// The part of `bookkeeping` spent selecting each batch's targets from the pending pairs;
     /// the rest is inserting new elements and creating their pairs.
