@@ -1922,3 +1922,90 @@ fn test_a_false_zero_is_refused_under_the_parallel_cascade() {
     let (result, _) = sig_f4_reported(&katsura::<4, Zp32003>(), GREVLEX, &options);
     assert!(matches!(result, Err(SigF4Error::Unsupported { .. })));
 }
+
+/// The column entry point's basis as polynomials, checked to be descending rows with monic leads;
+/// `in_columns` is whether interreduction stayed in the engine's columns.
+fn columns_agree<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+    in_columns: bool,
+) {
+    let expected = sig_f4_reported(system, order, options).0.unwrap();
+    let (columns, s) = super::sig_f4_columns_reported(system, order, options);
+    let columns = columns.unwrap();
+    assert_eq!(s.interreduction_in_columns, in_columns);
+    assert_eq!(s.reduced_basis_elements, expected.len());
+    assert_eq!(columns.order(), order);
+    assert!(columns
+        .columns()
+        .windows(2)
+        .all(|w| order.cmp(&w[0], &w[1]).is_gt()));
+    for (i, p) in expected.iter().enumerate() {
+        let (lead, c) = columns.terms(i).next().unwrap();
+        assert_eq!((*lead, *c), (p.leading_monomial(order), F::one()));
+        assert!(columns.row(i).windows(2).all(|w| w[0].0 < w[1].0));
+        assert_eq!(&columns.polynomial(i), p, "element {i}");
+    }
+    assert_eq!(columns.into_polynomials(), expected, "bases differ");
+}
+
+/// #1342: the column basis is the polynomial entry point's basis, element for element in the same
+/// order, at a 31-bit and a 64-bit prime on 1 and 4 workers, with and without id-backed terms.
+#[test]
+fn test_column_basis_is_the_polynomial_basis() {
+    for workers in [1, 4] {
+        for id_terms in [false, true] {
+            let options = SigF4Options {
+                workers,
+                parallel_cascade: workers > 1,
+                id_terms,
+                ..SigF4Options::default()
+            };
+            columns_agree(&katsura::<7, Zp2147483647>(), GREVLEX, &options, true);
+            columns_agree(&eco::<8, Zp2147483647>(), GREVLEX, &options, true);
+            columns_agree(&katsura::<7, Wide>(), GREVLEX, &options, true);
+            columns_agree(&eco::<8, Wide>(), GREVLEX, &options, true);
+            columns_agree(&noon::<5, Goldilocks>(), GREVLEX, &options, true);
+        }
+    }
+}
+
+/// #1342: the routes that build polynomials (a refused sweep, an inconsistent input) and
+/// certification give the column entry point the same basis.
+#[test]
+fn test_column_basis_survives_the_polynomial_routes() {
+    let refused = SigF4Options {
+        interreduction_live_entries: Some(10),
+        ..SigF4Options::default()
+    };
+    columns_agree(&katsura::<6, Goldilocks>(), GREVLEX, &refused, false);
+    let certify = SigF4Options {
+        certify: true,
+        ..SigF4Options::default()
+    };
+    columns_agree(&katsura::<6, Zp2147483647>(), GREVLEX, &certify, true);
+    let x = MultivariatePolynomial::<2, Zp13>::parse("x", ["x", "y"]).unwrap();
+    let inconsistent = [x.clone(), x + MultivariatePolynomial::one()];
+    columns_agree(&inconsistent, GREVLEX, &SigF4Options::default(), false);
+}
+
+/// #1342: the sweep frees each matrix row once no later seed can read it, and reports the
+/// counters it reported while it held every row, whichever form the basis is returned in.
+#[test]
+fn test_column_basis_keeps_the_interreduction_counters() {
+    let system = eco::<8, Wide>();
+    let (_, polynomials) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
+    let (_, columns) = super::sig_f4_columns_reported(&system, GREVLEX, &SigF4Options::default());
+    let counters = |s: &super::SigF4Statistics| {
+        (
+            s.interreduction_rows,
+            s.interreduction_products,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+            s.interreduction_peak_nonzeros,
+        )
+    };
+    assert!(polynomials.interreduction_products > 0);
+    assert_eq!(counters(&columns), counters(&polynomials));
+}

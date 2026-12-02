@@ -50,7 +50,10 @@ pub mod variants;
 use std::time::Duration;
 
 use crate::{
-    grobner::f4::{F4Error, F4Options, ParallelForward, ParallelSymbolic},
+    grobner::{
+        column_basis::ColumnBasis,
+        f4::{F4Error, F4Options, ParallelForward, ParallelSymbolic},
+    },
     poly::MonomialOrder,
     FiniteField, MultivariatePolynomial,
 };
@@ -601,6 +604,20 @@ pub fn sig_f4_reported<const N: usize, F: FiniteField>(
     let mut statistics = SigF4Statistics::default();
     let result = engine::run(generators, order, options, &mut statistics);
     (result, statistics)
+}
+
+/// As [`sig_f4_reported`], with the basis as a [`ColumnBasis`] (#1342): the same elements in the
+/// same order. When final interreduction stays in the engine's columns, its reduced rows are
+/// returned as they are; a carry, a hand-off, an inconsistent input and the polynomial fallback
+/// build polynomials and convert them. Certification reads a copy as polynomials.
+pub fn sig_f4_columns_reported<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+) -> (Result<ColumnBasis<N, F>, SigF4Error>, SigF4Statistics) {
+    let mut statistics = SigF4Statistics::default();
+    let result = engine::run_as(generators, order, options, &mut statistics, None, true);
+    (result.map(|basis| basis.into_columns(order)), statistics)
 }
 
 /// Conventional F4's options for a leg that finishes a signature run (#1076's carry, #1140's
