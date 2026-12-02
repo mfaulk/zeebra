@@ -1046,7 +1046,7 @@ pub struct F4Options {
     /// engine the dispatcher runs: each signature-basis term is held as a monomial-table id and a
     /// coefficient. The basis and every batch are unchanged. Conventional F4 ignores it.
     ///
-    /// Off at every preset.
+    /// On at every preset; off restores the full terms.
     pub signature_id_terms: bool,
 
     /// #1184's opt-in Monte Carlo zero skipping on conventional F4. See
@@ -1104,7 +1104,7 @@ impl F4Options {
             lane_min_entries: 0,
             signature_prime31_lane: false,
             signature_prime64_lane: false,
-            signature_id_terms: false,
+            signature_id_terms: true,
             monte_carlo: None,
         }
     }

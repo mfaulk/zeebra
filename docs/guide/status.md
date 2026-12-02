@@ -78,10 +78,10 @@ records every attempt, including those that failed or hit a limit.
   wired into either engine. Laptop development figures put it only 1.1–1.6× ahead of the lane
   kernel on that residual, so the dense-MQ gap is in how much work there is, not in the arithmetic
   ([note](../research/blocked-dense-elimination.md)).
-- The signature engine can hold its basis terms as monomial-table ids (`SigF4Options::id_terms`,
-  opt-in), which gives bit-identical bases. On laptop development rows it lowers peak RSS by
-  12–54% at unchanged wall ([note](../research/sigf4-id-terms.md)). The pinned measurement and the
-  decision on whether to keep it wait for the bench host.
+- The signature engine holds its basis terms as monomial-table ids (`SigF4Options::id_terms`,
+  on by default since #1240), which gives bit-identical bases. With the basis returned as a
+  `ColumnBasis`, the library's peak is 38–52% lower on twenty development rows and no row is
+  slower ([note](../research/m37-id-terms-default.md)).
 - A matrix-level comparison against FFLAS-FFPACK, SpaSM, M4RI and FLINT (separate processes,
   verified entry for entry before timing) has a laptop development read: on pinned F4 batches
   Zeebra's elimination is ahead of all four. It is behind on dense small-prime and 64-bit matrices
