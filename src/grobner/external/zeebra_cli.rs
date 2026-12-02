@@ -26,11 +26,15 @@ use super::{
 use crate::MonomialOrder;
 
 /// The largest prime the binary serves at every width from 1 to [`MAX_RUNTIME_WIDTH`]; above it,
-/// only [`ZeebraSolver::built_in_instantiations`].
+/// only [`ZeebraSolver::built_in_instantiations`] and Goldilocks.
 pub const MAX_RUNTIME_CHARACTERISTIC: u64 = (1 << 31) - 1;
 
 /// The most variables the binary serves at a prime outside the built-in pairs.
 pub const MAX_RUNTIME_WIDTH: usize = 14;
+
+/// Goldilocks, the one wide field the binary compiles that an [`Instance`] can name (#1345), and
+/// the most variables it is served at.
+const GOLDILOCKS: (u64, usize) = (18_446_744_069_414_584_321, 10);
 
 /// The binary's exit statuses, from `docs/guide/cli.md`.
 const EXIT_BAD_INPUT: i32 = 1;
@@ -82,6 +86,7 @@ impl ZeebraCliSolver {
 /// Whether the binary serves `GF(p)` at `width` variables.
 fn serves(p: u64, width: usize) -> bool {
     (p <= MAX_RUNTIME_CHARACTERISTIC && (1..=MAX_RUNTIME_WIDTH).contains(&width))
+        || (p == GOLDILOCKS.0 && (1..=GOLDILOCKS.1).contains(&width))
         || ZeebraSolver::built_in_instantiations()
             .iter()
             .any(|(q, widths)| *q == p && widths.contains(&width))
@@ -141,7 +146,7 @@ impl ExternalSolver for ZeebraCliSolver {
             return Support::No(Unsupported::Representation {
                 detail: format!(
                     "the zeebra binary does not serve GF({}) with {} variables: any prime up to \
-                     {} at 1 to {} variables, and above that its built-in pairs",
+                     {} at 1 to {} variables, and above that Goldilocks and its built-in pairs",
                     p, width, MAX_RUNTIME_CHARACTERISTIC, MAX_RUNTIME_WIDTH
                 ),
             });
@@ -372,6 +377,10 @@ mod tests {
             &["x", "y"],
             &["x-1"]
         ));
+        // Goldilocks, which the binary compiles at 1 to 10 variables and the library does not.
+        let goldilocks = || FieldSpec::prime(GOLDILOCKS.0);
+        assert!(!refused(goldilocks(), &wide[..10], &["x0-1"]));
+        assert!(refused(goldilocks(), &wide[..11], &["x0-1"]));
         let (wide_prime, widths) = ZeebraSolver::built_in_instantiations()
             .into_iter()
             .find(|(p, _)| *p > MAX_RUNTIME_CHARACTERISTIC)

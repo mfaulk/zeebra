@@ -12,6 +12,7 @@
 
 mod input;
 mod output;
+mod wide;
 
 use std::{
     io::{Read, Write},
@@ -21,7 +22,8 @@ use std::{
 
 use zeebra::fields::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
 use zeebra::grobner::external::{
-    ExternalSolver, LimitStop, Limits, RunFailure, RunStatus, Task, Unsupported, ZeebraSolver,
+    ExternalSolver, FieldSpec, Instance, LimitStop, Limits, RunFailure, RunStatus, Task,
+    Unsupported, ZeebraSolver,
 };
 use zeebra::grobner::fglm::{ConversionStrategy, FglmOptions};
 use zeebra::grobner::{
@@ -162,6 +164,10 @@ fn usage() -> String {
             characteristic, widths
         ));
     }
+    let mut wide_fields = String::new();
+    for (name, modulus) in wide::FIELDS {
+        wide_fields.push_str(&format!("        {}: GF({})\n", name, modulus));
+    }
     format!(
         "\
 zeebra {version} — Gröbner bases and polynomial system solving over prime fields
@@ -210,7 +216,8 @@ OPTIONS
 
 FIELDS AND VARIABLE COUNTS THIS BUILD SERVES
     Any prime up to {max_runtime}: 1 to {max_width} variables.
-    Built in at these pairs, including primes above that bound:
+    These fields: 1 to {wide_width} variables.
+{wide_fields}    Built in at these pairs, including other primes above that bound:
 {fields}    Characteristic 0 and extension fields are not served.
 
 EXIT STATUS
@@ -222,6 +229,8 @@ EXIT STATUS
 ",
         version = env!("CARGO_PKG_VERSION"),
         fields = fields,
+        wide_fields = wide_fields,
+        wide_width = wide::MAX_WIDTH,
         max_runtime = MAX_RUNTIME_MODULUS,
         max_width = MAX_RUNTIME_WIDTH,
     )
@@ -415,10 +424,12 @@ fn read_input(path: &str) -> Result<String, Exit> {
 /// Solve, returning the text to write.
 fn run(arguments: &Arguments) -> Result<String, Exit> {
     let text = read_input(&arguments.file)?;
-    let parsed = input::parse(&text, &arguments.file)
+    let parsed = input::parse(&text)
         .map_err(|error| Exit::new(EXIT_BAD_INPUT, format!("{}: {}", arguments.file, error)))?;
-    let characteristic = match parsed.field {
-        Field::Prime(p) => p,
+    // The modulus in decimal names every field; the `u64` exists only below 2^64.
+    let (modulus, small) = match parsed.field {
+        Field::Prime(p) => (p.to_string(), Some(p)),
+        Field::WidePrime(p) => (p, None),
         Field::Zero => {
             return Err(Exit::new(
                 EXIT_UNSUPPORTED,
@@ -432,8 +443,11 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
             ))
         }
     };
-    let mut instance = parsed.instance;
-    let variables = instance.variables.clone();
+    let characteristic = modulus.as_str();
+    let variables = parsed.variables;
+    let mut run_variables = variables.clone();
+    let mut system = parsed.system;
+    let mut order = MonomialOrder::GradedReverseLexicographic;
     if let Some(Derived::Eliminate(k)) = arguments.derived {
         if k >= variables.len() {
             return Err(Exit::new(
@@ -449,7 +463,7 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
         let grevlex = BlockOrderKind::GradedReverseLexicographic;
         let blocks = BlockOrder::checked(variables.len(), k, grevlex, grevlex)
             .map_err(|error| Exit::new(EXIT_FAILURE, error.to_string()))?;
-        instance.order = MonomialOrder::Block(blocks);
+        order = MonomialOrder::Block(blocks);
     }
     if arguments.derived == Some(Derived::Saturate) {
         // Rabinowitsch: I : g^∞ = (I + <1 - t*g>) ∩ k[x], with t first so the two-block order
@@ -458,15 +472,20 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
         let t = fresh_variable(&variables);
         let generator = rabinowitsch(&t, by)
             .map_err(|error| Exit::new(EXIT_BAD_INPUT, format!("--by {:?}: {}", by, error)))?;
-        instance.variables.insert(0, t);
-        instance.system.push(generator);
+        run_variables.insert(0, t);
+        system.push(
+            match zeebra::integers::big_uint::BigUInt::from_dec_str(&modulus) {
+                Ok(p) => input::reduce_coefficients(&generator, &p),
+                Err(_) => generator,
+            },
+        );
         let grevlex = BlockOrderKind::GradedReverseLexicographic;
-        let blocks = BlockOrder::checked(instance.variables.len(), 1, grevlex, grevlex)
+        let blocks = BlockOrder::checked(run_variables.len(), 1, grevlex, grevlex)
             .map_err(|error| Exit::new(EXIT_FAILURE, error.to_string()))?;
-        instance.order = MonomialOrder::Block(blocks);
+        order = MonomialOrder::Block(blocks);
     }
     // The width the solver runs at: one more than the input's for saturation.
-    let width = instance.variables.len();
+    let width = run_variables.len();
 
     let mut solver = ZeebraSolver::new()
         .with_f4_options(F4Options {
@@ -485,30 +504,60 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
             ..FglmOptions::default()
         })
         .serving_solution_tasks();
-    let built_in = ZeebraSolver::built_in_instantiations()
-        .iter()
-        .any(|(p, widths)| *p == characteristic && widths.contains(&width));
-    if !built_in {
-        solver = serve_at_runtime(solver, characteristic, width)?;
-    }
     // Without --time-limit nothing stops the run on the clock; the contract still needs a value.
     let wall = arguments
         .time_limit
         .unwrap_or(Duration::from_secs(100 * 365 * 24 * 3600));
     let limits = Limits::wall(wall).with_workers(arguments.threads);
-    let report = solver.run(&instance, arguments.task, &limits);
+    let problem = wide::Problem {
+        variables: &run_variables,
+        system: &system,
+        order,
+        task: arguments.task,
+    };
+    let (status, measurement) = match (wide::run(&solver, &modulus, &problem, &limits), small) {
+        (Some(finished), _) => finished,
+        (None, Some(p)) => {
+            let built_in = ZeebraSolver::built_in_instantiations()
+                .iter()
+                .any(|(q, widths)| *q == p && widths.contains(&width));
+            if !built_in {
+                solver = serve_at_runtime(solver, p, width)?;
+            }
+            let instance = Instance::new(
+                arguments.file.as_str(),
+                "input",
+                FieldSpec::prime(p),
+                run_variables.clone(),
+                system,
+                order,
+            );
+            let report = solver.run(&instance, arguments.task, &limits);
+            (report.status, report.measurement)
+        }
+        (None, None) => {
+            return Err(Exit::new(
+                EXIT_UNSUPPORTED,
+                format!(
+                    "GF({}) with {} variables is not built into this binary; zeebra --help lists \
+                     what it serves",
+                    modulus, width
+                ),
+            ))
+        }
+    };
 
     if arguments.verbose {
-        for (stage, elapsed) in &report.measurement.stages {
+        for (stage, elapsed) in &measurement.stages {
             eprintln!("[zeebra] {}: {:.3} ms", stage, elapsed.as_secs_f64() * 1e3);
         }
         eprintln!(
             "[zeebra] total: {:.3} ms",
-            report.measurement.wall.as_secs_f64() * 1e3
+            measurement.wall.as_secs_f64() * 1e3
         );
     }
 
-    let answer = match report.status {
+    let answer = match status {
         RunStatus::Complete(answer) | RunStatus::Verified(answer, _) => answer,
         RunStatus::Unsupported(Unsupported::Representation { .. }) => {
             return Err(Exit::new(
@@ -570,7 +619,7 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
         Some(Derived::Saturate) => {
             let mut kept = Vec::new();
             for element in answer.basis.ok_or_else(|| missing("basis"))? {
-                if output::free_of_first(&element, &instance.variables, 1).map_err(render_failed)? {
+                if output::free_of_first(&element, &run_variables, 1).map_err(render_failed)? {
                     kept.push(element);
                 }
             }

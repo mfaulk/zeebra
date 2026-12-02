@@ -45,7 +45,14 @@ pub struct ZeebraSolver {
     instantiations: Vec<Instantiation>,
 }
 
-type SolveParsed = fn(&Instance, Task, &F4Options, &FglmOptions) -> Result<Solved, RunFailure>;
+type SolveParsed = fn(
+    &[String],
+    &[String],
+    MonomialOrder,
+    Task,
+    &F4Options,
+    &FglmOptions,
+) -> Result<Solved, RunFailure>;
 
 #[derive(Clone, Debug)]
 struct Instantiation {
@@ -108,6 +115,76 @@ impl ZeebraSolver {
             solve: solve_parsed::<N, F>,
         });
         Ok(self)
+    }
+
+    /// Solve `system` in `variables` over the field `F`, named by its type instead of by an
+    /// [`Instance`]'s `u64` characteristic (#1345).
+    ///
+    /// This is how a field such as [`Bn254Fr`](crate::fields::Bn254Fr), whose characteristic no
+    /// [`FieldSpec`](super::FieldSpec) can hold, reaches the tasks [`ExternalSolver::run`] serves.
+    /// Both solution tasks are served, as under [`Self::serving_solution_tasks`]. There is no
+    /// [`RunReport`], because a report is a record of an [`Instance`].
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// use zeebra::fields::Bn254Fr;
+    /// use zeebra::grobner::external::{Limits, RunStatus, Task, ZeebraSolver};
+    /// use zeebra::MonomialOrder;
+    ///
+    /// let (status, _) = ZeebraSolver::new().run_over::<2, Bn254Fr>(
+    ///     &["x".into(), "y".into()],
+    ///     &["x*y-1".into(), "y-2".into()],
+    ///     MonomialOrder::GradedReverseLexicographic,
+    ///     Task::AllFiniteFieldSolutions,
+    ///     &Limits::wall(Duration::from_secs(60)),
+    /// );
+    /// let RunStatus::Complete(answer) = status else { panic!("{status:?}") };
+    /// let points = answer.solutions.unwrap();
+    /// assert_eq!((points.len(), points[0][1].as_str()), (1, "2"));
+    /// ```
+    pub fn run_over<const N: usize, F: KnownOrder>(
+        &self,
+        variables: &[String],
+        system: &[String],
+        order: MonomialOrder,
+        task: Task,
+        limits: &Limits,
+    ) -> (RunStatus, Measurement) {
+        if task == Task::LexBasis && order != MonomialOrder::Lexicographic {
+            return (
+                RunStatus::Unsupported(Unsupported::Order { order }),
+                Measurement::unmeasured(),
+            );
+        }
+        self.finished(solve_parsed::<N, F>(
+            variables,
+            system,
+            order,
+            task,
+            &self.f4_options_within(limits),
+            &self.fglm_options,
+        ))
+    }
+
+    /// The status and measurement of a solve, or of a failure before there was one.
+    fn finished(&self, solved: Result<Solved, RunFailure>) -> (RunStatus, Measurement) {
+        match solved {
+            Ok(solved) => {
+                let (peak_rss_bytes, rss_basis) = self.memory();
+                let measurement = Measurement {
+                    wall: solved.wall,
+                    // No per-stage CPU time: this is one thread of this process, so a
+                    // `/proc/self/stat` read would charge whatever else the process did.
+                    cpu: None,
+                    cpu_basis: CpuBasis::Unavailable,
+                    peak_rss_bytes,
+                    rss_basis,
+                    stages: solved.stages,
+                };
+                (solved.status, measurement)
+            }
+            Err(failure) => (RunStatus::Failed(failure), Measurement::unmeasured()),
+        }
     }
 
     /// Set the F4 options, including `max_wall_time`, which is how [`Limits::wall`] is enforced.
@@ -654,17 +731,18 @@ fn solve<const N: usize, F: KnownOrder>(
 }
 
 fn solve_parsed<const N: usize, F: KnownOrder>(
-    instance: &Instance,
+    variables: &[String],
+    system: &[String],
+    order: MonomialOrder,
     task: Task,
     f4: &F4Options,
     fglm: &FglmOptions,
 ) -> Result<Solved, RunFailure> {
-    let names: Vec<&str> = instance.variables.iter().map(String::as_str).collect();
+    let names: Vec<&str> = variables.iter().map(String::as_str).collect();
     let compiled: [&str; N] = names.try_into().map_err(|_| RunFailure::Incomplete {
         detail: "no compiled dimension, which `supports` should have refused".into(),
     })?;
-    let generators = instance
-        .system
+    let generators = system
         .iter()
         .map(|text| {
             MultivariatePolynomial::parse(text, compiled).map_err(|error| RunFailure::Unparsable {
@@ -673,21 +751,16 @@ fn solve_parsed<const N: usize, F: KnownOrder>(
             })
         })
         .collect::<Result<Vec<MultivariatePolynomial<N, F>>, _>>()?;
-    Ok(solve(
-        &generators,
-        &compiled,
-        task,
-        instance.order,
-        f4,
-        fglm,
-    ))
+    Ok(solve(&generators, &compiled, task, order, f4, fglm))
 }
 
 // Const-generic widths require one match arm per built-in instantiation.
 macro_rules! dispatch {
     ($field:ty, $instance:expr, $task:expr, $f4:expr, $fglm:expr, $($n:literal),+ $(,)?) => {{
         match $instance.variables.len() {
-            $( $n => solve_parsed::<$n, $field>($instance, $task, $f4, $fglm), )+
+            $( $n => solve_parsed::<$n, $field>(
+                &$instance.variables, &$instance.system, $instance.order, $task, $f4, $fglm,
+            ), )+
             _ => Err(RunFailure::Incomplete {
                 detail: "no compiled dimension, which `supports` should have refused".into(),
             }),
@@ -708,7 +781,14 @@ impl ZeebraSolver {
             .iter()
             .find(|entry| entry.matches(instance))
         {
-            return (entry.solve)(instance, task, f4, &self.fglm_options);
+            return (entry.solve)(
+                &instance.variables,
+                &instance.system,
+                instance.order,
+                task,
+                f4,
+                &self.fglm_options,
+            );
         }
         match instance.field.characteristic {
             BINARY_CHARACTERISTIC => dispatch!(
@@ -949,25 +1029,9 @@ impl ExternalSolver for ZeebraSolver {
             return finish(RunStatus::Unsupported(reason), Measurement::unmeasured());
         }
 
-        match self.dispatch(instance, task, &self.f4_options_within(limits)) {
-            Ok(solved) => {
-                let (peak_rss_bytes, rss_basis) = self.memory();
-                finish(
-                    solved.status,
-                    Measurement {
-                        wall: solved.wall,
-                        // No per-stage CPU time: this is one thread of this process, so a
-                        // `/proc/self/stat` read would charge whatever else the process did.
-                        cpu: None,
-                        cpu_basis: CpuBasis::Unavailable,
-                        peak_rss_bytes,
-                        rss_basis,
-                        stages: solved.stages,
-                    },
-                )
-            }
-            Err(failure) => finish(RunStatus::Failed(failure), Measurement::unmeasured()),
-        }
+        let (status, measurement) =
+            self.finished(self.dispatch(instance, task, &self.f4_options_within(limits)));
+        finish(status, measurement)
     }
 }
 

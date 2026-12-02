@@ -124,7 +124,7 @@ fn guarantee_fields(guarantee: Option<&ProbabilisticGuarantee>) -> Vec<(&'static
 pub fn basis(
     elements: &[String],
     variables: &[String],
-    characteristic: u64,
+    characteristic: &str,
     order: MonomialOrder,
     guarantee: Option<&ProbabilisticGuarantee>,
 ) -> Result<String, String> {
@@ -144,7 +144,7 @@ pub fn elimination(
     elements: &[String],
     retained: &[String],
     eliminated: &[String],
-    characteristic: u64,
+    characteristic: &str,
     guarantee: Option<&ProbabilisticGuarantee>,
 ) -> Result<String, String> {
     basis_with(
@@ -163,7 +163,7 @@ pub fn saturation(
     elements: &[String],
     variables: &[String],
     by: &str,
-    characteristic: u64,
+    characteristic: &str,
     guarantee: Option<&ProbabilisticGuarantee>,
 ) -> Result<String, String> {
     basis_with(
@@ -244,7 +244,7 @@ impl Dimension {
 pub fn dimension(
     answer: &Dimension,
     variables: &[String],
-    characteristic: u64,
+    characteristic: &str,
     guarantee: Option<&ProbabilisticGuarantee>,
 ) -> String {
     let krull = answer.krull.map_or(-1, |d| d as i64);
@@ -281,7 +281,7 @@ pub fn dimension(
 fn basis_with(
     elements: &[String],
     variables: &[String],
-    characteristic: u64,
+    characteristic: &str,
     order: MonomialOrder,
     extra: Vec<(&'static str, String)>,
     guarantee: Option<&ProbabilisticGuarantee>,
@@ -327,7 +327,7 @@ fn basis_with(
 pub fn eliminant(
     element: &str,
     variables: &[String],
-    characteristic: u64,
+    characteristic: &str,
     guarantee: Option<&ProbabilisticGuarantee>,
 ) -> Result<String, String> {
     let mut terms = terms(element, variables)?;
@@ -343,7 +343,7 @@ pub fn eliminant(
 }
 
 /// Points over the base field, each in the declared variable order.
-pub fn solutions(points: &[Vec<String>], variables: &[String], characteristic: u64) -> String {
+pub fn solutions(points: &[Vec<String>], variables: &[String], characteristic: &str) -> String {
     let rendered: Vec<String> = points
         .iter()
         .map(|point| format!("[{}]", point.join(", ")))
@@ -373,7 +373,7 @@ mod tests {
         let out = basis(
             &["y^3+6".into(), "x*y+2*y".into(), "x^2+6*y+1".into()],
             &variables,
-            7,
+            "7",
             MonomialOrder::GradedReverseLexicographic,
             None,
         )
@@ -413,7 +413,7 @@ mod tests {
         let out = basis(
             &["1".into()],
             &names(&["x"]),
-            5,
+            "5",
             MonomialOrder::Lexicographic,
             None,
         )
@@ -426,9 +426,9 @@ mod tests {
     #[test]
     fn test_solutions_list_and_empty_list() {
         let variables = names(&["x", "y"]);
-        let out = solutions(&[vec!["1".into(), "2".into()]], &variables, 7);
+        let out = solutions(&[vec!["1".into(), "2".into()]], &variables, "7");
         assert!(out.ends_with("#---\n[[1, 2]]:\n"));
-        assert!(solutions(&[], &variables, 7).ends_with("#number of solutions:  0\n#---\n[]:\n"));
+        assert!(solutions(&[], &variables, "7").ends_with("#number of solutions:  0\n#---\n[]:\n"));
     }
 
     // #1357: the pole order at t = 1 is the dimension and h(1) the degree.
@@ -448,12 +448,12 @@ mod tests {
         assert_eq!(Dimension::from_series(&[1], 3).krull, Some(3));
         let unit = Dimension::from_series(&[0], 2);
         assert_eq!((unit.krull, unit.degree), (None, 0));
-        let out = dimension(&points, &names(&["x", "y"]), 7, None);
+        let out = dimension(&points, &names(&["x", "y"]), "7", None);
         assert!(out.starts_with("#Dimension data\n#---\n"), "{}", out);
         assert!(out.contains("#krull dimension:      0\n"), "{}", out);
         assert!(out.contains("#quotient dimension:   4\n"), "{}", out);
         assert!(out.ends_with("#---\n[0, 4]:\n"), "{}", out);
-        let unit = dimension(&unit, &names(&["x", "y"]), 7, None);
+        let unit = dimension(&unit, &names(&["x", "y"]), "7", None);
         assert!(unit.ends_with("[-1, 0]:\n"), "{}", unit);
         assert!(!unit.contains("quotient dimension"));
     }
@@ -464,7 +464,7 @@ mod tests {
             &["y^2*z+32002".into()],
             &names(&["y", "z"]),
             &names(&["x"]),
-            32003,
+            "32003",
             None,
         )
         .unwrap();

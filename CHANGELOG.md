@@ -9,6 +9,11 @@ change to `y` may break the public API.
 
 ### Added
 
+- The `zeebra` command line serves Goldilocks and the BN254 and BLS12-381 scalar fields at 1 to 10
+  variables (#1345), and reads a characteristic of any size. `ZeebraSolver::run_over::<N, F>` is the
+  library route: it names the field by its type, so the characteristic need not fit a `u64`.
+- `sage-zeebra` (#1345), in `bindings/sage`: `groebner_basis`, `variety` and `eliminant` on a Sage
+  ideal over a prime field, through the `zeebra` binary (`docs/guide/sage.md`).
 - `fields::PrimeFieldElement384` and `PrimeModulus384` (#1369): prime fields of up to 384 bits, with
   `Bls12_381Fq` and `Bls12_377Fq` declared. The 4-limb fields are unchanged.
 - `zeebra-differential --ideal-operations` (#1356): compares `saturate`, `ideal_quotient`,

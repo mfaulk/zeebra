@@ -25,7 +25,7 @@ x1^2+2*x2^2+2*x3^2-x1,
 
 - **Line 1**: the variables, comma-separated. The order is the monomial order's variable order,
   greatest first, as it is for msolve.
-- **Line 2**: the characteristic, a prime `p`. Characteristic `0` is not served: Zeebra computes
+- **Line 2**: the characteristic, a prime `p`, in decimal and of any size. Characteristic `0` is not served: Zeebra computes
   over finite fields only. `p^k/m` names `GF(p^k)` modulo the polynomial whose base-`p` digits are
   `m`, the differential tool's syntax (`2^8/283` is `x^8+x^4+x^3+x+1`); it is reserved and the
   command line does not yet serve extension fields.
@@ -162,19 +162,31 @@ with status 1: it has no screened route.
 
 ## Fields and variable counts
 
-**Any prime up to `2^31 - 1`, at 1 to 14 variables.** The engine is generic over the field and the
-variable count at compile time, so the binary serves two kinds of pair:
+**Any prime up to `2^31 - 1`, at 1 to 14 variables, and three larger fields at 1 to 10.** The engine
+is generic over the field and the variable count at compile time, so the binary serves three kinds
+of pair:
 
 - **Built in.** The pairs the competitive harness compiles (`ZeebraSolver::built_in_instantiations`):
   `GF(2)`, `GF(32003)`, `GF(1073741827)`, KoalaBear `GF(2130706433)`, `GF(2^31-1)` and two 64-bit
-  primes, each at a fixed set of widths. These are the only pairs above `2^31 - 1`.
+  primes, each at a fixed set of widths.
 - **Every other prime up to `2^31 - 1`.** Served through `fields::RuntimePrimeField`, whose modulus
   is read from the input file and fixed for the run. The binary compiles that one field at each
   width from 1 to 14.
 
-`zeebra --help` prints both. A characteristic below `2^31` that is not prime exits with status 1.
-A prime above `2^31 - 1` outside the built-in pairs, or more than 14 variables, exits with status 2.
-A Rust caller who needs another pair registers it with `ZeebraSolver::with_instantiation`.
+- **Wide fields (#1345).** Goldilocks `GF(2^64 - 2^32 + 1)`, the BN254 scalar field and the
+  BLS12-381 scalar field, each at 1 to 10 variables. Give the modulus in decimal on line 2:
+
+  | Field | Line 2 |
+  |---|---|
+  | Goldilocks | `18446744069414584321` |
+  | BN254 scalar | `21888242871839275222246405745257275088548364400416034343698204186575808495617` |
+  | BLS12-381 scalar | `52435875175126190479447740508185965837690552500527637822603658699938581184513` |
+
+`zeebra --help` prints all three. A characteristic below `2^31` that is not prime exits with status 1.
+A prime above `2^31 - 1` outside the built-in and wide pairs, or too many variables for the field,
+exits with status 2. `saturate` adds a variable, so it serves one fewer.
+A Rust caller who needs another pair registers it with `ZeebraSolver::with_instantiation`, or names
+the field by its type with `ZeebraSolver::run_over`, which has no 64-bit limit on the characteristic.
 
 Why a runtime modulus and not a wider compiled grid: each compiled (prime, width) pair is another
 copy of F4 and FGLM, which measured about 10 s of release-build CPU and 0.6 MB of binary per pair

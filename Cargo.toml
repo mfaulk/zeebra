@@ -25,6 +25,7 @@ exclude = [
     "/.github",
     "/.idea",
     "/CLAUDE.md",
+    "/bindings",
     "/clippy.toml",
     "/docs/MILESTONE-*.md",
     "/docs/research",
