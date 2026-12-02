@@ -664,3 +664,49 @@ for them.
 forward transform costs; see "Number-Theoretic Transform" below and
 [`docs/research/batch-inversion.md`](../research/batch-inversion.md) for the measurements and for
 why F4's pivot normalization is deliberately *not* batched.
+
+## Binomial extensions
+
+The challenge fields of STARK systems are binomial extensions `F[x]/(x^D − W)` of a 31- or 64-bit
+prime field. Five are declared, with the moduli Plonky3 uses, so a challenge value means the same
+thing in both:
+
+| Type | Field | Bits |
+|---|---|---|
+| `BabyBear4` | `BabyBear[x]/(x⁴ − 11)` | 124 |
+| `KoalaBear4` | `KoalaBear[x]/(x⁴ − 3)` | 124 |
+| `Goldilocks2` | `GF(2⁶⁴ − 2³² + 1)[x]/(x² − 7)` | 128 |
+| `Goldilocks3` | `GF(2⁶⁴ − 2³² + 1)[x]/(x³ − 2)` | 192 |
+| `Mersenne31Complex` | `GF(2³¹ − 1)[i]/(i² + 1)` | 62 |
+
+Each is a `BinomialExtension<F, D, M>`. It is a `FiniteField` and `KnownOrder` like any other, and
+it uses the binomial modulus in three places where `ExtensionFieldElement` does general work:
+
+- **Multiplication** is a schoolbook product in the base field, folded by `x^D = W`. There is no
+  polynomial division. `square` takes `D(D+1)/2` base products instead of `D²`.
+- **Frobenius** (`frobenius(k)`, which is `a^{p^k}`) multiplies coefficient `i` by `W^{ik(p−1)/D}`,
+  from a table built once per process.
+- **Inversion** goes through the norm. `r = φ(a)⋯φ^{D−1}(a)` makes `a·r = N(a)` a base element, so
+  `a⁻¹ = r·N(a)⁻¹` costs one base inversion. Fermat's little theorem would cost about `D log p`
+  extension products.
+
+```rust
+use zeebra::{fields::{BabyBear, BabyBear4}, FiniteField, KnownOrder, One};
+
+let a = BabyBear4::new([1, 2, 3, 4].map(BabyBear::new));
+assert_eq!(a * a.inverse(), BabyBear4::one());
+// Frobenius is the p-th power, and the norm lies in the base field.
+assert_eq!(a.frobenius(1), a.pow(2013265921));
+let norm = a * a.frobenius(1) * a.frobenius(2) * a.frobenius(3);
+assert_eq!(norm, BabyBear4::from_base(a.norm()));
+assert_eq!(BabyBear4::order_limbs().len(), 2);
+```
+
+`binomial_extension!` declares another one: a name, a modulus type, the base field, `D` and `W`.
+`x^D − W` must be irreducible and `D` must divide `p − 1`. The module's tests check both conditions
+for the five declared fields, along with the field laws. Wherever the generic type's `u128` order
+holds the field (all but `Goldilocks3`), they also check every product, square and inverse against
+`ExtensionFieldElement` at the same modulus, which stays the oracle.
+
+Timings against the generic type and against Plonky3 are #1371's gate and are taken on the bench
+host. Binary towers (Binius) and the cubic extension of `Mersenne31Complex` are not here yet.

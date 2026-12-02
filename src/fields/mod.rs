@@ -2,6 +2,7 @@
 
 mod batch_inverse;
 mod binary_field;
+mod binomial_extension;
 mod budgeted_generator;
 mod extension_field;
 mod finite_field;
@@ -17,6 +18,10 @@ pub mod two_adic;
 
 pub use batch_inverse::{batch_inverse, batch_invert};
 pub use binary_field::BinaryFieldElement;
+pub use binomial_extension::{
+    frobenius_table as binomial_frobenius_table, power_limbs as binomial_power_limbs,
+    BinomialExtension, BinomialModulus,
+};
 pub use budgeted_generator::{try_primitive_element_with_budget, GeneratorSearchError};
 pub use extension_field::{ExtensionFieldElement, IrreduciblePolynomial};
 pub use finite_field::{
@@ -113,6 +118,52 @@ pub type BabyBear = PrimeFieldElement32<2013265921>;
 
 /// KoalaBear, 2^31 - 2^24 + 1 = 2130706433, the prime the 2026 Poseidon challenges use.
 pub type KoalaBear = PrimeFieldElement32<2130706433>;
+
+// === Binomial extensions of the STARK primes (#1371) ===
+//
+// The moduli are the ones Plonky3 uses, so challenge-field values carry over unchanged. See
+// `docs/guide/finite-fields.md`, "Binomial extensions".
+
+crate::binomial_extension!(
+    BabyBear4,
+    BabyBear4Modulus,
+    BabyBear,
+    4,
+    11,
+    "BabyBear⁴ = `BabyBear[x]/(x⁴ − 11)`, a 124-bit field."
+);
+crate::binomial_extension!(
+    KoalaBear4,
+    KoalaBear4Modulus,
+    KoalaBear,
+    4,
+    3,
+    "KoalaBear⁴ = `KoalaBear[x]/(x⁴ − 3)`, a 124-bit field."
+);
+crate::binomial_extension!(
+    Goldilocks2,
+    Goldilocks2Modulus,
+    Zp18446744069414584321,
+    2,
+    7,
+    "Goldilocks² = `GF(2⁶⁴ − 2³² + 1)[x]/(x² − 7)`, a 128-bit field."
+);
+crate::binomial_extension!(
+    Goldilocks3,
+    Goldilocks3Modulus,
+    Zp18446744069414584321,
+    3,
+    2,
+    "Goldilocks³ = `GF(2⁶⁴ − 2³² + 1)[x]/(x³ − 2)`, a 192-bit field."
+);
+crate::binomial_extension!(
+    Mersenne31Complex,
+    Mersenne31ComplexModulus,
+    Mersenne31,
+    2,
+    2147483646,
+    "Mersenne-31² = `GF(2³¹ − 1)[i]/(i² + 1)`, the complex extension Circle STARKs use."
+);
 
 // === 64-bit prime fields ===
 
