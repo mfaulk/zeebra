@@ -33,6 +33,8 @@ pub mod singular;
 pub mod sylvester;
 #[cfg(feature = "external-runners")]
 pub mod zeebra;
+#[cfg(feature = "external-runners")]
+pub mod zeebra_cli;
 
 #[cfg(feature = "external-runners")]
 pub use board::{
@@ -74,3 +76,5 @@ pub use singular::SingularSolver;
 pub use sylvester::SylvesterSolver;
 #[cfg(feature = "external-runners")]
 pub use zeebra::ZeebraSolver;
+#[cfg(feature = "external-runners")]
+pub use zeebra_cli::ZeebraCliSolver;

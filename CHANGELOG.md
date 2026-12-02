@@ -9,6 +9,8 @@ change to `y` may break the public API.
 
 ### Added
 
+- `grobner::external::ZeebraCliSolver` (#1316): the `zeebra` binary as a subprocess comparand,
+  id `zeebra-cli`, for the basis task under the same supervisor and RSS accounting as msolve.
 - `zeebra --probabilistic`, with `--error-bound` and `--seed` (#1336): the `gb`, `lex` and
   `eliminant` tasks compute their basis by `f4_monte_carlo` and state the bound and seed in the
   output header; `one-solution` takes the screened basis and still checks its point. In the
