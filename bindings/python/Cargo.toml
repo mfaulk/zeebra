@@ -4,7 +4,8 @@
 
 [package]
 name = "zeebra-python"
-version = "0.3.0"
+# PyPI spells this 0.4.0a1. A version can be uploaded once, so bump it before publishing again.
+version = "0.4.0-alpha.1"
 edition = "2021"
 rust-version = "1.91"
 license = "MIT"

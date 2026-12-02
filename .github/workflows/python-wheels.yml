@@ -1,9 +1,14 @@
 name: Python wheels
 
-# Nightly and on a version tag, never on a pull request (#1344). Builds and tests the wheels; it does
-# not upload to PyPI.
+# Nightly and on a version tag, never on a pull request (#1344). Builds and tests the wheels. It
+# uploads them to PyPI only when dispatched by hand from main with `publish` ticked.
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Upload the tested wheels to PyPI. A version can be uploaded only once.
+        type: boolean
+        default: false
   schedule:
     - cron: '47 9 * * *'
   push:
@@ -49,3 +54,23 @@ jobs:
           name: wheel-${{ matrix.name }}
           path: bindings/python/dist/
           if-no-files-found: error
+
+  # Trusted publishing: PyPI accepts this workflow's identity in the `pypi` environment, so there is
+  # no stored token. The publisher is registered on PyPI under these exact names.
+  publish:
+    name: Publish to PyPI
+    needs: wheel
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/zeebra/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
