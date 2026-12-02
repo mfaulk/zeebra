@@ -999,7 +999,7 @@ CHARGED_COSTS = ('feature', 'inference', 'probe', 'discarded', 'conversion', 've
 AUDIT_COSTS = ('audit',)
 # `F4Error` variants by `StopKind` (src/grobner/f4/options.rs), for children that report a Debug string.
 _RESOURCE_STOPS = ('TooManyRows', 'TooManyColumns', 'TooManyNonzeros', 'TooManyLiveBytes', 'TooManyBatches',
-                   'TooManyBasisElements')
+                   'TooManyBasisElements', 'DegreeTooLarge')
 _TIME_STOPS = ('TimeBudgetExceeded', 'InterreductionTimeBudgetExceeded', 'CertificationTimeBudgetExceeded')
 _GROBX_STOPS = dict(deadline='time-stop', memory='memory-refusal', cancel='cancelled')
 
