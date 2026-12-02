@@ -5,7 +5,9 @@
 //! counted, and a run on another thread leaves them empty. Clocks are in [`ticks`] (the TSC on
 //! x86-64), so a figure is a share of a span measured in the same run and never a duration.
 //! [`Detail::Arms`] stamps every pivot consultation, which costs time; read the conversion
-//! shares from a [`Detail::Batches`] run.
+//! shares from a [`Detail::Batches`] run. [`Detail::Runs`] (#1438) splits every sparse-arm
+//! application into runs of consecutive columns, which costs a second pass over the pivot; it is
+//! a count, and its clocks are not read.
 
 use std::cell::RefCell;
 
@@ -20,6 +22,36 @@ pub enum Detail {
     Batches,
     /// Also per pivot consultation, attributing the kernel's time to its arms.
     Arms,
+    /// Per batch, and the sparse arm's run lengths ([`LaneCensus::sparse_runs`]).
+    Runs,
+}
+
+/// The shortest run each [`RunCount`] bucket holds; a bucket ends where the next begins.
+pub const RUN_BUCKETS: [u32; 8] = [1, 2, 3, 4, 8, 16, 32, 64];
+
+/// Sparse-arm applications split into maximal runs of consecutive columns, by run length.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunCount {
+    /// Runs whose length falls in each [`RUN_BUCKETS`] bucket.
+    pub runs: [u64; RUN_BUCKETS.len()],
+    /// Products in those runs: one per column, so the buckets sum to the sparse arm's products.
+    pub products: [u64; RUN_BUCKETS.len()],
+}
+
+impl RunCount {
+    /// Adds one application of a pivot whose columns right of the lead are `columns`, ascending.
+    pub fn add(&mut self, columns: &[u32]) {
+        let mut start = 0;
+        for k in 1..=columns.len() {
+            if k == columns.len() || columns[k] != columns[k - 1] + 1 {
+                let length = (k - start) as u32;
+                let bucket = RUN_BUCKETS.iter().rposition(|&b| length >= b).unwrap_or(0);
+                self.runs[bucket] += 1;
+                self.products[bucket] += u64::from(length);
+                start = k;
+            }
+        }
+    }
 }
 
 /// What follows a pivot consultation inside the kernel, until the next one.
@@ -90,6 +122,8 @@ pub struct LaneCensus {
     pub field_pivots: ArmCount,
     /// Consultations that found no pivot; `ticks` is the scan to the next nonzero column.
     pub unpivoted: ArmCount,
+    /// Under [`Detail::Runs`]: the sparse arm's applications by consecutive-column run.
+    pub sparse_runs: RunCount,
 }
 
 impl LaneCensus {
@@ -144,6 +178,15 @@ impl LaneCensus {
                 (format!("{name}_products"), a.products),
                 (format!("{name}_cells"), a.cells),
                 (format!("{name}_ticks"), a.ticks),
+            ]);
+        }
+        for (k, from) in RUN_BUCKETS.iter().enumerate() {
+            out.extend([
+                (format!("sparse_runs_from_{from}"), self.sparse_runs.runs[k]),
+                (
+                    format!("sparse_run_products_from_{from}"),
+                    self.sparse_runs.products[k],
+                ),
             ]);
         }
         out
@@ -270,6 +313,13 @@ pub(super) fn pivot<F>(pivot: Option<&PivotRow<'_, F>>) {
                 None => (Arm::Sparse, row.nonzeros(), row.nonzeros()),
             },
         };
+        if s.detail == Detail::Runs {
+            if let Some(PivotRow::Lane(row)) = pivot {
+                if let Some(columns) = row.census_sparse_columns() {
+                    s.census.sparse_runs.add(columns);
+                }
+            }
+        }
         let count = s.census.arm(arm);
         count.applications += 1;
         count.products += products;
@@ -434,6 +484,45 @@ mod tests {
         for arm in [fine.dense, fine.sparse, fine.field_pivots] {
             assert_eq!(arm.applications > 0, arm.ticks > 0);
         }
+    }
+
+    // A pivot's columns split into maximal consecutive runs, bucketed by length.
+    #[test]
+    fn test_run_count_splits_maximal_runs() {
+        let mut runs = RunCount::default();
+        runs.add(&[]);
+        assert_eq!(runs, RunCount::default());
+        // Runs of 1, 3, 8 and 2.
+        let mut columns = vec![2, 5, 6, 7];
+        columns.extend(20..28);
+        columns.extend([40, 41]);
+        runs.add(&columns);
+        assert_eq!(runs.runs, [1, 1, 1, 0, 1, 0, 0, 0]);
+        assert_eq!(runs.products, [1, 2, 3, 0, 8, 0, 0, 0]);
+        runs.add(&(100..300).collect::<Vec<_>>());
+        assert_eq!(runs.runs[7], 1);
+        assert_eq!(runs.products.iter().sum::<u64>(), 14 + 200);
+    }
+
+    // Counting runs changes no other count, and the runs hold every sparse-arm product.
+    #[test]
+    fn test_runs_partition_the_sparse_arms_products() {
+        let system = eco::<7, Zp2147483647>();
+        let (coarse, ..) = counted(&system, 0, Detail::Batches);
+        let (runs, ..) = counted(&system, 0, Detail::Runs);
+        for (a, b) in coarse.fields().iter().zip(runs.fields()) {
+            if !a.0.ends_with("_ticks") && !a.0.starts_with("sparse_run") {
+                assert_eq!(a.1, b.1, "{}", a.0);
+            }
+        }
+        assert_eq!(coarse.sparse_runs, RunCount::default());
+        assert!(runs.sparse.products > 0);
+        assert_eq!(
+            runs.sparse_runs.products.iter().sum::<u64>(),
+            runs.sparse.products
+        );
+        let runs_total: u64 = runs.sparse_runs.runs.iter().sum();
+        assert!(runs_total > 0 && runs_total <= runs.sparse.products);
     }
 
     // Nothing is counted before `start` or after `finish`.
