@@ -1,10 +1,12 @@
-//! Prime field whose modulus is chosen at run time, once per process, for any prime below 2^31.
+//! Prime field whose modulus is chosen at run time, one per process at a time, for any prime below
+//! 2^31.
 //!
 //! Every other prime field here fixes its modulus as a const generic, so each prime is another
 //! monomorphization of everything generic over the field: about 12 s of release-build CPU and
 //! 0.8 MB of binary per (prime, variable count) pair in the `zeebra` CLI (#1315). That cannot
 //! cover an arbitrary prime. This type serves every prime from one copy: the modulus is process
-//! state, set once with [`RuntimePrimeField::set_modulus`] before the first element is made.
+//! state, set with [`RuntimePrimeField::set_modulus`] before the first element is made, and changed
+//! only by [`RuntimePrimeField::replace_modulus`].
 //!
 //! Elements hold the canonical residue, so zero and one are true constants that need no modulus.
 //! Multiplication reduces by Barrett with a reciprocal computed when the modulus is set. Both
@@ -13,7 +15,10 @@
 use std::{
     fmt::{Display, Formatter},
     ops,
-    sync::OnceLock,
+    sync::{
+        atomic::{AtomicPtr, Ordering},
+        Mutex,
+    },
 };
 
 use rand::{CryptoRng, Rng, RngCore};
@@ -33,11 +38,20 @@ use crate::{
 /// `u32`.
 pub const MAX_RUNTIME_MODULUS: u32 = (1 << 31) - 1;
 
-/// The modulus as limbs, and the one-time latch: set at most once per process.
+/// The modulus as limbs, null until it is set.
 ///
 /// Every read outside an arithmetic loop goes through this, so it synchronizes with the call that
-/// set it.
-static ORDER: OnceLock<[u64; 1]> = OnceLock::new();
+/// set it. Each modulus is leaked, because [`KnownOrder::order_limbs`] hands out `'static` limbs:
+/// eight bytes for each time the modulus changes.
+static ORDER: AtomicPtr<[u64; 1]> = AtomicPtr::new(std::ptr::null_mut());
+
+/// Held by the call that writes [`PARAMETERS`] and [`ORDER`].
+static WRITER: Mutex<()> = Mutex::new(());
+
+fn order() -> Option<&'static [u64; 1]> {
+    // SAFETY: `ORDER` is null or points at a leaked box, which is never written or freed again.
+    unsafe { ORDER.load(Ordering::Acquire).as_ref() }
+}
 
 /// What arithmetic reads: the modulus and Barrett's `(2^64 - 1) / p`, zero until set.
 #[derive(Clone, Copy)]
@@ -46,7 +60,7 @@ struct Parameters {
     reciprocal: u64,
 }
 
-/// Written once, by the initializer of [`ORDER`], and only read after that.
+/// Written by [`install`] alone.
 ///
 /// A plain static, not an atomic. LLVM does not hoist an atomic load out of a loop, so with
 /// atomics every add and multiply re-read the modulus, and F4 on Katsura-9 ran 1.8x slower than
@@ -59,9 +73,32 @@ static mut PARAMETERS: Parameters = Parameters {
 
 #[inline(always)]
 fn parameters() -> Parameters {
-    // SAFETY: written only inside `ORDER`'s initializer, and `set_modulus`'s contract orders
-    // every read on another thread after that write.
+    // SAFETY: written only by `install`, whose contract orders every read on another thread either
+    // before or after that write.
     unsafe { PARAMETERS }
+}
+
+/// Put the prime `p` in force.
+///
+/// # Safety
+/// The caller holds [`WRITER`], and no other thread uses the field during the call.
+unsafe fn install(p: u64) {
+    PARAMETERS = Parameters {
+        modulus: p as u32,
+        reciprocal: u64::MAX / p,
+    };
+    ORDER.store(Box::into_raw(Box::new([p])), Ordering::Release);
+}
+
+/// `p` if it is a prime this field can hold.
+fn validated(p: u64) -> Result<u64, ModulusError> {
+    if !(2..=u64::from(MAX_RUNTIME_MODULUS)).contains(&p) {
+        return Err(ModulusError::OutOfRange(p));
+    }
+    if !is_prime(p as u32) {
+        return Err(ModulusError::NotPrime(p));
+    }
+    Ok(p)
 }
 
 /// Why [`RuntimePrimeField::set_modulus`] refused a modulus.
@@ -71,7 +108,7 @@ pub enum ModulusError {
     OutOfRange(u64),
     /// Not a prime, so the integers modulo it are not a field.
     NotPrime(u64),
-    /// This process already fixed a different modulus.
+    /// A different modulus is in force, and [`RuntimePrimeField::set_modulus`] does not replace one.
     AlreadySet {
         /// The modulus in force.
         current: u64,
@@ -179,35 +216,49 @@ impl RuntimePrimeField {
     /// the start of a program, before any other thread exists, satisfies this. Later calls write
     /// nothing.
     pub unsafe fn set_modulus(p: u64) -> Result<(), ModulusError> {
-        if !(2..=u64::from(MAX_RUNTIME_MODULUS)).contains(&p) {
-            return Err(ModulusError::OutOfRange(p));
-        }
-        if !is_prime(p as u32) {
-            return Err(ModulusError::NotPrime(p));
-        }
-        let [current] = *ORDER.get_or_init(|| {
-            // SAFETY: the initializer runs once, and the caller's contract keeps every reader on
-            // another thread off until it has finished.
-            unsafe {
-                PARAMETERS = Parameters {
-                    modulus: p as u32,
-                    reciprocal: u64::MAX / p,
-                };
+        validated(p)?;
+        let _writer = WRITER.lock().unwrap_or_else(|e| e.into_inner());
+        match order() {
+            // SAFETY: the lock is held, and the caller's contract keeps every reader on another
+            // thread off until this returns.
+            None => unsafe { install(p) },
+            Some(&[current]) if current != p => {
+                return Err(ModulusError::AlreadySet {
+                    current,
+                    requested: p,
+                })
             }
-            [p]
-        });
-        if current != p {
-            return Err(ModulusError::AlreadySet {
-                current,
-                requested: p,
-            });
+            Some(_) => {}
+        }
+        Ok(())
+    }
+
+    /// Put the prime `p` in force in place of whatever modulus is, or set the first one.
+    ///
+    /// For a long-lived process that solves over one prime after another, such as the Python
+    /// bindings (#1344). Replacing a modulus with itself writes nothing.
+    ///
+    /// # Errors
+    /// [`ModulusError::OutOfRange`] or [`ModulusError::NotPrime`], which leave the modulus in force.
+    ///
+    /// # Safety
+    /// [`Self::set_modulus`]'s contract, for every call and not only the first: no other thread
+    /// uses this type during the call, and every later use is ordered after it. Also, no element
+    /// made before the call is used after it. Elements are residues that do not record their
+    /// modulus, so an old one would be read as a residue of the new field, possibly unreduced.
+    pub unsafe fn replace_modulus(p: u64) -> Result<(), ModulusError> {
+        validated(p)?;
+        let _writer = WRITER.lock().unwrap_or_else(|e| e.into_inner());
+        if order() != Some(&[p]) {
+            // SAFETY: the lock is held, and the rest is this function's contract.
+            unsafe { install(p) };
         }
         Ok(())
     }
 
     /// The modulus set for this process, if one has been.
     pub fn modulus() -> Option<u32> {
-        ORDER.get().map(|&[p]| p as u32)
+        order().map(|&[p]| p as u32)
     }
 
     /// The element's canonical residue in `[0, p)`.
@@ -321,9 +372,7 @@ impl FiniteField for RuntimePrimeField {
 
 impl KnownOrder for RuntimePrimeField {
     fn order_limbs() -> &'static [u64] {
-        ORDER
-            .get()
-            .expect("RuntimePrimeField::set_modulus must be called before the field is used")
+        order().expect("RuntimePrimeField::set_modulus must be called before the field is used")
     }
 
     fn characteristic_limbs() -> &'static [u64] {
@@ -430,7 +479,7 @@ mod tests {
 
     fn set(p: u64) -> Result<(), ModulusError> {
         // SAFETY: every test that does arithmetic calls `setup` first. A concurrent first call
-        // blocks in `ORDER`'s initializer until the write is done, and a refused modulus writes
+        // blocks on `WRITER` until the write is done, and a refused modulus writes
         // nothing.
         unsafe { RuntimePrimeField::set_modulus(p) }
     }

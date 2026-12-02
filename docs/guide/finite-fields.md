@@ -341,9 +341,11 @@ let a = RuntimePrimeField::new(65520);
 assert_eq!((a * a).value(), 1);
 ```
 
-- **Once per process.** Setting the modulus already in force again is a no-op. Setting a
-  different one returns `ModulusError::AlreadySet`, so two moduli cannot coexist in one process.
-  A library that needs two primes at once should use the const-generic types.
+- **One at a time per process.** Setting the modulus already in force again is a no-op. Setting a
+  different one returns `ModulusError::AlreadySet`. `replace_modulus` changes it, under a stricter
+  contract: no other thread is using the type, and no element made under the old modulus is used
+  again. Two moduli cannot coexist, so a library that needs two primes at once should use the
+  const-generic types.
 - **`set_modulus` is `unsafe`.** Arithmetic reads the modulus from a plain static so loops can
   hoist it: with an atomic read, F4 on Katsura-9 ran 1.8x slower than over the const-generic
   fields, and with a plain read it is level with them. The contract is that no other thread uses
