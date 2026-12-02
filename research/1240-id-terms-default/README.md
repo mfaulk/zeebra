@@ -57,3 +57,15 @@ for f in w1-m31 w1-w59 w16 counters; do gzip -9 -n -c $f.jsonl > $R/records/$f.j
 python3 $R/read.py tables $R/records/w1-m31.jsonl.gz $R/records/w1-w59.jsonl.gz \
   $R/records/w16.jsonl.gz --counters $R/records/counters.jsonl.gz > $R/tables.md
 ```
+
+## The pinned read (`pinned/`)
+
+**Measured at:** `a4ddd683` (PR #1494's head; tag `measured/1240-id-terms-pinned`), `m34_matrix`
+built from `git archive` with `--release`; `tools/bench-job` job `acf9a6a6c224` in publication
+mode on CPUs 8–23 under the exclusive reservation, 2026-12-02, 5 repetitions.
+
+| File | What |
+|---|---|
+| `manifest.py` | writes the job's manifest from a Z0 manifest |
+| `manifest.json` | the manifest as submitted |
+| `report.md` | `tools/bench-job report acf9a6a6c224 --baseline off --bound 1.02` |

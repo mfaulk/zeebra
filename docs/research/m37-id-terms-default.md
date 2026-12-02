@@ -153,7 +153,40 @@ Two of eight. M is read through the polynomial entry point unless package I deci
 and there no row meets it. The signature phase now holds the peak on these rows, which is the
 moment #1415's rows are counted to cut by 23–37%.
 
-## 8. Not measured, and uncertain
+## 8. The pinned read
+
+**Measured at:** `a4ddd683` (PR #1494's head, tag `measured/1240-id-terms-pinned`), one
+`m34_matrix` built from `git archive` with `--release`, `--engine adaptive`, each arm naming its
+flag. `tools/bench-job` job `acf9a6a6c224` in **publication mode** on CPUs 8–23 under the
+exclusive reservation, 2026-12-02; 5 repetitions, arms rotated; 300 attempts, none flagged
+contaminated. Walls and peaks are the process's. 0.80 bench hours of package D's 3.
+
+Ratio to full terms (`--no-id-terms`), paired per repetition; the gate's line is 1.02.
+
+| Row | On, 1 worker | On, 16 workers | On with column basis, 1 worker | Process peak, column basis: off → on (MiB) | Cut |
+|---|--:|--:|--:|--:|--:|
+| `eco-13@m31` | 0.971 | 0.968 | 0.959 | 394 → 216 | 45.1% |
+| `katsura-12@m31` | 0.987 | 0.968 | 0.936 | 181 → 112 | 38.4% |
+| `gen-chandrasekhar-h-13@m31` | 0.991 | 0.974 | 0.957 | 1264 → 636 | 49.7% |
+| `mq-full-12-s0@m31` | 0.979 | 0.988 | 0.944 | 452 → 289 | 36.1% |
+| `noon-9@m31` | 0.963 | 0.979 | 0.905 | 249 → 135 | 46.0% |
+| `eco-13@w59` | 0.982 | 0.978 | 0.969 | 415 → 228 | 45.1% |
+| `katsura-12@w59` | 0.984 | 0.965 | 0.951 | 185 → 114 | 38.4% |
+| `gen-chandrasekhar-h-13@w59` | 0.987 | 0.962 | 0.958 | 1300 → 734 | 43.6% |
+| `mq-full-12-s0@w59` | 0.992 | 0.972 | 0.977 | 457 → 333 | 27.3% |
+| `noon-9@w59` | 0.966 | 0.975 | 0.912 | 250 → 156 | 37.6% |
+
+- **The gate holds pinned.** No median is above 0.992 at either worker count, every attempt on a
+  row returns one digest, and the peak falls 38–50% on the three memory rows at both fields.
+- **Two intervals cross 1.02** at five repetitions: `gen-chandrasekhar-h-13@m31` at one worker
+  ([0.980, 1.070]) and `gen-chandrasekhar-h-13@w59` at 16 ([0.885, 1.054]). Their medians are
+  0.991 and 0.962.
+- The peaks here are whole-process peaks, where §3 reads `call_peak_rss_bytes`; the two agree to
+  within 60 MiB except on dense MQ, where the process peak is higher.
+
+The full report is [`pinned/report.md`](../../research/1240-id-terms-default/pinned/report.md).
+
+## 9. Not measured, and uncertain
 
 - **Development mode.** No reservation, and another agent compiled during the one-worker read.
   Ratios are paired within a round, and the two fields ran at once on separate CCDs. The memory
