@@ -435,10 +435,9 @@ diagnostic.
 **Where it applies.** The test runs in the serial cascade, so `parallel_cascade` is refused. With
 more than one worker the parallel pre-reduction still runs first and the test saves only what
 follows it. `SketchZeros::min_reuse` (2 by default) is a gate, because a batch with little work on
-zero rows costs more to sketch than it saves. Sketching starts after a batch, reduced in full,
-whose zero rows cost at least that many coefficient products for each matrix entry and sketch
-vector. It stops after a sketched batch that ruled no row, or whose sketch cost more products than
-its reductions. `0` sketches every batch. Seeds work as above. The count behind the mode is
+zero rows costs more to sketch than it saves. A batch is sketched when its zero rows are predicted
+to cost at least that many times the sketch's products, at the rates of the batches before it.
+`SketchZeros::sample` reduces every 32nd ruled row to price the others. `0` sketches every batch. Seeds work as above. The count behind the mode is
 [`m37-row-zero-test-count.md`](../research/m37-row-zero-test-count.md) and its timings are in
 [`m37-row-zero-test.md`](../research/m37-row-zero-test.md).
 

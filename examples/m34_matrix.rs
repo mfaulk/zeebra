@@ -4,7 +4,7 @@
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
 //!     [--engine f4|cap16|adaptive|sig|sig-mc|fallback|mc|handover] [--workers N] [--wall-s S]
 //!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
-//!     [--sketch-window N] [--sketch-no-steer] [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
+//!     [--sketch-window N] [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
 //!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--no-column-scan]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
@@ -41,8 +41,7 @@
 //! `--sketch-min-reuse N` sets the batch gate (`0` sketches every batch). Its reply adds
 //! `failure_bound`, `seed`, `seed_source` and `sketch`: `batches`, `tests`, `rows_ruled_zero`,
 //! `failures`, `products`, `sampled`, `sampled_products`, `refreshes`, `peak_bytes`, `capped`.
-//! `--sketch-sample N`, `--sketch-window N` and `--sketch-no-steer` (#1496) set `SketchZeros`'s
-//! `sample`, `window` and `steer`.
+//! `--sketch-sample N` and `--sketch-window N` (#1496) set `SketchZeros`'s `sample` and `window`.
 //!
 //! `point` adds the library's one-point search over that lex basis (`solve_from_lex_basis`, seeded
 //! RNG) and reports `point` (found / none / inconsistent) and `coordinates`. `call_ns` charges every
@@ -179,7 +178,6 @@ struct Args {
     sketch_min_reuse: Option<u32>,
     sketch_sample: Option<u32>,
     sketch_window: Option<u32>,
-    sketch_no_steer: bool,
     /// `--lane-census`: how finely the lane is counted.
     lane_census: Option<CensusDetail>,
     column_basis: bool,
@@ -249,7 +247,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         sketch_min_reuse: None,
         sketch_sample: None,
         sketch_window: None,
-        sketch_no_steer: false,
+
         lane_census: None,
         column_basis: false,
         id_terms: None,
@@ -275,7 +273,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--sketch-window" => {
                 a.sketch_window = Some(value()?.parse().map_err(|_| "--sketch-window")?)
             }
-            "--sketch-no-steer" => a.sketch_no_steer = true,
             "--lane31" => a.lane31 = Some(true),
             "--no-lane31" => a.lane31 = Some(false),
             "--lane64" => a.lane64 = Some(true),
@@ -833,7 +830,6 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                     min_reuse: args.sketch_min_reuse.unwrap_or(zeros.min_reuse),
                     sample: args.sketch_sample.unwrap_or(zeros.sample),
                     window: args.sketch_window.unwrap_or(zeros.window),
-                    steer: !args.sketch_no_steer,
                     ..zeros
                 }),
                 ..sig_options(args, args.wall)
@@ -2048,9 +2044,9 @@ mod tests {
                     seed: None,
                     sketches: None,
                     sketch_min_reuse: None,
-        sketch_sample: None,
-        sketch_window: None,
-        sketch_no_steer: false,
+                    sketch_sample: None,
+                    sketch_window: None,
+
                     lane_census: None,
                     column_basis: false,
                     id_terms: None,

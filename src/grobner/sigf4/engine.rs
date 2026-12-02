@@ -12,13 +12,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::sketch::{PivotRows, Verdict};
 use super::{
     claim::{Claim, Kind, Stop},
     signature::{divides, mask, Signature, SyzygySource, SyzygyStore},
     table::{hash, MonomialTable},
     SigF4Error, SigF4Options, SigF4Statistics,
 };
-use super::sketch::{PivotRows, Verdict};
 use crate::{
     fields::ConcurrentJob,
     grobner::{
@@ -1241,7 +1241,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         if let Some(run) = self.sketch.as_mut() {
             let zero_products = self.stats.products_on_zero_rows - zero_products;
             let zero_rows = self.stats.zero_rows - zero_rows;
-            run.observe(zero_products, zero_rows, reuse.entries);
+            run.observe(zero_products, zero_rows, reuse.targets, reuse.entries);
             // Rows the zero test ruled cost nothing; the reuse rules read about what they would
             // have.
             reuse.products += std::mem::take(&mut run.skipped);
@@ -1791,7 +1791,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             )
         });
         let mut zero_test = match self.sketch.as_mut() {
-            Some(run) if run.admits() => run.begin::<N, F>(block.sigs, block.at, order),
+            Some(run) if run.admits(target_count, entries) => {
+                run.begin::<N, F>(block.sigs, block.at, order)
+            }
             _ => None,
         };
         let mut next = 0;
@@ -1933,7 +1935,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     z.sampled(earlier + later);
                 }
                 if kind == Kind::Element {
-                    z.element(&t, finals.len(), out[0].0);
+                    z.element(finals.len(), out[0].0);
                 }
             }
             if kind == Kind::Element {
@@ -2686,6 +2688,7 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
 }
 
 /// The serial cascade's pivots as the zero test reads them (#1496).
+#[allow(clippy::type_complexity)]
 struct SketchRows<'a, const N: usize, F> {
     block: &'a ReducerBlock<'a, N, F>,
     finals: &'a [(Signature<N>, Kind, Vec<(u32, F)>, u64)],

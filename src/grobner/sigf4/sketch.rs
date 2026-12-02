@@ -56,10 +56,9 @@ pub struct SketchZeros {
     /// The cap: nonzero rows the call may test. Each is one chance of a false pass, so the
     /// whole-call bound is this many times one test's. Past it every row is reduced exactly.
     pub max_failures: u64,
-    /// The gate. Sketching starts after a batch reduced in full whose zero rows cost at least this
-    /// many products for each matrix entry and sketch vector, and stops after a sketched batch
-    /// that ruled no row or whose sketch cost more products than its reductions. `0` sketches
-    /// every batch, the first included.
+    /// The gate. A batch is sketched when its zero rows are predicted to cost at least this many
+    /// times the sketch's products, at what the batches before it showed. `0` sketches every
+    /// batch, the first included.
     pub min_reuse: u32,
     /// #1496: every `sample`-th ruled row is reduced anyway, so the gate and the engine's reuse
     /// rules read what a ruled row would have cost; `0` for none.
@@ -67,9 +66,6 @@ pub struct SketchZeros {
     /// #1496 item 3's count: rows tested between two refreshes of the vectors. Above 1 the test
     /// misses the rows that are zero only through a pivot of their own window.
     pub window: u32,
-    /// #1496: an element moves the free column of its row that the fewest pivots read, in place
-    /// of its lead.
-    pub steer: bool,
     /// Repetitions of the randomized output check
     /// ([`randomized_output_check`](crate::grobner::randomized_output_check)) after the run, or `0`
     /// for none. A rejection makes the call recompute exactly.
@@ -108,7 +104,6 @@ impl SketchZeros {
             min_reuse: Self::DEFAULT_MIN_REUSE,
             sample: 32,
             window: 1,
-            steer: true,
             output_check: 0,
             state: SketchState {
                 millibits: 0,
@@ -200,8 +195,8 @@ pub(super) struct SketchRun {
     config: SketchZeros,
     failures: u64,
     batch: u64,
-    /// Whether the gate is open for the next batch.
-    on: bool,
+    /// What the gate reads: the batches so far, each weighing half as much as the one after it.
+    rates: Rates,
     /// The batch just closed, if it was sketched: the sketch's products.
     sketched: Option<u64>,
     /// Products a zero row cost in the last batch that showed one.
@@ -211,45 +206,78 @@ pub(super) struct SketchRun {
     pub(super) skipped: u64,
 }
 
+/// Sums over the batches so far, halved at each new one, so a small batch moves them little.
+#[derive(Clone, Copy, Debug, Default)]
+struct Rates {
+    /// Products the zero rows cost, or would have.
+    worth: f64,
+    /// Products the sketch cost, or would have.
+    cost: f64,
+    targets: f64,
+    entries: f64,
+}
+
+impl Rates {
+    fn add(&mut self, worth: u64, cost: u64, targets: u64, entries: u64) {
+        for (sum, x) in [
+            (&mut self.worth, worth),
+            (&mut self.cost, cost),
+            (&mut self.targets, targets),
+            (&mut self.entries, entries),
+        ] {
+            *sum = *sum / 2.0 + x as f64;
+        }
+    }
+
+    /// Whether zero rows at this worth a target repay a sketch at this cost an entry `times` over.
+    fn pay(&self, targets: usize, entries: usize, times: f64) -> bool {
+        self.worth > 0.0
+            && self.worth * targets as f64 * self.entries
+                >= times * self.cost * entries as f64 * self.targets
+    }
+}
+
 impl SketchRun {
     pub(super) fn new(config: SketchZeros) -> Self {
         Self {
             config,
             failures: 0,
             batch: 0,
-            on: config.min_reuse == 0,
+            rates: Rates::default(),
             sketched: None,
             price: 0,
             skipped: 0,
         }
     }
 
-    /// Whether the next batch keeps a sketch: the gate is open and the cap is not reached.
-    pub(super) fn admits(&self) -> bool {
-        self.on && self.failures < self.config.max_failures
+    /// Whether a batch of `targets` targets and `entries` matrix entries keeps a sketch.
+    pub(super) fn admits(&self, targets: usize, entries: usize) -> bool {
+        let reuse = self.config.min_reuse;
+        self.failures < self.config.max_failures
+            && (reuse == 0 || self.rates.pay(targets, entries, f64::from(reuse)))
     }
 
-    /// Sets the gate from the batch just eliminated: the products and the number of the zero rows
-    /// it reduced, and its matrix `entries`. One comparison either way: what the zero rows cost,
-    /// or would have, against `min_reuse` times what a sketch costs. An unsketched batch's sketch
-    /// is priced at one product an entry and vector.
-    pub(super) fn observe(&mut self, zero_products: u64, zero_rows: usize, entries: u64) {
-        let sketched = self.sketched.take();
-        if zero_rows > 0 && sketched.is_none() {
-            self.price = zero_products / zero_rows as u64;
-        }
-        if self.config.min_reuse == 0 {
-            return;
-        }
-        let (worth, cost) = match sketched {
+    /// Tells the gate of the batch just eliminated: the products and the number of the zero rows
+    /// it reduced, its `targets` and its matrix `entries`. An unsketched batch's sketch is priced
+    /// at one product an entry and vector.
+    pub(super) fn observe(
+        &mut self,
+        zero_products: u64,
+        zero_rows: usize,
+        targets: u64,
+        entries: u64,
+    ) {
+        let (worth, cost) = match self.sketched.take() {
             Some(cost) => (self.skipped, cost),
-            None => (
-                zero_products,
-                entries.saturating_mul(u64::from(self.config.state.sketches)),
-            ),
+            None => {
+                if zero_rows > 0 {
+                    self.price = zero_products / zero_rows as u64;
+                }
+                let sketches = u64::from(self.config.state.sketches);
+                (zero_products, entries.saturating_mul(sketches))
+            }
         };
-        self.on = worth > 0
-            && u128::from(worth) >= u128::from(self.config.min_reuse) * u128::from(cost);
+        self.rates.add(worth, cost, targets, entries);
     }
 
     /// The sketch of a batch with reducer signatures `sigs`, `at[c]` the reducer leading at column
@@ -311,10 +339,8 @@ pub(super) struct BatchSketch<'a, const N: usize, F> {
     next: usize,
     /// By column, the element in the sketch that leads there, as a final row.
     held: Vec<u32>,
-    /// Elements made since the last refresh: signature, final row and lead.
-    made: Vec<(Signature<N>, u32, u32)>,
-    /// Whether an element moves the cheapest free column of its tail ([`Annihilator::absorb`]).
-    steer: bool,
+    /// Elements made since the last refresh: final row and lead.
+    made: Vec<(u32, u32)>,
     /// Rows tested between refreshes, and how many are left before the next.
     window: u32,
     left: u32,
@@ -358,7 +384,6 @@ impl<'a, const N: usize, F: FiniteField + 'a> BatchSketch<'a, N, F> {
             next: 0,
             held: vec![NONE; at.len()],
             made: Vec::new(),
-            steer: config.steer,
             window: config.window.max(1),
             left: 0,
             sample: config.sample,
@@ -382,47 +407,34 @@ impl<'a, const N: usize, F: FiniteField + 'a> BatchSketch<'a, N, F> {
             + self.held.len() * size_of::<u32>()
     }
 
-    /// Admits every reducer below `t` and every element made so far, in signature order.
+    /// Admits every reducer below `t` and every element made since the last refresh, in one sweep.
     fn refresh(&mut self, t: &Signature<N>, rows: &dyn PivotRows<F>) {
-        self.refreshes += 1;
-        let made = std::mem::take(&mut self.made);
-        let mut made = made.iter();
-        loop {
-            // Reducers up to the next element's signature, or to `t` after the last.
-            let element = made.next();
-            let below = element.map_or(t, |(s, ..)| s);
-            let from = self.next;
-            while let Some((s, _, lead)) = self.queue.get(self.next) {
-                if s.cmp_in(below, self.order) != Ordering::Less {
-                    break;
-                }
-                let old = std::mem::replace(&mut self.held[*lead as usize], NONE);
-                if old != NONE {
-                    self.vectors.retire(rows.element(old as usize));
-                }
-                self.next += 1;
+        let from = self.next;
+        for &(k, lead) in &self.made {
+            self.held[lead as usize] = k;
+        }
+        while let Some((s, _, lead)) = self.queue.get(self.next) {
+            if s.cmp_in(t, self.order) != Ordering::Less {
+                break;
             }
-            let Self {
-                queue,
-                vectors,
-                held,
-                next,
-                steer,
-                ..
-            } = self;
+            let old = std::mem::replace(&mut self.held[*lead as usize], NONE);
+            // An element replaced before any refresh read it was never in the vectors.
+            if old != NONE && !self.made.iter().any(|&(k, _)| k == old) {
+                self.vectors.retire(rows.element(old as usize));
+            }
+            self.next += 1;
+        }
+        let elements: Vec<RowRef<'_, F>> = std::mem::take(&mut self.made)
+            .into_iter()
+            .filter(|&(k, lead)| self.held[lead as usize] == k)
+            .map(|(k, _)| rows.element(k as usize))
+            .collect();
+        if from < self.next || !elements.is_empty() {
+            self.refreshes += 1;
+            let queue = &self.queue;
             let reducer = |k: usize| rows.reducer(queue[k].1 as usize);
-            let total = queue.len();
-            if from < *next {
-                vectors.admit(from..*next, total, &reducer, &[]);
-            }
-            let Some(&(_, k, lead)) = element else { break };
-            held[lead as usize] = k;
-            let row = rows.element(k as usize);
-            if *steer {
-                vectors.absorb(row, total, &reducer);
-            } else {
-                vectors.admit(0..0, total, &reducer, &[row]);
-            }
+            self.vectors
+                .admit(from..self.next, queue.len(), &reducer, &elements);
         }
     }
 
@@ -471,8 +483,8 @@ impl<'a, const N: usize, F: FiniteField + 'a> BatchSketch<'a, N, F> {
     }
 
     /// A new element, final row `k` with lead column `lead`.
-    pub(super) fn element(&mut self, t: &Signature<N>, k: usize, lead: u32) {
-        self.made.push((*t, k as u32, lead));
+    pub(super) fn element(&mut self, k: usize, lead: u32) {
+        self.made.push((k as u32, lead));
     }
 }
 
@@ -538,10 +550,9 @@ mod tests {
         }
     }
 
-    fn config(steer: bool) -> SketchZeros {
+    fn config() -> SketchZeros {
         SketchZeros {
             sample: 0,
-            steer,
             ..SketchZeros::new(1)
         }
         .resolved::<M31>()
@@ -590,12 +601,7 @@ mod tests {
             vec![row(&[(0, 1), (2, 5)]), row(&[(1, 1), (2, 7), (3, 1)])],
             Vec::new(),
         );
-        let mut z = sketch(
-            &config(true),
-            &[sig(4), sig(2)],
-            &[0, 1, NONE, NONE],
-            u64::MAX,
-        );
+        let mut z = sketch(&config(), &[sig(4), sig(2)], &[0, 1, NONE, NONE], u64::MAX);
         assert_eq!(z.rules_zero(&sig(3), &rows.0[0], &rows), Verdict::Reduce);
         assert_eq!(z.rules_zero(&sig(3), &rows.0[1], &rows), Verdict::Zero);
         assert_eq!(z.rules_zero(&sig(5), &rows.0[0], &rows), Verdict::Zero);
@@ -607,7 +613,7 @@ mod tests {
     /// moved, and in a window long enough to have left the vectors stale.
     #[test]
     fn test_an_element_is_a_pivot_until_a_reducer_takes_its_column() {
-        for (steer, window) in [(false, 1), (true, 1), (true, 2)] {
+        for window in [1, 2] {
             let element = row(&[(1, 1), (3, 9)]);
             let rows = Rows(
                 vec![
@@ -617,14 +623,11 @@ mod tests {
                 ],
                 vec![element.clone()],
             );
-            let config = SketchZeros {
-                window,
-                ..config(steer)
-            };
+            let config = SketchZeros { window, ..config() };
             let at = [0, 1, NONE, NONE, 2, NONE];
             let mut z = sketch(&config, &[sig(1), sig(6), sig(9)], &at, u64::MAX);
             assert_eq!(z.rules_zero(&sig(2), &element, &rows), Verdict::Reduce);
-            z.element(&sig(2), 0, 1);
+            z.element(0, 1);
             // 2·(reducer 0) − 6·(the element): in the span only through the element.
             let target = row(&[(0, 2), (3, 2147483647 - 50)]);
             if window == 2 {
@@ -643,71 +646,65 @@ mod tests {
     #[test]
     fn test_a_spent_budget_stops_the_tests() {
         let rows = Rows(vec![row(&[(0, 1), (1, 3)])], Vec::new());
-        let mut z = sketch(&config(true), &[sig(1)], &[0, NONE], 1);
+        let mut z = sketch(&config(), &[sig(1)], &[0, NONE], 1);
         let other = row(&[(1, 1)]);
         assert_eq!(z.rules_zero(&sig(2), &other, &rows), Verdict::Reduce);
         assert_eq!(z.rules_zero(&sig(2), &rows.0[0], &rows), Verdict::Reduce);
         assert_eq!((z.tests, z.failures), (1, 1));
     }
 
-    /// The gate compares what the zero rows cost, or the ruled ones would have, with `min_reuse`
-    /// times the sketch's products.
+    /// The gate predicts from running rates and the batch's own size: a tiny batch that repaid
+    /// nothing does not close it, and one too small to repay its own sketch is passed over.
     #[test]
-    fn test_the_gate_follows_what_the_last_batch_shows() {
+    fn test_the_gate_follows_what_the_batches_show() {
         let config = SketchZeros::new(1).resolved::<M31>().unwrap();
         let mut run = SketchRun::new(config);
-        assert!(!run.admits(), "never the first batch");
-        run.observe(399, 3, 100);
-        assert!(
-            !run.admits(),
-            "zero rows below 2 products an entry and vector"
-        );
-        run.observe(400, 4, 100);
-        assert!(run.admits());
+        assert!(!run.admits(10, 100), "never the first batch");
+        run.observe(399, 3, 10, 100);
+        assert!(!run.admits(10, 100), "below 2 products an entry and vector");
+        let mut run = SketchRun::new(config);
+        run.observe(400, 4, 10, 100);
+        assert!(run.admits(10, 100) && !run.admits(10, 101));
         assert_eq!(run.price, 100);
         // Cheap reductions beside dear ruled rows keep the gate open, as Eco needs.
-        (run.sketched, run.skipped) = (Some(50), 100);
-        run.observe(0, 0, 100);
-        assert!(run.admits());
-        (run.sketched, run.skipped) = (Some(51), 100);
-        run.observe(0, 0, 100);
-        assert!(!run.admits(), "a sketch dearer than half what it saved");
-        run.observe(400, 4, 100);
-        (run.sketched, run.skipped) = (Some(0), 0);
-        run.observe(0, 0, 100);
-        assert!(!run.admits(), "a sketched batch that ruled nothing");
+        (run.sketched, run.skipped) = (Some(5_000), 1_000_000);
+        run.observe(0, 0, 100, 5_000);
+        assert!(run.admits(100, 5_000));
+        (run.sketched, run.skipped) = (Some(100), 0);
+        run.observe(0, 0, 1, 100);
+        assert!(run.admits(100, 5_000), "a tiny batch closed the gate");
+        assert!(!run.admits(1, 50_000), "one row cannot repay this sketch");
         let every = SketchZeros {
             min_reuse: 0,
             ..config
         };
-        assert!(SketchRun::new(every).admits());
+        assert!(SketchRun::new(every).admits(0, 0));
     }
 
-    /// Every sampled row reduces to zero, a window only misses rows, and neither the window nor
-    /// the column an element moves changes the basis.
+    /// Every sampled row reduces to zero, a window only misses rows, and the window
+    /// does not change the basis.
     #[test]
-    fn test_the_basis_does_not_depend_on_window_sample_or_steering() {
+    fn test_the_basis_does_not_depend_on_window_or_sample() {
         let system = katsura::<7, M31>();
         let (exact, plain) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
         let exact = exact.unwrap();
         let mut ruled = Vec::new();
-        for (steer, window) in [(false, 1), (true, 1), (true, 4), (true, 64)] {
+        for window in [1, 4, 64] {
             let zeros = SketchZeros {
                 min_reuse: 0,
                 sample: 2,
-                steer,
                 window,
                 ..SketchZeros::new(3)
             };
             let run = sig_f4_monte_carlo(&system, GREVLEX, &options(zeros, 1)).unwrap();
             let st = &run.statistics;
-            assert_eq!(run.basis, exact, "steer {steer}, window {window}");
+            assert_eq!(run.basis, exact, "window {window}");
             assert_eq!(st.zero_rows, plain.zero_rows);
             assert!(window > 1 || st.sketch.sampled > 0 && st.sketch.sampled_products > 0);
             ruled.push(st.sketch.rows_ruled_zero);
         }
-        assert_eq!((ruled[0], ruled[1]), (plain.zero_rows, plain.zero_rows));
-        assert!(ruled[2] <= ruled[1] && ruled[3] < ruled[1], "{ruled:?}");
+        assert_eq!(ruled[0], plain.zero_rows);
+        assert!(ruled[1] <= ruled[0] && ruled[2] < ruled[0], "{ruled:?}");
     }
 
     fn options(sketch_zeros: SketchZeros, workers: usize) -> SigF4Options {

@@ -2,15 +2,8 @@
 //!
 //! `w[c]` is canonical and a row's values are raw, so a product is a raw representative and sums
 //! are deferred in the lane's own cells. Each `w` is uniform on the annihilator of the span of the
-//! rows admitted so far:
-//!
-//! - admitting pivots at given leads recomputes `w` there and to the left, the columns without a
-//!   pivot keeping their uniform values ([`Annihilator::admit`]);
-//! - [`Annihilator::absorb`] takes a row `e` with no entry at a pivot column. The map
-//!   `w -> w - <e, w> / e[f] * u_f`, for a free column `f` of `e` and `u_f` the annihilator vector
-//!   that is 1 at `f` and 0 at the other free columns, is a linear projection onto the smaller
-//!   annihilator, so a uniform `w` stays uniform whichever `f` the support picks. Only the pivots
-//!   that read `f` move.
+//! pivots it holds: admitting pivots recomputes `w` at their leads and pushes the changes to the
+//! pivots left of them, and the columns without a pivot keep their uniform values.
 
 use rand::rngs::StdRng;
 
@@ -63,14 +56,7 @@ pub(crate) trait Annihilator<F> {
         reducers: std::ops::Range<usize>,
         total: usize,
         reducer: &dyn Fn(usize) -> RowRef<'r, F>,
-        elements: &[RowRef<'_, F>],
-    );
-    /// Admits a row with no entry at a pivot column, moving one free column of its tail.
-    fn absorb<'r>(
-        &mut self,
-        row: RowRef<'_, F>,
-        total: usize,
-        reducer: &dyn Fn(usize) -> RowRef<'r, F>,
+        elements: &[RowRef<'r, F>],
     );
     /// The element at this lead is no pivot any more; another row is about to be admitted there.
     fn retire(&mut self, row: RowRef<'_, F>);
@@ -361,11 +347,11 @@ impl<W: Word, F: FiniteField, const S: usize> Annihilator<F> for Vectors<W, F, S
         reducers: std::ops::Range<usize>,
         total: usize,
         reducer: &dyn Fn(usize) -> RowRef<'r, F>,
-        elements: &[RowRef<'_, F>],
+        elements: &[RowRef<'r, F>],
     ) {
         let mut fresh: Vec<(u32, RowRef<'_, F>)> = reducers
             .clone()
-            .map(|k| reducer(k))
+            .map(reducer)
             .chain(elements.iter().map(|row| match row {
                 RowRef::Field(row) => RowRef::Field(row),
                 RowRef::Lane(row) => RowRef::Lane(row),
@@ -382,37 +368,6 @@ impl<W: Word, F: FiniteField, const S: usize> Annihilator<F> for Vectors<W, F, S
         for row in elements {
             self.enter(row.lead(), row);
         }
-    }
-
-    fn absorb<'r>(
-        &mut self,
-        row: RowRef<'_, F>,
-        total: usize,
-        reducer: &dyn Fn(usize) -> RowRef<'r, F>,
-    ) {
-        let lead = row.lead();
-        let readers = |c: usize| self.admitted[c] as usize + self.elements[c].len();
-        let lane = &self.lane;
-        // The column of the row that the fewest pivots read; the lead on a tie.
-        let mut column = lead as usize;
-        let mut fewest = readers(column);
-        let mut at = F::ONE;
-        for_tail!(W, lane, &row, |c, v| {
-            let n = readers(c);
-            if n < fewest {
-                (column, fewest, at) = (c, n, W::element(lane, W::residue(v)));
-            }
-        });
-        let (value, entries) = self.dot(&row);
-        let scale = -at.inverse();
-        let delta = std::array::from_fn(|k| {
-            (W::element(lane, value[k]) + from_canonical::<W, F>(lane, self.w[lead as usize][k]))
-                * scale
-        });
-        self.products += entries * S as u64;
-        self.shift(column, delta, total, reducer);
-        self.sweep(&[], total, reducer);
-        self.enter(lead, &row);
     }
 
     fn retire(&mut self, row: RowRef<'_, F>) {
@@ -465,7 +420,7 @@ mod tests {
 
     const COLUMNS: usize = 90;
 
-    /// After every admission, absorption and retirement each vector annihilates every pivot the
+    /// After every admission and retirement each vector annihilates every pivot the
     /// set then holds and not the rows outside it, with the reducers in field form, sparse lanes
     /// and dense lanes.
     fn follows<F: FiniteField>(lane: Lane<F>) {
@@ -507,7 +462,7 @@ mod tests {
             };
             let total = reducers.len();
             let mut w = annihilator(lane, COLUMNS, 1 + seed as usize % 4, &mut rng).unwrap();
-            let mut check = |w: &mut Box<dyn Annihilator<F> + '_>, inside: &[&[(u32, F)]]| {
+            let check = |w: &mut Box<dyn Annihilator<F> + '_>, inside: &[&[(u32, F)]]| {
                 for row in inside {
                     assert!(w.annihilates(row), "seed {seed}");
                 }
@@ -519,11 +474,7 @@ mod tests {
             // The reducers at columns 40 to 58 enter after two of the elements.
             for (k, e) in elements.iter().enumerate() {
                 assert!(!w.annihilates(e));
-                if k % 2 == 0 {
-                    w.absorb(RowRef::Field(e), total, &reducer);
-                } else {
-                    w.admit(0..0, total, &reducer, &[RowRef::Field(e)]);
-                }
+                w.admit(0..0, total, &reducer, &[RowRef::Field(e)]);
                 inside.push(e);
                 check(&mut w, &inside);
                 if k == 1 {
