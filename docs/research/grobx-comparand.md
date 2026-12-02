@@ -10,7 +10,8 @@ in a standalone subprocess workspace. No engine/checker source enters the MIT ro
 
 The [driver contract](../../tools/external/grobx-driver/README.md) pins source, transitive lock,
 Rust 1.99.1, release/fat LTO/one codegen unit, `x86-64-v3` and upstream's small-block mimalloc /
-large-block system allocator. The retained driver build identity is
+large-block system allocator, which is what 0.73.3 used. From 0.155.1 grobx's allocator forwards
+every request to the system allocator (#1403). The retained driver build identity is
 `9267861f330b88263c44c1b25bca45e052a991df9e9868e3321401f785e883f8`.
 Source/lock/compiler/settings hashes are in its version response, not inferred from a path.
 

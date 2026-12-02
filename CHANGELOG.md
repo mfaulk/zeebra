@@ -35,6 +35,10 @@ change to `y` may break the public API.
 
 ### Changed
 
+- The grobx comparand's identity names the system allocator (#1403): `GrobxSolver` records
+  `allocator=system`, not `allocator=grobx-small-blocks`, and the driver's `allocator` field
+  says the same. grobx 0.155.1 forwards every request to the system allocator; records made
+  before this carry the old string and the driver's old build identity.
 - `interpolate` no longer builds an inverse domain over a power-sequence domain (#1465). It runs
   the forward transform and reads the outputs in reverse, so the per-call batch inversion and
   `n`-element table are gone, and `FFTDomain::inverse` of such a domain is a reversed copy.

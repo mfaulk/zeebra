@@ -18,9 +18,16 @@ tools/external/provision-grobx.sh
 The provisioner pins Rust 1.99.1 and Cargo.lock, uses release/fat LTO/one codegen unit and
 `x86-64-v3`, and installs a symlink under `$ZEEBRA_EXT_PREFIX/bin`. Override the target with
 `ZEEBRA_GROBX_TARGET` (default `/buildcache/cargo-target/zeebra-grobx`). Build and temporary output
-stay off the system drive. The driver uses upstream's allocator: mimalloc for small blocks and
-the system allocator for large blocks. Build metadata hashes source, manifest, lock, toolchain,
+stay off the system drive. The driver sets upstream's `grobx::Allocator`, which at this pin hands
+every request to the system allocator and only reports requests of 1 GiB or more, so grobx and
+Zeebra run on the same allocator. Build metadata hashes source, manifest, lock, toolchain,
 compiler and effective settings; `--version` emits it, while `--startup` measures loader cost.
+
+Until #1403 the identity's `allocator` field read `grobx::Allocator (mimalloc small blocks; system
+large blocks)`, and Zeebra's adapter recorded `allocator=grobx-small-blocks`. That described the
+0.73.3 pin, whose lockfile carries mimalloc, not 0.155.1. Every 0.155.1 record made before the fix
+carries the old string and the old build identity, since `src/main.rs` is hashed into it; the
+binaries themselves used the system allocator throughout.
 
 Contract 1 accepts one JSON file: `variables` (ordered names), `modulus` (u64 prime), `order`
 (`grevlex` or `lex`), `generators` (expanded polynomial strings), `workers` (exactly 1), `mode`

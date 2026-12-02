@@ -79,7 +79,7 @@ fn identity(json: &Json) -> Result<String, RunFailure> {
         return Err(failure("missing build identity"));
     }
     Ok(format!(
-        "{PINNED_REVISION};isa=x86-64-v3;allocator=grobx-small-blocks;{build}"
+        "{PINNED_REVISION};isa=x86-64-v3;allocator=system;{build}"
     ))
 }
 fn basis_list(raw: &str) -> Result<Vec<String>, RunFailure> {
@@ -708,6 +708,15 @@ mod tests {
                 "{key}"
             );
         }
+    }
+    // The pinned revision's `grobx::Allocator` forwards every request to the system allocator.
+    #[test]
+    fn test_identity_names_the_system_allocator() {
+        let identity = identity(&output(Mode::Raw)).unwrap();
+        assert_eq!(
+            identity,
+            format!("{PINNED_REVISION};isa=x86-64-v3;allocator=system;test-build")
+        );
     }
     // Certification's stronger objective cannot compare with raw-basis timing records.
     #[test]

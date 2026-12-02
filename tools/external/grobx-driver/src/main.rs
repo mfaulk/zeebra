@@ -10,7 +10,7 @@ static GLOBAL: grobx::Allocator = grobx::Allocator;
 fn identity() -> Value {
     json!({"contract":1,"revision":REVISION,"version":grobx::VERSION,
         "build":env!("GROBX_DRIVER_ID"),"build_metadata":env!("GROBX_DRIVER_BUILD"),
-        "allocator":"grobx::Allocator (mimalloc small blocks; system large blocks)",
+        "allocator":"system (grobx::Allocator forwards to std::alloc::System)",
         "isa":if cfg!(all(target_feature="avx2",target_feature="bmi2",target_feature="fma")){"x86-64-v3"}else{"other"}})
 }
 fn peak_rss() -> Option<u64> {
