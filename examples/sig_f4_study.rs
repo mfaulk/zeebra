@@ -68,6 +68,11 @@
 //! (`sigf4::variants`); `--reverse` (any engine) reverses the generators first, which decides
 //! `pot`'s incremental order.
 //!
+//! With `--features research-run-test`, `--row-sketch` (sigf4, one worker, no `--claim`) is #1184
+//! item 2's count, under `statistics.row_sketch`: a per-row sketch zero test that follows each
+//! row's admissible pivots, the products of the rows it rules zero, and what keeping the sketch
+//! current costs (`sigf4::row_sketch`).
+//!
 //! With `--features research-run-test`, `--run-test` (sigf4, one worker, no `--claim`) is #1296's
 //! census: every batch's runs, what grobx's sequential run test and a speculative one would rule
 //! zero at the field's `s` (`run_test::combinations`), and what their combinations cost, under
@@ -185,6 +190,7 @@ struct Args {
     rewrite: String,
     reverse: bool,
     run_test: bool,
+    row_sketch: bool,
     tail_store: bool,
 }
 
@@ -229,6 +235,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         rewrite: "ratio".into(),
         reverse: false,
         run_test: false,
+        row_sketch: false,
         tail_store: false,
     };
     let mut it = args.iter();
@@ -272,6 +279,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             }
             "--id-terms" => parsed.id_terms = true,
             "--run-test" => parsed.run_test = true,
+            "--row-sketch" => parsed.row_sketch = true,
             "--tail-store" => parsed.tail_store = true,
             "--m" => {
                 parsed.equations = Some(
@@ -352,6 +360,9 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     }
     if parsed.run_test && (parsed.engine != "sigf4" || parsed.workers != 1 || parsed.claim) {
         return Err("--run-test counts the serial signature cascade: sigf4, one worker".into());
+    }
+    if parsed.row_sketch && (parsed.engine != "sigf4" || parsed.workers != 1 || parsed.claim) {
+        return Err("--row-sketch counts the serial signature cascade: sigf4, one worker".into());
     }
     if parsed.discovery && (parsed.engine != "f4" || parsed.workers != 1) {
         return Err("--discovery observes the serial shipping F4 only".into());
@@ -934,6 +945,8 @@ fn sig_statistics(s: &SigF4Statistics) -> Json {
         ("run_test", run_test_census(&s.run_test)),
         #[cfg(feature = "research-run-test")]
         ("run_test_cross", run_test_census(&s.run_test_cross)),
+        #[cfg(feature = "research-run-test")]
+        ("row_sketch", row_sketch_count(&s.row_sketch)),
         #[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
         ("dropped_census", dropped_census(&s.usage, &s.split)),
     ])
@@ -1070,6 +1083,25 @@ fn run_test_census(batches: &[run_test::RunTestBatch]) -> Json {
     }
     let mut total = run_test::RunTestBatch::default();
     for b in batches {
+        total.add(b);
+    }
+    Json::object([
+        ("total", total.json()),
+        (
+            "batches",
+            Json::Array(batches.iter().map(|b| b.json()).collect()),
+        ),
+    ])
+}
+
+/// #1184 item 2's count: the run's totals, then each batch.
+#[cfg(feature = "research-run-test")]
+fn row_sketch_count(batches: &[zeebra::grobner::sigf4::row_sketch::RowSketchBatch]) -> Json {
+    let Some(first) = batches.first() else {
+        return Json::Null;
+    };
+    let mut total = first.clone();
+    for b in &batches[1..] {
         total.add(b);
     }
     Json::object([
@@ -1915,10 +1947,15 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                     .run_test
                     .then(|| run_test::combinations(modulus(&args.field)))
                     .flatten(),
+                #[cfg(feature = "research-run-test")]
+                row_sketch: args.row_sketch,
                 ..SigF4Options::default()
             };
             #[cfg(not(feature = "research-run-test"))]
-            assert!(!args.run_test, "--run-test requires research-run-test");
+            assert!(
+                !args.run_test && !args.row_sketch,
+                "--run-test and --row-sketch require research-run-test"
+            );
             #[cfg(not(feature = "research-sigf4-variants"))]
             assert!(
                 args.module == "schreyer" && args.rewrite == "ratio",
@@ -2293,6 +2330,10 @@ mod tests {
         assert!(args(&[&base[..], &["sigf4", "--workers", "2", "--run-test"]].concat()).is_err());
         assert!(args(&[&base[..], &["sigf4", "--claim", "--run-test"]].concat()).is_err());
         assert!(args(&[&base[..], &["f4", "--run-test"]].concat()).is_err());
+        // #1184 item 2: so does the row-sketch count.
+        assert!(args(&[&base[..], &["sigf4", "--row-sketch"]].concat()).is_ok());
+        assert!(args(&[&base[..], &["sigf4", "--claim", "--row-sketch"]].concat()).is_err());
+        assert!(args(&[&base[..], &["f4", "--row-sketch"]].concat()).is_err());
         assert!(args(&[&base[..], &["entry", "--live-gib", "8"]].concat()).is_ok());
         assert!(args(&[&base[..], &["sigf4", "--live-gib", "8"]].concat()).is_ok());
         assert!(args(&[&base[..], &["groebner-rs", "--live-gib", "8"]].concat()).is_err());

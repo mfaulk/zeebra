@@ -132,6 +132,8 @@ research-adjacent = ["research-sigf4"]
 # #1296's run-test census (`sigf4::run_test`): per batch, the runs of targets that admit one reducer
 # set, what grobx's sequential run test and a speculative one would rule zero, and what each test's
 # combinations cost when reduced for real. Serial cascade only; off in every timed binary.
+# Also #1184 item 2's count (`sigf4::row_sketch`): a per-row sketch zero test that follows each
+# row's admissible pivots, and what keeping the sketch current costs.
 research-run-test = ["research-sigf4"]
 
 # #1414's count (`sigf4::lane_census`): rows and entries the serial signature cascade converts into

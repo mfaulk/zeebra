@@ -33,6 +33,8 @@ pub mod lane_census;
 #[cfg(feature = "research-sigf4-replay")]
 pub mod replay;
 #[cfg(feature = "research-run-test")]
+pub mod row_sketch;
+#[cfg(feature = "research-run-test")]
 pub mod run_test;
 pub mod signature;
 mod table;
@@ -176,6 +178,11 @@ pub struct SigF4Options {
     /// combinations and turns lanes off, so never on in a timed run.
     #[cfg(feature = "research-run-test")]
     pub run_test: Option<usize>,
+    /// #1184 item 2: follow every serial batch with [`row_sketch`]'s per-row zero test and count
+    /// what it rules and costs into [`SigF4Statistics::row_sketch`]. Turns lanes off, so never on
+    /// in a timed run.
+    #[cfg(feature = "research-run-test")]
+    pub row_sketch: bool,
     /// #1194: the module and rewrite order. Serial runs only; any other is refused with a
     /// variant other than the default.
     #[cfg(feature = "research-sigf4-variants")]
@@ -240,6 +247,8 @@ impl Default for SigF4Options {
             adjacent_budget: adjacent::FLAT_BUDGET,
             #[cfg(feature = "research-run-test")]
             run_test: None,
+            #[cfg(feature = "research-run-test")]
+            row_sketch: false,
             #[cfg(feature = "research-sigf4-variants")]
             variant: variants::Variant::default(),
             #[cfg(test)]
@@ -434,6 +443,9 @@ pub struct SigF4Statistics {
     /// #1319: the same census under the cross-reducer policy, one run a batch.
     #[cfg(feature = "research-run-test")]
     pub run_test_cross: Vec<run_test::RunTestBatch>,
+    /// #1184 item 2's per-batch count, when [`SigF4Options::row_sketch`] asked for it.
+    #[cfg(feature = "research-run-test")]
+    pub row_sketch: Vec<row_sketch::RowSketchBatch>,
     /// #1309: nonzero rows the serial pass settled, and the row [`SigF4Options::false_zero`]
     /// turned into a zero row, if the run reached it.
     #[cfg(any(test, feature = "research-sigf4"))]
