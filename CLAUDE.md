@@ -364,6 +364,7 @@ bash tools/test/check-measurement-provenance-test.sh
 bash tools/check-measurement-provenance.sh
 bash tools/test/check-agent-authorship-test.sh
 python3 tools/test/check-driver-profiles-test.py
+python3 tools/test/migrate-f4-options-test.py
 python3 tools/check-driver-profiles.py
 shellcheck -S warning scripts/agent/*.sh scripts/agent/test/*.sh \
   scripts/fetch-eprint scripts/test/*.sh scripts/ci-lint.sh .githooks/pre-push \

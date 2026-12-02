@@ -196,21 +196,27 @@ mod tests {
         fields::{Bn254Fr, Gf13Pow4, Gf256, Zp13, Zp18446744073709551263, Zp2147483647, Zp32003},
         grobner::{
             benchmark_systems::{cyclic, katsura},
-            f4::{f4_reported, F4Error, F4Options},
+            f4::{f4_reported, F4Diagnostics, F4Error, F4Options, F4Parallel, F4Reduction},
         },
         MonomialOrder, MultivariatePolynomial,
     };
 
     fn serial() -> F4Options {
         F4Options {
-            parallel_forward: ParallelForward::Serial,
+            parallel: F4Parallel {
+                forward: ParallelForward::Serial,
+                ..F4Parallel::default()
+            },
             ..F4Options::default()
         }
     }
 
     fn forced(workers: usize) -> F4Options {
         F4Options {
-            parallel_forward: ParallelForward::Forced { workers },
+            parallel: F4Parallel {
+                forward: ParallelForward::Forced { workers },
+                ..F4Parallel::default()
+            },
             ..F4Options::default()
         }
     }
@@ -308,7 +314,10 @@ mod tests {
         assert!(off.batches > 0);
         assert_eq!((off.passes, off.products, off.busy_ns), (0, 0, 0));
         let measured = F4Options {
-            measure_stages: true,
+            diagnostics: F4Diagnostics {
+                measure_stages: true,
+                ..forced(4).diagnostics
+            },
             ..forced(4)
         };
         let on = agree(&system, order, &measured);
@@ -338,11 +347,17 @@ mod tests {
         for options in [
             serial(),
             F4Options {
-                elimination: Backend::Sparse,
+                reduction: F4Reduction {
+                    elimination: Backend::Sparse,
+                    ..forced(4).reduction
+                },
                 ..forced(4)
             },
             F4Options {
-                reduction: crate::grobner::f4::ReductionStrategy::Unstructured,
+                reduction: F4Reduction {
+                    strategy: crate::grobner::f4::ReductionStrategy::Unstructured,
+                    ..forced(4).reduction
+                },
                 ..forced(4)
             },
         ] {
@@ -357,7 +372,10 @@ mod tests {
     #[test]
     fn auto_leaves_small_computations_serial() {
         let options = F4Options {
-            parallel_forward: ParallelForward::Auto { max_workers: 64 },
+            parallel: F4Parallel {
+                forward: ParallelForward::Auto { max_workers: 64 },
+                ..F4Parallel::default()
+            },
             ..F4Options::default()
         };
         let statistics = agree(

@@ -39,7 +39,7 @@ use zeebra::{
             is_homogeneous, leading_generators_by_degree, monomials_of_degree, HilbertComparison,
             HilbertSeries, SemiregularSeries,
         },
-        F4Options, IdealClass,
+        F4Diagnostics, F4Limits, F4Options, IdealClass,
     },
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
@@ -54,9 +54,15 @@ const UP_TO: u64 = 12;
 
 fn options() -> F4Options {
     F4Options {
-        profile_degrees: true,
-        max_matrix_columns: 60_000,
-        max_live_bytes: 400_000_000,
+        diagnostics: F4Diagnostics {
+            profile_degrees: true,
+            ..F4Diagnostics::default()
+        },
+        limits: F4Limits {
+            max_matrix_columns: 60_000,
+            max_live_bytes: 400_000_000,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     }
 }

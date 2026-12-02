@@ -338,20 +338,20 @@ impl CorpusVisitor for Split {
         self.matched += 1;
         let options = spec.options.options();
         if self.counts_only {
-            residual_work(spec, captured, options.elimination);
+            residual_work(spec, captured, options.reduction.elimination);
             return;
         }
-        let plan = match options.reduction {
+        let plan = match options.reduction.strategy {
             ReductionStrategy::Unstructured => BlockPlan::Baseline,
             ReductionStrategy::Structured => BlockPlan::ReducersFirstBlock,
         };
-        let form = if options.reduce_batch_rows {
+        let form = if options.reduction.reduce_batch_rows {
             RowForm::Reduced
         } else {
             RowForm::Echelon
         };
         let budget = options.live_entry_allowance::<F>();
-        let backend = options.elimination;
+        let backend = options.reduction.elimination;
         // A refusal is a result, not a failure: the large entry is captured under a raised budget
         // that its own elimination still crosses. It is reported, and the arms then run unbounded.
         let allowance = match eliminate_to(

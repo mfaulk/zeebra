@@ -320,6 +320,7 @@ jobs:
           bash tools/test/check-archive-reproducible-test.sh
           bash tools/test/check-agent-authorship-test.sh
           python3 tools/test/check-driver-profiles-test.py
+          python3 tools/test/migrate-f4-options-test.py
 
       - name: M29 baseline campaign helpers
         if: ${{ !cancelled() }}

@@ -43,7 +43,7 @@ use zeebra::{
     fields::{Mersenne31, Zp2147483647},
     grobner::{
         benchmark_systems::{cyclic, katsura},
-        f4_with_options, F4Options, F4Statistics,
+        f4_with_options, F4Diagnostics, F4Options, F4Reduction, F4Statistics,
     },
     linalg::{
         row_echelon_with,
@@ -559,8 +559,14 @@ fn f4_row<const N: usize>(
 ) {
     for (backend_name, elimination) in BACKENDS {
         let options = F4Options {
-            measure_stages: true,
-            elimination,
+            diagnostics: F4Diagnostics {
+                measure_stages: true,
+                ..Default::default()
+            },
+            reduction: F4Reduction {
+                elimination,
+                ..Default::default()
+            },
             ..Default::default()
         };
 

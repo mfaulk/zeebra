@@ -28,7 +28,8 @@ use crate::{
         differential::polynomial_to_string,
         f4_monte_carlo, f4_reported,
         fglm::{classify_ideal, fglm_to_lex_with_options, FglmOptions, QuotientBasis},
-        F4Error, F4Options, IdealClass, InterreductionRoute, ParallelForward, ParallelSymbolic,
+        F4Error, F4Options, F4Parallel, F4Verification, IdealClass, InterreductionRoute,
+        ParallelForward, ParallelSymbolic,
     },
     util::peak_resident_bytes,
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -121,7 +122,7 @@ impl ZeebraSolver {
     /// to the affinity mask (#883).
     fn f4_options_within(&self, limits: &Limits) -> F4Options {
         let workers = limits.workers.max(1);
-        let parallel_forward = match self.f4_options.parallel_forward {
+        let parallel_forward = match self.f4_options.parallel.forward {
             ParallelForward::Auto { .. } if workers == 1 => ParallelForward::Serial,
             ParallelForward::Auto { max_workers } => ParallelForward::Auto {
                 max_workers: if max_workers == 0 {
@@ -135,7 +136,7 @@ impl ZeebraSolver {
             },
             ParallelForward::Serial => ParallelForward::Serial,
         };
-        let parallel_symbolic = match self.f4_options.parallel_symbolic {
+        let parallel_symbolic = match self.f4_options.parallel.symbolic {
             ParallelSymbolic::Auto { .. } if workers == 1 => ParallelSymbolic::Serial,
             ParallelSymbolic::Auto { max_workers } => ParallelSymbolic::Auto {
                 max_workers: if max_workers == 0 {
@@ -147,8 +148,10 @@ impl ZeebraSolver {
             ParallelSymbolic::Serial => ParallelSymbolic::Serial,
         };
         F4Options {
-            parallel_forward,
-            parallel_symbolic,
+            parallel: F4Parallel {
+                forward: parallel_forward,
+                symbolic: parallel_symbolic,
+            },
             ..self.f4_options.clone()
         }
     }
@@ -359,11 +362,14 @@ fn solve_points<const N: usize, F: KnownOrder>(
     // substitution, so every answer here is exact. The exact entry points refuse such F4 options.
     let options = SolveOptions {
         f4: F4Options {
-            monte_carlo: None,
+            verification: F4Verification {
+                monte_carlo: None,
+                ..f4_options.verification
+            },
             ..f4_options.clone()
         },
         fglm: *fglm_options,
-        monte_carlo: f4_options.monte_carlo,
+        monte_carlo: f4_options.verification.monte_carlo,
         ..SolveOptions::with_strategy(SolveStrategy::GrevlexF4ThenFglm)
     };
     let mut rng = rand::rngs::OsRng;
@@ -428,7 +434,7 @@ fn solve<const N: usize, F: KnownOrder>(
     let at = Instant::now();
     // #1336: with `monte_carlo` set the basis is screened, and every answer derived from it
     // carries the guarantee. The exact entry points refuse such options.
-    let (result, batches, guarantee) = if f4_options.monte_carlo.is_some() {
+    let (result, batches, guarantee) = if f4_options.verification.monte_carlo.is_some() {
         match f4_monte_carlo(generators, order, f4_options) {
             Ok(run) => (Ok(run.basis), run.statistics.batches, Some(run.guarantee)),
             Err(error) => (Err(error), 0, None),
@@ -826,7 +832,7 @@ impl ExternalSolver for ZeebraSolver {
         // The *option* is reported rather than the route it resolves to, because `ByOrder` resolves
         // per order and the row already carries its order. Resolving it here would mean a version
         // string that can disagree with the options the caller set.
-        let route = match self.f4_options.interreduction {
+        let route = match self.f4_options.reduction.interreduction {
             InterreductionRoute::ByOrder => "by-order",
             InterreductionRoute::Division => "division",
             InterreductionRoute::Matrix => "matrix",
@@ -844,7 +850,7 @@ impl ExternalSolver for ZeebraSolver {
             ToolVersion::new("zeebra", env!("CARGO_PKG_VERSION")).with_build(format!(
                 "in-process, same build as the harness; interreduction={}, batch-rows={}, fglm={}",
                 route,
-                if self.f4_options.reduce_batch_rows {
+                if self.f4_options.reduction.reduce_batch_rows {
                     "reduced"
                 } else {
                     "echelon"
@@ -1001,21 +1007,25 @@ mod tests {
         use crate::grobner::ParallelForward;
         let solver = ZeebraSolver::new();
         let options = solver.f4_options_within(&limits().with_workers(1));
-        assert_eq!(options.parallel_forward, ParallelForward::Serial);
+        assert_eq!(options.parallel.forward, ParallelForward::Serial);
     }
 
     // A worker budget caps the adaptive dispatch rather than being ignored or exceeded.
     #[test]
     fn test_worker_limit_caps_adaptive_and_forced_dispatch() {
-        use crate::grobner::{F4Options, ParallelForward};
+        use crate::grobner::{F4Options, F4Parallel, ParallelForward};
         let within = |parallel_forward, workers| {
             ZeebraSolver::new()
                 .with_f4_options(F4Options {
-                    parallel_forward,
+                    parallel: F4Parallel {
+                        forward: parallel_forward,
+                        ..F4Parallel::default()
+                    },
                     ..F4Options::default()
                 })
                 .f4_options_within(&limits().with_workers(workers))
-                .parallel_forward
+                .parallel
+                .forward
         };
         let auto = |max_workers| ParallelForward::Auto { max_workers };
         assert_eq!(within(auto(16), 4), auto(4));
@@ -1033,22 +1043,26 @@ mod tests {
     fn test_one_worker_limit_runs_the_serial_symbolic_closure() {
         use crate::grobner::ParallelSymbolic;
         let options = ZeebraSolver::new().f4_options_within(&limits().with_workers(1));
-        assert_eq!(options.parallel_symbolic, ParallelSymbolic::Serial);
-        assert_eq!(options.parallel_symbolic.workers(), 1);
+        assert_eq!(options.parallel.symbolic, ParallelSymbolic::Serial);
+        assert_eq!(options.parallel.symbolic.workers(), 1);
     }
 
     // A worker budget caps the symbolic team as it caps forward dispatch (#883).
     #[test]
     fn test_worker_limit_caps_the_symbolic_team() {
-        use crate::grobner::{F4Options, ParallelSymbolic};
+        use crate::grobner::{F4Options, F4Parallel, ParallelSymbolic};
         let within = |parallel_symbolic, workers| {
             ZeebraSolver::new()
                 .with_f4_options(F4Options {
-                    parallel_symbolic,
+                    parallel: F4Parallel {
+                        symbolic: parallel_symbolic,
+                        ..F4Parallel::default()
+                    },
                     ..F4Options::default()
                 })
                 .f4_options_within(&limits().with_workers(workers))
-                .parallel_symbolic
+                .parallel
+                .symbolic
         };
         let auto = |max_workers| ParallelSymbolic::Auto { max_workers };
         assert_eq!(within(auto(16), 4), auto(4));
@@ -1065,7 +1079,8 @@ mod tests {
         assert_eq!(
             ZeebraSolver::new()
                 .f4_options_within(&limits().with_workers(4))
-                .parallel_symbolic,
+                .parallel
+                .symbolic,
             auto(4)
         );
     }
@@ -1198,7 +1213,10 @@ mod tests {
             .with_instantiation::<2, Zp13>()
             .unwrap()
             .with_f4_options(crate::grobner::F4Options {
-                max_basis_elements: Some(0),
+                limits: crate::grobner::F4Limits {
+                    max_basis_elements: Some(0),
+                    ..Default::default()
+                },
                 ..Default::default()
             });
         assert!(matches!(
@@ -1362,7 +1380,7 @@ mod tests {
     // the guarantee it was computed under. Without it every answer is exact and carries none.
     #[test]
     fn test_a_monte_carlo_answer_carries_its_guarantee() {
-        use crate::grobner::{F4Options, MonteCarloZeros, SeedSource};
+        use crate::grobner::{F4Options, F4Verification, MonteCarloZeros, SeedSource};
         let katsura = instance("katsura-4", REFERENCE_CHARACTERISTIC, GREVLEX).expect("builds");
         let answer =
             |solver: &mut ZeebraSolver, task| match solver.run(&katsura, task, &limits()).status {
@@ -1371,7 +1389,10 @@ mod tests {
             };
         let mut exact = ZeebraSolver::new();
         let mut screened = ZeebraSolver::new().with_f4_options(F4Options {
-            monte_carlo: Some(MonteCarloZeros::new(7)),
+            verification: F4Verification {
+                monte_carlo: Some(MonteCarloZeros::new(7)),
+                ..F4Verification::default()
+            },
             ..F4Options::default()
         });
         for task in [
@@ -1398,7 +1419,7 @@ mod tests {
     // checked by substitution, and an all-points solve stays exact; neither is refused.
     #[test]
     fn test_monte_carlo_options_reach_the_point_solvers() {
-        use crate::grobner::{F4Options, MonteCarloZeros};
+        use crate::grobner::{F4Options, F4Verification, MonteCarloZeros};
         let input = crate::grobner::external::Instance::new(
             "two-points",
             "caller",
@@ -1415,7 +1436,10 @@ mod tests {
         let mut solver = ZeebraSolver::new()
             .serving_solution_tasks()
             .with_f4_options(F4Options {
-                monte_carlo: Some(MonteCarloZeros::new(7)),
+                verification: F4Verification {
+                    monte_carlo: Some(MonteCarloZeros::new(7)),
+                    ..F4Verification::default()
+                },
                 ..F4Options::default()
             });
         for (task, count) in [
@@ -1562,7 +1586,7 @@ mod tests {
     #[test]
     fn test_an_interreduction_time_stop_is_a_wall_clock_not_a_tool_cap() {
         use crate::grobner::external::{FieldSpec, Instance, LimitStop};
-        use crate::grobner::F4Options;
+        use crate::grobner::{F4Limits, F4Options};
 
         let coprime = Instance::new(
             "coprime-pair",
@@ -1581,7 +1605,10 @@ mod tests {
         );
 
         let mut solver = ZeebraSolver::new().with_f4_options(F4Options {
-            max_wall_time: Some(Duration::ZERO),
+            limits: F4Limits {
+                max_wall_time: Some(Duration::ZERO),
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         });
         let report = solver.run(&coprime, Task::ReducedGrobnerBasis, &limits());
@@ -1661,7 +1688,7 @@ mod tests {
     /// commit on either side of it are distinguishable in the board file.
     #[test]
     fn test_the_version_probe_records_the_interreduction_route() {
-        use crate::grobner::{F4Options, InterreductionRoute};
+        use crate::grobner::{F4Options, F4Reduction, InterreductionRoute};
 
         // Both flags named rather than inherited: `F4Options::default()` carries
         // `reduce_batch_rows: true` since #575, so a control taken from it would couple this
@@ -1669,8 +1696,11 @@ mod tests {
         let probe = |route, reduce_batch_rows| {
             ZeebraSolver::new()
                 .with_f4_options(F4Options {
-                    interreduction: route,
-                    reduce_batch_rows,
+                    reduction: F4Reduction {
+                        interreduction: route,
+                        reduce_batch_rows,
+                        ..F4Reduction::default()
+                    },
                     ..F4Options::default()
                 })
                 .with_fglm_options(crate::grobner::FglmOptions {
@@ -2059,8 +2089,11 @@ mod tests {
     fn test_a_wall_clock_limit_is_a_limit_stop() {
         let katsura = instance("katsura-7", REFERENCE_CHARACTERISTIC, GREVLEX).expect("builds");
         let mut solver = ZeebraSolver::new().with_f4_options(crate::grobner::F4Options {
-            // A budget nothing can meet, so the cooperative check fires on the first boundary.
-            max_wall_time: Some(Duration::from_nanos(1)),
+            limits: crate::grobner::F4Limits {
+                // A budget nothing can meet, so the cooperative check fires on the first boundary.
+                max_wall_time: Some(Duration::from_nanos(1)),
+                ..crate::grobner::F4Limits::default()
+            },
             ..crate::grobner::F4Options::default()
         });
         let report = solver.run(&katsura, Task::ReducedGrobnerBasis, &limits());

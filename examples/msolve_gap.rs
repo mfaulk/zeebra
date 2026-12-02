@@ -13,7 +13,7 @@ use zeebra::{
         },
         f4_observed,
         pairs::CriticalPair,
-        F4Options,
+        F4Diagnostics, F4Options,
     },
     FiniteField, MonomialOrder, MultivariatePolynomial,
 };
@@ -68,7 +68,10 @@ fn run<F: FiniteField>(modulus: u64) {
         .collect();
     let mut shape = Shape::default();
     let options = F4Options {
-        measure_stages: true,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     };
     let (basis, statistics) =

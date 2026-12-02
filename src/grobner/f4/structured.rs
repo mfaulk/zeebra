@@ -400,7 +400,7 @@ mod tests {
                 macaulay::MacaulayMatrix,
                 options::F4Options,
                 symbolic::{symbolic_preprocessing, MonicBasis, RowKind},
-                trace_batches,
+                trace_batches, F4Lanes, F4Parallel,
             },
             pairs::CriticalPair,
         },
@@ -962,10 +962,16 @@ mod tests {
     ) {
         use crate::grobner::f4::{f4_reported, ParallelForward};
         let options = |on: bool| F4Options {
-            prime31_lane: on && !wide,
-            prime64_lane: on && wide,
-            forward_lane_min_reuse: 0,
-            parallel_forward: ParallelForward::Serial,
+            lanes: F4Lanes {
+                prime31_lane: on && !wide,
+                prime64_lane: on && wide,
+                forward_lane_min_reuse: 0,
+                ..F4Lanes::default()
+            },
+            parallel: F4Parallel {
+                forward: ParallelForward::Serial,
+                ..F4Parallel::default()
+            },
             ..F4Options::default()
         };
         for order in ALL_ORDERS {
@@ -1020,9 +1026,12 @@ mod tests {
     fn test_forward_lane_follows_the_previous_batch_reuse() {
         use crate::fields::{Mersenne31, Zp18446744069414584321};
         let options = |prime31_lane, prime64_lane, forward_lane_min_reuse| F4Options {
-            prime31_lane,
-            prime64_lane,
-            forward_lane_min_reuse,
+            lanes: F4Lanes {
+                prime31_lane,
+                prime64_lane,
+                forward_lane_min_reuse,
+                ..F4Lanes::default()
+            },
             ..F4Options::default()
         };
         let on = options(true, true, 40);
@@ -1044,7 +1053,7 @@ mod tests {
         assert!(options(true, true, 0)
             .forward_lane::<Mersenne31>(None)
             .is_some());
-        assert!(F4Options::default().forward_lane_min_reuse > 0);
+        assert!(F4Options::default().lanes.forward_lane_min_reuse > 0);
     }
 
     /// #1308: F4 under the rule returns the basis it returns with the lane off.
@@ -1057,10 +1066,16 @@ mod tests {
         let order = MonomialOrder::GradedReverseLexicographic;
         for min in [1, 40, 1000] {
             let options = |on: bool| F4Options {
-                prime31_lane: on,
-                prime64_lane: on,
-                forward_lane_min_reuse: min,
-                parallel_forward: ParallelForward::Serial,
+                lanes: F4Lanes {
+                    prime31_lane: on,
+                    prime64_lane: on,
+                    forward_lane_min_reuse: min,
+                    ..F4Lanes::default()
+                },
+                parallel: F4Parallel {
+                    forward: ParallelForward::Serial,
+                    ..F4Parallel::default()
+                },
                 ..F4Options::default()
             };
             let system = katsura::<6, Mersenne31>();
@@ -1082,12 +1097,12 @@ mod tests {
     /// lane is on at the default and `recommended` and off at `baseline`.
     #[test]
     fn test_31_bit_lane_presets() {
-        assert!(!F4Options::default().prime31_lane);
-        assert!(!F4Options::baseline().prime31_lane);
-        assert!(!F4Options::recommended().prime31_lane);
-        assert!(!F4Options::default().prime64_lane);
-        assert!(F4Options::default().signature_prime31_lane);
-        assert!(F4Options::recommended().signature_prime31_lane);
-        assert!(!F4Options::baseline().signature_prime31_lane);
+        assert!(!F4Options::default().lanes.prime31_lane);
+        assert!(!F4Options::baseline().lanes.prime31_lane);
+        assert!(!F4Options::recommended().lanes.prime31_lane);
+        assert!(!F4Options::default().lanes.prime64_lane);
+        assert!(F4Options::default().lanes.signature_prime31_lane);
+        assert!(F4Options::recommended().lanes.signature_prime31_lane);
+        assert!(!F4Options::baseline().lanes.signature_prime31_lane);
     }
 }

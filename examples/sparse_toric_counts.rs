@@ -15,7 +15,7 @@
 use std::time::{Duration, Instant};
 use zeebra::{
     fields::PrimeFieldElement32,
-    grobner::{f4_reported, F4Options},
+    grobner::{f4_reported, F4Limits, F4Options},
     util::Json,
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
@@ -173,7 +173,10 @@ fn solve<const N: usize>(shape: &Shape, wall: Duration) -> Vec<(&'static str, Js
         })
         .collect();
     let options = F4Options {
-        max_wall_time: Some(wall),
+        limits: F4Limits {
+            max_wall_time: Some(wall),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let clock = Instant::now();

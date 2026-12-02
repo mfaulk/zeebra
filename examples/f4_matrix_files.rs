@@ -115,11 +115,11 @@ impl Action<'_> {
             return writer.flush().map_err(|e| e.to_string());
         }
 
-        let plan = match options.reduction {
+        let plan = match options.reduction.strategy {
             ReductionStrategy::Unstructured => BlockPlan::Baseline,
             ReductionStrategy::Structured => BlockPlan::ReducersFirstBlock,
         };
-        let form = if options.reduce_batch_rows {
+        let form = if options.reduction.reduce_batch_rows {
             RowForm::Reduced
         } else {
             RowForm::Echelon

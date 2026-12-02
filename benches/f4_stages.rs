@@ -120,7 +120,7 @@ fn rows<const N: usize>(batches: &[TracedBatch<N, F>], order: MonomialOrder) -> 
             symbolic_preprocessing_with(
                 &batch.basis,
                 &batch.pairs,
-                options.max_matrix_rows,
+                options.limits.max_matrix_rows,
                 ReducerSelection::FirstApplicable,
                 &mut ReducerCache::disabled(),
             )
@@ -146,9 +146,9 @@ fn bench_symbolic<const N: usize>(
                     symbolic_preprocessing_with(
                         &batch.basis,
                         &batch.pairs,
-                        options.max_matrix_rows,
-                        options.reducer_selection,
-                        &mut ReducerCache::new(options.reducer_cache),
+                        options.limits.max_matrix_rows,
+                        options.reduction.reducer_selection,
+                        &mut ReducerCache::new(options.reduction.reducer_cache),
                     )
                     .expect("within limits"),
                 );
@@ -172,8 +172,8 @@ fn bench_construction<const N: usize>(
             symbolic_preprocessing_with(
                 &batch.basis,
                 &batch.pairs,
-                options.max_matrix_rows,
-                options.reducer_selection,
+                options.limits.max_matrix_rows,
+                options.reduction.reducer_selection,
                 &mut ReducerCache::disabled(),
             )
             .expect("within limits")
@@ -205,8 +205,8 @@ fn bench_elimination<const N: usize>(
             let preprocessed = symbolic_preprocessing_with(
                 &batch.basis,
                 &batch.pairs,
-                options.max_matrix_rows,
-                options.reducer_selection,
+                options.limits.max_matrix_rows,
+                options.reduction.reducer_selection,
                 &mut ReducerCache::disabled(),
             )
             .expect("within limits");
@@ -225,7 +225,7 @@ fn bench_elimination<const N: usize>(
                     |mut matrices| {
                         for matrix in matrices.iter_mut() {
                             black_box(
-                                row_echelon_with(backend, matrix, options.max_live_nonzeros)
+                                row_echelon_with(backend, matrix, options.limits.max_live_nonzeros)
                                     .expect("within limits"),
                             );
                         }
@@ -256,8 +256,8 @@ fn bench_conversion<const N: usize>(
             let preprocessed = symbolic_preprocessing_with(
                 &batch.basis,
                 &batch.pairs,
-                options.max_matrix_rows,
-                options.reducer_selection,
+                options.limits.max_matrix_rows,
+                options.reduction.reducer_selection,
                 &mut ReducerCache::disabled(),
             )
             .expect("within limits");

@@ -38,7 +38,8 @@ use zeebra::{
         f4,
         f4::{observer::TracedBatch, reduce_batch},
         fglm::{BorderIndex, QuotientBasis},
-        interreduce_with_route_for_benchmark, trace_batches, F4Options, InterreductionRoute,
+        interreduce_with_route_for_benchmark, trace_batches, F4Options, F4Reduction,
+        InterreductionRoute,
     },
     util::isa_floor,
     DivisionRoute, MonomialOrder, MultivariatePolynomial, One,
@@ -203,8 +204,11 @@ fn interreduction<const N: usize>(
     // Candidates in echelon form (`reduce_batch_rows` off), because that is the input §3 counted;
     // the route is named so the trace does not depend on the default.
     let options = F4Options {
-        reduce_batch_rows: false,
-        interreduction: InterreductionRoute::Division,
+        reduction: F4Reduction {
+            reduce_batch_rows: false,
+            interreduction: InterreductionRoute::Division,
+            ..F4Reduction::recommended()
+        },
         ..F4Options::recommended()
     };
     let (_, _, trace) = trace_batches(system, order, &options).expect("within limits");

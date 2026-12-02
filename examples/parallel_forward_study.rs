@@ -1,6 +1,6 @@
 //! One complete F4 call per process under a named forward × backward arm (#752).
 //!
-//! Selected-backward arms are the shipping route with `F4Options::parallel_forward` set; full-backward
+//! Selected-backward arms are the shipping route with `F4Parallel::forward` set; full-backward
 //! arms replace each batch's elimination through the research observer hook with the same forward
 //! kernel followed by full back-substitution. Every arm prints its basis digest so a runner checks
 //! that all arms computed the same reduced basis.
@@ -17,7 +17,7 @@ use zeebra::{
         },
         f4_observed_reported, f4_reported,
         pairs::CriticalPair,
-        F4Options, ParallelForward,
+        F4Options, F4Parallel, ParallelForward,
     },
     linalg::{concurrent, sparse::back_substitute_pivots_within},
     util::{peak_resident_bytes, sha256_hex, Json},
@@ -42,7 +42,7 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for FullBackward {
             match eliminate_to(
                 BlockPlan::ReducersFirstBlock,
                 RowForm::Echelon,
-                options.elimination,
+                options.reduction.elimination,
                 matrix,
                 allowance,
             ) {
@@ -104,8 +104,10 @@ fn options(forward: &str) -> F4Options {
         _ => panic!("forward: serial | forced:P | auto:MAX"),
     };
     F4Options {
-        parallel_forward: setting,
-        parallel_symbolic: symbolic_team::capped_to(setting),
+        parallel: F4Parallel {
+            forward: setting,
+            symbolic: symbolic_team::capped_to(setting),
+        },
         ..F4Options::default()
     }
 }
@@ -121,7 +123,7 @@ fn run<const N: usize, F: FiniteField>(problem: &str, modulus: u64, arm: &str, s
         .collect();
     let (forward, backward) = arm.split_once('/').expect("ARM is FORWARD/BACKWARD");
     let options = options(forward);
-    let setting = options.parallel_forward;
+    let setting = options.parallel.forward;
     let f4_started = Instant::now();
     let (basis, statistics) = match backward {
         "selected" => f4_reported(&system, order, &options),
@@ -226,15 +228,15 @@ mod tests {
     #[test]
     fn forward_arm_caps_the_symbolic_team() {
         assert_eq!(
-            options("serial").parallel_symbolic,
+            options("serial").parallel.symbolic,
             ParallelSymbolic::Serial
         );
         assert_eq!(
-            options("forced:4").parallel_symbolic,
+            options("forced:4").parallel.symbolic,
             ParallelSymbolic::Auto { max_workers: 4 }
         );
         assert_eq!(
-            options("auto:8").parallel_symbolic,
+            options("auto:8").parallel.symbolic,
             ParallelSymbolic::Auto { max_workers: 8 }
         );
     }

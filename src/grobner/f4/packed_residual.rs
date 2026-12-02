@@ -506,8 +506,8 @@ mod tests {
         grobner::{
             benchmark_systems::{cyclic, katsura},
             f4::{
-                f4_with_options, reduce_batch, trace_batches, BatchOrder, F4Error, F4Options,
-                Gf2Elimination, MonicBasis, TracedBatch,
+                f4_with_options, reduce_batch, trace_batches, BatchOrder, F4Error, F4Limits,
+                F4Options, F4Pairs, F4Reduction, Gf2Elimination, MonicBasis, TracedBatch,
             },
             field_equations::with_field_equations,
             pairs::CriticalPair,
@@ -823,14 +823,20 @@ mod tests {
 
     fn options(gf2_elimination: Gf2Elimination) -> F4Options {
         F4Options {
-            gf2_elimination,
+            reduction: F4Reduction {
+                gf2_elimination,
+                ..F4Reduction::default()
+            },
             ..F4Options::default()
         }
     }
 
     fn fl_generic() -> F4Options {
         F4Options {
-            batch_order: BatchOrder::FaugereLachartre,
+            pairs: F4Pairs {
+                batch_order: BatchOrder::FaugereLachartre,
+                ..options(Gf2Elimination::Generic).pairs
+            },
             ..options(Gf2Elimination::Generic)
         }
     }
@@ -950,7 +956,10 @@ mod tests {
         assert_eq!(statistics.packed_gf2.batches, full.packed_gf2.batches);
 
         let echelon = F4Options {
-            reduce_batch_rows: false,
+            reduction: F4Reduction {
+                reduce_batch_rows: false,
+                ..residual.reduction
+            },
             ..residual
         };
         let (_, statistics) = f4_with_options(&random_mq::<5>(5, 5, 0.5), ORDER, &echelon).unwrap();
@@ -999,8 +1008,11 @@ mod tests {
         let batch = largest_batch(&random_mq::<7>(77, 7, 0.5));
         let generic = replay(&batch, &options(Gf2Elimination::Generic)).unwrap();
         let at = |bytes: usize| F4Options {
-            max_live_bytes: bytes,
-            max_live_nonzeros: usize::MAX,
+            limits: F4Limits {
+                max_live_bytes: bytes,
+                max_live_nonzeros: usize::MAX,
+                ..options(Gf2Elimination::Packed).limits
+            },
             ..options(Gf2Elimination::Packed)
         };
         let unlimited = replay(&batch, &at(usize::MAX)).unwrap();
@@ -1037,8 +1049,11 @@ mod tests {
         assert_eq!(ours.statistics.packed_gf2.residual.batches, 1);
         let peak = ours.statistics.elimination.peak_nonzeros;
         let at = |entries: usize| F4Options {
-            max_live_nonzeros: entries,
-            max_live_bytes: usize::MAX,
+            limits: F4Limits {
+                max_live_nonzeros: entries,
+                max_live_bytes: usize::MAX,
+                ..residual.limits
+            },
             ..residual.clone()
         };
         assert_eq!(
@@ -1057,7 +1072,10 @@ mod tests {
 
         let system = random_mq::<7>(79, 7, 0.5);
         let tight = |mode| F4Options {
-            gf2_elimination: mode,
+            reduction: F4Reduction {
+                gf2_elimination: mode,
+                ..F4Options::default().with_live_entries::<Zp2>(200).reduction
+            },
             ..F4Options::default().with_live_entries::<Zp2>(200)
         };
         let generic = f4_with_options(&system, ORDER, &tight(Gf2Elimination::Generic)).unwrap_err();
@@ -1069,7 +1087,10 @@ mod tests {
     /// them on the residual route, and returns the same basis.
     #[test]
     fn test_auto_packs_the_full_width_batches_on_the_residual_route() {
-        assert_eq!(F4Options::default().gf2_elimination, Gf2Elimination::Auto);
+        assert_eq!(
+            F4Options::default().reduction.gf2_elimination,
+            Gf2Elimination::Auto
+        );
         for (n_system, system) in [
             (0, random_mq::<10>(3, 10, 0.3)),
             (1, random_mq::<10>(4, 20, 0.3)),

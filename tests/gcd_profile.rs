@@ -164,7 +164,7 @@ fn solver_census_planning_and_resultant() {
 fn solver_census_anemoi_prefix() {
     use zeebra::{
         fields::PrimeFieldElement64,
-        grobner::{f4_reported, F4Error, F4Options},
+        grobner::{f4_reported, F4Error, F4Limits, F4Options},
         MonomialOrder,
     };
     type G = PrimeFieldElement64<65537>;
@@ -186,7 +186,10 @@ fn solver_census_anemoi_prefix() {
         .map(|equation| MultivariatePolynomial::parse(equation, variables).unwrap())
         .collect();
     let options = F4Options {
-        max_batches: Some(1),
+        limits: F4Limits {
+            max_batches: Some(1),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let ((result, statistics), profile) = gcd_profile::measure(|| {

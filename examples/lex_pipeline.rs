@@ -26,8 +26,8 @@ use zeebra::{
             fglm_to_lex_with_options, module_census, shape_lex_basis, ConversionRoute,
             ConversionStrategy, FglmError, FglmOptions, FglmStatistics, QuotientAlgebra,
         },
-        solve_one_planned, F4Options, ParallelForward, ParallelSymbolic, PlannedSolveOptions,
-        SolveOutcome,
+        solve_one_planned, F4Limits, F4Options, F4Parallel, ParallelForward, ParallelSymbolic,
+        PlannedSolveOptions, SolveOutcome,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -98,20 +98,25 @@ fn fglm_options(budget: Budget, strategy: ConversionStrategy) -> FglmOptions {
 
 fn f4_options(workers: usize, wall: Duration) -> F4Options {
     F4Options {
-        max_wall_time: Some(wall),
-        parallel_forward: if workers == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto {
-                max_workers: workers,
-            }
+        limits: F4Limits {
+            max_wall_time: Some(wall),
+            ..F4Limits::default()
         },
-        parallel_symbolic: if workers == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto {
-                max_workers: workers,
-            }
+        parallel: F4Parallel {
+            forward: if workers == 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto {
+                    max_workers: workers,
+                }
+            },
+            symbolic: if workers == 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto {
+                    max_workers: workers,
+                }
+            },
         },
         ..F4Options::default()
     }

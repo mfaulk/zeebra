@@ -40,7 +40,8 @@ use zeebra::{
         benchmark_systems::{cyclic, katsura},
         external::{instance, REFERENCE_CHARACTERISTIC},
         f4::{observer::TracedBatch, reduce_batch},
-        interreduce_counting_repeats_for_benchmark, trace_batches, F4Options, InterreductionRoute,
+        interreduce_counting_repeats_for_benchmark, trace_batches, F4Options, F4Reduction,
+        InterreductionRoute,
     },
     util::isa_floor,
     MonomialOrder, MultivariatePolynomial,
@@ -70,10 +71,13 @@ impl Arm {
     /// changes the basis the stage is handed.
     fn options(self) -> F4Options {
         F4Options {
-            reduce_batch_rows: self == Self::Reduced,
-            // The route is irrelevant to the trace — the batches are the same either way — but
-            // naming it keeps this from depending on whatever the default becomes next.
-            interreduction: InterreductionRoute::Division,
+            reduction: F4Reduction {
+                reduce_batch_rows: self == Self::Reduced,
+                // The route is irrelevant to the trace — the batches are the same either way — but
+                // naming it keeps this from depending on whatever the default becomes next.
+                interreduction: InterreductionRoute::Division,
+                ..F4Reduction::recommended()
+            },
             ..F4Options::recommended()
         }
     }

@@ -53,9 +53,9 @@
 //! `--lane` (sigf4) reduces each batch in a `u32` delayed-reduction lane: #945's below 46,337
 //! (`SigF4Options::small_prime_lane`) or #1183's 31-bit one above it, for `m31`
 //! (`SigF4Options::prime31_lane`, forced on every batch); the basis is unchanged. Without it both
-//! lanes are off. Under `--engine f4` it sets `F4Options::prime31_lane` and `prime64_lane`
+//! lanes are off. Under `--engine f4` it sets `F4Lanes::prime31_lane` and `prime64_lane`
 //! (#1409), the serial forward pass's lanes, which apply above 46,337 and below 2^31, and from
-//! 2^32 up. `--lane-min-reuse N` sets `F4Options::forward_lane_min_reuse` (#1308), the row
+//! 2^32 up. `--lane-min-reuse N` sets `F4Lanes::forward_lane_min_reuse` (#1308), the row
 //! operations per row the batch before must reach; `0` puts every batch in the lane.
 //!
 //! `--id-terms` (sigf4) holds the signature basis's terms as monomial-table ids
@@ -128,8 +128,8 @@ use zeebra::{
             signature::{InsertWork, ScanWork},
             PairWork, SigF4Options, SigF4Statistics,
         },
-        BatchOrder, F4Options, F4Statistics, GradedEngine, ParallelForward, ParallelSymbolic,
-        ReducerSelection,
+        BatchOrder, F4Diagnostics, F4Lanes, F4Limits, F4Options, F4Pairs, F4Parallel, F4Reduction,
+        F4Statistics, GradedEngine, ParallelForward, ParallelSymbolic, ReducerSelection,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -464,42 +464,62 @@ fn variant(args: &Args) -> zeebra::grobner::sigf4::variants::Variant {
 /// Shipping defaults; only the forward and symbolic worker caps vary, as in `m29_cost_model`.
 fn f4_options(args: &Args) -> F4Options {
     let options = F4Options {
-        max_wall_time: Some(args.wall),
-        parallel_forward: if args.workers == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto {
-                max_workers: args.workers,
-            }
+        limits: F4Limits {
+            max_wall_time: Some(args.wall),
+            ..F4Limits::default()
         },
-        parallel_symbolic: if args.workers == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto {
-                max_workers: args.workers,
-            }
+        parallel: F4Parallel {
+            forward: if args.workers == 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto {
+                    max_workers: args.workers,
+                }
+            },
+            symbolic: if args.workers == 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto {
+                    max_workers: args.workers,
+                }
+            },
         },
-        measure_stages: args.stages,
-        // #1409: `--lane` puts conventional F4's serial forward pass in the field's lane.
-        prime31_lane: args.lane,
-        prime64_lane: args.lane,
-        // #1308: the per-batch rule's threshold, for the sweep that chose its default.
-        forward_lane_min_reuse: args
-            .lane_min_reuse
-            .unwrap_or(F4Options::FORWARD_LANE_MIN_REUSE),
-        reducer_selection: args.reducer,
-        batch_order: if args.fl {
-            BatchOrder::FaugereLachartre
-        } else {
-            BatchOrder::Forward
+        diagnostics: F4Diagnostics {
+            measure_stages: args.stages,
+            ..F4Diagnostics::default()
+        },
+        lanes: F4Lanes {
+            // #1409: `--lane` puts conventional F4's serial forward pass in the field's lane.
+            prime31_lane: args.lane,
+            prime64_lane: args.lane,
+            // #1308: the per-batch rule's threshold, for the sweep that chose its default.
+            forward_lane_min_reuse: args
+                .lane_min_reuse
+                .unwrap_or(F4Lanes::FORWARD_LANE_MIN_REUSE),
+            ..F4Lanes::default()
+        },
+        reduction: F4Reduction {
+            reducer_selection: args.reducer,
+            ..F4Reduction::default()
+        },
+        pairs: F4Pairs {
+            batch_order: if args.fl {
+                BatchOrder::FaugereLachartre
+            } else {
+                BatchOrder::Forward
+            },
+            ..F4Pairs::default()
         },
         ..F4Options::default()
     };
     // #1033: a raised live budget, stated in bytes so both limits move (#322); not a shipping arm.
     match args.live_gib {
         Some(gib) => F4Options {
-            max_live_bytes: gib << 30,
-            max_live_nonzeros: usize::MAX,
+            limits: F4Limits {
+                max_live_bytes: gib << 30,
+                max_live_nonzeros: usize::MAX,
+                ..options.limits
+            },
             ..options
         },
         None => options,
@@ -1871,7 +1891,10 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
     let solve = || {
         if args.engine == "adaptive" {
             let options = F4Options {
-                graded_engine: GradedEngine::Adaptive,
+                reduction: F4Reduction {
+                    graded_engine: GradedEngine::Adaptive,
+                    ..f4_options(args).reduction
+                },
                 ..f4_options(args)
             };
             let (result, stats) = f4_reported(&system, args.order, &options);
@@ -2469,10 +2492,10 @@ mod tests {
         use zeebra::grobner::ParallelSymbolic;
         let base = ["--field", "wide64", "--name", "eco-12", "--engine", "f4"];
         let one = f4_options(&args(&base).unwrap());
-        assert_eq!(one.parallel_symbolic, ParallelSymbolic::Serial);
+        assert_eq!(one.parallel.symbolic, ParallelSymbolic::Serial);
         let four = f4_options(&args(&[&base[..], &["--workers", "4"]].concat()).unwrap());
         assert_eq!(
-            four.parallel_symbolic,
+            four.parallel.symbolic,
             ParallelSymbolic::Auto { max_workers: 4 }
         );
     }

@@ -42,7 +42,7 @@ use zeebra::{
             structured::{eliminate, reducer_rows, BlockPlan},
             symbolic::symbolic_preprocessing,
         },
-        trace_batches, F4Options, ReductionStrategy,
+        trace_batches, F4Options, F4Reduction, ReductionStrategy,
     },
     linalg::Backend,
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -97,7 +97,10 @@ fn measure<const N: usize>(
 ) {
     let baseline = F4Options::baseline();
     let structured = F4Options {
-        reduction: ReductionStrategy::Structured,
+        reduction: F4Reduction {
+            strategy: ReductionStrategy::Structured,
+            ..F4Reduction::baseline()
+        },
         ..F4Options::baseline()
     };
 

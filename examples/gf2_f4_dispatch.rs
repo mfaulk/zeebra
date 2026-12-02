@@ -23,7 +23,10 @@ use zeebra::{
     fields::Zp2,
     grobner::{
         benchmark_systems::cyclic,
-        f4::{f4_with_options, reduce_batch, trace_batches, F4Options, Gf2Elimination},
+        f4::{
+            f4_with_options, reduce_batch, trace_batches, F4Diagnostics, F4Options, F4Reduction,
+            Gf2Elimination,
+        },
         field_equations::with_field_equations,
     },
     Monomial, MonomialOrder, MultivariatePolynomial, One, Zero,
@@ -70,8 +73,14 @@ fn random_mq<const N: usize>(
 
 fn options(gf2_elimination: Gf2Elimination) -> F4Options {
     F4Options {
-        gf2_elimination,
-        measure_stages: true,
+        reduction: F4Reduction {
+            gf2_elimination,
+            ..F4Reduction::default()
+        },
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     }
 }

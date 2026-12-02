@@ -468,7 +468,7 @@ mod tests {
             benchmark_systems::{cyclic, eco, katsura},
             f4::{
                 f4_monte_carlo, f4_reported, f4_with_options, BatchOrder, F4Error, F4Options,
-                GradedEngine, ReductionStrategy,
+                F4Pairs, F4Reduction, F4Verification, GradedEngine, ReductionStrategy,
             },
             probabilistic::{OutputCheckOutcome, ProbabilisticRoute, SeedSource},
         },
@@ -518,7 +518,10 @@ mod tests {
 
     fn mc(options: &F4Options, configuration: MonteCarloZeros) -> F4Options {
         F4Options {
-            monte_carlo: Some(configuration),
+            verification: F4Verification {
+                monte_carlo: Some(configuration),
+                ..options.verification
+            },
             ..options.clone()
         }
     }
@@ -569,7 +572,10 @@ mod tests {
             f4_reported(&system, order, &options).0.unwrap_err()
         ));
         let adaptive = F4Options {
-            graded_engine: GradedEngine::Adaptive,
+            reduction: F4Reduction {
+                graded_engine: GradedEngine::Adaptive,
+                ..options.reduction
+            },
             ..options.clone()
         };
         assert!(refused(
@@ -586,16 +592,25 @@ mod tests {
             F4Options::default(),
             F4Options::baseline(),
             F4Options {
-                reduction: ReductionStrategy::Unstructured,
-                elimination: Backend::Sparse,
+                reduction: F4Reduction {
+                    strategy: ReductionStrategy::Unstructured,
+                    elimination: Backend::Sparse,
+                    ..F4Reduction::default()
+                },
                 ..F4Options::default()
             },
             F4Options {
-                batch_order: BatchOrder::FaugereLachartre,
+                pairs: F4Pairs {
+                    batch_order: BatchOrder::FaugereLachartre,
+                    ..F4Pairs::default()
+                },
                 ..F4Options::default()
             },
             F4Options {
-                reduce_batch_rows: false,
+                reduction: F4Reduction {
+                    reduce_batch_rows: false,
+                    ..F4Reduction::default()
+                },
                 ..F4Options::default()
             },
         ];
@@ -803,7 +818,10 @@ mod tests {
         assert!(wrong.statistics.monte_carlo.discarded_blocks > 0);
 
         let checked = F4Options {
-            certify: true,
+            verification: F4Verification {
+                certify: true,
+                ..F4Verification::default()
+            },
             ..F4Options::default()
         };
         assert!(matches!(

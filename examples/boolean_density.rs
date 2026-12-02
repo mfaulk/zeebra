@@ -157,8 +157,8 @@ fn boolean_matrices<const N: usize, F: FiniteField>() -> Vec<SparseMatrix<F>> {
             let preprocessed = symbolic_preprocessing_with(
                 &batch.basis,
                 &batch.pairs,
-                options.max_matrix_rows,
-                options.reducer_selection,
+                options.limits.max_matrix_rows,
+                options.reduction.reducer_selection,
                 &mut ReducerCache::disabled(),
             )
             .ok()?;

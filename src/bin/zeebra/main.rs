@@ -24,7 +24,9 @@ use zeebra::grobner::external::{
     ExternalSolver, LimitStop, Limits, RunFailure, RunStatus, Task, Unsupported, ZeebraSolver,
 };
 use zeebra::grobner::fglm::{ConversionStrategy, FglmOptions};
-use zeebra::grobner::{F4Options, HilbertSeries, MonteCarloZeros, ZeroTestPolicy};
+use zeebra::grobner::{
+    F4Limits, F4Options, F4Verification, HilbertSeries, MonteCarloZeros, ZeroTestPolicy,
+};
 use zeebra::{BlockOrder, BlockOrderKind, Monomial, MonomialOrder};
 
 use input::Field;
@@ -468,8 +470,14 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
 
     let mut solver = ZeebraSolver::new()
         .with_f4_options(F4Options {
-            max_wall_time: arguments.time_limit,
-            monte_carlo: arguments.monte_carlo,
+            limits: F4Limits {
+                max_wall_time: arguments.time_limit,
+                ..F4Limits::default()
+            },
+            verification: F4Verification {
+                monte_carlo: arguments.monte_carlo,
+                ..F4Verification::default()
+            },
             ..F4Options::default()
         })
         .with_fglm_options(FglmOptions {

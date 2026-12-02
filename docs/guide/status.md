@@ -54,7 +54,7 @@ records every attempt, including those that failed or hit a limit.
   ([regime read](../../research/1183-m35-lane31/README.md)). It is on by default in the signature
   engine, which `GradedEngine::Adaptive` dispatches to, under a per-batch reuse rule that keeps it
   off the rows it slows. On conventional F4's forward pass it stays opt-in
-  (`F4Options::prime31_lane`), because forced on it costs Noon 7–9%
+  (`F4Lanes::prime31_lane`), because forced on it costs Noon 7–9%
   ([control reads](../../research/1273-lane31-default/README.md)).
 - `GradedEngine::Adaptive` still keeps inputs with spread generator degrees on conventional F4
   (`ShippingReason::DegreeSpread`). A narrower refusal was read twice on held-out rows and not
@@ -152,7 +152,7 @@ generators that each vary one structural property.
       §15)
 - [x] A worker-aware dispatch for `f4_signature` (M32): MQ10 goes to the shipping F4 from four
       workers (0.58–0.63x of M31's path at 16 workers), every signature-routed row stays level with
-      M31, and `F4Options::graded_engine` routes the ordinary interface through it, opt-in. The
+      M31, and `F4Reduction::graded_engine` routes the ordinary interface through it, opt-in. The
       parallel symbolic stage did not pass its gate, so Eco-12 is unchanged at 0.732x shipping F4.
       Graded-lex is unqualified (#961), the one-worker live budget is uncharged (#962), and the
       crossover band misroutes two held-out rows (#978). Shipping F4 stays the default (#937;

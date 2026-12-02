@@ -190,13 +190,13 @@ pub fn f4_decomposed<const N: usize, F: FiniteField>(
         report.peak_retained_terms = report.peak_retained_terms.max(retained_terms);
         report.peak_retained_bytes = report.peak_retained_bytes.max(retained_bytes);
 
-        let outcome = if retained_bytes >= options.max_live_bytes {
+        let outcome = if retained_bytes >= options.limits.max_live_bytes {
             report
                 .components
                 .push(component_report(component, 0, F4Statistics::default()));
             Err(F4Error::TooManyLiveBytes {
                 bytes: retained_bytes,
-                limit: options.max_live_bytes,
+                limit: options.limits.max_live_bytes,
             })
         } else {
             let local: Vec<_> = component
@@ -272,7 +272,7 @@ fn run<const N: usize, F: FiniteField>(
     if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
         return (Err(F4Error::StoppedByObserver), F4Statistics::default());
     }
-    match (options.graded_engine, cancel) {
+    match (options.reduction.graded_engine, cancel) {
         (GradedEngine::Adaptive, _) | (_, None) => f4_reported(generators, order, options),
         (GradedEngine::Conventional, Some(flag)) => {
             f4_observed_reported(generators, order, options, &mut Cancel(flag))
@@ -305,7 +305,7 @@ impl<'a> Budget<'a> {
 
     /// The time stop, if the caller's deadline has already passed.
     fn expired(&self) -> Option<F4Error> {
-        let limit = self.caller.max_wall_time?;
+        let limit = self.caller.limits.max_wall_time?;
         let elapsed = self.started.elapsed();
         (elapsed >= limit).then(|| F4Error::TimeBudgetExceeded {
             degree: 0,
@@ -317,19 +317,22 @@ impl<'a> Budget<'a> {
     /// Options for the next run, `retained_bytes` already held outside its matrices.
     fn options(&self, retained_bytes: usize) -> F4Options {
         let mut options = self.caller.clone();
-        options.max_wall_time = self
+        options.limits.max_wall_time = self
             .caller
+            .limits
             .max_wall_time
             .map(|limit| limit.saturating_sub(self.started.elapsed()));
-        options.max_batches = self
+        options.limits.max_batches = self
             .caller
+            .limits
             .max_batches
             .map(|limit| limit.saturating_sub(self.batches));
-        options.max_basis_elements = self
+        options.limits.max_basis_elements = self
             .caller
+            .limits
             .max_basis_elements
             .map(|limit| limit.saturating_sub(self.elements));
-        options.max_live_bytes = self.caller.max_live_bytes - retained_bytes;
+        options.limits.max_live_bytes = self.caller.limits.max_live_bytes - retained_bytes;
         options
     }
 }

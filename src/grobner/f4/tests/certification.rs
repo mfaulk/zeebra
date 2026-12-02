@@ -17,8 +17,14 @@ fn test_certification_runs_and_passes() {
                     &f,
                     order,
                     &F4Options {
-                        hilbert,
-                        certify: true,
+                        pairs: F4Pairs {
+                            hilbert,
+                            ..F4Pairs::default()
+                        },
+                        verification: F4Verification {
+                            certify: true,
+                            ..F4Verification::default()
+                        },
                         ..F4Options::default()
                     },
                 )
@@ -59,8 +65,11 @@ fn test_certified_zeros_returns_the_same_basis() {
                         &f,
                         order,
                         &F4Options {
-                            hilbert,
-                            criteria,
+                            pairs: F4Pairs {
+                                hilbert,
+                                criteria,
+                                ..F4Pairs::baseline()
+                            },
                             ..F4Options::baseline()
                         },
                     )
@@ -134,7 +143,10 @@ fn test_certified_zeros_skips_work_where_it_applies() {
                 &system,
                 order,
                 &F4Options {
-                    hilbert: HilbertSelection::CertifiedZeros { slack },
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::CertifiedZeros { slack },
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             )
@@ -175,7 +187,10 @@ fn test_certified_zeros_falls_back_where_it_does_not() {
     type G = Zp2147483647;
     let order = MonomialOrder::GradedReverseLexicographic;
     let options = F4Options {
-        hilbert: HilbertSelection::CertifiedZeros { slack: 0 },
+        pairs: F4Pairs {
+            hilbert: HilbertSelection::CertifiedZeros { slack: 0 },
+            ..F4Pairs::default()
+        },
         ..F4Options::default()
     };
 
@@ -284,7 +299,10 @@ fn test_certified_zeros_drops_on_affine_input_that_is_not_square() {
                 &system,
                 order,
                 &F4Options {
-                    hilbert: HilbertSelection::CertifiedZeros { slack },
+                    pairs: F4Pairs {
+                        hilbert: HilbertSelection::CertifiedZeros { slack },
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 },
             )
@@ -331,7 +349,10 @@ fn test_certification_cost_is_reported() {
         &katsura::<6, G>(),
         order,
         &F4Options {
-            measure_stages: true,
+            diagnostics: F4Diagnostics {
+                measure_stages: true,
+                ..F4Diagnostics::default()
+            },
             ..F4Options::default()
         },
     )
@@ -345,8 +366,14 @@ fn test_certification_cost_is_reported() {
         &katsura::<6, G>(),
         order,
         &F4Options {
-            measure_stages: true,
-            certify: true,
+            diagnostics: F4Diagnostics {
+                measure_stages: true,
+                ..F4Diagnostics::default()
+            },
+            verification: F4Verification {
+                certify: true,
+                ..F4Verification::default()
+            },
             ..F4Options::default()
         },
     )
@@ -372,8 +399,11 @@ fn test_a_certification_budget_stops_as_time_not_rejection() {
         let system = cyclic::<4, G>();
         for options in [F4Options::baseline(), F4Options::default()] {
             let options = F4Options {
-                certify: true,
-                max_certify_time: Some(Duration::ZERO),
+                verification: F4Verification {
+                    certify: true,
+                    max_certify_time: Some(Duration::ZERO),
+                    ..options.verification
+                },
                 ..options
             };
             let (result, statistics) = f4_reported(&system, order, &options);
@@ -407,7 +437,10 @@ fn test_an_ample_certification_budget_changes_nothing() {
             &system,
             order,
             &F4Options {
-                certify: true,
+                verification: F4Verification {
+                    certify: true,
+                    ..F4Verification::default()
+                },
                 ..F4Options::default()
             },
         )
@@ -416,9 +449,15 @@ fn test_an_ample_certification_budget_changes_nothing() {
             &system,
             order,
             &F4Options {
-                certify: true,
-                max_certify_time: Some(Duration::from_secs(3600)),
-                max_wall_time: Some(Duration::from_secs(3600)),
+                verification: F4Verification {
+                    certify: true,
+                    max_certify_time: Some(Duration::from_secs(3600)),
+                    ..F4Verification::default()
+                },
+                limits: F4Limits {
+                    max_wall_time: Some(Duration::from_secs(3600)),
+                    ..F4Limits::default()
+                },
                 ..F4Options::default()
             },
         )

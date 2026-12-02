@@ -234,7 +234,7 @@ fn measure<const N: usize>(
         .unwrap_or_else(|err| panic!("{system} {}: trace failed: {err:?}", order.name()));
 
     // Replay the same monomial/handle pairs that MacaulayMatrix::build_measured sorts.
-    let mut cache = ReducerCache::new(options.reducer_cache);
+    let mut cache = ReducerCache::new(options.reduction.reducer_cache);
     let snapshots: Vec<Vec<Column<N>>> = trace
         .batches()
         .iter()
@@ -242,8 +242,8 @@ fn measure<const N: usize>(
             symbolic_preprocessing_with(
                 &batch.basis,
                 &batch.pairs,
-                options.max_matrix_rows,
-                options.reducer_selection,
+                options.limits.max_matrix_rows,
+                options.reduction.reducer_selection,
                 &mut cache,
             )
             .expect("recommended trace batch fits the row budget")

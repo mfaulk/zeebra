@@ -285,7 +285,7 @@ pub(crate) fn interreduce_by_matrix_with<const N: usize, F: FiniteField>(
     // 533.0 MB.
     // `docs/research/f4-resource-scaling.md` §12 has the attribution.
     //
-    // So the same allowance is applied here, which is what `F4Options::max_live_nonzeros` already
+    // So the same allowance is applied here, which is what `F4Limits::max_live_nonzeros` already
     // documents itself as doing ("in construction and in elimination") and what the batch loop does
     // through `reduced_row_echelon_within` since #477 — whose own doc comment names this stage as
     // the one still budgeting construction instead. The basis is handed back on a crossing, so the
@@ -424,7 +424,7 @@ mod tests {
             benchmark_systems::{cyclic, katsura},
             buchberger::{minimal_basis_for_interreduction, reduce_grobner_basis},
             f4::{f4_with_options, trace_batches},
-            F4Options,
+            F4Options, F4Reduction,
         },
         poly::MonomialOrder,
         FiniteField, MultivariatePolynomial,
@@ -447,7 +447,12 @@ mod tests {
         system: &[MultivariatePolynomial<N, F>],
         order: MonomialOrder,
     ) -> Vec<MultivariatePolynomial<N, F>> {
-        before_interreduction_with(label, system, order, F4Options::default().reduce_batch_rows)
+        before_interreduction_with(
+            label,
+            system,
+            order,
+            F4Options::default().reduction.reduce_batch_rows,
+        )
     }
 
     /// [`before_interreduction`] with batch rows left as echelon tails or fully reduced.
@@ -461,8 +466,11 @@ mod tests {
             system,
             order,
             &F4Options {
-                interreduction: InterreductionRoute::Division,
-                reduce_batch_rows,
+                reduction: F4Reduction {
+                    interreduction: InterreductionRoute::Division,
+                    reduce_batch_rows,
+                    ..F4Reduction::default()
+                },
                 ..F4Options::default()
             },
         )
@@ -488,7 +496,10 @@ mod tests {
             system,
             order,
             &F4Options {
-                interreduction: InterreductionRoute::Division,
+                reduction: F4Reduction {
+                    interreduction: InterreductionRoute::Division,
+                    ..F4Reduction::default()
+                },
                 ..F4Options::default()
             },
         ) else {
@@ -557,7 +568,10 @@ mod tests {
             &system,
             order,
             &F4Options {
-                interreduction: InterreductionRoute::Division,
+                reduction: F4Reduction {
+                    interreduction: InterreductionRoute::Division,
+                    ..F4Reduction::default()
+                },
                 ..F4Options::default()
             },
         )
@@ -702,7 +716,10 @@ mod tests {
             &system,
             order,
             &F4Options {
-                interreduction: InterreductionRoute::Division,
+                reduction: F4Reduction {
+                    interreduction: InterreductionRoute::Division,
+                    ..F4Reduction::default()
+                },
                 ..F4Options::default()
             },
         )
@@ -732,7 +749,10 @@ mod tests {
             &system,
             order,
             &F4Options {
-                interreduction: InterreductionRoute::Division,
+                reduction: F4Reduction {
+                    interreduction: InterreductionRoute::Division,
+                    ..F4Reduction::default()
+                },
                 ..F4Options::default()
             },
         )

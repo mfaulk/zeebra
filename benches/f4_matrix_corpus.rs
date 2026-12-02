@@ -32,11 +32,11 @@ impl CorpusVisitor for Elimination<'_> {
         captured: &CapturedMatrix<N, F>,
     ) {
         let options = spec.options.options();
-        let plan = match options.reduction {
+        let plan = match options.reduction.strategy {
             ReductionStrategy::Unstructured => BlockPlan::Baseline,
             ReductionStrategy::Structured => BlockPlan::ReducersFirstBlock,
         };
-        let form = if options.reduce_batch_rows {
+        let form = if options.reduction.reduce_batch_rows {
             RowForm::Reduced
         } else {
             RowForm::Echelon
@@ -58,7 +58,7 @@ impl CorpusVisitor for Elimination<'_> {
             let mut probe = captured.matrix.clone();
             match eliminate_to(plan, form, backend, &mut probe, allowance) {
                 Ok(outcome) => {
-                    if backend == options.elimination {
+                    if backend == options.reduction.elimination {
                         let statistics = outcome.statistics;
                         fill_in = format!(
                             "fill-in peak {:.2}x final {:.2}x rank {}",

@@ -33,7 +33,7 @@ use zeebra::{
     grobner::{
         benchmark_systems::{cyclic, katsura},
         f4::f4_reported,
-        F4Options, F4Statistics,
+        F4Diagnostics, F4Options, F4Statistics,
     },
     interpolate, FFTDomain, FiniteField, KnownOrder, MonomialOrder, Polynomial,
     UnivariatePolynomial,
@@ -250,7 +250,10 @@ fn f4_headroom<const N: usize, F: FiniteField>(
     system: Vec<zeebra::MultivariatePolynomial<N, F>>,
 ) -> (String, F4Statistics, Duration) {
     let options = F4Options {
-        measure_stages: true,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
         ..F4Options::default()
     };
     let at = Instant::now();

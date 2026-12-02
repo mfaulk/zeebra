@@ -52,7 +52,7 @@ fn test_the_unbudgeted_structures_are_reported() {
 /// A batch's columns are the distinct monomials across its rows, which is exactly the set of
 /// monomials symbolic preprocessing ever offers to the queue. So a queue that holds only
 /// *distinct* monomials is bounded by the column count, and therefore by
-/// `F4Options::max_matrix_columns`; a queue that holds every term of every row is bounded by
+/// `F4Limits::max_matrix_columns`; a queue that holds every term of every row is bounded by
 /// nothing a caller sets. This is the bound #305 is about, checked against the per-batch maxima
 /// — `max_pending_monomials <= columns(b) <= max_matrix_columns` for every batch `b`, so the
 /// maximum over batches obeys the same bound.
@@ -133,16 +133,16 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for ClosureEquivalence<
         let pushed = symbolic_preprocessing_with(
             basis,
             pairs,
-            self.options.max_matrix_rows,
-            self.options.reducer_selection,
-            &mut ReducerCache::new(self.options.reducer_cache),
+            self.options.limits.max_matrix_rows,
+            self.options.reduction.reducer_selection,
+            &mut ReducerCache::new(self.options.reduction.reducer_cache),
         );
         let popped = symbolic_preprocessing_pop_deduplicated(
             basis,
             pairs,
-            self.options.max_matrix_rows,
-            self.options.reducer_selection,
-            &mut ReducerCache::new(self.options.reducer_cache),
+            self.options.limits.max_matrix_rows,
+            self.options.reduction.reducer_selection,
+            &mut ReducerCache::new(self.options.reduction.reducer_cache),
         );
 
         let (pushed, popped) = match (pushed, popped) {
@@ -294,7 +294,7 @@ fn test_level_parallel_symbolic_preprocessing_matches_the_serial_closure() {
                     &batch.basis,
                     &batch.pairs,
                     usize::MAX,
-                    options.reducer_selection,
+                    options.reduction.reducer_selection,
                     &mut ReducerCache::disabled(),
                 )
                 .unwrap();
@@ -303,7 +303,7 @@ fn test_level_parallel_symbolic_preprocessing_matches_the_serial_closure() {
                         let parallel = symbolic_preprocessing_level_parallel(
                             &batch.basis,
                             &batch.pairs,
-                            options.reducer_selection,
+                            options.reduction.reducer_selection,
                             workers,
                             min_frontier,
                         );
@@ -348,7 +348,7 @@ fn test_parallel_interning_matches_the_serial_closure() {
                             &batch.basis,
                             &batch.pairs,
                             max_rows,
-                            options.reducer_selection,
+                            options.reduction.reducer_selection,
                             &mut ReducerCache::disabled(),
                             multiples,
                         )
@@ -371,7 +371,7 @@ fn test_parallel_interning_matches_the_serial_closure() {
                                         &batch.basis,
                                         &batch.pairs,
                                         max_rows,
-                                        options.reducer_selection,
+                                        options.reduction.reducer_selection,
                                         multiples,
                                         &config,
                                     );
@@ -435,7 +435,7 @@ fn test_interning_scratch_is_not_reallocated_after_warm_up() {
                     &batch.basis,
                     &batch.pairs,
                     usize::MAX,
-                    options.reducer_selection,
+                    options.reduction.reducer_selection,
                     PairMultiples::Distinct,
                     &config,
                     scratch,
@@ -445,7 +445,7 @@ fn test_interning_scratch_is_not_reallocated_after_warm_up() {
                     &batch.basis,
                     &batch.pairs,
                     usize::MAX,
-                    options.reducer_selection,
+                    options.reduction.reducer_selection,
                     &mut ReducerCache::disabled(),
                     PairMultiples::Distinct,
                 );
@@ -514,7 +514,7 @@ fn test_parallel_interning_charges_its_scratch_to_the_live_entry_budget() {
             &batch.basis,
             &batch.pairs,
             usize::MAX,
-            options.reducer_selection,
+            options.reduction.reducer_selection,
             PairMultiples::Distinct,
             &config,
             &mut InternScratch::new(),
@@ -548,7 +548,7 @@ fn test_parallel_interning_charges_its_scratch_to_the_live_entry_budget() {
             &batch.basis,
             &batch.pairs,
             usize::MAX,
-            options.reducer_selection,
+            options.reduction.reducer_selection,
             &mut ReducerCache::disabled(),
             PairMultiples::Distinct,
         );
@@ -646,7 +646,7 @@ fn test_parallel_interning_stops_at_a_step_boundary() {
             &batch.basis,
             &batch.pairs,
             usize::MAX,
-            options.reducer_selection,
+            options.reduction.reducer_selection,
             PairMultiples::Distinct,
             &config,
             &mut InternScratch::new(),
@@ -764,7 +764,7 @@ fn test_level_parallel_report_accounts_for_every_column_and_term() {
             &batch.basis,
             &batch.pairs,
             usize::MAX,
-            options.reducer_selection,
+            options.reduction.reducer_selection,
             &mut ReducerCache::disabled(),
         )
         .unwrap();
@@ -772,7 +772,7 @@ fn test_level_parallel_report_accounts_for_every_column_and_term() {
             let (parallel, report) = symbolic_preprocessing_level_parallel_measured(
                 &batch.basis,
                 &batch.pairs,
-                options.reducer_selection,
+                options.reduction.reducer_selection,
                 workers,
                 min_frontier,
             );
@@ -817,7 +817,7 @@ fn test_parallel_symbolic_closure_matches_the_serial_closure_at_every_worker_cou
                     &batch.basis,
                     &batch.pairs,
                     max_rows,
-                    options.reducer_selection,
+                    options.reduction.reducer_selection,
                     &mut ReducerCache::disabled(),
                     multiples,
                 )
@@ -838,7 +838,7 @@ fn test_parallel_symbolic_closure_matches_the_serial_closure_at_every_worker_cou
                             &batch.basis,
                             &batch.pairs,
                             max_rows,
-                            options.reducer_selection,
+                            options.reduction.reducer_selection,
                             multiples,
                             &config,
                         );
@@ -888,7 +888,7 @@ fn test_parallel_symbolic_without_a_wide_step_starts_no_team_and_holds_no_scratc
             &batch.basis,
             &batch.pairs,
             usize::MAX,
-            options.reducer_selection,
+            options.reduction.reducer_selection,
             PairMultiples::Distinct,
             &config,
             &mut scratch,
@@ -933,7 +933,7 @@ fn test_intern_report_times_the_seed_step_and_the_solo_steps() {
                 &batch.basis,
                 &batch.pairs,
                 usize::MAX,
-                options.reducer_selection,
+                options.reduction.reducer_selection,
                 PairMultiples::Distinct,
                 &config,
                 &mut scratch,
@@ -960,7 +960,10 @@ fn test_parallel_symbolic_configuration_selects_the_serial_fallback() {
         ParallelSymbolic,
     };
     let with = |parallel_symbolic| F4Options {
-        parallel_symbolic,
+        parallel: F4Parallel {
+            symbolic: parallel_symbolic,
+            ..F4Parallel::default()
+        },
         ..F4Options::default()
     };
     assert_eq!(configured(&with(ParallelSymbolic::Serial)), None);
@@ -994,11 +997,11 @@ fn test_parallel_symbolic_configuration_selects_the_serial_fallback() {
         available_parallelism()
     );
     assert_eq!(
-        F4Options::baseline().parallel_symbolic,
+        F4Options::baseline().parallel.symbolic,
         ParallelSymbolic::Serial
     );
     assert_eq!(
-        F4Options::default().parallel_symbolic,
+        F4Options::default().parallel.symbolic,
         ParallelSymbolic::Auto { max_workers: 16 }
     );
 }
@@ -1014,7 +1017,10 @@ fn test_parallel_symbolic_f4_is_identical_to_serial_across_worker_counts() {
     // Katsura-8 has 512-wide steps, so a team of 4 or 8 runs (16 needs 768 and stays serial).
     for system in [katsura::<8, G>()] {
         let serial = F4Options {
-            parallel_symbolic: ParallelSymbolic::Serial,
+            parallel: F4Parallel {
+                symbolic: ParallelSymbolic::Serial,
+                ..F4Parallel::default()
+            },
             ..F4Options::default()
         };
         let (basis, stats) = f4_reported(&system, order, &serial);
@@ -1022,10 +1028,16 @@ fn test_parallel_symbolic_f4_is_identical_to_serial_across_worker_counts() {
         for workers in [1, 4, 8, 16] {
             for cache in [CacheMode::Off, CacheMode::Count] {
                 let options = F4Options {
-                    parallel_symbolic: ParallelSymbolic::Auto {
-                        max_workers: workers,
+                    parallel: F4Parallel {
+                        symbolic: ParallelSymbolic::Auto {
+                            max_workers: workers,
+                        },
+                        ..F4Parallel::default()
                     },
-                    reducer_cache: cache,
+                    reduction: F4Reduction {
+                        reducer_cache: cache,
+                        ..F4Reduction::default()
+                    },
                     ..F4Options::default()
                 };
                 for _ in 0..2 {
@@ -1055,10 +1067,12 @@ fn test_parallel_f4_teams_never_exceed_the_worker_cap() {
     let system = katsura::<8, Zp2147483647>();
     let workers = 4;
     let options = F4Options {
-        parallel_symbolic: ParallelSymbolic::Auto {
-            max_workers: workers,
+        parallel: F4Parallel {
+            symbolic: ParallelSymbolic::Auto {
+                max_workers: workers,
+            },
+            forward: ParallelForward::Forced { workers },
         },
-        parallel_forward: ParallelForward::Forced { workers },
         ..F4Options::default()
     };
     let census = Census::arm(std::time::Duration::from_millis(20));

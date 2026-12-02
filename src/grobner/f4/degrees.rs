@@ -123,7 +123,9 @@ pub struct DegreeStatistics {
     ///
     /// Distinct from [`DegreeStatistics::degree`], and usually larger: symbolic preprocessing adds
     /// reducer multiples whose own monomials can exceed the lcm the batch was selected at. Zero
-    /// unless [`F4Options::profile_degrees`](super::F4Options::profile_degrees) is set.
+    /// unless [`F4Diagnostics::profile_degrees`] is set.
+    ///
+    /// [`F4Diagnostics::profile_degrees`]: crate::grobner::F4Diagnostics::profile_degrees
     pub max_column_degree: u64,
 
     /// Time spent in batches at this degree. Zero unless stage measurement is on.
@@ -209,8 +211,10 @@ fn merge_max(current: Option<u64>, next: Option<u64>) -> Option<u64> {
 /// usually consecutively, but a batch's candidates can create lower-degree pairs, so the sequence
 /// is not monotone and the first degree is not zero. Ordered iteration is what every report wants.
 ///
-/// Empty unless [`F4Options::profile_degrees`](super::F4Options::profile_degrees) is set, which is
+/// Empty unless [`F4Diagnostics::profile_degrees`] is set, which is
 /// what keeps an ordinary computation from paying for a map insertion per batch.
+///
+/// [`F4Diagnostics::profile_degrees`]: crate::grobner::F4Diagnostics::profile_degrees
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct DegreeProfile {
     degrees: BTreeMap<u64, DegreeStatistics>,

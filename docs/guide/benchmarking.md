@@ -1134,7 +1134,7 @@ candidate extraction, and the final interreduction, with the remainder shown as 
 unattributed cost cannot hide. It takes the name of a configuration — `baseline` by default,
 `recommended` for what `F4Options::default()` is — so the effect of one optimization can be read
 off against another's. The timing comes from
-`F4Options::measure_stages`, which reads a clock four times per batch and is off by default. Three
+`F4Diagnostics::measure_stages`, which reads a clock four times per batch and is off by default. Three
 modes take no configuration: `mq` is the digest-pinned `mq-random-10` stage split (#349),
 `mq-instance` prints that instance's canonical text — field, order, variables and generators, the
 bytes the identity digest is taken over — so an external engine's own counters can be taken on the
@@ -1178,7 +1178,7 @@ orders would mean nothing. `sort_unstable_by` wins on every instance tried, so i
 decided about the rest of #583.
 
 A third configuration-free mode answers a question rather than reporting a cost. `f4_profile --
-divmask` is #331's counter-only experiment: `F4Options::measure_divmask` builds a 32-bit divisor
+divmask` is #331's counter-only experiment: `F4Diagnostics::measure_divmask` builds a 32-bit divisor
 mask with thresholds calibrated from the input's own exponent range and replays every divisibility
 test in symbolic preprocessing against it **after** the real answer is known, so nothing a mask
 could get wrong can reach the basis — asserted element for element by
@@ -1216,7 +1216,7 @@ runs to completion and reports its elimination's own high-water mark, `--arm def
 allowance where that pass refuses and falls back, and `--arm division` is the comparand the memory
 ratio is against. It is the instrument [#536](https://github.com/mfaulk/zeebra/issues/536) was
 settled with; `docs/research/f4-resource-scaling.md` §12 has the table it produced. `--arm tails`
-is `unbounded` with `F4Options::tail_only_interreduction` (#808), and `--echelon-batches` turns
+is `unbounded` with `F4Reduction::tail_only_interreduction` (#808), and `--echelon-batches` turns
 `reduce_batch_rows` off, the regime #536 was measured in. Each row prints a `basis digest`, so arms
 run in separate processes can be checked for agreement; `docs/research/interreduction-cost.md` §3k
 has that A/B.

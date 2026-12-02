@@ -81,6 +81,16 @@ change to `y` may break the public API.
 
 ### Changed
 
+- **Breaking:** `F4Options` groups its fields into `F4Limits`, `F4Pairs`, `F4Reduction`,
+  `F4Parallel`, `F4Lanes`, `F4Verification` and `F4Diagnostics` (#1304), each `Copy` with
+  `baseline()`, `recommended()` and `Default`. `options.max_wall_time` is now
+  `options.limits.max_wall_time`, and a literal sets
+  `limits: F4Limits { max_wall_time, ..F4Limits::default() }`. Renamed: `reduction` to
+  `reduction.strategy`, `parallel_forward` to `parallel.forward`, `parallel_symbolic` to
+  `parallel.symbolic`, `lane_min_entries` to `lanes.min_entries`, and
+  `F4Options::FORWARD_LANE_MIN_REUSE` to `F4Lanes::FORWARD_LANE_MIN_REUSE`. Every preset's values
+  are unchanged. `tools/migrate-f4-options.py` rewrites a tree; entries below that name an
+  `F4Options` field use its old flat path.
 - `SigF4Options::id_terms` is on by default (#1240): the signature engine holds each basis term
   as a monomial-table id and a coefficient. Bases, batches and work counters are unchanged, and
   the engine's peak memory is lower (`docs/research/m37-id-terms-default.md`). Set it to `false`

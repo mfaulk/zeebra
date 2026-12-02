@@ -259,7 +259,10 @@ fn test_batch_size_does_not_change_the_answer() {
 
             for limit in [None, Some(1), Some(2), Some(5), Some(1000)] {
                 let options = F4Options {
-                    max_pairs_per_batch: limit,
+                    pairs: F4Pairs {
+                        max_pairs_per_batch: limit,
+                        ..F4Pairs::default()
+                    },
                     ..F4Options::default()
                 };
                 let (basis, statistics) =
@@ -302,7 +305,10 @@ fn test_batching_reduces_the_number_of_matrices() {
         &f,
         order,
         &F4Options {
-            max_pairs_per_batch: Some(1),
+            pairs: F4Pairs {
+                max_pairs_per_batch: Some(1),
+                ..F4Pairs::default()
+            },
             ..F4Options::default()
         },
     )

@@ -25,7 +25,7 @@ use zeebra::{
     fields::Zp2147483647,
     grobner::{
         benchmark_systems::{cyclic, katsura},
-        buchberger_with_criteria, f4_with_options, F4Options, PairCriteria,
+        buchberger_with_criteria, f4_with_options, F4Options, F4Pairs, PairCriteria,
     },
     MonomialOrder, MultivariatePolynomial,
 };
@@ -81,7 +81,10 @@ fn f4_row<const N: usize>(
     for &(order_name, order) in orders {
         for (configuration, criteria) in CONFIGURATIONS {
             let options = F4Options {
-                criteria,
+                pairs: F4Pairs {
+                    criteria,
+                    ..F4Pairs::baseline()
+                },
                 ..F4Options::baseline()
             };
             let start = Instant::now();

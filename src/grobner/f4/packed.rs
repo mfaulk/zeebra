@@ -187,7 +187,7 @@ mod tests {
             benchmark_systems::{cyclic, katsura},
             f4::{
                 f4_with_options, options::Gf2Elimination, reduce_batch, trace_batches,
-                BatchOutcome, F4Error, F4Options, TracedBatch,
+                BatchOutcome, F4Error, F4Limits, F4Options, F4Reduction, TracedBatch,
             },
             field_equations::with_field_equations,
         },
@@ -204,7 +204,10 @@ mod tests {
 
     fn options(gf2_elimination: Gf2Elimination) -> F4Options {
         F4Options {
-            gf2_elimination,
+            reduction: F4Reduction {
+                gf2_elimination,
+                ..F4Reduction::default()
+            },
             ..F4Options::default()
         }
     }
@@ -402,7 +405,10 @@ mod tests {
 
         let system = random_mq::<5>(5, 5, 0.5);
         let echelon = F4Options {
-            reduce_batch_rows: false,
+            reduction: F4Reduction {
+                reduce_batch_rows: false,
+                ..options(Gf2Elimination::FullWidth).reduction
+            },
             ..options(Gf2Elimination::FullWidth)
         };
         let (_, stats) = f4_with_options(&system, order, &echelon).unwrap();
@@ -426,8 +432,11 @@ mod tests {
         let budget = generic_needs.max(admitted - 1);
         if budget < admitted {
             let tight = F4Options {
-                max_live_bytes: budget,
-                max_live_nonzeros: usize::MAX,
+                limits: F4Limits {
+                    max_live_bytes: budget,
+                    max_live_nonzeros: usize::MAX,
+                    ..unlimited.limits
+                },
                 ..unlimited.clone()
             };
             let declined = replay(&batch, &tight).unwrap();
@@ -443,8 +452,11 @@ mod tests {
             (statistics.rows - statistics.reducer_rows) * statistics.columns.div_ceil(64) * 8;
         let exact = admitted.max(statistics.elimination.peak_nonzeros * entry_bytes + bit_matrix);
         let at = |bytes: usize| F4Options {
-            max_live_bytes: bytes,
-            max_live_nonzeros: usize::MAX,
+            limits: F4Limits {
+                max_live_bytes: bytes,
+                max_live_nonzeros: usize::MAX,
+                ..unlimited.limits
+            },
             ..unlimited.clone()
         };
         let fits = replay(&batch, &at(exact)).unwrap();
@@ -466,8 +478,11 @@ mod tests {
         let packed = replay(&batch, &options(Gf2Elimination::FullWidth)).unwrap();
         let peak = packed.statistics.elimination.peak_nonzeros;
         let at = |entries: usize| F4Options {
-            max_live_nonzeros: entries,
-            max_live_bytes: usize::MAX,
+            limits: F4Limits {
+                max_live_nonzeros: entries,
+                max_live_bytes: usize::MAX,
+                ..options(Gf2Elimination::FullWidth).limits
+            },
             ..options(Gf2Elimination::FullWidth)
         };
         assert_eq!(
@@ -491,7 +506,10 @@ mod tests {
         let system = random_mq::<7>(79, 7, 0.5);
         let order = MonomialOrder::GradedReverseLexicographic;
         let tight = |mode| F4Options {
-            gf2_elimination: mode,
+            reduction: F4Reduction {
+                gf2_elimination: mode,
+                ..F4Options::default().with_live_entries::<Zp2>(200).reduction
+            },
             ..F4Options::default().with_live_entries::<Zp2>(200)
         };
         let generic = f4_with_options(&system, order, &tight(Gf2Elimination::Generic)).unwrap_err();
@@ -558,9 +576,12 @@ mod tests {
             assert!(setting.selects_packed(1000, pairs, columns, dense));
             assert!(!setting.selects_packed(1000, pairs, columns, dense - 1));
         }
-        assert_eq!(F4Options::default().gf2_elimination, Gf2Elimination::Auto);
         assert_eq!(
-            F4Options::baseline().gf2_elimination,
+            F4Options::default().reduction.gf2_elimination,
+            Gf2Elimination::Auto
+        );
+        assert_eq!(
+            F4Options::baseline().reduction.gf2_elimination,
             Gf2Elimination::Generic
         );
     }

@@ -133,8 +133,10 @@ pub struct FglmOptions {
     /// Multiplication-operator entries stored, summed over all `N` operators.
     ///
     /// Counts entries rather than bytes, the same accounting as
-    /// [`F4Options::max_live_nonzeros`](crate::grobner::F4Options::max_live_nonzeros). A column
+    /// [`F4Limits::max_live_nonzeros`]. A column
     /// for a product that is itself a standard monomial stores none, which is the common case.
+    ///
+    /// [`F4Limits::max_live_nonzeros`]: crate::grobner::F4Limits::max_live_nonzeros
     pub max_operator_entries: usize,
 
     /// Field-element cells the conversion's dense blocks may hold at full rank.
@@ -177,12 +179,14 @@ pub struct FglmOptions {
     /// The byte counterpart of [`max_span_entries`](Self::max_span_entries), standing to it exactly
     /// as [`max_operator_bytes`](Self::max_operator_bytes) stands to
     /// [`max_operator_entries`](Self::max_operator_entries) and as
-    /// [`F4Options::max_live_bytes`](crate::grobner::F4Options::max_live_bytes) stands to that
+    /// [`F4Limits::max_live_bytes`] stands to that
     /// struct's entry budget. A cell is one `F`: **8 bytes over a 64-bit prime field and 32 over a
     /// 254-bit one**, so a cell budget alone admits 4x the memory over BN254. Both are enforced,
     /// and the bytes are checked against the same `D^2 + D (D + 1)` figure, from `D`, before
     /// anything is allocated.
     /// Wiedemann checks the byte cost of its linear allowance against this same limit.
+    ///
+    /// [`F4Limits::max_live_bytes`]: crate::grobner::F4Limits::max_live_bytes
     pub max_span_bytes: usize,
 
     /// Whether to fill in [`FglmStageTimings`](super::FglmStatistics).
@@ -190,11 +194,14 @@ pub struct FglmOptions {
     /// Off by default, and not merely out of caution: the operator loop runs `N * D` times and
     /// reads the clock several times per column, which on a system where most columns are unit
     /// vectors is a measurable fraction of what the loop does. The same trade-off, and the same
-    /// [`StageClock`](crate::grobner::f4::StageClock), as
-    /// [`F4Options::measure_stages`](crate::grobner::F4Options::measure_stages).
+    /// [`StageClock`], as
+    /// [`F4Diagnostics::measure_stages`].
     ///
     /// The counters in [`FglmStatistics`](super::FglmStatistics) are collected either way. Only
     /// the durations depend on this.
+    ///
+    /// [`F4Diagnostics::measure_stages`]: crate::grobner::F4Diagnostics::measure_stages
+    /// [`StageClock`]: crate::grobner::f4::StageClock
     pub measure_stages: bool,
 
     /// How to compute the multiplication operators' columns.

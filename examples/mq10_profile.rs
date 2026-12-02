@@ -3,8 +3,8 @@ use std::time::Instant;
 use zeebra::{
     fields::{Zp2147483647, Zp32003},
     grobner::{
-        differential::polynomial_to_string, external::corpus, f4_with_options, F4Options,
-        F4Statistics,
+        differential::polynomial_to_string, external::corpus, f4_with_options, F4Diagnostics,
+        F4Options, F4Pairs, F4Parallel, F4Statistics,
     },
     util::Json,
     KnownOrder, MonomialOrder, MultivariatePolynomial,
@@ -38,14 +38,14 @@ fn forward_policy(workers: Option<usize>) -> zeebra::grobner::ParallelForward {
     match workers {
         Some(1) => zeebra::grobner::ParallelForward::Serial,
         Some(max_workers) => zeebra::grobner::ParallelForward::Auto { max_workers },
-        None => F4Options::default().parallel_forward,
+        None => F4Options::default().parallel.forward,
     }
 }
 
 fn symbolic_policy(workers: Option<usize>) -> zeebra::grobner::ParallelSymbolic {
     match workers {
         Some(_) => symbolic_team::capped_to(forward_policy(workers)),
-        None => F4Options::default().parallel_symbolic,
+        None => F4Options::default().parallel.symbolic,
     }
 }
 
@@ -80,8 +80,8 @@ impl<const N: usize, F: FiniteField + Send + Sync> zeebra::grobner::f4::BatchObs
             },
             linalg::{concurrent, sparse::back_substitute_pivots_within, Backend},
         };
-        if options.reduction != ReductionStrategy::Structured
-            || options.elimination != Backend::Adaptive
+        if options.reduction.strategy != ReductionStrategy::Structured
+            || options.reduction.elimination != Backend::Adaptive
         {
             self.fallbacks += 1;
             return None;
@@ -128,38 +128,39 @@ impl<const N: usize, F: FiniteField + Send + Sync> zeebra::grobner::f4::BatchObs
         let mut statistics = report.statistics.clone();
         let started = Instant::now();
         let mut backward_details = Json::Null;
-        let backward = if options.reduce_batch_rows && self.backward == Some("dense-selected") {
-            let selected: Vec<_> = matrix
-                .matrix()
-                .rows()
-                .iter()
-                .map(|r| r.leading_column().is_some_and(|c| !input_leads[c]))
-                .collect();
-            let report = match zeebra::linalg::selective::reduce(
-                matrix.matrix_mut(),
-                &selected,
-                config.max_entries,
-                64 * 1024 * 1024,
-                &mut statistics,
-            ) {
-                Ok(r) => r,
-                Err(zeebra::linalg::selective::Error::Entries(n)) => return Some(Err(n)),
-                Err(e) => panic!("selective research refusal: {e:?}"),
+        let backward =
+            if options.reduction.reduce_batch_rows && self.backward == Some("dense-selected") {
+                let selected: Vec<_> = matrix
+                    .matrix()
+                    .rows()
+                    .iter()
+                    .map(|r| r.leading_column().is_some_and(|c| !input_leads[c]))
+                    .collect();
+                let report = match zeebra::linalg::selective::reduce(
+                    matrix.matrix_mut(),
+                    &selected,
+                    config.max_entries,
+                    64 * 1024 * 1024,
+                    &mut statistics,
+                ) {
+                    Ok(r) => r,
+                    Err(zeebra::linalg::selective::Error::Entries(n)) => return Some(Err(n)),
+                    Err(e) => panic!("selective research refusal: {e:?}"),
+                };
+                backward_details = selective_backward::details(&report);
+                Some(report.targets)
+            } else if options.reduction.reduce_batch_rows {
+                match back_substitute_pivots_within(
+                    matrix.matrix_mut(),
+                    config.max_entries,
+                    &mut statistics,
+                ) {
+                    Ok(rows) => Some(rows),
+                    Err(nonzeros) => return Some(Err(nonzeros)),
+                }
+            } else {
+                None
             };
-            backward_details = selective_backward::details(&report);
-            Some(report.targets)
-        } else if options.reduce_batch_rows {
-            match back_substitute_pivots_within(
-                matrix.matrix_mut(),
-                config.max_entries,
-                &mut statistics,
-            ) {
-                Ok(rows) => Some(rows),
-                Err(nonzeros) => return Some(Err(nonzeros)),
-            }
-        } else {
-            None
-        };
         let backward_time = started.elapsed();
         self.batches.push(Json::object([
             (
@@ -380,14 +381,22 @@ fn run<const N: usize, F: KnownOrder + Send + Sync>(
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
     let options = F4Options {
-        measure_stages: measured,
-        parallel_forward: forward_policy(forward_workers),
-        parallel_symbolic: symbolic_policy(forward_workers),
-        // #831: `original` and `order` are the pre-dedup arm; no flag is the shipping default.
-        pair_multiples: match symbolic {
-            Some("original" | "order") => zeebra::grobner::PairMultiples::Every,
-            Some(_) => zeebra::grobner::PairMultiples::Distinct,
-            None => F4Options::default().pair_multiples,
+        diagnostics: F4Diagnostics {
+            measure_stages: measured,
+            ..F4Diagnostics::default()
+        },
+        parallel: F4Parallel {
+            forward: forward_policy(forward_workers),
+            symbolic: symbolic_policy(forward_workers),
+        },
+        pairs: F4Pairs {
+            // #831: `original` and `order` are the pre-dedup arm; no flag is the shipping default.
+            pair_multiples: match symbolic {
+                Some("original" | "order") => zeebra::grobner::PairMultiples::Every,
+                Some(_) => zeebra::grobner::PairMultiples::Distinct,
+                None => F4Options::default().pairs.pair_multiples,
+            },
+            ..F4Pairs::default()
         },
         ..F4Options::default()
     };
@@ -837,7 +846,7 @@ mod tests {
             forward_policy(Some(16)),
             ParallelForward::Auto { max_workers: 16 }
         );
-        assert_eq!(forward_policy(None), F4Options::default().parallel_forward);
+        assert_eq!(forward_policy(None), F4Options::default().parallel.forward);
     }
 
     // --forward-workers=N caps the symbolic team at N as well; absent keeps the default (#891).
@@ -851,7 +860,7 @@ mod tests {
         );
         assert_eq!(
             symbolic_policy(None),
-            F4Options::default().parallel_symbolic
+            F4Options::default().parallel.symbolic
         );
     }
 

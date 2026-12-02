@@ -12,7 +12,7 @@ use crate::{
         f4_monte_carlo, f4_reported,
         fglm::{classify_ideal, fglm_to_lex_with_options, FglmError, FglmOptions, FglmStatistics},
         solve::{is_nonzero_constant, univariate_constraints},
-        F4Error, F4Options, F4Statistics, MonteCarloZeros, StopKind,
+        F4Error, F4Options, F4Statistics, F4Verification, MonteCarloZeros, StopKind,
     },
     poly::{roots, Polynomial, RootStream, RootStreamCounters, RootStreamError},
     FiniteField, KnownOrder, MonomialOrder, MultivariatePolynomial, UnivariatePolynomial,
@@ -188,11 +188,14 @@ impl SolveStatistics {
     /// live together and adding them would overstate the high-water mark.
     ///
     /// An *estimate*, of the representation only. It omits what
-    /// [`F4Options::max_live_bytes`](crate::grobner::F4Options::max_live_bytes) omits — the
+    /// [`F4Limits::max_live_bytes`] omits — the
     /// monomial-to-column map, the basis's term vectors, the backend's dense buffer, allocator
     /// overhead — and it omits the back-substitution search entirely. For the measured figure use
-    /// [`peak_resident_bytes`](crate::util::peak_resident_bytes); on katsura-7 under lex the two
+    /// [`peak_resident_bytes`]; on katsura-7 under lex the two
     /// differ by 4.1x, and §1.2 of `docs/MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md` is why.
+    ///
+    /// [`F4Limits::max_live_bytes`]: crate::grobner::F4Limits::max_live_bytes
+    /// [`peak_resident_bytes`]: crate::util::peak_resident_bytes
     pub fn estimated_peak_bytes(&self) -> usize {
         let grobner = self.f4.as_ref().map_or(0, |s| s.max_estimated_bytes);
         let conversion = self.fglm.as_ref().map_or(0, |s| s.estimated_bytes());
@@ -495,7 +498,10 @@ fn randomized_point<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         SolveStrategy::GrevlexF4ThenFglm => MonomialOrder::GradedReverseLexicographic,
     };
     let screened = F4Options {
-        monte_carlo: Some(monte_carlo),
+        verification: F4Verification {
+            monte_carlo: Some(monte_carlo),
+            ..options.f4.verification
+        },
         ..options.f4.clone()
     };
     let run = f4_monte_carlo(system, order, &screened).ok()?;
@@ -1007,7 +1013,7 @@ mod tests {
             benchmark_systems::{cyclic, katsura, planted},
             f4_with_options,
             fglm::{classify_ideal, FglmError},
-            solve, F4Error, F4Options,
+            solve, F4Error, F4Limits, F4Options,
         },
         FiniteField, KnownOrder, MonomialOrder, MultivariatePolynomial, One, Zero,
     };
@@ -1265,8 +1271,11 @@ mod tests {
         let mut system = katsura::<6, F>();
         system.pop();
         let f4 = F4Options {
-            max_matrix_rows: 1000,
-            max_matrix_columns: 1000,
+            limits: F4Limits {
+                max_matrix_rows: 1000,
+                max_matrix_columns: 1000,
+                ..Default::default()
+            },
             ..Default::default()
         };
 
@@ -1347,8 +1356,11 @@ mod tests {
     fn test_a_real_resource_failure_is_not_relabelled_as_positive_dimensional() {
         let system = cyclic::<6, F>();
         let f4 = F4Options {
-            max_matrix_rows: 1000,
-            max_matrix_columns: 1000,
+            limits: F4Limits {
+                max_matrix_rows: 1000,
+                max_matrix_columns: 1000,
+                ..Default::default()
+            },
             ..Default::default()
         };
 
@@ -1382,7 +1394,10 @@ mod tests {
         system.pop();
         let options = SolveOptions {
             f4: F4Options {
-                max_wall_time: Some(Duration::from_nanos(1)),
+                limits: F4Limits {
+                    max_wall_time: Some(Duration::from_nanos(1)),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             ..SolveOptions::with_strategy(SolveStrategy::DirectLexF4)
@@ -1744,7 +1759,7 @@ mod tests {
         let system = katsura::<5, F>();
 
         let mut options = SolveOptions::default();
-        options.f4.max_matrix_rows = 2;
+        options.f4.limits.max_matrix_rows = 2;
         assert!(matches!(
             one(&system, &mut rng, &options).unwrap_err(),
             SolveError::Grobner(_)
@@ -1843,7 +1858,7 @@ mod outcome_tests {
         fields::Zp2147483647,
         grobner::{
             benchmark_systems::{cyclic, katsura, planted},
-            F4Options, FglmOptions,
+            F4Limits, F4Options, FglmOptions,
         },
         FiniteField, MultivariatePolynomial, Zero,
     };
@@ -1948,21 +1963,30 @@ mod outcome_tests {
         let budgets = [
             SolveOptions {
                 f4: F4Options {
-                    max_live_nonzeros: 1,
+                    limits: F4Limits {
+                        max_live_nonzeros: 1,
+                        ..F4Limits::default()
+                    },
                     ..F4Options::default()
                 },
                 ..SolveOptions::default()
             },
             SolveOptions {
                 f4: F4Options {
-                    max_live_bytes: 16,
+                    limits: F4Limits {
+                        max_live_bytes: 16,
+                        ..F4Limits::default()
+                    },
                     ..F4Options::default()
                 },
                 ..SolveOptions::default()
             },
             SolveOptions {
                 f4: F4Options {
-                    max_matrix_rows: 1,
+                    limits: F4Limits {
+                        max_matrix_rows: 1,
+                        ..F4Limits::default()
+                    },
                     ..F4Options::default()
                 },
                 ..SolveOptions::default()
@@ -2049,7 +2073,10 @@ mod outcome_tests {
             &mut rng,
             &SolveOptions {
                 f4: F4Options {
-                    max_batches: Some(2),
+                    limits: F4Limits {
+                        max_batches: Some(2),
+                        ..F4Limits::default()
+                    },
                     ..F4Options::default()
                 },
                 ..SolveOptions::default()

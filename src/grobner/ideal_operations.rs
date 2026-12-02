@@ -321,7 +321,11 @@ fn swap<const N: usize, F: FiniteField>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{fields::Zp32003, grobner::f4, One};
+    use crate::{
+        fields::Zp32003,
+        grobner::{f4, F4Limits},
+        One,
+    };
 
     const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
@@ -470,7 +474,10 @@ mod tests {
     #[test]
     fn test_a_budget_is_a_typed_stop() {
         let tight = F4Options {
-            max_batches: Some(0),
+            limits: F4Limits {
+                max_batches: Some(0),
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         };
         let i = ideal::<3>(&["x^2-y*z", "y^2-x*z", "z^2-x*y-1"]);

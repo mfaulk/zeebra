@@ -173,9 +173,9 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for StageProbe<N> {
             symbolic_preprocessing_with(
                 basis,
                 pairs,
-                self.options.max_matrix_rows,
-                self.options.reducer_selection,
-                &mut ReducerCache::new(self.options.reducer_cache),
+                self.options.limits.max_matrix_rows,
+                self.options.reduction.reducer_selection,
+                &mut ReducerCache::new(self.options.reduction.reducer_cache),
             )
         });
         probe.symbolic_peak = symbolic_peak;
@@ -204,7 +204,7 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for StageProbe<N> {
                 basis,
                 &preprocessed,
                 self.order,
-                self.options.max_matrix_columns,
+                self.options.limits.max_matrix_columns,
                 allowance,
             )
         });

@@ -46,7 +46,8 @@ use zeebra::{
             corpus::{instance, ladder},
             Instance,
         },
-        f4_reported, F4Options, InterreductionRoute, MatrixRefusal,
+        f4_reported, F4Diagnostics, F4Limits, F4Options, F4Reduction, InterreductionRoute,
+        MatrixRefusal,
     },
     MonomialOrder, MultivariatePolynomial,
 };
@@ -115,17 +116,35 @@ fn run_both<const N: usize>(
     // no evidence that they finish. Both routes get the same budget, so a rung that stops stops
     // for both and the pair stays an A/B rather than becoming a comparison of two budgets.
     let division = F4Options {
-        measure_stages: true,
-        interreduction: InterreductionRoute::Division,
-        max_wall_time: Some(wall),
-        reduce_batch_rows,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        reduction: F4Reduction {
+            interreduction: InterreductionRoute::Division,
+            reduce_batch_rows,
+            ..F4Reduction::default()
+        },
+        limits: F4Limits {
+            max_wall_time: Some(wall),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let matrix = F4Options {
-        measure_stages: true,
-        interreduction: InterreductionRoute::Matrix,
-        max_wall_time: Some(wall),
-        reduce_batch_rows,
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        reduction: F4Reduction {
+            interreduction: InterreductionRoute::Matrix,
+            reduce_batch_rows,
+            ..F4Reduction::default()
+        },
+        limits: F4Limits {
+            max_wall_time: Some(wall),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
 

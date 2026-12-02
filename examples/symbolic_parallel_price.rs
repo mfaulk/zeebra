@@ -17,7 +17,7 @@ use zeebra::{
             BatchObserver,
         },
         pairs::CriticalPair,
-        F4Options, ParallelForward, ReducerSelection,
+        F4Diagnostics, F4Options, F4Parallel, ParallelForward, ReducerSelection,
     },
     util::Json,
     FiniteField, KnownOrder, MonomialOrder, MultivariatePolynomial,
@@ -98,18 +98,24 @@ fn run<const N: usize, F: KnownOrder + Send + Sync>(
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
     let options = F4Options {
-        measure_stages: true,
-        parallel_forward: if forward_workers == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto {
-                max_workers: forward_workers,
-            }
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        parallel: F4Parallel {
+            forward: if forward_workers == 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto {
+                    max_workers: forward_workers,
+                }
+            },
+            ..F4Parallel::default()
         },
         ..F4Options::default()
     };
     let mut replay = Replay {
-        selection: options.reducer_selection,
+        selection: options.reduction.reducer_selection,
         workers,
         min_frontier,
         batches: Vec::new(),

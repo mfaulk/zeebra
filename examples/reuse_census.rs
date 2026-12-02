@@ -45,7 +45,8 @@ use zeebra::{
         external::corpus,
         f4_reported,
         sigf4::{sig_f4_reported, SigF4Options},
-        F4Options, ParallelForward, ParallelSymbolic,
+        F4Diagnostics, F4Limits, F4Options, F4Parallel, F4Reduction, ParallelForward,
+        ParallelSymbolic,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -429,15 +430,26 @@ fn dense<const N: usize, F: FiniteField>(shape: &Dense, characteristic: u64) -> 
 
 fn f4_options(args: &Args) -> F4Options {
     F4Options {
-        measure_stages: args.stages,
-        max_wall_time: Some(args.wall),
-        parallel_forward: ParallelForward::Serial,
-        parallel_symbolic: ParallelSymbolic::Serial,
-        #[cfg(feature = "research-reuse")]
-        reducer_cache: if args.census {
-            zeebra::grobner::CacheMode::Count
-        } else {
-            zeebra::grobner::CacheMode::Off
+        diagnostics: F4Diagnostics {
+            measure_stages: args.stages,
+            ..F4Diagnostics::default()
+        },
+        limits: F4Limits {
+            max_wall_time: Some(args.wall),
+            ..F4Limits::default()
+        },
+        parallel: F4Parallel {
+            forward: ParallelForward::Serial,
+            symbolic: ParallelSymbolic::Serial,
+        },
+        reduction: F4Reduction {
+            #[cfg(feature = "research-reuse")]
+            reducer_cache: if args.census {
+                zeebra::grobner::CacheMode::Count
+            } else {
+                zeebra::grobner::CacheMode::Off
+            },
+            ..F4Reduction::default()
         },
         ..F4Options::default()
     }

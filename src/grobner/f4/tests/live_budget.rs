@@ -76,7 +76,7 @@ fn test_public_mq_refusal_reports_full_construction_demand() {
         &pairs,
         order,
         &options,
-        &mut ReducerCache::new(options.reducer_cache),
+        &mut ReducerCache::new(options.reduction.reducer_cache),
     )
     .unwrap();
     let demand = full.matrix.nonzeros();
@@ -88,7 +88,7 @@ fn test_public_mq_refusal_reports_full_construction_demand() {
             &pairs,
             order,
             &capped,
-            &mut ReducerCache::new(capped.reducer_cache),
+            &mut ReducerCache::new(capped.reduction.reducer_cache),
         )
         .unwrap_err();
         assert_eq!(
@@ -100,7 +100,10 @@ fn test_public_mq_refusal_reports_full_construction_demand() {
         );
         let byte_limit = limit * F4Options::bytes_per_entry::<Zp2147483647>();
         let capped = F4Options {
-            max_live_bytes: byte_limit,
+            limits: F4Limits {
+                max_live_bytes: byte_limit,
+                ..options.limits
+            },
             ..options.clone()
         };
         let error = build_batch_matrix(
@@ -108,7 +111,7 @@ fn test_public_mq_refusal_reports_full_construction_demand() {
             &pairs,
             order,
             &capped,
-            &mut ReducerCache::new(capped.reducer_cache),
+            &mut ReducerCache::new(capped.reduction.reducer_cache),
         )
         .unwrap_err();
         assert_eq!(
@@ -142,7 +145,10 @@ fn test_reduced_batches_complete_the_measured_live_budget_regression() {
     // Peaks are pinned on the serial route: a parallel batch reports its workers' reservations,
     // which depend on thread timing (#752), so its peak is an upper bound that varies by run.
     let serial = F4Options {
-        parallel_forward: crate::grobner::f4::ParallelForward::Serial,
+        parallel: F4Parallel {
+            forward: crate::grobner::f4::ParallelForward::Serial,
+            ..F4Parallel::default()
+        },
         ..F4Options::default()
     };
     let (basis, stats) = f4_reported(&system, order, &serial);
@@ -162,7 +168,7 @@ fn test_reduced_batches_complete_the_measured_live_budget_regression() {
         let capped_basis =
             result.expect("candidate-only output must admit the formerly binding cap");
         assert_eq!(capped_basis, basis);
-        if options.parallel_forward == crate::grobner::f4::ParallelForward::Serial {
+        if options.parallel.forward == crate::grobner::f4::ParallelForward::Serial {
             assert_eq!(capped_stats.max_live_nonzeros, stats.max_live_nonzeros);
         } else {
             assert!(capped_stats.parallel_forward.batches > 0);
@@ -190,8 +196,11 @@ fn test_a_run_budgeted_at_its_live_entry_requirement_is_admitted() {
     for pair_multiples in [PairMultiples::Every, PairMultiples::Distinct] {
         for cap in [None, Some(16)] {
             let options = F4Options {
-                pair_multiples,
-                max_pairs_per_batch: cap,
+                pairs: F4Pairs {
+                    pair_multiples,
+                    max_pairs_per_batch: cap,
+                    ..F4Pairs::default()
+                },
                 ..F4Options::default()
             };
             let system = katsura::<5, Narrow>();
@@ -216,7 +225,10 @@ fn test_pressure_at_the_live_entry_requirement_is_full() {
 
     let order = MonomialOrder::GradedReverseLexicographic;
     let options = F4Options {
-        pair_multiples: PairMultiples::Distinct,
+        pairs: F4Pairs {
+            pair_multiples: PairMultiples::Distinct,
+            ..F4Pairs::default()
+        },
         ..F4Options::default()
     };
     let system = katsura::<5, Narrow>();

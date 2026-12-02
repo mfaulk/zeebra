@@ -9,7 +9,7 @@ use zeebra::{
         },
         f4_with_options,
         pairs::CriticalPair,
-        F4Options, ReductionStrategy,
+        F4Options, F4Reduction, ReductionStrategy,
     },
     linalg::Backend,
     BlockOrder, BlockOrderKind, FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -70,8 +70,11 @@ fn check<F: FiniteField>() {
                         })
                         .collect();
                     let options = F4Options {
-                        elimination: backend,
-                        reduction,
+                        reduction: F4Reduction {
+                            elimination: backend,
+                            strategy: reduction,
+                            ..Default::default()
+                        },
                         ..Default::default()
                     };
                     let actual = reduce_batch(&basis, &pairs, order, &options).unwrap();

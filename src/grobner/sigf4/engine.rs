@@ -845,8 +845,8 @@ fn interreduce<const N: usize, F: FiniteField>(
     match interreduce_by_matrix_with(
         minimal,
         order,
-        defaults.max_matrix_rows,
-        defaults.max_matrix_columns,
+        defaults.limits.max_matrix_rows,
+        defaults.limits.max_matrix_columns,
         defaults.live_entry_allowance::<F>(),
         MatrixInterreductionMethod::TailsOnly,
         should_stop,

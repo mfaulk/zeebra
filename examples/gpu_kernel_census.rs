@@ -31,7 +31,8 @@ use zeebra::{
     grobner::{
         benchmark_systems::{cyclic, katsura},
         differential::{CaseField, GeneratedSystem, SystemShape},
-        f4_reported, F4Options, F4Statistics, ParallelForward, ParallelSymbolic,
+        f4_reported, F4Diagnostics, F4Options, F4Parallel, F4Statistics, ParallelForward,
+        ParallelSymbolic,
     },
     util::{peak_resident_bytes, Json},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -268,20 +269,25 @@ fn parse_f4(args: &[String]) -> Result<Args, String> {
 
 fn options(workers: usize) -> F4Options {
     F4Options {
-        measure_stages: true,
-        parallel_forward: if workers == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto {
-                max_workers: workers,
-            }
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
         },
-        parallel_symbolic: if workers == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto {
-                max_workers: workers,
-            }
+        parallel: F4Parallel {
+            forward: if workers == 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto {
+                    max_workers: workers,
+                }
+            },
+            symbolic: if workers == 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto {
+                    max_workers: workers,
+                }
+            },
         },
         ..F4Options::default()
     }

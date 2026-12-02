@@ -1471,7 +1471,7 @@ fn test_id_terms_are_on_by_default() {
         crate::grobner::F4Options::recommended(),
         crate::grobner::F4Options::baseline(),
     ] {
-        assert!(options.signature_id_terms);
+        assert!(options.reduction.signature_id_terms);
         assert!(super::dispatch::signature_options::<Zp32003>(&options, 1).id_terms);
     }
 }

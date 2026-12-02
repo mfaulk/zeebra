@@ -261,7 +261,9 @@ pub fn certify_f4_output_with_workers<const N: usize, F: FiniteField>(
 /// before this returns.
 ///
 /// The budget is the certificate's own and starts when this is called; it is independent of
-/// [`F4Options::max_wall_time`](super::F4Options::max_wall_time), which bounds the computation.
+/// [`F4Limits::max_wall_time`], which bounds the computation.
+///
+/// [`F4Limits::max_wall_time`]: crate::grobner::F4Limits::max_wall_time
 pub fn certify_f4_output_within<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     basis: &[MultivariatePolynomial<N, F>],

@@ -9,7 +9,7 @@ use crate::{
         f4::{
             macaulay::MacaulayMatrix,
             observer::{BatchObserver, TracedBatch},
-            options::{F4Error, F4Options},
+            options::{F4Error, F4Limits, F4Options},
             reduction::build_batch_matrix,
             structured::reducer_rows,
             symbolic::{MonicBasis, ReducerCache},
@@ -62,8 +62,11 @@ impl OptionsPreset {
             Self::Baseline => F4Options::baseline(),
             Self::Default => F4Options::default(),
             Self::RaisedDefault { entries, bytes } => F4Options {
-                max_live_nonzeros: entries,
-                max_live_bytes: bytes,
+                limits: F4Limits {
+                    max_live_nonzeros: entries,
+                    max_live_bytes: bytes,
+                    ..F4Limits::default()
+                },
                 ..F4Options::default()
             },
         }
@@ -601,7 +604,7 @@ pub fn rebuild_matrix<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
 ) -> Result<MacaulayMatrix<N, F>, CorpusError> {
-    let mut cache = ReducerCache::new(options.reducer_cache);
+    let mut cache = ReducerCache::new(options.reduction.reducer_cache);
     let built = build_batch_matrix(
         &captured.inputs.basis,
         &captured.inputs.pairs,
@@ -857,7 +860,7 @@ mod tests {
             benchmark_systems::{cyclic, katsura},
             f4::{
                 f4_observed,
-                options::{F4Options, ReducerSelection},
+                options::{F4Limits, F4Options, F4Reduction, ReducerSelection},
                 structured::{eliminate, BlockPlan},
             },
         },
@@ -910,7 +913,7 @@ mod tests {
             assert!(spec.fingerprint.nonzeros > 10_000_000);
             assert!(!small.iter().any(|entry| entry.label == spec.label));
             assert!(matches!(spec.selector, BatchSelector::Prefix(_)));
-            assert!(spec.options.options().max_live_nonzeros >= spec.fingerprint.nonzeros);
+            assert!(spec.options.options().limits.max_live_nonzeros >= spec.fingerprint.nonzeros);
         }
     }
 
@@ -919,7 +922,10 @@ mod tests {
     fn test_prefix_capture_does_not_hide_errors_or_missing_batches() {
         let system = katsura::<4, F>();
         let limited = F4Options {
-            max_matrix_rows: 1,
+            limits: F4Limits {
+                max_matrix_rows: 1,
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         };
         assert!(matches!(
@@ -949,7 +955,10 @@ mod tests {
     fn test_prefix_capture_stops_at_the_requested_matrix() {
         let system = katsura::<4, F>();
         let options = F4Options {
-            max_batches: Some(1),
+            limits: F4Limits {
+                max_batches: Some(1),
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         };
         let prefix = capture_matrix(
@@ -1055,7 +1064,10 @@ mod tests {
         .expect("a batch to capture");
 
         let wrong = F4Options {
-            reducer_selection: ReducerSelection::LargestLeadingMonomial,
+            reduction: F4Reduction {
+                reducer_selection: ReducerSelection::LargestLeadingMonomial,
+                ..options.reduction
+            },
             ..options
         };
         let rebuilt = rebuild_matrix(&captured, GREVLEX, &wrong).expect("within the same budgets");

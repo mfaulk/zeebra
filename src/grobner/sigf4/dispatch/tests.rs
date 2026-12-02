@@ -11,8 +11,8 @@ use crate::{
     grobner::{
         benchmark_systems::{cyclic, eco, katsura, noon, reimer},
         f4::{
-            certify_f4_output, f4_with_options, F4Error, F4Options, ParallelForward,
-            ParallelSymbolic,
+            certify_f4_output, f4_with_options, F4Error, F4Lanes, F4Limits, F4Options, F4Parallel,
+            F4Reduction, F4Verification, ParallelForward, ParallelSymbolic,
         },
         sigf4::{SigF4Error, SigF4Options},
     },
@@ -78,11 +78,13 @@ fn dense_quadratic<const N: usize, F: FiniteField>(seed: u64) -> Vec<Multivariat
 /// Options capping both the forward and the symbolic team at `count`.
 fn workers(count: usize) -> F4Options {
     F4Options {
-        parallel_forward: ParallelForward::Forced { workers: count },
-        parallel_symbolic: if count == 1 {
-            ParallelSymbolic::Serial
-        } else {
-            ParallelSymbolic::Auto { max_workers: count }
+        parallel: F4Parallel {
+            forward: ParallelForward::Forced { workers: count },
+            symbolic: if count == 1 {
+                ParallelSymbolic::Serial
+            } else {
+                ParallelSymbolic::Auto { max_workers: count }
+            },
         },
         ..F4Options::default()
     }
@@ -110,8 +112,11 @@ fn agrees<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>
     for order in GRADED {
         for count in [1, 4] {
             let options = F4Options {
-                certify: true,
-                max_certify_time: Some(Duration::from_secs(600)),
+                verification: F4Verification {
+                    certify: true,
+                    max_certify_time: Some(Duration::from_secs(600)),
+                    ..workers(count).verification
+                },
                 ..workers(count)
             };
             let expected = f4_with_options(system, order, &workers(count))
@@ -274,7 +279,10 @@ fn test_entry_point_equals_shipping_f4_on_every_route() {
 fn test_wall_budget_is_a_typed_error() {
     for count in [1, 4] {
         let options = F4Options {
-            max_wall_time: Some(Duration::ZERO),
+            limits: F4Limits {
+                max_wall_time: Some(Duration::ZERO),
+                ..workers(count).limits
+            },
             ..workers(count)
         };
         let (result, report) = f4_signature_reported(&katsura::<7, Zp32003>(), GREVLEX, &options);
@@ -291,8 +299,11 @@ fn test_wall_budget_is_a_typed_error() {
 #[test]
 fn test_certification_budget_is_a_typed_stop() {
     let options = F4Options {
-        certify: true,
-        max_certify_time: Some(Duration::ZERO),
+        verification: F4Verification {
+            certify: true,
+            max_certify_time: Some(Duration::ZERO),
+            ..workers(2).verification
+        },
         ..workers(2)
     };
     let (result, report) = f4_signature_reported(&katsura::<7, Goldilocks>(), GREVLEX, &options);
@@ -313,7 +324,10 @@ fn test_certification_budget_is_a_typed_stop() {
 fn test_signature_size_limit_falls_back_to_shipping() {
     let system = katsura::<7, Zp32003>();
     let options = F4Options {
-        max_matrix_rows: 1,
+        limits: F4Limits {
+            max_matrix_rows: 1,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let (result, report) = f4_signature_reported(&system, GREVLEX, &options);
@@ -594,14 +608,17 @@ fn test_katsura10_keeps_the_signature_engine_at_every_worker_count() {
 fn test_live_budget_that_suffices_at_one_worker_suffices_at_every_team() {
     let system = katsura::<7, Zp32003>();
     let budget = |count: usize, bytes: usize| F4Options {
-        max_live_bytes: bytes,
+        limits: F4Limits {
+            max_live_bytes: bytes,
+            ..workers(count).limits
+        },
         ..workers(count)
     };
     let completes = |count: usize, bytes: usize| {
         let (result, report) = f4_signature_reported(&system, GREVLEX, &budget(count, bytes));
         (report.route == SignatureRoute::Signature).then(|| result.expect("it completed"))
     };
-    let (mut refused, mut enough) = (0, F4Options::default().max_live_bytes);
+    let (mut refused, mut enough) = (0, F4Options::default().limits.max_live_bytes);
     while enough - refused > 1 {
         let middle = refused + (enough - refused) / 2;
         if completes(1, middle).is_some() {
@@ -631,19 +648,19 @@ fn test_live_budget_that_suffices_at_one_worker_suffices_at_every_team() {
 #[test]
 fn test_default_live_budget_reaches_the_signature_engine() {
     let shipping = F4Options::default();
-    assert_eq!(shipping.max_live_bytes, 3_000_000_000);
+    assert_eq!(shipping.limits.max_live_bytes, 3_000_000_000);
     assert_eq!(
         SigF4Options::default().max_live_bytes,
-        Some(shipping.max_live_bytes)
+        Some(shipping.limits.max_live_bytes)
     );
     for count in [1, 4, 16] {
         assert_eq!(
             signature_options::<Goldilocks>(&shipping, count).max_live_bytes,
-            Some(shipping.max_live_bytes)
+            Some(shipping.limits.max_live_bytes)
         );
         assert_eq!(
             signature_options::<crate::fields::Bn254Fr>(&shipping, count).max_live_bytes,
-            Some(shipping.max_live_bytes)
+            Some(shipping.limits.max_live_bytes)
         );
     }
 }
@@ -665,7 +682,10 @@ fn test_default_live_budget_admits_a_limit_only_row_scaled_down() {
     let basis = basis.expect("Katsura-7 completes");
     let charge = statistics.claim_peak_live_bytes as u128;
     let scaled = |budget: u128| F4Options {
-        max_live_bytes: usize::try_from(budget * charge / ROW_CHARGE).expect("fits"),
+        limits: F4Limits {
+            max_live_bytes: usize::try_from(budget * charge / ROW_CHARGE).expect("fits"),
+            ..workers(1).limits
+        },
         ..workers(1)
     };
     let (_, report) = f4_signature_reported(&system, GREVLEX, &scaled(OLD_DEFAULT));
@@ -673,7 +693,7 @@ fn test_default_live_budget_admits_a_limit_only_row_scaled_down() {
         report.route,
         SignatureRoute::Shipping(ShippingReason::Fallback(F4Error::TooManyLiveBytes { .. }))
     ));
-    let present = F4Options::default().max_live_bytes as u128;
+    let present = F4Options::default().limits.max_live_bytes as u128;
     let (result, report) = f4_signature_reported(&system, GREVLEX, &scaled(present));
     assert_eq!(report.route, SignatureRoute::Signature);
     assert!(
@@ -891,8 +911,11 @@ fn test_entry_point_equals_shipping_f4_on_the_crossover_route() {
 fn test_noon_completes_on_the_signature_route_under_a_conventional_matrix_limit() {
     let system = noon::<6, Zp2147483647>();
     let tight = F4Options {
-        max_matrix_rows: 1_000,
-        max_matrix_columns: 1_000,
+        limits: F4Limits {
+            max_matrix_rows: 1_000,
+            max_matrix_columns: 1_000,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     assert!(matches!(
@@ -916,15 +939,21 @@ fn test_signature_matrix_limits_scale_with_the_callers() {
     assert_eq!(at_default.max_matrix_rows, defaults.max_matrix_rows);
     assert_eq!(at_default.max_matrix_columns, defaults.max_matrix_columns);
     let tight = F4Options {
-        max_matrix_rows: 1,
-        max_matrix_columns: 20_000,
+        limits: F4Limits {
+            max_matrix_rows: 1,
+            max_matrix_columns: 20_000,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let scaled = signature_options::<Zp32003>(&tight, 1);
     assert_eq!(scaled.max_matrix_rows, 10);
     assert_eq!(scaled.max_matrix_columns, 200_000);
     let wide = F4Options {
-        max_matrix_rows: usize::MAX,
+        limits: F4Limits {
+            max_matrix_rows: usize::MAX,
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     assert_eq!(
@@ -933,34 +962,40 @@ fn test_signature_matrix_limits_scale_with_the_callers() {
     );
 }
 
-/// #1183, #1273: `F4Options::signature_prime31_lane` alone decides the lane of the signature
+/// #1183, #1273: `F4Lanes::signature_prime31_lane` alone decides the lane of the signature
 /// engine Adaptive dispatches to: on by default, and conventional F4's `prime31_lane` does not
 /// set it.
 #[test]
 fn test_signature_prime31_lane_reaches_the_dispatched_signature_engine() {
     assert!(signature_options::<Zp32003>(&F4Options::default(), 1).prime31_lane);
     let off = F4Options {
-        signature_prime31_lane: false,
-        prime31_lane: true,
+        lanes: F4Lanes {
+            signature_prime31_lane: false,
+            prime31_lane: true,
+            ..F4Lanes::default()
+        },
         ..F4Options::default()
     };
     assert!(!signature_options::<Zp32003>(&off, 1).prime31_lane);
 }
 
-/// #1408: `F4Options::signature_prime64_lane` alone decides the 64-bit lane of the signature
+/// #1408: `F4Lanes::signature_prime64_lane` alone decides the 64-bit lane of the signature
 /// engine Adaptive dispatches to.
 #[test]
 fn test_signature_prime64_lane_reaches_the_dispatched_signature_engine() {
     for on in [false, true] {
         let options = F4Options {
-            signature_prime64_lane: on,
+            lanes: F4Lanes {
+                signature_prime64_lane: on,
+                ..F4Lanes::default()
+            },
             ..F4Options::default()
         };
         assert_eq!(signature_options::<Zp32003>(&options, 1).prime64_lane, on);
     }
 }
 
-/// #1240: `F4Options::signature_id_terms` alone decides the term layout of the signature engine
+/// #1240: `F4Reduction::signature_id_terms` alone decides the term layout of the signature engine
 /// Adaptive dispatches to, and the basis is the same either way.
 #[test]
 fn test_signature_id_terms_reach_the_dispatched_signature_engine() {
@@ -968,7 +1003,10 @@ fn test_signature_id_terms_reach_the_dispatched_signature_engine() {
     let mut bases = Vec::new();
     for on in [false, true] {
         let options = F4Options {
-            signature_id_terms: on,
+            reduction: F4Reduction {
+                signature_id_terms: on,
+                ..workers(1).reduction
+            },
             ..workers(1)
         };
         assert_eq!(signature_options::<Zp32003>(&options, 1).id_terms, on);
@@ -986,7 +1024,10 @@ fn test_default_adaptive_solve_over_babybear_keeps_the_basis_with_the_lane() {
     use crate::fields::BabyBear;
     let system = katsura::<7, BabyBear>();
     let off = F4Options {
-        signature_prime31_lane: false,
+        lanes: F4Lanes {
+            signature_prime31_lane: false,
+            ..workers(1).lanes
+        },
         ..workers(1)
     };
     let (basis, report) = f4_signature_reported(&system, GREVLEX, &workers(1));
@@ -995,7 +1036,7 @@ fn test_default_adaptive_solve_over_babybear_keeps_the_basis_with_the_lane() {
     assert_eq!(basis.unwrap(), field.unwrap());
 }
 
-/// #1123: `F4Options::small_prime_lane` and its batch threshold reach the signature engine
+/// #1123: `F4Lanes::small_prime_lane` and its batch threshold reach the signature engine
 /// Adaptive dispatches to.
 #[test]
 fn test_small_prime_lane_and_threshold_reach_the_dispatched_signature_engine() {
@@ -1003,8 +1044,11 @@ fn test_small_prime_lane_and_threshold_reach_the_dispatched_signature_engine() {
     assert!(!at_default.small_prime_lane);
     assert_eq!(at_default.lane_min_entries, 0);
     let lane = F4Options {
-        small_prime_lane: true,
-        lane_min_entries: 5_000,
+        lanes: F4Lanes {
+            small_prime_lane: true,
+            min_entries: 5_000,
+            ..F4Lanes::default()
+        },
         ..F4Options::default()
     };
     let options = signature_options::<Zp32003>(&lane, 1);

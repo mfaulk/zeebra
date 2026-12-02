@@ -48,7 +48,10 @@ fn test_observed_and_reported_together() {
         &system,
         order,
         &F4Options {
-            max_matrix_columns: 40,
+            limits: F4Limits {
+                max_matrix_columns: 40,
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         },
         &mut watch,
@@ -77,7 +80,10 @@ fn test_a_time_budget_stops_with_the_degree_and_the_counters() {
     let order = MonomialOrder::GradedReverseLexicographic;
     let system = katsura::<5, Zp2147483647>();
     let options = F4Options {
-        max_wall_time: Some(Duration::ZERO),
+        limits: F4Limits {
+            max_wall_time: Some(Duration::ZERO),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
 
@@ -136,7 +142,10 @@ fn test_a_time_budget_stops_during_final_interreduction() {
         .map(|t| MultivariatePolynomial::parse(t, vars).expect("a bivariate polynomial"))
         .collect();
     let options = F4Options {
-        max_wall_time: Some(Duration::ZERO),
+        limits: F4Limits {
+            max_wall_time: Some(Duration::ZERO),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
 
@@ -215,7 +224,7 @@ fn test_stop_kinds_keep_clocks_and_budgets_apart() {
 /// No time budget means no stop, and the default leaves one unset.
 #[test]
 fn test_no_time_budget_by_default() {
-    assert_eq!(F4Options::default().max_wall_time, None);
+    assert_eq!(F4Options::default().limits.max_wall_time, None);
 
     let order = MonomialOrder::GradedReverseLexicographic;
     let system = katsura::<4, Zp2147483647>();

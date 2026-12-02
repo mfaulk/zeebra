@@ -11,7 +11,7 @@ use zeebra::{
             public_corpus::{self, PublicCase, CASES},
             ExternalSolver, GrobxSolver, Instance, Limits, SingularSolver, SylvesterSolver, Task,
         },
-        f4_reported, F4Options,
+        f4_reported, F4Diagnostics, F4Limits, F4Options,
     },
     util::{peak_resident_bytes, Json},
     FiniteField, MultivariatePolynomial,
@@ -72,8 +72,14 @@ fn run<const N: usize>(c: &PublicCase, input: &Instance) -> Vec<(&'static str, J
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
     let options = F4Options {
-        measure_stages: true,
-        max_wall_time: Some(Duration::from_secs(60)),
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        limits: F4Limits {
+            max_wall_time: Some(Duration::from_secs(60)),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let started = Instant::now();

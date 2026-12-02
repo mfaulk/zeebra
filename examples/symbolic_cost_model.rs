@@ -37,7 +37,7 @@ use zeebra::{
             BatchObserver,
         },
         pairs::CriticalPair,
-        F4Options, PairMultiples, ParallelForward, ParallelSymbolic,
+        F4Diagnostics, F4Options, F4Parallel, PairMultiples, ParallelForward, ParallelSymbolic,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, Monomial, MonomialMap, MonomialOrder, MultivariatePolynomial,
@@ -107,7 +107,7 @@ struct Args {
     min_seed_rows: usize,
     retain: Retain,
     stages: bool,
-    /// #861: `--merge auto`, the shipped `F4Options::parallel_symbolic` with `--level-workers`.
+    /// #861: `--merge auto`, the shipped `F4Parallel::symbolic` with `--level-workers`.
     auto: bool,
 }
 
@@ -190,12 +190,15 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
 /// Shipping defaults; forward elimination serial at one worker and capped at `workers` above.
 fn options(workers: usize) -> F4Options {
     F4Options {
-        parallel_forward: if workers == 1 {
-            ParallelForward::Serial
-        } else {
-            ParallelForward::Auto {
-                max_workers: workers,
-            }
+        parallel: F4Parallel {
+            forward: if workers == 1 {
+                ParallelForward::Serial
+            } else {
+                ParallelForward::Auto {
+                    max_workers: workers,
+                }
+            },
+            ..F4Parallel::default()
         },
         ..F4Options::default()
     }
@@ -291,15 +294,15 @@ impl Observer {
         basis: &MonicBasis<N, F>,
         pairs: &[CriticalPair<N>],
     ) -> Json {
-        let selection = self.options.reducer_selection;
+        let selection = self.options.reduction.reducer_selection;
         let shipping = || {
             symbolic_preprocessing_seeded(
                 basis,
                 pairs,
                 usize::MAX,
                 selection,
-                &mut ReducerCache::new(self.options.reducer_cache),
-                self.options.pair_multiples,
+                &mut ReducerCache::new(self.options.reduction.reducer_cache),
+                self.options.pairs.pair_multiples,
             )
             .expect("unbounded")
         };
@@ -340,7 +343,7 @@ impl Observer {
                         .lcm
                         .checked_div(&basis.element(index).leading_monomial)
                         .unwrap();
-                    if self.options.pair_multiples == PairMultiples::Distinct
+                    if self.options.pairs.pair_multiples == PairMultiples::Distinct
                         && !keys.insert((index, multiplier))
                     {
                         continue;
@@ -476,8 +479,8 @@ impl Observer {
         basis: &MonicBasis<N, F>,
         pairs: &[CriticalPair<N>],
     ) -> (Json, Duration, Duration) {
-        let selection = self.options.reducer_selection;
-        let multiples = self.options.pair_multiples;
+        let selection = self.options.reduction.reducer_selection;
+        let multiples = self.options.pairs.pair_multiples;
         let config = self.intern.expect("intern replay has a config");
         let serial = || {
             timed(|| {
@@ -550,7 +553,7 @@ impl Observer {
         basis: &MonicBasis<N, F>,
         pairs: &[CriticalPair<N>],
     ) -> (Json, Duration, Duration) {
-        let selection = self.options.reducer_selection;
+        let selection = self.options.reduction.reducer_selection;
         let serial = || {
             timed(|| {
                 symbolic_preprocessing_with(
@@ -656,13 +659,19 @@ fn run<const N: usize, F: FiniteField + Sync>(input: Input, args: &Args) -> Json
         .map(|s| MultivariatePolynomial::parse(s, names).expect("generator parses"))
         .collect();
     let options = F4Options {
-        measure_stages: args.stages,
-        parallel_symbolic: if args.auto {
-            ParallelSymbolic::Auto {
-                max_workers: args.level_workers,
-            }
-        } else {
-            ParallelSymbolic::Serial
+        diagnostics: F4Diagnostics {
+            measure_stages: args.stages,
+            ..options(args.workers).diagnostics
+        },
+        parallel: F4Parallel {
+            symbolic: if args.auto {
+                ParallelSymbolic::Auto {
+                    max_workers: args.level_workers,
+                }
+            } else {
+                ParallelSymbolic::Serial
+            },
+            ..options(args.workers).parallel
         },
         ..options(args.workers)
     };

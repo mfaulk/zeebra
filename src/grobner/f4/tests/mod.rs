@@ -11,7 +11,8 @@ use crate::{
         f4::{
             f4, f4_observed_reported, f4_reported, f4_with_options,
             symbolic::symbolic_preprocessing_pop_deduplicated, symbolic_preprocessing_with,
-            BatchObserver, F4Error, F4Options, InterreductionRoute, MatrixRefusal, MonicBasis,
+            BatchObserver, F4Diagnostics, F4Error, F4Limits, F4Options, F4Pairs, F4Parallel,
+            F4Reduction, F4Verification, InterreductionRoute, MatrixRefusal, MonicBasis,
             Preprocessed, ReducerCache,
         },
         reference::buchberger_reference,

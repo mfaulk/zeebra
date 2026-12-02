@@ -18,7 +18,7 @@ use zeebra::{
             rebuild_matrix,
             structured::{eliminate_to, BlockPlan, RowForm},
         },
-        F4Options,
+        F4Options, F4Reduction,
     },
     linalg::Backend,
     FiniteField,
@@ -89,7 +89,7 @@ fn list(large: bool) {
             f.nonzeros,
             f.density(),
             spec.regime.name(),
-            f.digest, options.max_live_nonzeros, options.max_live_bytes, spec.selector
+            f.digest, options.limits.max_live_nonzeros, options.limits.max_live_bytes, spec.selector
         );
     }
 }
@@ -207,11 +207,11 @@ fn predict() {
                 spec.label
             );
 
-            let plan = match options.reduction {
+            let plan = match options.reduction.strategy {
                 ReductionStrategy::Unstructured => BlockPlan::Baseline,
                 ReductionStrategy::Structured => BlockPlan::ReducersFirstBlock,
             };
-            let form = if options.reduce_batch_rows {
+            let form = if options.reduction.reduce_batch_rows {
                 RowForm::Reduced
             } else {
                 RowForm::Echelon
@@ -237,7 +237,10 @@ fn predict() {
 
                 for (arm, (name, backend)) in ARMS.iter().enumerate() {
                     let whole = F4Options {
-                        elimination: *backend,
+                        reduction: F4Reduction {
+                            elimination: *backend,
+                            ..options.reduction
+                        },
                         ..options
                     };
                     let started = Instant::now();

@@ -10,7 +10,7 @@ use zeebra::{
             matrix_corpus::{capture_matrix, corpus, BatchSelector},
             structured::{self, BlockPlan},
         },
-        F4Options,
+        F4Limits, F4Options,
     },
     linalg::{
         sparse::{back_substitute_pivots_within, SparseMatrix, SparseRow},
@@ -133,7 +133,10 @@ fn run<const N: usize, F: FiniteField>(
         _ => panic!("shape must be k7, c6 or k6lex"),
     };
     let options = F4Options {
-        max_wall_time: Some(Duration::from_secs(60)),
+        limits: F4Limits {
+            max_wall_time: Some(Duration::from_secs(60)),
+            ..preset.limits
+        },
         ..preset
     };
     let mut captured = capture_matrix(

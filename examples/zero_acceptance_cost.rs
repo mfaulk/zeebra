@@ -24,7 +24,8 @@ use zeebra::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp32003},
     grobner::{
         certify_f4_output_within, external::corpus, f4_monte_carlo, f4_reported, F4Options,
-        F4Statistics, MonteCarloZeros, ParallelForward, ParallelSymbolic,
+        F4Parallel, F4Statistics, F4Verification, MonteCarloZeros, ParallelForward,
+        ParallelSymbolic,
     },
     linalg::work::{measure, measure_discovery, WorkReport},
     util::{sha256_hex, Json},
@@ -92,8 +93,10 @@ fn input(source: &str, field: &str, name: &str) -> (Vec<String>, Vec<String>) {
 
 fn serial() -> F4Options {
     F4Options {
-        parallel_forward: ParallelForward::Serial,
-        parallel_symbolic: ParallelSymbolic::Serial,
+        parallel: F4Parallel {
+            forward: ParallelForward::Serial,
+            symbolic: ParallelSymbolic::Serial,
+        },
         ..F4Options::default()
     }
 }
@@ -210,7 +213,10 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
     );
 
     let options = F4Options {
-        monte_carlo: Some(MonteCarloZeros::new(args.seed)),
+        verification: F4Verification {
+            monte_carlo: Some(MonteCarloZeros::new(args.seed)),
+            ..serial().verification
+        },
         ..serial()
     };
     let started = Instant::now();

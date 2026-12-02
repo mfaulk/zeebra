@@ -54,16 +54,21 @@ pub struct BudgetLine {
 
     /// False when another budget makes this one unreachable.
     ///
-    /// Only the live pair can be non-binding: [`F4Options::max_live_nonzeros`] and
-    /// [`F4Options::max_live_bytes`] bound the same quantity in two units and the effective limit
+    /// Only the live pair can be non-binding: [`F4Limits::max_live_nonzeros`] and
+    /// [`F4Limits::max_live_bytes`] bound the same quantity in two units and the effective limit
     /// is their `min`, so one of the two is always slack that never binds (#322). Every other
     /// budget bounds something no other budget does, and so is binding whenever it is set.
+    ///
+    /// [`F4Limits::max_live_bytes`]: crate::grobner::F4Limits::max_live_bytes
+    /// [`F4Limits::max_live_nonzeros`]: crate::grobner::F4Limits::max_live_nonzeros
     pub binding: bool,
 
     /// Whether crossing this is a statement about the work or about the machine.
     ///
-    /// [`StopKind::Time`] for [`F4Options::max_wall_time`], which is why it is reported here and
+    /// [`StopKind::Time`] for [`F4Limits::max_wall_time`], which is why it is reported here and
     /// never ranked against the rest: a wall clock is a fact about one box under one load.
+    ///
+    /// [`F4Limits::max_wall_time`]: crate::grobner::F4Limits::max_wall_time
     pub kind: StopKind,
 }
 
@@ -201,42 +206,42 @@ impl F4Options {
             lines: vec![
                 BudgetLine {
                     budget: "max_matrix_rows",
-                    allowance: Allowance::Limit(self.max_matrix_rows),
+                    allowance: Allowance::Limit(self.limits.max_matrix_rows),
                     unit: "rows",
                     binding: true,
                     kind: StopKind::Resource,
                 },
                 BudgetLine {
                     budget: "max_matrix_columns",
-                    allowance: Allowance::Limit(self.max_matrix_columns),
+                    allowance: Allowance::Limit(self.limits.max_matrix_columns),
                     unit: "columns",
                     binding: true,
                     kind: StopKind::Resource,
                 },
                 BudgetLine {
                     budget: "max_live_nonzeros",
-                    allowance: Allowance::Limit(self.max_live_nonzeros),
+                    allowance: Allowance::Limit(self.limits.max_live_nonzeros),
                     unit: "entries",
                     binding: !bytes_bind,
                     kind: StopKind::Resource,
                 },
                 BudgetLine {
                     budget: "max_live_bytes",
-                    allowance: Allowance::Limit(self.max_live_bytes),
+                    allowance: Allowance::Limit(self.limits.max_live_bytes),
                     unit: "bytes",
                     binding: bytes_bind,
                     kind: StopKind::Resource,
                 },
                 BudgetLine {
                     budget: "max_batches",
-                    allowance: allowance_of(self.max_batches),
+                    allowance: allowance_of(self.limits.max_batches),
                     unit: "batches",
                     binding: true,
                     kind: StopKind::Resource,
                 },
                 BudgetLine {
                     budget: "max_basis_elements",
-                    allowance: allowance_of(self.max_basis_elements),
+                    allowance: allowance_of(self.limits.max_basis_elements),
                     unit: "elements",
                     binding: true,
                     kind: StopKind::Resource,
@@ -244,7 +249,8 @@ impl F4Options {
                 BudgetLine {
                     budget: "max_wall_time",
                     allowance: allowance_of(
-                        self.max_wall_time
+                        self.limits
+                            .max_wall_time
                             .map(|d| d.as_millis().min(usize::MAX as u128) as usize),
                     ),
                     unit: "ms",
@@ -273,8 +279,8 @@ impl F4Statistics {
     /// high-water mark the batch loop already recorded, so a caller gets the answer from the
     /// statistics it is handed whether the run finished or was refused.
     ///
-    /// Omits [`F4Options::max_wall_time`] — the statistics hold no elapsed time unless
-    /// [`measure_stages`](F4Options::measure_stages) is set, and a clock is
+    /// Omits [`F4Limits::max_wall_time`] — the statistics hold no elapsed time unless
+    /// [`measure_stages`] is set, and a clock is
     /// [`StopKind::Time`] rather than a budget on the work, so ranking it beside an entry count
     /// would make the ordering depend on how busy the box was. Omits unlimited budgets, where a
     /// fraction has no meaning, and zero allowances, which every run crosses.
@@ -282,6 +288,9 @@ impl F4Statistics {
     /// Empty for a run that built no matrix: [`bytes_per_entry`](Self::bytes_per_entry) is unset
     /// there, so the live pair's effective allowance is not yet known and there is no observation
     /// to divide by either.
+    ///
+    /// [`F4Limits::max_wall_time`]: crate::grobner::F4Limits::max_wall_time
+    /// [`measure_stages`]: crate::grobner::F4Diagnostics::measure_stages
     pub fn budget_pressure(&self, options: &F4Options) -> Vec<BudgetApproach> {
         if self.batches == 0 || self.bytes_per_entry == 0 {
             return Vec::new();
@@ -297,7 +306,7 @@ impl F4Statistics {
             BudgetApproach {
                 budget: "max_live_bytes",
                 observed: required.saturating_mul(self.bytes_per_entry),
-                allowance: options.max_live_bytes,
+                allowance: options.limits.max_live_bytes,
                 unit: "bytes",
             }
         } else {
@@ -313,18 +322,18 @@ impl F4Statistics {
             BudgetApproach {
                 budget: "max_matrix_rows",
                 observed: self.max_matrix_rows,
-                allowance: options.max_matrix_rows,
+                allowance: options.limits.max_matrix_rows,
                 unit: "rows",
             },
             BudgetApproach {
                 budget: "max_matrix_columns",
                 observed: self.max_matrix_columns,
-                allowance: options.max_matrix_columns,
+                allowance: options.limits.max_matrix_columns,
                 unit: "columns",
             },
             live,
         ];
-        if let Some(limit) = options.max_batches {
+        if let Some(limit) = options.limits.max_batches {
             approaches.push(BudgetApproach {
                 budget: "max_batches",
                 observed: self.batches,
@@ -332,7 +341,7 @@ impl F4Statistics {
                 unit: "batches",
             });
         }
-        if let Some(limit) = options.max_basis_elements {
+        if let Some(limit) = options.limits.max_basis_elements {
             approaches.push(BudgetApproach {
                 budget: "max_basis_elements",
                 observed: self.peak_basis_elements,
@@ -366,6 +375,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::grobner::F4Limits;
     use crate::{
         fields::{Bn254Fr, Zp13},
         grobner::f4::statistics::BatchStatistics,
@@ -441,7 +451,10 @@ mod tests {
     #[test]
     fn test_the_wall_clock_is_reported_as_a_time_stop() {
         let options = F4Options {
-            max_wall_time: Some(Duration::from_millis(2500)),
+            limits: F4Limits {
+                max_wall_time: Some(Duration::from_millis(2500)),
+                ..F4Limits::recommended()
+            },
             ..F4Options::recommended()
         };
         let line = options
@@ -511,7 +524,10 @@ mod tests {
     #[test]
     fn test_pressure_on_the_live_pair_is_reported_in_the_binding_budget_s_unit() {
         let options = F4Options {
-            max_live_nonzeros: 800_000_000,
+            limits: F4Limits {
+                max_live_nonzeros: 800_000_000,
+                ..F4Limits::recommended()
+            },
             ..F4Options::recommended()
         };
         let statistics = statistics_at(10, 10, 19_000_000);
@@ -549,7 +565,10 @@ mod tests {
         let mut statistics = statistics_at(10, 10, 588);
         statistics.candidate_reduction.reserved_entries = 612;
         let options = F4Options {
-            max_live_nonzeros: 800_000_000,
+            limits: F4Limits {
+                max_live_nonzeros: 800_000_000,
+                ..F4Limits::recommended()
+            },
             ..F4Options::recommended()
         };
 
@@ -584,8 +603,11 @@ mod tests {
         assert!(!unbounded.contains(&"max_basis_elements"));
 
         let options = F4Options {
-            max_batches: Some(4),
-            max_basis_elements: Some(8),
+            limits: F4Limits {
+                max_batches: Some(4),
+                max_basis_elements: Some(8),
+                ..F4Limits::recommended()
+            },
             ..F4Options::recommended()
         };
         let bounded: Vec<&str> = statistics

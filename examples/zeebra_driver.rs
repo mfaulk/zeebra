@@ -9,7 +9,7 @@ use zeebra::{
     fields::PrimeFieldElement64,
     grobner::{
         external::{ExternalSolver, FieldSpec, Instance, Limits, Task, ZeebraSolver},
-        F4Options,
+        F4Limits, F4Options,
     },
     util::{peak_resident_bytes, Json},
     MonomialOrder,
@@ -71,7 +71,10 @@ fn solver(wall: Duration) -> ZeebraSolver {
     let registered = ZeebraSolver::new()
         .measuring_one_row()
         .with_f4_options(F4Options {
-            max_wall_time: Some(wall),
+            limits: F4Limits {
+                max_wall_time: Some(wall),
+                ..F4Limits::default()
+            },
             ..F4Options::default()
         })
         .with_instantiation::<4, Goldilocks>()

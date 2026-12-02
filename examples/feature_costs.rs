@@ -24,7 +24,7 @@ use zeebra::{
             analyze, incidence, leading_profile, linear_subsystem, scalar_substitutions,
             support_profile, DEFAULT_OVERLAP_WORK, DEFAULT_PAIR_SAMPLE, DEFAULT_WIDTH_WORK,
         },
-        F4Options,
+        F4Limits, F4Options,
     },
     util::Json,
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -404,7 +404,10 @@ fn solve<const N: usize, F: FiniteField>(
     args: &Args,
 ) -> (Arm, Arm) {
     let options = F4Options {
-        max_wall_time: Some(args.wall),
+        limits: F4Limits {
+            max_wall_time: Some(args.wall),
+            ..F4Limits::default()
+        },
         ..F4Options::default()
     };
     let spent = Duration::from_secs(10);

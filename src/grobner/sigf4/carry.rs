@@ -141,8 +141,8 @@ mod tests {
     fn one_worker_leg_is_serial() {
         let options = SigF4Options::default();
         let f4 = conventional_options(&options, None);
-        assert_eq!(f4.parallel_forward, ParallelForward::Serial);
-        assert_eq!(f4.parallel_symbolic, ParallelSymbolic::Serial);
+        assert_eq!(f4.parallel.forward, ParallelForward::Serial);
+        assert_eq!(f4.parallel.symbolic, ParallelSymbolic::Serial);
         let four = conventional_options(
             &SigF4Options {
                 workers: 4,
@@ -150,7 +150,7 @@ mod tests {
             },
             Some(Duration::from_secs(3)),
         );
-        assert_eq!(four.parallel_forward.max_workers(), 4);
-        assert_eq!(four.max_wall_time, Some(Duration::from_secs(3)));
+        assert_eq!(four.parallel.forward.max_workers(), 4);
+        assert_eq!(four.limits.max_wall_time, Some(Duration::from_secs(3)));
     }
 }

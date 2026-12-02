@@ -120,12 +120,18 @@ fn test_distinct_pair_multiples_respect_the_exact_row_budget() {
 fn test_pair_multiples_default_is_distinct_and_baseline_is_every() {
     use super::super::PairMultiples;
 
-    assert_eq!(F4Options::default().pair_multiples, PairMultiples::Distinct);
     assert_eq!(
-        F4Options::recommended().pair_multiples,
+        F4Options::default().pairs.pair_multiples,
         PairMultiples::Distinct
     );
-    assert_eq!(F4Options::baseline().pair_multiples, PairMultiples::Every);
+    assert_eq!(
+        F4Options::recommended().pairs.pair_multiples,
+        PairMultiples::Distinct
+    );
+    assert_eq!(
+        F4Options::baseline().pairs.pair_multiples,
+        PairMultiples::Every
+    );
 }
 
 /// Deduplicating pair multiples leaves the reduced basis unchanged, removes rows on the benchmark
@@ -143,7 +149,10 @@ fn test_pair_multiple_deduplication_preserves_the_basis_and_removes_rows() {
                     f,
                     order,
                     &F4Options {
-                        pair_multiples,
+                        pairs: F4Pairs {
+                            pair_multiples,
+                            ..F4Pairs::default()
+                        },
                         ..F4Options::default()
                     },
                 )
