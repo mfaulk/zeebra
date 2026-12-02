@@ -37,6 +37,7 @@ pub mod row_sketch;
 #[cfg(feature = "research-run-test")]
 pub mod run_test;
 pub mod signature;
+pub mod sketch;
 mod table;
 #[cfg(feature = "research-reuse")]
 pub mod tail_store;
@@ -52,7 +53,12 @@ pub mod variants;
 use std::time::Duration;
 
 use crate::{
-    grobner::f4::{F4Error, F4Options, ParallelForward, ParallelSymbolic},
+    fields::KnownOrder,
+    grobner::{
+        f4::{F4Error, F4Options, ParallelForward, ParallelSymbolic},
+        randomized_output_check, OutputCheckOutcome, ProbabilisticBasis, ProbabilisticGuarantee,
+        ProbabilisticRoute,
+    },
     poly::MonomialOrder,
     FiniteField, MultivariatePolynomial,
 };
@@ -209,6 +215,12 @@ pub struct SigF4Options {
     #[cfg(any(test, feature = "research-sigf4"))]
     #[doc(hidden)]
     pub false_zero: Option<usize>,
+    /// #1184: rule zero rows by a randomized sketch test in the serial cascade instead of
+    /// reducing them ([`sketch::SketchZeros`]). `None` by default. Only [`sig_f4_monte_carlo`]
+    /// accepts `Some`; the exact entry points refuse it, because the result is then a basis with
+    /// a stated probability and not an exact one. Refused with
+    /// [`parallel_cascade`](Self::parallel_cascade).
+    pub sketch_zeros: Option<sketch::SketchZeros>,
 }
 
 impl Default for SigF4Options {
@@ -259,6 +271,7 @@ impl Default for SigF4Options {
             reference_pairs: false,
             #[cfg(any(test, feature = "research-sigf4"))]
             false_zero: None,
+            sketch_zeros: None,
         }
     }
 }
@@ -443,6 +456,8 @@ pub struct SigF4Statistics {
     /// #1319: the same census under the cross-reducer policy, one run a batch.
     #[cfg(feature = "research-run-test")]
     pub run_test_cross: Vec<run_test::RunTestBatch>,
+    /// #1184: what the Monte Carlo zero test did; zero throughout on the exact route.
+    pub sketch: sketch::SketchStatistics,
     /// #1184 item 2's per-batch count, when [`SigF4Options::row_sketch`] asked for it.
     #[cfg(feature = "research-run-test")]
     pub row_sketch: Vec<row_sketch::RowSketchBatch>,
@@ -621,6 +636,82 @@ pub fn sig_f4_reported<const N: usize, F: FiniteField>(
     let mut statistics = SigF4Statistics::default();
     let result = engine::run(generators, order, options, &mut statistics);
     (result, statistics)
+}
+
+/// The signature engine with [`SigF4Options::sketch_zeros`] required: zero rows of the serial
+/// cascade are ruled by a randomized sketch test and not reduced (#1184).
+///
+/// Every returned element is in the input ideal. The basis is the reduced Gröbner basis with
+/// probability at least `1 - guarantee.wrong_output_bound()`; the run's own bound,
+/// [`SketchZeros::run_bound`](sketch::SketchZeros::run_bound), is fixed before the run by the cap
+/// on tested nonzero rows. A falsely ruled row is not merely missing: its signature is recorded as
+/// a syzygy signature and prunes later pairs, so the output can generate a leading ideal strictly
+/// inside the true one. [`SketchZeros::output_check`](sketch::SketchZeros::output_check) runs the
+/// randomized output check and recomputes exactly on a rejection; [`SigF4Options::certify`] runs
+/// the exact certificate, and a dropped relation is then
+/// [`F4Error::CertificationFailed`]. See `docs/guide/grobner-bases.md`, *Probabilistic bases*.
+///
+/// # Errors
+/// As [`sig_f4`]; [`SigF4Error::Unsupported`] without `options.sketch_zeros`, with a test
+/// strength of zero or above [`sketch::MAX_SKETCHES`], or with
+/// [`SigF4Options::parallel_cascade`].
+pub fn sig_f4_monte_carlo<const N: usize, F: KnownOrder>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+) -> Result<ProbabilisticBasis<N, F, SigF4Statistics>, SigF4Error> {
+    let Some(configuration) = options.sketch_zeros else {
+        return Err(SigF4Error::Unsupported {
+            reason: "sig_f4_monte_carlo needs options.sketch_zeros",
+        });
+    };
+    let Some(configuration) = configuration.resolved::<F>() else {
+        return Err(SigF4Error::Unsupported {
+            reason: "the sketch zero test needs between 1 and 64 sketch vectors",
+        });
+    };
+    let sketched = SigF4Options {
+        sketch_zeros: Some(configuration),
+        ..options.clone()
+    };
+    let mut statistics = SigF4Statistics::default();
+    let mut basis = engine::run_to(generators, order, &sketched, &mut statistics, None)?;
+    let failures = statistics.sketch.failures;
+
+    // The check's draws must not depend on the run's, so its seed is a separate stream of the
+    // call's seed. A certified basis is already exact and is not checked again.
+    let mut output_check = OutputCheckOutcome::NotRun;
+    let repetitions = configuration.output_check;
+    if repetitions > 0 && !options.certify {
+        let seed = sketch::stream(configuration.seed, u64::MAX);
+        if randomized_output_check(generators, &basis, order, seed, repetitions).accepted {
+            output_check = OutputCheckOutcome::Accepted { repetitions };
+        } else {
+            let exact = SigF4Options {
+                sketch_zeros: None,
+                #[cfg(any(test, feature = "research-sigf4"))]
+                false_zero: None,
+                ..options.clone()
+            };
+            statistics = SigF4Statistics::default();
+            basis = engine::run(generators, order, &exact, &mut statistics)?;
+            output_check = OutputCheckOutcome::RejectedThenExact { repetitions };
+        }
+    }
+    Ok(ProbabilisticBasis {
+        basis,
+        guarantee: ProbabilisticGuarantee {
+            route: ProbabilisticRoute::Signature,
+            seed: configuration.seed,
+            seed_source: configuration.seed_source,
+            atom: crate::grobner::f4::monte_carlo::atom::<F>(),
+            run_bound: configuration.run_bound(),
+            failures,
+            output_check,
+            certified: options.certify,
+        },
+        statistics,
+    })
 }
 
 /// Conventional F4's options for a leg that finishes a signature run (#1076's carry, #1140's

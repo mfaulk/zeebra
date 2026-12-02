@@ -381,6 +381,8 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     wall: Option<(Instant, Duration)>,
     /// The batch before this one, for the 31-bit lane's rule.
     lane_reuse: LaneReuse,
+    /// #1184: the Monte Carlo zero test's state for this call, when the options carry one.
+    sketch: Option<super::sketch::SketchRun>,
     stats: &'a mut SigF4Statistics,
     #[cfg(feature = "research-sigf4-usage")]
     usage: super::usage::UsageLog<N>,
@@ -398,7 +400,19 @@ pub(super) fn run<const N: usize, F: FiniteField>(
     options: &SigF4Options,
     stats: &mut SigF4Statistics,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error> {
+    refuse_sketch(options)?;
     run_to(generators, order, options, stats, None)
+}
+
+/// The exact entry points' refusal of [`SigF4Options::sketch_zeros`] (#1184).
+pub(super) fn refuse_sketch(options: &SigF4Options) -> Result<(), SigF4Error> {
+    match options.sketch_zeros {
+        Some(_) => Err(SigF4Error::Unsupported {
+            reason: "sketch_zeros is accepted only by sig_f4_monte_carlo, whose result says it \
+                     is probabilistic",
+        }),
+        None => Ok(()),
+    }
 }
 
 /// A stopped prefix (#1324): the degree finished, the signature basis's size, and the carry's
@@ -434,6 +448,11 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
     }
     if inputs.is_empty() {
         return Ok(Vec::new());
+    }
+    if options.sketch_zeros.is_some() && options.parallel_cascade {
+        return Err(SigF4Error::Unsupported {
+            reason: "the sketch zero test runs in the serial cascade only",
+        });
     }
     #[cfg(any(test, feature = "research-sigf4"))]
     if options.false_zero.is_some() && options.parallel_cascade {
@@ -476,6 +495,7 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
             .collect(),
         inputs,
         lane_reuse: LaneReuse::default(),
+        sketch: options.sketch_zeros.map(super::sketch::SketchRun::new),
         stats,
         #[cfg(feature = "research-sigf4-usage")]
         usage: Default::default(),
@@ -1181,7 +1201,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             entries: handles.iter().map(|h| h.len() as u64).sum(),
         };
         let new = self.eliminate(&columns, &rows, handles, reducer_count, targets.len());
-        reuse.products = self.stats.coefficient_products - reuse.products;
+        // Rows the zero test ruled cost nothing; the reuse rules read about what they would have.
+        reuse.products = self.stats.coefficient_products - reuse.products
+            + self
+                .sketch
+                .as_mut()
+                .map_or(0, |run| std::mem::take(&mut run.skipped));
         self.lane_reuse = reuse;
         #[cfg(feature = "research-reuse")]
         if let Some(earlier) = earlier_peak {
@@ -1579,6 +1604,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let field_copies = lane.is_none() || self.reuse.is_some();
         #[cfg(not(feature = "research-reuse"))]
         let field_copies = lane.is_none();
+        // #1184: the zero test reads the pivots as field rows.
+        let sketched = self
+            .sketch
+            .as_ref()
+            .is_some_and(|run| run.admits(self.lane_reuse));
+        let field_copies = field_copies || sketched;
         #[cfg(feature = "research-sigf4-split")]
         let reducer_entries: u64 = reducer_rows.iter().map(|r| r.len() as u64).sum();
         #[cfg(feature = "research-lane-census")]
@@ -1726,6 +1757,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 order,
             )
         });
+        let mut zero_test = match self.sketch.as_mut() {
+            Some(run) if sketched => Some(run.begin(block.rows, block.sigs, block.at, order)),
+            _ => None,
+        };
         let mut next = 0;
         loop {
             let from_targets = match (targets.get(next), promoted.last()) {
@@ -1775,7 +1810,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             let mut cascade = 0u64;
             #[cfg(feature = "research-lane-census")]
             super::lane_census::row_begin(entries.len());
-            let (mut out, later) = workspace.reduce_pivots(&entries, |c| {
+            // #1184: a row the zero test rules is settled as zero without being reduced.
+            let ruled = zero_test
+                .as_mut()
+                .is_some_and(|z| z.rules_zero(&t, &entries));
+            let unreduced: &[(u32, F)] = if ruled { &[] } else { &entries };
+            let (mut out, later) = workspace.reduce_pivots(unreduced, |c| {
                 let pivot = if let Some(pivot) = block.admissible_pivot(c, &t) {
                     Some(pivot)
                 } else if target_at[c] != NONE {
@@ -1847,6 +1887,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             if let (Some(sketch), Kind::Element) = (sketch.as_mut(), kind) {
                 sketch.element(&out);
             }
+            if let (Some(z), Kind::Element) = (zero_test.as_mut(), kind) {
+                z.element(&out);
+            }
             if kind == Kind::Element {
                 let lead = out[0].0;
                 target_at[lead as usize] = finals.len() as u32;
@@ -1902,6 +1945,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             split.targets = finals.len();
             split.serial_pass = pass_clock.elapsed();
             self.stats.split.batches.push(split);
+        }
+        if let (Some(run), Some(z)) = (self.sketch.as_mut(), zero_test.as_ref()) {
+            let products = finals.iter().map(|f| f.3).sum();
+            run.end(z, &mut self.stats.sketch, products, finals.len());
         }
         self.stats.claim_peak_live_bytes = self.stats.claim_peak_live_bytes.max(live.peak);
         let mut results = Vec::new();
