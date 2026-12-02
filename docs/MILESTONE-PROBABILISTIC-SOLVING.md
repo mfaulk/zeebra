@@ -211,8 +211,8 @@ one scoreboard per score, remaining gap, negative results.
   build with every random test closed (#1332, identity `8f5391d9…`).
 - **Builds, both sides:** rustc 1.99.1, `opt-level=3`, fat LTO, one codegen unit,
   `-C target-cpu=x86-64-v3`, the system allocator. The grobx arms' manifests label the profile
-  `release`; the binaries were built at the fat settings. The driver's identity string says
-  mimalloc, which is wrong at this pin (#1403).
+  `release`; the binaries were built at the fat settings. The driver's identity string at the time
+  said mimalloc, which was wrong at this pin and is corrected from #1403.
 - **Host:** the bench host, publication mode through `tools/bench-job`: CCDs 1–2 reserved, solver
   CPUs 8–23, 300 s in-solver cap, 16 GiB RSS guard.
 - **Measured at:** `4ab1027c` (Z0, development rows, 2026-11-30) and `c1dc7157` (ZF, untouched
