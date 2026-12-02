@@ -174,6 +174,7 @@ case "$1" in
         cargo test --features research-lane-census --example m34_matrix
         python3 research/1414-lane-conversion-count/table.py research/1414-lane-conversion-count/records.jsonl.gz | diff - research/1414-lane-conversion-count/tables.md
         python3 research/1438-sparse-arm-runs/table.py research/1438-sparse-arm-runs/records.jsonl.gz research/1414-lane-conversion-count/records.jsonl.gz | diff - research/1438-sparse-arm-runs/tables.md
+        python3 research/1438-sparse-arm-runs/table_z0.py research/1438-sparse-arm-runs/records-z0.jsonl.gz research/1424-m37-z0/r-5.jsonl.gz | diff - research/1438-sparse-arm-runs/tables-z0.md
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean
