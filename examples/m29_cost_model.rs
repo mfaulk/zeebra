@@ -17,8 +17,8 @@ use zeebra::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp32003},
     grobner::{
         differential::polynomial_to_string, external::corpus, f4_reported, BatchOrder,
-        F4Diagnostics, F4Limits, F4Options, F4Pairs, F4Parallel, F4Statistics, F4Verification,
-        HilbertSelection, PairMultiples, ParallelForward, ParallelSymbolic,
+        F4Diagnostics, F4Limits, F4Options, F4Pairs, F4Parallel, F4Reduction, F4Statistics,
+        F4Verification, HilbertSelection, PairMultiples, ParallelForward, ParallelSymbolic,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -64,7 +64,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         workers: 0,
         stages: false,
         pair_multiples: F4Options::default().pairs.pair_multiples,
-        batch_order: F4Options::default().pairs.batch_order,
+        batch_order: F4Options::default().reduction.batch_order,
         wall: Duration::from_secs(180),
         work: false,
         discovery: false,
@@ -163,9 +163,12 @@ fn options(args: &Args) -> F4Options {
         },
         pairs: F4Pairs {
             pair_multiples: args.pair_multiples,
-            batch_order: args.batch_order,
             hilbert: args.hilbert,
             ..F4Pairs::default()
+        },
+        reduction: F4Reduction {
+            batch_order: args.batch_order,
+            ..F4Reduction::default()
         },
         verification: F4Verification {
             certify: args.certify,
@@ -658,13 +661,16 @@ mod tests {
     fn batch_order_is_selectable() {
         let base = ["--target", "eco12-wide64", "--workers", "16"];
         assert_eq!(
-            options(&args(&base).unwrap()).pairs.batch_order,
-            F4Options::default().pairs.batch_order
+            options(&args(&base).unwrap()).reduction.batch_order,
+            F4Options::default().reduction.batch_order
         );
         let fl = args(&[&base[..], &["--batch-order", "fl"]].concat()).unwrap();
-        assert_eq!(options(&fl).pairs.batch_order, BatchOrder::FaugereLachartre);
+        assert_eq!(
+            options(&fl).reduction.batch_order,
+            BatchOrder::FaugereLachartre
+        );
         let fwd = args(&[&base[..], &["--batch-order", "forward"]].concat()).unwrap();
-        assert_eq!(options(&fwd).pairs.batch_order, BatchOrder::Forward);
+        assert_eq!(options(&fwd).reduction.batch_order, BatchOrder::Forward);
         assert!(args(&[&base[..], &["--batch-order", "x"]].concat()).is_err());
     }
 

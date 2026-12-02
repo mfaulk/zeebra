@@ -6,8 +6,8 @@ use std::time::Instant;
 use zeebra::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp32003},
     grobner::{
-        external::corpus, f4_reported, BatchOrder, F4Diagnostics, F4Options, F4Pairs, F4Parallel,
-        ParallelForward,
+        external::corpus, f4_reported, BatchOrder, F4Diagnostics, F4Options, F4Parallel,
+        F4Reduction, ParallelForward,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -28,9 +28,9 @@ fn options(batch_order: BatchOrder, forward: &str) -> F4Options {
         _ => panic!("forward: serial | auto:MAX | forced:WORKERS"),
     };
     F4Options {
-        pairs: F4Pairs {
+        reduction: F4Reduction {
             batch_order,
-            ..F4Pairs::default()
+            ..F4Reduction::default()
         },
         parallel: F4Parallel {
             forward: parallel_forward,

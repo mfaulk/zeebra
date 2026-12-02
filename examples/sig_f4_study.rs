@@ -128,7 +128,7 @@ use zeebra::{
             signature::{InsertWork, ScanWork},
             PairWork, SigF4Options, SigF4Statistics,
         },
-        BatchOrder, F4Diagnostics, F4Lanes, F4Limits, F4Options, F4Pairs, F4Parallel, F4Reduction,
+        BatchOrder, F4Diagnostics, F4Lanes, F4Limits, F4Options, F4Parallel, F4Reduction,
         F4Statistics, GradedEngine, ParallelForward, ParallelSymbolic, ReducerSelection,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
@@ -499,16 +499,13 @@ fn f4_options(args: &Args) -> F4Options {
             ..F4Lanes::default()
         },
         reduction: F4Reduction {
-            reducer_selection: args.reducer,
-            ..F4Reduction::default()
-        },
-        pairs: F4Pairs {
             batch_order: if args.fl {
                 BatchOrder::FaugereLachartre
             } else {
                 BatchOrder::Forward
             },
-            ..F4Pairs::default()
+            reducer_selection: args.reducer,
+            ..F4Reduction::default()
         },
         ..F4Options::default()
     };

@@ -456,12 +456,9 @@ fn options(args: &Args) -> F4Options {
         },
         "fewest-fl" => F4Options {
             reduction: F4Reduction {
+                batch_order: BatchOrder::FaugereLachartre,
                 reducer_selection: ReducerSelection::FewestTerms,
                 ..shared.reduction
-            },
-            pairs: F4Pairs {
-                batch_order: BatchOrder::FaugereLachartre,
-                ..shared.pairs
             },
             ..shared
         },
@@ -824,7 +821,7 @@ mod tests {
             base.reduction.reducer_selection,
             ReducerSelection::FirstApplicable
         );
-        assert_eq!(base.pairs.batch_order, BatchOrder::Forward);
+        assert_eq!(base.reduction.batch_order, BatchOrder::Forward);
         assert_eq!(
             base.parallel.forward,
             ParallelForward::Auto { max_workers: 4 }
@@ -853,12 +850,9 @@ mod tests {
             options(&args("fewest-fl").unwrap()),
             F4Options {
                 reduction: F4Reduction {
+                    batch_order: BatchOrder::FaugereLachartre,
                     reducer_selection: ReducerSelection::FewestTerms,
                     ..base.reduction
-                },
-                pairs: F4Pairs {
-                    batch_order: BatchOrder::FaugereLachartre,
-                    ..base.pairs
                 },
                 ..base.clone()
             }

@@ -33,12 +33,12 @@ GROUPS = {
         "max_batches", "max_wall_time", "max_basis_elements",
     ]),
     "pairs": ("F4Pairs", [
-        "criteria", "schedule", "hilbert", "batch_order", "pair_multiples", "max_pairs_per_batch",
+        "criteria", "schedule", "hilbert", "pair_multiples", "max_pairs_per_batch",
     ]),
     "reduction": ("F4Reduction", [
         "elimination", ("reduction", "strategy"), "reducer_selection", "reducer_cache",
         "reduce_batch_rows", "interreduction", "tail_only_interreduction", "gf2_elimination",
-        "promote_first", "graded_engine", "signature_id_terms",
+        "batch_order", "promote_first", "graded_engine", "signature_id_terms",
     ]),
     "parallel": ("F4Parallel", [
         ("parallel_forward", "forward"), ("parallel_symbolic", "symbolic"),

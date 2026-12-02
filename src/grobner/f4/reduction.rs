@@ -276,7 +276,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     // candidates, which are the reduced rows of one row space.
     if options.reduction.promote_first
         && options.reduction.strategy == ReductionStrategy::Structured
-        && options.pairs.batch_order == BatchOrder::Forward
+        && options.reduction.batch_order == BatchOrder::Forward
     {
         matrix.promote_first();
     }
@@ -383,7 +383,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             }
         }
         let budget = |nonzeros| options.entry_budget_error::<F>(nonzeros);
-        if structured && options.pairs.batch_order == BatchOrder::FaugereLachartre {
+        if structured && options.reduction.batch_order == BatchOrder::FaugereLachartre {
             let selected = candidate_columns(matrix);
             let (block, report) = super::faugere_lachartre::eliminate(
                 options.reduction.elimination,
@@ -681,13 +681,10 @@ mod tests {
                         let pairs = all_pairs(&polynomials, order);
                         let options = F4Options {
                             reduction: F4Reduction {
+                                batch_order,
                                 elimination: backend,
                                 strategy: reduction,
                                 ..F4Reduction::default()
-                            },
-                            pairs: F4Pairs {
-                                batch_order,
-                                ..F4Pairs::default()
                             },
                             ..F4Options::default()
                         };

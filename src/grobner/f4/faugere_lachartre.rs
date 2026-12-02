@@ -278,7 +278,7 @@ mod tests {
         grobner::{
             benchmark_systems::{cyclic, katsura},
             f4::{
-                f4_reported, BatchOrder, F4Diagnostics, F4Error, F4Options, F4Pairs, F4Parallel,
+                f4_reported, BatchOrder, F4Diagnostics, F4Error, F4Options, F4Parallel,
                 F4Reduction, ParallelForward,
             },
         },
@@ -292,16 +292,16 @@ mod tests {
         options: &F4Options,
     ) {
         let forward = F4Options {
-            pairs: F4Pairs {
+            reduction: F4Reduction {
                 batch_order: BatchOrder::Forward,
-                ..options.pairs
+                ..options.reduction
             },
             ..options.clone()
         };
         let fl = F4Options {
-            pairs: F4Pairs {
+            reduction: F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
-                ..options.pairs
+                ..options.reduction
             },
             ..options.clone()
         };
@@ -379,9 +379,9 @@ mod tests {
                     };
                     for system in [katsura::<5, F>(), cyclic::<5, F>()] {
                         let fl = F4Options {
-                            pairs: F4Pairs {
+                            reduction: F4Reduction {
                                 batch_order: BatchOrder::FaugereLachartre,
-                                ..options.pairs
+                                ..options.reduction
                             },
                             ..options.clone()
                         };
@@ -417,9 +417,9 @@ mod tests {
             ParallelForward::Auto { max_workers: 16 },
         ] {
             let options = F4Options {
-                pairs: F4Pairs {
+                reduction: F4Reduction {
                     batch_order: BatchOrder::FaugereLachartre,
-                    ..F4Pairs::default()
+                    ..F4Reduction::default()
                 },
                 parallel: F4Parallel {
                     forward: parallel_forward,
@@ -448,9 +448,9 @@ mod tests {
             ParallelForward::Forced { workers: 4 },
         ] {
             let at = |batch_order| F4Options {
-                pairs: F4Pairs {
+                reduction: F4Reduction {
                     batch_order,
-                    ..F4Pairs::default()
+                    ..F4Reduction::default()
                 },
                 parallel: F4Parallel {
                     forward: parallel_forward,
@@ -480,9 +480,9 @@ mod tests {
     fn parallel_fl_without_a_handle_stays_serial() {
         use crate::fields::Gf13Pow4;
         let options = F4Options {
-            pairs: F4Pairs {
+            reduction: F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
-                ..F4Pairs::default()
+                ..F4Reduction::default()
             },
             parallel: F4Parallel {
                 forward: ParallelForward::Forced { workers: 4 },
@@ -504,11 +504,11 @@ mod tests {
         let system = katsura::<6, Zp32003>();
         let order = MonomialOrder::GradedReverseLexicographic;
         let at = |parallel_forward, entries: usize| F4Options {
-            pairs: F4Pairs {
+            reduction: F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
                 ..F4Options::default()
                     .with_live_entries::<Zp32003>(entries)
-                    .pairs
+                    .reduction
             },
             parallel: F4Parallel {
                 forward: parallel_forward,
@@ -543,11 +543,11 @@ mod tests {
     ) -> usize {
         let order = MonomialOrder::GradedReverseLexicographic;
         let forced = |entries: usize| F4Options {
-            pairs: F4Pairs {
+            reduction: F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
                 ..F4Options::default()
                     .with_live_entries::<Zp32003>(entries)
-                    .pairs
+                    .reduction
             },
             parallel: F4Parallel {
                 forward: ParallelForward::Forced { workers },
@@ -602,11 +602,11 @@ mod tests {
         let system = katsura::<6, Zp32003>();
         let order = MonomialOrder::GradedReverseLexicographic;
         let at = |entries: usize| F4Options {
-            pairs: F4Pairs {
+            reduction: F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
                 ..F4Options::default()
                     .with_live_entries::<Zp32003>(entries)
-                    .pairs
+                    .reduction
             },
             parallel: F4Parallel {
                 forward: crate::grobner::f4::ParallelForward::Serial,

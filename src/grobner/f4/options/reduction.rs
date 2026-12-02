@@ -439,6 +439,40 @@ pub enum GradedEngine {
     Adaptive,
 }
 
+/// The order a structured batch's elimination does its passes in (#816).
+///
+/// Both orders produce the same candidate rows, coefficient for coefficient, when batch rows are
+/// reduced: those are the reduced row echelon form of one row space restricted to the columns no
+/// reducer leads, which is unique. They differ in how much work reaching it takes.
+///
+/// Applies under [`ReductionStrategy::Structured`] only, and only to the generic route: a
+/// characteristic-two batch the packed route takes is unaffected (see [`Gf2Elimination`]).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum BatchOrder {
+    /// Head-reduce each pair row against reducer and discovered pivots in one forward pass, then
+    /// clear pivot columns from the candidates. A pair row that becomes a pivot keeps its entries
+    /// in reducer columns right of its lead, and every later row it reduces inherits them.
+    #[default]
+    Forward,
+
+    /// Sweep every pair row against the whole reducer block first, giving
+    /// `D' = D - C A^-1 B` on the columns no reducer leads, then eliminate `D'` alone.
+    ///
+    /// Pair rows never meet each other until every reducer column is gone, so pair-against-pair
+    /// work is confined to the columns of `D'` and the backward pass never touches a reducer
+    /// column. Both passes take workers under [`ParallelForward`], behind the forward order's
+    /// gate. Opt-in: 1.23-1.28x the 16-worker forward order on `katsura-11` but 0.94-0.98x on
+    /// `cyclic-7` (`docs/research/residual-split.md` §8).
+    ///
+    /// [`ParallelForward`]: crate::grobner::ParallelForward
+    FaugereLachartre,
+}
+
+impl BatchOrder {
+    /// Every order, for tests and measurements that sweep them.
+    pub const ALL: [Self; 2] = [Self::Forward, Self::FaugereLachartre];
+}
+
 /// How a batch is reduced, and by which engine.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct F4Reduction {
@@ -500,6 +534,12 @@ pub struct F4Reduction {
     /// [`Gf2Elimination::Generic`] at [`baseline`](Self::baseline), which is held fixed.
     pub gf2_elimination: Gf2Elimination,
 
+    /// The order a structured batch's elimination runs its passes in. See [`BatchOrder`].
+    ///
+    /// [`BatchOrder::Forward`] at both [`baseline`](Self::baseline) and
+    /// [`recommended`](Self::recommended).
+    pub batch_order: BatchOrder,
+
     /// #1423: under [`BatchOrder::Forward`], move the first pair row at each lead no reducer holds
     /// ahead of the other pair rows, so it becomes a pivot unreduced before a row reduced earlier
     /// can take its lead.
@@ -512,9 +552,6 @@ pub struct F4Reduction {
     /// Katsura-12 (`docs/research/exact-pass-promotion.md`). A research option, off at every
     /// preset; no effect under [`ReductionStrategy::Unstructured`] or
     /// [`BatchOrder::FaugereLachartre`].
-    ///
-    /// [`BatchOrder::FaugereLachartre`]: crate::grobner::BatchOrder::FaugereLachartre
-    /// [`BatchOrder::Forward`]: crate::grobner::BatchOrder::Forward
     pub promote_first: bool,
 
     /// Which algorithm computes a basis under a graded order. See [`GradedEngine`].
@@ -544,6 +581,7 @@ impl F4Reduction {
             interreduction: InterreductionRoute::Division,
             tail_only_interreduction: false,
             gf2_elimination: Gf2Elimination::Generic,
+            batch_order: BatchOrder::Forward,
             promote_first: false,
             graded_engine: GradedEngine::Conventional,
             signature_id_terms: true,

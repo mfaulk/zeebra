@@ -17,11 +17,11 @@ mod verification;
 pub use diagnostics::F4Diagnostics;
 pub use lanes::F4Lanes;
 pub use limits::F4Limits;
-pub use pairs::{BatchOrder, F4Pairs, PairMultiples};
+pub use pairs::{F4Pairs, PairMultiples};
 pub(crate) use parallel::available_parallelism;
 pub use parallel::{F4Parallel, ParallelForward, ParallelSymbolic};
 pub use reduction::{
-    F4Reduction, Gf2Elimination, GradedEngine, InterreductionRoute, ReducerSelection,
+    BatchOrder, F4Reduction, Gf2Elimination, GradedEngine, InterreductionRoute, ReducerSelection,
     ReductionStrategy,
 };
 pub use verification::F4Verification;

@@ -507,7 +507,7 @@ mod tests {
             benchmark_systems::{cyclic, katsura},
             f4::{
                 f4_with_options, reduce_batch, trace_batches, BatchOrder, F4Error, F4Limits,
-                F4Options, F4Pairs, F4Reduction, Gf2Elimination, MonicBasis, TracedBatch,
+                F4Options, F4Reduction, Gf2Elimination, MonicBasis, TracedBatch,
             },
             field_equations::with_field_equations,
             pairs::CriticalPair,
@@ -833,9 +833,9 @@ mod tests {
 
     fn fl_generic() -> F4Options {
         F4Options {
-            pairs: F4Pairs {
+            reduction: F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
-                ..options(Gf2Elimination::Generic).pairs
+                ..options(Gf2Elimination::Generic).reduction
             },
             ..options(Gf2Elimination::Generic)
         }

@@ -468,7 +468,7 @@ mod tests {
             benchmark_systems::{cyclic, eco, katsura},
             f4::{
                 f4_monte_carlo, f4_reported, f4_with_options, BatchOrder, F4Error, F4Options,
-                F4Pairs, F4Reduction, F4Verification, GradedEngine, ReductionStrategy,
+                F4Reduction, F4Verification, GradedEngine, ReductionStrategy,
             },
             probabilistic::{OutputCheckOutcome, ProbabilisticRoute, SeedSource},
         },
@@ -600,9 +600,9 @@ mod tests {
                 ..F4Options::default()
             },
             F4Options {
-                pairs: F4Pairs {
+                reduction: F4Reduction {
                     batch_order: BatchOrder::FaugereLachartre,
-                    ..F4Pairs::default()
+                    ..F4Reduction::default()
                 },
                 ..F4Options::default()
             },
