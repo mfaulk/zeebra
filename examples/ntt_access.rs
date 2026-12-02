@@ -32,6 +32,10 @@
 //! does not add noise to them — it changes the quantity. The binary refuses to measure above a
 //! stated one-minute load for the same reason.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::median;
+
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     sync::atomic::{AtomicUsize, Ordering},
@@ -341,17 +345,6 @@ impl Stop {
             }
             Stop::Ceiling => format!("reached the unconditional 2^{CEILING_LOG} ceiling"),
         }
-    }
-}
-
-/// Median of `values`, which is sorted in place.
-fn median(values: &mut [f64]) -> f64 {
-    values.sort_by(|a, b| a.partial_cmp(b).expect("no NaN in a duration"));
-    let middle = values.len() / 2;
-    if values.len().is_multiple_of(2) {
-        (values[middle - 1] + values[middle]) / 2.0
-    } else {
-        values[middle]
     }
 }
 

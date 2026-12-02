@@ -40,6 +40,10 @@
 //! and `O(order²)` writes against the LU's `O(order³)` — under 2% by operation count at order 162
 //! and falling, which is what makes the determinant kernel the thing being timed.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::median;
+
 use std::time::Instant;
 
 use rand::{prelude::StdRng, SeedableRng};
@@ -157,18 +161,6 @@ impl Point {
     fn core_spread(&self) -> f64 {
         let (lo, hi) = extremes(&self.core);
         (hi - lo) / self.core_median()
-    }
-}
-
-/// The median of a nonempty sample.
-fn median(values: &[f64]) -> f64 {
-    let mut sorted = values.to_vec();
-    sorted.sort_by(|a, b| a.partial_cmp(b).expect("no NaN in a measured duration"));
-    let n = sorted.len();
-    if n % 2 == 1 {
-        sorted[n / 2]
-    } else {
-        0.5 * (sorted[n / 2 - 1] + sorted[n / 2])
     }
 }
 

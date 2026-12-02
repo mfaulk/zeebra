@@ -4,6 +4,10 @@
 //! the serial reducer-block kernel and `linalg::concurrent` at each worker count, interleaved,
 //! on identical copies. Output is one JSON line per batch; pre-elimination shape features are what
 //! a dispatch gate can see, the timings are what it is calibrated against.
+#[path = "support/timing.rs"]
+mod timing;
+use timing::upper_median as median;
+
 use std::time::Instant;
 use zeebra::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp32003},
@@ -26,11 +30,6 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Capture<N, F> {
     fn matrix(&mut self, matrix: &MacaulayMatrix<N, F>) {
         self.0.push(matrix.clone());
     }
-}
-
-fn median(mut v: Vec<u64>) -> u64 {
-    v.sort_unstable();
-    v[v.len() / 2]
 }
 
 fn run<const N: usize, F: FiniteField + Send + Sync>(

@@ -33,6 +33,10 @@
 //! Each configuration is one row of the milestone's ablation table. They are named here rather
 //! than assembled at each call site so that every workstream reports the same thing.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::time::{Duration, Instant};
 
 use zeebra::{
@@ -186,10 +190,6 @@ fn planted_point<const N: usize>(seed: u64) -> Vec<F> {
     use rand::{prelude::StdRng, SeedableRng};
     let mut rng = StdRng::seed_from_u64(seed);
     (0..N).map(|_| F::random(&mut rng)).collect()
-}
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1e3
 }
 
 fn header() {

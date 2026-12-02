@@ -24,6 +24,10 @@
 //! - `mdr-border-*`: the border workload through `multi_div_rem`, whose merge route is the
 //!   hash-map oracle rather than `normal_form`.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::{median, millis};
+
 use std::time::{Duration, Instant};
 
 use zeebra::{
@@ -46,20 +50,6 @@ type F = Zp2147483647;
 const RECORDED_DIGEST: &str = "72d0ad315fc25409792625465578d18329597d3ee183e75f257774d9215803b2";
 
 const ROUTES: [DivisionRoute; 2] = [DivisionRoute::Merge, DivisionRoute::Heap];
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
-
-fn median(values: &mut [f64]) -> f64 {
-    values.sort_by(f64::total_cmp);
-    let n = values.len();
-    if n % 2 == 1 {
-        values[n / 2]
-    } else {
-        (values[n / 2 - 1] + values[n / 2]) / 2.0
-    }
-}
 
 /// Time `run` under each route for `reps` interleaved reps and print one row per rep and a summary.
 fn ab(name: &str, reps: usize, mut run: impl FnMut(DivisionRoute) -> Duration) {
@@ -97,8 +87,8 @@ fn ab(name: &str, reps: usize, mut run: impl FnMut(DivisionRoute) -> Duration) {
     println!(
         "| {:<20} | med | {:>12.2} | {:>12.2} | {:>7.3}x | merge spread {:.3}x, heap spread {:.3}x, heap faster {}/{}",
         name,
-        median(&mut merge.clone()),
-        median(&mut heap.clone()),
+        median(merge.clone()),
+        median(heap.clone()),
         median(&mut ratios),
         merge_spread,
         heap_spread,

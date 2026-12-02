@@ -28,6 +28,10 @@
 //! rewritten interreduction — so they are in every ablation row including its baseline, which is
 //! why that table cannot measure what the milestone contributed in total.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::time::{Duration, Instant};
 
 use zeebra::{
@@ -43,10 +47,6 @@ type F = Zp2147483647;
 
 /// How long one Buchberger run may take before the instance is reported as unfinished.
 const BUCHBERGER_BUDGET: Duration = Duration::from_secs(120);
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
 
 /// The fastest of `rounds` runs: interference can only make a run slower.
 fn fastest(rounds: usize, mut run: impl FnMut() -> Duration) -> Duration {

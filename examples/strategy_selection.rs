@@ -9,6 +9,10 @@
 //! A row is "within noise" when the winner's slowest repetition is no faster than the runner-up's
 //! fastest — the ranges overlap, so the ordering is not established by this run.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::time::{Duration, Instant};
 
 use rand::{prelude::StdRng, SeedableRng};
@@ -93,10 +97,6 @@ fn run<const N: usize, FF: KnownOrder>(
             .find_map(|a| a.statistics.fglm.as_ref().map(|s| s.quotient_dimension)),
         completed: outcome.is_ok(),
     }
-}
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
 }
 
 /// What each objective's plan chose, by the route name it ran.

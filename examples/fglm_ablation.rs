@@ -32,6 +32,10 @@
 //! basis and the operators' nonzero count asserted equal to the baseline's — a configuration that
 //! changes the answer is a defect, not a trade-off.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::{
     io::Write,
     time::{Duration, Instant},
@@ -129,10 +133,6 @@ const CONFIGURATIONS: &[Configuration] = &[
         },
     },
 ];
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
 
 fn kilobytes(bytes: usize) -> f64 {
     bytes as f64 / 1024.0

@@ -14,6 +14,10 @@
 //! cargo run --release --example fglm_conversion -- katsura-7
 //! ```
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::{
     io::Write,
     time::{Duration, Instant},
@@ -35,10 +39,6 @@ type F = Zp2147483647;
 /// Verification is skipped above this basis size, where it costs seconds and the figure is already
 /// established. Reported as a dash rather than omitted.
 const VERIFY_LIMIT: usize = 64;
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
 
 /// The fastest of three runs: interference can only make a run slower.
 fn fastest(mut run: impl FnMut() -> Duration) -> Duration {

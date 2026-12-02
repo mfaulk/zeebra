@@ -1,6 +1,10 @@
 //! Replay recommended F4 column sorts with one-byte and two-word order dispatch.
 //! The production comparator is a control for code generation in the wide ablation arm.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::cmp::Ordering;
 use std::hint::black_box;
 use std::mem::size_of;
@@ -130,10 +134,6 @@ fn fold(acc: u64, ord: Ordering) -> u64 {
 
 // Stride through the sorted snapshot to mix degrees and comparison outcomes.
 const STRIDE: usize = 7919;
-
-fn millis(duration: Duration) -> f64 {
-    duration.as_secs_f64() * 1000.0
-}
 
 // Reload the order each time so the compiler cannot hoist the dispatch out of the loop.
 macro_rules! dispatch_lap {

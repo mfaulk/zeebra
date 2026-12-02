@@ -26,6 +26,10 @@
 //! Rows print as they are measured and each names its system, so the hard instances can be run
 //! one per process and the table assembled from the pieces.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::{
     io::Write,
     time::{Duration, Instant},
@@ -60,10 +64,6 @@ enum Classical {
 /// A zero-dimensional ideal can have a standard monomial basis far larger than any machine will
 /// hold, so the walk is bounded and reports that it stopped rather than running out of memory.
 const MAX_QUOTIENT_DIMENSION: usize = 1 << 20;
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
 
 /// The fastest of `rounds` runs: interference can only make a run slower.
 fn fastest(rounds: usize, mut run: impl FnMut() -> Duration) -> Duration {

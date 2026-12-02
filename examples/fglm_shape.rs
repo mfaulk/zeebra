@@ -26,6 +26,10 @@
 //! cargo run --release --example fglm_shape -- katsura-7
 //! ```
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::millis;
+
 use std::{
     io::Write,
     time::{Duration, Instant},
@@ -47,10 +51,6 @@ use zeebra::{
 type F = Zp2147483647;
 
 const SOURCE: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
-
-fn millis(d: Duration) -> f64 {
-    d.as_secs_f64() * 1e3
-}
 
 /// The fastest of three runs: interference can only make a run slower.
 fn fastest(mut run: impl FnMut() -> Duration) -> Duration {

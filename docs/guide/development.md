@@ -96,6 +96,11 @@ named `*_unstable` and listed once: in the `unstable` submodule of the module th
 modules by glob under `#[doc(hidden)]`, so the hook is reachable as `zeebra::<name>` with no edit to
 `src/poly/mod.rs` or `src/lib.rs`.
 
+Code that several examples share lives in `examples/support/`, and an example includes it with
+`#[path = "support/<file>.rs"] mod <name>;`. `support/timing.rs` holds `millis`, `median` (the mean of
+the two middle values on an even count) and `upper_median` (the value at `len / 2`). Use those rather
+than a local copy (#1300).
+
 CI runs the tests under [cargo-nextest](https://nexte.st) rather than the built-in harness, which
 gives a process per test instead of a thread per test: a test that aborts or segfaults is reported
 as that one test failing instead of taking the whole binary's results down with it. `--profile ci`

@@ -2,6 +2,10 @@
 //! pair and sample sequence: mixing those produced the false 3.21x width penalty in #412.
 //! `--compare-kernels` alternates timing order and checks every sample before reporting a ratio.
 
+#[path = "support/timing.rs"]
+mod timing;
+use timing::median;
+
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
@@ -392,18 +396,6 @@ struct Point {
     /// whole run cannot carry it. The 32-wide arms are the fragile ones — another agent's `-j128`
     /// release build during one of them reads as the kernel contending with itself.
     load: f64,
-}
-
-/// The median of a nonempty sample.
-fn median(values: &[f64]) -> f64 {
-    let mut sorted = values.to_vec();
-    sorted.sort_by(|a, b| a.partial_cmp(b).expect("no NaN in a measured duration"));
-    let n = sorted.len();
-    if n % 2 == 1 {
-        sorted[n / 2]
-    } else {
-        0.5 * (sorted[n / 2 - 1] + sorted[n / 2])
-    }
 }
 
 /// A duration in whatever unit a reader can hold in their head.
