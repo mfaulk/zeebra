@@ -395,3 +395,40 @@ fn test_live_budgets_bind_on_the_signature_route_at_every_team() {
     binds::<Goldilocks>();
     binds::<Zp32003>();
 }
+
+/// #1342: `f4_columns_reported` returns `f4_reported`'s basis in the same order on the signature
+/// route and on conventional F4, at a 31-bit and a 64-bit prime on 1 and 4 workers, and under a
+/// non-graded order.
+#[test]
+fn test_column_basis_is_the_reported_basis() {
+    use crate::grobner::f4_columns_reported;
+    fn check<const N: usize, F: FiniteField>(
+        system: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+        options: &F4Options,
+    ) -> Option<SignatureRoute> {
+        let expected = f4_reported(system, order, options).0.expect("finishes");
+        let (columns, statistics) = f4_columns_reported(system, order, options);
+        let columns = columns.expect("finishes");
+        assert_eq!(columns.len(), expected.len());
+        assert_eq!(columns.into_polynomials(), expected, "{order:?}");
+        statistics.graded_route.map(|d| d.route)
+    }
+    for count in [1, 4] {
+        for engine in [GradedEngine::Adaptive, GradedEngine::Conventional] {
+            let options = options(engine, count);
+            let small = check(&katsura::<7, Zp2147483647>(), GREVLEX, &options);
+            let wide = check(&katsura::<7, Wide>(), GREVLEX, &options);
+            check(&eco::<8, Goldilocks>(), GREVLEX, &options);
+            check(
+                &cyclic::<4, Zp32003>(),
+                MonomialOrder::Lexicographic,
+                &options,
+            );
+            if engine == GradedEngine::Adaptive {
+                assert_eq!(small, Some(SignatureRoute::Signature));
+                assert_eq!(wide, Some(SignatureRoute::Signature));
+            }
+        }
+    }
+}

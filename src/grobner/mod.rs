@@ -3,6 +3,7 @@
 pub mod benchmark_systems;
 pub mod bilinear_census;
 mod buchberger;
+mod column_basis;
 pub mod decompose;
 pub mod differential;
 pub mod external;
@@ -43,21 +44,23 @@ pub use buchberger::{
     interreduce_for_benchmark, interreduce_with_route_for_benchmark,
     leading_monomials_are_pairwise_coprime, Statistics,
 };
+pub use column_basis::ColumnBasis;
 pub use decompose::{f4_decomposed, ComponentReport, DecomposeReport, DecomposeRoute};
 pub use f4::{
     certify_f4_output, certify_f4_output_with_workers, certify_f4_output_within,
     certify_submitted_basis, certify_submitted_basis_with_witnesses, f4, f4_checkpointed,
-    f4_monte_carlo, f4_observed, f4_observed_reported, f4_reported, f4_resumable, f4_with_options,
-    trace_batches, verify_ideal_membership, Allowance, BatchObserver, BatchOrder, BlockPolicy,
-    BudgetApproach, BudgetLine, BudgetReport, CacheMode, CertificationReport, CertificationStage,
-    CertificationStopped, CheckpointError, CheckpointSchedule, ConstructionTimings, CountDisabled,
-    CountRefusal, CountRoute, DegreeProfile, DegreeStatistics, DivmaskCalibration, F4Checkpoint,
-    F4Error, F4Options, F4Statistics, Gf2Elimination, GradedEngine, HilbertCounts,
-    HilbertSelection, InterreductionRoute, MatrixInterreduction, MatrixRefusal, MembershipLimits,
-    MembershipStatus, MonteCarloStatistics, MonteCarloZeros, PairMultiples, ParallelForward,
-    ParallelSymbolic, Provenance, ReducerSelection, ReductionStrategy, ResumableError,
-    ScreeningState, SelectionLimits, StopKind, SymbolicCounts, WitnessCertificationReport,
-    WitnessError, WitnessLimit, ZeroTestPolicy, DIVMASK_BITS, MAX_ZERO_TESTS,
+    f4_columns_reported, f4_monte_carlo, f4_observed, f4_observed_reported, f4_reported,
+    f4_resumable, f4_with_options, trace_batches, verify_ideal_membership, Allowance,
+    BatchObserver, BatchOrder, BlockPolicy, BudgetApproach, BudgetLine, BudgetReport, CacheMode,
+    CertificationReport, CertificationStage, CertificationStopped, CheckpointError,
+    CheckpointSchedule, ConstructionTimings, CountDisabled, CountRefusal, CountRoute,
+    DegreeProfile, DegreeStatistics, DivmaskCalibration, F4Checkpoint, F4Error, F4Options,
+    F4Statistics, Gf2Elimination, GradedEngine, HilbertCounts, HilbertSelection,
+    InterreductionRoute, MatrixInterreduction, MatrixRefusal, MembershipLimits, MembershipStatus,
+    MonteCarloStatistics, MonteCarloZeros, PairMultiples, ParallelForward, ParallelSymbolic,
+    Provenance, ReducerSelection, ReductionStrategy, ResumableError, ScreeningState,
+    SelectionLimits, StopKind, SymbolicCounts, WitnessCertificationReport, WitnessError,
+    WitnessLimit, ZeroTestPolicy, DIVMASK_BITS, MAX_ZERO_TESTS,
 };
 pub use fglm::{
     classify_ideal, fglm_to_lex, fglm_to_lex_checked, fglm_to_lex_with_control,

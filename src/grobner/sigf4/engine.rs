@@ -22,6 +22,7 @@ use crate::{
     fields::ConcurrentJob,
     grobner::{
         buchberger::{minimal_basis_for_interreduction, reduce_grobner_basis_until},
+        column_basis::Output,
         f4::{
             certify_f4_output_with_workers, certify_f4_output_within,
             interreduce::{
@@ -406,7 +407,6 @@ pub(super) fn run<const N: usize, F: FiniteField>(
 pub(super) type Exported<const N: usize, F> = (u64, usize, Vec<MultivariatePolynomial<N, F>>);
 
 /// As [`run`]. With `exported` given, a run that reaches [`SigF4Options::carry`]'s boundary fills
-/// it and returns an empty basis in place of running the conventional leg.
 #[cfg_attr(not(feature = "research-sigf4"), allow(unused_variables))]
 pub(super) fn run_to<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
@@ -415,6 +415,20 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
     stats: &mut SigF4Statistics,
     exported: Option<&mut Option<Exported<N, F>>>,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error> {
+    run_as(generators, order, options, stats, exported, false).map(Output::into_polynomials)
+}
+
+/// [`run_to`] with the column-space interreduction's rows left as they are under `as_columns`
+/// (#1342). Every other route returns polynomials whatever the flag.
+#[cfg_attr(not(feature = "research-sigf4"), allow(unused_variables))]
+pub(super) fn run_as<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+    stats: &mut SigF4Statistics,
+    exported: Option<&mut Option<Exported<N, F>>>,
+    as_columns: bool,
+) -> Result<Output<N, F>, SigF4Error> {
     let started = Instant::now();
     #[cfg(feature = "research-sigf4-split")]
     let inputs_clock = Instant::now();
@@ -433,7 +447,7 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
         }
     }
     if inputs.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Output::Polynomials(Vec::new()));
     }
     #[cfg(any(test, feature = "research-sigf4"))]
     if options.false_zero.is_some() && options.parallel_cascade {
@@ -559,7 +573,7 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
             });
             stats.total = prefix;
             *slot = Some((degree, signature_elements, seed));
-            return Ok(Vec::new());
+            return Ok(Output::Polynomials(Vec::new()));
         }
         let clock = std::time::Instant::now();
         let remaining = wall.map(|(start, budget)| budget.saturating_sub(start.elapsed()));
@@ -575,6 +589,7 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
         });
         let reduced = result.map_err(SigF4Error::Budget)?;
         stats.reduced_basis_elements = reduced.len();
+        let reduced = Output::Polynomials(reduced);
         return certified(generators, reduced, order, options, stats, started);
     }
 
@@ -595,7 +610,7 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
             feature = "research-sigf4-split",
             feature = "research-sigf4-usage"
         ));
-        match engine.interreduce_in_columns(limits, release, should_stop) {
+        match engine.interreduce_in_columns(limits, release, as_columns, should_stop) {
             Ok(done) => Some(done),
             Err(columns::Declined::Refused) => None,
             Err(columns::Declined::Stopped { elements }) => {
@@ -689,13 +704,16 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
 
     stats.interreduction_in_columns = direct.is_some();
     let (reduced, matrix) = match (early, direct) {
-        (Some(reduced), _) => (reduced, MatrixInterreductionReport::default()),
+        (Some(reduced), _) => (
+            Output::Polynomials(reduced),
+            MatrixInterreductionReport::default(),
+        ),
         (None, Some(done)) => done,
         (None, None) => {
             let clock = Instant::now();
-            let done = interreduce(basis, order, wall)?;
+            let (reduced, matrix) = interreduce(basis, order, wall)?;
             interreduction_time += clock.elapsed();
-            done
+            (Output::Polynomials(reduced), matrix)
         }
     };
     stats.interreduction = interreduction_time;
@@ -706,8 +724,12 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
     #[cfg(feature = "research-sigf4-split")]
     {
         // The first element at each surviving lead is the one interreduction kept.
-        let mut kept: std::collections::HashSet<Monomial<N>> =
-            reduced.iter().map(|p| p.leading_monomial(order)).collect();
+        let mut kept: std::collections::HashSet<Monomial<N>> = match &reduced {
+            Output::Polynomials(basis) => basis.iter().map(|p| p.leading_monomial(order)).collect(),
+            Output::Columns(basis) => (0..basis.len())
+                .filter_map(|i| basis.terms(i).next().map(|(lead, _)| *lead))
+                .collect(),
+        };
         let split = &mut stats.split;
         for (lead, &products) in leads.iter().zip(&split.element_products) {
             if kept.remove(lead) {
@@ -722,25 +744,36 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
     certified(generators, reduced, order, options, stats, started)
 }
 
-/// Certifies `reduced` when `options.certify` asks, then records the run's total wall.
+/// Certifies `reduced` when `options.certify` asks, then records the run's total wall. A column
+/// basis is certified through a copy as polynomials, dropped before the return.
 fn certified<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
-    reduced: Vec<MultivariatePolynomial<N, F>>,
+    reduced: Output<N, F>,
     order: MonomialOrder,
     options: &SigF4Options,
     stats: &mut SigF4Statistics,
     started: Instant,
-) -> Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error> {
+) -> Result<Output<N, F>, SigF4Error> {
     if options.certify {
+        let copy;
+        let reduced: &[MultivariatePolynomial<N, F>] = match &reduced {
+            Output::Polynomials(basis) => basis,
+            Output::Columns(basis) => {
+                copy = (0..basis.len())
+                    .map(|i| basis.polynomial(i))
+                    .collect::<Vec<_>>();
+                &copy
+            }
+        };
         // As the shipping F4 certifies (#909, #912): on the engine's workers, under the
         // certificate's own budget when one is set, and a stop is never a rejection.
         let workers = options.workers.max(1);
         let report = match options.max_certify_time {
-            None => certify_f4_output_with_workers(generators, &reduced, order, workers),
-            Some(budget) => certify_f4_output_within(generators, &reduced, order, workers, budget)
+            None => certify_f4_output_with_workers(generators, reduced, order, workers),
+            Some(budget) => certify_f4_output_within(generators, reduced, order, workers, budget)
                 .map_err(|progress| {
-                    SigF4Error::Budget(F4Error::CertificationTimeBudgetExceeded { progress })
-                })?,
+                SigF4Error::Budget(F4Error::CertificationTimeBudgetExceeded { progress })
+            })?,
         };
         if let Some(reason) = report.first_failure() {
             return Err(SigF4Error::Budget(F4Error::CertificationFailed { reason }));

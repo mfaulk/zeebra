@@ -8,7 +8,12 @@
 //!     [--no-column-scan]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
-//!     [--lane-census batches|arms|runs]
+//!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms]
+//!
+//! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
+//! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
+//! `basis_sha256` is the default route's. Only the `gb` task. `--id-terms` (#1240) sets
+//! `SigF4Options::id_terms` on the `sig` arm.
 //!
 //! `--lane-census` (#1414; needs `--features research-lane-census`) adds `lane_census`: what the
 //! serial signature cascade converted into and out of lane form, the batches the reuse rule kept
@@ -112,9 +117,10 @@ use zeebra::{
         PrimeFieldElement64, Zp18446744073709551557, Zp2, Zp2147483647, Zp31, Zp32003,
     },
     grobner::{
-        f4_monte_carlo, f4_reported, fglm_to_lex_with_control, solve_from_lex_basis, F4Options,
-        F4Statistics, FglmControl, FglmOptions, GradedEngine, HilbertSelection, MonteCarloZeros,
-        ParallelForward, ParallelSymbolic, SolveOptions, SolveOutcome,
+        f4_columns_reported, f4_monte_carlo, f4_reported, fglm_to_lex_with_control,
+        solve_from_lex_basis, ColumnBasis, F4Options, F4Statistics, FglmControl, FglmOptions,
+        GradedEngine, HilbertSelection, MonteCarloZeros, ParallelForward, ParallelSymbolic,
+        SolveOptions, SolveOutcome,
     },
     util::{peak_resident_bytes, Json, Sha256},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -156,6 +162,14 @@ struct Args {
     seed: Option<u64>,
     /// `--lane-census`: how finely the lane is counted.
     lane_census: Option<CensusDetail>,
+    column_basis: bool,
+    id_terms: bool,
+}
+
+/// The basis in the form its entry point returned.
+enum Basis<const N: usize, F: FiniteField> {
+    Polynomials(Vec<MultivariatePolynomial<N, F>>),
+    Columns(ColumnBasis<N, F>),
 }
 
 /// `--lane-census`'s detail, mirroring `sigf4::lane_census::Detail`, which only its feature builds.
@@ -211,6 +225,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         task: Task::GrevlexBasis,
         seed: None,
         lane_census: None,
+        column_basis: false,
+        id_terms: false,
     };
     let mut it = raw.iter();
     while let Some(arg) = it.next() {
@@ -245,6 +261,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 a.live_budget = Some(mb.saturating_mul(1_000_000));
             }
             "--carry" => a.carry = Some(carry(&value()?)?),
+            "--column-basis" => a.column_basis = true,
+            "--id-terms" => a.id_terms = true,
             "--lane-census" => {
                 a.lane_census = Some(match value()?.as_str() {
                     "batches" => CensusDetail::Batches,
@@ -276,6 +294,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     }
     if a.workers == 0 {
         return Err("--workers must be positive".into());
+    }
+    let columns = ["f4", "cap16", "adaptive", "sig"].contains(&a.engine.as_str());
+    if a.column_basis && !(columns && a.task == Task::GrevlexBasis) {
+        return Err("--column-basis is for f4, cap16, adaptive and sig on the gb task".into());
+    }
+    if a.id_terms && a.engine != "sig" {
+        return Err("--id-terms is for the sig engine".into());
     }
     if a.lane_census.is_some() && (a.workers != 1 || !cfg!(feature = "research-lane-census")) {
         return Err(
@@ -461,12 +486,34 @@ fn reduced_basis_digest<const N: usize, F: FiniteField>(
     record: &Record,
     order: &str,
 ) -> String {
-    use std::fmt::Write;
-    let mut elements: Vec<String> = basis
+    let elements = basis
         .iter()
         .filter(|p| !p.is_zero())
-        .map(|p| {
-            let mut terms: Vec<_> = p.terms().iter().collect();
+        .map(|p| p.terms().iter().collect());
+    digest_of_elements(elements, record, order)
+}
+
+/// [`reduced_basis_digest`] read from a column basis' rows (#1342), with no polynomial built.
+fn column_basis_digest<const N: usize, F: FiniteField>(
+    basis: &ColumnBasis<N, F>,
+    record: &Record,
+    order: &str,
+) -> String {
+    let elements = (0..basis.len())
+        .filter(|&i| !basis.row(i).is_empty())
+        .map(|i| basis.terms(i).collect());
+    digest_of_elements(elements, record, order)
+}
+
+/// The digest over nonzero elements, each given as its terms in any order.
+fn digest_of_elements<'a, const N: usize, F: FiniteField + 'a>(
+    elements: impl Iterator<Item = Vec<(&'a Monomial<N>, &'a F)>>,
+    record: &Record,
+    order: &str,
+) -> String {
+    use std::fmt::Write;
+    let mut elements: Vec<String> = elements
+        .map(|mut terms| {
             let lead = terms.iter().max_by(|a, b| ORDER.cmp(a.0, b.0)).unwrap();
             let scale = lead.1.inverse();
             terms.sort_unstable_by(|a, b| a.0.exponents().cmp(b.0.exponents()));
@@ -651,6 +698,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             }
         }),
         reference_pairs: args.reference_pairs,
+        id_terms: args.id_terms,
         max_live_bytes: args.live_budget.map_or(default.max_live_bytes, Some),
         ..zeebra::grobner::sigf4::SigF4Options::default()
     };
@@ -691,8 +739,15 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         #[cfg(feature = "research-sigf4")]
         "sig" => {
             let options = sig_options(args, args.wall);
-            let (result, statistics) =
-                zeebra::grobner::sigf4::sig_f4_reported(&system, ORDER, &options);
+            let (result, statistics) = if args.column_basis {
+                let (result, statistics) =
+                    zeebra::grobner::sigf4::sig_f4_columns_reported(&system, ORDER, &options);
+                (result.map(Basis::Columns), statistics)
+            } else {
+                let (result, statistics) =
+                    zeebra::grobner::sigf4::sig_f4_reported(&system, ORDER, &options);
+                (result.map(Basis::Polynomials), statistics)
+            };
             if args.stages {
                 staged.push(("counters", sig_counters(&statistics)));
             }
@@ -739,7 +794,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                     ("call_ns", Json::nanos(wall)),
                 ]);
             }
-            (result, report.route)
+            (result.map(Basis::Polynomials), report.route)
         }
         #[cfg(feature = "research-sigf4")]
         "handover" => {
@@ -799,7 +854,10 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                         staged.push(("stages", f4_stages(leg)));
                         staged.push(("counters", f4_counters(leg)));
                     }
-                    (Ok(run.basis), Some(("Handover".to_string(), args.workers)))
+                    (
+                        Ok(Basis::Polynomials(run.basis)),
+                        Some(("Handover".to_string(), args.workers)),
+                    )
                 }
                 Err(e) => (Err(format!("{e:?}")), None),
             }
@@ -844,7 +902,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                         staged.push(("counters", f4_counters(&run.statistics)));
                     }
                     (
-                        Ok(run.basis),
+                        Ok(Basis::Polynomials(run.basis)),
                         Some(("MonteCarlo".to_string(), args.workers)),
                     )
                 }
@@ -852,7 +910,13 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             }
         }
         _ => {
-            let (result, statistics) = f4_reported(&system, ORDER, &options(args));
+            let (result, statistics) = if args.column_basis {
+                let (result, statistics) = f4_columns_reported(&system, ORDER, &options(args));
+                (result.map(Basis::Columns), statistics)
+            } else {
+                let (result, statistics) = f4_reported(&system, ORDER, &options(args));
+                (result.map(Basis::Polynomials), statistics)
+            };
             staged.push((
                 "peak_live_entries",
                 Json::size(statistics.max_live_nonzeros),
@@ -890,8 +954,13 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         (Task::GrevlexBasis, result) => (result, "grevlex"),
         (task, Ok(basis)) => {
             staged.push(("grevlex_ns", Json::nanos(grevlex)));
+            let basis = match basis {
+                Basis::Polynomials(basis) => basis,
+                Basis::Columns(basis) => basis.into_polynomials(),
+            };
             (
-                finish_task(task, &system, &basis, args, grevlex, &mut staged),
+                finish_task(task, &system, &basis, args, grevlex, &mut staged)
+                    .map(Basis::Polynomials),
                 "lex",
             )
         }
@@ -924,12 +993,20 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         (
             "basis_sha256",
             result.as_ref().map_or(Json::Null, |b| {
-                Json::string(reduced_basis_digest(b, record, order))
+                Json::string(match b {
+                    Basis::Polynomials(b) => reduced_basis_digest(b, record, order),
+                    Basis::Columns(b) => column_basis_digest(b, record, order),
+                })
             }),
         ),
         (
             "basis_elements",
-            result.as_ref().map_or(Json::Null, |b| Json::size(b.len())),
+            result.as_ref().map_or(Json::Null, |b| {
+                Json::size(match b {
+                    Basis::Polynomials(b) => b.len(),
+                    Basis::Columns(b) => b.len(),
+                })
+            }),
         ),
         ("call_ns", Json::nanos(call)),
         (
@@ -1177,6 +1254,55 @@ mod tests {
         assert_eq!(
             reduced_basis_digest(&basis, &record, "grevlex"),
             "57758064fdf86dbe294d5d2209357d19fbaa82d4d6833a546e0156d72eff0bb2"
+        );
+    }
+
+    /// #1342: `--column-basis` gives the default route's digest and element count at a 31-bit and
+    /// a 64-bit prime on 1 and 4 workers, is refused off the gb task and the engines that have
+    /// the entry point, and `--id-terms` is the `sig` arm's.
+    #[test]
+    fn column_basis_keeps_the_digest() {
+        assert!(args(&["--column-basis", "--task", "lex"]).is_err());
+        assert!(args(&["--column-basis", "--engine", "mc"]).is_err());
+        assert!(args(&["--id-terms"]).is_err());
+        assert!(args(&["--engine", "sig", "--id-terms"]).unwrap().id_terms);
+        let mut arms = vec![vec!["--engine", "f4"], vec!["--engine", "adaptive"]];
+        if cfg!(feature = "research-sigf4") {
+            arms.push(vec!["--engine", "sig"]);
+            arms.push(vec!["--engine", "sig", "--id-terms"]);
+        }
+        for p in ["2147483647", "18446744073709551557"] {
+            for workers in ["1", "4"] {
+                for arm in &arms {
+                    let read = |extra: &[&str]| {
+                        let mut flags = arm.clone();
+                        flags.extend(["--workers", workers]);
+                        flags.extend(extra);
+                        let out = solve(&record_at(p), &args(&flags).unwrap()).unwrap();
+                        assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
+                        ["basis_sha256", "basis_elements"]
+                            .map(|key| field_of(&out, key).unwrap().to_json())
+                    };
+                    assert_eq!(
+                        read(&["--column-basis"]),
+                        read(&[]),
+                        "p = {p}, {workers} workers, {arm:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The column digest equals the polynomial digest on a fixed basis with a zero element.
+    #[test]
+    fn column_digest_is_the_polynomial_digest() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let mut basis = polynomials::<2, Zp2147483647>(&record);
+        basis.push(MultivariatePolynomial::zero());
+        let columns = ColumnBasis::from_polynomials(basis.clone(), ORDER);
+        assert_eq!(
+            column_basis_digest(&columns, &record, "grevlex"),
+            reduced_basis_digest(&basis, &record, "grevlex")
         );
     }
 
