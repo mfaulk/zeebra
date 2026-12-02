@@ -198,7 +198,10 @@ impl LaneCensus {
             for (k, from) in RUN_BUCKETS.iter().enumerate() {
                 out.extend([
                     (format!("{name}_runs_from_{from}"), count.runs[k]),
-                    (format!("{name}_run_products_from_{from}"), count.products[k]),
+                    (
+                        format!("{name}_run_products_from_{from}"),
+                        count.products[k],
+                    ),
                 ]);
             }
         }
@@ -334,7 +337,9 @@ pub(super) fn pivot<F>(pivot: Option<&PivotRow<'_, F>>) {
                     }
                 }
                 Some(PivotRow::Field(row)) => {
-                    s.census.field_runs.add(row[1..].iter().map(|entry| entry.0));
+                    s.census
+                        .field_runs
+                        .add(row[1..].iter().map(|entry| entry.0));
                 }
                 None => {}
             }
