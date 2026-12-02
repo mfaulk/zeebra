@@ -74,6 +74,7 @@ python3 tools/test/bench-stats-test.py
 python3 tools/test/corpus-lineage-test.py
 python3 tools/test/m34-public-corpus-test.py
 python3 tools/test/m34-structural-corpus-test.py
+python3 tools/test/campaign-record-test.py
 bash tools/check-measurement-provenance.sh      # the documents, not the script
 ```
 

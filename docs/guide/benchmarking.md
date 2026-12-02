@@ -516,6 +516,26 @@ can edit the checkout run code as root. No boot-time unit is installed: the fix 
 design. Reading RAPL energy as a user needs a similar step (`chmod 0444` on
 `/sys/class/powercap/intel-rapl:0/energy_uj`, undone by a reboot). Until someone takes it,
 `rapl_uj` stays `null`.
+### Catalog records for generated rows (#1442)
+
+`m34_matrix` reads `corpus-instance-v1` records. Generated rows are turned into records by
+`tools/campaign_record.py`:
+- Katsura, Eco, Cyclic and Noon up to 16 variables;
+- Reimer, from `m33_qualify`;
+- the seeded MQ families, with dense planted MQ at any size `sig_f4_study --generate` builds.
+
+The tool reads the rows that `--input-only` prints, and writes a catalog that carries the
+generator call, the commit, the seed and the lineage. It refuses a row whose generator text does
+not match the row's contract digest. Its records give the same `normalized_input_digest` as
+records built independently: the structural corpus's Katsura-9, Katsura-13 and Cyclic-7 at
+2³¹ − 1, and #1334's Eco-12 at 2³¹ − 1 and 2⁶⁴ − 59.
+
+```sh
+sig_f4_study --generate --engine f4 --field gf31 --name mq-dense-26-s26 --input-only \
+  | tools/campaign_record.py --tool sig_f4_study > catalog.json
+m34_matrix --catalog catalog.json --id mq-dense-26-s26@gf31 --engine f4
+```
+
 ## Submitting a benchmark job
 
 `tools/bench-job` (#967) turns a campaign into a job an agent can submit, leave and read back
