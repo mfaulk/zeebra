@@ -1231,10 +1231,59 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
     ])
 }
 
+/// The (characteristic, variable count) shapes the harness builds, read by `solve` and
+/// `instantiated`.
+///
+/// Every field takes 2 to 16 variables. A bracket adds the wider shapes a corpus has at that
+/// field: the M34 public and structural corpora at 2^31 - 1 and 2^64 - 59, dense planted MQ over
+/// GF(31) (#1442), and Eco-18 at the two other 64-bit primes. Each shape is a whole copy of every
+/// engine, about 0.9 MB of machine code and two seconds of a release build
+/// (`docs/research/build-time.md`), so a shape no record has is left out. To run one, add it here.
+macro_rules! shapes {
+    ($callback:ident) => {
+        $callback! {
+            "2" => Zp2: [],
+            "31" => Zp31: [18, 20, 22, 24, 26],
+            "7681" => PrimeFieldElement32<7681>: [],
+            "32003" => Zp32003: [],
+            "2147483647" => Zp2147483647: [18, 20, 21, 22, 24, 25, 34],
+            "2013265921" => BabyBear: [],
+            "2130706433" => KoalaBear: [],
+            "18446744073709551557" => Zp18446744073709551557: [18, 20, 21, 22, 24, 25, 34],
+            "18446744069414584321" => PrimeFieldElement64<18446744069414584321>: [18],
+            "18446744073709551263" => PrimeFieldElement64<18446744073709551263>: [18],
+            // The pairing scalar fields (#1189) are capability rows: grobx needs p < 2^64.
+            "21888242871839275222246405745257275088548364400416034343698204186575808495617" => Bn254Fr: [],
+            "52435875175126190479447740508185965837690552500527637822603658699938581184513" => Bls12_381Fr: []
+        }
+    };
+}
+
+/// Whether `solve` builds an instantiation for a record of this shape.
+fn instantiated(characteristic: &str, variables: usize) -> bool {
+    macro_rules! table {
+        ($($p:literal => $f:ty: [$($wide:literal),*]),*) => {
+            match (characteristic, variables) {
+                $(($p, 2..=16) $(| ($p, $wide))* => true,)*
+                _ => false,
+            }
+        };
+    }
+    shapes!(table)
+}
+
 fn solve(record: &Record, args: &Args) -> Result<Vec<(&'static str, Json)>, String> {
+    let shape = (record.characteristic.as_str(), record.variables.len());
+    if !instantiated(shape.0, shape.1) {
+        return Err(format!(
+            "no instantiation for p = {} with {} variables; add the shape to `shapes!` in \
+             examples/m34_matrix.rs",
+            shape.0, shape.1
+        ));
+    }
     macro_rules! dispatch {
-        ($($p:literal => $f:ty),*) => {
-            match (record.characteristic.as_str(), record.variables.len()) {
+        ($($p:literal => $f:ty: [$($wide:literal),*]),*) => {
+            match shape {
                 $(($p, 2) => run::<2, $f>(record, args), ($p, 3) => run::<3, $f>(record, args),
                   ($p, 4) => run::<4, $f>(record, args), ($p, 5) => run::<5, $f>(record, args),
                   ($p, 6) => run::<6, $f>(record, args), ($p, 7) => run::<7, $f>(record, args),
@@ -1242,26 +1291,13 @@ fn solve(record: &Record, args: &Args) -> Result<Vec<(&'static str, Json)>, Stri
                   ($p, 10) => run::<10, $f>(record, args), ($p, 11) => run::<11, $f>(record, args),
                   ($p, 12) => run::<12, $f>(record, args), ($p, 13) => run::<13, $f>(record, args),
                   ($p, 14) => run::<14, $f>(record, args), ($p, 15) => run::<15, $f>(record, args),
-                  ($p, 16) => run::<16, $f>(record, args), ($p, 18) => run::<18, $f>(record, args),
-                  ($p, 20) => run::<20, $f>(record, args), ($p, 21) => run::<21, $f>(record, args),
-                  ($p, 22) => run::<22, $f>(record, args), ($p, 24) => run::<24, $f>(record, args),
-                  ($p, 25) => run::<25, $f>(record, args), ($p, 34) => run::<34, $f>(record, args),)*
-                // #1442: dense planted MQ's n = 26 rung, over GF(31) only.
-                ("31", 26) => run::<26, Zp31>(record, args),
-                (p, n) => return Err(format!("no instantiation for p = {p} with {n} variables")),
+                  ($p, 16) => run::<16, $f>(record, args),
+                  $(($p, $wide) => run::<$wide, $f>(record, args),)*)*
+                _ => unreachable!("`instantiated` admits a shape `solve` does not build"),
             }
         };
     }
-    // The pairing scalar fields (#1189) are capability rows: grobx needs p < 2^64.
-    Ok(dispatch!(
-        "2" => Zp2, "31" => Zp31, "7681" => PrimeFieldElement32<7681>, "32003" => Zp32003, "2147483647" => Zp2147483647,
-        "2013265921" => BabyBear, "2130706433" => KoalaBear,
-        "18446744073709551557" => Zp18446744073709551557,
-        "18446744069414584321" => PrimeFieldElement64<18446744069414584321>,
-        "18446744073709551263" => PrimeFieldElement64<18446744073709551263>,
-        "21888242871839275222246405745257275088548364400416034343698204186575808495617" => Bn254Fr,
-        "52435875175126190479447740508185965837690552500527637822603658699938581184513" => Bls12_381Fr
-    ))
+    Ok(shapes!(dispatch))
 }
 
 fn main() {
@@ -2222,6 +2258,134 @@ mod tests {
         assert_eq!(
             (3 * coordinates[0] * coordinates[0] + coordinates[1]) % p,
             0
+        );
+    }
+
+    const PRIMES: [&str; 12] = [
+        "2",
+        "31",
+        "7681",
+        "32003",
+        "2147483647",
+        "2013265921",
+        "2130706433",
+        "18446744073709551557",
+        "18446744069414584321",
+        "18446744073709551263",
+        zeebra::fields::BN254_FR_MODULUS_DECIMAL,
+        zeebra::fields::BLS12_381_FR_MODULUS_DECIMAL,
+    ];
+
+    /// #1462: every field takes 2 to 16 variables, and a wider shape is built only at a field
+    /// whose corpus has it.
+    #[test]
+    fn wide_shapes_are_instantiated_only_where_a_corpus_has_them() {
+        for p in PRIMES {
+            for n in 2..=16 {
+                assert!(instantiated(p, n), "{p} {n}");
+            }
+            assert!(!instantiated(p, 1) && !instantiated(p, 17), "{p}");
+        }
+        for p in ["2147483647", "18446744073709551557"] {
+            for n in [18, 20, 21, 22, 24, 25, 34] {
+                assert!(instantiated(p, n), "{p} {n}");
+            }
+        }
+        for n in [18, 20, 22, 24, 26] {
+            assert!(instantiated("31", n), "{n}");
+        }
+        assert!(instantiated("18446744069414584321", 18));
+        assert!(instantiated("18446744073709551263", 18));
+        let built = PRIMES
+            .iter()
+            .flat_map(|p| (0..64).map(move |n| instantiated(p, n)))
+            .filter(|&b| b)
+            .count();
+        assert_eq!(built, 12 * 15 + 2 * 7 + 5 + 2);
+        assert!(!instantiated("65537", 4));
+    }
+
+    /// #1462: a record whose shape is not built is refused with the shape and where to add it.
+    #[test]
+    fn an_uninstantiated_shape_is_refused_by_name() {
+        let record = find_record(&CATALOG.replace("2147483647", "65537"), "x@p31").unwrap();
+        let error = solve(&record, &args(&[]).unwrap()).unwrap_err();
+        assert!(error.contains("p = 65537 with 2 variables"), "{error}");
+        assert!(error.contains("shapes!"), "{error}");
+    }
+
+    /// The (characteristic, variable count) of every object under `value` that states both.
+    fn shapes_in(value: &Json, found: &mut Vec<(String, usize)>) {
+        match value {
+            Json::Object(fields) => {
+                let characteristic = value
+                    .get("characteristic")
+                    .or_else(|| value.get("field").and_then(|f| f.get("characteristic")))
+                    .and_then(Json::as_str);
+                let variables = match value.get("variables") {
+                    Some(Json::Int(n)) => usize::try_from(*n).ok(),
+                    Some(Json::Array(names)) => Some(names.len()),
+                    _ => None,
+                };
+                if let (Some(p), Some(n)) = (characteristic, variables) {
+                    found.push((p.to_string(), n));
+                }
+                fields.iter().for_each(|(_, v)| shapes_in(v, found));
+            }
+            Json::Array(items) => items.iter().for_each(|v| shapes_in(v, found)),
+            _ => {}
+        }
+    }
+
+    /// #1462: every record checked in under `research/` that states a characteristic and its
+    /// variables has an instantiation, so narrowing the shape list strands no committed row.
+    #[test]
+    fn every_checked_in_record_has_an_instantiation() {
+        let mut pending = vec![std::path::PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/research"
+        ))];
+        let mut found = Vec::new();
+        while let Some(directory) = pending.pop() {
+            for entry in std::fs::read_dir(&directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                    continue;
+                }
+                let lines = match path.extension().and_then(|e| e.to_str()) {
+                    Some("json") => false,
+                    Some("jsonl") => true,
+                    _ => continue,
+                };
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                if !text.contains("\"characteristic\"") {
+                    continue;
+                }
+                let before = found.len();
+                if lines {
+                    for line in text.lines() {
+                        if let Ok(value) = Json::parse(line) {
+                            shapes_in(&value, &mut found);
+                        }
+                    }
+                } else if let Ok(value) = Json::parse(&text) {
+                    shapes_in(&value, &mut found);
+                }
+                for (p, n) in &found[before..] {
+                    assert!(
+                        instantiated(p, *n),
+                        "{}: p = {p} with {n} variables",
+                        path.display()
+                    );
+                }
+            }
+        }
+        assert!(
+            found.iter().any(|(p, n)| p == "31" && *n == 26),
+            "the walk did not reach research/1442-campaign/manifest.json"
         );
     }
 }
