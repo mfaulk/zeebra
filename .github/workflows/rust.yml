@@ -263,12 +263,26 @@ jobs:
       - uses: mamba-org/setup-micromamba@v2
         with:
           environment-name: sage
-          create-args: --channel conda-forge sage
+          create-args: --channel conda-forge sage maturin
           cache-environment: true
       - name: Agreement with Sage
         run: micromamba run -n sage python bindings/sage/tests/sage_checks.py
         env:
           ZEEBRA: ${{ github.workspace }}/target/ci-release/zeebra
+      # Unoptimized, as the `python` job builds it.
+      - name: Build the Python package into Sage's environment
+        if: ${{ !cancelled() }}
+        working-directory: bindings/python
+        run: |
+          micromamba run -n sage maturin build --locked --interpreter python --out dist
+          micromamba run -n sage python -m pip install --no-deps dist/zeebra-*.whl
+        env:
+          RUSTC_WRAPPER: ''
+      - name: Agreement with Sage, in process
+        if: ${{ !cancelled() }}
+        run: micromamba run -n sage python bindings/sage/tests/sage_checks.py
+        env:
+          ZEEBRA_TRANSPORT: inprocess
 
   lint:
     name: Format and lint
