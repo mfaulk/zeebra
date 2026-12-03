@@ -773,7 +773,7 @@ impl<const N: usize, F: FiniteField> ReadOff<'_, N, F> {
                     (index, *c * scale)
                 }),
         );
-        entries.sort_unstable_by_key(|(index, _)| *index);
+        crate::sorting::sort_entries(&mut entries);
         Some(entries)
     }
 }
@@ -973,7 +973,7 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for BorderJob<'_, N, F> {
         if let Some(stop) = self.control.stopped() {
             return Err(stop);
         }
-        claimed.sort_unstable_by_key(|(index, _)| *index);
+        crate::sorting::sort_entries(&mut claimed);
         debug_assert_eq!(claimed.len(), self.groups.len());
         Ok(claimed.into_iter().map(|(_, outcome)| outcome).collect())
     }
@@ -998,7 +998,7 @@ fn coordinates_of_monomials<const N: usize, F: FiniteField>(
         });
         (index, *coefficient)
     }));
-    entries.sort_unstable_by_key(|(index, _)| *index);
+    crate::sorting::sort_entries(&mut entries);
     entries
 }
 
@@ -1055,7 +1055,7 @@ fn coordinates_of_normal_form<const N: usize, F: FiniteField>(
         });
         (index, *coefficient)
     }));
-    entries.sort_unstable_by_key(|(index, _)| *index);
+    crate::sorting::sort_entries(&mut entries);
     entries
 }
 

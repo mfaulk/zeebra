@@ -347,7 +347,7 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
                     .iter()
                     .map(|(monomial, coefficient)| (*monomial, *coefficient))
                     .collect();
-                terms.sort_by(|a, b| order.cmp(&b.0, &a.0));
+                crate::sorting::sort_terms_descending(&mut terms, order);
 
                 let leading_monomial = terms[0].0;
                 let leading_coefficient = terms[0].1;

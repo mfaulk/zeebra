@@ -73,7 +73,7 @@ impl<const N: usize, F: FiniteField> ColumnBasis<N, F> {
             );
         }
         let mut columns: Vec<Monomial<N>> = seen.into_iter().collect();
-        columns.sort_unstable_by(|a, b| order.cmp(b, a));
+        crate::sorting::sort_monomials_descending(&mut columns, order);
         let mut position: MonomialMap<N, u32> =
             MonomialMap::with_capacity_and_hasher(columns.len(), Default::default());
         for (k, m) in columns.iter().enumerate() {
@@ -91,7 +91,7 @@ impl<const N: usize, F: FiniteField> ColumnBasis<N, F> {
                     .filter(|(_, c)| !c.is_zero())
                     .map(|(m, c)| (position[m], *c))
                     .collect();
-                row.sort_unstable_by_key(|&(c, _)| c);
+                crate::sorting::sort_entries(&mut row);
                 row
             })
             .collect();

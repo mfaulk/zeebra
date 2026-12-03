@@ -535,6 +535,11 @@ fn column_basis_digest<const N: usize, F: FiniteField>(
     digest_of_elements(elements, record, order)
 }
 
+/// Outside `digest_of_elements` so that the sort is compiled once per `N`, not per field (#1546).
+fn sort_by_exponents<const N: usize>(terms: &mut [(&Monomial<N>, usize)]) {
+    terms.sort_unstable_by(|a, b| a.0.exponents().cmp(b.0.exponents()));
+}
+
 /// The digest over nonzero elements, each given as its terms in any order.
 fn digest_of_elements<'a, const N: usize, F: FiniteField + 'a>(
     elements: impl Iterator<Item = Vec<(&'a Monomial<N>, &'a F)>>,
@@ -543,18 +548,20 @@ fn digest_of_elements<'a, const N: usize, F: FiniteField + 'a>(
 ) -> String {
     use std::fmt::Write;
     let mut elements: Vec<String> = elements
-        .map(|mut terms| {
+        .map(|terms| {
             let lead = terms.iter().max_by(|a, b| ORDER.cmp(a.0, b.0)).unwrap();
             let scale = lead.1.inverse();
-            terms.sort_unstable_by(|a, b| a.0.exponents().cmp(b.0.exponents()));
+            let mut sorted: Vec<(&Monomial<N>, usize)> =
+                terms.iter().enumerate().map(|(i, t)| (t.0, i)).collect();
+            sort_by_exponents(&mut sorted);
             let mut out = String::from("[");
-            for (i, (m, c)) in terms.iter().enumerate() {
+            for (i, &(m, term)) in sorted.iter().enumerate() {
                 out.push_str(if i == 0 { "[[" } else { ",[[" });
                 for (j, e) in m.exponents().iter().enumerate() {
                     let sep = if j == 0 { "" } else { "," };
                     write!(out, "{sep}{e}").unwrap();
                 }
-                write!(out, "],[\"{}\"]]", **c * scale).unwrap();
+                write!(out, "],[\"{}\"]]", *terms[term].1 * scale).unwrap();
             }
             out.push(']');
             out.shrink_to_fit();
