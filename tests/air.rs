@@ -155,6 +155,35 @@ fn test_an_under_constrained_air_shows_as_a_second_output() {
     assert!(matches!(found, Uniqueness::Another([a, _, out]) if a == x && !out.is_zero()));
 }
 
+/// Plonky3's Poseidon2 AIR over BabyBear, as deployed: one permutation's trace is accepted, and it
+/// is rejected with any one of every tenth cell changed.
+#[test]
+#[ignore = "reads the 3.6 MB export that tests/fixtures/air/README.md describes"]
+fn test_the_poseidon2_air_accepts_its_trace_only() {
+    let directory = std::env::var("ZEEBRA_POSEIDON2_AIR").expect("ZEEBRA_POSEIDON2_AIR");
+    let read = |name| std::fs::read_to_string(format!("{directory}/{name}")).unwrap();
+    let limits = ImportLimits {
+        max_wires: 1_000,
+        max_products: 1_000_000,
+        max_expanded_terms: 1_000_000,
+        ..ImportLimits::default()
+    };
+    let air = Air::<BabyBear>::parse(&read("poseidon2.json"), MONTGOMERY, &limits).unwrap();
+    let mut trace: Vec<u64> = read("poseidon2.trace.txt")
+        .lines()
+        .map(|v| v.parse().unwrap())
+        .collect();
+    assert_eq!((air.constraints(), trace.len()), (282, 298));
+    let system = air.lower(&shape(1, trace.len(), 0), &limits).unwrap();
+    assert_eq!(system.ccs().degree(), 3);
+    assert!(failing(&system, &trace).is_empty());
+    for cell in (0..trace.len()).step_by(10) {
+        trace[cell] += 1;
+        assert!(!failing(&system, &trace).is_empty(), "cell {cell}");
+        trace[cell] -= 1;
+    }
+}
+
 #[test]
 fn test_malformed_files_are_refused() {
     let canonical = ConstantForm::Canonical;

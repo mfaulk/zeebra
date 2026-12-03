@@ -13,8 +13,18 @@ p3-air = { path = "<Plonky3>/air" }
 p3-baby-bear = { path = "<Plonky3>/baby-bear" }
 p3-field = { path = "<Plonky3>/field" }
 p3-mersenne-31 = { path = "<Plonky3>/mersenne-31" }
+p3-poseidon2-air = { path = "<Plonky3>/poseidon2-air" }
+p3-symmetric = { path = "<Plonky3>/symmetric" }
 serde_json = "1"
 ```
 
 `rounds_baby_bear` and `rounds_mersenne31` are one AIR over two fields. `BabyBear` writes its
 constants in Montgomery form, and `Mersenne31` does not.
+
+With `--poseidon2`, `export.rs` also writes Plonky3's own Poseidon2 AIR (width 16 over BabyBear, all
+21 rounds) and the trace of one permutation. The file is 3.6 MB, so it is not kept here, and the test
+that reads it is ignored by default:
+
+```sh
+ZEEBRA_POSEIDON2_AIR=<output directory> cargo test --test air -- --ignored
+```
