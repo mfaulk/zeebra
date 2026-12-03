@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """#946: when could the signature engine have stopped, and what would detecting it have cost?
 
-    census.py run --bin SIG_F4_STUDY --out records.jsonl [--row SUBSTRING]
+    census.py run --bin SIG_F4_STUDY --out records.jsonl [--row SUBSTRING] [--from SUBSTRING]
     census.py tables records.jsonl.gz
 
 `run` makes one fresh process per row, one worker, and a conventional F4 run whose basis digest must
@@ -30,7 +30,15 @@ ROWS = [
     ("MQ10 (wide)", "wide64", "mq-random-10", []),
     ("MQ11 (wide)", "wide64", "mq-random-11", []),
     ("MQ12 (wide)", "wide64", "mq-random-12", BIG),
-    ("mq-dense-12 (m = 2n)", "gf32003", "mq-dense-12-s1", ["--generate"]),
+    # Overdetermined dense planted MQ, `n x m`.
+    *((f"MQ dense {n}x{m}", field, f"mq-dense-{n}-s1", ["--generate", "--m", str(m)])
+      for field, n, m in [("gf32003", 10, 11), ("gf32003", 10, 13), ("gf32003", 10, 20),
+                          ("gf32003", 12, 13), ("gf32003", 12, 15), ("gf32003", 12, 18),
+                          ("gf32003", 12, 24), ("gf31", 12, 24), ("m31", 12, 24),
+                          ("gf32003", 15, 30),
+                          ("gf32003", 11, 22), ("gf32003", 13, 26), ("gf32003", 14, 28),
+                          ("gf32003", 18, 36), ("gf32003", 20, 40)]),
+    ("MQ dense 12x24, unplanted", "gf32003", "mq-dense-unplanted-12-s1", ["--generate"]),
     ("Katsura-9", "wide64", "katsura-9", ["--generate"]),
     ("Katsura-10", "wide64", "katsura-10", ["--generate"]),
     ("Katsura-11", "wide64", "katsura-11", ["--generate"]),
@@ -58,8 +66,9 @@ def digest_of(report):
 
 
 def run(a):
+    start = next(k for k, r in enumerate(ROWS) if a.start in f"{r[0]}@{r[1]}")
     with open(a.out, "a") as out:
-        for row, field, name, argv in ROWS:
+        for row, field, name, argv in ROWS[start:]:
             if a.row not in f"{row}@{field}":
                 continue
             sig = study(a.bin, field, name,
@@ -67,6 +76,9 @@ def run(a):
             s = sig["statistics"]
             u = s["usage"]
             split = s["split"]["batches"]
+            if sig["status"] != "complete":
+                print(row, field, sig["status"], "skipped", flush=True)
+                continue
             if u["early_stop"] is None:
                 # The unit ideal: the engine stops at the constant, so there is no tail to read.
                 print(row, field, "unit ideal, skipped", sig["basis_elements"], flush=True)
@@ -84,7 +96,7 @@ def run(a):
                 + x["cascade_products"],
             } for b, x in zip(u["batches"], split)]
             assert sum(b["products"] for b in batches) == s["coefficient_products"], row
-            f4_args = [x for x in argv if x == "--generate"]
+            f4_args = argv[:-len(BIG)] if argv[-len(BIG):] == BIG else argv
             f4 = study(a.bin, field, name, [*f4_args, "--engine", "f4", "--wall-s", "600"])
             record = {
                 "row": row, "field": field, "name": name, "input": sig["digest"],
@@ -112,6 +124,10 @@ def pct(a, b):
 
 def big(x):
     return f"{x / 1e6:,.2f} M" if x >= 10_000 else f"{x:,}"
+
+
+def small(x):
+    return f"{x:.1f}" if x >= 0.1 or x == 0 else f"{x:.2g}"
 
 
 def after(batches, k, key):
@@ -162,13 +178,15 @@ def tables(a):
           "Roune–Stillman's first rule cannot stop before it. `bound` is the signature degree the "
           "final elements need, `lcm` F5B's bound by lcm degree. The detection columns sum every check "
           "made with work left, up to the stop: pairs visited, lcms examined before the first open "
-          "one, and the lead-mask tests those make (one per element). `F5B reading` compares the "
+          "one, and the lead-mask tests those make (one per element); `after a quiet degree` counts "
+          "the mask tests of the checks made only when the degree added no essential element, "
+          "which reach the same stop. `saved` is entries / products. `F5B reading` compares the "
           "lcm bound with the finished signature degree, which is not sound here: the first degree "
           "it would stop at, and whether the leads were complete.\n")
     print("| Row | Field | Batches | Last essential | Last E–E | lcm / bound | Fires after batch "
           "| Entries saved | Products saved | Detection: pairs | lcms | mask tests "
-          "| Run entries / products | F5B reading |")
-    print("|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|")
+          "| after a quiet degree | Saved | F5B reading |")
+    print("|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|")
     for r in records:
         b, degrees = r["batches"], r["early_stop"]["degrees"]
         fired = next((d for d in degrees if d["obligations"]["chain_bound"] <= d["degree"]), None)
@@ -179,6 +197,15 @@ def tables(a):
                   and (not saves or d["batches"] <= fired["batches"])]
         cost = [d["obligations"] for d in checks]
         tests = sum(d["obligations"]["examined_lcms"] * d["elements"] for d in checks)
+        def quiet(d):
+            here = [x for x in b[:d["batches"]] if x["degree"] == b[d["batches"] - 1]["degree"]]
+            return not any(x["essential"] for x in here)
+
+        assert not saves or quiet(fired), r["row"]
+        few = sum(d["obligations"]["examined_lcms"] * d["elements"] for d in checks if quiet(d))
+        saved = ("–" if not saves else
+                 " / ".join(big(sum(x[k] for x in b[fired["batches"]:]))
+                            for k in ("entries", "products")))
         top_input = degrees[0]["obligations"]["chain_bound"]
         f5b = next(d for d in degrees
                    if max(d["obligations"]["lcm_bound"], top_input) <= d["degree"]
@@ -191,8 +218,7 @@ def tables(a):
               f"| {after(b, fired['batches'], 'products') if saves else '0'} "
               f"| {big(sum(o['pairs'] for o in cost))} "
               f"| {big(sum(o['examined_lcms'] for o in cost))} | {big(tests)} "
-              f"| {big(sum(x['entries'] for x in b))} / {big(sum(x['products'] for x in b))} "
-              f"| {reading} |")
+              f"| {big(few)} | {saved} | {reading} |")
 
     print("\n## Criterion 2: the side check\n")
     print("`signature-aided` reduces only what the chain bound leaves open, at the first finished "
@@ -212,7 +238,7 @@ def tables(a):
 
         def ratio(check, tail):
             mark = ">" if check["capped"] else ""
-            return f"{mark}{check['products'] / tail:.1f}" if tail else "no tail"
+            return f"{mark}{small(check['products'] / tail)}" if tail else "no tail"
 
         def cost(check):
             return ("> " if check["capped"] else "") + big(check["products"])
@@ -221,6 +247,24 @@ def tables(a):
               f"| {d['obligations']['open']} | {cost(side)} | {ratio(side, aided_tail)} "
               f"| {big(plain_tail)} | {es['plain']['open']} | {cost(plain)} "
               f"| {ratio(plain, plain_tail)} | {ratio(plain, total)} |")
+
+    print("\n## Criterion 2 where the leads are pairwise coprime\n")
+    print("No S-polynomial is left, so the plain check only reduces the inputs.\n")
+    print("| Row | Field | Elements / essential | Batches | Complete after batch | Targets after "
+          "| Entries after | Products after | Check products | ÷ run |")
+    print("|---|---|--:|--:|--:|--:|--:|--:|--:|--:|")
+    for r in records:
+        b, es = r["batches"], r["early_stop"]
+        if es["plain"]["open"]:
+            continue
+        k = next(d for d in es["degrees"] if d["leads_complete"])["batches"]
+        check = es["plain_check"]
+        total = sum(x["products"] for x in b)
+        assert check["s_polynomials"] == 0 and check["inputs"] > 0 and not check["capped"]
+        print(f"| {r['row']} | {r['field']} | {r['elements']} / {r['essential']} | {len(b)} | {k} "
+              f"| {sum(x['targets'] for x in b[k:])} of {sum(x['targets'] for x in b)} "
+              f"| {after(b, k, 'entries')} | {after(b, k, 'products')} | {check['products']:,} "
+              f"| {100 * check['products'] / total:.2g}% |")
 
     print("\n## MQ10 (ladder) by batch, GF(32003)\n")
     r = next(r for r in records if r["name"] == "mq-random-10" and r["field"] == "gf32003")
@@ -244,6 +288,7 @@ def main():
     r.add_argument("--bin", required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--row", default="")
+    r.add_argument("--from", dest="start", default="")
     r.set_defaults(call=run)
     t = sub.add_parser("tables")
     t.add_argument("records")
