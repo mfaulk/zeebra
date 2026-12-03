@@ -1,0 +1,32 @@
+18:01  up 11 days, 23:39, 5 users, load averages: 3.66 3.58 3.84
+cold check --lib 5.8
+cold test --lib --no-run 120.8
+cold release --lib 66.9
+src/fields/prime_field_64.rs check 0.8
+src/fields/prime_field_64.rs test-no-run 13.2
+src/fields/prime_field_64.rs release-lib 64.1
+src/fields/prime_field_64.rs check 0.8
+src/fields/prime_field_64.rs test-no-run 13.1
+src/fields/prime_field_64.rs release-lib 64.2
+src/fields/prime_field_64.rs check 0.8
+src/fields/prime_field_64.rs test-no-run 13.1
+src/fields/prime_field_64.rs release-lib 64.2
+src/grobner/f4/mod.rs check 0.8
+src/grobner/f4/mod.rs test-no-run 13.1
+src/grobner/f4/mod.rs release-lib 64.2
+src/grobner/f4/mod.rs check 0.8
+src/grobner/f4/mod.rs test-no-run 13.3
+src/grobner/f4/mod.rs release-lib 64.1
+src/grobner/f4/mod.rs check 0.8
+src/grobner/f4/mod.rs test-no-run 13.2
+src/grobner/f4/mod.rs release-lib 63.9
+src/grobner/external/mod.rs check 0.8
+src/grobner/external/mod.rs test-no-run 13.1
+src/grobner/external/mod.rs release-lib 64.0
+src/grobner/external/mod.rs check 0.8
+src/grobner/external/mod.rs test-no-run 13.1
+src/grobner/external/mod.rs release-lib 64.3
+src/grobner/external/mod.rs check 0.8
+src/grobner/external/mod.rs test-no-run 13.1
+src/grobner/external/mod.rs release-lib 63.8
+18:27  up 12 days, 6 mins, 5 users, load averages: 9.87 8.59 7.52
