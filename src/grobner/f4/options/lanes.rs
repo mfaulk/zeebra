@@ -11,7 +11,8 @@ pub struct F4Lanes {
     /// [`signature_prime31_lane`](Self::signature_prime31_lane).
     ///
     /// Off at every preset: forced on, it costs Noon-6 and Noon-8 7–9% at one worker
-    /// (`research/1273-lane31-default/`), and this pass has no per-batch rule.
+    /// (`research/1273-lane31-default/`). [`forward_lane_min_reuse`](Self::forward_lane_min_reuse)
+    /// is its per-batch rule (#1308), whose bench-host read is open.
     ///
     /// [`Backend::Adaptive`]: crate::linalg::echelon::Backend::Adaptive
     pub prime31_lane: bool,
