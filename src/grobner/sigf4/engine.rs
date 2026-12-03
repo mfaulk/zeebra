@@ -284,11 +284,18 @@ impl<'a, const N: usize, F: FiniteField> View<'a, N, F> {
                     row.push(table.intern(*m * *mult, h.wrapping_add(hm), work));
                 }
             }
-            View::Ids(ids, _) => {
-                for &id in &ids[from..] {
-                    row.push(table.intern_times(id, mult, hm, work));
+            View::Ids(ids, _) => match table.pack(mult) {
+                None => {
+                    for &id in &ids[from..] {
+                        row.push(table.intern_times(id, mult, hm, work));
+                    }
                 }
-            }
+                Some(key) => {
+                    for &id in &ids[from..] {
+                        row.push(table.intern_times_packed(id, mult, key, hm, work));
+                    }
+                }
+            },
         }
     }
 }
@@ -522,7 +529,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         queue: BTreeMap::new(),
         pending: 0,
         new_leads: 0,
-        table: MonomialTable::default(),
+        table: MonomialTable::new(options.packed_keys),
         column_ids: Vec::new(),
         wall: options.max_wall_time.map(|budget| (started, budget)),
         input_hashes: inputs
@@ -731,6 +738,10 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         + engine.stats.peak_pending * size_of::<Pending<N>>()
         + engine.table.bytes()
         + hash_bytes;
+    #[cfg(test)]
+    {
+        engine.stats.table_packed = engine.table.is_packed();
+    }
     #[cfg(feature = "research-adjacent")]
     if let Some(census) = engine.adjacent.take() {
         engine.stats.adjacent = census.batches;

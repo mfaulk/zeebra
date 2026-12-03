@@ -1554,6 +1554,139 @@ fn test_shared_coefficients_keep_the_batches_counters_and_basis() {
     }
 }
 
+/// #1569: the run with packed monomial keys against the same run hashed, under `options` and
+/// with `bits` a variable in place of `128 / N` where given: the same pairs, batches (rows and
+/// outcomes, term for term), work counters and reduced basis. Returns whether the table was still
+/// packed at the end.
+fn packed_keys_agree<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+    bits: Option<u32>,
+) -> bool {
+    let run = |packed_keys| {
+        let options = SigF4Options {
+            packed_keys,
+            check_signatures: true,
+            ..options.clone()
+        };
+        super::table::PACKED_BITS.with(|b| b.set(bits));
+        let out = sig_f4_reported(system, GREVLEX, &options);
+        super::table::PACKED_BITS.with(|b| b.set(None));
+        out
+    };
+    let (expected, before) = run(false);
+    let (actual, after) = run(true);
+    assert!(!before.table_packed, "the switch was off");
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.signature_basis_term_bytes,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.claim_peak_live_bytes,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before), "counters differ");
+    after.table_packed
+}
+
+/// #1569: packed monomial keys keep every batch, work counter and basis on the kernel rows' small
+/// siblings (Eco, Katsura, dense MQ) and on Noon, at a 31-bit and a 64-bit prime, serially and on
+/// a team, in the lane and out of it, under full terms, and where the table falls back to hashing
+/// part way through the run.
+#[test]
+fn test_packed_keys_keep_the_batches_counters_and_basis() {
+    use crate::fields::BabyBear;
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    assert!(!SigF4Options::default().packed_keys);
+    let serial = SigF4Options::default();
+    let design2 = SigF4Options {
+        workers: 4,
+        ..serial.clone()
+    };
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..serial.clone()
+    };
+    for options in [&serial, &design2, &cascade] {
+        assert!(packed_keys_agree(&eco::<8, Mersenne31>(), options, None));
+        assert!(packed_keys_agree(
+            &katsura::<7, Mersenne31>(),
+            options,
+            None
+        ));
+        assert!(packed_keys_agree(&eco::<8, Prime64>(), options, None));
+        assert!(packed_keys_agree(&noon::<5, Goldilocks>(), options, None));
+    }
+    for seed in 0..3 {
+        assert!(packed_keys_agree(
+            &dense_quadratics::<6, Mersenne31>(seed),
+            &serial,
+            None
+        ));
+        assert!(packed_keys_agree(
+            &dense_quadratics::<6, BabyBear>(seed),
+            &serial,
+            None
+        ));
+    }
+    let no_lane = SigF4Options {
+        prime31_lane: false,
+        ..serial.clone()
+    };
+    assert!(packed_keys_agree(
+        &katsura::<7, Mersenne31>(),
+        &no_lane,
+        None
+    ));
+    let full_terms = SigF4Options {
+        id_terms: false,
+        ..serial.clone()
+    };
+    assert!(packed_keys_agree(
+        &katsura::<6, Prime64>(),
+        &full_terms,
+        None
+    ));
+    // Three bits a variable pack exponents up to 3: these runs fall back part way.
+    for options in [&serial, &cascade, &full_terms] {
+        assert!(!packed_keys_agree(
+            &katsura::<7, Mersenne31>(),
+            options,
+            Some(3)
+        ));
+        assert!(!packed_keys_agree(
+            &eco::<8, Mersenne31>(),
+            options,
+            Some(3)
+        ));
+    }
+    assert!(!packed_keys_agree(
+        &dense_quadratics::<6, Mersenne31>(1),
+        &serial,
+        Some(3)
+    ));
+}
+
 /// #1415: shared reducer coefficients are on by default, on the forced engine and through the
 /// dispatcher at every preset.
 #[test]
