@@ -45,6 +45,8 @@ case "$1" in
         python3 tools/test/msolve-count-test.py
         python3 research/1352-small-prime-work/test_counts.py
         python3 research/1352-small-prime-work/counts.py table | diff - research/1352-small-prime-work/tables.md
+        python3 research/1558-complete-forward/test_forward.py
+        python3 research/1558-complete-forward/forward.py table | diff - research/1558-complete-forward/tables.md
         python3 tools/test/grobx-trajectory-test.py
         python3 tools/test/grobx-work-study-test.py
         python3 tools/test/pivot-discovery-study-test.py
