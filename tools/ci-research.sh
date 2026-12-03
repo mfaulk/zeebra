@@ -43,6 +43,8 @@ case "$1" in
         python3 tools/test/symbolic-live-study-test.py
         python3 tools/external/symbolic-live-study.py --replay research/symbolic-live
         python3 tools/test/msolve-count-test.py
+        python3 research/1352-small-prime-work/test_counts.py
+        python3 research/1352-small-prime-work/counts.py table | diff - research/1352-small-prime-work/tables.md
         python3 tools/test/grobx-trajectory-test.py
         python3 tools/test/grobx-work-study-test.py
         python3 tools/test/pivot-discovery-study-test.py
@@ -119,6 +121,7 @@ case "$1" in
         cargo test --features research-work --example symbolic_attribution
         cargo test --features research-work --example worker_pool_study
         cargo test --features research-work --example parallel_forward_study
+        cargo test --features research-work --example small_prime_work
         cargo test --features research-work --lib dispatch_tests
         cargo test --features research-work --lib linalg::work
         cargo test --features research-work --test gcd_profile

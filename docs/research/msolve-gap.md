@@ -1,5 +1,10 @@
 # The msolve gap on `mq-random-10`, decomposed by work counts (#737)
 
+> **Superseded in part (#1352).** The back-substitution this note ranks first is now 23.6 M of
+> `mq-random-10`'s 541.8 M products, not 580 M of 1,165 M, and the work ratio is 1.93x, not 4.14x.
+> The current counts across six families are in [`msolve-small-prime-work.md`](msolve-small-prime-work.md).
+> msolve's counts here are the Linux host's; §1.2 there says why they depend on the platform's `qsort`.
+
 **Measured at:** `99a81844`, which is `main` at `e22b9b58` plus `examples/msolve_gap.rs`, with no
 library change. The branch was then rebased onto `55fef8d9` (#736), which changes no file under
 `src/`. The harness commit became `47161ee1`, with identical content. msolve 0.11.0 as provisioned by `tools/external/provision.sh`, and a counting copy of the
