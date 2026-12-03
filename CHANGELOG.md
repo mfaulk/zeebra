@@ -41,6 +41,9 @@ change to `y` may break the public API.
   `GradedEngine::Adaptive`'s signature route the reduced rows are returned as they are and no
   hash-map polynomial is built; other routes convert. `ColumnBasis::into_polynomials` gives the
   same polynomials in the same order (`docs/research/m37-output-type.md`).
+- `acir::Acir` (#1368): reads the ACIR text `nargo compile --print-acir` prints and lowers `main` to
+  `ccs::Ccs`. `RANGE`, `AND` and `XOR` lower by bit decomposition; memory, calls and the other black
+  boxes are refused (`docs/guide/r1cs.md`, *Noir circuits*).
 - `ccs::Ccs` (#1368): customizable constraint systems, with `Ccs::from_r1cs`, assignment checking,
   and expansion to the same `r1cs::Expansion` that R1CS produces.
 - `zeebra --task saturate --by <g>` (#1357): the saturation `I : g^∞` from the command line, by

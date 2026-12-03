@@ -1,0 +1,33 @@
+Compiled ACIR for main:
+func 0
+private parameters: [w0]
+public parameters: []
+return values: [w1]
+BRILLIG CALL func: 0, predicate: 1, inputs: [w0], outputs: [w2]
+ASSERT w1 = -w0*w2 + 1
+
+unconstrained func 0: inverse_or_zero
+ 0: @2 = const u32 1
+ 1: @1 = const u32 32837
+ 2: @0 = const u32 69
+ 3: sp[3] = const u32 1
+ 4: sp[4] = const u32 0
+ 5: @67 = calldata copy [sp[4]; sp[3]]
+ 6: sp[2] = @67
+ 7: call 12
+ 8: @68 = sp[2]
+ 9: sp[3] = const u32 68
+10: sp[4] = const u32 1
+11: stop @[sp[3]; sp[4]]
+12: sp[4] = const field 0
+13: sp[5] = field eq sp[2], sp[4]
+14: jump if sp[5] to 16
+15: jump to 18
+16: sp[3] = sp[4]
+17: jump to 21
+18: sp[4] = const field 1
+19: sp[3] = field field_div sp[4], sp[2]
+20: jump to 21
+21: sp[2] = sp[3]
+22: return
+

@@ -15,6 +15,7 @@ extern crate pest;
 // macros should be at the top in order for macros to be accessible in subsequent modules
 #[macro_use]
 pub mod macros;
+pub mod acir;
 #[cfg(feature = "research-zdd")]
 pub mod boolean;
 pub mod ccs;

@@ -1,0 +1,9 @@
+Compiled ACIR for main:
+func 0
+private parameters: [w0]
+public parameters: [w1]
+return values: []
+ASSERT w2 = w0*w0
+ASSERT w1 = w0*w2 + w0 + 5
+
+

@@ -151,5 +151,69 @@ assert_eq!(system.polynomials, vec![expected]);
 Plonkish per-row selectors fit by folding them into the matrices. For a gate
 `q_L·a + q_R·b + q_O·c + q_M·a·b + q_C = 0`, one matrix holds each row's linear part
 `q_L·a + q_R·b + q_O·c + q_C·1`, and the product term is `(q_M·a) ∘ b`. The module's tests lower a
-two-gate circuit that way. Importers for Plonkish, AIR and ACIR exports, and the lookups they
-carry, are the rest of #1368.
+two-gate circuit that way.
+
+## Noir circuits
+
+`zeebra::acir::Acir` reads the text `nargo compile --print-acir` prints, and lowers the `main` circuit
+to a `Ccs`. It was written against Noir 1.0.0.
+
+```sh
+nargo compile --print-acir > circuit.acir
+```
+
+This circuit returns 1 if `x` is zero and 0 otherwise, and computes `1/x` in an unconstrained
+function. It forgets the second constraint that makes that sound:
+
+```rust
+use zeebra::{
+    acir::Acir, fields::Bn254Fr, grobner::f4, r1cs::ImportLimits, FiniteField, MonomialOrder,
+    MultivariatePolynomial,
+};
+
+let text = include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/acir/is_zero_bug.acir"));
+let circuit = Acir::<Bn254Fr>::parse(text, &ImportLimits::default()).unwrap();
+assert_eq!(circuit.private_parameters(), &[0]); // x
+assert_eq!(circuit.return_values(), &[1]);
+assert_eq!(circuit.hint_outputs(), &[2]);
+
+// Fix x = 7. A sound circuit would now force the output: the basis would contain `out`.
+let names = ["x", "out", "inverse"];
+let mut system = circuit.ccs().expand::<3>().unwrap().polynomials;
+system.push(MultivariatePolynomial::parse("x-7", names).unwrap());
+let basis = f4(&system, MonomialOrder::GradedReverseLexicographic).unwrap();
+let out = MultivariatePolynomial::<3, Bn254Fr>::parse("out", names).unwrap();
+assert!(!basis.contains(&out)); // any output has a witness
+
+let sound = include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/acir/is_zero.acir"));
+let circuit = Acir::<Bn254Fr>::parse(sound, &ImportLimits::default()).unwrap();
+let names = ["x", "out", "inverse", "t"];
+let mut system = circuit.ccs().expand::<4>().unwrap().polynomials;
+system.push(MultivariatePolynomial::parse("x-7", names).unwrap());
+let basis = f4(&system, MonomialOrder::GradedReverseLexicographic).unwrap();
+assert!(basis.contains(&MultivariatePolynomial::parse("out", names).unwrap()));
+```
+
+| Opcode | Lowering |
+|---|---|
+| `ASSERT` | One row |
+| `BLACKBOX::RANGE` | The input's bits as new columns, each 0 or 1, and one row for their sum. Nothing, at a width that holds every residue |
+| `BLACKBOX::AND`, `XOR` | Both operands' bits, one row per output bit, and one row for the output. Refused at a width as wide as the field |
+| `BRILLIG CALL` | No row: an unconstrained hint. Its outputs are columns, listed by `hint_outputs` |
+| `INIT`, `READ`, `WRITE`, `CALL`, other black boxes | Refused with `UnsupportedOpcode` |
+
+- **The field is the caller's choice.** The text does not name it. Noir's default is the BN254 scalar
+  field. An integer at or above the modulus is refused, but a wrong larger field is not detected.
+- **Columns.** Column 0 is the constant one, then each witness the circuit mentions, in increasing
+  order, then the new bits. `columns` says which is which, and `row_lines` gives the line each row
+  came from.
+- **Checking an assignment.** `assignment` takes the witness values and fills in the bits, ready for
+  `Ccs::evaluate_assignment`. A value outside its range leaves a nonzero residual.
+- **Scope.** Reading stops after `main`. Text holding a second program is refused.
+
+Adding a range check adds one variable per bit, so `max_wires` is the limit most circuits reach
+first. The survey of the other formats is in
+[`constraint-formats.md`](../research/constraint-formats.md). Importers for Plonkish and AIR exports,
+and the lookups they carry, are the rest of #1368.
