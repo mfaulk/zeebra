@@ -1,0 +1,331 @@
+{
+ "limits": "default",
+ "reducer_selection": "first-applicable",
+ "batch_order": "complete forward",
+ "promote_first": true,
+ "row": "mq-random-12",
+ "characteristic": 2147483647,
+ "digest": "295c950780c93b5549fef1fabde4287a13dd93f5c4f81fd55f5eb9db27dc2c71",
+ "variables": 12,
+ "equations": 12,
+ "basis": 820,
+ "row_operations": 147677555,
+ "zero_rows": 6781,
+ "batches": [
+  {
+   "completed": true,
+   "degree": 2,
+   "pairs": 3,
+   "rows": 19,
+   "reducer_rows": 13,
+   "columns": 55,
+   "initial_entries": 122,
+   "rank": 19,
+   "zero_rows": 0,
+   "forward": {
+    "apps": 31,
+    "products": 222,
+    "rows_zero": 0
+   },
+   "backward": {
+    "apps": 1,
+    "products": 35,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 3,
+   "pairs": 27,
+   "rows": 180,
+   "reducer_rows": 128,
+   "columns": 371,
+   "initial_entries": 2212,
+   "rank": 180,
+   "zero_rows": 0,
+   "forward": {
+    "apps": 1073,
+    "products": 23602,
+    "rows_zero": 0
+   },
+   "backward": {
+    "apps": 56,
+    "products": 5641,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 4,
+   "pairs": 133,
+   "rows": 872,
+   "reducer_rows": 620,
+   "columns": 1292,
+   "initial_entries": 40232,
+   "rank": 788,
+   "zero_rows": 84,
+   "forward": {
+    "apps": 31289,
+    "products": 1889926,
+    "rows_zero": 84
+   },
+   "backward": {
+    "apps": 588,
+    "products": 222017,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 5,
+   "pairs": 376,
+   "rows": 2719,
+   "reducer_rows": 2033,
+   "columns": 3345,
+   "initial_entries": 305777,
+   "rank": 2446,
+   "zero_rows": 273,
+   "forward": {
+    "apps": 443783,
+    "products": 57653521,
+    "rows_zero": 273
+   },
+   "backward": {
+    "apps": 4244,
+    "products": 3477067,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 5,
+   "pairs": 17,
+   "rows": 2714,
+   "reducer_rows": 2680,
+   "columns": 3668,
+   "initial_entries": 276371,
+   "rank": 2708,
+   "zero_rows": 6,
+   "forward": {
+    "apps": 49464,
+    "products": 6531818,
+    "rows_zero": 6
+   },
+   "backward": {
+    "apps": 12,
+    "products": 10567,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 6,
+   "pairs": 956,
+   "rows": 8692,
+   "reducer_rows": 7025,
+   "columns": 9272,
+   "initial_entries": 1691005,
+   "rank": 7908,
+   "zero_rows": 784,
+   "forward": {
+    "apps": 4782403,
+    "products": 955851861,
+    "rows_zero": 784
+   },
+   "backward": {
+    "apps": 9748,
+    "products": 12082065,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 6,
+   "pairs": 21,
+   "rows": 7530,
+   "reducer_rows": 7488,
+   "columns": 8871,
+   "initial_entries": 1075231,
+   "rank": 7519,
+   "zero_rows": 11,
+   "forward": {
+    "apps": 176894,
+    "products": 30507351,
+    "rows_zero": 11
+   },
+   "backward": {
+    "apps": 24,
+    "products": 31299,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 7,
+   "pairs": 1632,
+   "rows": 20007,
+   "reducer_rows": 17139,
+   "columns": 20153,
+   "initial_entries": 4704129,
+   "rank": 18578,
+   "zero_rows": 1429,
+   "forward": {
+    "apps": 18830829,
+    "products": 4417927472,
+    "rows_zero": 1429
+   },
+   "backward": {
+    "apps": 15018,
+    "products": 21669423,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 7,
+   "pairs": 193,
+   "rows": 19475,
+   "reducer_rows": 19109,
+   "columns": 20864,
+   "initial_entries": 3230744,
+   "rank": 19340,
+   "zero_rows": 135,
+   "forward": {
+    "apps": 4114749,
+    "products": 817829180,
+    "rows_zero": 135
+   },
+   "backward": {
+    "apps": 914,
+    "products": 1357682,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 2316,
+   "rows": 40268,
+   "reducer_rows": 36446,
+   "columns": 39662,
+   "initial_entries": 9440205,
+   "rank": 38110,
+   "zero_rows": 2158,
+   "forward": {
+    "apps": 61037300,
+    "products": 12993696286,
+    "rows_zero": 2158
+   },
+   "backward": {
+    "apps": 6899,
+    "products": 10269413,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 1005,
+   "rows": 45244,
+   "reducer_rows": 43409,
+   "columns": 45759,
+   "initial_entries": 8273935,
+   "rank": 44289,
+   "zero_rows": 955,
+   "forward": {
+    "apps": 32851283,
+    "products": 6528239442,
+    "rows_zero": 955
+   },
+   "backward": {
+    "apps": 595,
+    "products": 869330,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 353,
+   "rows": 44305,
+   "reducer_rows": 43656,
+   "columns": 45418,
+   "initial_entries": 7312767,
+   "rank": 43965,
+   "zero_rows": 340,
+   "forward": {
+    "apps": 11080884,
+    "products": 2085213726,
+    "rows_zero": 340
+   },
+   "backward": {
+    "apps": 66,
+    "products": 96184,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 21,
+   "rows": 40336,
+   "reducer_rows": 40294,
+   "columns": 41769,
+   "initial_entries": 6482147,
+   "rank": 40316,
+   "zero_rows": 20,
+   "forward": {
+    "apps": 693908,
+    "products": 129300341,
+    "rows_zero": 20
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 9,
+   "pairs": 583,
+   "rows": 24477,
+   "reducer_rows": 23588,
+   "columns": 25344,
+   "initial_entries": 5675886,
+   "rank": 23891,
+   "zero_rows": 586,
+   "forward": {
+    "apps": 13545500,
+    "products": 2638671752,
+    "rows_zero": 586
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  }
+ ],
+ "outside_batch": {
+  "completed": true,
+  "degree": 0,
+  "pairs": 0,
+  "rows": 827,
+  "reducer_rows": 0,
+  "columns": 2280,
+  "initial_entries": 970551,
+  "rank": 827,
+  "zero_rows": 0,
+  "forward": {
+   "apps": 0,
+   "products": 0,
+   "rows_zero": 0
+  },
+  "backward": {
+   "apps": 6940,
+   "products": 9886770,
+   "rows_zero": 0
+  }
+ }
+}

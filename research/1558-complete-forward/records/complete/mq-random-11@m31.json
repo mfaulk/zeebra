@@ -1,0 +1,352 @@
+{
+ "limits": "default",
+ "reducer_selection": "first-applicable",
+ "batch_order": "complete forward",
+ "promote_first": false,
+ "row": "mq-random-11",
+ "characteristic": 2147483647,
+ "digest": "edaaa1123d34439f56bd2f94ebd5c87f979f5fb665102914b5b2e81d40d2fed3",
+ "variables": 11,
+ "equations": 11,
+ "basis": 825,
+ "row_operations": 273956199,
+ "zero_rows": 7029,
+ "batches": [
+  {
+   "completed": true,
+   "degree": 2,
+   "pairs": 4,
+   "rows": 8,
+   "reducer_rows": 1,
+   "columns": 47,
+   "initial_entries": 105,
+   "rank": 8,
+   "zero_rows": 0,
+   "forward": {
+    "apps": 5,
+    "products": 51,
+    "rows_zero": 0
+   },
+   "backward": {
+    "apps": 1,
+    "products": 16,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 3,
+   "pairs": 18,
+   "rows": 114,
+   "reducer_rows": 79,
+   "columns": 306,
+   "initial_entries": 1678,
+   "rank": 113,
+   "zero_rows": 1,
+   "forward": {
+    "apps": 440,
+    "products": 10025,
+    "rows_zero": 1
+   },
+   "backward": {
+    "apps": 28,
+    "products": 2475,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 4,
+   "pairs": 97,
+   "rows": 702,
+   "reducer_rows": 516,
+   "columns": 1152,
+   "initial_entries": 30899,
+   "rank": 650,
+   "zero_rows": 52,
+   "forward": {
+    "apps": 33327,
+    "products": 1888497,
+    "rows_zero": 52
+   },
+   "backward": {
+    "apps": 538,
+    "products": 178855,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 5,
+   "pairs": 337,
+   "rows": 2712,
+   "reducer_rows": 2077,
+   "columns": 3426,
+   "initial_entries": 291684,
+   "rank": 2479,
+   "zero_rows": 233,
+   "forward": {
+    "apps": 635312,
+    "products": 83157177,
+    "rows_zero": 233
+   },
+   "backward": {
+    "apps": 4688,
+    "products": 3639283,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 6,
+   "pairs": 880,
+   "rows": 7797,
+   "reducer_rows": 6239,
+   "columns": 8467,
+   "initial_entries": 1497552,
+   "rank": 7079,
+   "zero_rows": 718,
+   "forward": {
+    "apps": 5617439,
+    "products": 1044427279,
+    "rows_zero": 718
+   },
+   "backward": {
+    "apps": 21470,
+    "products": 26085480,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 7,
+   "pairs": 1501,
+   "rows": 19520,
+   "reducer_rows": 16889,
+   "columns": 19908,
+   "initial_entries": 4191073,
+   "rank": 18223,
+   "zero_rows": 1297,
+   "forward": {
+    "apps": 25149667,
+    "products": 4777020664,
+    "rows_zero": 1297
+   },
+   "backward": {
+    "apps": 59216,
+    "products": 98458106,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 2000,
+   "rows": 43364,
+   "reducer_rows": 39956,
+   "columns": 43381,
+   "initial_entries": 8206220,
+   "rank": 41558,
+   "zero_rows": 1806,
+   "forward": {
+    "apps": 76029935,
+    "products": 12572576302,
+    "rows_zero": 1806
+   },
+   "backward": {
+    "apps": 25546,
+    "products": 46281322,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 543,
+   "rows": 52098,
+   "reducer_rows": 51052,
+   "columns": 53433,
+   "initial_entries": 6973310,
+   "rank": 51668,
+   "zero_rows": 430,
+   "forward": {
+    "apps": 34887144,
+    "products": 4993385337,
+    "rows_zero": 430
+   },
+   "backward": {
+    "apps": 6783,
+    "products": 11811009,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 321,
+   "rows": 45098,
+   "reducer_rows": 44492,
+   "columns": 46534,
+   "initial_entries": 6518263,
+   "rank": 44821,
+   "zero_rows": 277,
+   "forward": {
+    "apps": 18328569,
+    "products": 2636448772,
+    "rows_zero": 277
+   },
+   "backward": {
+    "apps": 736,
+    "products": 1252180,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 294,
+   "rows": 43771,
+   "reducer_rows": 43221,
+   "columns": 45189,
+   "initial_entries": 6538928,
+   "rank": 43495,
+   "zero_rows": 276,
+   "forward": {
+    "apps": 16395651,
+    "products": 2295909863,
+    "rows_zero": 276
+   },
+   "backward": {
+    "apps": 204,
+    "products": 344194,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 164,
+   "rows": 36269,
+   "reducer_rows": 35985,
+   "columns": 37795,
+   "initial_entries": 5351898,
+   "rank": 36117,
+   "zero_rows": 152,
+   "forward": {
+    "apps": 7519169,
+    "products": 1033490820,
+    "rows_zero": 152
+   },
+   "backward": {
+    "apps": 56,
+    "products": 94189,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 72,
+   "rows": 41991,
+   "reducer_rows": 41858,
+   "columns": 43599,
+   "initial_entries": 6004768,
+   "rank": 41921,
+   "zero_rows": 70,
+   "forward": {
+    "apps": 4015825,
+    "products": 552675152,
+    "rows_zero": 70
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 11,
+   "rows": 34602,
+   "reducer_rows": 34580,
+   "columns": 36269,
+   "initial_entries": 4451838,
+   "rank": 34592,
+   "zero_rows": 10,
+   "forward": {
+    "apps": 628504,
+    "products": 85040594,
+    "rows_zero": 10
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 10,
+   "rows": 41593,
+   "reducer_rows": 41573,
+   "columns": 43260,
+   "initial_entries": 5858695,
+   "rank": 41583,
+   "zero_rows": 10,
+   "forward": {
+    "apps": 625780,
+    "products": 84517037,
+    "rows_zero": 10
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 9,
+   "pairs": 1694,
+   "rows": 74052,
+   "reducer_rows": 71214,
+   "columns": 74032,
+   "initial_entries": 11516507,
+   "rank": 72355,
+   "zero_rows": 1697,
+   "forward": {
+    "apps": 83970166,
+    "products": 12340141079,
+    "rows_zero": 1697
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  }
+ ],
+ "outside_batch": {
+  "completed": true,
+  "degree": 0,
+  "pairs": 0,
+  "rows": 825,
+  "reducer_rows": 0,
+  "columns": 2502,
+  "initial_entries": 1110017,
+  "rank": 825,
+  "zero_rows": 0,
+  "forward": {
+   "apps": 0,
+   "products": 0,
+   "rows_zero": 0
+  },
+  "backward": {
+   "apps": 9208,
+   "products": 15446053,
+   "rows_zero": 0
+  }
+ }
+}

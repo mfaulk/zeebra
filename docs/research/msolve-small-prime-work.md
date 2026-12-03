@@ -206,7 +206,10 @@ what would go if it vanished at no cost. It is a count, not a predicted speedup.
   Chandrasekhar-H the work is already near or below msolve's with an existing opt-in, so their time
   gap, whatever item 3 finds it to be, is throughput or scaling.
 - **Follow-up to file:** complete reduction of pair rows against discovered pivots in the forward
-  pass, counted against msolve on Katsura, Cyclic and MQ. The ceiling is mechanism 1's.
+  pass, counted against msolve on Katsura, Cyclic and MQ. The ceiling is mechanism 1's. Counted
+  in #1558 ([`complete-forward-reduction.md`](complete-forward-reduction.md)), and the result is
+  negative: it does not clear the FL order. The longer rows come from pivot choice instead, and
+  `promote_first` (#1423) takes dense MQ, Katsura and Cyclic to 1.17–1.37× msolve's products.
 - **Still open in #1352, on the bench host:** stage shares at 1 and 16 workers, products per
   second for each engine at each field, and the dense MQ timing. Until then, no family is labelled
   work, throughput or scaling.

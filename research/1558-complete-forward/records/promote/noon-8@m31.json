@@ -1,0 +1,352 @@
+{
+ "limits": "default",
+ "reducer_selection": "first-applicable",
+ "batch_order": "forward",
+ "promote_first": true,
+ "row": "noon-8",
+ "characteristic": 2147483647,
+ "digest": "783d8522351b0c56cb47bf17d7ed499e378877d3483bda848e6fc30c9c278412",
+ "variables": 8,
+ "equations": 8,
+ "basis": 1338,
+ "row_operations": 2781190,
+ "zero_rows": 7886,
+ "batches": [
+  {
+   "completed": true,
+   "degree": 4,
+   "pairs": 22,
+   "rows": 50,
+   "reducer_rows": 6,
+   "columns": 233,
+   "initial_entries": 450,
+   "rank": 50,
+   "zero_rows": 0,
+   "forward": {
+    "apps": 23,
+    "products": 207,
+    "rows_zero": 0
+   },
+   "backward": {
+    "apps": 5,
+    "products": 45,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 5,
+   "pairs": 43,
+   "rows": 133,
+   "reducer_rows": 47,
+   "columns": 262,
+   "initial_entries": 668,
+   "rank": 98,
+   "zero_rows": 35,
+   "forward": {
+    "apps": 78,
+    "products": 347,
+    "rows_zero": 35
+   },
+   "backward": {
+    "apps": 12,
+    "products": 83,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 6,
+   "pairs": 66,
+   "rows": 514,
+   "reducer_rows": 388,
+   "columns": 1216,
+   "initial_entries": 4318,
+   "rank": 470,
+   "zero_rows": 44,
+   "forward": {
+    "apps": 452,
+    "products": 4023,
+    "rows_zero": 44
+   },
+   "backward": {
+    "apps": 208,
+    "products": 1350,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 7,
+   "pairs": 160,
+   "rows": 1288,
+   "reducer_rows": 1004,
+   "columns": 2742,
+   "initial_entries": 14744,
+   "rank": 1170,
+   "zero_rows": 118,
+   "forward": {
+    "apps": 2017,
+    "products": 21207,
+    "rows_zero": 118
+   },
+   "backward": {
+    "apps": 505,
+    "products": 2996,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 273,
+   "rows": 2752,
+   "reducer_rows": 2294,
+   "columns": 5109,
+   "initial_entries": 38511,
+   "rank": 2557,
+   "zero_rows": 195,
+   "forward": {
+    "apps": 6527,
+    "products": 71431,
+    "rows_zero": 195
+   },
+   "backward": {
+    "apps": 2089,
+    "products": 14626,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 9,
+   "pairs": 537,
+   "rows": 5391,
+   "reducer_rows": 4516,
+   "columns": 8526,
+   "initial_entries": 96309,
+   "rank": 4996,
+   "zero_rows": 395,
+   "forward": {
+    "apps": 23565,
+    "products": 285784,
+    "rows_zero": 395
+   },
+   "backward": {
+    "apps": 5257,
+    "products": 39554,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 10,
+   "pairs": 1003,
+   "rows": 9689,
+   "reducer_rows": 8102,
+   "columns": 13462,
+   "initial_entries": 220316,
+   "rank": 8918,
+   "zero_rows": 771,
+   "forward": {
+    "apps": 73109,
+    "products": 938841,
+    "rows_zero": 771
+   },
+   "backward": {
+    "apps": 14461,
+    "products": 121100,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 11,
+   "pairs": 1624,
+   "rows": 14310,
+   "reducer_rows": 11791,
+   "columns": 18045,
+   "initial_entries": 459410,
+   "rank": 12966,
+   "zero_rows": 1344,
+   "forward": {
+    "apps": 188729,
+    "products": 2765042,
+    "rows_zero": 1344
+   },
+   "backward": {
+    "apps": 23017,
+    "products": 243475,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 12,
+   "pairs": 1960,
+   "rows": 20275,
+   "reducer_rows": 17350,
+   "columns": 24252,
+   "initial_entries": 815594,
+   "rank": 18553,
+   "zero_rows": 1722,
+   "forward": {
+    "apps": 391519,
+    "products": 6373893,
+    "rows_zero": 1722
+   },
+   "backward": {
+    "apps": 36413,
+    "products": 426531,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 13,
+   "pairs": 1666,
+   "rows": 23261,
+   "reducer_rows": 20843,
+   "columns": 27601,
+   "initial_entries": 1112491,
+   "rank": 21749,
+   "zero_rows": 1512,
+   "forward": {
+    "apps": 478696,
+    "products": 9420281,
+    "rows_zero": 1512
+   },
+   "backward": {
+    "apps": 31023,
+    "products": 445585,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 14,
+   "pairs": 1078,
+   "rows": 36766,
+   "reducer_rows": 35225,
+   "columns": 41956,
+   "initial_entries": 1329102,
+   "rank": 35764,
+   "zero_rows": 1002,
+   "forward": {
+    "apps": 507673,
+    "products": 10285699,
+    "rows_zero": 1002
+   },
+   "backward": {
+    "apps": 36168,
+    "products": 471430,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 15,
+   "pairs": 532,
+   "rows": 41528,
+   "reducer_rows": 40759,
+   "columns": 47062,
+   "initial_entries": 1290988,
+   "rank": 41024,
+   "zero_rows": 504,
+   "forward": {
+    "apps": 332657,
+    "products": 7458814,
+    "rows_zero": 504
+   },
+   "backward": {
+    "apps": 24839,
+    "products": 387749,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 16,
+   "pairs": 196,
+   "rows": 82940,
+   "reducer_rows": 82639,
+   "columns": 88806,
+   "initial_entries": 1660575,
+   "rank": 82751,
+   "zero_rows": 189,
+   "forward": {
+    "apps": 327609,
+    "products": 6255652,
+    "rows_zero": 189
+   },
+   "backward": {
+    "apps": 18864,
+    "products": 321551,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 15,
+   "pairs": 49,
+   "rows": 91016,
+   "reducer_rows": 90918,
+   "columns": 96570,
+   "initial_entries": 1641323,
+   "rank": 90968,
+   "zero_rows": 48,
+   "forward": {
+    "apps": 227644,
+    "products": 5006272,
+    "rows_zero": 48
+   },
+   "backward": {
+    "apps": 1054,
+    "products": 13643,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 16,
+   "pairs": 7,
+   "rows": 41726,
+   "reducer_rows": 41712,
+   "columns": 46848,
+   "initial_entries": 738595,
+   "rank": 41719,
+   "zero_rows": 7,
+   "forward": {
+    "apps": 26977,
+    "products": 462264,
+    "rows_zero": 7
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  }
+ ],
+ "outside_batch": {
+  "completed": true,
+  "degree": 0,
+  "pairs": 0,
+  "rows": 1338,
+  "reducer_rows": 0,
+  "columns": 7646,
+  "initial_entries": 408695,
+  "rank": 1338,
+  "zero_rows": 0,
+  "forward": {
+   "apps": 0,
+   "products": 0,
+   "rows_zero": 0
+  },
+  "backward": {
+   "apps": 0,
+   "products": 0,
+   "rows_zero": 0
+  }
+ }
+}
