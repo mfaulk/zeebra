@@ -1,13 +1,14 @@
-//! Binomial extensions `F[x]/(x^D - W)` of the 31- and 64-bit prime fields (#1371): the challenge
-//! fields of STARK systems. BabyBear⁴, KoalaBear⁴, Goldilocks², Goldilocks³ and Mersenne-31².
+//! Binomial extensions `F[x]/(x^D - W)` of a field of order `q < 2^64` (#1371): the challenge fields
+//! of STARK systems. BabyBear⁴, KoalaBear⁴, Goldilocks², Goldilocks³, Mersenne-31² and its cubic
+//! extension, whose base is itself a binomial extension. `q` is `p` when the base is prime.
 //!
 //! Three things are specialised where the generic
 //! [`ExtensionFieldElement`](super::ExtensionFieldElement) uses general structure:
 //!
 //! - **Multiplication** is a schoolbook product in the base field, folded by `x^D = W`: `D²`
 //!   base products and `D - 1` products by `W`. There is no polynomial division.
-//! - **Frobenius** `a ↦ a^p` is coefficientwise: `x^p = W^{(p-1)/D} x` when `D | p - 1`, so
-//!   coefficient `i` is multiplied by a precomputed constant `W^{i(p-1)/D}`.
+//! - **Frobenius** `a ↦ a^q` is coefficientwise: `x^q = W^{(q-1)/D} x` when `D | q - 1`, so
+//!   coefficient `i` is multiplied by a precomputed constant `W^{i(q-1)/D}`.
 //! - **Inversion** goes through the norm to the base field. `r = φ(a) φ²(a) ⋯ φ^{D-1}(a)` gives
 //!   `a · r = N(a)`, a base element, so `a⁻¹ = r · N(a)⁻¹`. That is one base inversion where
 //!   Fermat's little theorem would need about `D log p` extension products.
@@ -39,16 +40,16 @@ use crate::{
 /// The modulus `x^D - W` of a binomial extension of `F`, and the constants derived from it.
 ///
 /// Declared with [`binomial_extension!`](crate::binomial_extension), which computes the
-/// constants once per process. `x^D - W` must be irreducible over `F` and `D` must divide
-/// `p - 1`; the declaration's tests check both.
+/// constants once per process. `x^D - W` must be irreducible over `F`, whose order `q` must fit in
+/// a `u64`, and `D` must divide `q - 1`; the declaration's tests check both.
 pub trait BinomialModulus<F: KnownOrder + 'static, const D: usize>: 'static {
     /// `W`.
     fn w() -> F;
 
-    /// `frobenius()[k][i] = W^{i k (p-1)/D}`: `φ^k` multiplies coefficient `i` by it.
+    /// `frobenius()[k][i] = W^{i k (q-1)/D}`: `φ^k` multiplies coefficient `i` by it.
     fn frobenius() -> &'static [[F; D]; D];
 
-    /// `p^D`, little-endian, trimmed.
+    /// `q^D`, little-endian, trimmed.
     fn order_limbs() -> &'static [u64];
 
     /// `[1, 0, ..., 0]`, the multiplicative identity.
@@ -150,7 +151,7 @@ impl<F: KnownOrder + 'static, const D: usize, M: BinomialModulus<F, D>> Binomial
         Self::new(coefficients)
     }
 
-    /// `φ^k(self) = self^{p^k}`, from the precomputed constants.
+    /// `φ^k(self) = self^{q^k}`, from the precomputed constants, with `q` the order of `F`. It fixes `F`.
     pub fn frobenius(&self, k: usize) -> Self {
         let table = &M::frobenius()[k % D];
         let mut coefficients = self.coefficients;
@@ -255,7 +256,7 @@ impl<F: KnownOrder + 'static, const D: usize, M: BinomialModulus<F, D>> FiniteFi
         let inner = inner
             .strip_suffix(']')
             .ok_or(ParseFieldElementError::OutOfRange)?;
-        let parts: Vec<&str> = inner.split(',').collect();
+        let parts = top_level_parts(inner);
         if parts.len() != D {
             return Err(ParseFieldElementError::OutOfRange);
         }
@@ -305,18 +306,15 @@ impl<F: KnownOrder + 'static, const D: usize, M: BinomialModulus<F, D>> KnownOrd
         F::characteristic_limbs()
     }
 
-    /// The base-`p` digits of `index` as coefficients, constant first, as for
+    /// The base-`q` digits of `index` as coefficients, constant first, as for
     /// [`ExtensionFieldElement`](super::ExtensionFieldElement). `None` past the field's order.
     fn element_at(index: u128) -> Option<Self> {
-        let p = match F::characteristic_limbs() {
-            [p] => u128::from(*p),
-            _ => return None,
-        };
+        let q = u128::from(base_order::<F>());
         let mut coefficients = [F::ZERO; D];
         let mut remaining = index;
         for c in coefficients.iter_mut() {
-            *c = F::new((remaining % p) as u64);
-            remaining /= p;
+            *c = F::element_at(remaining % q)?;
+            remaining /= q;
         }
         (remaining == 0).then(|| Self::new(coefficients))
     }
@@ -454,6 +452,37 @@ impl<'de, F: KnownOrder + 'static, const D: usize, M: BinomialModulus<F, D>> Des
     }
 }
 
+/// The comma-separated parts of `text` outside any brackets: a coefficient of an extension base is
+/// itself a bracketed list.
+fn top_level_parts(text: &str) -> Vec<&str> {
+    let (mut parts, mut depth, mut start) = (Vec::new(), 0i32, 0);
+    for (i, c) in text.char_indices() {
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(&text[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&text[start..]);
+    parts
+}
+
+/// The order of the base field.
+///
+/// # Panics
+/// If it does not fit in a `u64`.
+#[doc(hidden)]
+pub fn base_order<F: KnownOrder>() -> u64 {
+    match F::order_limbs() {
+        [q] => *q,
+        _ => panic!("a binomial extension needs a base field of order below 2^64"),
+    }
+}
+
 /// `p^d` as little-endian limbs, trimmed. For [`binomial_extension!`](crate::binomial_extension).
 #[doc(hidden)]
 pub fn power_limbs(p: u64, d: usize) -> Vec<u64> {
@@ -472,16 +501,15 @@ pub fn power_limbs(p: u64, d: usize) -> Vec<u64> {
     limbs
 }
 
-/// The Frobenius table of `x^D - w` over a field of characteristic `p`: row `k`, column `i`, is
-/// `w^{i k (p-1)/D}`.
+/// The Frobenius table of `x^D - w` over a field of order `q`: row `k`, column `i`, is
+/// `w^{i k (q-1)/D}`.
 #[doc(hidden)]
 pub fn frobenius_table<F: KnownOrder + 'static, const D: usize>(w: F) -> [[F; D]; D] {
-    let p = F::characteristic_limbs()[0];
-    let gamma = w.pow(u128::from((p - 1) / D as u64));
+    let gamma = w.pow(u128::from((base_order::<F>() - 1) / D as u64));
     let mut table = [[F::ONE; D]; D];
     for (k, row) in table.iter_mut().enumerate() {
-        // x^{p^k} = gamma^{(p^k - 1)/(p - 1)} x, and gamma^{(p^k-1)/(p-1)} = prod_{j<k} gamma^{p^j}
-        // = gamma^k, because gamma is a D-th root of unity in F and so fixed by the p-th power.
+        // x^{q^k} = gamma^{(q^k - 1)/(q - 1)} x, and gamma^{(q^k-1)/(q-1)} = prod_{j<k} gamma^{q^j}
+        // = gamma^k, because gamma lies in F and so is fixed by the q-th power.
         let step = gamma.pow(k as u128);
         let mut power = F::ONE;
         for c in row.iter_mut() {
@@ -501,28 +529,42 @@ pub fn frobenius_table<F: KnownOrder + 'static, const D: usize>(w: F) -> [[F; D]
 /// let a = MyBabyBear4::new([1, 2, 3, 4].map(BabyBear::new));
 /// assert_eq!(a * a.inverse(), MyBabyBear4::one());
 /// ```
+///
+/// `W` is an integer literal, or `(expression)` of the base field's type when it is not an integer.
 #[macro_export]
 macro_rules! binomial_extension {
     ($name:ident, $modulus:ident, $base:ty, $d:literal, $w:literal, $doc:literal) => {
-        #[doc = concat!("The modulus `x^", stringify!($d), " - ", stringify!($w), "` of [`", stringify!($name), "`].")]
+        $crate::binomial_extension!(
+            $name,
+            $modulus,
+            $base,
+            $d,
+            (<$base as $crate::FiniteField>::new($w)),
+            $doc
+        );
+    };
+    ($name:ident, $modulus:ident, $base:ty, $d:literal, ($w:expr), $doc:literal) => {
+        #[doc = concat!("The modulus of [`", stringify!($name), "`].")]
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         pub struct $modulus;
 
         impl $crate::fields::BinomialModulus<$base, $d> for $modulus {
             fn w() -> $base {
-                <$base as $crate::FiniteField>::new($w)
+                $w
             }
 
             fn frobenius() -> &'static [[$base; $d]; $d] {
                 static TABLE: std::sync::OnceLock<[[$base; $d]; $d]> = std::sync::OnceLock::new();
-                TABLE.get_or_init(|| $crate::fields::binomial_frobenius_table::<$base, $d>(Self::w()))
+                TABLE.get_or_init(|| {
+                    $crate::fields::binomial_frobenius_table::<$base, $d>(Self::w())
+                })
             }
 
             fn order_limbs() -> &'static [u64] {
                 static ORDER: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
                 ORDER.get_or_init(|| {
-                    let p = <$base as $crate::KnownOrder>::characteristic_limbs()[0];
-                    $crate::fields::binomial_power_limbs(p, $d)
+                    let q = $crate::fields::binomial_base_order::<$base>();
+                    $crate::fields::binomial_power_limbs(q, $d)
                 })
             }
 
@@ -546,25 +588,25 @@ mod tests {
     use crate::fields::{
         BabyBear, BabyBear4, ExtensionFieldElement, Goldilocks2, Goldilocks3,
         IrreduciblePolynomial, KoalaBear, KoalaBear4, Mersenne31, Mersenne31Complex,
-        Zp18446744069414584321,
+        Mersenne31Complex3, Zp18446744069414584321,
     };
 
     type Goldilocks = Zp18446744069414584321;
 
-    /// `x^D - W` is irreducible: for `D` a power of two with `p ≡ 1 mod 4` (or `D = 2`), iff `W`
-    /// is not a square; for `D = 3` with `3 | p - 1`, iff it is not a cube. And `D | p - 1`.
+    /// `x^D - W` is irreducible: for `D` a power of two with `q ≡ 1 mod 4` (or `D = 2`), iff `W`
+    /// is not a square; for `D = 3` with `3 | q - 1`, iff it is not a cube. And `D | q - 1`.
     fn irreducible<F: KnownOrder + 'static, const D: usize, M: BinomialModulus<F, D>>() {
-        let p = F::characteristic_limbs()[0];
-        assert_eq!((p - 1) % D as u64, 0, "D divides p - 1");
+        let q = base_order::<F>();
+        assert_eq!((q - 1) % D as u64, 0, "D divides q - 1");
         let w = M::w();
         match D {
             2 | 4 => {
-                assert_ne!(w.pow(u128::from((p - 1) / 2)), F::ONE, "W is a square");
+                assert_ne!(w.pow(u128::from((q - 1) / 2)), F::ONE, "W is a square");
                 if D == 4 {
-                    assert_eq!(p % 4, 1);
+                    assert_eq!(q % 4, 1);
                 }
             }
-            3 => assert_ne!(w.pow(u128::from((p - 1) / 3)), F::ONE, "W is a cube"),
+            3 => assert_ne!(w.pow(u128::from((q - 1) / 3)), F::ONE, "W is a cube"),
             _ => unreachable!(),
         }
     }
@@ -573,7 +615,7 @@ mod tests {
         type E<F, const D: usize, M> = BinomialExtension<F, D, M>;
         irreducible::<F, D, M>();
         let mut rng = StdRng::seed_from_u64(1371);
-        let p = F::characteristic_limbs()[0];
+        let q = base_order::<F>();
         for _ in 0..64 {
             let (a, b, c) = (
                 E::<F, D, M>::random(&mut rng),
@@ -584,7 +626,7 @@ mod tests {
             assert_eq!((a * b) * c, a * (b * c));
             assert_eq!(a * (b + c), a * b + a * c);
             assert_eq!(a.square(), a * a);
-            assert_eq!(a.frobenius(1), a.pow(u128::from(p)));
+            assert_eq!(a.frobenius(1), a.pow(u128::from(q)));
             assert_eq!(a.frobenius(D), a);
             assert_eq!(a.frobenius(1) * b.frobenius(1), (a * b).frobenius(1));
             let norm = E::<F, D, M>::from_base(a.norm());
@@ -628,12 +670,50 @@ mod tests {
         laws::<Goldilocks, 2, super::super::Goldilocks2Modulus>();
         laws::<Goldilocks, 3, super::super::Goldilocks3Modulus>();
         laws::<Mersenne31, 2, super::super::Mersenne31ComplexModulus>();
+        laws::<Mersenne31Complex, 3, super::super::Mersenne31Complex3Modulus>();
         assert_eq!(
             BabyBear4::order_limbs(),
             power_limbs(2013265921, 4).as_slice()
         );
         assert_eq!(Goldilocks3::order_limbs().len(), 3);
         let _ = (KoalaBear4::ONE, Goldilocks2::ONE, Mersenne31Complex::ONE);
+    }
+
+    /// The cubic extension over an extension base: Plonky3's `DTH_ROOT` for `W = 5i`, the order
+    /// `p^6`, and the index and text forms, whose coefficients are themselves elements of a
+    /// degree-2 field.
+    #[test]
+    fn test_the_cubic_extension_of_the_complex_extension() {
+        let p = 2147483647u128;
+        let root = Mersenne31Complex::from_base(Mersenne31::new(634005911));
+        assert_eq!(
+            super::super::Mersenne31Complex3Modulus::frobenius()[1][1],
+            root
+        );
+        assert_eq!(
+            Mersenne31Complex3::order_limbs(),
+            power_limbs(p as u64, 6).as_slice()
+        );
+        assert_eq!(Mersenne31Complex3::characteristic_limbs(), &[p as u64]);
+
+        let complex = |re, im| Mersenne31Complex::new([Mersenne31::new(re), Mersenne31::new(im)]);
+        let a = Mersenne31Complex3::new([complex(1, 2), complex(3, 4), complex(0, 0)]);
+        assert_eq!(
+            Mersenne31Complex3::element_at(1 + 2 * p + 3 * p * p + 4 * p * p * p),
+            Some(a)
+        );
+        assert_eq!(a.to_string(), "[[1, 2], [3, 4], [0, 0]]");
+        assert_eq!(
+            Mersenne31Complex3::from_str("[[1, 2], [3, 4], [0, 0]]"),
+            Ok(a)
+        );
+        for text in [
+            "[[1, 2], [3, 4]]",
+            "[[1, 2], [3, 4], [0, 0]",
+            "[1, 2, 3, 4, 0, 0]",
+        ] {
+            assert!(Mersenne31Complex3::from_str(text).is_err(), "{text}");
+        }
     }
 
     /// The generic extension at the same modulus is the oracle.

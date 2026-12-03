@@ -51,6 +51,9 @@ change to `y` may break the public API.
   (`docs/research/m37-f4-accumulator-profile.md`).
 - `zeebra --task eliminate --eliminate <k>` and `zeebra --task dimension` (#1357): the
   elimination ideal of the first `k` variables, and the Krull dimension, degree and Hilbert series.
+- `fields::Mersenne31Complex3` (#1371), the cubic extension of `Mersenne31Complex` by Plonky3's
+  `x³ − 5i`. `BinomialExtension` and `binomial_extension!` now take any base field of order below
+  2⁶⁴, and the macro takes a `W` that is an expression in parentheses.
 - Binomial extension fields (#1371): `BabyBear4`, `KoalaBear4`, `Goldilocks2`, `Goldilocks3` and
   `Mersenne31Complex`, as `fields::BinomialExtension`, with binomial-modulus multiplication, a
   precomputed Frobenius, norm-based inversion, and the `binomial_extension!` macro.

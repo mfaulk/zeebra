@@ -21,8 +21,8 @@ pub mod two_adic;
 pub use batch_inverse::{batch_inverse, batch_invert};
 pub use binary_field::BinaryFieldElement;
 pub use binomial_extension::{
-    frobenius_table as binomial_frobenius_table, power_limbs as binomial_power_limbs,
-    BinomialExtension, BinomialModulus,
+    base_order as binomial_base_order, frobenius_table as binomial_frobenius_table,
+    power_limbs as binomial_power_limbs, BinomialExtension, BinomialModulus,
 };
 pub use budgeted_generator::{try_primitive_element_with_budget, GeneratorSearchError};
 pub use extension_field::{ExtensionFieldElement, IrreduciblePolynomial};
@@ -169,6 +169,14 @@ crate::binomial_extension!(
     2,
     2147483646,
     "Mersenne-31² = `GF(2³¹ − 1)[i]/(i² + 1)`, the complex extension Circle STARKs use."
+);
+crate::binomial_extension!(
+    Mersenne31Complex3,
+    Mersenne31Complex3Modulus,
+    Mersenne31Complex,
+    3,
+    (Mersenne31Complex::new([0, 5].map(Mersenne31::new))),
+    "(Mersenne-31²)³ = `Mersenne31Complex[x]/(x³ − 5i)`, a 186-bit field."
 );
 
 // === 64-bit prime fields ===
