@@ -738,7 +738,8 @@ not from wherever `main` has moved to since:
 
 ```bash
 git switch -c release/<version> <last-commit-of-the-milestone>
-# Cargo.toml `version`, the `zeebra` entry in Cargo.lock, and in CHANGELOG.md: rename
+# Cargo.toml `version`; the `zeebra` entry in Cargo.lock and in every lockfile with a path
+# dependency on the crate (bindings/python, tools/external/ark-*-driver); in CHANGELOG.md: rename
 # `[Unreleased]` to `[<version>] - <date>`, add a fresh `[Unreleased]` and the link reference.
 # CITATION.cff: `version` and `date-released` (tests/documentation.rs checks the version).
 cargo publish --dry-run --locked --allow-dirty
