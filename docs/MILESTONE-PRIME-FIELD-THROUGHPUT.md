@@ -1,14 +1,17 @@
 # M37 — Prime-Field Throughput and the Exact Quadrants against grobx
 
-**Status:** accepted 2026-12-01, with the owner's decisions in §11.
+**Status:** closed 2026-12-03 as *research delivered*; the report is §13. Accepted 2026-12-01,
+with the owner's decisions in §11.
 **Tracking issue:** [#1426](https://github.com/mfaulk/zeebra/issues/1426).
 **Predecessor:** M36 — Probabilistic Solving and Four-Quadrant Competitiveness with grobx
 ([`MILESTONE-PROBABILISTIC-SOLVING.md`](MILESTONE-PROBABILISTIC-SOLVING.md); tracker #1329, report
 §13): *research delivered, probabilistic target missed*.
 **Planning base:** `main` at `40340ba8` (2026-12-01).
 **Competitor:** grobx v0.155.1, `8005a2a1670a7264617a6f49eeb2618d7fa21701`.
-**Measured at:** nothing is measured here. Every figure is quoted from the note, issue or PR named
-beside it and keeps that source's commit and mode.
+**Measured at:** §13 only: Zeebra `66549b26` (tag `measured/1425-zf`) and, for one memory arm,
+`3778ffd4` (tag `measured/1424-z0`), in publication mode; §13.0 has the builds. Every figure in
+§1–§12 is quoted from the note, issue or PR named beside it and keeps that source's commit and
+mode.
 **Project:** [Zeebra #7](https://github.com/users/mfaulk/projects/7); label `M37`.
 
 **Focus.** M36 ended with the exact dispatcher level with grobx at 64-bit primes on every row but
@@ -221,3 +224,196 @@ K (#1407 ─► #1408) ─► A ─┬─► B (#1414, #1308?) ───┤
 
 Written by I as §13 of this file, in M36 §13's form: header, status per tier, package
 dispositions, one scoreboard per score, remaining gap, negative results.
+
+## 13. Integration report (#1425)
+
+### 13.0 Header
+
+- **ZF:** `origin/main` at `66549b26` (tag `measured/1425-zf`): the shipping dispatcher
+  (`--engine adaptive`) with default arguments, `m34_matrix` built from `git archive` of the tag
+  with `--release` (sha256 `d7e914c53463e02e…`).
+- **Z0:** `3778ffd4` (tag `measured/1424-z0`), the same harness and build
+  ([`research/m37-z0-scores.md`](research/m37-z0-scores.md)).
+- **grobx:** 0.155.1 at `8005a2a1` through `tools/external/grobx-driver`, one thread in every arm,
+  built with `--release` from `main` at `5f4a6201`: default (probabilistic, no bound stated,
+  sha256 `e4e954164d380f47…`), `grobx-certified`, and `grobx-gated`, a *modified* build with every
+  random test closed (#1332, patch `e565321f…`, sha256 `b831630b18593b2f…`).
+- **Builds, both sides:** rustc 1.99.1, `opt-level=3`, thin LTO, 16 codegen units,
+  `-C target-cpu=x86-64-v3` (#1459). M36's figures were built with fat LTO; a Zeebra figure here is
+  not comparable with an M36 figure as a measure of what changed in the code.
+- **Host:** the bench host, publication mode through `tools/bench-job`: CCDs 1–2 reserved, solver
+  CPUs 8–23, 300 s in-solver cap, 16 GiB RSS guard.
+- **Measured at:** `66549b26` (ZF, untouched rows and the memory rows, 2026-12-02 to 2026-12-03)
+  and `3778ffd4` (Z0, as the `z0` arm of the memory job).
+- **Evidence:** [`research/1425-m37-i/`](../research/1425-m37-i/README.md). Every range in this
+  section is printed by `tables.py` there or read off the tables it cites.
+
+### 13.1 Status
+
+| Tier (§7) | Status | Evidence |
+|---|---|---|
+| **Research delivered** | **met** | A and I are complete. Every package has an adopt, defer or reject (§13.2) |
+| **64-bit kernel** | **missed, by two rows** | K's column scan is adopted and its 128-bit lane rejected. D64 on Eco is 0.88–0.90 on three rows and 1.05 on Eco-13; on dense MQ it is 0.99 and 1.01 |
+| **64-bit exact** (E64) | **missed on one row** | Every untouched row is at 0.28–0.84 but Noon-9, at 1.56 |
+| **31-bit exact** (E31) | **missed** | 1.29–2.07 behind on every BabyBear row but Noon-10 (0.38) |
+| **Memory** (M) | **missed on Eco-13** | Returning the basis as rows over shared columns, six of eight cells are inside 1.5× and Eco-13 is at 2.63 and 1.58. With the default output every cell is at 2.05–3.67 |
+| **Stretch** | **missed** | D64 misses on Noon-9 (1.55) and D31 on every regime but Noon |
+
+**M37 is scored _research delivered_.** At 64-bit primes the exact dispatcher is now ahead of grobx
+with its random tests closed on every panel row but Noon-9, at one worker, by 1.2–3.6×. At the
+31-bit field it is still 1.3–2.1× behind, and no package found a change that closes it.
+
+### 13.2 Package dispositions
+
+Hours are solver hours summed over a job's attempts.
+
+| Package | Disposition | Gate figures | Bench hours | Budget |
+|---|---|---|---:|---:|
+| K #1407 | **adopt** | The column scan, on by default ([`reducer-column-scan.md`](research/reducer-column-scan.md)) | 1.31 for both | 3 |
+| K #1408 | **reject**; stays off | Beside the column scan the 128-bit lane is 1.09–1.16× slower on Katsura, Eco and Chandrasekhar-H and 1.69–1.82× on dense MQ, against a rule of 1.10× faster (same note, §6) | | |
+| A #1424 | **done**: Z0, the panel with untouched 31-bit rows, every score, the memory baseline and the fixed gate | E64 missed on Noon-9 only; E31 and M missed ([`m37-z0-scores.md`](research/m37-z0-scores.md)) | 3.99 | 4 |
+| B #1414 | **reject** | The counted conversion and off-lane share is 3.6–7.7% of the call, against 15% on two families ([`m37-lane-conversion-count.md`](research/m37-lane-conversion-count.md)) | 0 | 6 |
+| B #1438, #1486 | **reject**; not built | The sparse-arm census meets its rule to the letter on Katsura and dense MQ, but the arm is 3% of dense MQ's call, so only Katsura could reach 1.2× ([`m37-sparse-arm-runs.md`](research/m37-sparse-arm-runs.md)) | 0 | |
+| B #1308 | **defer** | The laptop stage merged a per-batch rule for conventional F4's lanes, off by default (PR #1480). The bench-host read was not taken | 0 | |
+| C #1416, #1434 | **adopt** | Noon-9 attributed to the reducer search; the lead index is on by default. Switched inside one binary, Noon-9 runs 1.11–1.14× faster and no other row is above 1.017. A two-commit A/B has Katsura-12 and MQ-12 at 1.041 at 2⁶⁴ − 59, a code-placement effect that is not the index (#1488) ([`m37-reducer-index.md`](research/m37-reducer-index.md)) | 0 (development mode) | 1 |
+| C #1421 | **done; no change** | The rule is met (36.8% of corpus rows have a linear generator that leads a variable), but a substitute is taken on 4.6% of rows and on no panel row ([`m37-linear-generator-count.md`](research/m37-linear-generator-count.md)). The preprocessing is #1431, open | 0 | |
+| D #1342 | **adopt** | `ColumnBasis`, a second return type ([`m37-output-type.md`](research/m37-output-type.md)) | 0 | 3 |
+| D #1240 | **adopt** | Id-backed terms on by default: on ÷ off 0.963–0.992 at one worker, peaks down 38–50% on the memory rows with the column basis ([`m37-id-terms-default.md`](research/m37-id-terms-default.md) §8) | 0.80 | |
+| D #1415 | **adopt**, steps 1 and 2 on reducer rows | Shared reducer-row coefficients on by default: peak down 18.6–51.9%, on ÷ off 0.940–1.002 ([`m37-reducer-row-coefficients.md`](research/m37-reducer-row-coefficients.md) §6). Step 3, 2-byte columns, was not built | 0.87 | |
+| D #1410 | **defer** | The laptop prototypes were 1.00–1.17× slower; the bench-host read was not taken ([`monomial-table-probes.md`](research/monomial-table-probes.md)) | 0 | |
+| D #1411 | **merged** (PR #1429) | No bench-host read was taken in this milestone | 0 | |
+| E #1417 | **reject** | The handover at its best boundary is 1.21–1.53× slower than the exact signature engine at 2⁶⁴ − 59 ([`m37-handover-64-bit.md`](research/m37-handover-64-bit.md) §5). #1419–#1423 stay out | 0.76 | 3 |
+| E #1184 item 2 | **reject as built**; follow-up #1496 | The count was a go. The prototype passes its gate at 2⁶⁴ − 59 (1.43× and 1.57×) and fails at 2³¹ − 1 (best 1.18×); it loses at 16 workers ([`m37-row-zero-test.md`](research/m37-row-zero-test.md)). The code is at tag `measured/1184-row-zero-test-prototype`, not on `main` | 0 (development mode) | |
+| E #1292 | **defer** | No route found once #1417 was rejected | 0 | |
+| I #1425 | **done**: this report | §13.3–13.7 | 4.62 | 6 |
+
+12.35 of the 26 budgeted bench hours were spent.
+
+### 13.3 Scoreboard: untouched rows at ZF
+
+Median seconds of the call, 5 repetitions. The five rows over 60 s have 2 or 3: their job stopped
+at 44 of 60 attempts when publication mode refused on machine load, and a refused job cannot be
+resumed. 1 of 524 timed attempts was flagged contaminated and is excluded. Every completed arm on
+a row returns the same basis digest. grobx's default states no bound; grobx gated is exact.
+`@w59` is 2⁶⁴ − 59 and `@wide64` is 2⁶⁴ − 353.
+
+| Row | Exact, 1 | Exact, 16 | grobx default | grobx gated | Exact ÷ default | Exact ÷ gated | Exact@16 ÷ gated |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| eco-12@babybear | 0.99 | 0.90 | 0.35 | 0.52 | 2.82 | 1.89 | 1.72 |
+| eco-13@babybear | 6.11 | 4.63 | 1.71 | 3.16 | 3.58 | 1.93 | 1.46 |
+| eco-14@babybear | 48.76 | 31.66 | 15.35 | 25.75 | 3.18 | 1.89 | 1.23 |
+| gen-chandrasekhar-h-11@babybear | 0.70 | 0.59 | 0.38 | 0.38 | 1.83 | 1.83 | 1.52 |
+| gen-chandrasekhar-h-12@babybear | 3.15 | 2.18 | 1.81 | 1.82 | 1.74 | 1.73 | 1.20 |
+| gen-chandrasekhar-h-13@babybear | 15.61 | 9.43 | 9.97 | 10.05 | 1.57 | 1.55 | 0.94 |
+| gen-chandrasekhar-h-14@babybear | 81.59 | 45.84 | 62.04 | 63.03 | 1.32 | 1.29 | 0.73 |
+| katsura-12@babybear | 1.49 | 0.73 | 0.71 | 0.82 | 2.11 | 1.82 | 0.89 |
+| katsura-13@babybear | 11.77 | 3.37 | 4.86 | 5.69 | 2.42 | 2.07 | 0.59 |
+| mq-full-11-s0@babybear | 0.95 | 0.63 | 0.40 | 0.61 | 2.39 | 1.55 | 1.03 |
+| mq-full-12-s0@babybear | 6.35 | 2.70 | 2.37 | 3.96 | 2.68 | 1.60 | 0.68 |
+| noon-10@babybear | 7.71 | 7.56 | 16.12 | 20.26 | 0.48 | 0.38 | 0.37 |
+| noon-9@babybear | 0.94 | 1.00 | 0.55 | 0.56 | 1.71 | 1.70 | 1.80 |
+| eco-12@wide64 | 1.34 | 1.07 | 1.53 | 1.61 | 0.88 | 0.83 | 0.67 |
+| eco-13@wide64 | 8.73 | 6.12 | 8.33 | 11.09 | 1.05 | 0.79 | 0.55 |
+| eco-14@w59 | 70.15 | 43.88 | 78.90 | 96.88 | 0.89 | 0.72 | 0.45 |
+| eco-14@wide64 | 71.31 | 44.48 | 79.09 | 97.46 | 0.90 | 0.73 | 0.46 |
+| gen-chandrasekhar-h-11@wide64 | 0.86 | 0.60 | 0.98 | 1.02 | 0.88 | 0.84 | 0.59 |
+| gen-chandrasekhar-h-12@wide64 | 3.98 | 2.21 | 4.93 | 5.29 | 0.81 | 0.75 | 0.42 |
+| gen-chandrasekhar-h-13@wide64 | 20.58 | 9.86 | 26.35 | 28.96 | 0.78 | 0.71 | 0.34 |
+| gen-chandrasekhar-h-14@w59 | 108.70 | 48.47 | 148.92 | 166.41 | 0.73 | 0.65 | 0.29 |
+| gen-chandrasekhar-h-14@wide64 | 107.87 | 48.66 | 147.34 | 164.87 | 0.73 | 0.65 | 0.30 |
+| katsura-12@wide64 | 2.46 | 0.78 | 3.59 | 5.00 | 0.69 | 0.49 | 0.16 |
+| katsura-13@w59 | 18.88 | 3.82 | 26.36 | 35.72 | 0.72 | 0.53 | 0.11 |
+| katsura-13@wide64 | 18.82 | 3.82 | 26.35 | 35.73 | 0.71 | 0.53 | 0.11 |
+| mq-full-11-s0@wide64 | 2.82 | 0.75 | 2.78 | 5.14 | 1.01 | 0.55 | 0.15 |
+| mq-full-12-s0@wide64 | 19.18 | 3.42 | 19.41 | 36.01 | 0.99 | 0.53 | 0.09 |
+| noon-10@wide64 | 7.73 | 7.47 | 19.15 | 27.84 | 0.40 | 0.28 | 0.27 |
+| noon-9@wide64 | 0.98 | 1.03 | 0.63 | 0.63 | 1.55 | 1.56 | 1.63 |
+
+The scores, from [`score.md`](../research/1425-m37-i/score.md) (regime geometric means with
+paired-bootstrap 95% intervals):
+
+| Score | Arms | R1 Chandrasekhar-H | R2 Katsura, Eco | R3 dense MQ | R4 Noon | Verdict |
+|---|---|---|---|---|---|---|
+| E31 | exact, 1 ÷ grobx gated, BabyBear | 1.592 (1.581–1.605) | 1.921 (1.909–1.928) | 1.577 (1.550–1.587) | 0.803 (0.796–0.858) | missed on every row but Noon-10 |
+| E64 | exact, 1 ÷ grobx gated, 64-bit | 0.720 (0.716–0.723) | 0.629 (0.627–0.635) | 0.540 (0.538–0.547) | 0.656 (0.653–0.661) | missed: Noon-9 at 1.56 |
+| D31 | exact, 1 ÷ grobx default | 1.604 (1.593–1.620) | 2.681 (2.644–2.691) | 2.531 (2.478–2.567) | 0.906 (0.892–0.961) | reported; missed |
+| D64 | exact, 1 ÷ grobx default | 0.784 (0.781–0.787) | 0.808 (0.806–0.815) | 0.999 (0.998–1.011) | 0.790 (0.783–0.795) | reported; missed: Noon-9 at 1.55 |
+| Q4b31 | exact, 16 ÷ grobx gated | 1.057 (1.052–1.064) | 1.029 (1.019–1.041) | 0.837 (0.821–0.841) | 0.819 (0.816–0.824) | reported; missed |
+| Q4b64 | exact, 16 ÷ grobx gated | 0.374 (0.372–0.375) | 0.252 (0.251–0.262) | 0.118 (0.115–0.128) | 0.660 (0.656–0.684) | reported; missed: Noon-9 at 1.63 |
+| C31, C64 | exact, 1 ÷ `grobx-certified` | < 0.5 | < 0.5 | < 0.5 | < 0.5 | met; strict dominance |
+
+- Z0 was read on the development rows, so ZF ÷ Z0 is stated only on the memory rows (§13.4):
+  0.895–0.974 there.
+- C31 and C64 are met only in the sense of §8: `grobx-certified` was stopped at twice Zeebra's
+  probe time on every row and never finished, so its true time is unknown.
+- Q4b puts Zeebra at 16 workers against grobx at one thread, as §6 defines it.
+- No untouched row is at KoalaBear or 2³¹ − 1; the 31-bit confirmation is at BabyBear.
+
+### 13.4 Memory
+
+The library's peak against grobx's at the call's return, both `call_peak_rss_bytes`, on package
+A's rows: job `d5e55f705997`, three arms, five repetitions, one worker, no attempt flagged. The
+grobx column is Z0's read; the pin has not changed. MiB.
+
+| Row | grobx at return | Z0 | ZF | ZF, column basis | M at Z0 | M at ZF | M, column basis | Call, ZF ÷ Z0 |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| `eco-13@m31` | 60 | 393 | 222 | 159 | 6.50 | 3.67 | 2.63 | 0.956 |
+| `gen-chandrasekhar-h-12@m31` | 107 | 350 | 308 | 156 | 3.28 | 2.88 | 1.46 | 0.969 |
+| `gen-chandrasekhar-h-13@m31` | 366 | 1304 | 1143 | 525 | 3.56 | 3.12 | 1.44 | 0.962 |
+| `katsura-12@m31` | 55 | 182 | 163 | 77 | 3.31 | 2.97 | 1.41 | 0.943 |
+| `eco-13@w59` | 80 | 413 | 206 | 126 | 5.17 | 2.58 | 1.58 | 0.920 |
+| `gen-chandrasekhar-h-12@w59` | 147 | 355 | 301 | 135 | 2.41 | 2.05 | 0.91 | 0.950 |
+| `gen-chandrasekhar-h-13@w59` | 507 | 1303 | 1133 | 449 | 2.57 | 2.24 | 0.89 | 0.974 |
+| `katsura-12@w59` | 72 | 186 | 155 | 54 | 2.57 | 2.15 | 0.75 | 0.895 |
+
+- The gate's time clause holds: no row is slower than at Z0, with either output.
+- The default output is the hash-map polynomial type; the column basis (`f4_columns_reported`,
+  #1342) is what brings a row inside the gate.
+- Eco-13 is the one row outside 1.5× with the column basis. Step 3 of #1415 was not built.
+
+### 13.5 Unscored comparand column
+
+**msolve 0.11.0 on the untouched BabyBear rows**, one attempt a cell, by process wall (startup and
+printing included). Job `e1d9d68d9af1` stopped at 70 of 78 attempts on machine load; Noon-9 and
+two Noon-10 cells were not reached. The table is
+[`msolve.md`](../research/1425-m37-i/msolve.md); msolve's bases were not digested for it.
+
+| Class | Finding |
+|---|---|
+| Exact (`-l 2`) | Zeebra's exact arm takes 0.10–0.35 of msolve's time at one worker on the 11 rows both finish, and 0.05–0.55 at 16. msolve times out on Chandrasekhar-H 14 at one worker |
+| Probabilistic, no bound stated (`-l 44`) | Zeebra's exact arm takes 0.13–1.14 of msolve's time at one worker: slower on Eco-14 only (1.14), level on Eco-13 (1.00) |
+
+Singular and Groebner.jl were not run.
+
+### 13.6 Remaining gap
+
+| Gap | Size | Where the evidence is |
+|---|---|---|
+| The 31-bit field | Exact ÷ grobx gated 1.29–2.07 on BabyBear, Noon-10 aside; against grobx's default 1.32–3.58 | §13.3. The conversion share is 3.6–7.7% of the call (B), so storage is not the cause. The lane's sparse arm is where the 31-bit rows spend their time |
+| Noon-9 | 1.55–1.80 on every score, down from 1.86–2.02 at M36 | §13.3. Noon-10 is 0.27–0.48 |
+| Eco-13 and dense MQ against grobx's default at 64 bits | 1.05 and 0.99–1.01 | §13.3. Against grobx gated the same rows are 0.79 and 0.53–0.55 |
+| Memory on Eco-13 | 2.63 and 1.58 against a gate of 1.5, with the column basis | §13.4 |
+| Scaling of the exact arm on Eco and Noon | 16 workers take 0.62–0.91 of the one-worker time on Eco and 0.97–1.06 on Noon | §13.3 |
+
+### 13.7 Negative results and follow-ups
+
+- **The 128-bit lane for 64-bit primes is slower on the bench host**, the opposite of the laptop's
+  reading (K, #1408).
+- **Per-call coefficient storage has no ceiling worth building for** (B, #1414).
+- **Handover from a signature prefix does not help at 64 bits either** (E, #1417).
+- **A sketch zero test pays at 64 bits and not at 31**, and not under the parallel schedule
+  (E, #1184; follow-up #1496, whose laptop stage has merged).
+- **Substituting linear generators changes almost nothing on the panel** (C, #1421).
+- **The pivot loop's speed depends on code placement.** One loop read from 0.93 to 1.33 of the
+  call across four forms of its source (#1415), and a two-commit A/B moved Katsura-12 and MQ-12 by
+  4% with no change to their code (#1488). A pinned read should follow any edit near it.
+- **`m34_matrix`'s process peak is above the library's on some rows.** It is 735 MiB on
+  Chandrasekhar-H 13 at 2⁶⁴ − 59 where the library's is 449 (#1415's note, §6); where in the
+  harness was not traced.
+- **Tooling:** a job stopped by `mode-refused` cannot be resumed, so a long job loses its tail to
+  one loaded minute. `m37_scoreboard.py extract` on msolve output did not finish in useful time,
+  and the msolve table was read from the journal's walls.
+- **Not done:** the pinned publication read of #1434's index; #1415 step 3; #1410's and #1308's
+  bench reads; a Singular or Groebner.jl column; a 2³¹ − 1 or KoalaBear untouched row.
+- **Release:** a minor version, for the `F4Options` sub-structs (#1304) and the new default
+  fields.

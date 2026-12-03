@@ -21,6 +21,21 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M37**, [prime-field throughput](../MILESTONE-PRIME-FIELD-THROUGHPUT.md#13-integration-report-1425),
+  closed as research delivered (measured at `66549b26`, untouched rows, bench host, both sides
+  built with `--release`):
+  - At 64-bit primes the exact dispatcher takes 0.28–0.84 of the time of grobx with its random
+    tests closed, at one worker, on every row but Noon-9 (1.56). Against grobx's probabilistic
+    default it is at 0.40–1.05, Noon-9 aside (1.55).
+  - At the 31-bit field (BabyBear) it is 1.29–2.07× behind grobx with its random tests closed and
+    1.32–3.58× behind grobx's default, Noon-10 aside. This is the largest gap.
+  - At 16 workers against grobx's one thread it is at 0.09–0.67 at 64 bits and 0.59–1.72 at
+    BabyBear, Noon-9 aside.
+  - Peak memory is 0.75–1.46× grobx's on six of eight memory cells when the basis is returned as
+    rows over shared columns (`f4_columns_reported`); Eco-13 is at 1.58 and 2.63. With the default
+    output it is 2.05–3.67×.
+  - Against msolve 0.11.0's exact mode at BabyBear, Zeebra's exact arm takes 0.10–0.35 of the time
+    at one worker.
 - **M36**, [probabilistic solving](../MILESTONE-PROBABILISTIC-SOLVING.md#13-integration-report-1328),
   closed as research delivered with its probabilistic target missed (measured at `c1dc7157`,
   untouched rows, 64-bit primes, bench host):
