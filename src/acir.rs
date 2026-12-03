@@ -2,9 +2,10 @@
 //! [`Ccs`] (#1368). See `docs/guide/r1cs.md`, *Noir circuits*.
 //!
 //! The reader takes the `main` circuit of one program. It lowers `ASSERT`, and `RANGE`, `AND` and
-//! `XOR` by bit decomposition. A `BRILLIG CALL` is an unconstrained hint: it adds no row, and its
-//! outputs are witnesses like any other. Every other opcode is refused, because dropping one would
-//! leave a system with more solutions than the circuit has.
+//! `XOR` by bit decomposition, and memory by one selector per cell. A `BRILLIG CALL` is an
+//! unconstrained hint: it adds no row, and its outputs are witnesses like any other. Every other
+//! opcode is refused, because dropping one would leave a system with more solutions than the circuit
+//! has.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -83,6 +84,10 @@ pub enum Column {
     Witness(u32),
     /// A bit the lowering of `RANGE`, `AND` or `XOR` introduced.
     Bit,
+    /// Whether a memory index names one cell: 1 or 0.
+    Selector,
+    /// A memory cell after a `WRITE`.
+    Cell,
 }
 
 /// A bit of an operand: a constant, or a column constrained to 0 and 1.
@@ -92,12 +97,26 @@ enum Bit {
     Column(u32),
 }
 
-/// How an introduced bit's value follows from earlier columns.
+/// How an introduced column's value follows from earlier columns.
 #[derive(Clone, Copy, Debug)]
 enum Definition {
-    BitOf { column: u32, bit: usize },
+    BitOf {
+        column: u32,
+        bit: usize,
+    },
     And(Bit, Bit),
     Xor(Bit, Bit),
+    /// 1 where `column` holds `cell`.
+    Selector {
+        column: u32,
+        cell: usize,
+    },
+    /// `written` where `selector` is 1, and `old` elsewhere.
+    Cell {
+        selector: u32,
+        written: u32,
+        old: u32,
+    },
 }
 
 /// `Σ c·x·y + Σ c·x = 0`.
@@ -113,7 +132,7 @@ struct Row<F> {
 pub struct Acir<F: KnownOrder> {
     ccs: Ccs<F>,
     columns: Vec<Column>,
-    /// One per [`Column::Bit`], in column order.
+    /// One per introduced column, in column order.
     definitions: Vec<Definition>,
     row_lines: Vec<usize>,
     private_parameters: Vec<u32>,
@@ -142,7 +161,7 @@ impl<F: KnownOrder> Acir<F> {
     }
 
     /// The constraint system: column 0 the constant one, then the circuit's witnesses in increasing
-    /// order, then the introduced bits.
+    /// order, then the introduced columns.
     pub fn ccs(&self) -> &Ccs<F> {
         &self.ccs
     }
@@ -185,7 +204,8 @@ impl<F: KnownOrder> Acir<F> {
     }
 
     /// The assignment for [`Ccs::evaluate_assignment`] that these witness values determine, the
-    /// introduced bits filled in. A value outside its `RANGE` leaves a nonzero residual.
+    /// introduced columns filled in. A value outside its `RANGE`, or an index past the end of its
+    /// block, leaves a nonzero residual.
     ///
     /// # Errors
     /// [`AcirError::MissingWitness`] where `value` returns `None`.
@@ -193,11 +213,11 @@ impl<F: KnownOrder> Acir<F> {
         let mut z: Vec<F> = Vec::with_capacity(self.columns.len());
         let mut definitions = self.definitions.iter();
         for column in &self.columns {
-            z.push(match column {
+            let value = match column {
                 Column::One => F::one(),
                 Column::Witness(w) => value(*w).ok_or(AcirError::MissingWitness(*w))?,
-                Column::Bit => {
-                    let definition = definitions.next().expect("one definition per bit");
+                Column::Bit | Column::Selector | Column::Cell => {
+                    let definition = definitions.next().expect("one definition per column");
                     let bit = |b: &Bit| match b {
                         Bit::Constant(b) => *b,
                         Bit::Column(c) => z[*c as usize].is_one(),
@@ -208,6 +228,22 @@ impl<F: KnownOrder> Acir<F> {
                         }
                         Definition::And(a, b) => bit(a) && bit(b),
                         Definition::Xor(a, b) => bit(a) != bit(b),
+                        Definition::Selector { column, cell } => {
+                            residue(&z[*column as usize]) == BigUInt::new_from_u64(*cell as u64)
+                        }
+                        Definition::Cell {
+                            selector,
+                            written,
+                            old,
+                        } => {
+                            let source = if z[*selector as usize].is_one() {
+                                written
+                            } else {
+                                old
+                            };
+                            z.push(z[*source as usize]);
+                            continue;
+                        }
                     };
                     if set {
                         F::one()
@@ -215,7 +251,8 @@ impl<F: KnownOrder> Acir<F> {
                         F::zero()
                     }
                 }
-            });
+            };
+            z.push(value);
         }
         Ok(z)
     }
@@ -272,6 +309,14 @@ enum Opcode<F> {
         output: u32,
         bits: usize,
     },
+    /// The block, and its cells.
+    Init(u32, Vec<u32>),
+    Access {
+        write: bool,
+        block: u32,
+        index: u32,
+        value: u32,
+    },
 }
 
 #[derive(Debug)]
@@ -281,6 +326,7 @@ struct Source<F> {
     returns: Vec<u32>,
     hints: Vec<u32>,
     witnesses: BTreeSet<u32>,
+    blocks: BTreeSet<u32>,
     opcodes: Vec<(usize, Opcode<F>)>,
 }
 
@@ -347,7 +393,11 @@ impl<'a> Line<'a> {
 
     /// `w` and digits.
     fn witness(&mut self) -> Option<u32> {
-        let digits = self.peek()?.strip_prefix('w')?;
+        self.named('w')
+    }
+
+    fn named(&mut self, prefix: char) -> Option<u32> {
+        let digits = self.peek()?.strip_prefix(prefix)?;
         if !digits.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
@@ -385,6 +435,24 @@ impl<'a> Line<'a> {
             Some(value) => Ok(Operand::Constant(if negative { -value } else { value })),
             None => self.fail("a witness or an integer"),
         }
+    }
+
+    fn some_witness(&mut self) -> Result<u32, AcirError> {
+        match self.witness() {
+            Some(witness) => Ok(witness),
+            None => self.fail("a witness"),
+        }
+    }
+
+    /// `b<block>[w<index>]`, the block among `blocks`.
+    fn cell(&mut self, blocks: &BTreeSet<u32>) -> Result<(u32, u32), AcirError> {
+        let Some(block) = self.named('b').filter(|b| blocks.contains(b)) else {
+            return self.fail("a block that an INIT above names");
+        };
+        self.expect(&["["])?;
+        let index = self.some_witness()?;
+        self.expect(&["]"])?;
+        Ok((block, index))
     }
 
     fn bits(&mut self) -> Result<usize, AcirError> {
@@ -499,6 +567,7 @@ impl<F: KnownOrder> Source<F> {
             public,
             returns,
             hints: Vec::new(),
+            blocks: BTreeSet::new(),
             opcodes: Vec::new(),
         };
 
@@ -595,7 +664,46 @@ impl<F: KnownOrder> Source<F> {
                 }
                 return line.end();
             }
-            "INIT" | "READ" | "WRITE" | "CALL" => {
+            "INIT" => {
+                // The databus, which a backend may tie to another circuit.
+                if let Some(kind @ ("CALLDATA" | "RETURNDATA")) = line.peek() {
+                    return Err(AcirError::UnsupportedOpcode {
+                        line: line.number,
+                        opcode: format!("INIT {kind}"),
+                    });
+                }
+                let Some(block) = line.named('b') else {
+                    return line.fail("a block");
+                };
+                line.expect(&["="])?;
+                let cells = line.witnesses()?;
+                if !self.blocks.insert(block) {
+                    return line.fail("a block that no INIT above names");
+                }
+                Opcode::Init(block, cells)
+            }
+            "READ" => {
+                let value = line.some_witness()?;
+                line.expect(&["="])?;
+                let (block, index) = line.cell(&self.blocks)?;
+                Opcode::Access {
+                    write: false,
+                    block,
+                    index,
+                    value,
+                }
+            }
+            "WRITE" => {
+                let (block, index) = line.cell(&self.blocks)?;
+                line.expect(&["="])?;
+                Opcode::Access {
+                    write: true,
+                    block,
+                    index,
+                    value: line.some_witness()?,
+                }
+            }
+            "CALL" => {
                 return Err(AcirError::UnsupportedOpcode {
                     line: line.number,
                     opcode: name.to_owned(),
@@ -615,6 +723,8 @@ impl<F: KnownOrder> Source<F> {
                 operands.iter().for_each(|o| self.mention(o));
                 self.witnesses.insert(*output);
             }
+            Opcode::Init(_, cells) => self.witnesses.extend(cells),
+            Opcode::Access { index, value, .. } => self.witnesses.extend([index, value]),
         }
         self.opcodes.push((line.number, opcode));
         Ok(())
@@ -639,6 +749,10 @@ struct Lowering<'a, F: KnownOrder> {
     rows: Vec<Row<F>>,
     /// The bits of a column already decomposed at a width.
     decomposed: BTreeMap<(u32, usize), Vec<Bit>>,
+    /// Each block's cells, as columns.
+    memory: BTreeMap<u32, Vec<u32>>,
+    /// The selectors of an index column into a block of a length.
+    selected: BTreeMap<(u32, usize), Vec<u32>>,
 }
 
 impl<F: KnownOrder> Lowering<'_, F> {
@@ -657,6 +771,8 @@ impl<F: KnownOrder> Lowering<'_, F> {
             definitions: Vec::new(),
             rows: Vec::new(),
             decomposed: BTreeMap::new(),
+            memory: BTreeMap::new(),
+            selected: BTreeMap::new(),
         };
         // Every width below this one has 2^bits <= p; from it up, every residue fits.
         let field_bits = highest_set_bit(F::order_limbs()).map_or(0, |b| b + 1);
@@ -664,6 +780,16 @@ impl<F: KnownOrder> Lowering<'_, F> {
         for (line, opcode) in source.opcodes {
             check_deadline(started, limits)?;
             match opcode {
+                Opcode::Init(block, cells) => {
+                    let cells = cells.iter().map(|w| column_of[w]).collect();
+                    lowering.memory.insert(block, cells);
+                }
+                Opcode::Access {
+                    write,
+                    block,
+                    index,
+                    value,
+                } => lowering.access(line, write, block, column_of[&index], column_of[&value])?,
                 Opcode::Assert(terms) => {
                     let mut row = Row {
                         line,
@@ -732,9 +858,9 @@ impl<F: KnownOrder> Lowering<'_, F> {
         Ok(())
     }
 
-    fn new_bit(&mut self, definition: Definition) -> Result<u32, AcirError> {
+    fn new_column(&mut self, kind: Column, definition: Definition) -> Result<u32, AcirError> {
         bound(self.columns.len() + 1, self.limits.max_wires, "wires")?;
-        self.columns.push(Column::Bit);
+        self.columns.push(kind);
         self.definitions.push(definition);
         Ok(self.columns.len() as u32 - 1)
     }
@@ -768,7 +894,7 @@ impl<F: KnownOrder> Lowering<'_, F> {
             let bit = if bits == 1 {
                 column
             } else {
-                self.new_bit(Definition::BitOf { column, bit: index })?
+                self.new_column(Column::Bit, Definition::BitOf { column, bit: index })?
             };
             self.push(Row {
                 line,
@@ -782,6 +908,81 @@ impl<F: KnownOrder> Lowering<'_, F> {
         }
         self.decomposed.insert((column, bits), result.clone());
         Ok(result)
+    }
+
+    fn access(
+        &mut self,
+        line: usize,
+        write: bool,
+        block: u32,
+        index: u32,
+        value: u32,
+    ) -> Result<(), AcirError> {
+        let cells = self.memory[&block].clone();
+        let selectors = self.select(line, index, cells.len())?;
+        let one = F::one();
+        for (cell, (&selector, &old)) in selectors.iter().zip(&cells).enumerate() {
+            // s·(value - old), which is 0 on a read and the cell's change on a write.
+            let mut row = Row {
+                line,
+                products: vec![(one, selector, value), (-one, selector, old)],
+                linear: Vec::new(),
+            };
+            if write {
+                let new = self.new_column(
+                    Column::Cell,
+                    Definition::Cell {
+                        selector,
+                        written: value,
+                        old,
+                    },
+                )?;
+                row.linear.extend([(one, old), (-one, new)]);
+                self.memory.get_mut(&block).expect("initialized")[cell] = new;
+            }
+            self.push(row)?;
+        }
+        Ok(())
+    }
+
+    /// One column per cell: 1 at the cell `index` names and 0 elsewhere. `s_i·(index - i) = 0` leaves
+    /// at most one nonzero, and `Σ s_i = 1` makes it 1 and an index past the end unsatisfiable.
+    fn select(&mut self, line: usize, index: u32, length: usize) -> Result<Vec<u32>, AcirError> {
+        // No index reaches a cell at or past the modulus.
+        let modulus = match F::order_limbs() {
+            [low, high @ ..] if high.iter().all(|w| *w == 0) => *low,
+            _ => u64::MAX,
+        };
+        let length = length.min(usize::try_from(modulus).unwrap_or(usize::MAX));
+        if let Some(known) = self.selected.get(&(index, length)) {
+            return Ok(known.clone());
+        }
+        let one = F::one();
+        let mut selectors = Vec::new();
+        let mut position = F::zero();
+        for cell in 0..length {
+            let definition = Definition::Selector {
+                column: index,
+                cell,
+            };
+            let selector = self.new_column(Column::Selector, definition)?;
+            self.push(Row {
+                line,
+                products: vec![(one, selector, index)],
+                linear: vec![(-position, selector)],
+            })?;
+            selectors.push(selector);
+            position += one;
+        }
+        let mut linear = vec![(-one, 0)];
+        linear.extend(selectors.iter().map(|s| (one, *s)));
+        self.push(Row {
+            line,
+            products: Vec::new(),
+            linear,
+        })?;
+        self.selected.insert((index, length), selectors.clone());
+        Ok(selectors)
     }
 
     /// `Σ 2^i·bit_i = column`.
@@ -818,10 +1019,13 @@ impl<F: KnownOrder> Lowering<'_, F> {
             _ => {}
         }
         let one = F::one();
-        let output = self.new_bit(match gate {
-            Gate::And => Definition::And(a, b),
-            Gate::Xor => Definition::Xor(a, b),
-        })?;
+        let output = self.new_column(
+            Column::Bit,
+            match gate {
+                Gate::And => Definition::And(a, b),
+                Gate::Xor => Definition::Xor(a, b),
+            },
+        )?;
         let (mut products, mut linear) = (Vec::new(), vec![(-one, output)]);
         match (gate, a, b) {
             // 1 - c

@@ -202,19 +202,23 @@ assert!(basis.contains(&MultivariatePolynomial::parse("out", names).unwrap()));
 | `BLACKBOX::RANGE` | The input's bits as new columns, each 0 or 1, and one row for their sum. Nothing, at a width that holds every residue |
 | `BLACKBOX::AND`, `XOR` | Both operands' bits, one row per output bit, and one row for the output. Refused at a width as wide as the field |
 | `BRILLIG CALL` | No row: an unconstrained hint. Its outputs are columns, listed by `hint_outputs` |
-| `INIT`, `READ`, `WRITE`, `CALL`, other black boxes | Refused with `UnsupportedOpcode` |
+| `INIT` | No row: it names the block's cells |
+| `READ`, `WRITE` | One selector column per cell, 1 at the cell the index names, with one row each and one for their sum; then one row per cell. A `WRITE` also adds one new column per cell |
+| `INIT CALLDATA`, `INIT RETURNDATA`, `CALL`, other black boxes | Refused with `UnsupportedOpcode` |
 
 - **The field is the caller's choice.** The text does not name it. Noir's default is the BN254 scalar
   field. An integer at or above the modulus is refused, but a wrong larger field is not detected.
 - **Columns.** Column 0 is the constant one, then each witness the circuit mentions, in increasing
-  order, then the new bits. `columns` says which is which, and `row_lines` gives the line each row
+  order, then the introduced columns. `columns` says which is which, and `row_lines` gives the line each row
   came from.
-- **Checking an assignment.** `assignment` takes the witness values and fills in the bits, ready for
-  `Ccs::evaluate_assignment`. A value outside its range leaves a nonzero residual.
+- **Checking an assignment.** `assignment` takes the witness values and fills in the introduced columns, ready for
+  `Ccs::evaluate_assignment`. A value outside its range, or an index past the end of its block,
+  leaves a nonzero residual.
 - **Scope.** Reading stops after `main`. Text holding a second program is refused.
 
-Adding a range check adds one variable per bit, so `max_wires` is the limit most circuits reach
-first. The survey of the other formats is in
+A range check adds one variable per bit, and a memory access up to two per cell, so `max_wires` is
+the limit most circuits reach first. Accesses that share an index witness and a block length share
+their selectors. The survey of the other formats is in
 [`constraint-formats.md`](../research/constraint-formats.md). An importer for Plonkish exports, and the
 lookups they carry, are the rest of #1368.
 

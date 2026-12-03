@@ -186,6 +186,108 @@ fn test_constant_operands_and_widths() {
     }
 }
 
+/// Every value of the parameters, against the program: one output, and none at an index past the
+/// array's end.
+#[test]
+fn test_memory_agrees_with_the_program() {
+    let read = parse::<Zp7>(fixture!("memory")).unwrap();
+    for i in 0..7 {
+        for out in 0..7 {
+            let a = [5, 1, 4];
+            let expected = a.get(i as usize) == Some(&out);
+            let [a, b, c] = a;
+            assert_eq!(satisfied(&read, &[a, b, c, i, out, out]), expected);
+        }
+    }
+    let write = parse::<Zp7>(fixture!("memory_write")).unwrap();
+    for (i, j) in (0..7).flat_map(|i| (0..7).map(move |j| (i, j))) {
+        let mut a = [5, 1, 4];
+        let [a0, a1, a2] = a;
+        if let Some(cell) = a.get_mut(i as usize) {
+            *cell = 6;
+        }
+        for out in 0..7 {
+            let expected = i < 3 && a.get(j as usize) == Some(&out);
+            let witnesses = [a0, a1, a2, i, 6, j, out, out];
+            assert_eq!(satisfied(&write, &witnesses), expected, "{i} {j} {out}");
+        }
+    }
+}
+
+/// The introduced columns add no solution and lose none.
+#[test]
+fn test_memory_is_not_under_constrained() {
+    let text = circuit(
+        "INIT b0 = [w0, w1]\nWRITE b0[w2] = w3\nREAD w4 = b0[w5]\n\
+         ASSERT w0 = 5\nASSERT w1 = 1\nASSERT w3 = 6",
+    );
+    let circuit = parse::<Zp7>(&text).unwrap();
+    assert_eq!(
+        circuit.columns()[7..],
+        [
+            Column::Selector,
+            Column::Selector,
+            Column::Cell,
+            Column::Cell,
+            Column::Selector,
+            Column::Selector
+        ]
+    );
+    let system = circuit.ccs().expand::<12>().unwrap();
+    let mut rng = StdRng::seed_from_u64(1368);
+    let mut found: Vec<[u64; 3]> = solve_zero_dimensional(&system.polynomials, &mut rng)
+        .unwrap()
+        .iter()
+        .map(|z| [2, 5, 4].map(|i| z[i].to_string().parse().unwrap()))
+        .collect();
+    found.sort_unstable();
+    // (written index, read index, value read)
+    assert_eq!(found, [[0, 0, 6], [0, 1, 1], [1, 0, 5], [1, 1, 6]]);
+}
+
+#[test]
+fn test_memory_blocks_and_indices() {
+    // Two blocks, each with its own cells. One index into both shares its selectors.
+    let text = "INIT b0 = [w0, w1]\nINIT b7 = [w1, w0]\nWRITE b0[w2] = w3\n\
+                READ w4 = b0[w2]\nREAD w5 = b7[w2]";
+    let two = parse::<Zp7>(&circuit(text)).unwrap();
+    assert!(satisfied(&two, &[5, 1, 1, 6, 6, 5]));
+    assert!(!satisfied(&two, &[5, 1, 1, 6, 1, 5]));
+    assert!(!satisfied(&two, &[5, 1, 1, 6, 6, 1]));
+    let count = |column| two.columns().iter().filter(|c| **c == column).count();
+    assert_eq!((count(Column::Selector), count(Column::Cell)), (2, 2));
+
+    // No index reaches a cell past the modulus: 7 is 0 in this field.
+    let cells: Vec<String> = (0..9).map(|i| format!("w{i}")).collect();
+    let text = format!("INIT b0 = [{}]\nREAD w10 = b0[w9]", cells.join(", "));
+    let long = parse::<Zp7>(&circuit(&text)).unwrap();
+    for out in 0..7 {
+        let witnesses = [1, 0, 0, 0, 0, 0, 0, 5, 0, 0, out];
+        assert_eq!(satisfied(&long, &witnesses), out == 1);
+    }
+
+    // An empty block is legal, and any access to it fails.
+    let empty = parse::<Zp7>(&circuit("INIT b0 = []\nREAD w1 = b0[w0]")).unwrap();
+    assert!((0..7).all(|i| !satisfied(&empty, &[i, 0])));
+
+    for opcodes in [
+        "READ w1 = b0[w0]",
+        "WRITE b0[w0] = w1",
+        "INIT b0 = [w0]\nREAD w1 = b1[w0]",
+        "INIT b0 = [w0]\nINIT b0 = [w0]",
+        "INIT b0 = [w0",
+        "INIT w0 = [w0]",
+        "INIT b0 = [w0]\nREAD w1 = b0[0]",
+        "INIT b0 = [w0]\nWRITE b0[w0] = 1",
+    ] {
+        let line = 3 + opcodes.lines().count();
+        match parse::<Zp7>(&circuit(opcodes)) {
+            Err(AcirError::Syntax { line: found, .. }) => assert_eq!(found, line, "{opcodes}"),
+            other => panic!("{opcodes}: {other:?}"),
+        }
+    }
+}
+
 /// Signs, in every place the printer or the upstream grammar puts one.
 #[test]
 fn test_signs_and_repeated_terms() {
@@ -217,7 +319,12 @@ fn test_what_is_not_lowered_is_refused() {
         opcode: opcode.to_owned(),
     };
     let refused = |text: &str| parse::<Zp7>(text).unwrap_err();
-    assert_eq!(refused(fixture!("memory")), unsupported(6, "INIT"));
+    for (text, opcode) in [
+        ("INIT CALLDATA 0 b0 = [w0]", "INIT CALLDATA"),
+        ("INIT RETURNDATA b0 = [w0]", "INIT RETURNDATA"),
+    ] {
+        assert_eq!(refused(&circuit(text)), unsupported(4, opcode));
+    }
     assert_eq!(
         refused(&circuit(
             "BLACKBOX::POSEIDON2_PERMUTATION inputs: [w0], outputs: [w1]"
