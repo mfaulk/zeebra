@@ -2,6 +2,7 @@
 
 mod batch_inverse;
 mod binary_field;
+mod binary_tower;
 mod binomial_extension;
 mod budgeted_generator;
 mod extension_field;
@@ -20,6 +21,7 @@ pub mod two_adic;
 
 pub use batch_inverse::{batch_inverse, batch_invert};
 pub use binary_field::BinaryFieldElement;
+pub use binary_tower::{BinaryTower, TowerWord};
 pub use binomial_extension::{
     base_order as binomial_base_order, frobenius_table as binomial_frobenius_table,
     power_limbs as binomial_power_limbs, BinomialExtension, BinomialModulus,
@@ -178,6 +180,25 @@ crate::binomial_extension!(
     (Mersenne31Complex::new([0, 5].map(Mersenne31::new))),
     "(Mersenne-31²)³ = `Mersenne31Complex[x]/(x³ − 5i)`, a 186-bit field."
 );
+
+// === Binary towers (#1371) ===
+//
+// Binius's tower and basis. See `docs/guide/finite-fields.md`, "Binary towers".
+
+/// GF(2^8) in the binary tower basis. Not interchangeable with [`Gf256`].
+pub type BinaryTower8 = BinaryTower<u8>;
+
+/// GF(2^16) in the binary tower basis.
+pub type BinaryTower16 = BinaryTower<u16>;
+
+/// GF(2^32) in the binary tower basis.
+pub type BinaryTower32 = BinaryTower<u32>;
+
+/// GF(2^64) in the binary tower basis.
+pub type BinaryTower64 = BinaryTower<u64>;
+
+/// GF(2^128) in the binary tower basis.
+pub type BinaryTower128 = BinaryTower<u128>;
 
 // === 64-bit prime fields ===
 

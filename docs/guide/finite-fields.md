@@ -729,4 +729,41 @@ field (all but `Goldilocks3` and `Mersenne31Complex3`), they also check every pr
 `ExtensionFieldElement` at the same modulus, which stays the oracle.
 
 Timings against the generic type and against Plonky3 are #1371's gate and are taken on the bench
-host. Binary towers (Binius) are not here yet.
+host.
+
+## Binary towers
+
+Binius works over a tower of quadratic extensions of GF(2), and `BinaryTower<T>` is that tower in
+the same basis, so a bit pattern means the same element in both:
+
+| Type | Field | Pattern |
+|---|---|---|
+| `BinaryTower8` | GF(2⁸) | `u8` |
+| `BinaryTower16` | GF(2¹⁶) | `u16` |
+| `BinaryTower32` | GF(2³²) | `u32` |
+| `BinaryTower64` | GF(2⁶⁴) | `u64` |
+| `BinaryTower128` | GF(2¹²⁸) | `u128` |
+
+Each level adjoins a root of `X_k² + X_{k−1}X_k + 1` to the one below, starting from
+`X_0² + X_0 + 1` over GF(2). The low half of a pattern is the part in the subfield, so embedding a
+smaller field (`From`) keeps the pattern.
+
+```rust
+use zeebra::{fields::{BinaryTower128, BinaryTower64}, FiniteField, KnownOrder, One};
+
+let a = BinaryTower64::new(0x6b44000404006b44);
+assert_eq!(a * a, BinaryTower64::new(0xc59751e6f1769000)); // Binius's value
+assert_eq!(a * a.inverse(), BinaryTower64::one());
+assert_eq!(BinaryTower128::from(a).square(), BinaryTower128::from(a * a));
+assert_eq!(BinaryTower128::order_limbs(), &[0, 0, 1]);
+```
+
+- **Multiplication** is Karatsuba at each level down to GF(2⁸), which is a log-table lookup. It
+  does not use `PCLMULQDQ`: that needs a change of basis on both operands and on the product.
+- **Inversion** goes through the norm to the level below, down to a lookup at GF(2⁸).
+- **`BinaryTower8` is not `Gf256`.** The two are isomorphic, and the patterns differ. As for
+  `BinaryFieldElement`, the inherent `new` takes a pattern and `FiniteField::new` embeds an integer.
+
+The table lookups are indexed by field elements, so this arithmetic is not constant-time. The
+tests check it against the tower's definition, against products from Binius's test suite, and
+through an isomorphism with the AES field. No timing has been taken.
