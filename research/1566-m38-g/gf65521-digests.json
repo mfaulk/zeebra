@@ -1,0 +1,18 @@
+{
+ "gen-chandrasekhar-h-12@gf65521": {
+  "ms_sha256": "0f4a3e662471dd848b2a1a46919b3cd28b65a9204a10f112a96abcefaecfe81e",
+  "normalized_input_digest": "8aa4176a6e26cd043c90c4e808cd5a789f2cc46199ab067b1fda6549d87cc58c"
+ },
+ "katsura-12@gf65521": {
+  "ms_sha256": "97d6ee5776c2d385d7737c95a6bb000e9a90a5844ad8a05f150eb8d03b495e84",
+  "normalized_input_digest": "955f94f315eddb0a8dfefb1802ed1f256e167532891beefb7bf0981f15715bca"
+ },
+ "mq-full-12-s0@gf65521": {
+  "ms_sha256": "5955aa82d65847da964e713ab151f4a4ec5cf1cfaf63102beda5eab746bdb489",
+  "normalized_input_digest": "b0bf5716749a28fe5764e14c531c2dcb2fc835dec1363bba4a98531b4afad3e6"
+ },
+ "noon-9@gf65521": {
+  "ms_sha256": "4195d23e9e63c92cee546effdd2c50afa2b7bdbcff0a1c26d2bbed1c39eaeaa7",
+  "normalized_input_digest": "3555ddceffde7203a24f84df97229df9393ff6b26b1381cffa43f5e603fddf4d"
+ }
+}
