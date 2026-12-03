@@ -614,7 +614,7 @@ under `bench-reserve run`. The manifest schema is in
 tools/bench-job submit manifest.json          # validates, copies binaries, queues; prints the job id
 tools/bench-reserve.sh reserve                # the job runs inside a reservation
 setsid nohup tools/bench-job run <job-id> > /buildcache/bench-jobs/<job-id>.log 2>&1 < /dev/null &
-tools/bench-job status [<job-id>] [--json]     # queued, running, done, cancelled, failed, interrupted
+tools/bench-job status [<job-id>] [--json]     # queued, running, done, cancelled, refused, failed, interrupted
 tools/bench-job cancel <job-id>               # stops within 10 s (SIGINT to the child)
 tools/bench-job resume <job-id> [--force-uncancel]
 tools/bench-job report <job-id> [--json] [--baseline ARM] [--bound 1.05] [--references refs.json]
@@ -751,7 +751,13 @@ The exit, raw stdout and stderr are journaled before the verdict (`ok`, `failed`
 in flight, whose exit never became durable, and its child dies with it (`PR_SET_PDEATHSIG`). A
 failed try is retried immediately while `run.retries` lasts, and every try is kept. A cancelled try
 is re-run on `resume --force-uncancel`, which journals a `resume` record after the `stop` rather
-than rewriting it.
+than rewriting it. A job stopped `mode-refused` (status `refused`, *Modes* below) continues on a plain
+`resume`: the refusal was the machine's state, and the start conditions are checked again before
+the next attempt. Its `resume` record names that attempt, and the remaining attempts land in the
+same journal. Any other stop (`binary-mismatch`, `input-mismatch`) is a verdict on the job and is
+not lifted. `report` lists each lifted stop under *Provenance* (`provenance.resumed` in `--json`)
+with the stop and resume times. It does not mark the attempts taken afterwards: each attempt's own
+`mode_wait` and contamination record already say what the machine was doing when it ran.
 
 **Modes.** `mode` is `dev` or `publication` and is recorded in the manifest and journal header.
 A dev job runs under the CCD-scoped lock, on whichever lane of `run.cpus` is free (*Lanes* above):
@@ -764,7 +770,7 @@ while they stand. A compiler that starts mid-job therefore holds the next attemp
 where it would otherwise contaminate it (#1090). `run.mode_wait_seconds` (default 0) is one budget
 for the whole run, shared by every attempt's wait (a `resume` starts a fresh one). A wait that would outrun what remains of it
 journals a `mode-refused` stop, naming the attempt, its `waited_seconds` and the refusals, and
-exits 3. Each attempt's exit metadata records its wait as `mode_wait: {waited_seconds, refusals}`.
+exits 3; `resume` continues the job once the machine is quiet. Each attempt's exit metadata records its wait as `mode_wait: {waited_seconds, refusals}`.
 A cancel ends a wait at the next poll. Contamination flagging (below) stays as the backstop for
 whatever starts during an attempt.
 

@@ -556,6 +556,61 @@ class BenchJobTest(unittest.TestCase):
         # A per-attempt budget would have waited two polls here.
         self.assertEqual(stop['waited_seconds'], bj.MODE_POLL_SECONDS)
 
+    # A job refused mid-run resumes without a flag and completes in the same journal, which keeps the stop and the resume (#1543).
+    def test_mode_refused_job_resumes_and_completes(self):
+        m = self.manifest(mode='publication', reps=1)
+        m['run']['mode_wait_seconds'] = 2.5 * bj.MODE_POLL_SECONDS
+        job = self.job(m)
+        error = self.run_with_refusals(job, busy_after={0, 1}, clears=[1, None])[1]
+        self.assertEqual(error.code, bj.EXIT_REFUSED)
+        error = None  # its traceback holds the refused runner's frame, and so the job's run.lock
+        self.assertEqual(len(self.state(job)['attempts']), 2)
+        starts, error = self.run_with_refusals(job, busy_after=set(), clears=[None])
+        self.assertIsNone(error)
+        self.assertEqual(len(starts), 2)
+        state = self.state(job)
+        self.assertEqual([(a['index'], a['try'], a['status']) for a in state['attempts']],
+                         [(i, 0, 'ok') for i in range(4)])
+        self.assertEqual([s['reason'] for s in state['stops']], ['mode-refused', 'complete'])
+        self.assertEqual([(r['reason'], r['next_attempt']) for r in state['resumes']],
+                         [('mode-refused', bj.attempt_id(job, 2, 0))])
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'done')
+
+    # The resume's wait budget is fresh, and a machine still busy stops the job mode-refused again (#1543).
+    def test_mode_refused_resume_can_be_refused_again(self):
+        self.fake_context(compilers=1)
+        job = self.job(self.manifest(mode='publication', reps=1))
+        self.cli('run', job, check=bj.EXIT_REFUSED)
+        self.cli('resume', job, check=bj.EXIT_REFUSED)
+        state = self.state(job)
+        self.assertEqual([s['reason'] for s in state['stops']], ['mode-refused', 'mode-refused'])
+        self.assertEqual(state['attempts'], [])
+
+    # `resume` through the CLI finishes a refused job, and the report names the stop it lifted (#1543).
+    def test_report_names_a_lifted_mode_refusal(self):
+        self.fake_context(compilers=1)
+        job = self.job(self.manifest(mode='publication', reps=1))
+        self.cli('run', job, check=bj.EXIT_REFUSED)
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'refused')
+        self.fake_context()
+        self.cli('resume', job, check=0)
+        doc = json.loads(self.cli('report', job, '--json', check=0).stdout)
+        self.assertEqual(doc['provenance']['stop'], 'complete')
+        self.assertEqual([(r['reason'], r['before_attempt']) for r in doc['provenance']['resumed']],
+                         [('mode-refused', bj.attempt_id(job, 0, 0))])
+        self.assertIn(f'resumed after mode-refused before `{job}:0:0`', self.cli('report', job, check=0).stdout)
+
+    # A stop that is a verdict on the job's inputs is not lifted by resume (#1543).
+    def test_tampered_binary_stop_is_not_resumable(self):
+        job = self.job(self.manifest())
+        copy = self.jobs / job / 'bin' / 'b' / 'child'
+        copy.chmod(0o755)
+        copy.write_bytes(copy.read_bytes() + b'#')
+        self.cli('run', job, check=3)
+        r = self.cli('resume', job, check=3)
+        self.assertIn('is stopped: binary-mismatch', r.stderr)
+        self.assertEqual(self.state(job)['resumes'], [])
+
     # Publication mode starts when the machine is quiet, under an exclusive rather than CCD lock.
     def test_publication_runs_exclusive_when_quiet(self):
         self.fake_context()
