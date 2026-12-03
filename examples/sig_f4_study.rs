@@ -62,7 +62,9 @@
 //!
 //! `--id-terms` (sigf4) holds the signature basis's terms as monomial-table ids
 //! (`SigF4Options::id_terms`, #1240); the basis is unchanged. Without the flag this harness keeps
-//! full terms, though the library default is ids since #1240's decision. `--m M` (with `--generate`) gives the
+//! full terms, though the library default is ids since #1240's decision. `--syzygy-levels`
+//! (sigf4) sets `SigF4Options::syzygy_levels` (#1570); the basis and every count but the store's
+//! masks are unchanged. `--m M` (with `--generate`) gives the
 //! `mq-dense` rows `M` equations instead of `2n`, as #1030's `(n, m)` shapes (`--field gf31` also at
 //! n = 16).
 //!
@@ -177,6 +179,7 @@ struct Args {
     lane: bool,
     lane_min_reuse: Option<usize>,
     id_terms: bool,
+    syzygy_levels: bool,
     equations: Option<usize>,
     symbolic: bool,
     min_frontier: usize,
@@ -224,6 +227,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         lane: false,
         lane_min_reuse: None,
         id_terms: false,
+        syzygy_levels: false,
         equations: None,
         symbolic: false,
         min_frontier: 512,
@@ -292,6 +296,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 )
             }
             "--id-terms" => parsed.id_terms = true,
+            "--syzygy-levels" => parsed.syzygy_levels = true,
             "--run-test" => parsed.run_test = true,
             "--row-sketch" => parsed.row_sketch = true,
             "--tail-store" => parsed.tail_store = true,
@@ -2154,6 +2159,7 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                 prime31_lane: args.lane,
                 prime31_lane_min_reuse: 0,
                 id_terms: args.id_terms,
+                syzygy_levels: args.syzygy_levels,
                 max_live_bytes: args
                     .live_gib
                     .map(|gib| gib << 30)
@@ -2335,6 +2341,7 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
         ("workers", Json::size(args.workers)),
         ("lane", Json::Bool(args.lane)),
         ("id_terms", Json::Bool(args.id_terms)),
+        ("syzygy_levels", Json::Bool(args.syzygy_levels)),
         ("module", Json::string(&args.module)),
         ("rewrite", Json::string(&args.rewrite)),
         ("reverse", Json::Bool(args.reverse)),

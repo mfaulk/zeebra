@@ -156,6 +156,11 @@ pub struct SigF4Options {
     /// many elements left to scan. The reducer chosen is the scan's, so every batch is unchanged.
     /// Off, the search scans every element added since the column's cached search. On by default.
     pub lead_index: bool,
+    /// #1570: answer the syzygy criterion and the syzygy store's covering checks from an index
+    /// of the store's entries by exponent level, 64 entries a word, in place of the mask scan.
+    /// It finds the same earliest dividing entry, so every pair, rejection, batch and basis is
+    /// unchanged; only `pair_work`'s masks and divisibility tests differ. Off by default.
+    pub syzygy_levels: bool,
     /// #1240: hold each signature-basis term as its run-wide monomial-table id and its
     /// coefficient, in place of the monomial, coefficient and additive hash. Every batch and basis
     /// is unchanged. On by default (`docs/research/m37-id-terms-default.md`); off restores the
@@ -259,6 +264,7 @@ impl Default for SigF4Options {
             prime64_lane_min_reuse: 4,
             column_scan: true,
             lead_index: true,
+            syzygy_levels: false,
             id_terms: true,
             shared_coefficients: true,
             lane_min_entries: 0,

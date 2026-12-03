@@ -514,7 +514,11 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         by_index: vec![Vec::new(); inputs.len()],
         ratio_rank: Vec::new(),
         by_ratio: Vec::new(),
-        syzygies: SyzygyStore::new(inputs.len()),
+        syzygies: if options.syzygy_levels {
+            SyzygyStore::with_levels(inputs.len())
+        } else {
+            SyzygyStore::new(inputs.len())
+        },
         basis: Vec::new(),
         lead_masks: Vec::new(),
         lead_index: lead_index::LeadIndex::default(),
