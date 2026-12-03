@@ -70,6 +70,8 @@
 //! `--no-column-scan` (#1407) clears `SigF4Options::column_scan` on the `sig` arm, which reports
 //! `scan_batches` too. `--no-lead-index` (#1434) clears `SigF4Options::lead_index` on the `sig`
 //! arm: the reducer search scans, so one binary reads the index against the scan.
+//! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
+//! final interreduction sweeps in the 31-bit lane.
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
 //! library's `BabyBear` and `KoalaBear` (`u32`-backed); 2^31 - 1 stays `Zp2147483647`.
 //!
@@ -162,6 +164,7 @@ struct Args {
     lane_min_reuse: Option<u32>,
     no_column_scan: bool,
     no_lead_index: bool,
+    interreduction_lane: bool,
     reference_pairs: bool,
     lane16: bool,
     lane_min_entries: usize,
@@ -237,6 +240,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         lane_min_reuse: None,
         no_column_scan: false,
         no_lead_index: false,
+        interreduction_lane: false,
         reference_pairs: false,
         lane16: false,
         lane_min_entries: 0,
@@ -274,6 +278,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--no-column-scan" => a.no_column_scan = true,
             "--no-lead-index" => a.no_lead_index = true,
+            "--interreduction-lane" => a.interreduction_lane = true,
             "--reference-pairs" => a.reference_pairs = true,
             "--lane16" => a.lane16 = true,
             "--lane-min-entries" => {
@@ -758,6 +763,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         small_prime_lane: args.lane16,
         column_scan: !args.no_column_scan,
         lead_index: !args.no_lead_index,
+        interreduction_lane: args.interreduction_lane,
         lane_min_entries: args.lane_min_entries,
         carry: args.carry.map(|(proceed, degree)| {
             use zeebra::grobner::sigf4::carry::{Boundary, Carry, CarryMode};
@@ -2279,6 +2285,7 @@ mod tests {
                     lane_min_reuse: None,
                     no_column_scan: false,
                     no_lead_index: false,
+                    interreduction_lane: false,
                     reference_pairs: false,
                     lane16: false,
                     lane_min_entries: 0,
