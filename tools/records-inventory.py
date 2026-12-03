@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Who reads what under `research/`, and how many bytes a move to a records repository would take (#1301).
+
+    tools/records-inventory.py table [--trace LOG]...   per-directory Markdown table
+    tools/records-inventory.py summary [--trace LOG]... totals only
+    tools/records-inventory.py files [--trace LOG]...   every tracked file: disposition, bytes, path
+    tools/records-inventory.py readers                  every reference: directory, class, file:line
+    tools/records-inventory.py trace LOG -- CMD...      run CMD, append what its Python opens to LOG
+
+Sizes are blob sizes at HEAD (`git ls-tree -l`). Readers come from two sources, because either alone
+misses some: a scan of tracked text for `research/<dir>`, including paths split over string pieces
+(`"research" / "x"`), and a trace of the files Python processes actually open. Rust and shell readers
+are found by the scan only. `docs/research/records-repository.md` says what each column means.
+
+Exit status: 0 done; 2 git could not be read or the tree has no `research/`; `trace` passes on CMD's.
+"""
+
+import argparse
+import collections
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+# Raw measurement output by extension; everything else is a script, a document or a summary.
+RAW = {".gz", ".jsonl", ".log", ".stdout", ".stderr", ".time", ".usage", ".line"}
+# A .json, .csv, .tsv or .txt this large is output, unless its name says summary: CI regenerates
+# those and runs `git diff --exit-code` on them, which passes on anything untracked.
+LARGE = 256 * 1024
+LARGE_KINDS = {".json", ".csv", ".tsv", ".txt"}
+# A raw file CI opens stays as a fixture while its directory's opened raw files total at most this.
+FIXTURE_LIMIT = 4 * 1024 * 1024
+
+TEXT = (".rs", ".py", ".sh", ".toml", ".yml", ".yaml", ".md", ".jl", ".sing", ".json", ".c", ".h")
+# Directory names are captured after `research`, across `/`, quotes, commas and spaces.
+REFERENCE = re.compile(r"""(?<![\w.-])research(?:/|["']\s*[/,]\s*f?["'])([\w.-]+)""")
+# A whole file path, as Rust names one for `include_str!` or a runtime read.
+NAMED = re.compile(r"research/[\w.@+/-]+\.\w+")
+COMMENT = {".rs": ("//",), ".py": ("#",), ".sh": ("#",), ".yml": ("#",), ".toml": ("#",), ".jl": ("#",)}
+
+HOOK = r'''
+import os, sys
+def _install(log, root):
+    busy = []
+    def note(kind, path):
+        path = os.path.realpath(os.path.join(os.getcwd(), os.fsdecode(path)))
+        if path.startswith(root + os.sep + "research" + os.sep):
+            line = "%s\t%s\n" % (kind, os.path.relpath(path, root))
+            fd = os.open(log, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+            os.write(fd, line.encode())
+            os.close(fd)
+    def hook(event, args):
+        if busy or event not in ("open", "os.listdir", "os.scandir", "subprocess.Popen"):
+            return
+        busy.append(1)
+        try:
+            if event == "open" and isinstance(args[0], (str, bytes)):
+                # os.open passes no mode, so the flags decide.
+                write = args[2] & (os.O_WRONLY | os.O_RDWR) if isinstance(args[2], int) else 0
+                note("write" if write else "read", args[0])
+            elif event in ("os.listdir", "os.scandir") and isinstance(args[0], (str, bytes)):
+                note("list", args[0])
+            elif event == "subprocess.Popen" and not isinstance(args[1], (str, bytes)):
+                for arg in args[1]:
+                    if "research/" in os.fsdecode(arg):
+                        note("argv", arg)
+        except (OSError, ValueError, TypeError):
+            pass
+        finally:
+            busy.pop()
+    sys.addaudithook(hook)
+_install(os.environ["ZB_TRACE_LOG"], os.environ["ZB_TRACE_ROOT"])
+'''
+
+
+def repo_root():
+    return os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+
+def tracked(root):
+    """(path, blob id, bytes) of every blob at HEAD."""
+    result = subprocess.run(["git", "-C", root, "ls-tree", "-r", "-l", "-z", "HEAD"], capture_output=True)
+    if result.returncode:
+        raise SystemExit("READ FAILED: " + result.stderr.decode().strip())
+    for entry in result.stdout.decode().split("\0"):
+        if entry:
+            meta, path = entry.split("\t", 1)
+            _, kind, blob, size = meta.split()
+            if kind == "blob":
+                yield path, blob, int(size)
+
+
+def is_raw(path, size):
+    extension = os.path.splitext(path)[1]
+    summary = os.path.basename(path).startswith("summary")
+    return extension in RAW or (extension in LARGE_KINDS and size > LARGE and not summary)
+
+
+def reader_class(path):
+    """The column a reference from `path` goes in."""
+    if path.startswith((".github/", ".githooks/")) or path == "tools/ci-research.sh":
+        return "CI"
+    if path.endswith(".md"):
+        return "docs"
+    if path.startswith(("src/", "tests/", "examples/", "benches/", "bindings/")) or path == "build.rs":
+        return "Rust"
+    return "scripts"
+
+
+def references(path, text):
+    """(directory, line number, is comment) for each `research/<dir>` in `text`."""
+    markers = COMMENT.get(os.path.splitext(path)[1], ())
+    for number, line in enumerate(text.splitlines(), 1):
+        comment = line.lstrip().startswith(markers) if markers else False
+        for match in REFERENCE.finditer(line):
+            before = line[: match.start()]
+            if before.endswith(("docs/", 'docs" / "', "grobner/", "grobx-driver/")):
+                continue
+            yield match.group(1), number, comment
+
+
+def read_traces(paths):
+    """{path: set of kinds} over the trace logs."""
+    opened = collections.defaultdict(set)
+    for path in paths:
+        with open(path, encoding="utf-8") as log:
+            for line in log:
+                kind, _, name = line.rstrip("\n").partition("\t")
+                opened[name].add(kind)
+    return opened
+
+
+def dispositions(files, opened, named):
+    """{path: stay|fixture|move} for the research files in `files`.
+
+    Not raw: stay. Raw and named by Rust or Julia code: a fixture, since the build needs it. Raw and
+    opened by the trace: a fixture if the directory's opened raw files are small enough together,
+    else move, and its CI step with it. Any other raw file: move.
+    """
+    weight = collections.Counter()
+    for path, _, size in files:
+        if is_raw(path, size) and "read" in opened.get(path, ()):
+            weight[path.split("/")[1]] += size
+    result = {}
+    for path, _, size in files:
+        if not is_raw(path, size):
+            result[path] = "stay"
+        elif path in named:
+            result[path] = "fixture"
+        elif "read" in opened.get(path, ()) and weight[path.split("/")[1]] <= FIXTURE_LIMIT:
+            result[path] = "fixture"
+        else:
+            result[path] = "move"
+    return result
+
+
+def megabytes(size):
+    return f"{size / 1e6:.2f}"
+
+
+def inventory(root, traces):
+    everything = list(tracked(root))
+    files = [f for f in everything if f[0].startswith("research/") and f[0].count("/") > 1]
+    if not files:
+        raise SystemExit("READ FAILED: no tracked files under research/")
+    opened = read_traces(traces)
+    names = {path.split("/")[1] for path, _, _ in files}
+    readers = collections.defaultdict(lambda: collections.defaultdict(list))
+    named = set()
+    for path, _, size in everything:
+        if not path.endswith(TEXT) and os.path.splitext(path)[1]:
+            continue
+        # Records quote paths in their provenance fields; that is not a reader.
+        if path.startswith("research/") and not path.endswith((".py", ".sh", ".md", ".rs")):
+            continue
+        if path.endswith(".json") and size > LARGE:
+            continue
+        try:
+            with open(os.path.join(root, path), encoding="utf-8") as handle:
+                text = handle.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if reader_class(path) == "Rust":
+            code = [line for line in text.splitlines() if not line.lstrip().startswith(("//", "#"))]
+            named.update(NAMED.findall("\n".join(code)))
+        for name, number, comment in references(path, text):
+            own = path.startswith(f"research/{name}/")
+            if name in names and not own:
+                kind = "comment" if comment else reader_class(path)
+                readers[name][kind].append(f"{path}:{number}")
+    return everything, files, opened, readers, named
+
+
+def cell(entries):
+    """The first reference and how many more there are."""
+    if not entries:
+        return ""
+    first = min(entries, key=lambda e: (e.startswith("research/"), e))
+    more = len(entries) - 1
+    return f"`{first}`" + (f" +{more}" if more else "")
+
+
+def print_table(files, opened, readers, fate):
+    groups = collections.defaultdict(list)
+    for entry in files:
+        groups[entry[0].split("/")[1]].append(entry)
+    print("| Directory | Files | MB | Raw | Disposition (MB moved) | CI opens | Rust | CI | Scripts | Docs |")
+    print("|---|--:|--:|---|---|--:|---|---|---|--:|")
+    for name, entries in sorted(groups.items(), key=lambda kv: (-sum(e[2] for e in kv[1]), kv[0])):
+        raw = [e for e in entries if is_raw(e[0], e[2])]
+        kinds = collections.Counter(os.path.splitext(e[0])[1].lstrip(".") for e in raw)
+        fates = collections.Counter(fate[e[0]] for e in entries)
+        moved = sum(e[2] for e in entries if fate[e[0]] == "move")
+        label = "+".join(k for k in ("move", "fixture", "stay") if fates[k])
+        read = sum(1 for e in raw if "read" in opened.get(e[0], ()))
+        by = readers[name]
+        print(
+            f"| {name} | {len(entries)} | {megabytes(sum(e[2] for e in entries))} "
+            f"| {' '.join(f'{n} {k}' for k, n in kinds.most_common())} "
+            f"| {label}{f' ({megabytes(moved)})' if moved else ''} | {read or ''} "
+            f"| {cell(by['Rust'])} | {cell(by['CI'])} | {cell(by['scripts'])} | {len(by['docs']) or ''} |"
+        )
+
+
+def print_summary(everything, files, fate):
+    total = sum(size for _, _, size in everything)
+    print("| | Files | MB |\n|---|--:|--:|")
+    print(f"| Tree at HEAD | {len(everything)} | {megabytes(total)} |")
+    print(f"| `research/` | {len(files)} | {megabytes(sum(f[2] for f in files))} |")
+    for kind in ("move", "fixture", "stay"):
+        chosen = [f for f in files if fate[f[0]] == kind]
+        print(f"| {kind} | {len(chosen)} | {megabytes(sum(f[2] for f in chosen))} |")
+    moved = [f for f in files if fate[f[0]] == "move"]
+    print(f"| move, distinct blobs | {len({f[1] for f in moved})} | {megabytes(sum({f[1]: f[2] for f in moved}.values()))} |")
+    print(f"| Tree after the move | {len(everything) - len(moved)} | {megabytes(total - sum(f[2] for f in moved))} |")
+
+
+def trace(root, log, command):
+    with tempfile.TemporaryDirectory() as directory:
+        with open(os.path.join(directory, "sitecustomize.py"), "w", encoding="utf-8") as handle:
+            handle.write(HOOK)
+        env = dict(os.environ, ZB_TRACE_LOG=os.path.abspath(log), ZB_TRACE_ROOT=root)
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [directory, env.get("PYTHONPATH")]))
+        return subprocess.run(command, env=env).returncode
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("table", "summary", "files", "readers"):
+        commands.add_parser(name).add_argument("--trace", action="append", default=[])
+    tracer = commands.add_parser("trace")
+    tracer.add_argument("log")
+    tracer.add_argument("argv", nargs=argparse.REMAINDER)
+    options = parser.parse_args()
+    root = repo_root()
+    if options.command == "trace":
+        argv = options.argv[1:] if options.argv[:1] == ["--"] else options.argv
+        if not argv:
+            parser.error("trace needs a command")
+        return trace(root, options.log, argv)
+    everything, files, opened, readers, named = inventory(root, options.trace)
+    fate = dispositions(files, opened, named)
+    if options.command == "table":
+        print_table(files, opened, readers, fate)
+    elif options.command == "summary":
+        print_summary(everything, files, fate)
+    elif options.command == "readers":
+        for name in sorted(readers):
+            for kind, entries in sorted(readers[name].items()):
+                for entry in entries:
+                    print(f"{name}\t{kind}\t{entry}")
+    else:
+        for path, _, size in files:
+            print(f"{fate[path]}\t{size}\t{path}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except SystemExit as stop:
+        if isinstance(stop.code, str):
+            print(stop.code, file=sys.stderr)
+            sys.exit(2)
+        raise
