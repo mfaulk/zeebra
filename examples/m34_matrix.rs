@@ -1258,6 +1258,8 @@ fn solve(record: &Record, args: &Args) -> Result<Vec<(&'static str, Json)>, Stri
                 ("2147483647", 32) => run::<32, Zp2147483647>(record, args),
                 ("2147483647", 33) => run::<33, Zp2147483647>(record, args),
                 ("2147483647", 35) => run::<35, Zp2147483647>(record, args),
+                ("2147483647", 89) => run::<89, Zp2147483647>(record, args),
+                ("2147483647", 194) => run::<194, Zp2147483647>(record, args),
                 (p, n) => return Err(format!("no instantiation for p = {p} with {n} variables")),
             }
         };
