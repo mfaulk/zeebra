@@ -4,11 +4,11 @@ use std::{
     num::NonZeroUsize,
     time::{Duration, Instant},
 };
-const REVISION: &str = "8005a2a1670a7264617a6f49eeb2618d7fa21701";
+const REVISION: &str = "0ac297af76c594162e0de80578be9a84e0d3d795";
 #[global_allocator]
 static GLOBAL: grobx::Allocator = grobx::Allocator;
 fn identity() -> Value {
-    json!({"contract":1,"revision":REVISION,"version":grobx::VERSION,
+    json!({"contract":2,"revision":REVISION,"version":grobx::VERSION,
         "build":env!("GROBX_DRIVER_ID"),"build_metadata":env!("GROBX_DRIVER_BUILD"),
         "allocator":"system (grobx::Allocator forwards to std::alloc::System)",
         "isa":if cfg!(all(target_feature="avx2",target_feature="bmi2",target_feature="fma")){"x86-64-v3"}else{"other"}})
@@ -183,6 +183,15 @@ fn basis_digests(
     }
     Ok((hex(hasher), hex(document)))
 }
+struct Reply {
+    basis: Option<String>,
+    cofactors: Option<String>,
+    certified: Option<bool>,
+    flaw: Option<String>,
+    stopped: Option<&'static str>,
+    stats: grobx::Stats,
+    report: Option<String>,
+}
 fn solve(input: &Value) -> Result<Value, String> {
     let start = Instant::now();
     let variables = strings(input, "variables")?;
@@ -231,13 +240,11 @@ fn solve(input: &Value) -> Result<Value, String> {
         order
     };
     let grobx_order = order.to_string();
-    // A multi-worker request is refused unless it is #966's thread probe, which asks the library
-    // for `workers` threads to observe how many it computes on; no timing row uses it.
-    let workers = input["workers"].as_u64().unwrap_or(0) as usize;
-    let probe = input["threads_probe"].as_bool() == Some(true);
-    if workers != 1 && !(probe && workers > 1) {
-        return Err("this revision computes on one thread".into());
-    }
+    // #1549: grobx's own default is every thread of the machine, so the count is always stated.
+    let workers = input["workers"]
+        .as_u64()
+        .and_then(|n| NonZeroUsize::new(n as usize))
+        .ok_or("workers must be a positive thread count")?;
     let mode = input["mode"].as_str().ok_or("missing mode")?;
     let digest_only = match input.get("digest_only") {
         None => false,
@@ -251,16 +258,23 @@ fn solve(input: &Value) -> Result<Value, String> {
         None => true,
         Some(v) => v.as_bool().ok_or("invalid signatures")?,
     };
+    // #1549: `Options::exact_reduction` rules no row zero by a random draw, in unmodified grobx.
+    let exact_reduction = match input.get("exact_reduction") {
+        None => false,
+        Some(v) => v.as_bool().ok_or("invalid exact_reduction")?,
+    };
+    // The checker's error bound: 0, the default, is the exact checker.
+    let checker_error = match input.get("checker_error") {
+        None => 0.0,
+        Some(_) if mode != "certified" => return Err("checker_error needs mode certified".into()),
+        Some(v) => v.as_f64().ok_or("invalid checker_error")?,
+    };
+    let checker = grobx::CheckerMode::from_error(checker_error).ok_or("invalid checker_error")?;
     let header = format!("{}\n{modulus}\n", variables.join(","));
     let mut engine_echo = Vec::new();
-    let mut checker_echo = Vec::new();
     for generator in &generators {
         let text = format!("{header}{generator}\n");
         engine_echo.push(grobx::text::generators(&text).map_err(|e| e.to_string())?);
-        checker_echo.push(grobx_checker::generators(&text).map_err(|e| format!("{e:?}"))?);
-    }
-    if engine_echo != checker_echo {
-        return Err("independent parsers disagree".into());
     }
     let text = format!(
         "{header}{}\n",
@@ -270,35 +284,84 @@ fn solve(input: &Value) -> Result<Value, String> {
             generators.join(",\n")
         }
     );
-    let mut params = grobx::Params::new(
-        order,
-        grobx::Threads::Count(NonZeroUsize::new(workers).unwrap()),
-        0,
-    );
-    params.report = true;
-    params.deadline = Some(Duration::from_nanos(
+    let mut params = grobx::Params::new(order, grobx::Threads::Count(workers), 0);
+    let options = &mut params.options;
+    options.report = true;
+    options.deadline = Some(Duration::from_nanos(
         input["wall_ns"].as_u64().ok_or("missing deadline")?,
     ));
-    params.memory = input["rss_bytes"].as_u64();
-    params.signatures = signatures;
+    options.memory = input["rss_bytes"].as_u64();
+    options.signatures = signatures;
+    options.exact_reduction = exact_reduction;
     if mode == "certified" {
-        params.checker = Some(grobx::CheckerMode::Exact);
-        params.cofactors = true;
+        options.checker = Some(checker);
+        options.cofactors = true;
     }
     let parse_ns = start.elapsed().as_nanos() as u64;
     let start = Instant::now();
-    let outcome = grobx::groebner(&text, &params).map_err(|e| e.to_string())?;
+    let result = grobx::groebner(&text, &params);
     let solve_ns = start.elapsed().as_nanos() as u64;
     // #1476: the peak before a digest-only reply parses the basis, which a full reply never does.
     let call_peak = peak_rss();
+    // At this pin a stop and a rejection are errors that carry the report; the reply keeps
+    // contract 1's `stopped`, `certified` and `flaw` so one reader takes both pins.
+    let outcome = match result {
+        Ok(o) => Reply {
+            basis: Some(o.basis),
+            cofactors: o.cofactors,
+            certified: (mode == "certified").then_some(true),
+            flaw: None,
+            stopped: None,
+            stats: o.stats,
+            report: o.report,
+        },
+        Err(grobx::Error::Stopped {
+            stop,
+            stats,
+            report,
+            ..
+        }) => Reply {
+            basis: None,
+            cofactors: None,
+            certified: None,
+            flaw: None,
+            stopped: Some(stop.name()),
+            stats,
+            report,
+        },
+        Err(grobx::Error::Rejected {
+            flaw,
+            stats,
+            report,
+            ..
+        }) => Reply {
+            basis: None,
+            cofactors: None,
+            certified: Some(false),
+            flaw: Some(flaw),
+            stopped: None,
+            stats,
+            report,
+        },
+        Err(e) => return Err(e.to_string()),
+    };
     let mut output = identity();
     output["input"] = input.clone();
     output["input_text"] = json!(text);
-    output["input_sha256"] = json!(grobx::digest(&text));
+    output["input_sha256"] = json!(
+        Sha256::digest(text.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
     output["lex_route"] = json!(lex_route);
     output["grobx_order"] = json!(grobx_order);
     output["generator_echoes"] = json!(engine_echo);
-    output["checker_echoes"] = json!(checker_echo);
+    output["threads"] = json!(workers.get());
+    output["exact_reduction"] = json!(exact_reduction);
+    output["checker_error"] = json!((mode == "certified").then_some(checker_error));
+    output["stats"] = json!({"rounds":outcome.stats.rounds,"reduced":outcome.stats.reduced,
+        "zero":outcome.stats.zero});
     if digest_only {
         // #1020: Eco-12's certified texts gzip to 1.7 GB, past the journal's output budget.
         let start = Instant::now();
@@ -324,7 +387,7 @@ fn solve(input: &Value) -> Result<Value, String> {
     }
     output["certified"] = json!(outcome.certified);
     output["flaw"] = json!(outcome.flaw);
-    output["stopped"] = json!(outcome.stopped.map(|s| s.name()));
+    output["stopped"] = json!(outcome.stopped);
     output["report"] = json!(outcome.report);
     output["parse_ns"] = json!(parse_ns);
     output["solve_ns"] = json!(solve_ns);
@@ -368,7 +431,8 @@ mod tests {
         assert_eq!(output["input"], input);
         assert_eq!(output["generator_echoes"].as_array().unwrap().len(), 4);
         assert_eq!(output["generator_echoes"][1], "[]:\n");
-        assert_eq!(output["generator_echoes"], output["checker_echoes"]);
+        assert!(output.get("checker_echoes").is_none());
+        assert_eq!(output["threads"], 1);
         assert!(output["basis"].as_str().unwrap().ends_with(":\n"));
         assert!(
             output["report"]
@@ -393,20 +457,57 @@ mod tests {
         let base = json!({"variables":["x"],"modulus":32003,"order":"grevlex","workers":1,
             "mode":"raw","wall_ns":10000000000u64,"rss_bytes":1073741824u64,"generators":["x"]});
         for (key, value) in [
-            ("workers", json!(4)),
+            ("workers", json!(0)),
+            ("workers", Value::Null),
             ("order", json!("grlex")),
             ("mode", json!("cheap")),
             ("modulus", json!(15)),
             ("generators", json!(["z"])),
+            ("exact_reduction", json!("yes")),
+            ("checker_error", json!(0.5)),
         ] {
             let mut input = base.clone();
             input[key] = value;
             assert!(solve(&input).is_err(), "{key}");
         }
-        let mut probe = base.clone();
-        probe["workers"] = json!(16);
-        probe["threads_probe"] = json!(true);
-        assert!(solve(&probe).is_ok(), "the thread probe is accepted");
+        let mut certified = base.clone();
+        certified["mode"] = json!("certified");
+        for bound in [json!(1.0), json!(-0.5), json!("small")] {
+            certified["checker_error"] = bound;
+            assert!(solve(&certified).is_err(), "{}", certified["checker_error"]);
+        }
+    }
+    // #1549: any stated thread count, exact reduction and a bounded checker each return the
+    // default call's basis, and the reply says which arm ran.
+    #[test]
+    fn threads_exact_reduction_and_a_bounded_checker_return_the_same_basis() {
+        for modulus in [32003u64, 2147483647, 18446744073709551557] {
+            let base = json!({"variables":["x","y","z"],"modulus":modulus,"order":"grevlex",
+                "workers":1,"mode":"raw","wall_ns":10000000000u64,"rss_bytes":1073741824u64,
+                "generators":["x^2+y*z-1","x*y+z^2-2","x*z+y^2-3"]});
+            let default = solve(&base).unwrap();
+            assert_eq!(default["exact_reduction"], false);
+            assert!(default["checker_error"].is_null());
+            assert!(default["stats"]["rounds"].as_u64().unwrap() > 0);
+            let mut threaded = base.clone();
+            threaded["workers"] = json!(4);
+            let threaded = solve(&threaded).unwrap();
+            assert_eq!(threaded["basis"], default["basis"]);
+            assert_eq!(threaded["threads"], 4);
+            assert!(threaded["report"].as_str().unwrap().contains(" threads=4 "));
+            let mut exact = base.clone();
+            exact["exact_reduction"] = json!(true);
+            let exact = solve(&exact).unwrap();
+            assert_eq!(exact["basis"], default["basis"]);
+            assert_eq!(exact["exact_reduction"], true);
+            let mut bounded = base.clone();
+            bounded["mode"] = json!("certified");
+            bounded["checker_error"] = json!(1e-9);
+            let bounded = solve(&bounded).unwrap();
+            assert_eq!(bounded["basis"], default["basis"]);
+            assert_eq!(bounded["certified"], true);
+            assert_eq!(bounded["checker_error"], 1e-9);
+        }
     }
     // The digest equals `basis_digest.py`'s on grobx's manual example, the unit and the zero ideal.
     #[test]
@@ -493,7 +594,14 @@ mod tests {
         );
         assert_eq!(digest["basis_reduced_v1"], reduced.unwrap().1);
         assert!(full.get("basis_reduced_v1").is_none());
-        assert!(full["call_peak_rss_bytes"].as_u64() <= full["kernel_peak_rss_bytes"].as_u64());
+        let (call, kernel) = (
+            full["call_peak_rss_bytes"].as_u64().unwrap(),
+            full["kernel_peak_rss_bytes"].as_u64().unwrap(),
+        );
+        // `VmHWM` is the larger of a stored mark and a resident count the kernel keeps in
+        // per-thread batches, so with the other tests' threads running a later read can come out
+        // a page or two lower (4–8 KiB observed, #1549).
+        assert!(call <= kernel + 65536, "call {call} kernel {kernel}");
         assert_eq!(digest["certified"], true);
         assert!(digest["basis"].is_null() && digest["cofactors"].is_null());
         assert_eq!(digest["basis_bytes"], full["basis"].as_str().unwrap().len());

@@ -31,13 +31,31 @@ class InstrumentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'anchor changed'):
             module().replace('kernel kernel', 'kernel', 'counter kernel')
 
-    # A copy of the normal driver at a newer pin is retargeted to the instrumented source, its REVISION and its lock.
-    def test_driver_at_a_newer_pin_is_retargeted_to_the_instrumented_pin(self):
+    # #1549: the driver at grobx 0.202.1 is contract 2, which the instrumented pin cannot build, so
+    # retargeting it is refused, names the commit holding the contract 1 driver, and changes nothing.
+    def test_the_contract_2_driver_is_refused_by_name(self):
         sys.path.insert(0, str(HERE))
         import provision
         with tempfile.TemporaryDirectory() as directory:
             driver = Path(directory) / 'driver'
             shutil.copytree(HERE.parent, driver, ignore=shutil.ignore_patterns('research', 'target'))
+            before = (driver / 'Cargo.toml').read_text()
+            with self.assertRaisesRegex(ValueError, 'contract 1 driver.*02487dce'):
+                provision.retarget(driver)
+            self.assertEqual((driver / 'Cargo.toml').read_text(), before)
+
+    # A contract 1 driver at a newer pin is retargeted to the instrumented source, its REVISION and its lock.
+    def test_a_contract_1_driver_at_a_newer_pin_is_retargeted(self):
+        sys.path.insert(0, str(HERE))
+        import provision
+        newer = '8005a2a1670a7264617a6f49eeb2618d7fa21701'
+        dependency = '{ git = "https://github.com/code1-de/grobx", rev = "' + newer + '" }'
+        with tempfile.TemporaryDirectory() as directory:
+            driver = Path(directory) / 'driver'
+            (driver / 'src').mkdir(parents=True)
+            (driver / 'Cargo.toml').write_text(f'grobx = {dependency}\ngrobx-checker = {dependency}\n')
+            (driver / 'src/main.rs').write_text(
+                f'const REVISION: &str = "{newer}";\njson!({{"contract":1,"revision":REVISION}})\n')
             provision.retarget(driver)
             cargo = (driver / 'Cargo.toml').read_text()
             self.assertIn('grobx = { path = "../source" }', cargo)
