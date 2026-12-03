@@ -12,6 +12,7 @@ use crate::{
         column_basis::{ColumnBasis, Output},
         f4::interreduce::MatrixInterreductionReport,
     },
+    linalg::lane::{LaneRow, LaneWorkspace},
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -33,6 +34,12 @@ pub(super) enum Declined {
 }
 
 type Reduced<const N: usize, F> = (Output<N, F>, MatrixInterreductionReport);
+
+/// The sweep's working row: over the field, or in a lane (#1571).
+enum Sweep<F> {
+    Field(Workspace<F>),
+    Lane(LaneWorkspace<F>),
+}
 
 /// The minimal elements: one per minimal generator of the lead ideal, the earliest inserted on a
 /// tied lead, in ascending lead order.
@@ -186,8 +193,29 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             return Err(Declined::Stopped { elements });
         }
 
+        // #1571: every row in the 31-bit lane, when the switch and the field allow it. A seed keeps
+        // its field row too, as the sweep's input; a reducer's field row is dropped here.
+        let lane = self
+            .options
+            .interreduction_lane
+            .then(F::prime31_lane)
+            .flatten();
+        let mut lanes: Vec<Option<LaneRow>> = Vec::new();
+        if let Some(lane) = &lane {
+            lanes.reserve_exact(rows.len());
+            for (k, row) in rows.iter_mut().enumerate() {
+                lanes.push(Some(LaneRow::from_monic(lane, lane.kernel(), row)));
+                if k >= elements {
+                    *row = Vec::new();
+                }
+            }
+        }
+
         // Tails only: each seed's tail swept against the fixed rows; its own lead is kept.
-        let mut workspace = Workspace::new(ncols);
+        let mut sweep = match lane {
+            Some(lane) => Sweep::Lane(LaneWorkspace::new(lane, ncols)),
+            None => Sweep::Field(Workspace::new(ncols)),
+        };
         let mut reduced = Vec::with_capacity(if as_columns { 0 } else { elements });
         let mut kept: Vec<Vec<(u32, F)>> =
             Vec::with_capacity(if as_columns { elements } else { 0 });
@@ -209,13 +237,26 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             for &dead in &pivot_at[swept..lead] {
                 if dead != NONE {
                     rows[dead as usize] = Vec::new();
+                    if let Some(row) = lanes.get_mut(dead as usize) {
+                        *row = None;
+                    }
                 }
             }
             swept = lead;
-            let (mut out, products) = workspace.reduce(&seed, |c| {
-                let k = pivot_at[c];
-                (c != lead && k != NONE).then(|| rows[k as usize].as_slice())
-            });
+            let (mut out, products) = match &mut sweep {
+                Sweep::Field(workspace) => workspace.reduce(&seed, |c| {
+                    let k = pivot_at[c];
+                    (c != lead && k != NONE).then(|| rows[k as usize].as_slice())
+                }),
+                Sweep::Lane(workspace) => workspace.reduce(&seed, |c| {
+                    let k = pivot_at[c];
+                    if c != lead && k != NONE {
+                        lanes[k as usize].as_ref()
+                    } else {
+                        None
+                    }
+                }),
+            };
             drop(seed);
             debug_assert_eq!(
                 out[0],
@@ -259,7 +300,82 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 #[cfg(test)]
 mod tests {
     use super::minimal;
-    use crate::{poly::MonomialOrder, Monomial};
+    use crate::{
+        fields::{BabyBear, KoalaBear, Mersenne31, PrimeFieldElement64, Zp2147483647, Zp32003},
+        grobner::{
+            benchmark_systems::{cyclic, dense_blocks, eco, katsura, noon, reimer},
+            sigf4::{sig_f4_columns_reported, sig_f4_reported, SigF4Options, SigF4Statistics},
+        },
+        poly::MonomialOrder,
+        FiniteField, Monomial, MultivariatePolynomial,
+    };
+
+    const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+
+    /// The interreduction's counters, which the lane must leave as the field sweep has them.
+    fn counters(s: &SigF4Statistics) -> [usize; 8] {
+        [
+            usize::from(s.interreduction_in_columns),
+            s.interreduction_rows,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+            s.interreduction_peak_nonzeros,
+            s.interreduction_products as usize,
+            s.coefficient_products as usize,
+            s.reduced_basis_elements,
+        ]
+    }
+
+    /// #1571: `system`'s basis and counters with the interreduction lane on equal those with it
+    /// off, as polynomials and as columns, at one worker and on the parallel cascade.
+    fn lane_agrees<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for (workers, parallel_cascade) in [(1, false), (3, true)] {
+            let options = |interreduction_lane| SigF4Options {
+                workers,
+                parallel_cascade,
+                interreduction_lane,
+                ..SigF4Options::default()
+            };
+            let (field, field_stats) = sig_f4_reported(system, GREVLEX, &options(false));
+            let (lane, lane_stats) = sig_f4_reported(system, GREVLEX, &options(true));
+            assert_eq!(lane.unwrap(), field.unwrap(), "{workers} workers");
+            assert!(field_stats.interreduction_in_columns);
+            assert_eq!(counters(&lane_stats), counters(&field_stats));
+            let (field, _) = sig_f4_columns_reported(system, GREVLEX, &options(false));
+            let (lane, _) = sig_f4_columns_reported(system, GREVLEX, &options(true));
+            assert_eq!(
+                lane.unwrap().into_polynomials(),
+                field.unwrap().into_polynomials()
+            );
+        }
+    }
+
+    /// #1571: the lane keeps every basis and counter over the 31-bit primes, on small siblings of
+    /// the kernel rows: Katsura, Eco, dense quadratics, and Cyclic, Noon and Reimer.
+    #[test]
+    fn test_interreduction_lane_keeps_the_basis_and_counters() {
+        assert!(!SigF4Options::default().interreduction_lane);
+        lane_agrees(&katsura::<7, Mersenne31>());
+        lane_agrees(&katsura::<6, BabyBear>());
+        lane_agrees(&eco::<8, Mersenne31>());
+        lane_agrees(&eco::<7, KoalaBear>());
+        lane_agrees(&cyclic::<5, Mersenne31>());
+        lane_agrees(&noon::<5, BabyBear>());
+        lane_agrees(&reimer::<4, Mersenne31>());
+        lane_agrees(&katsura::<6, Zp2147483647>());
+        for seed in 0..3 {
+            lane_agrees(&dense_blocks::<6, Mersenne31>(&[6], seed));
+            lane_agrees(&dense_blocks::<7, BabyBear>(&[7], seed));
+            lane_agrees(&dense_blocks::<7, Zp2147483647>(&[4, 3], seed));
+        }
+    }
+
+    /// #1571: fields without the 31-bit lane ignore the switch.
+    #[test]
+    fn test_interreduction_lane_is_ignored_outside_its_range() {
+        lane_agrees(&katsura::<6, Zp32003>());
+        lane_agrees(&katsura::<6, PrimeFieldElement64<18446744069414584321>>());
+    }
 
     fn m(e: [u32; 3]) -> Monomial<3> {
         Monomial::new(&e)
