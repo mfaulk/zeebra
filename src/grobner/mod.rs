@@ -58,9 +58,10 @@ pub use f4::{
     DegreeProfile, DegreeStatistics, DivmaskCalibration, F4Checkpoint, F4Diagnostics, F4Error,
     F4Lanes, F4Limits, F4Options, F4Pairs, F4Parallel, F4Reduction, F4Statistics, F4Verification,
     Gf2Elimination, GradedEngine, HilbertCounts, HilbertSelection, InterreductionRoute,
-    MatrixInterreduction, MatrixRefusal, MembershipLimits, MembershipStatus, MonteCarloStatistics,
-    MonteCarloZeros, PairMultiples, ParallelForward, ParallelSymbolic, Provenance,
-    ReducerSelection, ReductionStrategy, ResumableError, ScreeningState, SelectionLimits, StopKind,
+    LearnedWork, MatrixInterreduction, MatrixRefusal, MembershipLimits, MembershipStatus,
+    MonteCarloStatistics, MonteCarloZeros, PairMultiples, ParallelForward, ParallelSymbolic,
+    Provenance, ReducerSelection, ReductionStrategy, ReplayCheck, ReplayFallback, ReplayOutcome,
+    ReplayStatistics, ReplayTrace, ResumableError, ScreeningState, SelectionLimits, StopKind,
     SymbolicCounts, WitnessCertificationReport, WitnessError, WitnessLimit, ZeroTestPolicy,
     DIVMASK_BITS, MAX_ZERO_TESTS,
 };

@@ -9,6 +9,11 @@ change to `y` may break the public API.
 
 ### Added
 
+- `grobner::ReplayTrace` (#1190), experimental: `learn` records what a conventional-F4 run kept, and
+  `apply` replays it on another instance of the same shape. Every computed pivot is checked, and the
+  finished basis passes a randomized check or the exact certificate, or full F4 runs. A replayed
+  basis is a `ProbabilisticBasis` under the new `ProbabilisticRoute::TraceReplay`. No existing entry
+  point uses it (`docs/guide/grobner-bases.md`, *Replaying a trace*).
 - `grobner::resultant::bivariate_resultant_checkpointed` (#1228): the reference and predicted
   resultant routes, with their completed sample determinants kept in a file. A killed run continues
   from it (`docs/guide/solving-systems.md`, *Checkpointing a conversion or a resultant*).

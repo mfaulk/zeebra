@@ -26,6 +26,9 @@ pub enum ProbabilisticRoute {
     Signature,
     /// A signature prefix handed over to screened conventional F4.
     Handover,
+    /// A learned conventional-F4 trace replayed ([`ReplayTrace`](super::ReplayTrace)). The replay
+    /// states no bound of its own: `run_bound` is `1.0` and the output check carries the guarantee.
+    TraceReplay,
 }
 
 /// Where a call's seed came from, which decides whom the bound holds against.
