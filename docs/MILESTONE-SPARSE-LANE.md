@@ -7,7 +7,9 @@ No issue is filed and no label exists yet.
 ([`MILESTONE-PRIME-FIELD-THROUGHPUT.md`](MILESTONE-PRIME-FIELD-THROUGHPUT.md); tracker #1426, report
 §13): *research delivered*; the 31-bit exact tier missed.
 **Planning base:** `main` at `02487dce` (2026-12-03), release 0.4.0.
-**Competitor:** grobx v0.155.1, `8005a2a1670a7264617a6f49eeb2618d7fa21701`, unchanged from M37.
+**Competitor:** grobx v0.202.1, to be pinned by package G. Every grobx figure below is against
+v0.155.1 (`8005a2a1670a7264617a6f49eeb2618d7fa21701`), M37's pin, and is superseded once G reads
+(§2a).
 **Measured at:** nothing here is a new measurement. Every figure is quoted from the note, issue or
 report named beside it and keeps that source's commit and mode.
 **Project:** [Zeebra #7](https://github.com/users/mfaulk/projects/7); label `M38` on acceptance.
@@ -69,6 +71,21 @@ Three consequences shape the plan:
 3. **Noon-9 has no sparse arm at all.** The reuse rule keeps every batch on field rows
    (`m37-sparse-arm-runs.md` §6.1). It stays #1416's problem and is not scored here.
 
+## 2a. grobx 0.202.1
+
+Released after M37's read. What its release notes say (<https://grobx.com/whatsnew.html>, read
+2026-12-03; none of it is measured here):
+
+| Change in 0.202.1 | What it does to this plan |
+|---|---|
+| Multi-threaded, all threads by default. Its own tables put it 2.1–2.7× ahead of 0.155 over ℚ, GF(2) and GF(65521), with 0.202 on 8 threads and 0.155 on one | Q4b set Zeebra at 16 workers against grobx at one thread because grobx had one. That comparison is void. The multicore score becomes workers against the same number of threads, and Zeebra's 64-bit lead there (0.09–0.67) has to be re-read |
+| One-thread speed is not stated; memory on one thread is "about the same" as 0.155 | E31 and E64 may or may not have moved. Nothing in §2 can be trusted against the new version until it is read |
+| A new `exact_reduction` option turns the random reduction off | It replaces `grobx-gated`, M36's *modified* build (#1332), with an unmodified exact arm. The E scores become comparisons against shipped grobx |
+| The checker takes an error bound, and is said to be about 50× faster | `grobx-certified` never finished inside twice Zeebra's time, which is all that C31 and C64 rested on. They have to be re-read, and a bounded-error checker arm is a new comparand for Zeebra's probabilistic routes |
+| A redesigned API: parameters moved into `Params::options`; `stopped`, `certified` and `flaw` are gone; a stop is an error | `tools/external/grobx-driver` does not build against it. The port is the first task |
+| The memory ceiling now bounds what grobx allocates, and more threads use more memory | M's denominator is re-read at one thread |
+| Its published tables are at GF(65521) | A 16-bit prime that no Zeebra panel has scored. G reads a few rows there as a reported column |
+
 ## 3. Central bets
 
 - **B0, the scalar loop has slack.** Twelve instructions for a load, a multiply, an add, a
@@ -98,7 +115,8 @@ there.
 
 | WP | Issue | Work | Depends on | Bench host |
 |---|---|---|---|---|
-| A | to file | Freeze Z0 at the planning base. Re-read E31 and the guards on the development rows. Re-take the lane census by arm on current `main`. Attribute the 31-bit call against grobx by stage: products against charges, time per product, and each stage's share | — | yes |
+| G | to file | Port `grobx-driver` to 0.202.1 and pin it. Arms: default, `exact_reduction`, the bounded checker, each at 1 and 16 threads. Read 0.155.1 and 0.202.1 side by side on the development rows at one thread, so every earlier figure can be carried over or retired | — | yes |
+| A | to file | After G. Freeze Z0 at the planning base. Re-read E31 and the guards on the development rows. Re-take the lane census by arm on current `main`. Attribute the 31-bit call against grobx by stage: products against charges, time per product, and each stage's share | — | yes |
 | S | to file | The sparse arm's kernel. Step 1: standalone variants with a control, read on the bench host: tightened scalar, uncorrected step, gather with scalar stores, and the Mersenne fold for 2³¹ − 1. Step 2: build the winner in `src/linalg/lane.rs` behind a switch, with bit-identical tests. Step 3: pinned read | A's Z0 | steps 1 and 3 |
 | R | to file | Short runs. Step 1: count runs of 4 to 7 per pivot and the per-run overhead a segmented pivot would pay. Step 2, on a pass: prototype on top of S's kernel. Step 3: pinned read | S landed or rejected | step 3 |
 | N | to file; #1410 | The remainder. A's attribution names the largest non-kernel stage at 31 bits on two families. One change is built against it: candidates are interreduction on words, the monomial-table probes M37 deferred (#1410), and symbolic preprocessing | A | deciding read |
@@ -163,7 +181,7 @@ M37's, unchanged, so Z0 and the report compare with M37's figures row for row.
 
 ## 8. Budget and stopping
 
-16 bench-session hours: A 4, S 4, R 2, N 2, I 4. One initial experiment and one corrective
+19 bench-session hours: G 3, A 4, S 4, R 2, N 2, I 4. One initial experiment and one corrective
 iteration per package. Insufficient evidence at the cap is *defer*. M37 spent 12.35 of its 26.
 
 grobx is read twice, by A and by I. Go rules read counts where they can. Every build is
@@ -172,13 +190,17 @@ grobx is read twice, by A and by I. Go rules read counts where they can. Every b
 ## 9. Order
 
 ```
-A ─┬─► S (standalone ─► build ─► pinned) ─► R (count ─► build?) ─┐
-   └─► N (stage named by A ─► one change) ────────────────────────┼─► I
+G ─► A ─┬─► S (standalone ─► build ─► pinned) ─► R (count ─► build?) ─┐
+        └─► N (stage named by A ─► one change) ────────────────────────┼─► I
 ```
 
 R's count is laptop work and can be taken while S is on the bench host.
 
 ## 10. Risks
+
+- **grobx 0.202.1 may have moved at one thread.** If G reads it faster there, every target in §7
+  is further off than §2 says, and the 64-bit lead may be gone on some rows. If G reads a change
+  of more than 10% on the scored rows, the tiers are re-set with the owner before A.
 
 - **The standalone read may not predict the engine.** A kernel in isolation has warm caches and
   no surrounding code. M37's 128-bit lane passed on one machine and lost on another, and one loop
@@ -202,7 +224,11 @@ R's count is laptop work and can be taken while S is on the bench host.
    E31 met as the target and widen the milestone to the whole 31-bit call.
 2. **Package N.** It is here because the sparse arm cannot close the gap alone. Dropping it makes
    M38 a single-kernel milestone of about 10 bench hours.
-3. **The budget:** 16 bench-session hours.
+3. **The budget:** 19 bench-session hours.
+6. **grobx 0.202.1.** This draft moves the pin and makes the multicore score threads against
+   threads. The alternative is to finish M38 against 0.155.1 and re-pin afterwards, which keeps
+   M37's figures comparable and scores against a version nobody will be running.
+7. **`grobx-gated` or `exact_reduction`** as the exact arm, once G has read both on the same rows.
 4. **The panel:** M37's unchanged, BabyBear as the confirmation split a second time.
 5. **AVX-512** is out because the bench host lacks it. A second host would change that.
 
