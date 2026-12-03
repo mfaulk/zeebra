@@ -50,6 +50,15 @@ FAKE_RESERVE = ('#!/bin/sh\n[ "$1" = run ] || exit 64\ncpus="$3"\nshift 3\n'
                 '  [ -z "${ZEEBRA_BENCH_RESERVE_LANES:-}" ] || ZEEBRA_BENCHLOCK_GRANTED="${FAKE_GRANT:-$cpus}"\n'
                 '  export ZEEBRA_BENCHLOCK_GRANTED\nfi\n'
                 'exec "$@"\n')
+# A reservation with state, for `drain`: `status` reads it, `reserve` and `release` change and log it.
+DRAIN_RESERVE = ('#!/bin/sh\ncase "$1" in\n'
+                 '  status) [ -e "$DRAIN_STATE" ]; exit ;;\n'
+                 '  reserve) echo reserve >>"$DRAIN_LOG"; : >"$DRAIN_STATE"; exit 0 ;;\n'
+                 '  release) echo release >>"$DRAIN_LOG"; rm -f "$DRAIN_STATE"; exit 0 ;;\n'
+                 '  run) ;;\n  *) exit 64 ;;\nesac\n'
+                 'echo "run $2" >>"$DRAIN_LOG"\n[ -z "${DRAIN_RUN_RC:-}" ] || exit "$DRAIN_RUN_RC"\n'
+                 '[ -n "${ZEEBRA_BENCH_RESERVE_EXCLUSIVE:-}" ] || export ZEEBRA_BENCHLOCK_GRANTED="$3"\n'
+                 'shift 3\nexec "$@"\n')
 COMMIT = 'c0ffee' * 6 + 'c0ff'
 FIXTURE = TOOLS / 'test' / 'fixtures' / 'bench-job-competitive.json'
 K4 = dict(problem='katsura-4', problem_digest='ab' * 32, family='katsura', task='reduced-grobner-basis',
@@ -281,6 +290,117 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual(bj.job_status(self.jobs / first)['state'], 'done')
         self.assertEqual(bj.job_status(self.jobs / second)['state'], 'queued')
         self.assertIn(second, self.cli('status', check=0).stdout)
+
+    def drain_env(self, reserved=False):
+        """A reservation the drain can take and release, logging each call to `drain.log`."""
+        reserve, state = self.tmp / 'drain-reserve.sh', self.tmp / 'reserved'
+        reserve.write_text(DRAIN_RESERVE)
+        reserve.chmod(0o755)
+        if reserved:
+            state.write_text('')
+        self.env.update(ZEEBRA_BENCH_JOB_RESERVE=str(reserve), DRAIN_STATE=str(state),
+                        DRAIN_LOG=str(self.tmp / 'drain.log'))
+        os.environ.update(self.env)
+
+    def drain_log(self):
+        log = self.tmp / 'drain.log'
+        return log.read_text().split() if log.exists() else []
+
+    def marked(self, manifest):
+        r = self.submit_args(manifest, '--unattended')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.split()[-1]
+
+    def submit_args(self, manifest, *args):
+        path = self.tmp / 'manifest.json'
+        path.write_text(json.dumps(manifest))
+        return self.cli('submit', *args, str(path))
+
+    # A drain runs the jobs submitted as unattended, oldest first, and leaves an unmarked job queued.
+    def test_drain_runs_unattended_jobs_in_submit_order(self):
+        self.drain_env()
+        first = self.marked(self.manifest(reps=1))
+        held = self.job(self.manifest(reps=2))
+        second = self.marked(self.manifest(reps=3))
+        self.cli('drain', '--once', check=0)
+        self.assertEqual([bj.job_status(self.jobs / j)['state'] for j in (first, held, second)],
+                         ['done', 'queued', 'done'])
+        self.assertEqual([w for w in self.drain_log() if w.startswith('bench-job-')],
+                         [bj.lock_owner(first), bj.lock_owner(second)])
+        self.assertIn('ok', (self.jobs / f'{first}.log').read_text())
+
+    # A drain takes the reservation for its jobs and releases it once the queue is empty.
+    def test_drain_takes_and_releases_its_own_reservation(self):
+        self.drain_env()
+        job = self.marked(self.manifest(reps=1))
+        self.cli('drain', '--once', check=0)
+        self.assertEqual(self.drain_log(), ['reserve', 'run', bj.lock_owner(job), 'release'])
+
+    # A reservation that stood before the drain is used and left standing.
+    def test_drain_leaves_a_reservation_it_did_not_take(self):
+        self.drain_env(reserved=True)
+        job = self.marked(self.manifest(reps=1))
+        self.cli('drain', '--once', check=0)
+        self.assertEqual(self.drain_log(), ['run', bj.lock_owner(job)])
+
+    # With nothing to run, a drain touches no reservation.
+    def test_drain_of_an_empty_queue_reserves_nothing(self):
+        self.drain_env()
+        self.job(self.manifest(reps=1))
+        self.cli('drain', '--once', check=0)
+        self.assertEqual(self.drain_log(), [])
+
+    # A publication job is not started while its start conditions fail: no reservation, no journal record, exit 1.
+    def test_drain_holds_a_publication_job_while_the_machine_is_busy(self):
+        self.drain_env()
+        self.fake_context(compilers=1)
+        job = self.marked(self.manifest(mode='publication', reps=1))
+        r = self.cli('drain', '--once', check=1)
+        self.assertIn('1 compiler process(es)', r.stdout)
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'queued')
+        self.assertEqual(self.drain_log(), [])
+        self.assertEqual(self.state(job)['stops'], [])
+        self.fake_context()
+        self.cli('drain', '--once', check=0)
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'done')
+
+    # A job stopped mode-refused is resumed by the drain once the machine is quiet.
+    def test_drain_resumes_a_refused_job(self):
+        self.drain_env(reserved=True)
+        self.fake_context(compilers=1)
+        job = self.job(self.manifest(mode='publication', reps=1))
+        self.cli('run', job, check=bj.EXIT_REFUSED)
+        self.cli('unattended', job, check=0)
+        self.fake_context()
+        self.cli('drain', '--once', check=0)
+        state = self.state(job)
+        self.assertEqual([s['reason'] for s in state['stops']], ['mode-refused', 'complete'])
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'done')
+
+    # `unattended --off` withdraws a job from the drain.
+    def test_unattended_off_withdraws_a_job(self):
+        self.drain_env()
+        job = self.marked(self.manifest(reps=1))
+        self.cli('unattended', job, '--off', check=0)
+        self.cli('drain', '--once', check=0)
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'queued')
+
+    # A second drain exits busy while the first holds the lock.
+    def test_only_one_drain_runs(self):
+        self.drain_env()
+        self.jobs.mkdir(parents=True, exist_ok=True)
+        with open(self.jobs / 'drain.lock', 'a') as lock:
+            bj.fcntl.flock(lock, bj.fcntl.LOCK_EX)
+            self.cli('drain', '--once', check=bj.EXIT_BUSY)
+
+    # A job whose runner fails to start is not taken again, so a broken job cannot loop.
+    def test_drain_does_not_retry_a_job_that_failed_to_start(self):
+        self.drain_env()
+        job = self.marked(self.manifest(reps=1))
+        self.env['DRAIN_RUN_RC'] = '64'
+        r = self.cli('drain', '--once', check=0)
+        self.assertIn(f'{job} run rc=64', r.stdout)
+        self.assertEqual(self.drain_log().count('run'), 1)
 
     def fake_context(self, **over):
         snap = dict(at='2026-11-21T00:00:00.000Z', load1=0.5, compilers=0, runner_workers=0, benchlock_open=[],

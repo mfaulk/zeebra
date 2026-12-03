@@ -605,7 +605,7 @@ tools/campaign_manifest.py flags --tier discovery --engine adaptive   # m34_matr
 ## Submitting a benchmark job
 
 `tools/bench-job` (#967) turns a campaign into a job an agent can submit, leave and read back
-later. It is not a service: the job is a directory, the result is its
+later. It keeps no service state: `drain`, below, only starts runners. The job is a directory, the result is its
 [`StudyJournal`](../../tools/external/attempt_journal.py), and the runner is an ordinary process
 under `bench-reserve run`. The manifest schema is in
 [`docs/research/benchmark-schema.md`](../research/benchmark-schema.md) §7.
@@ -680,6 +680,35 @@ shared runners mean nothing. Performance campaigns stay local.
 (every attempt has an outcome, failures included), 3 refused (binary or input hash mismatch, or the
 journal's aggregate budget), 4 cancelled, 75 already running, 64 a usage or manifest error.
 
+**Draining the queue unattended (#1563).** `drain` runs queued jobs so that an agent can submit
+one and leave:
+
+```sh
+tools/bench-job submit --unattended manifest.json   # or, later: tools/bench-job unattended <job-id>
+tools/bench-job drain --once                        # run what can start now, then exit
+systemd-run --user --unit zeebra-bench-drain --collect <checkout>/tools/bench-job drain
+journalctl --user -u zeebra-bench-drain -f          # one line per job started, held or finished
+```
+
+- **Only jobs marked unattended are taken**, oldest submit first. The mark says the job needs no
+  go-ahead of its own. A campaign job does (#1441), so it is submitted without the mark, and
+  `unattended <job-id> --off` withdraws one.
+- **It takes queued jobs and jobs stopped `mode-refused`**, which it resumes. A cancelled, failed
+  or interrupted job is left for whoever reads its log.
+- **A publication job starts only when its start conditions hold.** While they fail the job is
+  logged as held: no reservation is taken and no `mode-refused` record is written.
+- **The reservation is the drain's only while it has work.** It reserves the default CCDs when a
+  job is about to start and none are reserved, and releases them when no job is left to start. A
+  reservation that already stood is used and left standing. A job whose `run.cpus` lie outside the
+  reservation fails to start and is not taken again.
+- **Each job gets one start per pass** and its output goes to `<jobs root>/<job-id>.log`. Without
+  `--once` the drain sleeps `--poll` seconds (default 300) between passes. `--once` exits 0 when
+  nothing is left to start and 1 when a job is still held.
+- **One drain at a time** (`drain.lock` in the jobs root; a second exits 75). SIGTERM lets the job
+  in flight finish and then exits; `cancel <job-id>` is what stops a job.
+
+`<checkout>` should be one that stays on `main`: the unit runs that copy of the script.
+
 **What submit refuses.** A binary whose SHA-256 differs from the manifest; a binary inside a git
 checkout with uncommitted changes, or one at another commit; a build recipe that does not record
 `git archive <commit>`; an argv template naming an unknown field. It copies each binary into the job
@@ -709,6 +738,9 @@ one-time `sudo install -d -o "$USER" /buildcache/bench-jobs`.
     run.lock                flock held by the live runner
     current.json            the attempt in flight, with its start time
     cancel                  a cancel request for the live runner
+    unattended              `drain` may run this job
+  <job-id>.log              the runner's output, when `drain` started it
+  drain.lock                flock held by the live drain
 ```
 
 **Attempts.** The plan is instances × workers × seeds in turn with the arms rotated one place per
