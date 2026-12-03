@@ -2,15 +2,26 @@
 
 **Measured at:** `9cf271a7` (§1–§5: `--features research-adjacent`, `examples/reuse_census.rs`,
 binary sha256 prefix `c34be87888ab77af`), 2026-11-24; and `206d2bf8` (§6, the flat buffer: binary
-sha256 prefix `7b1f65b4450abdd0`), 2026-11-27. Both on a 14-core macOS/arm64 laptop: one worker,
-unpinned, one process at a time, peak RSS not recorded (macOS). §1–§5 ran with nothing else measured
-on the machine; §6 ran while other agents' builds held the load average at 8–17. Evidence:
-[`research/1075-adjacent-reuse/`](../../research/1075-adjacent-reuse/README.md) and
-[`research/1075-flat-buffer/`](../../research/1075-flat-buffer/README.md).
+sha256 prefix `7b1f65b4450abdd0`), 2026-11-27; and `bfb5fbc3` (§7, the hit-rate gate: binary sha256
+prefix `f331cded4c1637e5`), 2026-12-03. All on a 14-core macOS/arm64 laptop: one worker, unpinned,
+one process at a time, peak RSS not recorded (macOS). §1–§5 ran with nothing else measured on the
+machine; §6 ran while other agents' builds held the load average at 8–17, and §7 at 4–10. Evidence:
+[`research/1075-adjacent-reuse/`](../../research/1075-adjacent-reuse/README.md),
+[`research/1075-flat-buffer/`](../../research/1075-flat-buffer/README.md) and
+[`research/1075-flat-gated/`](../../research/1075-flat-gated/README.md).
 
-**Across profiles:** §1–§5 use the default release profile. §6 uses the release profile with thin
-LTO and 16 codegen units. Its ratios are within one binary, and its absolute times are not
-comparable with §3's.
+**Across profiles:** §1–§5 use the default release profile. §6 and §7 use the release profile with
+thin LTO and 16 codegen units. Their ratios are within one binary, and their absolute times are not
+comparable with §3's, nor §7's with §6's: the engine is about twice as fast at `bfb5fbc3`.
+
+**Verdict (2026-12-03, §7): reject the hit-rate gate; the flat buffer stays an opt-in bench-host
+candidate.** The gate keeps a batch's ids only after a batch that served at least 5% of its terms.
+It keeps the hit-rich rows' gain (gated ÷ flat medians 0.985–1.002), and on grid-5×5 it keeps no
+batch's ids. Grid-5×5 still runs at 1.037× [1.029, 1.049] of `off`, and Cyclic-7 at 1.025×. What is
+left is per-row work that any buffer pays to count hits, not the arena the gate removes. Separately,
+#1494 (id-backed terms by default) had made every buffered arm build each row through a per-row
+vector of products. §7.2 removes that vector. Without the fix, the flat buffer loses on every row, so
+#1232's arms cannot be re-run on current `main` as they were.
 
 **Verdict (2026-11-27, §6): opt-in prototype; bench-host candidate on the hit-rich rows; not a
 default.** The flat buffer, one arena of run-wide ids a batch found by lead column, makes the
@@ -268,3 +279,101 @@ The disposition is narrower than the rule:
   the 16-worker symbolic share. The 1–3% gains are near what pinning can move, and this machine was
   loaded throughout. The flat buffer's peak memory (up to 128 MiB on MQ12) must be judged against
   peak RSS, which macOS does not record.
+
+## 7. A hit-rate gate (2026-12-03)
+
+§6.4 named the next step: stop keeping the buffer once a batch serves fewer than some fraction of
+its rows from it. Evidence: [`research/1075-flat-gated/`](../../research/1075-flat-gated/README.md).
+
+### 7.1 The rule §6.4 proposed would switch off every row
+
+#1232's records hold each batch's counters. Replayed offline, the term-weighted hit rate (probes
+skipped ÷ terms) **rises** through the run on every row that has hits, and starts at zero on all of
+them:
+
+| Row | Per-batch rate, first to last |
+|---|---|
+| MQ10 | 0.00 0.00 0.00 0.06 0.13 0.22 0.36 0.91 0.27 0.66 0.60 |
+| Katsura-11 | 0.00 0.00 0.02 0.07 0.15 0.23 0.34 0.50 0.69 0.88 0.95 |
+| Noon-9 | 0.00 0.00 0.00 0.01 0.02 0.05 0.04 0.05 0.06 0.09 0.11 0.20 … 0.95 |
+| grid-5×5 | 0.00 in all 9 batches |
+| Cyclic-7 | 0.00 except 0.46 and 0.55 in batches 10 and 12 |
+
+So a gate that stops once a batch hits too little stops at batch 1 everywhere. The gate has to keep
+watching while it keeps nothing.
+
+### 7.2 Mechanism
+
+`AdjacentMode::FlatGated` (`src/grobner/sigf4/adjacent.rs`, under `research-adjacent`; no default
+changes):
+
+- **Slots always, ids only when the gate is open.** Every batch writes its rows' slots, so the next
+  batch counts its hits exactly as `FlatCount` does. A batch appends its rows' ids to the arena only
+  if the batch before it reached the threshold (`gate_opens`). A slot written by a batch that kept
+  nothing is marked as having nothing to serve.
+- **Threshold: 5% of terms**, `GATE_PERMILLE = 50`. It was fixed before any timed run. Replayed over
+  #1232's counters, with the decision lagged one batch as the engine must, it keeps 97–100% of the
+  flat buffer's skipped probes on every hit-rich row and keeps no ids on grid-5×5.
+- **Memory is returned.** An arena with nothing to hold is dropped, so grid-5×5's buffer peak falls
+  from 22 to 6 MiB (the slot table alone).
+- **The missed-row path now matches shipping's.** Since #1494 made id-backed basis terms the
+  default, the research path collected each row's `(monomial, hash)` pairs into a fresh vector
+  before interning them. The shipping path does not build that vector. The first campaign at
+  `81ed1c8f` measured it: `flat` ÷ `off` on the symbolic stage was 1.00–1.10 on every
+  development row, against 0.64–0.86 in §6. That campaign is void, and its records are kept beside
+  the valid ones. At `bfb5fbc3` a missed row is interned term by term, as `intern_times` does
+  (`RowTerms::product_id`), and `flat` is back to §6's ratios.
+
+Exactness. Every arm returns the same basis digest, and the ten work counters are identical across
+arms on every row. `adjacent::tests` checks, on Katsura-6, Cyclic-5 and Noon-5, that the gated mode
+counts the same hits as `FlatCount` in every batch and keeps a batch's ids exactly when the rule
+says. On Katsura-6 it also checks that a kept batch serves the next.
+
+### 7.3 Timed arms
+
+From `research/1075-flat-gated/tables.md`. Medians over nine repetitions. Ratios are paired per
+repetition with 95% bootstrap intervals. Unpinned laptop figures.
+
+| Row | Set | Solve ms (off) | Symbolic share | Batches kept, gated | Symbolic: flat ÷ off | Symbolic: gated ÷ off | Solve: flat ÷ off | Solve: gated ÷ off | Solve: gated ÷ flat |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| MQ10 / 32003 | dev | 107 | 28.1% | 7 / 11 | 0.936 | 0.960 | 0.979 | 0.992 [0.979, 1.006] | 1.001 [0.990, 1.021] |
+| MQ10 / 2³¹−1 | dev | 102 | 29.4% | 7 / 11 | 0.948 | 0.948 | 0.988 | 0.984 [0.976, 0.996] | 1.002 [0.993, 1.006] |
+| Katsura-11 | dev | 173 | 18.0% | 7 / 11 | 0.783 | 0.785 | 0.963 | **0.954 [0.950, 0.970]** | 0.985 [0.973, 1.014] |
+| Eco-12 | dev | 897 | 10.5% | 19 / 25 | 0.901 | 0.897 | 0.994 | 0.993 [0.984, 1.004] | 0.997 [0.986, 1.014] |
+| MQ11 | dev | 1,643 | 5.1% | 8 / 11 | 0.772 | 0.780 | 0.988 | 0.985 [0.979, 0.993] | 0.996 [0.988, 1.005] |
+| grid-5×5 | nothing to serve | 504 | 69.8% | 0 / 9 | 1.065 | 1.045 | 1.051 | **1.037 [1.029, 1.049]** | 0.990 [0.965, 1.031] |
+| Noon-9 | dev | 571 | 44.2% | 9 / 17 | 0.998 | 1.011 | 1.008 | 1.009 [0.984, 1.021] | 0.994 [0.985, 1.024] |
+| Cyclic-7 | nothing to serve | 44 | 14.5% | 2 / 21 | 1.204 | 1.169 | 1.031 | **1.025 [1.014, 1.037]** | 1.003 [0.986, 1.010] |
+| Noon-8 | adverse control | 86 | 46.7% | 8 / 15 | 1.008 | 1.006 | 1.002 | 0.994 [0.966, 1.015] | 1.001 [0.971, 1.004] |
+| MQ12 | held out | 11,110 | 3.3% | 9 / 12 | 0.788 | 0.792 | 0.997 | 0.992 [0.992, 1.000] | 0.998 [0.992, 1.004] |
+| dense n14 m28 | held out | 480 | 2.4% | 2 / 5 | 1.411 | 1.479 | 1.008 | 1.019 [0.999, 1.022] | 0.996 [0.986, 1.014] |
+
+- **The gate keeps the gain.** On every hit-rich row gated ÷ flat has a median of 0.985–1.002, and
+  the gated solve is 0.954–0.993× of `off` on the five census development rows.
+- **It does not remove the regression.** Grid-5×5 keeps no batch's ids and still pays 4.5% of its
+  symbolic stage. That is about two thirds of what the ungated `flat` pays there. Cyclic-7 keeps two
+  batches and pays 17% of its stage. What remains is the work every row does so the next batch can
+  count its hits: a read and a write in a slot table indexed by run-wide id, and the counters. Which
+  of these dominates was not measured.
+- **The held-out dense row** pays 1.48× of a 2.4% stage. It is within noise of `off` on the solve.
+
+### 7.4 Decision
+
+The rules were fixed in `research/1075-flat-gated/summarize.py`'s docstring before either campaign
+ran, and were not changed after the void one was read. Rule 1 (gated ÷ off upper bound ≤ 1.01 on
+both nothing-to-serve rows) fails, on grid-5×5 at 1.049 and Cyclic-7 at 1.037. Rule 2 (gated ÷ flat
+upper bound ≤ 1.01 on every other development row) fails narrowly: the medians are at most 1.002, but
+four upper bounds are 1.014–1.024, which is this laptop's noise. Rule 3 (no held-out lower bound
+above 1.02) holds. The outcome is **reject the gate**.
+
+- **A gate that still watches cannot be free.** Counting the next batch's hits needs per-row
+  bookkeeping, and on grid-5×5 that alone is a 3.7% solve regression. A gate that stops watching
+  would have to guess when hits begin, and §7.1 shows they begin late: batch 3–5 on the hit-rich
+  rows.
+- **The flat buffer is unchanged in standing.** Its own gain is back to §6's size once the missed-row
+  path matches shipping's (Katsura-11 at 0.963×). It remains an opt-in bench-host candidate. No
+  default is in reach while grid-5×5 and Cyclic-7 pay 2.5–5% for nothing.
+- **For the bench host.** The items in §6.4 stand: a pinned run of `rows.txt` with peak RSS, and the
+  16-worker symbolic share. They can now include `flat-gated` beside `flat`, since the gated arm
+  reports per batch which batches kept their ids.
+
