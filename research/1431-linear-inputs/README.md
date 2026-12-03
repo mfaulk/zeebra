@@ -35,6 +35,10 @@ python3 $H/routes.py $B/m34_matrix "$SCRATCH/linear.json" > $H/routes.jsonl
 python3 $H/routes.py $B/m34_matrix "$SCRATCH/substituted.json" > $H/routes-substituted.jsonl
 ```
 
+**Build the BioModels binaries from the tag `measured/1431-biomodels`.** Its `m34_matrix` has the 11 extra
+variable widths these systems need (17 to 194, at 2³¹ − 1). `main` leaves them out, because each adds to
+every build of that example (#1462).
+
 BioModels models are CC0-1.0 (<https://www.ebi.ac.uk/biomodels/termsofuse>). Release 31's SBML archive
 is 192,581,610 bytes, sha256 `b6fba03e9441157196cf566b493b64f3e2d08a07294786c672c9518a4c110532`:
 

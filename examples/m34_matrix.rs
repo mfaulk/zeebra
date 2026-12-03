@@ -1248,18 +1248,6 @@ fn solve(record: &Record, args: &Args) -> Result<Vec<(&'static str, Json)>, Stri
                   ($p, 25) => run::<25, $f>(record, args), ($p, 34) => run::<34, $f>(record, args),)*
                 // #1442: dense planted MQ's n = 26 rung, over GF(31) only.
                 ("31", 26) => run::<26, Zp31>(record, args),
-                // #1431: steady states of the BioModels networks, at 2^31 - 1 only.
-                ("2147483647", 17) => run::<17, Zp2147483647>(record, args),
-                ("2147483647", 19) => run::<19, Zp2147483647>(record, args),
-                ("2147483647", 23) => run::<23, Zp2147483647>(record, args),
-                ("2147483647", 27) => run::<27, Zp2147483647>(record, args),
-                ("2147483647", 29) => run::<29, Zp2147483647>(record, args),
-                ("2147483647", 30) => run::<30, Zp2147483647>(record, args),
-                ("2147483647", 32) => run::<32, Zp2147483647>(record, args),
-                ("2147483647", 33) => run::<33, Zp2147483647>(record, args),
-                ("2147483647", 35) => run::<35, Zp2147483647>(record, args),
-                ("2147483647", 89) => run::<89, Zp2147483647>(record, args),
-                ("2147483647", 194) => run::<194, Zp2147483647>(record, args),
                 (p, n) => return Err(format!("no instantiation for p = {p} with {n} variables")),
             }
         };
