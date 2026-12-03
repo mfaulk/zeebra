@@ -4,7 +4,7 @@
 //! cargo run --release --features research-reuse --example reuse_census -- \
 //!     --row eco12-wide64|katsura11-m31|mq10-32003|mq10-m31|mq11-goldilocks|dmq-n<N>-m<M>-<field>-s<S>[-u]
 //!     --engine f4|sigf4 [--census] [--tail-store] [--lane] [--stages]
-//!     [--adjacent off|count|reuse|flat|flat-count] [--wall-s 180]
+//!     [--adjacent off|count|reuse|flat|flat-count|flat-gated] [--wall-s 180]
 //!
 //! Without `--census` the run is the timed arm: the engine as it ships at one worker (`--stages` adds
 //! the conventional engine's stage clocks, which cost it a few percent). With `--census`
@@ -26,7 +26,8 @@
 //! `mq12-goldilocks`. Its flat buffer is `flat` (served) and `flat-count` (kept, every row built),
 //! with the rows M35's probe found symbolic-heavy (`docs/research/m35-baseline.md` §2): `noon9-m31`
 //! (`benchmark_systems::noon`, as `m33_qualify` generates it) and `grid5x5-m31`, the
-//! `zb-col-grid-5x5@p31` record of `research/m34-structural-corpus/catalog.json`.
+//! `zb-col-grid-5x5@p31` record of `research/m34-structural-corpus/catalog.json`. `flat-gated` is the
+//! flat buffer behind its hit-rate gate (`AdjacentMode::FlatGated`).
 //!
 //! With `--census` the report's `reuse.summary.store` is #1197's store ledger: eager against lazy
 //! updates of a never-evicting store of the tail-reduced multiples (`grobner::reuse_census`).
@@ -97,6 +98,7 @@ enum Adjacent {
     Reuse,
     Flat,
     FlatCount,
+    FlatGated,
 }
 
 /// A generated row's shape: `m` equations in `n` variables over `field`, support seed `seed`.
@@ -165,6 +167,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                     "reuse" => Adjacent::Reuse,
                     "flat" => Adjacent::Flat,
                     "flat-count" => Adjacent::FlatCount,
+                    "flat-gated" => Adjacent::FlatGated,
                     other => return Err(format!("unknown --adjacent mode {other}")),
                 })
             }
@@ -472,6 +475,7 @@ fn sig_options(args: &Args) -> SigF4Options {
             Adjacent::Reuse => zeebra::grobner::sigf4::adjacent::AdjacentMode::Reuse,
             Adjacent::Flat => zeebra::grobner::sigf4::adjacent::AdjacentMode::Flat,
             Adjacent::FlatCount => zeebra::grobner::sigf4::adjacent::AdjacentMode::FlatCount,
+            Adjacent::FlatGated => zeebra::grobner::sigf4::adjacent::AdjacentMode::FlatGated,
         },
         ..SigF4Options::default()
     }
@@ -650,6 +654,7 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                 Adjacent::Reuse => "reuse",
                 Adjacent::Flat => "flat",
                 Adjacent::FlatCount => "flat-count",
+                Adjacent::FlatGated => "flat-gated",
             }),
         ),
         ("modulus", Json::string(&input.modulus)),
@@ -883,7 +888,7 @@ mod tests {
             reference
         );
         if cfg!(feature = "research-adjacent") {
-            for mode in ["count", "reuse", "flat", "flat-count"] {
+            for mode in ["count", "reuse", "flat", "flat-count", "flat-gated"] {
                 let list = ["--row", row, "--engine", "sigf4", "--adjacent", mode];
                 assert_eq!(digest(&list), reference);
             }

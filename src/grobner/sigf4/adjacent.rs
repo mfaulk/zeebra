@@ -16,6 +16,12 @@
 //! - [`AdjacentMode::Flat`] is the same service from a flat buffer: one arena of ids per batch and
 //!   one slot per run-wide id, found by the row's lead column rather than a hash of
 //!   `(source, mult)`. [`AdjacentMode::FlatCount`] keeps it and builds every row, as `Count` does.
+//! - [`AdjacentMode::FlatGated`] is `Flat` behind a hit-rate gate. Every batch writes its slots,
+//!   so every batch counts its hits, but a batch keeps its rows' ids, the per-term upkeep, only when
+//!   the batch before it served at least [`GATE_PERMILLE`] of its terms from the buffer (or would
+//!   have, had it been kept). The rate climbs through a run on every row that has hits and stays
+//!   at zero on rows that have none, so the gate is a lagged switch that turns on once and pays
+//!   only a slot write per row where nothing repeats.
 
 use std::{collections::HashMap, mem::size_of};
 
@@ -40,6 +46,8 @@ pub enum AdjacentMode {
     Flat,
     /// Keep the flat buffer and count its hits; build every row.
     FlatCount,
+    /// `Flat`, keeping a batch's ids only after a batch whose hit rate reached [`GATE_PERMILLE`].
+    FlatGated,
 }
 
 /// One batch of the census.
@@ -63,6 +71,9 @@ pub struct AdjacentBatch {
     pub mismatches: usize,
     /// Flat modes: rows left out of the buffer because its arena reached its budget.
     pub unbuffered: usize,
+    /// This batch kept its rows' ids for the next one. Always true outside `FlatGated`, short of the
+    /// budget.
+    pub kept: bool,
     /// The buffer handed to the next batch: its ids and its map entries.
     pub retained_bytes: u64,
     /// This batch's symbolic stage, buffer upkeep included.
@@ -84,6 +95,7 @@ impl AdjacentBatch {
             ("saved_probes", u(self.saved_probes)),
             ("mismatches", n(self.mismatches)),
             ("unbuffered", n(self.unbuffered)),
+            ("kept", Json::Bool(self.kept)),
             ("retained_bytes", u(self.retained_bytes)),
             ("symbolic_ns", u(self.symbolic_ns)),
         ])
@@ -97,6 +109,19 @@ type Buffer<const N: usize> = HashMap<(SourceKey, Monomial<N>), Vec<u32>, BuildM
 
 /// The flat arena's default budget, in ids: 256 MiB a batch.
 pub const FLAT_BUDGET: usize = 1 << 26;
+
+/// `FlatGated`'s threshold, in thousandths of a batch's terms served (or servable) from the buffer.
+/// Fixed before any timed run from #1232's per-batch counters.
+pub const GATE_PERMILLE: u64 = 50;
+
+/// Whether the batch after `b` keeps its ids under `FlatGated`.
+pub fn gate_opens(b: &AdjacentBatch) -> bool {
+    b.terms > 0 && b.saved_probes * 1000 >= b.terms * GATE_PERMILLE
+}
+
+/// A slot whose batch did not keep its ids: it records the row, so the next batch counts the hit,
+/// but has nothing to serve.
+const UNKEPT: u32 = u32::MAX;
 
 pub(super) struct Adjacent<const N: usize> {
     mode: AdjacentMode,
@@ -131,6 +156,8 @@ struct Flat {
     /// This batch's; starts at 2, so a slot never written (stamp 0) is never the previous batch's.
     stamp: u32,
     budget: usize,
+    /// This batch appends its rows' ids to `current`.
+    keep: bool,
 }
 
 impl Flat {
@@ -142,7 +169,8 @@ impl Flat {
         slots[at] = slot;
     }
 
-    fn finish(&mut self) {
+    /// Ends the batch; `keep` is whether the next one keeps its ids.
+    fn finish(&mut self, keep: bool) {
         for (lead, slot) in std::mem::take(&mut self.deferred) {
             let taken = self
                 .slots
@@ -154,6 +182,14 @@ impl Flat {
         }
         std::mem::swap(&mut self.previous, &mut self.current);
         self.current.clear();
+        // An arena with nothing to hold gives its memory back.
+        if !self.keep {
+            self.previous = Vec::new();
+        }
+        if !keep {
+            self.current = Vec::new();
+        }
+        self.keep = keep;
         self.stamp += 1;
     }
 
@@ -185,6 +221,7 @@ impl<const N: usize> Adjacent<N> {
             flat: Flat {
                 stamp: 2,
                 budget,
+                keep: mode != AdjacentMode::FlatGated,
                 ..Flat::default()
             },
             batch: AdjacentBatch::default(),
@@ -213,7 +250,7 @@ impl<const N: usize> Adjacent<N> {
         }
         b.terms += terms.len() as u64;
         match self.mode {
-            AdjacentMode::Flat | AdjacentMode::FlatCount => {
+            AdjacentMode::Flat | AdjacentMode::FlatCount | AdjacentMode::FlatGated => {
                 self.flat_row(table, flat_source(key.0), terms, mult, lead, work, out)
             }
             _ => self.map_row(table, key, terms, mult, lead, work, out),
@@ -297,43 +334,62 @@ impl<const N: usize> Adjacent<N> {
             }
         };
         let stamp = self.flat.stamp;
-        let stored = self.flat.slots.get(column as usize).and_then(|s| {
-            (s.stamp + 1 == stamp && s.source == source).then_some(s.offset as usize)
-        });
+        let keep = self.flat.keep;
+        let stored = self
+            .flat
+            .slots
+            .get(column as usize)
+            .and_then(|s| (s.stamp + 1 == stamp && s.source == source).then_some(s.offset));
         if stored.is_some() {
             self.hit(lead.is_some(), len, len - 1);
         }
+        let serve = stored
+            .filter(|&at| at != UNKEPT && self.mode != AdjacentMode::FlatCount)
+            .map(|at| at as usize);
         let Flat {
             previous, current, ..
         } = &mut self.flat;
         let offset = current.len();
-        match stored {
-            Some(at) if self.mode == AdjacentMode::Flat => {
+        match serve {
+            Some(at) => {
                 let ids = &previous[at..][..len];
                 out.extend(ids[1..].iter().map(|&id| table.local(id, work)));
-                current.extend_from_slice(ids);
+                if keep {
+                    current.extend_from_slice(ids);
+                }
             }
-            _ => {
+            None if keep => {
                 current.push(column);
                 for (m, h) in terms {
                     let id = table.find_or_insert(m * mult, h.wrapping_add(mult_hash));
                     current.push(id);
                     out.push(table.local(id, work));
                 }
-                if stored.is_some_and(|at| previous[at..][..len] != current[offset..]) {
+                let stale = stored.filter(|&at| at != UNKEPT).map(|at| at as usize);
+                if stale.is_some_and(|at| previous[at..][..len] != current[offset..]) {
                     self.batch.mismatches += 1;
                 }
             }
+            None => {
+                for (m, h) in terms {
+                    let id = table.find_or_insert(m * mult, h.wrapping_add(mult_hash));
+                    out.push(table.local(id, work));
+                }
+            }
         }
-        if offset + len > self.flat.budget {
+        let offset = if !keep {
+            UNKEPT
+        } else if offset + len > self.flat.budget {
             self.flat.current.truncate(offset);
             self.batch.unbuffered += 1;
             return;
-        }
+        } else {
+            offset as u32
+        };
         let slot = Slot {
             stamp,
             source,
-            offset: offset as u32,
+            offset,
         };
         match lead {
             Some(_) => Flat::set(&mut self.flat.slots, column, slot),
@@ -343,11 +399,17 @@ impl<const N: usize> Adjacent<N> {
 
     /// Ends a batch: the rows it built become the buffer, and the older buffer is dropped.
     pub(super) fn finish(&mut self) {
-        if matches!(self.mode, AdjacentMode::Flat | AdjacentMode::FlatCount) {
-            self.flat.finish();
+        if matches!(
+            self.mode,
+            AdjacentMode::Flat | AdjacentMode::FlatCount | AdjacentMode::FlatGated
+        ) {
+            self.batch.kept = self.flat.keep;
+            let next = self.mode != AdjacentMode::FlatGated || gate_opens(&self.batch);
+            self.flat.finish(next);
             self.batch.retained_bytes = self.flat.bytes();
             return;
         }
+        self.batch.kept = true;
         self.previous = std::mem::take(&mut self.current);
         let entry = size_of::<((SourceKey, Monomial<N>), Vec<u32>)>() as u64;
         self.batch.retained_bytes = self
@@ -368,7 +430,7 @@ impl<const N: usize> Adjacent<N> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AdjacentBatch, AdjacentMode, FLAT_BUDGET};
+    use super::{gate_opens, AdjacentBatch, AdjacentMode, FLAT_BUDGET};
     use crate::{
         fields::Zp32003,
         grobner::{
@@ -472,6 +534,60 @@ mod tests {
         assert!(flat > 0, "the flat buffer finds them by lead");
         agrees(&cyclic::<5, Zp32003>());
         agrees(&noon::<5, Zp32003>());
+    }
+
+    // The gate changes which batches keep their ids, never what a batch sees: every batch counts
+    // the same hits as `FlatCount`, and batch b keeps its ids exactly when batch b-1's observed
+    // rate reaches the threshold.
+    fn gate_follows_its_rule<const N: usize, F: FiniteField>(
+        system: &[MultivariatePolynomial<N, F>],
+    ) -> Vec<AdjacentBatch> {
+        let expected = f4(system, GREVLEX).expect("shipping F4 finishes");
+        let (_, shipped) = census(system, AdjacentMode::Off, FLAT_BUDGET);
+        let (_, count) = census(system, AdjacentMode::FlatCount, FLAT_BUDGET);
+        let (basis, gated) = census(system, AdjacentMode::FlatGated, FLAT_BUDGET);
+        assert_eq!(basis, expected);
+        assert_eq!(work(&gated), work(&shipped));
+        let unkept = |b: &[AdjacentBatch]| -> Vec<AdjacentBatch> {
+            untimed(b)
+                .into_iter()
+                .map(|b| AdjacentBatch { kept: false, ..b })
+                .collect()
+        };
+        assert_eq!(unkept(&gated.adjacent), unkept(&count.adjacent));
+        assert!(
+            count.adjacent.iter().all(|b| b.kept),
+            "FlatCount keeps every batch"
+        );
+        let batches = gated.adjacent;
+        assert!(!batches[0].kept, "nothing observed before batch 0");
+        for pair in batches.windows(2) {
+            assert_eq!(
+                pair[1].kept,
+                gate_opens(&pair[0]),
+                "batch {}",
+                pair[1].batch
+            );
+        }
+        batches
+    }
+
+    #[test]
+    fn test_flat_gate_keeps_ids_only_after_a_batch_that_hits() {
+        let katsura = gate_follows_its_rule(&katsura::<6, Zp32003>());
+        assert!(
+            katsura.iter().any(|b| b.kept),
+            "Katsura-6's hits open the gate"
+        );
+        assert!(katsura.iter().any(|b| !b.kept));
+        assert!(
+            katsura
+                .windows(2)
+                .any(|p| p[0].kept && p[1].reducer_hits > 0),
+            "a kept batch serves the next"
+        );
+        gate_follows_its_rule(&cyclic::<5, Zp32003>());
+        gate_follows_its_rule(&noon::<5, Zp32003>());
     }
 
     // An exhausted arena keeps fewer rows, never a wrong one; an empty one keeps none.
