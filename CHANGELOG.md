@@ -57,6 +57,8 @@ change to `y` may break the public API.
   (`docs/research/m37-f4-accumulator-profile.md`).
 - `zeebra --task eliminate --eliminate <k>` and `zeebra --task dimension` (#1357): the
   elimination ideal of the first `k` variables, and the Krull dimension, degree and Hilbert series.
+- Binary tower fields (#1371): `BinaryTower8`, `16`, `32`, `64` and `128`, as
+  `fields::BinaryTower<T>`, in Binius's tower and basis.
 - `fields::Mersenne31Complex3` (#1371), the cubic extension of `Mersenne31Complex` by Plonky3's
   `x³ − 5i`. `BinomialExtension` and `binomial_extension!` now take any base field of order below
   2⁶⁴, and the macro takes a `W` that is an expression in parentheses.

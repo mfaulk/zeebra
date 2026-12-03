@@ -60,6 +60,8 @@ macro_rules! for_each_field {
             $crate::for_each_field_test!(body, bls12_377_fq, $crate::fields::Bls12_377Fq);
             $crate::for_each_field_test!(body, gf256, $crate::fields::Gf256);
             $crate::for_each_field_test!(body, gf13_pow_4, $crate::fields::Gf13Pow4);
+            // Characteristic two with an order no `u128` holds.
+            $crate::for_each_field_test!(body, binary_tower_128, $crate::fields::BinaryTower128);
         }
     };
 }
