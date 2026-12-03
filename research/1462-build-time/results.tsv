@@ -1,0 +1,49 @@
+2026-12-03T00:55:38-05:00	base-rel-m34-cold-1	wall=594.9	user=3918.31	sys=82.96	maxrss_kb=23274044	load=1.39->3.93	incr=1	rc=0	--release --example m34_matrix
+2026-12-03T01:20:17-05:00	base-rel-m34-cold-i0	wall=500.7	user=3552.59	sys=77.61	maxrss_kb=22774824	load=4.60->6.28	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T01:28:39-05:00	cgu64-rel-m34-cold-i0	wall=481.8	user=3496.43	sys=70.54	maxrss_kb=18637468	load=4.50->5.41	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T01:36:51-05:00	cgu256-rel-m34-cold-i0	wall=482.9	user=3513.50	sys=74.65	maxrss_kb=18426092	load=4.58->5.56	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T01:43:29-05:00	shapes-rel-m34-cold-i0	wall=387.4	user=2756.66	sys=61.53	maxrss_kb=18555376	load=4.70->7.60	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T01:50:35-05:00	shapes-cgu64-rel-m34-cold-i0	wall=395.8	user=2795.56	sys=57.35	maxrss_kb=14561612	load=4.82->9.07	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T01:52:35-05:00	base-release-lib-cold-i0	wall=79.7	user=406.56	sys=11.33	maxrss_kb=7626116	load=5.38->6.11	incr=0	rc=0	--release --lib
+2026-12-03T01:54:01-05:00	base-release-lib-edit-i0	wall=76.5	user=393.14	sys=8.76	maxrss_kb=7660964	load=5.25->5.65	incr=0	rc=0	--release --lib
+2026-12-03T01:55:25-05:00	base-release-quick-cold-i0	wall=83.9	user=484.08	sys=21.27	maxrss_kb=7625848	load=5.65->5.91	incr=0	rc=0	--release --example quickstart
+2026-12-03T01:56:46-05:00	base-release-quick-edit-i0	wall=80.8	user=436.91	sys=13.10	maxrss_kb=7623336	load=5.91->5.92	incr=0	rc=0	--release --example quickstart
+2026-12-03T02:00:13-05:00	base-release-sig-cold-i0	wall=206.8	user=1474.36	sys=36.98	maxrss_kb=10360136	load=5.61->7.67	incr=0	rc=0	--release --features research-sigf4 --example sig_f4_study
+2026-12-03T02:03:59-05:00	base-release-sig-edit-i0	wall=205.4	user=1427.48	sys=28.04	maxrss_kb=10410508	load=5.86->16.59	incr=0	rc=0	--release --features research-sigf4 --example sig_f4_study
+2026-12-03T02:15:38-05:00	base-release-m34-cold-i0	wall=518.7	user=3563.63	sys=78.79	maxrss_kb=22872652	load=5.31->6.41	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T02:24:18-05:00	base-release-m34-edit-i0	wall=509.9	user=3600.28	sys=77.54	maxrss_kb=22632872	load=5.42->27.49	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T02:27:22-05:00	base-release-lib-cold-i1	wall=84.5	user=423.30	sys=12.71	maxrss_kb=8133632	load=5.36->6.02	incr=1	rc=0	--release --lib
+2026-12-03T02:28:02-05:00	base-release-lib-edit-i1	wall=29.6	user=27.71	sys=2.27	maxrss_kb=3008540	load=5.09->3.53	incr=1	rc=0	--release --lib
+2026-12-03T02:29:33-05:00	base-release-quick-cold-i1	wall=90.8	user=514.47	sys=23.63	maxrss_kb=8121672	load=3.53->5.81	incr=1	rc=0	--release --example quickstart
+2026-12-03T02:30:06-05:00	base-release-quick-edit-i1	wall=33.5	user=56.10	sys=6.34	maxrss_kb=4271688	load=5.81->3.98	incr=1	rc=0	--release --example quickstart
+2026-12-03T02:34:10-05:00	base-release-sig-cold-i1	wall=243.1	user=1675.82	sys=43.33	maxrss_kb=10545188	load=3.98->47.54	incr=1	rc=0	--release --features research-sigf4 --example sig_f4_study
+2026-12-03T02:37:52-05:00	base-release-sig-edit-i1	wall=92.3	user=170.14	sys=8.81	maxrss_kb=6733616	load=5.64->2.87	incr=1	rc=0	--release --features research-sigf4 --example sig_f4_study
+2026-12-03T02:47:37-05:00	base-release-m34-cold-i1	wall=584.9	user=3919.08	sys=85.16	maxrss_kb=23243248	load=2.87->3.96	incr=1	rc=0	--release --example m34_matrix
+2026-12-03T02:51:18-05:00	base-release-m34-edit-i1	wall=220.4	user=335.15	sys=13.68	maxrss_kb=10486104	load=3.96->1.65	incr=1	rc=0	--release --example m34_matrix
+2026-12-03T02:52:51-05:00	base-ci-release-lib-cold-i0	wall=92.5	user=612.84	sys=11.90	maxrss_kb=7673252	load=1.65->6.51	incr=0	rc=0	--profile ci-release --lib
+2026-12-03T02:54:31-05:00	base-ci-release-lib-edit-i0	wall=90.4	user=602.34	sys=9.65	maxrss_kb=7652652	load=5.51->7.31	incr=0	rc=0	--profile ci-release --lib
+2026-12-03T02:56:27-05:00	base-ci-release-quick-cold-i0	wall=96.0	user=673.05	sys=18.91	maxrss_kb=7656624	load=5.30->7.05	incr=0	rc=0	--profile ci-release --example quickstart
+2026-12-03T02:58:10-05:00	base-ci-release-quick-edit-i0	wall=92.6	user=614.70	sys=10.00	maxrss_kb=7697184	load=5.96->7.05	incr=0	rc=0	--profile ci-release --example quickstart
+2026-12-03T03:01:13-05:00	base-ci-release-sig-cold-i0	wall=172.5	user=1263.84	sys=27.82	maxrss_kb=7777588	load=5.97->7.83	incr=0	rc=0	--profile ci-release --features research-sigf4 --example sig_f4_study
+2026-12-03T03:04:22-05:00	base-ci-release-sig-edit-i0	wall=169.7	user=1209.05	sys=18.80	maxrss_kb=7765148	load=5.61->8.92	incr=0	rc=0	--profile ci-release --features research-sigf4 --example sig_f4_study
+2026-12-03T03:11:27-05:00	base-ci-release-m34-cold-i0	wall=394.3	user=2661.06	sys=52.71	maxrss_kb=21348344	load=5.40->4.87	incr=0	rc=0	--profile ci-release --example m34_matrix
+2026-12-03T03:17:58-05:00	base-ci-release-m34-edit-i0	wall=391.8	user=2601.88	sys=44.08	maxrss_kb=21353136	load=4.87->4.64	incr=0	rc=0	--profile ci-release --example m34_matrix
+2026-12-03T03:19:09-05:00	base-dev-lib-cold-i1	wall=69.9	user=136.06	sys=11.90	maxrss_kb=5742768	load=4.64->3.12	incr=1	rc=0	--lib
+2026-12-03T03:19:18-05:00	base-dev-lib-edit-i1	wall=9.7	user=8.16	sys=2.09	maxrss_kb=2965876	load=3.12->2.88	incr=1	rc=0	--lib
+2026-12-03T03:20:30-05:00	base-dev-quick-cold-i1	wall=71.9	user=164.26	sys=17.88	maxrss_kb=5720000	load=2.88->2.90	incr=1	rc=0	--example quickstart
+2026-12-03T03:20:41-05:00	base-dev-quick-edit-i1	wall=10.3	user=8.48	sys=2.20	maxrss_kb=2970116	load=2.90->2.61	incr=1	rc=0	--example quickstart
+2026-12-03T03:22:39-05:00	base-dev-sig-cold-i1	wall=117.7	user=260.51	sys=24.95	maxrss_kb=5745640	load=2.61->2.99	incr=1	rc=0	--features research-sigf4 --example sig_f4_study
+2026-12-03T03:22:57-05:00	base-dev-sig-edit-i1	wall=18.4	user=15.48	sys=3.43	maxrss_kb=2978760	load=2.99->2.62	incr=1	rc=0	--features research-sigf4 --example sig_f4_study
+2026-12-03T03:27:13-05:00	base-dev-m34-cold-i1	wall=255.6	user=518.71	sys=44.62	maxrss_kb=13400668	load=2.57->3.00	incr=1	rc=0	--example m34_matrix
+2026-12-03T03:27:48-05:00	base-dev-m34-edit-i1	wall=34.1	user=28.75	sys=6.19	maxrss_kb=6481108	load=3.00->2.27	incr=1	rc=0	--example m34_matrix
+2026-12-03T03:34:22-05:00	after-release-m34-cold-i0	wall=392.6	user=2766.64	sys=64.99	maxrss_kb=18689316	load=2.27->8.95	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T03:41:15-05:00	after-release-m34-edit-i0	wall=382.9	user=2703.03	sys=55.40	maxrss_kb=18356076	load=5.81->7.58	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T03:49:00-05:00	after-release-m34-cold-i1	wall=444.8	user=3046.98	sys=69.84	maxrss_kb=19603512	load=5.43->4.99	incr=1	rc=0	--release --example m34_matrix
+2026-12-03T03:51:55-05:00	after-release-m34-edit-i1	wall=175.5	user=291.66	sys=12.20	maxrss_kb=9289620	load=4.99->1.83	incr=1	rc=0	--release --example m34_matrix
+2026-12-03T03:57:19-05:00	after-ci-release-m34-cold-i0	wall=323.5	user=2147.31	sys=44.60	maxrss_kb=16937484	load=1.83->5.09	incr=0	rc=0	--profile ci-release --example m34_matrix
+2026-12-03T04:02:40-05:00	after-ci-release-m34-edit-i0	wall=320.2	user=2095.65	sys=35.73	maxrss_kb=16915464	load=5.09->5.33	incr=0	rc=0	--profile ci-release --example m34_matrix
+2026-12-03T04:06:01-05:00	after-dev-m34-cold-i1	wall=201.6	user=418.27	sys=37.32	maxrss_kb=10261008	load=5.33->3.06	incr=1	rc=0	--example m34_matrix
+2026-12-03T04:06:29-05:00	after-dev-m34-edit-i1	wall=27.7	user=23.24	sys=5.30	maxrss_kb=5044400	load=3.06->2.30	incr=1	rc=0	--example m34_matrix
+2026-12-03T04:15:44-05:00	ltofalse-rel-m34-cold-i0	wall=536.4	user=3895.01	sys=81.70	maxrss_kb=20800000	load=1.79->6.30	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T04:24:12-05:00	base-j48-rel-m34-cold-i0	wall=498.4	user=3551.49	sys=79.84	maxrss_kb=22085724	load=5.41->6.62	incr=0	rc=0	--release --example m34_matrix
+2026-12-03T04:30:57-05:00	shapes-cgu256-j48-rel-m34-cold-i0	wall=377.3	user=2819.55	sys=66.98	maxrss_kb=18134328	load=4.20->6.93	incr=0	rc=0	--release --example m34_matrix

@@ -1,0 +1,16 @@
+time:  77.409; rss:  171MB -> 5652MB (+5481MB)	monomorphization_collector_graph_walk
+time:  22.421; rss: 5639MB -> 6641MB (+1002MB)	partition_and_assert_distinct_symbols
+time:  65.466; rss: 6347MB -> 22261MB (+15914MB)	codegen_to_LLVM_IR
+time: 166.247; rss:  172MB -> 22262MB (+22090MB)	codegen_crate
+time:   2.718; rss: 22262MB -> 22956MB ( +694MB)	encode_query_values
+time:   2.824; rss: 22262MB -> 22873MB ( +611MB)	incr_comp_serialize_result_cache
+time:   2.824; rss: 22262MB -> 22873MB ( +611MB)	incr_comp_persist_result_cache
+time:   2.824; rss: 22262MB -> 22873MB ( +611MB)	serialize_dep_graph
+time: 174.847; rss: 7448MB -> 4722MB (-2726MB)	LLVM_passes
+time: 257.175; rss: 4722MB -> 2087MB (-2635MB)	LLVM_thinlto
+time: 367.833; rss: 18939MB -> 2087MB (-16851MB)	finish_ongoing_codegen
+time:   3.049; rss:  780MB ->  780MB (   +0MB)	run_linker
+time:   3.234; rss: 1910MB ->  780MB (-1130MB)	link_binary
+time:   3.234; rss: 1910MB ->  780MB (-1130MB)	link_crate
+time:   3.254; rss: 2087MB ->  780MB (-1307MB)	link
+time: 540.921; rss:   27MB ->  525MB ( +498MB)	total

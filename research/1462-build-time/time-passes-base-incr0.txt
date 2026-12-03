@@ -1,0 +1,8 @@
+time:  51.883; rss:  177MB -> 5221MB (+5044MB)	monomorphization_collector_graph_walk
+time:  10.167; rss: 5266MB -> 6128MB ( +863MB)	partition_and_assert_distinct_symbols
+time:  57.652; rss: 5840MB -> 21269MB (+15429MB)	codegen_to_LLVM_IR
+time: 120.563; rss:  177MB -> 21269MB (+21092MB)	codegen_crate
+time: 179.933; rss: 6966MB -> 4660MB (-2307MB)	LLVM_passes
+time: 169.256; rss: 4660MB -> 1879MB (-2781MB)	LLVM_thinlto
+time: 295.418; rss: 17491MB -> 1879MB (-15612MB)	finish_ongoing_codegen
+time: 417.086; rss:   27MB ->  476MB ( +449MB)	total

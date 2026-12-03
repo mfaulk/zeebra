@@ -526,6 +526,22 @@ design. Reading RAPL energy as a user needs a similar step (`chmod 0444` on
   full support, the first `K` variables being the `x` block), up to 18 variables;
 - the seeded MQ families, with dense planted MQ at any size `sig_f4_study --generate` builds.
 
+**Which shapes `m34_matrix` runs (#1462).** The harness compiles one copy of every engine for each
+(characteristic, variable count) it accepts, so it lists them, in `shapes!` in
+`examples/m34_matrix.rs`:
+
+| Field | Variables |
+|---|---|
+| each of the twelve fields | 2 to 16 |
+| 2³¹ − 1 and 2⁶⁴ − 59 (the M34 corpora) | also 18, 20, 21, 22, 24, 25, 34 |
+| GF(31) (dense planted MQ) | also 18, 20, 22, 24, 26 |
+| 2⁶⁴ − 2³² + 1 and 2⁶⁴ − 353 | also 18 |
+
+A record of any other shape is refused with `no instantiation for p = … with n variables`. To run
+one, add its variable count to that field's bracket and rebuild; a shape costs about two seconds of the
+release build. A test in the example fails if a record checked in under `research/` has a shape the
+list lacks ([`build-time.md`](../research/build-time.md) §3).
+
 The tool reads the rows that `--input-only` prints, and writes a catalog that carries the
 generator call, the commit, the seed and the lineage. It refuses a row whose generator text does
 not match the row's contract digest. Its records give the same `normalized_input_digest` as
