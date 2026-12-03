@@ -62,6 +62,7 @@ on the issue's own list; the issue's `id_terms` entry is the second.
 |---|---|---|
 | `F4Lanes::signature_prime31_lane` | #1273 | Control arm |
 | `F4Reduction::signature_id_terms` | #1240 | #933's symbolic replay needs full terms |
+| `F4Reduction::signature_shared_coefficients` | #1415 | Control arm; it applies only under `signature_id_terms` |
 | `SigF4Options::column_scan` | #1407 | Control arm |
 | `SigF4Options::lead_index` | #1434 | Control arm |
 
