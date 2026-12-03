@@ -424,6 +424,7 @@ jobs:
           bash tools/test/check-agent-authorship-test.sh
           python3 tools/test/check-driver-profiles-test.py
           python3 tools/test/migrate-f4-options-test.py
+          python3 tools/test/records-inventory-test.py
 
       - name: Sage interface formats and exit statuses
         if: ${{ !cancelled() }}
