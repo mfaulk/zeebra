@@ -553,6 +553,17 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual(r.returncode, 64, r.stderr)
         self.assertIn('UNSEEN OVERRIDE', r.stderr)
 
+    # A binary built with the narrow harness shape set is refused for publication, and taken in dev mode (#1574).
+    def test_publication_refuses_a_narrow_shape_set(self):
+        narrow = THIN + '; shape-set=m34-narrow'
+        r = self.submit(self.built(narrow, 'release'))
+        self.assertEqual(r.returncode, 64, r.stderr)
+        self.assertIn('m34-narrow-shapes', r.stderr)
+        self.assertIn('narrow development build', r.stderr)
+        job = self.job(self.built(narrow, 'release', mode='dev'))
+        doc = json.loads(self.cli('report', job, '--json', check=0).stdout)
+        self.assertEqual(doc['provenance']['arms'][0]['built'], [narrow])
+
     # A binary with no stamp cannot be verified: refused, unless the manifest says why, which the report repeats.
     def test_publication_refuses_an_unstamped_binary_without_a_reason(self):
         m = self.built(None, 'release-fat')

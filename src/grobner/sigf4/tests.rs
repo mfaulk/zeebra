@@ -751,6 +751,29 @@ fn test_element_ledger_splits_products_into_kept_and_redundant() {
     }
 }
 
+/// #1567: each batch of the split log carries its degree, zero rows and new elements, and they sum
+/// to the run's own counts.
+#[cfg(feature = "research-sigf4-split")]
+#[test]
+fn test_split_batches_carry_degree_zero_rows_and_elements() {
+    let system = katsura::<6, Goldilocks>();
+    for workers in [1, 4] {
+        let options = SigF4Options {
+            workers,
+            ..SigF4Options::checked()
+        };
+        let (_, s) = sig_f4_reported(&system, GREVLEX, &options);
+        let log = &s.split.batches;
+        assert_eq!(log.len(), s.batches);
+        let zero: usize = log.iter().map(|b| b.zero_rows).sum();
+        let elements: usize = log.iter().map(|b| b.elements).sum();
+        assert_eq!((zero, elements), (s.zero_rows, s.elements_added));
+        assert!(s.zero_rows > 0);
+        assert!(log.iter().all(|b| b.degree >= 1));
+        assert!(log.windows(2).all(|w| w[0].degree <= w[1].degree));
+    }
+}
+
 /// The #901 split accounts for every coefficient product, per batch, at one and four workers.
 #[cfg(feature = "research-sigf4-split")]
 #[test]

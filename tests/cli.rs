@@ -109,9 +109,21 @@ fn assert_basis_agrees<const N: usize, F: FiniteField>(
     task: &str,
     order: MonomialOrder,
 ) {
-    let dir = scratch(&format!("{}-{}", instance.name, task));
+    assert_basis_agrees_with::<N, F>(instance, task, order, &[]);
+}
+
+/// As [`assert_basis_agrees`], with `extra` on the command line.
+fn assert_basis_agrees_with<const N: usize, F: FiniteField>(
+    instance: &Instance,
+    task: &str,
+    order: MonomialOrder,
+    extra: &[&str],
+) {
+    let dir = scratch(&format!("{}-{}{}", instance.name, task, extra.join("")));
     let path = write_input(&dir, instance);
-    let out = stdout(&zeebra(&["-f", path.to_str().unwrap(), "--task", task]));
+    let mut arguments = vec!["-f", path.to_str().unwrap(), "--task", task];
+    arguments.extend_from_slice(extra);
+    let out = stdout(&zeebra(&arguments));
     let (system, names) = generators::<N, F>(instance);
     let refs: [&str; N] = std::array::from_fn(|i| names[i].as_str());
 
@@ -140,6 +152,22 @@ fn test_grevlex_bases_agree_with_the_library() {
     assert_basis_agrees::<5, Reference>(&rung, "gb", GREVLEX);
     let rung = instance("katsura-5", SMALL_PRIME_CHARACTERISTIC, GREVLEX).expect("corpus");
     assert_basis_agrees::<5, Zp32003>(&rung, "gb", GREVLEX);
+}
+
+// #1566: the dispatcher returns the library's basis at a built-in prime and at a runtime one.
+#[test]
+fn test_the_dispatcher_engine_agrees_with_the_library() {
+    type Gf65521 = PrimeFieldElement64<65521>;
+    let adaptive = ["--engine", "adaptive", "--threads", "1"];
+    let rung = instance("katsura-5", REFERENCE_CHARACTERISTIC, GREVLEX).expect("corpus");
+    assert_basis_agrees_with::<5, Reference>(&rung, "gb", GREVLEX, &adaptive);
+    assert_basis_agrees_with::<3, Gf65521>(&quadrics(65521), "gb", GREVLEX, &adaptive);
+    assert_basis_agrees_with::<3, Gf65521>(
+        &quadrics(65521),
+        "lex",
+        MonomialOrder::Lexicographic,
+        &adaptive,
+    );
 }
 
 // #1336: --probabilistic writes the exact run's answer with the guarantee in the header, and an

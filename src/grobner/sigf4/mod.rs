@@ -178,6 +178,11 @@ pub struct SigF4Options {
     /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
     /// together, known before any row is converted. `0`, the default, admits every batch.
     pub lane_min_entries: usize,
+    /// #1571: run the column-space final interreduction's sweep in the 31-bit lane (`u32` values,
+    /// `u64` cells) when the field offers it, a prime above
+    /// [`crate::linalg::lane::MAX_LANE_PRIME`] and below 2^31; ignored otherwise. The reduced
+    /// basis and every counter are unchanged. Off by default.
+    pub interreduction_lane: bool,
     /// #1076: end the run at a fixed signature degree and finish with conventional F4
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
     #[cfg(feature = "research-sigf4")]
@@ -269,6 +274,7 @@ impl Default for SigF4Options {
             shared_coefficients: true,
             packed_keys: false,
             lane_min_entries: 0,
+            interreduction_lane: false,
             #[cfg(feature = "research-sigf4")]
             carry: None,
             #[cfg(feature = "research-reuse")]
@@ -556,6 +562,11 @@ pub struct BatchSplit {
     pub cascade_products: u64,
     /// Serial-pass targets that used at least one earlier-target pivot.
     pub cascading_targets: usize,
+    /// #1567: the batch's signature degree, its targets that reduced to zero, and the elements it
+    /// added. Set once the batch settles.
+    pub degree: u64,
+    pub zero_rows: usize,
+    pub elements: usize,
 }
 
 /// One batch's symbolic stage by component (#939). The split build unfuses multiplication from
