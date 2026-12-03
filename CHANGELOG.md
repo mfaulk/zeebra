@@ -184,6 +184,12 @@ change to `y` may break the public API.
   products per column. On by default; the basis is unchanged. Adding a field to these structs
   breaks code that builds them without `..Default::default()`.
 
+### Fixed
+
+- An F4 checkpoint over `RuntimePrimeField` is refused under another modulus (#1532). It used to be
+  accepted. `CHECKPOINT_FORMAT_VERSION` is 2, so existing F4
+  checkpoint files are refused.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

@@ -9,7 +9,7 @@ use std::{
 
 use crate::{
     grobner::f4::checkpoint::{
-        hex, input_digest, malformed, put_str, put_u32, put_u64, CheckpointError,
+        field_identity, hex, input_digest, malformed, put_str, put_u32, put_u64, CheckpointError,
         CheckpointSchedule, Reader, BUILD_COMMIT,
     },
     util::Sha256,
@@ -142,10 +142,6 @@ impl StepCheckpointIdentity {
             &hex(&found.input_digest),
         )
     }
-}
-
-fn field_identity<F: FiniteField>() -> String {
-    format!("{} (-1 = {})", std::any::type_name::<F>(), -F::one())
 }
 
 fn mismatch(what: &'static str, expected: &str, found: &str) -> CheckpointError {

@@ -35,7 +35,7 @@ use crate::{
 };
 
 /// The on-disk format's version. Bumped on any change to the layout below.
-pub const CHECKPOINT_FORMAT_VERSION: u32 = 1;
+pub const CHECKPOINT_FORMAT_VERSION: u32 = 2;
 
 const MAGIC: &[u8; 8] = b"ZBF4CKPT";
 
@@ -49,7 +49,8 @@ pub struct CheckpointIdentity {
     pub crate_version: String,
     /// The writer's commit when it was built with `ZEEBRA_GIT_COMMIT`, otherwise empty.
     pub commit: String,
-    /// The coefficient field's Rust type name.
+    /// The coefficient field: its Rust type name and its `-1`, which is what tells two moduli of
+    /// [`RuntimePrimeField`](crate::fields::RuntimePrimeField) apart.
     pub field: String,
     /// The number of variables.
     pub variables: u32,
@@ -59,6 +60,10 @@ pub struct CheckpointIdentity {
     pub pairs: String,
     /// SHA-256 over the generators as given, terms in a fixed order.
     pub input_digest: [u8; 32],
+}
+
+pub(crate) fn field_identity<F: FiniteField>() -> String {
+    format!("{} (-1 = {})", std::any::type_name::<F>(), -F::one())
 }
 
 impl CheckpointIdentity {
@@ -71,7 +76,7 @@ impl CheckpointIdentity {
         Self {
             crate_version: env!("CARGO_PKG_VERSION").to_string(),
             commit: BUILD_COMMIT.unwrap_or("").to_string(),
-            field: std::any::type_name::<F>().to_string(),
+            field: field_identity::<F>(),
             variables: N as u32,
             order: format!("{order:?}"),
             pairs: format!(
@@ -354,7 +359,7 @@ impl<const N: usize, F: FiniteField> F4Checkpoint<N, F> {
             input_digest,
         };
         // Refused here, before any coefficient is parsed in the wrong field.
-        let here = std::any::type_name::<F>();
+        let here = field_identity::<F>();
         if identity.field != here {
             return Err(CheckpointError::Mismatch {
                 what: "field",
