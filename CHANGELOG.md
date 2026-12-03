@@ -16,6 +16,8 @@ change to `y` may break the public API.
   `solutions` and `one_solution` over any prime up to 2^31 - 1, Goldilocks, and the BN254 and
   BLS12-381 scalar fields, with budgets and typed exceptions (`docs/guide/python.md`). A separate
   PyO3 crate, so the core crate gains no dependency.
+- `zeebra::air` (#1368): reads the JSON of Plonky3's base-field symbolic constraints and lowers it to
+  `Ccs` over a trace of fixed height (`docs/guide/r1cs.md`, *Plonky3 AIRs*).
 - `zeebra::uniqueness` (#1368): `unique_at` and `unique_everywhere` ask whether a constraint system's
   inputs force a wire, over any R1CS, CCS or ACIR expansion (`docs/guide/r1cs.md`, *Witness
   uniqueness*).

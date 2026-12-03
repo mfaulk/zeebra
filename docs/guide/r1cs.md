@@ -215,14 +215,65 @@ assert!(basis.contains(&MultivariatePolynomial::parse("out", names).unwrap()));
 
 Adding a range check adds one variable per bit, so `max_wires` is the limit most circuits reach
 first. The survey of the other formats is in
-[`constraint-formats.md`](../research/constraint-formats.md). Importers for Plonkish and AIR exports,
-and the lookups they carry, are the rest of #1368.
+[`constraint-formats.md`](../research/constraint-formats.md). An importer for Plonkish exports, and the
+lookups they carry, are the rest of #1368.
+
+## Plonky3 AIRs
+
+`zeebra::air::Air` reads the JSON that Plonky3's symbolic constraints serialize to, and lowers it to a
+`Ccs` over a trace of fixed height. It was written against Plonky3 `0d803737`. The producing side
+needs a few lines of Rust. `tests/fixtures/air/export.rs` is a whole exporter, and its core is:
+
+```text
+let captured = p3_air::capture_symbolic_constraints::<F, F>(layout, |builder| air.eval(builder));
+serde_json::to_string(captured.base_constraints())
+```
+
+This AIR has columns `a` and `b`, and three public values: the first `a`, the first `b` and the last
+`b`.
+
+```rust
+use zeebra::{
+    air::{Air, ConstantForm, TraceShape}, fields::BabyBear, r1cs::ImportLimits, FiniteField, One,
+    Zero,
+};
+
+let text = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/air/fibonacci.json"));
+let limits = ImportLimits::default();
+let air = Air::<BabyBear>::parse(text, ConstantForm::Montgomery32, &limits).unwrap();
+let shape = TraceShape {
+    height: 4, width: 2, public_values: 3, preprocessed: vec![], periodic: vec![],
+};
+let system = air.lower(&shape, &limits).unwrap();
+
+// One, the public values, then the trace row by row.
+let z = [1, 0, 1, 3, 0, 1, 1, 1, 1, 2, 2, 3].map(BabyBear::new);
+let residuals = system.ccs().evaluate_assignment(&z).unwrap();
+assert!(residuals.iter().all(Zero::is_zero));
+assert_eq!(system.rows()[8], (3, 4)); // system row 8 is constraint 4 on the last trace row
+```
+
+- **Constants.** The file does not say how it writes them. `BabyBear` and `KoalaBear` write
+  Montgomery form (`ConstantForm::Montgomery32`), and `Mersenne31` and `Goldilocks` write the residue
+  (`ConstantForm::Canonical`). The wrong choice gives a different system, and nothing detects it.
+- **What the file leaves out.** The trace height, the preprocessed rows, the periodic columns and the
+  number of public values come from `TraceShape`. Public values that an AIR declares through
+  `public_boundary_io` are not constraints, so they are missing too, and leaving them out admits more
+  traces.
+- **Selectors.** They are 0 and 1, and the row after the last is the first, as in Plonky3's
+  `check_constraints`. The prover's selectors differ from these by nonzero factors. That changes
+  nothing for a constraint that is a selector times an expression, as `when_first_row` and the others
+  produce. It can change one that adds a selector to something else.
+- **Not read.** Extension-field constraints, so lookup and permutation arguments. A file with such
+  leaves is refused.
+- **Size.** There is one variable per public value and trace cell, and each constraint is expanded on
+  each row. Only short traces fit the default limits.
 
 ## Witness uniqueness
 
 `zeebra::uniqueness` (#1368) asks whether a circuit's inputs force one of its wires. If they do not
-force an output, the circuit is under-constrained. It takes an `Expansion`, so R1CS, CCS and ACIR are
-all served. Wires are numbered as `variable_to_wire` numbers them.
+force an output, the circuit is under-constrained. It takes an `Expansion`, so R1CS, CCS, ACIR and AIR
+are all served. Wires are numbered as `variable_to_wire` numbers them.
 
 ```rust
 use rand::{rngs::StdRng, SeedableRng};

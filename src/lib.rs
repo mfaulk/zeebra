@@ -16,6 +16,7 @@ extern crate pest;
 #[macro_use]
 pub mod macros;
 pub mod acir;
+pub mod air;
 #[cfg(feature = "research-zdd")]
 pub mod boolean;
 pub mod ccs;
