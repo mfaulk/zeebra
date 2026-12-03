@@ -25,6 +25,7 @@ use crate::{
     grobner::{
         f4::StageClock,
         fglm::{
+            checkpoint::Session,
             incremental_span::IncrementalSpan,
             statistics::{FglmMemory, FglmStatistics},
             ConversionStrategy, FglmControl, FglmError, FglmOptions, FglmStage, QuotientAlgebra,
@@ -160,6 +161,20 @@ pub fn fglm_to_lex_with_control<const N: usize, F: FiniteField>(
     Result<Vec<MultivariatePolynomial<N, F>>, FglmError>,
     FglmStatistics,
 ) {
+    convert_reported(source_basis, source_order, options, control, None)
+}
+
+/// [`fglm_to_lex_with_control`], capturing and resuming the Krylov sequence when `session` is set.
+pub(super) fn convert_reported<const N: usize, F: FiniteField>(
+    source_basis: &[MultivariatePolynomial<N, F>],
+    source_order: MonomialOrder,
+    options: &FglmOptions,
+    control: &FglmControl<'_>,
+    session: Option<&mut Session<'_, N, F>>,
+) -> (
+    Result<Vec<MultivariatePolynomial<N, F>>, FglmError>,
+    FglmStatistics,
+) {
     let mut statistics = FglmStatistics {
         source_basis_elements: source_basis.len(),
         ..FglmStatistics::default()
@@ -170,6 +185,7 @@ pub fn fglm_to_lex_with_control<const N: usize, F: FiniteField>(
         options,
         control,
         &mut statistics,
+        session,
     );
     if let Err(FglmError::DeadlineExceeded { stage } | FglmError::Cancelled { stage }) = result {
         statistics.stopped_at = Some(stage);
@@ -184,6 +200,7 @@ fn convert<const N: usize, F: FiniteField>(
     options: &FglmOptions,
     control: &FglmControl<'_>,
     statistics: &mut FglmStatistics,
+    session: Option<&mut Session<'_, N, F>>,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, FglmError> {
     // The unit ideal needs no special case, which is worth saying because it looks as though it
     // should. Its quotient is the zero space, so `one()` is the empty vector, the empty vector is
@@ -234,7 +251,8 @@ fn convert<const N: usize, F: FiniteField>(
     record_operators(&algebra, statistics);
 
     let walk = StageClock::new(options.measure_stages);
-    let attempted = super::wiedemann::try_conversion(&algebra, options, control, statistics);
+    let attempted =
+        super::wiedemann::try_conversion(&algebra, options, control, statistics, session);
     let scalar = walk.elapsed();
     if let Some(basis) = attempted.inspect_err(|_| statistics.timings.dependence = scalar)? {
         statistics.target_basis_elements = basis.len();

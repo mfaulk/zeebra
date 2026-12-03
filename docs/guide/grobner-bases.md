@@ -314,9 +314,10 @@ On each call:
 The test suite kills a child process with SIGKILL at three points and checks that the resumed
 basis and counters equal the uninterrupted run's.
 
-The signature engine, FGLM and the resultant route have no checkpoints yet
-([#1228](https://github.com/mfaulk/zeebra/issues/1228)). The overhead of the default interval on a
-long run is not measured yet either.
+The Wiedemann conversion and the resultant route have their own checkpoints
+([solving systems](solving-systems.md#checkpointing-a-conversion-or-a-resultant)). The signature
+engine has none yet ([#1228](https://github.com/mfaulk/zeebra/issues/1228)). The overhead of the
+default interval on a long run is not measured yet either.
 
 ## Probabilistic bases
 

@@ -3,8 +3,10 @@
 use rand::{rngs::StdRng, SeedableRng};
 
 use super::{
-    shape::shape_relations_vanish_controlled, ConversionStrategy, FglmControl, FglmError,
-    FglmOptions, FglmStage, FglmStatistics, QuotientAlgebra, SAFE_POINT_STRIDE,
+    checkpoint::{Krylov, Session},
+    shape::shape_relations_vanish_controlled,
+    ConversionStrategy, FglmControl, FglmError, FglmOptions, FglmStage, FglmStatistics,
+    QuotientAlgebra, SAFE_POINT_STRIDE,
 };
 use crate::{
     berlekamp_massey, poly::PreparedDivisor, xgcd, FiniteField, Monomial, MonomialOrder,
@@ -73,11 +75,15 @@ pub(crate) fn dimension_ceiling<const N: usize, F: FiniteField>(options: &FglmOp
 ///
 /// The control is the caller's and is not reset, so a classical fallback after `Ok(None)` polls
 /// the same deadline this spent from.
+///
+/// A `session` holding a checkpoint starts inside the attempt it was taken in. The attempts before
+/// it were rejected, so only their draws from the fixed seed are repeated.
 pub(super) fn try_conversion<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
     options: &FglmOptions,
     control: &FglmControl<'_>,
     stats: &mut FglmStatistics,
+    mut session: Option<&mut Session<'_, N, F>>,
 ) -> Result<Option<Vec<MultivariatePolynomial<N, F>>>, FglmError> {
     let d = algebra.dimension();
     if options.conversion_strategy == ConversionStrategy::Classical || N == 0 || d == 0 {
@@ -113,11 +119,35 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
     stats.memory.krylov_workspace_cells = cells;
     stats.memory.krylov_workspace_bytes = bytes;
     let mut rng = StdRng::seed_from_u64(0x368_f61a);
-    for _ in 0..3 {
+    let resume = match session.as_deref_mut() {
+        Some(session) => session.resume_point(d)?,
+        None => None,
+    };
+    if let Some(checkpoint) = resume {
+        checkpoint.restore_counters(stats);
+        for _ in 0..stats.wiedemann_attempts * d {
+            F::random(&mut rng);
+        }
+    }
+    for attempt in stats.wiedemann_attempts..MAX_ATTEMPTS {
         control.poll(FglmStage::Wiedemann)?;
         stats.wiedemann_attempts += 1;
         let projection: Vec<F> = (0..d).map(|_| F::random(&mut rng)).collect();
-        match reconstruct(algebra, projection, options.measure_stages, control, stats)? {
+        let (start, krylov) = match resume {
+            Some(checkpoint) if checkpoint.attempt == attempt => {
+                (checkpoint.step, checkpoint.krylov.clone())
+            }
+            _ => (0, Krylov::new::<N>(projection)),
+        };
+        match reconstruct(
+            algebra,
+            start,
+            krylov,
+            options.measure_stages,
+            control,
+            stats,
+            session.as_deref_mut(),
+        )? {
             Ok(basis) => {
                 stats.conversion_route = ConversionRoute::Wiedemann;
                 stats.wiedemann_fallback = None;
@@ -133,6 +163,9 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
     }
     Ok(None)
 }
+
+/// Scalar projections tried before the classical walk.
+pub(super) const MAX_ATTEMPTS: usize = 3;
 
 /// Why one scalar attempt returned no basis, and whether another projection could succeed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -156,12 +189,15 @@ impl From<WiedemannFallback> for Rejection {
 type Attempt<const N: usize, F> =
     Result<Result<Vec<MultivariatePolynomial<N, F>>, Rejection>, FglmError>;
 
+/// The attempt from Krylov step `start`, where `krylov` holds the sequence's first `start` terms.
 fn reconstruct<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
-    mut projection: Vec<F>,
+    start: usize,
+    mut krylov: Krylov<F>,
     measured: bool,
     control: &FglmControl<'_>,
     stats: &mut FglmStatistics,
+    mut session: Option<&mut Session<'_, N, F>>,
 ) -> Attempt<N, F> {
     let mut clock = crate::grobner::f4::StageClock::new(measured);
     let d = algebra.dimension();
@@ -177,15 +213,26 @@ fn reconstruct<const N: usize, F: FiniteField>(
                 .collect()
         })
         .collect();
-    let mut moments: Vec<Vec<F>> = (0..last).map(|_| Vec::with_capacity(d)).collect();
-    let mut sequence = Vec::with_capacity(2 * d);
     let mut checkpoint = FIRST_CHECKPOINT;
     let checkpoint_limit =
         checkpoint_limit(d, operator.stored_cells() + operator.standard_columns());
-    let mut tested: Vec<F> = Vec::new();
-    for k in 0..2 * d {
+    // A resumed sequence has passed every early-stop checkpoint up to its length.
+    while checkpoint <= start && checkpoint <= checkpoint_limit && checkpoint < 2 * d {
+        checkpoint *= 2;
+    }
+    for k in start..2 * d {
+        if let Some(session) = session.as_deref_mut() {
+            // This iteration's closure test can stop too, so its state is captured on entry.
+            if k + 1 == checkpoint {
+                session.capture(k, &krylov, stats);
+            }
+            session.write_if_due(k, &krylov, stats)?;
+        }
         if k.is_multiple_of(SAFE_POINT_STRIDE) {
             if let Err(stop) = control.poll(FglmStage::Wiedemann) {
+                if let Some(session) = session.as_deref_mut() {
+                    session.capture(k, &krylov, stats);
+                }
                 stats.timings.scalar_sequence += clock.lap();
                 return Err(stop);
             }
@@ -193,19 +240,20 @@ fn reconstruct<const N: usize, F: FiniteField>(
         let dot = |class: &[(usize, F)]| {
             class
                 .iter()
-                .map(|(j, c)| projection[*j] * *c)
+                .map(|(j, c)| krylov.projection[*j] * *c)
                 .fold(F::zero(), |a, b| a + b)
         };
-        sequence.push(dot(&classes[0]));
+        let term = dot(&classes[0]);
+        krylov.sequence.push(term);
         if k < d {
-            for (values, class) in moments.iter_mut().zip(&classes[1..]) {
+            for (values, class) in krylov.moments.iter_mut().zip(&classes[1..]) {
                 values.push(dot(class));
             }
         }
         if k + 1 == checkpoint && checkpoint <= checkpoint_limit && k + 1 < 2 * d {
             checkpoint *= 2;
             stats.timings.scalar_sequence += clock.lap();
-            let candidate = stable_prefix_recurrence(&sequence, d, &tested, stats);
+            let candidate = stable_prefix_recurrence(&krylov.sequence, d, &krylov.tested, stats);
             let closed = match &candidate {
                 Some(p) => annihilates_one(algebra, p, control, stats)?,
                 None => false,
@@ -218,15 +266,22 @@ fn reconstruct<const N: usize, F: FiniteField>(
                 }));
             }
             if let Some(p) = candidate {
-                tested = p;
+                krylov.tested = p;
             }
         }
         if k + 1 < 2 * d {
-            projection = operator.apply_transpose(&projection);
+            krylov.projection = operator.apply_transpose(&krylov.projection);
             stats.wiedemann_products += 1;
         }
     }
     stats.timings.scalar_sequence += clock.lap();
+    if let Some(session) = session {
+        session.capture(2 * d, &krylov, stats);
+        session.write_if_due(2 * d, &krylov, stats)?;
+    }
+    let Krylov {
+        sequence, moments, ..
+    } = krylov;
     control.poll(FglmStage::Wiedemann)?;
     let p = berlekamp_massey(&sequence);
     if p.len() != d + 1 {
@@ -419,7 +474,7 @@ fn certify<const N: usize, F: FiniteField>(
 mod tests {
     use super::{
         certify, dimension_ceiling, numerator_for, numerator_for_classical, reconstruct,
-        try_conversion, ConversionStrategy, WiedemannFallback,
+        try_conversion, ConversionStrategy, Krylov, WiedemannFallback,
     };
     use crate::grobner::FglmStatistics;
     use crate::{
@@ -510,10 +565,12 @@ mod tests {
         let algebra = QuotientAlgebra::new(&source, order, &FglmOptions::recommended()).unwrap();
         let mut result = reconstruct(
             &algebra,
-            vec![F::one(), F::new(2), F::new(3)],
+            0,
+            Krylov::new::<2>(vec![F::one(), F::new(2), F::new(3)]),
             false,
             &FglmControl::unlimited(),
             &mut FglmStatistics::default(),
+            None,
         )
         .unwrap()
         .unwrap();
@@ -534,10 +591,12 @@ mod tests {
         assert!(!certify(&algebra, &result, &unlimited).unwrap());
         assert!(reconstruct(
             &algebra,
-            vec![F::zero(); 3],
+            0,
+            Krylov::new::<2>(vec![F::zero(); 3]),
             false,
             &unlimited,
-            &mut FglmStatistics::default()
+            &mut FglmStatistics::default(),
+            None,
         )
         .unwrap()
         .is_err());
@@ -561,10 +620,12 @@ mod tests {
         let mut stats = FglmStatistics::default();
         let rejection = reconstruct(
             &algebra,
-            vec![F::one(), F::new(2), F::new(3), F::new(5)],
+            0,
+            Krylov::new::<2>(vec![F::one(), F::new(2), F::new(3), F::new(5)]),
             false,
             &FglmControl::unlimited(),
             &mut stats,
+            None,
         )
         .unwrap()
         .unwrap_err();
@@ -578,8 +639,14 @@ mod tests {
             ..FglmOptions::recommended()
         };
         let mut stats = FglmStatistics::default();
-        let converted =
-            try_conversion(&algebra, &options, &FglmControl::unlimited(), &mut stats).unwrap();
+        let converted = try_conversion(
+            &algebra,
+            &options,
+            &FglmControl::unlimited(),
+            &mut stats,
+            None,
+        )
+        .unwrap();
         assert!(converted.is_none());
         assert_eq!(stats.wiedemann_attempts, 1);
         assert_eq!(
@@ -598,10 +665,12 @@ mod tests {
         let projection: Vec<F> = (0..200u64).map(|i| F::new(i * 7 + 1)).collect();
         let rejection = reconstruct(
             &algebra,
-            projection,
+            0,
+            Krylov::new::<2>(projection),
             false,
             &FglmControl::unlimited(),
             &mut stats,
+            None,
         )
         .unwrap()
         .unwrap_err();
@@ -630,8 +699,14 @@ mod tests {
             ..FglmOptions::recommended()
         };
         let mut stats = FglmStatistics::default();
-        let converted =
-            try_conversion(&algebra, &options, &FglmControl::unlimited(), &mut stats).unwrap();
+        let converted = try_conversion(
+            &algebra,
+            &options,
+            &FglmControl::unlimited(),
+            &mut stats,
+            None,
+        )
+        .unwrap();
         assert!(converted.is_some());
         assert_eq!(stats.wiedemann_attempts, 1);
         assert_eq!(stats.wiedemann_products, 2 * 200 - 1);
@@ -650,10 +725,12 @@ mod tests {
         let mut stats = FglmStatistics::default();
         let rejection = reconstruct(
             &algebra,
-            vec![F::one(); 3],
+            0,
+            Krylov::new::<2>(vec![F::one(); 3]),
             false,
             &FglmControl::unlimited(),
             &mut stats,
+            None,
         )
         .unwrap()
         .unwrap_err();
@@ -663,10 +740,12 @@ mod tests {
         // The zero projection's recurrence is 1, which never annihilates 1.
         let rejection = reconstruct(
             &algebra,
-            vec![F::zero(); 3],
+            0,
+            Krylov::new::<2>(vec![F::zero(); 3]),
             false,
             &FglmControl::unlimited(),
             &mut FglmStatistics::default(),
+            None,
         )
         .unwrap()
         .unwrap_err();
