@@ -1,0 +1,23 @@
+Compiled ACIR for main:
+func 0
+private parameters: [w0, w1]
+public parameters: []
+return values: [w2]
+BRILLIG CALL func: 0, predicate: 1, inputs: [w0 + 240, 256], outputs: [w3, w4]
+BLACKBOX::RANGE input: w4, bits: 8
+ASSERT w4 = w0 - 256*w3 + 240
+ASSERT w3 = 0
+BLACKBOX::XOR lhs: w0, rhs: w1, output: w5, bits: 8
+BLACKBOX::AND lhs: w5, rhs: 53, output: w6, bits: 8
+ASSERT w2 = w6
+
+unconstrained func 0: directive_integer_quotient
+0: @10 = const u32 2
+1: @11 = const u32 0
+2: @0 = calldata copy [@11; @10]
+3: @2 = field int_div @0, @1
+4: @1 = field mul @2, @1
+5: @1 = field sub @0, @1
+6: @0 = @2
+7: stop @[@11; @10]
+

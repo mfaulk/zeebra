@@ -1,0 +1,10 @@
+Compiled ACIR for main:
+func 0
+private parameters: [w0, w1, w2, w3]
+public parameters: []
+return values: [w4]
+INIT b0 = [w0, w1, w2]
+READ w5 = b0[w3]
+ASSERT w4 = w5
+
+

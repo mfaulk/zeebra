@@ -1,0 +1,21 @@
+Compiled ACIR for main:
+func 0
+private parameters: [w0]
+public parameters: []
+return values: [w1]
+BRILLIG CALL func: 0, predicate: 1, inputs: [w0], outputs: [w2]
+ASSERT w3 = -w0*w2 + 1
+ASSERT 0 = w0*w3
+ASSERT w1 = w3
+
+unconstrained func 0: directive_invert
+0: @21 = const u32 1
+1: @20 = const u32 0
+2: @0 = calldata copy [@20; @21]
+3: @2 = const field 0
+4: @3 = field eq @0, @2
+5: jump if @3 to 8
+6: @1 = const field 1
+7: @0 = field field_div @1, @0
+8: stop @[@20; @21]
+
