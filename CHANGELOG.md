@@ -7,6 +7,12 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+### Added
+
+- The `zeebra` command line takes `--engine adaptive` (#1566): the graded basis by the dispatcher
+  (`GradedEngine::Adaptive`) in place of conventional F4, which stays the default
+  (`docs/guide/cli.md`).
+
 ### Changed
 
 - The optional grobx adapter follows grobx 0.202.1 (#1549):
