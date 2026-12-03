@@ -102,6 +102,14 @@ impl AdjacentBatch {
     }
 }
 
+/// A row source's terms, as the buffer reads them: the run-wide id of `mult` times term `k`,
+/// interned as the shipping path interns it, with nothing collected per row.
+pub(super) trait RowTerms<const N: usize>: Copy {
+    fn len(self) -> usize;
+    fn product_id(self, table: &mut MonomialTable<N>, k: usize, mult: &Monomial<N>, hm: u64)
+        -> u32;
+}
+
 /// A row's source as one word: an input index with the top bit set, or a basis element id.
 pub(super) type SourceKey = u64;
 
@@ -229,15 +237,14 @@ impl<const N: usize> Adjacent<N> {
         })
     }
 
-    /// One row's handles, appended to `out`. `terms` are the source's monomials with their
-    /// additive hashes, lead first; `lead` is `Some((table id, handle))` for a reducer row, whose
+    /// One row's handles, appended to `out`. `terms` are the source's terms, lead first; `lead` is `Some((table id, handle))` for a reducer row, whose
     /// lead the closure has already interned and whose handle `out` already holds.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn row(
         &mut self,
         table: &mut MonomialTable<N>,
         key: (SourceKey, Monomial<N>),
-        terms: impl ExactSizeIterator<Item = (Monomial<N>, u64)>,
+        terms: impl RowTerms<N>,
         mult: (Monomial<N>, u64),
         lead: Option<u32>,
         work: &mut Vec<u32>,
@@ -273,7 +280,7 @@ impl<const N: usize> Adjacent<N> {
         &mut self,
         table: &mut MonomialTable<N>,
         key: (SourceKey, Monomial<N>),
-        terms: impl ExactSizeIterator<Item = (Monomial<N>, u64)>,
+        terms: impl RowTerms<N>,
         (mult, mult_hash): (Monomial<N>, u64),
         lead: Option<u32>,
         work: &mut Vec<u32>,
@@ -293,13 +300,11 @@ impl<const N: usize> Adjacent<N> {
             }
         }
         let mut ids = Vec::with_capacity(terms.len());
-        let mut terms = terms;
         if let Some(column) = lead {
             ids.push(column);
-            terms.next();
         }
-        for (m, h) in terms {
-            let id = table.find_or_insert(m * mult, h.wrapping_add(mult_hash));
+        for k in usize::from(lead.is_some())..terms.len() {
+            let id = terms.product_id(table, k, &mult, mult_hash);
             ids.push(id);
             out.push(table.local(id, work));
         }
@@ -314,7 +319,7 @@ impl<const N: usize> Adjacent<N> {
         &mut self,
         table: &mut MonomialTable<N>,
         source: u32,
-        mut terms: impl ExactSizeIterator<Item = (Monomial<N>, u64)>,
+        terms: impl RowTerms<N>,
         (mult, mult_hash): (Monomial<N>, u64),
         lead: Option<u32>,
         work: &mut Vec<u32>,
@@ -322,13 +327,9 @@ impl<const N: usize> Adjacent<N> {
     ) {
         let len = terms.len();
         let column = match lead {
-            Some(column) => {
-                terms.next();
-                column
-            }
+            Some(column) => column,
             None => {
-                let (m, h) = terms.next().expect("a row has a lead");
-                let id = table.find_or_insert(m * mult, h.wrapping_add(mult_hash));
+                let id = terms.product_id(table, 0, &mult, mult_hash);
                 out.push(table.local(id, work));
                 id
             }
@@ -360,8 +361,8 @@ impl<const N: usize> Adjacent<N> {
             }
             None if keep => {
                 current.push(column);
-                for (m, h) in terms {
-                    let id = table.find_or_insert(m * mult, h.wrapping_add(mult_hash));
+                for k in 1..len {
+                    let id = terms.product_id(table, k, &mult, mult_hash);
                     current.push(id);
                     out.push(table.local(id, work));
                 }
@@ -371,8 +372,8 @@ impl<const N: usize> Adjacent<N> {
                 }
             }
             None => {
-                for (m, h) in terms {
-                    let id = table.find_or_insert(m * mult, h.wrapping_add(mult_hash));
+                for k in 1..len {
+                    let id = terms.product_id(table, k, &mult, mult_hash);
                     out.push(table.local(id, work));
                 }
             }
