@@ -1,0 +1,29 @@
+deg     sel   pairs        mat          density            new data         time(rd) in sec (real|cpu)
+------------------------------------------------------------------------------------------------------
+  2       5       6      14 x 40         18.04%ZB_ROUND final 0 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0
+        5 new       0 zero         0.00 | 0.00         
+  3      14      14      82 x 178         6.65%ZB_ROUND final 0 forward_apps 23 forward_products 187 newpiv_apps 2 newpiv_products 35 final_apps 0 final_products 0
+       14 new       0 zero         0.00 | 0.00         
+  4      72      72     459 x 622         4.02%ZB_ROUND final 0 forward_apps 433 forward_products 5801 newpiv_apps 7 newpiv_products 299 final_apps 0 final_products 0
+       35 new      37 zero         0.00 | 0.00         
+  5     229     229    1404 x 1538        3.68%ZB_ROUND final 0 forward_apps 9956 forward_products 280274 newpiv_apps 173 newpiv_products 31315 final_apps 0 final_products 0
+       62 new     167 zero         0.00 | 0.00         
+  6     442     444    3430 x 3404        2.13%ZB_ROUND final 0 forward_apps 145787 forward_products 6845872 newpiv_apps 819 newpiv_products 208385 final_apps 0 final_products 0
+       64 new     378 zero         0.02 | 0.02         
+  6     169     497    4954 x 5199        1.00%ZB_ROUND final 0 forward_apps 879578 forward_products 47291386 newpiv_apps 1860 newpiv_products 564188 final_apps 0 final_products 0
+       44 new     125 zero         0.01 | 0.01         
+  6      57     646    4877 x 5195        0.92%ZB_ROUND final 0 forward_apps 1373740 forward_products 73640122 newpiv_apps 2059 newpiv_products 634119 final_apps 0 final_products 0
+       18 new      39 zero         0.01 | 0.01         
+  7     733     733    9977 x 9607        0.71%ZB_ROUND final 0 forward_apps 1557840 forward_products 83408065 newpiv_apps 2085 newpiv_products 643344 final_apps 0 final_products 0
+        8 new     725 zero         0.07 | 0.07         
+  7      48      59    8889 x 9195        0.50%ZB_ROUND final 0 forward_apps 4999350 forward_products 262997024 newpiv_apps 2089 newpiv_products 644764 final_apps 0 final_products 0
+        0 new      48 zero         0.01 | 0.01         
+  8      11      11    9883 x 10226       0.48%ZB_ROUND final 0 forward_apps 5258343 forward_products 276262012 newpiv_apps 2089 newpiv_products 644764 final_apps 0 final_products 0
+        0 new      11 zero         0.01 | 0.01         
+------------------------------------------------------------------------------------------------------
+reduce final basis      252 x 606        44.74%ZB_ROUND final 1 forward_apps 5344937 forward_products 280568561 newpiv_apps 2089 newpiv_products 644764 final_apps 0 final_products 0
+      247 new       0 zero         0.00 | 0.00         
+------------------------------------------------------------------------------------------------------
+
+---------------- TIMINGS ----------------
+ZB_COUNT forward_apps 5344937 forward_products 280568561 newpiv_apps 2089 newpiv_products 644764 final_apps 281 final_products 93441

@@ -1,0 +1,330 @@
+{
+ "limits": "default",
+ "reducer_selection": "fewest-terms",
+ "batch_order": "forward",
+ "row": "mq-random-12",
+ "characteristic": 32003,
+ "digest": "6d87c65b1e69aaf4949a7e45a501bd4b217a4724ae62f4a055ea78f390a615ea",
+ "variables": 12,
+ "equations": 12,
+ "basis": 820,
+ "row_operations": 129199908,
+ "zero_rows": 6781,
+ "batches": [
+  {
+   "completed": true,
+   "degree": 2,
+   "pairs": 3,
+   "rows": 19,
+   "reducer_rows": 13,
+   "columns": 55,
+   "initial_entries": 122,
+   "rank": 19,
+   "zero_rows": 0,
+   "forward": {
+    "apps": 6,
+    "products": 34,
+    "rows_zero": 0
+   },
+   "backward": {
+    "apps": 22,
+    "products": 157,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 3,
+   "pairs": 27,
+   "rows": 177,
+   "reducer_rows": 125,
+   "columns": 368,
+   "initial_entries": 2179,
+   "rank": 177,
+   "zero_rows": 0,
+   "forward": {
+    "apps": 214,
+    "products": 4897,
+    "rows_zero": 0
+   },
+   "backward": {
+    "apps": 1354,
+    "products": 22769,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 4,
+   "pairs": 133,
+   "rows": 861,
+   "reducer_rows": 609,
+   "columns": 1278,
+   "initial_entries": 39783,
+   "rank": 777,
+   "zero_rows": 84,
+   "forward": {
+    "apps": 27362,
+    "products": 1723618,
+    "rows_zero": 84
+   },
+   "backward": {
+    "apps": 17477,
+    "products": 966742,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 5,
+   "pairs": 376,
+   "rows": 2676,
+   "reducer_rows": 1990,
+   "columns": 3302,
+   "initial_entries": 298006,
+   "rank": 2403,
+   "zero_rows": 273,
+   "forward": {
+    "apps": 396404,
+    "products": 71849715,
+    "rows_zero": 273
+   },
+   "backward": {
+    "apps": 132919,
+    "products": 17261939,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 5,
+   "pairs": 17,
+   "rows": 2685,
+   "reducer_rows": 2651,
+   "columns": 3639,
+   "initial_entries": 261542,
+   "rank": 2679,
+   "zero_rows": 6,
+   "forward": {
+    "apps": 9547,
+    "products": 1093860,
+    "rows_zero": 6
+   },
+   "backward": {
+    "apps": 20767,
+    "products": 2404795,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 6,
+   "pairs": 956,
+   "rows": 8781,
+   "reducer_rows": 7114,
+   "columns": 9362,
+   "initial_entries": 1636279,
+   "rank": 7997,
+   "zero_rows": 784,
+   "forward": {
+    "apps": 3660026,
+    "products": 1081311092,
+    "rows_zero": 784
+   },
+   "backward": {
+    "apps": 682027,
+    "products": 123727296,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 6,
+   "pairs": 21,
+   "rows": 7636,
+   "reducer_rows": 7594,
+   "columns": 8978,
+   "initial_entries": 1016697,
+   "rank": 7625,
+   "zero_rows": 11,
+   "forward": {
+    "apps": 64713,
+    "products": 10014041,
+    "rows_zero": 11
+   },
+   "backward": {
+    "apps": 60922,
+    "products": 8849738,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 7,
+   "pairs": 1632,
+   "rows": 20540,
+   "reducer_rows": 17672,
+   "columns": 20686,
+   "initial_entries": 4516469,
+   "rank": 19111,
+   "zero_rows": 1429,
+   "forward": {
+    "apps": 14861109,
+    "products": 5035829690,
+    "rows_zero": 1429
+   },
+   "backward": {
+    "apps": 1923286,
+    "products": 375626599,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 7,
+   "pairs": 193,
+   "rows": 19760,
+   "reducer_rows": 19394,
+   "columns": 21149,
+   "initial_entries": 3020050,
+   "rank": 19625,
+   "zero_rows": 135,
+   "forward": {
+    "apps": 2037357,
+    "products": 386066573,
+    "rows_zero": 135
+   },
+   "backward": {
+    "apps": 806381,
+    "products": 139999346,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 2316,
+   "rows": 42576,
+   "reducer_rows": 38754,
+   "columns": 41970,
+   "initial_entries": 8980718,
+   "rank": 40418,
+   "zero_rows": 2158,
+   "forward": {
+    "apps": 51237801,
+    "products": 15920529022,
+    "rows_zero": 2158
+   },
+   "backward": {
+    "apps": 2824707,
+    "products": 560429413,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 1005,
+   "rows": 48591,
+   "reducer_rows": 46756,
+   "columns": 49106,
+   "initial_entries": 7733654,
+   "rank": 47636,
+   "zero_rows": 955,
+   "forward": {
+    "apps": 27056346,
+    "products": 5850895460,
+    "rows_zero": 955
+   },
+   "backward": {
+    "apps": 820372,
+    "products": 129325395,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 353,
+   "rows": 46904,
+   "reducer_rows": 46255,
+   "columns": 48017,
+   "initial_entries": 6746725,
+   "rank": 46564,
+   "zero_rows": 340,
+   "forward": {
+    "apps": 8417435,
+    "products": 1441186108,
+    "rows_zero": 340
+   },
+   "backward": {
+    "apps": 231843,
+    "products": 37211150,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 21,
+   "rows": 43519,
+   "reducer_rows": 43477,
+   "columns": 44952,
+   "initial_entries": 5994446,
+   "rank": 43499,
+   "zero_rows": 20,
+   "forward": {
+    "apps": 428287,
+    "products": 68129093,
+    "rows_zero": 20
+   },
+   "backward": {
+    "apps": 10661,
+    "products": 2114262,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 9,
+   "pairs": 583,
+   "rows": 25259,
+   "reducer_rows": 24370,
+   "columns": 26126,
+   "initial_entries": 5410940,
+   "rank": 24673,
+   "zero_rows": 586,
+   "forward": {
+    "apps": 13470563,
+    "products": 2454327851,
+    "rows_zero": 586
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  }
+ ],
+ "outside_batch": {
+  "completed": true,
+  "degree": 0,
+  "pairs": 0,
+  "rows": 827,
+  "reducer_rows": 0,
+  "columns": 2280,
+  "initial_entries": 970516,
+  "rank": 827,
+  "zero_rows": 0,
+  "forward": {
+   "apps": 0,
+   "products": 0,
+   "rows_zero": 0
+  },
+  "backward": {
+   "apps": 6940,
+   "products": 9886731,
+   "rows_zero": 0
+  }
+ }
+}

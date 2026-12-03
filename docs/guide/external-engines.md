@@ -557,6 +557,16 @@ same digest. [`docs/research/msolve-gap.md`](../research/msolve-gap.md) is what 
 on `mq-random-10`, elimination is about 20x behind, split into 4.14x more coefficient products
 (back-substitution 580 M against msolve's 0.64 M) and 4.8x more time per product.
 
+Since #1352 the counting copy also prints the running totals at each elimination call, so
+`msolve-count.py`'s `rounds` gives msolve's work round by round. It also replaces every msolve sort
+with a stable merge sort. msolve's sort comparators have ties, and the platform's unstable `qsort`
+otherwise decides which reducer rows are built: macOS counted 2.5% more forward products than Linux
+on `mq-random-10`, for the same basis. `examples/small_prime_work.rs` (`--features research-work`)
+is the Zeebra side, with per-batch counts for default F4 at one worker on any corpus row, Eco, Noon
+or an msolve input file. [`msolve-small-prime-work.md`](../research/msolve-small-prime-work.md) is
+what they produced: back-substitution is now 2–7% of Zeebra's products, and the remaining 1.2–1.9x
+is forward elimination on matrices of about msolve's size.
+
 [`docs/research/m27-baseline.md`](../research/m27-baseline.md) is the frozen baseline these
 ratios are quoted against: which cohort each engine's rows belong to, the cryptanalysis frontier by
 class, the `poseidon31-cico-t16-rf4-rp2` row resolved across its three cost tables, and the rule for

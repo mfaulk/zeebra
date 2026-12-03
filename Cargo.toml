@@ -440,6 +440,10 @@ name = "msolve_gap"
 required-features = ["external-runners"]
 
 [[example]]
+name = "small_prime_work"
+required-features = ["external-runners", "research-work"]
+
+[[example]]
 name = "wide_corpus"
 test = true
 required-features = ["external-runners"]
