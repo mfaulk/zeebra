@@ -216,7 +216,7 @@ fn bits<const N: usize>(l: &Monomial<N>, f: impl Fn(usize, u32) -> bool) -> u64 
         .fold(0, |b, (v, &e)| b | (u64::from(f(v, e)) << v))
 }
 
-struct Key<const N: usize>(Monomial<N>, MonomialOrder);
+pub(super) struct Key<const N: usize>(pub(super) Monomial<N>, pub(super) MonomialOrder);
 
 impl<const N: usize> Ord for Key<N> {
     fn cmp(&self, other: &Self) -> Ordering {
@@ -353,7 +353,7 @@ impl<const N: usize, F: FiniteField> Reducer<N, F> {
     }
 }
 
-fn tail<const N: usize, F: FiniteField>(
+pub(super) fn tail<const N: usize, F: FiniteField>(
     p: &MultivariatePolynomial<N, F>,
     lead: &Monomial<N>,
 ) -> Vec<(Monomial<N>, F)> {
@@ -366,7 +366,7 @@ fn tail<const N: usize, F: FiniteField>(
 
 /// Whether each of the first `count` items is essential among them: no other lead divides its
 /// lead, the earlier winning between equal ones.
-fn essential<const N: usize>(leads: &[Monomial<N>]) -> Vec<u32> {
+pub(super) fn essential<const N: usize>(leads: &[Monomial<N>]) -> Vec<u32> {
     let masks: Vec<u64> = leads.iter().map(mask).collect();
     (0..leads.len())
         .filter(|&i| {

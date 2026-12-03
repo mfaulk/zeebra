@@ -10,6 +10,7 @@ use std::{
 
 use super::{
     early_stop::{self, EarlyStop},
+    past_lead::{self, PastLead},
     signature::{divides, Signature, SyzygySource, SyzygyStore},
 };
 use crate::{poly::MonomialOrder, FiniteField, Monomial, MultivariatePolynomial};
@@ -98,6 +99,8 @@ pub struct UsageReport {
     pub replay: StoreReplay,
     /// #946's census, when [`super::SigF4Options::early_stop`] asked for it.
     pub early_stop: Option<EarlyStop>,
+    /// #1292's census, when [`super::SigF4Options::past_lead`] asked for it.
+    pub past_lead: Option<Vec<PastLead>>,
     /// The smaller halves of the batch's kept pairs, in target order, until their targets are
     /// counted.
     partners: VecDeque<u32>,
@@ -182,16 +185,11 @@ impl<const N: usize> UsageLog<N> {
         });
     }
 
-    /// #946: the census over the finished run's elements, `basis` in insertion order.
-    pub(super) fn census_early_stop<F: FiniteField>(
-        &mut self,
-        basis: &[MultivariatePolynomial<N, F>],
-        inputs: &[MultivariatePolynomial<N, F>],
-        order: MonomialOrder,
-        limit: u64,
-    ) {
-        let items: Vec<_> = self
-            .report
+    fn items<'a, F: FiniteField>(
+        &self,
+        basis: &'a [MultivariatePolynomial<N, F>],
+    ) -> Vec<early_stop::Item<'a, N, F>> {
+        self.report
             .elements
             .iter()
             .zip(&self.leads)
@@ -202,7 +200,31 @@ impl<const N: usize> UsageLog<N> {
                 born: e.born,
                 polynomial,
             })
-            .collect();
+            .collect()
+    }
+
+    /// #1292: the census of the elements dominated at birth, `basis` in insertion order.
+    pub(super) fn census_past_lead<F: FiniteField>(
+        &mut self,
+        basis: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+        limit: u64,
+    ) {
+        let items = self.items(basis);
+        let elements = self.report.elements.iter();
+        let dominated: Vec<_> = elements.map(|e| e.dominated_from).collect();
+        self.report.past_lead = Some(past_lead::census(&items, &dominated, order, limit));
+    }
+
+    /// #946: the census over the finished run's elements, `basis` in insertion order.
+    pub(super) fn census_early_stop<F: FiniteField>(
+        &mut self,
+        basis: &[MultivariatePolynomial<N, F>],
+        inputs: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+        limit: u64,
+    ) {
+        let items = self.items(basis);
         let degrees: Vec<u64> = self.report.batches.iter().map(|b| b.degree).collect();
         self.report.early_stop = Some(early_stop::census(&items, inputs, &degrees, order, limit));
     }
