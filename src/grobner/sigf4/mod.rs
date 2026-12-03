@@ -157,6 +157,14 @@ pub struct SigF4Options {
     /// is unchanged. On by default (`docs/research/m37-id-terms-default.md`); off restores the
     /// full terms, which #933's symbolic replay needs.
     pub id_terms: bool,
+    /// #1415: hold a batch's reducer row as its columns and a reference to its basis element's
+    /// coefficients, in place of a `(column, coefficient)` copy of every term; a batch that
+    /// reduces in a lane builds each lane row without first holding the whole block as field
+    /// rows. Every batch, counter and basis is unchanged, and the live budget still charges a
+    /// row at its field form. Needs [`id_terms`](Self::id_terms), whose coefficients are an
+    /// array of their own; without it the switch does nothing. On by default
+    /// (`docs/research/m37-reducer-row-coefficients.md`).
+    pub shared_coefficients: bool,
     /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
     /// together, known before any row is converted. `0`, the default, admits every batch.
     pub lane_min_entries: usize,
@@ -240,6 +248,7 @@ impl Default for SigF4Options {
             column_scan: true,
             lead_index: true,
             id_terms: true,
+            shared_coefficients: true,
             lane_min_entries: 0,
             #[cfg(feature = "research-sigf4")]
             carry: None,

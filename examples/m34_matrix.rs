@@ -10,13 +10,16 @@
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
 //!     [--conversion-dimension N] [--conversion-mb N]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
+//!     [--shared-coefficients|--no-shared-coefficients]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
 //! `basis_sha256` is the default route's. Only the `gb` task. `--id-terms` (#1240) sets
 //! `F4Reduction::signature_id_terms` and `SigF4Options::id_terms`, so it reaches `adaptive`'s
 //! signature route and the `sig` arm; `--no-id-terms` clears both, and with neither flag each
-//! keeps its library default.
+//! keeps its library default. `--shared-coefficients` and `--no-shared-coefficients` (#1415) do
+//! the same for `F4Reduction::signature_shared_coefficients` and
+//! `SigF4Options::shared_coefficients`.
 //!
 //! `--lane-census` (#1414; needs `--features research-lane-census`) adds `lane_census`: what the
 //! serial signature cascade converted into and out of lane form, the batches the reuse rule kept
@@ -178,6 +181,8 @@ struct Args {
     column_basis: bool,
     /// `--id-terms` or `--no-id-terms`; `None` keeps the library defaults.
     id_terms: Option<bool>,
+    /// `--shared-coefficients` or `--no-shared-coefficients`; `None` keeps the library defaults.
+    shared_coefficients: Option<bool>,
 }
 
 /// The basis in the form its entry point returned.
@@ -243,6 +248,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         lane_census: None,
         column_basis: false,
         id_terms: None,
+        shared_coefficients: None,
     };
     let mut it = raw.iter();
     while let Some(arg) = it.next() {
@@ -288,6 +294,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--column-basis" => a.column_basis = true,
             "--id-terms" => a.id_terms = Some(true),
             "--no-id-terms" => a.id_terms = Some(false),
+            "--shared-coefficients" => a.shared_coefficients = Some(true),
+            "--no-shared-coefficients" => a.shared_coefficients = Some(false),
             "--lane-census" => {
                 a.lane_census = Some(match value()?.as_str() {
                     "batches" => CensusDetail::Batches,
@@ -613,6 +621,9 @@ fn options(args: &Args) -> F4Options {
             signature_id_terms: args
                 .id_terms
                 .unwrap_or(default.reduction.signature_id_terms),
+            signature_shared_coefficients: args
+                .shared_coefficients
+                .unwrap_or(default.reduction.signature_shared_coefficients),
             ..F4Reduction::default()
         },
         pairs: F4Pairs {
@@ -750,6 +761,9 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         }),
         reference_pairs: args.reference_pairs,
         id_terms: args.id_terms.unwrap_or(default.id_terms),
+        shared_coefficients: args
+            .shared_coefficients
+            .unwrap_or(default.shared_coefficients),
         max_live_bytes: args.live_budget.map_or(default.max_live_bytes, Some),
         max_matrix_rows: args.matrix_side.unwrap_or(default.max_matrix_rows),
         max_matrix_columns: args.matrix_side.unwrap_or(default.max_matrix_columns),
@@ -1366,6 +1380,43 @@ mod tests {
                         "p = {p}, {workers} workers, {arm:?}"
                     );
                 }
+            }
+        }
+    }
+
+    /// #1415: `--shared-coefficients` and `--no-shared-coefficients` parse to the switch, reach
+    /// the adaptive route and the `sig` arm, and keep the digest at a 31-bit and a 64-bit prime.
+    #[test]
+    fn shared_coefficients_keep_the_digest() {
+        assert_eq!(args(&[]).unwrap().shared_coefficients, None);
+        let on = args(&["--engine", "adaptive", "--shared-coefficients"]).unwrap();
+        let off = args(&["--engine", "adaptive", "--no-shared-coefficients"]).unwrap();
+        assert_eq!(on.shared_coefficients, Some(true));
+        assert_eq!(off.shared_coefficients, Some(false));
+        assert!(options(&on).reduction.signature_shared_coefficients);
+        assert!(!options(&off).reduction.signature_shared_coefficients);
+        #[cfg(feature = "research-sigf4")]
+        {
+            assert!(sig_options(&on, on.wall).shared_coefficients);
+            assert!(!sig_options(&off, off.wall).shared_coefficients);
+        }
+        let mut engines = vec!["adaptive"];
+        if cfg!(feature = "research-sigf4") {
+            engines.push("sig");
+        }
+        for p in ["2147483647", "18446744073709551557"] {
+            for engine in &engines {
+                let read = |flag: &str| {
+                    let flags = ["--engine", engine, "--column-basis", flag];
+                    let out = solve(&record_at(p), &args(&flags).unwrap()).unwrap();
+                    assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
+                    field_of(&out, "basis_sha256").unwrap().to_json()
+                };
+                assert_eq!(
+                    read("--shared-coefficients"),
+                    read("--no-shared-coefficients"),
+                    "p = {p}, {engine}"
+                );
             }
         }
     }
@@ -2075,6 +2126,7 @@ mod tests {
                     lane_census: None,
                     column_basis: false,
                     id_terms: None,
+                    shared_coefficients: None,
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();

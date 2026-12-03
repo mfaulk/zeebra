@@ -2313,6 +2313,9 @@ fn main() {
     }
     fn m35(input: Input, args: &Args) -> Json {
         match (args.field.as_str(), input.variables.len()) {
+            // #1415: the three memory rows at the 31-bit field.
+            ("m31", 12) => run::<12, Zp2147483647>(input, args),
+            ("m31", 13) => run::<13, Zp2147483647>(input, args),
             ("m31", 15) => run::<15, Zp2147483647>(input, args),
             ("m31", 18) => run::<18, Zp2147483647>(input, args),
             ("m31", 20) => run::<20, Zp2147483647>(input, args),
