@@ -32,6 +32,7 @@ mod poly;
 pub use poly::gcd_profile;
 pub mod r1cs;
 mod rings;
+pub mod uniqueness;
 
 pub mod util;
 

@@ -217,3 +217,53 @@ Adding a range check adds one variable per bit, so `max_wires` is the limit most
 first. The survey of the other formats is in
 [`constraint-formats.md`](../research/constraint-formats.md). Importers for Plonkish and AIR exports,
 and the lookups they carry, are the rest of #1368.
+
+## Witness uniqueness
+
+`zeebra::uniqueness` (#1368) asks whether a circuit's inputs force one of its wires. If they do not
+force an output, the circuit is under-constrained. It takes an `Expansion`, so R1CS, CCS and ACIR are
+all served. Wires are numbered as `variable_to_wire` numbers them.
+
+```rust
+use rand::{rngs::StdRng, SeedableRng};
+use zeebra::{
+    acir::Acir, fields::Bn254Fr, grobner::{F4Options, SolveOptions}, r1cs::ImportLimits,
+    uniqueness::{unique_at, unique_everywhere, Uniqueness}, FiniteField, Zero,
+};
+
+let text = include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/acir/is_zero.acir"));
+let sound = Acir::<Bn254Fr>::parse(text, &ImportLimits::default()).unwrap();
+let sound = sound.ccs().expand::<4>().unwrap();
+// Wire 1 is the input x and wire 2 the output. This is a proof for every x.
+assert_eq!(unique_everywhere::<4, 8, _>(&sound, &[1], 2, &F4Options::default()), Ok(true));
+
+let text = include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/acir/is_zero_bug.acir"));
+let bug = Acir::<Bn254Fr>::parse(text, &ImportLimits::default()).unwrap();
+let bug = bug.ccs().expand::<3>().unwrap();
+// The honest witness at x = 7: out = 0, inverse = 1/7. Is there another output?
+let x = Bn254Fr::new(7);
+let witness = [x, Bn254Fr::zero(), x.inverse()];
+let (options, mut rng) = (SolveOptions::default(), StdRng::seed_from_u64(1));
+let found = unique_at::<3, 4, _, _>(&bug, &[1], 2, &witness, &options, &mut rng).unwrap();
+assert!(matches!(found, Uniqueness::Another([a, out, _]) if a == x && !out.is_zero()));
+```
+
+| Function | Question | Width `M` |
+|---|---|---|
+| `unique_at` | At one known witness, with the inputs held at its values: can the wire take another value? | `N + 1`, and `N` exactly the variable count |
+| `unique_everywhere` | For every input at once | At least `2·variables − inputs + 1` |
+
+Both answers are about solutions, so a double root counts as one value. `unique_at` returns one of
+four answers:
+
+- **`Forced`**: no other value exists, even over an extension field.
+- **`ForcedOverField`**: another value exists only over an extension.
+- **`Another`**: a second witness, checked against every polynomial.
+- **`Undecided`**: infinitely many other solutions exist over the algebraic closure, and eight random
+  slices held none over the field. This is neither a proof nor a counterexample.
+
+`unique_everywhere` returns `true` as a proof. `false` means two solutions over the algebraic closure
+agree on the inputs and differ on the wire, and they need not lie in the field. For a concrete
+counterexample, use `unique_at`. A crossed budget is an error from either function, never an answer.

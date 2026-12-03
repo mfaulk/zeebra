@@ -36,7 +36,7 @@ New to Zeebra? Start with [finite fields](finite-fields.md), then
 
 | Guide | Covers |
 |---|---|
-| [Checked R1CS import](r1cs.md) | Importing R1CS constraint systems under explicit limits, checking assignments, and expanding constraints into polynomials; CCS, and Noir circuits from their printed ACIR |
+| [Checked R1CS import](r1cs.md) | Importing R1CS constraint systems under explicit limits, checking assignments, and expanding constraints into polynomials; CCS, Noir circuits from their printed ACIR, and whether a circuit's inputs force its outputs |
 
 ## Working on Zeebra
 
