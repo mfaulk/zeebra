@@ -1,8 +1,8 @@
 # M38 — The Exact 31-bit Quadrant: the Call outside the Kernel, and the Sparse Arm
 
 **Status:** draft, 2026-12-03. Not accepted; §11 lists the decisions the owner has to make first.
-No issue is filed and no label exists yet.
-**Tracking issue:** to file on acceptance.
+The issues were filed on 2026-12-03 under the draft's defaults so the laptop track could start.
+**Tracking issue:** #1565.
 **Predecessor:** M37 — Prime-Field Throughput and the Exact Quadrants against grobx
 ([`MILESTONE-PRIME-FIELD-THROUGHPUT.md`](MILESTONE-PRIME-FIELD-THROUGHPUT.md); tracker #1426, report
 §13): *research delivered*; the 31-bit exact tier missed.
@@ -14,7 +14,7 @@ grobx figures of §2 are against v0.155.1 (`8005a2a1670a7264617a6f49eeb2618d7fa2
 [`research/grobx-0202-read.md`](research/grobx-0202-read.md), measured at Zeebra `c2f02439` built
 with `--release`; every other figure is quoted from the note, issue or report named beside it and
 keeps that source's commit and mode.
-**Project:** [Zeebra #7](https://github.com/users/mfaulk/projects/7); label `M38` on acceptance.
+**Project:** [Zeebra #7](https://github.com/users/mfaulk/projects/7); label `M38`.
 
 **Focus.** M37 left the exact dispatcher ahead of grobx at 64-bit primes on every row but Noon-9,
 and 1.29–2.07× behind at BabyBear. It ruled out storage conversion as the cause and located the
@@ -176,29 +176,56 @@ there.
 
 | WP | Issue | Work | Depends on | Bench host |
 |---|---|---|---|---|
-| G | #1549, done but for three reads | Port `grobx-driver` to 0.202.1 and pin it (done, §2b). Left: the bounded checker; grobx at 4 and 8 threads on the rows where 16 did not pay; and the reported GF(65521) column of §1 on four rows, one per regime | — | yes |
-| A | to file | After G. Freeze Z0 at the planning base. Re-read E31 and the guards on the development rows. Re-take the lane census by arm on current `main`. Attribute the 31-bit call against grobx by stage: products against charges, time per product for each engine at 2³¹ − 1, and each stage's share and seconds on both sides. Read grobx's 31-bit row update from its source, for attribution only as M33 did at 64 bits, and record its per-entry step. Re-take §2c. A's table sets the split between N and S (§6) | — | yes |
-| N | to file; #1410 | The stages outside the kernel, and the main package. A ranks them by seconds over grobx's on two families. Up to three changes, one per stage, each with its own go rule and pinned read: candidates are symbolic preprocessing, pair and syzygy bookkeeping, final interreduction on words, and the monomial-table probes M37 deferred (#1410) | A | each deciding read |
-| S | to file | The sparse arm's kernel. Step 1, a screen: standalone variants with a control, read on the bench host: tightened scalar, uncorrected step, gather with scalar stores, the Mersenne fold for 2³¹ − 1, and grobx's step as A recorded it. Steps 2 and 3 only on a pass: build the winner in `src/linalg/lane.rs` behind a switch, with bit-identical tests, then a pinned read | A's Z0 | steps 1 and 3 |
+| G | #1549 (done); #1566 for the three reads left | Port `grobx-driver` to 0.202.1 and pin it (done, §2b). Left: the bounded checker; grobx at 4 and 8 threads on the rows where 16 did not pay; and the reported GF(65521) column of §1 on four rows, one per regime | — | yes |
+| A | #1567 (counts and source read), #1568 (bench host) | After G. Freeze Z0 at the planning base. Re-read E31 and the guards on the development rows. Re-take the lane census by arm on current `main`. Attribute the 31-bit call against grobx by stage: products against charges, time per product for each engine at 2³¹ − 1, and each stage's share and seconds on both sides. Read grobx's 31-bit row update from its source, for attribution only as M33 did at 64 bits, and record its per-entry step. Re-take §2c. A's table sets the split between N and S (§6) | — | yes |
+| N | #1569, #1570, #1571; #1410 | The stages outside the kernel, and the main package. A ranks them by seconds over grobx's on two families. Up to three changes, one per stage, each with its own go rule and pinned read: candidates are symbolic preprocessing, pair and syzygy bookkeeping, final interreduction on words, and the monomial-table probes M37 deferred (#1410) | A | each deciding read |
+| S | #1572 | The sparse arm's kernel. Step 1, a screen: standalone variants with a control, read on the bench host: tightened scalar, uncorrected step, gather with scalar stores, the Mersenne fold for 2³¹ − 1, and grobx's step as A recorded it. Steps 2 and 3 only on a pass: build the winner in `src/linalg/lane.rs` behind a switch, with bit-identical tests, then a pinned read | A's Z0 | steps 1 and 3 |
 | R | not filed unless entered | Short runs, conditional (§6). Step 1: count runs of 4 to 7 per pivot and the per-run overhead a segmented pivot would pay. Step 2, on a pass: prototype on top of S's kernel. Step 3: pinned read | S adopted, and A's entry rule | step 3 |
-| I | to file | Integrate, confirm on the untouched BabyBear rows, write §13 | all | yes |
+| I | #1573 | Integrate, confirm on the untouched BabyBear rows, write §13 | all | yes |
 
 **Counts first.** Two reads decide what is built: A's stage attribution and S's standalone
 screen. Neither needs an engine prototype.
 
-**Laptop-doable stages (`laptop-dev`):** A's product and charge counts and its read of grobx's
-source; the implementation and bit-identical tests of N, S and R; R's count. S's standalone read
-is not laptop work: the question is
-an x86 instruction sequence on this microarchitecture, and M37's 128-bit lane read the opposite
-way on the laptop and on the bench host (M37 §13.7).
+**Laptop track (`laptop-dev`).** Each issue's body says which stage is which.
+
+| Issue | On the laptop | On the bench host |
+|---|---|---|
+| #1567, A's counts | All of it: products against charges by stage, and the read of grobx's source | Nothing |
+| #1568, A's attribution | Nothing | All of it |
+| #1569–#1571 and #1410, N | Profile the stage, build the change behind a switch, test it bit-identical | The go-rule check and each pinned read |
+| #1572, S | The standalone harness, the variants, their tests and the overflow proof | The screen and the pinned read |
+| #1566, G | The checker arm in the driver, the GF(65521) rows and the manifests | Every read |
+| R, if entered | Its count | Its pinned read |
+| #1573, I | Nothing | All of it |
+
+- **What can start now:** #1567, then #1572's harness, the N prototypes and #1566's driver arm.
+  None of them waits for a bench read.
+- **N's prototypes are speculative.** They are built before A ranks the stages, because laptop
+  hours are not the scarce resource and bench hours are. One whose stage misses §6's rule is
+  recorded and not read.
+- **A laptop timing is a direction, not a result.** S's screen is an x86 instruction sequence on
+  this microarchitecture, and M37's 128-bit lane read the opposite way on the laptop and on the
+  bench host (M37 §13.7).
+
+**Nice-to-haves.** Lower priority than every package, labelled `M38`, and counted toward no
+score:
+
+| Issue | What | Why it is here |
+|---|---|---|
+| #1574 | A narrow shape set for development builds of `m34_matrix` | 201 shapes at about 1.5 s each (#1462); an experiment needs about ten |
+| #1496 | The sketch zero test at 31 bits | It is what decision 3 of §11 would bring in |
+| #1542 | Eco-13's memory | Peak bytes are deterministic, so the laptop can count them |
+| #1351 | The small-prime panel declaration | It gives G's GF(65521) column declared rows |
 
 **Writers are sequential.** S and R both rewrite `apply` and `Pivot` in `src/linalg/lane.rs`, so S
 lands or is rejected before R starts. N works in `src/grobner/sigf4/` and can run beside S. N's
 own changes run beside each other only where they share no file; which files each stage touches
 is not established here, and A's ranking names them.
 
-**Outside the milestone:** the sketch zero test (#1496), which is probabilistic and so cannot
-count toward an exact score; Eco-13's memory (#1542); Noon-9 (#1416); code placement in the
+**Outside the scores:** the sketch zero test (#1496), which is probabilistic and so cannot
+count toward an exact score, and Eco-13's memory (#1542); both are nice-to-haves above.
+
+**Outside the milestone:** Noon-9 (#1416); code placement in the
 64-bit loop (#1488); the conventional-F4 lane rule (#1308); parallel scaling on Eco and Noon
 (#1216); primes below 46341; and the small-prime tracker against msolve (#1358), which gets a
 fresh unscored column from I and G's GF(65521) column. Closing the gap to grobx's *default* is
