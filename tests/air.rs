@@ -1,0 +1,300 @@
+//! The AIR reader against constraints Plonky3 serialized (`tests/fixtures/air`).
+
+use rand::{rngs::StdRng, SeedableRng};
+use zeebra::{
+    air::{Air, AirError, AirSystem, ConstantForm, TraceShape},
+    fields::{BabyBear, Bn254Fr, Gf256, Mersenne31},
+    grobner::{F4Options, SolveOptions},
+    r1cs::ImportLimits,
+    uniqueness::{unique_at, unique_everywhere, Uniqueness},
+    FiniteField, KnownOrder, One, Zero,
+};
+
+const MONTGOMERY: ConstantForm = ConstantForm::Montgomery32;
+
+macro_rules! fixture {
+    ($name:literal) => {
+        include_str!(concat!("fixtures/air/", $name, ".json"))
+    };
+}
+
+fn parse<F: KnownOrder>(text: &str, form: ConstantForm) -> Result<Air<F>, AirError> {
+    Air::parse(text, form, &ImportLimits::default())
+}
+
+fn shape<F>(height: usize, width: usize, public_values: usize) -> TraceShape<F> {
+    TraceShape {
+        height,
+        width,
+        public_values,
+        preprocessed: vec![],
+        periodic: vec![],
+    }
+}
+
+/// The system rows that these public values and this row-major trace fail.
+fn failing<F: KnownOrder>(system: &AirSystem<F>, values: &[u64]) -> Vec<(usize, usize)> {
+    let mut z = vec![F::one()];
+    z.extend(values.iter().map(|v| F::new(*v)));
+    let residuals = system.ccs().evaluate_assignment(&z).unwrap();
+    let failed = residuals.iter().zip(system.rows());
+    failed
+        .filter(|(r, _)| !r.is_zero())
+        .map(|(_, row)| *row)
+        .collect()
+}
+
+#[test]
+fn test_selectors_public_values_and_the_next_row() {
+    let air = parse::<BabyBear>(fixture!("fibonacci"), MONTGOMERY).unwrap();
+    assert_eq!(air.constraints(), 5);
+    let system = air
+        .lower(&shape(4, 2, 3), &ImportLimits::default())
+        .unwrap();
+    // Two constraints on the first row, two transitions on three rows, one on the last.
+    let expected = [
+        (0, 0),
+        (0, 1),
+        (0, 2),
+        (0, 3),
+        (1, 2),
+        (1, 3),
+        (2, 2),
+        (2, 3),
+        (3, 4),
+    ];
+    assert_eq!(system.rows(), expected);
+    assert_eq!((system.public_column(2), system.main_column(1, 1)), (3, 7));
+
+    let trace = [0, 1, 3, /* trace */ 0, 1, 1, 1, 1, 2, 2, 3];
+    assert!(failing(&system, &trace).is_empty());
+    let mut wrong = trace;
+    wrong[2] = 4; // the claimed last value
+    assert_eq!(failing(&system, &wrong), [(3, 4)]);
+    let mut wrong = trace;
+    wrong[5] = 2; // a on row 1: its own transition, and the sum after it
+    assert_eq!(failing(&system, &wrong), [(0, 2), (1, 3)]);
+}
+
+/// The rounds AIR, x' = s(x + k)^3 + 5(1 - s), recomputed here.
+fn check_rounds<F: KnownOrder>(text: &str, form: ConstantForm) {
+    let air = parse::<F>(text, form).unwrap();
+    let (s, k) = ([1u64, 0, 1, 1], [2u64, 9]);
+    let shape = TraceShape {
+        preprocessed: s.iter().map(|s| vec![F::new(*s)]).collect(),
+        periodic: vec![k.iter().map(|k| F::new(*k)).collect()],
+        ..shape(4, 1, 0)
+    };
+    let system = air.lower(&shape, &ImportLimits::default()).unwrap();
+    assert_eq!(system.rows(), [(0, 0), (1, 0), (2, 0)]);
+    assert_eq!(system.ccs().degree(), 3);
+
+    let mut x = F::new(3);
+    let mut z = vec![F::one(), x];
+    for row in 0..3 {
+        let sum = x + F::new(k[row % 2]);
+        x = if s[row] == 1 {
+            sum * sum * sum
+        } else {
+            F::new(5)
+        };
+        z.push(x);
+    }
+    let residuals = system.ccs().evaluate_assignment(&z).unwrap();
+    assert!(residuals.iter().all(Zero::is_zero));
+    for cell in 1..=4 {
+        let mut wrong = z.clone();
+        wrong[cell] += F::one();
+        let residuals = system.ccs().evaluate_assignment(&wrong).unwrap();
+        assert!(!residuals.iter().all(Zero::is_zero), "cell {cell}");
+    }
+    // The expansion is the same system.
+    let expansion = system.ccs().expand::<4>().unwrap();
+    let point = [F::new(8), F::new(1), F::new(6), F::new(7)];
+    let z = [F::one(), point[0], point[1], point[2], point[3]];
+    let direct = system.ccs().evaluate_assignment(&z).unwrap();
+    let expanded: Vec<F> = expansion
+        .polynomials
+        .iter()
+        .map(|p| p.eval(&point))
+        .collect();
+    assert_eq!(direct, expanded);
+}
+
+#[test]
+fn test_both_constant_forms_preprocessed_and_periodic_columns() {
+    check_rounds::<BabyBear>(fixture!("rounds_baby_bear"), MONTGOMERY);
+    check_rounds::<Mersenne31>(fixture!("rounds_mersenne31"), ConstantForm::Canonical);
+}
+
+#[test]
+fn test_an_under_constrained_air_shows_as_a_second_output() {
+    let lower = |text| {
+        let air = parse::<BabyBear>(text, MONTGOMERY).unwrap();
+        let system = air
+            .lower(&shape(1, 3, 0), &ImportLimits::default())
+            .unwrap();
+        system.ccs().expand::<3>().unwrap()
+    };
+    // Wires 1, 2, 3 are x, inverse, out.
+    let (sound, bug) = (lower(fixture!("is_zero")), lower(fixture!("is_zero_bug")));
+    let options = F4Options::default();
+    assert_eq!(
+        unique_everywhere::<3, 6, _>(&sound, &[1], 3, &options),
+        Ok(true)
+    );
+    assert_eq!(
+        unique_everywhere::<3, 6, _>(&bug, &[1], 3, &options),
+        Ok(false)
+    );
+    let x = BabyBear::new(7);
+    let witness = [x, x.inverse(), BabyBear::zero()];
+    let mut rng = StdRng::seed_from_u64(1);
+    let options = SolveOptions::default();
+    let found = unique_at::<3, 4, _, _>(&bug, &[1], 3, &witness, &options, &mut rng).unwrap();
+    assert!(matches!(found, Uniqueness::Another([a, _, out]) if a == x && !out.is_zero()));
+}
+
+#[test]
+fn test_malformed_files_are_refused() {
+    let canonical = ConstantForm::Canonical;
+    let leaf = r#"{"Leaf":{"Constant":1}}"#;
+    for text in [
+        "",
+        "[",
+        "[[]",
+        "{}",
+        "[[]]",
+        "[[1]]",
+        "[[-1]]",
+        "[[null]]",
+        "[] []",
+        "[[\"a\\\"\"]]",
+        "[99999999999999999999]",
+        &"[".repeat(100_000),
+        r#"[[{"Pow":{"x":0}}]]"#,
+        r#"[[{"Leaf":"IsMiddleRow"}]]"#,
+        r#"[[{"Leaf":{"Constant":[1,2]}}]]"#,
+        r#"[[{"Leaf":{"Variable":{"entry":{"Main":{"offset":2}},"index":0}}}]]"#,
+        r#"[[{"Leaf":{"Variable":{"entry":{"Permutation":{"offset":0}},"index":0}}}]]"#,
+        r#"[[{"Leaf":{"Variable":{"entry":"Challenge","index":0}}}]]"#,
+        r#"[[{"Leaf":{"Variable":{"entry":"Public"}}}]]"#,
+        // An operand that is not an earlier node.
+        r#"[[{"Neg":{"x":0}}]]"#,
+        &format!(r#"[[{leaf},{{"Add":{{"x":0,"y":1}}}}]]"#),
+    ] {
+        let refused = matches!(
+            parse::<Mersenne31>(text, canonical),
+            Err(AirError::Syntax { .. } | AirError::Node { .. })
+        );
+        assert!(refused, "{}", &text[..text.len().min(80)]);
+    }
+    let modulus = r#"[[{"Leaf":{"Constant":2147483647}}]]"#;
+    assert_eq!(
+        parse::<Mersenne31>(modulus, canonical).map(|_| ()),
+        Err(AirError::ConstantRange {
+            constraint: 0,
+            node: 0
+        })
+    );
+    assert!(matches!(
+        parse::<Gf256>("[]", canonical),
+        Err(AirError::UnsupportedField)
+    ));
+    assert!(matches!(
+        parse::<Bn254Fr>("[]", canonical),
+        Err(AirError::UnsupportedField)
+    ));
+}
+
+#[test]
+fn test_shapes_and_limits_are_checked() {
+    let air = parse::<BabyBear>(fixture!("rounds_baby_bear"), MONTGOMERY).unwrap();
+    let one = BabyBear::one();
+    let limits = ImportLimits::default();
+    let good = TraceShape {
+        preprocessed: vec![vec![one]; 4],
+        periodic: vec![vec![one; 2]],
+        ..shape(4, 1, 0)
+    };
+    let lower = |shape: TraceShape<BabyBear>, limits: &ImportLimits| {
+        air.lower(&shape, limits).map(|system| system.rows().len())
+    };
+    assert_eq!(lower(good.clone(), &limits), Ok(3));
+    for bad in [
+        TraceShape {
+            height: 0,
+            ..good.clone()
+        },
+        TraceShape {
+            preprocessed: vec![vec![one]; 3],
+            ..good.clone()
+        },
+        TraceShape {
+            periodic: vec![vec![one; 3]],
+            ..good.clone()
+        },
+        TraceShape {
+            periodic: vec![vec![]],
+            ..good.clone()
+        },
+    ] {
+        assert!(matches!(lower(bad, &limits), Err(AirError::Shape(_))));
+    }
+    for missing in [
+        TraceShape {
+            width: 0,
+            ..good.clone()
+        },
+        TraceShape {
+            preprocessed: vec![],
+            ..good.clone()
+        },
+        TraceShape {
+            periodic: vec![],
+            ..good.clone()
+        },
+    ] {
+        assert!(matches!(
+            lower(missing, &limits),
+            Err(AirError::MissingColumn { .. })
+        ));
+    }
+    for (resource, tight) in [
+        (
+            "columns",
+            ImportLimits {
+                max_wires: 4,
+                ..limits
+            },
+        ),
+        (
+            "system rows",
+            ImportLimits {
+                max_constraints: 3,
+                ..limits
+            },
+        ),
+        (
+            "products",
+            ImportLimits {
+                max_products: 5,
+                ..limits
+            },
+        ),
+        (
+            "expanded terms",
+            ImportLimits {
+                max_expanded_terms: 5,
+                ..limits
+            },
+        ),
+    ] {
+        match lower(good.clone(), &tight) {
+            Err(AirError::Limit {
+                resource: found, ..
+            }) => assert_eq!(found, resource),
+            other => panic!("{resource}: {other:?}"),
+        }
+    }
+}

@@ -9,8 +9,9 @@ an importer. `zeebra::ccs::Ccs` is the form each would lower to.
 
 1. **ACIR text (Noir): imported** as `zeebra::acir`. `nargo` prints the whole circuit, it needs no
    code on the producing side, and its arithmetic opcode is a polynomial of degree at most 2.
-2. **Plonky3 symbolic constraints: next.** The JSON needs a small Rust harness on the producing side.
-3. **halo2 (zcash) JSON fixtures: after that**, and only behind an unstable feature upstream.
+2. **Plonky3 symbolic constraints: imported** as `zeebra::air`. The JSON needs a small Rust harness on
+   the producing side, `tests/fixtures/air/export.rs`.
+3. **halo2 (zcash) JSON fixtures: next**, and only behind an unstable feature upstream.
 4. The rest have no stable format, or add nothing over a format already read.
 
 No format surveyed carries a promise of long-term stability.
@@ -53,7 +54,7 @@ tables do not occur in ACIR. The choice for them waits on the Plonkish importer.
 
 ## Not checked
 
-- Only `nargo` was run. The other producers were read, not executed, so the Plonky3 JSON spelling
-  comes from its serde derives and tests.
+- Only `nargo` and, for the `zeebra::air` fixtures, Plonky3 `0d803737` were run. The other producers
+  were read, not executed.
 - "None found" means a search that was not exhaustive: GitHub code search was rate-limited.
 - gnark's blueprints, Plonky3's lookup export and the PIL2 hints were not read in detail.
