@@ -30,6 +30,24 @@ from the commit before #1549 (`git archive 02487dce tools/external/grobx-driver`
 - The reply adds `threads`, `exact_reduction`, `checker_error` and `stats` (grobx's `rounds`,
   `reduced` and `zero`). `input_sha256` is the SHA-256 of `input_text`, as before.
 
+**The bounded checker arm (#1566).** At this pin the checker rules on the derivation, not on the
+cofactors, so it needs none:
+
+- `cofactors` (optional boolean, `mode: certified` only, default true) sets `Options::cofactors`.
+  The bounded checker arm sends `cofactors: false` with `checker_error` ε: grobx's default
+  reduction, then the bounded checker. Tracking cofactors would also keep grobx off its hand-over
+  to plain F4, which no raw arm is kept off.
+- Every reply states its guarantee in the classes of `research/m36-scoreboard/scoreboard.py`:
+  `guarantee` is `exact`, `probabilistic, bound stated` or `probabilistic, no bound stated`, and
+  `failure_bound` is the stated whole-call bound (a number), or null where none is stated. The
+  bounded checker over the default reduction is `probabilistic, bound stated` with
+  `failure_bound` ε, the class of Zeebra's probabilistic route (`m34_matrix --engine mc`): a wrong
+  result is certified with probability at most ε, over draws from the operating system's random
+  source, which the fixed seed does not fix. The raw default is `no bound stated`; the exact
+  checker, and `exact_reduction` with or without a checker, are `exact`.
+- `checker` is the checker grobx ran, `exact` or `bounded` (null in raw mode): a bound below
+  2⁻²⁵⁶ is grobx's exact checker. `cofactor_tracking` echoes `cofactors`.
+
 ```sh
 tools/external/provision-grobx.sh
 . tools/external/env.sh

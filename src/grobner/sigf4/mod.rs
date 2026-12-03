@@ -552,6 +552,11 @@ pub struct BatchSplit {
     pub cascade_products: u64,
     /// Serial-pass targets that used at least one earlier-target pivot.
     pub cascading_targets: usize,
+    /// #1567: the batch's signature degree, its targets that reduced to zero, and the elements it
+    /// added. Set once the batch settles.
+    pub degree: u64,
+    pub zero_rows: usize,
+    pub elements: usize,
 }
 
 /// One batch's symbolic stage by component (#939). The split build unfuses multiplication from

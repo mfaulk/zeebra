@@ -27,7 +27,8 @@ use zeebra::grobner::external::{
 };
 use zeebra::grobner::fglm::{ConversionStrategy, FglmOptions};
 use zeebra::grobner::{
-    F4Limits, F4Options, F4Verification, HilbertSeries, MonteCarloZeros, ZeroTestPolicy,
+    F4Limits, F4Options, F4Reduction, F4Verification, GradedEngine, HilbertSeries, MonteCarloZeros,
+    ZeroTestPolicy,
 };
 use zeebra::{BlockOrder, BlockOrderKind, Monomial, MonomialOrder};
 
@@ -116,6 +117,8 @@ struct Arguments {
     threads: usize,
     time_limit: Option<Duration>,
     conversion: ConversionStrategy,
+    /// `--engine`: conventional F4, or the dispatcher between it and the signature engine (#1566).
+    engine: GradedEngine,
     verbose: bool,
     /// `--probabilistic`: the screened basis, its whole-call bound and its seed (#1336).
     monte_carlo: Option<MonteCarloZeros>,
@@ -201,6 +204,9 @@ OPTIONS
         --time-limit <s>       Stop after this many seconds, with exit status 3.
         --conversion <s>       adaptive (default) | classical | wiedemann. How FGLM converts;
                                every route's answer is certified, so none is probabilistic.
+        --engine <e>           f4 (default) | adaptive. How a graded basis is computed:
+                               conventional F4, or the dispatcher, which takes the signature
+                               engine where it expects it to win. Both are exact.
         --probabilistic        Compute the basis by Monte Carlo F4 (gb, lex, eliminant): wrong
                                with probability at most the error bound, which the output
                                states. For one-solution the point is checked by substitution,
@@ -250,6 +256,7 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         threads: std::thread::available_parallelism().map_or(1, usize::from),
         time_limit: None,
         conversion: ConversionStrategy::default(),
+        engine: GradedEngine::Conventional,
         verbose: false,
         monte_carlo: None,
     };
@@ -338,6 +345,13 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
                     other => return Err(bad(format!("unknown conversion {:?}", other))),
                 }
             }
+            "--engine" => {
+                parsed.engine = match value()?.as_str() {
+                    "f4" => GradedEngine::Conventional,
+                    "adaptive" => GradedEngine::Adaptive,
+                    other => return Err(bad(format!("unknown engine {:?}", other))),
+                }
+            }
             "-v" | "--verbose" => parsed.verbose = true,
             "--probabilistic" => probabilistic = true,
             "--error-bound" => {
@@ -386,6 +400,11 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         }
         (false, Some(_)) => return Err(bad("--by needs --task saturate".to_string())),
         _ => {}
+    }
+    if probabilistic && parsed.engine == GradedEngine::Adaptive {
+        return Err(bad(
+            "--engine adaptive is exact; --probabilistic runs Monte Carlo F4".to_string(),
+        ));
     }
     if probabilistic {
         if parsed.task == Task::AllFiniteFieldSolutions {
@@ -496,6 +515,10 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
             verification: F4Verification {
                 monte_carlo: arguments.monte_carlo,
                 ..F4Verification::default()
+            },
+            reduction: F4Reduction {
+                graded_engine: arguments.engine,
+                ..F4Reduction::default()
             },
             ..F4Options::default()
         })
@@ -880,6 +903,21 @@ mod tests {
         }
     }
 
+    // #1566: --engine picks conventional F4, the default, or the dispatcher.
+    #[test]
+    fn test_engine_flag_picks_the_graded_engine() {
+        let engine = |list: &[&str]| arguments(list).ok().flatten().unwrap().engine;
+        assert_eq!(engine(&["-f", "x"]), GradedEngine::Conventional);
+        assert_eq!(
+            engine(&["-f", "x", "--engine", "f4"]),
+            GradedEngine::Conventional
+        );
+        assert_eq!(
+            engine(&["-f", "x", "--engine", "adaptive"]),
+            GradedEngine::Adaptive
+        );
+    }
+
     #[test]
     fn test_malformed_arguments_are_bad_input() {
         for list in [
@@ -897,6 +935,8 @@ mod tests {
             &["-f", "x", "--probabilistic", "--error-bound", "2^-1023"],
             &["-f", "x", "--probabilistic", "--seed", "-1"],
             &["-f", "x", "--probabilistic", "--task", "solutions"],
+            &["-f", "x", "--engine", "sig"],
+            &["-f", "x", "--engine", "adaptive", "--probabilistic"],
             &["-f", "x", "--task", "eliminate"],
             &["-f", "x", "--task", "eliminate", "--eliminate", "0"],
             &["-f", "x", "--eliminate", "1"],
