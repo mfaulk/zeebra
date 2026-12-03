@@ -937,7 +937,7 @@ impl<const N: usize, F: FiniteField> Session<'_, N, F> {
     /// Record the state at a stop.
     pub(crate) fn capture(
         &mut self,
-        basis: &[MultivariatePolynomial<N, F>],
+        basis: Vec<MultivariatePolynomial<N, F>>,
         pending: Vec<(usize, usize)>,
         handled: Vec<(usize, usize)>,
         track_handled: bool,
@@ -945,7 +945,7 @@ impl<const N: usize, F: FiniteField> Session<'_, N, F> {
     ) {
         self.captured = Some(F4Checkpoint {
             identity: self.identity.clone(),
-            basis: basis.to_vec(),
+            basis,
             pending,
             handled,
             track_handled,
