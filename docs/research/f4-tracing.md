@@ -4,16 +4,16 @@
 `7bef87acdd1e20eb`), 2026-11-27, on a 14-core macOS/arm64 laptop. The release profile with thin LTO
 and 16 codegen units (`CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`). Every
 figure is a deterministic count, and nothing is timed. The counts do not depend on the machine or the
-profile.
+profile. §4 (the apply prototype) has its own commit and includes labelled unpinned clocks.
 
 **Verdict:** traces transfer. Over primes of 2³¹ − 1 the learned trace replays exactly on **660 of
 660** same-shaped instances, across dense MQ, Katsura, Eco and Cyclic. The rows a replay would skip
 carry **80–98 %** of the pair-row elimination products on every family except small dense MQ, where
 they carry 10–40 %. **No divergence was silent** in 1,080 comparisons. Over small primes the
 divergences are accidental coefficient cancellations, and nearly all of them are harmless to a
-replay that keeps the learned rows (§3). That justifies item 3 of the issue, an apply prototype with
-detect-and-fall-back. Item 3 is not done here. Neither is item 4, the one-worker learn + N applies
-against N full solves.
+replay that keeps the learned rows (§3). The apply prototype (§4) replays 1,061 of 1,080 instances and
+falls back on the other 19. Its result is not exact by construction, so it is checked before it is
+returned. Item 4, the one-worker learn + N applies against N full solves, is not done.
 
 ## 1. The trace
 
@@ -131,10 +131,101 @@ divergence is over p = 541 or 65537.
   It still pays for building the reducer rows; dropping the reducers that only zero rows use is a
   further saving, not counted here.
 
-## 4. What is not done
+## 4. The apply prototype (item 3)
 
-- **Item 3, the apply prototype.** Build only the kept rows (plus reducers) from the trace, check
-  every kept row's pivot against the learned one, and fall back to full F4 on any mismatch.
+**Measured at:** `953fa811`, tag `measured/1190-trace-apply`, 2026-12-02, same laptop and profile as
+the header, `--features research-work` for the counts (binary sha256 prefix `110888aa3b66f055`).
+
+`grobner::ReplayTrace` is opt-in: no existing entry point uses it. `learn` runs F4 and keeps each
+round's columns and kept rows. `apply` builds the kept rows on another instance, in the learned
+order, finds their pivots, fully reduces the new elements as the engine does, and interreduces at
+the end. A reducer is built when a kept row first reaches it. Rounds that added no element are
+skipped whole. The trace holds no coefficient, so it also applies over another prime.
+
+### 4.1 What a replay guarantees
+
+1. **Containment, always.** Every element is a combination of monomial multiples of the generators,
+   so it lies in their ideal. The output is also interreduced.
+2. **Nothing more follows from the pivot checks.** A skipped row may be nonzero here. The smallest
+   example, kept as a test: in `{x² + a, xy + y}` the only S-polynomial is `(a + 1)y`. A trace
+   learned at `a = −1` skips it. At `a = 1` the replay matches every learned pivot and gives
+   `{x² + 1, xy + y}`, where the reduced basis is `{x² + 1, y}`.
+3. **So every finished replay is checked**, and a rejected one is discarded for a full F4 run:
+   - by default with `randomized_output_check` (Theorem 7 of `false-zero-bound.md`). It tests the
+     S-pairs and the generators of the finished basis. With (1), a wrong basis is accepted with
+     probability at most `atom^r`. `r` is the smallest count that brings this to `2^-bound_bits`
+     (32 by default), so `r` is 2 at 2³¹ − 1 and 4 at 541. The probability is over the check's seed
+     and does not depend on the trace or on how the instance was chosen, provided the seed is
+     independent of the instance;
+   - with `F4Verification::certify`, by the exact certificate. The basis is then exact.
+
+A replayed basis is returned as a `ProbabilisticBasis` with route `TraceReplay` and `run_bound` 1.0,
+so the check alone carries the bound. A fallback's basis is a separate variant, and exact. There is
+no unchecked mode.
+
+The fallback triggers are: another order; other pair, reduction or limit options; generator leads
+that differ; a term with no learned column; a kept row that vanished or whose pivot moved; a live-entry
+or wall-clock limit; and a rejected check. `SupportShrank` and `Reordered` (§1) no longer stop
+anything: a cancelled term is a zero in a learned column.
+
+### 4.2 Counts
+
+One worker, 30 seeds per row, every basis asserted equal to full F4's. "Full forward" is the learned
+run's forward products. The engine's own count on one worker (`linalg::work`) equals it exactly on
+every 2³¹ − 1 row. "Replay / full" is replay forward + backward over full forward + the replay's
+backward. The engine's own backward pass costs a little more (last column), so the ratio is slightly
+pessimistic. The check is two repetitions, four at 541. Medians over the replayed seeds. Only the
+`coefficients` variant is shown. At 2³¹ − 1 `constants` has the same counts.
+
+| family | p | replayed | rounds | rows built | full forward | forward | backward | check | replay / full | with check | engine backward |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| dense-mq-6 | 2147483647 | 30/30 | 2/4 | 92/169 | 24667 | 21967 | 4238 | 726 | 90.7% | 93.2% | 8021 |
+| dense-mq-8 | 2147483647 | 30/30 | 3/5 | 264/463 | 256560 | 152926 | 50690 | 1528 | 66.3% | 66.8% | 79653 |
+| dense-mq-9 | 2147483647 | 30/30 | 3/6 | 523/1245 | 3498716 | 427313 | 136451 | 2088 | 15.5% | 15.6% | 212673 |
+| dense-mq-10 | 2147483647 | 30/30 | 3/6 | 694/1660 | 12047732 | 1542147 | 375504 | 2770 | 15.4% | 15.5% | 628123 |
+| katsura-6 | 2147483647 | 30/30 | 5/6 | 197/468 | 66972 | 4690 | 6227 | 12808 | 14.9% | 32.4% | 7445 |
+| katsura-8 | 2147483647 | 30/30 | 7/8 | 978/2733 | 4458805 | 175382 | 304989 | 261360 | 10.1% | 15.6% | 362088 |
+| katsura-10 | 2147483647 | 30/30 | 9/10 | 5512/15534 | 302027693 | 8353494 | 16303921 | 4876220 | 7.7% | 9.3% | 19611398 |
+| eco-9 | 2147483647 | 30/30 | 15/16 | 3956/7586 | 9113453 | 215372 | 696247 | 475088 | 9.3% | 14.1% | 815931 |
+| eco-11 | 2147483647 | 30/30 | 18/19 | 35357/57724 | 929937457 | 17559613 | 60259924 | 11621376 | 7.9% | 9.0% | 73519710 |
+| cyclic-6 | 2147483647 | 30/30 | 15/17 | 711/1239 | 551867 | 107917 | 36977 | 38660 | 24.6% | 31.2% | 48228 |
+| cyclic-7 | 2147483647 | 30/30 | 25/26 | 6859/11126 | 93873678 | 14601844 | 6195936 | 1133870 | 20.8% | 21.9% | 7139687 |
+| dense-mq-8 | 541 | 24/30 | 3/5 | 264/463 | 255228 | 152385 | 50551 | 3056 | 66.4% | 67.4% | 79009 |
+| katsura-8 | 541 | 24/30 | 7/8 | 978/2733 | 4445094 | 174732 | 303933 | 521511 | 10.1% | 21.1% | 360577 |
+| eco-9 | 541 | 26/30 | 15/16 | 3955/7586 | 9090634 | 214720 | 694216 | 948281 | 9.3% | 19.0% | 812835 |
+
+- At 2³¹ − 1 and 65537, 900 of 900 instances replay (both variants). At 541, 161 of 180 do. The other
+  19 all fell back on a pivot, and none reached the check with a wrong basis. Exact comparison (§2)
+  called 191 of the same 1,080 divergent, so a replay is far more tolerant than trace equality.
+- The check is under 4% of the replay's products on dense MQ at 2³¹ − 1. On Katsura and Eco it falls
+  with size, from more than the replay itself (Katsura-6) to 15–20% (Katsura-10, Eco-11). At 541 the
+  four repetitions cost more than the replay on both.
+- Not counted: learning, which runs a second reference elimination on top of F4; final
+  interreduction, which both sides pay; symbolic preprocessing and pair handling, which only full F4
+  pays; and the replay's monomial hashing.
+
+### 4.3 Unpinned clocks (a prior, not a result)
+
+Same commit without `research-work`, one worker on both sides, median of 15 seeds, unpinned, with other
+builds on the machine (load average 4–7). p = 2³¹ − 1, `coefficients`:
+
+| family | full F4 ms | apply ms | of which the check |
+|---|---:|---:|---:|
+| dense-mq-10 | 16.1 | 3.3 | 0.1 |
+| katsura-8 | 7.4 | 7.9 | 5.2 |
+| katsura-10 | 309.2 | 171.5 | 110.3 |
+| eco-9 | 20.4 | 17.5 | 10.1 |
+| eco-11 | 1055.8 | 499.6 | 295.0 |
+| cyclic-7 | 149.3 | 73.9 | 24.2 |
+
+The time falls much less than the products do. On Katsura and Eco the check takes more than half of
+the apply: it reduces through a hash map, so its products are dearer than elimination's. At p = 541,
+with four repetitions, apply was slower than full F4 on Katsura-8 (12.6 against 7.7 ms) and Eco-9
+(28.1 against 20.8 ms). With the default parallel options full F4 also uses its worker team, and the
+replay is serial.
+
+## 5. What is not done
+
 - **Item 4, the measurement.** One-worker learn + N applies against N full solves on dense MQ, Eco
   and one parameterized family, with bit-identical bases on every transferred instance. That
   belongs on the bench host. The counts above predict the elimination share, not the wall time.
@@ -142,10 +233,22 @@ divergence is over p = 541 or 65537.
 - **Families that matter for AO hashes.** These include round-constant changes of an
   arithmetization-oriented permutation (Poseidon, Anemoi, Griffin) over BabyBear, KoalaBear and
   Goldilocks. The `constants` variant is the closest analogue measured here.
+- **A cheaper check.** §4.3 says the check, and not the replay, is the larger cost on Katsura and
+  Eco. A matrix form of it is the obvious thing to try.
 
 ## Reproduce
+
+§2:
 
 ```sh
 CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
   cargo run --release --example f4_trace_study -- --seeds=30
+```
+
+§4.2, then §4.3:
+
+```sh
+export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+cargo run --release --features research-work --example f4_trace_study -- --apply --seeds=30
+cargo run --release --example f4_trace_study -- --apply --clock --seeds=15
 ```
