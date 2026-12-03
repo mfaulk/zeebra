@@ -42,7 +42,9 @@ the basis and the pending set and preserves that invariant:
   every candidate is in, so they go back to the pending set. The resumed run redoes the batch and
   re-derives the dropped candidates as normal forms, which are already reduced, so the trajectory
   differs. The basis does not, because a reduced Gröbner basis is unique.
-- **After the loop.** No pairs are left, so the resumed run goes straight to interreduction.
+- **After the loop.** No pairs are left, so the resumed run goes straight to interreduction. This
+  state needs a second copy of the basis, made only under `max_wall_time`, the one limit that stops
+  interreduction.
 
 ### Identity and refusals
 

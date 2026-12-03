@@ -27,6 +27,8 @@ mod claim;
 #[cfg(feature = "research-sigf4")]
 pub mod corpus;
 pub mod dispatch;
+#[cfg(feature = "research-sigf4-usage")]
+pub mod early_stop;
 mod engine;
 #[cfg(feature = "research-sigf4")]
 pub mod handover;
@@ -201,6 +203,10 @@ pub struct SigF4Options {
     /// variant other than the default.
     #[cfg(feature = "research-sigf4-variants")]
     pub variant: variants::Variant,
+    /// #946: after the run, census when it could have stopped ([`early_stop`]) into
+    /// `usage.early_stop`, each side check capped at this many products.
+    #[cfg(feature = "research-sigf4-usage")]
+    pub early_stop: Option<u64>,
     #[cfg(test)]
     pub(crate) adversary: Option<claim::Adversary>,
     /// The column-space interreduction's live-entry budget in place of the one
@@ -266,6 +272,8 @@ impl Default for SigF4Options {
             row_sketch: false,
             #[cfg(feature = "research-sigf4-variants")]
             variant: variants::Variant::default(),
+            #[cfg(feature = "research-sigf4-usage")]
+            early_stop: None,
             #[cfg(test)]
             adversary: None,
             #[cfg(any(test, feature = "research-sigf4"))]

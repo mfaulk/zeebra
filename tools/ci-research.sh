@@ -145,6 +145,7 @@ case "$1" in
         ;;
     research-sigf4-usage)
         cargo test --features research-sigf4-usage --lib grobner::sigf4::usage
+        cargo test --features research-sigf4-usage --lib grobner::sigf4::early_stop
         cargo test --features research-sigf4-usage --example sig_f4_study
         ;;
     research-sigf4-variants)

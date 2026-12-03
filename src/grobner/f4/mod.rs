@@ -992,9 +992,11 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // copy `minimize_grobner_basis` built. `monic`, `leads` and `pending` are dropped explicitly
     // rather than left to the end of the function, and `basis` is **moved** into the stage, so one
     // copy reaches it instead of three.
-    // #1228: the loop is done, so a stop in interreduction resumes with no pairs left. Cloned only
-    // for a resumable run, since the stage consumes `basis`.
-    let finished_loop = session.as_ref().map(|_| {
+    // #1228: the loop is done, so a stop in interreduction resumes with no pairs left. The stage
+    // consumes `basis`, so this is a second copy. Only the wall clock stops the stage, so a run
+    // without that budget does not make it.
+    let can_stop = options.limits.max_wall_time.is_some();
+    let finished_loop = session.as_ref().filter(|_| can_stop).map(|_| {
         (
             basis.clone(),
             pending.snapshot().1,
@@ -1129,7 +1131,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             if let (Some(session), Some((basis, handled, track_handled, counters))) =
                 (session, finished_loop)
             {
-                session.capture(&basis, Vec::new(), handled, track_handled, counters);
+                session.capture(basis, Vec::new(), handled, track_handled, counters);
             }
             // The stage time is recorded above before returning, so a stopped run still accounts
             // for where it spent the budget — which is the point of a cooperative stop.
@@ -1248,7 +1250,7 @@ fn capture_before_batch<const N: usize, F: FiniteField>(
     counters.pairs_reduced -= batch.len();
     let (pending_keys, handled) = unprocessed(pending, batch);
     session.capture(
-        basis,
+        basis.to_vec(),
         pending_keys,
         handled,
         pending.tracks_handled(),
@@ -1273,7 +1275,7 @@ fn capture_mid_batch<const N: usize, F: FiniteField>(
     let counters = checkpoint::CarriedCounters::from_statistics(statistics, criteria);
     let (pending_keys, handled) = unprocessed(pending, batch);
     session.capture(
-        basis,
+        basis.to_vec(),
         pending_keys,
         handled,
         pending.tracks_handled(),
