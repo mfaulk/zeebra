@@ -1,0 +1,8 @@
+2026-12-03T17:15:30Z	base-1	02487dce	wall=462.3	user=2456.18	sys=57.05	maxrss_bytes=17537581056	text_bytes=97890836	load=2.88->unrecorded	rc=0	by hand, with --timings; time is the build's end
+2026-12-03T17:32:00Z	after-1	d50497c1	wall=311.4	user=1896.15	sys=29.31	maxrss_bytes=18427133952	text_bytes=74505948	load=unrecorded->13.61	rc=0	by hand, with --timings; time is the build's end
+2026-12-03T17:58:26Z	after-2	d50497c1	wall=298.9	user=1868.52	sys=27.28	maxrss_bytes=19044941824	text_bytes=74505948	load=4.01->8.68	rc=0
+2026-12-03T18:03:49Z	base-2	02487dce	wall=323.5	user=2306.42	sys=38.28	maxrss_bytes=22437838848	text_bytes=97890836	load=8.68->11.68	rc=0
+2026-12-03T18:09:22Z	base-3	02487dce	wall=321.0	user=2302.65	sys=30.27	maxrss_bytes=22491987968	text_bytes=97890836	load=10.19->14.33	rc=0
+2026-12-03T18:14:17Z	after-3	d50497c1	wall=294.6	user=1856.16	sys=24.66	maxrss_bytes=19077791744	text_bytes=74505948	load=14.33->9.48	rc=0
+2026-12-03T18:19:53Z	base-4	02487dce	wall=335.9	user=2337.48	sys=32.13	maxrss_bytes=22716432384	text_bytes=97890836	load=9.48->14.75	rc=0
+2026-12-03T18:25:22Z	after-4	d50497c1	wall=328.7	user=1903.84	sys=30.17	maxrss_bytes=18334842880	text_bytes=74505948	load=14.75->18.81	rc=0
