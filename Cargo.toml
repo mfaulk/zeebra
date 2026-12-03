@@ -542,6 +542,12 @@ name = "linear_generator_count"
 required-features = ["external-runners"]
 test = true
 
+# #1572's standalone screen of the 31-bit sparse arm. Its tests hold every variant bit-identical
+# to the shipped loop; `--families` capture needs `research-lane-census`.
+[[example]]
+name = "sparse_arm_screen"
+test = true
+
 [[test]]
 name = "cli"
 required-features = ["external-runners"]
