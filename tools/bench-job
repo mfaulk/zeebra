@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Durable benchmark jobs: submit a manifest, run it later, read a complete result (#967).
 
-    tools/bench-job submit <manifest.json>        validate, copy binaries, queue; prints the job id
+    tools/bench-job submit [--unattended] <manifest.json>   validate, copy binaries, queue; prints the job id
     tools/bench-job status [job-id] [--json]
     tools/bench-job run (<job-id> | --next)       foreground; background it yourself
     tools/bench-job resume <job-id> [--force-uncancel]   continues a mode-refused job unasked
     tools/bench-job cancel <job-id>
+    tools/bench-job unattended <job-id> [--off]   let `drain` run this job, or withdraw it
+    tools/bench-job drain [--once] [--poll SECONDS]      run the unattended jobs, oldest first (#1563)
     tools/bench-job report <job-id> [--json] [--baseline ARM] [--bound 1.05] [--references refs.json]
     tools/bench-job scoreboard <job-id> [--machine NAME] [--scored ARM] [--references refs.json]
                                [--attempt-digests digests.json] [--append history.json]
@@ -13,9 +15,11 @@
 A job is a directory under $ZEEBRA_BENCH_JOBS (default /buildcache/bench-jobs), never $HOME or a
 worktree. The manifest is frozen at submit and names the job (first 12 hex of its SHA-256); every
 attempt is an exit record in a `StudyJournal` (tools/external/attempt_journal.py), so the journal,
-not this script, is the result. There is no daemon: `run` is an ordinary process under
-`bench-reserve run`, which takes the CCD-scoped benchlock for the whole job, and a SIGKILLed runner
-loses at most the attempt in flight, which `resume` re-runs because its exit never became durable.
+not this script, is the result. `run` is an ordinary process under `bench-reserve run`, which takes
+the CCD-scoped benchlock for the whole job, and a SIGKILLed runner loses at most the attempt in
+flight, which `resume` re-runs because its exit never became durable. `drain` is the one
+long-lived process: it starts those runners for the jobs marked unattended and holds no state of
+its own, so killing it loses nothing.
 """
 import argparse
 import datetime
@@ -394,7 +398,7 @@ def open_journal(directory, m):
 # submit / status / cancel / report.
 # ------------------------------------------------------------------------------------------------
 
-def submit(path):
+def submit(path, unattended=False):
     m = json.loads(Path(path).read_text())
     validate(m)
     root = jobs_root()
@@ -417,6 +421,8 @@ def submit(path):
     (stage / 'manifest.json').write_bytes(canonical(m) + b'\n')
     (stage / 'builds.json').write_bytes(canonical({a['name']: embedded_profiles(a['binary']) for a in m['arms']}) + b'\n')
     aj.StudyJournal.create(stage / 'journal', journal_header(job_id, m), expand(m), journal_limits(m))
+    if unattended:
+        (stage / 'unattended').write_text(f'{now()}\n')
     stage.rename(final)
     with open(root / 'queue', 'a') as q:
         fcntl.flock(q, fcntl.LOCK_EX)
@@ -487,6 +493,8 @@ def job_status(directory):
         out['state'] = 'waiting-for-lock' if _alive(pid) else 'interrupted'
     if (directory / 'cancel').exists() and out['state'] != 'cancelled':
         out['cancel_requested'] = True
+    if (directory / 'unattended').exists():
+        out['unattended'] = True
     return out
 
 
@@ -499,6 +507,8 @@ def _status_line(s):
         line += f"  stop={s['stop']['reason']}"
     if s['state'] == 'refused':
         line += '  stop=mode-refused (resume continues it)'
+    if s.get('unattended') and s['state'] in DRAINABLE:
+        line += '  unattended'
     return line
 
 
@@ -1356,10 +1366,122 @@ def next_queued():
     return None
 
 
+# What `drain` does with a job in each state it takes; a job in any other state is left alone.
+DRAINABLE = {'queued': 'run', 'refused': 'resume'}
+
+
+def set_unattended(directory, on):
+    load_manifest(directory)
+    marker = directory / 'unattended'
+    if on:
+        marker.write_text(f'{now()}\n')
+    else:
+        marker.unlink(missing_ok=True)
+    return f'{directory.name} {"unattended" if on else "attended"}'
+
+
+def drain_candidates():
+    """(directory, verb) for each job a drain may start, oldest submit first: marked unattended, and
+    queued or stopped `mode-refused`. The mark is the submitter's statement that the job needs no
+    go-ahead of its own, which a campaign job does (#1441)."""
+    queue, seen, out = jobs_root() / 'queue', set(), []
+    for line in queue.read_text().splitlines() if queue.exists() else []:
+        d = jobs_root() / line.split()[-1]
+        if d.name in seen or not (d / 'manifest.json').exists() or not (d / 'unattended').exists():
+            continue
+        seen.add(d.name)
+        verb = DRAINABLE.get(job_status(d)['state'])
+        if verb:
+            out.append((d, verb))
+    return out
+
+
+def drain_refusals(directory):
+    """Why a drain may not start this job now. A publication job waits here for its start conditions,
+    so a busy machine costs it neither a reservation nor a `mode-refused` record."""
+    m = load_manifest(directory)
+    if m['mode'] != 'publication':
+        return []
+    snap = campaign.snapshot(m['run']['cpus'])
+    if 'stat' not in snap:
+        return [f'cpu-context failed: {snap}']
+    return bc.publication_refusals(snap, lock_owner(directory.name))
+
+
+def _reserve(*args):
+    script = os.environ.get('ZEEBRA_BENCH_JOB_RESERVE', str(TOOLS / 'bench-reserve.sh'))
+    return subprocess.run([script, *args], capture_output=True, text=True)
+
+
+def drain(once, poll):
+    """Run the unattended jobs until none can start. Each job gets one start per pass, as a child
+    `run` or `resume` in its own session with its output in `<jobs root>/<job-id>.log`. The
+    reservation is taken when a job is about to start and none stands, and released at the end of
+    the pass; one that stood already is left standing. SIGINT or SIGTERM lets the job in flight
+    finish (`cancel` stops a job) and then exits. With `once`: 0 when nothing is left to start, 1
+    when a job is still held."""
+    root = jobs_root()
+    root.mkdir(parents=True, exist_ok=True)
+    lock = open(root / 'drain.lock', 'a')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise JobError('another drain is running', EXIT_BUSY) from None
+    stopping = []
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stopping.append(True))
+    say = lambda *words: print('drain:', now(), *words, flush=True)
+    reserved = False
+    try:
+        while True:
+            tried = set()
+            while not stopping:
+                todo = [c for c in drain_candidates() if c[0].name not in tried]
+                if not todo:
+                    break
+                directory, verb = todo[0]
+                tried.add(directory.name)
+                refusals = drain_refusals(directory)
+                if not refusals and not reserved and (status := _reserve('status').returncode) != 0:
+                    r = _reserve('reserve') if status == 1 else None
+                    reserved = r is not None and r.returncode == 0
+                    if reserved:
+                        say('reserved')
+                    else:
+                        refusals = [f'no reservation (status rc {status})', *([r.stderr.strip()] if r else [])]
+                if refusals:
+                    say(directory.name, 'held:', '; '.join(refusals))
+                    continue
+                with open(root / f'{directory.name}.log', 'ab') as log:
+                    rc = subprocess.run([sys.executable, str(Path(__file__).resolve()), verb, directory.name],
+                                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                        start_new_session=True).returncode
+                say(directory.name, verb, f'rc={rc}', f"state={job_status(directory)['state']}")
+            if reserved and _reserve('release').returncode == 0:
+                reserved = False
+                say('released')
+            if once or stopping:
+                return 1 if drain_candidates() and not stopping else 0
+            deadline = time.monotonic() + poll
+            while not stopping and time.monotonic() < deadline:
+                time.sleep(min(1, poll))
+    finally:
+        if reserved:
+            _reserve('release')
+
+
 def main(args=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest='command', required=True)
-    sub.add_parser('submit').add_argument('manifest', type=Path)
+    sm = sub.add_parser('submit')
+    sm.add_argument('manifest', type=Path)
+    sm.add_argument('--unattended', action='store_true', help='let `drain` run the job without a further go-ahead')
+    un = sub.add_parser('unattended')
+    un.add_argument('job')
+    un.add_argument('--off', action='store_true')
+    dr = sub.add_parser('drain')
+    dr.add_argument('--once', action='store_true', help='exit when no job can start, instead of polling')
+    dr.add_argument('--poll', type=float, default=300, help='seconds between passes (default 300)')
     s = sub.add_parser('status')
     s.add_argument('job', nargs='?')
     s.add_argument('--json', action='store_true')
@@ -1391,7 +1513,11 @@ def main(args=None):
     a = p.parse_args(args)
     try:
         if a.command == 'submit':
-            print(submit(a.manifest))
+            print(submit(a.manifest, a.unattended))
+        elif a.command == 'unattended':
+            print(set_unattended(job_dir(a.job), not a.off))
+        elif a.command == 'drain':
+            return drain(a.once, a.poll)
         elif a.command == 'status':
             root = jobs_root()
             dirs = [job_dir(a.job)] if a.job else sorted(d for d in root.glob('*') if (d / 'manifest.json').is_file()) \
