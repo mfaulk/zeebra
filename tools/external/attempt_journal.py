@@ -100,7 +100,7 @@ def _check_order(attempts, distinct, index, try_):
 
 def _replay(directory, header, entries):
     plan = header['plan']
-    attempts, quarantined, stops, stop, distinct = [], [], [], None, 0
+    attempts, quarantined, stops, resumes, stop, distinct = [], [], [], [], None, 0
     for entry in entries:
         kind = entry['kind']
         if stop is not None and kind != 'resume':
@@ -132,10 +132,11 @@ def _replay(directory, header, entries):
         elif kind == 'resume':
             if stop is None:
                 raise ValueError('resume record without a stop to lift')
+            resumes.append(entry['values'])
             stop = None
         else:
             raise ValueError(f'unknown journal record kind {kind!r}')
-    return attempts, quarantined, stop, stops
+    return attempts, quarantined, stop, stops, resumes
 
 
 class StudyJournal:
@@ -147,7 +148,7 @@ class StudyJournal:
         self.limits = limits
         self._tail = tail
         self.bytes_written = 0
-        self.attempts, _, stop, _ = _replay(directory, header, entries)
+        self.attempts, _, stop, _, _ = _replay(directory, header, entries)
         self.stopped = stop is not None
         self.next_index = len({a['index'] for a in self.attempts})
         self.child_wall_seconds = sum(a['metadata']['wall_seconds'] for a in self.attempts)
@@ -288,13 +289,13 @@ def load(directory):
     directory = Path(directory)
     document, header_sha = _read_header(directory)
     entries, _ = _entries(directory, header_sha)
-    attempts, quarantined, stop, stops = _replay(directory, document, entries)
+    attempts, quarantined, stop, stops, resumes = _replay(directory, document, entries)
     for attempt in attempts:
         attempt['stdout'] = _blob(directory, attempt.pop('stdout_sha256'))
         attempt['stderr'] = _blob(directory, attempt.pop('stderr_sha256'))
         attempt.pop('exit_digest')
     return dict(header=document['header'], plan=document['plan'], limits=document['limits'],
-                attempts=attempts, quarantined=quarantined, stop=stop, stops=stops,
+                attempts=attempts, quarantined=quarantined, stop=stop, stops=stops, resumes=resumes,
                 journal_sha256=_sha((directory / JOURNAL).read_bytes()))
 
 
