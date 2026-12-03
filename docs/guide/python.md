@@ -6,7 +6,14 @@ PyO3, so the core crate gains no dependency.
 
 ## Installing
 
-The package is not on PyPI yet. Build a wheel from a clone, with Rust 1.91 or newer:
+```sh
+pip install zeebra
+```
+
+[PyPI](https://pypi.org/project/zeebra/) has wheels for Linux x86-64 (glibc 2.28 or newer) and macOS
+arm64. The first release is a pre-release, `0.4.0a1`; once a stable release exists, `pip` needs
+`--pre` to pick a pre-release. On other platforms, build a wheel from a clone, with Rust 1.91 or
+newer:
 
 ```sh
 pip install maturin
@@ -18,7 +25,9 @@ pip install dist/zeebra-*.whl
 `RUSTC_WRAPPER=""` is needed because maturin does not accept the empty `rustc-wrapper` in this
 repository's `.cargo/config.toml`. The wheel is abi3: one per platform serves CPython 3.9 and newer.
 The `Python wheels` workflow builds Linux x86-64 and macOS arm64 wheels nightly and on a version tag,
-and attaches them to its run.
+and attaches them to its run. It uploads them to PyPI only when dispatched by hand from `main` with
+`publish` ticked. Bump the version in `bindings/python/Cargo.toml` first, because PyPI accepts each
+version once.
 
 On x86-64 a wheel built as above targets x86-64-v3 (AVX2), the repository's floor. The workflow's
 wheels set `RUSTFLAGS=""` and run on any x86-64 machine.
