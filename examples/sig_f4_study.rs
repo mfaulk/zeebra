@@ -87,6 +87,11 @@
 //! entries as built, the basis' terms after it and the bytes its elimination charged (#1415 reads
 //! these). The count reduces nothing and changes no row, but the run is untimed.
 //!
+//! With `--features research-sigf4-usage`, `--early-stop LIMIT` (sigf4) adds #946's census under
+//! `statistics.usage.early_stop`: at each finished signature degree, whether the elements are
+//! provably a Gröbner basis already, and what a side Buchberger check would reduce, each check
+//! capped at LIMIT products. It runs after the solve and changes nothing in it.
+//!
 //! `--basis` prints the reduced basis's SHA-256 (sorted rendered text), which is how two engines'
 //! outputs are compared coefficient for coefficient without holding both in one process. With
 //! `--features research-work`, `--density` (f4 or sigf4, one worker) adds #1033's
@@ -195,6 +200,7 @@ struct Args {
     run_test: bool,
     row_sketch: bool,
     tail_store: bool,
+    early_stop: Option<u64>,
 }
 
 /// The engines that compute a basis independently of Zeebra's F4 and signature engines (#941).
@@ -240,6 +246,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         run_test: false,
         row_sketch: false,
         tail_store: false,
+        early_stop: None,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -284,6 +291,13 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--run-test" => parsed.run_test = true,
             "--row-sketch" => parsed.row_sketch = true,
             "--tail-store" => parsed.tail_store = true,
+            "--early-stop" => {
+                parsed.early_stop = Some(
+                    value()?
+                        .parse()
+                        .map_err(|_| "--early-stop takes a product limit")?,
+                )
+            }
             "--m" => {
                 parsed.equations = Some(
                     value()?
@@ -1240,6 +1254,7 @@ fn usage(u: &zeebra::grobner::sigf4::usage::UsageReport) -> Json {
             ("targets", Json::size(b.targets)),
             ("elements_added", Json::size(b.elements_added)),
             ("essential_added", Json::size(b.essential_added)),
+            ("essential_targets", Json::size(b.essential_targets)),
             ("select_ns", Json::nanos(b.select)),
             ("insert_ns", Json::nanos(b.insert)),
             ("symbolic_ns", Json::nanos(b.symbolic)),
@@ -1317,6 +1332,54 @@ fn usage(u: &zeebra::grobner::sigf4::usage::UsageReport) -> Json {
         ("store_koszul_skippable", Json::size(r.koszul_skippable)),
         ("store_replay_skip_covered_ns", Json::nanos(r.skip_covered)),
         ("batches", Json::Array(batches.collect())),
+        (
+            "early_stop",
+            u.early_stop.as_ref().map_or(Json::Null, early_stop),
+        ),
+    ])
+}
+
+/// #946: each finished degree's stopping criteria and their price.
+#[cfg(feature = "research-sigf4-usage")]
+fn early_stop(census: &zeebra::grobner::sigf4::early_stop::EarlyStop) -> Json {
+    use zeebra::grobner::sigf4::early_stop::{Obligations, SideCheck};
+    let obligations = |o: &Obligations| {
+        Json::object([
+            ("pairs", Json::int(o.pairs)),
+            ("lcms", Json::int(o.lcms)),
+            ("uncertified", Json::int(o.uncertified)),
+            ("uncertified_lcms", Json::int(o.uncertified_lcms)),
+            ("examined_lcms", Json::int(o.examined_lcms)),
+            ("chain_bound", Json::int(o.chain_bound)),
+            ("lcm_bound", Json::int(o.lcm_bound)),
+            ("open", Json::size(o.open.len())),
+        ])
+    };
+    let side = |s: &SideCheck| {
+        Json::object([
+            ("s_polynomials", Json::size(s.s_polynomials)),
+            ("inputs", Json::size(s.inputs)),
+            ("nonzero", Json::size(s.nonzero)),
+            ("products", Json::int(s.products)),
+            ("steps", Json::int(s.steps)),
+            ("capped", Json::Bool(s.capped)),
+        ])
+    };
+    let degrees = census.degrees.iter().map(|d| {
+        Json::object([
+            ("degree", Json::int(d.degree)),
+            ("batches", Json::size(d.batches)),
+            ("elements", Json::size(d.elements)),
+            ("essential", Json::size(d.essential)),
+            ("leads_complete", Json::Bool(d.leads_complete)),
+            ("obligations", obligations(&d.obligations)),
+            ("side", d.side.as_ref().map_or(Json::Null, side)),
+        ])
+    });
+    Json::object([
+        ("degrees", Json::Array(degrees.collect())),
+        ("plain", obligations(&census.plain)),
+        ("plain_check", side(&census.plain_check)),
     ])
 }
 
@@ -2030,8 +2093,15 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                     .flatten(),
                 #[cfg(feature = "research-run-test")]
                 row_sketch: args.row_sketch,
+                #[cfg(feature = "research-sigf4-usage")]
+                early_stop: args.early_stop,
                 ..SigF4Options::default()
             };
+            #[cfg(not(feature = "research-sigf4-usage"))]
+            assert!(
+                args.early_stop.is_none(),
+                "--early-stop requires research-sigf4-usage"
+            );
             #[cfg(not(feature = "research-run-test"))]
             assert!(
                 !args.run_test && !args.row_sketch,

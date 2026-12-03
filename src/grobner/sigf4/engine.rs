@@ -674,7 +674,15 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
             kept = minimal_basis_for_interreduction(copy, order).len();
             best = best.min(clock.elapsed());
         }
-        let usage = std::mem::take(&mut engine.usage);
+        let mut usage = std::mem::take(&mut engine.usage);
+        if let Some(limit) = options.early_stop.filter(|_| !inconsistent) {
+            let inputs: Vec<_> = engine
+                .inputs
+                .iter()
+                .map(|terms| MultivariatePolynomial::new(terms))
+                .collect();
+            usage.census_early_stop(&basis, &inputs, order, limit);
+        }
         engine.stats.usage = usage.finish(engine.inputs.len());
         engine.stats.usage.minimal_selection = best;
         engine.stats.usage.minimal_elements = kept;
@@ -1260,6 +1268,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             degree: targets[0].sig.degree(),
             targets: targets.len(),
             elements_added: new.len(),
+            essential_targets: self.usage.report.take_essential_targets(),
             select,
             symbolic: self.stats.symbolic - before.0,
             elimination: self.stats.elimination - before.1,
@@ -1280,7 +1289,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             #[cfg(feature = "research-sigf4-usage")]
             {
                 batch_use.insert += inserted.elapsed();
-                self.usage.born(lead, len, self.stats.batches - 1);
+                self.usage
+                    .born(sig.degree(), lead, len, self.stats.batches - 1);
             }
         }
         self.stats.bookkeeping += clock.elapsed();

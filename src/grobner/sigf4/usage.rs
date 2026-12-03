@@ -4,12 +4,15 @@
 
 use std::{
     cell::Cell,
-    collections::HashSet,
+    collections::{HashSet, VecDeque},
     time::{Duration, Instant},
 };
 
-use super::signature::{divides, Signature, SyzygySource, SyzygyStore};
-use crate::Monomial;
+use super::{
+    early_stop::{self, EarlyStop},
+    signature::{divides, Signature, SyzygySource, SyzygyStore},
+};
+use crate::{poly::MonomialOrder, FiniteField, Monomial, MultivariatePolynomial};
 
 /// One syzygy-store call, as the engine made it.
 #[derive(Clone, Copy, Debug)]
@@ -24,6 +27,7 @@ pub struct ElementUse {
     /// Batches completed before it was inserted.
     pub born: usize,
     pub terms: usize,
+    pub signature_degree: u64,
     pub reducer_rows: u64,
     pub target_rows: u64,
     /// Times it was the smaller half of a kept pair, where only its signature and lead are read.
@@ -44,6 +48,8 @@ pub struct BatchUse {
     pub elements_added: usize,
     /// Elements added in this batch that are not dominated at the end (the minimal basis's leads).
     pub essential_added: usize,
+    /// Targets whose pair had both halves undominated when it was selected (F5+'s "GB-critical").
+    pub essential_targets: usize,
     pub select: Duration,
     pub insert: Duration,
     pub symbolic: Duration,
@@ -90,6 +96,12 @@ pub struct UsageReport {
     pub minimal_selection: Duration,
     pub minimal_elements: usize,
     pub replay: StoreReplay,
+    /// #946's census, when [`super::SigF4Options::early_stop`] asked for it.
+    pub early_stop: Option<EarlyStop>,
+    /// The smaller halves of the batch's kept pairs, in target order, until their targets are
+    /// counted.
+    partners: VecDeque<u32>,
+    essential_targets: usize,
 }
 
 /// The engine-side log: the report plus what only a generic engine can hold.
@@ -128,16 +140,30 @@ impl UsageReport {
         let e = &mut self.elements[id as usize];
         e.target_rows += 1;
         e.rows_after_dominated += u64::from(e.dominated_from.is_some_and(|d| d < batch));
+        let partner = self.partners.pop_front().expect("one partner per pair");
+        let essential = |id: u32| self.elements[id as usize].dominated_from.is_none();
+        self.essential_targets += usize::from(essential(id) && essential(partner));
+    }
+
+    pub(super) fn take_essential_targets(&mut self) -> usize {
+        std::mem::take(&mut self.essential_targets)
     }
 
     pub(super) fn partner(&mut self, id: u32) {
+        self.partners.push_back(id);
         self.elements[id as usize].partner_roles += 1;
     }
 }
 
 impl<const N: usize> UsageLog<N> {
     /// Records a new element and which leads now dominate which (equal leads: the earlier wins).
-    pub(super) fn born(&mut self, lead: Monomial<N>, terms: usize, batch: usize) {
+    pub(super) fn born(
+        &mut self,
+        signature_degree: u64,
+        lead: Monomial<N>,
+        terms: usize,
+        batch: usize,
+    ) {
         let mut dominated_from = None;
         for (e, old) in self.report.elements.iter_mut().zip(&self.leads) {
             if divides(old, &lead) {
@@ -150,9 +176,35 @@ impl<const N: usize> UsageLog<N> {
         self.report.elements.push(ElementUse {
             born: batch,
             terms,
+            signature_degree,
             dominated_from,
             ..ElementUse::default()
         });
+    }
+
+    /// #946: the census over the finished run's elements, `basis` in insertion order.
+    pub(super) fn census_early_stop<F: FiniteField>(
+        &mut self,
+        basis: &[MultivariatePolynomial<N, F>],
+        inputs: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+        limit: u64,
+    ) {
+        let items: Vec<_> = self
+            .report
+            .elements
+            .iter()
+            .zip(&self.leads)
+            .zip(basis)
+            .map(|((e, &lead), polynomial)| early_stop::Item {
+                lead,
+                signature_degree: e.signature_degree,
+                born: e.born,
+                polynomial,
+            })
+            .collect();
+        let degrees: Vec<u64> = self.report.batches.iter().map(|b| b.degree).collect();
+        self.report.early_stop = Some(early_stop::census(&items, inputs, &degrees, order, limit));
     }
 
     /// Fills each batch's essential count and replays the store.
