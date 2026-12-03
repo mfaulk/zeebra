@@ -1,7 +1,6 @@
 # M38 — The Exact 31-bit Quadrant: the Call outside the Kernel, and the Sparse Arm
 
-**Status:** draft, 2026-12-03. Not accepted; §11 lists the decisions the owner has to make first.
-The issues were filed on 2026-12-03 under the draft's defaults so the laptop track could start.
+**Status:** accepted, 2026-12-03, with the default in each of §11's decisions.
 **Tracking issue:** #1565.
 **Predecessor:** M37 — Prime-Field Throughput and the Exact Quadrants against grobx
 ([`MILESTONE-PRIME-FIELD-THROUGHPUT.md`](MILESTONE-PRIME-FIELD-THROUGHPUT.md); tracker #1426, report
@@ -332,7 +331,10 @@ stage starts.
 - **Two forms of one loop** must stay bit-identical for as long as the switch exists. The lane's
   equality tests are the pattern.
 
-## 11. Decisions for the owner
+## 11. Owner decisions (2026-12-03)
+
+The owner accepted the plan with the default in every decision below. Each alternative named is
+the one not taken.
 
 1. **The target.** This draft scores *E31 narrowed* at 1.50 and makes *E31 met* a stretch, because
    §2 estimates that a free sparse arm closes one family of four and §2c that a free lane kernel
