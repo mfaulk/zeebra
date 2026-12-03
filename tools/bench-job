@@ -4,7 +4,7 @@
     tools/bench-job submit <manifest.json>        validate, copy binaries, queue; prints the job id
     tools/bench-job status [job-id] [--json]
     tools/bench-job run (<job-id> | --next)       foreground; background it yourself
-    tools/bench-job resume <job-id> [--force-uncancel]
+    tools/bench-job resume <job-id> [--force-uncancel]   continues a mode-refused job unasked
     tools/bench-job cancel <job-id>
     tools/bench-job report <job-id> [--json] [--baseline ARM] [--bound 1.05] [--references refs.json]
     tools/bench-job scoreboard <job-id> [--machine NAME] [--scored ARM] [--references refs.json]
@@ -462,7 +462,7 @@ def job_status(directory):
     try:
         header, header_sha = aj._read_header(directory / 'journal')
         entries, _ = aj._entries(directory / 'journal', header_sha)
-        attempts, _, stop, _ = aj._replay(directory / 'journal', header, entries)
+        attempts, _, stop, _, _ = aj._replay(directory / 'journal', header, entries)
     except ValueError as e:
         attempts, stop, out['journal_error'] = [], None, str(e)
     outcomes = {}
@@ -471,7 +471,8 @@ def job_status(directory):
     out.update(outcomes=outcomes, stop=stop)
     started = directory / 'started'
     if stop is not None:
-        out['state'] = {'complete': 'done', 'cancelled': 'cancelled'}.get(stop['reason'], 'failed')
+        out['state'] = {'complete': 'done', 'cancelled': 'cancelled', 'mode-refused': 'refused'}.get(
+            stop['reason'], 'failed')
     elif not _lock_free(directory):
         out['state'] = 'running'
         try:
@@ -496,6 +497,8 @@ def _status_line(s):
         line += f"  current {s['current']['attempt']} {s['current']['elapsed_seconds']}s"
     if s.get('stop') and s['state'] == 'failed':
         line += f"  stop={s['stop']['reason']}"
+    if s['state'] == 'refused':
+        line += '  stop=mode-refused (resume continues it)'
     return line
 
 
@@ -608,11 +611,15 @@ def summarize(state, m, *, baseline=None, bound=1.05, references=None, builds=No
                                verdict=bs.regression_verdict(ci, bound)._asdict()))
     stop = state['stop'] or {}
     session = stop.get('contamination') or {}
+    # Every resume lifts one stop, in order, so the pairs are the job's interruptions (#1543).
+    resumed = [dict(reason=s['reason'], stopped_at=s.get('at'), resumed_at=r.get('at'),
+                    before_attempt=r.get('next_attempt'))
+               for s, r in zip(state.get('stops', []), state.get('resumes', []))]
     clocks = sorted({str((a['metadata'].get('before') or {}).get('clock')) for a in state['attempts']})
     return dict(
         provenance=dict(job_id=job['job_id'], mode=job['mode'], context=job['context'],
                         manifest_sha256=job['manifest_sha256'], journal_sha256=state['journal_sha256'],
-                        stop=stop.get('reason'), cpus=m['run']['cpus'], clock=clocks,
+                        stop=stop.get('reason'), resumed=resumed, cpus=m['run']['cpus'], clock=clocks,
                         median_khz=session.get('median_khz'),
                         clock_grouping=session.get('grouping', 'cell') if session else None,
                         clock_sources=session.get('clock_sources'),
@@ -674,6 +681,9 @@ def render(doc):
     p, c = doc['provenance'], doc['counts']
     out = [f"# bench-job {p['job_id']} ({p['mode']})\n", '## Provenance\n',
            f"- issue #{p['context']['issue']}, agent `{p['context']['agent']}`; stop: {p['stop']}",
+           *(f"- resumed after {r['reason']}"
+             + (f" before `{r['before_attempt']}`" if r['before_attempt'] else '')
+             + f" (stopped {r['stopped_at']}, resumed {r['resumed_at']})" for r in p.get('resumed', [])),
            f"- manifest `{p['manifest_sha256']}`, journal `{p['journal_sha256']}`",
            f"- cpus {p['cpus']}, reservation {p['reservation']}, clock {', '.join(p['clock'])}, "
            f"clock rule grouped per {p['clock_grouping'] or '—'}"
@@ -1180,15 +1190,22 @@ def run_job(directory, force_uncancel=False):
     if force_uncancel:
         cancel_file.unlink(missing_ok=True)
     if journal.stopped:
-        reason = aj.load(directory / 'journal')['stop']['reason']
+        stop = aj.load(directory / 'journal')['stop']
+        reason = stop['reason']
         if reason == 'complete':
             return 0
-        if reason != 'cancelled' or not force_uncancel:
+        # A refusal is the machine's state at the time, neither a verdict on the job nor an operator's
+        # decision, and the start conditions are checked again before the next attempt (#1543).
+        if reason == 'mode-refused':
+            resume = dict(reason=reason, next_attempt=stop['attempt'])
+        elif reason == 'cancelled' and force_uncancel:
+            resume = dict(reason='force-uncancel')
+        else:
             hint = ' (resume --force-uncancel to continue)' if reason == 'cancelled' else ''
             raise JobError(f'job {directory.name} is stopped: {reason}{hint}',
                            EXIT_CANCELLED if reason == 'cancelled' else EXIT_REFUSED)
         with Deferred():
-            journal.record_resume('force-uncancel', at=now())
+            journal.record_resume(resume.pop('reason'), at=now(), **resume)
     if journal.attempts and journal.attempts[-1]['status'] == 'unverified':
         # The runner died between the exit and its verdict; the exit metadata decides it.
         last = aj.load(directory / 'journal')['attempts'][-1]

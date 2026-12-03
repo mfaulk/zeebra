@@ -108,6 +108,8 @@ that share of the dropped *products* falls slightly with n: 69%, 68%, 63%.
   could screen, and the M36 signature package (#1309, #1184) is the route. If most reach new leads,
   it is the signature engine's price for its zero-row count, and only a handover such as grobx's
   after round two removes it, as #1076's carry tried. This needs the reducer rows, so it is an
-  engine instrument, not a reading of the existing logs. `src/grobner/sigf4/` is currently shared
-  with #1311, #1240 and #1320.
+  engine instrument, not a reading of the existing logs. **Done:**
+  [`blocked-lead-census.md`](blocked-lead-census.md). About 2–4% of the call reaches zero, 9–10%
+  reaches zero only against earlier remainders, and 11.5–12.3% reaches a lead the run finds about
+  two batches later. Neither route removes the band.
 - **Chandrasekhar-H and Katsura** were not rerun: #1272 counted 0 and 0.2% dropped products there.

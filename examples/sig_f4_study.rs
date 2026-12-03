@@ -90,7 +90,9 @@
 //! With `--features research-sigf4-usage`, `--early-stop LIMIT` (sigf4) adds #946's census under
 //! `statistics.usage.early_stop`: at each finished signature degree, whether the elements are
 //! provably a Gröbner basis already, and what a side Buchberger check would reduce, each check
-//! capped at LIMIT products. It runs after the solve and changes nothing in it.
+//! capped at LIMIT products. It runs after the solve and changes nothing in it. With
+//! `research-sigf4-split` too, `--past-lead LIMIT` adds #1292's `statistics.past_lead`: what plain
+//! reduction makes of each element dominated at birth, by batch degree, each capped at LIMIT products.
 //!
 //! `--basis` prints the reduced basis's SHA-256 (sorted rendered text), which is how two engines'
 //! outputs are compared coefficient for coefficient without holding both in one process. With
@@ -201,6 +203,7 @@ struct Args {
     row_sketch: bool,
     tail_store: bool,
     early_stop: Option<u64>,
+    past_lead: Option<u64>,
 }
 
 /// The engines that compute a basis independently of Zeebra's F4 and signature engines (#941).
@@ -247,6 +250,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         row_sketch: false,
         tail_store: false,
         early_stop: None,
+        past_lead: None,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -296,6 +300,13 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                     value()?
                         .parse()
                         .map_err(|_| "--early-stop takes a product limit")?,
+                )
+            }
+            "--past-lead" => {
+                parsed.past_lead = Some(
+                    value()?
+                        .parse()
+                        .map_err(|_| "--past-lead takes a product limit")?,
                 )
             }
             "--m" => {
@@ -1039,7 +1050,81 @@ fn sig_statistics(s: &SigF4Statistics) -> Json {
         ("row_sketch", row_sketch_count(&s.row_sketch)),
         #[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
         ("dropped_census", dropped_census(&s.usage, &s.split)),
+        #[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
+        ("past_lead", past_lead(&s.usage, &s.split)),
     ])
+}
+
+/// #1292's second count: the elements dominated at birth by what plain reduction makes of them, per
+/// batch degree. `engine_products` are what the run spent on those rows, joined by insertion index
+/// as in [`dropped_census`], and `products` what the plain reduction past the lead takes.
+#[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
+fn past_lead(
+    u: &zeebra::grobner::sigf4::usage::UsageReport,
+    log: &zeebra::grobner::sigf4::SplitLog,
+) -> Json {
+    use std::collections::BTreeMap;
+    use zeebra::grobner::sigf4::past_lead::Outcome;
+    let Some(rows) = &u.past_lead else {
+        return Json::Null;
+    };
+    assert_eq!(u.elements.len(), log.element_products.len());
+    #[derive(Default)]
+    struct Sum {
+        elements: usize,
+        engine_products: u64,
+        products: u64,
+        steps: u64,
+        reducer_rows: u64,
+        essential: usize,
+        repeated: usize,
+        ahead_batches: usize,
+    }
+    let mut sums: BTreeMap<(u64, &str), Sum> = BTreeMap::new();
+    for r in rows {
+        let e = &u.elements[r.element];
+        let degree = u.batches.get(e.born).map_or(0, |b| b.degree);
+        let name = match r.outcome {
+            Outcome::Zero => "zero",
+            Outcome::Redundant => "redundant",
+            Outcome::New { .. } => "new",
+            Outcome::Capped => "capped",
+        };
+        let s = sums.entry((degree, name)).or_default();
+        s.elements += 1;
+        s.engine_products += log.element_products[r.element];
+        s.products += r.products;
+        s.steps += r.steps;
+        s.reducer_rows += e.reducer_rows;
+        if let Outcome::New {
+            essential,
+            repeated,
+            ahead,
+        } = r.outcome
+        {
+            s.essential += usize::from(essential);
+            s.repeated += usize::from(repeated);
+            s.ahead_batches += ahead;
+        }
+    }
+    Json::Array(
+        sums.iter()
+            .map(|(&(degree, outcome), s)| {
+                Json::object([
+                    ("degree", Json::int(degree)),
+                    ("outcome", Json::string(outcome)),
+                    ("elements", Json::size(s.elements)),
+                    ("engine_products", Json::int(s.engine_products)),
+                    ("products", Json::int(s.products)),
+                    ("steps", Json::int(s.steps)),
+                    ("reducer_rows", Json::int(s.reducer_rows)),
+                    ("essential", Json::size(s.essential)),
+                    ("repeated", Json::size(s.repeated)),
+                    ("ahead_batches", Json::size(s.ahead_batches)),
+                ])
+            })
+            .collect(),
+    )
 }
 
 /// #1292's census of the signature-basis elements the reduced basis drops, by the degree of the
@@ -2095,12 +2180,19 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                 row_sketch: args.row_sketch,
                 #[cfg(feature = "research-sigf4-usage")]
                 early_stop: args.early_stop,
+                #[cfg(feature = "research-sigf4-usage")]
+                past_lead: args.past_lead,
                 ..SigF4Options::default()
             };
             #[cfg(not(feature = "research-sigf4-usage"))]
             assert!(
                 args.early_stop.is_none(),
                 "--early-stop requires research-sigf4-usage"
+            );
+            #[cfg(not(all(feature = "research-sigf4-usage", feature = "research-sigf4-split")))]
+            assert!(
+                args.past_lead.is_none(),
+                "--past-lead requires research-sigf4-usage and research-sigf4-split"
             );
             #[cfg(not(feature = "research-run-test"))]
             assert!(

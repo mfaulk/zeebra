@@ -17,8 +17,12 @@ HERE = Path(__file__).resolve().parent
 
 
 def retarget(driver):
-    """Point a copy of the normal driver, at whatever pin it has, at the instrumented PIN source."""
+    """Point a copy of the contract 1 driver, at whatever pin it has, at the instrumented PIN source."""
     main = driver / 'src/main.rs'
+    if '"contract":1,' not in main.read_text():
+        # #1549: the driver at grobx 0.202.1 calls an API the instrumented pin does not have.
+        raise ValueError('the instrumented build patches the contract 1 driver: take '
+                         'tools/external/grobx-driver from the commit before #1549 (02487dce)')
     found = re.findall(r'^const REVISION: &str = "([0-9a-f]{40})";$', main.read_text(), re.M)
     if len(found) != 1:
         raise ValueError('driver REVISION constant not found')

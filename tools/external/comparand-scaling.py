@@ -367,7 +367,7 @@ def certified_basis(raw,case,request,replay=False):
     if (raw.get('input')!=request or raw.get('certified') is not True
             or raw.get('flaw') is not None or raw.get('stopped') is not None or not raw.get('cofactors')
             or raw.get('revision') not in (wide.PUBLISHED_REVISIONS['grobx'] if replay else (wide.REVISIONS['grobx'],)) or raw.get('isa')!='x86-64-v3'
-            or raw.get('generator_echoes')!=raw.get('checker_echoes')
+            or (wide.grobx_contract(raw)==1 and raw.get('generator_echoes')!=raw.get('checker_echoes'))
             or hashlib.sha256(raw.get('input_text','').encode()).hexdigest()!=raw.get('input_sha256')):
         raise ValueError('grobx exact certificate absent or rejected')
     echoes=raw.get('generator_echoes',[])

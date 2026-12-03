@@ -689,6 +689,9 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
                 .collect();
             usage.census_early_stop(&basis, &inputs, order, limit);
         }
+        if let Some(limit) = options.past_lead.filter(|_| !inconsistent) {
+            usage.census_past_lead(&basis, order, limit);
+        }
         engine.stats.usage = usage.finish(engine.inputs.len());
         engine.stats.usage.minimal_selection = best;
         engine.stats.usage.minimal_elements = kept;
@@ -2980,6 +2983,24 @@ impl<F: FiniteField> Workspace<F> {
     }
 }
 
+/// Starts the enclosing function on a 64-byte line, where the target has the directive.
+///
+/// A function is aligned to 16 bytes, so a build leaves a kernel at one of four offsets against
+/// the lines the processor fetches by, and code anywhere else in the crate decides which. For
+/// the same instructions the four differ by 1.5% of the call on Katsura-12 at 2^64 - 59, and the
+/// loop these kernels replaced moved by 3% between two commits that did not touch it (#1488).
+/// The directive raises the alignment of the function's own section. It sits after the
+/// prologue, so what it pads is fixed by the function alone, and a call runs a few no-ops.
+macro_rules! start_on_a_64_byte_line {
+    () => {
+        #[cfg(target_arch = "x86_64")]
+        // SAFETY: an alignment directive assembles to no-ops.
+        unsafe {
+            core::arch::asm!(".p2align 6", options(nomem, nostack, preserves_flags));
+        }
+    };
+}
+
 /// `acc[column] -= coefficient * factor` over a field pivot's entries right of its lead, with
 /// `touch` told each column.
 ///
@@ -2996,6 +3017,7 @@ fn subtract_field<F: FiniteField>(
     factor: &PreparedFactor<F>,
     mut touch: impl FnMut(usize),
 ) {
+    start_on_a_64_byte_line!();
     let row = &row[1..];
     let mut subtract = |cc: u32, v: &F| {
         let cc = cc as usize;
@@ -3023,6 +3045,7 @@ fn subtract_shared<F: FiniteField>(
     mut touch: impl FnMut(usize),
 ) {
     debug_assert_eq!(columns.len(), values.len(), "a coefficient per column");
+    start_on_a_64_byte_line!();
     prefetch_ahead(columns);
     prefetch_ahead(values);
     let (columns, values) = (&columns[1..], &values[1..]);
@@ -3351,6 +3374,38 @@ mod scan_tests {
         assert!(earlier.scans(width));
         assert!(!earlier.scans(width + 1));
         assert!(!LaneReuse::default().scans(1));
+    }
+}
+
+#[cfg(all(test, target_arch = "x86_64"))]
+mod placement_tests {
+    use super::{subtract_field, subtract_shared};
+    use crate::{
+        fields::{BabyBear, Mersenne31, PreparedFactor, Zp13, Zp18446744069414584321},
+        FiniteField,
+    };
+
+    /// Where the two pivot kernels start, in one instantiation of each.
+    #[allow(clippy::type_complexity)]
+    fn starts<F: FiniteField>() -> [usize; 2] {
+        let field: fn(&mut [F], &[(u32, F)], &PreparedFactor<F>, fn(usize)) = subtract_field;
+        let shared: fn(&mut [F], &[u32], &[F], &PreparedFactor<F>, fn(usize)) = subtract_shared;
+        [field as usize, shared as usize]
+    }
+
+    /// #1488: a pivot kernel starts on a 64-byte line in every instantiation, not on whichever
+    /// of four 16-byte offsets the rest of the build leaves it.
+    #[test]
+    fn pivot_kernels_start_on_a_64_byte_line() {
+        let starts = [
+            starts::<Zp13>(),
+            starts::<Zp18446744069414584321>(),
+            starts::<Mersenne31>(),
+            starts::<BabyBear>(),
+        ]
+        .concat();
+        let offsets: Vec<usize> = starts.iter().map(|at| at % 64).collect();
+        assert_eq!(offsets, vec![0; starts.len()], "kernel starts: {starts:x?}");
     }
 }
 

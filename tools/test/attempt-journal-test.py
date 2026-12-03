@@ -217,6 +217,7 @@ class AttemptJournalTest(unittest.TestCase):
         state = aj.load(self.dir)
         self.assertIsNone(state['stop'])
         self.assertEqual([s['reason'] for s in state['stops']], ['cancelled'])
+        self.assertEqual([r['reason'] for r in state['resumes']], ['force-uncancel'])
         self.assertEqual(len(state['attempts']), 2)
 
 

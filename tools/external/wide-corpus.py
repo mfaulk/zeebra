@@ -27,11 +27,19 @@ COMPLETE = ('complete', 'verified')
 ENGINES = ('zeebra', 'groebner.jl', 'groebner-rs', 'grobx')
 
 REVISIONS = {'groebner-rs': 'c3e1d630fba9b2155a4c389d9022f13e0ba09218',
-             'grobx': '8005a2a1670a7264617a6f49eeb2618d7fa21701'}
+             'grobx': '0ac297af76c594162e0de80578be9a84e0d3d795'}
 # Every pin a retained cohort was measured at. Live runs accept only REVISIONS; replays of
-# committed records must keep verifying after the pin moves (#987).
+# committed records must keep verifying after the pin moves (#987, #1549).
 PUBLISHED_REVISIONS = {'groebner-rs': (REVISIONS['groebner-rs'],),
-                       'grobx': (REVISIONS['grobx'], '1854835dbc25f24dc9a9ba017024d5030e99da1c')}
+                       'grobx': (REVISIONS['grobx'], '8005a2a1670a7264617a6f49eeb2618d7fa21701',
+                                 '1854835dbc25f24dc9a9ba017024d5030e99da1c')}
+# grobx's driver contract by pin: 0.202.1 (#1549) has no public checker parser, so contract 2
+# replies carry no `checker_echoes`.
+GROBX_CONTRACTS = {REVISIONS['grobx']: 2}
+
+
+def grobx_contract(raw):
+    return GROBX_CONTRACTS.get(raw.get('revision'), 1)
 spec = importlib.util.spec_from_file_location('grobx_work', Path(__file__).with_name('grobx-work-study.py'))
 grobx_work = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(grobx_work)
@@ -66,7 +74,7 @@ def canonical_polynomial(text, modulus, variables):
 
 
 def validate_native(raw, request, engine, replay=False):
-    contract = 2 if engine == 'groebner-rs' else 1
+    contract = 2 if engine == 'groebner-rs' else grobx_contract(raw)
     accepted = PUBLISHED_REVISIONS[engine] if replay else (REVISIONS[engine],)
     if (raw.get('contract') != contract or raw.get('revision') not in accepted
             or raw.get('isa') != 'x86-64-v3' or not raw.get('build')):
@@ -85,7 +93,7 @@ def validate_native(raw, request, engine, replay=False):
     else:
         if raw.get('input') != request or raw.get('flaw') is not None or raw.get('certified') is not None:
             raise ValueError('grobx changed input or objective')
-        if raw.get('generator_echoes') != raw.get('checker_echoes'):
+        if contract == 1 and raw.get('generator_echoes') != raw.get('checker_echoes'):
             raise ValueError('grobx generator parsers disagree')
         input_text = raw.get('input_text', '')
         if hashlib.sha256(input_text.encode()).hexdigest() != raw.get('input_sha256'):

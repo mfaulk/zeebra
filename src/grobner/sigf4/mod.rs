@@ -34,6 +34,8 @@ mod engine;
 pub mod handover;
 #[cfg(feature = "research-lane-census")]
 pub mod lane_census;
+#[cfg(feature = "research-sigf4-usage")]
+pub mod past_lead;
 #[cfg(feature = "research-sigf4-replay")]
 pub mod replay;
 #[cfg(feature = "research-run-test")]
@@ -207,6 +209,10 @@ pub struct SigF4Options {
     /// `usage.early_stop`, each side check capped at this many products.
     #[cfg(feature = "research-sigf4-usage")]
     pub early_stop: Option<u64>,
+    /// #1292: after the run, reduce the elements dominated at birth on past their leads
+    /// ([`past_lead`]) into `usage.past_lead`, each capped at this many products.
+    #[cfg(feature = "research-sigf4-usage")]
+    pub past_lead: Option<u64>,
     #[cfg(test)]
     pub(crate) adversary: Option<claim::Adversary>,
     /// The column-space interreduction's live-entry budget in place of the one
@@ -274,6 +280,8 @@ impl Default for SigF4Options {
             variant: variants::Variant::default(),
             #[cfg(feature = "research-sigf4-usage")]
             early_stop: None,
+            #[cfg(feature = "research-sigf4-usage")]
+            past_lead: None,
             #[cfg(test)]
             adversary: None,
             #[cfg(any(test, feature = "research-sigf4"))]

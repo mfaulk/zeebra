@@ -763,10 +763,12 @@ resource usage. The generated board marks old polled observations and child snap
 ## grobx
 
 The optional `GrobxSolver` adapter drives a separately built GPL-3.0-only executable at
-`8005a2a1670a7264617a6f49eeb2618d7fa21701` (grobx 0.155.1). It supports prime fields below 2^64, grevlex/lex
-reduced bases and lex-basis tasks. It refuses graded lex, weighted/block orders, extension fields,
-conversion/eliminant/solution tasks and multiworker requests. The pinned engine computes serially
-despite its thread allowance parameter. No GPL engine code enters the root dependency graph.
+`0ac297af76c594162e0de80578be9a84e0d3d795` (grobx 0.202.1; the pin moved from 0.155.1 in #1549). It
+supports prime fields below 2^64, grevlex/lex reduced bases and lex-basis tasks. It refuses graded
+lex, weighted/block orders, extension fields, conversion/eliminant/solution tasks and multiworker
+requests. grobx 0.202.1 computes on several threads; the adapter asks for one, and the driver takes
+any stated count (`tools/external/grobx-driver/README.md`). No GPL engine code enters the root
+dependency graph.
 
 ```sh
 tools/external/provision-grobx.sh
