@@ -217,9 +217,9 @@ check "ccd: per-domain jiffies" \
   "$(ctx_ccd_stat)"
 
 # Runnable tasks whose last CPU is a bench CPU or sibling, by name (field 39 of /proc/<pid>/stat).
-fake_stat() { # <pid> <comm> <state> <processor>
-  local rest="" i
-  for i in $(seq 4 52); do rest+=" $([ "$i" = 39 ] && echo "$4" || echo 0)"; done
+fake_stat() { # <pid> <comm> <state> <processor> [ppid]
+  local rest=" ${5:-0}" i
+  for i in $(seq 5 52); do rest+=" $([ "$i" = 39 ] && echo "$4" || echo 0)"; done
   printf '%s (%s) %s%s\n' "$1" "$2" "$3" "$rest" >"$PROC/$1/stat"
 }
 mkdir -p "$PROC/40" "$PROC/41" "$PROC/42"
@@ -227,6 +227,14 @@ fake_stat 40 "stress ng" R 72
 fake_stat 41 sleeper S 8
 fake_stat 42 elsewhere R 100
 check "running: foreign runnable task on a sibling" '[{"pid":40,"comm":"stress ng","cpu":72}]' "$(ctx_bench_running 8 72)"
+# The snapshot's own `cat` and `awk` are grandchildren or deeper, through command substitutions (#1148).
+mkdir -p "$PROC/43" "$PROC/44" "$PROC/45" "$PROC/46"
+fake_stat 43 bash S 8 "$$"
+fake_stat 44 cat R 8 43
+fake_stat 45 awk R 8 46
+fake_stat 46 bash S 8 43
+check "running: no descendant of the snapshot is foreign" '[{"pid":40,"comm":"stress ng","cpu":72}]' "$(ctx_bench_running 8 72)"
+rm -r "$PROC/43" "$PROC/44" "$PROC/45" "$PROC/46"
 
 # The snapshot carries every telemetry field, and the telemetry version.
 if command -v python3 >/dev/null; then
