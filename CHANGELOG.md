@@ -7,6 +7,12 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+### Added
+
+- `SigF4Options::interreduction_lane` (#1571), off by default: the signature engine's final
+  interreduction sweeps in the 31-bit lane over a prime above 46,337 and below 2^31. The basis and
+  every counter are unchanged (`docs/research/m38-n-interreduction.md`).
+
 ### Changed
 
 - The optional grobx adapter follows grobx 0.202.1 (#1549):
