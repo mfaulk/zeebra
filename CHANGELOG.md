@@ -16,6 +16,9 @@ change to `y` may break the public API.
   `solutions` and `one_solution` over any prime up to 2^31 - 1, Goldilocks, and the BN254 and
   BLS12-381 scalar fields, with budgets and typed exceptions (`docs/guide/python.md`). A separate
   PyO3 crate, so the core crate gains no dependency.
+- `zeebra::halo2` (#1368): reads the JSON that halo2 (zcash) renders for a circuit under
+  `unstable-circuit-fixtures`, and lowers its gates, copies and fixed-table lookups to `Ccs`
+  (`docs/guide/r1cs.md`, *halo2 circuits*).
 - `zeebra::air` (#1368): reads the JSON of Plonky3's base-field symbolic constraints and lowers it to
   `Ccs` over a trace of fixed height (`docs/guide/r1cs.md`, *Plonky3 AIRs*).
 - `zeebra::uniqueness` (#1368): `unique_at` and `unique_everywhere` ask whether a constraint system's

@@ -7,7 +7,8 @@
 use std::{collections::BTreeMap, fmt, time::Instant};
 
 use crate::{
-    ccs::{Ccs, CcsError, SparseMatrix, Term},
+    ccs::Ccs,
+    lowering::{add, constant, multiply, read_json, to_ccs, Expanded, Json},
     r1cs::ImportLimits,
     KnownOrder,
 };
@@ -148,9 +149,6 @@ impl<F: KnownOrder> AirSystem<F> {
     }
 }
 
-/// Monomials as sorted columns, with repeats.
-type Expanded<F> = BTreeMap<Vec<u32>, F>;
-
 impl<F: KnownOrder> Air<F> {
     /// Read `serde_json::to_string` of a slice of Plonky3 `SymbolicExpression`s. `limits` bounds the
     /// input bytes, the constraints and the time.
@@ -170,9 +168,8 @@ impl<F: KnownOrder> Air<F> {
         }
         bound(text.len(), limits.max_input_bytes, "input bytes")?;
         let started = Instant::now();
-        let mut reader = Reader { text, offset: 0 };
-        let root = reader.value(0)?;
-        reader.end()?;
+        let root =
+            read_json(text).map_err(|(offset, expected)| AirError::Syntax { offset, expected })?;
         let Json::Array(constraints) = root else {
             return Err(AirError::Syntax {
                 offset: 0,
@@ -339,83 +336,8 @@ fn evaluate<F: KnownOrder>(
         Node::Add(x, y) => add(values[x].clone(), &values[y], F::one()),
         Node::Sub(x, y) => add(values[x].clone(), &values[y], -F::one()),
         Node::Neg(x) => add(Expanded::new(), &values[x], -F::one()),
-        Node::Mul(x, y) => {
-            let mut product = Expanded::new();
-            for (a, c) in &values[x] {
-                for (b, d) in &values[y] {
-                    let mut monomial = [a.as_slice(), b].concat();
-                    monomial.sort_unstable();
-                    accumulate(&mut product, monomial, *c * *d);
-                }
-            }
-            product
-        }
+        Node::Mul(x, y) => multiply(&values[x], &values[y]),
     })
-}
-
-fn constant<F: KnownOrder>(value: F) -> Expanded<F> {
-    let mut polynomial = Expanded::new();
-    accumulate(&mut polynomial, Vec::new(), value);
-    polynomial
-}
-
-/// `x + scale·y`.
-fn add<F: KnownOrder>(mut x: Expanded<F>, y: &Expanded<F>, scale: F) -> Expanded<F> {
-    for (monomial, c) in y {
-        accumulate(&mut x, monomial.clone(), scale * *c);
-    }
-    x
-}
-
-fn accumulate<F: KnownOrder>(polynomial: &mut Expanded<F>, monomial: Vec<u32>, value: F) {
-    let sum = polynomial.get(&monomial).map_or(value, |c| *c + value);
-    if sum.is_zero() {
-        polynomial.remove(&monomial);
-    } else {
-        polynomial.insert(monomial, sum);
-    }
-}
-
-/// One matrix for every row's linear part, then one group of `degree` matrices for each nonlinear
-/// monomial a row can have, whose product is that monomial. A row with fewer monomials leaves a
-/// group empty, and a shorter monomial fills up with the constant column.
-fn to_ccs<F: KnownOrder>(polynomials: &[Expanded<F>], columns: usize) -> Result<Ccs<F>, CcsError> {
-    let nonlinear = |p: &Expanded<F>| p.keys().filter(|m| m.len() > 1).count();
-    let degree = polynomials
-        .iter()
-        .flat_map(BTreeMap::keys)
-        .map(Vec::len)
-        .max();
-    let degree = degree.unwrap_or(0);
-    let groups = polynomials.iter().map(nonlinear).max().unwrap_or(0);
-    let mut matrices = vec![vec![Vec::new(); polynomials.len()]; 1 + groups * degree];
-    for (row, polynomial) in polynomials.iter().enumerate() {
-        let mut group = 0;
-        for (monomial, c) in polynomial {
-            if monomial.len() <= 1 {
-                // The empty monomial sorts first, so the columns stay in order.
-                matrices[0][row].push((monomial.first().copied().unwrap_or(0), *c));
-                continue;
-            }
-            for k in 0..degree {
-                let column = monomial.get(k).copied().unwrap_or(0);
-                let value = if k == 0 { *c } else { F::one() };
-                matrices[1 + group * degree + k][row].push((column, value));
-            }
-            group += 1;
-        }
-    }
-    let matrices = matrices
-        .into_iter()
-        .map(|rows| SparseMatrix::new(columns, rows));
-    let matrices = matrices.collect::<Result<Vec<_>, _>>()?;
-    let term = |matrices| Term {
-        coefficient: F::one(),
-        matrices,
-    };
-    let products = (0..groups).map(|g| term((1 + g * degree..=(g + 1) * degree).collect()));
-    let terms = std::iter::once(term(vec![0])).chain(products).collect();
-    Ccs::new(polynomials.len(), columns, matrices, terms)
 }
 
 fn bound(value: usize, limit: usize, resource: &'static str) -> Result<(), AirError> {
@@ -479,10 +401,10 @@ fn read_leaf<F: KnownOrder>(json: &Json<'_>, modulus: u64, scale: F) -> Result<N
         _ => {}
     }
     match json.variant() {
-        Some(("Constant", Json::Number(c))) if *c < modulus => {
-            Ok(Node::Constant(F::new(*c) * scale))
-        }
-        Some(("Constant", Json::Number(_))) => Err(Fault::ConstantRange),
+        Some(("Constant", c @ Json::Number(_))) => match c.as_number::<u64>() {
+            Some(c) if c < modulus => Ok(Node::Constant(F::new(c) * scale)),
+            _ => Err(Fault::ConstantRange),
+        },
         Some(("Variable", variable)) => {
             let index = variable.number("index").map(|i| i as usize);
             let index = index.ok_or(Fault::Expected("a variable's index"))?;
@@ -508,152 +430,5 @@ fn read_leaf<F: KnownOrder>(json: &Json<'_>, modulus: u64, scale: F) -> Result<N
             }
         }
         _ => Err(Fault::Expected("a base-field leaf")),
-    }
-}
-
-// === the JSON ===
-
-/// The JSON the producer writes: no escapes, signs, fractions, booleans or nulls.
-#[derive(Debug)]
-enum Json<'a> {
-    Number(u64),
-    String(&'a str),
-    Array(Vec<Json<'a>>),
-    Object(Vec<(&'a str, Json<'a>)>),
-}
-
-impl<'a> Json<'a> {
-    fn field(&self, name: &str) -> Option<&Json<'a>> {
-        match self {
-            Json::Object(fields) => fields.iter().find(|(n, _)| *n == name).map(|(_, v)| v),
-            _ => None,
-        }
-    }
-
-    fn number(&self, name: &str) -> Option<u64> {
-        match self.field(name) {
-            Some(Json::Number(n)) => Some(*n),
-            _ => None,
-        }
-    }
-
-    /// An enum variant with data: an object of one field.
-    fn variant(&self) -> Option<(&'a str, &Json<'a>)> {
-        match self {
-            Json::Object(fields) => match fields.as_slice() {
-                [(name, value)] => Some((name, value)),
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-}
-
-/// Deeper than any node nests.
-const MAX_DEPTH: usize = 16;
-
-struct Reader<'a> {
-    text: &'a str,
-    offset: usize,
-}
-
-impl<'a> Reader<'a> {
-    fn fail<T>(&self, expected: &'static str) -> Result<T, AirError> {
-        Err(AirError::Syntax {
-            offset: self.offset,
-            expected,
-        })
-    }
-
-    fn peek(&mut self) -> Option<u8> {
-        let rest = &self.text[self.offset..];
-        self.offset += rest.len() - rest.trim_start_matches([' ', '\t', '\r', '\n']).len();
-        self.text.as_bytes().get(self.offset).copied()
-    }
-
-    fn eat(&mut self, byte: u8) -> bool {
-        let found = self.peek() == Some(byte);
-        self.offset += usize::from(found);
-        found
-    }
-
-    fn end(&mut self) -> Result<(), AirError> {
-        match self.peek() {
-            None => Ok(()),
-            Some(_) => self.fail("the end of the file"),
-        }
-    }
-
-    fn string(&mut self) -> Result<&'a str, AirError> {
-        if !self.eat(b'"') {
-            return self.fail("a string");
-        }
-        let rest = &self.text[self.offset..];
-        match rest.find(['"', '\\']) {
-            Some(end) if rest.as_bytes()[end] == b'"' => {
-                self.offset += end + 1;
-                Ok(&rest[..end])
-            }
-            _ => self.fail("a string without escapes"),
-        }
-    }
-
-    /// Items up to `close`, separated by commas.
-    fn list<T>(
-        &mut self,
-        close: u8,
-        mut item: impl FnMut(&mut Self) -> Result<T, AirError>,
-    ) -> Result<Vec<T>, AirError> {
-        let mut items = Vec::new();
-        if self.eat(close) {
-            return Ok(items);
-        }
-        loop {
-            items.push(item(self)?);
-            if self.eat(close) {
-                return Ok(items);
-            }
-            if !self.eat(b',') {
-                return self.fail("a comma or a closing bracket");
-            }
-        }
-    }
-
-    fn value(&mut self, depth: usize) -> Result<Json<'a>, AirError> {
-        if depth > MAX_DEPTH {
-            return self.fail("shallower nesting");
-        }
-        match self.peek() {
-            Some(b'[') => {
-                self.offset += 1;
-                let items = self.list(b']', |reader| reader.value(depth + 1))?;
-                Ok(Json::Array(items))
-            }
-            Some(b'{') => {
-                self.offset += 1;
-                let fields = self.list(b'}', |reader| {
-                    let name = reader.string()?;
-                    if !reader.eat(b':') {
-                        return reader.fail("a colon");
-                    }
-                    Ok((name, reader.value(depth + 1)?))
-                })?;
-                Ok(Json::Object(fields))
-            }
-            Some(b'"') => Ok(Json::String(self.string()?)),
-            Some(b'0'..=b'9') => {
-                let rest = &self.text[self.offset..];
-                let end = rest.find(|c: char| !c.is_ascii_digit());
-                let digits = &rest[..end.unwrap_or(rest.len())];
-                match digits.parse() {
-                    Ok(number) => {
-                        self.offset += digits.len();
-                        Ok(Json::Number(number))
-                    }
-                    Err(_) => self.fail("an integer below 2^64"),
-                }
-            }
-            _ => self.fail("a value"),
-        }
     }
 }
