@@ -1,21 +1,41 @@
 # Pinned grobx subprocess driver
 
-This isolated **GPL-3.0-only** workspace links grobx and its independent checker at
-`8005a2a1670a7264617a6f49eeb2618d7fa21701` (grobx 0.155.1). It contains original integration code and
+This isolated **GPL-3.0-only** workspace links grobx at
+`0ac297af76c594162e0de80578be9a84e0d3d795` (grobx 0.202.1, tag `v0.202.1`). It contains original integration code and
 copies no engine/checker implementation into Zeebra's MIT library. The root crate has no new
 runtime dependency. The upstream license is available in the pinned Git checkout; distributing
 the executable requires satisfying its GPL terms and those of its dependencies.
 
-The pin moved from 0.73.3 (`1854835d`) to 0.155.1 in #987. Committed cohorts measured at 0.73.3
-still replay: `wide-corpus.py` keeps both in `PUBLISHED_REVISIONS`, which replays accept, while a
-live run accepts only the current `REVISIONS` entry.
+The pin moved from 0.73.3 (`1854835d`) to 0.155.1 (`8005a2a1`) in #987, and to 0.202.1 in #1549.
+Committed cohorts measured at an earlier pin still replay: `wide-corpus.py` keeps all three in
+`PUBLISHED_REVISIONS`, which replays accept, while a live run accepts only the current `REVISIONS`
+entry. Every figure in M33 to M37 is against 0.155.1. To rebuild that driver, take this directory
+from the commit before #1549 (`git archive 02487dce tools/external/grobx-driver`).
+
+**What 0.202.1 changed for the driver (#1549).**
+
+- grobx computes on several threads, and its own default is every thread of the machine. The
+  driver requires `workers` and passes it as `Threads::Count`; it never takes the default.
+- `exact_reduction` (optional boolean, default false) sets `Options::exact_reduction`: no row is
+  ruled zero by a random draw. It is unmodified grobx, where M36's and M37's exact arm was the
+  modified build in [`research/m36-gates/`](research/m36-gates/), which patches 0.155.1 only.
+- `checker_error` (optional number, `mode: certified` only, default 0) is the checker's error
+  bound. 0 is the exact checker; a value in (0, 1) is `CheckerMode::Bounded`.
+- A stop and a checker rejection are errors in grobx's API now. The reply keeps contract 1's
+  `stopped`, `certified` and `flaw` fields with the same meaning, so one reader takes both pins.
+- The checker's parser is no longer public, so there is no `checker_echoes` and no cross-check of
+  two parsers. `generator_echoes` remains and is compared with the original as before.
+- `rss_bytes` still sets grobx's memory ceiling, which at this pin bounds the bytes grobx holds
+  from its allocator and not the process's resident set.
+- The reply adds `threads`, `exact_reduction`, `checker_error` and `stats` (grobx's `rounds`,
+  `reduced` and `zero`). `input_sha256` is the SHA-256 of `input_text`, as before.
 
 ```sh
 tools/external/provision-grobx.sh
 . tools/external/env.sh
 ```
 
-The provisioner pins Rust 1.99.1 and Cargo.lock, uses release/fat LTO/one codegen unit and
+The provisioner pins Rust 1.99.1 and Cargo.lock, builds with `--release` (#1459) and
 `x86-64-v3`, and installs a symlink under `$ZEEBRA_EXT_PREFIX/bin`. Override the target with
 `ZEEBRA_GROBX_TARGET` (default `/buildcache/cargo-target/zeebra-grobx`). Build and temporary output
 stay off the system drive. The driver sets upstream's `grobx::Allocator`, which at this pin hands
@@ -29,22 +49,22 @@ large blocks)`, and Zeebra's adapter recorded `allocator=grobx-small-blocks`. Th
 carries the old string and the old build identity, since `src/main.rs` is hashed into it; the
 binaries themselves used the system allocator throughout.
 
-Contract 1 accepts one JSON file: `variables` (ordered names), `modulus` (u64 prime), `order`
-(`grevlex` or `lex`), `generators` (expanded polynomial strings), `workers` (exactly 1), `mode`
+Contract 2 accepts one JSON file: `variables` (ordered names), `modulus` (u64 prime), `order`
+(`grevlex` or `lex`), `generators` (expanded polynomial strings), `workers` (a positive thread
+count), `mode`
 (`raw` or `certified`), `wall_ns` (internal deadline), optional `rss_bytes`, optional
 `digest_only` (boolean, default false) and optional `lex_route` (`auto`, the default, or `f4`;
 #1127). `f4` needs `order: lex` and two or more variables and calls grobx with
 `Block(vec![1; n-1])`, which is exactly lex: one variable per block. grobx runs a block order by F4
 in that order, with no grevlex run and no FGLM. It is the F4-lex route grobx's own `lex` takes only
 past D = 65535, minus that route's grevlex prelude, and its comparator reads exponents one at a
-time. Every reply echoes `lex_route` and the `grobx_order` it called. The pinned revision
-computes serially even when given a larger thread allowance; the adapter refuses multiworker
-cohorts. Seed is fixed at zero and the complete engine report retains signatures, handovers,
-field kernel, orders and phases. No cheap/probabilistic certification objective is exposed.
+time. Every reply echoes `lex_route` and the `grobx_order` it called. Zeebra's library adapter
+(`GrobxSolver`) still asks for one thread only. Seed is fixed at zero and the complete engine
+report retains signatures, handovers, field kernel, orders and phases.
 
-Before solving, each original generator is parsed separately by the engine and independent
-checker, preserving positions, duplicates and zeroes. Both return monic nonzero generator echoes;
-the adapter checks each against the original up to a nonzero field scalar, using exact modular
+Before solving, each original generator is parsed separately by the engine, preserving
+positions, duplicates and zeroes. It returns monic nonzero generator echoes; the adapter checks
+each against the original up to a nonzero field scalar, using exact modular
 cross-products and explicit variable tokens. This normalization is diagnostic only: computation
 receives the original generator list and ordered header unchanged. The original request, exact
 text and text SHA-256 are retained. The engine's report independently supplies its parsed

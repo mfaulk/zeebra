@@ -24,6 +24,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "chacha20"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "rand_core",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -59,31 +70,30 @@ dependencies = [
 ]
 
 [[package]]
-name = "grobx"
-version = "0.155.1"
-source = "git+https://github.com/code1-de/grobx?rev=8005a2a1670a7264617a6f49eeb2618d7fa21701#8005a2a1670a7264617a6f49eeb2618d7fa21701"
+name = "getrandom"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
 dependencies = [
- "grobx-checker",
+ "cfg-if",
+ "libc",
+ "r-efi",
+]
+
+[[package]]
+name = "grobx"
+version = "0.202.1"
+source = "git+https://github.com/code1-de/grobx?rev=0ac297af76c594162e0de80578be9a84e0d3d795#0ac297af76c594162e0de80578be9a84e0d3d795"
+dependencies = [
+ "chacha20",
+ "getrandom",
  "libc",
  "num-bigint",
  "num-integer",
  "num-traits",
  "rand_core",
  "rand_xoshiro",
- "sha2",
  "windows-sys",
-]
-
-[[package]]
-name = "grobx-checker"
-version = "0.155.1"
-source = "git+https://github.com/code1-de/grobx?rev=8005a2a1670a7264617a6f49eeb2618d7fa21701#8005a2a1670a7264617a6f49eeb2618d7fa21701"
-dependencies = [
- "num-bigint",
- "num-integer",
- "num-traits",
- "rand_core",
- "rand_xoshiro",
 ]
 
 [[package]]
@@ -91,7 +101,6 @@ name = "grobx-driver"
 version = "0.1.0"
 dependencies = [
  "grobx",
- "grobx-checker",
  "serde_json",
  "sha2",
 ]
@@ -168,6 +177,12 @@ checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
 dependencies = [
  "proc-macro2",
 ]
+
+[[package]]
+name = "r-efi"
+version = "6.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rand_core"

@@ -8,7 +8,7 @@ mkdir -p "$driver_target/tmp" "$install_prefix/bin"
 (
   cd "$repo_root/tools/external/grobx-driver"
   CARGO_TARGET_DIR="$driver_target" TMPDIR="$driver_target/tmp" RUSTC_WRAPPER='' \
-    RUSTFLAGS='-C target-cpu=x86-64-v3' cargo build --profile release-fat --locked
+    RUSTFLAGS='-C target-cpu=x86-64-v3' cargo build --release --locked
 )
-ln -sf "$driver_target/release-fat/grobx-driver" "$install_prefix/bin/grobx-driver"
+ln -sf "$driver_target/release/grobx-driver" "$install_prefix/bin/grobx-driver"
 "$install_prefix/bin/grobx-driver" --version

@@ -7,6 +7,13 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+### Changed
+
+- The optional grobx adapter follows grobx 0.202.1 (#1549):
+  `grobner::external::grobx::PINNED_REVISION` is that release's commit, and the adapter accepts
+  the driver's contract 2 reply, which has no checker echo. A driver built at the earlier pin is
+  refused (`docs/guide/external-engines.md`, *grobx*).
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
