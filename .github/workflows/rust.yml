@@ -284,6 +284,34 @@ jobs:
         env:
           ZEEBRA_TRANSPORT: inprocess
 
+  # Nightly (#1355): the Julia package's own tests, then its answers against Oscar's.
+  julia:
+    name: Julia interface
+    needs: changes
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build the binary
+        run: cargo build --profile ci-release --bin zeebra
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - name: Formats, exit statuses and refusals
+        run: julia --project=bindings/julia -e 'using Pkg; Pkg.test()'
+      - name: Agreement with Oscar
+        if: ${{ !cancelled() }}
+        run: |
+          julia --project="$RUNNER_TEMP/oscar" -e 'using Pkg; Pkg.develop(path="bindings/julia"); Pkg.add(["Oscar", "JSON"])'
+          julia --project="$RUNNER_TEMP/oscar" bindings/julia/test/oscar_checks.jl
+        env:
+          ZEEBRA: ${{ github.workspace }}/target/ci-release/zeebra
+
   lint:
     name: Format and lint
     needs: changes
@@ -543,7 +571,7 @@ jobs:
   # A scheduled failure would otherwise reach only the owner's email; an open issue reaches `orient`.
   nightly-report:
     name: Report nightly failure
-    needs: [changes, test, doctest, research, release-tests, bench-smoke, python, sage, lint, msrv, agent-scripts]
+    needs: [changes, test, doctest, research, release-tests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts]
     if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     permissions:
@@ -568,7 +596,7 @@ jobs:
 
   complete:
     name: CI complete
-    needs: [changes, test, doctest, research, release-tests, bench-smoke, python, sage, lint, msrv, agent-scripts, merge-staleness]
+    needs: [changes, test, doctest, research, release-tests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts, merge-staleness]
     if: always()
     runs-on: ubuntu-latest
     steps:

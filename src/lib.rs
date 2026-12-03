@@ -90,6 +90,7 @@ pub use poly::unstable::*;
 #[doc = include_str!("../docs/guide/f4-matrix-files.md")]
 #[doc = include_str!("../docs/guide/finite-fields.md")]
 #[doc = include_str!("../docs/guide/grobner-bases.md")]
+#[doc = include_str!("../docs/guide/julia.md")]
 #[doc = include_str!("../docs/guide/linear-algebra.md")]
 #[doc = include_str!("../docs/guide/ntt.md")]
 #[doc = include_str!("../docs/guide/number-theory.md")]
