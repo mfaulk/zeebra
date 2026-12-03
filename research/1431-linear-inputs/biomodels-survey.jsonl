@@ -1,0 +1,640 @@
+{"refused": "events", "system": "BIOMD0000000001"}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 13, "linear": 2, "system": "BIOMD0000000002", "variables": 13}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000003"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000004"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000005"}
+{"refused": "rateRule", "system": "BIOMD0000000006"}
+{"refused": "events", "system": "BIOMD0000000007"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000008"}
+{"conservation_laws": 7, "degree": 2, "fixing": 0, "generators": 22, "linear": 7, "system": "BIOMD0000000009", "variables": 22}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000010"}
+{"conservation_laws": 7, "degree": 2, "fixing": 0, "generators": 22, "linear": 7, "system": "BIOMD0000000011", "variables": 22}
+{"refused": "not polynomial: ln", "system": "BIOMD0000000012"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000013"}
+{"conservation_laws": 8, "degree": 2, "fixing": 0, "generators": 86, "linear": 11, "system": "BIOMD0000000014", "variables": 86}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000015"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000016"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000017"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000018"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000019"}
+{"refused": "rateRule", "system": "BIOMD0000000020"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000021"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000022"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000023"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000024"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000025"}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 11, "linear": 3, "system": "BIOMD0000000026", "variables": 11}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000027"}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 16, "linear": 3, "system": "BIOMD0000000028", "variables": 16}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000029"}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 18, "linear": 3, "system": "BIOMD0000000030", "variables": 18}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000031"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000032"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000033"}
+{"refused": "rateRule", "system": "BIOMD0000000034"}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 9, "linear": 4, "system": "BIOMD0000000035", "variables": 9}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000036"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000037"}
+{"conservation_laws": 4, "degree": 2, "fixing": 0, "generators": 13, "linear": 5, "system": "BIOMD0000000038", "variables": 13}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000039"}
+{"refused": "variable stoichiometry", "system": "BIOMD0000000040"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000041"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000042"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000043"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000044"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000045"}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 12, "linear": 2, "system": "BIOMD0000000046", "variables": 12}
+{"refused": "rateRule", "system": "BIOMD0000000047"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000048"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000049"}
+{"conservation_laws": 2, "degree": 2, "fixing": 2, "generators": 14, "linear": 12, "system": "BIOMD0000000050", "variables": 14}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000051"}
+{"conservation_laws": 3, "degree": 2, "fixing": 1, "generators": 11, "linear": 7, "system": "BIOMD0000000052", "variables": 11}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000053"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000054"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000055"}
+{"refused": "events", "system": "BIOMD0000000056"}
+{"conservation_laws": 1, "degree": 1, "fixing": 0, "generators": 6, "linear": 6, "system": "BIOMD0000000057", "variables": 6}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000058"}
+{"refused": "rateRule", "system": "BIOMD0000000059"}
+{"conservation_laws": 1, "degree": 1, "fixing": 0, "generators": 4, "linear": 4, "system": "BIOMD0000000060", "variables": 4}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000061"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000062"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000063"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000064"}
+{"refused": "not polynomial: exp", "system": "BIOMD0000000065"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000066"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000067"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000068"}
+{"conservation_laws": 4, "degree": 2, "fixing": 0, "generators": 10, "linear": 4, "system": "BIOMD0000000069", "variables": 10}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000070"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000071"}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 7, "linear": 2, "system": "BIOMD0000000072", "variables": 7}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000073"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000074"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000075"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000076"}
+{"refused": "events", "system": "BIOMD0000000077"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000078"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000079"}
+{"conservation_laws": 4, "degree": 2, "fixing": 0, "generators": 10, "linear": 4, "system": "BIOMD0000000080", "variables": 10}
+{"refused": "events", "system": "BIOMD0000000081"}
+{"conservation_laws": 4, "degree": 2, "fixing": 0, "generators": 10, "linear": 4, "system": "BIOMD0000000082", "variables": 10}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000083"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000084"}
+{"conservation_laws": 5, "degree": 2, "fixing": 0, "generators": 17, "linear": 5, "system": "BIOMD0000000085", "variables": 17}
+{"conservation_laws": 5, "degree": 2, "fixing": 0, "generators": 17, "linear": 5, "system": "BIOMD0000000086", "variables": 17}
+{"refused": "events", "system": "BIOMD0000000087"}
+{"refused": "events", "system": "BIOMD0000000088"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000089"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000090"}
+{"conservation_laws": 3, "degree": 2, "fixing": 1, "generators": 15, "linear": 5, "system": "BIOMD0000000091", "variables": 15}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 4, "linear": 2, "system": "BIOMD0000000092", "variables": 4}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000093"}
+{"conservation_laws": 6, "degree": 2, "fixing": 1, "generators": 33, "linear": 8, "system": "BIOMD0000000094", "variables": 33}
+{"refused": "events", "system": "BIOMD0000000095"}
+{"refused": "events", "system": "BIOMD0000000096"}
+{"refused": "events", "system": "BIOMD0000000097"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000098"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 7, "linear": 3, "system": "BIOMD0000000099", "variables": 7}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000100"}
+{"refused": "events", "system": "BIOMD0000000101"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 13, "linear": 0, "system": "BIOMD0000000102", "variables": 13}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 17, "linear": 0, "system": "BIOMD0000000103", "variables": 17}
+{"refused": "events", "system": "BIOMD0000000104"}
+{"conservation_laws": 4, "degree": 2, "fixing": 3, "generators": 28, "linear": 8, "system": "BIOMD0000000105", "variables": 33}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000106"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000107"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 7, "linear": 1, "system": "BIOMD0000000108", "variables": 7}
+{"refused": "events", "system": "BIOMD0000000109"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000110"}
+{"refused": "events", "system": "BIOMD0000000111"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000112"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000113"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000114"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000115"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000116"}
+{"refused": "events", "system": "BIOMD0000000117"}
+{"refused": "rateRule", "system": "BIOMD0000000118"}
+{"refused": "rateRule", "system": "BIOMD0000000119"}
+{"refused": "events", "system": "BIOMD0000000120"}
+{"refused": "events", "system": "BIOMD0000000121"}
+{"refused": "events", "system": "BIOMD0000000122"}
+{"conservation_laws": 3, "degree": 4, "fixing": 0, "generators": 14, "linear": 3, "system": "BIOMD0000000123", "variables": 14}
+{"refused": "events", "system": "BIOMD0000000124"}
+{"refused": "events", "system": "BIOMD0000000125"}
+{"refused": "events", "system": "BIOMD0000000126"}
+{"refused": "events", "system": "BIOMD0000000127"}
+{"refused": "events", "system": "BIOMD0000000128"}
+{"refused": "events", "system": "BIOMD0000000129"}
+{"refused": "events", "system": "BIOMD0000000130"}
+{"refused": "events", "system": "BIOMD0000000131"}
+{"refused": "events", "system": "BIOMD0000000132"}
+{"refused": "events", "system": "BIOMD0000000133"}
+{"refused": "events", "system": "BIOMD0000000134"}
+{"refused": "events", "system": "BIOMD0000000135"}
+{"refused": "events", "system": "BIOMD0000000136"}
+{"refused": "events", "system": "BIOMD0000000137"}
+{"refused": "rateRule", "system": "BIOMD0000000138"}
+{"refused": "events", "system": "BIOMD0000000139"}
+{"refused": "events", "system": "BIOMD0000000140"}
+{"refused": "events", "system": "BIOMD0000000141"}
+{"refused": "events", "system": "BIOMD0000000142"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000143"}
+{"refused": "events", "system": "BIOMD0000000144"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000145"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000146"}
+{"conservation_laws": 1, "degree": 2, "fixing": 2, "generators": 24, "linear": 3, "system": "BIOMD0000000147", "variables": 24}
+{"refused": "events", "system": "BIOMD0000000148"}
+{"refused": "events", "system": "BIOMD0000000149"}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 4, "linear": 2, "system": "BIOMD0000000150", "variables": 4}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000151"}
+{"refused": "events", "system": "BIOMD0000000152"}
+{"refused": "events", "system": "BIOMD0000000153"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000154"}
+{"refused": "rateRule", "system": "BIOMD0000000155"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 3, "linear": 2, "system": "BIOMD0000000156", "variables": 3}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000157"}
+{"refused": "events", "system": "BIOMD0000000158"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 3, "linear": 2, "system": "BIOMD0000000159", "variables": 3}
+{"conservation_laws": 0, "degree": 6, "fixing": 0, "generators": 19, "linear": 4, "system": "BIOMD0000000160", "variables": 19}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000161"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000162"}
+{"conservation_laws": 2, "degree": 3, "fixing": 0, "generators": 16, "linear": 8, "system": "BIOMD0000000163", "variables": 16}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000164"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000165"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000166"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000167"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000168"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000169"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000170"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000171"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000172"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000173"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000174"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000175"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000176"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000177"}
+{"conservation_laws": 1, "degree": 1, "fixing": 1, "generators": 5, "linear": 5, "system": "BIOMD0000000178", "variables": 5}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000179"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000180"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000181"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000182"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000183"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000184"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000185"}
+{"refused": "events", "system": "BIOMD0000000186"}
+{"refused": "events", "system": "BIOMD0000000187"}
+{"refused": "events", "system": "BIOMD0000000188"}
+{"refused": "events", "system": "BIOMD0000000189"}
+{"refused": "rateRule", "system": "BIOMD0000000190"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000191"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000192"}
+{"refused": "events", "system": "BIOMD0000000193"}
+{"refused": "events", "system": "BIOMD0000000194"}
+{"refused": "events", "system": "BIOMD0000000195"}
+{"refused": "events", "system": "BIOMD0000000196"}
+{"conservation_laws": 1, "degree": 2, "fixing": 0, "generators": 5, "linear": 1, "system": "BIOMD0000000197", "variables": 5}
+{"conservation_laws": 2, "degree": 1, "fixing": 0, "generators": 9, "linear": 9, "system": "BIOMD0000000198", "variables": 9}
+{"conservation_laws": 1, "degree": 1, "fixing": 0, "generators": 8, "linear": 8, "system": "BIOMD0000000199", "variables": 8}
+{"conservation_laws": 5, "degree": 2, "fixing": 0, "generators": 20, "linear": 5, "system": "BIOMD0000000200", "variables": 20}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000201"}
+{"refused": "rateRule", "system": "BIOMD0000000202"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000203"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000204"}
+{"conservation_laws": 36, "degree": 2, "fixing": 3, "generators": 194, "linear": 59, "system": "BIOMD0000000205", "variables": 194}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000206"}
+{"refused": "rateRule", "system": "BIOMD0000000207"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000208"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000209"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000210"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000211"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000212"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000213"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000214"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000215"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000216"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000217"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000218"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000219"}
+{"conservation_laws": 18, "degree": 2, "fixing": 2, "generators": 58, "linear": 22, "system": "BIOMD0000000220", "variables": 58}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000221"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000222"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000223"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000224"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000225"}
+{"conservation_laws": 1, "degree": 2, "fixing": 1, "generators": 14, "linear": 5, "system": "BIOMD0000000226", "variables": 14}
+{"refused": "events", "system": "BIOMD0000000227"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000228"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 7, "linear": 3, "system": "BIOMD0000000229", "variables": 7}
+{"conservation_laws": 1, "degree": 2, "fixing": 2, "generators": 24, "linear": 3, "system": "BIOMD0000000230", "variables": 24}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000231"}
+{"refused": "rateRule", "system": "BIOMD0000000232"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 2, "linear": 0, "system": "BIOMD0000000233", "variables": 2}
+{"refused": "rateRule", "system": "BIOMD0000000234"}
+{"refused": "events", "system": "BIOMD0000000235"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000236"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000237"}
+{"refused": "rateRule", "system": "BIOMD0000000238"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000239"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000240"}
+{"refused": "events", "system": "BIOMD0000000241"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000242"}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 23, "linear": 4, "system": "BIOMD0000000243", "variables": 23}
+{"refused": "events", "system": "BIOMD0000000244"}
+{"refused": "rateRule", "system": "BIOMD0000000245"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000246"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000247"}
+{"refused": "rateRule", "system": "BIOMD0000000248"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 8, "linear": 1, "system": "BIOMD0000000249", "variables": 8}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000250"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000251"}
+{"refused": "rateRule", "system": "BIOMD0000000252"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000253"}
+{"refused": "rateRule", "system": "BIOMD0000000254"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000255"}
+{"refused": "events", "system": "BIOMD0000000256"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 8, "linear": 1, "system": "BIOMD0000000257", "variables": 8}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000258"}
+{"conservation_laws": 1, "degree": 1, "fixing": 0, "generators": 17, "linear": 17, "system": "BIOMD0000000259", "variables": 17}
+{"conservation_laws": 1, "degree": 1, "fixing": 0, "generators": 17, "linear": 17, "system": "BIOMD0000000260", "variables": 17}
+{"conservation_laws": 1, "degree": 1, "fixing": 0, "generators": 17, "linear": 17, "system": "BIOMD0000000261", "variables": 17}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000262"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000263"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000264"}
+{"refused": "events", "system": "BIOMD0000000265"}
+{"refused": "rateRule", "system": "BIOMD0000000266"}
+{"conservation_laws": 1, "degree": 1, "fixing": 1, "generators": 4, "linear": 4, "system": "BIOMD0000000267", "variables": 4}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000268"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000269"}
+{"conservation_laws": 9, "degree": 2, "fixing": 0, "generators": 32, "linear": 17, "system": "BIOMD0000000270", "variables": 32}
+{"conservation_laws": 1, "degree": 2, "fixing": 1, "generators": 6, "linear": 3, "system": "BIOMD0000000271", "variables": 6}
+{"conservation_laws": 1, "degree": 2, "fixing": 1, "generators": 6, "linear": 3, "system": "BIOMD0000000272", "variables": 6}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000273"}
+{"refused": "rateRule", "system": "BIOMD0000000274"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000275"}
+{"refused": "rateRule", "system": "BIOMD0000000276"}
+{"refused": "rateRule", "system": "BIOMD0000000277"}
+{"refused": "rateRule", "system": "BIOMD0000000278"}
+{"refused": "rateRule", "system": "BIOMD0000000279"}
+{"refused": "rateRule", "system": "BIOMD0000000280"}
+{"refused": "events", "system": "BIOMD0000000281"}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 5, "linear": 2, "system": "BIOMD0000000282", "variables": 5}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 4, "linear": 2, "system": "BIOMD0000000283", "variables": 4}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000284"}
+{"refused": "events", "system": "BIOMD0000000285"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000286"}
+{"refused": "events", "system": "BIOMD0000000287"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000288"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 4, "linear": 2, "system": "BIOMD0000000289", "variables": 4}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000290"}
+{"refused": "rateRule", "system": "BIOMD0000000291"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 3, "linear": 2, "system": "BIOMD0000000292", "variables": 3}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000293"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 10, "linear": 1, "system": "BIOMD0000000294", "variables": 10}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000295"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000296"}
+{"refused": "events", "system": "BIOMD0000000297"}
+{"refused": "rateRule", "system": "BIOMD0000000298"}
+{"refused": "rateRule", "system": "BIOMD0000000299"}
+{"refused": "not polynomial: root", "system": "BIOMD0000000300"}
+{"refused": "events", "system": "BIOMD0000000301"}
+{"refused": "rateRule", "system": "BIOMD0000000302"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000303"}
+{"refused": "rateRule", "system": "BIOMD0000000304"}
+{"refused": "not polynomial: exp", "system": "BIOMD0000000305"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000306"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000307"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000308"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000309"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000310"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000311"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000312"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000313"}
+{"conservation_laws": 2, "degree": 2, "fixing": 1, "generators": 10, "linear": 6, "system": "BIOMD0000000314", "variables": 10}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 19, "linear": 4, "system": "BIOMD0000000315", "variables": 19}
+{"refused": "events", "system": "BIOMD0000000316"}
+{"refused": "events", "system": "BIOMD0000000317"}
+{"refused": "events", "system": "BIOMD0000000318"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000319"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000320"}
+{"conservation_laws": 0, "degree": 1, "fixing": 1, "generators": 3, "linear": 3, "system": "BIOMD0000000321", "variables": 3}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000322"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000323"}
+{"refused": "rateRule", "system": "BIOMD0000000324"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000325"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000326"}
+{"refused": "events", "system": "BIOMD0000000327"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000328"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000329"}
+{"refused": "rateRule", "system": "BIOMD0000000330"}
+{"refused": "rateRule", "system": "BIOMD0000000331"}
+{"conservation_laws": 15, "degree": 2, "fixing": 0, "generators": 77, "linear": 16, "system": "BIOMD0000000332", "variables": 77}
+{"conservation_laws": 12, "degree": 2, "fixing": 0, "generators": 54, "linear": 13, "system": "BIOMD0000000333", "variables": 54}
+{"conservation_laws": 14, "degree": 2, "fixing": 0, "generators": 73, "linear": 15, "system": "BIOMD0000000334", "variables": 73}
+{"conservation_laws": 10, "degree": 2, "fixing": 0, "generators": 34, "linear": 10, "system": "BIOMD0000000335", "variables": 34}
+{"refused": "rateRule", "system": "BIOMD0000000336"}
+{"refused": "events", "system": "BIOMD0000000337"}
+{"refused": "events", "system": "BIOMD0000000338"}
+{"refused": "events", "system": "BIOMD0000000339"}
+{"refused": "events", "system": "BIOMD0000000340"}
+{"refused": "rateRule", "system": "BIOMD0000000341"}
+{"refused": "events", "system": "BIOMD0000000342"}
+{"refused": "rateRule", "system": "BIOMD0000000343"}
+{"refused": "events", "system": "BIOMD0000000344"}
+{"refused": "rateRule", "system": "BIOMD0000000345"}
+{"refused": "rateRule", "system": "BIOMD0000000346"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000347"}
+{"refused": "rateRule", "system": "BIOMD0000000348"}
+{"refused": "rateRule", "system": "BIOMD0000000349"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000350"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000351"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000352"}
+{"refused": "rateRule", "system": "BIOMD0000000353"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000354"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000355"}
+{"refused": "rateRule", "system": "BIOMD0000000356"}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 9, "linear": 3, "system": "BIOMD0000000357", "variables": 9}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000358"}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 9, "linear": 3, "system": "BIOMD0000000359", "variables": 9}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 9, "linear": 3, "system": "BIOMD0000000360", "variables": 9}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 8, "linear": 3, "system": "BIOMD0000000361", "variables": 8}
+{"conservation_laws": 10, "degree": 2, "fixing": 0, "generators": 34, "linear": 10, "system": "BIOMD0000000362", "variables": 34}
+{"conservation_laws": 1, "degree": 1, "fixing": 1, "generators": 4, "linear": 4, "system": "BIOMD0000000363", "variables": 4}
+{"conservation_laws": 1, "degree": 2, "fixing": 0, "generators": 13, "linear": 2, "system": "BIOMD0000000364", "variables": 13}
+{"conservation_laws": 4, "degree": 2, "fixing": 0, "generators": 30, "linear": 4, "system": "BIOMD0000000365", "variables": 30}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000366"}
+{"refused": "rateRule", "system": "BIOMD0000000367"}
+{"refused": "rateRule", "system": "BIOMD0000000368"}
+{"refused": "rateRule", "system": "BIOMD0000000369"}
+{"refused": "rateRule", "system": "BIOMD0000000370"}
+{"refused": "rateRule", "system": "BIOMD0000000371"}
+{"refused": "rateRule", "system": "BIOMD0000000372"}
+{"refused": "rateRule", "system": "BIOMD0000000373"}
+{"refused": "rateRule", "system": "BIOMD0000000374"}
+{"refused": "rateRule", "system": "BIOMD0000000375"}
+{"refused": "rateRule", "system": "BIOMD0000000376"}
+{"refused": "rateRule", "system": "BIOMD0000000377"}
+{"refused": "rateRule", "system": "BIOMD0000000378"}
+{"refused": "rateRule", "system": "BIOMD0000000379"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000380"}
+{"refused": "rateRule", "system": "BIOMD0000000381"}
+{"refused": "rateRule", "system": "BIOMD0000000382"}
+{"refused": "not polynomial: abs", "system": "BIOMD0000000383"}
+{"refused": "not polynomial: abs", "system": "BIOMD0000000384"}
+{"refused": "not polynomial: root", "system": "BIOMD0000000385"}
+{"refused": "not polynomial: root", "system": "BIOMD0000000386"}
+{"refused": "not polynomial: exp", "system": "BIOMD0000000387"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000388"}
+{"conservation_laws": 4, "degree": 2, "fixing": 0, "generators": 19, "linear": 5, "system": "BIOMD0000000389", "variables": 19}
+{"refused": "not polynomial: root", "system": "BIOMD0000000390"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000391"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000392"}
+{"refused": "not polynomial: abs", "system": "BIOMD0000000393"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000394"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000395"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000396"}
+{"conservation_laws": 20, "degree": 5, "fixing": 1, "generators": 49, "linear": 23, "system": "BIOMD0000000397", "variables": 49}
+{"refused": "not polynomial: root", "system": "BIOMD0000000398"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000399"}
+{"refused": "rateRule", "system": "BIOMD0000000400"}
+{"refused": "rateRule", "system": "BIOMD0000000401"}
+{"refused": "rateRule", "system": "BIOMD0000000402"}
+{"refused": "rateRule", "system": "BIOMD0000000403"}
+{"refused": "events", "system": "BIOMD0000000404"}
+{"conservation_laws": 1, "degree": 2, "fixing": 0, "generators": 5, "linear": 1, "system": "BIOMD0000000405", "variables": 5}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000406"}
+{"conservation_laws": 0, "degree": 3, "fixing": 1, "generators": 47, "linear": 7, "system": "BIOMD0000000407", "variables": 47}
+{"refused": "events", "system": "BIOMD0000000408"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000409"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000410"}
+{"refused": "not polynomial: pi", "system": "BIOMD0000000411"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000412"}
+{"conservation_laws": 1, "degree": 2, "fixing": 0, "generators": 5, "linear": 1, "system": "BIOMD0000000413", "variables": 5}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000414"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000415"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000416"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000417"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000418"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000419"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000420"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000421"}
+{"refused": "events", "system": "BIOMD0000000422"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000423"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000424"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000425"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000426"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000427"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000428"}
+{"refused": "rateRule", "system": "BIOMD0000000429"}
+{"conservation_laws": 6, "degree": 2, "fixing": 0, "generators": 27, "linear": 6, "system": "BIOMD0000000430", "variables": 27}
+{"conservation_laws": 6, "degree": 2, "fixing": 0, "generators": 27, "linear": 6, "system": "BIOMD0000000431", "variables": 27}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000432"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000433"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000434"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000435"}
+{"refused": "events", "system": "BIOMD0000000436"}
+{"refused": "events", "system": "BIOMD0000000437"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000438"}
+{"refused": "events", "system": "BIOMD0000000439"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000440"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000441"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000442"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000443"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000444"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000445"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000446"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 13, "linear": 0, "system": "BIOMD0000000447", "variables": 13}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000448"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000449"}
+{"refused": "rateRule", "system": "BIOMD0000000450"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000451"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000452"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000453"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000454"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000455"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000456"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000457"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000458"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 3, "linear": 1, "system": "BIOMD0000000459", "variables": 3}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 3, "linear": 2, "system": "BIOMD0000000460", "variables": 3}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000461"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000462"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000463"}
+{"refused": "not polynomial: exp", "system": "BIOMD0000000464"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000465"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000466"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000467"}
+{"refused": "not polynomial: exp", "system": "BIOMD0000000468"}
+{"refused": "not polynomial: ln", "system": "BIOMD0000000469"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000470"}
+{"refused": "not polynomial: ln", "system": "BIOMD0000000471"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000472"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000473"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000474"}
+{"conservation_laws": 7, "degree": 2, "fixing": 0, "generators": 23, "linear": 7, "system": "BIOMD0000000475", "variables": 23}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000476"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000477"}
+{"conservation_laws": 8, "degree": 2, "fixing": 0, "generators": 29, "linear": 11, "system": "BIOMD0000000478", "variables": 29}
+{"refused": "events", "system": "BIOMD0000000479"}
+{"refused": "events", "system": "BIOMD0000000480"}
+{"refused": "rateRule", "system": "BIOMD0000000481"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000482"}
+{"conservation_laws": 4, "degree": 3, "fixing": 0, "generators": 8, "linear": 4, "system": "BIOMD0000000483", "variables": 8}
+{"conservation_laws": 1, "degree": 1, "fixing": 1, "generators": 2, "linear": 2, "system": "BIOMD0000000484", "variables": 2}
+{"conservation_laws": 1, "degree": 3, "fixing": 0, "generators": 2, "linear": 1, "system": "BIOMD0000000485", "variables": 2}
+{"conservation_laws": 1, "degree": 1, "fixing": 0, "generators": 2, "linear": 2, "system": "BIOMD0000000486", "variables": 2}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 6, "linear": 3, "system": "BIOMD0000000487", "variables": 6}
+{"refused": "events", "system": "BIOMD0000000488"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000489"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000490"}
+{"conservation_laws": 1, "degree": 1, "fixing": 0, "generators": 57, "linear": 57, "system": "BIOMD0000000491", "variables": 57}
+{"conservation_laws": 1, "degree": 1, "fixing": 0, "generators": 52, "linear": 52, "system": "BIOMD0000000492", "variables": 52}
+{"refused": "events", "system": "BIOMD0000000493"}
+{"refused": "events", "system": "BIOMD0000000494"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000495"}
+{"refused": "events", "system": "BIOMD0000000496"}
+{"refused": "events", "system": "BIOMD0000000497"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000498"}
+{"refused": "rateRule", "system": "BIOMD0000000499"}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 14, "linear": 5, "system": "BIOMD0000000500", "variables": 14}
+{"conservation_laws": 2, "degree": 2, "fixing": 0, "generators": 35, "linear": 18, "system": "BIOMD0000000501", "variables": 35}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000502"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000503"}
+{"conservation_laws": 13, "degree": 2, "fixing": 0, "generators": 72, "linear": 25, "system": "BIOMD0000000504", "variables": 72}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000505"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000506"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000507"}
+{"refused": "rateRule", "system": "BIOMD0000000508"}
+{"refused": "rateRule", "system": "BIOMD0000000509"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000510"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000511"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000512"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000513"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000514"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000515"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000516"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000517"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000518"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 3, "linear": 0, "system": "BIOMD0000000519", "variables": 3}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000520"}
+{"refused": "rateRule", "system": "BIOMD0000000521"}
+{"refused": "rateRule", "system": "BIOMD0000000522"}
+{"conservation_laws": 7, "degree": 2, "fixing": 0, "generators": 16, "linear": 8, "system": "BIOMD0000000523", "variables": 16}
+{"conservation_laws": 7, "degree": 2, "fixing": 0, "generators": 16, "linear": 8, "system": "BIOMD0000000524", "variables": 16}
+{"conservation_laws": 7, "degree": 2, "fixing": 0, "generators": 16, "linear": 8, "system": "BIOMD0000000525", "variables": 16}
+{"conservation_laws": 7, "degree": 2, "fixing": 0, "generators": 16, "linear": 8, "system": "BIOMD0000000526", "variables": 16}
+{"refused": "rateRule", "system": "BIOMD0000000527"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000528"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000529"}
+{"conservation_laws": 0, "degree": 3, "fixing": 0, "generators": 7, "linear": 1, "system": "BIOMD0000000530", "variables": 7}
+{"refused": "no state species", "system": "BIOMD0000000531"}
+{"refused": "no state species", "system": "BIOMD0000000532"}
+{"refused": "rateRule", "system": "BIOMD0000000533"}
+{"refused": "events", "system": "BIOMD0000000534"}
+{"refused": "events", "system": "BIOMD0000000535"}
+{"refused": "events", "system": "BIOMD0000000536"}
+{"refused": "events", "system": "BIOMD0000000537"}
+{"refused": "rateRule", "system": "BIOMD0000000538"}
+{"conservation_laws": 1, "degree": 2, "fixing": 0, "generators": 6, "linear": 2, "system": "BIOMD0000000539", "variables": 6}
+{"refused": "events", "system": "BIOMD0000000540"}
+{"refused": "events", "system": "BIOMD0000000541"}
+{"refused": "rateRule", "system": "BIOMD0000000542"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000543"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000544"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000545"}
+{"conservation_laws": 2, "degree": 2, "fixing": 2, "generators": 7, "linear": 5, "system": "BIOMD0000000546", "variables": 7}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000547"}
+{"refused": "rateRule", "system": "BIOMD0000000548"}
+{"refused": "rateRule", "system": "BIOMD0000000549"}
+{"refused": "rateRule", "system": "BIOMD0000000550"}
+{"refused": "rateRule", "system": "BIOMD0000000551"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 2, "linear": 1, "system": "BIOMD0000000552", "variables": 2}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 2, "linear": 1, "system": "BIOMD0000000553", "variables": 2}
+{"refused": "rateRule", "system": "BIOMD0000000554"}
+{"refused": "no state species", "system": "BIOMD0000000555"}
+{"refused": "rateRule", "system": "BIOMD0000000556"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000557"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000558"}
+{"conservation_laws": 2, "degree": 2, "fixing": 13, "generators": 89, "linear": 36, "system": "BIOMD0000000559", "variables": 89}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000560"}
+{"refused": "no state species", "system": "BIOMD0000000561"}
+{"refused": "no state species", "system": "BIOMD0000000562"}
+{"refused": "events", "system": "BIOMD0000000563"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000564"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000565"}
+{"refused": "no state species", "system": "BIOMD0000000566"}
+{"refused": "no state species", "system": "BIOMD0000000567"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000568"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000569"}
+{"refused": "events", "system": "BIOMD0000000570"}
+{"refused": "events", "system": "BIOMD0000000571"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000572"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000573"}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 194, "linear": 3, "system": "BIOMD0000000574", "variables": 194}
+{"refused": "rateRule", "system": "BIOMD0000000575"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000576"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000577"}
+{"refused": "rateRule", "system": "BIOMD0000000578"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000579"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000580"}
+{"conservation_laws": 10, "degree": 2, "fixing": 0, "generators": 25, "linear": 13, "system": "BIOMD0000000581", "variables": 25}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000582"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000583"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000584"}
+{"refused": "rateRule", "system": "BIOMD0000000585"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000586"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000587"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000588"}
+{"refused": "rateRule", "system": "BIOMD0000000589"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000590"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000591"}
+{"refused": "no state species", "system": "BIOMD0000000592"}
+{"refused": "no state species", "system": "BIOMD0000000593"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000594"}
+{"conservation_laws": 4, "degree": 2, "fixing": 0, "generators": 212, "linear": 4, "system": "BIOMD0000000595", "variables": 212}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000596"}
+{"refused": "events", "system": "BIOMD0000000597"}
+{"refused": "events", "system": "BIOMD0000000598"}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 30, "linear": 16, "system": "BIOMD0000000599", "variables": 30}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000600"}
+{"refused": "events", "system": "BIOMD0000000601"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000602"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000603"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000604"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000605"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000606"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000607"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000608"}
+{"conservation_laws": 0, "degree": 2, "fixing": 1, "generators": 5, "linear": 1, "system": "BIOMD0000000609", "variables": 5}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000610"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000611"}
+{"refused": "events", "system": "BIOMD0000000612"}
+{"refused": "events", "system": "BIOMD0000000613"}
+{"conservation_laws": 0, "degree": 2, "fixing": 0, "generators": 1, "linear": 0, "system": "BIOMD0000000614", "variables": 1}
+{"refused": "not polynomial: ln", "system": "BIOMD0000000615"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000616"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000617"}
+{"refused": "rateRule", "system": "BIOMD0000000618"}
+{"refused": "not polynomial: exponent", "system": "BIOMD0000000619"}
+{"refused": "events", "system": "BIOMD0000000620"}
+{"refused": "events", "system": "BIOMD0000000621"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000622"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000623"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000624"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000625"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000626"}
+{"refused": "rateRule", "system": "BIOMD0000000627"}
+{"refused": "events", "system": "BIOMD0000000628"}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 5, "linear": 3, "system": "BIOMD0000000629", "variables": 5}
+{"conservation_laws": 0, "degree": 3, "fixing": 0, "generators": 4, "linear": 0, "system": "BIOMD0000000630", "variables": 4}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000631"}
+{"refused": "events", "system": "BIOMD0000000632"}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000633"}
+{"refused": "events", "system": "BIOMD0000000634"}
+{"refused": "not polynomial: csymbol", "system": "BIOMD0000000635"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000636"}
+{"conservation_laws": 3, "degree": 2, "fixing": 0, "generators": 12, "linear": 3, "system": "BIOMD0000000637", "variables": 12}
+{"conservation_laws": 4, "degree": 2, "fixing": 0, "generators": 21, "linear": 4, "system": "BIOMD0000000638", "variables": 21}
+{"refused": "not polynomial: a non-constant divisor or exponent", "system": "BIOMD0000000639"}
+{"refused": "not polynomial: piecewise", "system": "BIOMD0000000640"}
