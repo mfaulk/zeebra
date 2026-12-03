@@ -1,7 +1,8 @@
 # Sage
 
 `sage-zeebra` runs Zeebra on an ideal you already have in Sage and returns Sage objects. It is a
-pure-Python package in `bindings/sage` that drives the `zeebra` [command line](cli.md).
+pure-Python package in `bindings/sage` that drives the `zeebra` [command line](cli.md), or the
+[Python bindings](python.md) in the same process.
 
 ```sh
 cargo install zeebra          # or set ZEEBRA=/path/to/zeebra
@@ -39,8 +40,19 @@ zeebra.variety(I)     # every point over GF(p), as [{x: ..., y: ..., z: ...}, ..
 | `variety(I)` | Every point over the base field, a list of dictionaries keyed by the ring's generators |
 | `eliminant(I)` | The monic polynomial in the last variable that generates the elimination ideal |
 
-Each takes `time_limit` (seconds), `threads` and `binary` (the path of the `zeebra` to run). Every
-answer is exact. Interrupting Sage stops the computation.
+Each takes `time_limit` (seconds), `threads`, `transport`, and `binary` (the path of the `zeebra` to
+run, for the subprocess). Every answer is exact.
+
+## Transports
+
+| `transport` | Runs | Interrupting Sage |
+|---|---|---|
+| `"subprocess"` (default) | The `zeebra` binary | Stops the computation |
+| `"inprocess"` | The `zeebra` Python package, built from `bindings/python` into Sage's Python | Takes effect only when the solve returns, so set `time_limit` |
+
+`ZEEBRA_TRANSPORT` changes the default. The answers and exceptions are the same on both. The
+in-process transport skips starting a process and writing the answer out as text, which matters for many small
+systems. A crash or an out-of-memory kill there takes the Sage session with it.
 
 ## What is refused
 
@@ -48,9 +60,9 @@ answer is exact. Interrupting Sage stops the computation.
 |---|---|
 | `ZeebraUnsupported` | The ring, field, term order or variable count is not served, or the ideal is positive-dimensional where a finite quotient is needed |
 | `ZeebraBudgetExceeded` | The time limit or a computation budget stopped the run. It says nothing about the ideal |
-| `ZeebraBadInput` | The binary rejected the input |
+| `ZeebraBadInput` | Zeebra rejected the input |
 | `ZeebraInternalError` | The engine failed. Please report it with the ideal |
-| `ZeebraNotFound` | No `zeebra` binary |
+| `ZeebraNotFound` | No `zeebra` binary, or no `zeebra` Python package for `"inprocess"` |
 
 All derive from `ZeebraError`. Extension fields, the rationals, term orders other than `degrevlex`
 and `lex`, and univariate rings raise `ZeebraUnsupported`; there is no silent fallback to another

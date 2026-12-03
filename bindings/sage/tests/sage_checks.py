@@ -1,6 +1,8 @@
-"""The interface against Sage's own answers. Needs Sage and a `zeebra` binary:
+"""The interface against Sage's own answers, over one transport. Needs Sage, and a `zeebra` binary
+or the `zeebra` Python package:
 
     ZEEBRA=target/release/zeebra sage -python bindings/sage/tests/sage_checks.py
+    ZEEBRA_TRANSPORT=inprocess sage -python bindings/sage/tests/sage_checks.py
 """
 
 import sys
@@ -67,6 +69,11 @@ class Agreement(unittest.TestCase):
 
 
 class Refusals(unittest.TestCase):
+    def test_an_unknown_transport_is_refused(self):
+        ring = PolynomialRing(GF(7), "x, y", order="degrevlex")
+        with self.assertRaises(ValueError):
+            zeebra.groebner_basis(ring.ideal(list(ring.gens())), transport="carrier pigeon")
+
     def test_an_over_budget_run_says_so(self):
         ring = PolynomialRing(GF(M31), 9, "x", order="degrevlex")
         with self.assertRaises(zeebra.ZeebraBudgetExceeded):

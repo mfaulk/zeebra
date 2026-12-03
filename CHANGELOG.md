@@ -18,6 +18,8 @@ change to `y` may break the public API.
 - The `zeebra` command line serves Goldilocks and the BN254 and BLS12-381 scalar fields at 1 to 10
   variables (#1345), and reads a characteristic of any size. `ZeebraSolver::run_over::<N, F>` is the
   library route: it names the field by its type, so the characteristic need not fit a `u64`.
+- `sage-zeebra` takes `transport="inprocess"` (#1512), or `ZEEBRA_TRANSPORT=inprocess`, and then
+  calls the `zeebra` Python package and not the binary. The subprocess stays the default.
 - `sage-zeebra` (#1345), in `bindings/sage`: `groebner_basis`, `variety` and `eliminant` on a Sage
   ideal over a prime field, through the `zeebra` binary (`docs/guide/sage.md`).
 - `fields::PrimeFieldElement384` and `PrimeModulus384` (#1369): prime fields of up to 384 bits, with

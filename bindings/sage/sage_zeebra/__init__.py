@@ -1,6 +1,12 @@
-"""Sage interface to Zeebra, through the `zeebra` command line (docs/guide/sage.md)."""
+"""Sage interface to Zeebra (docs/guide/sage.md).
 
-from . import cli
+Every function takes ``transport``: ``"subprocess"`` runs the `zeebra` binary, and ``"inprocess"``
+calls the `zeebra` Python package. The default is ``$ZEEBRA_TRANSPORT``, else ``"subprocess"``.
+"""
+
+import os
+
+from . import cli, inprocess
 from .cli import (
     ZeebraBadInput,
     ZeebraBudgetExceeded,
@@ -38,30 +44,45 @@ def _checked_ring(ideal):
     return ring
 
 
+def _subprocess(task, width, *arguments, **options):
+    output = cli.run(task, width, *arguments, **options)
+    parse = cli.parse_points if task == "solutions" else cli.parse_polynomials
+    return parse(output, width)
+
+
+_TRANSPORTS = {"subprocess": _subprocess, "inprocess": inprocess.run}
+
+
 def _run(task, ideal, options):
-    """Run `task` on the nonzero generators, of which there must be at least one."""
+    """Run `task` on the nonzero generators, of which there must be at least one.
+
+    The points of ``solutions``, else a list of polynomials, as `cli` represents them.
+    """
+    options = dict(options)
+    transport = options.pop("transport", None) or os.environ.get("ZEEBRA_TRANSPORT") or "subprocess"
+    if transport not in _TRANSPORTS:
+        raise ValueError(f"unknown transport {transport!r}; choose from {sorted(_TRANSPORTS)}")
     ring = ideal.ring()
     system = [
         [(int(c), tuple(map(int, e))) for e, c in g.dict().items()]
         for g in ideal.gens()
         if g
     ]
-    return cli.run(task, ring.ngens(), int(ring.characteristic()), system, **options)
+    run = _TRANSPORTS[transport]
+    return run(task, ring.ngens(), int(ring.characteristic()), system, **options)
 
 
-def _polynomials(output, ring):
+def _polynomials(answer, ring):
     field = ring.base_ring()
-    return [
-        ring({exponents: field(c) for c, exponents in terms})
-        for terms in cli.parse_polynomials(output, ring.ngens())
-    ]
+    return [ring({exponents: field(c) for c, exponents in terms}) for terms in answer]
 
 
 def groebner_basis(ideal, **options):
     """The reduced Gröbner basis under the ring's order, ``degrevlex`` or ``lex``.
 
     ``lex`` converts by FGLM and so needs a zero-dimensional ideal. The keyword arguments, here
-    and on the other functions, are ``time_limit`` (seconds), ``threads`` and ``binary``.
+    and on the other functions, are ``time_limit`` (seconds), ``threads``, ``transport`` and, for the
+    subprocess, ``binary``.
     """
     from sage.rings.polynomial.multi_polynomial_sequence import PolynomialSequence
 
@@ -74,8 +95,8 @@ def groebner_basis(ideal, **options):
         basis = [ring.zero()]
     else:
         # In one variable every order is the same.
-        output = _run(tasks.get(order, "gb"), ideal, options)
-        basis = sorted(_polynomials(output, ring), reverse=True)
+        answer = _run(tasks.get(order, "gb"), ideal, options)
+        basis = sorted(_polynomials(answer, ring), reverse=True)
     return PolynomialSequence(ring, basis, immutable=True)
 
 
@@ -85,8 +106,9 @@ def variety(ideal, **options):
     if ideal.is_zero():
         raise ZeebraUnsupported("the zero ideal is positive-dimensional")
     field = ring.base_ring()
-    points = cli.parse_points(_run("solutions", ideal, options), ring.ngens())
-    return [dict(zip(ring.gens(), map(field, point))) for point in points]
+    return [
+        dict(zip(ring.gens(), map(field, point))) for point in _run("solutions", ideal, options)
+    ]
 
 
 def eliminant(ideal, **options):
