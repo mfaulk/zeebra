@@ -11,7 +11,8 @@ an importer. `zeebra::ccs::Ccs` is the form each would lower to.
    code on the producing side, and its arithmetic opcode is a polynomial of degree at most 2.
 2. **Plonky3 symbolic constraints: imported** as `zeebra::air`. The JSON needs a small Rust harness on
    the producing side, `tests/fixtures/air/export.rs`.
-3. **halo2 (zcash) JSON fixtures: next**, and only behind an unstable feature upstream.
+3. **halo2 (zcash) JSON fixtures: imported** as `zeebra::halo2`. The harness is again Rust, behind an
+   unstable feature upstream: `tests/fixtures/halo2/export.rs`.
 4. The rest have no stable format, or add nothing over a format already read.
 
 No format surveyed carries a promise of long-term stability.
@@ -43,18 +44,31 @@ Plonky3 `0d803737`, gnark `4807887a`, snarkjs `22003fbc`, pil2-compiler `0cbfe74
 - **Plonky3.** `MontyField31` constants are written in Montgomery form, in JSON too
   (`monty-31/src/monty_31.rs`). `get_symbolic_constraints` returns the base-field constraints only.
   Expressions come as a node list with the root last (`air/src/symbolic/flatten.rs`).
-- **halo2 JSON.** A query index resolves through the query layout to a column and a rotation.
+- **halo2 JSON.** A query index resolves through the query layout to a column and a rotation. The
+  layout writes field elements as bare JSON integers of any size, and the constraint system writes
+  them as strings. The number of usable rows is in neither file; it follows from the advice query
+  layout (`ConstraintSystem::blinding_factors`).
 
 ## Lookups and range checks (item 3)
 
 For ACIR the question arises as `RANGE`, `AND` and `XOR`. Each lowers by bit decomposition, which
 adds one variable per bit and keeps every row at degree 2. The alternative, a vanishing polynomial
-over the table, has degree `2^bits`, which is past any useful solve at eight bits. General lookup
-tables do not occur in ACIR. The choice for them waits on the Plonkish importer.
+over the table, has degree `2^bits`, which is past any useful solve at eight bits.
+
+halo2 has general tables. The decision per case:
+
+- **A single column that holds `0..2^b`:** a range check, by bits, as for ACIR.
+- **Any other fixed table:** one selector `s_t` per table row `t`, with `s_t·(input − t) = 0` for each
+  input and `Σ s_t = 1`. The degree is one above the input's, whatever the table's size, and it
+  serves tables of several columns, which a vanishing polynomial does not. The cost is one variable
+  per table row and use, so `max_wires` is what refuses a large table.
+- **A table that depends on the witness:** refused with a typed error.
+
+ACIR's memory opcodes lower by the same selectors.
 
 ## Not checked
 
-- Only `nargo` and, for the `zeebra::air` fixtures, Plonky3 `0d803737` were run. The other producers
-  were read, not executed.
+- Only `nargo` and, for the `zeebra::air` and `zeebra::halo2` fixtures, Plonky3 `0d803737` and halo2
+  `2e58ffaf` were run. The other producers were read, not executed.
 - "None found" means a search that was not exhaustive: GitHub code search was rate-limited.
 - gnark's blueprints, Plonky3's lookup export and the PIL2 hints were not read in detail.

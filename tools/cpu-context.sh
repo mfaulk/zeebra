@@ -241,7 +241,7 @@ ctx_ccd_stat() { # -> JSON array of {l3, busy, total, cpus} per L3 domain over e
 }
 
 # Runnable tasks whose last CPU (field 39 of /proc/<pid>/stat) is a bench CPU or sibling, other than
-# this script and its children. A snapshot names them; it does not see what ran between snapshots.
+# this script and its descendants. A snapshot names them; it does not see what ran between snapshots.
 ctx_bench_running() { # <cpu>...  ->  JSON array of {pid, comm, cpu}, at most 16
   cat "$(ctx_proc)"/[0-9]*/stat 2>/dev/null | awk -v want=" $* " -v self="$$" '{
     o = index($0, "("); r = 0
@@ -249,12 +249,18 @@ ctx_bench_running() { # <cpu>...  ->  JSON array of {pid, comm, cpu}, at most 16
     if (!o || !r) next
     pid = substr($0, 1, o - 2); comm = substr($0, o + 1, r - o - 1)
     n = split(substr($0, r + 2), f, " ")
-    # Our children (cat, awk) by parent pid, unless we are init and every orphan is "ours".
-    if (n < 37 || f[1] != "R" || pid == self || (self > 1 && f[2] == self) || !index(want, " " f[37] " ")) next
-    if (++k > 16) next
+    parent[pid] = f[2]
+    if (n < 37 || f[1] != "R" || pid == self || !index(want, " " f[37] " ")) next
     gsub(/\\/, "\\\\", comm); gsub(/"/, "\\\"", comm)
-    out = out sep sprintf("{\"pid\":%s,\"comm\":\"%s\",\"cpu\":%s}", pid, comm, f[37]); sep = "," }
-    END { printf "[%s]", out }'
+    pids[++m] = pid; comms[m] = comm; cpus[m] = f[37] }
+    # Our cat and awk run below command substitutions, so walk up to us rather than compare one
+    # parent. As init every orphan would be ours. The hop bound is for a /proc read mid-change.
+    function ours(p, hops) {
+      for (hops = 0; self > 1 && (p in parent) && hops < 64; hops++) if ((p = parent[p]) == self) return 1
+      return 0 }
+    END { for (i = 1; i <= m && k < 16; i++) if (!ours(pids[i])) {
+        out = out sep sprintf("{\"pid\":%s,\"comm\":\"%s\",\"cpu\":%s}", pids[i], comms[i], cpus[i]); sep = ","; k++ }
+      printf "[%s]", out }'
 }
 
 ctx_telemetry_json() { # <bench cpus> <sibling cpus>  ->  the #1105 fields, comma-led

@@ -202,21 +202,24 @@ assert!(basis.contains(&MultivariatePolynomial::parse("out", names).unwrap()));
 | `BLACKBOX::RANGE` | The input's bits as new columns, each 0 or 1, and one row for their sum. Nothing, at a width that holds every residue |
 | `BLACKBOX::AND`, `XOR` | Both operands' bits, one row per output bit, and one row for the output. Refused at a width as wide as the field |
 | `BRILLIG CALL` | No row: an unconstrained hint. Its outputs are columns, listed by `hint_outputs` |
-| `INIT`, `READ`, `WRITE`, `CALL`, other black boxes | Refused with `UnsupportedOpcode` |
+| `INIT` | No row: it names the block's cells |
+| `READ`, `WRITE` | One selector column per cell, 1 at the cell the index names, with one row each and one for their sum; then one row per cell. A `WRITE` also adds one new column per cell |
+| `INIT CALLDATA`, `INIT RETURNDATA`, `CALL`, other black boxes | Refused with `UnsupportedOpcode` |
 
 - **The field is the caller's choice.** The text does not name it. Noir's default is the BN254 scalar
   field. An integer at or above the modulus is refused, but a wrong larger field is not detected.
 - **Columns.** Column 0 is the constant one, then each witness the circuit mentions, in increasing
-  order, then the new bits. `columns` says which is which, and `row_lines` gives the line each row
+  order, then the introduced columns. `columns` says which is which, and `row_lines` gives the line each row
   came from.
-- **Checking an assignment.** `assignment` takes the witness values and fills in the bits, ready for
-  `Ccs::evaluate_assignment`. A value outside its range leaves a nonzero residual.
+- **Checking an assignment.** `assignment` takes the witness values and fills in the introduced columns, ready for
+  `Ccs::evaluate_assignment`. A value outside its range, or an index past the end of its block,
+  leaves a nonzero residual.
 - **Scope.** Reading stops after `main`. Text holding a second program is refused.
 
-Adding a range check adds one variable per bit, so `max_wires` is the limit most circuits reach
-first. The survey of the other formats is in
-[`constraint-formats.md`](../research/constraint-formats.md). An importer for Plonkish exports, and the
-lookups they carry, are the rest of #1368.
+A range check adds one variable per bit, and a memory access up to two per cell, so `max_wires` is
+the limit most circuits reach first. Accesses that share an index witness and a block length share
+their selectors. The survey of the other formats is in
+[`constraint-formats.md`](../research/constraint-formats.md).
 
 ## Plonky3 AIRs
 
@@ -268,6 +271,73 @@ assert_eq!(system.rows()[8], (3, 4)); // system row 8 is constraint 4 on the las
   leaves is refused.
 - **Size.** There is one variable per public value and trace cell, and each constraint is expanded on
   each row. Only short traces fit the default limits.
+
+## halo2 circuits
+
+`zeebra::halo2::Halo2` reads the two JSON files that halo2 (zcash) renders for a circuit, and lowers
+the circuit to a `Ccs`. It was written against halo2 `2e58ffaf`, where the files are behind the
+`unstable-circuit-fixtures` feature. The producing side needs a few lines of Rust.
+`tests/fixtures/halo2/export.rs` is a whole exporter, and its core is:
+
+```text
+let mut meta = ConstraintSystem::default();
+let config = C::configure(&mut meta);
+let mut recorder = CircuitFixtureRecorder::default();
+C::FloorPlanner::synthesize(&mut recorder, &circuit, config, meta.lean_dump_constants())?;
+let system = recorder.render_cs_json(&meta, 1 << k);
+let layout = recorder.render_layout_json(&meta, k, &[]); // the filled table columns, in order
+```
+
+This is the `is_zero` circuit again, with its output public:
+
+```rust
+use zeebra::{
+    fields::PallasFq, halo2::{Cell, Column, Halo2}, r1cs::ImportLimits, FiniteField, Zero,
+};
+
+let system = include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/halo2/is_zero.cs.json"));
+let layout = include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/halo2/is_zero.layout.json"));
+let circuit = Halo2::<PallasFq>::parse(system, layout, &ImportLimits::default()).unwrap();
+
+let public = Cell::Instance { column: 0, row: 0 };
+let [x, inverse, out] = [0, 1, 2].map(|column| Cell::Advice { column, row: 0 });
+assert_eq!(circuit.columns(),
+    &[Column::One, Column::Cell(public), Column::Cell(x), Column::Cell(inverse)]);
+assert_eq!(circuit.column_of(out), Some(1)); // a copy of the public input
+
+let seven = PallasFq::new(7);
+let z = circuit.assignment(|cell| Some(match cell {
+    c if c == x => seven,
+    c if c == inverse => seven.inverse(),
+    _ => PallasFq::zero(),
+})).unwrap();
+assert!(circuit.ccs().evaluate_assignment(&z).unwrap().iter().all(Zero::is_zero));
+```
+
+- **The field is the caller's choice.** The files do not name it. halo2's `pallas::Base` is
+  `PallasFq`. A constant at or above the modulus is refused, but a wrong larger field is not detected.
+- **Columns.** Fixed cells are substituted, and a cell shares one column with its copies, named by a
+  public input if one is among them. Cells that nothing reads or copies have no column.
+- **Gates** hold on every row, the blinding rows too, with rotations that wrap around. `rows` says
+  which gate and row, or which lookup and row, each system row came from.
+- **Lookups** hold on the usable rows. The constant inputs first pick the table rows that can match,
+  so a lookup that a selector turns off costs nothing.
+
+  | What is left of the table | Lowering |
+  |---|---|
+  | No row | A row that nothing satisfies |
+  | One row | One equation per input |
+  | One input, whose values are `0..2^b` | `b` bits, each 0 or 1, and one row for their sum |
+  | Anything else | One selector per table row, with one row per input, and one row for their sum |
+
+  A table that depends on advice or public inputs is refused with `UnsupportedLookup`.
+- **Checking an assignment.** `assignment` takes the cell values, fills in the bits and selectors, and
+  refuses values that break a copy. halo2 gives an unassigned cell the value zero.
+- **Size.** A selector lookup into a table of 1,024 rows adds 1,024 variables for each row that uses
+  it. Only small circuits fit the default limits. halo2_gadgets' Poseidon chip, hashing two words, needs
+  a larger `max_wires`.
 
 ## Witness uniqueness
 

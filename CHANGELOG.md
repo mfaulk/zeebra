@@ -21,6 +21,9 @@ change to `y` may break the public API.
   `solutions` and `one_solution` over any prime up to 2^31 - 1, Goldilocks, and the BN254 and
   BLS12-381 scalar fields, with budgets and typed exceptions (`docs/guide/python.md`). A separate
   PyO3 crate, so the core crate gains no dependency.
+- `zeebra::halo2` (#1368): reads the JSON that halo2 (zcash) renders for a circuit under
+  `unstable-circuit-fixtures`, and lowers its gates, copies and fixed-table lookups to `Ccs`
+  (`docs/guide/r1cs.md`, *halo2 circuits*).
 - `zeebra::air` (#1368): reads the JSON of Plonky3's base-field symbolic constraints and lowers it to
   `Ccs` over a trace of fixed height (`docs/guide/r1cs.md`, *Plonky3 AIRs*).
 - `zeebra::uniqueness` (#1368): `unique_at` and `unique_everywhere` ask whether a constraint system's
@@ -55,8 +58,9 @@ change to `y` may break the public API.
   hash-map polynomial is built; other routes convert. `ColumnBasis::into_polynomials` gives the
   same polynomials in the same order (`docs/research/m37-output-type.md`).
 - `acir::Acir` (#1368): reads the ACIR text `nargo compile --print-acir` prints and lowers `main` to
-  `ccs::Ccs`. `RANGE`, `AND` and `XOR` lower by bit decomposition; memory, calls and the other black
-  boxes are refused (`docs/guide/r1cs.md`, *Noir circuits*).
+  `ccs::Ccs`. `RANGE`, `AND` and `XOR` lower by bit decomposition, and memory by one selector per
+  cell; the databus, calls and the other black boxes are refused (`docs/guide/r1cs.md`, *Noir
+  circuits*).
 - `ccs::Ccs` (#1368): customizable constraint systems, with `Ccs::from_r1cs`, assignment checking,
   and expansion to the same `r1cs::Expansion` that R1CS produces.
 - `zeebra --task saturate --by <g>` (#1357): the saturation `I : g^∞` from the command line, by
