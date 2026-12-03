@@ -1,16 +1,22 @@
 //! Writes each AIR's base-field constraints as Plonky3 serializes them.
 //!
-//!     cargo run --release -- <output directory>
+//!     cargo run --release -- <output directory> [--poseidon2]
 
 use std::{env, fs, path::PathBuf};
 
 use p3_air::{
-    AirBuilder, AirLayout, SymbolicAirBuilder, SymbolicExpression, WindowAccess,
+    Air, AirBuilder, AirLayout, BaseAir, SymbolicAirBuilder, SymbolicExpression, WindowAccess,
     capture_symbolic_constraints,
 };
-use p3_baby_bear::BabyBear;
-use p3_field::Field;
+use p3_baby_bear::{
+    BABYBEAR_POSEIDON2_RC_16_EXTERNAL_FINAL, BABYBEAR_POSEIDON2_RC_16_EXTERNAL_INITIAL,
+    BABYBEAR_POSEIDON2_RC_16_INTERNAL, BabyBear, GenericPoseidon2LinearLayersBabyBear,
+    default_babybear_poseidon2_16,
+};
+use p3_field::{Field, PrimeCharacteristicRing, PrimeField32};
 use p3_mersenne_31::Mersenne31;
+use p3_poseidon2_air::{Poseidon2Air, RoundConstants, generate_trace_rows};
+use p3_symmetric::Permutation;
 
 fn export<F: Field>(
     name: &str,
@@ -65,7 +71,37 @@ fn rounds<F: Field>(builder: &mut SymbolicAirBuilder<F, F>) {
         .assert_eq(next, cube * s.clone() + (-s + expression(F::ONE)) * five);
 }
 
+/// Plonky3's own Poseidon2 AIR, width 16 over BabyBear with its published constants, and the trace of
+/// one permutation of 0, 1, ..., 15.
+fn poseidon2() {
+    let constants = RoundConstants::new(
+        BABYBEAR_POSEIDON2_RC_16_EXTERNAL_INITIAL,
+        BABYBEAR_POSEIDON2_RC_16_INTERNAL,
+        BABYBEAR_POSEIDON2_RC_16_EXTERNAL_FINAL,
+    );
+    type Layers = GenericPoseidon2LinearLayersBabyBear;
+    let input: [BabyBear; 16] = std::array::from_fn(|i| BabyBear::from_u64(i as u64));
+    let trace = generate_trace_rows::<_, Layers, 16, 7, 1, 4, 13>(vec![input], &constants, 0);
+    assert_eq!(trace.values[..16], input);
+    let output = default_babybear_poseidon2_16().permute(input);
+    assert_eq!(trace.values[trace.values.len() - 16..], output);
+
+    let air = Poseidon2Air::<BabyBear, Layers, 16, 7, 1, 4, 13>::new(constants);
+    let layout = AirLayout {
+        main_width: BaseAir::<BabyBear>::width(&air),
+        ..Default::default()
+    };
+    export::<BabyBear>("poseidon2", layout, |builder| air.eval(builder));
+    let cells = trace.values.iter().map(|v| format!("{}\n", v.as_canonical_u32()));
+    let directory = PathBuf::from(env::args().nth(1).expect("an output directory"));
+    fs::write(directory.join("poseidon2.trace.txt"), cells.collect::<String>()).unwrap();
+}
+
 fn main() {
+    // 3.6 MB, so not kept as a fixture.
+    if env::args().any(|a| a == "--poseidon2") {
+        poseidon2();
+    }
     let layout = |main_width, num_public_values| AirLayout {
         main_width,
         num_public_values,
