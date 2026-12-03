@@ -1,0 +1,46 @@
+  0.00  1376f00 (+00)  movl    -0x4(%r10,%r11,8), %ecx
+  0.25  1376f05 (+05)  cmpq    %rcx, %rsi
+  0.03  1376f08 (+08)  jbe     0x1376ffa <…>
+  0.00  1376f0e (+0e)  movq    %rax, %rdx
+  0.03  1376f11 (+11)  mulxq   -0x8(%r8), %r12, %r15
+  7.85  1376f17 (+17)  movq    %r12, %rdx
+  0.73  1376f1a (+1a)  imulq   %rbx, %rdx
+  0.08  1376f1e (+1e)  mulxq   %r14, %rdx, %r13
+  0.10  1376f23 (+23)  addq    %r12, %rdx
+  0.43  1376f26 (+26)  adcq    %r15, %r13
+  0.13  1376f29 (+29)  setb    %dl
+  8.05  1376f2c (+2c)  movq    %r13, %r15
+  0.00  1376f2f (+2f)  subq    $-0x3b, %r15
+  1.94  1376f33 (+33)  cmovaeq %r15, %r13
+  0.70  1376f37 (+37)  testb   %dl, %dl
+  0.10  1376f39 (+39)  cmovneq %r15, %r13
+  1.26  1376f3d (+3d)  movq    (%rdi,%rcx,8), %rdx
+  0.13  1376f41 (+01)  subq    %r13, %rdx
+  6.09  1376f44 (+04)  leaq    -0x3b(%rdx), %r15
+ 13.36  1376f48 (+08)  cmovaeq %rdx, %r15
+  4.85  1376f4c (+0c)  movq    %r15, (%rdi,%rcx,8)
+  0.00  1376f50 (+10)  movl    (%r10,%r11,8), %ecx
+  0.13  1376f54 (+14)  cmpq    %rcx, %rsi
+  0.03  1376f57 (+17)  jbe     0x1376ffa <…>
+  0.00  1376f5d (+1d)  movq    %rax, %rdx
+  0.00  1376f60 (+20)  mulxq   (%r8), %r12, %r15
+  0.18  1376f65 (+25)  movq    %r12, %rdx
+  3.04  1376f68 (+28)  imulq   %rbx, %rdx
+  5.08  1376f6c (+2c)  mulxq   %r14, %rdx, %r13
+  0.05  1376f71 (+31)  incq    %r11
+  0.00  1376f74 (+34)  addq    %r12, %rdx
+  0.03  1376f77 (+37)  adcq    %r15, %r13
+  0.30  1376f7a (+3a)  setb    %dl
+  0.40  1376f7d (+3d)  movq    %r13, %r15
+  2.54  1376f80 (+00)  subq    $-0x3b, %r15
+  5.06  1376f84 (+04)  cmovaeq %r15, %r13
+  0.18  1376f88 (+08)  testb   %dl, %dl
+  0.15  1376f8a (+0a)  cmovneq %r15, %r13
+  2.46  1376f8e (+0e)  movq    (%rdi,%rcx,8), %rdx
+  0.05  1376f92 (+12)  subq    %r13, %rdx
+  8.93  1376f95 (+15)  leaq    -0x3b(%rdx), %r15
+ 14.69  1376f99 (+19)  cmovaeq %rdx, %r15
+  8.98  1376f9d (+1d)  movq    %r15, (%rdi,%rcx,8)
+  0.73  1376fa1 (+21)  addq    $0x10, %r8
+  0.00  1376fa5 (+25)  cmpq    %r11, %r9
+  0.00  1376fa8 (+28)  jne     0x1376f00 <…>

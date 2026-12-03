@@ -1,0 +1,26 @@
+  0.00  265a962 (+22)  movl    (%rdi), %ebx
+  4.42  265a964 (+24)  cmpq    %rbx, 0x8(%rsp)
+  3.33  265a969 (+29)  jbe     0x265c43e <…>
+  0.00  265a96f (+2f)  movq    0x40(%rsp), %rdx
+  0.10  265a974 (+34)  mulxq   0x8(%rdi), %r9, %r8
+ 11.25  265a97a (+3a)  movq    %r9, %rdx
+  0.37  265a97d (+3d)  movabsq $-0x34115b1e5f75270d, %r10
+  0.00  265a987 (+07)  imulq   %r10, %rdx
+  0.58  265a98b (+0b)  movq    $-0x3b, %r10
+  3.08  265a992 (+12)  mulxq   %r10, %rdx, %r10
+  0.82  265a997 (+17)  addq    %r9, %rdx
+ 12.41  265a99a (+1a)  adcq    %r8, %r10
+  1.31  265a99d (+1d)  setb    %dl
+  1.95  265a9a0 (+20)  movq    %r10, %r8
+  0.00  265a9a3 (+23)  subq    $-0x3b, %r8
+  1.05  265a9a7 (+27)  cmovaeq %r8, %r10
+  4.97  265a9ab (+2b)  testb   %dl, %dl
+  0.45  265a9ad (+2d)  cmovneq %r8, %r10
+  5.09  265a9b1 (+31)  movq    (%r11,%rbx,8), %rdx
+  6.65  265a9b5 (+35)  subq    %r10, %rdx
+  7.35  265a9b8 (+38)  leaq    -0x3b(%rdx), %r8
+ 21.42  265a9bc (+3c)  cmovaeq %rdx, %r8
+ 11.79  265a9c0 (+00)  movq    %r8, (%r11,%rbx,8)
+  0.02  265a9c4 (+04)  addq    $0x10, %rdi
+  0.45  265a9c8 (+08)  cmpq    %rsi, %rdi
+  0.00  265a9cb (+0b)  jne     0x265a962 <…>
