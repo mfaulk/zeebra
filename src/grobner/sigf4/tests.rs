@@ -1433,6 +1433,7 @@ fn test_id_terms_keep_the_batches_and_basis() {
     for adjacent in [
         super::adjacent::AdjacentMode::Reuse,
         super::adjacent::AdjacentMode::Flat,
+        super::adjacent::AdjacentMode::FlatGated,
     ] {
         let options = SigF4Options {
             adjacent,

@@ -250,9 +250,9 @@ impl<'a, const N: usize, F: FiniteField> View<'a, N, F> {
         }
     }
 
-    /// `(monomial, hash)` per term from `from` on, for the research instruments' product
-    /// iterators: borrowed by default, collected from the table under id-backed terms.
-    #[cfg(any(feature = "research-adjacent", feature = "research-sigf4-split"))]
+    /// `(monomial, hash)` per term from `from` on, for the symbolic-split instrument's product
+    /// iterator: borrowed by default, collected from the table under id-backed terms.
+    #[cfg(feature = "research-sigf4-split")]
     fn products(self, table: &MonomialTable<N>, from: usize) -> Products<'a, N, F> {
         match self {
             View::Full(terms, hashes) => Products::Full(terms[from..].iter().zip(&hashes[from..])),
@@ -293,14 +293,40 @@ impl<'a, const N: usize, F: FiniteField> View<'a, N, F> {
     }
 }
 
+#[cfg(feature = "research-adjacent")]
+impl<const N: usize, F: FiniteField> super::adjacent::RowTerms<N> for View<'_, N, F> {
+    fn len(self) -> usize {
+        View::len(self)
+    }
+
+    /// [`View::intern_times`]'s product and probe for term `k`, without the batch-local step.
+    #[inline]
+    fn product_id(
+        self,
+        table: &mut MonomialTable<N>,
+        k: usize,
+        mult: &Monomial<N>,
+        hm: u64,
+    ) -> u32 {
+        let (m, h) = match self {
+            View::Full(terms, hashes) => (terms[k].0 * *mult, hashes[k].wrapping_add(hm)),
+            View::Ids(ids, _) => (
+                *table.mono(ids[k]) * *mult,
+                table.hash_of(ids[k]).wrapping_add(hm),
+            ),
+        };
+        table.find_or_insert(m, h)
+    }
+}
+
 /// [`View::products`].
-#[cfg(any(feature = "research-adjacent", feature = "research-sigf4-split"))]
+#[cfg(feature = "research-sigf4-split")]
 enum Products<'a, const N: usize, F> {
     Full(std::iter::Zip<std::slice::Iter<'a, (Monomial<N>, F)>, std::slice::Iter<'a, u64>>),
     Ids(std::vec::IntoIter<(Monomial<N>, u64)>),
 }
 
-#[cfg(any(feature = "research-adjacent", feature = "research-sigf4-split"))]
+#[cfg(feature = "research-sigf4-split")]
 impl<const N: usize, F> Iterator for Products<'_, N, F> {
     type Item = (Monomial<N>, u64);
 
@@ -319,7 +345,7 @@ impl<const N: usize, F> Iterator for Products<'_, N, F> {
     }
 }
 
-#[cfg(any(feature = "research-adjacent", feature = "research-sigf4-split"))]
+#[cfg(feature = "research-sigf4-split")]
 impl<const N: usize, F> ExactSizeIterator for Products<'_, N, F> {}
 
 /// What a pending signature reduces: an input, or `mult·element` (the pair's larger half), where
@@ -1348,12 +1374,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             #[cfg(feature = "research-adjacent")]
             if let Some(adjacent) = self.adjacent.as_mut() {
                 let mut row = Vec::with_capacity(terms.len());
-                let products = terms.products(&self.table, 0);
                 let key = (source_key(t.source), t.mult);
                 adjacent.row(
                     &mut self.table,
                     key,
-                    products,
+                    terms,
                     (t.mult, hm),
                     None,
                     &mut work,
@@ -1417,13 +1442,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             row.push(lead);
             #[cfg(feature = "research-adjacent")]
             if let Some(adjacent) = self.adjacent.as_mut() {
-                let products = terms.products(&self.table, 0);
                 let key = (source_key(RowSource::Element(id)), mult);
                 let lead = Some(column);
                 adjacent.row(
                     &mut self.table,
                     key,
-                    products,
+                    terms,
                     (mult, hm),
                     lead,
                     &mut work,
