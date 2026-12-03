@@ -24,6 +24,7 @@ mod packed;
 pub mod packed_residual;
 mod parallel;
 pub mod reduction;
+pub mod replay;
 pub mod statistics;
 pub mod structured;
 pub mod symbolic;
@@ -75,6 +76,9 @@ pub use options::{
 pub use reduction::{
     build_batch_matrix, reduce_batch, reduce_batch_in, reduce_batch_observed_in, BatchOutcome,
     BuiltMatrix,
+};
+pub use replay::{
+    LearnedWork, ReplayCheck, ReplayFallback, ReplayOutcome, ReplayStatistics, ReplayTrace,
 };
 pub use statistics::{
     BatchStatistics, CandidateReductionStatistics, ConstructionTimings, F4Statistics,

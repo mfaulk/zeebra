@@ -8,15 +8,21 @@
 //! first divergence of the rest by kind, and the share of pair rows and of pair-row products that
 //! end zero — what a replay skips in elimination. Counts are deterministic; nothing is timed.
 //!
-//! `cargo run --release --example f4_trace_study -- [--seeds=N] [--quick]`
+//! `--apply` replays the seed-0 trace on every seed with `ReplayTrace::apply` (32-bit randomized
+//! check, fixed seed), asserts each basis equals full F4's, and prints what the replays spent
+//! against full elimination: the reference forward pass, and the engine's own on seed 1 when built
+//! with `--features research-work`. Both run on one worker. `--clock` adds median wall times, which mean little unpinned.
+//!
+//! `cargo run --release --example f4_trace_study -- [--seeds=N] [--quick] [--apply [--clock]]`
 use rand::{rngs::StdRng, Rng, SeedableRng};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Instant};
 use zeebra::{
     fields::{Zp2147483647, Zp541, Zp65537},
     grobner::{
         benchmark_systems::{cyclic, eco, katsura},
         f4::tracing::{compare, learn, Divergence, F4Trace},
-        F4Options,
+        f4_with_options, randomized_output_check, F4Options, F4Parallel, OutputCheckOutcome,
+        ReplayCheck, ReplayFallback, ReplayOutcome, ReplayTrace,
     },
     KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
 };
@@ -156,6 +162,9 @@ fn run<const N: usize, F: KnownOrder>(
     seeds: u64,
     instance: impl Fn(u64) -> Vec<MultivariatePolynomial<N, F>>,
 ) {
+    if flag("--apply") {
+        return run_apply(label, variant, seeds, instance);
+    }
     let order = MonomialOrder::GradedReverseLexicographic;
     let options = F4Options::default();
     let trace = |seed| -> F4Trace<N> { learn(&instance(seed), order, &options).unwrap().1 };
@@ -209,6 +218,148 @@ fn run<const N: usize, F: KnownOrder>(
     );
 }
 
+fn flag(name: &str) -> bool {
+    std::env::args().any(|a| a == name)
+}
+
+fn median<T: Copy + PartialOrd + Default>(values: &mut [T]) -> T {
+    values.sort_by(|a, b| a.partial_cmp(b).expect("comparable"));
+    values.get(values.len() / 2).copied().unwrap_or_default()
+}
+
+/// The default, serial: `work::measure` sees one thread only, and the issue asks for one worker.
+fn one_worker() -> F4Options {
+    F4Options {
+        parallel: F4Parallel::baseline(),
+        ..F4Options::default()
+    }
+}
+
+/// The engine's own forward and backward coefficient products on one instance.
+#[cfg(feature = "research-work")]
+fn engine_products<const N: usize, F: KnownOrder>(
+    system: &[MultivariatePolynomial<N, F>],
+) -> String {
+    let (_, report) = zeebra::linalg::work::measure(|| {
+        let order = MonomialOrder::GradedReverseLexicographic;
+        f4_with_options(system, order, &one_worker()).unwrap()
+    });
+    let sum = |phase: fn(&zeebra::linalg::work::MatrixWork) -> usize| -> usize {
+        report.batches.iter().map(phase).sum()
+    };
+    format!(
+        "{} + {}",
+        sum(|b| b.forward.coefficient_products),
+        sum(|b| b.backward.coefficient_products)
+    )
+}
+
+#[cfg(not(feature = "research-work"))]
+fn engine_products<const N: usize, F: KnownOrder>(_: &[MultivariatePolynomial<N, F>]) -> String {
+    "—".to_string()
+}
+
+fn run_apply<const N: usize, F: KnownOrder>(
+    label: &str,
+    variant: Variant,
+    seeds: u64,
+    instance: impl Fn(u64) -> Vec<MultivariatePolynomial<N, F>>,
+) {
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let options = one_worker();
+    let (_, trace) = ReplayTrace::learn(&instance(0), order, &options).unwrap();
+    let work = trace.learned_work();
+    let mut fallbacks: BTreeMap<&'static str, usize> = BTreeMap::new();
+    let (mut forward, mut backward, mut check, mut rows) = (vec![], vec![], vec![], vec![]);
+    let (mut wasted, mut full_ms, mut apply_ms, mut check_ms) = (vec![], vec![], vec![], vec![]);
+    for seed in 1..=seeds {
+        let system = instance(seed);
+        let clock = Instant::now();
+        let (expected, _) = f4_with_options(&system, order, &options).unwrap();
+        full_ms.push(clock.elapsed().as_secs_f64() * 1e3);
+        let clock = Instant::now();
+        let outcome = trace.apply(&system, order, &options, ReplayCheck::new(seed));
+        apply_ms.push(clock.elapsed().as_secs_f64() * 1e3);
+        match outcome.unwrap() {
+            ReplayOutcome::Replayed(result) => {
+                assert_eq!(result.basis, expected, "{label} seed {seed}");
+                forward.push(result.statistics.forward_products);
+                backward.push(result.statistics.backward_products);
+                check.push(result.statistics.check_products as usize);
+                rows.push(result.statistics.rows_built);
+                if let OutputCheckOutcome::Accepted { repetitions } = result.guarantee.output_check
+                {
+                    let clock = Instant::now();
+                    randomized_output_check(&system, &result.basis, order, seed, repetitions);
+                    check_ms.push(clock.elapsed().as_secs_f64() * 1e3);
+                }
+            }
+            ReplayOutcome::FellBack {
+                basis,
+                reason,
+                replay,
+                ..
+            } => {
+                assert_eq!(basis, expected, "{label} seed {seed}");
+                let reason = match reason {
+                    ReplayFallback::Generators => "generators",
+                    ReplayFallback::Term { .. } => "term",
+                    ReplayFallback::Pivot { .. } => "pivot",
+                    ReplayFallback::CheckRejected => "check",
+                    _ => "other",
+                };
+                *fallbacks.entry(reason).or_default() += 1;
+                wasted.push(
+                    replay.forward_products
+                        + replay.backward_products
+                        + replay.check_products as usize,
+                );
+            }
+        }
+    }
+    let (f, b, c) = (
+        median(&mut forward),
+        median(&mut backward),
+        median(&mut check),
+    );
+    // The backward pass is the same work in both: the zero rows contribute no pivot to it.
+    let full = work.forward_products + b;
+    let share = |n: usize| match forward.len() {
+        0 => "—".to_string(),
+        _ => format!("{:.1}%", 100.0 * n as f64 / full as f64),
+    };
+    let reasons: Vec<String> = fallbacks.iter().map(|(k, n)| format!("{k} {n}")).collect();
+    let reasons = match reasons.len() {
+        0 => "—".to_string(),
+        _ => reasons.join(", "),
+    };
+    print!(
+        "| {label} | {} | {} | {}/{seeds} | {reasons} | {}/{} | {}/{} | {} | {f} | {b} | {c} | {} | {} | {} |",
+        prime::<F>(),
+        variant.name(),
+        forward.len(),
+        work.rounds - work.barren_rounds,
+        work.rounds,
+        median(&mut rows),
+        work.rows,
+        work.forward_products,
+        share(f + b),
+        share(f + b + c),
+        engine_products(&instance(1)),
+    );
+    if flag("--clock") {
+        let (full, apply) = (median(&mut full_ms), median(&mut apply_ms));
+        print!(" {full:.1} | {apply:.1} | {:.1} |", median(&mut check_ms));
+    }
+    println!();
+    if !wasted.is_empty() {
+        eprintln!(
+            "{label}: median products spent before a fallback {}",
+            median(&mut wasted)
+        );
+    }
+}
+
 fn templated<const N: usize, F: KnownOrder>(
     label: &str,
     seeds: u64,
@@ -234,10 +385,19 @@ fn main() {
         .find_map(|a| a.strip_prefix("--seeds="))
         .map_or(30, |s| s.parse().expect("--seeds=N"));
     let quick = args.iter().any(|a| a == "--quick");
-    println!(
-        "| family | p | variant | transfers | first divergence | median matched rounds | rounds | pair rows | zero rows | pair-row products | zero-row products |"
-    );
-    println!("|---|---:|---|---:|---|---:|---:|---:|---:|---:|---:|");
+    if flag("--apply") {
+        let (names, rule) = match flag("--clock") {
+            true => (" full ms | apply ms | of it, check |", "---:|---:|---:|"),
+            false => ("", ""),
+        };
+        println!("| family | p | variant | replayed | fallbacks | rounds | rows built | full forward | forward | backward | check | replay / full | with check | engine forward + backward |{names}");
+        println!("|---|---:|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|{rule}");
+    } else {
+        println!(
+            "| family | p | variant | transfers | first divergence | median matched rounds | rounds | pair rows | zero rows | pair-row products | zero-row products |"
+        );
+        println!("|---|---:|---|---:|---|---:|---:|---:|---:|---:|---:|");
+    }
     type P31 = Zp2147483647;
     mq::<6, P31>("dense-mq-6", seeds);
     templated::<6, P31>("katsura-6", seeds, katsura::<6, P31>);

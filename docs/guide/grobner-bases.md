@@ -390,6 +390,61 @@ which engine ran. The theorems are in [`false-zero-bound.md`](../research/false-
 the mechanism and its counts in
 [`monte-carlo-zero-skipping.md`](../research/monte-carlo-zero-skipping.md).
 
+## Replaying a trace
+
+For many systems of one shape, such as one system with new constants or over several primes,
+`grobner::ReplayTrace` learns one conventional-F4 run and replays it on the others. It is
+experimental, and no other entry point uses it.
+
+```rust
+use zeebra::{
+    fields::Zp2147483647,
+    grobner::{f4, F4Options, ReplayCheck, ReplayOutcome, ReplayTrace},
+    MonomialOrder, MultivariatePolynomial,
+};
+
+let parse = |system: [&str; 2]| -> Vec<MultivariatePolynomial<2, Zp2147483647>> {
+    system.iter().map(|s| MultivariatePolynomial::parse(s, ["x", "y"]).unwrap()).collect()
+};
+let (order, options) = (MonomialOrder::GradedReverseLexicographic, F4Options::default());
+let learned = parse(["x^2 + 5*x*y - 1", "y^2 + 7*x - 2"]);
+let (_, trace) = ReplayTrace::learn(&learned, order, &options).unwrap();
+
+let system = parse(["x^2 + 5*x*y - 11", "y^2 + 7*x - 12"]);
+let basis = match trace.apply(&system, order, &options, ReplayCheck::from_entropy()).unwrap() {
+    // Passed the randomized check: wrong with probability at most 2^-32.
+    ReplayOutcome::Replayed(result) => {
+        assert!(result.guarantee.wrong_output_bound() <= 0.5_f64.powi(32));
+        result.basis
+    }
+    // Full F4 ran: exact.
+    ReplayOutcome::FellBack { basis, .. } => basis,
+};
+assert_eq!(basis, f4(&system, order).unwrap());
+```
+
+**What a replay skips.** The rows the learned run reduced to zero, the reducers only they used, the
+rounds that added nothing, and pair selection and symbolic preprocessing.
+
+**What it detects.** It stops and runs full F4 if the order, options, generator leads, a row's terms
+or any kept row's pivot differ from the learned ones. `ReplayFallback` says which.
+
+**What it cannot detect by itself.** A skipped row may be nonzero on the new instance. So a finished
+replay proves only that its elements lie in the ideal. Each result is therefore checked before it
+is returned:
+
+| Check | A `Replayed` basis is |
+|---|---|
+| Randomized, the default | the reduced Gröbner basis, except with probability at most `2^-bound_bits` over the check's seed. This is `randomized_output_check`, repeated as often as the field needs |
+| `F4Verification::certify` | exact |
+
+A result that fails its check is discarded and full F4 runs. There is no unchecked mode. The seed
+means what it does above: `from_entropy` covers every input, and `ReplayCheck::new(seed)` covers
+inputs not built against that seed.
+
+Counts are in [`f4-tracing.md`](../research/f4-tracing.md). They are work counts; whether a replay is
+faster than full F4 is not established, and on a laptop it was slower on some families.
+
 ## Krull dimension
 
 Call `grobner::krull_dimension(&basis, order)` with a Gröbner basis and the order used to compute it.
