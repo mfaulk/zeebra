@@ -474,14 +474,49 @@ other modules, so the elimination kernels need inlining across codegen units; bo
 link-time optimization for that reason. Fat LTO at one codegen unit does it most thoroughly and
 keeps a figure from moving when an unrelated edit repartitions the crate, and it compiles the whole
 crate on one core. [`docs/research/release-profile.md`](../research/release-profile.md) (#1171)
-measured the trade at `079cf302`:
+measured the trade at `079cf302`: `release` builds every step about nine times faster, a cold
+`cargo build --lib` in 76 s against 668 s and every example in 671 s against 5154 s.
 
-| step | `release-fat` | `release` |
-|---|---:|---:|
-| cold `cargo build --lib` | 668 s | 76 s |
-| edit one line, rebuild one example | 760 s | 78–83 s |
-| every example | 5154 s | 671 s |
-| `cargo bench --no-run` | 366 s | 45 s |
+**What a build costs** (#1462, [`build-time.md`](../research/build-time.md)). Bench host, `-j24`,
+at `0d33ead8` and, for the harness, `54885936`; a shared machine, so read these to the nearest 5%.
+Cold is a build into an empty target directory, the library included. The edit is one line in the
+body of `f4_reported`, then the same command.
+
+| target | profile | `CARGO_INCREMENTAL` | cold | after a one-line library edit |
+|---|---|---:|---:|---:|
+| `--lib` | `dev` | 1 | 70 s | 10 s |
+| | `ci-release` | 0 | 92 s | 90 s |
+| | `release` | 0 | 80 s | 76 s |
+| | `release` | 1 | 84 s | 30 s |
+| `--example quickstart` | `dev` | 1 | 72 s | 10 s |
+| | `ci-release` | 0 | 96 s | 93 s |
+| | `release` | 0 | 84 s | 81 s |
+| | `release` | 1 | 91 s | 34 s |
+| `--features research-sigf4 --example sig_f4_study` | `dev` | 1 | 118 s | 18 s |
+| | `ci-release` | 0 | 172 s | 170 s |
+| | `release` | 0 | 207 s | 205 s |
+| | `release` | 1 | 243 s | 92 s |
+| `--example m34_matrix` | `dev` | 1 | 202 s | 28 s |
+| | `ci-release` | 0 | 324 s | 320 s |
+| | `release` | 0 | 387 s, 393 s | 383 s |
+| | `release` | 1 | 445 s | 176 s |
+
+Three things to take from it:
+
+- **Without incremental compilation an edit is a full rebuild**, in every profile. With it a
+  library edit is 30 s under `release` for `--lib` or a small example. So set `CARGO_INCREMENTAL=1`
+  for an edit loop, and 0 for a build made once: incremental compilation costs a cold `release`
+  build 5–19%, and a measured binary is built with 0 in any case (below).
+- **`m34_matrix` is the one target near the ten-minute rule, and its cost is its shapes.** The
+  harness compiles every engine once per (field, variable count) it accepts, about two seconds of
+  build each, and that is four fifths of its build; the library is 77 s and the link 3 s. It took
+  501–519 s cold before #1462 narrowed the list from 265 shapes to 201, and 585–595 s in a shell
+  that exports `CARGO_INCREMENTAL=1`. Add a shape for a row that needs it and not otherwise
+  (`docs/guide/benchmarking.md`, *Catalog records for generated rows*).
+- **The ceiling to hold is 7 minutes** for a cold `--release --example m34_matrix` at `-j24` with
+  `CARGO_INCREMENTAL=0`. Nothing enforces it. More codegen units, more jobs and another LTO mode
+  were measured and do not move it, and the link is already mold; what would is in
+  `build-time.md` §5.
 
 At runtime `release` costs nothing measurable on a typical F4 row, 7–15% on `cyclic-7`, and
 **20–39% on arithmetic over the multi-limb prime fields** (BN254, BLS12-381, the 68-bit primes).
@@ -504,8 +539,9 @@ figure on a multi-limb field says which profile it was built with.
   profile, and the development workstation's shells export `CARGO_INCREMENTAL=1`, which makes a
   `--release` build incremental (`-C incremental=…` in `cargo build -v`). #1171 measured that as
   30% slower to build under `release-fat` for no benefit, and never measured its runtime under
-  `release`; the build stamp does not record it. Left at 1 it is worth about 50 s per edit on
-  `release` and is fine for running tests and unmeasured examples. #1350 owns measuring it.
+  `release`; the build stamp does not record it. Left at 1 it is fine for running tests and
+  unmeasured examples, and the table above says what it saves per edit. #1350 owns measuring its
+  runtime.
 
 Observed on rustc 1.99.1 with `cargo build -v` (#1173, at `12d80b2b` with the profile change
 applied): under `release` and `bench` the library

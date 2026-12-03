@@ -1,0 +1,44 @@
+text symbols total 165.4 MB; 120916 symbols; 711 distinct after erasing generics
+  14.84 MB  4483 copies  core::slice::sort::stable::quicksort::quicksort::
+  13.50 MB  4483 copies  core::slice::sort::shared::smallsort::small_sort_general_with_scratch::
+  11.18 MB  4483 copies  core::slice::sort::stable::drift::sort::
+   7.36 MB 16317 copies  ::from_iter
+   5.99 MB   201 copies  m34_matrix::run::
+   4.72 MB   153 copies  zeebra::grobner::sigf4::engine::run_as::
+   4.35 MB   656 copies  ::reduce::
+   4.24 MB  2689 copies  core::slice::sort::unstable::quicksort::quicksort::
+   4.20 MB  7172 copies  core::slice::sort::shared::pivot::median3_rec::
+   3.58 MB   153 copies  ::eliminate
+   3.55 MB   201 copies  zeebra::grobner::f4::reduction::reduce_batch_observed_in::
+   3.34 MB   201 copies  zeebra::grobner::f4::symbolic_intern::symbolic_preprocessing_interned_in::::{closure#4}
+   3.24 MB   566 copies  core::slice::sort::shared::smallsort::small_sort_network::
+   3.22 MB  6144 copies  ::fold::
+   3.13 MB  1897 copies  core::slice::sort::shared::smallsort::small_sort_general::
+   3.03 MB   201 copies  zeebra::grobner::f4::f4_run::
+   2.73 MB   235 copies  zeebra::grobner::f4::symbolic_intern::work::
+   2.70 MB   201 copies  zeebra::grobner::fglm::wiedemann::try_conversion::
+   2.48 MB   291 copies  ::mul
+   2.47 MB  1720 copies  core::slice::sort::stable::merge::merge::
+   2.25 MB   921 copies  ::run
+   2.22 MB  5836 copies  core::slice::sort::shared::smallsort::insertion_sort_shift_left::
+   1.98 MB   354 copies  zeebra::grobner::f4::interreduce::interreduce_by_matrix_with::
+   1.84 MB   235 copies  zeebra::grobner::fglm::batch::reduce_batch::
+   1.84 MB   201 copies  zeebra::grobner::sigf4::dispatch::adaptive_f4::
+   1.76 MB  1518 copies  core::slice::sort::shared::smallsort::insert_tail::
+   1.71 MB   201 copies  ::reduce_shared
+   1.66 MB   201 copies  zeebra::grobner::probabilistic::randomized_output_check::
+   1.61 MB   945 copies  std::thread::lifecycle::spawn_unchecked::
+   1.45 MB    84 copies  ::batch
+   1.42 MB  2690 copies  core::slice::sort::unstable::ipnsort::
+   1.20 MB   808 copies  ::reserve_rehash::
+   1.16 MB  4483 copies  core::slice::sort::stable::driftsort_main::
+   1.16 MB   201 copies  zeebra::grobner::f4::monte_carlo::screen::
+   1.15 MB   659 copies  ::next
+   1.06 MB   476 copies  core::slice::sort::shared::smallsort::sort4_stable::
+   1.02 MB   201 copies  zeebra::grobner::fglm::wiedemann::certify::
+   0.96 MB   201 copies  zeebra::grobner::f4::f4_monte_carlo::
+   0.95 MB  2690 copies  core::slice::sort::unstable::heapsort::heapsort::
+   0.93 MB   201 copies  zeebra::grobner::f4::certify::certify_budgeted::
+by N: [('14', 10.5), ('10', 10.5), ('9', 10.5), ('16', 10.4), ('6', 10.4), ('7', 10.3), ('11', 10.3), ('15', 10.2), ('12', 10.1), ('8', 10.1), ('13', 10.0), ('5', 7.2), ('4', 7.2), ('3', 7.1), ('2', 7.0), ('18', 4.5), ('-', 3.6), ('22', 2.8), ('24', 2.8), ('20', 2.8), ('34', 2.1), ('25', 1.9), ('21', 1.9), ('26', 1.1)]
+by field: [('PrimeFieldElement32', 75.1), ('PrimeFieldElement64', 61.9), ('Bn254', 12.5), ('Bls12_381', 12.2), ('-', 3.6)]
+by module: [('zeebra::poly::multivariate', 66.3), ('zeebra::grobner::f4', 31.9), ('zeebra::grobner::sigf4', 26.0), ('zeebra::grobner::fglm', 11.2), ('zeebra::fields::prime_field_32', 7.3), ('zeebra::fields::prime_field_64', 6.2), ('zeebra::linalg::lane', 4.6), ('zeebra::grobner::buchberger', 2.7), ('zeebra::fields::prime_field_256', 2.3), ('zeebra::grobner::probabilistic', 1.9), ('zeebra::poly::univariate', 0.9), ('zeebra::grobner::solve_zero_dimensional', 0.7)]
