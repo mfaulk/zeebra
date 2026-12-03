@@ -47,7 +47,7 @@ the basis and the pending set and preserves that invariant:
 ### Identity and refusals
 
 A checkpoint records the crate version, the commit when the build was stamped with
-`ZEEBRA_GIT_COMMIT`, the field's type name, `N`, the monomial order, the pair criteria and
+`ZEEBRA_GIT_COMMIT`, the field's type name and its −1 (since format version 2, #1532), `N`, the monomial order, the pair criteria and
 schedule, and SHA-256 over the generators. Resume compares all of them and refuses the first that
 differs with `CheckpointError::Mismatch { what, expected, found }`. It also checks that the stored
 basis starts with the call's normalized generators and that every element is monic.
@@ -64,7 +64,7 @@ pairs and per-batch seeds. The signature engine is not covered either, because
 
 The format is little-endian binary:
 
-1. The magic `ZBF4CKPT` and `CHECKPOINT_FORMAT_VERSION` (1).
+1. The magic `ZBF4CKPT` and `CHECKPOINT_FORMAT_VERSION` (2).
 2. The identity strings, `N` and the input digest.
 3. Thirteen carried counters and the per-batch degree sequence.
 4. The basis, with terms in descending exponent order. Each term is `N` u32 exponents followed by
@@ -213,8 +213,9 @@ Both checkpoints count **steps** and share `StepCheckpointSchedule` (a time inte
 or both), an identity and a file head (`src/grobner/step_checkpoint.rs`). The byte helpers and the
 atomic write are §1's. The magics are `ZBRSCKPT` and `ZBWDCKPT`, under
 `STEP_CHECKPOINT_FORMAT_VERSION` 1. The identity's field is the type name **and the value of −1**:
-`RuntimePrimeField` has one type name for every modulus, and the F4 checkpoint's identity, which
-holds the type name alone, does not tell two of its moduli apart.
+`RuntimePrimeField` has one type name for every modulus. F4 checkpoints of format version 1 held
+the type name alone and were accepted under another runtime modulus. Version 2 records −1 too
+(#1532).
 
 ### The resultant route
 
