@@ -1235,7 +1235,55 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
         ("elimination_ns", Json::nanos(s.elimination)),
         ("interreduction_ns", Json::nanos(s.interreduction)),
         ("total_ns", Json::nanos(s.total)),
+        ("elements_added", Json::size(s.elements_added)),
+        (
+            "reduced_basis_elements",
+            Json::size(s.reduced_basis_elements),
+        ),
+        ("interreduction_rows", Json::size(s.interreduction_rows)),
+        (
+            "interreduction_columns",
+            Json::size(s.interreduction_columns),
+        ),
+        (
+            "interreduction_nonzeros",
+            Json::size(s.interreduction_nonzeros),
+        ),
+        (
+            "interreduction_products",
+            Json::int(s.interreduction_products),
+        ),
+        #[cfg(feature = "research-sigf4-split")]
+        ("split_batches", split_batches(&s.split)),
     ])
+}
+
+/// #1567: each batch of the serial cascade, in order, from the `research-sigf4-split` log.
+#[cfg(feature = "research-sigf4-split")]
+fn split_batches(log: &zeebra::grobner::sigf4::SplitLog) -> Json {
+    Json::Array(
+        log.batches
+            .iter()
+            .map(|b| {
+                Json::object([
+                    ("degree", Json::int(b.degree)),
+                    ("targets", Json::size(b.targets)),
+                    ("reducers", Json::size(b.reducers)),
+                    ("columns", Json::size(b.columns)),
+                    ("entries", Json::int(b.entries)),
+                    (
+                        "products",
+                        Json::int(
+                            b.parallel_products + b.serial_reducer_products + b.cascade_products,
+                        ),
+                    ),
+                    ("cascade_products", Json::int(b.cascade_products)),
+                    ("zero_rows", Json::size(b.zero_rows)),
+                    ("elements", Json::size(b.elements)),
+                ])
+            })
+            .collect(),
+    )
 }
 
 /// The (characteristic, variable count) shapes the harness builds, read by `solve` and
