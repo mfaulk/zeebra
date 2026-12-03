@@ -76,6 +76,12 @@
 //! figure that is not reproducible is not a figure. See `sample_determinants` for why a static
 //! split is the right shape here where the differential sweep's dynamic handout was not.
 
+mod checkpoint;
+
+pub use checkpoint::{
+    bivariate_resultant_checkpointed, ResultantCheckpoint, ResultantResumableError,
+};
+
 use std::{
     fmt::{Display, Formatter},
     time::{Duration, Instant},

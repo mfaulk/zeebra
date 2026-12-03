@@ -29,6 +29,7 @@ pub mod sigf4;
 mod sigf4;
 mod solve;
 mod solve_zero_dimensional;
+mod step_checkpoint;
 pub mod transform;
 pub mod weight_detector;
 // Singular's weighted bases, committed as literals. Test data only: nothing on a shipping path
@@ -65,13 +66,14 @@ pub use f4::{
     DIVMASK_BITS, MAX_ZERO_TESTS,
 };
 pub use fglm::{
-    classify_ideal, fglm_to_lex, fglm_to_lex_checked, fglm_to_lex_with_control,
-    fglm_to_lex_with_options, is_grobner_basis, krull_dimension, largest_quotient_dimension_within,
-    BorderIndex, BorderStatistics, ColumnTarget, ConversionRoute, ConversionStrategy, FglmControl,
-    FglmError, FglmMemory, FglmOptions, FglmStage, FglmStageTimings, FglmStatistics, IdealClass,
+    classify_ideal, fglm_to_lex, fglm_to_lex_checked, fglm_to_lex_checkpointed,
+    fglm_to_lex_resumable, fglm_to_lex_with_control, fglm_to_lex_with_options, is_grobner_basis,
+    krull_dimension, largest_quotient_dimension_within, BorderIndex, BorderStatistics,
+    ColumnTarget, ConversionRoute, ConversionStrategy, FglmControl, FglmError, FglmMemory,
+    FglmOptions, FglmResumableError, FglmStage, FglmStageTimings, FglmStatistics, IdealClass,
     MultiplicationOperator, OperatorConstruction, OperatorStorage, QuotientAlgebra, QuotientBasis,
-    QuotientStatistics, SpectralError, SpectralOptions, SpectralStatistics, WiedemannFallback,
-    RECOMMENDED_MAX_QUOTIENT_DIMENSION, RECOMMENDED_MAX_SPAN_ENTRIES,
+    QuotientStatistics, SpectralError, SpectralOptions, SpectralStatistics, WiedemannCheckpoint,
+    WiedemannFallback, RECOMMENDED_MAX_QUOTIENT_DIMENSION, RECOMMENDED_MAX_SPAN_ENTRIES,
 };
 pub use field_equations::{
     field_equations, rational_points_by_enumeration, with_field_equations, FieldEquationError,
@@ -116,6 +118,9 @@ pub use solve_zero_dimensional::{
     solve_from_lex_basis, solve_one, solve_one_reported, solve_one_with_options,
     solve_one_with_outcome, solve_zero_dimensional, solve_zero_dimensional_with_options,
     RootExtraction, SolveError, SolveOptions, SolveOutcome, SolveStatistics, SolveStrategy,
+};
+pub use step_checkpoint::{
+    StepCheckpointIdentity, StepCheckpointSchedule, STEP_CHECKPOINT_FORMAT_VERSION,
 };
 
 #[cfg(test)]

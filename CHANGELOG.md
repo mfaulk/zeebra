@@ -14,6 +14,12 @@ change to `y` may break the public API.
   finished basis passes a randomized check or the exact certificate, or full F4 runs. A replayed
   basis is a `ProbabilisticBasis` under the new `ProbabilisticRoute::TraceReplay`. No existing entry
   point uses it (`docs/guide/grobner-bases.md`, *Replaying a trace*).
+- `grobner::resultant::bivariate_resultant_checkpointed` (#1228): the reference and predicted
+  resultant routes, with their completed sample determinants kept in a file. A killed run continues
+  from it (`docs/guide/solving-systems.md`, *Checkpointing a conversion or a resultant*).
+- `grobner::fglm_to_lex_resumable` and `fglm_to_lex_checkpointed` (#1228): an FGLM conversion that
+  saves its scalar Wiedemann Krylov sequence, in memory on an `FglmControl` stop or in a file on a
+  `StepCheckpointSchedule`. The classical walk has no checkpoints.
 - `Zeebra.jl` (#1355), in `bindings/julia`: `groebner_basis`, `solutions` and `eliminant` on an
   Oscar, Nemo or AbstractAlgebra ideal over a prime field, through the `zeebra` binary
   (`docs/guide/julia.md`).
