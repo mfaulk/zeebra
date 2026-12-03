@@ -15,7 +15,8 @@ mod resolve;
 
 /// The concrete build profile, e.g.
 /// `profile=release; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false;
-/// rustflags=-C target-cpu=x86-64-v3`.
+/// rustflags=-C target-cpu=x86-64-v3`. A build with the `m34-narrow-shapes` feature ends with
+/// `; shape-set=m34-narrow` (#1574).
 ///
 /// Measurement records put this in `Environment::build`, so two figures from different profiles
 /// carry different stamps and do not compare as equals.
@@ -224,6 +225,12 @@ lto = "off"
         assert_eq!(
             stamp.contains("debug-assertions=true"),
             cfg!(debug_assertions),
+            "{stamp}"
+        );
+        // #1574: the narrow harness shape set is named, and a full build's stamp says nothing.
+        assert_eq!(
+            stamp.ends_with("; shape-set=m34-narrow"),
+            cfg!(feature = "m34-narrow-shapes"),
             "{stamp}"
         );
     }

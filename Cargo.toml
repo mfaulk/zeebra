@@ -147,6 +147,12 @@ research-lane-census = ["research-sigf4"]
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 research-zdd = []
 
+# #1574: `m34_matrix` compiles only the (field, variable count) shapes of M38's kernel rows, 12 of
+# its 201, for a development build in a fraction of the time. The library is unchanged, but its
+# build stamp gains `shape-set=m34-narrow`, and `tools/bench-job` refuses such a binary in
+# publication mode. Never in a milestone or publication read.
+m34-narrow-shapes = []
+
 # `Arbitrary` impls for the public types (fields, integers, monomials, polynomials, vectors and
 # matrices). Purely additive: `Ring` does not require `Arbitrary`, so a downstream `Ring` impl is
 # unaffected by whether some other crate in the build turns this on.

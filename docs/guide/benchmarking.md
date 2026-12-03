@@ -463,6 +463,9 @@ embeds a `zeebra-build-profile: profile=…; opt-level=…; lto=…; codegen-uni
   the stamp could not resolve) never produces a publication figure. The job is also refused when
   its stamped arms do not all carry the same settings (#1459). A pre-#1173 `release` stamp passes
   as the fat build it was.
+- A **publication** job is also refused when a stamp ends with `; shape-set=m34-narrow`: a
+  `m34_matrix` built with `--features m34-narrow-shapes`, which has only the kernel rows' shapes
+  (#1574). Dev mode takes it and records the stamp.
 - A Zeebra binary with **no stamp** — built at a commit before #1173, without having called
   `build_profile()` — cannot be verified and is refused too, unless the arm says why in
   `build.profile_unverified` (a sentence: the commit, and how it was built). A frozen baseline at an
@@ -527,7 +530,7 @@ design. Reading RAPL energy as a user needs a similar step (`chmod 0444` on
 - the seeded MQ families, with dense planted MQ at any size `sig_f4_study --generate` builds.
 
 **Which shapes `m34_matrix` runs (#1462).** The harness compiles one copy of every engine for each
-(characteristic, variable count) it accepts, so it lists them, in `shapes!` in
+(characteristic, variable count) it accepts, so it lists them, in `full_shapes!` in
 `examples/m34_matrix.rs`:
 
 | Field | Variables |
@@ -541,6 +544,36 @@ A record of any other shape is refused with `no instantiation for p = … with n
 one, add its variable count to that field's bracket and rebuild; a shape costs about two seconds of the
 release build. A test in the example fails if a record checked in under `research/` has a shape the
 list lacks ([`build-time.md`](../research/build-time.md) §3).
+
+**A narrow build for development reads (#1574).** `--features m34-narrow-shapes` compiles only the
+shapes of M38's kernel rows (`docs/MILESTONE-SPARSE-LANE.md` §5), listed in `kernel_shapes!`:
+
+| Field | Variables | Rows |
+|---|---|---|
+| 2³¹ − 1, BabyBear, 2⁶⁴ − 59 | 9, 11, 12, 13 | Noon-9; dense MQ-11; Katsura-12, Chandrasekhar-H 12, dense MQ-12; Eco-13 |
+
+That is 12 shapes of 201. The scored 31-bit fields and the 64-bit guard are there; KoalaBear,
+2⁶⁴ − 353 and the wider rungs (Katsura-13, Eco-12 and Eco-14, Chandrasekhar-H 11, 13 and 14,
+Noon-10) are not, so a stage or kernel experiment reads its two families on the kernel rows and
+takes the rest from a full build. The build is about 4× faster in CPU
+([`narrow-shape-set.md`](../research/narrow-shape-set.md)).
+
+```sh
+cargo build --release --features research-sigf4,m34-narrow-shapes --example m34_matrix
+```
+
+- A record whose shape the full harness has but this build left out **fails the attempt**: the
+  harness panics with `… is not compiled into this build: it was built with --features
+  m34-narrow-shapes …`, so a campaign records a failure and never a typed refusal that would score
+  as the engine declining the row. A shape neither set has is still the `no instantiation` refusal.
+- Every reply carries `shape_set`, `full` or `m34-narrow-shapes`.
+- The build stamp ends with `; shape-set=m34-narrow`, and `tools/bench-job` **refuses the binary in
+  publication mode** (below). A milestone or publication read always comes from the full harness.
+- Development reads only, and both arms of an A/B are built the same way: the narrow set changes how
+  the example's functions fall into codegen units, the kind of change that moved figures by about
+  1% in #1171.
+- CI builds and tests the default, full set. The example's full test module compiles only without
+  the feature; with it, a small module checks the narrow set and the failure.
 
 The tool reads the rows that `--input-only` prints, and writes a catalog that carries the
 generator call, the commit, the seed and the lineage. It refuses a row whose generator text does
