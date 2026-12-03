@@ -57,7 +57,7 @@ BibTeX or APA. For the current release:
 @software{zeebra,
   author  = {Faulkner, Matthew},
   title   = {Zeebra: computational algebra over finite fields for cryptography},
-  version = {0.3.0},
+  version = {0.4.0},
   year    = {2026},
   url     = {https://github.com/mfaulk/zeebra},
   license = {MIT}
