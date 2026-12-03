@@ -9,6 +9,9 @@ change to `y` may break the public API.
 
 ### Added
 
+- `Zeebra.jl` (#1355), in `bindings/julia`: `groebner_basis`, `solutions` and `eliminant` on an
+  Oscar, Nemo or AbstractAlgebra ideal over a prime field, through the `zeebra` binary
+  (`docs/guide/julia.md`).
 - Python bindings (#1344), in `bindings/python`: `groebner_basis`, `lex_basis`, `eliminant`,
   `solutions` and `one_solution` over any prime up to 2^31 - 1, Goldilocks, and the BN254 and
   BLS12-381 scalar fields, with budgets and typed exceptions (`docs/guide/python.md`). A separate
