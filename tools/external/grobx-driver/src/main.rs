@@ -183,6 +183,33 @@ fn basis_digests(
     }
     Ok((hex(hasher), hex(document)))
 }
+// The guarantee classes of `research/m36-scoreboard/scoreboard.py` (`GUARANTEE`): a table never
+// puts two in one column (#1222). `failure_bound` is the stated whole-call bound, as Zeebra's
+// probabilistic arm reports it (#1326), and is null where none is stated.
+const EXACT: &str = "exact";
+const STATED: &str = "probabilistic, bound stated";
+const UNSTATED: &str = "probabilistic, no bound stated";
+// The checker grobx ran, the reply's class and its bound. A bounded checker certifies a wrong
+// result with probability at most ε, so over the default reduction the answer is wrong with at
+// most that. Exact reduction rules nothing zero by a draw: its answer is exact with or without
+// a checker. `from_error` already made a bound below 2^-256 the exact checker.
+fn guarantee(
+    mode: &str,
+    exact_reduction: bool,
+    checker: grobx::CheckerMode,
+) -> (Option<&'static str>, &'static str, Option<f64>) {
+    match (mode, checker) {
+        ("certified", grobx::CheckerMode::Exact) => (Some("exact"), EXACT, None),
+        ("certified", grobx::CheckerMode::Bounded(_)) if exact_reduction => {
+            (Some("bounded"), EXACT, None)
+        }
+        ("certified", grobx::CheckerMode::Bounded(bound)) => {
+            (Some("bounded"), STATED, Some(bound.error()))
+        }
+        _ if exact_reduction => (None, EXACT, None),
+        _ => (None, UNSTATED, None),
+    }
+}
 struct Reply {
     basis: Option<String>,
     cofactors: Option<String>,
@@ -270,6 +297,14 @@ fn solve(input: &Value) -> Result<Value, String> {
         Some(v) => v.as_f64().ok_or("invalid checker_error")?,
     };
     let checker = grobx::CheckerMode::from_error(checker_error).ok_or("invalid checker_error")?;
+    // #1566: the checker rules on the derivation at this pin, so it needs no cofactors. False
+    // checks without tracking them, which also leaves grobx free to hand over to plain F4.
+    let cofactors = match input.get("cofactors") {
+        None => mode == "certified",
+        Some(_) if mode != "certified" => return Err("cofactors needs mode certified".into()),
+        Some(v) => v.as_bool().ok_or("invalid cofactors")?,
+    };
+    let (checker_name, guarantee, failure_bound) = guarantee(mode, exact_reduction, checker);
     let header = format!("{}\n{modulus}\n", variables.join(","));
     let mut engine_echo = Vec::new();
     for generator in &generators {
@@ -295,7 +330,7 @@ fn solve(input: &Value) -> Result<Value, String> {
     options.exact_reduction = exact_reduction;
     if mode == "certified" {
         options.checker = Some(checker);
-        options.cofactors = true;
+        options.cofactors = cofactors;
     }
     let parse_ns = start.elapsed().as_nanos() as u64;
     let start = Instant::now();
@@ -360,6 +395,10 @@ fn solve(input: &Value) -> Result<Value, String> {
     output["threads"] = json!(workers.get());
     output["exact_reduction"] = json!(exact_reduction);
     output["checker_error"] = json!((mode == "certified").then_some(checker_error));
+    output["checker"] = json!(checker_name);
+    output["cofactor_tracking"] = json!(cofactors);
+    output["guarantee"] = json!(guarantee);
+    output["failure_bound"] = json!(failure_bound);
     output["stats"] = json!({"rounds":outcome.stats.rounds,"reduced":outcome.stats.reduced,
         "zero":outcome.stats.zero});
     if digest_only {
@@ -465,6 +504,7 @@ mod tests {
             ("generators", json!(["z"])),
             ("exact_reduction", json!("yes")),
             ("checker_error", json!(0.5)),
+            ("cofactors", json!(false)),
         ] {
             let mut input = base.clone();
             input[key] = value;
@@ -476,6 +516,75 @@ mod tests {
             certified["checker_error"] = bound;
             assert!(solve(&certified).is_err(), "{}", certified["checker_error"]);
         }
+        certified["checker_error"] = json!(0);
+        certified["cofactors"] = json!("no");
+        assert!(solve(&certified).is_err());
+    }
+    // #1566: the bounded checker arm. Over the default reduction, a bounded checker without
+    // cofactors returns the default call's basis, certified, in the class Zeebra's probabilistic
+    // route is in, with the bound stated. Every other arm says which class it is in.
+    #[test]
+    fn the_bounded_checker_arm_states_its_bound_and_its_class() {
+        let bound = 2f64.powi(-30);
+        for modulus in [65521u64, 2147483647, 18446744073709551557] {
+            let base = json!({"variables":["x","y","z"],"modulus":modulus,"order":"grevlex",
+                "workers":1,"mode":"raw","wall_ns":10000000000u64,"rss_bytes":1073741824u64,
+                "generators":["x^2+y*z-1","x*y+z^2-2","x*z+y^2-3"],"digest_only":true});
+            let default = solve(&base).unwrap();
+            assert_eq!(default["guarantee"], UNSTATED);
+            assert!(default["failure_bound"].is_null() && default["checker"].is_null());
+            let mut request = base.clone();
+            request["mode"] = json!("certified");
+            request["checker_error"] = json!(bound);
+            request["cofactors"] = json!(false);
+            let checked = solve(&request).unwrap();
+            assert_eq!(checked["basis_reduced_v1"], default["basis_reduced_v1"]);
+            assert_eq!(checked["certified"], true);
+            assert_eq!(checked["checker"], "bounded");
+            assert_eq!(checked["cofactor_tracking"], false);
+            assert!(checked["cofactors_bytes"].is_null());
+            assert_eq!(checked["guarantee"], STATED);
+            assert_eq!(checked["failure_bound"], bound);
+            let report = checked["report"].as_str().unwrap();
+            assert!(report.contains(" checker=bounded "), "{report}");
+            assert!(report.contains(" cofactors=off "), "{report}");
+            // The same bound over exact reduction is exact, and so is the exact checker.
+            let mut exact = request.clone();
+            exact["exact_reduction"] = json!(true);
+            let exact = solve(&exact).unwrap();
+            assert_eq!(
+                (&exact["guarantee"], &exact["failure_bound"]),
+                (&json!(EXACT), &Value::Null)
+            );
+            let mut certified = request.clone();
+            certified["checker_error"] = json!(0);
+            let certified = solve(&certified).unwrap();
+            assert_eq!(certified["checker"], "exact");
+            assert_eq!(certified["guarantee"], EXACT);
+            assert_eq!(certified["basis_reduced_v1"], default["basis_reduced_v1"]);
+            // Certified mode still tracks cofactors unless asked not to, as before #1566.
+            certified_tracks_cofactors_by_default(&base);
+        }
+        // A bound below 2^-256 is grobx's exact checker, and the reply says so.
+        let tiny = json!({"variables":["x"],"modulus":65521,"order":"grevlex","workers":1,
+            "mode":"certified","wall_ns":10000000000u64,"generators":["x^2-1"],
+            "checker_error":1e-300});
+        let reply = solve(&tiny).unwrap();
+        assert_eq!(
+            (&reply["checker"], &reply["guarantee"]),
+            (&json!("exact"), &json!(EXACT))
+        );
+        // Raw exact reduction is exact; raw default reduction states no bound (above).
+        let raw = json!({"variables":["x"],"modulus":65521,"order":"grevlex","workers":1,
+            "mode":"raw","wall_ns":10000000000u64,"generators":["x^2-1"],"exact_reduction":true});
+        assert_eq!(solve(&raw).unwrap()["guarantee"], EXACT);
+    }
+    fn certified_tracks_cofactors_by_default(base: &Value) {
+        let mut request = base.clone();
+        request["mode"] = json!("certified");
+        let reply = solve(&request).unwrap();
+        assert_eq!(reply["cofactor_tracking"], true);
+        assert!(reply["cofactors_bytes"].as_u64().unwrap() > 0);
     }
     // #1549: any stated thread count, exact reduction and a bounded checker each return the
     // default call's basis, and the reply says which arm ran.

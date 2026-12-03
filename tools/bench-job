@@ -180,6 +180,10 @@ def publication_build_problem(arm):
                 'why this binary cannot carry one')
     for stamp in stamps:
         settings, key = _settings(stamp)
+        if 'shape-set' in settings:
+            return (f'was built as `{stamp}`: a narrow development build (`--features m34-narrow-shapes`, '
+                    f'#1574), which a milestone or publication figure never comes from. Rebuild without '
+                    f'the feature, or submit in dev mode')
         if key not in PUBLICATION_BUILDS or 'UNSEEN OVERRIDE' in stamp:
             return (f'was built as `{stamp}`; a publication figure is taken from a `--release` build '
                     f'(opt-level=3, lto=thin, codegen-units=16) or a `--profile release-fat` one. '

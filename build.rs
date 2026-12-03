@@ -25,7 +25,7 @@ fn main() {
     let rustflags = env("CARGO_ENCODED_RUSTFLAGS")
         .unwrap_or_default()
         .replace('\u{1f}', " ");
-    let stamp = match resolve::profile_from_out_dir(std::path::Path::new(&out_dir)) {
+    let mut stamp = match resolve::profile_from_out_dir(std::path::Path::new(&out_dir)) {
         Some(name) => {
             for variable in resolve::watched_variables(&manifest, &name, &env) {
                 println!("cargo:rerun-if-env-changed={variable}");
@@ -37,5 +37,10 @@ fn main() {
         }
         None => format!("profile=unknown; opt-level={observed}"),
     };
+    // A build with the narrow harness shape set says so, so `tools/bench-job` can refuse it for
+    // publication (#1574). A full build's stamp is unchanged.
+    if env("CARGO_FEATURE_M34_NARROW_SHAPES").is_some() {
+        stamp.push_str("; shape-set=m34-narrow");
+    }
     println!("cargo:rustc-env=ZEEBRA_BUILD_PROFILE={stamp}");
 }

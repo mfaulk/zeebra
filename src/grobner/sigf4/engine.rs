@@ -1273,6 +1273,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             census.begin(targets[0].sig.degree(), &columns, built);
             std::mem::take(&mut self.stats.claim_peak_live_bytes)
         });
+        #[cfg(feature = "research-sigf4-split")]
+        let zero_before = self.stats.zero_rows;
         let mut reuse = LaneReuse {
             products: self.stats.coefficient_products,
             targets: targets.len() as u64,
@@ -1295,6 +1297,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         let new = new?;
+        #[cfg(feature = "research-sigf4-split")]
+        if self.stats.split.batches.len() == self.stats.batches {
+            if let Some(split) = self.stats.split.batches.last_mut() {
+                split.degree = targets[0].sig.degree();
+                split.zero_rows = self.stats.zero_rows - zero_before;
+                split.elements = new.len();
+            }
+        }
 
         let clock = Instant::now();
         if self.options.check_signatures {

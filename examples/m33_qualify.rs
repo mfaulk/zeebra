@@ -38,10 +38,14 @@ use zeebra::{
 
 type Goldilocks = PrimeFieldElement64<18446744069414584321>;
 type Wide = PrimeFieldElement64<18446744073709551263>;
+/// #1566: M38's reported GF(65521) column. Its rows are generated here (`--input-only`) and run
+/// through the `zeebra` command line, so no engine is instantiated at this prime.
+type Gf65521 = PrimeFieldElement64<65521>;
 const CANONICAL: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
-const FIELDS: [(&str, u64); 8] = [
+const FIELDS: [(&str, u64); 9] = [
     ("gf2", 2),
     ("gf32003", 32003),
+    ("gf65521", 65521),
     ("m31", 2147483647),
     ("babybear", 2013265921),
     ("koalabear", 2130706433),
@@ -117,7 +121,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     a.modulus = FIELDS
         .iter()
         .find(|f| f.0 == a.field)
-        .ok_or("--field must be gf2, gf32003, m31, babybear, koalabear, w59, wide64 or goldilocks")?
+        .ok_or(
+            "--field must be gf2, gf32003, gf65521, m31, babybear, koalabear, w59, wide64 or goldilocks",
+        )?
         .1;
     if !ENGINES.contains(&a.engine.as_str()) {
         return Err(format!("--engine must be one of {}", ENGINES.join(", ")));
@@ -275,6 +281,7 @@ fn generated(name: &str, p: u64) -> Result<Input, String> {
     let instance = match (fam, seed) {
         ("mq-random", Some(seed)) => corpus::random_mq_instance(n, seed, p, CANONICAL),
         ("mq-full", Some(seed)) => match p {
+            65521 => full::<Gf65521>(name, n, seed, p),
             2147483647 => full::<Zp2147483647>(name, n, seed, p),
             2013265921 => full::<BabyBear>(name, n, seed, p),
             2130706433 => full::<KoalaBear>(name, n, seed, p),
@@ -287,6 +294,7 @@ fn generated(name: &str, p: u64) -> Result<Input, String> {
         (_, None) => match p {
             2 => family::<Zp2>(name, fam, n, p),
             32003 => family::<Zp32003>(name, fam, n, p),
+            65521 => family::<Gf65521>(name, fam, n, p),
             2147483647 => family::<Zp2147483647>(name, fam, n, p),
             2013265921 => family::<BabyBear>(name, fam, n, p),
             2130706433 => family::<KoalaBear>(name, fam, n, p),
@@ -695,6 +703,31 @@ mod tests {
                 "{field}: no p - 1 in {numbers:?}"
             );
         }
+    }
+
+    /// #1566: GF(65521) rows are generated in their own field, dense MQ among them, and only as
+    /// input: no engine is instantiated at that prime.
+    #[test]
+    fn gf65521_rows_generate_in_their_own_field() {
+        let raw: Vec<String> = ["--field", "gf65521", "--name", "katsura-4", "--input-only"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(parse_args(&raw).unwrap().modulus, 65521);
+        let katsura = generated("katsura-4", 65521).unwrap();
+        assert!(katsura.generators.iter().any(|g| g.contains("65520")));
+        let mq = generated("mq-full-4-s0", 65521).unwrap();
+        assert_eq!(mq.generators.len(), 4);
+        // Every coefficient of degree <= 2 is present: 1 + 4 + 10 terms each.
+        assert!(
+            mq.generators.iter().all(|g| g.split('+').count() == 15),
+            "{:?}",
+            mq.generators
+        );
+        assert_ne!(
+            mq.digest,
+            generated("mq-full-4-s0", 2147483647).unwrap().digest
+        );
     }
 
     /// #1080: `mq-full-N-s0` is the frozen wide-corpus dense row, polynomial for polynomial, and
