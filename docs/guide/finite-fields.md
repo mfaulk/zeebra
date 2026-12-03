@@ -686,7 +686,7 @@ why F4's pivot normalization is deliberately *not* batched.
 ## Binomial extensions
 
 The challenge fields of STARK systems are binomial extensions `F[x]/(x^D − W)` of a 31- or 64-bit
-prime field. Five are declared, with the moduli Plonky3 uses, so a challenge value means the same
+prime field, or of such an extension. Six are declared, with the moduli Plonky3 uses, so a challenge value means the same
 thing in both:
 
 | Type | Field | Bits |
@@ -696,14 +696,15 @@ thing in both:
 | `Goldilocks2` | `GF(2⁶⁴ − 2³² + 1)[x]/(x² − 7)` | 128 |
 | `Goldilocks3` | `GF(2⁶⁴ − 2³² + 1)[x]/(x³ − 2)` | 192 |
 | `Mersenne31Complex` | `GF(2³¹ − 1)[i]/(i² + 1)` | 62 |
+| `Mersenne31Complex3` | `Mersenne31Complex[x]/(x³ − 5i)` | 186 |
 
 Each is a `BinomialExtension<F, D, M>`. It is a `FiniteField` and `KnownOrder` like any other, and
 it uses the binomial modulus in three places where `ExtensionFieldElement` does general work:
 
 - **Multiplication** is a schoolbook product in the base field, folded by `x^D = W`. There is no
   polynomial division. `square` takes `D(D+1)/2` base products instead of `D²`.
-- **Frobenius** (`frobenius(k)`, which is `a^{p^k}`) multiplies coefficient `i` by `W^{ik(p−1)/D}`,
-  from a table built once per process.
+- **Frobenius** (`frobenius(k)`, which is `a^{q^k}` with `q` the order of `F`, so `p` for a prime
+  base) multiplies coefficient `i` by `W^{ik(q−1)/D}`, from a table built once per process.
 - **Inversion** goes through the norm. `r = φ(a)⋯φ^{D−1}(a)` makes `a·r = N(a)` a base element, so
   `a⁻¹ = r·N(a)⁻¹` costs one base inversion. Fermat's little theorem would cost about `D log p`
   extension products.
@@ -720,11 +721,12 @@ assert_eq!(norm, BabyBear4::from_base(a.norm()));
 assert_eq!(BabyBear4::order_limbs().len(), 2);
 ```
 
-`binomial_extension!` declares another one: a name, a modulus type, the base field, `D` and `W`.
-`x^D − W` must be irreducible and `D` must divide `p − 1`. The module's tests check both conditions
-for the five declared fields, along with the field laws. Wherever the generic type's `u128` order
-holds the field (all but `Goldilocks3`), they also check every product, square and inverse against
+`binomial_extension!` declares another one: a name, a modulus type, the base field, `D` and `W`, an
+integer or an expression in parentheses. `x^D − W` must be irreducible, the base field's order `q`
+must fit in a `u64`, and `D` must divide `q − 1`. The module's tests check these for the six
+declared fields, along with the field laws. Wherever the generic type's `u128` order holds the
+field (all but `Goldilocks3` and `Mersenne31Complex3`), they also check every product, square and inverse against
 `ExtensionFieldElement` at the same modulus, which stays the oracle.
 
 Timings against the generic type and against Plonky3 are #1371's gate and are taken on the bench
-host. Binary towers (Binius) and the cubic extension of `Mersenne31Complex` are not here yet.
+host. Binary towers (Binius) are not here yet.
