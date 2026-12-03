@@ -351,7 +351,7 @@ with both CIs covering 1.0 ([`research/bench-telemetry-overhead/`](../../researc
 | `vmstat` | `/proc/vmstat` | `pswpin`, `pswpout`, `pgscan` and `pgsteal` (summed over `pgscan_*`/`pgsteal_*`), `pgmajfault` |
 | `mbm_bytes` | `/sys/fs/resctrl/mon_data/mon_L3_*/mbm_total_bytes` | machine-wide memory bandwidth counter (AMD MBM, default group); unavailable unless the owner mounts resctrl |
 | `ccd_stat[]` | `/proc/stat`, `cache/index3/shared_cpu_list` | `{l3, busy, total, cpus}` per L3 domain over every online CPU; `rest_stat` is kept |
-| `bench_running[]` | `/proc/<pid>/stat` field 39 | runnable tasks (`R`) whose last CPU is a bench CPU or sibling, at most 16: names a foreign task at snapshot time only |
+| `bench_running[]` | `/proc/<pid>/stat` field 39 | runnable tasks (`R`) whose last CPU is a bench CPU or sibling, at most 16, without the snapshot's own descendants: names a foreign task at snapshot time only. Snapshots taken before the #1148 fix can list the snapshot's own `cat` and `awk` |
 
 `bench-job` adds the child tree's `wait4` rusage to each attempt's exit metadata (`rusage`:
 `nvcsw`, `nivcsw`, `majflt`, `minflt`, `inblock`, `oublock`). `attempt_metrics` turns the snapshot
