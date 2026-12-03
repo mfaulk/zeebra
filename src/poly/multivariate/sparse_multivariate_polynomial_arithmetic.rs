@@ -1023,7 +1023,8 @@ impl<const N: usize, F: FiniteField> Reducer<N, F> {
             .filter(|(monomial, _)| **monomial != lead_monomial)
             .map(|(monomial, coefficient)| (*monomial, *coefficient))
             .collect();
-        tail.sort_by(|a, b| order.cmp(&a.0, &b.0));
+        crate::sorting::sort_terms_descending(&mut tail, order);
+        tail.reverse();
         let lead_inverse = if lead_coefficient == F::ONE {
             None
         } else {
@@ -1089,7 +1090,8 @@ pub(super) fn sorted_terms<const N: usize, F: FiniteField>(
         .iter()
         .map(|(monomial, coefficient)| (*monomial, *coefficient))
         .collect();
-    terms.sort_by(|a, b| order.cmp(&a.0, &b.0));
+    crate::sorting::sort_terms_descending(&mut terms, order);
+    terms.reverse();
     terms
 }
 

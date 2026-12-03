@@ -1,0 +1,49 @@
+text 97.9 MB; core::slice::sort 30.1 MB in 45539 functions
+   MB  copies  element  |  site
+  3.01    957  (Monomial<N>, SparseMultiPoly<N, F>)  |  reduce_grobner_basis_reporting::{closure#0}::{closure#0}
+  2.83    354  SparseMultiPoly<N, F>  |  interreduce_by_matrix_with::{closure#4}::{closure#0}
+  2.39    201  SparseMultiPoly<N, F>  |  reconstruct::{closure#4}::{closure#0}
+  2.37    201  SparseMultiPoly<N, F>  |  convert::{closure#4}::{closure#0}
+  2.20    201  SparseMultiPoly<N, F>  |  reduce_batch_observed_in::{closure#4}::{closure#0}
+  1.56    201  usize  |  (i32, usize), ::partition_reducers_first::{closure#0}::{closure#0}
+  1.47    201  SparseMultiPoly<N, F>  |  reduce_tails_against_fixed_rows::{closure#1}::{closure#0}
+  1.45    402  (&Monomial<N>, &F)  |  m34_matrix::digest_of_elements::{closure#0}::{closure#1}::{closure#0}
+  0.83    201  (&Monomial<N>, &F)  |  fmt::{closure#0}::{closure#0}
+  0.81    201  (Monomial<N>, F)  |  new::{closure#2}::{closure#0}
+  0.80    201  (Monomial<N>, F)  |  new::{closure#0}::{closure#1}::{closure#0}
+  0.78    153  usize  |  minimal_ids::{closure#0}::{closure#0}
+  0.72    201  Monomial<N>  |  new_controlled::{closure#0}::{closure#0}
+  0.70    201  usize  |  (u8, usize), ::promote_first::{closure#0}::{closure#0}
+  0.68    201  (Monomial<N>, SparseMultiPoly<N, F>)  |  minimal_basis_for_interreduction::{closure#0}::{closure#0}
+  0.66    235  Monomial<N>  |  closure::{closure#0}::{closure#0}
+  0.64    235  (Monomial<N>, F)  |  sorted_terms::{closure#1}::{closure#0}
+  0.61    175  u32  |  symbolic::{closure#1}::{closure#0}
+  0.61    175  u32  |  interreduce_in_columns::{closure#6}::{closure#0}
+  0.55    153  Pending<N>  |  batch::{closure#0}::{closure#0}
+  0.47    153  (Monomial<N>, F)  |  sorted_monic::{closure#1}::{closure#0}
+  0.46    201  (Monomial<N>, u32)  |  build_measured::{closure#0}::{closure#0}
+  0.45    201  (usize, Result<(Vec<Vec<(usize, F)>>, BorderBatchStatistics), FglmErro  |  usize, ::run::{closure#1}::{closure#0}
+  0.42    201  Monomial<N>  |  from_polynomials::{closure#2}::{closure#0}
+  0.40    153  usize  |  u32, ::interreduce_in_columns::{closure#8}::{closure#0}
+  0.25    201  (usize, F)  |  usize, ::column::{closure#2}::{closure#0}
+  0.25    201  (u32, F)  |  u32, ::from_polynomials::{closure#3}::{closure#2}::{closure#0}
+  0.24    235  (usize, F)  |  usize, coordinates_of_monomials::{closure#1}::{closure#0}
+  0.24    235  (usize, F)  |  usize, closure::{closure#2}::{closure#0}::{closure#1}::{closure#0}
+  0.24    201  (usize, F)  |  usize, coordinates_of_normal_form::{closure#1}::{closure#0}
+  0.24    201  (usize, F)  |  usize, shape_relations_vanish_controlled::{closure#1}::{closure#0}
+  0.18     23  Monomial<N>  |  lt
+  0.18     23  Monomial<N>  |  (u64, Monomial), minimalize::{closure#0}::{closure#0}
+  0.16     19  u32  |  minimal::{closure#0}::{closure#0}
+  0.13     23  Monomial<N>  |  new::{closure#0}::{closure#0}
+  0.04     12  SparseRow<F>  |  (i32, usize), ::sort_rows_by_leading_column::{closure#0}::{closure#0}
+  0.02     12  (usize, SparseRow<F>)  |  usize, reduce_inner::{closure#12}::{closure#0}
+  0.00      1  (usize, usize)  |  lt
+  0.00      1  String  |  lt
+  0.00      1  object::read::symbol_map::ObjectMapEntry  |  u64, ::new::{closure#0}::{closure#0}
+  0.00      1  (&[u8], u64)  |  &[u8], ::parse::{closure#1}::{closure#0}
+  0.00      1  addr2line::function::InlinedFunctionAddress  |  parse::{closure#0}::{closure#0}
+  0.00      1  (gimli::common::DebugInfoOffset, gimli::common::DebugArangesOffset)  |  gimli::common::DebugInfoOffset, ::parse::{closure#0}::{closure#0}
+  0.00      1  addr2line::unit::UnitRange  |  (u64, usize), ::parse::{closure#4}::{closure#0}
+  0.00      1  addr2line::function::FunctionAddress  |  u64, ::parse::{closure#1}::{closure#0}
+  0.00      1  (&[u8], u64)  |  u64, ::parse::{closure#2}::{closure#0}
+  0.00      1  addr2line::line::LineSequence  |  u64, ::parse::{closure#1}::{closure#0}

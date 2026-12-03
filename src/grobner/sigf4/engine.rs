@@ -337,6 +337,12 @@ struct Pending<const N: usize> {
     source: Source,
 }
 
+/// Ascending by signature, ties in arrival order. Outside the engine so that it is compiled once
+/// per `N` (#1546).
+fn sort_pending<const N: usize>(entries: &mut [Pending<N>], order: MonomialOrder) {
+    entries.sort_by(|a, b| a.sig.cmp_in(&b.sig, order));
+}
+
 /// One row of a batch matrix: `mult · source` with signature `sig`.
 struct Row<const N: usize> {
     sig: Signature<N>,
@@ -901,7 +907,7 @@ fn sorted_monic<const N: usize, F: FiniteField>(
     order: MonomialOrder,
 ) -> Vec<(Monomial<N>, F)> {
     let mut terms: Vec<(Monomial<N>, F)> = p.terms().iter().map(|(m, c)| (*m, *c)).collect();
-    terms.sort_by(|a, b| order.cmp(&b.0, &a.0));
+    crate::sorting::sort_terms_descending(&mut terms, order);
     let inverse = terms[0].1.inverse();
     for (_, c) in &mut terms {
         *c *= inverse;
@@ -1139,7 +1145,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(feature = "research-sigf4-usage")]
         let before = (self.stats.symbolic, self.stats.elimination);
         let order = self.order;
-        entries.sort_by(|a, b| a.sig.cmp_in(&b.sig, order));
+        sort_pending(&mut entries, order);
         let mut targets: Vec<Row<N>> = Vec::new();
         let mut start = 0;
         while start < entries.len() {
@@ -1459,8 +1465,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let order = self.order;
         let ids = work;
         let work: Vec<Monomial<N>> = ids.iter().map(|&id| *self.table.mono(id)).collect();
-        let mut by_position: Vec<u32> = (0..work.len() as u32).collect();
-        by_position.sort_unstable_by(|&a, &b| order.cmp(&work[b as usize], &work[a as usize]));
+        let by_position = crate::sorting::positions_descending(&work, order);
         let mut position = vec![0u32; work.len()];
         for (k, &id) in by_position.iter().enumerate() {
             position[id as usize] = k as u32;

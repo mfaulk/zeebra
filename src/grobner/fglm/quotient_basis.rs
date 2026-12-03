@@ -205,7 +205,7 @@ impl<const N: usize> QuotientBasis<N> {
         // The traversal order is an artifact of the walk. Sorting by the source order makes the
         // index of a monomial a function of the ideal and the order alone, which the coordinate
         // vectors, the multiplication matrices and the reported statistics all depend on.
-        monomials.sort_by(|a, b| order.cmp(a, b));
+        crate::sorting::sort_monomials_ascending(&mut monomials, order);
 
         let index = monomials.iter().enumerate().map(|(i, m)| (*m, i)).collect();
 

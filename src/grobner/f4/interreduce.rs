@@ -330,7 +330,7 @@ pub(crate) fn interreduce_by_matrix_with<const N: usize, F: FiniteField>(
 
     // Descending by leading monomial, which is what `reduce_grobner_basis_until` returns. The
     // leading monomials are distinct, so this is a total order and the sequence is unique.
-    reduced.sort_by(|a, b| order.cmp(&b.leading_monomial(order), &a.leading_monomial(order)));
+    crate::sorting::sort_by_monomial_descending(&mut reduced, order, |p| p.leading_monomial(order));
     Ok((reduced, report))
 }
 
@@ -407,7 +407,7 @@ fn reduce_tails_against_fixed_rows<const N: usize, F: FiniteField>(
         report.elements,
         "every seed row yields its element"
     );
-    reduced.sort_by(|a, b| order.cmp(&b.leading_monomial(order), &a.leading_monomial(order)));
+    crate::sorting::sort_by_monomial_descending(&mut reduced, order, |p| p.leading_monomial(order));
     Ok((reduced, report))
 }
 

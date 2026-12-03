@@ -519,7 +519,9 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
 
     // Echelon rows have distinct leading columns, so the leading monomials are distinct and this
     // is a total order on the candidates — which makes the output a function of the input.
-    candidates.sort_by(|a, b| order.cmp(&b.leading_monomial(order), &a.leading_monomial(order)));
+    crate::sorting::sort_by_monomial_descending(&mut candidates, order, |p| {
+        p.leading_monomial(order)
+    });
     stages.extraction = clock.lap();
 
     // The degree this batch worked at, and the degrees of what it produced. A relation below the

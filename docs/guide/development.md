@@ -501,7 +501,7 @@ body of `f4_reported`, then the same command.
 | | `release` | 0 | 387 s, 393 s | 383 s |
 | | `release` | 1 | 445 s | 176 s |
 
-Three things to take from it:
+Four things to take from it:
 
 - **Without incremental compilation an edit is a full rebuild**, in every profile. With it a
   library edit is 30 s under `release` for `--lib` or a small example. So set `CARGO_INCREMENTAL=1`
@@ -517,6 +517,14 @@ Three things to take from it:
   `CARGO_INCREMENTAL=0`. Nothing enforces it. More codegen units, more jobs and another LTO mode
   were measured and do not move it, and the link is already mold; what would is in
   `build-time.md` §5.
+- **Sort in generic code through `src/sorting.rs`** (#1546,
+  [`sort-copies.md`](../research/sort-copies.md)). A `sort_by` written in a function generic over
+  `N` and `F` is compiled once per shape even when it sorts indices or monomials, because the
+  closure's type carries both. That was 36 sorts per shape and 40% of the harness's machine code.
+  The helpers there take only the parameters their elements need. A polynomial sorted by leading
+  monomial goes through `sort_by_monomial_descending`, which also computes each key once. On a
+  laptop the change cut a fifth of the cold harness build's CPU and 8% of its wall. The table
+  above is still the bench host's figures from before it.
 
 At runtime `release` costs nothing measurable on a typical F4 row, 7–15% on `cyclic-7`, and
 **20–39% on arithmetic over the multi-limb prime fields** (BN254, BLS12-381, the 68-bit primes).

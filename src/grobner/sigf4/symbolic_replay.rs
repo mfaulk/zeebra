@@ -449,8 +449,7 @@ impl<const N: usize, F: FiniteField> Job<'_, N, F> {
         let clock = Instant::now();
         let Shared { work, cache, .. } = shared.into_inner().expect("no merge panics");
         let order = self.view.order;
-        let mut by_position: Vec<u32> = (0..work.len() as u32).collect();
-        by_position.sort_unstable_by(|&a, &b| order.cmp(&work[b as usize], &work[a as usize]));
+        let by_position = crate::sorting::positions_descending(&work, order);
         let mut position = vec![0u32; work.len()];
         for (k, &id) in by_position.iter().enumerate() {
             position[id as usize] = k as u32;

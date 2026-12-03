@@ -400,7 +400,9 @@ fn convert<const N: usize, F: FiniteField>(
 
     // Sorted by leading monomial descending, the convention both Gröbner engines return, so that
     // a comparison against either is an equality of values rather than of sets.
-    relations.sort_by(|a, b| TARGET.cmp(&b.leading_monomial(TARGET), &a.leading_monomial(TARGET)));
+    crate::sorting::sort_by_monomial_descending(&mut relations, TARGET, |p| {
+        p.leading_monomial(TARGET)
+    });
 
     statistics.target_basis_elements = relations.len();
     statistics.span_row_operations = span.row_operations();

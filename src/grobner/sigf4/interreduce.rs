@@ -156,9 +156,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // Columns descending, batch-local ids remapped to positions in place: rows then read left
         // to right.
         let monomials: Vec<Monomial<N>> = work.iter().map(|&id| *self.table.mono(id)).collect();
-        let mut by_position: Vec<u32> = (0..monomials.len() as u32).collect();
-        by_position
-            .sort_unstable_by(|&a, &b| order.cmp(&monomials[b as usize], &monomials[a as usize]));
+        let by_position = crate::sorting::positions_descending(&monomials, order);
         let mut position = vec![0u32; monomials.len()];
         for (k, &id) in by_position.iter().enumerate() {
             position[id as usize] = k as u32;
@@ -197,8 +195,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.interreduction_rows = rows.len();
         // Leads ascending by position are the output's descending order, so no polynomial's lead
         // is searched for afterwards.
-        let mut by_lead: Vec<usize> = (0..elements).collect();
-        by_lead.sort_unstable_by_key(|&k| rows[k][0].0);
+        let lead_keys: Vec<(u8, usize)> = rows[..elements]
+            .iter()
+            .map(|row| (0, row[0].0 as usize))
+            .collect();
+        let by_lead = crate::sorting::positions_by_key(&lead_keys);
         // A row reduces only columns right of its own lead, so once the sweep reaches a lead every
         // row whose lead is left of it is dead: the matrix is freed as the output is built (#1342).
         let mut swept = 0;
