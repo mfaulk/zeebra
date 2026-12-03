@@ -24,10 +24,12 @@ pub mod codes;
 mod fft;
 pub mod fields;
 pub mod grobner;
+pub mod halo2;
 mod identities;
 pub mod integers;
 mod left_scalar_mul;
 pub mod linalg;
+mod lowering;
 mod poly;
 #[cfg(feature = "research-work")]
 pub use poly::gcd_profile;

@@ -1,0 +1,1 @@
+{"adviceQueryLayout":[[2,0],[0,0],[1,0]],"fixedQueryLayout":[[0,0]],"gates":[["*",["f",0],["+",["+",["a",0],["neg",["c","1"]]],["*",["a",1],["a",2]]]]],"instanceQueryLayout":[[0,0]],"lookups":[],"numAdviceColumns":3,"numFixedColumns":1,"numInstanceColumns":1,"numSelectors":1}
