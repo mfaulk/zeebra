@@ -530,6 +530,65 @@ small orders cannot amortize. `fit_power_law` and `time_sylvester_determinants` 
 instruments. See [`docs/research/resultant-elimination.md`](../research/resultant-elimination.md)
 §6.9.
 
+### Checkpointing a conversion or a resultant
+
+Two long stages after the basis can keep a checkpoint file, in the manner of
+[`f4_checkpointed`](grobner-bases.md#surviving-a-crash). `StepCheckpointSchedule::new(path)`
+rewrites the file atomically every five minutes; `every_steps` writes by step count instead, or as
+well. Run the same call again after a crash and it continues from the file.
+
+- `grobner::resultant::bivariate_resultant_checkpointed` saves the completed sample determinants,
+  one per step. It serves the reference route and, given a predicted degree, the predicted one.
+- `grobner::fglm_to_lex_checkpointed` saves the Wiedemann conversion's Krylov sequence, one operator
+  product per step. `grobner::fglm_to_lex_resumable` is the in-memory form: an `FglmControl` stop
+  returns `FglmResumableError::Stopped` with a `WiedemannCheckpoint` to pass back.
+
+```rust
+use zeebra::{fields::Zp2147483647, grobner::{
+    f4, fglm_to_lex, fglm_to_lex_checkpointed, ConversionStrategy, FglmControl, FglmOptions,
+    StepCheckpointSchedule, resultant::{bivariate_resultant, bivariate_resultant_checkpointed,
+    ResultantOptions}}, MonomialOrder, MultivariatePolynomial};
+
+type F = Zp2147483647;
+let parse = |s| MultivariatePolynomial::<2, F>::parse(s, ["x", "y"]).unwrap();
+let path = std::env::temp_dir().join(format!("zeebra-guide-step-{}.zbck", std::process::id()));
+let schedule = StepCheckpointSchedule { every_steps: Some(2), ..StepCheckpointSchedule::new(&path) };
+
+let (f, g) = (parse("y^2 - x^3 - 1"), parse("x*y^2 + y - 4"));
+let (resultant, _) = bivariate_resultant_checkpointed(
+    &f, &g, 1, None, ResultantOptions::default(), &schedule).unwrap();
+assert_eq!(resultant, bivariate_resultant(&f, &g, 1).unwrap());
+assert!(!path.exists()); // a finished run removes its checkpoint
+
+let order = MonomialOrder::GradedReverseLexicographic;
+let source = f4(&[f, g], order).unwrap();
+let options =
+    FglmOptions { conversion_strategy: ConversionStrategy::Wiedemann, ..FglmOptions::default() };
+let (basis, _) =
+    fglm_to_lex_checkpointed(&source, order, &options, &FglmControl::unlimited(), &schedule);
+assert_eq!(basis.unwrap(), fglm_to_lex(&source, order).unwrap());
+```
+
+The result is the uninterrupted run's. A resumed conversion also reports its statistics, timings
+apart. A file from another crate version, field, input or configuration, or a torn one, is refused
+with a `CheckpointError` and left in place. A failed write stops the run with the `Write` error.
+
+| | May change between calls | May not |
+|---|---|---|
+| resultant | concurrency, off-domain checks, predicted degree | inputs, eliminated variable, kernel |
+| conversion | budgets, control, operator construction | source basis, order, strategy, operator storage |
+
+**What is not covered:**
+
+- **The classical FGLM walk.** Its state is `O(D^2)` elements, and by default it runs only up to
+  `D` = 4 096. `ConversionStrategy::Classical` is refused. Under `Adaptive`, a conversion that goes
+  straight to the walk runs without a checkpoint.
+- **Building the quotient algebra.** A resumed conversion rebuilds it, and repeats the
+  reconstruction and certificate it was stopped in. A deadline shorter than those makes no progress.
+- **`bivariate_resultant_ntt`**, whose samples are at other points.
+
+The format and its tests are in [`f4-checkpoint-resume.md`](../research/f4-checkpoint-resume.md) §6.
+
 ### Points over GF(2) by enumeration
 
 `grobner::gf2_solve_one` and `grobner::gf2_all_points` find the `GF(2)` points of a quadratic system

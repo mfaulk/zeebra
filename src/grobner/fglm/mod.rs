@@ -10,6 +10,7 @@
 
 mod batch;
 mod border;
+mod checkpoint;
 mod control;
 mod conversion;
 mod errors;
@@ -34,6 +35,9 @@ pub use batch::{
     BorderReduction,
 };
 pub use border::{BorderIndex, ColumnTarget};
+pub use checkpoint::{
+    fglm_to_lex_checkpointed, fglm_to_lex_resumable, FglmResumableError, WiedemannCheckpoint,
+};
 pub use control::{FglmControl, FglmStage, SAFE_POINT_STRIDE};
 pub use conversion::{
     fglm_to_lex, fglm_to_lex_checked, fglm_to_lex_with_control, fglm_to_lex_with_options,

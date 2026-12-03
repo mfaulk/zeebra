@@ -1,4 +1,4 @@
-# Checkpoint and resume for conventional F4 (#1228, stages 1–3)
+# Checkpoint and resume for F4, the Wiedemann conversion and the resultant route (#1228)
 
 **Measured at:** `4a1de08b`, 2026-11-29, on a 14-core macOS/arm64 laptop (M4 Pro). One worker,
 unpinned, one process at a time; load average 4.3–10.7 from other agents' builds. Default release
@@ -205,11 +205,71 @@ What the table shows:
 **Not measured.** The overhead A/B on a long row (the issue's target is under 2% at the default
 interval) needs the bench host.
 
-## 6. Not done (stages 3–4 of #1228)
+## 6. Stage 4: the resultant route and the Wiedemann conversion
+
+Nothing in this section was measured. §3's figures are stage 1's.
+
+Both checkpoints count **steps** and share `StepCheckpointSchedule` (a time interval, a step count,
+or both), an identity and a file head (`src/grobner/step_checkpoint.rs`). The byte helpers and the
+atomic write are §1's. The magics are `ZBRSCKPT` and `ZBWDCKPT`, under
+`STEP_CHECKPOINT_FORMAT_VERSION` 1. The identity's field is the type name **and the value of −1**:
+`RuntimePrimeField` has one type name for every modulus, and the F4 checkpoint's identity, which
+holds the type name alone, does not tell two of its moduli apart.
+
+### The resultant route
+
+**State.** The determinants at the abscissae 0, 1, …, k − 1. Each is a function of the input and its
+abscissa, so the resumed run interpolates the sequence the uninterrupted one does. The predicted
+route needs no phase marker. A falsified prediction's samples are a prefix of the proven route's, so
+a run resumed past them repeats only the interpolation and the off-domain check, which are
+deterministic, and goes on. The fallback keeps those samples; `bivariate_resultant_predicted` takes
+them again.
+
+**Where the write is taken.** Between chunks of samples. A chunk starts at one sample a worker and
+doubles until it lasts over a quarter of the interval. A short fixed chunk would undo #598, because
+each chunk rebuilds the difference tables. A long fixed one would put hours between writes on the
+dense kernel, where one determinant at order 1 458 is 2.3 s
+([`structured-sylvester.md`](structured-sylvester.md) §5.5). The chunk lengths come from the clock,
+and no value depends on them.
+
+**Not covered.** The subgroup route, whose samples are at other points, and the interpolation.
+
+### The Wiedemann conversion
+
+**State.** At the top of Krylov step k: the attempt's index, the vector `u T^k`, the first k sequence
+terms, the moments of the other N − 1 variables, the last prefix recurrence whose closure test
+failed, and the two work counters. That is at most `(N + 3) D` elements. The operator is not saved:
+the source basis determines it, and rebuilding it is the conversion's existing first stage.
+Projections come from a fixed seed, so a run resumed in a later attempt redraws the earlier ones.
+
+**Where it is taken.** On the schedule at the top of any step, at a control stop, on entry to a step
+that runs an early-stop closure test, and when the sequence is complete. The newest state is kept
+through a rejected attempt, the certificate and the classical fallback, so an error in any of them
+returns `Stopped` with the sequence. The resumed run repeats the interrupted stage.
+
+**Why the statistics match too.** Everything after the captured point is a function of the state and
+the operator. Operator storage is in the identity because it sets the cell count that decides
+adaptive selection and the early-stop budget.
+
+**Why the classical walk is left out.** Its state is the accepted vectors and the span, about
+`2 D²` elements: 34 million at the default cap of D = 4 096, or some 600 MB in this text encoding.
+
+### Tests
+
+Both suites (`src/grobner/fglm/checkpoint_tests.rs`, `src/grobner/resultant/checkpoint_tests.rs`)
+capture a checkpoint at every step of small runs, send each through the byte format and resume it.
+The conversion's compare the basis and the whole `FglmStatistics`, over shape, derogatory and retried
+(GF(2)) inputs and an extension field, and stop at every safe point. The resultant's compare the
+polynomial and assert that no held determinant is taken again, for two kernels, two concurrencies
+and held and falsified predictions. Files cut at every length or with any byte flipped are refused.
+Each suite kills a child process with SIGKILL and resumes from its file.
+
+## 7. Not done
 
 - **The overhead measurement** of §5 on the bench host.
-- **The signature engine**, with signatures, syzygies and its own selection state, and FGLM or
-  Wiedemann conversion. Krylov sequences are the cheap case.
+- **The signature engine**, with signatures, syzygies and its own selection state.
+- **The overhead of §6's checkpoints** on a long row, also on the bench host.
+- **The modulus in the F4 checkpoint's identity**, for `RuntimePrimeField` (§6, #1532).
 - **A compact encoding** (§2) if stage 3's overhead measurement calls for one.
 - **Resumable Hilbert-driven selection.** It needs the deferred set and the count route's state in
   the format.

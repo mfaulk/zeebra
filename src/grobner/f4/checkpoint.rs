@@ -40,7 +40,7 @@ pub const CHECKPOINT_FORMAT_VERSION: u32 = 1;
 const MAGIC: &[u8; 8] = b"ZBF4CKPT";
 
 /// The commit stamped at build time through `ZEEBRA_GIT_COMMIT`, if the builder set it.
-const BUILD_COMMIT: Option<&str> = option_env!("ZEEBRA_GIT_COMMIT");
+pub(crate) const BUILD_COMMIT: Option<&str> = option_env!("ZEEBRA_GIT_COMMIT");
 
 /// What a checkpoint belongs to. Two runs with equal identities compute the same thing.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -468,24 +468,7 @@ impl<const N: usize, F: FiniteField> F4Checkpoint<N, F> {
     /// # Errors
     /// Any I/O error; the temporary file is removed on failure where possible.
     pub fn write_atomic(&self, path: &Path) -> io::Result<()> {
-        let mut temporary = path.as_os_str().to_owned();
-        temporary.push(format!(".tmp-{}", std::process::id()));
-        let temporary = std::path::PathBuf::from(temporary);
-        let written = (|| {
-            let mut file = File::create(&temporary)?;
-            file.write_all(&self.to_bytes())?;
-            file.sync_all()?;
-            fs::rename(&temporary, path)?;
-            // The rename is durable only once the directory entry is.
-            if let Some(directory) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-                File::open(directory)?.sync_all()?;
-            }
-            Ok(())
-        })();
-        if written.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
-        written
+        write_bytes_atomic(path, &self.to_bytes())
     }
 
     /// Read a checkpoint written by [`F4Checkpoint::write_atomic`].
@@ -527,6 +510,28 @@ impl<const N: usize, F: FiniteField> F4Checkpoint<N, F> {
         }
         Ok(())
     }
+}
+
+/// Replace `path` by `bytes`: a temporary file beside it, fsync, rename, fsync of the directory.
+pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(format!(".tmp-{}", std::process::id()));
+    let temporary = std::path::PathBuf::from(temporary);
+    let written = (|| {
+        let mut file = File::create(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        fs::rename(&temporary, path)?;
+        // The rename is durable only once the directory entry is.
+        if let Some(directory) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            File::open(directory)?.sync_all()?;
+        }
+        Ok(())
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    written
 }
 
 /// Why a checkpoint could not be read or resumed.
@@ -957,7 +962,7 @@ fn sorted_terms<const N: usize, F: FiniteField>(
     terms
 }
 
-fn input_digest<const N: usize, F: FiniteField>(
+pub(crate) fn input_digest<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
 ) -> [u8; 32] {
     let mut hasher = Sha256::new();
@@ -979,35 +984,35 @@ fn input_digest<const N: usize, F: FiniteField>(
     hasher.finalize()
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn malformed(reason: &'static str) -> CheckpointError {
+pub(crate) fn malformed(reason: &'static str) -> CheckpointError {
     CheckpointError::Malformed { reason }
 }
 
-fn put_u32(out: &mut Vec<u8>, value: u32) {
+pub(crate) fn put_u32(out: &mut Vec<u8>, value: u32) {
     out.extend_from_slice(&value.to_le_bytes());
 }
 
-fn put_u64(out: &mut Vec<u8>, value: u64) {
+pub(crate) fn put_u64(out: &mut Vec<u8>, value: u64) {
     out.extend_from_slice(&value.to_le_bytes());
 }
 
-fn put_str(out: &mut Vec<u8>, text: &str) {
+pub(crate) fn put_str(out: &mut Vec<u8>, text: &str) {
     put_u64(out, text.len() as u64);
     out.extend_from_slice(text.as_bytes());
 }
 
 /// A bounds-checked cursor: every read past the end is [`CheckpointError::Malformed`].
-struct Reader<'a> {
-    bytes: &'a [u8],
-    at: usize,
+pub(crate) struct Reader<'a> {
+    pub(crate) bytes: &'a [u8],
+    pub(crate) at: usize,
 }
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, length: usize) -> Result<&'a [u8], CheckpointError> {
+    pub(crate) fn take(&mut self, length: usize) -> Result<&'a [u8], CheckpointError> {
         let end = self
             .at
             .checked_add(length)
@@ -1018,24 +1023,24 @@ impl<'a> Reader<'a> {
         Ok(slice)
     }
 
-    fn u32(&mut self) -> Result<u32, CheckpointError> {
+    pub(crate) fn u32(&mut self) -> Result<u32, CheckpointError> {
         Ok(u32::from_le_bytes(
             self.take(4)?.try_into().expect("four bytes"),
         ))
     }
 
-    fn u64(&mut self) -> Result<u64, CheckpointError> {
+    pub(crate) fn u64(&mut self) -> Result<u64, CheckpointError> {
         Ok(u64::from_le_bytes(
             self.take(8)?.try_into().expect("eight bytes"),
         ))
     }
 
-    fn usize(&mut self) -> Result<usize, CheckpointError> {
+    pub(crate) fn usize(&mut self) -> Result<usize, CheckpointError> {
         usize::try_from(self.u64()?).map_err(|_| malformed("a count does not fit in usize"))
     }
 
     /// A length prefix, checked against the bytes left so a corrupt count cannot allocate.
-    fn count(&mut self, minimum_item_bytes: usize) -> Result<usize, CheckpointError> {
+    pub(crate) fn count(&mut self, minimum_item_bytes: usize) -> Result<usize, CheckpointError> {
         let count = self.usize()?;
         if count.saturating_mul(minimum_item_bytes.max(1)) > self.bytes.len() - self.at {
             return Err(malformed("a count exceeds the bytes left"));
@@ -1043,7 +1048,7 @@ impl<'a> Reader<'a> {
         Ok(count)
     }
 
-    fn string(&mut self) -> Result<String, CheckpointError> {
+    pub(crate) fn string(&mut self) -> Result<String, CheckpointError> {
         let length = self.count(1)?;
         String::from_utf8(self.take(length)?.to_vec()).map_err(|_| malformed("text is not UTF-8"))
     }
