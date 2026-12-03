@@ -27,6 +27,12 @@ change to `y` may break the public API.
 - `F4Options::signature_id_terms` (#1240), on at every preset: passes `SigF4Options::id_terms`
   through `GradedEngine::Adaptive`. Adding the field breaks an exhaustive `F4Options` literal;
   `..F4Options::default()` is unaffected.
+- `SigF4Options::shared_coefficients` and `F4Reduction::signature_shared_coefficients` (#1415),
+  both on by default: a signature-engine reducer row holds its columns and a reference to its
+  basis element's coefficients, in place of a copy of every term. The basis and every count are
+  unchanged; the call's peak falls by 17–57% on the rows measured and no row is slower. Adding
+  the fields breaks an exhaustive `SigF4Options` or `F4Reduction` literal;
+  `..Default::default()` is unaffected.
 - `grobner::ColumnBasis` and `grobner::f4_columns_reported` (#1342): the Gröbner basis as sparse
   rows over one shared, descending monomial list, at `size_of::<(u32, F)>()` bytes a term, beside
   the `Vec<MultivariatePolynomial>` entry points, which are unchanged. On

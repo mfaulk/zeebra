@@ -1017,6 +1017,31 @@ fn test_signature_id_terms_reach_the_dispatched_signature_engine() {
     assert_eq!(bases[0], bases[1]);
 }
 
+/// #1415: `F4Reduction::signature_shared_coefficients` alone decides whether the signature engine
+/// Adaptive dispatches to shares its reducer rows' coefficients, and the basis is the same.
+#[test]
+fn test_signature_shared_coefficients_reach_the_dispatched_signature_engine() {
+    let system = katsura::<7, Zp32003>();
+    let mut bases = Vec::new();
+    for on in [false, true] {
+        let options = F4Options {
+            reduction: F4Reduction {
+                signature_shared_coefficients: on,
+                ..workers(1).reduction
+            },
+            ..workers(1)
+        };
+        assert_eq!(
+            signature_options::<Zp32003>(&options, 1).shared_coefficients,
+            on
+        );
+        let (basis, report) = f4_signature_reported(&system, GREVLEX, &options);
+        assert_eq!(report.route, SignatureRoute::Signature);
+        bases.push(basis.unwrap());
+    }
+    assert_eq!(bases[0], bases[1]);
+}
+
 /// #1273: a default Adaptive solve over BabyBear takes the signature route, where the lane is on,
 /// and returns the basis it returns with the lane off.
 #[test]

@@ -359,7 +359,7 @@ impl<const N: usize, F: FiniteField> Job<'_, N, F> {
     #[allow(clippy::type_complexity)]
     fn closure(&self) -> (Output<N>, Run, Vec<usize>, Census)
     where
-        F: Sync,
+        F: Send + Sync,
     {
         let workers = self.workers.max(1);
         let shared = RwLock::new(Shared {

@@ -7,7 +7,7 @@ use std::{
     mem::size_of,
     sync::{
         atomic::{AtomicUsize, Ordering as AtomicOrdering},
-        Mutex,
+        Arc, Mutex,
     },
     time::{Duration, Instant},
 };
@@ -19,7 +19,7 @@ use super::{
     SigF4Error, SigF4Options, SigF4Statistics,
 };
 use crate::{
-    fields::ConcurrentJob,
+    fields::{ConcurrentJob, PreparedFactor},
     grobner::{
         buchberger::{minimal_basis_for_interreduction, reduce_grobner_basis_until},
         column_basis::Output,
@@ -110,7 +110,8 @@ struct Element<const N: usize, F> {
 /// An element's terms: by default each monomial with its coefficient and additive hash; under
 /// [`SigF4Options::id_terms`] (#1240) each monomial's run-wide table id beside its coefficient,
 /// the monomial and hash read back from the table. Every term is a batch column, so already
-/// interned.
+/// interned. The coefficients are counted so that a batch's reducer rows can read them in place
+/// ([`SigF4Options::shared_coefficients`], #1415); nothing writes them after the element is made.
 enum Terms<const N: usize, F> {
     Full {
         terms: Vec<(Monomial<N>, F)>,
@@ -118,7 +119,7 @@ enum Terms<const N: usize, F> {
     },
     Ids {
         ids: Vec<u32>,
-        coeffs: Vec<F>,
+        coeffs: Arc<[F]>,
     },
 }
 
@@ -141,7 +142,7 @@ impl<const N: usize, F: FiniteField> Terms<N, F> {
             Terms::Full { terms, .. } => Cow::Borrowed(terms),
             Terms::Ids { ids, coeffs } => Cow::Owned(
                 ids.iter()
-                    .zip(coeffs)
+                    .zip(coeffs.iter())
                     .map(|(&id, &c)| (*table.mono(id), c))
                     .collect(),
             ),
@@ -166,7 +167,7 @@ impl<const N: usize, F: FiniteField> Terms<N, F> {
                     + hashes.capacity() * size_of::<u64>()
             }
             Terms::Ids { ids, coeffs } => {
-                ids.capacity() * size_of::<u32>() + coeffs.capacity() * size_of::<F>()
+                ids.capacity() * size_of::<u32>() + coeffs.len() * size_of::<F>()
             }
         }
     }
@@ -180,9 +181,17 @@ impl<const N: usize, F: FiniteField> Terms<N, F> {
             },
             Terms::Ids { .. } => Terms::Ids {
                 ids: Vec::new(),
-                coeffs: Vec::new(),
+                coeffs: Arc::from(Vec::new()),
             },
         };
+    }
+
+    /// The coefficients themselves, to hold beside the element: id-backed terms only.
+    fn shared_coefficients(&self) -> Option<Arc<[F]>> {
+        match self {
+            Terms::Full { .. } => None,
+            Terms::Ids { coeffs, .. } => Some(Arc::clone(coeffs)),
+        }
     }
 
     /// Bytes of additive hashes, which [`SigF4Statistics::signature_metadata_bytes`] counts.
@@ -1507,6 +1516,31 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.options.id_terms.then_some(&self.column_ids[..])
     }
 
+    /// #1415: whether a batch's reducer rows read their elements' coefficients. Id-backed terms
+    /// only, and not beside a research census that reads the reducer block as field rows.
+    fn shares_coefficients(&self) -> bool {
+        #[cfg(feature = "research-reuse")]
+        if self.reuse.is_some() {
+            return false;
+        }
+        #[cfg(feature = "research-run-test")]
+        if self.options.run_test.is_some() || self.options.row_sketch {
+            return false;
+        }
+        self.options.shared_coefficients && self.options.id_terms
+    }
+
+    /// The coefficients of a reducer row's element, held and not copied.
+    fn coefficients_of(&self, source: RowSource) -> Arc<[F]> {
+        let RowSource::Element(id) = source else {
+            unreachable!("a reducer is a basis-element multiple")
+        };
+        self.basis[id as usize]
+            .terms
+            .shared_coefficients()
+            .expect("shared reducer rows run under id-backed terms")
+    }
+
     /// Regular elimination: each target, in increasing signature order, is fully reduced by
     /// pivots of strictly smaller signature — reducer multiples, or earlier targets of this batch
     /// (Lairez Algorithm 8 line 98). Returns the new elements in signature order.
@@ -1541,6 +1575,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }
             }
         }
+        // #1415: a shared reducer row keeps its handles, which are its columns, and takes no copy
+        // of its element's coefficients; only the targets are built as field rows here.
+        let mut handles = handles;
+        let reducer_columns: Vec<Vec<u32>> = if self.shares_coefficients() {
+            handles.split_off(target_count)
+        } else {
+            Vec::new()
+        };
         let mut sparse_rows: Vec<Vec<(u32, F)>> = rows
             .iter()
             .zip(handles)
@@ -1555,14 +1597,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .map(|r| r.sig)
             .zip(sparse_rows)
             .collect();
-        debug_assert_eq!(reducer_rows.len(), reducer_count);
+        debug_assert_eq!(reducer_rows.len() + reducer_columns.len(), reducer_count);
         for (k, entries) in reducer_rows.iter().enumerate() {
             reducer_at[entries[0].0 as usize] = k as u32;
+        }
+        for (k, columns) in reducer_columns.iter().enumerate() {
+            reducer_at[columns[0] as usize] = k as u32;
         }
 
         // #945, #1183, #1408: the reducer block in lane form, when the options and the field
         // allow it and the batch is large enough (#1123). A field has at most one of the lanes.
         let entries: usize = reducer_rows.iter().map(Vec::len).sum::<usize>()
+            + reducer_columns.iter().map(Vec::len).sum::<usize>()
             + targets.iter().map(|t| t.1.len()).sum::<usize>();
         let small = || {
             self.options
@@ -1622,14 +1668,36 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(not(feature = "research-reuse"))]
         let field_copies = lane.is_none();
         #[cfg(feature = "research-sigf4-split")]
-        let reducer_entries: u64 = reducer_rows.iter().map(|r| r.len() as u64).sum();
+        let reducer_entries: u64 = reducer_rows.iter().map(|r| r.len() as u64).sum::<u64>()
+            + reducer_columns.iter().map(|r| r.len() as u64).sum::<u64>();
         #[cfg(feature = "research-lane-census")]
         let census_start = super::lane_census::ticks();
+        let mut shared_rows: Vec<SharedRow<F>> = Vec::new();
         let lane_rows: Vec<LaneRow> = match &lane {
-            None => Vec::new(),
+            None => {
+                shared_rows = reducer_columns
+                    .into_iter()
+                    .zip(&rows[target_count..])
+                    .map(|(columns, row)| SharedRow {
+                        columns,
+                        coefficients: self.coefficients_of(row.source),
+                    })
+                    .collect();
+                Vec::new()
+            }
             Some(lane) if field_copies => reducer_rows
                 .iter()
                 .map(|row| LaneRow::from_monic(lane, lane.kernel(), row))
+                .collect(),
+            // #1415: each lane row from its own field row, one at a time, so the block is never
+            // held whole in field form.
+            Some(lane) if !reducer_columns.is_empty() => reducer_columns
+                .into_iter()
+                .zip(&rows[target_count..])
+                .map(|(columns, row)| {
+                    let row = self.terms_of(row.source).entries(columns, |h| h);
+                    LaneRow::from_monic(lane, lane.kernel(), &row)
+                })
                 .collect(),
             Some(lane) => std::mem::take(&mut reducer_rows)
                 .into_iter()
@@ -1647,6 +1715,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let block = ReducerBlock {
             order,
             rows: &reducer_rows,
+            shared: &shared_rows,
             sigs: &reducer_sigs,
             at: &reducer_at,
             ncols,
@@ -2494,10 +2563,21 @@ fn finish_batch<const N: usize, F: FiniteField>(
         .collect()
 }
 
+/// #1415: a reducer multiple as its columns, lead first, beside its basis element's own
+/// coefficients: the multiple of a monic element by a monomial has the element's coefficients in
+/// the element's term order.
+pub(super) struct SharedRow<F> {
+    columns: Vec<u32>,
+    coefficients: Arc<[F]>,
+}
+
 /// The batch's reducer multiples, one per lead column, with their signatures.
 pub(super) struct ReducerBlock<'a, const N: usize, F> {
     pub(super) order: MonomialOrder,
     pub(super) rows: &'a [Vec<(u32, F)>],
+    /// #1415: the same rows sharing their elements' coefficients, when the batch reduces in the
+    /// field under [`SigF4Options::shared_coefficients`]; `rows` is then empty.
+    pub(super) shared: &'a [SharedRow<F>],
     pub(super) sigs: &'a [Signature<N>],
     pub(super) at: &'a [u32],
     pub(super) ncols: usize,
@@ -2554,9 +2634,10 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
             return None;
         }
         let r = self.at[c] as usize;
-        Some(match &self.lane {
-            Some((_, rows)) => PivotRow::Lane(&rows[r]),
-            None => PivotRow::Field(self.rows[r].as_slice()),
+        Some(match (&self.lane, self.shared.get(r)) {
+            (Some((_, rows)), _) => PivotRow::Lane(&rows[r]),
+            (None, Some(row)) => PivotRow::Shared(&row.columns, &row.coefficients),
+            (None, None) => PivotRow::Field(self.rows[r].as_slice()),
         })
     }
 
@@ -2593,7 +2674,15 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
                 super::lane_census::back(census_start, row.len());
                 row
             }
-            _ => self.rows[k].clone(),
+            _ => match self.shared.get(k) {
+                Some(row) => row
+                    .columns
+                    .iter()
+                    .copied()
+                    .zip(row.coefficients.iter().copied())
+                    .collect(),
+                None => self.rows[k].clone(),
+            },
         }
     }
 
@@ -2638,19 +2727,17 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
 /// A pivot in whichever representation its batch reduces in.
 pub(super) enum PivotRow<'p, F> {
     Field(&'p [(u32, F)]),
+    /// #1415: a field row as its columns and its coefficients apart, both lead first.
+    Shared(&'p [u32], &'p [F]),
     Lane(&'p LaneRow),
 }
 
 impl<F> PivotRow<'_, F> {
     /// Products one application costs: the entries right of the lead.
-    #[cfg(any(
-        feature = "research-sigf4-split",
-        feature = "research-sigf4-replay",
-        feature = "research-run-test"
-    ))]
     pub(super) fn products(&self) -> u64 {
         match self {
             PivotRow::Field(row) => row.len() as u64 - 1,
+            PivotRow::Shared(columns, _) => columns.len() as u64 - 1,
             PivotRow::Lane(row) => row.nonzeros(),
         }
     }
@@ -2725,25 +2812,39 @@ impl<F: FiniteField> Workspace<F> {
             return lane.reduce(entries, |c| {
                 pivot(c).map(|p| match p {
                     PivotRow::Lane(row) => row,
-                    PivotRow::Field(_) => unreachable!("a field pivot in a lane workspace"),
+                    PivotRow::Field(_) | PivotRow::Shared(..) => {
+                        unreachable!("a field pivot in a lane workspace")
+                    }
                 })
             });
         }
-        self.reduce(entries, |c| {
-            pivot(c).map(|p| match p {
-                PivotRow::Field(row) => row,
-                PivotRow::Lane(_) => unreachable!("a lane pivot in a field workspace"),
-            })
-        })
+        self.reduce_field(entries, pivot)
     }
 
     /// Reduces `entries` column by column with whatever `pivot` offers (monic rows, lead first);
     /// returns the remaining entries in column order and the multiply-accumulates spent. Pivot
     /// tails only reach columns to the right, so a column is final once passed.
+    #[inline]
     pub(super) fn reduce<'p>(
         &mut self,
         entries: &[(u32, F)],
         mut pivot: impl FnMut(usize) -> Option<&'p [(u32, F)]>,
+    ) -> Reduced<F>
+    where
+        F: 'p,
+    {
+        self.reduce_field(entries, |c| pivot(c).map(PivotRow::Field))
+    }
+
+    /// [`Self::reduce`] against field pivots in either form (#1415): `(column, coefficient)`
+    /// entries, or columns and coefficients apart.
+    ///
+    /// # Panics
+    /// On a lane workspace or a lane pivot.
+    fn reduce_field<'p>(
+        &mut self,
+        entries: &[(u32, F)],
+        mut pivot: impl FnMut(usize) -> Option<PivotRow<'p, F>>,
     ) -> Reduced<F>
     where
         F: 'p,
@@ -2793,25 +2894,54 @@ impl<F: FiniteField> Workspace<F> {
                             c,
                             ncols,
                             applied,
-                            row.len() - 1,
+                            row.products() as usize,
                         );
                         applied += 1;
                         nonzeros -= 1;
                     }
                     let factor = coefficient.prepare_factor();
-                    for (cc, v) in &row[1..] {
-                        let cc = *cc as usize;
-                        #[cfg(feature = "research-work")]
-                        let before = self.acc[cc].is_zero();
-                        self.acc[cc] -= v.mul_prepared(&factor);
-                        #[cfg(feature = "research-work")]
-                        {
+                    // The density trace counts cells as they change, so it keeps the plain loop.
+                    #[cfg(feature = "research-work")]
+                    macro_rules! subtract {
+                        ($column:expr, $value:expr) => {{
+                            let cc = $column as usize;
+                            let before = self.acc[cc].is_zero();
+                            self.acc[cc] -= $value.mul_prepared(&factor);
                             nonzeros += usize::from(before);
                             nonzeros -= usize::from(self.acc[cc].is_zero());
-                        }
-                        self.touched[cc >> 6] |= 1 << (cc & 63);
+                            self.touched[cc >> 6] |= 1 << (cc & 63);
+                        }};
                     }
-                    products += (row.len() - 1) as u64;
+                    match row {
+                        #[cfg(not(feature = "research-work"))]
+                        PivotRow::Field(row) => {
+                            let touched = &mut self.touched;
+                            subtract_field(&mut self.acc, row, &factor, |cc| {
+                                touched[cc >> 6] |= 1 << (cc & 63)
+                            });
+                        }
+                        #[cfg(feature = "research-work")]
+                        PivotRow::Field(row) => {
+                            for (cc, v) in &row[1..] {
+                                subtract!(*cc, v);
+                            }
+                        }
+                        #[cfg(not(feature = "research-work"))]
+                        PivotRow::Shared(columns, values) => {
+                            let touched = &mut self.touched;
+                            subtract_shared(&mut self.acc, columns, values, &factor, |cc| {
+                                touched[cc >> 6] |= 1 << (cc & 63)
+                            });
+                        }
+                        #[cfg(feature = "research-work")]
+                        PivotRow::Shared(columns, values) => {
+                            for (cc, v) in columns[1..].iter().zip(&values[1..]) {
+                                subtract!(*cc, v);
+                            }
+                        }
+                        PivotRow::Lane(_) => unreachable!("a lane pivot in a field workspace"),
+                    }
+                    products += row.products();
                 }
                 None => {
                     #[cfg(feature = "research-work")]
@@ -2835,6 +2965,89 @@ impl<F: FiniteField> Workspace<F> {
     }
 }
 
+/// `acc[column] -= coefficient * factor` over a field pivot's entries right of its lead, with
+/// `touch` told each column.
+///
+/// Out of line and two entries to a step, after an odd one out, for the code that compiles to
+/// (#1415); the arithmetic is unchanged. With one entry to a step the compiler may advance the
+/// row by an index and `inc`, which keeps the carry flag and so waits for the product before
+/// it: one product per multiply latency, 1.2 to 1.33 times the call on Katsura-12 at 2^64 - 59.
+/// Inlined into the reduction loop, which loop gets that changes with the code around it. A step
+/// of two advances by `add`, which waits for nothing.
+#[inline(never)]
+fn subtract_field<F: FiniteField>(
+    acc: &mut [F],
+    row: &[(u32, F)],
+    factor: &PreparedFactor<F>,
+    mut touch: impl FnMut(usize),
+) {
+    let row = &row[1..];
+    let mut subtract = |cc: u32, v: &F| {
+        let cc = cc as usize;
+        acc[cc] -= v.mul_prepared(factor);
+        touch(cc);
+    };
+    let odd = row.len() % 2;
+    if odd == 1 {
+        subtract(row[0].0, &row[0].1);
+    }
+    for pair in row[odd..].as_chunks::<2>().0 {
+        subtract(pair[0].0, &pair[0].1);
+        subtract(pair[1].0, &pair[1].1);
+    }
+}
+
+/// [`subtract_field`] for a pivot whose columns and coefficients are apart (#1415). This form
+/// is slow inlined whatever its step (1.19 to 1.24 times the call).
+#[inline(never)]
+fn subtract_shared<F: FiniteField>(
+    acc: &mut [F],
+    columns: &[u32],
+    values: &[F],
+    factor: &PreparedFactor<F>,
+    mut touch: impl FnMut(usize),
+) {
+    debug_assert_eq!(columns.len(), values.len(), "a coefficient per column");
+    prefetch_ahead(columns);
+    prefetch_ahead(values);
+    let (columns, values) = (&columns[1..], &values[1..]);
+    let mut subtract = |cc: u32, v: &F| {
+        let cc = cc as usize;
+        acc[cc] -= v.mul_prepared(factor);
+        touch(cc);
+    };
+    let odd = columns.len() % 2;
+    if odd == 1 {
+        subtract(columns[0], &values[0]);
+    }
+    let pairs = columns[odd..].as_chunks::<2>().0;
+    for (columns, values) in pairs.iter().zip(values[odd..].as_chunks::<2>().0) {
+        subtract(columns[0], &values[0]);
+        subtract(columns[1], &values[1]);
+    }
+}
+
+/// Asks for the two cache lines after a slice's first, where the target has a prefetch.
+///
+/// A shared pivot is two arrays, so each application starts two streams the hardware prefetcher
+/// has to find, against a field pivot's one (#1415).
+#[inline(always)]
+fn prefetch_ahead<T>(slice: &[T]) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use core::arch::x86_64::{_mm_prefetch, _MM_HINT_T0};
+        let first = slice.as_ptr().cast::<i8>();
+        // SAFETY: a prefetch reads no memory and faults on no address.
+        #[allow(unused_unsafe)]
+        unsafe {
+            _mm_prefetch::<_MM_HINT_T0>(first.wrapping_add(64));
+            _mm_prefetch::<_MM_HINT_T0>(first.wrapping_add(128));
+        }
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = slice;
+}
+
 /// How many cells [`Workspace::reduce_scanning`] tests at once while skipping a run of zeros.
 const SCAN_STRIDE: usize = 8;
 
@@ -2845,7 +3058,7 @@ impl<F: FiniteField> Workspace<F> {
     fn reduce_scanning<'p>(
         &mut self,
         entries: &[(u32, F)],
-        mut pivot: impl FnMut(usize) -> Option<&'p [(u32, F)]>,
+        mut pivot: impl FnMut(usize) -> Option<PivotRow<'p, F>>,
     ) -> Reduced<F>
     where
         F: 'p,
@@ -2880,11 +3093,19 @@ impl<F: FiniteField> Workspace<F> {
             match pivot(c) {
                 Some(row) => {
                     let factor = coefficient.prepare_factor();
-                    for (cc, v) in &row[1..] {
-                        self.acc[*cc as usize] -= v.mul_prepared(&factor);
-                    }
-                    products += (row.len() - 1) as u64;
-                    tail = tail.max(row.last().map_or(0, |e| e.0 as usize + 1));
+                    let last = match row {
+                        PivotRow::Field(row) => {
+                            subtract_field(&mut self.acc, row, &factor, |_| {});
+                            row.last().map(|e| e.0)
+                        }
+                        PivotRow::Shared(columns, values) => {
+                            subtract_shared(&mut self.acc, columns, values, &factor, |_| {});
+                            columns.last().copied()
+                        }
+                        PivotRow::Lane(_) => unreachable!("a lane pivot in a field workspace"),
+                    };
+                    products += row.products();
+                    tail = tail.max(last.map_or(0, |c| c as usize + 1));
                 }
                 None => out.push((c as u32, coefficient)),
             }
@@ -2984,7 +3205,7 @@ mod lane_rule_tests {
 
 #[cfg(test)]
 mod scan_tests {
-    use super::{LaneReuse, Workspace, SCAN_CELLS_PER_PRODUCT, SCAN_STRIDE};
+    use super::{LaneReuse, PivotRow, Workspace, SCAN_CELLS_PER_PRODUCT, SCAN_STRIDE};
     use crate::{
         fields::{Zp13, Zp18446744069414584321},
         FiniteField,
@@ -3057,6 +3278,33 @@ mod scan_tests {
     #[test]
     fn test_scanning_matches_touched_words_over_goldilocks() {
         agree::<Zp18446744069414584321>(2, 18_446_744_069_414_584_321);
+    }
+
+    /// #1415: pivots given as columns and coefficients apart reduce a row to the row and product
+    /// count the same pivots give as `(column, coefficient)` entries, in both field workspaces.
+    #[test]
+    fn test_shared_pivots_reduce_as_field_pivots() {
+        type F = Zp18446744069414584321;
+        let mut rng = StdRng::seed_from_u64(3);
+        for ncols in [1, SCAN_STRIDE + 1, 3 * SCAN_STRIDE + 5, 200] {
+            for mut workspace in [Workspace::<F>::new(ncols), Workspace::scanning(ncols)] {
+                for _ in 0..20 {
+                    let (pivots, target) =
+                        instance::<F>(&mut rng, ncols, 18_446_744_069_414_584_321);
+                    let apart: Vec<Option<(Vec<u32>, Vec<F>)>> = pivots
+                        .iter()
+                        .map(|p| p.as_ref().map(|row| row.iter().copied().unzip()))
+                        .collect();
+                    let expected = workspace.reduce(&target, |c| pivots[c].as_deref());
+                    let shared = workspace.reduce_pivots(&target, |c| {
+                        apart[c]
+                            .as_ref()
+                            .map(|(columns, values)| PivotRow::Shared(columns, values))
+                    });
+                    assert_eq!(shared, expected, "{ncols} columns");
+                }
+            }
+        }
     }
 
     /// #1407: a pivot's tail extends the scan past the target's own last column, and a lone

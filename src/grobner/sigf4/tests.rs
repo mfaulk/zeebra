@@ -1461,6 +1461,113 @@ fn test_id_terms_shrink_the_basis_terms() {
     assert!(ids < full / 4, "ids {ids} against full {full}");
 }
 
+/// #1415: the run whose reducer rows read their elements' coefficients against the same run with
+/// a copy in every row, under `options`: the same pairs, batches (rows and outcomes, term for
+/// term), counters and reduced basis.
+fn shared_coefficients_agree<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+) {
+    let run = |shared_coefficients| {
+        let options = SigF4Options {
+            shared_coefficients,
+            check_signatures: true,
+            ..options.clone()
+        };
+        sig_f4_reported(system, GREVLEX, &options)
+    };
+    let (expected, before) = run(false);
+    let (actual, after) = run(true);
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.signature_basis_term_bytes,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.claim_peak_live_bytes,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before), "counters differ");
+}
+
+/// #1415: reducer rows that read their elements' coefficients keep every batch, work counter and
+/// basis at a 31-bit and a 64-bit prime, at one worker and four, in the lane and out of it, with
+/// the column scan and without, and under full terms, where the switch has nothing to share.
+#[test]
+fn test_shared_coefficients_keep_the_batches_counters_and_basis() {
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    let serial = SigF4Options::default();
+    let design2 = SigF4Options {
+        workers: 4,
+        ..serial.clone()
+    };
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..serial.clone()
+    };
+    for options in [&serial, &design2, &cascade] {
+        shared_coefficients_agree(&katsura::<7, Mersenne31>(), options);
+        shared_coefficients_agree(&eco::<8, Mersenne31>(), options);
+        shared_coefficients_agree(&katsura::<7, Prime64>(), options);
+        shared_coefficients_agree(&eco::<8, Prime64>(), options);
+        shared_coefficients_agree(&noon::<5, Goldilocks>(), options);
+        let every_batch_in_the_lane = SigF4Options {
+            prime31_lane_min_reuse: 0,
+            ..options.clone()
+        };
+        shared_coefficients_agree(&katsura::<7, Mersenne31>(), &every_batch_in_the_lane);
+        let no_lane = SigF4Options {
+            prime31_lane: false,
+            ..options.clone()
+        };
+        shared_coefficients_agree(&katsura::<7, Mersenne31>(), &no_lane);
+        let touched = SigF4Options {
+            column_scan: false,
+            ..options.clone()
+        };
+        shared_coefficients_agree(&katsura::<7, Prime64>(), &touched);
+        let full_terms = SigF4Options {
+            id_terms: false,
+            ..options.clone()
+        };
+        shared_coefficients_agree(&katsura::<6, Prime64>(), &full_terms);
+    }
+}
+
+/// #1415: shared reducer coefficients are on by default, on the forced engine and through the
+/// dispatcher at every preset.
+#[test]
+fn test_shared_coefficients_are_on_by_default() {
+    assert!(SigF4Options::default().shared_coefficients);
+    for options in [
+        crate::grobner::F4Options::default(),
+        crate::grobner::F4Options::recommended(),
+        crate::grobner::F4Options::baseline(),
+    ] {
+        assert!(options.reduction.signature_shared_coefficients);
+        assert!(super::dispatch::signature_options::<Zp32003>(&options, 1).shared_coefficients);
+    }
+}
+
 /// #1240: id-backed terms are the default, on the forced engine and through the dispatcher.
 #[test]
 fn test_id_terms_are_on_by_default() {
