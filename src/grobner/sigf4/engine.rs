@@ -683,6 +683,9 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
                 .collect();
             usage.census_early_stop(&basis, &inputs, order, limit);
         }
+        if let Some(limit) = options.past_lead.filter(|_| !inconsistent) {
+            usage.census_past_lead(&basis, order, limit);
+        }
         engine.stats.usage = usage.finish(engine.inputs.len());
         engine.stats.usage.minimal_selection = best;
         engine.stats.usage.minimal_elements = kept;
