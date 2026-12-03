@@ -209,11 +209,116 @@ impl LaneCensus {
     }
 }
 
+/// #1572's pivot sample: windows of the 31-bit lane's sparse-arm applications, for the
+/// standalone screen of `examples/sparse_arm_screen`. Pivots are numbered within the sample, a
+/// pivot applied twice in one batch is stored once, and nothing is timed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SparseSample {
+    /// Each sampled pivot's columns right of the lead, ascending, and its raw values.
+    pub pivots: Vec<(Vec<u32>, Vec<u32>)>,
+    /// Runs of consecutive sampled applications within one target row, in order, as
+    /// `(pivot, ordinal)`. The ordinal counts the row's pivot applications before this one, on
+    /// every arm, so it is at least the products any cell of the row has taken.
+    pub rows: Vec<Vec<(u32, u32)>>,
+}
+
+impl SparseSample {
+    /// Products the sampled applications cost.
+    pub fn products(&self) -> u64 {
+        self.rows
+            .iter()
+            .flatten()
+            .map(|&(p, _)| self.pivots[p as usize].0.len() as u64)
+            .sum()
+    }
+}
+
+/// What [`sample`] keeps: of every `every` sparse-arm applications, counted across the run, the
+/// first `window`, while the sample holds fewer than `max_products` products. Applications are
+/// kept in proportion to where the run makes them, in runs that keep their order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sampling {
+    pub every: u64,
+    pub window: u64,
+    pub max_products: u64,
+}
+
+#[derive(Default)]
+struct Sampler {
+    sampling: Option<Sampling>,
+    sample: SparseSample,
+    products: u64,
+    /// Sparse-arm applications so far.
+    applications: u64,
+    /// Whether the last application of the current target row was kept.
+    open: bool,
+    ordinal: u32,
+    /// The current batch's pivots by heap address, each with its sample indices.
+    seen: std::collections::HashMap<usize, Vec<u32>>,
+}
+
+impl Sampler {
+    fn batch(&mut self) {
+        self.seen.clear();
+    }
+
+    fn row_begin(&mut self) {
+        self.ordinal = 0;
+        self.open = false;
+    }
+
+    fn pivot(&mut self, row: Option<&LaneRow>, applied: bool) {
+        let Some(sampling) = self.sampling else {
+            return;
+        };
+        if let Some((columns, values)) =
+            row.and_then(|r| Some((r.census_sparse_columns()?, r.census_sparse_values_31()?)))
+        {
+            let k = self.applications;
+            self.applications += 1;
+            let keep = k % sampling.every.max(1) < sampling.window
+                && self.products < sampling.max_products;
+            if keep {
+                let index = self.index(columns, values);
+                self.products += columns.len() as u64;
+                if !self.open {
+                    self.sample.rows.push(Vec::new());
+                }
+                if let Some(run) = self.sample.rows.last_mut() {
+                    run.push((index, self.ordinal));
+                }
+            }
+            self.open = keep;
+        }
+        if applied {
+            self.ordinal += 1;
+        }
+    }
+
+    /// The pivot's index in the sample. A pivot lives as long as its batch, so its heap address
+    /// names it within the batch; contents are compared too, so a reused address cannot alias.
+    fn index(&mut self, columns: &[u32], values: &[u32]) -> u32 {
+        let pivots = &mut self.sample.pivots;
+        let known = self.seen.entry(columns.as_ptr() as usize).or_default();
+        if let Some(&k) = known.iter().find(|&&k| {
+            let (c, v) = &pivots[k as usize];
+            c.as_slice() == columns && v.as_slice() == values
+        }) {
+            return k;
+        }
+        let k = pivots.len() as u32;
+        pivots.push((columns.to_vec(), values.to_vec()));
+        known.push(k);
+        k
+    }
+}
+
 #[derive(Default)]
 struct State {
     on: bool,
     detail: Detail,
     census: LaneCensus,
+    sampler: Sampler,
     /// Whether the batch being eliminated reduces in a lane.
     lane_batch: bool,
     row_start: u64,
@@ -269,6 +374,24 @@ pub fn finish() -> LaneCensus {
     STATE.with_borrow_mut(|s| std::mem::take(s).census)
 }
 
+/// After [`start`]: also keep #1572's [`SparseSample`] under `sampling`, until [`finish_sampled`].
+pub fn sample(sampling: Sampling) {
+    STATE.with_borrow_mut(|s| {
+        s.sampler = Sampler {
+            sampling: Some(sampling),
+            ..Sampler::default()
+        };
+    });
+}
+
+/// [`finish`], and the sample [`sample`] asked for, empty if it did not.
+pub fn finish_sampled() -> (LaneCensus, SparseSample) {
+    STATE.with_borrow_mut(|s| {
+        let state = std::mem::take(s);
+        (state.census, state.sampler.sample)
+    })
+}
+
 /// A batch whose reducer block was put in lane form from `started` on, or left as field rows
 /// when `lane_rows` is `None`.
 pub(super) fn batch(
@@ -284,6 +407,7 @@ pub(super) fn batch(
             return;
         }
         s.lane_batch = lane_rows.is_some();
+        s.sampler.batch();
         let path = s.path();
         path.batches += 1;
         path.reducer_rows += reducer_rows as u64;
@@ -310,6 +434,7 @@ pub(super) fn row_begin(entries: usize) {
         path.targets += 1;
         path.target_entries += entries as u64;
         s.after = None;
+        s.sampler.row_begin();
         s.row_start = ticks();
         s.last = s.row_start;
     });
@@ -350,6 +475,11 @@ pub(super) fn pivot<F>(pivot: Option<&PivotRow<'_, F>>) {
                 None => {}
             }
         }
+        let lane_row = match pivot {
+            Some(PivotRow::Lane(row)) => Some(*row),
+            _ => None,
+        };
+        s.sampler.pivot(lane_row, pivot.is_some());
         let count = s.census.arm(arm);
         count.applications += 1;
         count.products += products;
@@ -599,6 +729,56 @@ mod tests {
             counted_stats.coefficient_products
         );
         assert_eq!(plain_stats.batches, counted_stats.batches);
+    }
+
+    // Sampling every row of every batch keeps every sparse-arm product and changes no count; a
+    // narrower sample keeps a subset, and every row's ordinals increase.
+    #[test]
+    fn test_sample_holds_the_sparse_arms_applications() {
+        let system = eco::<7, Zp2147483647>();
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let options = SigF4Options {
+            prime31_lane_min_reuse: 0,
+            ..SigF4Options::default()
+        };
+        let (plain, ..) = counted(&system, 0, Detail::Batches);
+        let run = |sampling| {
+            start(Detail::Batches);
+            sample(sampling);
+            let (result, _) = sig_f4_reported(&system, order, &options);
+            result.expect("the run completes");
+            finish_sampled()
+        };
+        let (census, all) = run(Sampling {
+            every: 1,
+            window: 1,
+            max_products: u64::MAX,
+        });
+        for (a, b) in plain.fields().iter().zip(census.fields()) {
+            if !a.0.ends_with("_ticks") {
+                assert_eq!(a, &b);
+            }
+        }
+        assert!(census.sparse.products > 0);
+        assert_eq!(all.products(), census.sparse.products);
+        for (columns, values) in &all.pivots {
+            assert_eq!(columns.len(), values.len());
+            assert!(columns.windows(2).all(|w| w[0] < w[1]));
+            assert!(values.iter().all(|&v| v < (1 << 31) - 1));
+        }
+        for row in &all.rows {
+            assert!(row.windows(2).all(|w| w[0].1 < w[1].1));
+        }
+        let applications: usize = all.rows.iter().map(Vec::len).sum();
+        assert_eq!(applications as u64, census.sparse.applications);
+        let (_, some) = run(Sampling {
+            every: 10,
+            window: 3,
+            max_products: 1000,
+        });
+        assert!(some.products() > 0 && some.products() < all.products());
+        // Runs of at most three, from every tenth application on.
+        assert!(some.rows.iter().all(|run| (1..=3).contains(&run.len())));
     }
 
     // Nothing is counted before `start` or after `finish`.
