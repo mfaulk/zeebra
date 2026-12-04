@@ -376,4 +376,6 @@ above 1.02) holds. The outcome is **reject the gate**.
 - **For the bench host.** The items in §6.4 stand: a pinned run of `rows.txt` with peak RSS, and the
   16-worker symbolic share. They can now include `flat-gated` beside `flat`, since the gated arm
   reports per batch which batches kept their ids.
+- **The bench host's first read** of `flat` at 2³¹ − 1, with packed keys off and on, is
+  [`m39-u-flat-reuse.md`](m39-u-flat-reuse.md) (#1608).
 
