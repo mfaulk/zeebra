@@ -1,0 +1,453 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 8512d4ee..3b1d23e0 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -119,6 +119,11 @@ research-sigf4-usage = ["research-sigf4"]
+ # chosen per serial run. Its comparison reads a thread-local, so it is off in every timed binary.
+ research-sigf4-variants = ["research-sigf4"]
+ 
++# #1410's probe study of the signature engine's monomial table: probes, entry compares and a
++# table-only cache simulation per lookup, printed to stderr when a table drops. Off in every timed
++# binary.
++research-sigf4-probes = ["research-sigf4"]
++
+ # #1031's reduced-multiple reuse census (`grobner::reuse_census`): replays every batch with its
+ # reducer block as built and tail-reduced, on the signature engine (opt-in per run) and, through
+ # a batch observer, the conventional one. Off in every timed binary. Also #1198's count for a dense
+diff --git a/src/grobner/sigf4/mod.rs b/src/grobner/sigf4/mod.rs
+index f081ef2f..ea179326 100644
+--- a/src/grobner/sigf4/mod.rs
++++ b/src/grobner/sigf4/mod.rs
+@@ -44,6 +44,8 @@ pub mod row_sketch;
+ pub mod run_test;
+ pub mod signature;
+ mod table;
++#[cfg(feature = "research-sigf4-probes")]
++mod table_probes;
+ #[cfg(feature = "research-reuse")]
+ pub mod tail_store;
+ #[cfg(feature = "research-sigf4-replay")]
+diff --git a/src/grobner/sigf4/table.rs b/src/grobner/sigf4/table.rs
+index 638b04de..07b65055 100644
+--- a/src/grobner/sigf4/table.rs
++++ b/src/grobner/sigf4/table.rs
+@@ -91,8 +91,11 @@ pub(super) struct MonomialTable<const N: usize> {
+     prefetch: TablePrefetch,
+     #[cfg(test)]
+     prefetches: u64,
++    #[cfg(feature = "research-sigf4-probes")]
++    probes: super::table_probes::Probes,
+ }
+ 
++
+ /// The packed index: a key per id, open addressing over the keys, and each id's batch stamp and
+ /// first-occurrence id, which the hashed table keeps in [`Entry`].
+ struct Packed {
+@@ -225,6 +228,8 @@ impl<const N: usize> Default for MonomialTable<N> {
+             prefetch: TablePrefetch::Off,
+             #[cfg(test)]
+             prefetches: 0,
++            #[cfg(feature = "research-sigf4-probes")]
++            probes: super::table_probes::Probes::new(size_of::<Entry<N>>()),
+         }
+     }
+ }
+@@ -430,6 +435,9 @@ impl<const N: usize> MonomialTable<N> {
+     #[inline]
+     pub(super) fn intern(&mut self, m: Monomial<N>, h: u64, work: &mut Vec<u32>) -> u32 {
+         let id = self.find_or_insert(m, h);
++        #[cfg(feature = "research-sigf4-probes")]
++        self.probes
++            .local(id, true, self.entries[id as usize].stamp == self.stamp);
+         self.local(id, work)
+     }
+ 
+@@ -443,6 +451,8 @@ impl<const N: usize> MonomialTable<N> {
+         hm: u64,
+         work: &mut Vec<u32>,
+     ) -> u32 {
++        #[cfg(feature = "research-sigf4-probes")]
++        self.probes.source(id);
+         let entry = &self.entries[id as usize];
+         let (m, h) = (entry.mono * *mult, entry.hash.wrapping_add(hm));
+         self.intern(m, h, work)
+@@ -461,6 +471,8 @@ impl<const N: usize> MonomialTable<N> {
+             }
+             return *mark as u32;
+         }
++        #[cfg(feature = "research-sigf4-probes")]
++        self.probes.local(id, false, false);
+         let entry = &mut self.entries[id as usize];
+         if entry.stamp != stamp {
+             entry.stamp = stamp;
+@@ -491,14 +503,26 @@ impl<const N: usize> MonomialTable<N> {
+         let tag = h << 32;
+         let mask = self.slots.len() - 1;
+         let mut slot = self.home(h);
++        #[cfg(feature = "research-sigf4-probes")]
++        let mut length = 0u64;
+         loop {
+             let s = self.slots[slot];
++            #[cfg(feature = "research-sigf4-probes")]
++            {
++                self.probes.slot(slot, length);
++                length += 1;
++            }
+             if s == 0 {
+                 break;
+             }
+             if s & !0xffff_ffff == tag {
+                 let id = (s as u32) - 1;
+-                if self.entries[id as usize].mono == m {
++                let equal = self.entries[id as usize].mono == m;
++                #[cfg(feature = "research-sigf4-probes")]
++                self.probes.compare(id, equal);
++                if equal {
++                    #[cfg(feature = "research-sigf4-probes")]
++                    self.probes.end(id, length, true);
+                     return id;
+                 }
+             }
+@@ -514,6 +538,19 @@ impl<const N: usize> MonomialTable<N> {
+         });
+         self.reducers.push((NONE, 0));
+         self.slots[slot] = tag | u64::from(id + 1);
++        #[cfg(feature = "research-sigf4-probes")]
++        {
++            self.probes.end(id, length, false);
++            self.probes.finish(self.slots.len(), self.entries.len());
++            self.probes.exponent(
++                self.entries[id as usize]
++                    .mono
++                    .exponents
++                    .iter()
++                    .copied()
++                    .max(),
++            );
++        }
+         if 2 * self.entries.len() > self.slots.len() {
+             self.grow();
+         }
+@@ -527,6 +564,11 @@ impl<const N: usize> MonomialTable<N> {
+     }
+ 
+     fn grow(&mut self) {
++        #[cfg(feature = "research-sigf4-probes")]
++        {
++            self.probes.grow();
++            self.probes.finish(self.slots.len() * 2, self.entries.len());
++        }
+         let size = self.slots.len() * 2;
+         self.slots = vec![0; size];
+         self.shift -= 1;
+diff --git a/src/grobner/sigf4/table_probes.rs b/src/grobner/sigf4/table_probes.rs
+new file mode 100644
+index 00000000..9b0e01e7
+--- /dev/null
++++ b/src/grobner/sigf4/table_probes.rs
+@@ -0,0 +1,305 @@
++//! #1410's probe study of [`super::table::MonomialTable`] (`research-sigf4-probes`).
++//!
++//! Counts the slots read and the entries compared per lookup, and replays the table's own line
++//! touches through a few set-associative LRU caches. The caches see nothing but the table, so their
++//! miss rates are a lower bound on a real core's and a locality proxy, not a counter reading. One
++//! JSON line goes to stderr when the table drops.
++
++/// Bytes per cache line.
++const LINE: usize = 64;
++
++/// One LRU set-associative cache over line addresses.
++struct Cache {
++    name: &'static str,
++    ways: usize,
++    sets: usize,
++    tags: Vec<u64>,
++    ages: Vec<u64>,
++    clock: u64,
++}
++
++impl Cache {
++    fn new(name: &'static str, bytes: usize, ways: usize) -> Self {
++        let sets = bytes / LINE / ways;
++        Self {
++            name,
++            ways,
++            sets,
++            tags: vec![u64::MAX; sets * ways],
++            ages: vec![0; sets * ways],
++            clock: 0,
++        }
++    }
++
++    /// Touches `line`; true on a hit.
++    fn touch(&mut self, line: u64) -> bool {
++        self.clock += 1;
++        let set = (line as usize) % self.sets;
++        let base = set * self.ways;
++        let (tags, ages) = (
++            &mut self.tags[base..base + self.ways],
++            &mut self.ages[base..base + self.ways],
++        );
++        if let Some(w) = tags.iter().position(|&t| t == line) {
++            ages[w] = self.clock;
++            return true;
++        }
++        let victim = (0..self.ways).min_by_key(|&w| ages[w]).unwrap_or(0);
++        tags[victim] = line;
++        ages[victim] = self.clock;
++        false
++    }
++}
++
++/// What a touch was for.
++#[derive(Clone, Copy)]
++enum Kind {
++    /// The first slot of a lookup.
++    Home = 0,
++    /// A later slot of the same lookup.
++    Next = 1,
++    /// An entry read to compare its monomial.
++    Compare = 2,
++    /// A new entry written by an insert.
++    Insert = 3,
++    /// An entry's batch stamp read by `local`.
++    Stamp = 4,
++    /// A source term's entry read by `intern_times` for its monomial and hash (id-backed terms).
++    Source = 5,
++}
++
++const KINDS: [&str; 6] = ["home", "next", "compare", "insert", "stamp", "source"];
++
++/// The counters and caches for one table.
++pub(super) struct Probes {
++    entry_bytes: usize,
++    lookups: u64,
++    hits: u64,
++    slots_read: u64,
++    /// Lookups by slots read: 1, 2, 3, 4 or more.
++    lengths: [u64; 4],
++    max_length: u64,
++    /// The largest exponent of any interned monomial.
++    max_exponent: u32,
++    tag_matches: u64,
++    compares: u64,
++    false_compares: u64,
++    /// `intern` calls, and those whose monomial was already in the batch.
++    interns: u64,
++    repeats_in_batch: u64,
++    locals: u64,
++    /// Source entries read by `intern_times`.
++    sources: u64,
++    grows: u64,
++    caches: Vec<Cache>,
++    /// Per cache and kind: touches and misses.
++    touches: [u64; 6],
++    misses: Vec<[u64; 6]>,
++    /// Per cache: hits whose home slot and found entry both missed.
++    both_missed: Vec<u64>,
++    /// Per cache, this lookup's home-slot miss.
++    home_missed: Vec<bool>,
++    /// Slots and entries at drop.
++    slots: usize,
++    entries: usize,
++}
++
++/// Simulated cache sizes.
++const CACHES: usize = 4;
++
++/// Separates the slot array's lines from the entries' in the caches' address space.
++const ENTRY_REGION: u64 = 1 << 48;
++
++impl Probes {
++    /// `ZB_1410_ENTRY` replaces the entry size the caches see, to model a narrower entry.
++    pub(super) fn new(entry_bytes: usize) -> Self {
++        let entry_bytes = std::env::var("ZB_1410_ENTRY")
++            .ok()
++            .and_then(|v| v.parse().ok())
++            .unwrap_or(entry_bytes);
++        let caches = vec![
++            Cache::new("128KiB", 128 << 10, 8),
++            Cache::new("512KiB", 512 << 10, 8),
++            Cache::new("16MiB", 16 << 20, 16),
++            Cache::new("32MiB", 32 << 20, 16),
++        ];
++        let n = caches.len();
++        Self {
++            entry_bytes,
++            lookups: 0,
++            hits: 0,
++            slots_read: 0,
++            lengths: [0; 4],
++            max_length: 0,
++            max_exponent: 0,
++            tag_matches: 0,
++            compares: 0,
++            false_compares: 0,
++            interns: 0,
++            repeats_in_batch: 0,
++            locals: 0,
++            sources: 0,
++            grows: 0,
++            caches,
++            touches: [0; 6],
++            misses: vec![[0; 6]; n],
++            both_missed: vec![0; n],
++            home_missed: vec![false; n],
++            slots: 0,
++            entries: 0,
++        }
++    }
++
++    fn touch(&mut self, line: u64, kind: Kind) {
++        self.touches[kind as usize] += 1;
++        for (c, cache) in self.caches.iter_mut().enumerate() {
++            let hit = cache.touch(line);
++            if !hit {
++                self.misses[c][kind as usize] += 1;
++            }
++            if let Kind::Home = kind {
++                self.home_missed[c] = !hit;
++            }
++        }
++    }
++
++    fn touch_entry(&mut self, id: u32, kind: Kind) -> [bool; CACHES] {
++        let start = id as usize * self.entry_bytes;
++        let (first, last) = (start / LINE, (start + self.entry_bytes - 1) / LINE);
++        let mut missed = [false; CACHES];
++        for line in first..=last {
++            let mut before = [0u64; CACHES];
++            for (b, m) in before.iter_mut().zip(&self.misses) {
++                *b = m[kind as usize];
++            }
++            self.touch(ENTRY_REGION | line as u64, kind);
++            for (c, m) in self.misses.iter().enumerate() {
++                missed[c] |= m[kind as usize] != before[c];
++            }
++        }
++        missed
++    }
++
++    /// A lookup reads slot `slot`, the `k`th (from 0) of its probe sequence.
++    pub(super) fn slot(&mut self, slot: usize, k: u64) {
++        self.slots_read += 1;
++        let kind = if k == 0 { Kind::Home } else { Kind::Next };
++        self.touch((slot * 8 / LINE) as u64, kind);
++    }
++
++    /// A lookup's slot tag matched and entry `id` was compared; `equal` if it was the monomial.
++    pub(super) fn compare(&mut self, id: u32, equal: bool) {
++        self.tag_matches += 1;
++        self.compares += 1;
++        if !equal {
++            self.false_compares += 1;
++        }
++        let missed = self.touch_entry(id, Kind::Compare);
++        if equal {
++            for (c, &m) in missed.iter().enumerate() {
++                if m && self.home_missed[c] {
++                    self.both_missed[c] += 1;
++                }
++            }
++        }
++    }
++
++    /// A lookup ended after reading `length` slots, finding (`hit`) or inserting entry `id`.
++    pub(super) fn end(&mut self, id: u32, length: u64, hit: bool) {
++        self.lookups += 1;
++        self.lengths[(length.max(1) - 1).min(3) as usize] += 1;
++        self.max_length = self.max_length.max(length);
++        if hit {
++            self.hits += 1;
++        } else {
++            self.touch_entry(id, Kind::Insert);
++        }
++    }
++
++    pub(super) fn exponent(&mut self, e: Option<u32>) {
++        self.max_exponent = self.max_exponent.max(e.unwrap_or(0));
++    }
++
++    pub(super) fn grow(&mut self) {
++        self.grows += 1;
++    }
++
++    /// `local` read entry `id`'s stamp; `interned` if through `intern`, `seen` if already in batch.
++    pub(super) fn local(&mut self, id: u32, interned: bool, seen: bool) {
++        self.locals += 1;
++        if interned {
++            self.interns += 1;
++            if seen {
++                self.repeats_in_batch += 1;
++            }
++        }
++        self.touch_entry(id, Kind::Stamp);
++    }
++
++    /// `intern_times` read source id `id`'s entry.
++    pub(super) fn source(&mut self, id: u32) {
++        self.sources += 1;
++        self.touch_entry(id, Kind::Source);
++    }
++
++    pub(super) fn finish(&mut self, slots: usize, entries: usize) {
++        self.slots = slots;
++        self.entries = entries;
++    }
++}
++
++impl Drop for Probes {
++    fn drop(&mut self) {
++        if self.lookups == 0 {
++            return;
++        }
++        let caches: Vec<String> = self
++            .caches
++            .iter()
++            .enumerate()
++            .map(|(c, cache)| {
++                let kinds: Vec<String> = KINDS
++                    .iter()
++                    .enumerate()
++                    .map(|(k, name)| format!("\"{name}\":{}", self.misses[c][k]))
++                    .collect();
++                format!(
++                    "\"{}\":{{{},\"hit_both_missed\":{}}}",
++                    cache.name,
++                    kinds.join(","),
++                    self.both_missed[c]
++                )
++            })
++            .collect();
++        let touches: Vec<String> = KINDS
++            .iter()
++            .enumerate()
++            .map(|(k, name)| format!("\"{name}\":{}", self.touches[k]))
++            .collect();
++        eprintln!(
++            "sigf4-probes {{\"entry_bytes\":{},\"lookups\":{},\"hits\":{},\"slots_read\":{},\
++             \"lengths\":{:?},\"max_length\":{},\"tag_matches\":{},\"compares\":{},\
++             \"false_compares\":{},\"interns\":{},\"repeats_in_batch\":{},\"locals\":{},\
++             \"sources\":{},\"grows\":{},\"max_exponent\":{},\"slots\":{},\"entries\":{},\"touches\":{{{}}},\"misses\":{{{}}}}}",
++            self.entry_bytes,
++            self.lookups,
++            self.hits,
++            self.slots_read,
++            self.lengths,
++            self.max_length,
++            self.tag_matches,
++            self.compares,
++            self.false_compares,
++            self.interns,
++            self.repeats_in_batch,
++            self.locals,
++            self.sources,
++            self.grows,
++            self.max_exponent,
++            self.slots,
++            self.entries,
++            touches.join(","),
++            caches.join(",")
++        );
++    }
++}

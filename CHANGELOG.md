@@ -9,6 +9,10 @@ change to `y` may break the public API.
 
 ### Added
 
+- `SigF4Options::table_prefetch` and `sigf4::TablePrefetch` (#1410), off by default: the signature
+  engine's symbolic stage hints the monomial table's slots and entries ahead of its lookups,
+  rolling a distance ahead or sixteen terms at a time. The basis and every work counter are
+  unchanged (`docs/research/monomial-table-probes-m38.md`).
 - `SigF4Options::interreduction_lane` (#1571), off by default: the signature engine's final
   interreduction sweeps in the 31-bit lane over a prime above 46,337 and below 2^31. The basis and
   every counter are unchanged (`docs/research/m38-n-interreduction.md`).

@@ -1,0 +1,60 @@
+Sort by top of stack, same collapsed (when >= 5):
+        zeebra::linalg::lane::LaneWorkspace$LT$F$GT$::reduce::h085f15ef746135fb  (in m34_switch)        3309
+        zeebra::grobner::sigf4::engine::subtract_field::h126521cf276694c2  (in m34_switch)        996
+        zeebra::util::sha256::Sha256::compress::h8e480b68a0bfc4d6  (in m34_switch)        553
+        core::slice::sort::unstable::quicksort::quicksort::hb0fd0d90eaa739a4  (in m34_switch)        313
+        zeebra::grobner::sigf4::table::MonomialTable$LT$_$GT$::find_or_insert::h5a571249df5f9a4b  (in m34_switch)        269
+        <deduplicated_symbol>  (in m34_switch)        250
+        _RNvNtCsl8K0bEFm1U0_4core3fmt5write  (in m34_switch)        177
+        _platform_memmove  (in libsystem_platform.dylib)        158
+        _RNvXsZ_NtCs1OjIl8oxbrv_5alloc6stringNtB5_6StringNtNtCsl8K0bEFm1U0_4core3fmt5Write9write_str  (in m34_switch)        124
+        zeebra::grobner::sigf4::table::MonomialTable$LT$_$GT$::local::hf88393257a078616  (in m34_switch)        120
+        _RNvMsa_NtCsl8K0bEFm1U0_4core3fmtNtB5_9Formatter12pad_integral  (in m34_switch)        109
+        _RNvXs8_NtNtNtCsl8K0bEFm1U0_4core3fmt3num3impmNtB9_7Display3fmt  (in m34_switch)        87
+        _RNvMsa_NtCsl8K0bEFm1U0_4core3fmtNtB5_9Formatter3pad  (in m34_switch)        86
+        zeebra::poly::multivariate::monomial_arithmetic::_$LT$impl$u20$core..ops..arith..Mul$u20$for$u20$$RF$zeebra..poly..multivariate..monomial..Monomial$LT$_$GT$$GT$::mul::ha1a1a6d0ca53f691  (in m34_switch)        66
+        _RNvXsd_NtNtNtCsl8K0bEFm1U0_4core3fmt3num3impyNtB9_7Display3fmt  (in m34_switch)        62
+        zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp::hfd98392fda682a82  (in m34_switch)        61
+        DYLD-STUB$$memcpy  (in m34_switch)        47
+        madvise  (in libsystem_kernel.dylib)        42
+        _RNvNvMsa_NtCsl8K0bEFm1U0_4core3fmtNtB7_9Formatter12pad_integral12write_prefix  (in m34_switch)        39
+        core::slice::sort::shared::smallsort::bidirectional_merge::h5d9715e5521c01fa  (in m34_switch)        39
+        zeebra::grobner::sigf4::engine::View$LT$_$C$F$GT$::intern_times::h2a3cea5a2bfd2596  (in m34_switch)        38
+        zeebra::grobner::sigf4::engine::Engine$LT$_$C$F$GT$::batch::h28bde4d8211ed5e2  (in m34_switch)        35
+        zeebra::grobner::sigf4::engine::columns::_$LT$impl$u20$zeebra..grobner..sigf4..engine..Engine$LT$_$C$F$GT$$GT$::interreduce_in_columns::hd85cfe368adee8be  (in m34_switch)        34
+        _platform_memset  (in libsystem_platform.dylib)        31
+        zeebra::linalg::lane::LaneKernel::pivot::hefa9cf9c403e0deb  (in m34_switch)        31
+        _$LT$core..iter..adapters..map..Map$LT$I$C$F$GT$$u20$as$u20$core..iter..traits..iterator..Iterator$GT$::next::hf914be5315ffc2ed  (in m34_switch)        19
+        zeebra::grobner::sigf4::engine::lead_index::Query$LT$_$C$C$GT$::walk::h09a7bf76cd97ba50  (in m34_switch)        19
+        zeebra::grobner::sigf4::signature::SyzygyStore$LT$_$GT$::covering_masked::h160ee3d1d015fcdb  (in m34_switch)        16
+        core::slice::sort::shared::pivot::median3_rec::hcf52e6bfe6ce96e0  (in m34_switch)        15
+        core::slice::sort::shared::smallsort::sort4_stable::h68f84b3e35cfc401  (in m34_switch)        14
+        zeebra::grobner::sigf4::engine::Engine$LT$_$C$F$GT$::eliminate::h7484a7795a2abf3a  (in m34_switch)        12
+        _$LT$core..iter..adapters..map..Map$LT$I$C$F$GT$$u20$as$u20$core..iter..traits..iterator..Iterator$GT$::next::h7a889714b5c52846  (in m34_switch)        9
+        zeebra::poly::multivariate::sparse_multivariate_polynomial::SparseMultiPoly$LT$_$C$F$GT$::from_distinct_terms::h433d7978e9d6da19  (in m34_switch)        7
+
+Binary Images:
+       0x1028b8000 -        0x108191ddf +m34_switch (0) <B5C2B30C-8B22-3FA3-94EB-E6748167C10A> /tmp/*/m34_switch
+       0x18ced0000 -        0x18cf23893  libobjc.A.dylib (940.4) <E6F30EB4-FACF-3381-AE46-10E556F1FC39> /usr/lib/libobjc.A.dylib
+       0x18cf24000 -        0x18cfbf57b  dyld (1.0.0 - 1286.10) <E4E5CD37-5339-3136-B2C5-0C80F0720C26> /usr/lib/dyld
+       0x18cfc0000 -        0x18cfc3168  libsystem_blocks.dylib (96) <EFADF6A6-C85B-37E9-9514-8E7A1EBAC882> /usr/lib/system/libsystem_blocks.dylib
+       0x18cfc4000 -        0x18d00e8ff  libxpc.dylib (2894.140.12.700.1) <B7303BD5-2EAD-3A97-8419-5A1454C5E513> /usr/lib/system/libxpc.dylib
+       0x18d00f000 -        0x18d02a7ff  libsystem_trace.dylib (1643.120.5) <9DBBEE92-6C08-39F7-A05E-5054A79D28F6> /usr/lib/system/libsystem_trace.dylib
+       0x18d02b000 -        0x18d0c93b7  libcorecrypto.dylib (1736.140.2) <00D81A3B-8152-35CF-B1AE-7364B4832072> /usr/lib/system/libcorecrypto.dylib
+       0x18d0ca000 -        0x18d11106f  libsystem_malloc.dylib (715.140.5) <3CE1E59C-91C8-3259-93D8-7DED66842979> /usr/lib/system/libsystem_malloc.dylib
+       0x18d112000 -        0x18d15875f  libdispatch.dylib (1521.140.2) <63A54CE1-2AB6-3673-82E4-D8489D811475> /usr/lib/system/libdispatch.dylib
+       0x18d159000 -        0x18d15bd1b  libsystem_featureflags.dylib (97) <9AF1C2C7-1C15-3F0E-9C0F-4524BD4EB4CF> /usr/lib/system/libsystem_featureflags.dylib
+       0x18d15c000 -        0x18d1dd1f7  libsystem_c.dylib (1698.140.3.700.2) <E098CB59-2C56-395C-ADE1-6EF590E61199> /usr/lib/system/libsystem_c.dylib
+       0x18d1de000 -        0x18d26aff7  libc++.1.dylib (1900.181) <EB94C9FE-91DA-3E9F-9C45-7B476FEAAEAE> /usr/lib/libc++.1.dylib
+       0x18d26b000 -        0x18d288fff  libc++abi.dylib (1900.181) <BC670272-BF32-38AC-AE3F-F06EDA80BE30> /usr/lib/libc++abi.dylib
+       0x18d289000 -        0x18d2c4663  libsystem_kernel.dylib (11417.140.69.705.2) <1D4FFD44-8926-3746-924E-DEEF5B777588> /usr/lib/system/libsystem_kernel.dylib
+       0x18d2c5000 -        0x18d2d1a77  libsystem_pthread.dylib (536.0.0.701.1) <022DC315-CF35-38DA-939E-03800B5BEFF2> /usr/lib/system/libsystem_pthread.dylib
+       0x18d2d2000 -        0x18d301ba3  libdyld.dylib (1286.10) <E4FE35C9-8AEE-3728-89B9-89A64239ED74> /usr/lib/system/libdyld.dylib
+       0x18d302000 -        0x18d309e0b  libsystem_platform.dylib (349.140.6) <C26E58A4-34A1-3F9C-BDBC-EBC34426633A> /usr/lib/system/libsystem_platform.dylib
+       0x18d30a000 -        0x18d339d83  libsystem_info.dylib (597.0.0.701.2) <3B2CAC89-F7B9-3111-9EB6-84A87EEBBAD7> /usr/lib/system/libsystem_info.dylib
+       0x190dcc000 -        0x190dd6397  libsystem_darwin.dylib (1698.140.3.700.2) <62C85958-8310-3625-ADF0-DCD58D08BEB9> /usr/lib/system/libsystem_darwin.dylib
+       0x19122e000 -        0x19123ffeb  libsystem_notify.dylib (342) <CA2AAD14-C438-30E8-9699-5A947E2DF021> /usr/lib/system/libsystem_notify.dylib
+       0x193231000 -        0x19324be8f  libsystem_networkextension.dylib (2063.140.6) <5C0C1505-266B-3544-B970-BE347DAF2AAF> /usr/lib/system/libsystem_networkextension.dylib
+       0x1932c8000 -        0x1932dffdb  libsystem_asl.dylib (402) <0574F75C-FB20-3114-8C16-E17D821FFCBD> /usr/lib/system/libsystem_asl.dylib
+       0x194e25000 -        0x194e2d3a7  libsystem_symptoms.dylib (2022.140.4) <FDBF294D-E745-3E89-B474-DADA17135BEE> /usr/lib/system/libsystem_symptoms.dylib
+       0x198674000 -        0x1986a447b  libsystem_containermanager.dylib (689.100.6.700.1) <33FB585C-7D34-3F5D-97A0-501C5FAC3F11> /usr/lib/system/libsystem_containermanager.dylib
