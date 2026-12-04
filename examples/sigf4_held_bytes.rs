@@ -116,7 +116,9 @@ fn run<const N: usize, F: FiniteField>(
 ) -> Json {
     let baseline = LIVE.load(Ordering::Relaxed);
     PEAK.store(baseline, Ordering::Relaxed);
+    let clock = std::time::Instant::now();
     let (result, stats) = sig_f4_columns_reported(&system, ORDER, &a.options);
+    let call = clock.elapsed();
     let peak = PEAK.load(Ordering::Relaxed) - baseline;
     let basis = result.expect("the run completes");
     let mut text = String::new();
@@ -136,6 +138,7 @@ fn run<const N: usize, F: FiniteField>(
         ("narrow_columns", Json::Bool(a.options.narrow_columns)),
         ("prime31_lane", Json::Bool(a.options.prime31_lane)),
         ("heap_peak_bytes", Json::size(peak)),
+        ("call_ns", Json::int(call.as_nanos() as i128)),
         ("basis_sha256", Json::string(sha256_hex(text.as_bytes()))),
         ("elements", Json::size(basis.len())),
         ("basis_terms", Json::size(basis.term_count())),
