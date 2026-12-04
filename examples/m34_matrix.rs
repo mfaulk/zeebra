@@ -5,7 +5,7 @@
 //!     [--engine f4|cap16|adaptive|sig|fallback|mc|handover] [--workers N] [--wall-s S] [--stages]
 //!     [--seed N] [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
 //!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
-//!     [--no-column-scan] [--syzygy-levels]
+//!     [--no-column-scan] [--syzygy-levels] [--narrow-columns]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
 //!     [--conversion-dimension N] [--conversion-mb N]
@@ -73,6 +73,9 @@
 //! arm: the reducer search scans, so one binary reads the index against the scan.
 //! `--syzygy-levels` (#1570) sets `SigF4Options::syzygy_levels` on the `sig` arm: the syzygy
 //! store answers from its exponent-level index, so one binary reads it against the mask scan.
+//! `--narrow-columns` (#1542) sets `SigF4Options::narrow_columns` on the `sig` arm: shared reducer
+//! rows hold two-byte columns in a batch of at most 2^16 columns (not the `m34-narrow-shapes`
+//! build feature).
 //! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
 //! final interreduction sweeps in the 31-bit lane.
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
@@ -168,6 +171,7 @@ struct Args {
     no_column_scan: bool,
     no_lead_index: bool,
     syzygy_levels: bool,
+    narrow_columns: bool,
     interreduction_lane: bool,
     reference_pairs: bool,
     lane16: bool,
@@ -247,6 +251,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         no_column_scan: false,
         no_lead_index: false,
         syzygy_levels: false,
+        narrow_columns: false,
         interreduction_lane: false,
         reference_pairs: false,
         lane16: false,
@@ -287,6 +292,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-column-scan" => a.no_column_scan = true,
             "--no-lead-index" => a.no_lead_index = true,
             "--syzygy-levels" => a.syzygy_levels = true,
+            "--narrow-columns" => a.narrow_columns = true,
             "--interreduction-lane" => a.interreduction_lane = true,
             "--reference-pairs" => a.reference_pairs = true,
             "--lane16" => a.lane16 = true,
@@ -774,6 +780,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         column_scan: !args.no_column_scan,
         lead_index: !args.no_lead_index,
         syzygy_levels: args.syzygy_levels,
+        narrow_columns: args.narrow_columns,
         interreduction_lane: args.interreduction_lane,
         lane_min_entries: args.lane_min_entries,
         carry: args.carry.map(|(proceed, degree)| {
@@ -1466,6 +1473,7 @@ fn main() {
         ("lane64", args.lane64.map_or(Json::Null, Json::Bool)),
         ("reference_pairs", Json::Bool(args.reference_pairs)),
         ("syzygy_levels", Json::Bool(args.syzygy_levels)),
+        ("narrow_columns", Json::Bool(args.narrow_columns)),
     ];
     match solve(&record, &args) {
         Ok(solved) => fields.extend(solved),
@@ -2299,6 +2307,7 @@ mod tests {
                     no_column_scan: false,
                     no_lead_index: false,
                     syzygy_levels: false,
+                    narrow_columns: false,
                     interreduction_lane: false,
                     reference_pairs: false,
                     lane16: false,
