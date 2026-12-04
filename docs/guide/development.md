@@ -270,6 +270,14 @@ bash tools/ci-research.sh <set>
 cargo bench --profile ci-release -- --test
 ```
 
+**A change that merges behind a switch is read with the switch off first** (#1602). Build
+`m34_matrix` with `--release` at the milestone's frozen baseline and at the branch, and run them
+as paired one-worker arms of one development-mode job with
+`research/1602-main-vs-z0/chain.py manifest` (its README has the commands; about fifteen bench
+minutes). The change merges only if no row's interval lies wholly above 1.01 of the baseline.
+Equal digests do not show this: `packed_keys` merged off with equal digests and cost the default
+route 1.0–4.6%.
+
 Other CI commands:
 
 ```sh

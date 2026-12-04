@@ -1,6 +1,7 @@
 # M39 — The 31-bit Engine: Bands, Row Reuse, and Where the Workers Stall
 
-**Status:** draft 2026-12-04, awaiting the owner's decisions (§11).
+**Status:** accepted 2026-12-04, with the default in each of §11's decisions; decision 7, a
+release for M38, is still open.
 **Tracking issue:** #1611.
 **Predecessor:** M38 — The Exact 31-bit Quadrant
 ([`MILESTONE-SPARSE-LANE.md`](MILESTONE-SPARSE-LANE.md); tracker #1565, report §13): *research
@@ -159,8 +160,8 @@ M38's, unchanged, so Z0 and the report compare row for row.
 ## 6. Gates (pre-declared)
 
 - **A family passes a rule** when the geometric mean of its read rows meets the bar and no read
-  row is below 1.00×. M38 left this undefined and `packed_keys` turned on it (M38 §13.2); §11
-  asks the owner to confirm it.
+  row is below 1.00×. M38 left this undefined and `packed_keys` turned on it (M38 §13.2); the
+  owner confirmed this reading (§11).
 - **A score is met** under M36's rule: the regime geometric mean is at most 1.00 with an upper
   95% bound at most 1.05, and no row's median exceeds 1.10.
 - **C's go rule.** B is entered only if, on two of Katsura, Eco and Chandrasekhar-H, reducer-block
@@ -234,25 +235,29 @@ C starts now and does not wait for A.
   report says so and the next milestone is not a multicore one.
 - **Clock-rule voids.** Unexplained in M38. If A's first session is void, #1598's second item is
   taken before any other read.
-- **BabyBear is read a third time.** It is still untuned-on, but it is no longer fresh; §11 asks
-  whether KoalaBear should take over as the confirmation split.
+- **BabyBear is read a third time.** It is still untuned-on, but it is no longer fresh. The
+  owner kept it over KoalaBear (§11).
 
-## 11. Owner decisions
+## 11. Owner decisions (2026-12-04)
 
-Each default is what this draft assumes.
+The owner accepted the plan with the default in decisions 1 to 6. Each alternative named is the
+one not taken. Decision 7 had no default and is open.
 
 1. **Single-thread first.** M39 builds against E31 and only attributes the multicore gap. The
    alternative is a multicore milestone now; §2's table is the case against it.
 2. **The meaning of "family"** in a rule (§6): geometric mean at the bar with no row below 1.00×.
    Under it `packed_keys` would have been adopted at M38 (1.052× and 1.053× on two families). The
-   alternative is M38's reading, every row at the bar. If the default stands, U's four-arm read
-   re-reads `packed_keys` and it is adopted or not there.
-3. **The off-arm rule** (§6) for anything merged behind a switch.
-4. **X31's definition** (§1): each engine at its fastest of the counts read.
+   alternative is M38's reading, every row at the bar. U's four-arm read re-reads `packed_keys`,
+   and it is adopted or not there, under this reading.
+3. **The off-arm rule** (§6) for anything merged behind a switch. The alternative is M38's guard,
+   which read adopted changes only.
+4. **X31's definition** (§1): each engine at its fastest of the counts read. The alternative is
+   M38's, the faster of 1 and 16.
 5. **The budget:** 16 bench-session hours.
-6. **The confirmation split:** BabyBear a third time, or KoalaBear, which no milestone has read.
-7. **A release for M38.** M38's report left it open; nothing was adopted and six switches are
-   additive.
+6. **The confirmation split:** BabyBear a third time. The alternative is KoalaBear, which no
+   milestone has read.
+7. **A release for M38. Open.** M38's report left it to the owner; nothing was adopted and six
+   switches are additive.
 
 ## 12. Report
 
