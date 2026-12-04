@@ -39,29 +39,94 @@ pub struct RunCount {
     pub products: [u64; RUN_BUCKETS.len()],
 }
 
+/// Calls `run` with the length of each maximal run of consecutive columns, in order.
+fn for_each_run(columns: impl IntoIterator<Item = u32>, mut run: impl FnMut(u32)) {
+    let mut open: Option<(u32, u32)> = None;
+    for column in columns {
+        open = match open {
+            Some((last, length)) if column == last + 1 => Some((column, length + 1)),
+            Some((_, length)) => {
+                run(length);
+                Some((column, 1))
+            }
+            None => Some((column, 1)),
+        };
+    }
+    if let Some((_, length)) = open {
+        run(length);
+    }
+}
+
 impl RunCount {
     /// Adds one application of a pivot whose columns right of the lead are `columns`, ascending.
     pub fn add(&mut self, columns: impl IntoIterator<Item = u32>) {
-        let mut run: Option<(u32, u32)> = None;
-        for column in columns {
-            run = match run {
-                Some((last, length)) if column == last + 1 => Some((column, length + 1)),
-                Some((_, length)) => {
-                    self.close(length);
-                    Some((column, 1))
+        for_each_run(columns, |length| {
+            let bucket = RUN_BUCKETS.iter().rposition(|&b| length >= b).unwrap_or(0);
+            self.runs[bucket] += 1;
+            self.products[bucket] += u64::from(length);
+        });
+    }
+}
+
+/// The shortest run #1584's segmented pivot stores as a dense segment.
+pub const SEGMENT_MIN: u32 = 4;
+
+/// #1584: sparse pivots split as a segmented layout would store them. Runs of [`SEGMENT_MIN`]
+/// columns or more become segments, each applied as four-column steps and a scalar tail; the
+/// other entries stay a scalar remainder.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SegmentCount {
+    pub pivots: u64,
+    /// Pivots with at least one segment.
+    pub segmented: u64,
+    pub entries: u64,
+    /// Runs of exactly 4, 5, 6 and 7 columns.
+    pub short_runs: [u64; 4],
+    /// Runs of 8 columns or more, and their entries.
+    pub long_runs: u64,
+    pub long_entries: u64,
+    /// Over every segment: four-column steps, and the entries left to its scalar tail.
+    pub vector_steps: u64,
+    pub tail_entries: u64,
+}
+
+impl SegmentCount {
+    /// Adds a pivot whose columns right of the lead are `columns`, ascending.
+    pub fn add(&mut self, columns: &[u32]) {
+        let mut segments = 0;
+        for_each_run(columns.iter().copied(), |length| {
+            if length < SEGMENT_MIN {
+                return;
+            }
+            segments += 1;
+            match length {
+                4..=7 => self.short_runs[length as usize - 4] += 1,
+                _ => {
+                    self.long_runs += 1;
+                    self.long_entries += u64::from(length);
                 }
-                None => Some((column, 1)),
-            };
-        }
-        if let Some((_, length)) = run {
-            self.close(length);
-        }
+            }
+            self.vector_steps += u64::from(length / 4);
+            self.tail_entries += u64::from(length % 4);
+        });
+        self.pivots += 1;
+        self.segmented += u64::from(segments > 0);
+        self.entries += columns.len() as u64;
     }
 
-    fn close(&mut self, length: u32) {
-        let bucket = RUN_BUCKETS.iter().rposition(|&b| length >= b).unwrap_or(0);
-        self.runs[bucket] += 1;
-        self.products[bucket] += u64::from(length);
+    /// Entries in runs of 4 to 7.
+    pub fn short_entries(&self) -> u64 {
+        (4..).zip(self.short_runs).map(|(l, n)| l * n).sum()
+    }
+
+    /// Segments: runs of 4 or more.
+    pub fn segments(&self) -> u64 {
+        self.short_runs.iter().sum::<u64>() + self.long_runs
+    }
+
+    /// Entries left in the scalar remainder: runs of 1 to 3.
+    pub fn remainder(&self) -> u64 {
+        self.entries - self.short_entries() - self.long_entries
     }
 }
 
@@ -138,6 +203,10 @@ pub struct LaneCensus {
     /// Under [`Detail::Runs`]: the same split of field-row pivots, the contrast at a field with
     /// no lane.
     pub field_runs: RunCount,
+    /// Under [`Detail::Runs`]: every sparse-arm application, segmented.
+    pub segments_applied: SegmentCount,
+    /// Under [`Detail::Runs`]: each sparse pivot applied in a batch, once a batch, segmented.
+    pub segments_stored: SegmentCount,
 }
 
 impl LaneCensus {
@@ -204,6 +273,25 @@ impl LaneCensus {
                     ),
                 ]);
             }
+        }
+        for (name, count) in [
+            ("segments_applied", &self.segments_applied),
+            ("segments_stored", &self.segments_stored),
+        ] {
+            out.extend([
+                (format!("{name}_pivots"), count.pivots),
+                (format!("{name}_segmented"), count.segmented),
+                (format!("{name}_entries"), count.entries),
+            ]);
+            for (length, runs) in (4..).zip(count.short_runs) {
+                out.push((format!("{name}_runs_of_{length}"), runs));
+            }
+            out.extend([
+                (format!("{name}_runs_from_8"), count.long_runs),
+                (format!("{name}_entries_from_8"), count.long_entries),
+                (format!("{name}_vector_steps"), count.vector_steps),
+                (format!("{name}_tail_entries"), count.tail_entries),
+            ]);
         }
         out
     }
@@ -319,6 +407,9 @@ struct State {
     detail: Detail,
     census: LaneCensus,
     sampler: Sampler,
+    /// The current batch's sparse pivots already in `segments_stored`, by heap address, length
+    /// and last column.
+    stored: std::collections::HashSet<(usize, usize, u32)>,
     /// Whether the batch being eliminated reduces in a lane.
     lane_batch: bool,
     row_start: u64,
@@ -408,6 +499,7 @@ pub(super) fn batch(
         }
         s.lane_batch = lane_rows.is_some();
         s.sampler.batch();
+        s.stored.clear();
         let path = s.path();
         path.batches += 1;
         path.reducer_rows += reducer_rows as u64;
@@ -462,6 +554,15 @@ pub(super) fn pivot<F>(pivot: Option<&PivotRow<'_, F>>) {
                 Some(PivotRow::Lane(row)) => {
                     if let Some(columns) = row.census_sparse_columns() {
                         s.census.sparse_runs.add(columns.iter().copied());
+                        s.census.segments_applied.add(columns);
+                        let key = (
+                            columns.as_ptr() as usize,
+                            columns.len(),
+                            columns.last().copied().unwrap_or(0),
+                        );
+                        if s.stored.insert(key) {
+                            s.census.segments_stored.add(columns);
+                        }
                     }
                 }
                 Some(PivotRow::Field(row)) => {
@@ -669,6 +770,63 @@ mod tests {
         assert_eq!(runs.products.iter().sum::<u64>(), 14 + 200);
     }
 
+    // A segmented pivot keeps runs of four or more as segments of four-column steps and a tail.
+    #[test]
+    fn test_segment_count_splits_runs_at_four() {
+        let mut count = SegmentCount::default();
+        count.add(&[]);
+        assert_eq!(count.pivots, 1);
+        assert_eq!(count.segmented, 0);
+        // Runs of 1, 3, 9, 4, 6 and 2.
+        let mut columns = vec![2, 5, 6, 7];
+        columns.extend(20..29);
+        columns.extend(40..44);
+        columns.extend(50..56);
+        columns.extend([60, 61]);
+        count.add(&columns);
+        assert_eq!(count.pivots, 2);
+        assert_eq!(count.segmented, 1);
+        assert_eq!(count.entries, 25);
+        assert_eq!(count.short_runs, [1, 0, 1, 0]);
+        assert_eq!((count.long_runs, count.long_entries), (1, 9));
+        assert_eq!(count.short_entries(), 10);
+        assert_eq!(count.remainder(), 6);
+        // 9 = 2 steps + 1, 4 = 1 + 0, 6 = 1 + 2.
+        assert_eq!((count.vector_steps, count.tail_entries), (4, 3));
+        assert_eq!(count.segments(), 3);
+    }
+
+    // Under `Runs`, the segmented split covers every sparse-arm application and product, agrees
+    // with the run buckets, and counts each stored pivot once a batch.
+    #[test]
+    fn test_segments_agree_with_the_run_buckets() {
+        let system = eco::<7, Zp2147483647>();
+        let (coarse, ..) = counted(&system, 0, Detail::Batches);
+        assert_eq!(coarse.segments_applied, SegmentCount::default());
+        assert_eq!(coarse.segments_stored, SegmentCount::default());
+        let (census, ..) = counted(&system, 0, Detail::Runs);
+        let (applied, stored, runs) = (
+            census.segments_applied,
+            census.segments_stored,
+            census.sparse_runs,
+        );
+        assert!(census.sparse.products > 0);
+        assert_eq!(applied.pivots, census.sparse.applications);
+        assert_eq!(applied.entries, census.sparse.products);
+        assert_eq!(applied.short_runs.iter().sum::<u64>(), runs.runs[3]);
+        assert_eq!(applied.short_entries(), runs.products[3]);
+        assert_eq!(applied.long_runs, runs.runs[4..].iter().sum::<u64>());
+        assert_eq!(applied.long_entries, runs.products[4..].iter().sum::<u64>());
+        assert_eq!(applied.remainder(), runs.products[..3].iter().sum::<u64>());
+        assert_eq!(
+            4 * applied.vector_steps + applied.tail_entries,
+            applied.short_entries() + applied.long_entries
+        );
+        assert!(stored.pivots > 0 && stored.pivots < applied.pivots);
+        assert!(stored.entries < applied.entries);
+        assert!(stored.segmented <= stored.pivots);
+    }
+
     // Counting runs changes no other count, and the runs hold every sparse-arm product.
     #[test]
     fn test_runs_partition_the_sparse_arms_products() {
@@ -676,7 +834,7 @@ mod tests {
         let (coarse, ..) = counted(&system, 0, Detail::Batches);
         let (runs, ..) = counted(&system, 0, Detail::Runs);
         for (a, b) in coarse.fields().iter().zip(runs.fields()) {
-            if !a.0.ends_with("_ticks") && !a.0.contains("_run") {
+            if !a.0.ends_with("_ticks") && !a.0.contains("_run") && !a.0.starts_with("segments_") {
                 assert_eq!(a.1, b.1, "{}", a.0);
             }
         }
