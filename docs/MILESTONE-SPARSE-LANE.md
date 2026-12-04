@@ -51,7 +51,7 @@ bootstrap, publication mode, and `--release` on both sides of every ratio (#1459
 | The sparse arm | 34–58% of the call on Eco, Katsura and Chandrasekhar-H; 3% on dense MQ | same, §4 |
 | The sparse arm's code | 12 scalar instructions an entry, one bounds check, `bound` reloaded from the stack | [`cpu-performance-review.md`](research/cpu-performance-review.md) §5.2, at `3176a60e` |
 | Segmented pivots at runs of 8 or more | Bound 1.03–1.05× on Eco and Chandrasekhar-H, 1.27× on Katsura if the runs cost nothing. Rejected | [`m37-sparse-arm-runs.md`](research/m37-sparse-arm-runs.md) §3, counts at `0dc3909a` |
-| Runs of 4 to 7 | 40–49% of sparse products on Eco and Chandrasekhar-H. Bound at a threshold of 4: 1.16–1.33× if such runs go 4× faster. Per-run overhead not counted | same, §1 and §3 |
+| Runs of 4 to 7 | 40–49% of sparse products on Eco and Chandrasekhar-H. Bound at a threshold of 4: 1.16–1.33× if such runs go 4× faster. With per-run overhead charged and such runs 2× faster, 1.114× on Eco-13 and 1.044–1.053× on Katsura and Chandrasekhar-H: R's go rule fails | same, §1 and §3; [`m38-lane-run-overhead.md`](research/m38-lane-run-overhead.md) (#1584) |
 
 **The sparse arm cannot close E31 by itself.** The table below multiplies #1414's time shares by
 Z0's ratios on the same rows at 2³¹ − 1. The shares are development reads that predate #1407,
@@ -161,7 +161,9 @@ is conditional on both S and A (§6).
 - **B2, short runs pay at a threshold of 4.** Runs of 4 to 7 hold 40–49% of the sparse products
   where the arm matters most. The bet is that a pivot stored as short dense segments plus a
   scalar remainder costs less per run than it saves. The count of per-run overhead comes first;
-  M37 did not take it.
+  M37 did not take it. **Counted 2026-12-03 (#1584): the bet does not hold.** Only Eco-13 clears
+  1.10× with the overhead charged, and Katsura and Chandrasekhar-H stay under it even at zero
+  overhead per segment.
 - **B3, the remainder is in stages that do not shrink with the prime.** grobx runs 2.6–8.2× faster
   at 2³¹ − 1 than at 2⁶⁴ − 59 on the same system, and Zeebra's dispatcher 1.4–3.8× (M36 §13.5).
   The bet is that Zeebra's symbolic preprocessing, bookkeeping and interreduction cost the same at
@@ -179,7 +181,7 @@ there.
 | A | #1567 (counts and source read), #1568 (bench host) | After G. Freeze Z0 at the planning base. Re-read E31 and the guards on the development rows. Re-take the lane census by arm on current `main`. Attribute the 31-bit call against grobx by stage: products against charges, time per product for each engine at 2³¹ − 1, and each stage's share and seconds on both sides. Read grobx's 31-bit row update from its source, for attribution only as M33 did at 64 bits, and record its per-entry step. Re-take §2c. A's table sets the split between N and S (§6) | — | yes |
 | N | #1569, #1570, #1571; #1410 | The stages outside the kernel, and the main package. A ranks them by seconds over grobx's on two families. Up to three changes, one per stage, each with its own go rule and pinned read: candidates are symbolic preprocessing, pair and syzygy bookkeeping, final interreduction on words, and the monomial-table probes M37 deferred (#1410) | A | each deciding read |
 | S | #1572 | The sparse arm's kernel. Step 1, a screen: standalone variants with a control, read on the bench host: tightened scalar, uncorrected step, gather with scalar stores, the Mersenne fold for 2³¹ − 1, and grobx's step as A recorded it. Steps 2 and 3 only on a pass: build the winner in `src/linalg/lane.rs` behind a switch, with bit-identical tests, then a pinned read | A's Z0 | steps 1 and 3 |
-| R | not filed unless entered | Short runs, conditional (§6). Step 1: count runs of 4 to 7 per pivot and the per-run overhead a segmented pivot would pay. Step 2, on a pass: prototype on top of S's kernel. Step 3: pinned read | S adopted, and A's entry rule | step 3 |
+| R | #1584 (step 1); **not entered**, its go rule failed | Short runs, conditional (§6). Step 1: count runs of 4 to 7 per pivot and the per-run overhead a segmented pivot would pay. Step 2, on a pass: prototype on top of S's kernel. Step 3: pinned read | S adopted, and A's entry rule | step 3 |
 | I | #1573 | Integrate, confirm on the untouched BabyBear rows, write §13 | all | yes |
 
 **Counts first.** Two reads decide what is built: A's stage attribution and S's standalone
@@ -194,7 +196,7 @@ screen. Neither needs an engine prototype.
 | #1569–#1571 and #1410, N | Profile the stage, build the change behind a switch, test it bit-identical | The go-rule check and each pinned read |
 | #1572, S | The standalone harness, the variants, their tests and the overflow proof | The screen and the pinned read |
 | #1566, G | The checker arm in the driver, the GF(65521) rows and the manifests | Every read |
-| R, if entered | Its count | Its pinned read |
+| #1584, R | Its count (done: the go rule fails, R is not entered) | Nothing |
 | #1573, I | Nothing | All of it |
 
 - **What can start now:** #1567, then #1572's harness, the N prototypes and #1566's driver arm.
@@ -261,7 +263,10 @@ M37's, unchanged, so Z0 and the report compare with M37's figures row for row.
 - **R's entry and go rules.** R is entered only if S is adopted and A's re-take, with S on, still
   has the sparse arm at 40% or more of the call on two families. Its go rule: the counted
   per-run overhead leaves a bound of at least 1.10× on two families with runs of 4 to 7 going 2×
-  faster, on top of S. Adoption is S's rule.
+  faster, on top of S. Adoption is S's rule. **Counted (#1584) and failed: R is not entered.** The
+  owner kept the rule as written (2026-12-03). The rule gives no credit for runs of 8 or more; with
+  them also 2× faster, Eco and Katsura would clear 1.10×, but with S at 1.25× the entry rule would
+  keep Katsura out (its sparse arm falls to 35.8% of the call).
 - **N's go rule, per stage.** A's attribution shows the stage at 10% or more of the call on two
   families and at least twice grobx's seconds for the same stage. Stages are taken in order of
   seconds over grobx's, three at most. Adoption, per change: at least 1.05× on two families at
