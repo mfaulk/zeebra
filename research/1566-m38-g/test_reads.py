@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Tests for `reads.py`: rows, manifests and reply parsing on synthetic inputs (#1566)."""
 import argparse
+import contextlib
+import gzip
+import io
 import json
 import sys
 import tempfile
@@ -55,6 +58,33 @@ class Replies(unittest.TestCase):
         self.assertEqual(extra['failure_bound'], 2.0 ** -32)
         self.assertEqual(reads.GUARANTEE['grobx-0202-checker'], reads.GUARANTEE['zeebra-prob'])
         self.assertEqual(reads.GUARANTEE['grobx-0202-checker'], reads.STATED)
+
+
+class Ratios(unittest.TestCase):
+    # A ratio is a ratio of medians over clean, complete attempts; a stopped attempt gives none.
+    def test_a_ratio_is_of_medians_and_skips_stopped_attempts(self):
+        rec = lambda arm, ns, **kw: dict(instance='m31/x', arm=arm, ns=ns, status='ok',  # noqa: E731
+                                         contaminated=False, digest='d', **kw)
+        rows = [rec('a', 2e9), rec('a', 4e9), rec('b', 6e9), rec('b', 1e9, stopped=True),
+                dict(rec('c', 1e9), digest=None)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, 'r.jsonl.gz')
+            path.write_bytes(gzip.compress(''.join(json.dumps(r) + '\n' for r in rows).encode()))
+            with contextlib.redirect_stdout(io.StringIO()):
+                out = reads.ratios([path], 'a')
+        self.assertEqual(out, {'m31/x': {'b': 2.0}})
+
+    # A void session's flagged attempts are read only when asked for, never by default.
+    def test_flagged_attempts_are_read_only_on_request(self):
+        rec = lambda arm, ns, flag: dict(instance='m31/x', arm=arm, ns=ns, status='ok',  # noqa: E731
+                                         contaminated=flag, digest='d')
+        rows = [rec('a', 2e9, False), rec('b', 6e9, True)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, 'r.jsonl.gz')
+            path.write_bytes(gzip.compress(''.join(json.dumps(r) + '\n' for r in rows).encode()))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(reads.ratios([path], 'a'), {'m31/x': {}})
+                self.assertEqual(reads.ratios([path], 'a', flagged=True), {'m31/x': {'b': 3.0}})
 
 
 class Manifests(unittest.TestCase):

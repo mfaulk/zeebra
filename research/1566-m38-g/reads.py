@@ -12,6 +12,7 @@ a reported GF(65521) column. The note is `docs/research/m38-g-reads.md`.
                               --cli BIN --cli-commit SHA --msolve BIN --agent ID
     reads.py extract JOB_DIR --inputs DIR --out RECORDS.jsonl.gz
     reads.py tables RECORDS.jsonl.gz ...
+    reads.py ratios RECORDS.jsonl.gz ... --base ARM     # each arm's median over ARM's, per row
 
 `--from` holds M37's saved requests (`<field>/<row>/grobx.json` and `record.json`), as #1549's
 `manifest.py` reads them. Every manifest is publication mode on CPUs 8-23 and `--release` on both
@@ -297,19 +298,21 @@ def extract(a):
     print(f'{len(out)} attempts -> {a.out}', file=sys.stderr)
 
 
-def usable(r):
-    return (r['status'] == 'ok' and not r['contaminated'] and r['digest'] is not None
+def usable(r, flagged=False):
+    """A complete attempt with a basis. `flagged` also takes attempts the contamination rules
+    flagged, which is how a void session is read: as a direction, never as a figure."""
+    return (r['status'] == 'ok' and (flagged or not r['contaminated']) and r['digest'] is not None
             and not r.get('stopped') and r.get('certified') is not False)
 
 
-def tables(paths):
+def tables(paths, flagged=False):
     """Medians per row and arm: the in-process clock where the arm has one, and process wall."""
     cells = collections.defaultdict(list)
     left = collections.Counter()
     for path in paths:
         for line in gzip.open(path, 'rt'):
             r = json.loads(line)
-            if usable(r):
+            if usable(r, flagged):
                 cells[(r['instance'], r['arm'])].append(r)
             else:
                 left[r['status'] if r['status'] != 'ok' else 'stopped, unparsed or contaminated'] += 1
@@ -323,16 +326,41 @@ def tables(paths):
     show = lambda x: '–' if x is None else f'{x:.2f}'  # noqa: E731
     for title, key in (('Seconds, in-process clock, median', 'ns'), ('Seconds, process wall, median', 'process_wall_ns')):
         print(f'\n## {title}\n')
-        print('| Row | ' + ' | '.join(f'`{a}`' for a in arms) + ' | n | Digests |')
-        print('|---|' + '--:|' * (len(arms) + 2))
+        print('| Row | ' + ' | '.join(f'`{a}`' for a in arms) + ' | n | Digests |' + (' Flagged |' if flagged else ''))
+        print('|---|' + '--:|' * (len(arms) + 2 + flagged))
         for inst in rows:
             n = min(len(cells.get((inst, a), [])) for a in arms)
             digests = len({r['digest'] for a in arms for r in cells.get((inst, a), [])})
-            print(f'| `{inst}` | ' + ' | '.join(show(med(inst, a, key)) for a in arms) + f' | {n} | {digests} |')
+            dirty = sum(r['contaminated'] for a in arms for r in cells.get((inst, a), []))
+            print(f'| `{inst}` | ' + ' | '.join(show(med(inst, a, key)) for a in arms) + f' | {n} | {digests} |'
+                  + (f' {dirty} |' if flagged else ''))
     print('\n## Guarantee classes\n')
     for a in arms:
         print(f'- `{a}`: {GUARANTEE.get(a, "?")}')
     print(f'\nAttempts left out: {dict(left) or "none"}.')
+
+
+def ratios(paths, base, flagged=False):
+    """Each arm's median in-process time over `base`'s, per row, with every clean time behind it."""
+    cells = collections.defaultdict(list)
+    for path in paths:
+        for line in gzip.open(path, 'rt'):
+            r = json.loads(line)
+            if usable(r, flagged) and r['ns'] is not None:
+                cells[(r['instance'], r['arm'])].append(r['ns'] / 1e9)
+    rows = sorted({k[0] for k in cells}, key=lambda i: i.split('/'))
+    arms = [a for a in sorted({k[1] for k in cells}) if a != base]
+    out = {}
+    print(f'| Row | `{base}`, s | ' + ' | '.join(f'`{a}` ÷' for a in arms) + ' |')
+    print('|---|--:|' + '--:|' * len(arms))
+    for inst in rows:
+        if (inst, base) not in cells:
+            continue
+        b = statistics.median(cells[(inst, base)])
+        out[inst] = {a: statistics.median(cells[(inst, a)]) / b for a in arms if (inst, a) in cells}
+        print(f'| `{inst}` | {b:.2f} | '
+              + ' | '.join(f'{out[inst][a]:.2f}' if a in out[inst] else '–' for a in arms) + ' |')
+    return out
 
 
 def main():
@@ -363,6 +391,11 @@ def main():
     e.add_argument('--out', required=True)
     t = sub.add_parser('tables')
     t.add_argument('records', nargs='+')
+    t.add_argument('--flagged', action='store_true', help='also read attempts flagged contaminated')
+    q = sub.add_parser('ratios')
+    q.add_argument('records', nargs='+')
+    q.add_argument('--base', required=True, help='the arm every other arm is divided by')
+    q.add_argument('--flagged', action='store_true', help='also read attempts flagged contaminated')
     a = p.parse_args()
     if a.command == 'rows':
         print('\n'.join(threads_rows()))
@@ -379,8 +412,10 @@ def main():
         print(json.dumps(manifest(a.job, a), indent=1))
     elif a.command == 'extract':
         extract(a)
+    elif a.command == 'ratios':
+        ratios(a.records, a.base, a.flagged)
     else:
-        tables(a.records)
+        tables(a.records, a.flagged)
 
 
 if __name__ == '__main__':
