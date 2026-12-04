@@ -12,6 +12,9 @@ names the commits, builds and machine.
 | `profile-patch.py` | The profile-only edit to `src/grobner/sigf4/engine.rs` (three functions out of line) |
 | `subtree.py` | Self samples by function under `Engine::symbolic`, from a macOS `sample` file |
 | `profile.txt` | Its output on the four kernel rows (§2) |
+| `bench-host.py` | The bench host's pinned read (§7): `manifest` writes the `bench-job` manifest, `extract` the records from the jobs' journals, `tables` the tables and the adoption rule |
+| `bench-host-records.jsonl.gz` | One line per attempt of jobs `69b943e3a44d` (void) and `8f8344e3a02b` (the session read), both from one binary at `8d5f10b9`: arm, row, repetition, call time, digest, counters, clock, flags |
+| `bench-host-tables.md` | Every §7 table, generated |
 
 ## Reproducing
 
@@ -26,6 +29,28 @@ research/1569-m38-n-symbolic/direction.sh $CARGO_TARGET_DIR/release/examples/m34
   mq-full-12-s0@m31 noon-9@m31 katsura-12@w59 eco-12@w59 gen-chandrasekhar-h-11@m31 \
   katsura-12@babybear
 python3 research/1569-m38-n-symbolic/summarize.py runs.jsonl
+```
+
+The bench host's read (§7), measured at `8d5f10b9` with `--release`, `tools/bench-job` in
+publication mode on CPUs 8–23 of the reserved bench host, 2026-12-04. The tables come from the
+committed records:
+
+```sh
+python3 research/1569-m38-n-symbolic/bench-host.py tables \
+  research/1569-m38-n-symbolic/bench-host-records.jsonl.gz
+```
+
+and the sessions from (the inputs are #1549's saved requests, `<field>/<row>/record.json`):
+
+```sh
+git archive 8d5f10b9 | tar -x -C "$SRC" && cd "$SRC"
+cargo build -j24 --release --locked --features research-sigf4 --example m34_matrix
+python3 research/1569-m38-n-symbolic/bench-host.py manifest --from "$REQUESTS" --inputs "$INPUTS" \
+  --bin "$CARGO_TARGET_DIR"/release/examples/m34_matrix --commit 8d5f10b9... \
+  --agent "$(scripts/agent/zb-claim.sh id)" > manifest.json   # --rows FIELD/ROW... for the re-run's set
+tools/bench-job submit manifest.json    # then `run`, under a reservation
+python3 research/1569-m38-n-symbolic/bench-host.py extract /buildcache/bench-jobs/<job>... \
+  research/1569-m38-n-symbolic/bench-host-records.jsonl.gz
 ```
 
 The profile: apply `profile-patch.py` to `src/grobner/sigf4/engine.rs` at `a70aa22a`, build as

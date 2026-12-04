@@ -1,8 +1,19 @@
-# M38 N, laptop stage: symbolic preprocessing at 31 bits, and packed monomial keys (#1569)
+# M38 N: symbolic preprocessing at 31 bits, and packed monomial keys (#1569)
 
-**Status:** laptop stage done, 2026-12-03. A direction, not a result: the go-rule check and the
-pinned read are the bench host's (§6).
-**Measured at:** `a70aa22a` (§1, the stage clocks and the profile; the profile binary adds only
+**Status:** done, 2026-12-04. **Rejected on the bench host: the switch stays off.** The pinned
+read has the call 1.03–1.08× faster on the nine scored rows at 2³¹ − 1, but no family has every
+row at 1.05×, and the plan's §6 needs two (§7). Nothing is slower: the 64-bit rows gain
+1.02–1.04×, and every digest and work counter is unchanged. §1–§6 are the laptop stage of
+2026-12-03, a direction; §7 is the bench host's read and the decision.
+**Measured at:** `8d5f10b9` (tag `measured/1569-packed-keys-bench-host`) on the bench host (§7): one `m34_matrix` binary built from a `git archive`
+of that commit with `--release --features research-sigf4`
+(`profile=release; opt-level=3; lto=thin; codegen-units=16`, `-C target-cpu=x86-64-v3`; sha256
+prefix `134a7e779587cbb7`), both arms from it. **Mode:** `tools/bench-job` in **publication mode**
+under the exclusive reservation, CPUs 8–23, Threadripper PRO 5995WX, 2026-12-04, one worker, 9
+repetitions, arm order rotated. Two sessions: `69b943e3a44d` is **void** (240 of 396 attempts
+flagged, 239 by the clock rule); `8f8344e3a02b`, the re-run, is the session read (13 of 306
+flagged). Every §7 figure is from the re-run's unflagged attempts unless it says otherwise.
+**Measured at, on the laptop (§1–§4):** `a70aa22a` (§1, the stage clocks and the profile; the profile binary adds only
 [`profile-patch.py`](../../research/1569-m38-n-symbolic/profile-patch.py), which marks three
 functions `#[inline(never)]`) and `1dd2b9e8` (§4, the direction read; binary sha256 prefix
 `b25d81747348554d`). Both builds are `m34_matrix` with `--release --features research-sigf4` and
@@ -26,6 +37,9 @@ is not recorded (macOS).
 | Laptop direction | Symbolic stage **0.67–0.80×** on the kernel rows; the call **0.954–0.968×** at 2³¹ − 1 (1.03–1.05×), 0.974–0.978× at 2⁶⁴ − 59, Noon-9 1.000× (§4) |
 | Go rule | Not decidable here: it needs #1568's seconds against grobx. On this laptop the stage is 10.8–13.3% of the call on Eco, Katsura and Chandrasekhar-H, so the 10% half of the rule passes here on two families (§1) |
 | Prior for adoption | Borderline. The stage would have to be about 20% of the call on the bench host for this cut alone to reach 1.05× on two families (§5) |
+| Go rule, on the bench host | **Passed**, by #1568's attribution: the stage is 9.7–19.5% of the call and 2.4–4.1× grobx's on Chandrasekhar-H, Katsura and Eco ([`m38-stage-attribution.md`](m38-stage-attribution.md) §7) |
+| **Pinned read** | The stage **0.65–0.81×** and the call **0.930–0.973×** (1.028–1.076×) on the nine scored rows at 2³¹ − 1; Noon 0.986–0.991×; 2⁶⁴ − 59 0.961–0.979×, Noon-9 0.995× (§7) |
+| **Adoption** (1.05× on two families, no 64-bit row past 1.02×, digests unchanged) | **Reject.** The guard held and the digests are unchanged, but the gain clause is missed: by family the rows read 1.044–1.057× (Chandrasekhar-H), 1.036–1.045× (Katsura), 1.028–1.043× (Eco), 1.031–1.076× (dense MQ). The switch stays off and the code stays (§7) |
 
 ## 1. The stage on the kernel rows
 
@@ -195,3 +209,103 @@ would also mean passing it through `dispatch::signature_options`.
 - The table's memory grows by a 16-byte key, an 8-byte mark and 48 bytes of slots an id while it
   is packed; the 72-byte entries stay. `signature_metadata_bytes` reports it. Eco-13's memory
   (#1542) is not measured here.
+
+## 7. Bench host: the pinned read and the decision
+
+**Go rule.** Passed before this read, by #1568: at Z0 (`a70aa22a`, `measured/1568-z0`) the
+symbolic stage is 9.7–19.5% of the call at 2³¹ − 1 and 2.4–4.1× grobx's seconds for the same
+stage on every read row of Chandrasekhar-H, Katsura and Eco
+([`m38-stage-attribution.md`](m38-stage-attribution.md) §7).
+
+**The read.** One binary at `8d5f10b9` (header), `--engine sig --stages` against the same with
+`--packed-keys`, on #1568's eleven development rows at 2³¹ − 1 and, in the session read, six
+guard rows at 2⁶⁴ − 59. Times are the in-process call. A ratio is the median of per-repetition
+on ÷ off with a paired percentile bootstrap, over the repetitions where neither attempt was
+flagged. Every table is in
+[`bench-host-tables.md`](../../research/1569-m38-n-symbolic/bench-host-tables.md).
+
+| Row | Pairs | Call off (s) | Call on (s) | Call on ÷ off [95%] | off ÷ on | Symbolic on ÷ off [95%] | Symbolic, of the call off |
+|---|--:|--:|--:|---|--:|---|--:|
+| Chandrasekhar-H 11 / 2³¹ − 1 | 8 | 0.670 | 0.637 | **0.946** [0.940, 0.961] | 1.057× | 0.756 [0.744, 0.767] | 20.9% |
+| Chandrasekhar-H 12 / 2³¹ − 1 | 8 | 3.216 | 3.076 | **0.958** [0.938, 0.969] | 1.044× | 0.758 [0.741, 0.764] | 17.8% |
+| Chandrasekhar-H 13 / 2³¹ − 1 | 7 | 16.267 | 15.416 | **0.948** [0.943, 0.950] | 1.054× | 0.719 [0.717, 0.721] | 15.9% |
+| Katsura-12 / 2³¹ − 1 | 8 | 1.544 | 1.493 | **0.966** [0.957, 0.971] | 1.036× | 0.767 [0.730, 0.778] | 17.8% |
+| Katsura-13 / 2³¹ − 1 | 8 | 12.002 | 11.486 | **0.957** [0.956, 0.960] | 1.045× | 0.707 [0.703, 0.716] | 13.4% |
+| Eco-12 / 2³¹ − 1 | 8 | 0.991 | 0.960 | **0.973** [0.964, 0.975] | 1.028× | 0.814 [0.788, 0.830] | 17.1% |
+| Eco-13 / 2³¹ − 1 | 8 | 6.134 | 5.907 | **0.959** [0.952, 0.962] | 1.043× | 0.703 [0.700, 0.721] | 14.4% |
+| dense MQ-11 / 2³¹ − 1 | 9 | 0.919 | 0.857 | **0.930** [0.921, 0.943] | 1.076× | 0.654 [0.641, 0.689] | 18.9% |
+| dense MQ-12 / 2³¹ − 1 | 9 | 6.424 | 6.213 | **0.970** [0.965, 0.974] | 1.031× | 0.760 [0.740, 0.782] | 12.1% |
+| Noon-9 / 2³¹ − 1 | 9 | 0.918 | 0.905 | 0.986 [0.971, 0.990] | 1.014× | 0.974 [0.957, 0.979] | 47.1% |
+| Noon-10 / 2³¹ − 1 | 9 | 6.596 | 6.535 | 0.991 [0.987, 0.994] | 1.009× | 0.984 [0.981, 0.989] | 47.2% |
+| Chandrasekhar-H 12 / 2⁶⁴ − 59 | 9 | 3.993 | 3.849 | 0.961 [0.958, 0.968] | 1.040× | 0.747 [0.737, 0.761] | 14.5% |
+| Katsura-12 / 2⁶⁴ − 59 | 9 | 2.473 | 2.414 | 0.974 [0.958, 0.980] | 1.027× | 0.775 [0.729, 0.804] | 10.8% |
+| Eco-12 / 2⁶⁴ − 59 | 9 | 1.327 | 1.293 | 0.975 [0.970, 0.982] | 1.026× | 0.800 [0.764, 0.830] | 12.9% |
+| Eco-13 / 2⁶⁴ − 59 | 9 | 8.700 | 8.440 | 0.971 [0.968, 0.979] | 1.030× | 0.699 [0.685, 0.703] | 10.2% |
+| dense MQ-11 / 2⁶⁴ − 59 | 9 | 2.789 | 2.726 | 0.979 [0.971, 0.981] | 1.021× | 0.675 [0.661, 0.686] | 6.2% |
+| Noon-9 / 2⁶⁴ − 59 | 9 | 0.929 | 0.922 | 0.995 [0.982, 0.998] | 1.005× | 0.980 [0.961, 0.989] | 46.7% |
+
+The basis digest and every work counter (all the harness reports but the clocks and
+`signature_metadata_bytes`, the table's own bytes) are identical between the arms on all 351
+completed pairs of the two sessions.
+
+**The rule** (plan §6): at least 1.05× on two families at 2³¹ − 1, no 64-bit row slower than
+1.02×, digests unchanged. A family is read as every read row of it, as #1568 read the go rule
+(its §9); `bench-host.py` fixed that reading before the first session ran.
+
+| Family at 2³¹ − 1 | Rows, off ÷ on [95%] | Geometric mean | Every row ≥ 1.05× |
+|---|---|--:|---|
+| Chandrasekhar-H | 1.057 [1.041, 1.064], 1.044 [1.032, 1.066], 1.054 [1.053, 1.061] | 1.052× | no |
+| Katsura | 1.036 [1.030, 1.045], 1.045 [1.042, 1.046] | 1.040× | no |
+| Eco | 1.028 [1.026, 1.037], 1.043 [1.040, 1.050] | 1.035× | no |
+| dense MQ | 1.076 [1.060, 1.085], 1.031 [1.027, 1.037] | 1.053× | no |
+| Noon (not counted) | 1.014 [1.010, 1.030], 1.009 [1.006, 1.013] | 1.012× | no |
+
+- **Gain clause: missed.** No family has every row at 1.05×. Katsura, Eco and dense MQ each
+  have a row whose upper bound is at or below 1.05×, so more repetitions would not change it;
+  only Chandrasekhar-H 12's interval reaches past 1.05×. The read is conclusive, and the stage's
+  corrective iteration was not spent.
+- **64-bit guard: held.** No row is slower; the six rows read 0.961–0.995×.
+- **Digests and counters: unchanged.**
+- **Decision: reject.** `SigF4Options::packed_keys` stays off by default and is not wired to
+  the dispatcher; the code and its tests stay. Toward the plan's *Remainder* tier this stage
+  adopts nothing.
+
+**The reading of "family" decides it, and only just.** By each family's geometric mean,
+Chandrasekhar-H (1.052×) and dense MQ (1.053×) pass, by 0.002–0.003. With "any row of the
+family" the same two pass. On the plan's four kernel rows alone (Eco-13, Katsura-12,
+Chandrasekhar-H 12, dense MQ-12: 1.043×, 1.036×, 1.044×, 1.031×) none passes. The change is a
+gain of 3–8% on every scored row with no row slower at either field, against a bar set at 5%.
+It remains available as an opt-in, and it should compose with a change that removes lookups
+(§6).
+
+**Against the prior (§5).** The stage is cut to 0.65–0.81×, as on the laptop (0.67–0.80×), and
+it is 12–21% of the call here against 8–13% there, so the call gains more than the laptop's
+1.03–1.05×. It reaches 1.05× where the stage is near 20% of the call (Chandrasekhar-H 11, dense
+MQ-11) and on Chandrasekhar-H 13, and not on the other large rows, where the stage is 12–14%.
+Noon gains 1%: its stage is 47% of the call and is cut by only 2–3%, so its time is not in the
+lookups this change shortens.
+
+**The void session.** The first session, `69b943e3a44d`, read all eleven rows at both fields.
+It is void under the 20% rule: 239 of its 396 attempts are flagged by the clock rule and one
+by rest load. The median clock was 4.17–4.28 GHz in repetitions 0–3 and 3.83 GHz in
+repetitions 6–8, a 10% drift across the session; inside a pair the two arms' clocks agree
+(the median on ÷ off clock ratio is 0.988–1.006 by row). The job also waited about three minutes on the publication load
+rule, at a one-minute load of 27.7. It was re-run once, from the same binary. With its flagged
+attempts timed, for comparison only, the void session gives the same picture: 1.022–1.080× on
+the scored rows at 2³¹ − 1, no family with every row at 1.05×, and 0.955–0.992× on all eleven
+rows at 2⁶⁴ − 59.
+
+**The re-run's guard set is six rows, not eleven.** To keep the re-run inside the stage's bench
+hours it reads the six 64-bit rows §5 named, one or two a family and Noon-9. Chandrasekhar-H 11
+and 13, Katsura-13, dense MQ-12 and Noon-10 at 2⁶⁴ − 59 were read only in the void session
+(0.955×, 0.962×, 0.974×, 0.992× and 0.986× with flagged attempts timed). The void session's
+unflagged attempts leave Katsura-12 at 2⁶⁴ − 59 one pair, at 1.022; its nine pairs there read
+0.972 and the re-run, from the same binary, 0.974 [0.958, 0.980], so it is not a miss (#1488).
+
+## 8. Bench-host budget
+
+Two sessions, 75 minutes (void) and 40 minutes: 1.9 bench hours of the 2.5 the stage was given.
+That is the initial experiment and its one re-run after a void session; no corrective iteration.
+Two `--release` builds of `m34_matrix`, about 8 minutes each, outside the sessions: the first,
+from a worktree, picked up a second linker flag from a parent directory's cargo configuration
+and was not measured.
