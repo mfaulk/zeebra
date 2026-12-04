@@ -434,7 +434,8 @@ impl<const N: usize> MonomialTable<N> {
     }
 
     /// [`Self::intern`] of `mult` times run-wide id `id`'s monomial (#1240). `hm` must be
-    /// `hash(mult)`.
+    /// `hash(mult)`. The table must be hashed, which a `None` from [`Self::pack`] establishes:
+    /// this is the default route's lookup, and it tests for no packed index (#1602).
     #[inline]
     pub(super) fn intern_times(
         &mut self,
@@ -443,9 +444,11 @@ impl<const N: usize> MonomialTable<N> {
         hm: u64,
         work: &mut Vec<u32>,
     ) -> u32 {
+        debug_assert!(self.packed.is_none(), "intern_times on a packed table");
         let entry = &self.entries[id as usize];
         let (m, h) = (entry.mono * *mult, entry.hash.wrapping_add(hm));
-        self.intern(m, h, work)
+        let id = self.find_or_insert_hashed(m, h);
+        self.local_hashed(id, work)
     }
 
     /// Run-wide id `id`'s first-occurrence id in this batch, appending it to `work` on first
@@ -461,6 +464,12 @@ impl<const N: usize> MonomialTable<N> {
             }
             return *mark as u32;
         }
+        self.local_hashed(id, work)
+    }
+
+    #[inline]
+    fn local_hashed(&mut self, id: u32, work: &mut Vec<u32>) -> u32 {
+        let stamp = self.stamp;
         let entry = &mut self.entries[id as usize];
         if entry.stamp != stamp {
             entry.stamp = stamp;
@@ -472,7 +481,15 @@ impl<const N: usize> MonomialTable<N> {
 
     /// `m`'s run-wide id, inserting it if new. `h` must be `hash(&m)`.
     pub(super) fn find_or_insert(&mut self, m: Monomial<N>, h: u64) -> u32 {
-        debug_assert_eq!(h, hash(&m), "an additive hash must match its monomial");
+        if self.packed.is_some() {
+            return self.find_or_insert_packed(m, h);
+        }
+        self.find_or_insert_hashed(m, h)
+    }
+
+    /// Out of line so the hashed lookup's code is what it was before the packed index (#1602).
+    #[inline(never)]
+    fn find_or_insert_packed(&mut self, m: Monomial<N>, h: u64) -> u32 {
         if let Some(packed) = self.packed.as_ref() {
             if let Some(key) = packed.pack(&m) {
                 return match packed.find(key) {
@@ -488,6 +505,11 @@ impl<const N: usize> MonomialTable<N> {
             }
             self.unpack();
         }
+        self.find_or_insert_hashed(m, h)
+    }
+
+    fn find_or_insert_hashed(&mut self, m: Monomial<N>, h: u64) -> u32 {
+        debug_assert_eq!(h, hash(&m), "an additive hash must match its monomial");
         let tag = h << 32;
         let mask = self.slots.len() - 1;
         let mut slot = self.home(h);
