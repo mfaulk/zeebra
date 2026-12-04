@@ -36,6 +36,11 @@ change to `y` may break the public API.
   each monomial by its exponents packed into a `u128`, so a symbolic lookup needs no monomial
   product or exponent compare on a hit. The basis and every work counter are unchanged
   (`docs/research/m38-n-symbolic.md`).
+- `SigF4Statistics::elimination_setup`, `elimination_settle` and `elimination_prereduce`
+  (#1609): the two parts of the signature engine's elimination clock that run on the calling
+  thread at every worker count, and the wall of design 2's parallel pass on a batch that takes
+  it, beside `claim_phase_a` and `claim_cascade`. Breaking: an exhaustive `SigF4Statistics`
+  literal needs the new fields (`docs/guide/benchmarking.md`, *Stage clocks above one worker*).
 - The `zeebra` command line takes `--engine adaptive` (#1566): the graded basis by the dispatcher
   (`GradedEngine::Adaptive`) in place of conventional F4, which stays the default
   (`docs/guide/cli.md`).

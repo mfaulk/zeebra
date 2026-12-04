@@ -1904,6 +1904,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             field_copies,
             charged_cell,
         };
+        self.stats.elimination_setup += clock.elapsed();
         if self.options.parallel_cascade {
             if let Some(done) = self.claim(&block, &targets, columns, clock, entries)? {
                 return Ok(done);
@@ -1935,15 +1936,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(feature = "research-sigf4-split")]
         let pass_clock = Instant::now();
         let prereduced: Vec<Reduced<F>> = if phase_a {
+            let prereducing = Instant::now();
             let job = PhaseA {
                 block: &block,
                 targets: &targets,
                 workers: phase_a_workers,
             };
-            match F::run_concurrent(job) {
+            let done = match F::run_concurrent(job) {
                 Ok(done) => done,
                 Err(job) => job.serial(),
-            }
+            };
+            self.stats.elimination_prereduce += prereducing.elapsed();
+            done
         } else {
             Vec::new()
         };
@@ -2227,6 +2231,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(any(test, feature = "research-sigf4"))]
         self.record_held(&block, &targets, &finals, &final_lanes, handle_bytes);
         self.stats.claim_peak_live_bytes = self.stats.claim_peak_live_bytes.max(live.peak);
+        let settling = Instant::now();
         let mut results = Vec::new();
         for ((t, kind, row, products), lane_row) in finals.into_iter().zip(final_lanes) {
             let row = block.field_row(row, lane_row);
@@ -2235,6 +2240,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 results.push((t, row));
             }
         }
+        self.stats.elimination_settle += settling.elapsed();
         self.stats.elimination += clock.elapsed();
         Ok(finish_batch(results, columns, self.batch_ids()))
     }
@@ -2446,6 +2452,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             self.stats.claim_promotion_fallbacks += 1;
             return Ok(None);
         }
+        let settling = Instant::now();
         let mut results = Vec::new();
         for ((t, _), outcome) in targets.iter().zip(report.outcomes) {
             let row = block.field_row(outcome.row, outcome.lane);
@@ -2454,6 +2461,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 results.push((*t, row));
             }
         }
+        self.stats.elimination_settle += settling.elapsed();
         self.stats.elimination += clock.elapsed();
         Ok(Some(finish_batch(results, columns, self.batch_ids())))
     }

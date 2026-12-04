@@ -2176,6 +2176,40 @@ fn test_pair_work_counts_add_up() {
     assert!(s.bookkeeping_select <= s.bookkeeping);
 }
 
+/// #1609: elimination's serial ends are clocked at every worker count, design 2's parallel pass
+/// wherever a batch takes it, and with the cascade's two passes they stay inside the elimination
+/// clock.
+#[test]
+fn test_elimination_setup_and_settle_clocks_lie_inside_elimination() {
+    for (workers, parallel_cascade) in [(1, false), (3, true), (3, false)] {
+        let options = SigF4Options {
+            workers,
+            parallel_cascade,
+            ..SigF4Options::default()
+        };
+        let (result, s) = sig_f4_reported(&eco::<7, Zp32003>(), GREVLEX, &options);
+        result.unwrap();
+        let case = format!("{workers} workers, cascade {parallel_cascade}");
+        assert!(!s.elimination_setup.is_zero(), "{case}");
+        assert!(!s.elimination_settle.is_zero(), "{case}");
+        let clocked = s.elimination_setup
+            + s.elimination_settle
+            + s.claim_phase_a
+            + s.claim_cascade
+            + s.elimination_prereduce;
+        assert!(clocked <= s.elimination, "{case}");
+        assert_eq!(s.claim_cascade.is_zero(), !parallel_cascade, "{case}");
+        // Design 2's pass runs on every batch without the cascade, and with it only on a batch
+        // redone after a promotion.
+        let prereduces = if parallel_cascade {
+            s.claim_promotion_fallbacks > 0
+        } else {
+            workers > 1
+        };
+        assert_eq!(!s.elimination_prereduce.is_zero(), prereduces, "{case}");
+    }
+}
+
 /// #1185: the store against a naive model on random inserts and queries: an insert is kept iff no
 /// stored entry divides it (whatever order the store scans in), it drops exactly its multiples,
 /// and a query reports the earliest dividing entry's source.
