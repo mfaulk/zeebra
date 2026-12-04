@@ -66,6 +66,21 @@ use crate::{
     FiniteField, MultivariatePolynomial,
 };
 
+/// #1410: software prefetch in the symbolic stage's monomial-table lookups
+/// ([`SigF4Options::table_prefetch`]). A hint never changes a lookup's answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TablePrefetch {
+    /// No hints.
+    #[default]
+    Off,
+    /// While interning a row's term `k`, hint the home slot of term `k + d`, and under id-backed
+    /// terms the table entry of term `k + 2d`, whose hash that slot needs.
+    Rolling(usize),
+    /// Sixteen terms at a time: hint their entries (id-backed terms), then their home slots, then
+    /// intern the sixteen.
+    Batched,
+}
+
 /// Budgets and checks. Not [`crate::grobner::F4Options`]: that struct is not `#[non_exhaustive]`,
 /// so this engine takes its own (RFC §6).
 #[derive(Clone, Debug)]
@@ -184,6 +199,11 @@ pub struct SigF4Options {
     /// rest of the run at the first monomial that does not pack (`128 / N` bits a variable, the
     /// top one spare). Off by default: an M38 candidate (`docs/research/m38-n-symbolic.md`).
     pub packed_keys: bool,
+    /// #1410: hint the monomial table's slots and entries ahead of the symbolic stage's lookups
+    /// ([`TablePrefetch`]). Every id, batch, counter and basis is unchanged; ignored while the
+    /// table holds packed keys. Off by default: an M38 candidate
+    /// (`docs/research/monomial-table-probes-m38.md`).
+    pub table_prefetch: TablePrefetch,
     /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
     /// together, known before any row is converted. `0`, the default, admits every batch.
     pub lane_min_entries: usize,
@@ -284,6 +304,7 @@ impl Default for SigF4Options {
             shared_coefficients: true,
             narrow_columns: false,
             packed_keys: false,
+            table_prefetch: TablePrefetch::Off,
             lane_min_entries: 0,
             interreduction_lane: false,
             #[cfg(feature = "research-sigf4")]
@@ -480,6 +501,9 @@ pub struct SigF4Statistics {
     /// #1569: the monomial table still held packed keys at the end of the run.
     #[cfg(test)]
     pub(crate) table_packed: bool,
+    /// #1410: prefetch hints the monomial table issued.
+    #[cfg(test)]
+    pub(crate) table_prefetches: u64,
     /// #901's elimination split and glue clocks; collected only under `research-sigf4-split`.
     #[cfg(feature = "research-sigf4-split")]
     pub split: SplitLog,

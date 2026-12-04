@@ -9,6 +9,10 @@ change to `y` may break the public API.
 
 ### Added
 
+- `SigF4Options::table_prefetch` and `sigf4::TablePrefetch` (#1410), off by default: the signature
+  engine's symbolic stage hints the monomial table's slots and entries ahead of its lookups,
+  rolling a distance ahead or sixteen terms at a time. The basis and every work counter are
+  unchanged (`docs/research/monomial-table-probes-m38.md`).
 - `SigF4Options::narrow_columns` (#1542), off by default: a shared reducer row holds its columns in
   two bytes each when the batch has at most 2^16 columns. The basis and every counter are
   unchanged; Eco-13's heap peak at 2⁶⁴ − 59 is 11% lower (`docs/research/m38-eco13-peak.md`).
