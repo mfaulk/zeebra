@@ -1,0 +1,4 @@
+eco-13: every 459832 window 8: 9 bands, 72 pivots, 58578 products, 20755 cells, 74405 bytes, sha256 d3a32ba5cab280e0b89c55abd6a5a55535f25dd57cc7d91b5b3f9009037cabfe
+katsura-12: every 111813 window 8: 4 bands, 32 pivots, 59286 products, 10705 cells, 123742 bytes, sha256 e1f434fbfbcd8ce72f8606c8acd0e9ec117688133b6d87503286724cfc0ee65a
+gen-chandrasekhar-h-12: every 143838 window 8: 12 bands, 88 pivots, 29520 products, 14017 cells, 63292 bytes, sha256 18cefe90e550acd4a9c7447a55bae2b41d8dfb026b10a35e712400cb984dce68
+mq-full-12-s0: every 35646 window 8: 3 bands, 24 pivots, 39244 products, 6176 cells, 49547 bytes, sha256 fa217de660c7a4b6aa209591100e78796e63764464e8f2145a6873717302cf5a

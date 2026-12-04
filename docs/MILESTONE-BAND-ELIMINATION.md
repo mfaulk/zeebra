@@ -119,7 +119,9 @@ would live, at any worker count.
 | T | #1609 | Worker-scaling attribution. Zeebra's stage clocks at 1, 4 and 8 workers and grobx's stage report at 1 and 8 threads, on Eco, dense MQ, Chandrasekhar-H, Katsura and Noon at 2³¹ − 1. Per stage: seconds at each count, speedup, and the seconds that did not shrink. No build | A's Z0 | yes |
 | I | #1610 | Integrate, confirm on the untouched BabyBear rows with every score of §1, write §13 | all | yes |
 
-**Counts first.** C decides whether B is built. It needs no bench hour.
+**Counts first.** C decides whether B is built. It needs no bench hour. Counted 2026-12-04
+([`m39-band-census.md`](research/m39-band-census.md)): the go rule passes on Katsura-12 and
+Chandrasekhar-H 12, and Eco-13 fails its work clause.
 
 **Laptop track (`laptop-dev`).**
 

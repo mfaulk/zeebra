@@ -1892,6 +1892,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             entries,
             targets.iter().map(|t| t.1.len()).sum(),
         );
+        #[cfg(feature = "research-band-census")]
+        super::band_census::batch(lane.is_some());
         let block = ReducerBlock {
             order,
             rows: &reducer_rows,
@@ -1924,7 +1926,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let mut live = LiveBudget::new(self.options.max_live_bytes);
         // A claim batch redone here (#961) keeps the cascade's phase A, even at one worker, so
         // its products stay the cascade's.
-        let phase_a = self.options.workers > 1 || self.options.parallel_cascade;
+        // #1606: the census runs the block pass at one worker, on this thread.
+        #[cfg(feature = "research-band-census")]
+        let counted = super::band_census::block_first();
+        #[cfg(not(feature = "research-band-census"))]
+        let counted = false;
+        let phase_a = self.options.workers > 1 || self.options.parallel_cascade || counted;
         let phase_a_workers = if phase_a {
             self.options.workers.max(1)
         } else {
@@ -1942,9 +1949,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 targets: &targets,
                 workers: phase_a_workers,
             };
-            let done = match F::run_concurrent(job) {
-                Ok(done) => done,
-                Err(job) => job.serial(),
+            let done = if counted {
+                job.serial()
+            } else {
+                match F::run_concurrent(job) {
+                    Ok(done) => done,
+                    Err(job) => job.serial(),
+                }
             };
             self.stats.elimination_prereduce += prereducing.elapsed();
             done
@@ -2076,6 +2087,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             let mut cascade = 0u64;
             #[cfg(feature = "research-lane-census")]
             super::lane_census::row_begin(entries.len());
+            #[cfg(feature = "research-band-census")]
+            super::band_census::row_begin(super::band_census::Phase::Finish, from_targets);
             // #1184: a row the zero test rules is settled as zero without being reduced.
             let verdict = zero_test.as_mut().map(|z| {
                 let rows = SketchRows {
@@ -2122,6 +2135,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 );
                 #[cfg(feature = "research-lane-census")]
                 super::lane_census::pivot(pivot.as_ref());
+                #[cfg(feature = "research-band-census")]
+                super::band_census::pivot(
+                    c,
+                    pivot.as_ref(),
+                    block.admits(c, &t),
+                    block.at[c] != NONE,
+                );
                 pivot
             });
             #[cfg(feature = "research-lane-census")]
@@ -3554,7 +3574,14 @@ struct PhaseA<'a, const N: usize, F> {
 impl<const N: usize, F: FiniteField> PhaseA<'_, N, F> {
     fn reduce_one(&self, workspace: &mut Workspace<F>, k: usize) -> Reduced<F> {
         let (t, entries) = &self.targets[k];
-        workspace.reduce_pivots(entries, |c| self.block.admissible_pivot(c, t))
+        #[cfg(feature = "research-band-census")]
+        super::band_census::row_begin(super::band_census::Phase::Block, true);
+        workspace.reduce_pivots(entries, |c| {
+            let pivot = self.block.admissible_pivot(c, t);
+            #[cfg(feature = "research-band-census")]
+            super::band_census::pivot(c, pivot.as_ref(), pivot.is_some(), self.block.at[c] != NONE);
+            pivot
+        })
     }
 
     /// The same pass on one thread, for a field that cannot cross threads.
