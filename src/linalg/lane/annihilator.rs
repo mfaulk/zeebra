@@ -163,11 +163,12 @@ impl<W: Word, F: FiniteField, const S: usize> Vectors<W, F, S> {
                 entries = row.nonzeros;
                 match W::unwrap(&row.body) {
                     Pivot::Sparse { columns, values } => {
-                        let (c4, v4) = (columns.chunks_exact(4), values.chunks_exact(4));
-                        for (&c, &v) in c4.remainder().iter().zip(v4.remainder()) {
+                        let (c4, c_rest) = columns.as_chunks::<4>();
+                        let (v4, v_rest) = values.as_chunks::<4>();
+                        for (&c, &v) in c_rest.iter().zip(v_rest) {
                             step::<W, S>(&mut acc[0], v, &w[c as usize], bound);
                         }
-                        for (c, v) in c4.zip(v4) {
+                        for (c, v) in c4.iter().zip(v4) {
                             for k in 0..4 {
                                 step::<W, S>(&mut acc[k], v[k], &w[c[k] as usize], bound);
                             }
@@ -176,11 +177,12 @@ impl<W: Word, F: FiniteField, const S: usize> Vectors<W, F, S> {
                     Pivot::Dense { start, values } => {
                         let start = *start as usize;
                         let w = &w[start..start + values.len()];
-                        let (w4, v4) = (w.chunks_exact(4), values.chunks_exact(4));
-                        for (x, &v) in w4.remainder().iter().zip(v4.remainder()) {
+                        let (w4, w_rest) = w.as_chunks::<4>();
+                        let (v4, v_rest) = values.as_chunks::<4>();
+                        for (x, &v) in w_rest.iter().zip(v_rest) {
                             step::<W, S>(&mut acc[0], v, x, bound);
                         }
-                        for (x, v) in w4.zip(v4) {
+                        for (x, v) in w4.iter().zip(v4) {
                             for k in 0..4 {
                                 step::<W, S>(&mut acc[k], v[k], &x[k], bound);
                             }
