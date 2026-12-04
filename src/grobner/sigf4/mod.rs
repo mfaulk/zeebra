@@ -174,6 +174,10 @@ pub struct SigF4Options {
     /// array of their own; without it the switch does nothing. On by default
     /// (`docs/research/m37-reducer-row-coefficients.md`).
     pub shared_coefficients: bool,
+    /// #1542: hold a shared reducer row's columns ([`shared_coefficients`](Self::shared_coefficients))
+    /// in two bytes each when the batch has at most 2^16 columns. Every batch, counter and basis
+    /// is unchanged. Off by default (`docs/research/m38-eco13-peak.md`).
+    pub narrow_columns: bool,
     /// #1569: key the monomial table by exponents packed into a `u128`, so a symbolic lookup
     /// adds two keys and compares one slot, with no product or exponent compare on a hit. Ids,
     /// batches, counters and the basis are unchanged; the table falls back to hashing for the
@@ -278,6 +282,7 @@ impl Default for SigF4Options {
             syzygy_levels: false,
             id_terms: true,
             shared_coefficients: true,
+            narrow_columns: false,
             packed_keys: false,
             lane_min_entries: 0,
             interreduction_lane: false,
@@ -506,6 +511,35 @@ pub struct SigF4Statistics {
     pub nonzero_rows: usize,
     #[cfg(any(test, feature = "research-sigf4"))]
     pub false_zero: Option<FalseZero>,
+    /// #1542: per serial batch, what it holds when its last target is reduced.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    pub held: Vec<HeldBytes>,
+}
+
+/// #1542's count: what one serial batch holds once its last target is reduced, as lengths times a
+/// `size_of` (a `Vec`'s header included). The basis is the signature basis before the batch.
+#[cfg(any(test, feature = "research-sigf4"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeldBytes {
+    pub columns: usize,
+    pub lane: bool,
+    /// The row handles symbolic preprocessing handed to elimination, all held at its start.
+    pub handles: usize,
+    pub reducer_entries: usize,
+    /// The reducer block: field rows, shared rows' columns, or lane rows.
+    pub reducers: usize,
+    /// Of `reducers`, the bytes that hold column indices of shared rows and sparse lane rows.
+    pub reducer_indices: usize,
+    pub target_entries: usize,
+    pub targets: usize,
+    /// Every target's final row, in the form kept (field or lane), and the entries of those that
+    /// become elements, which settlement holds as field rows.
+    pub finals: usize,
+    pub element_entries: usize,
+    /// The batch's columns as monomials, the two column maps and one workspace.
+    pub fixed: usize,
+    pub basis_terms: usize,
+    pub basis: usize,
 }
 
 /// #1309: the row a fault injection settled as zero.
