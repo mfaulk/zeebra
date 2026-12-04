@@ -174,6 +174,12 @@ pub struct SigF4Options {
     /// array of their own; without it the switch does nothing. On by default
     /// (`docs/research/m37-reducer-row-coefficients.md`).
     pub shared_coefficients: bool,
+    /// #1569: key the monomial table by exponents packed into a `u128`, so a symbolic lookup
+    /// adds two keys and compares one slot, with no product or exponent compare on a hit. Ids,
+    /// batches, counters and the basis are unchanged; the table falls back to hashing for the
+    /// rest of the run at the first monomial that does not pack (`128 / N` bits a variable, the
+    /// top one spare). Off by default: an M38 candidate (`docs/research/m38-n-symbolic.md`).
+    pub packed_keys: bool,
     /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
     /// together, known before any row is converted. `0`, the default, admits every batch.
     pub lane_min_entries: usize,
@@ -272,6 +278,7 @@ impl Default for SigF4Options {
             syzygy_levels: false,
             id_terms: true,
             shared_coefficients: true,
+            packed_keys: false,
             lane_min_entries: 0,
             interreduction_lane: false,
             #[cfg(feature = "research-sigf4")]
@@ -465,6 +472,9 @@ pub struct SigF4Statistics {
     /// Reducer searches the lead index answered (#1434).
     #[cfg(test)]
     pub(crate) lead_index_queries: u64,
+    /// #1569: the monomial table still held packed keys at the end of the run.
+    #[cfg(test)]
+    pub(crate) table_packed: bool,
     /// #901's elimination split and glue clocks; collected only under `research-sigf4-split`.
     #[cfg(feature = "research-sigf4-split")]
     pub split: SplitLog,

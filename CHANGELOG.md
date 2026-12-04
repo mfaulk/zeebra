@@ -15,6 +15,10 @@ change to `y` may break the public API.
 - `SigF4Options::syzygy_levels` (#1570), off by default: the signature engine's syzygy store
   answers its covering checks from an index by exponent level. The basis and every count but the
   store's masks and divisibility tests are unchanged (`docs/research/m38-n-bookkeeping.md`).
+- `SigF4Options::packed_keys` (#1569), off by default: the signature engine's monomial table keys
+  each monomial by its exponents packed into a `u128`, so a symbolic lookup needs no monomial
+  product or exponent compare on a hit. The basis and every work counter are unchanged
+  (`docs/research/m38-n-symbolic.md`).
 - The `zeebra` command line takes `--engine adaptive` (#1566): the graded basis by the dispatcher
   (`GradedEngine::Adaptive`) in place of conventional F4, which stays the default
   (`docs/guide/cli.md`).

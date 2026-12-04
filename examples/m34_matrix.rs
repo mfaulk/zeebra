@@ -10,7 +10,7 @@
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
 //!     [--conversion-dimension N] [--conversion-mb N]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
-//!     [--shared-coefficients|--no-shared-coefficients]
+//!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -19,7 +19,8 @@
 //! signature route and the `sig` arm; `--no-id-terms` clears both, and with neither flag each
 //! keeps its library default. `--shared-coefficients` and `--no-shared-coefficients` (#1415) do
 //! the same for `F4Reduction::signature_shared_coefficients` and
-//! `SigF4Options::shared_coefficients`.
+//! `SigF4Options::shared_coefficients`. `--packed-keys` (#1569, the `sig` arm only) sets
+//! `SigF4Options::packed_keys`, the symbolic stage's packed monomial keys; the basis is unchanged.
 //!
 //! `--lane-census` (#1414; needs `--features research-lane-census`) adds `lane_census`: what the
 //! serial signature cascade converted into and out of lane form, the batches the reuse rule kept
@@ -193,6 +194,8 @@ struct Args {
     id_terms: Option<bool>,
     /// `--shared-coefficients` or `--no-shared-coefficients`; `None` keeps the library defaults.
     shared_coefficients: Option<bool>,
+    /// `--packed-keys`: `SigF4Options::packed_keys` on the `sig` arm.
+    packed_keys: bool,
 }
 
 /// The basis in the form its entry point returned.
@@ -261,6 +264,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         column_basis: false,
         id_terms: None,
         shared_coefficients: None,
+        packed_keys: false,
     };
     let mut it = raw.iter();
     while let Some(arg) = it.next() {
@@ -310,6 +314,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-id-terms" => a.id_terms = Some(false),
             "--shared-coefficients" => a.shared_coefficients = Some(true),
             "--no-shared-coefficients" => a.shared_coefficients = Some(false),
+            "--packed-keys" => a.packed_keys = true,
             "--lane-census" => {
                 a.lane_census = Some(match value()?.as_str() {
                     "batches" => CensusDetail::Batches,
@@ -787,6 +792,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         shared_coefficients: args
             .shared_coefficients
             .unwrap_or(default.shared_coefficients),
+        packed_keys: args.packed_keys,
         max_live_bytes: args.live_budget.map_or(default.max_live_bytes, Some),
         max_matrix_rows: args.matrix_side.unwrap_or(default.max_matrix_rows),
         max_matrix_columns: args.matrix_side.unwrap_or(default.max_matrix_columns),
@@ -2310,6 +2316,7 @@ mod tests {
                     column_basis: false,
                     id_terms: None,
                     shared_coefficients: None,
+                    packed_keys: false,
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();

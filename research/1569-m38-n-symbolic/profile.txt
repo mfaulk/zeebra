@@ -1,0 +1,54 @@
+== eco13
+Engine$LT$_$C$F$GT$::symbolic: 424 samples; sigf4::engine::run_as: 4229 samples (10.0% of the call)
+     205  48.3%  zeebra::grobner::sigf4::table::MonomialTable<_>::find_or_insert
+      71  16.7%  zeebra::grobner::sigf4::engine::View<_,F>::intern_times
+      69  16.3%  impl core..ops..arith..Mul for $RF$zeebra..poly..multivariate..monomial..Monomial<_>>::mul
+      24   5.7%  zeebra::grobner::sigf4::engine::lead_index::Query<_,C>::walk
+      18   4.2%  zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp
+      18   4.2%  zeebra::grobner::sigf4::engine::prof_remap
+       6   1.4%  zeebra::grobner::sigf4::engine::Engine<_,F>::symbolic
+       5   1.2%  zeebra::grobner::sigf4::engine::least_ratio
+       2   0.5%  tiny_malloc_from_free_list
+       1   0.2%  core::slice::sort::unstable::quicksort::quicksort
+       1   0.2%  small_malloc_should_clear
+       1   0.2%  small_malloc_from_free_list
+       1   0.2%  small_free_list_remove_ptr_no_clear
+       1   0.2%  small_free_list_add_ptr
+== kat12
+Engine$LT$_$C$F$GT$::symbolic: 127 samples; sigf4::engine::run_as: 960 samples (13.2% of the call)
+      71  55.9%  zeebra::grobner::sigf4::table::MonomialTable<_>::find_or_insert
+      22  17.3%  zeebra::grobner::sigf4::engine::View<_,F>::intern_times
+      13  10.2%  impl core..ops..arith..Mul for $RF$zeebra..poly..multivariate..monomial..Monomial<_>>::mul
+       7   5.5%  zeebra::grobner::sigf4::engine::prof_remap
+       4   3.1%  zeebra::grobner::sigf4::engine::lead_index::Query<_,C>::walk
+       4   3.1%  zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp
+       2   1.6%  tiny_malloc_from_free_list
+       1   0.8%  zeebra::grobner::sigf4::engine::Engine<_,F>::symbolic
+       1   0.8%  zeebra::grobner::sigf4::engine::least_ratio
+       1   0.8%  small_malloc_should_clear
+       1   0.8%  small_free_list_add_ptr
+== ch12
+Engine$LT$_$C$F$GT$::symbolic: 237 samples; sigf4::engine::run_as: 2041 samples (11.6% of the call)
+     125  52.7%  zeebra::grobner::sigf4::table::MonomialTable<_>::find_or_insert
+      42  17.7%  zeebra::grobner::sigf4::engine::View<_,F>::intern_times
+      33  13.9%  impl core..ops..arith..Mul for $RF$zeebra..poly..multivariate..monomial..Monomial<_>>::mul
+      10   4.2%  zeebra::grobner::sigf4::engine::prof_remap
+       7   3.0%  zeebra::grobner::sigf4::engine::lead_index::Query<_,C>::walk
+       7   3.0%  zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp
+       4   1.7%  zeebra::grobner::sigf4::engine::least_ratio
+       4   1.7%  small_free_list_add_ptr
+       2   0.8%  core::slice::sort::shared::smallsort::small_sort_network
+       1   0.4%  zeebra::grobner::sigf4::engine::Engine<_,F>::symbolic
+       1   0.4%  small_free_list_remove_ptr_no_clear
+       1   0.4%  tiny_malloc_from_free_list
+== mq12
+Engine$LT$_$C$F$GT$::symbolic: 320 samples; sigf4::engine::run_as: 4134 samples (7.7% of the call)
+     180  56.2%  zeebra::grobner::sigf4::table::MonomialTable<_>::find_or_insert
+      59  18.4%  zeebra::grobner::sigf4::engine::View<_,F>::intern_times
+      51  15.9%  impl core..ops..arith..Mul for $RF$zeebra..poly..multivariate..monomial..Monomial<_>>::mul
+      15   4.7%  zeebra::grobner::sigf4::engine::prof_remap
+       5   1.6%  zeebra::poly::multivariate::monomial_order::MonomialOrder::cmp
+       4   1.2%  zeebra::grobner::sigf4::engine::lead_index::Query<_,C>::walk
+       4   1.2%  small_free_list_add_ptr
+       1   0.3%  zeebra::grobner::sigf4::engine::Engine<_,F>::symbolic
+       1   0.3%  small_malloc_from_free_list
