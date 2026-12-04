@@ -2007,6 +2007,223 @@ fn test_syzygy_store_matches_a_naive_model() {
     }
 }
 
+/// #1570: the exponent-level index answers every query and insert as the mask scan does, through
+/// enough drops to rebuild it, and counts the same calls, hits, kept and dropped entries.
+#[test]
+fn test_syzygy_level_index_matches_the_mask_scan() {
+    use rand::{rngs::StdRng, Rng, SeedableRng};
+    let mut rng = StdRng::seed_from_u64(1570);
+    const STEPS: u32 = 3000;
+    for round in 0..12 {
+        let top = if round % 2 == 0 { 6 } else { 16 };
+        let mut plain = SyzygyStore::<4>::new(3);
+        let mut levels = SyzygyStore::<4>::with_levels(3);
+        let (mut pw, mut lw) = (Default::default(), Default::default());
+        let (mut pq, mut lq) = (Default::default(), Default::default());
+        for step in 0..STEPS {
+            // The exponents' range shrinks over the run, so later entries divide earlier ones.
+            let high = 1 + top * (STEPS - step) / STEPS;
+            let mut e = [0u32; 4];
+            for x in &mut e {
+                *x = rng.gen_range(0..=high);
+            }
+            let s = Signature::new(Monomial::new(&e), rng.gen_range(0..3));
+            let source = if rng.gen_bool(0.5) {
+                SyzygySource::Koszul
+            } else {
+                SyzygySource::ZeroRow
+            };
+            assert_eq!(
+                levels.covering_counted(&s, &mut lq),
+                plain.covering_counted(&s, &mut pq)
+            );
+            if rng.gen_bool(0.4) {
+                assert_eq!(
+                    levels.insert_counted(s, source, &mut lw),
+                    plain.insert_counted(s, source, &mut pw)
+                );
+            }
+            assert_eq!(levels.len(), plain.len());
+        }
+        let answered = |w: &super::signature::ScanWork| (w.calls, w.hits);
+        let inserted = |w: &super::signature::InsertWork| {
+            (w.calls, answered(&w.covering), w.sweep, w.kept, w.dropped)
+        };
+        assert_eq!(answered(&lq), answered(&pq));
+        assert_eq!(inserted(&lw), inserted(&pw));
+    }
+}
+
+/// #1570: a drop of more than a word's worth of entries rebuilds the level index, and the rebuilt
+/// index answers as the mask scan does, sources and order included.
+#[test]
+fn test_syzygy_level_index_answers_after_a_rebuild() {
+    let mut plain = SyzygyStore::<3>::new(1);
+    let mut levels = SyzygyStore::<3>::with_levels(1);
+    let sig = |a, b, c| Signature::new(monomial([a, b, c]), 0);
+    for a in 0..200 {
+        let source = if a % 3 == 0 {
+            SyzygySource::ZeroRow
+        } else {
+            SyzygySource::Koszul
+        };
+        assert!(plain.insert(sig(a, 199 - a, 1), source));
+        assert!(levels.insert(sig(a, 199 - a, 1), source));
+    }
+    // y^100 divides the entries with a < 100.
+    assert!(plain.insert(sig(0, 100, 0), SyzygySource::Koszul));
+    assert!(levels.insert(sig(0, 100, 0), SyzygySource::Koszul));
+    assert_eq!(levels.len(), 101);
+    assert_eq!(levels.dead_levels(), 0, "the index was not rebuilt");
+    for a in (0..220).step_by(3) {
+        for b in (0..220).step_by(7) {
+            for c in 0..3 {
+                let t = sig(a, b, c);
+                assert_eq!(levels.covering(&t), plain.covering(&t), "{t:?}");
+            }
+        }
+    }
+}
+
+/// #1570: with [`SigF4Options::syzygy_levels`] every run is the plain store's: the bases, the
+/// queued pairs in order, the batches, every count by criterion and the store's answers, kept and
+/// dropped entries. Only the masks and divisibility tests of the covering scans differ.
+fn assert_syzygy_levels_change_nothing<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+) {
+    let indexed = SigF4Options {
+        syzygy_levels: true,
+        ..options.clone()
+    };
+    let (expected, before) = sig_f4_reported(system, order, options);
+    let (actual, after) = sig_f4_reported(system, order, &indexed);
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.pairs_created,
+            s.pairs_singular,
+            s.rejected_product,
+            s.rejected_koszul,
+            s.rejected_zero_row,
+            s.rejected_rewrite,
+            s.rejected_duplicate,
+            s.targets,
+            s.promoted_reducers,
+            s.reducer_rows,
+            s.reductions_to_zero,
+            s.singular_rows,
+            s.coefficient_products as usize,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.reduced_basis_elements,
+            s.syzygy_signatures,
+            s.peak_pending,
+            s.interreduction_products as usize,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before));
+    let (w, r) = (&after.pair_work, &before.pair_work);
+    let answered = |s: &super::signature::ScanWork| (s.calls, s.hits);
+    let inserted = |s: &super::signature::InsertWork| {
+        (s.calls, answered(&s.covering), s.sweep, s.kept, s.dropped)
+    };
+    assert_eq!(answered(&w.creation_queries), answered(&r.creation_queries));
+    assert_eq!(
+        answered(&w.selection_queries),
+        answered(&r.selection_queries)
+    );
+    assert_eq!(inserted(&w.koszul), inserted(&r.koszul));
+    assert_eq!(inserted(&w.zero_row), inserted(&r.zero_row));
+    assert_eq!(
+        (
+            w.visited,
+            w.koszul_skipped,
+            w.pushed,
+            w.rewriter_calls,
+            w.rewriter_scanned,
+            w.rewriter_divisibility
+        ),
+        (
+            r.visited,
+            r.koszul_skipped,
+            r.pushed,
+            r.rewriter_calls,
+            r.rewriter_scanned,
+            r.rewriter_divisibility
+        )
+    );
+}
+
+#[test]
+fn test_syzygy_levels_change_nothing_across_families() {
+    let checked = SigF4Options {
+        check_signatures: true,
+        ..SigF4Options::default()
+    };
+    let lex = SigF4Options {
+        allow_graded_lex: true,
+        lead_ideal_stop: false,
+        ..checked.clone()
+    };
+    let grlex = MonomialOrder::GradedLexicographic;
+    let plain = SigF4Options::default();
+    assert_syzygy_levels_change_nothing(&eco::<7, Goldilocks>(), GREVLEX, &plain);
+    assert_syzygy_levels_change_nothing(&katsura::<7, Goldilocks>(), GREVLEX, &plain);
+    assert_syzygy_levels_change_nothing(&eco::<8, Wide>(), GREVLEX, &checked);
+    assert_syzygy_levels_change_nothing(&katsura::<7, Zp2147483647>(), GREVLEX, &checked);
+    assert_syzygy_levels_change_nothing(&katsura::<5, Zp32003>(), grlex, &lex);
+    assert_syzygy_levels_change_nothing(&cyclic::<5, Zp32003>(), GREVLEX, &checked);
+    assert_syzygy_levels_change_nothing(&cyclic::<5, Wide>(), grlex, &lex);
+    assert_syzygy_levels_change_nothing(&noon::<5, Wide>(), GREVLEX, &checked);
+    assert_syzygy_levels_change_nothing(&reimer::<4, Zp32003>(), GREVLEX, &checked);
+    assert_syzygy_levels_change_nothing(&dense_quadratics::<6, Zp2147483647>(7), GREVLEX, &checked);
+    let cascade = SigF4Options {
+        workers: 3,
+        parallel_cascade: true,
+        ..SigF4Options::default()
+    };
+    assert_syzygy_levels_change_nothing(&katsura::<6, Goldilocks>(), GREVLEX, &cascade);
+}
+
+/// The pinned Eco-7 and Katsura-7 counts hold with the index on.
+#[test]
+fn test_rejection_counts_by_mechanism_are_pinned_with_syzygy_levels() {
+    let options = SigF4Options {
+        syzygy_levels: true,
+        ..SigF4Options::default()
+    };
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.pairs_created,
+            s.pairs_singular,
+            s.rejected_product,
+            s.rejected_koszul,
+            s.rejected_zero_row,
+            s.rejected_rewrite,
+            s.rejected_duplicate,
+            s.targets,
+            s.reducer_rows,
+            s.reductions_to_zero,
+            s.coefficient_products as usize,
+            s.signature_basis_elements,
+            s.syzygy_signatures,
+        ]
+    };
+    let eco = sig_f4_reported(&eco::<7, Goldilocks>(), GREVLEX, &options).1;
+    let katsura = sig_f4_reported(&katsura::<7, Goldilocks>(), GREVLEX, &options).1;
+    assert_eq!(counts(&eco), ECO_7);
+    assert_eq!(counts(&katsura), KATSURA_7);
+}
+
 /// #1198's count leaves the basis and every statistic it does not own unchanged, records one
 /// entry per batch, and its ledger ends at the signature basis.
 #[cfg(feature = "research-reuse")]

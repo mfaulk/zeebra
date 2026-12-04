@@ -12,6 +12,9 @@ change to `y` may break the public API.
 - `SigF4Options::interreduction_lane` (#1571), off by default: the signature engine's final
   interreduction sweeps in the 31-bit lane over a prime above 46,337 and below 2^31. The basis and
   every counter are unchanged (`docs/research/m38-n-interreduction.md`).
+- `SigF4Options::syzygy_levels` (#1570), off by default: the signature engine's syzygy store
+  answers its covering checks from an index by exponent level. The basis and every count but the
+  store's masks and divisibility tests are unchanged (`docs/research/m38-n-bookkeeping.md`).
 - `SigF4Options::packed_keys` (#1569), off by default: the signature engine's monomial table keys
   each monomial by its exponents packed into a `u128`, so a symbolic lookup needs no monomial
   product or exponent compare on a hit. The basis and every work counter are unchanged

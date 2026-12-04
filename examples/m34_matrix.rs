@@ -5,7 +5,7 @@
 //!     [--engine f4|cap16|adaptive|sig|fallback|mc|handover] [--workers N] [--wall-s S] [--stages]
 //!     [--seed N] [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
 //!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
-//!     [--no-column-scan]
+//!     [--no-column-scan] [--syzygy-levels]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
 //!     [--conversion-dimension N] [--conversion-mb N]
@@ -71,6 +71,8 @@
 //! `--no-column-scan` (#1407) clears `SigF4Options::column_scan` on the `sig` arm, which reports
 //! `scan_batches` too. `--no-lead-index` (#1434) clears `SigF4Options::lead_index` on the `sig`
 //! arm: the reducer search scans, so one binary reads the index against the scan.
+//! `--syzygy-levels` (#1570) sets `SigF4Options::syzygy_levels` on the `sig` arm: the syzygy
+//! store answers from its exponent-level index, so one binary reads it against the mask scan.
 //! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
 //! final interreduction sweeps in the 31-bit lane.
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
@@ -165,6 +167,7 @@ struct Args {
     lane_min_reuse: Option<u32>,
     no_column_scan: bool,
     no_lead_index: bool,
+    syzygy_levels: bool,
     interreduction_lane: bool,
     reference_pairs: bool,
     lane16: bool,
@@ -243,6 +246,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         lane_min_reuse: None,
         no_column_scan: false,
         no_lead_index: false,
+        syzygy_levels: false,
         interreduction_lane: false,
         reference_pairs: false,
         lane16: false,
@@ -282,6 +286,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--no-column-scan" => a.no_column_scan = true,
             "--no-lead-index" => a.no_lead_index = true,
+            "--syzygy-levels" => a.syzygy_levels = true,
             "--interreduction-lane" => a.interreduction_lane = true,
             "--reference-pairs" => a.reference_pairs = true,
             "--lane16" => a.lane16 = true,
@@ -768,6 +773,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         small_prime_lane: args.lane16,
         column_scan: !args.no_column_scan,
         lead_index: !args.no_lead_index,
+        syzygy_levels: args.syzygy_levels,
         interreduction_lane: args.interreduction_lane,
         lane_min_entries: args.lane_min_entries,
         carry: args.carry.map(|(proceed, degree)| {
@@ -1459,6 +1465,7 @@ fn main() {
         ("lane31", args.lane31.map_or(Json::Null, Json::Bool)),
         ("lane64", args.lane64.map_or(Json::Null, Json::Bool)),
         ("reference_pairs", Json::Bool(args.reference_pairs)),
+        ("syzygy_levels", Json::Bool(args.syzygy_levels)),
     ];
     match solve(&record, &args) {
         Ok(solved) => fields.extend(solved),
@@ -2291,6 +2298,7 @@ mod tests {
                     lane_min_reuse: None,
                     no_column_scan: false,
                     no_lead_index: false,
+                    syzygy_levels: false,
                     interreduction_lane: false,
                     reference_pairs: false,
                     lane16: false,
