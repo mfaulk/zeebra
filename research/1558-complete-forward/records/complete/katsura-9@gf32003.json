@@ -1,0 +1,226 @@
+{
+ "limits": "default",
+ "reducer_selection": "first-applicable",
+ "batch_order": "complete forward",
+ "promote_first": false,
+ "row": "katsura-9",
+ "characteristic": 32003,
+ "digest": "4010a392ecf953ea7b835cffba98bf9aeebcbe1ec0fc27d2572d25334a278d4f",
+ "variables": 9,
+ "equations": 9,
+ "basis": 143,
+ "row_operations": 685138,
+ "zero_rows": 745,
+ "batches": [
+  {
+   "completed": true,
+   "degree": 2,
+   "pairs": 2,
+   "rows": 18,
+   "reducer_rows": 14,
+   "columns": 55,
+   "initial_entries": 164,
+   "rank": 18,
+   "zero_rows": 0,
+   "forward": {
+    "apps": 51,
+    "products": 569,
+    "rows_zero": 0
+   },
+   "backward": {
+    "apps": 1,
+    "products": 28,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 3,
+   "pairs": 12,
+   "rows": 120,
+   "reducer_rows": 96,
+   "columns": 210,
+   "initial_entries": 1376,
+   "rank": 118,
+   "zero_rows": 2,
+   "forward": {
+    "apps": 1492,
+    "products": 32645,
+    "rows_zero": 2
+   },
+   "backward": {
+    "apps": 42,
+    "products": 2842,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 4,
+   "pairs": 47,
+   "rows": 383,
+   "reducer_rows": 296,
+   "columns": 522,
+   "initial_entries": 10223,
+   "rank": 360,
+   "zero_rows": 23,
+   "forward": {
+    "apps": 9781,
+    "products": 422858,
+    "rows_zero": 23
+   },
+   "backward": {
+    "apps": 45,
+    "products": 6132,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 5,
+   "pairs": 143,
+   "rows": 1065,
+   "reducer_rows": 817,
+   "columns": 1176,
+   "initial_entries": 45607,
+   "rank": 958,
+   "zero_rows": 107,
+   "forward": {
+    "apps": 60364,
+    "products": 3963242,
+    "rows_zero": 107
+   },
+   "backward": {
+    "apps": 118,
+    "products": 22767,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 6,
+   "pairs": 236,
+   "rows": 1852,
+   "reducer_rows": 1442,
+   "columns": 1897,
+   "initial_entries": 108788,
+   "rank": 1651,
+   "zero_rows": 201,
+   "forward": {
+    "apps": 166648,
+    "products": 12936373,
+    "rows_zero": 201
+   },
+   "backward": {
+    "apps": 148,
+    "products": 35507,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 7,
+   "pairs": 239,
+   "rows": 2060,
+   "reducer_rows": 1663,
+   "columns": 2096,
+   "initial_entries": 150616,
+   "rank": 1842,
+   "zero_rows": 218,
+   "forward": {
+    "apps": 222744,
+    "products": 17032211,
+    "rows_zero": 218
+   },
+   "backward": {
+    "apps": 37,
+    "products": 9448,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 8,
+   "pairs": 146,
+   "rows": 1866,
+   "reducer_rows": 1619,
+   "columns": 1982,
+   "initial_entries": 147178,
+   "rank": 1727,
+   "zero_rows": 139,
+   "forward": {
+    "apps": 161520,
+    "products": 13074897,
+    "rows_zero": 139
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 9,
+   "pairs": 49,
+   "rows": 1590,
+   "reducer_rows": 1513,
+   "columns": 1797,
+   "initial_entries": 103826,
+   "rank": 1542,
+   "zero_rows": 48,
+   "forward": {
+    "apps": 53844,
+    "products": 4118065,
+    "rows_zero": 48
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  },
+  {
+   "completed": true,
+   "degree": 10,
+   "pairs": 7,
+   "rows": 1510,
+   "reducer_rows": 1496,
+   "columns": 1758,
+   "initial_entries": 88668,
+   "rank": 1503,
+   "zero_rows": 7,
+   "forward": {
+    "apps": 8303,
+    "products": 717906,
+    "rows_zero": 7
+   },
+   "backward": {
+    "apps": 0,
+    "products": 0,
+    "rows_zero": 0
+   }
+  }
+ ],
+ "outside_batch": {
+  "completed": true,
+  "degree": 0,
+  "pairs": 0,
+  "rows": 149,
+  "reducer_rows": 0,
+  "columns": 405,
+  "initial_entries": 26078,
+  "rank": 149,
+  "zero_rows": 0,
+  "forward": {
+   "apps": 0,
+   "products": 0,
+   "rows_zero": 0
+  },
+  "backward": {
+   "apps": 16,
+   "products": 411,
+   "rows_zero": 0
+  }
+ }
+}
