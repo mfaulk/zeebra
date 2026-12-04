@@ -2,7 +2,7 @@
  "schema": "small-prime-panel-v1",
  "issue": 1351,
  "note": "docs/research/small-prime-panel.md",
- "status": "declared before any read (#1351, laptop stage)",
+ "status": "declared before any read (#1351, laptop stage); amended before any read by #1588: a fifth, fresh 16-bit prime as a second untouched field",
  "lineage_label": "small-prime-panel-v1 (#1351)",
  "generator_revision": "e1afad9d7456e5d722654be2ce75587df7058b29",
  "fields": {
@@ -25,15 +25,21 @@
    "characteristic": "2147483647",
    "width": 31,
    "why": "2^31 - 1: M36 and M37 tuned on it, so development. Above msolve's sparse-FGLM bound"
+  },
+  "gf40009": {
+   "characteristic": "40009",
+   "width": 16,
+   "why": "a fresh 16-bit prime at or below the small lane's bound (46,337), as GF(32003) is: no frozen digest, published row or field use anywhere in the repository before #1588. The second untouched support, so the 16-bit cells have untouched rows"
   }
  },
  "split": {
   "protocol": "S5-field",
   "untouched_support": [
-   "gf1073741827"
+   "gf1073741827",
+   "gf40009"
   ],
   "untouched_rows": [],
-  "rule": "Fixed before any read. Every row at 2^30 + 3 is untouched (evaluation); every row at GF(32003), GF(65521) and 2^31 - 1 is development. S5-field: field twins cross, complete field definitions do not, and every untouched formulation has development twins."
+  "rule": "Fixed before any read. Every row at 2^30 + 3 and at 40009 is untouched (evaluation); every row at GF(32003), GF(65521) and 2^31 - 1 is development. S5-field: field twins cross, complete field definitions do not, and every untouched formulation has development twins. 40009 was added by #1588 before any read of it."
  },
  "positive_dimensional": [
   "cyclic-8"
@@ -51,7 +57,8 @@
     "gf32003",
     "gf65521",
     "gf1073741827",
-    "m31"
+    "m31",
+    "gf40009"
    ],
    "selection": "G's rung (Chandrasekhar-H 12) and the rung below"
   },
@@ -67,7 +74,8 @@
     "gf32003",
     "gf65521",
     "gf1073741827",
-    "m31"
+    "m31",
+    "gf40009"
    ],
    "selection": "G's rung (Katsura-12, D = 2048) and the rung below"
   },
@@ -86,7 +94,8 @@
     "gf32003",
     "gf65521",
     "gf1073741827",
-    "m31"
+    "m31",
+    "gf40009"
    ],
    "selection": "G reads no Eco row: the largest rung with D <= 2048 (Katsura-12's), and the rung below"
   },
@@ -102,7 +111,8 @@
     "gf32003",
     "gf65521",
     "gf1073741827",
-    "m31"
+    "m31",
+    "gf40009"
    ],
    "selection": "Exception to the D rule: Cyclic-7 (D = 924) and Cyclic-8, which is positive-dimensional. Cyclic-8 is #1352's unexplained work gap; it is a basis row only, and the panel's honest positive-dimensional row for T2 and T3"
   },
@@ -118,7 +128,8 @@
     "gf32003",
     "gf65521",
     "gf1073741827",
-    "m31"
+    "m31",
+    "gf40009"
    ],
    "selection": "G's rung (mq-full-12-s0) and the rung below, as M36 and M37"
   },
@@ -134,7 +145,8 @@
     "gf32003",
     "gf65521",
     "gf1073741827",
-    "m31"
+    "m31",
+    "gf40009"
    ],
    "selection": "G's rung (Noon-9) and the rung below"
   }
@@ -485,6 +497,13 @@
    "split": "development"
   },
   {
+   "id": "gen-chandrasekhar-h-11@gf40009",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
    "id": "gen-chandrasekhar-h-12@gf32003",
    "regime": "R1",
    "lineage": "app/chandrasekhar-h",
@@ -511,6 +530,13 @@
    "lineage": "app/chandrasekhar-h",
    "bits": 31,
    "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@gf40009",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "untouched"
   },
   {
    "id": "katsura-11@gf32003",
@@ -541,6 +567,13 @@
    "split": "development"
   },
   {
+   "id": "katsura-11@gf40009",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
    "id": "katsura-12@gf32003",
    "regime": "R2",
    "lineage": "katsura",
@@ -567,6 +600,13 @@
    "lineage": "katsura",
    "bits": 31,
    "split": "development"
+  },
+  {
+   "id": "katsura-12@gf40009",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "untouched"
   },
   {
    "id": "eco-12@gf32003",
@@ -597,6 +637,13 @@
    "split": "development"
   },
   {
+   "id": "eco-12@gf40009",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
    "id": "eco-13@gf32003",
    "regime": "R2",
    "lineage": "eco",
@@ -623,6 +670,13 @@
    "lineage": "eco",
    "bits": 31,
    "split": "development"
+  },
+  {
+   "id": "eco-13@gf40009",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "untouched"
   },
   {
    "id": "cyclic-7@gf32003",
@@ -653,6 +707,13 @@
    "split": "development"
   },
   {
+   "id": "cyclic-7@gf40009",
+   "regime": "R2",
+   "lineage": "cyclic",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
    "id": "cyclic-8@gf32003",
    "regime": "R2",
    "lineage": "cyclic",
@@ -679,6 +740,13 @@
    "lineage": "cyclic",
    "bits": 31,
    "split": "development"
+  },
+  {
+   "id": "cyclic-8@gf40009",
+   "regime": "R2",
+   "lineage": "cyclic",
+   "bits": 31,
+   "split": "untouched"
   },
   {
    "id": "mq-full-11-s0@gf32003",
@@ -709,6 +777,13 @@
    "split": "development"
   },
   {
+   "id": "mq-full-11-s0@gf40009",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
    "id": "mq-full-12-s0@gf32003",
    "regime": "R3",
    "lineage": "wide/dense-mq",
@@ -735,6 +810,13 @@
    "lineage": "wide/dense-mq",
    "bits": 31,
    "split": "development"
+  },
+  {
+   "id": "mq-full-12-s0@gf40009",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "untouched"
   },
   {
    "id": "noon-8@gf32003",
@@ -765,6 +847,13 @@
    "split": "development"
   },
   {
+   "id": "noon-8@gf40009",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
    "id": "noon-9@gf32003",
    "regime": "R4",
    "lineage": "noon",
@@ -791,6 +880,13 @@
    "lineage": "noon",
    "bits": 31,
    "split": "development"
+  },
+  {
+   "id": "noon-9@gf40009",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "untouched"
   }
  ]
 }

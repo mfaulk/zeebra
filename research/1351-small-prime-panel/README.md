@@ -8,7 +8,7 @@ the development counts that chose the rungs, and the tooling the bench host runs
 |---|---|
 | `panel.json` | the fields, families, split rule, tasks, arms, limits and score cells; `rows` is the scoreboard shape (`catalog.py rows --write` regenerates it) |
 | `catalog-digests.json` | every record's `normalized_input_digest` and the catalog's SHA-256, written by `catalog.py build` |
-| `split-s5-field.json` | the `corpus-split-v1` assignments: every row at 2³⁰ + 3 evaluation, every other development |
+| `split-s5-field.json` | the `corpus-split-v1` assignments: every row at 2³⁰ + 3 and at 40009 (#1588) evaluation, every other development |
 | `counts.json` | the development counts at GF(32003): sizes, degrees, Bézout bound, Krull dimension and quotient dimension D |
 | `input-digests.json` | the SHA-256 of every input file `panel.py inputs` writes, per row |
 | `panel.py` | `counts`, `lineage`, `inputs`, `manifest`, `extract`, `scores`, `smoke` |

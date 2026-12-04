@@ -37,28 +37,46 @@ SINGULAR_BASIS = '''ZB-SOLVE-US 300\nBEGIN\n4\nx3^3-5639*x3^2+13868*x2-12344*x3\
 x2*x3-12800*x3^2-9601*x2-6401*x3\nx1+2*x2+2*x3-1\nEND\n'''
 
 
+UNTOUCHED = {'gf1073741827', 'gf40009'}
+
+
 def field(rid):
     return rid.split('@')[1]
 
 
 class Declaration(unittest.TestCase):
-    # The four fields of the issue, two of them 16-bit.
+    # The four fields of the issue and #1588's fresh 16-bit prime: three of them 16-bit.
     def test_the_fields_are_the_issues(self):
         self.assertEqual({k: int(v['characteristic']) for k, v in panel.DECLARED['fields'].items()},
-                         {'gf32003': 32003, 'gf65521': 65521, 'gf1073741827': 2**30 + 3, 'm31': 2**31 - 1})
+                         {'gf32003': 32003, 'gf40009': 40009, 'gf65521': 65521, 'gf1073741827': 2**30 + 3,
+                          'm31': 2**31 - 1})
         for name, spec in panel.DECLARED['fields'].items():
             self.assertEqual(spec['width'], 16 if int(spec['characteristic']) < 2**16 else 31, name)
 
     # Twelve rows at each field, every family at every field.
     def test_every_family_is_at_every_field(self):
-        self.assertEqual(len(ROWS), 48)
+        self.assertEqual(len(ROWS), 60)
         for name in panel.DECLARED['fields']:
             self.assertEqual(sum(field(r['id']) == name for r in ROWS), 12, name)
 
-    # S5-field: every row at 2^30 + 3 is untouched and every other row is development.
+    # S5-field: every row at 2^30 + 3 and at 40009 is untouched and every other row is development.
     def test_the_split_is_by_field(self):
         for r in ROWS:
-            self.assertEqual(r['split'], 'untouched' if field(r['id']) == 'gf1073741827' else 'development', r['id'])
+            self.assertEqual(r['split'], 'untouched' if field(r['id']) in UNTOUCHED else 'development', r['id'])
+
+    # Each width has an untouched field (#1588), and the 16-bit one is in the small lane, as GF(32003) is.
+    def test_each_width_has_untouched_support(self):
+        for bits in (16, 31):
+            splits = {r['split'] for r in ROWS if panel.width(field(r['id'])) == bits}
+            self.assertEqual(splits, {'development', 'untouched'}, bits)
+        self.assertLessEqual(panel.prime('gf40009'), 46_337)
+
+    # No other panel or record in the repository holds a row at an untouched field.
+    def test_untouched_fields_have_no_row_elsewhere(self):
+        for path in ROOT.glob('research/*/catalog-digests.json'):
+            if path.parent != HERE:
+                ids = json.loads(path.read_text())['records']
+                self.assertFalse([i for i in ids if i.rsplit('@', 1)[-1] in UNTOUCHED], path)
 
     # The committed split file is the rule, and covers every catalog record.
     def test_the_split_file_is_the_rule(self):
@@ -124,6 +142,7 @@ class HonestRows(unittest.TestCase):
     # Singular's factorize stops above 2^29, so its point route runs at the 16-bit fields only.
     def test_singular_points_bound(self):
         self.assertIsNone(panel.refusal('singular', 'T3', 'noon-9@gf65521'))
+        self.assertIsNone(panel.refusal('singular', 'T3', 'noon-9@gf40009'))
         for f in ('gf1073741827', 'm31'):
             self.assertIsNotNone(panel.refusal('singular', 'T3', f'noon-9@{f}'))
         self.assertIsNone(panel.refusal('singular', 'T1', 'noon-9@m31'))
@@ -202,6 +221,18 @@ class Scores(unittest.TestCase):
         self.assertEqual(panel.verdict([c('development', 0.5), c('untouched', 0.8)])[key], 'ahead')
         self.assertEqual(panel.verdict([c('development', 1.5), c('untouched', 1.2)])[key], 'behind')
         self.assertEqual(panel.verdict([c('development', 0.5), c('untouched', 1.2)])[key], 'mixed')
+
+    # A claim about one width reads that width's rows alone, and needs its untouched ratio (#1588).
+    def test_the_reading_rule_per_width(self):
+        def c(split, bits, g):
+            return dict(task='T3', guarantee='exact', zeebra='zeebra-f4', comparand='singular', workers=1,
+                        split=split, width=bits, geomean=g)
+        key = ('T3', 'exact', 'zeebra-f4', 'singular', 1)
+        cells = [c('development', 16, 0.5), c('untouched', 16, 0.8), c('development', 31, 1.5),
+                 c('untouched', 31, 1.2)]
+        self.assertEqual(panel.verdict(cells)[key], 'mixed')
+        self.assertEqual(panel.verdict(cells, per_width=True), {key + (16,): 'ahead', key + (31,): 'behind'})
+        self.assertEqual(panel.verdict(cells[:3], per_width=True)[key + (31,)], 'development only')
 
 
 class Answers(unittest.TestCase):
@@ -297,14 +328,15 @@ class Manifest(unittest.TestCase):
                 arms = {a['name']: a for a in m['arms']}
                 if task == 'T3':
                     self.assertEqual(set(arms), {'zeebra-f4', 'zeebra-adaptive', 'singular'})
-                    # The 11 zero-dimensional rows at the two 16-bit fields.
-                    self.assertEqual(len(arms['singular']['instances']), 22)
+                    # The 11 zero-dimensional rows at the three 16-bit fields, 11 of them untouched.
+                    self.assertEqual(len(arms['singular']['instances']), 33)
+                    self.assertEqual(sum(i.startswith('gf40009/') for i in arms['singular']['instances']), 11)
                 if task == 'T2':
                     self.assertFalse([i for i in arms['msolve-exact']['instances'] if i.startswith('m31/')])
-                    self.assertEqual(len(arms['msolve-exact']['instances']), 33)
+                    self.assertEqual(len(arms['msolve-exact']['instances']), 44)
                 if task == 'T1':
                     self.assertEqual(len(arms), 7)
-                    self.assertTrue(all(len(a['instances']) == 48 for a in arms.values()))
+                    self.assertTrue(all(len(a['instances']) == 60 for a in arms.values()))
 
 
 if __name__ == '__main__':
