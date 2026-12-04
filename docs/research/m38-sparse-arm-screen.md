@@ -1,17 +1,22 @@
 # M38 S, step 1: a standalone screen of the 31-bit sparse arm's step (#1572)
 
-**Status:** harness, variants, bit-identity tests, overflow proofs and pivot samples done on the
-laptop, 2026-12-03. **The screen itself has not been read**: it runs on the bench host (§5), and
-the go rule is decided there. §6 is a Mac direction, not a result.
+**Status:** read on the bench host, 2026-12-04 (§7). **The go rule fails: no variant earns an
+engine build.** The control reads within 1.02× of the shipped loop on both families, and the best
+screened variant, `grobx`, reads 1.15–1.16× against a rule of 1.25×. Steps 2 and 3 of package S
+are not entered on this result. §6 is the laptop's direction, kept as taken.
 
-**Measured at:** `ee4d5b7e` (§6 only): `main` at `a70aa22a` plus this harness.
-`examples/sparse_arm_screen` built with `--release --features research-lane-census` (Thin LTO, 16
-codegen units, the `release` profile), rustc 1.95.0, aarch64.
+**Measured at:** `e1afad9d` (§7, the bench host): `examples/sparse_arm_screen` built with
+`--release --features research-lane-census` (Thin LTO, 16 codegen units, `-C target-cpu=x86-64-v3`
+from `.cargo/config.toml`), rustc 1.99.1, x86-64; binary SHA-256 `362edc0257c28a40…`. The harness
+is the laptop stage's, unchanged. `ee4d5b7e` (§6 only, the laptop): `main` at `a70aa22a` plus the
+harness, the same profile, rustc 1.95.0, aarch64.
 
-**Mode:** a direction. Apple M4 Pro laptop, unpinned, no reservation, three other agents building
-(load average 29 falling to 21 during the read), one attempt. Nothing here is a bench-host or a
-publication figure, and M37's 128-bit lane read the opposite way on this laptop and on the bench
-host (M37 §13.7).
+**Mode:** §7 is a dev-mode read: Threadripper PRO 5995WX (Zen 3, AVX2, no AVX-512), CCDs 1–2
+reserved (`tools/bench-reserve.sh`), one worker pinned inside CPUs 8–23 by `tools/bench-job`,
+boost clock, builds and other agents' jobs running on the other CCDs. The ratios are paired inside
+one process; the nanoseconds are taken beside builds and are not publication figures. §6 is a
+direction: Apple M4 Pro laptop, unpinned, no reservation, three other agents building (load
+average 29 falling to 21 during the read), one attempt.
 
 **Plan:** [`MILESTONE-SPARSE-LANE.md`](../MILESTONE-SPARSE-LANE.md) §3 (B0, B1), §6 ("S's step 1").
 **Data:** [`research/1572-sparse-arm-screen/`](../../research/1572-sparse-arm-screen/README.md).
@@ -183,8 +188,8 @@ distinct, so the four scalar stores never collide.
 ## 5. Running the screen on the bench host
 
 One instance runs both families in one process, so each attempt carries a whole go-rule reading.
-Nine repetitions take about 10–15 minutes: two captures (Eco-13 about 14 s on the laptop) and
-8 variants × 31 rounds × 100 ms × 2 families.
+An attempt takes 66 s on the bench host: two captures a family (Eco-13 13 s, Katsura-12 3 s) and
+8 variants × 31 rounds × 100 ms × 2 families. Nine repetitions take 10 minutes.
 
 ```sh
 C=<the commit to read, the PR head>
@@ -238,3 +243,83 @@ AArch64 has no AVX2.
 control within 1.03×, and the band about 2.2× a product. `uncorrected` is `tight` within noise,
 as §3.1 predicts. Whether any of it survives on the bench host's Zen 3 is the screen's question:
 its 12-instruction loop, its gathers and its store ports are not these.
+
+## 7. The screen on the bench host
+
+Taken 2026-12-04 at `e1afad9d` with §5's command (header: build, placement, mode). Two
+`bench-job` sessions of the same binary, both dev mode on CPUs 8–23 of a CCD 1–2 reservation, one
+worker, each attempt a fresh process that captures both samples and reads both families:
+
+| Job | Attempts | Clean | Session | Median clock |
+|---|--:|--:|---|--:|
+| `c08b2010ef63` | 9 | 5 | **void**: four attempts' clocks 3.3–4.8% off the session median, over the 20% rule | 4.18 GHz |
+| `a24e1bca2fe7` | 11 | 10 | valid: one attempt's clock 3.4% off | 4.39 GHz |
+
+The first session's attempts were interleaved under the lock with a publication job's (#1568),
+and the boost clock moved from attempt to attempt. Every flag in either session is
+the clock rule; no attempt had foreign time on a bench CPU or a busy sibling. **The table is the
+second session's ten clean attempts.** Each cell's ratio is the median over attempts of the
+attempt's own figure, which is the median over 31 rounds of the ratio inside a round, the order
+rotated one place a round; `[min, max]` is over the ten attempts. *vs control* is the control's
+time over the variant's.
+
+| Variant | Eco-13 ns | vs shipped | [min, max] | vs control | Katsura-12 ns | vs shipped | [min, max] | vs control |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| shipped | 0.774 | 1.000 | – | 0.991 | 0.711 | 1.000 | – | 0.999 |
+| control | 0.768 | 1.009 | [1.004, 1.014] | 1.000 | 0.715 | 1.001 | [0.995, 1.002] | 1.000 |
+| tight | 0.702 | 1.105 | [1.098, 1.119] | 1.094 | 0.644 | 1.104 | [1.099, 1.115] | 1.107 |
+| uncorrected | 0.700 | 1.106 | [1.101, 1.137] | 1.097 | 0.645 | 1.105 | [1.097, 1.113] | 1.103 |
+| fold | 0.726 | 1.066 | [1.058, 1.093] | 1.057 | 0.674 | 1.056 | [1.041, 1.063] | 1.057 |
+| gather | 0.744 | 1.042 | [1.037, 1.066] | 1.032 | 0.699 | 1.021 | [1.016, 1.023] | 1.019 |
+| grobx | 0.675 | 1.146 | [1.137, 1.167] | 1.136 | 0.617 | 1.155 | [1.147, 1.161] | 1.154 |
+| grobx-band (outside the rule) | 0.242 | 3.233 | [3.163, 3.842] | 3.196 | 0.229 | 3.098 | [3.070, 3.740] | 3.118 |
+
+The samples are the laptop's, since the capture is deterministic: Eco-13, 3,921,006 products in
+13,760 applications over 20,755 cells; Katsura-12, 4,000,189 in 4,778 over 10,779.
+
+**The control holds.** Its time is within 1.02× of the shipped loop's in every one of the twenty
+attempts on both families, so the template adds nothing and the variant ratios stand as read. No
+corrective iteration was needed or taken.
+
+**The go rule fails.** No screened variant reaches 1.25× on either family. The best single
+attempt of any of them, in either session, is `grobx` at 1.171 on Katsura-12:
+
+| Variant | Eco-13 | Katsura-12 | Short of 1.25× by |
+|---|--:|--:|--:|
+| grobx | 1.146 | 1.155 | 0.10 |
+| uncorrected | 1.106 | 1.105 | 0.14–0.15 |
+| tight | 1.105 | 1.104 | 0.15 |
+| fold | 1.066 | 1.056 | 0.18–0.19 |
+| gather | 1.042 | 1.021 | 0.21–0.23 |
+
+The void session agrees to the second decimal: its five clean attempts read control 1.011 and
+1.001, tight 1.104 and 1.107, uncorrected 1.107 and 1.104, fold 1.067 and 1.061, gather 1.043 and
+1.021, grobx 1.149 and 1.158; so do all twenty attempts pooled, flagged ones included
+(`verdict.py --lines bench-host-*.jsonl`). The clock moved the nanoseconds between attempts and
+not the ratios, which are paired inside a process.
+
+What the read says about §3's bets in the plan:
+
+- **B0 is worth 1.10× in time.** Hoisting `bound`, proving the column bound once a pivot
+  and unrolling by four take 10% off the step on Zen 3, against 1.43–1.49× on the laptop's core
+  (§6). The uncorrected window adds nothing to it, as §3.1 predicted from the 0.2–0.6% of products
+  it covers.
+- **B1 loses to B0.** The gather with scalar stores reads 1.02–1.04×, behind the tightened scalar
+  loop on both families. It is rejected at step 1, as §10 of the plan allowed for.
+- **The Mersenne fold is slower than the corrected step it replaces**: 1.06–1.07× against
+  `tight`'s 1.10×, where the laptop had it ahead.
+- **grobx's one-row step is the best single-row form, at 1.15×.** It reads about 4% ahead of
+  `tight`, and it would change the cell's representation on both arms (§3.3).
+- **grobx's band is a different order of magnitude, and outside the rule.** Four rows a pivot
+  read cost 0.21–0.24 ns a product, 3.1–3.8× the shipped loop's. It read 2.2× on the laptop. The
+  figure is bimodal across attempts (about 3.2 in some processes, 3.8 in others, on both families
+  together), which this read did not chase. It prices a traversal Zeebra does not make: §2 says
+  what a standalone read cannot tell about it.
+
+**Not screened.** Chandrasekhar-H 12 and dense MQ-12, the other kernel rows of the plan's §5: the
+harness captures Eco and Katsura only, and a third family cannot turn a rule that already fails on
+two. BabyBear and KoalaBear: the rule is read at 2³¹ − 1.
+
+**Limits.** §4's stand: a standalone replay with warm cells and no dense-arm applications between
+the sparse ones. Dev mode beside builds: the shipped loop's nanoseconds moved 4% (Eco-13) and 11% (Katsura-12)
+between the two sessions, and only the ratios are to be quoted.
