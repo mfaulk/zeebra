@@ -51,6 +51,8 @@ pub const MAX_LANE31_PRIME: u32 = (1 << 31) - 1;
 /// field's own `u64` products are cheaper. [`Lane::new_64`] itself is exact from 2 up.
 pub const MIN_LANE64_PRIME: u64 = 1 << 32;
 
+pub(crate) mod annihilator;
+
 const NONE: u32 = u32::MAX;
 
 /// Which pair of widths a lane computes in.
