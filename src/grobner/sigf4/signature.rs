@@ -164,7 +164,7 @@ impl LevelIndex {
         if self.levels.is_empty() {
             self.levels = vec![Vec::new(); N];
         }
-        if p % 64 == 0 {
+        if p.is_multiple_of(64) {
             self.blocked.push(u64::MAX);
             for level in self.levels.iter_mut().flatten() {
                 level.push(0);
