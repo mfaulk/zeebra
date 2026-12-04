@@ -12,7 +12,7 @@
 //!     [--conversion-dimension N] [--conversion-mb N]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
-//!     [--table-prefetch off|rolling:D|batched]
+//!     [--table-prefetch off|rolling:D|batched] [--adjacent-flat]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -25,6 +25,9 @@
 //! `SigF4Options::packed_keys`, the symbolic stage's packed monomial keys; the basis is unchanged.
 //! `--table-prefetch` (#1410, the `sig` arm only) sets `SigF4Options::table_prefetch`: `rolling:D`
 //! hints the monomial table D terms ahead, `batched` sixteen at a time; the basis is unchanged.
+//! `--adjacent-flat` (#1608; the `sig` arm, one worker, `--features research-adjacent`) sets
+//! `SigF4Options::adjacent` to #1075's flat row buffer at its default budget and adds `adjacent`,
+//! the buffer's totals; the basis is unchanged.
 //!
 //! `--lane-census` (#1414; needs `--features research-lane-census`) adds `lane_census`: what the
 //! serial signature cascade converted into and out of lane form, the batches the reuse rule kept
@@ -218,6 +221,8 @@ struct Args {
     shared_coefficients: Option<bool>,
     /// `--packed-keys`: `SigF4Options::packed_keys` on the `sig` arm.
     packed_keys: bool,
+    /// `--adjacent-flat`: `AdjacentMode::Flat` on the `sig` arm.
+    adjacent_flat: bool,
     /// `--table-prefetch`: `SigF4Options::table_prefetch` on the `sig` arm, as written.
     table_prefetch: String,
 }
@@ -294,6 +299,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         id_terms: None,
         shared_coefficients: None,
         packed_keys: false,
+        adjacent_flat: false,
         table_prefetch: "off".to_string(),
     };
     let mut it = raw.iter();
@@ -353,6 +359,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--shared-coefficients" => a.shared_coefficients = Some(true),
             "--no-shared-coefficients" => a.shared_coefficients = Some(false),
             "--packed-keys" => a.packed_keys = true,
+            "--adjacent-flat" => a.adjacent_flat = true,
             "--table-prefetch" => {
                 let v = value()?;
                 #[cfg(feature = "research-sigf4")]
@@ -390,6 +397,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     }
     if a.workers == 0 {
         return Err("--workers must be positive".into());
+    }
+    if a.adjacent_flat
+        && !(a.engine == "sig" && a.workers == 1 && cfg!(feature = "research-adjacent"))
+    {
+        return Err(
+            "--adjacent-flat is for the sig arm at one worker, under research-adjacent".into(),
+        );
     }
     let columns = ["f4", "cap16", "adaptive", "sig"].contains(&a.engine.as_str());
     if a.column_basis && !(columns && a.task == Task::GrevlexBasis) {
@@ -855,6 +869,12 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             .shared_coefficients
             .unwrap_or(default.shared_coefficients),
         packed_keys: args.packed_keys,
+        #[cfg(feature = "research-adjacent")]
+        adjacent: if args.adjacent_flat {
+            zeebra::grobner::sigf4::adjacent::AdjacentMode::Flat
+        } else {
+            zeebra::grobner::sigf4::adjacent::AdjacentMode::Off
+        },
         table_prefetch: table_prefetch(&args.table_prefetch).expect("checked when parsed"),
         max_live_bytes: args.live_budget.map_or(default.max_live_bytes, Some),
         max_matrix_rows: args.matrix_side.unwrap_or(default.max_matrix_rows),
@@ -922,6 +942,27 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             ));
             staged.push(("lane_batches", Json::size(statistics.lane_batches)));
             staged.push(("scan_batches", Json::size(statistics.scan_batches)));
+            #[cfg(feature = "research-adjacent")]
+            if args.adjacent_flat {
+                let b = &statistics.adjacent;
+                let sum = |f: fn(&zeebra::grobner::sigf4::adjacent::AdjacentBatch) -> u64| {
+                    Json::int(b.iter().map(f).sum::<u64>())
+                };
+                staged.push((
+                    "adjacent",
+                    Json::object([
+                        ("rows", sum(|b| (b.targets + b.reducers) as u64)),
+                        ("hit_rows", sum(|b| (b.target_hits + b.reducer_hits) as u64)),
+                        ("terms", sum(|b| b.terms)),
+                        ("saved_probes", sum(|b| b.saved_probes)),
+                        ("unbuffered", sum(|b| b.unbuffered as u64)),
+                        (
+                            "peak_retained_bytes",
+                            Json::int(b.iter().map(|b| b.retained_bytes).max().unwrap_or(0)),
+                        ),
+                    ]),
+                ));
+            }
             if let Some(report) = &statistics.carry {
                 staged.push((
                     "carry",
@@ -1732,6 +1773,39 @@ mod tests {
         }
     }
 
+    /// #1608: `--adjacent-flat` is refused off the one-worker `sig` arm or without its feature, and
+    /// with it the flat buffer leaves the digest as the default's, with packed keys off and on.
+    #[test]
+    fn adjacent_flat_keeps_the_digest() {
+        assert!(!args(&[]).unwrap().adjacent_flat);
+        assert!(args(&["--engine", "adaptive", "--adjacent-flat"]).is_err());
+        assert!(args(&["--engine", "sig", "--workers", "2", "--adjacent-flat"]).is_err());
+        let on = args(&["--engine", "sig", "--adjacent-flat"]);
+        assert_eq!(on.is_ok(), cfg!(feature = "research-adjacent"));
+        #[cfg(feature = "research-adjacent")]
+        for p in ["2147483647", "18446744073709551557"] {
+            let read = |flags: &[&str]| {
+                let flags = [&["--engine", "sig"], flags].concat();
+                let out = solve(&record_at(p), &args(&flags).unwrap()).unwrap();
+                assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
+                (
+                    field_of(&out, "basis_sha256").unwrap().to_json(),
+                    field_of(&out, "adjacent").map(Json::to_json),
+                )
+            };
+            let (off, none) = read(&[]);
+            assert!(none.is_none());
+            for flags in [
+                &["--adjacent-flat"][..],
+                &["--adjacent-flat", "--packed-keys"],
+            ] {
+                let (digest, adjacent) = read(flags);
+                assert_eq!(digest, off, "p = {p}, {flags:?}");
+                assert!(adjacent.unwrap().contains("\"saved_probes\""));
+            }
+        }
+    }
+
     /// The column digest equals the polynomial digest on a fixed basis with a zero element.
     #[test]
     fn column_digest_is_the_polynomial_digest() {
@@ -2496,6 +2570,7 @@ mod tests {
                     id_terms: None,
                     shared_coefficients: None,
                     packed_keys: false,
+                    adjacent_flat: false,
                     table_prefetch: "off".to_string(),
                 };
                 let out = solve(&record, &a).unwrap();
