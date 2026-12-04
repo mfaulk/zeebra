@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-multirow research-sigf4
-    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-lane-census research-zdd seed-agreement)
+    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-lane-census research-band-census research-zdd seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -182,6 +182,11 @@ case "$1" in
         python3 research/1414-lane-conversion-count/table.py research/1414-lane-conversion-count/records.jsonl.gz | diff - research/1414-lane-conversion-count/tables.md
         python3 research/1438-sparse-arm-runs/table.py research/1438-sparse-arm-runs/records.jsonl.gz research/1414-lane-conversion-count/records.jsonl.gz | diff - research/1438-sparse-arm-runs/tables.md
         python3 research/1438-sparse-arm-runs/table_z0.py research/1438-sparse-arm-runs/records-z0.jsonl.gz research/1424-m37-z0/r-5.jsonl.gz | diff - research/1438-sparse-arm-runs/tables-z0.md
+        ;;
+    research-band-census)
+        cargo test --features research-band-census --lib grobner::sigf4::band_census
+        cargo test --features research-band-census --example m34_matrix
+        python3 research/1606-band-census/census.py table research/1606-band-census/records.jsonl.gz | diff - research/1606-band-census/tables.md
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean
