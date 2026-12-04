@@ -52,7 +52,7 @@ combinations come out zero. They differ in every parameter:
 | | Block size | Stop rule | Multipliers | Default? |
 |---|---|---|---|---|
 | grobx | 64 rows, doubling after a block that makes no pivot | 2 zeros in total | nonzero, full field | on at p ≥ 46341 (`MANUAL.md`) |
-| msolve | about √(3N) rows (`neogb/la_ff_32.c:2354`, S) | **first** zero (`:2429`, S) | nonzero **15-bit** values whatever the prime (`:2358`, `:2386`, S) | off; `-l 42/44`, and forced exact below 2^15. Used unconditionally in its saturation code (`neogb/f4sat.c`) |
+| msolve | about √(3N) rows (`neogb/la_ff_32.c:2354`, S) | **first** zero (`:2429`, S) | `-l 44`: nonzero **15-bit** values whatever the prime (`:2358`, `:2386`, S). `-l 42`: `rand() % p` (`:3741`, S), which at 2³¹ − 1 under a Park–Miller `rand()` is a geometric progression ([`msolve-l42-mersenne31.md`](msolve-l42-mersenne31.md), #1593) | off; `-l 42/44`, and forced exact below 2^15. Used unconditionally in its saturation code (`neogb/f4sat.c`) |
 | Groebner.jl | about √(3N) rows (`f4/linalg/backend_randomized.jl:32`, S) | **first** zero (`:119`, S) | full field, Xoshiro, default seed 42 | on; exact below characteristic 500 |
 | Zeebra #1184 | ⌈√N⌉ rows by default | `zero_tests`, configurable | uniform, seeded | opt-in |
 

@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -133,6 +134,28 @@ class HonestRows(unittest.TestCase):
         self.assertIsNotNone(panel.refusal('msolve-exact', 'T2', 'katsura-12@m31'))
         self.assertIsNone(panel.refusal('msolve-exact', 'T2', 'katsura-12@gf1073741827'))
         self.assertIsNone(panel.refusal('msolve-prob-44', 'T1', 'katsura-12@m31'))
+
+    # #1593: where libc's rand() is the Park-Miller generator, `-l 42` at 2^31 - 1 draws proportional
+    # combinations and returns a smaller ideal's basis. Refused there, and only there.
+    def test_msolve_l42_at_mersenne31_is_refused_under_a_lehmer_rand(self):
+        with mock.patch.object(panel, 'libc_rand_is_lehmer', return_value=True):
+            self.assertIn('#1593', panel.refusal('msolve-prob-42', 'T1', 'katsura-12@m31'))
+            self.assertIsNone(panel.refusal('msolve-prob-42', 'T1', 'katsura-12@gf1073741827'))
+            self.assertIsNone(panel.refusal('msolve-prob-44', 'T1', 'katsura-12@m31'))
+            self.assertIsNone(panel.refusal('msolve-exact', 'T1', 'katsura-12@m31'))
+        with mock.patch.object(panel, 'libc_rand_is_lehmer', return_value=False):
+            self.assertIsNone(panel.refusal('msolve-prob-42', 'T1', 'katsura-12@m31'))
+
+    def test_the_lehmer_probe_reads_the_recurrence(self):
+        def generator(step):
+            state = [12345]
+
+            def draw():
+                state[0] = step(state[0])
+                return state[0]
+            return draw
+        self.assertTrue(panel.libc_rand_is_lehmer(generator(lambda r: 16807 * r % (2**31 - 1))))
+        self.assertFalse(panel.libc_rand_is_lehmer(generator(lambda r: (1103515245 * r + 12345) % 2**31)))
 
     # msolve gives no point list, and Zeebra's probabilistic route has no route to every point.
     def test_no_points_route(self):
@@ -321,6 +344,16 @@ class Manifest(unittest.TestCase):
             args = type('A', (), dict(inputs=str(Path(tmp, 'inputs')), cli=binaries['zeebra'], cli_commit='abcdef1',
                                       msolve=binaries['msolve'], singular=binaries['Singular'], agent='test',
                                       repetitions=3))
+            # #1593: a host whose rand() is the Park-Miller generator runs `-l 42` on no row at 2^31 - 1.
+            with mock.patch.object(panel, 'libc_rand_is_lehmer', return_value=True):
+                lehmer = {a['name']: a for a in panel.manifest('T1', args)['arms']}
+            self.assertEqual(len(lehmer['msolve-prob-42']['instances']), 48)
+            self.assertFalse([i for i in lehmer['msolve-prob-42']['instances'] if i.startswith('m31/')])
+            self.assertEqual(len(lehmer['msolve-prob-44']['instances']), 60)
+            # The declared manifests are the bench host's, whose rand() is not that generator.
+            patch = mock.patch.object(panel, 'libc_rand_is_lehmer', return_value=False)
+            patch.start()
+            self.addCleanup(patch.stop)
             for task in panel.TASKS:
                 m = panel.manifest(task, args)
                 m['mode'] = 'dev'

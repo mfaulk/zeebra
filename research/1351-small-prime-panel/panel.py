@@ -17,6 +17,7 @@ The catalog is M36's builder: `research/1333-m36-panel/catalog.py --panel-dir <t
 import argparse
 import ast
 import collections
+import ctypes
 import gzip
 import hashlib
 import json
@@ -47,6 +48,21 @@ COUNT_FIELD = 'gf32003'
 MSOLVE_FGLM_BELOW = 1_515_531_529   # `msolve.rs`, MAX_CHARACTERISTIC_ELIMINANT
 SINGULAR_FACTORIZE_BELOW = 1 << 29  # Singular 4.4: "characteristic is too large(max is 2^29)"
 SINGULAR_FIELD_BELOW = 1 << 31      # `ring r = p,...` requires p < 2^31
+MERSENNE31 = (1 << 31) - 1
+
+
+def libc_rand_is_lehmer(draw=None):
+    """Whether this host's `rand()` is the Park-Miller generator r' = 16807 r mod 2^31 - 1 (macOS
+    and the BSDs; not glibc). msolve's `-l 42` draws its multipliers as `rand() % p`, so at
+    p = 2^31 - 1 they are a geometric progression there and every combination of a block is a
+    multiple of the first (#1593, `docs/research/msolve-l42-mersenne31.md`)."""
+    if draw is None:
+        try:
+            draw = ctypes.CDLL(None).rand
+        except (OSError, AttributeError):
+            return False
+    values = [draw() for _ in range(5)]
+    return all(b == 16807 * a % MERSENNE31 for a, b in zip(values, values[1:]))
 
 
 def sha(path):
@@ -83,6 +99,8 @@ def refusal(arm, task, rid):
         return 'positive-dimensional: no finite quotient for an eliminant or a point list'
     if spec['library'] == 'msolve' and task == 'T2' and p >= MSOLVE_FGLM_BELOW:
         return f'msolve: sparse-FGLM refuses characteristic >= {MSOLVE_FGLM_BELOW}'
+    if spec['library'] == 'msolve' and '42' in spec['argv'] and p == MERSENNE31 and libc_rand_is_lehmer():
+        return "msolve -l 42 at 2^31 - 1 under a Park-Miller rand(): a smaller ideal's basis (#1593)"
     if spec['library'] == 'singular':
         if p >= SINGULAR_FIELD_BELOW:
             return 'Singular: prime fields need p < 2^31'
