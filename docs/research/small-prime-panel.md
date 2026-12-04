@@ -234,6 +234,13 @@ the other fields; T3 Zeebra's two exact arms and Singular, whose `factorize` ser
 other four fields the smoke repeats the first one's outcome, `-l 42`'s three rows at 2³¹ − 1
 included. No time was kept.
 
+**`-l 42` at 2³¹ − 1 (#1593),** amended before any read: the three disagreements are msolve's, and
+need a C library whose `rand()` is the Park–Miller generator, as macOS's is
+([`msolve-l42-mersenne31.md`](msolve-l42-mersenne31.md)). `panel.py` probes for it, and on such a
+host `msolve-prob-42` at 2³¹ − 1 is a declared refusal, an honest row with no time. The smoke then
+exits 0 on the laptop, 75 of 75. On a host whose probe is false nothing changes: the manifests,
+their attempt counts and gate 1 are as declared.
+
 All three manifests pass bench-job's own `validate`, publication rules included, on the laptop's
 binaries. After #1588's amendment they were regenerated and pass it again: 60 instances each, and
 2,340, 1,947 and 759 attempts. T3's Singular arm runs 33 rows, 11 of them at 40009.
