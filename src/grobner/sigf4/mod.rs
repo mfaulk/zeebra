@@ -70,6 +70,21 @@ use crate::{
     FiniteField, MultivariatePolynomial,
 };
 
+/// #1410: software prefetch in the symbolic stage's monomial-table lookups
+/// ([`SigF4Options::table_prefetch`]). A hint never changes a lookup's answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TablePrefetch {
+    /// No hints.
+    #[default]
+    Off,
+    /// While interning a row's term `k`, hint the home slot of term `k + d`, and under id-backed
+    /// terms the table entry of term `k + 2d`, whose hash that slot needs.
+    Rolling(usize),
+    /// Sixteen terms at a time: hint their entries (id-backed terms), then their home slots, then
+    /// intern the sixteen.
+    Batched,
+}
+
 /// Budgets and checks. Not [`crate::grobner::F4Options`]: that struct is not `#[non_exhaustive]`,
 /// so this engine takes its own (RFC §6).
 #[derive(Clone, Debug)]
@@ -178,12 +193,21 @@ pub struct SigF4Options {
     /// array of their own; without it the switch does nothing. On by default
     /// (`docs/research/m37-reducer-row-coefficients.md`).
     pub shared_coefficients: bool,
+    /// #1542: hold a shared reducer row's columns ([`shared_coefficients`](Self::shared_coefficients))
+    /// in two bytes each when the batch has at most 2^16 columns. Every batch, counter and basis
+    /// is unchanged. Off by default (`docs/research/m38-eco13-peak.md`).
+    pub narrow_columns: bool,
     /// #1569: key the monomial table by exponents packed into a `u128`, so a symbolic lookup
     /// adds two keys and compares one slot, with no product or exponent compare on a hit. Ids,
     /// batches, counters and the basis are unchanged; the table falls back to hashing for the
     /// rest of the run at the first monomial that does not pack (`128 / N` bits a variable, the
     /// top one spare). Off by default: an M38 candidate (`docs/research/m38-n-symbolic.md`).
     pub packed_keys: bool,
+    /// #1410: hint the monomial table's slots and entries ahead of the symbolic stage's lookups
+    /// ([`TablePrefetch`]). Every id, batch, counter and basis is unchanged; ignored while the
+    /// table holds packed keys. Off by default: an M38 candidate
+    /// (`docs/research/monomial-table-probes-m38.md`).
+    pub table_prefetch: TablePrefetch,
     /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
     /// together, known before any row is converted. `0`, the default, admits every batch.
     pub lane_min_entries: usize,
@@ -288,7 +312,9 @@ impl Default for SigF4Options {
             syzygy_levels: false,
             id_terms: true,
             shared_coefficients: true,
+            narrow_columns: false,
             packed_keys: false,
+            table_prefetch: TablePrefetch::Off,
             lane_min_entries: 0,
             interreduction_lane: false,
             #[cfg(feature = "research-sigf4")]
@@ -486,6 +512,9 @@ pub struct SigF4Statistics {
     /// #1569: the monomial table still held packed keys at the end of the run.
     #[cfg(test)]
     pub(crate) table_packed: bool,
+    /// #1410: prefetch hints the monomial table issued.
+    #[cfg(test)]
+    pub(crate) table_prefetches: u64,
     /// #901's elimination split and glue clocks; collected only under `research-sigf4-split`.
     #[cfg(feature = "research-sigf4-split")]
     pub split: SplitLog,
@@ -519,6 +548,35 @@ pub struct SigF4Statistics {
     pub nonzero_rows: usize,
     #[cfg(any(test, feature = "research-sigf4"))]
     pub false_zero: Option<FalseZero>,
+    /// #1542: per serial batch, what it holds when its last target is reduced.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    pub held: Vec<HeldBytes>,
+}
+
+/// #1542's count: what one serial batch holds once its last target is reduced, as lengths times a
+/// `size_of` (a `Vec`'s header included). The basis is the signature basis before the batch.
+#[cfg(any(test, feature = "research-sigf4"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeldBytes {
+    pub columns: usize,
+    pub lane: bool,
+    /// The row handles symbolic preprocessing handed to elimination, all held at its start.
+    pub handles: usize,
+    pub reducer_entries: usize,
+    /// The reducer block: field rows, shared rows' columns, or lane rows.
+    pub reducers: usize,
+    /// Of `reducers`, the bytes that hold column indices of shared rows and sparse lane rows.
+    pub reducer_indices: usize,
+    pub target_entries: usize,
+    pub targets: usize,
+    /// Every target's final row, in the form kept (field or lane), and the entries of those that
+    /// become elements, which settlement holds as field rows.
+    pub finals: usize,
+    pub element_entries: usize,
+    /// The batch's columns as monomials, the two column maps and one workspace.
+    pub fixed: usize,
+    pub basis_terms: usize,
+    pub basis: usize,
 }
 
 /// #1309: the row a fault injection settled as zero.

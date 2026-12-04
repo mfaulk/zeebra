@@ -742,6 +742,32 @@ mod tests {
         assert!(st.sketch.products > 0 && !st.sketch.capped);
     }
 
+    /// Under two-byte reducer columns (#1542) the sketch reads the narrowed rows: the basis, the
+    /// batches and every ruled zero row are the ones it gives with four-byte columns.
+    #[test]
+    fn test_narrow_columns_rule_the_same_rows() {
+        fn check<const N: usize, F: KnownOrder>(system: &[MultivariatePolynomial<N, F>]) {
+            let (exact, plain) = sig_f4_reported(system, GREVLEX, &SigF4Options::default());
+            let all = SketchZeros {
+                min_reuse: 0,
+                sample: 0,
+                ..SketchZeros::new(5)
+            };
+            let wide = sig_f4_monte_carlo(system, GREVLEX, &options(all, 1)).unwrap();
+            let narrow = SigF4Options {
+                narrow_columns: true,
+                ..options(all, 1)
+            };
+            let run = sig_f4_monte_carlo(system, GREVLEX, &narrow).unwrap();
+            assert_eq!(&run.basis, exact.as_ref().unwrap());
+            assert_eq!(run.statistics.batches, plain.batches);
+            assert_eq!(run.statistics.sketch, wide.statistics.sketch);
+            assert_eq!(run.statistics.sketch.rows_ruled_zero, plain.zero_rows);
+        }
+        check(&katsura::<7, Goldilocks>());
+        check(&eco::<8, Goldilocks>());
+    }
+
     /// The gate and the cap turn the test off: a gate no batch meets sketches none, and a cap of
     /// three stops after three nonzero rows and states three tests' bound.
     #[test]

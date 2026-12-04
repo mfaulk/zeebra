@@ -1577,6 +1577,132 @@ fn test_shared_coefficients_keep_the_batches_counters_and_basis() {
     }
 }
 
+/// #1542: the run whose shared reducer rows hold two-byte columns against the same run with four,
+/// under `options`: the same pairs, batches, counters and reduced basis. Returns the two runs'
+/// per-batch counts of what they hold.
+fn narrow_columns_agree<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+) -> (Vec<super::HeldBytes>, Vec<super::HeldBytes>) {
+    let run = |narrow_columns| {
+        let options = SigF4Options {
+            narrow_columns,
+            check_signatures: true,
+            ..options.clone()
+        };
+        sig_f4_reported(system, GREVLEX, &options)
+    };
+    let (expected, before) = run(false);
+    let (actual, after) = run(true);
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.signature_basis_term_bytes,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.claim_peak_live_bytes,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before), "counters differ");
+    (before.held, after.held)
+}
+
+/// #1542: two-byte reducer columns keep every batch, work counter and basis at a 31-bit and a
+/// 64-bit prime, at one worker and four, in the lane and out of it, with the column scan and
+/// without, and without shared coefficients or id-backed terms, where there is nothing to narrow.
+#[test]
+fn test_narrow_columns_keep_the_batches_counters_and_basis() {
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    let serial = SigF4Options::default();
+    let design2 = SigF4Options {
+        workers: 4,
+        ..serial.clone()
+    };
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..serial.clone()
+    };
+    for options in [&serial, &design2, &cascade] {
+        narrow_columns_agree(&katsura::<7, Mersenne31>(), options);
+        narrow_columns_agree(&eco::<8, Mersenne31>(), options);
+        narrow_columns_agree(&katsura::<7, Prime64>(), options);
+        narrow_columns_agree(&eco::<8, Prime64>(), options);
+        narrow_columns_agree(&noon::<5, Goldilocks>(), options);
+        let every_batch_in_the_lane = SigF4Options {
+            prime31_lane_min_reuse: 0,
+            ..options.clone()
+        };
+        narrow_columns_agree(&katsura::<7, Mersenne31>(), &every_batch_in_the_lane);
+        let no_lane = SigF4Options {
+            prime31_lane: false,
+            ..options.clone()
+        };
+        narrow_columns_agree(&katsura::<7, Mersenne31>(), &no_lane);
+        let touched = SigF4Options {
+            column_scan: false,
+            ..options.clone()
+        };
+        narrow_columns_agree(&katsura::<7, Prime64>(), &touched);
+        let copied = SigF4Options {
+            shared_coefficients: false,
+            ..options.clone()
+        };
+        narrow_columns_agree(&katsura::<6, Prime64>(), &copied);
+        let full_terms = SigF4Options {
+            id_terms: false,
+            ..options.clone()
+        };
+        narrow_columns_agree(&katsura::<6, Prime64>(), &full_terms);
+    }
+}
+
+/// #1542: with the switch, a field batch's shared reducer rows hold half the index bytes and
+/// nothing else changes; without shared coefficients nothing is narrowed.
+#[test]
+fn test_narrow_columns_halve_the_shared_rows_indices() {
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    let (wide, narrow) = narrow_columns_agree(&eco::<8, Prime64>(), &SigF4Options::default());
+    assert_eq!(wide.len(), narrow.len());
+    assert!(wide.iter().any(|h| h.reducer_indices > 0));
+    for (w, n) in wide.iter().zip(&narrow) {
+        assert!(!w.lane);
+        assert_eq!(n.reducer_indices * 2, w.reducer_indices, "{w:?}");
+        assert_eq!(w.reducers - n.reducers, n.reducer_indices, "{w:?}");
+        let rest = |h: &super::HeldBytes| super::HeldBytes {
+            reducers: 0,
+            reducer_indices: 0,
+            ..*h
+        };
+        assert_eq!(rest(n), rest(w));
+    }
+    let copied = SigF4Options {
+        shared_coefficients: false,
+        ..SigF4Options::default()
+    };
+    let (wide, narrow) = narrow_columns_agree(&eco::<8, Prime64>(), &copied);
+    assert_eq!(wide, narrow);
+    assert!(wide.iter().all(|h| h.reducer_indices == 0));
+}
+
 /// #1569: the run with packed monomial keys against the same run hashed, under `options` and
 /// with `bits` a variable in place of `128 / N` where given: the same pairs, batches (rows and
 /// outcomes, term for term), work counters and reduced basis. Returns whether the table was still
@@ -1708,6 +1834,91 @@ fn test_packed_keys_keep_the_batches_counters_and_basis() {
         &serial,
         Some(3)
     ));
+}
+
+/// #1410: the run with `prefetch` against the same run without: the same pairs, batches, work
+/// counters and reduced basis, and the prefetching arm issued hints.
+fn table_prefetch_agrees<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+    prefetch: super::TablePrefetch,
+) {
+    let run = |table_prefetch| {
+        let options = SigF4Options {
+            table_prefetch,
+            check_signatures: true,
+            ..options.clone()
+        };
+        sig_f4_reported(system, GREVLEX, &options)
+    };
+    let (expected, before) = run(super::TablePrefetch::Off);
+    let (actual, after) = run(prefetch);
+    assert_eq!(before.table_prefetches, 0, "the switch was off");
+    assert!(after.table_prefetches > 0, "{prefetch:?} issued no hint");
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.signature_basis_term_bytes,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.claim_peak_live_bytes,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+            s.signature_metadata_bytes,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before), "counters differ");
+}
+
+/// #1410: prefetching the monomial table's lookups, rolling at several distances or batched,
+/// keeps every batch, work counter and basis, under id-backed and full terms, serially and on a
+/// team.
+#[test]
+fn test_table_prefetch_keeps_the_batches_counters_and_basis() {
+    use super::TablePrefetch;
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    assert_eq!(SigF4Options::default().table_prefetch, TablePrefetch::Off);
+    let serial = SigF4Options::default();
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..serial.clone()
+    };
+    let full_terms = SigF4Options {
+        id_terms: false,
+        ..serial.clone()
+    };
+    let arms = [
+        TablePrefetch::Rolling(1),
+        TablePrefetch::Rolling(8),
+        TablePrefetch::Rolling(64),
+        TablePrefetch::Batched,
+    ];
+    for prefetch in arms {
+        for options in [&serial, &cascade, &full_terms] {
+            table_prefetch_agrees(&katsura::<7, Mersenne31>(), options, prefetch);
+            table_prefetch_agrees(&eco::<8, Mersenne31>(), options, prefetch);
+        }
+        table_prefetch_agrees(&dense_quadratics::<6, Mersenne31>(0), &serial, prefetch);
+        table_prefetch_agrees(&noon::<5, Goldilocks>(), &serial, prefetch);
+        table_prefetch_agrees(&katsura::<6, Prime64>(), &serial, prefetch);
+    }
 }
 
 /// #1415: shared reducer coefficients are on by default, on the forced engine and through the

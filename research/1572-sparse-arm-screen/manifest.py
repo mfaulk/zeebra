@@ -35,7 +35,7 @@ def main():
         schema='bench-job-manifest-v1', mode='dev',
         context=dict(issue=1572, agent=a.agent, job='sparse-arm-screen'),
         arms=[arm],
-        instances=[dict(name='m31/eco-13+katsura-12', params=dict(families=FAMILIES))],
+        instances=[dict(name='m31-eco-13-katsura-12', params=dict(families=FAMILIES))],
         run=dict(workers=[1], cpus='8-23', repetitions=a.repetitions, interleave='rotate',
                  seeds=[0], retries=0,
                  limits=dict(wall_seconds=900, kill_after_seconds=30, rss_bytes=8589934592,

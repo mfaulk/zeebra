@@ -1,0 +1,198 @@
+{
+ "schema": "corpus-split-v1",
+ "protocol": "S5-field",
+ "assignments": [
+  {
+   "id": "cyclic-7@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "cyclic-7@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "cyclic-7@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "cyclic-7@m31",
+   "partition": "development"
+  },
+  {
+   "id": "cyclic-8@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "cyclic-8@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "cyclic-8@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "cyclic-8@m31",
+   "partition": "development"
+  },
+  {
+   "id": "eco-12@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "eco-12@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "eco-12@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "eco-12@m31",
+   "partition": "development"
+  },
+  {
+   "id": "eco-13@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "eco-13@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "eco-13@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "eco-13@m31",
+   "partition": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@m31",
+   "partition": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@m31",
+   "partition": "development"
+  },
+  {
+   "id": "katsura-11@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "katsura-11@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "katsura-11@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "katsura-11@m31",
+   "partition": "development"
+  },
+  {
+   "id": "katsura-12@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "katsura-12@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "katsura-12@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "katsura-12@m31",
+   "partition": "development"
+  },
+  {
+   "id": "mq-full-11-s0@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "mq-full-11-s0@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "mq-full-11-s0@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "mq-full-11-s0@m31",
+   "partition": "development"
+  },
+  {
+   "id": "mq-full-12-s0@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "mq-full-12-s0@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "mq-full-12-s0@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "mq-full-12-s0@m31",
+   "partition": "development"
+  },
+  {
+   "id": "noon-8@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "noon-8@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "noon-8@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "noon-8@m31",
+   "partition": "development"
+  },
+  {
+   "id": "noon-9@gf1073741827",
+   "partition": "evaluation"
+  },
+  {
+   "id": "noon-9@gf32003",
+   "partition": "development"
+  },
+  {
+   "id": "noon-9@gf65521",
+   "partition": "development"
+  },
+  {
+   "id": "noon-9@m31",
+   "partition": "development"
+  }
+ ]
+}
