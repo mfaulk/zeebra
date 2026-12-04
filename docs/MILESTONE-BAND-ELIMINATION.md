@@ -1,7 +1,7 @@
 # M39 — The 31-bit Engine: Bands, Row Reuse, and Where the Workers Stall
 
-**Status:** accepted 2026-12-04, with the default in each of §11's decisions; decision 7, a
-release for M38, is still open.
+**Status:** accepted 2026-12-04, with the default in each of §11's decisions; M38 gets no
+release (decision 7).
 **Tracking issue:** #1611.
 **Predecessor:** M38 — The Exact 31-bit Quadrant
 ([`MILESTONE-SPARSE-LANE.md`](MILESTONE-SPARSE-LANE.md); tracker #1565, report §13): *research
@@ -241,7 +241,7 @@ C starts now and does not wait for A.
 ## 11. Owner decisions (2026-12-04)
 
 The owner accepted the plan with the default in decisions 1 to 6. Each alternative named is the
-one not taken. Decision 7 had no default and is open.
+one not taken. Decision 7 had no default; the owner decided it the same day.
 
 1. **Single-thread first.** M39 builds against E31 and only attributes the multicore gap. The
    alternative is a multicore milestone now; §2's table is the case against it.
@@ -256,8 +256,8 @@ one not taken. Decision 7 had no default and is open.
 5. **The budget:** 16 bench-session hours.
 6. **The confirmation split:** BabyBear a third time. The alternative is KoalaBear, which no
    milestone has read.
-7. **A release for M38. Open.** M38's report left it to the owner; nothing was adopted and six
-   switches are additive.
+7. **No release for M38.** Nothing was adopted and its six switches are additive; they stay
+   under *Unreleased* in `CHANGELOG.md` and ship with M39's release.
 
 ## 12. Report
 
