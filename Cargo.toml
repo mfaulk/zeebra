@@ -217,6 +217,10 @@ name = "sig_f4_study"
 required-features = ["research-sigf4"]
 
 [[example]]
+name = "sigf4_held_bytes"
+required-features = ["research-sigf4"]
+
+[[example]]
 name = "reuse_census"
 required-features = ["research-sigf4"]
 

@@ -963,6 +963,18 @@ impl LaneRow {
         }
     }
 
+    /// #1542's count: of [`Self::bytes`], those holding column indices (a sparse row's).
+    #[cfg(any(test, feature = "research-sigf4"))]
+    pub fn index_bytes(&self) -> usize {
+        let columns = match &self.body {
+            Body::Small(Pivot::Sparse { columns, .. }) => columns.len(),
+            Body::ThirtyOne(Pivot::Sparse { columns, .. }) => columns.len(),
+            Body::SixtyFour(Pivot::Sparse { columns, .. }) => columns.len(),
+            _ => 0,
+        };
+        columns * size_of::<u32>()
+    }
+
     /// Bytes the row holds on the heap.
     pub fn bytes(&self) -> usize {
         match &self.body {
