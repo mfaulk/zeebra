@@ -1,0 +1,796 @@
+{
+ "schema": "small-prime-panel-v1",
+ "issue": 1351,
+ "note": "docs/research/small-prime-panel.md",
+ "status": "declared before any read (#1351, laptop stage)",
+ "lineage_label": "small-prime-panel-v1 (#1351)",
+ "generator_revision": "e1afad9d7456e5d722654be2ce75587df7058b29",
+ "fields": {
+  "gf32003": {
+   "characteristic": "32003",
+   "width": 16,
+   "why": "msolve's and Singular's customary prime. Exposed by #1352 and M33, so development"
+  },
+  "gf65521": {
+   "characteristic": "65521",
+   "width": 16,
+   "why": "the largest 16-bit prime; package G's column (#1566) reads four of its rows, so development"
+  },
+  "gf1073741827": {
+   "characteristic": "1073741827",
+   "width": 31,
+   "why": "2^30 + 3: below msolve's sparse-FGLM bound, no frozen digest or published row (cross-library-corpus.md §4). The untouched support"
+  },
+  "m31": {
+   "characteristic": "2147483647",
+   "width": 31,
+   "why": "2^31 - 1: M36 and M37 tuned on it, so development. Above msolve's sparse-FGLM bound"
+  }
+ },
+ "split": {
+  "protocol": "S5-field",
+  "untouched_support": [
+   "gf1073741827"
+  ],
+  "untouched_rows": [],
+  "rule": "Fixed before any read. Every row at 2^30 + 3 is untouched (evaluation); every row at GF(32003), GF(65521) and 2^31 - 1 is development. S5-field: field twins cross, complete field definitions do not, and every untouched formulation has development twins."
+ },
+ "positive_dimensional": [
+  "cyclic-8"
+ ],
+ "families": [
+  {
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "generator": "chandrasekhar-h",
+   "rows": [
+    "gen-chandrasekhar-h-11",
+    "gen-chandrasekhar-h-12"
+   ],
+   "fields": [
+    "gf32003",
+    "gf65521",
+    "gf1073741827",
+    "m31"
+   ],
+   "selection": "G's rung (Chandrasekhar-H 12) and the rung below"
+  },
+  {
+   "regime": "R2",
+   "lineage": "katsura",
+   "generator": "qualify",
+   "rows": [
+    "katsura-11",
+    "katsura-12"
+   ],
+   "fields": [
+    "gf32003",
+    "gf65521",
+    "gf1073741827",
+    "m31"
+   ],
+   "selection": "G's rung (Katsura-12, D = 2048) and the rung below"
+  },
+  {
+   "regime": "R2",
+   "lineage": "eco",
+   "generator": "qualify",
+   "rows": [
+    "eco-12",
+    "eco-13"
+   ],
+   "candidates": [
+    "eco-14"
+   ],
+   "fields": [
+    "gf32003",
+    "gf65521",
+    "gf1073741827",
+    "m31"
+   ],
+   "selection": "G reads no Eco row: the largest rung with D <= 2048 (Katsura-12's), and the rung below"
+  },
+  {
+   "regime": "R2",
+   "lineage": "cyclic",
+   "generator": "qualify",
+   "rows": [
+    "cyclic-7",
+    "cyclic-8"
+   ],
+   "fields": [
+    "gf32003",
+    "gf65521",
+    "gf1073741827",
+    "m31"
+   ],
+   "selection": "Exception to the D rule: Cyclic-7 (D = 924) and Cyclic-8, which is positive-dimensional. Cyclic-8 is #1352's unexplained work gap; it is a basis row only, and the panel's honest positive-dimensional row for T2 and T3"
+  },
+  {
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "generator": "qualify",
+   "rows": [
+    "mq-full-11-s0",
+    "mq-full-12-s0"
+   ],
+   "fields": [
+    "gf32003",
+    "gf65521",
+    "gf1073741827",
+    "m31"
+   ],
+   "selection": "G's rung (mq-full-12-s0) and the rung below, as M36 and M37"
+  },
+  {
+   "regime": "R4",
+   "lineage": "noon",
+   "generator": "qualify",
+   "rows": [
+    "noon-8",
+    "noon-9"
+   ],
+   "fields": [
+    "gf32003",
+    "gf65521",
+    "gf1073741827",
+    "m31"
+   ],
+   "selection": "G's rung (Noon-9) and the rung below"
+  }
+ ],
+ "tasks": {
+  "T1": {
+   "name": "the reduced grevlex basis",
+   "answer": "reduced-basis-v1",
+   "zeebra": [
+    "--task",
+    "gb"
+   ],
+   "msolve": [
+    "-g",
+    "2"
+   ],
+   "singular": "std under dp with option(redSB), option(redTail)"
+  },
+  "T2": {
+   "name": "the univariate eliminant in the last variable",
+   "answer": "eliminant-v1",
+   "zeebra": [
+    "--task",
+    "eliminant"
+   ],
+   "msolve": [
+    "-c",
+    "0"
+   ],
+   "singular": "std under dp, then fglm into lp; the lex basis's univariate element"
+  },
+  "T3": {
+   "name": "every point over GF(p)",
+   "answer": "points-v1",
+   "zeebra": [
+    "--task",
+    "solutions"
+   ],
+   "msolve": null,
+   "singular": "std under dp, fglm into lp, then from the last variable up: factorize the univariate element, substitute each linear factor's root, std"
+  }
+ },
+ "arms": {
+  "zeebra-f4": {
+   "library": "zeebra",
+   "role": "Zeebra's default: conventional F4",
+   "guarantee": "exact",
+   "workers": [
+    1,
+    16
+   ],
+   "tasks": [
+    "T1",
+    "T2",
+    "T3"
+   ],
+   "argv": [],
+   "no_route": {}
+  },
+  "zeebra-adaptive": {
+   "library": "zeebra",
+   "role": "Zeebra's best opt-in, declared before the read: the dispatcher (--engine adaptive)",
+   "guarantee": "exact",
+   "workers": [
+    1,
+    16
+   ],
+   "tasks": [
+    "T1",
+    "T2",
+    "T3"
+   ],
+   "argv": [
+    "--engine",
+    "adaptive"
+   ],
+   "no_route": {}
+  },
+  "zeebra-prob": {
+   "library": "zeebra",
+   "role": "Zeebra's probabilistic route: Monte Carlo F4 at the default bound 2^-32",
+   "guarantee": "probabilistic, bound stated",
+   "workers": [
+    1,
+    16
+   ],
+   "tasks": [
+    "T1",
+    "T2"
+   ],
+   "argv": [
+    "--probabilistic"
+   ],
+   "no_route": {
+    "T3": "--probabilistic has no route to every point"
+   }
+  },
+  "msolve-exact": {
+   "library": "msolve",
+   "role": "msolve 0.11.0, exact sparse linear algebra",
+   "guarantee": "exact",
+   "workers": [
+    1,
+    16
+   ],
+   "tasks": [
+    "T1",
+    "T2"
+   ],
+   "argv": [
+    "-l",
+    "2"
+   ],
+   "commit": "b364edcb",
+   "provenance": "msolve 0.11.0 release tarball: tools/external/provision.sh, pins.json",
+   "no_route": {
+    "T3": "no point list over GF(p): its answer there is a rational parametrization"
+   }
+  },
+  "msolve-prob-42": {
+   "library": "msolve",
+   "role": "msolve 0.11.0, sparse/dense linearization (probabilistic)",
+   "guarantee": "probabilistic, no bound stated",
+   "workers": [
+    1,
+    16
+   ],
+   "tasks": [
+    "T1",
+    "T2"
+   ],
+   "argv": [
+    "-l",
+    "42"
+   ],
+   "commit": "b364edcb",
+   "provenance": "msolve 0.11.0 release tarball: tools/external/provision.sh, pins.json",
+   "no_route": {
+    "T3": "no point list over GF(p): its answer there is a rational parametrization"
+   }
+  },
+  "msolve-prob-44": {
+   "library": "msolve",
+   "role": "msolve 0.11.0, sparse linearization (probabilistic)",
+   "guarantee": "probabilistic, no bound stated",
+   "workers": [
+    1,
+    16
+   ],
+   "tasks": [
+    "T1",
+    "T2"
+   ],
+   "argv": [
+    "-l",
+    "44"
+   ],
+   "commit": "b364edcb",
+   "provenance": "msolve 0.11.0 release tarball: tools/external/provision.sh, pins.json",
+   "no_route": {
+    "T3": "no point list over GF(p): its answer there is a rational parametrization"
+   }
+  },
+  "singular": {
+   "library": "singular",
+   "role": "Singular, one thread (its std is serial)",
+   "guarantee": "exact",
+   "workers": [
+    1
+   ],
+   "tasks": [
+    "T1",
+    "T2",
+    "T3"
+   ],
+   "argv": [],
+   "commit": "3f188e4e",
+   "provenance": "Singular as installed on the bench host (version recorded per job); provenance policy reference 3f188e4e",
+   "no_route": {}
+  }
+ },
+ "limits": {
+  "cap_seconds": 300,
+  "rss_bytes": 17179869184,
+  "repetitions": 3
+ },
+ "scores": {
+  "comparands": {
+   "msolve": [
+    "msolve-exact"
+   ],
+   "msolve-prob": [
+    "msolve-prob-42",
+    "msolve-prob-44"
+   ],
+   "singular": [
+    "singular"
+   ]
+  },
+  "floor_ns": {
+   "process_wall_ns": 100000000,
+   "ns": 50000000
+  },
+  "cells": [
+   {
+    "task": "T1",
+    "class": "exact",
+    "zeebra": "zeebra-f4",
+    "comparand": "msolve",
+    "workers": [
+     1,
+     16
+    ]
+   },
+   {
+    "task": "T1",
+    "class": "exact",
+    "zeebra": "zeebra-adaptive",
+    "comparand": "msolve",
+    "workers": [
+     1,
+     16
+    ]
+   },
+   {
+    "task": "T1",
+    "class": "exact",
+    "zeebra": "zeebra-f4",
+    "comparand": "singular",
+    "workers": [
+     1
+    ]
+   },
+   {
+    "task": "T1",
+    "class": "exact",
+    "zeebra": "zeebra-adaptive",
+    "comparand": "singular",
+    "workers": [
+     1
+    ]
+   },
+   {
+    "task": "T1",
+    "class": "probabilistic",
+    "zeebra": "zeebra-prob",
+    "comparand": "msolve-prob",
+    "workers": [
+     1,
+     16
+    ]
+   },
+   {
+    "task": "T2",
+    "class": "exact",
+    "zeebra": "zeebra-f4",
+    "comparand": "msolve",
+    "workers": [
+     1,
+     16
+    ]
+   },
+   {
+    "task": "T2",
+    "class": "exact",
+    "zeebra": "zeebra-adaptive",
+    "comparand": "msolve",
+    "workers": [
+     1,
+     16
+    ]
+   },
+   {
+    "task": "T2",
+    "class": "exact",
+    "zeebra": "zeebra-f4",
+    "comparand": "singular",
+    "workers": [
+     1
+    ]
+   },
+   {
+    "task": "T2",
+    "class": "exact",
+    "zeebra": "zeebra-adaptive",
+    "comparand": "singular",
+    "workers": [
+     1
+    ]
+   },
+   {
+    "task": "T2",
+    "class": "probabilistic",
+    "zeebra": "zeebra-prob",
+    "comparand": "msolve-prob",
+    "workers": [
+     1,
+     16
+    ]
+   },
+   {
+    "task": "T3",
+    "class": "exact",
+    "zeebra": "zeebra-f4",
+    "comparand": "singular",
+    "workers": [
+     1
+    ]
+   },
+   {
+    "task": "T3",
+    "class": "exact",
+    "zeebra": "zeebra-adaptive",
+    "comparand": "singular",
+    "workers": [
+     1
+    ]
+   }
+  ]
+ },
+ "rows": [
+  {
+   "id": "gen-chandrasekhar-h-11@gf32003",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@gf65521",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@gf1073741827",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-11@m31",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@gf32003",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@gf65521",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@gf1073741827",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@m31",
+   "regime": "R1",
+   "lineage": "app/chandrasekhar-h",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "katsura-11@gf32003",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "katsura-11@gf65521",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "katsura-11@gf1073741827",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "katsura-11@m31",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "katsura-12@gf32003",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "katsura-12@gf65521",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "katsura-12@gf1073741827",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "katsura-12@m31",
+   "regime": "R2",
+   "lineage": "katsura",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-12@gf32003",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-12@gf65521",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-12@gf1073741827",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-12@m31",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-13@gf32003",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-13@gf65521",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "eco-13@gf1073741827",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "eco-13@m31",
+   "regime": "R2",
+   "lineage": "eco",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "cyclic-7@gf32003",
+   "regime": "R2",
+   "lineage": "cyclic",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "cyclic-7@gf65521",
+   "regime": "R2",
+   "lineage": "cyclic",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "cyclic-7@gf1073741827",
+   "regime": "R2",
+   "lineage": "cyclic",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "cyclic-7@m31",
+   "regime": "R2",
+   "lineage": "cyclic",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "cyclic-8@gf32003",
+   "regime": "R2",
+   "lineage": "cyclic",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "cyclic-8@gf65521",
+   "regime": "R2",
+   "lineage": "cyclic",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "cyclic-8@gf1073741827",
+   "regime": "R2",
+   "lineage": "cyclic",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "cyclic-8@m31",
+   "regime": "R2",
+   "lineage": "cyclic",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-11-s0@gf32003",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-11-s0@gf65521",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-11-s0@gf1073741827",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "mq-full-11-s0@m31",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-12-s0@gf32003",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-12-s0@gf65521",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "mq-full-12-s0@gf1073741827",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "mq-full-12-s0@m31",
+   "regime": "R3",
+   "lineage": "wide/dense-mq",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "noon-8@gf32003",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "noon-8@gf65521",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "noon-8@gf1073741827",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "noon-8@m31",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "noon-9@gf32003",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "noon-9@gf65521",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development"
+  },
+  {
+   "id": "noon-9@gf1073741827",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "untouched"
+  },
+  {
+   "id": "noon-9@m31",
+   "regime": "R4",
+   "lineage": "noon",
+   "bits": 31,
+   "split": "development"
+  }
+ ]
+}

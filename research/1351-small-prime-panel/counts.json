@@ -1,0 +1,272 @@
+{
+ "cyclic-7": {
+  "variables": 7,
+  "equations": 7,
+  "degrees": [
+   7,
+   6,
+   5,
+   4,
+   3,
+   2,
+   1
+  ],
+  "bezout": 5040,
+  "terms": 44,
+  "krull_dimension": 0,
+  "quotient_dimension": 924
+ },
+ "cyclic-8": {
+  "variables": 8,
+  "equations": 8,
+  "degrees": [
+   8,
+   7,
+   6,
+   5,
+   4,
+   3,
+   2,
+   1
+  ],
+  "bezout": 40320,
+  "terms": 58,
+  "krull_dimension": 1,
+  "quotient_dimension": null
+ },
+ "eco-12": {
+  "variables": 12,
+  "equations": 12,
+  "degrees": [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   2,
+   1
+  ],
+  "bezout": 118098,
+  "terms": 89,
+  "krull_dimension": 0,
+  "quotient_dimension": 1024
+ },
+ "eco-13": {
+  "variables": 13,
+  "equations": 13,
+  "degrees": [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   2,
+   1
+  ],
+  "bezout": 354294,
+  "terms": 103,
+  "krull_dimension": 0,
+  "quotient_dimension": 2048
+ },
+ "eco-14": {
+  "variables": 14,
+  "equations": 14,
+  "degrees": [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   2,
+   1
+  ],
+  "bezout": 1062882,
+  "terms": 118,
+  "krull_dimension": 0,
+  "quotient_dimension": 4096
+ },
+ "gen-chandrasekhar-h-11": {
+  "variables": 11,
+  "equations": 11,
+  "degrees": [
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2
+  ],
+  "bezout": 2048,
+  "terms": 143,
+  "krull_dimension": 0,
+  "quotient_dimension": 2048
+ },
+ "gen-chandrasekhar-h-12": {
+  "variables": 12,
+  "equations": 12,
+  "degrees": [
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2
+  ],
+  "bezout": 4096,
+  "terms": 168,
+  "krull_dimension": 0,
+  "quotient_dimension": 4096
+ },
+ "katsura-11": {
+  "variables": 11,
+  "equations": 11,
+  "degrees": [
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   1
+  ],
+  "bezout": 1024,
+  "terms": 107,
+  "krull_dimension": 0,
+  "quotient_dimension": 1024
+ },
+ "katsura-12": {
+  "variables": 12,
+  "equations": 12,
+  "degrees": [
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   1
+  ],
+  "bezout": 2048,
+  "terms": 126,
+  "krull_dimension": 0,
+  "quotient_dimension": 2048
+ },
+ "mq-full-11-s0": {
+  "variables": 11,
+  "equations": 11,
+  "degrees": [
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2
+  ],
+  "bezout": 2048,
+  "terms": 858,
+  "krull_dimension": 0,
+  "quotient_dimension": 2048
+ },
+ "mq-full-12-s0": {
+  "variables": 12,
+  "equations": 12,
+  "degrees": [
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2
+  ],
+  "bezout": 4096,
+  "terms": 1092,
+  "krull_dimension": 0,
+  "quotient_dimension": 4096
+ },
+ "noon-8": {
+  "variables": 8,
+  "equations": 8,
+  "degrees": [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3
+  ],
+  "bezout": 6561,
+  "terms": 72,
+  "krull_dimension": 0,
+  "quotient_dimension": 6545
+ },
+ "noon-9": {
+  "variables": 9,
+  "equations": 9,
+  "degrees": [
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3,
+   3
+  ],
+  "bezout": 19683,
+  "terms": 90,
+  "krull_dimension": 0,
+  "quotient_dimension": 19665
+ }
+}
