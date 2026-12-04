@@ -434,11 +434,13 @@ def scores(records, statistic='process_wall_ns'):
     return out
 
 
-def verdict(cells):
-    """The reading rule of the note's §6, per (task, class, Zeebra arm, comparand, workers)."""
+def verdict(cells, per_width=False):
+    """The reading rule of the note's §6, per (task, class, Zeebra arm, comparand, workers), and
+    with `per_width` per width too: a claim about one width reads that width's rows alone."""
     by = collections.defaultdict(dict)
     for c in cells:
-        by[(c['task'], c['guarantee'], c['zeebra'], c['comparand'], c['workers'])][(c['split'], c['width'])] = c
+        key = (c['task'], c['guarantee'], c['zeebra'], c['comparand'], c['workers'])
+        by[key + ((c['width'],) if per_width else ())][(c['split'], c['width'])] = c
     out = {}
     for key, parts in by.items():
         untouched = [c['geomean'] for (s, _), c in parts.items() if s == 'untouched' and c['geomean'] is not None]
@@ -515,7 +517,7 @@ def strict(record):
 
 
 def split_record():
-    """The S5-field split: every row at the untouched field is evaluation, every other development."""
+    """The S5-field split: every row at an untouched field is evaluation, every other development."""
     untouched = set(DECLARED['split']['untouched_support'])
     ids = sorted(f'{row}@{f}' for _, row, f in catalog.expand(DECLARED))
     return dict(schema='corpus-split-v1', protocol='S5-field',
@@ -589,6 +591,8 @@ def run_scores(a):
             print(f'| {c["task"]} | {c["guarantee"]} | `{c["zeebra"]}` | {c["comparand"]} | {c["workers"]} | '
                   f'{c["split"]} | {c["width"]} | {c["rows"]} | {c["wins"]} | {g} | {other} |')
         print('\nVerdicts: ' + '; '.join(f'{"/".join(map(str, k))}: {v}' for k, v in sorted(verdict(cells).items())))
+        print('\nPer width: ' + '; '.join(f'{"/".join(map(str, k))}: {v}'
+                                          for k, v in sorted(verdict(cells, per_width=True).items())))
 
 
 SMOKE_ROWS = ('katsura-5', 'cyclic-5', 'eco-6', 'noon-4', 'mq-full-6-s0')

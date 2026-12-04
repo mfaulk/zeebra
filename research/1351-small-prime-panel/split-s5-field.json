@@ -11,6 +11,10 @@
    "partition": "development"
   },
   {
+   "id": "cyclic-7@gf40009",
+   "partition": "evaluation"
+  },
+  {
    "id": "cyclic-7@gf65521",
    "partition": "development"
   },
@@ -25,6 +29,10 @@
   {
    "id": "cyclic-8@gf32003",
    "partition": "development"
+  },
+  {
+   "id": "cyclic-8@gf40009",
+   "partition": "evaluation"
   },
   {
    "id": "cyclic-8@gf65521",
@@ -43,6 +51,10 @@
    "partition": "development"
   },
   {
+   "id": "eco-12@gf40009",
+   "partition": "evaluation"
+  },
+  {
    "id": "eco-12@gf65521",
    "partition": "development"
   },
@@ -57,6 +69,10 @@
   {
    "id": "eco-13@gf32003",
    "partition": "development"
+  },
+  {
+   "id": "eco-13@gf40009",
+   "partition": "evaluation"
   },
   {
    "id": "eco-13@gf65521",
@@ -75,6 +91,10 @@
    "partition": "development"
   },
   {
+   "id": "gen-chandrasekhar-h-11@gf40009",
+   "partition": "evaluation"
+  },
+  {
    "id": "gen-chandrasekhar-h-11@gf65521",
    "partition": "development"
   },
@@ -89,6 +109,10 @@
   {
    "id": "gen-chandrasekhar-h-12@gf32003",
    "partition": "development"
+  },
+  {
+   "id": "gen-chandrasekhar-h-12@gf40009",
+   "partition": "evaluation"
   },
   {
    "id": "gen-chandrasekhar-h-12@gf65521",
@@ -107,6 +131,10 @@
    "partition": "development"
   },
   {
+   "id": "katsura-11@gf40009",
+   "partition": "evaluation"
+  },
+  {
    "id": "katsura-11@gf65521",
    "partition": "development"
   },
@@ -121,6 +149,10 @@
   {
    "id": "katsura-12@gf32003",
    "partition": "development"
+  },
+  {
+   "id": "katsura-12@gf40009",
+   "partition": "evaluation"
   },
   {
    "id": "katsura-12@gf65521",
@@ -139,6 +171,10 @@
    "partition": "development"
   },
   {
+   "id": "mq-full-11-s0@gf40009",
+   "partition": "evaluation"
+  },
+  {
    "id": "mq-full-11-s0@gf65521",
    "partition": "development"
   },
@@ -153,6 +189,10 @@
   {
    "id": "mq-full-12-s0@gf32003",
    "partition": "development"
+  },
+  {
+   "id": "mq-full-12-s0@gf40009",
+   "partition": "evaluation"
   },
   {
    "id": "mq-full-12-s0@gf65521",
@@ -171,6 +211,10 @@
    "partition": "development"
   },
   {
+   "id": "noon-8@gf40009",
+   "partition": "evaluation"
+  },
+  {
    "id": "noon-8@gf65521",
    "partition": "development"
   },
@@ -185,6 +229,10 @@
   {
    "id": "noon-9@gf32003",
    "partition": "development"
+  },
+  {
+   "id": "noon-9@gf40009",
+   "partition": "evaluation"
   },
   {
    "id": "noon-9@gf65521",
