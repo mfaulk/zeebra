@@ -391,6 +391,70 @@ which engine ran. The theorems are in [`false-zero-bound.md`](../research/false-
 the mechanism and its counts in
 [`monte-carlo-zero-skipping.md`](../research/monte-carlo-zero-skipping.md).
 
+### In the signature engine
+
+`grobner::sig_f4_monte_carlo` is the same contract for the signature engine, as a prototype
+(#1184, #1496). It takes a `SigF4Options` whose `sketch_zeros` is set, and returns a
+`ProbabilisticBasis` with `guarantee.route == ProbabilisticRoute::Signature`. The exact signature
+entry points refuse the option.
+
+```rust
+use zeebra::{
+    fields::Zp2147483647,
+    grobner::{sig_f4_monte_carlo, SigF4Options, SketchZeros},
+    MonomialOrder, MultivariatePolynomial,
+};
+
+let names = ["x", "y", "z"];
+let system: Vec<MultivariatePolynomial<3, Zp2147483647>> =
+    ["x^2 + y*z - 1", "y^2 + x*z - 2", "z^2 + x*y - 3"]
+        .iter()
+        .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
+        .collect();
+let options = SigF4Options {
+    sketch_zeros: Some(SketchZeros::from_entropy()),
+    ..SigF4Options::default()
+};
+let result =
+    sig_f4_monte_carlo(&system, MonomialOrder::GradedReverseLexicographic, &options).unwrap();
+assert!(result.guarantee.wrong_output_bound() <= 0.5_f64.powi(41));
+```
+
+**One worker only.** The test runs in the serial cascade. With `workers` above 1, or with
+`parallel_cascade`, the call fails with `SigF4Error::Unsupported` and runs nothing. It does not
+fall back to the exact engine. Under the parallel schedule most of a zero row's work is done
+before the test could run, so the mode would lose there (`m37-sketch-lane-kernel.md` §5).
+
+**The test.** Before a row of a batch is reduced, the engine takes its inner product with `s`
+random vectors kept orthogonal to every pivot that row may be reduced by. A row that would reduce
+to zero always gives zero and is skipped. A row that would not gives zero with probability at most
+`1/q` for each vector. `SketchZeros::sketches` sets `s`; left at `None` it is 2 at a 31-bit prime
+and 1 at a 64-bit one. The vectors are kept in the field's lane form (#1496), so a field without a
+lane reduces every row exactly.
+
+**What a false zero does.** It is worse than a missing row. The signature engine records the
+signature of every zero row as a syzygy signature and uses it to discard later pairs. A row ruled
+zero falsely therefore removes work that depended on it, silently. The output can then be short
+of a Gröbner basis: every element is still in the ideal, and the leading ideal is strictly inside
+the true one. Nothing in the run reports it. `SketchZeros::output_check` and
+`SigF4Options::certify` are the two checks that catch it, as in the table above.
+
+**The bound is the cap times one test.** Each nonzero row tested is one chance of a false zero.
+`SketchZeros::max_failures` caps how many the call tests (2^20 by default); past it every row is
+reduced exactly. The bound, fixed before the run, is `max_failures / q^s`: about 2^-42 at a 31-bit
+prime and 2^-44 at a 64-bit one. One test's `1/q` a vector holds because each vector is uniform on
+the annihilator of the admissible pivots
+([`false-zero-bound.md`](../research/false-zero-bound.md) §8). `guarantee.failures` reports the
+nonzero rows tested, as a diagnostic.
+
+**The gate.** A batch with little work on zero rows costs more to sketch than it saves. A batch is
+sketched when its zero rows are predicted to cost at least `SketchZeros::min_reuse` (2 by default)
+times the sketch's products, at the rates of the batches before it; `0` sketches every batch.
+`SketchZeros::sample` reduces every 32nd ruled row anyway to price the others. Seeds work as
+above. The count behind the mode is
+[`m37-row-zero-test-count.md`](../research/m37-row-zero-test-count.md), and the kernel and gate
+are in [`m37-sketch-lane-kernel.md`](../research/m37-sketch-lane-kernel.md).
+
 ## Replaying a trace
 
 For many systems of one shape, such as one system with new constants or over several primes,

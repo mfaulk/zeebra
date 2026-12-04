@@ -9,6 +9,15 @@ change to `y` may break the public API.
 
 ### Added
 
+- `grobner::sig_f4_monte_carlo` (#1184, #1496), a prototype: the signature engine with a
+  randomized zero test, returning a `ProbabilisticBasis`. `SigF4Options::sketch_zeros` carries its
+  `SketchZeros` (seed, sketch vectors, a cap on tested nonzero rows, a batch gate, an optional
+  output check); it is `None` by default and the exact signature entry points refuse it. The mode
+  is one worker only: above one, or with `parallel_cascade`, it fails with
+  `SigF4Error::Unsupported` and does not fall back to the exact engine. `SigF4Options`,
+  `SigF4Statistics`, `SketchZeros`, `SketchState` and `SketchStatistics` are exported from
+  `grobner` for it. A false zero here also prunes later pairs; see `docs/guide/grobner-bases.md`,
+  *Probabilistic bases*, and `docs/research/m37-sketch-lane-kernel.md`.
 - `SigF4Options::interreduction_lane` (#1571), off by default: the signature engine's final
   interreduction sweeps in the 31-bit lane over a prime above 46,337 and below 2^31. The basis and
   every counter are unchanged (`docs/research/m38-n-interreduction.md`).
