@@ -43,10 +43,13 @@ type Wide = PrimeFieldElement64<18446744073709551263>;
 type Gf65521 = PrimeFieldElement64<65521>;
 /// #1351: the small-prime panel's 30-bit field `2^30 + 3`, generated here as input only.
 type Gf1073741827 = PrimeFieldElement64<1073741827>;
+/// #1588: the small-prime panel's second untouched field, a fresh 16-bit prime, input only.
+type Gf40009 = PrimeFieldElement64<40009>;
 const CANONICAL: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
-const FIELDS: [(&str, u64); 10] = [
+const FIELDS: [(&str, u64); 11] = [
     ("gf2", 2),
     ("gf32003", 32003),
+    ("gf40009", 40009),
     ("gf65521", 65521),
     ("gf1073741827", 1073741827),
     ("m31", 2147483647),
@@ -125,8 +128,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         .iter()
         .find(|f| f.0 == a.field)
         .ok_or(
-            "--field must be gf2, gf32003, gf65521, gf1073741827, m31, babybear, koalabear, w59, \
-             wide64 or goldilocks",
+            "--field must be gf2, gf32003, gf40009, gf65521, gf1073741827, m31, babybear, koalabear, \
+             w59, wide64 or goldilocks",
         )?
         .1;
     if !ENGINES.contains(&a.engine.as_str()) {
@@ -286,6 +289,7 @@ fn generated(name: &str, p: u64) -> Result<Input, String> {
         ("mq-random", Some(seed)) => corpus::random_mq_instance(n, seed, p, CANONICAL),
         ("mq-full", Some(seed)) => match p {
             32003 => full::<Zp32003>(name, n, seed, p),
+            40009 => full::<Gf40009>(name, n, seed, p),
             65521 => full::<Gf65521>(name, n, seed, p),
             1073741827 => full::<Gf1073741827>(name, n, seed, p),
             2147483647 => full::<Zp2147483647>(name, n, seed, p),
@@ -300,6 +304,7 @@ fn generated(name: &str, p: u64) -> Result<Input, String> {
         (_, None) => match p {
             2 => family::<Zp2>(name, fam, n, p),
             32003 => family::<Zp32003>(name, fam, n, p),
+            40009 => family::<Gf40009>(name, fam, n, p),
             65521 => family::<Gf65521>(name, fam, n, p),
             1073741827 => family::<Gf1073741827>(name, fam, n, p),
             2147483647 => family::<Zp2147483647>(name, fam, n, p),
@@ -753,6 +758,26 @@ mod tests {
             assert!(mq.generators.iter().all(|g| g.split('+').count() == 15));
             assert_ne!(mq.digest, generated("mq-full-4-s0", p).unwrap().digest);
         }
+    }
+
+    /// #1588: the panel's second untouched field, the fresh 16-bit prime 40009, generates every
+    /// family the panel holds in its own field, as input only.
+    #[test]
+    fn fresh_16_bit_prime_rows_generate_in_their_own_field() {
+        let raw: Vec<String> = ["--field", "gf40009", "--name", "katsura-4"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(parse_args(&raw).unwrap().modulus, 40009);
+        let katsura = generated("katsura-4", 40009).unwrap();
+        assert!(katsura.generators.iter().any(|g| g.contains("40008")));
+        for name in ["cyclic-5", "eco-6", "noon-4"] {
+            assert!(generated(name, 40009).is_ok(), "{name}");
+        }
+        let mq = generated("mq-full-4-s2", 40009).unwrap();
+        assert!(mq.generators.iter().all(|g| g.split('+').count() == 15));
+        assert_ne!(mq.digest, generated("mq-full-4-s0", 40009).unwrap().digest);
+        assert_ne!(mq.digest, generated("mq-full-4-s2", 32003).unwrap().digest);
     }
 
     /// #1080: `mq-full-N-s0` is the frozen wide-corpus dense row, polynomial for polynomial, and
