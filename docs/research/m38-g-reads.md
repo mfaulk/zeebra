@@ -331,10 +331,10 @@ columns are guarantee-matched; the others set Zeebra's exact arm against a proba
 
 The plan gave G 1.5 hours and one corrective iteration. Both are spent, the hours by 5.5 minutes.
 
-- **The checker read needs one clean session**: 48 minutes as sized here. Until then §6's ratios
-  are a direction.
-- **Best against best at the right thread counts** (§5): grobx at 8 threads and Zeebra at 4 and 8
-  workers in one session, on all 22 rows.
+- **The checker read needs one clean session** (#1598): 48 minutes as sized here. Until then §6's
+  ratios are a direction.
+- **Best against best at the right thread counts** (§5, #1599): grobx at 8 threads and Zeebra at 4
+  and 8 workers in one session, on all 22 rows.
 - **Why 16 threads cost grobx** on 16 pinned CPUs, and whether the cliff sits at the CPU count or
   below it.
 - Still unread from #1549's list: Eco-14 and Chandrasekhar-H 14, and BabyBear and KoalaBear under
