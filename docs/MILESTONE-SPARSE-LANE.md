@@ -719,7 +719,8 @@ over a family's rows (A §7):
 | Eco-13's memory | #1542 |
 
 **Release.** Not cut by this report. The switches and `--engine adaptive` are additive and are
-recorded under *Unreleased* in `CHANGELOG.md`; whether M38 gets a release is with the owner.
+recorded under *Unreleased* in `CHANGELOG.md`. The owner decided on 2026-12-04 that M38 gets no
+release.
 
 ### 13.8 Budget
 
