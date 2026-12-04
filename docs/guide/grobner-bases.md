@@ -423,7 +423,8 @@ assert!(result.guarantee.wrong_output_bound() <= 0.5_f64.powi(41));
 **One worker only.** The test runs in the serial cascade. With `workers` above 1, or with
 `parallel_cascade`, the call fails with `SigF4Error::Unsupported` and runs nothing. It does not
 fall back to the exact engine. Under the parallel schedule most of a zero row's work is done
-before the test could run, so the mode would lose there (`m37-sketch-lane-kernel.md` §5).
+before the test could run, so the mode would lose there
+([`m37-sketch-lane-kernel.md`](../research/m37-sketch-lane-kernel.md) §5).
 
 **The test.** Before a row of a batch is reduced, the engine takes its inner product with `s`
 random vectors kept orthogonal to every pivot that row may be reduced by. A row that would reduce
@@ -453,7 +454,8 @@ times the sketch's products, at the rates of the batches before it; `0` sketches
 `SketchZeros::sample` reduces every 32nd ruled row anyway to price the others. Seeds work as
 above. The count behind the mode is
 [`m37-row-zero-test-count.md`](../research/m37-row-zero-test-count.md), and the kernel and gate
-are in [`m37-sketch-lane-kernel.md`](../research/m37-sketch-lane-kernel.md).
+are in [`m37-sketch-lane-kernel.md`](../research/m37-sketch-lane-kernel.md) and
+[`m38-sketch-one-worker.md`](../research/m38-sketch-one-worker.md).
 
 ## Replaying a trace
 

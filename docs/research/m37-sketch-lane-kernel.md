@@ -6,6 +6,8 @@ counted: a windowed test under the claim schedule has margin at 16 workers on de
 and almost none on Eco and Chandrasekhar-H (§5).
 **The code is not on `main`.** The mode lands only if the pinned gate passes (#1496, *Accept*).
 Names below such as `SketchZeros::sample` exist only at the tag in the next line.
+**Since:** the owner made the mode one worker only (2026-12-02), and the code was ported onto
+`main` without the windowed test: [`m38-sketch-one-worker.md`](m38-sketch-one-worker.md).
 
 **Measured at:** `f4945b99` (tag `measured/1496-lane-sketch`): the prototype's branch (`c34d11b2`)
 merged with `main` at `5f4a6201` (`972233c3`), plus this change. The prototype arm is `972233c3`.
