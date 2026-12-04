@@ -13,6 +13,8 @@
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!     [--table-prefetch off|rolling:D|batched]
+//!     [--band-census serial|block-first] [--band-trace FILE] [--band-trace-every N]
+//!     [--band-trace-window N] [--band-trace-products N]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -32,6 +34,15 @@
 //! engine call on the same clock. `arms` also stamps every pivot consultation, which costs time,
 //! so read conversion shares from `batches`. `runs` (#1438) adds the sparse arm's and the
 //! field-row pivots' products by consecutive-column run length, a count only. One worker only; never a timing record.
+//!
+//! `--band-census` (#1606; needs `--features research-band-census`, the `sig` arm, one worker)
+//! adds `band_census` (`sigf4::band_census`): the elimination's products by pivot source and arm,
+//! and the reducer reads four adjacent rows share. `serial` counts the engine's own pass;
+//! `block-first` makes it reduce every target against the reducer block first, as more than one
+//! worker does, and bands that pass. `--band-trace FILE` writes the banded pass's sparse-arm reads
+//! (`BandTrace::to_bytes`), the first `--band-trace-window` (default 1) of every
+//! `--band-trace-every` (default 1) reads up to `--band-trace-products`. A count, never a timing
+//! record.
 //!
 //! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
 //! reply adds `failure_bound` (a decimal string: the record format has no floats), `seed`,
@@ -211,6 +222,11 @@ struct Args {
     sketch_sample: Option<u32>,
     /// `--lane-census`: how finely the lane is counted.
     lane_census: Option<CensusDetail>,
+    /// `--band-census`: whether the block pass is run first.
+    band_census: Option<BandPass>,
+    /// `--band-trace` and its sampling: the file, then every, window and the product cap.
+    band_trace: Option<String>,
+    band_sampling: (u64, u64, u64),
     column_basis: bool,
     /// `--id-terms` or `--no-id-terms`; `None` keeps the library defaults.
     id_terms: Option<bool>,
@@ -234,6 +250,13 @@ enum CensusDetail {
     Batches,
     Arms,
     Runs,
+}
+
+/// `--band-census`'s pass, mirroring `sigf4::band_census::Pass`, which only its feature builds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum BandPass {
+    Serial,
+    BlockFirst,
 }
 
 /// `--task` (#1189): what the attempt computes. Every task starts from the engine's grevlex basis.
@@ -290,6 +313,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         sketch_sample: None,
 
         lane_census: None,
+        band_census: None,
+        band_trace: None,
+        band_sampling: (1, 1, u64::MAX),
         column_basis: false,
         id_terms: None,
         shared_coefficients: None,
@@ -371,6 +397,27 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                     }
                 })
             }
+            "--band-census" => {
+                a.band_census = Some(match value()?.as_str() {
+                    "serial" => BandPass::Serial,
+                    "block-first" => BandPass::BlockFirst,
+                    d => {
+                        return Err(format!(
+                            "--band-census takes serial or block-first, not {d}"
+                        ))
+                    }
+                })
+            }
+            "--band-trace" => a.band_trace = Some(value()?),
+            "--band-trace-every" => {
+                a.band_sampling.0 = value()?.parse().map_err(|_| "--band-trace-every")?
+            }
+            "--band-trace-window" => {
+                a.band_sampling.1 = value()?.parse().map_err(|_| "--band-trace-window")?
+            }
+            "--band-trace-products" => {
+                a.band_sampling.2 = value()?.parse().map_err(|_| "--band-trace-products")?
+            }
             "--task" => {
                 a.task = match value()?.as_str() {
                     "gb" => Task::GrevlexBasis,
@@ -399,6 +446,16 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         return Err(
             "--lane-census counts one worker's serial cascade, under research-lane-census".into(),
         );
+    }
+    if a.band_census.is_some()
+        && (a.workers != 1 || a.engine != "sig" || !cfg!(feature = "research-band-census"))
+    {
+        return Err(
+            "--band-census counts the sig arm at one worker, under research-band-census".into(),
+        );
+    }
+    if a.band_trace.is_some() && a.band_census.is_none() {
+        return Err("--band-trace needs --band-census".into());
     }
     Ok(a)
 }
@@ -890,6 +947,23 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         });
         ticks()
     });
+    #[cfg(feature = "research-band-census")]
+    if let Some(pass) = args.band_census {
+        use zeebra::grobner::sigf4::band_census::{start, Pass, TraceSampling};
+        let (every, window, max_products) = args.band_sampling;
+        let sampling = args.band_trace.as_ref().map(|_| TraceSampling {
+            every,
+            window,
+            max_products,
+        });
+        start(
+            match pass {
+                BandPass::Serial => Pass::Serial,
+                BandPass::BlockFirst => Pass::BlockFirst,
+            },
+            sampling,
+        );
+    }
     let clock = Instant::now();
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
     let mut fallback_from = Json::Null;
@@ -1169,6 +1243,26 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         staged.push((
             "lane_census",
             Json::object(counts.map(|(name, n)| (name, Json::int(n)))),
+        ));
+    }
+    #[cfg(feature = "research-band-census")]
+    if args.band_census.is_some() {
+        let (census, trace) = zeebra::grobner::sigf4::band_census::finish();
+        let mut counts = census.fields();
+        if let Some(path) = &args.band_trace {
+            let p: u32 = record
+                .characteristic
+                .parse()
+                .expect("a band trace is of a 31-bit prime");
+            std::fs::write(path, trace.to_bytes(p)).expect("the band trace is written");
+            counts.push(("trace_products".to_string(), trace.products()));
+            counts.push(("trace_bands".to_string(), trace.bands.len() as u64));
+            counts.push(("trace_pivots".to_string(), trace.pivots.len() as u64));
+            counts.push(("trace_width".to_string(), u64::from(trace.width())));
+        }
+        staged.push((
+            "band_census",
+            Json::object(counts.into_iter().map(|(name, n)| (name, Json::int(n)))),
         ));
     }
     let (result, order) = match (args.task, result) {
@@ -1825,6 +1919,59 @@ mod tests {
                 parsed.ok().and_then(|a| a.lane_census),
                 on.then_some(detail)
             );
+        }
+    }
+
+    /// `--band-census` takes `serial` or `block-first` on the `sig` arm at one worker, under its feature.
+    #[test]
+    fn band_census_flag_is_parsed() {
+        assert_eq!(args(&[]).unwrap().band_census, None);
+        assert!(args(&["--engine", "sig", "--band-census", "rows"]).is_err());
+        assert!(args(&["--band-census", "serial"]).is_err());
+        assert!(args(&[
+            "--engine",
+            "sig",
+            "--band-census",
+            "serial",
+            "--workers",
+            "2"
+        ])
+        .is_err());
+        assert!(args(&["--engine", "sig", "--band-trace", "t"]).is_err());
+        let on = cfg!(feature = "research-band-census");
+        for (name, pass) in [
+            ("serial", BandPass::Serial),
+            ("block-first", BandPass::BlockFirst),
+        ] {
+            let parsed = args(&["--engine", "sig", "--band-census", name]);
+            assert_eq!(parsed.ok().and_then(|a| a.band_census), on.then_some(pass));
+        }
+    }
+
+    /// Both `--band-census` passes keep an uncounted attempt's digest, and their counts sum to its products.
+    #[cfg(feature = "research-band-census")]
+    #[test]
+    fn band_census_keeps_the_digest_and_sums_to_the_products() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let plain = solve(&record, &args(&["--engine", "sig", "--stages"]).unwrap()).unwrap();
+        let basis = |out: &[(&'static str, Json)]| field_of(out, "basis_sha256").unwrap().to_json();
+        assert!(field_of(&plain, "band_census").is_none());
+        for pass in ["serial", "block-first"] {
+            let argv = ["--engine", "sig", "--stages", "--band-census", pass];
+            let out = solve(&record, &args(&argv).unwrap()).unwrap();
+            assert_eq!(basis(&out), basis(&plain));
+            let census = field_of(&out, "band_census").expect("band_census");
+            let counters = field_of(&out, "counters").expect("counters");
+            let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
+            let mut products = 0;
+            for phase in ["block_pass", "finish"] {
+                for source in ["block", "target"] {
+                    for arm in ["sparse", "dense", "field"] {
+                        products += int(census, &format!("{phase}_{source}_{arm}_products"));
+                    }
+                }
+            }
+            assert_eq!(products, int(counters, "coefficient_products"));
         }
     }
 
@@ -2492,6 +2639,9 @@ mod tests {
                     sketch_sample: None,
 
                     lane_census: None,
+                    band_census: None,
+                    band_trace: None,
+                    band_sampling: (1, 1, u64::MAX),
                     column_basis: false,
                     id_terms: None,
                     shared_coefficients: None,

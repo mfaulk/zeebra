@@ -143,6 +143,12 @@ research-run-test = ["research-sigf4"]
 # by arm, on TSC clocks. Opt-in per thread; off in every timed binary.
 research-lane-census = ["research-sigf4"]
 
+# #1606's band census (`sigf4::band_census`): the serial cascade's products by pivot source and
+# arm, the reducer reads four adjacent targets share, the same with the reducer-block pass run
+# first at one worker, and the band traces #1607's kernel replays. Opt-in per thread; off in every
+# timed binary.
+research-band-census = ["research-lane-census"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 research-zdd = []

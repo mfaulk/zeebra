@@ -17,6 +17,8 @@
 
 #[cfg(feature = "research-adjacent")]
 pub mod adjacent;
+#[cfg(feature = "research-band-census")]
+pub mod band_census;
 #[cfg(test)]
 mod capacity_tests;
 #[cfg(feature = "research-sigf4")]
