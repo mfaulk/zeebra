@@ -479,10 +479,14 @@ pub struct SigF4Statistics {
     pub elimination: Duration,
     /// The parts of `elimination` that run on the calling thread at every worker count (#1609):
     /// building a batch's rows, pivot map and lane block before its passes, and settling its
-    /// outcomes in signature order after them. Less these, and less [`Self::claim_phase_a`] and
-    /// [`Self::claim_cascade`] on the parallel cascade, `elimination` is the serial pass.
+    /// outcomes in signature order after them. Less these and the three team clocks below,
+    /// `elimination` is the serial pass.
     pub elimination_setup: Duration,
     pub elimination_settle: Duration,
+    /// The wall of design 2's parallel pass against the reducer block (#1609), on the batches
+    /// that take it: every batch above one worker without the parallel cascade, and with the
+    /// cascade only a batch redone after a promotion, whose serial pass follows it.
+    pub elimination_prereduce: Duration,
     pub interreduction: Duration,
     /// Whether final interreduction ran in the engine's column space (G2-2) rather than falling
     /// back to the polynomial route on a budget refusal.

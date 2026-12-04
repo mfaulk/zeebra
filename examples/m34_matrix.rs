@@ -1397,6 +1397,10 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
         ("elimination_ns", Json::nanos(s.elimination)),
         ("elimination_setup_ns", Json::nanos(s.elimination_setup)),
         ("elimination_settle_ns", Json::nanos(s.elimination_settle)),
+        (
+            "elimination_prereduce_ns",
+            Json::nanos(s.elimination_prereduce),
+        ),
         ("claim_phase_a_ns", Json::nanos(s.claim_phase_a)),
         ("claim_cascade_ns", Json::nanos(s.claim_cascade)),
         (
@@ -1874,7 +1878,11 @@ mod tests {
             let passes = int("claim_phase_a_ns") + int("claim_cascade_ns");
             let ends = int("elimination_setup_ns") + int("elimination_settle_ns");
             assert!(int("elimination_setup_ns") > 0);
-            assert!(ends + passes <= int("elimination_ns"));
+            assert!(ends + passes + int("elimination_prereduce_ns") <= int("elimination_ns"));
+            assert_eq!(
+                int("elimination_prereduce_ns") > 0,
+                int("claim_promotion_fallbacks") > 0
+            );
             assert_eq!(passes > 0, workers == "2");
             assert!(int("bookkeeping_select_ns") <= int("bookkeeping_ns"));
             assert!(int("claim_announcement_waits") + int("claim_final_waits") >= 0);

@@ -1936,15 +1936,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(feature = "research-sigf4-split")]
         let pass_clock = Instant::now();
         let prereduced: Vec<Reduced<F>> = if phase_a {
+            let prereducing = Instant::now();
             let job = PhaseA {
                 block: &block,
                 targets: &targets,
                 workers: phase_a_workers,
             };
-            match F::run_concurrent(job) {
+            let done = match F::run_concurrent(job) {
                 Ok(done) => done,
                 Err(job) => job.serial(),
-            }
+            };
+            self.stats.elimination_prereduce += prereducing.elapsed();
+            done
         } else {
             Vec::new()
         };

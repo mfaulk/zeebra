@@ -584,10 +584,13 @@ signature engine's four stage clocks (`bookkeeping_ns`, `symbolic_ns`, `eliminat
 | `elimination_setup_ns` | the calling thread | a batch's rows, pivot map and lane block, before its passes |
 | `claim_phase_a_ns` | the team | wall of the parallel cascade's pass against the reducer block; zero at one worker |
 | `claim_cascade_ns` | the team | wall of its pass over earlier targets; `claim_announcement_waits` and `claim_final_waits` count its waits |
+| `elimination_prereduce_ns` | the team | wall of design 2's pass against the reducer block, on a batch redone after a promotion; zero at one worker |
 | `elimination_settle_ns` | the calling thread | outcomes settled in signature order |
 
-`elimination_ns` less the four is the serial pass: all of elimination's reduction at one worker,
-and above one only the batches `claim_promotion_fallbacks` counts, which are redone serially.
+`elimination_ns` less the five is the serial pass: all of elimination's reduction at one worker,
+and above one only the batches `claim_promotion_fallbacks` counts. Such a batch ran the cascade's
+two passes, was abandoned at a promotion (#961), and is redone by design 2: a parallel pass, then
+the serial pass in signature order.
 Symbolic preprocessing, bookkeeping and final interreduction run on the calling thread at every
 worker count. Every reply also carries `call_cpu_ns`, the process's CPU time over the span
 `call_ns` clocks (`/proc/self/stat`, 10 ms ticks), so `call_cpu_ns ÷ call_ns` is the team's mean
