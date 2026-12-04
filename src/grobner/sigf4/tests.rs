@@ -1710,6 +1710,91 @@ fn test_packed_keys_keep_the_batches_counters_and_basis() {
     ));
 }
 
+/// #1410: the run with `prefetch` against the same run without: the same pairs, batches, work
+/// counters and reduced basis, and the prefetching arm issued hints.
+fn table_prefetch_agrees<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+    prefetch: super::TablePrefetch,
+) {
+    let run = |table_prefetch| {
+        let options = SigF4Options {
+            table_prefetch,
+            check_signatures: true,
+            ..options.clone()
+        };
+        sig_f4_reported(system, GREVLEX, &options)
+    };
+    let (expected, before) = run(super::TablePrefetch::Off);
+    let (actual, after) = run(prefetch);
+    assert_eq!(before.table_prefetches, 0, "the switch was off");
+    assert!(after.table_prefetches > 0, "{prefetch:?} issued no hint");
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.signature_basis_term_bytes,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.claim_peak_live_bytes,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+            s.signature_metadata_bytes,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before), "counters differ");
+}
+
+/// #1410: prefetching the monomial table's lookups, rolling at several distances or batched,
+/// keeps every batch, work counter and basis, under id-backed and full terms, serially and on a
+/// team.
+#[test]
+fn test_table_prefetch_keeps_the_batches_counters_and_basis() {
+    use super::TablePrefetch;
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    assert_eq!(SigF4Options::default().table_prefetch, TablePrefetch::Off);
+    let serial = SigF4Options::default();
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..serial.clone()
+    };
+    let full_terms = SigF4Options {
+        id_terms: false,
+        ..serial.clone()
+    };
+    let arms = [
+        TablePrefetch::Rolling(1),
+        TablePrefetch::Rolling(8),
+        TablePrefetch::Rolling(64),
+        TablePrefetch::Batched,
+    ];
+    for prefetch in arms {
+        for options in [&serial, &cascade, &full_terms] {
+            table_prefetch_agrees(&katsura::<7, Mersenne31>(), options, prefetch);
+            table_prefetch_agrees(&eco::<8, Mersenne31>(), options, prefetch);
+        }
+        table_prefetch_agrees(&dense_quadratics::<6, Mersenne31>(0), &serial, prefetch);
+        table_prefetch_agrees(&noon::<5, Goldilocks>(), &serial, prefetch);
+        table_prefetch_agrees(&katsura::<6, Prime64>(), &serial, prefetch);
+    }
+}
+
 /// #1415: shared reducer coefficients are on by default, on the forced engine and through the
 /// dispatcher at every preset.
 #[test]

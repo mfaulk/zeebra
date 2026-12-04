@@ -19,6 +19,7 @@ use crate::Monomial;
 use crate::poly::MonomialMap;
 
 use super::engine::NONE;
+use super::TablePrefetch;
 
 /// `splitmix64`'s output sequence from a fixed seed: one odd weight per variable.
 const fn weights<const N: usize>() -> [u64; N] {
@@ -44,6 +45,29 @@ pub(super) fn hash<const N: usize>(m: &Monomial<N>) -> u64 {
     })
 }
 
+/// A read hint for the cache line holding `p` (#1410). It never faults and changes no state.
+#[inline(always)]
+fn prefetch<T>(p: &T) {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: a prefetch is a hint; it reads no memory and faults on no address.
+    #[allow(unused_unsafe)]
+    unsafe {
+        use core::arch::x86_64::{_mm_prefetch, _MM_HINT_T0};
+        _mm_prefetch::<_MM_HINT_T0>((p as *const T).cast());
+    }
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: `prfm` is a hint; it reads no memory and faults on no address.
+    unsafe {
+        core::arch::asm!(
+            "prfm pldl1keep, [{0}]",
+            in(reg) p as *const T,
+            options(nostack, preserves_flags, readonly)
+        );
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    let _ = p;
+}
+
 struct Entry<const N: usize> {
     mono: Monomial<N>,
     hash: u64,
@@ -63,6 +87,10 @@ pub(super) struct MonomialTable<const N: usize> {
     stamp: u32,
     /// #1569: the packed index, while every monomial interned so far packs.
     packed: Option<Packed>,
+    /// #1410: the symbolic stage's prefetch, while the table is hashed.
+    prefetch: TablePrefetch,
+    #[cfg(test)]
+    prefetches: u64,
 }
 
 /// The packed index: a key per id, open addressing over the keys, and each id's batch stamp and
@@ -194,6 +222,9 @@ impl<const N: usize> Default for MonomialTable<N> {
             shift: 64 - SLOTS.trailing_zeros(),
             stamp: 0,
             packed: None,
+            prefetch: TablePrefetch::Off,
+            #[cfg(test)]
+            prefetches: 0,
         }
     }
 }
@@ -206,6 +237,49 @@ impl<const N: usize> MonomialTable<N> {
             packed: packed_keys.then(Packed::new::<N>).flatten(),
             ..Self::default()
         }
+    }
+
+    /// The table with the symbolic stage's prefetch set to `prefetch` (#1410).
+    pub(super) fn with_prefetch(self, prefetch: TablePrefetch) -> Self {
+        Self { prefetch, ..self }
+    }
+
+    /// The prefetch [`super::engine`]'s symbolic loop is to issue: none while the keys are
+    /// packed, whose lookups read no hashed slot.
+    #[inline]
+    pub(super) fn prefetch_mode(&self) -> TablePrefetch {
+        if self.packed.is_some() {
+            TablePrefetch::Off
+        } else {
+            self.prefetch
+        }
+    }
+
+    /// Hints the home slot of hash `h` into cache (#1410).
+    #[inline]
+    pub(super) fn prefetch_home(&mut self, h: u64) {
+        #[cfg(test)]
+        {
+            self.prefetches += 1;
+        }
+        prefetch(&self.slots[self.home(h)]);
+    }
+
+    /// Hints id `id`'s entry into cache: its hash and the start of its monomial (#1410).
+    #[inline]
+    pub(super) fn prefetch_entry(&mut self, id: u32) {
+        #[cfg(test)]
+        {
+            self.prefetches += 1;
+        }
+        let entry = &self.entries[id as usize];
+        prefetch(&entry.hash);
+        prefetch(&entry.mono);
+    }
+
+    #[cfg(test)]
+    pub(super) fn prefetches(&self) -> u64 {
+        self.prefetches
     }
 
     #[cfg(test)]

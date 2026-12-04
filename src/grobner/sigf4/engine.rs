@@ -16,7 +16,7 @@ use super::{
     claim::{Claim, Kind, Stop},
     signature::{divides, mask, Signature, SyzygySource, SyzygyStore},
     table::{hash, MonomialTable},
-    SigF4Error, SigF4Options, SigF4Statistics,
+    SigF4Error, SigF4Options, SigF4Statistics, TablePrefetch,
 };
 use crate::{
     fields::{ConcurrentJob, PreparedFactor},
@@ -203,6 +203,9 @@ impl<const N: usize, F: FiniteField> Terms<N, F> {
     }
 }
 
+/// Terms a [`TablePrefetch::Batched`] group hints before interning them (#1410).
+const PREFETCH_BATCH: usize = 16;
+
 /// A row source's terms, borrowed: an input's or an element's (`Terms`).
 #[derive(Clone, Copy)]
 enum View<'a, const N: usize, F> {
@@ -280,14 +283,80 @@ impl<'a, const N: usize, F: FiniteField> View<'a, N, F> {
     ) {
         match self {
             View::Full(terms, hashes) => {
-                for ((m, _), &h) in terms[from..].iter().zip(&hashes[from..]) {
-                    row.push(table.intern(*m * *mult, h.wrapping_add(hm), work));
+                let (terms, hashes) = (&terms[from..], &hashes[from..]);
+                match table.prefetch_mode() {
+                    TablePrefetch::Off => {
+                        for ((m, _), &h) in terms.iter().zip(hashes) {
+                            row.push(table.intern(*m * *mult, h.wrapping_add(hm), work));
+                        }
+                    }
+                    TablePrefetch::Rolling(d) => {
+                        for &h in hashes.iter().take(d) {
+                            table.prefetch_home(h.wrapping_add(hm));
+                        }
+                        for (k, ((m, _), &h)) in terms.iter().zip(hashes).enumerate() {
+                            if let Some(&ahead) = hashes.get(k + d) {
+                                table.prefetch_home(ahead.wrapping_add(hm));
+                            }
+                            row.push(table.intern(*m * *mult, h.wrapping_add(hm), work));
+                        }
+                    }
+                    TablePrefetch::Batched => {
+                        for (terms, hashes) in terms
+                            .chunks(PREFETCH_BATCH)
+                            .zip(hashes.chunks(PREFETCH_BATCH))
+                        {
+                            for &h in hashes {
+                                table.prefetch_home(h.wrapping_add(hm));
+                            }
+                            for ((m, _), &h) in terms.iter().zip(hashes) {
+                                row.push(table.intern(*m * *mult, h.wrapping_add(hm), work));
+                            }
+                        }
+                    }
                 }
             }
             View::Ids(ids, _) => match table.pack(mult) {
                 None => {
-                    for &id in &ids[from..] {
-                        row.push(table.intern_times(id, mult, hm, work));
+                    let ids = &ids[from..];
+                    match table.prefetch_mode() {
+                        TablePrefetch::Off => {
+                            for &id in ids {
+                                row.push(table.intern_times(id, mult, hm, work));
+                            }
+                        }
+                        // A term's home slot needs its entry's hash, so the entry is hinted
+                        // twice as far ahead as the slot.
+                        TablePrefetch::Rolling(d) => {
+                            for &id in ids.iter().take(2 * d) {
+                                table.prefetch_entry(id);
+                            }
+                            for &id in ids.iter().take(d) {
+                                table.prefetch_home(table.hash_of(id).wrapping_add(hm));
+                            }
+                            for (k, &id) in ids.iter().enumerate() {
+                                if let Some(&far) = ids.get(k + 2 * d) {
+                                    table.prefetch_entry(far);
+                                }
+                                if let Some(&near) = ids.get(k + d) {
+                                    table.prefetch_home(table.hash_of(near).wrapping_add(hm));
+                                }
+                                row.push(table.intern_times(id, mult, hm, work));
+                            }
+                        }
+                        TablePrefetch::Batched => {
+                            for chunk in ids.chunks(PREFETCH_BATCH) {
+                                for &id in chunk {
+                                    table.prefetch_entry(id);
+                                }
+                                for &id in chunk {
+                                    table.prefetch_home(table.hash_of(id).wrapping_add(hm));
+                                }
+                                for &id in chunk {
+                                    row.push(table.intern_times(id, mult, hm, work));
+                                }
+                            }
+                        }
                     }
                 }
                 Some(key) => {
@@ -533,7 +602,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         queue: BTreeMap::new(),
         pending: 0,
         new_leads: 0,
-        table: MonomialTable::new(options.packed_keys),
+        table: MonomialTable::new(options.packed_keys).with_prefetch(options.table_prefetch),
         column_ids: Vec::new(),
         wall: options.max_wall_time.map(|budget| (started, budget)),
         input_hashes: inputs
@@ -745,6 +814,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     #[cfg(test)]
     {
         engine.stats.table_packed = engine.table.is_packed();
+        engine.stats.table_prefetches = engine.table.prefetches();
     }
     #[cfg(feature = "research-adjacent")]
     if let Some(census) = engine.adjacent.take() {
