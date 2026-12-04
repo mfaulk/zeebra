@@ -53,7 +53,8 @@
 //!
 //! `point` adds the library's one-point search over that lex basis (`solve_from_lex_basis`, seeded
 //! RNG) and reports `point` (found / none / inconsistent) and `coordinates`. `call_ns` charges every
-//! stage; `grevlex_ns`, `fglm_ns` and `search_ns` split it.
+//! stage; `grevlex_ns`, `fglm_ns` and `search_ns` split it. `call_cpu_ns` (#1609) is the process's
+//! CPU time over the span `call_ns` clocks, every thread's, in 10 ms ticks.
 //!
 //! `--features m34-narrow-shapes` (#1574) builds only the shapes of M38's kernel rows
 //! (`kernel_shapes!`), for development reads; a record of any other shape the full harness has
@@ -890,6 +891,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         });
         ticks()
     });
+    let cpu_before = process_cpu();
     let clock = Instant::now();
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
     let mut fallback_from = Json::Null;
@@ -1188,6 +1190,9 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         (_, Err(e)) => (Err(e), "lex"),
     };
     let call = clock.elapsed();
+    let call_cpu = process_cpu()
+        .zip(cpu_before)
+        .map(|(after, before)| after - before);
     // Read before the digest renders the basis (#1294): `peak_rss_bytes`, taken at exit, includes
     // that text, and this is the library's peak plus the parsed input.
     let call_peak = peak_resident_bytes();
@@ -1230,6 +1235,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             }),
         ),
         ("call_ns", Json::nanos(call)),
+        ("call_cpu_ns", call_cpu.map_or(Json::Null, Json::nanos)),
         (
             "call_peak_rss_bytes",
             call_peak.map_or(Json::Null, Json::int),
@@ -1240,6 +1246,18 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
     }
     fields.extend(staged);
     fields
+}
+
+/// The process's user and system CPU time so far, every thread's and every joined thread's, from
+/// `/proc/self/stat` (#1609); `None` where that file is not Linux's. Its ticks are `USER_HZ`,
+/// which Linux fixes at 100 for user space, so a difference resolves 10 ms.
+fn process_cpu() -> Option<Duration> {
+    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+    // Fields 14 and 15 (utime, stime), counted after the parenthesised command name.
+    let mut fields = stat[stat.rfind(')')? + 2..].split_whitespace().skip(11);
+    let utime: u64 = fields.next()?.parse().ok()?;
+    let stime: u64 = fields.next()?.parse().ok()?;
+    Some(Duration::from_millis(10 * (utime + stime)))
 }
 
 /// FGLM's options under `--conversion-dimension` and `--conversion-mb`.
@@ -1377,6 +1395,20 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
         ("element_hashing_ns", Json::nanos(s.element_hashing)),
         ("symbolic_ns", Json::nanos(s.symbolic)),
         ("elimination_ns", Json::nanos(s.elimination)),
+        ("elimination_setup_ns", Json::nanos(s.elimination_setup)),
+        ("elimination_settle_ns", Json::nanos(s.elimination_settle)),
+        ("claim_phase_a_ns", Json::nanos(s.claim_phase_a)),
+        ("claim_cascade_ns", Json::nanos(s.claim_cascade)),
+        (
+            "claim_announcement_waits",
+            Json::int(s.claim_announcement_waits),
+        ),
+        ("claim_final_waits", Json::int(s.claim_final_waits)),
+        (
+            "claim_promotion_fallbacks",
+            Json::size(s.claim_promotion_fallbacks),
+        ),
+        ("bookkeeping_select_ns", Json::nanos(s.bookkeeping_select)),
         ("interreduction_ns", Json::nanos(s.interreduction)),
         ("total_ns", Json::nanos(s.total)),
         ("elements_added", Json::size(s.elements_added)),
@@ -1825,6 +1857,32 @@ mod tests {
                 parsed.ok().and_then(|a| a.lane_census),
                 on.then_some(detail)
             );
+        }
+    }
+
+    /// #1609: a forced `sig` attempt reports elimination's serial ends and the parallel cascade's
+    /// two passes inside its elimination clock, and the cascade's only above one worker.
+    #[cfg(feature = "research-sigf4")]
+    #[test]
+    fn sig_counters_split_elimination_by_pass() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        for workers in ["1", "2"] {
+            let argv = ["--engine", "sig", "--stages", "--workers", workers];
+            let out = solve(&record, &args(&argv).unwrap()).unwrap();
+            let counters = field_of(&out, "counters").expect("counters");
+            let int = |k: &str| counters.get(k).and_then(Json::as_int).expect(k);
+            let passes = int("claim_phase_a_ns") + int("claim_cascade_ns");
+            let ends = int("elimination_setup_ns") + int("elimination_settle_ns");
+            assert!(int("elimination_setup_ns") > 0);
+            assert!(ends + passes <= int("elimination_ns"));
+            assert_eq!(passes > 0, workers == "2");
+            assert!(int("bookkeeping_select_ns") <= int("bookkeeping_ns"));
+            assert!(int("claim_announcement_waits") + int("claim_final_waits") >= 0);
+            assert!(int("claim_promotion_fallbacks") >= 0);
+            let cpu = field_of(&out, "call_cpu_ns").expect("call_cpu_ns");
+            assert!(cpu
+                .as_int()
+                .is_some_and(|ns| ns >= 0 && ns % 10_000_000 == 0));
         }
     }
 

@@ -2176,6 +2176,27 @@ fn test_pair_work_counts_add_up() {
     assert!(s.bookkeeping_select <= s.bookkeeping);
 }
 
+/// #1609: elimination's serial ends are clocked at every worker count, and with the parallel
+/// cascade's two passes they stay inside the elimination clock.
+#[test]
+fn test_elimination_setup_and_settle_clocks_lie_inside_elimination() {
+    for workers in [1, 3] {
+        let options = SigF4Options {
+            workers,
+            parallel_cascade: workers > 1,
+            ..SigF4Options::default()
+        };
+        let (result, s) = sig_f4_reported(&katsura::<7, Zp32003>(), GREVLEX, &options);
+        result.unwrap();
+        assert!(!s.elimination_setup.is_zero(), "{workers} workers");
+        assert!(!s.elimination_settle.is_zero(), "{workers} workers");
+        let clocked =
+            s.elimination_setup + s.elimination_settle + s.claim_phase_a + s.claim_cascade;
+        assert!(clocked <= s.elimination, "{workers} workers");
+        assert_eq!(s.claim_cascade.is_zero(), workers == 1);
+    }
+}
+
 /// #1185: the store against a naive model on random inserts and queries: an insert is kept iff no
 /// stored entry divides it (whatever order the store scans in), it drops exactly its multiples,
 /// and a query reports the earliest dividing entry's source.

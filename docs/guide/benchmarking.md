@@ -575,6 +575,24 @@ cargo build --release --features research-sigf4,m34-narrow-shapes --example m34_
 - CI builds and tests the default, full set. The example's full test module compiles only without
   the feature; with it, a small module checks the narrow set and the failure.
 
+**Stage clocks above one worker (#1609).** A forced `sig` attempt with `--stages` reports the
+signature engine's four stage clocks (`bookkeeping_ns`, `symbolic_ns`, `elimination_ns`,
+`interreduction_ns`) and splits elimination by who runs it:
+
+| counter | runs on | what |
+|---|---|---|
+| `elimination_setup_ns` | the calling thread | a batch's rows, pivot map and lane block, before its passes |
+| `claim_phase_a_ns` | the team | wall of the parallel cascade's pass against the reducer block; zero at one worker |
+| `claim_cascade_ns` | the team | wall of its pass over earlier targets; `claim_announcement_waits` and `claim_final_waits` count its waits |
+| `elimination_settle_ns` | the calling thread | outcomes settled in signature order |
+
+`elimination_ns` less the four is the serial pass: all of elimination's reduction at one worker,
+and above one only the batches `claim_promotion_fallbacks` counts, which are redone serially.
+Symbolic preprocessing, bookkeeping and final interreduction run on the calling thread at every
+worker count. Every reply also carries `call_cpu_ns`, the process's CPU time over the span
+`call_ns` clocks (`/proc/self/stat`, 10 ms ticks), so `call_cpu_ns ÷ call_ns` is the team's mean
+occupancy. The clocks are always on: two `Instant` reads a batch.
+
 The tool reads the rows that `--input-only` prints, and writes a catalog that carries the
 generator call, the commit, the seed and the lineage. It refuses a row whose generator text does
 not match the row's contract digest. Its records give the same `normalized_input_digest` as
