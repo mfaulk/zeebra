@@ -1,6 +1,7 @@
 # M38 — The Exact 31-bit Quadrant: the Call outside the Kernel, and the Sparse Arm
 
-**Status:** accepted, 2026-12-03, with the default in each of §11's decisions.
+**Status:** reported 2026-12-04 as *research delivered*, with nothing adopted; the report is
+§13. Accepted 2026-12-03, with the default in each of §11's decisions.
 **Tracking issue:** #1565.
 **Predecessor:** M37 — Prime-Field Throughput and the Exact Quadrants against grobx
 ([`MILESTONE-PRIME-FIELD-THROUGHPUT.md`](MILESTONE-PRIME-FIELD-THROUGHPUT.md); tracker #1426, report
@@ -9,10 +10,12 @@
 **Competitor:** grobx v0.202.1 (`0ac297af76c594162e0de80578be9a84e0d3d795`), pinned by #1549. The
 grobx figures of §2 are against v0.155.1 (`8005a2a1670a7264617a6f49eeb2618d7fa21701`), M37's pin;
 §2b shows that its one-thread times carry over.
-**Measured at:** not measured here — every figure is quoted. §2b quotes
+**Measured at:** §13.3 and §13.4 only: Zeebra `a12af7bd` (tag `measured/1573-m38-integration`)
+and, as a control arm, `a70aa22a` (tag `measured/1568-z0`), in publication mode, built with
+`--release`; §13.0 has the builds. Every figure in §1–§12 is quoted: §2b quotes
 [`research/grobx-0202-read.md`](research/grobx-0202-read.md), measured at Zeebra `c2f02439` built
-with `--release`; every other figure is quoted from the note, issue or report named beside it and
-keeps that source's commit and mode.
+with `--release`, and every other figure is quoted from the note, issue or report named beside it
+and keeps that source's commit and mode.
 **Project:** [Zeebra #7](https://github.com/users/mfaulk/projects/7); label `M38`.
 
 **Focus.** M37 left the exact dispatcher ahead of grobx at 64-bit primes on every row but Noon-9,
@@ -369,3 +372,369 @@ the one not taken.
 
 Written by I as §13 of this file, in M37 §13's form: header, status per tier, package
 dispositions, the scoreboard, the stage attribution, remaining gap, negative results.
+
+## 13. Integration report (#1573)
+
+**Nothing was adopted.** Every build this milestone entered was rejected by its pre-declared
+rule, so the default engine at the end of M38 computes what Z0 computed. What M38 delivers is
+the attribution of the 31-bit gap by stage (§13.5) and a re-read of the untouched BabyBear rows
+against grobx 0.202.1's unmodified exact arm (§13.3). That re-read is a statement of where an
+engine M38 did not improve stands against the new pin. It is not a gain and should not be read
+as one: on most rows the ratio is a little worse than M37's.
+
+### 13.0 Header
+
+- **ZF:** `origin/main` at `a12af7bd` (tag `measured/1573-m38-integration`): the shipping
+  dispatcher (`--engine adaptive`) with default arguments, `m34_matrix` built from `git archive`
+  of that commit with `--release` and no feature (sha256 `18de35d0c43ed5bc…`).
+- **Z0:** `a70aa22a` (tag `measured/1568-z0`), package A's binary of the same harness (sha256
+  `55d657c159c4480a…`; [`research/m38-stage-attribution.md`](research/m38-stage-attribution.md)
+  §1). `git diff a70aa22a a12af7bd -- src` is not empty: it is the six switches of §13.2
+  (`packed_keys`, `syzygy_levels`, `interreduction_lane`, `table_prefetch`, `narrow_columns`,
+  `sketch_zeros`), each off by default, their tests and research instruments. ZF ÷ Z0 is
+  measured in §13.3.
+- **grobx:** 0.202.1 at `0ac297af` through `tools/external/grobx-driver` from the same archive,
+  built with `--release` (sha256 `9d23bd7193018b87…`), **unmodified** in both arms: its default
+  route (probabilistic, no bound stated) and `exact_reduction` (exact). M37's exact arm was
+  `grobx-gated`, a modified build of 0.155.1.
+- **Builds, both sides:** rustc 1.99.1, `opt-level=3`, thin LTO, 16 codegen units,
+  `-C target-cpu=x86-64-v3` (#1459), as at M37.
+- **Host:** the bench host (Threadripper PRO 5995WX), publication mode through `tools/bench-job`:
+  CCDs 1–2 reserved, solver CPUs 8–23, 300 s in-solver cap, 16 GiB RSS guard, 2026-12-04.
+- **Measured at:** `a12af7bd` (§13.3 and §13.4). §13.5 is quoted from package A at `a70aa22a`;
+  every other figure is quoted from the note named beside it and keeps that note's commit and
+  mode.
+- **Evidence:** [`research/1573-m38-integration/`](../research/1573-m38-integration/README.md).
+  Every figure of §13.3 and §13.4 is in its generated `tables.md`.
+
+### 13.1 Status
+
+| Tier (§7) | Status | Evidence |
+|---|---|---|
+| **Research delivered** | **met** | A and I are complete. Every package has an adopt, defer or reject (§13.2). The 31-bit gap is attributed by stage against grobx (§13.5) |
+| **Remainder** (N's adopted changes reach 1.15× on two families) | **missed** | N adopted nothing. Its one change that reached a pinned read, `packed_keys`, gained 1.03–1.08× and was rejected at a bar of 1.05× on two families |
+| **Sparse arm** (S adopted) | **missed** | S was rejected at its screen: the best single-row step read 1.15× against a rule of 1.25× |
+| **E31 narrowed** (no untouched BabyBear row above 1.50, Noon-9 aside) | **missed** | Ten of the twelve rows outside Noon-9 are above 1.50, at 1.51–2.16. Chandrasekhar-H 14 (1.43) and Noon-10 (0.34) are the two that are not (§13.3) |
+| **E31 met** (stretch) | **missed** | The regime means are 1.64, 1.99 and 1.58 outside Noon, and every row but Noon-10 is above 1.10 |
+
+**M38 is scored _research delivered_.** It attributed the 31-bit gap by stage and adopted nothing.
+At BabyBear and one worker the exact dispatcher is 1.43–2.16× behind grobx 0.202.1's
+`exact_reduction` on every row but Noon-10, where M37 read 1.29–2.07 against the modified build
+of 0.155.1. With every switch off, `main` is 1.0–4.6% slower than Z0 (#1602). Against grobx at
+8 threads the exact dispatcher is 2.1–3.5× behind at its own best worker count on twelve of
+thirteen rows (§13.4).
+
+### 13.2 Package dispositions
+
+| Package | Disposition | Gate figures | PR |
+|---|---|---|---|
+| G #1549 | **done**: the driver ported and pinned to 0.202.1 | One-thread times unchanged from 0.155.1 (0.94–1.02); `exact_reduction` is 0.91–1.03 of the gated build ([`grobx-0202-read.md`](research/grobx-0202-read.md)) | #1551, #1560 |
+| G #1566 | **done** for two of three reads; the checker read **deferred** to #1598 | grobx's threads pay at 4 and 8 on every row where 16 did not (exact arm at 8: 0.24–0.81 of one thread at 2³¹ − 1). GF(65521): grobx ahead on four of four rows (1.89–2.78 exact), msolve behind on four of four. The bounded-checker session is void ([`m38-g-reads.md`](research/m38-g-reads.md)) | #1578, #1600 |
+| A #1567 | **done**: counts and grobx's 31-bit step read from source | Not a work gap: Zeebra's products are 1.00 of grobx's charges on Chandrasekhar-H and dense MQ, 0.84–0.92 on Katsura, 1.13–1.14 on Eco ([`m38-31bit-counts.md`](research/m38-31bit-counts.md)) | #1577 |
+| A #1568 | **done**: Z0 frozen at `a70aa22a`; the call attributed by stage | Split rule met on three families (sparse arm 35–67% of the call). One stage meets N's go rule: symbolic preprocessing ([`m38-stage-attribution.md`](research/m38-stage-attribution.md)) | #1589 |
+| S #1572 | **reject** at step 1; steps 2 and 3 not entered | Control within 1.02×. Best screened variant, grobx's one-row step, 1.15–1.16× against 1.25×; tightened scalar 1.10×; gather 1.02–1.04× ([`m38-sparse-arm-screen.md`](research/m38-sparse-arm-screen.md) §7) | #1579, #1592 |
+| R #1584 | **reject**; not entered | With the counted per-run overhead the bound is 1.114× on Eco-13 and 1.044–1.053× on Katsura-12 and Chandrasekhar-H 12, against 1.10× on two families ([`m38-lane-run-overhead.md`](research/m38-lane-run-overhead.md)) | #1587, #1596 |
+| N #1569, symbolic | go rule **passed**; adoption **rejected**. `SigF4Options::packed_keys` stays off | Stage 0.65–0.81×; call 1.028–1.076× on the nine scored rows at 2³¹ − 1; no 64-bit row slower; digests unchanged. No family has every row at 1.05× ([`m38-n-symbolic.md`](research/m38-n-symbolic.md) §7). See the note on the rule's reading below | #1582, #1601 |
+| N #1570, bookkeeping | **reject** (go rule failed); `syzygy_levels` stays off, no pinned read | The stage is 10% of the call and twice grobx's on Eco only; on Chandrasekhar-H it is 25–28% of the call but 1.2–1.3× grobx's (A §7) | #1583 |
+| N #1571, interreduction | **reject** (go rule failed); `interreduction_lane` stays off, no pinned read | The stage qualifies on dense MQ only (15–18% of the call, 4.9× grobx's) (A §7) | #1581 |
+| N #1410, table probes | **defer**; not read as an N change. `table_prefetch` stays off | The laptop stage has the call at 0.985–1.008× with the switch, a direction ([`monomial-table-probes-m38.md`](research/monomial-table-probes-m38.md)). The issue's own 16-worker read was not taken | #1591 |
+| I #1573 | **done**: this report | §13.3–13.8 | this PR |
+
+Nice-to-haves, none of which counts toward a score:
+
+| Issue | State | PR |
+|---|---|---|
+| #1574, narrow shape set | merged: `m34-narrow-shapes` | #1580 |
+| #1542, Eco-13's memory | laptop stage merged: `SigF4Options::narrow_columns`, off by default. The count has it inside 1.5× grobx at 2⁶⁴ − 59 and short of the 20% cut at 2³¹ − 1 ([`m38-eco13-peak.md`](research/m38-eco13-peak.md)). No bench-host read | #1590 |
+| #1351, small-prime panel | declared, with GF(40009) as its untouched 16-bit field (#1588) | #1586, #1597 |
+| #1496, sketch zero test at 31 bits | laptop stage merged: `sig_f4_monte_carlo` behind `SigF4Options::sketch_zeros`, `None` by default, one worker only ([`m38-sketch-one-worker.md`](research/m38-sketch-one-worker.md)). Its pinned timing gate was not read | #1585 |
+
+**`packed_keys` and the word "family".** §6's adoption rule reads "at least 1.05× on two families".
+A's note fixed "a family qualifies when every read row of it does" for the go rule, and N's read
+applied the same reading before its first session. Under it no family passes. By each family's
+geometric mean, Chandrasekhar-H (1.052×) and dense MQ (1.053×) pass, by 0.002–0.003, and the
+change would be adopted. On the plan's four kernel rows alone none passes (1.031–1.044×). The
+rejection stands under the reading declared before the read; which reading the rule should carry
+is the owner's question, and the switch is merged, exact and available if it is answered the
+other way.
+
+### 13.3 Scoreboard: the untouched BabyBear rows at ZF
+
+Job `52c5ef08e57a`: the 13 rows M37 §13.3 read at BabyBear, from the same request files, one
+worker and one thread, 5 repetitions, arm order rotated. None of its 250 attempts was flagged
+and the session's clock held at 4.25–4.28 GHz. Every arm returns the same basis digest on every
+row. Seconds are medians of the in-process call; a ratio is the median of the per-repetition
+ratios with a paired-bootstrap 95% interval. grobx's default states no bound; `exact_reduction`
+is exact. The M37 columns are its §13.3, at `66549b26` against grobx 0.155.1, whose exact arm
+was the modified gated build.
+
+| Row | Exact, 1 | grobx default | grobx exact | D31: exact ÷ default | E31: exact ÷ grobx exact | 95% | M37 D31 | M37 E31 |
+|---|--:|--:|--:|--:|--:|---|--:|--:|
+| eco-12@babybear | 0.99 | 0.34 | 0.53 | 2.91 | 1.89 | 1.88–1.94 | 2.82 | 1.89 |
+| eco-13@babybear | 6.12 | 1.66 | 3.14 | 3.70 | 1.95 | 1.94–1.96 | 3.58 | 1.93 |
+| eco-14@babybear | 49.74 | 13.97 | 24.63 | 3.56 | 2.02 | 2.01–2.03 | 3.18 | 1.89 |
+| gen-chandrasekhar-h-11@babybear | 0.66 | 0.38 | 0.39 | 1.72 | 1.72 | 1.65–1.75 | 1.83 | 1.83 |
+| gen-chandrasekhar-h-12@babybear | 3.16 | 1.79 | 1.78 | 1.77 | 1.78 | 1.77–1.80 | 1.74 | 1.73 |
+| gen-chandrasekhar-h-13@babybear | 16.04 | 9.54 | 9.60 | 1.68 | 1.67 | 1.66–1.67 | 1.57 | 1.55 |
+| gen-chandrasekhar-h-14@babybear | 82.12 | 57.42 | 57.58 | 1.43 | 1.43 | 1.42–1.43 | 1.32 | 1.29 |
+| katsura-12@babybear | 1.54 | 0.70 | 0.81 | 2.18 | 1.89 | 1.88–1.91 | 2.11 | 1.82 |
+| katsura-13@babybear | 11.86 | 4.75 | 5.49 | 2.49 | 2.16 | 2.16–2.17 | 2.42 | 2.07 |
+| mq-full-11-s0@babybear | 0.92 | 0.39 | 0.61 | 2.35 | 1.51 | 1.50–1.51 | 2.39 | 1.55 |
+| mq-full-12-s0@babybear | 6.43 | 2.38 | 3.90 | 2.71 | 1.65 | 1.64–1.66 | 2.68 | 1.60 |
+| noon-10@babybear | 6.52 | 15.43 | 19.19 | 0.42 | 0.34 | 0.34–0.34 | 0.48 | 0.38 |
+| noon-9@babybear | 0.89 | 0.54 | 0.54 | 1.64 | 1.66 | 1.64–1.69 | 1.71 | 1.70 |
+
+Regime geometric means with paired-bootstrap 95% intervals:
+
+| Score | Arms | R1 Chandrasekhar-H | R2 Katsura, Eco | R3 dense MQ | R4 Noon | Verdict |
+|---|---|---|---|---|---|---|
+| E31 | exact, 1 ÷ grobx `exact_reduction`, 1 | 1.641 (1.624–1.651) | 1.987 (1.984–1.997) | 1.578 (1.572–1.580) | 0.751 (0.745–0.756) | missed on every row but Noon-10 |
+| E31 at M37 | exact, 1 ÷ grobx gated (0.155.1) | 1.592 | 1.921 | 1.577 | 0.803 | |
+| D31 | exact, 1 ÷ grobx default, 1 | 1.644 (1.637–1.652) | 2.804 (2.798–2.823) | 2.521 (2.494–2.538) | 0.833 (0.828–0.845) | reported; missed |
+| D31 at M37 | exact, 1 ÷ grobx default (0.155.1) | 1.604 | 2.681 | 2.531 | 0.906 | |
+
+- **E31 is 1.43–2.16 on every row but Noon-10 (0.34).** M37 read 1.29–2.07 and 0.38. Ten of the
+  twelve rows outside Noon-9 are above 1.50; the two that are not are Chandrasekhar-H 14 (1.43)
+  and Noon-10.
+- **The standing is no better than M37 reported: E31 is higher on 8 of 13 rows, level on one and
+  lower on four.** Nothing M38 built is in it. Two things moved. grobx's `exact_reduction` takes
+  0.914–1.015 of the gated build's time on these rows and is fastest relative to it on the long
+  ones (Chandrasekhar-H 14 0.91, 13 0.96, Eco-14 0.96). Zeebra's own time is 0.945–1.035 of
+  M37's on twelve rows and 0.85 on Noon-10. M37's five rows over 60 s had 2 or 3 repetitions from
+  a job cut short by machine load; these have 5.
+- **D31 is 1.43–3.70, Noon-10 aside (0.42)**; M37 read 1.32–3.58 and 0.48.
+- **ZF is 1.0–4.6% slower than Z0, with every switch off.** The control arm ran #1568's Z0
+  binary beside ZF's on 11 rows (Eco-14 and Chandrasekhar-H 14 left out for time):
+
+  | Row | ZF (s) | Z0 (s) | ZF ÷ Z0 | 95% | E31 at ZF | E31 at Z0 |
+  |---|--:|--:|--:|---|--:|--:|
+  | eco-12@babybear | 0.994 | 0.980 | 1.018 | 1.004–1.040 | 1.889 | 1.863 |
+  | eco-13@babybear | 6.122 | 6.037 | 1.015 | 1.005–1.018 | 1.951 | 1.924 |
+  | gen-chandrasekhar-h-11@babybear | 0.662 | 0.650 | 1.015 | 1.012–1.021 | 1.719 | 1.694 |
+  | gen-chandrasekhar-h-12@babybear | 3.157 | 3.091 | 1.031 | 1.015–1.041 | 1.776 | 1.733 |
+  | gen-chandrasekhar-h-13@babybear | 16.036 | 15.733 | 1.016 | 0.953–1.026 | 1.667 | 1.639 |
+  | katsura-12@babybear | 1.542 | 1.504 | 1.024 | 1.015–1.030 | 1.892 | 1.847 |
+  | katsura-13@babybear | 11.856 | 11.682 | 1.015 | 0.964–1.022 | 2.161 | 2.129 |
+  | mq-full-11-s0@babybear | 0.921 | 0.916 | 1.010 | 1.001–1.021 | 1.508 | 1.495 |
+  | mq-full-12-s0@babybear | 6.428 | 6.341 | 1.014 | 1.007–1.018 | 1.651 | 1.629 |
+  | noon-10@babybear | 6.519 | 6.212 | 1.046 | 1.028–1.060 | 0.339 | 0.324 |
+  | noon-9@babybear | 0.892 | 0.864 | 1.028 | 1.023–1.064 | 1.664 | 1.591 |
+
+  The basis digests are equal, so "the default engine is Z0's" is true of what it computes. It
+  is not true of the binary: every row's median is above 1.00 and nine of the eleven intervals
+  exclude it. Between the two commits `src/` gained the six switches of §13.2, each off, and
+  nothing was adopted, so the cost is either what the switches leave on the default path or
+  code placement (#1488). This read cannot tell them apart, and no pinned read was taken of any
+  switch's off arm against Z0 before it merged. Across sessions, and so only as a direction,
+  #1569's off arm at `8d5f10b9` reads 1.02–1.04 of A's forced-signature arm at Z0 on the five
+  development rows A's stage table lists. With Z0 as the numerator E31 is 1–5% lower on these
+  rows and dense MQ-11 sits on the line (1.495, interval 1.472–1.509); eight of the ten rows read
+  outside Noon-9 stay above 1.50. The follow-up is #1602.
+- No untouched row is at KoalaBear or 2³¹ − 1, and the 64-bit untouched rows were not re-read:
+  E64 at this pin is A's, on the development rows (0.24–0.82 on ten rows, Noon-9 1.46).
+
+### 13.4 Multicore (reported, not scored)
+
+Job `86b38ecf7977`: the same 13 rows, 3 repetitions, arm order rotated; Zeebra's exact arm at 4, 8
+and 16 workers and both grobx arms at 8 and 16 threads. 13 of its 273 attempts (4.8%) were
+flagged, all by the clock rule and all on 16-thread or 16-worker cells (11 of them grobx's), and
+are excluded; the session is not void. It stopped once, `mode-refused` at a one-minute load of
+4.39 after a 16-thread attempt, and was resumed within a minute. Every arm returns the one-worker
+job's digest on every row.
+
+Two limits apply to every figure here. A one-worker or one-thread time is the one-worker job's,
+so a ratio that reads one crosses two sessions, and the multicore session's clock was 3.76–3.85
+GHz against 4.25–4.28 GHz in the one-worker session. And grobx was not read at 4 threads, where
+G found its exact arm fastest on Eco-12, so "grobx at 8" may understate its best. A 16-thread
+grobx cell holds one to three samples once the flagged attempts are out.
+
+Median seconds:
+
+| Row | Exact, 1 | 4 | 8 | 16 | grobx exact, 1 | 8 | 16 | grobx default, 1 | 8 | 16 |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| eco-12@babybear | 0.99 | 0.92 | 0.87 | 0.92 | 0.53 | 0.36 | 1.28 | 0.34 | 0.13 | 1.16 |
+| eco-13@babybear | 6.12 | 5.56 | 4.93 | 4.67 | 3.14 | 1.41 | 5.86 | 1.66 | 0.55 | 5.38 |
+| eco-14@babybear | 49.74 | 43.32 | 36.10 | 32.29 | 24.63 | 9.35 | 21.03 | 13.97 | 3.57 | 10.73 |
+| gen-chandrasekhar-h-11@babybear | 0.66 | 0.50 | 0.50 | 0.54 | 0.39 | 0.24 | 1.08 | 0.38 | 0.27 | 1.13 |
+| gen-chandrasekhar-h-12@babybear | 3.16 | 2.24 | 2.18 | 2.17 | 1.78 | 0.92 | 4.48 | 1.79 | 1.07 | 4.76 |
+| gen-chandrasekhar-h-13@babybear | 16.04 | 10.72 | 10.11 | 9.78 | 9.60 | 4.08 | 9.66 | 9.54 | 5.04 | 17.62 |
+| gen-chandrasekhar-h-14@babybear | 82.12 | 52.80 | 48.72 | 47.10 | 57.58 | 20.92 | 22.19 | 57.42 | 27.18 | 29.40 |
+| katsura-12@babybear | 1.54 | 0.82 | 0.72 | 0.78 | 0.81 | 0.31 | 1.59 | 0.70 | 0.37 | 1.66 |
+| katsura-13@babybear | 11.86 | 5.09 | 4.14 | 3.64 | 5.49 | 1.65 | 7.82 | 4.75 | 1.99 | 8.19 |
+| mq-full-11-s0@babybear | 0.92 | 0.58 | 0.54 | 0.61 | 0.61 | 0.19 | 1.02 | 0.39 | 0.18 | 0.99 |
+| mq-full-12-s0@babybear | 6.43 | 3.32 | 2.92 | 2.83 | 3.90 | 0.92 | 4.22 | 2.38 | 0.77 | 4.01 |
+| noon-10@babybear | 6.52 | 6.32 | 6.29 | 6.32 | 19.19 | 15.67 | 18.29 | 15.43 | 6.44 | 10.56 |
+| noon-9@babybear | 0.89 | 0.88 | 0.89 | 0.94 | 0.54 | 0.39 | 2.46 | 0.54 | 0.40 | 2.46 |
+
+**Two definitions of best against best, side by side**, Zeebra's exact arm ÷ grobx
+`exact_reduction`. *Plan §2b* takes each engine at the faster of 1 and 16. *All counts read*
+takes Zeebra at the fastest of 1, 4, 8 and 16 workers and grobx at the fastest of 1, 8 and 16
+threads. The counts taken are in brackets, Zeebra's first.
+
+| Row | Plan §2b | All counts read | Exact@4 ÷ grobx@8 | Exact@8 ÷ grobx@8 | Exact@16 ÷ grobx@8 | M37: exact@16 ÷ gated@1 |
+|---|--:|--:|--:|--:|--:|--:|
+| eco-12@babybear | 1.74 (16, 1) | 2.40 (8, 8) | 2.53 | 2.40 | 2.53 | 1.72 |
+| eco-13@babybear | 1.49 (16, 1) | 3.30 (16, 8) | 3.94 | 3.49 | 3.30 | 1.46 |
+| eco-14@babybear | 1.54 (16, 16) | 3.46 (16, 8) | 4.64 | 3.86 | 3.46 | 1.23 |
+| gen-chandrasekhar-h-11@babybear | 1.40 (16, 1) | 2.06 (8, 8) | 2.08 | 2.06 | 2.23 | 1.52 |
+| gen-chandrasekhar-h-12@babybear | 1.22 (16, 1) | 2.36 (16, 8) | 2.43 | 2.37 | 2.36 | 1.20 |
+| gen-chandrasekhar-h-13@babybear | 1.02 (16, 1) | 2.40 (16, 8) | 2.63 | 2.48 | 2.40 | 0.94 |
+| gen-chandrasekhar-h-14@babybear | 2.12 (16, 16) | 2.25 (16, 8) | 2.52 | 2.33 | 2.25 | 0.73 |
+| katsura-12@babybear | 0.97 (16, 1) | 2.35 (8, 8) | 2.68 | 2.35 | 2.55 | 0.89 |
+| katsura-13@babybear | 0.66 (16, 1) | 2.21 (16, 8) | 3.08 | 2.51 | 2.21 | 0.59 |
+| mq-full-11-s0@babybear | 1.00 (16, 1) | 2.82 (8, 8) | 3.05 | 2.82 | 3.22 | 1.03 |
+| mq-full-12-s0@babybear | 0.72 (16, 1) | 3.09 (16, 8) | 3.62 | 3.18 | 3.09 | 0.68 |
+| noon-10@babybear | 0.35 (16, 16) | 0.40 (8, 8) | 0.40 | 0.40 | 0.40 | 0.37 |
+| noon-9@babybear | 1.65 (1, 1) | 2.25 (4, 8) | 2.25 | 2.28 | 2.41 | 1.80 |
+
+| Definition | Against grobx `exact_reduction` | Against grobx's default |
+|---|---|---|
+| Plan §2b: each engine at the faster of 1 and 16 | at or behind on 9 of 13 rows (1.00–2.12); ahead on 4 (0.35–0.97) | behind on 11 of 13 (1.02–3.01); ahead on 2 (0.60, 0.77) |
+| All counts read | behind on 12 of 13 (2.06–3.46); Noon-10 0.40 | behind on 12 of 13 (1.73–9.05); Noon-10 0.98 |
+| Zeebra at 8 ÷ grobx at 8 | behind on 12 of 13 (2.06–3.86); Noon-10 0.40 | behind on 12 of 13 (1.79–10.12); Noon-10 0.98 |
+| Zeebra at 4 ÷ grobx at 8 | behind on 12 of 13 (2.08–4.64); Noon-10 0.40 | not tabulated |
+| Zeebra at 16 ÷ grobx at 8 | behind on 12 of 13 (2.21–3.46); Noon-10 0.40 | not tabulated |
+
+- **The plan's definition understates the gap on every row.** It lets grobx choose between one
+  thread and a count that slows it down: at 16 threads its exact arm takes 0.39–4.54 of its
+  one-thread time and is slower than one thread on ten rows. At 8 threads it takes 0.23–0.82 on
+  every row. Zeebra's exact arm at its best count takes 0.31–0.87 of its one-worker time on
+  eleven rows and gains under 3% on Noon.
+- **With grobx at 8 threads the exact dispatcher is 2.1–3.5× behind on twelve of thirteen rows
+  at whichever worker count suits it**, and 1.7–9.1× behind grobx's default. The widest rows
+  against the default are Eco (6.5–9.1×), where its 8 threads take 0.26–0.39 of its one-thread
+  time and Zeebra's best count takes 0.65–0.87.
+- **The ratio is higher than at one worker on every row**, Noon-10 included (0.40 against
+  0.34): grobx gains more from 8 threads than Zeebra gains from any count read.
+- This is reported and not scored. It does not replace #1599, which asks for grobx at 4 threads
+  as well, the 22 development rows and the 64-bit rows, in one session.
+
+### 13.5 Stage attribution (package A, at Z0)
+
+Quoted from [`m38-stage-attribution.md`](research/m38-stage-attribution.md): development rows at
+2³¹ − 1, one worker, publication mode, at `a70aa22a`. Nothing here was re-read by I, and no
+BabyBear row has been attributed.
+
+**It is not a work gap.** On grobx's footing Zeebra's elimination work is 1.00 of grobx's on
+Chandrasekhar-H and dense MQ, 0.84–0.92 on Katsura and 1.13–1.14 on Eco
+([`m38-31bit-counts.md`](research/m38-31bit-counts.md) §2).
+
+**Where the seconds over grobx's are.** Zeebra − grobx seconds as a share of Zeebra's call, mean
+over a family's rows (A §7):
+
+| Stage | Chandrasekhar-H | Katsura | Eco | dense MQ | N's go rule |
+|---|--:|--:|--:|--:|---|
+| Elimination, the kernels | 19.4% | 32.4% | 25.0% | 7.6% | S's package |
+| Symbolic preprocessing | 10.3% | 9.4% | 10.6% | 9.2% | go |
+| Bookkeeping | 5.0% | 1.0% | 8.2% | 0.4% | no-go (Eco only) |
+| Elimination outside the kernels | 4.3% | 4.1% | 2.6% | 5.3% | no-go (under 10% of the call) |
+| Final interreduction | 4.2% | 3.5% | 1.4% | 13.1% | no-go (dense MQ only) |
+
+- **The kernels are the largest gap on three families.** On identical work the sparse arm costs
+  0.80–0.98 ns a product and grobx's whole kernel 0.38–0.67 ns a charge: 1.7× on
+  Chandrasekhar-H, 1.9–2.1× on Katsura, 1.4–1.5× on Eco, 1.0–1.3× on dense MQ (A §5).
+- **The plan's §2c did not survive.** It estimated Zeebra's time outside the kernel at 0.71–1.06
+  of grobx's whole call. Re-taken, it is 0.84–0.99 on Chandrasekhar-H, 0.65–0.77 on Eco,
+  0.43–0.54 on Katsura and 0.48–0.64 on dense MQ (A §6). The plan made N the main package on
+  that estimate.
+- **Symbolic preprocessing is 2.4–4.1× grobx's on every row**, 9.2–14.7 ns a matrix entry
+  against 2.5–5.4 ns. grobx takes 21–69% of its matrix rows from the previous round's matrix
+  where Zeebra builds every row (counts note, §4).
+- **B3 holds and is half the picture.** The stages outside elimination cost each engine the same
+  at either field. What separates the fields is elimination: grobx's shrinks 3.9–9.7× from
+  2⁶⁴ − 59 to 2³¹ − 1 and Zeebra's 1.5–4.3× (A §4).
+- **Two ceilings, arithmetic and not measurements** (A §6): with the sparse arm free, seven of
+  nine scored rows would be at or under 1.13; with the kernels at grobx's seconds and nothing
+  else changed, the rows stay at 1.31–1.47.
+
+### 13.6 Remaining gap
+
+| Gap | Size | Where the evidence is |
+|---|---|---|
+| The 31-bit field, exact, one worker | E31 1.43–2.16 on BabyBear, Noon-10 aside; regime means 1.64, 1.99 and 1.58 | §13.3 |
+| grobx's default at 31 bits, one worker | D31 1.43–3.70, Noon-10 aside; 2.80 on Katsura and Eco, 2.52 on dense MQ | §13.3. What separates it from E31 is zero rows, which a probabilistic test skips (#1496) |
+| Multicore at 31 bits | 2.1–3.5× behind grobx's exact arm at 8 threads on twelve of thirteen rows; 1.7–9.1× behind its default | §13.4, reported; #1599 |
+| `main` against Z0 | 1.0–4.6% slower at one worker with every switch off | §13.3; #1602 |
+| Noon-9 | 1.66 exact and 1.64 default at one worker; 2.25 with grobx at 8 threads, where Zeebra gains nothing from workers | §13.3, §13.4; #1416 |
+| The kernel, per product | 1.4–2.1× grobx's per charge on Chandrasekhar-H, Katsura and Eco at 2³¹ − 1; 19–32% of the call | §13.5. No single-row step closes it: the best screened is 1.15× (S). grobx reduces four target rows a pivot read on 99.7–100% of its charges (counts note, §8) |
+| The stages outside the kernel | 18–28% of the call over grobx's, spread over four stages; only symbolic passes N's rule alone | §13.5; A §6 and §7 |
+| A 16-bit prime | 1.89–2.78 of grobx `exact_reduction`'s time on four rows at GF(65521), worse than the same rows at 2³¹ − 1; ahead of msolve on all four (0.14–0.22 of its exact time) | [`m38-g-reads.md`](research/m38-g-reads.md) §7. The command line serves that prime through `RuntimePrimeField`, not a compiled-in lane |
+
+### 13.7 Negative results and follow-ups
+
+- **No single-row form of the sparse arm's step earns a build** (S, #1572). Tightening the
+  scalar loop is worth 1.10× on Zen 3, where the laptop read 1.43–1.49×. The gather with scalar
+  stores loses to it (1.02–1.04×), and the Mersenne fold is slower than the corrected step it
+  replaces.
+- **Short runs do not pay** (R, #1584). Runs of 4 to 7 are too small a share of a too-small arm
+  on Katsura and Chandrasekhar-H, whatever a segment costs.
+- **Packed monomial keys gain 3–8% and miss a 5% bar** (N, #1569), with the reading question of
+  §13.2 open.
+- **Bookkeeping and final interreduction each qualify on one family** (N, #1570 and #1571). The
+  plan's risk "the remainder may be spread thin" is what A found.
+- **The plan's premise was wrong.** §2c put the larger half of the gap outside the kernel. A's
+  re-take puts it inside. The hours followed the estimate; S got a screen and N got the builds.
+- **grobx is not doing less work at 31 bits** (A, #1567), except about 13% of Eco's elimination.
+- **grobx's best thread count is 4 to 8, not 1 or 16** (G, #1566), so the plan's "best against
+  best" flatters Zeebra (§13.4).
+- **The clock rule voided four sessions with no foreign load recorded on the bench CPUs.**
+
+  | Package | Job | Flagged | What the note records |
+  |---|---|---|---|
+  | A #1568 | `4866bb130ad1` | 99 of 440 (22.5%), all by the clock rule | The cycle-counted clock fell 3–10% below its arm's median for three stretches of 20 to 60 attempts; no compiler, no foreign time on the bench CPUs, load under 2.5. Re-run as `ff0c8984703a` (14 of 440) |
+  | S #1572 | `c08b2010ef63` (dev mode) | 4 of 9 | Clocks 3.3–4.8% off the session median, its attempts interleaved under the lock with #1568's job. Re-run as `a24e1bca2fe7` (1 of 11) |
+  | G #1566, checker | `ce209eb3aed6` | 34 of 132 (26%), all by the clock rule | 17 cells, both repetitions of each, 3.0–4.9% off. No rerun inside the budget: #1598 |
+  | N #1569 | `69b943e3a44d` | 240 of 396, 239 by the clock rule and one by rest load | A 10% drift across the session (4.17–4.28 GHz early, 3.83 GHz late); inside a pair the arms' clocks agree. Re-run as `8f8344e3a02b` (13 of 306) |
+
+  Where a void session was re-run, its ratios agree with the re-run's. The three
+  publication-mode void sessions took 82, 47.8 and 75 minutes: 3.4 of the 6.6 bench hours spent
+  before I. Neither of I's sessions was voided: none of 250 attempts was flagged in the
+  one-worker job, and 13 of 273 in the multicore job, every one on a 16-thread or 16-worker
+  cell. Whether the cause of the voids is the machine's boost clock or the rule's grouping is
+  unread (#1598 asks; #954 is the fixed-clock mode).
+- **Publication mode's load rule reads the job's own threads.** The multicore job waited 12
+  times and was refused once on a one-minute load of 4 or more, each time straight after a
+  16-thread or 16-worker attempt. A multicore job should expect it and be sized for the waits.
+- **`main` slowed by 1.0–4.6% while nothing was adopted** (§13.3, #1602). M38's guard covered
+  adopted changes; six changes merged behind switches with no off-arm read against Z0.
+- **Not done:** S's steps 2 and 3 and R's steps 2 and 3 (not entered); pinned reads of
+  `syzygy_levels`, `interreduction_lane`, `table_prefetch` and `narrow_columns`; #1496's timing
+  gate; a stage attribution at BabyBear; KoalaBear; msolve, Singular or Groebner.jl on the
+  untouched rows (§1's msolve column was not read by I, and M37 §13.5 stands unre-read); the
+  64-bit untouched rows, which M37 read and this report does not.
+
+**Open follow-ups.**
+
+| Follow-up | Where |
+|---|---|
+| `main` against Z0 with every switch off: attribute the 1.0–4.6% to a merge or to placement | #1602, filed by this package |
+| The bounded checker in one clean session | #1598 |
+| Best against best with grobx at 4 and 8 threads and Zeebra at 4 and 8 workers, on the 22 development rows, and the plan's D31 definition | #1599. §13.4 reads the 13 BabyBear rows and does not replace it |
+| The monomial-table probes' own 16-worker read and miss counters | #1410 |
+| The band traversal: four target rows a pivot read. S priced grobx's band step at 3.1–3.8× the shipped loop per product, outside its rule, on a traversal Zeebra does not make; the figure is bimodal across processes and unexplained | not filed as its own issue; #1196 is the open study of multirow bands on dense batches. Zeebra reduces targets one at a time in signature order, so this is an engine change and not a kernel swap |
+| Which reading of "family" the adoption rule carries, and with it `packed_keys` | owner decision; §13.2 |
+| Why the clock rule voids quiet sessions | #1598's second item; #954 |
+| Bookkeeping on Chandrasekhar-H (25–28% of the call in Zeebra, 36–40% in grobx) and interreduction on dense MQ, each one family short of N's rule | switches merged off (#1570, #1571), unread |
+| The sketch zero test's timing gate at 31 bits, the route to D31 | #1496 |
+| Eco-13's memory | #1542 |
+
+**Release.** Not cut by this report. The switches and `--engine adaptive` are additive and are
+recorded under *Unreleased* in `CHANGELOG.md`; whether M38 gets a release is with the owner.
+
+### 13.8 Budget
+
+Bench-session hours against §8.
+
+| Package | Spent | Budget | Sessions |
+|---|--:|--:|---|
+| G | 1.59 | 1.5 | four jobs, 95.5 minutes; the checker's 47.8 were a void session ([`m38-g-reads.md`](research/m38-g-reads.md) §8) |
+| A | 2.75 | 4 | two sessions of 82 minutes, the first void (A §10) |
+| N | 1.9 | 4.5 | #1569 only: 75 minutes void and 40 read ([`m38-n-symbolic.md`](research/m38-n-symbolic.md) §8). #1570, #1571 and #1410 spent none |
+| S | 0.4 | 3 | the screen's two dev-mode sessions, the first void; the build's 2 hours were not entered. The figure is the orchestrator's ledger; the note does not total it |
+| R | 0 | – | a count on the laptop |
+| I | 2.45 | 4 | two jobs, 67.5 and about 79.5 minutes, neither void and neither re-run; I was given 2.5 of its 4 because nothing adopted leaves no integration read |
+| **Total** | **9.09** | **17** | |
+
+#1549's read, about 2.1 hours, was spent before the plan was accepted and is outside the 17
+(§8). The 7.9 hours left over are S's build, two of N's three stages and the rest of I: packages
+whose rules stopped them before their hours were spent.

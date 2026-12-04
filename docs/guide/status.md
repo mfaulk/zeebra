@@ -21,6 +21,25 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M38**, [the exact 31-bit quadrant](../MILESTONE-SPARSE-LANE.md#13-integration-report-1573),
+  reported as research delivered with nothing adopted (measured at `a12af7bd`, untouched BabyBear
+  rows, bench host, both sides built with `--release`). grobx is now 0.202.1, multi-threaded,
+  and its exact arm is its own `exact_reduction` option, where M37's was a modified build:
+  - At BabyBear and one worker the exact dispatcher is 1.43–2.16× behind grobx's exact arm and
+    1.43–3.70× behind its default, Noon-10 aside (0.34 and 0.42). This is M37's standing re-read
+    against the new version, not a change in Zeebra, and it is a little worse on most rows.
+  - With grobx at 8 threads the exact dispatcher is 2.1–3.5× behind its exact arm at Zeebra's own
+    best worker count, and 1.7–9.1× behind its default, on twelve of thirteen rows (reported, not
+    scored). grobx gains more from 8 threads than Zeebra does from 4, 8 or 16 workers.
+  - The gap is attributed by stage at 2³¹ − 1 (measured at `a70aa22a`): the work is the same,
+    Zeebra's elimination kernel costs 1.4–2.1× grobx's per product on three families, and
+    symbolic preprocessing costs 2.4–4.1× grobx's on every row.
+  - Every build entered was rejected by its pre-declared rule: no one-row form of the 31-bit
+    sparse step reached 1.25× (best 1.15×), and packed monomial keys gained 1.03–1.08× against a
+    bar of 1.05× on two families. Six switches merged off by default, and with them off `main`
+    is 1.0–4.6% slower than the milestone's frozen baseline at one worker (#1602).
+  - At GF(65521) grobx's exact arm is 1.89–2.78× ahead on four rows and msolve 0.11.0's exact
+    mode 4.5–7.1× behind Zeebra (measured at `e1afad9d`).
 - **M37**, [prime-field throughput](../MILESTONE-PRIME-FIELD-THROUGHPUT.md#13-integration-report-1425),
   closed as research delivered (measured at `66549b26`, untouched rows, bench host, both sides
   built with `--release`):
