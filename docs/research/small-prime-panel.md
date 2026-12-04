@@ -226,6 +226,14 @@ Zeebra at `dc69c393`, msolve 0.11.0 (Homebrew) and Singular 4.4.1. No time was k
   which is what bench-job's capture is (exit 139 on Katsura-5 at GF(32003); a pipe survives). With
   no `-o` it writes to standard output and completes. #1566's `-g 2` arms are unaffected.
 
+**At 40009 (#1588),** after the amendment was committed, `panel.py smoke` ran again at all five
+fields on the same five non-panel rows: Zeebra at `3f2abd29`, the same msolve and Singular. At
+40009 every task agrees across every arm that answers, on all five rows: T1 all 7 arms; T2 all 7
+on Katsura-5, Eco-6 and `mq-full-6-s0`, with msolve exiting 1 at `-c 0` on Cyclic-5 and Noon-4 as at
+the other fields; T3 Zeebra's two exact arms and Singular, whose `factorize` serves 40009. At the
+other four fields the smoke repeats the first one's outcome, `-l 42`'s three rows at 2³¹ − 1
+included. No time was kept.
+
 All three manifests pass bench-job's own `validate`, publication rules included, on the laptop's
 binaries. After #1588's amendment they were regenerated and pass it again: 60 instances each, and
 2,340, 1,947 and 759 attempts. T3's Singular arm runs 33 rows, 11 of them at 40009.
