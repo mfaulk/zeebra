@@ -4,7 +4,8 @@ a reported GF(65521) column. The note is `docs/research/m38-g-reads.md`.
 
     reads.py rows                                      # the threads read's rows, from #1549's records
     reads.py gf65521-inputs --qualify BIN --out DIR    # the GF(65521) rows' records and inputs
-    reads.py manifest threads --from M37 --inputs DIR --driver BIN --driver-commit SHA --agent ID
+    reads.py manifest threads --from M37 --inputs DIR --driver BIN --driver-commit SHA --agent ID \\
+                              [--threads 1,4,8] [--repetitions N]
     reads.py manifest checker --from M37 --inputs DIR --driver BIN --driver-commit SHA \\
                               --zeebra M34BIN --zeebra-commit SHA --agent ID
     reads.py manifest gf65521 --inputs DIR --driver BIN --driver-commit SHA \\
@@ -136,18 +137,22 @@ def run_block(repetitions, workers):
 
 def manifest(job, a):
     if job == 'threads':
+        # 1 is every ratio's denominator; a count #1549 already read can be left out (--threads).
+        threads = tuple(sorted(set(getattr(a, 'threads', None) or THREADS)))
+        if threads[0] != 1 or not set(threads) <= set(THREADS):
+            raise SystemExit(f'--threads takes 1 and any of {THREADS[1:]}')
         derived = {}
-        for t in THREADS[1:]:
+        for t in threads[1:]:
             derived[f'grobx_t{t}'] = dict(workers=t)
             derived[f'grobx_exact_t{t}'] = dict(workers=t, exact_reduction=True)
         derived['grobx_exact'] = dict(exact_reduction=True)
         instances = [copy_m37(a.source, a.inputs, *inst.split('/'), derived) for inst in threads_rows()]
         arms = [grobx_arm('grobx-0202', a.driver, a.driver_commit, 'grobx', 1),
                 grobx_arm('grobx-0202-exact', a.driver, a.driver_commit, 'grobx_exact', 1)]
-        for t in THREADS[1:]:
+        for t in threads[1:]:
             arms += [grobx_arm(f'grobx-0202-t{t}', a.driver, a.driver_commit, f'grobx_t{t}', t),
                      grobx_arm(f'grobx-0202-exact-t{t}', a.driver, a.driver_commit, f'grobx_exact_t{t}', t)]
-        workers = THREADS
+        workers = threads
     elif job == 'checker':
         derived = {'grobx_checker': dict(mode='certified', checker_error=CHECKER_ERROR, cofactors=False)}
         instances = [copy_m37(a.source, a.inputs, f, r, derived) for f in FIELDS for r in CHECKER_ROWS]
@@ -350,6 +355,8 @@ def main():
     m.add_argument('--msolve', default=str(Path.home() / '.local/opt/zeebra-ext/bin/msolve'))
     m.add_argument('--agent', required=True)
     m.add_argument('--repetitions', type=int)
+    m.add_argument('--threads', type=lambda v: tuple(int(t) for t in v.split(',')),
+                   help='threads read only: the thread counts, e.g. 1,4,8 (default 1,4,8,16)')
     e = sub.add_parser('extract')
     e.add_argument('job_dir')
     e.add_argument('--inputs', type=Path, required=True)

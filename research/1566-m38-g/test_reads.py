@@ -104,6 +104,17 @@ class Manifests(unittest.TestCase):
         request = json.loads(Path(inst['inputs']['grobx_exact_t4']['path']).read_text())
         self.assertEqual(request, dict(workers=4, mode='raw', digest_only=True, exact_reduction=True))
 
+    # --threads narrows the threads read to the counts named, keeping one thread as the anchor.
+    def test_the_threads_read_can_leave_out_a_count_already_read(self):
+        m = reads.manifest('threads', self.args(threads=(1, 4, 8)))
+        self.assertEqual(m['run']['workers'], [1, 4, 8])
+        self.assertEqual([a['name'] for a in m['arms']],
+                         ['grobx-0202', 'grobx-0202-exact', 'grobx-0202-t4', 'grobx-0202-exact-t4',
+                          'grobx-0202-t8', 'grobx-0202-exact-t8'])
+        self.assertNotIn('grobx_t16', m['instances'][0]['inputs'])
+        with self.assertRaises(SystemExit):
+            reads.manifest('threads', self.args(threads=(4, 8)))
+
     def test_the_checker_request_is_bounded_without_cofactors(self):
         m = reads.manifest('checker', self.args())
         self.assertEqual(len(m['instances']), 22)
