@@ -1,0 +1,216 @@
+//! Shared sorts, so that the standard library's sort is compiled once per element type.
+//!
+//! A comparator closure's type carries every generic parameter of the function it is written in. A
+//! `sort_by` inside a function generic over `N` and `F` is therefore compiled again for each pair,
+//! even when the elements are indices or monomials (#1546, `docs/research/sort-copies.md`). Each
+//! function here has only the parameters its elements need. None takes a `dyn` comparator, so the
+//! comparison is still inlined into the sort.
+
+use crate::{Monomial, MonomialOrder};
+
+/// Sorts ascending, keeping equal monomials in place. For input that arrives in runs.
+pub(crate) fn sort_monomials_ascending<const N: usize>(
+    monomials: &mut [Monomial<N>],
+    order: MonomialOrder,
+) {
+    monomials.sort_by(|a, b| order.cmp(a, b));
+}
+
+/// Sorts distinct monomials descending.
+pub(crate) fn sort_monomials_descending<const N: usize>(
+    monomials: &mut [Monomial<N>],
+    order: MonomialOrder,
+) {
+    monomials.sort_unstable_by(|a, b| order.cmp(b, a));
+}
+
+/// Sorts monomials descending, each carrying its handle. The monomials must be distinct.
+pub(crate) fn sort_handles_descending<const N: usize>(
+    monomials: &mut [(Monomial<N>, u32)],
+    order: MonomialOrder,
+) {
+    monomials.sort_unstable_by(|a, b| order.cmp(&b.0, &a.0));
+}
+
+/// The positions of `monomials` in descending order. The monomials must be distinct.
+pub(crate) fn positions_descending<const N: usize>(
+    monomials: &[Monomial<N>],
+    order: MonomialOrder,
+) -> Vec<u32> {
+    let mut positions: Vec<u32> = (0..monomials.len() as u32).collect();
+    positions.sort_unstable_by(|&a, &b| order.cmp(&monomials[b as usize], &monomials[a as usize]));
+    positions
+}
+
+/// Sorts a polynomial's terms descending by monomial.
+pub(crate) fn sort_terms_descending<const N: usize, F>(
+    terms: &mut [(Monomial<N>, F)],
+    order: MonomialOrder,
+) {
+    terms.sort_by(|a, b| order.cmp(&b.0, &a.0));
+}
+
+/// Sorts `(index, value)` pairs by index. The indices must be distinct.
+pub(crate) fn sort_entries<I: Copy + Ord, T>(entries: &mut [(I, T)]) {
+    entries.sort_unstable_by_key(|entry| entry.0);
+}
+
+/// The positions of `keys` in ascending key order, equal keys in their given order.
+pub(crate) fn positions_by_key(keys: &[(u8, usize)]) -> Vec<usize> {
+    let mut positions: Vec<usize> = (0..keys.len()).collect();
+    positions.sort_by_key(|&position| keys[position]);
+    positions
+}
+
+/// Sorts `items` ascending by a monomial computed once for each, equal monomials in their given
+/// order.
+pub(crate) fn sort_by_monomial_ascending<const N: usize, T>(
+    items: &mut [T],
+    order: MonomialOrder,
+    key: impl Fn(&T) -> Monomial<N>,
+) {
+    sort_by_monomial(items, order, key, sort_keys_ascending);
+}
+
+/// As [`sort_by_monomial_ascending`], descending. Equal monomials still keep their given order.
+pub(crate) fn sort_by_monomial_descending<const N: usize, T>(
+    items: &mut [T],
+    order: MonomialOrder,
+    key: impl Fn(&T) -> Monomial<N>,
+) {
+    sort_by_monomial(items, order, key, sort_keys_descending);
+}
+
+fn sort_keys_ascending<const N: usize>(keys: &mut [(Monomial<N>, u32)], order: MonomialOrder) {
+    keys.sort_unstable_by(|a, b| order.cmp(&a.0, &b.0).then_with(|| a.1.cmp(&b.1)));
+}
+
+fn sort_keys_descending<const N: usize>(keys: &mut [(Monomial<N>, u32)], order: MonomialOrder) {
+    keys.sort_unstable_by(|a, b| order.cmp(&b.0, &a.0).then_with(|| a.1.cmp(&b.1)));
+}
+
+fn sort_by_monomial<const N: usize, T>(
+    items: &mut [T],
+    order: MonomialOrder,
+    key: impl Fn(&T) -> Monomial<N>,
+    sort_keys: fn(&mut [(Monomial<N>, u32)], MonomialOrder),
+) {
+    if items.len() < 2 {
+        return;
+    }
+    assert!(u32::try_from(items.len()).is_ok(), "too many items to sort");
+    let mut keys: Vec<(Monomial<N>, u32)> = items.iter().map(key).zip(0..).collect();
+    sort_keys(&mut keys, order);
+    let mut source: Vec<u32> = keys.into_iter().map(|(_, index)| index).collect();
+    permute(items, &mut source);
+}
+
+/// Moves `items[source[i]]` to position `i`, one cycle at a time. Overwrites `source`.
+fn permute<T>(items: &mut [T], source: &mut [u32]) {
+    for start in 0..source.len() {
+        let mut position = start;
+        loop {
+            let from = source[position] as usize;
+            source[position] = position as u32;
+            if from == start {
+                break;
+            }
+            items.swap(position, from);
+            position = from;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::{rngs::StdRng, Rng, SeedableRng};
+
+    const ORDERS: [MonomialOrder; 3] = [
+        MonomialOrder::Lexicographic,
+        MonomialOrder::GradedLexicographic,
+        MonomialOrder::GradedReverseLexicographic,
+    ];
+
+    /// Monomials from a small box, so that long inputs repeat some.
+    fn sample(rng: &mut StdRng, len: usize) -> Vec<Monomial<3>> {
+        (0..len)
+            .map(|_| Monomial::new(&[0; 3].map(|_: u32| rng.gen_range(0..5))))
+            .collect()
+    }
+
+    fn distinct(mut monomials: Vec<Monomial<3>>) -> Vec<Monomial<3>> {
+        let mut seen = std::collections::HashSet::new();
+        monomials.retain(|m| seen.insert(*m));
+        monomials
+    }
+
+    #[test]
+    fn test_keyed_sorts_match_a_stable_sort_with_ties() {
+        let mut rng = StdRng::seed_from_u64(1546);
+        for order in ORDERS {
+            for len in [0, 1, 2, 3, 20, 21, 64, 300] {
+                let items: Vec<(Monomial<3>, usize)> =
+                    sample(&mut rng, len).into_iter().zip(0..).collect();
+
+                let (mut got, mut expected) = (items.clone(), items.clone());
+                sort_by_monomial_ascending(&mut got, order, |item| item.0);
+                expected.sort_by(|a, b| order.cmp(&a.0, &b.0));
+                assert_eq!(got, expected, "ascending, {len} items, {}", order.name());
+
+                let (mut got, mut expected) = (items.clone(), items);
+                sort_by_monomial_descending(&mut got, order, |item| item.0);
+                expected.sort_by(|a, b| order.cmp(&b.0, &a.0));
+                assert_eq!(got, expected, "descending, {len} items, {}", order.name());
+            }
+        }
+    }
+
+    #[test]
+    fn test_monomial_sorts_match_the_order() {
+        let mut rng = StdRng::seed_from_u64(1547);
+        for order in ORDERS {
+            for len in [0, 1, 2, 30, 200] {
+                let monomials = distinct(sample(&mut rng, len));
+                let mut expected = monomials.clone();
+                expected.sort_by(|a, b| order.cmp(b, a));
+
+                let mut got = monomials.clone();
+                sort_monomials_descending(&mut got, order);
+                assert_eq!(got, expected);
+
+                let positions = positions_descending(&monomials, order);
+                let got: Vec<_> = positions.iter().map(|&p| monomials[p as usize]).collect();
+                assert_eq!(got, expected);
+
+                let carried: Vec<_> = positions
+                    .iter()
+                    .map(|&p| (monomials[p as usize], p))
+                    .collect();
+                let mut got: Vec<_> = monomials.iter().copied().zip(0u32..).collect();
+                sort_handles_descending(&mut got, order);
+                assert_eq!(got, carried);
+                let mut got: Vec<_> = monomials.iter().copied().zip(0u32..).collect();
+                sort_terms_descending(&mut got, order);
+                assert_eq!(got, carried);
+
+                let mut got = monomials;
+                sort_monomials_ascending(&mut got, order);
+                expected.reverse();
+                assert_eq!(got, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn test_index_sorts() {
+        let mut entries = vec![(7usize, 'c'), (1, 'a'), (4, 'b')];
+        sort_entries(&mut entries);
+        assert_eq!(entries, [(1, 'a'), (4, 'b'), (7, 'c')]);
+        assert_eq!(
+            positions_by_key(&[(1, 0), (0, 9), (1, 0), (0, 2), (0, 9)]),
+            [3, 1, 4, 0, 2]
+        );
+        assert!(positions_by_key(&[]).is_empty());
+    }
+}

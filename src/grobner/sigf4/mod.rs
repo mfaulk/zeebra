@@ -43,6 +43,7 @@ pub mod row_sketch;
 #[cfg(feature = "research-run-test")]
 pub mod run_test;
 pub mod signature;
+pub mod sketch;
 mod table;
 #[cfg(feature = "research-reuse")]
 pub mod tail_store;
@@ -58,13 +59,31 @@ pub mod variants;
 use std::time::Duration;
 
 use crate::{
+    fields::KnownOrder,
     grobner::{
         column_basis::ColumnBasis,
         f4::{F4Error, F4Limits, F4Options, F4Parallel, ParallelForward, ParallelSymbolic},
+        randomized_output_check, OutputCheckOutcome, ProbabilisticBasis, ProbabilisticGuarantee,
+        ProbabilisticRoute,
     },
     poly::MonomialOrder,
     FiniteField, MultivariatePolynomial,
 };
+
+/// #1410: software prefetch in the symbolic stage's monomial-table lookups
+/// ([`SigF4Options::table_prefetch`]). A hint never changes a lookup's answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TablePrefetch {
+    /// No hints.
+    #[default]
+    Off,
+    /// While interning a row's term `k`, hint the home slot of term `k + d`, and under id-backed
+    /// terms the table entry of term `k + 2d`, whose hash that slot needs.
+    Rolling(usize),
+    /// Sixteen terms at a time: hint their entries (id-backed terms), then their home slots, then
+    /// intern the sixteen.
+    Batched,
+}
 
 /// Budgets and checks. Not [`crate::grobner::F4Options`]: that struct is not `#[non_exhaustive]`,
 /// so this engine takes its own (RFC §6).
@@ -156,6 +175,11 @@ pub struct SigF4Options {
     /// many elements left to scan. The reducer chosen is the scan's, so every batch is unchanged.
     /// Off, the search scans every element added since the column's cached search. On by default.
     pub lead_index: bool,
+    /// #1570: answer the syzygy criterion and the syzygy store's covering checks from an index
+    /// of the store's entries by exponent level, 64 entries a word, in place of the mask scan.
+    /// It finds the same earliest dividing entry, so every pair, rejection, batch and basis is
+    /// unchanged; only `pair_work`'s masks and divisibility tests differ. Off by default.
+    pub syzygy_levels: bool,
     /// #1240: hold each signature-basis term as its run-wide monomial-table id and its
     /// coefficient, in place of the monomial, coefficient and additive hash. Every batch and basis
     /// is unchanged. On by default (`docs/research/m37-id-terms-default.md`); off restores the
@@ -169,9 +193,29 @@ pub struct SigF4Options {
     /// array of their own; without it the switch does nothing. On by default
     /// (`docs/research/m37-reducer-row-coefficients.md`).
     pub shared_coefficients: bool,
+    /// #1542: hold a shared reducer row's columns ([`shared_coefficients`](Self::shared_coefficients))
+    /// in two bytes each when the batch has at most 2^16 columns. Every batch, counter and basis
+    /// is unchanged. Off by default (`docs/research/m38-eco13-peak.md`).
+    pub narrow_columns: bool,
+    /// #1569: key the monomial table by exponents packed into a `u128`, so a symbolic lookup
+    /// adds two keys and compares one slot, with no product or exponent compare on a hit. Ids,
+    /// batches, counters and the basis are unchanged; the table falls back to hashing for the
+    /// rest of the run at the first monomial that does not pack (`128 / N` bits a variable, the
+    /// top one spare). Off by default: an M38 candidate (`docs/research/m38-n-symbolic.md`).
+    pub packed_keys: bool,
+    /// #1410: hint the monomial table's slots and entries ahead of the symbolic stage's lookups
+    /// ([`TablePrefetch`]). Every id, batch, counter and basis is unchanged; ignored while the
+    /// table holds packed keys. Off by default: an M38 candidate
+    /// (`docs/research/monomial-table-probes-m38.md`).
+    pub table_prefetch: TablePrefetch,
     /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
     /// together, known before any row is converted. `0`, the default, admits every batch.
     pub lane_min_entries: usize,
+    /// #1571: run the column-space final interreduction's sweep in the 31-bit lane (`u32` values,
+    /// `u64` cells) when the field offers it, a prime above
+    /// [`crate::linalg::lane::MAX_LANE_PRIME`] and below 2^31; ignored otherwise. The reduced
+    /// basis and every counter are unchanged. Off by default.
+    pub interreduction_lane: bool,
     /// #1076: end the run at a fixed signature degree and finish with conventional F4
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
     #[cfg(feature = "research-sigf4")]
@@ -235,6 +279,12 @@ pub struct SigF4Options {
     #[cfg(any(test, feature = "research-sigf4"))]
     #[doc(hidden)]
     pub false_zero: Option<usize>,
+    /// #1184: rule zero rows by a randomized sketch test in the serial cascade instead of
+    /// reducing them ([`sketch::SketchZeros`]). `None` by default. Only [`sig_f4_monte_carlo`]
+    /// accepts `Some`; the exact entry points refuse it, because the result is then a basis with
+    /// a stated probability and not an exact one. Refused with
+    /// [`parallel_cascade`](Self::parallel_cascade).
+    pub sketch_zeros: Option<sketch::SketchZeros>,
 }
 
 impl Default for SigF4Options {
@@ -259,9 +309,14 @@ impl Default for SigF4Options {
             prime64_lane_min_reuse: 4,
             column_scan: true,
             lead_index: true,
+            syzygy_levels: false,
             id_terms: true,
             shared_coefficients: true,
+            narrow_columns: false,
+            packed_keys: false,
+            table_prefetch: TablePrefetch::Off,
             lane_min_entries: 0,
+            interreduction_lane: false,
             #[cfg(feature = "research-sigf4")]
             carry: None,
             #[cfg(feature = "research-reuse")]
@@ -290,6 +345,7 @@ impl Default for SigF4Options {
             reference_pairs: false,
             #[cfg(any(test, feature = "research-sigf4"))]
             false_zero: None,
+            sketch_zeros: None,
         }
     }
 }
@@ -453,6 +509,12 @@ pub struct SigF4Statistics {
     /// Reducer searches the lead index answered (#1434).
     #[cfg(test)]
     pub(crate) lead_index_queries: u64,
+    /// #1569: the monomial table still held packed keys at the end of the run.
+    #[cfg(test)]
+    pub(crate) table_packed: bool,
+    /// #1410: prefetch hints the monomial table issued.
+    #[cfg(test)]
+    pub(crate) table_prefetches: u64,
     /// #901's elimination split and glue clocks; collected only under `research-sigf4-split`.
     #[cfg(feature = "research-sigf4-split")]
     pub split: SplitLog,
@@ -475,6 +537,8 @@ pub struct SigF4Statistics {
     /// #1319: the same census under the cross-reducer policy, one run a batch.
     #[cfg(feature = "research-run-test")]
     pub run_test_cross: Vec<run_test::RunTestBatch>,
+    /// #1184: what the Monte Carlo zero test did; zero throughout on the exact route.
+    pub sketch: sketch::SketchStatistics,
     /// #1184 item 2's per-batch count, when [`SigF4Options::row_sketch`] asked for it.
     #[cfg(feature = "research-run-test")]
     pub row_sketch: Vec<row_sketch::RowSketchBatch>,
@@ -484,6 +548,35 @@ pub struct SigF4Statistics {
     pub nonzero_rows: usize,
     #[cfg(any(test, feature = "research-sigf4"))]
     pub false_zero: Option<FalseZero>,
+    /// #1542: per serial batch, what it holds when its last target is reduced.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    pub held: Vec<HeldBytes>,
+}
+
+/// #1542's count: what one serial batch holds once its last target is reduced, as lengths times a
+/// `size_of` (a `Vec`'s header included). The basis is the signature basis before the batch.
+#[cfg(any(test, feature = "research-sigf4"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeldBytes {
+    pub columns: usize,
+    pub lane: bool,
+    /// The row handles symbolic preprocessing handed to elimination, all held at its start.
+    pub handles: usize,
+    pub reducer_entries: usize,
+    /// The reducer block: field rows, shared rows' columns, or lane rows.
+    pub reducers: usize,
+    /// Of `reducers`, the bytes that hold column indices of shared rows and sparse lane rows.
+    pub reducer_indices: usize,
+    pub target_entries: usize,
+    pub targets: usize,
+    /// Every target's final row, in the form kept (field or lane), and the entries of those that
+    /// become elements, which settlement holds as field rows.
+    pub finals: usize,
+    pub element_entries: usize,
+    /// The batch's columns as monomials, the two column maps and one workspace.
+    pub fixed: usize,
+    pub basis_terms: usize,
+    pub basis: usize,
 }
 
 /// #1309: the row a fault injection settled as zero.
@@ -546,6 +639,11 @@ pub struct BatchSplit {
     pub cascade_products: u64,
     /// Serial-pass targets that used at least one earlier-target pivot.
     pub cascading_targets: usize,
+    /// #1567: the batch's signature degree, its targets that reduced to zero, and the elements it
+    /// added. Set once the batch settles.
+    pub degree: u64,
+    pub zero_rows: usize,
+    pub elements: usize,
 }
 
 /// One batch's symbolic stage by component (#939). The split build unfuses multiplication from
@@ -665,8 +763,97 @@ pub fn sig_f4_columns_reported<const N: usize, F: FiniteField>(
     options: &SigF4Options,
 ) -> (Result<ColumnBasis<N, F>, SigF4Error>, SigF4Statistics) {
     let mut statistics = SigF4Statistics::default();
+    if let Err(refusal) = engine::refuse_sketch(options) {
+        return (Err(refusal), statistics);
+    }
     let result = engine::run_as(generators, order, options, &mut statistics, None, true);
     (result.map(|basis| basis.into_columns(order)), statistics)
+}
+
+/// The signature engine with [`SigF4Options::sketch_zeros`] required: zero rows of the serial
+/// cascade are ruled by a randomized sketch test and not reduced (#1184).
+///
+/// Every returned element is in the input ideal. The basis is the reduced Gröbner basis with
+/// probability at least `1 - guarantee.wrong_output_bound()`; the run's own bound,
+/// [`SketchZeros::run_bound`](sketch::SketchZeros::run_bound), is fixed before the run by the cap
+/// on tested nonzero rows. A falsely ruled row is not merely missing: its signature is recorded as
+/// a syzygy signature and prunes later pairs, so the output can generate a leading ideal strictly
+/// inside the true one. [`SketchZeros::output_check`](sketch::SketchZeros::output_check) runs the
+/// randomized output check and recomputes exactly on a rejection; [`SigF4Options::certify`] runs
+/// the exact certificate, and a dropped relation is then
+/// [`F4Error::CertificationFailed`]. See `docs/guide/grobner-bases.md`, *Probabilistic bases*.
+///
+/// **One worker only** (#1496): the test runs in the serial cascade, and under the parallel
+/// schedule most of a zero row's work is done before it could run. Above one worker the call is
+/// refused; it never falls back to the exact engine.
+///
+/// # Errors
+/// As [`sig_f4`]; [`SigF4Error::Unsupported`] without `options.sketch_zeros`, with a test
+/// strength of zero or above [`sketch::MAX_SKETCHES`], with [`SigF4Options::workers`] above 1, or
+/// with [`SigF4Options::parallel_cascade`].
+pub fn sig_f4_monte_carlo<const N: usize, F: KnownOrder>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+) -> Result<ProbabilisticBasis<N, F, SigF4Statistics>, SigF4Error> {
+    if options.workers > 1 {
+        return Err(SigF4Error::Unsupported {
+            reason: "sig_f4_monte_carlo runs on one worker only; set workers to 1 or use the \
+                     exact sig_f4",
+        });
+    }
+    let Some(configuration) = options.sketch_zeros else {
+        return Err(SigF4Error::Unsupported {
+            reason: "sig_f4_monte_carlo needs options.sketch_zeros",
+        });
+    };
+    let Some(configuration) = configuration.resolved::<F>() else {
+        return Err(SigF4Error::Unsupported {
+            reason: "the sketch zero test needs between 1 and 8 sketch vectors",
+        });
+    };
+    let sketched = SigF4Options {
+        sketch_zeros: Some(configuration),
+        ..options.clone()
+    };
+    let mut statistics = SigF4Statistics::default();
+    let mut basis = engine::run_to(generators, order, &sketched, &mut statistics, None)?;
+    let failures = statistics.sketch.failures;
+
+    // The check's draws must not depend on the run's, so its seed is a separate stream of the
+    // call's seed. A certified basis is already exact and is not checked again.
+    let mut output_check = OutputCheckOutcome::NotRun;
+    let repetitions = configuration.output_check;
+    if repetitions > 0 && !options.certify {
+        let seed = sketch::stream(configuration.seed, u64::MAX);
+        if randomized_output_check(generators, &basis, order, seed, repetitions).accepted {
+            output_check = OutputCheckOutcome::Accepted { repetitions };
+        } else {
+            let exact = SigF4Options {
+                sketch_zeros: None,
+                #[cfg(any(test, feature = "research-sigf4"))]
+                false_zero: None,
+                ..options.clone()
+            };
+            statistics = SigF4Statistics::default();
+            basis = engine::run(generators, order, &exact, &mut statistics)?;
+            output_check = OutputCheckOutcome::RejectedThenExact { repetitions };
+        }
+    }
+    Ok(ProbabilisticBasis {
+        basis,
+        guarantee: ProbabilisticGuarantee {
+            route: ProbabilisticRoute::Signature,
+            seed: configuration.seed,
+            seed_source: configuration.seed_source,
+            atom: crate::grobner::f4::monte_carlo::atom::<F>(),
+            run_bound: configuration.run_bound(),
+            failures,
+            output_check,
+            certified: options.certify,
+        },
+        statistics,
+    })
 }
 
 /// Conventional F4's options for a leg that finishes a signature run (#1076's carry, #1140's

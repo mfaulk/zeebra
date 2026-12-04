@@ -316,7 +316,7 @@ pub(crate) fn minimal_basis_for_interreduction<const N: usize, F: FiniteField>(
     order: MonomialOrder,
 ) -> Vec<MultivariatePolynomial<N, F>> {
     let mut minimal = minimize_grobner_basis(g, order);
-    minimal.sort_by(|a, b| order.cmp(&a.0, &b.0));
+    crate::sorting::sort_by_monomial_ascending(&mut minimal, order, |element| element.0);
     minimal.into_iter().map(|(_, p)| p).collect()
 }
 
@@ -621,7 +621,7 @@ fn reduce_grobner_basis_reporting<
     // which divisor was applied first or on whether a divisor's tail had been reduced yet: those
     // only change how many steps the reduction takes. Reducing an element also never changes its
     // leading monomial, which is all that divisibility is tested against.
-    minimal.sort_by(|a, b| order.cmp(&a.0, &b.0));
+    crate::sorting::sort_by_monomial_ascending(&mut minimal, order, |element| element.0);
     let mut reduced: Vec<MultivariatePolynomial<N, F>> =
         minimal.into_iter().map(|(_, p)| p).collect();
 

@@ -751,6 +751,29 @@ fn test_element_ledger_splits_products_into_kept_and_redundant() {
     }
 }
 
+/// #1567: each batch of the split log carries its degree, zero rows and new elements, and they sum
+/// to the run's own counts.
+#[cfg(feature = "research-sigf4-split")]
+#[test]
+fn test_split_batches_carry_degree_zero_rows_and_elements() {
+    let system = katsura::<6, Goldilocks>();
+    for workers in [1, 4] {
+        let options = SigF4Options {
+            workers,
+            ..SigF4Options::checked()
+        };
+        let (_, s) = sig_f4_reported(&system, GREVLEX, &options);
+        let log = &s.split.batches;
+        assert_eq!(log.len(), s.batches);
+        let zero: usize = log.iter().map(|b| b.zero_rows).sum();
+        let elements: usize = log.iter().map(|b| b.elements).sum();
+        assert_eq!((zero, elements), (s.zero_rows, s.elements_added));
+        assert!(s.zero_rows > 0);
+        assert!(log.iter().all(|b| b.degree >= 1));
+        assert!(log.windows(2).all(|w| w[0].degree <= w[1].degree));
+    }
+}
+
 /// The #901 split accounts for every coefficient product, per batch, at one and four workers.
 #[cfg(feature = "research-sigf4-split")]
 #[test]
@@ -1433,6 +1456,7 @@ fn test_id_terms_keep_the_batches_and_basis() {
     for adjacent in [
         super::adjacent::AdjacentMode::Reuse,
         super::adjacent::AdjacentMode::Flat,
+        super::adjacent::AdjacentMode::FlatGated,
     ] {
         let options = SigF4Options {
             adjacent,
@@ -1550,6 +1574,350 @@ fn test_shared_coefficients_keep_the_batches_counters_and_basis() {
             ..options.clone()
         };
         shared_coefficients_agree(&katsura::<6, Prime64>(), &full_terms);
+    }
+}
+
+/// #1542: the run whose shared reducer rows hold two-byte columns against the same run with four,
+/// under `options`: the same pairs, batches, counters and reduced basis. Returns the two runs'
+/// per-batch counts of what they hold.
+fn narrow_columns_agree<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+) -> (Vec<super::HeldBytes>, Vec<super::HeldBytes>) {
+    let run = |narrow_columns| {
+        let options = SigF4Options {
+            narrow_columns,
+            check_signatures: true,
+            ..options.clone()
+        };
+        sig_f4_reported(system, GREVLEX, &options)
+    };
+    let (expected, before) = run(false);
+    let (actual, after) = run(true);
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.signature_basis_term_bytes,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.claim_peak_live_bytes,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before), "counters differ");
+    (before.held, after.held)
+}
+
+/// #1542: two-byte reducer columns keep every batch, work counter and basis at a 31-bit and a
+/// 64-bit prime, at one worker and four, in the lane and out of it, with the column scan and
+/// without, and without shared coefficients or id-backed terms, where there is nothing to narrow.
+#[test]
+fn test_narrow_columns_keep_the_batches_counters_and_basis() {
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    let serial = SigF4Options::default();
+    let design2 = SigF4Options {
+        workers: 4,
+        ..serial.clone()
+    };
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..serial.clone()
+    };
+    for options in [&serial, &design2, &cascade] {
+        narrow_columns_agree(&katsura::<7, Mersenne31>(), options);
+        narrow_columns_agree(&eco::<8, Mersenne31>(), options);
+        narrow_columns_agree(&katsura::<7, Prime64>(), options);
+        narrow_columns_agree(&eco::<8, Prime64>(), options);
+        narrow_columns_agree(&noon::<5, Goldilocks>(), options);
+        let every_batch_in_the_lane = SigF4Options {
+            prime31_lane_min_reuse: 0,
+            ..options.clone()
+        };
+        narrow_columns_agree(&katsura::<7, Mersenne31>(), &every_batch_in_the_lane);
+        let no_lane = SigF4Options {
+            prime31_lane: false,
+            ..options.clone()
+        };
+        narrow_columns_agree(&katsura::<7, Mersenne31>(), &no_lane);
+        let touched = SigF4Options {
+            column_scan: false,
+            ..options.clone()
+        };
+        narrow_columns_agree(&katsura::<7, Prime64>(), &touched);
+        let copied = SigF4Options {
+            shared_coefficients: false,
+            ..options.clone()
+        };
+        narrow_columns_agree(&katsura::<6, Prime64>(), &copied);
+        let full_terms = SigF4Options {
+            id_terms: false,
+            ..options.clone()
+        };
+        narrow_columns_agree(&katsura::<6, Prime64>(), &full_terms);
+    }
+}
+
+/// #1542: with the switch, a field batch's shared reducer rows hold half the index bytes and
+/// nothing else changes; without shared coefficients nothing is narrowed.
+#[test]
+fn test_narrow_columns_halve_the_shared_rows_indices() {
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    let (wide, narrow) = narrow_columns_agree(&eco::<8, Prime64>(), &SigF4Options::default());
+    assert_eq!(wide.len(), narrow.len());
+    assert!(wide.iter().any(|h| h.reducer_indices > 0));
+    for (w, n) in wide.iter().zip(&narrow) {
+        assert!(!w.lane);
+        assert_eq!(n.reducer_indices * 2, w.reducer_indices, "{w:?}");
+        assert_eq!(w.reducers - n.reducers, n.reducer_indices, "{w:?}");
+        let rest = |h: &super::HeldBytes| super::HeldBytes {
+            reducers: 0,
+            reducer_indices: 0,
+            ..*h
+        };
+        assert_eq!(rest(n), rest(w));
+    }
+    let copied = SigF4Options {
+        shared_coefficients: false,
+        ..SigF4Options::default()
+    };
+    let (wide, narrow) = narrow_columns_agree(&eco::<8, Prime64>(), &copied);
+    assert_eq!(wide, narrow);
+    assert!(wide.iter().all(|h| h.reducer_indices == 0));
+}
+
+/// #1569: the run with packed monomial keys against the same run hashed, under `options` and
+/// with `bits` a variable in place of `128 / N` where given: the same pairs, batches (rows and
+/// outcomes, term for term), work counters and reduced basis. Returns whether the table was still
+/// packed at the end.
+fn packed_keys_agree<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+    bits: Option<u32>,
+) -> bool {
+    let run = |packed_keys| {
+        let options = SigF4Options {
+            packed_keys,
+            check_signatures: true,
+            ..options.clone()
+        };
+        super::table::PACKED_BITS.with(|b| b.set(bits));
+        let out = sig_f4_reported(system, GREVLEX, &options);
+        super::table::PACKED_BITS.with(|b| b.set(None));
+        out
+    };
+    let (expected, before) = run(false);
+    let (actual, after) = run(true);
+    assert!(!before.table_packed, "the switch was off");
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.signature_basis_term_bytes,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.claim_peak_live_bytes,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before), "counters differ");
+    after.table_packed
+}
+
+/// #1569: packed monomial keys keep every batch, work counter and basis on the kernel rows' small
+/// siblings (Eco, Katsura, dense MQ) and on Noon, at a 31-bit and a 64-bit prime, serially and on
+/// a team, in the lane and out of it, under full terms, and where the table falls back to hashing
+/// part way through the run.
+#[test]
+fn test_packed_keys_keep_the_batches_counters_and_basis() {
+    use crate::fields::BabyBear;
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    assert!(!SigF4Options::default().packed_keys);
+    let serial = SigF4Options::default();
+    let design2 = SigF4Options {
+        workers: 4,
+        ..serial.clone()
+    };
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..serial.clone()
+    };
+    for options in [&serial, &design2, &cascade] {
+        assert!(packed_keys_agree(&eco::<8, Mersenne31>(), options, None));
+        assert!(packed_keys_agree(
+            &katsura::<7, Mersenne31>(),
+            options,
+            None
+        ));
+        assert!(packed_keys_agree(&eco::<8, Prime64>(), options, None));
+        assert!(packed_keys_agree(&noon::<5, Goldilocks>(), options, None));
+    }
+    for seed in 0..3 {
+        assert!(packed_keys_agree(
+            &dense_quadratics::<6, Mersenne31>(seed),
+            &serial,
+            None
+        ));
+        assert!(packed_keys_agree(
+            &dense_quadratics::<6, BabyBear>(seed),
+            &serial,
+            None
+        ));
+    }
+    let no_lane = SigF4Options {
+        prime31_lane: false,
+        ..serial.clone()
+    };
+    assert!(packed_keys_agree(
+        &katsura::<7, Mersenne31>(),
+        &no_lane,
+        None
+    ));
+    let full_terms = SigF4Options {
+        id_terms: false,
+        ..serial.clone()
+    };
+    assert!(packed_keys_agree(
+        &katsura::<6, Prime64>(),
+        &full_terms,
+        None
+    ));
+    // Three bits a variable pack exponents up to 3: these runs fall back part way.
+    for options in [&serial, &cascade, &full_terms] {
+        assert!(!packed_keys_agree(
+            &katsura::<7, Mersenne31>(),
+            options,
+            Some(3)
+        ));
+        assert!(!packed_keys_agree(
+            &eco::<8, Mersenne31>(),
+            options,
+            Some(3)
+        ));
+    }
+    assert!(!packed_keys_agree(
+        &dense_quadratics::<6, Mersenne31>(1),
+        &serial,
+        Some(3)
+    ));
+}
+
+/// #1410: the run with `prefetch` against the same run without: the same pairs, batches, work
+/// counters and reduced basis, and the prefetching arm issued hints.
+fn table_prefetch_agrees<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+    prefetch: super::TablePrefetch,
+) {
+    let run = |table_prefetch| {
+        let options = SigF4Options {
+            table_prefetch,
+            check_signatures: true,
+            ..options.clone()
+        };
+        sig_f4_reported(system, GREVLEX, &options)
+    };
+    let (expected, before) = run(super::TablePrefetch::Off);
+    let (actual, after) = run(prefetch);
+    assert_eq!(before.table_prefetches, 0, "the switch was off");
+    assert!(after.table_prefetches > 0, "{prefetch:?} issued no hint");
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.signature_basis_term_bytes,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.claim_peak_live_bytes,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+            s.signature_metadata_bytes,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before), "counters differ");
+}
+
+/// #1410: prefetching the monomial table's lookups, rolling at several distances or batched,
+/// keeps every batch, work counter and basis, under id-backed and full terms, serially and on a
+/// team.
+#[test]
+fn test_table_prefetch_keeps_the_batches_counters_and_basis() {
+    use super::TablePrefetch;
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    assert_eq!(SigF4Options::default().table_prefetch, TablePrefetch::Off);
+    let serial = SigF4Options::default();
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..serial.clone()
+    };
+    let full_terms = SigF4Options {
+        id_terms: false,
+        ..serial.clone()
+    };
+    let arms = [
+        TablePrefetch::Rolling(1),
+        TablePrefetch::Rolling(8),
+        TablePrefetch::Rolling(64),
+        TablePrefetch::Batched,
+    ];
+    for prefetch in arms {
+        for options in [&serial, &cascade, &full_terms] {
+            table_prefetch_agrees(&katsura::<7, Mersenne31>(), options, prefetch);
+            table_prefetch_agrees(&eco::<8, Mersenne31>(), options, prefetch);
+        }
+        table_prefetch_agrees(&dense_quadratics::<6, Mersenne31>(0), &serial, prefetch);
+        table_prefetch_agrees(&noon::<5, Goldilocks>(), &serial, prefetch);
+        table_prefetch_agrees(&katsura::<6, Prime64>(), &serial, prefetch);
     }
 }
 
@@ -1848,6 +2216,223 @@ fn test_syzygy_store_matches_a_naive_model() {
             assert_eq!(store.len(), model.len());
         }
     }
+}
+
+/// #1570: the exponent-level index answers every query and insert as the mask scan does, through
+/// enough drops to rebuild it, and counts the same calls, hits, kept and dropped entries.
+#[test]
+fn test_syzygy_level_index_matches_the_mask_scan() {
+    use rand::{rngs::StdRng, Rng, SeedableRng};
+    let mut rng = StdRng::seed_from_u64(1570);
+    const STEPS: u32 = 3000;
+    for round in 0..12 {
+        let top = if round % 2 == 0 { 6 } else { 16 };
+        let mut plain = SyzygyStore::<4>::new(3);
+        let mut levels = SyzygyStore::<4>::with_levels(3);
+        let (mut pw, mut lw) = (Default::default(), Default::default());
+        let (mut pq, mut lq) = (Default::default(), Default::default());
+        for step in 0..STEPS {
+            // The exponents' range shrinks over the run, so later entries divide earlier ones.
+            let high = 1 + top * (STEPS - step) / STEPS;
+            let mut e = [0u32; 4];
+            for x in &mut e {
+                *x = rng.gen_range(0..=high);
+            }
+            let s = Signature::new(Monomial::new(&e), rng.gen_range(0..3));
+            let source = if rng.gen_bool(0.5) {
+                SyzygySource::Koszul
+            } else {
+                SyzygySource::ZeroRow
+            };
+            assert_eq!(
+                levels.covering_counted(&s, &mut lq),
+                plain.covering_counted(&s, &mut pq)
+            );
+            if rng.gen_bool(0.4) {
+                assert_eq!(
+                    levels.insert_counted(s, source, &mut lw),
+                    plain.insert_counted(s, source, &mut pw)
+                );
+            }
+            assert_eq!(levels.len(), plain.len());
+        }
+        let answered = |w: &super::signature::ScanWork| (w.calls, w.hits);
+        let inserted = |w: &super::signature::InsertWork| {
+            (w.calls, answered(&w.covering), w.sweep, w.kept, w.dropped)
+        };
+        assert_eq!(answered(&lq), answered(&pq));
+        assert_eq!(inserted(&lw), inserted(&pw));
+    }
+}
+
+/// #1570: a drop of more than a word's worth of entries rebuilds the level index, and the rebuilt
+/// index answers as the mask scan does, sources and order included.
+#[test]
+fn test_syzygy_level_index_answers_after_a_rebuild() {
+    let mut plain = SyzygyStore::<3>::new(1);
+    let mut levels = SyzygyStore::<3>::with_levels(1);
+    let sig = |a, b, c| Signature::new(monomial([a, b, c]), 0);
+    for a in 0..200 {
+        let source = if a % 3 == 0 {
+            SyzygySource::ZeroRow
+        } else {
+            SyzygySource::Koszul
+        };
+        assert!(plain.insert(sig(a, 199 - a, 1), source));
+        assert!(levels.insert(sig(a, 199 - a, 1), source));
+    }
+    // y^100 divides the entries with a < 100.
+    assert!(plain.insert(sig(0, 100, 0), SyzygySource::Koszul));
+    assert!(levels.insert(sig(0, 100, 0), SyzygySource::Koszul));
+    assert_eq!(levels.len(), 101);
+    assert_eq!(levels.dead_levels(), 0, "the index was not rebuilt");
+    for a in (0..220).step_by(3) {
+        for b in (0..220).step_by(7) {
+            for c in 0..3 {
+                let t = sig(a, b, c);
+                assert_eq!(levels.covering(&t), plain.covering(&t), "{t:?}");
+            }
+        }
+    }
+}
+
+/// #1570: with [`SigF4Options::syzygy_levels`] every run is the plain store's: the bases, the
+/// queued pairs in order, the batches, every count by criterion and the store's answers, kept and
+/// dropped entries. Only the masks and divisibility tests of the covering scans differ.
+fn assert_syzygy_levels_change_nothing<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+) {
+    let indexed = SigF4Options {
+        syzygy_levels: true,
+        ..options.clone()
+    };
+    let (expected, before) = sig_f4_reported(system, order, options);
+    let (actual, after) = sig_f4_reported(system, order, &indexed);
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.pairs_created,
+            s.pairs_singular,
+            s.rejected_product,
+            s.rejected_koszul,
+            s.rejected_zero_row,
+            s.rejected_rewrite,
+            s.rejected_duplicate,
+            s.targets,
+            s.promoted_reducers,
+            s.reducer_rows,
+            s.reductions_to_zero,
+            s.singular_rows,
+            s.coefficient_products as usize,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.reduced_basis_elements,
+            s.syzygy_signatures,
+            s.peak_pending,
+            s.interreduction_products as usize,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before));
+    let (w, r) = (&after.pair_work, &before.pair_work);
+    let answered = |s: &super::signature::ScanWork| (s.calls, s.hits);
+    let inserted = |s: &super::signature::InsertWork| {
+        (s.calls, answered(&s.covering), s.sweep, s.kept, s.dropped)
+    };
+    assert_eq!(answered(&w.creation_queries), answered(&r.creation_queries));
+    assert_eq!(
+        answered(&w.selection_queries),
+        answered(&r.selection_queries)
+    );
+    assert_eq!(inserted(&w.koszul), inserted(&r.koszul));
+    assert_eq!(inserted(&w.zero_row), inserted(&r.zero_row));
+    assert_eq!(
+        (
+            w.visited,
+            w.koszul_skipped,
+            w.pushed,
+            w.rewriter_calls,
+            w.rewriter_scanned,
+            w.rewriter_divisibility
+        ),
+        (
+            r.visited,
+            r.koszul_skipped,
+            r.pushed,
+            r.rewriter_calls,
+            r.rewriter_scanned,
+            r.rewriter_divisibility
+        )
+    );
+}
+
+#[test]
+fn test_syzygy_levels_change_nothing_across_families() {
+    let checked = SigF4Options {
+        check_signatures: true,
+        ..SigF4Options::default()
+    };
+    let lex = SigF4Options {
+        allow_graded_lex: true,
+        lead_ideal_stop: false,
+        ..checked.clone()
+    };
+    let grlex = MonomialOrder::GradedLexicographic;
+    let plain = SigF4Options::default();
+    assert_syzygy_levels_change_nothing(&eco::<7, Goldilocks>(), GREVLEX, &plain);
+    assert_syzygy_levels_change_nothing(&katsura::<7, Goldilocks>(), GREVLEX, &plain);
+    assert_syzygy_levels_change_nothing(&eco::<8, Wide>(), GREVLEX, &checked);
+    assert_syzygy_levels_change_nothing(&katsura::<7, Zp2147483647>(), GREVLEX, &checked);
+    assert_syzygy_levels_change_nothing(&katsura::<5, Zp32003>(), grlex, &lex);
+    assert_syzygy_levels_change_nothing(&cyclic::<5, Zp32003>(), GREVLEX, &checked);
+    assert_syzygy_levels_change_nothing(&cyclic::<5, Wide>(), grlex, &lex);
+    assert_syzygy_levels_change_nothing(&noon::<5, Wide>(), GREVLEX, &checked);
+    assert_syzygy_levels_change_nothing(&reimer::<4, Zp32003>(), GREVLEX, &checked);
+    assert_syzygy_levels_change_nothing(&dense_quadratics::<6, Zp2147483647>(7), GREVLEX, &checked);
+    let cascade = SigF4Options {
+        workers: 3,
+        parallel_cascade: true,
+        ..SigF4Options::default()
+    };
+    assert_syzygy_levels_change_nothing(&katsura::<6, Goldilocks>(), GREVLEX, &cascade);
+}
+
+/// The pinned Eco-7 and Katsura-7 counts hold with the index on.
+#[test]
+fn test_rejection_counts_by_mechanism_are_pinned_with_syzygy_levels() {
+    let options = SigF4Options {
+        syzygy_levels: true,
+        ..SigF4Options::default()
+    };
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.pairs_created,
+            s.pairs_singular,
+            s.rejected_product,
+            s.rejected_koszul,
+            s.rejected_zero_row,
+            s.rejected_rewrite,
+            s.rejected_duplicate,
+            s.targets,
+            s.reducer_rows,
+            s.reductions_to_zero,
+            s.coefficient_products as usize,
+            s.signature_basis_elements,
+            s.syzygy_signatures,
+        ]
+    };
+    let eco = sig_f4_reported(&eco::<7, Goldilocks>(), GREVLEX, &options).1;
+    let katsura = sig_f4_reported(&katsura::<7, Goldilocks>(), GREVLEX, &options).1;
+    assert_eq!(counts(&eco), ECO_7);
+    assert_eq!(counts(&katsura), KATSURA_7);
 }
 
 /// #1198's count leaves the basis and every statistic it does not own unchanged, records one

@@ -109,27 +109,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     }
 
     fn minimal_ids(&self) -> Vec<usize> {
-        let order = self.order;
-        let mut ids: Vec<usize> = (0..self.basis.len()).collect();
-        // A divisor of a lead is never above it, so scanning upwards only checks kept leads.
-        ids.sort_by(|&a, &b| {
-            order
-                .cmp(&self.basis[a].lead, &self.basis[b].lead)
-                .then(a.cmp(&b))
-        });
-        let mut kept: Vec<(u64, Monomial<N>, usize)> = Vec::new();
-        for id in ids {
-            let lead = self.basis[id].lead;
-            let m = self.lead_masks[id];
-            if kept
-                .iter()
-                .any(|&(km, k, _)| km & !m == 0 && super::divides(&k, &lead))
-            {
-                continue;
-            }
-            kept.push((m, lead, id));
-        }
-        kept.into_iter().map(|(_, _, id)| id).collect()
+        let leads: Vec<Monomial<N>> = self.basis.iter().map(|element| element.lead).collect();
+        super::columns::minimal(&leads, self.order)
+            .into_iter()
+            .map(|id| id as usize)
+            .collect()
     }
 }
 

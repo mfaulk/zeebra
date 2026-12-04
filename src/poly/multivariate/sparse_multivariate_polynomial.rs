@@ -256,7 +256,7 @@ impl<const N: usize, F: FiniteField> Display for SparseMultiPoly<N, F> {
 
         let mut terms: Vec<_> = self.terms.iter().collect();
         let order = MonomialOrder::GradedLexicographic;
-        terms.sort_by(|(a, _), (b, _)| order.cmp(a, b).reverse());
+        crate::sorting::sort_by_monomial_descending(&mut terms, order, |term| *term.0);
 
         let mut first = true;
         for (monomial, c) in terms {

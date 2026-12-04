@@ -51,6 +51,8 @@ pub const MAX_LANE31_PRIME: u32 = (1 << 31) - 1;
 /// field's own `u64` products are cheaper. [`Lane::new_64`] itself is exact from 2 up.
 pub const MIN_LANE64_PRIME: u64 = 1 << 32;
 
+pub(crate) mod annihilator;
+
 const NONE: u32 = u32::MAX;
 
 /// Which pair of widths a lane computes in.
@@ -226,6 +228,13 @@ impl<F> Lane<F> {
     /// The prime.
     pub fn modulus(&self) -> u64 {
         self.modulus
+    }
+
+    /// The narrow lanes' cell bound, or the 64-bit lane's `K`. For #1572's standalone screen
+    /// (`examples/sparse_arm_screen`); not an API.
+    #[doc(hidden)]
+    pub fn cell_bound(&self) -> u64 {
+        self.bound
     }
 
     /// The canonical representative of `x`, in `[0, p)`.
@@ -947,6 +956,27 @@ impl LaneRow {
         }
     }
 
+    /// #1572's sample: the raw values beside [`Self::census_sparse_columns`], in a 31-bit lane.
+    #[cfg(feature = "research-lane-census")]
+    pub fn census_sparse_values_31(&self) -> Option<&[u32]> {
+        match &self.body {
+            Body::ThirtyOne(Pivot::Sparse { values, .. }) => Some(values),
+            _ => None,
+        }
+    }
+
+    /// #1542's count: of [`Self::bytes`], those holding column indices (a sparse row's).
+    #[cfg(any(test, feature = "research-sigf4"))]
+    pub fn index_bytes(&self) -> usize {
+        let columns = match &self.body {
+            Body::Small(Pivot::Sparse { columns, .. }) => columns.len(),
+            Body::ThirtyOne(Pivot::Sparse { columns, .. }) => columns.len(),
+            Body::SixtyFour(Pivot::Sparse { columns, .. }) => columns.len(),
+            _ => 0,
+        };
+        columns * size_of::<u32>()
+    }
+
     /// Bytes the row holds on the heap.
     pub fn bytes(&self) -> usize {
         match &self.body {
@@ -1051,6 +1081,54 @@ fn reduce_in<'p, W: Word, F: FiniteField>(
         column += 1;
     }
     (out, products)
+}
+
+/// A 31-bit lane pivot stored sparse, applied by the shipped `apply` itself: the reference and
+/// the "shipped" arm of #1572's standalone screen (`examples/sparse_arm_screen`). Not an API.
+#[doc(hidden)]
+#[derive(Clone, Debug)]
+pub struct SparsePivot31(Pivot<u32>);
+
+#[doc(hidden)]
+impl SparsePivot31 {
+    /// A pivot from its columns right of the lead, strictly ascending, and as many raw values.
+    pub fn new(columns: Vec<u32>, values: Vec<u32>) -> Self {
+        assert_eq!(columns.len(), values.len(), "one value per column");
+        assert!(
+            columns.windows(2).all(|w| w[0] < w[1]),
+            "columns strictly ascending"
+        );
+        Self(Pivot::Sparse { columns, values })
+    }
+
+    /// The columns, strictly ascending, so the last is the largest.
+    pub fn columns(&self) -> &[u32] {
+        match &self.0 {
+            Pivot::Sparse { columns, .. } => columns,
+            Pivot::Dense { .. } => unreachable!("built sparse"),
+        }
+    }
+
+    /// The raw values, one per column.
+    pub fn values(&self) -> &[u32] {
+        match &self.0 {
+            Pivot::Sparse { values, .. } => values,
+            Pivot::Dense { .. } => unreachable!("built sparse"),
+        }
+    }
+
+    /// `cells += negated * pivot` through the engine's sparse arm with the correction on, as
+    /// every 31-bit prime runs it at four columns or more. `bound` is [`Lane::cell_bound`].
+    #[inline]
+    pub fn apply(&self, cells: &mut [u64], negated: u32, bound: u64) {
+        apply::<Wide, true>(cells, &self.0, negated, bound);
+    }
+
+    /// The same with the correction compiled out (`CORRECT = false`).
+    #[inline]
+    pub fn apply_uncorrected(&self, cells: &mut [u64], negated: u32) {
+        apply::<Wide, false>(cells, &self.0, negated, 0);
+    }
 }
 
 /// `cells += negated * pivot`, keeping every cell below `bound` when `CORRECT`.

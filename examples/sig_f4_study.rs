@@ -58,11 +58,18 @@
 //! lanes are off. Under `--engine f4` it sets `F4Lanes::prime31_lane` and `prime64_lane`
 //! (#1409), the serial forward pass's lanes, which apply above 46,337 and below 2^31, and from
 //! 2^32 up. `--lane-min-reuse N` sets `F4Lanes::forward_lane_min_reuse` (#1308), the row
-//! operations per row the batch before must reach; `0` puts every batch in the lane.
+//! operations per row the batch before must reach; `0` puts every batch in the lane. Under sigf4
+//! it sets `SigF4Options::prime31_lane_min_reuse` (default here `0`), so `--lane --lane-min-reuse 4
+//! --id-terms` is the engine's shipping options.
+//!
+//! `--interreduction-lane` (sigf4) runs the final interreduction's sweep in the 31-bit lane
+//! (`SigF4Options::interreduction_lane`, #1571); the basis and counters are unchanged.
 //!
 //! `--id-terms` (sigf4) holds the signature basis's terms as monomial-table ids
 //! (`SigF4Options::id_terms`, #1240); the basis is unchanged. Without the flag this harness keeps
-//! full terms, though the library default is ids since #1240's decision. `--m M` (with `--generate`) gives the
+//! full terms, though the library default is ids since #1240's decision. `--syzygy-levels`
+//! (sigf4) sets `SigF4Options::syzygy_levels` (#1570); the basis and every count but the store's
+//! masks are unchanged. `--m M` (with `--generate`) gives the
 //! `mq-dense` rows `M` equations instead of `2n`, as #1030's `(n, m)` shapes (`--field gf31` also at
 //! n = 16).
 //!
@@ -177,6 +184,8 @@ struct Args {
     lane: bool,
     lane_min_reuse: Option<usize>,
     id_terms: bool,
+    syzygy_levels: bool,
+    interreduction_lane: bool,
     equations: Option<usize>,
     symbolic: bool,
     min_frontier: usize,
@@ -224,6 +233,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         lane: false,
         lane_min_reuse: None,
         id_terms: false,
+        syzygy_levels: false,
+        interreduction_lane: false,
         equations: None,
         symbolic: false,
         min_frontier: 512,
@@ -292,6 +303,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 )
             }
             "--id-terms" => parsed.id_terms = true,
+            "--syzygy-levels" => parsed.syzygy_levels = true,
+            "--interreduction-lane" => parsed.interreduction_lane = true,
             "--run-test" => parsed.run_test = true,
             "--row-sketch" => parsed.row_sketch = true,
             "--tail-store" => parsed.tail_store = true,
@@ -2152,8 +2165,10 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                 parallel_cascade: args.claim,
                 small_prime_lane: args.lane,
                 prime31_lane: args.lane,
-                prime31_lane_min_reuse: 0,
+                prime31_lane_min_reuse: args.lane_min_reuse.map_or(0, |n| n as u32),
                 id_terms: args.id_terms,
+                syzygy_levels: args.syzygy_levels,
+                interreduction_lane: args.interreduction_lane,
                 max_live_bytes: args
                     .live_gib
                     .map(|gib| gib << 30)
@@ -2335,6 +2350,8 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
         ("workers", Json::size(args.workers)),
         ("lane", Json::Bool(args.lane)),
         ("id_terms", Json::Bool(args.id_terms)),
+        ("syzygy_levels", Json::Bool(args.syzygy_levels)),
+        ("interreduction_lane", Json::Bool(args.interreduction_lane)),
         ("module", Json::string(&args.module)),
         ("rewrite", Json::string(&args.rewrite)),
         ("reverse", Json::Bool(args.reverse)),

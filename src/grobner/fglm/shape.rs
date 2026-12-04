@@ -274,12 +274,8 @@ pub fn shape_lex_basis<const N: usize, F: FiniteField>(
     }
 
     // Descending by lex leading monomial, the convention both Gröbner engines return.
-    basis.sort_by(|a, b| {
-        MonomialOrder::Lexicographic.cmp(
-            &b.leading_monomial(MonomialOrder::Lexicographic),
-            &a.leading_monomial(MonomialOrder::Lexicographic),
-        )
-    });
+    let lex = MonomialOrder::Lexicographic;
+    crate::sorting::sort_by_monomial_descending(&mut basis, lex, |p| p.leading_monomial(lex));
     Ok(basis)
 }
 
@@ -333,7 +329,7 @@ pub(super) fn shape_relations_vanish_controlled<const N: usize, F: FiniteField>(
                 _ => panic!("a shape relation has no term in two variables"),
             }
         }
-        powers.sort_unstable_by_key(|(degree, _)| *degree);
+        crate::sorting::sort_entries(powers);
     }
     let mut power = algebra.one();
     let mut positions = vec![0; polynomials.len()];

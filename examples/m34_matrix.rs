@@ -2,15 +2,17 @@
 //! for the development-panel performance matrix (`research/m34-gate-h/`).
 //!
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
-//!     [--engine f4|cap16|adaptive|sig|fallback|mc|handover] [--workers N] [--wall-s S] [--stages]
-//!     [--seed N] [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
+//!     [--engine f4|cap16|adaptive|sig|sig-mc|fallback|mc|handover] [--workers N] [--wall-s S]
+//!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
+//!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
 //!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
-//!     [--no-column-scan]
+//!     [--no-column-scan] [--syzygy-levels] [--narrow-columns]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
 //!     [--conversion-dimension N] [--conversion-mb N]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
-//!     [--shared-coefficients|--no-shared-coefficients]
+//!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
+//!     [--table-prefetch off|rolling:D|batched]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -19,7 +21,10 @@
 //! signature route and the `sig` arm; `--no-id-terms` clears both, and with neither flag each
 //! keeps its library default. `--shared-coefficients` and `--no-shared-coefficients` (#1415) do
 //! the same for `F4Reduction::signature_shared_coefficients` and
-//! `SigF4Options::shared_coefficients`.
+//! `SigF4Options::shared_coefficients`. `--packed-keys` (#1569, the `sig` arm only) sets
+//! `SigF4Options::packed_keys`, the symbolic stage's packed monomial keys; the basis is unchanged.
+//! `--table-prefetch` (#1410, the `sig` arm only) sets `SigF4Options::table_prefetch`: `rolling:D`
+//! hints the monomial table D terms ahead, `batched` sixteen at a time; the basis is unchanged.
 //!
 //! `--lane-census` (#1414; needs `--features research-lane-census`) adds `lane_census`: what the
 //! serial signature cascade converted into and out of lane form, the batches the reuse rule kept
@@ -37,9 +42,22 @@
 //! `--task` (#1189) picks what the attempt computes. `gb`, the default, is the reduced grevlex
 //! basis. `lex` converts the engine's grevlex basis to the reduced lex basis by FGLM, inside what
 //! remains of the wall budget, and `basis_sha256` is then the lex basis' digest with order "lex".
+//! `--engine sig-mc` (#1184) is the signature engine's Monte Carlo zero test, `sig_f4_monte_carlo`:
+//! `sig`'s options with the serial cascade and `SketchZeros` at its defaults, the seed as for
+//! `mc`. It is one worker only (#1496): above one, the call fails. `--sketches N` fixes the sketch vectors a
+//! test reads in place of the field's own (2 at a 31-bit prime, 1 at a 64-bit one), and
+//! `--sketch-min-reuse N` sets the batch gate (`0` sketches every batch). Its reply adds
+//! `failure_bound`, `seed`, `seed_source` and `sketch`: `batches`, `tests`, `rows_ruled_zero`,
+//! `failures`, `products`, `sampled`, `sampled_products`, `refreshes`, `peak_bytes`, `capped`.
+//! `--sketch-sample N` (#1496) sets `SketchZeros`'s `sample`.
+//!
 //! `point` adds the library's one-point search over that lex basis (`solve_from_lex_basis`, seeded
 //! RNG) and reports `point` (found / none / inconsistent) and `coordinates`. `call_ns` charges every
 //! stage; `grevlex_ns`, `fglm_ns` and `search_ns` split it.
+//!
+//! `--features m34-narrow-shapes` (#1574) builds only the shapes of M38's kernel rows
+//! (`kernel_shapes!`), for development reads; a record of any other shape the full harness has
+//! fails the attempt with a panic naming the feature. Every reply carries `shape_set`.
 //!
 //! Coefficients and the characteristic are read as decimal of any width, so BN254's and
 //! BLS12-381's scalar fields are instantiated too (#1189). grobx needs p < 2^64, so those rows are
@@ -66,6 +84,13 @@
 //! `--no-column-scan` (#1407) clears `SigF4Options::column_scan` on the `sig` arm, which reports
 //! `scan_batches` too. `--no-lead-index` (#1434) clears `SigF4Options::lead_index` on the `sig`
 //! arm: the reducer search scans, so one binary reads the index against the scan.
+//! `--syzygy-levels` (#1570) sets `SigF4Options::syzygy_levels` on the `sig` arm: the syzygy
+//! store answers from its exponent-level index, so one binary reads it against the mask scan.
+//! `--narrow-columns` (#1542) sets `SigF4Options::narrow_columns` on the `sig` arm: shared reducer
+//! rows hold two-byte columns in a batch of at most 2^16 columns (not the `m34-narrow-shapes`
+//! build feature).
+//! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
+//! final interreduction sweeps in the 31-bit lane.
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
 //! library's `BabyBear` and `KoalaBear` (`u32`-backed); 2^31 - 1 stays `Zp2147483647`.
 //!
@@ -139,8 +164,8 @@ use zeebra::{
 };
 
 const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
-const ENGINES: [&str; 7] = [
-    "f4", "cap16", "adaptive", "sig", "fallback", "mc", "handover",
+const ENGINES: [&str; 8] = [
+    "f4", "cap16", "adaptive", "sig", "sig-mc", "fallback", "mc", "handover",
 ];
 
 #[derive(Debug, PartialEq)]
@@ -158,6 +183,9 @@ struct Args {
     lane_min_reuse: Option<u32>,
     no_column_scan: bool,
     no_lead_index: bool,
+    syzygy_levels: bool,
+    narrow_columns: bool,
+    interreduction_lane: bool,
     reference_pairs: bool,
     lane16: bool,
     lane_min_entries: usize,
@@ -176,6 +204,11 @@ struct Args {
     task: Task,
     /// `--seed`: the probabilistic route's seed, or `None` for the operating system's.
     seed: Option<u64>,
+    /// `--sketches` and `--sketch-min-reuse`: the `sig-mc` arm's test strength and batch gate, or
+    /// `None` for `SketchZeros`'s own.
+    sketches: Option<u32>,
+    sketch_min_reuse: Option<u32>,
+    sketch_sample: Option<u32>,
     /// `--lane-census`: how finely the lane is counted.
     lane_census: Option<CensusDetail>,
     column_basis: bool,
@@ -183,6 +216,10 @@ struct Args {
     id_terms: Option<bool>,
     /// `--shared-coefficients` or `--no-shared-coefficients`; `None` keeps the library defaults.
     shared_coefficients: Option<bool>,
+    /// `--packed-keys`: `SigF4Options::packed_keys` on the `sig` arm.
+    packed_keys: bool,
+    /// `--table-prefetch`: `SigF4Options::table_prefetch` on the `sig` arm, as written.
+    table_prefetch: String,
 }
 
 /// The basis in the form its entry point returned.
@@ -233,6 +270,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         lane_min_reuse: None,
         no_column_scan: false,
         no_lead_index: false,
+        syzygy_levels: false,
+        narrow_columns: false,
+        interreduction_lane: false,
         reference_pairs: false,
         lane16: false,
         lane_min_entries: 0,
@@ -245,10 +285,16 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         carry: None,
         task: Task::GrevlexBasis,
         seed: None,
+        sketches: None,
+        sketch_min_reuse: None,
+        sketch_sample: None,
+
         lane_census: None,
         column_basis: false,
         id_terms: None,
         shared_coefficients: None,
+        packed_keys: false,
+        table_prefetch: "off".to_string(),
     };
     let mut it = raw.iter();
     while let Some(arg) = it.next() {
@@ -261,6 +307,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--wall-s" => a.wall = Duration::from_secs(value()?.parse().map_err(|_| "--wall-s")?),
             "--stages" => a.stages = true,
             "--seed" => a.seed = Some(value()?.parse().map_err(|_| "--seed")?),
+            "--sketches" => a.sketches = Some(value()?.parse().map_err(|_| "--sketches")?),
+            "--sketch-min-reuse" => {
+                a.sketch_min_reuse = Some(value()?.parse().map_err(|_| "--sketch-min-reuse")?)
+            }
+            "--sketch-sample" => {
+                a.sketch_sample = Some(value()?.parse().map_err(|_| "--sketch-sample")?)
+            }
             "--lane31" => a.lane31 = Some(true),
             "--no-lane31" => a.lane31 = Some(false),
             "--lane64" => a.lane64 = Some(true),
@@ -270,6 +323,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--no-column-scan" => a.no_column_scan = true,
             "--no-lead-index" => a.no_lead_index = true,
+            "--syzygy-levels" => a.syzygy_levels = true,
+            "--narrow-columns" => a.narrow_columns = true,
+            "--interreduction-lane" => a.interreduction_lane = true,
             "--reference-pairs" => a.reference_pairs = true,
             "--lane16" => a.lane16 = true,
             "--lane-min-entries" => {
@@ -296,6 +352,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-id-terms" => a.id_terms = Some(false),
             "--shared-coefficients" => a.shared_coefficients = Some(true),
             "--no-shared-coefficients" => a.shared_coefficients = Some(false),
+            "--packed-keys" => a.packed_keys = true,
+            "--table-prefetch" => {
+                let v = value()?;
+                #[cfg(feature = "research-sigf4")]
+                table_prefetch(&v)?;
+                a.table_prefetch = v;
+            }
             "--lane-census" => {
                 a.lane_census = Some(match value()?.as_str() {
                     "batches" => CensusDetail::Batches,
@@ -535,6 +598,11 @@ fn column_basis_digest<const N: usize, F: FiniteField>(
     digest_of_elements(elements, record, order)
 }
 
+/// Outside `digest_of_elements` so that the sort is compiled once per `N`, not per field (#1546).
+fn sort_by_exponents<const N: usize>(terms: &mut [(&Monomial<N>, usize)]) {
+    terms.sort_unstable_by(|a, b| a.0.exponents().cmp(b.0.exponents()));
+}
+
 /// The digest over nonzero elements, each given as its terms in any order.
 fn digest_of_elements<'a, const N: usize, F: FiniteField + 'a>(
     elements: impl Iterator<Item = Vec<(&'a Monomial<N>, &'a F)>>,
@@ -543,18 +611,20 @@ fn digest_of_elements<'a, const N: usize, F: FiniteField + 'a>(
 ) -> String {
     use std::fmt::Write;
     let mut elements: Vec<String> = elements
-        .map(|mut terms| {
+        .map(|terms| {
             let lead = terms.iter().max_by(|a, b| ORDER.cmp(a.0, b.0)).unwrap();
             let scale = lead.1.inverse();
-            terms.sort_unstable_by(|a, b| a.0.exponents().cmp(b.0.exponents()));
+            let mut sorted: Vec<(&Monomial<N>, usize)> =
+                terms.iter().enumerate().map(|(i, t)| (t.0, i)).collect();
+            sort_by_exponents(&mut sorted);
             let mut out = String::from("[");
-            for (i, (m, c)) in terms.iter().enumerate() {
+            for (i, &(m, term)) in sorted.iter().enumerate() {
                 out.push_str(if i == 0 { "[[" } else { ",[[" });
                 for (j, e) in m.exponents().iter().enumerate() {
                     let sep = if j == 0 { "" } else { "," };
                     write!(out, "{sep}{e}").unwrap();
                 }
-                write!(out, "],[\"{}\"]]", **c * scale).unwrap();
+                write!(out, "],[\"{}\"]]", *terms[term].1 * scale).unwrap();
             }
             out.push(']');
             out.shrink_to_fit();
@@ -729,6 +799,23 @@ fn fallback<const N: usize, F: FiniteField>(
     }
 }
 
+/// `--table-prefetch`'s value: `off`, `rolling:D` with `D` at least 1, or `batched`.
+#[cfg(feature = "research-sigf4")]
+fn table_prefetch(v: &str) -> Result<zeebra::grobner::sigf4::TablePrefetch, String> {
+    use zeebra::grobner::sigf4::TablePrefetch;
+    match v.split_once(':') {
+        None if v == "off" => Ok(TablePrefetch::Off),
+        None if v == "batched" => Ok(TablePrefetch::Batched),
+        Some(("rolling", d)) => match d.parse() {
+            Ok(d) if d > 0 => Ok(TablePrefetch::Rolling(d)),
+            _ => Err(format!(
+                "--table-prefetch {v}: rolling needs a distance of at least 1"
+            )),
+        },
+        _ => Err(format!("--table-prefetch {v}: off, rolling:D or batched")),
+    }
+}
+
 #[cfg(feature = "research-sigf4")]
 fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Options {
     let default = zeebra::grobner::sigf4::SigF4Options::default();
@@ -747,6 +834,9 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         small_prime_lane: args.lane16,
         column_scan: !args.no_column_scan,
         lead_index: !args.no_lead_index,
+        syzygy_levels: args.syzygy_levels,
+        narrow_columns: args.narrow_columns,
+        interreduction_lane: args.interreduction_lane,
         lane_min_entries: args.lane_min_entries,
         carry: args.carry.map(|(proceed, degree)| {
             use zeebra::grobner::sigf4::carry::{Boundary, Carry, CarryMode};
@@ -764,6 +854,8 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         shared_coefficients: args
             .shared_coefficients
             .unwrap_or(default.shared_coefficients),
+        packed_keys: args.packed_keys,
+        table_prefetch: table_prefetch(&args.table_prefetch).expect("checked when parsed"),
         max_live_bytes: args.live_budget.map_or(default.max_live_bytes, Some),
         max_matrix_rows: args.matrix_side.unwrap_or(default.max_matrix_rows),
         max_matrix_columns: args.matrix_side.unwrap_or(default.max_matrix_columns),
@@ -852,6 +944,65 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             )
         }
         #[cfg(feature = "research-sigf4")]
+        "sig-mc" => {
+            use zeebra::grobner::{sig_f4_monte_carlo, SketchZeros};
+            let zeros = args
+                .seed
+                .map_or_else(SketchZeros::from_entropy, SketchZeros::new);
+            let options = zeebra::grobner::sigf4::SigF4Options {
+                parallel_cascade: false,
+                sketch_zeros: Some(SketchZeros {
+                    sketches: args.sketches,
+                    min_reuse: args.sketch_min_reuse.unwrap_or(zeros.min_reuse),
+                    sample: args.sketch_sample.unwrap_or(zeros.sample),
+                    ..zeros
+                }),
+                ..sig_options(args, args.wall)
+            };
+            match sig_f4_monte_carlo(&system, ORDER, &options) {
+                Ok(run) => {
+                    let (g, statistics) = (run.guarantee, &run.statistics);
+                    staged.push((
+                        "failure_bound",
+                        Json::string(format!("{:e}", g.wrong_output_bound())),
+                    ));
+                    staged.push(("seed", Json::string(g.seed.to_string())));
+                    staged.push(("seed_source", Json::string(format!("{:?}", g.seed_source))));
+                    let s = &statistics.sketch;
+                    staged.push((
+                        "sketch",
+                        Json::object([
+                            ("batches", Json::size(s.batches)),
+                            ("tests", Json::size(s.tests)),
+                            ("rows_ruled_zero", Json::size(s.rows_ruled_zero)),
+                            ("failures", Json::int(s.failures)),
+                            ("products", Json::int(s.products)),
+                            ("sampled", Json::size(s.sampled)),
+                            ("sampled_products", Json::int(s.sampled_products)),
+                            ("refreshes", Json::size(s.refreshes)),
+                            ("peak_bytes", Json::size(s.peak_bytes)),
+                            ("capped", Json::Bool(s.capped)),
+                        ]),
+                    ));
+                    if args.stages {
+                        staged.push(("counters", sig_counters(statistics)));
+                    }
+                    staged.push(("batches", Json::size(statistics.batches)));
+                    staged.push((
+                        "peak_live_bytes",
+                        Json::size(statistics.claim_peak_live_bytes),
+                    ));
+                    staged.push(("lane_batches", Json::size(statistics.lane_batches)));
+                    staged.push(("scan_batches", Json::size(statistics.scan_batches)));
+                    (
+                        Ok(Basis::Polynomials(run.basis)),
+                        Some(("SignatureMonteCarlo".to_string(), args.workers)),
+                    )
+                }
+                Err(e) => (Err(format!("{e:?}")), None),
+            }
+        }
+        #[cfg(feature = "research-sigf4")]
         "fallback" => {
             let (result, report) =
                 fallback(&system, &options(args), |wall| sig_options(args, wall));
@@ -930,7 +1081,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             }
         }
         #[cfg(not(feature = "research-sigf4"))]
-        "sig" | "fallback" | "handover" => (
+        "sig" | "sig-mc" | "fallback" | "handover" => (
             Err("Unsupported: built without research-sigf4".to_string()),
             None,
         ),
@@ -1228,71 +1379,181 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
         ("elimination_ns", Json::nanos(s.elimination)),
         ("interreduction_ns", Json::nanos(s.interreduction)),
         ("total_ns", Json::nanos(s.total)),
+        ("elements_added", Json::size(s.elements_added)),
+        (
+            "reduced_basis_elements",
+            Json::size(s.reduced_basis_elements),
+        ),
+        ("interreduction_rows", Json::size(s.interreduction_rows)),
+        (
+            "interreduction_columns",
+            Json::size(s.interreduction_columns),
+        ),
+        (
+            "interreduction_nonzeros",
+            Json::size(s.interreduction_nonzeros),
+        ),
+        (
+            "interreduction_products",
+            Json::int(s.interreduction_products),
+        ),
+        #[cfg(feature = "research-sigf4-split")]
+        ("split_batches", split_batches(&s.split)),
     ])
 }
 
-/// The (characteristic, variable count) shapes the harness builds, read by `solve` and
-/// `instantiated`.
+/// #1567: each batch of the serial cascade, in order, from the `research-sigf4-split` log.
+#[cfg(feature = "research-sigf4-split")]
+fn split_batches(log: &zeebra::grobner::sigf4::SplitLog) -> Json {
+    Json::Array(
+        log.batches
+            .iter()
+            .map(|b| {
+                Json::object([
+                    ("degree", Json::int(b.degree)),
+                    ("targets", Json::size(b.targets)),
+                    ("reducers", Json::size(b.reducers)),
+                    ("columns", Json::size(b.columns)),
+                    ("entries", Json::int(b.entries)),
+                    (
+                        "products",
+                        Json::int(
+                            b.parallel_products + b.serial_reducer_products + b.cascade_products,
+                        ),
+                    ),
+                    ("cascade_products", Json::int(b.cascade_products)),
+                    ("zero_rows", Json::size(b.zero_rows)),
+                    ("elements", Json::size(b.elements)),
+                ])
+            })
+            .collect(),
+    )
+}
+
+/// Every (characteristic, variable count) shape the full harness builds, read through `shapes!`.
 ///
-/// Every field takes 2 to 16 variables. A bracket adds the wider shapes a corpus has at that
-/// field: the M34 public and structural corpora at 2^31 - 1 and 2^64 - 59, dense planted MQ over
-/// GF(31) (#1442), and Eco-18 at the two other 64-bit primes. Each shape is a whole copy of every
-/// engine, about 0.9 MB of machine code and two seconds of a release build
-/// (`docs/research/build-time.md`), so a shape no record has is left out. To run one, add it here.
-macro_rules! shapes {
+/// Every field takes 2 to 16 variables. Some add the wider shapes a corpus has at that field: the
+/// M34 public and structural corpora at 2^31 - 1 and 2^64 - 59, dense planted MQ over GF(31)
+/// (#1442), and Eco-18 at the two other 64-bit primes. Each shape is a whole copy of every engine,
+/// about 0.9 MB of machine code and two seconds of a release build (`docs/research/build-time.md`),
+/// so a shape no record has is left out. To run one, add it here.
+macro_rules! full_shapes {
     ($callback:ident) => {
         $callback! {
-            "2" => Zp2: [],
-            "31" => Zp31: [18, 20, 22, 24, 26],
-            "7681" => PrimeFieldElement32<7681>: [],
-            "32003" => Zp32003: [],
-            "2147483647" => Zp2147483647: [18, 20, 21, 22, 24, 25, 34],
-            "2013265921" => BabyBear: [],
-            "2130706433" => KoalaBear: [],
-            "18446744073709551557" => Zp18446744073709551557: [18, 20, 21, 22, 24, 25, 34],
-            "18446744069414584321" => PrimeFieldElement64<18446744069414584321>: [18],
-            "18446744073709551263" => PrimeFieldElement64<18446744073709551263>: [18],
+            "2" => Zp2: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            "31" => Zp31: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+                           18, 20, 22, 24, 26],
+            "7681" => PrimeFieldElement32<7681>: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            "32003" => Zp32003: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            "2147483647" => Zp2147483647: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+                                           18, 20, 21, 22, 24, 25, 34],
+            "2013265921" => BabyBear: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            "2130706433" => KoalaBear: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            "18446744073709551557" => Zp18446744073709551557:
+                [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 21, 22, 24, 25, 34],
+            "18446744069414584321" => PrimeFieldElement64<18446744069414584321>:
+                [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18],
+            "18446744073709551263" => PrimeFieldElement64<18446744073709551263>:
+                [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18],
             // The pairing scalar fields (#1189) are capability rows: grobx needs p < 2^64.
-            "21888242871839275222246405745257275088548364400416034343698204186575808495617" => Bn254Fr: [],
-            "52435875175126190479447740508185965837690552500527637822603658699938581184513" => Bls12_381Fr: []
+            "21888242871839275222246405745257275088548364400416034343698204186575808495617" => Bn254Fr:
+                [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            "52435875175126190479447740508185965837690552500527637822603658699938581184513" => Bls12_381Fr:
+                [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
         }
     };
 }
 
+/// The shapes of M38's kernel rows (`docs/MILESTONE-SPARSE-LANE.md` §5), which a build with the
+/// `m34-narrow-shapes` feature compiles in place of `full_shapes!` (#1574): Noon-9 (9 variables),
+/// dense MQ-11 (11), Katsura-12, Chandrasekhar-H 12 and dense MQ-12 (12), and Eco-13 (13), at the
+/// two scored 31-bit fields and the 64-bit guard. For development reads only: `tools/bench-job`
+/// refuses a narrow binary in publication mode, by its build stamp.
+macro_rules! kernel_shapes {
+    ($callback:ident) => {
+        $callback! {
+            "2147483647" => Zp2147483647: [9, 11, 12, 13],
+            "2013265921" => BabyBear: [9, 11, 12, 13],
+            "18446744073709551557" => Zp18446744073709551557: [9, 11, 12, 13]
+        }
+    };
+}
+
+/// The shapes this build compiles: `kernel_shapes!` with the `m34-narrow-shapes` feature, else
+/// `full_shapes!`.
+#[cfg(not(feature = "m34-narrow-shapes"))]
+macro_rules! shapes {
+    ($callback:ident) => {
+        full_shapes!($callback)
+    };
+}
+
+#[cfg(feature = "m34-narrow-shapes")]
+macro_rules! shapes {
+    ($callback:ident) => {
+        kernel_shapes!($callback)
+    };
+}
+
+/// A shape list as a predicate on (characteristic, variable count). Compiles no engine; naming
+/// each field type keeps a narrow build's imports in use.
+macro_rules! membership {
+    ($($p:literal => $f:ty: [$($n:literal),*]),*) => {
+        |characteristic: &str, variables: usize| {
+            $(let _ = std::marker::PhantomData::<$f>;)*
+            matches!((characteristic, variables), $($(($p, $n))|*)|*)
+        }
+    };
+}
+
+/// Whether this build has the narrow shape set (`m34-narrow-shapes`, #1574).
+const NARROW_SHAPES: bool = cfg!(feature = "m34-narrow-shapes");
+
+/// The shape set this build compiles, as every reply's `shape_set` reports it.
+const SHAPE_SET: &str = if NARROW_SHAPES {
+    "m34-narrow-shapes"
+} else {
+    "full"
+};
+
 /// Whether `solve` builds an instantiation for a record of this shape.
 fn instantiated(characteristic: &str, variables: usize) -> bool {
-    macro_rules! table {
-        ($($p:literal => $f:ty: [$($wide:literal),*]),*) => {
-            match (characteristic, variables) {
-                $(($p, 2..=16) $(| ($p, $wide))* => true,)*
-                _ => false,
-            }
-        };
+    shapes!(membership)(characteristic, variables)
+}
+
+/// Why a record of this shape cannot run, or `None` when this build has it. `narrow` is whether
+/// the build has the narrow shape set. A shape the full harness has but a narrow build left out
+/// names the feature, so the row fails as a build choice and not as a field the harness lacks.
+fn shape_problem(characteristic: &str, variables: usize, narrow: bool) -> Option<String> {
+    let full = full_shapes!(membership)(characteristic, variables);
+    let built = if narrow {
+        kernel_shapes!(membership)(characteristic, variables)
+    } else {
+        full
+    };
+    match (built, full) {
+        (true, _) => None,
+        (false, true) => Some(format!(
+            "p = {characteristic} with {variables} variables is not compiled into this build: it \
+             was built with `--features m34-narrow-shapes`, which keeps only M38's kernel-row \
+             shapes (`kernel_shapes!` in examples/m34_matrix.rs). Rebuild without the feature"
+        )),
+        (false, false) => Some(format!(
+            "no instantiation for p = {characteristic} with {variables} variables; add the shape \
+             to `full_shapes!` in examples/m34_matrix.rs"
+        )),
     }
-    shapes!(table)
 }
 
 fn solve(record: &Record, args: &Args) -> Result<Vec<(&'static str, Json)>, String> {
     let shape = (record.characteristic.as_str(), record.variables.len());
-    if !instantiated(shape.0, shape.1) {
-        return Err(format!(
-            "no instantiation for p = {} with {} variables; add the shape to `shapes!` in \
-             examples/m34_matrix.rs",
-            shape.0, shape.1
-        ));
+    if let Some(problem) = shape_problem(shape.0, shape.1, NARROW_SHAPES) {
+        return Err(problem);
     }
     macro_rules! dispatch {
-        ($($p:literal => $f:ty: [$($wide:literal),*]),*) => {
+        ($($p:literal => $f:ty: [$($n:literal),*]),*) => {
             match shape {
-                $(($p, 2) => run::<2, $f>(record, args), ($p, 3) => run::<3, $f>(record, args),
-                  ($p, 4) => run::<4, $f>(record, args), ($p, 5) => run::<5, $f>(record, args),
-                  ($p, 6) => run::<6, $f>(record, args), ($p, 7) => run::<7, $f>(record, args),
-                  ($p, 8) => run::<8, $f>(record, args), ($p, 9) => run::<9, $f>(record, args),
-                  ($p, 10) => run::<10, $f>(record, args), ($p, 11) => run::<11, $f>(record, args),
-                  ($p, 12) => run::<12, $f>(record, args), ($p, 13) => run::<13, $f>(record, args),
-                  ($p, 14) => run::<14, $f>(record, args), ($p, 15) => run::<15, $f>(record, args),
-                  ($p, 16) => run::<16, $f>(record, args),
-                  $(($p, $wide) => run::<$wide, $f>(record, args),)*)*
+                $($(($p, $n) => run::<$n, $f>(record, args),)*)*
                 _ => unreachable!("`instantiated` admits a shape `solve` does not build"),
             }
         };
@@ -1306,15 +1567,29 @@ fn main() {
     let args = parse_args(&raw).unwrap_or_else(|e| panic!("{e}"));
     let catalog = std::fs::read_to_string(&args.catalog).unwrap_or_else(|e| panic!("{e}"));
     let record = find_record(&catalog, &args.id).unwrap_or_else(|e| panic!("{e}"));
+    // A shape a narrow build left out is a failed attempt, never a typed refusal: a refusal is a
+    // normal exit that a campaign would score as the engine declining the row (#1574).
+    let shape = (record.characteristic.as_str(), record.variables.len());
+    if NARROW_SHAPES
+        && full_shapes!(membership)(shape.0, shape.1)
+        && !instantiated(shape.0, shape.1)
+    {
+        let problem = shape_problem(shape.0, shape.1, true).unwrap_or_default();
+        panic!("{}: {problem}", record.id);
+    }
     let mut fields = vec![
         ("id", Json::string(&record.id)),
         ("digest", Json::string(&record.digest)),
         ("characteristic", Json::string(&record.characteristic)),
         ("engine", Json::string(&args.engine)),
+        ("shape_set", Json::string(SHAPE_SET)),
         ("workers", Json::size(args.workers)),
         ("lane31", args.lane31.map_or(Json::Null, Json::Bool)),
         ("lane64", args.lane64.map_or(Json::Null, Json::Bool)),
         ("reference_pairs", Json::Bool(args.reference_pairs)),
+        ("syzygy_levels", Json::Bool(args.syzygy_levels)),
+        ("table_prefetch", Json::string(&args.table_prefetch)),
+        ("narrow_columns", Json::Bool(args.narrow_columns)),
     ];
     match solve(&record, &args) {
         Ok(solved) => fields.extend(solved),
@@ -1331,7 +1606,7 @@ fn main() {
     println!("{}", Json::object(fields).to_json().replace('\n', ""));
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "m34-narrow-shapes")))]
 mod tests {
     use super::*;
 
@@ -1712,6 +1987,56 @@ mod tests {
         }
         assert!(field_of(&exact, "screening").is_none());
         assert!(args(&["--seed", "x"]).is_err());
+    }
+
+    /// #1184: the signature Monte Carlo engine returns the exact route's digest, states its bound
+    /// and seed, and reports what the sketch did under its flags. #1496: above one worker it is
+    /// refused.
+    #[cfg(feature = "research-sigf4")]
+    #[test]
+    fn the_signature_monte_carlo_engine_states_its_bound_and_keeps_the_basis() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let reply = |extra: &[&str]| solve(&record, &args(extra).unwrap()).unwrap();
+        let text = |out: &[(&'static str, Json)], key: &str| {
+            field_of(out, key).unwrap().as_str().unwrap().to_string()
+        };
+        let exact = reply(&["--engine", "sig"]);
+        let flags = ["--sketches", "3", "--sketch-min-reuse", "0"];
+        let fixed = reply(&[&["--engine", "sig-mc", "--seed", "7"], &flags[..]].concat());
+        let team = reply(&["--engine", "sig-mc"]);
+        let refused = reply(&["--engine", "sig-mc", "--workers", "4"]);
+        assert_eq!(text(&refused, "status"), "refused");
+        assert!(text(&refused, "error").contains("one worker"));
+        for out in [&fixed, &team] {
+            assert_eq!(text(out, "basis_sha256"), text(&exact, "basis_sha256"));
+            let bound: f64 = text(out, "failure_bound").parse().unwrap();
+            assert!(bound > 0.0 && bound <= 0.5_f64.powi(40));
+            assert_eq!(text(out, "route"), "SignatureMonteCarlo");
+            let sketch = field_of(out, "sketch").expect("sketch");
+            for key in [
+                "batches",
+                "tests",
+                "rows_ruled_zero",
+                "failures",
+                "products",
+            ] {
+                assert!(sketch.get(key).and_then(Json::as_int).is_some(), "{key}");
+            }
+        }
+        assert_eq!(
+            (text(&fixed, "seed"), text(&fixed, "seed_source")),
+            ("7".to_string(), "Fixed".to_string())
+        );
+        assert_eq!(text(&team, "seed_source"), "Entropy");
+        let tests = |out: &[(&'static str, Json)]| {
+            field_of(out, "sketch")
+                .unwrap()
+                .get("tests")
+                .and_then(Json::as_int)
+        };
+        assert!(tests(&fixed) > Some(0), "an ungated sketch tests rows");
+        assert!(field_of(&exact, "sketch").is_none());
+        assert!(args(&["--sketches", "x"]).is_err());
     }
 
     /// #1324: the handover engine returns the exact route's digest under a stated bound, at a
@@ -2147,6 +2472,9 @@ mod tests {
                     lane_min_reuse: None,
                     no_column_scan: false,
                     no_lead_index: false,
+                    syzygy_levels: false,
+                    narrow_columns: false,
+                    interreduction_lane: false,
                     reference_pairs: false,
                     lane16: false,
                     lane_min_entries: 0,
@@ -2159,10 +2487,16 @@ mod tests {
                     carry: None,
                     task: Task::GrevlexBasis,
                     seed: None,
+                    sketches: None,
+                    sketch_min_reuse: None,
+                    sketch_sample: None,
+
                     lane_census: None,
                     column_basis: false,
                     id_terms: None,
                     shared_coefficients: None,
+                    packed_keys: false,
+                    table_prefetch: "off".to_string(),
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();
@@ -2311,7 +2645,55 @@ mod tests {
         let record = find_record(&CATALOG.replace("2147483647", "65537"), "x@p31").unwrap();
         let error = solve(&record, &args(&[]).unwrap()).unwrap_err();
         assert!(error.contains("p = 65537 with 2 variables"), "{error}");
-        assert!(error.contains("shapes!"), "{error}");
+        assert!(error.contains("`full_shapes!`"), "{error}");
+    }
+
+    /// #1574: the narrow set is M38's kernel rows (Noon-9, dense MQ-11 and MQ-12, Katsura-12,
+    /// Chandrasekhar-H 12, Eco-13) at 2^31 - 1, BabyBear and 2^64 - 59, and nothing the full
+    /// harness lacks.
+    #[test]
+    fn the_narrow_set_is_the_kernel_rows_inside_the_full_set() {
+        let kernel = kernel_shapes!(membership);
+        let full = full_shapes!(membership);
+        let mut narrow = Vec::new();
+        for p in PRIMES {
+            for n in 0..64 {
+                if kernel(p, n) {
+                    assert!(full(p, n), "{p} {n}");
+                    narrow.push((p, n));
+                }
+            }
+        }
+        let mut expected = Vec::new();
+        for p in ["2147483647", "2013265921", "18446744073709551557"] {
+            for n in [9, 11, 12, 13] {
+                expected.push((p, n));
+            }
+        }
+        narrow.sort();
+        expected.sort();
+        assert_eq!(narrow, expected);
+        assert_eq!((NARROW_SHAPES, SHAPE_SET), (false, "full"));
+    }
+
+    /// #1574: in a narrow build, a shape only the full harness has names the feature to drop; one
+    /// neither has still says where to add it; a kernel shape runs.
+    #[test]
+    fn a_shape_the_narrow_build_left_out_names_the_feature() {
+        let left_out = shape_problem("2147483647", 2, true).unwrap();
+        assert!(
+            left_out.contains("--features m34-narrow-shapes"),
+            "{left_out}"
+        );
+        assert!(
+            left_out.contains("p = 2147483647 with 2 variables"),
+            "{left_out}"
+        );
+        let absent = shape_problem("65537", 12, true).unwrap();
+        assert!(absent.contains("`full_shapes!`"), "{absent}");
+        assert!(!absent.contains("m34-narrow-shapes"), "{absent}");
+        assert_eq!(shape_problem("2013265921", 13, true), None);
+        assert_eq!(shape_problem("2147483647", 2, false), None);
     }
 
     /// The (characteristic, variable count) of every object under `value` that states both.
@@ -2387,5 +2769,44 @@ mod tests {
             found.iter().any(|(p, n)| p == "31" && *n == 26),
             "the walk did not reach research/1442-campaign/manifest.json"
         );
+    }
+}
+
+/// What a `--features m34-narrow-shapes` build runs (#1574). The module above needs shapes this
+/// build leaves out, so it is compiled only without the feature.
+#[cfg(all(test, feature = "m34-narrow-shapes"))]
+mod narrow_tests {
+    use super::*;
+
+    /// The build compiles the kernel shapes and nothing else, and says so.
+    #[test]
+    fn only_the_kernel_shapes_are_built() {
+        assert_eq!(SHAPE_SET, "m34-narrow-shapes");
+        for n in 0..64 {
+            for p in ["2147483647", "2013265921", "18446744073709551557", "31"] {
+                assert_eq!(
+                    instantiated(p, n),
+                    kernel_shapes!(membership)(p, n),
+                    "{p} {n}"
+                );
+            }
+        }
+        assert!(instantiated("2013265921", 13) && !instantiated("2147483647", 2));
+    }
+
+    /// A record whose shape this build left out is an error naming the feature.
+    #[test]
+    fn a_left_out_shape_names_the_feature() {
+        let catalog = r#"[{"schema":"corpus-instance-v1","id":"x@p31","order":"grevlex",
+            "field":{"characteristic":"2147483647","extension_degree":1,"defining_polynomial":[]},
+            "variables":["x1","x2"],"normalized_input_digest":"d",
+            "equations":[[{"exponents":[1,0],"coefficient":["1"]}]]}]"#;
+        let record = find_record(catalog, "x@p31").unwrap();
+        let raw: Vec<String> = ["--catalog", "c.json", "--id", "x@p31"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let error = solve(&record, &parse_args(&raw).unwrap()).unwrap_err();
+        assert!(error.contains("--features m34-narrow-shapes"), "{error}");
     }
 }

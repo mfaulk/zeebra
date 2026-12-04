@@ -238,7 +238,9 @@ pub fn f4_decomposed<const N: usize, F: FiniteField>(
         }
     }
 
-    retained.sort_by(|a, b| order.cmp(&b.leading_monomial(order), &a.leading_monomial(order)));
+    crate::sorting::sort_by_monomial_descending(&mut retained, order, |p| {
+        p.leading_monomial(order)
+    });
     (Ok(retained), report)
 }
 

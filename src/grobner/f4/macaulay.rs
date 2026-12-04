@@ -245,7 +245,7 @@ impl<const N: usize, F: FiniteField> MacaulayMatrix<N, F> {
         // including them would give the comparator a tie-break to apply and make the sort's output
         // depend on it. There is no tie to break, and a comparator that says so is the one the
         // unstable sort is licensed by.
-        sorted.sort_unstable_by(|a, b| order.cmp(&b.0, &a.0));
+        crate::sorting::sort_handles_descending(&mut sorted, order);
         timings.sort = clock.lap();
 
         // Handle to column: a flat array, in place of #330's `MonomialMap<N, usize>`. The handle is
@@ -466,17 +466,22 @@ impl<const N: usize, F: FiniteField> MacaulayMatrix<N, F> {
     pub fn partition_reducers_first(&mut self) -> usize {
         // A reducer row is nonzero, so `leading_column` is `Some`; the fallback keeps the key
         // total rather than asserting here, which [`super::structured`] does with a better message.
-        let mut arrangement: Vec<usize> = (0..self.rows.len()).collect();
-        arrangement.sort_by_key(|&index| match self.rows[index].kind {
-            RowKind::Reducer => (
-                0,
-                self.matrix
-                    .row(index)
-                    .leading_column()
-                    .unwrap_or(usize::MAX),
-            ),
-            RowKind::PairComponent { .. } => (1, index),
-        });
+        let keys: Vec<(u8, usize)> = self
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(index, row)| match row.kind {
+                RowKind::Reducer => (
+                    0,
+                    self.matrix
+                        .row(index)
+                        .leading_column()
+                        .unwrap_or(usize::MAX),
+                ),
+                RowKind::PairComponent { .. } => (1, index),
+            })
+            .collect();
+        let arrangement = crate::sorting::positions_by_key(&keys);
 
         let mut origins: Vec<PreprocessedRow<N>> = Vec::with_capacity(arrangement.len());
         let mut coefficients: Vec<SparseRow<F>> = Vec::with_capacity(arrangement.len());
@@ -513,23 +518,22 @@ impl<const N: usize, F: FiniteField> MacaulayMatrix<N, F> {
                 taken[*lead] = true;
             }
         }
-        let mut group = vec![0u8; self.rows.len()];
+        let mut group = vec![(0u8, 0usize); self.rows.len()];
         let mut promoted = 0;
         for (index, (lead, origin)) in leads.iter().zip(&self.rows).enumerate() {
             if origin.kind == RowKind::Reducer {
                 continue;
             }
-            group[index] = 2;
+            group[index].0 = 2;
             if let Some(lead) = *lead {
                 if !taken[lead] {
                     taken[lead] = true;
-                    group[index] = 1;
+                    group[index].0 = 1;
                     promoted += 1;
                 }
             }
         }
-        let mut arrangement: Vec<usize> = (0..self.rows.len()).collect();
-        arrangement.sort_by_key(|&index| (group[index], index));
+        let arrangement = crate::sorting::positions_by_key(&group);
         let origins: Vec<PreprocessedRow<N>> =
             arrangement.iter().map(|&index| self.rows[index]).collect();
         let matrix_rows = self.matrix.rows_mut();

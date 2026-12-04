@@ -440,7 +440,7 @@ pub(super) fn closure<const N: usize, F: FiniteField>(
     // Columns descending by the order, so a column index below another means a larger monomial and
     // a single forward pass suffices.
     let mut columns: Vec<Monomial<N>> = reducer_of.keys().copied().collect();
-    columns.sort_by(|a, b| order.cmp(b, a));
+    crate::sorting::sort_monomials_descending(&mut columns, order);
     let column_of: MonomialMap<N, usize> = columns
         .iter()
         .enumerate()
@@ -455,7 +455,7 @@ pub(super) fn closure<const N: usize, F: FiniteField>(
                     .iter()
                     .map(|(support, coefficient)| (column_of[support], *coefficient))
                     .collect();
-                row.sort_unstable_by_key(|(column, _)| *column);
+                crate::sorting::sort_entries(&mut row);
                 row
             })
         })

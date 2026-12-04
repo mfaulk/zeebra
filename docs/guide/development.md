@@ -270,6 +270,14 @@ bash tools/ci-research.sh <set>
 cargo bench --profile ci-release -- --test
 ```
 
+**A change that merges behind a switch is read with the switch off first** (#1602). Build
+`m34_matrix` with `--release` at the milestone's frozen baseline and at the branch, and run them
+as paired one-worker arms of one development-mode job with
+`research/1602-main-vs-z0/chain.py manifest` (its README has the commands; about fifteen bench
+minutes). The change merges only if no row's interval lies wholly above 1.01 of the baseline.
+Equal digests do not show this: `packed_keys` merged off with equal digests and cost the default
+route 1.0–4.6%.
+
 Other CI commands:
 
 ```sh
@@ -501,7 +509,7 @@ body of `f4_reported`, then the same command.
 | | `release` | 0 | 387 s, 393 s | 383 s |
 | | `release` | 1 | 445 s | 176 s |
 
-Three things to take from it:
+Four things to take from it:
 
 - **Without incremental compilation an edit is a full rebuild**, in every profile. With it a
   library edit is 30 s under `release` for `--lib` or a small example. So set `CARGO_INCREMENTAL=1`
@@ -513,10 +521,23 @@ Three things to take from it:
   501–519 s cold before #1462 narrowed the list from 265 shapes to 201, and 585–595 s in a shell
   that exports `CARGO_INCREMENTAL=1`. Add a shape for a row that needs it and not otherwise
   (`docs/guide/benchmarking.md`, *Catalog records for generated rows*).
+- **For a development read on M38's kernel rows, `--features m34-narrow-shapes`** builds 12 shapes
+  instead of 201: 4.3× less CPU and 4× less wall from cold on the laptop
+  ([`narrow-shape-set.md`](../research/narrow-shape-set.md)). Never for a milestone or publication
+  read; `tools/bench-job` refuses it there (`docs/guide/benchmarking.md`, *Catalog records for
+  generated rows*).
 - **The ceiling to hold is 7 minutes** for a cold `--release --example m34_matrix` at `-j24` with
   `CARGO_INCREMENTAL=0`. Nothing enforces it. More codegen units, more jobs and another LTO mode
   were measured and do not move it, and the link is already mold; what would is in
   `build-time.md` §5.
+- **Sort in generic code through `src/sorting.rs`** (#1546,
+  [`sort-copies.md`](../research/sort-copies.md)). A `sort_by` written in a function generic over
+  `N` and `F` is compiled once per shape even when it sorts indices or monomials, because the
+  closure's type carries both. That was 36 sorts per shape and 40% of the harness's machine code.
+  The helpers there take only the parameters their elements need. A polynomial sorted by leading
+  monomial goes through `sort_by_monomial_descending`, which also computes each key once. On a
+  laptop the change cut a fifth of the cold harness build's CPU and 8% of its wall. The table
+  above is still the bench host's figures from before it.
 
 At runtime `release` costs nothing measurable on a typical F4 row, 7–15% on `cyclic-7`, and
 **20–39% on arithmetic over the multi-limb prime fields** (BN254, BLS12-381, the 68-bit primes).

@@ -129,6 +129,7 @@ is its degree, the number of points over the algebraic closure counted with mult
 | `-t`, `--threads <n>` | Worker threads. Default: every available core |
 | `--time-limit <s>` | Stop after this many seconds, with exit status 3 |
 | `--conversion <s>` | FGLM route: `adaptive` (default), `classical` or `wiedemann` |
+| `--engine <e>` | How a graded basis is computed: `f4`, conventional F4 (default), or `adaptive`, the dispatcher, which takes the signature engine where it expects it to win and conventional F4 elsewhere. Both are exact; not with `--probabilistic` |
 | `--probabilistic` | Compute the basis by Monte Carlo F4, for `gb`, `lex`, `eliminant` and `one-solution` |
 | `--error-bound <p>` | With `--probabilistic`: the whole-call bound, a probability such as `1e-12` or `2^-k`. Default `2^-32` |
 | `--seed <n>` | With `--probabilistic`: a fixed seed, so the run can be reproduced. Default: drawn from the operating system |

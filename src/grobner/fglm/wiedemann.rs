@@ -329,12 +329,8 @@ fn reconstruct<const N: usize, F: FiniteField>(
     if !certified? {
         return Ok(Err(WiedemannFallback::VerificationFailed.into()));
     }
-    result.sort_by(|a, b| {
-        MonomialOrder::Lexicographic.cmp(
-            &b.leading_monomial(MonomialOrder::Lexicographic),
-            &a.leading_monomial(MonomialOrder::Lexicographic),
-        )
-    });
+    let lex = MonomialOrder::Lexicographic;
+    crate::sorting::sort_by_monomial_descending(&mut result, lex, |p| p.leading_monomial(lex));
     Ok(Ok(result))
 }
 

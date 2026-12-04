@@ -12,11 +12,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::sketch::{PivotRows, Verdict};
+#[cfg(any(test, feature = "research-sigf4"))]
+use super::HeldBytes;
 use super::{
     claim::{Claim, Kind, Stop},
     signature::{divides, mask, Signature, SyzygySource, SyzygyStore},
     table::{hash, MonomialTable},
-    SigF4Error, SigF4Options, SigF4Statistics,
+    SigF4Error, SigF4Options, SigF4Statistics, TablePrefetch,
 };
 use crate::{
     fields::{ConcurrentJob, PreparedFactor},
@@ -32,7 +35,7 @@ use crate::{
             F4Error, F4Options,
         },
     },
-    linalg::lane::{Lane, LaneRow, LaneWorkspace},
+    linalg::lane::{annihilator::RowRef, Lane, LaneRow, LaneWorkspace},
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -203,6 +206,9 @@ impl<const N: usize, F: FiniteField> Terms<N, F> {
     }
 }
 
+/// Terms a [`TablePrefetch::Batched`] group hints before interning them (#1410).
+const PREFETCH_BATCH: usize = 16;
+
 /// A row source's terms, borrowed: an input's or an element's (`Terms`).
 #[derive(Clone, Copy)]
 enum View<'a, const N: usize, F> {
@@ -250,9 +256,9 @@ impl<'a, const N: usize, F: FiniteField> View<'a, N, F> {
         }
     }
 
-    /// `(monomial, hash)` per term from `from` on, for the research instruments' product
-    /// iterators: borrowed by default, collected from the table under id-backed terms.
-    #[cfg(any(feature = "research-adjacent", feature = "research-sigf4-split"))]
+    /// `(monomial, hash)` per term from `from` on, for the symbolic-split instrument's product
+    /// iterator: borrowed by default, collected from the table under id-backed terms.
+    #[cfg(feature = "research-sigf4-split")]
     fn products(self, table: &MonomialTable<N>, from: usize) -> Products<'a, N, F> {
         match self {
             View::Full(terms, hashes) => Products::Full(terms[from..].iter().zip(&hashes[from..])),
@@ -280,27 +286,126 @@ impl<'a, const N: usize, F: FiniteField> View<'a, N, F> {
     ) {
         match self {
             View::Full(terms, hashes) => {
-                for ((m, _), &h) in terms[from..].iter().zip(&hashes[from..]) {
-                    row.push(table.intern(*m * *mult, h.wrapping_add(hm), work));
+                let (terms, hashes) = (&terms[from..], &hashes[from..]);
+                match table.prefetch_mode() {
+                    TablePrefetch::Off => {
+                        for ((m, _), &h) in terms.iter().zip(hashes) {
+                            row.push(table.intern(*m * *mult, h.wrapping_add(hm), work));
+                        }
+                    }
+                    TablePrefetch::Rolling(d) => {
+                        for &h in hashes.iter().take(d) {
+                            table.prefetch_home(h.wrapping_add(hm));
+                        }
+                        for (k, ((m, _), &h)) in terms.iter().zip(hashes).enumerate() {
+                            if let Some(&ahead) = hashes.get(k + d) {
+                                table.prefetch_home(ahead.wrapping_add(hm));
+                            }
+                            row.push(table.intern(*m * *mult, h.wrapping_add(hm), work));
+                        }
+                    }
+                    TablePrefetch::Batched => {
+                        for (terms, hashes) in terms
+                            .chunks(PREFETCH_BATCH)
+                            .zip(hashes.chunks(PREFETCH_BATCH))
+                        {
+                            for &h in hashes {
+                                table.prefetch_home(h.wrapping_add(hm));
+                            }
+                            for ((m, _), &h) in terms.iter().zip(hashes) {
+                                row.push(table.intern(*m * *mult, h.wrapping_add(hm), work));
+                            }
+                        }
+                    }
                 }
             }
-            View::Ids(ids, _) => {
-                for &id in &ids[from..] {
-                    row.push(table.intern_times(id, mult, hm, work));
+            View::Ids(ids, _) => match table.pack(mult) {
+                None => {
+                    let ids = &ids[from..];
+                    match table.prefetch_mode() {
+                        TablePrefetch::Off => {
+                            for &id in ids {
+                                row.push(table.intern_times(id, mult, hm, work));
+                            }
+                        }
+                        // A term's home slot needs its entry's hash, so the entry is hinted
+                        // twice as far ahead as the slot.
+                        TablePrefetch::Rolling(d) => {
+                            for &id in ids.iter().take(2 * d) {
+                                table.prefetch_entry(id);
+                            }
+                            for &id in ids.iter().take(d) {
+                                table.prefetch_home(table.hash_of(id).wrapping_add(hm));
+                            }
+                            for (k, &id) in ids.iter().enumerate() {
+                                if let Some(&far) = ids.get(k + 2 * d) {
+                                    table.prefetch_entry(far);
+                                }
+                                if let Some(&near) = ids.get(k + d) {
+                                    table.prefetch_home(table.hash_of(near).wrapping_add(hm));
+                                }
+                                row.push(table.intern_times(id, mult, hm, work));
+                            }
+                        }
+                        TablePrefetch::Batched => {
+                            for chunk in ids.chunks(PREFETCH_BATCH) {
+                                for &id in chunk {
+                                    table.prefetch_entry(id);
+                                }
+                                for &id in chunk {
+                                    table.prefetch_home(table.hash_of(id).wrapping_add(hm));
+                                }
+                                for &id in chunk {
+                                    row.push(table.intern_times(id, mult, hm, work));
+                                }
+                            }
+                        }
+                    }
                 }
-            }
+                Some(key) => {
+                    for &id in &ids[from..] {
+                        row.push(table.intern_times_packed(id, mult, key, hm, work));
+                    }
+                }
+            },
         }
     }
 }
 
+#[cfg(feature = "research-adjacent")]
+impl<const N: usize, F: FiniteField> super::adjacent::RowTerms<N> for View<'_, N, F> {
+    fn len(self) -> usize {
+        View::len(self)
+    }
+
+    /// [`View::intern_times`]'s product and probe for term `k`, without the batch-local step.
+    #[inline]
+    fn product_id(
+        self,
+        table: &mut MonomialTable<N>,
+        k: usize,
+        mult: &Monomial<N>,
+        hm: u64,
+    ) -> u32 {
+        let (m, h) = match self {
+            View::Full(terms, hashes) => (terms[k].0 * *mult, hashes[k].wrapping_add(hm)),
+            View::Ids(ids, _) => (
+                *table.mono(ids[k]) * *mult,
+                table.hash_of(ids[k]).wrapping_add(hm),
+            ),
+        };
+        table.find_or_insert(m, h)
+    }
+}
+
 /// [`View::products`].
-#[cfg(any(feature = "research-adjacent", feature = "research-sigf4-split"))]
+#[cfg(feature = "research-sigf4-split")]
 enum Products<'a, const N: usize, F> {
     Full(std::iter::Zip<std::slice::Iter<'a, (Monomial<N>, F)>, std::slice::Iter<'a, u64>>),
     Ids(std::vec::IntoIter<(Monomial<N>, u64)>),
 }
 
-#[cfg(any(feature = "research-adjacent", feature = "research-sigf4-split"))]
+#[cfg(feature = "research-sigf4-split")]
 impl<const N: usize, F> Iterator for Products<'_, N, F> {
     type Item = (Monomial<N>, u64);
 
@@ -319,7 +424,7 @@ impl<const N: usize, F> Iterator for Products<'_, N, F> {
     }
 }
 
-#[cfg(any(feature = "research-adjacent", feature = "research-sigf4-split"))]
+#[cfg(feature = "research-sigf4-split")]
 impl<const N: usize, F> ExactSizeIterator for Products<'_, N, F> {}
 
 /// What a pending signature reduces: an input, or `mult·element` (the pair's larger half), where
@@ -335,6 +440,12 @@ enum Source {
 struct Pending<const N: usize> {
     sig: Signature<N>,
     source: Source,
+}
+
+/// Ascending by signature, ties in arrival order. Outside the engine so that it is compiled once
+/// per `N` (#1546).
+fn sort_pending<const N: usize>(entries: &mut [Pending<N>], order: MonomialOrder) {
+    entries.sort_by(|a, b| a.sig.cmp_in(&b.sig, order));
 }
 
 /// One row of a batch matrix: `mult · source` with signature `sig`.
@@ -391,6 +502,8 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     wall: Option<(Instant, Duration)>,
     /// The batch before this one, for the 31-bit lane's rule.
     lane_reuse: LaneReuse,
+    /// #1184: the Monte Carlo zero test's state for this call, when the options carry one.
+    sketch: Option<super::sketch::SketchRun>,
     stats: &'a mut SigF4Statistics,
     #[cfg(feature = "research-sigf4-usage")]
     usage: super::usage::UsageLog<N>,
@@ -408,7 +521,19 @@ pub(super) fn run<const N: usize, F: FiniteField>(
     options: &SigF4Options,
     stats: &mut SigF4Statistics,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error> {
+    refuse_sketch(options)?;
     run_to(generators, order, options, stats, None)
+}
+
+/// The exact entry points' refusal of [`SigF4Options::sketch_zeros`] (#1184).
+pub(super) fn refuse_sketch(options: &SigF4Options) -> Result<(), SigF4Error> {
+    match options.sketch_zeros {
+        Some(_) => Err(SigF4Error::Unsupported {
+            reason: "sketch_zeros is accepted only by sig_f4_monte_carlo, whose result says it \
+                     is probabilistic",
+        }),
+        None => Ok(()),
+    }
 }
 
 /// A stopped prefix (#1324): the degree finished, the signature basis's size, and the carry's
@@ -458,6 +583,11 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     if inputs.is_empty() {
         return Ok(Output::Polynomials(Vec::new()));
     }
+    if options.sketch_zeros.is_some() && options.parallel_cascade {
+        return Err(SigF4Error::Unsupported {
+            reason: "the sketch zero test runs in the serial cascade only",
+        });
+    }
     #[cfg(any(test, feature = "research-sigf4"))]
     if options.false_zero.is_some() && options.parallel_cascade {
         return Err(SigF4Error::Unsupported {
@@ -482,7 +612,11 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         by_index: vec![Vec::new(); inputs.len()],
         ratio_rank: Vec::new(),
         by_ratio: Vec::new(),
-        syzygies: SyzygyStore::new(inputs.len()),
+        syzygies: if options.syzygy_levels {
+            SyzygyStore::with_levels(inputs.len())
+        } else {
+            SyzygyStore::new(inputs.len())
+        },
         basis: Vec::new(),
         lead_masks: Vec::new(),
         lead_index: lead_index::LeadIndex::default(),
@@ -490,7 +624,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         queue: BTreeMap::new(),
         pending: 0,
         new_leads: 0,
-        table: MonomialTable::default(),
+        table: MonomialTable::new(options.packed_keys).with_prefetch(options.table_prefetch),
         column_ids: Vec::new(),
         wall: options.max_wall_time.map(|budget| (started, budget)),
         input_hashes: inputs
@@ -499,6 +633,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
             .collect(),
         inputs,
         lane_reuse: LaneReuse::default(),
+        sketch: options.sketch_zeros.map(super::sketch::SketchRun::new),
         stats,
         #[cfg(feature = "research-sigf4-usage")]
         usage: Default::default(),
@@ -699,6 +834,11 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         + engine.stats.peak_pending * size_of::<Pending<N>>()
         + engine.table.bytes()
         + hash_bytes;
+    #[cfg(test)]
+    {
+        engine.stats.table_packed = engine.table.is_packed();
+        engine.stats.table_prefetches = engine.table.prefetches();
+    }
     #[cfg(feature = "research-adjacent")]
     if let Some(census) = engine.adjacent.take() {
         engine.stats.adjacent = census.batches;
@@ -901,7 +1041,7 @@ fn sorted_monic<const N: usize, F: FiniteField>(
     order: MonomialOrder,
 ) -> Vec<(Monomial<N>, F)> {
     let mut terms: Vec<(Monomial<N>, F)> = p.terms().iter().map(|(m, c)| (*m, *c)).collect();
-    terms.sort_by(|a, b| order.cmp(&b.0, &a.0));
+    crate::sorting::sort_terms_descending(&mut terms, order);
     let inverse = terms[0].1.inverse();
     for (_, c) in &mut terms {
         *c *= inverse;
@@ -1139,7 +1279,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(feature = "research-sigf4-usage")]
         let before = (self.stats.symbolic, self.stats.elimination);
         let order = self.order;
-        entries.sort_by(|a, b| a.sig.cmp_in(&b.sig, order));
+        sort_pending(&mut entries, order);
         let mut targets: Vec<Row<N>> = Vec::new();
         let mut start = 0;
         while start < entries.len() {
@@ -1237,13 +1377,25 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             census.begin(targets[0].sig.degree(), &columns, built);
             std::mem::take(&mut self.stats.claim_peak_live_bytes)
         });
+        #[cfg(feature = "research-sigf4-split")]
+        let zero_before = self.stats.zero_rows;
         let mut reuse = LaneReuse {
             products: self.stats.coefficient_products,
             targets: targets.len() as u64,
             entries: handles.iter().map(|h| h.len() as u64).sum(),
         };
+        let zero_products = self.stats.products_on_zero_rows;
+        let zero_rows = self.stats.zero_rows;
         let new = self.eliminate(&columns, &rows, handles, reducer_count, targets.len());
         reuse.products = self.stats.coefficient_products - reuse.products;
+        if let Some(run) = self.sketch.as_mut() {
+            let zero_products = self.stats.products_on_zero_rows - zero_products;
+            let zero_rows = self.stats.zero_rows - zero_rows;
+            run.observe(zero_products, zero_rows, reuse.targets, reuse.entries);
+            // Rows the zero test ruled cost nothing; the reuse rules read about what they would
+            // have.
+            reuse.products += std::mem::take(&mut run.skipped);
+        }
         self.lane_reuse = reuse;
         #[cfg(feature = "research-reuse")]
         if let Some(earlier) = earlier_peak {
@@ -1259,6 +1411,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         let new = new?;
+        #[cfg(feature = "research-sigf4-split")]
+        if self.stats.split.batches.len() == self.stats.batches {
+            if let Some(split) = self.stats.split.batches.last_mut() {
+                split.degree = targets[0].sig.degree();
+                split.zero_rows = self.stats.zero_rows - zero_before;
+                split.elements = new.len();
+            }
+        }
 
         let clock = Instant::now();
         if self.options.check_signatures {
@@ -1342,12 +1502,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             #[cfg(feature = "research-adjacent")]
             if let Some(adjacent) = self.adjacent.as_mut() {
                 let mut row = Vec::with_capacity(terms.len());
-                let products = terms.products(&self.table, 0);
                 let key = (source_key(t.source), t.mult);
                 adjacent.row(
                     &mut self.table,
                     key,
-                    products,
+                    terms,
                     (t.mult, hm),
                     None,
                     &mut work,
@@ -1411,13 +1570,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             row.push(lead);
             #[cfg(feature = "research-adjacent")]
             if let Some(adjacent) = self.adjacent.as_mut() {
-                let products = terms.products(&self.table, 0);
                 let key = (source_key(RowSource::Element(id)), mult);
                 let lead = Some(column);
                 adjacent.row(
                     &mut self.table,
                     key,
-                    products,
+                    terms,
                     (mult, hm),
                     lead,
                     &mut work,
@@ -1459,8 +1617,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let order = self.order;
         let ids = work;
         let work: Vec<Monomial<N>> = ids.iter().map(|&id| *self.table.mono(id)).collect();
-        let mut by_position: Vec<u32> = (0..work.len() as u32).collect();
-        by_position.sort_unstable_by(|&a, &b| order.cmp(&work[b as usize], &work[a as usize]));
+        let by_position = crate::sorting::positions_descending(&work, order);
         let mut position = vec![0u32; work.len()];
         for (k, &id) in by_position.iter().enumerate() {
             position[id as usize] = k as u32;
@@ -1588,11 +1745,20 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }
             }
         }
+        #[cfg(any(test, feature = "research-sigf4"))]
+        let handle_bytes: usize = handles.iter().map(|h| vec_bytes(h)).sum();
         // #1415: a shared reducer row keeps its handles, which are its columns, and takes no copy
-        // of its element's coefficients; only the targets are built as field rows here.
+        // of its element's coefficients; only the targets are built as field rows here. #1542:
+        // narrowed first, so the block is never held in four bytes beside the targets.
+        let ncols = columns.len();
         let mut handles = handles;
-        let reducer_columns: Vec<Vec<u32>> = if self.shares_coefficients() {
-            handles.split_off(target_count)
+        let reducer_columns: Vec<RowColumns> = if self.shares_coefficients() {
+            let narrow = narrows(self.options, ncols);
+            handles
+                .split_off(target_count)
+                .into_iter()
+                .map(|columns| RowColumns::new(columns, narrow))
+                .collect()
         } else {
             Vec::new()
         };
@@ -1601,7 +1767,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .zip(handles)
             .map(|(row, handles)| self.terms_of(row.source).entries(handles, |h| h))
             .collect();
-        let ncols = columns.len();
         let mut reducer_at: Vec<u32> = vec![NONE; ncols];
         let mut reducer_rows: Vec<Vec<(u32, F)>> = sparse_rows.split_off(target_count);
         let reducer_sigs: Vec<Signature<N>> = rows[target_count..].iter().map(|r| r.sig).collect();
@@ -1615,13 +1780,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             reducer_at[entries[0].0 as usize] = k as u32;
         }
         for (k, columns) in reducer_columns.iter().enumerate() {
-            reducer_at[columns[0] as usize] = k as u32;
+            reducer_at[columns.lead() as usize] = k as u32;
         }
 
         // #945, #1183, #1408: the reducer block in lane form, when the options and the field
         // allow it and the batch is large enough (#1123). A field has at most one of the lanes.
         let entries: usize = reducer_rows.iter().map(Vec::len).sum::<usize>()
-            + reducer_columns.iter().map(Vec::len).sum::<usize>()
+            + reducer_columns.iter().map(RowColumns::len).sum::<usize>()
             + targets.iter().map(|t| t.1.len()).sum::<usize>();
         let small = || {
             self.options
@@ -1708,7 +1873,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .into_iter()
                 .zip(&rows[target_count..])
                 .map(|(columns, row)| {
-                    let row = self.terms_of(row.source).entries(columns, |h| h);
+                    let row = self
+                        .terms_of(row.source)
+                        .entries(columns.into_wide(), |h| h);
                     LaneRow::from_monic(lane, lane.kernel(), &row)
                 })
                 .collect(),
@@ -1850,6 +2017,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 order,
             )
         });
+        let mut zero_test = match self.sketch.as_mut() {
+            Some(run) if run.admits(target_count, entries) => {
+                run.begin::<N, F>(block.sigs, block.at, order)
+            }
+            _ => None,
+        };
         let mut next = 0;
         loop {
             let from_targets = match (targets.get(next), promoted.last()) {
@@ -1899,7 +2072,20 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             let mut cascade = 0u64;
             #[cfg(feature = "research-lane-census")]
             super::lane_census::row_begin(entries.len());
-            let (mut out, later) = workspace.reduce_pivots(&entries, |c| {
+            // #1184: a row the zero test rules is settled as zero without being reduced.
+            let verdict = zero_test.as_mut().map(|z| {
+                let rows = SketchRows {
+                    block: &block,
+                    finals: &finals,
+                    lanes: &final_lanes,
+                };
+                z.rules_zero(&t, &entries, &rows)
+            });
+            let unreduced: &[(u32, F)] = match verdict {
+                Some(Verdict::Zero) => &[],
+                _ => &entries,
+            };
+            let (mut out, later) = workspace.reduce_pivots(unreduced, |c| {
                 let pivot = if let Some(pivot) = block.admissible_pivot(c, &t) {
                     Some(pivot)
                 } else if target_at[c] != NONE {
@@ -1971,6 +2157,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             if let (Some(sketch), Kind::Element) = (sketch.as_mut(), kind) {
                 sketch.element(&out);
             }
+            if let Some(z) = zero_test.as_mut() {
+                if verdict == Some(Verdict::Sample) {
+                    z.sampled(earlier + later);
+                }
+                if kind == Kind::Element {
+                    z.element(finals.len(), out[0].0);
+                }
+            }
             if kind == Kind::Element {
                 let lead = out[0].0;
                 target_at[lead as usize] = finals.len() as u32;
@@ -2027,6 +2221,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             split.serial_pass = pass_clock.elapsed();
             self.stats.split.batches.push(split);
         }
+        if let (Some(run), Some(z)) = (self.sketch.as_mut(), zero_test.as_ref()) {
+            run.end(z, &mut self.stats.sketch);
+        }
+        #[cfg(any(test, feature = "research-sigf4"))]
+        self.record_held(&block, &targets, &finals, &final_lanes, handle_bytes);
         self.stats.claim_peak_live_bytes = self.stats.claim_peak_live_bytes.max(live.peak);
         let mut results = Vec::new();
         for ((t, kind, row, products), lane_row) in finals.into_iter().zip(final_lanes) {
@@ -2089,6 +2288,60 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         };
         debug_assert_eq!(columns.len(), block.ncols);
         census.observe_with_store(context, &reducers, &targets, Some(&cmp), Some(live));
+    }
+
+    /// #1542's count of what the batch holds now, its last target reduced.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    #[allow(clippy::type_complexity)]
+    fn record_held(
+        &mut self,
+        block: &ReducerBlock<'_, N, F>,
+        targets: &[(Signature<N>, Vec<(u32, F)>)],
+        finals: &[(Signature<N>, Kind, Vec<(u32, F)>, u64)],
+        final_lanes: &[Option<LaneRow>],
+        handles: usize,
+    ) {
+        let lane_rows = block.lane.as_ref().map_or(&[][..], |(_, rows)| rows);
+        let lane_bytes = |row: &LaneRow| row.bytes() + size_of::<LaneRow>();
+        let reducer_entries = block.rows.iter().map(Vec::len).sum::<usize>()
+            + block.shared.iter().map(|r| r.columns.len()).sum::<usize>();
+        let reducer_entries = if block.rows.is_empty() && block.shared.is_empty() {
+            lane_rows.iter().map(|r| r.nonzeros() as usize + 1).sum()
+        } else {
+            reducer_entries
+        };
+        let shared_indices: usize = block.shared.iter().map(|r| r.columns.bytes()).sum();
+        let lane_indices: usize = lane_rows.iter().map(LaneRow::index_bytes).sum();
+        let finals_bytes: usize = finals.iter().map(|f| vec_bytes(&f.2)).sum::<usize>()
+            + final_lanes.iter().flatten().map(lane_bytes).sum::<usize>();
+        let element_entries = finals
+            .iter()
+            .zip(final_lanes)
+            .filter(|(f, _)| f.1 == Kind::Element)
+            .map(|(f, lane)| {
+                lane.as_ref()
+                    .map_or(f.2.len(), |r| r.nonzeros() as usize + 1)
+            })
+            .sum();
+        self.stats.held.push(HeldBytes {
+            columns: block.ncols,
+            lane: block.lane.is_some(),
+            handles,
+            reducer_entries,
+            reducers: block.rows.iter().map(|r| vec_bytes(r)).sum::<usize>()
+                + shared_indices
+                + std::mem::size_of_val(block.shared)
+                + lane_rows.iter().map(lane_bytes).sum::<usize>(),
+            reducer_indices: shared_indices + lane_indices,
+            target_entries: targets.iter().map(|t| t.1.len()).sum(),
+            targets: targets.iter().map(|t| vec_bytes(&t.1)).sum(),
+            finals: finals_bytes,
+            element_entries,
+            fixed: block.ncols * (size_of::<Monomial<N>>() + 2 * size_of::<u32>())
+                + block.workspace_bytes(),
+            basis_terms: self.basis.iter().map(|e| e.terms.len()).sum(),
+            basis: self.basis.iter().map(|e| e.terms.bytes()).sum(),
+        });
     }
 
     /// Records a serial batch abandoned on its live budget, whole and before any settlement.
@@ -2485,6 +2738,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     }
 }
 
+/// A `Vec`'s heap bytes and its header (#1542's count).
+#[cfg(any(test, feature = "research-sigf4"))]
+fn vec_bytes<T>(v: &[T]) -> usize {
+    std::mem::size_of_val(v) + size_of::<Vec<T>>()
+}
+
 /// What a batch's live budget is charged before any target is finished (#1271): its `entries`
 /// sparse-row entries, targets and reducers, the two pivot maps and one workspace, which is what
 /// one worker's serial cascade holds. It is the same at every worker count and on either cascade.
@@ -2580,8 +2839,62 @@ fn finish_batch<const N: usize, F: FiniteField>(
 /// coefficients: the multiple of a monic element by a monomial has the element's coefficients in
 /// the element's term order.
 pub(super) struct SharedRow<F> {
-    columns: Vec<u32>,
+    columns: RowColumns,
     coefficients: Arc<[F]>,
+}
+
+/// A shared reducer row's columns: the symbolic step's handles, or under
+/// [`SigF4Options::narrow_columns`] the same in two bytes each (#1542).
+pub(super) enum RowColumns {
+    Wide(Vec<u32>),
+    Narrow(Vec<u16>),
+}
+
+impl RowColumns {
+    /// `columns`, narrowed when `narrow`; every column must then be below 2^16.
+    fn new(columns: Vec<u32>, narrow: bool) -> Self {
+        if narrow {
+            RowColumns::Narrow(columns.iter().map(|&c| c as u16).collect())
+        } else {
+            RowColumns::Wide(columns)
+        }
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            RowColumns::Wide(c) => c.len(),
+            RowColumns::Narrow(c) => c.len(),
+        }
+    }
+
+    fn lead(&self) -> u32 {
+        match self {
+            RowColumns::Wide(c) => c[0],
+            RowColumns::Narrow(c) => u32::from(c[0]),
+        }
+    }
+
+    /// The columns as handles, taking them when they are already.
+    fn into_wide(self) -> Vec<u32> {
+        match self {
+            RowColumns::Wide(c) => c,
+            RowColumns::Narrow(c) => c.into_iter().map(u32::from).collect(),
+        }
+    }
+
+    /// Heap bytes holding the columns.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    fn bytes(&self) -> usize {
+        match self {
+            RowColumns::Wide(c) => std::mem::size_of_val(c.as_slice()),
+            RowColumns::Narrow(c) => std::mem::size_of_val(c.as_slice()),
+        }
+    }
+}
+
+/// Whether a batch of `ncols` columns holds its shared reducer rows' columns in two bytes.
+fn narrows(options: &SigF4Options, ncols: usize) -> bool {
+    options.narrow_columns && ncols <= 1 << 16
 }
 
 /// The batch's reducer multiples, one per lead column, with their signatures.
@@ -2649,7 +2962,10 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
         let r = self.at[c] as usize;
         Some(match (&self.lane, self.shared.get(r)) {
             (Some((_, rows)), _) => PivotRow::Lane(&rows[r]),
-            (None, Some(row)) => PivotRow::Shared(&row.columns, &row.coefficients),
+            (None, Some(row)) => match &row.columns {
+                RowColumns::Wide(columns) => PivotRow::Shared(columns, &row.coefficients),
+                RowColumns::Narrow(columns) => PivotRow::Narrow(columns, &row.coefficients),
+            },
             (None, None) => PivotRow::Field(self.rows[r].as_slice()),
         })
     }
@@ -2688,12 +3004,18 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
                 row
             }
             _ => match self.shared.get(k) {
-                Some(row) => row
-                    .columns
-                    .iter()
-                    .copied()
-                    .zip(row.coefficients.iter().copied())
-                    .collect(),
+                Some(row) => match &row.columns {
+                    RowColumns::Wide(columns) => columns
+                        .iter()
+                        .copied()
+                        .zip(row.coefficients.iter().copied())
+                        .collect(),
+                    RowColumns::Narrow(columns) => columns
+                        .iter()
+                        .map(|&c| u32::from(c))
+                        .zip(row.coefficients.iter().copied())
+                        .collect(),
+                },
                 None => self.rows[k].clone(),
             },
         }
@@ -2737,11 +3059,41 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     }
 }
 
+/// The serial cascade's pivots as the zero test reads them (#1496).
+#[allow(clippy::type_complexity)]
+struct SketchRows<'a, const N: usize, F> {
+    block: &'a ReducerBlock<'a, N, F>,
+    finals: &'a [(Signature<N>, Kind, Vec<(u32, F)>, u64)],
+    lanes: &'a [Option<LaneRow>],
+}
+
+impl<const N: usize, F> PivotRows<F> for SketchRows<'_, N, F> {
+    fn reducer(&self, r: usize) -> RowRef<'_, F> {
+        match (&self.block.lane, self.block.shared.get(r)) {
+            (Some((_, rows)), _) => RowRef::Lane(&rows[r]),
+            (None, Some(row)) => match &row.columns {
+                RowColumns::Wide(columns) => RowRef::Shared(columns, &row.coefficients),
+                RowColumns::Narrow(columns) => RowRef::Narrow(columns, &row.coefficients),
+            },
+            (None, None) => RowRef::Field(&self.block.rows[r]),
+        }
+    }
+
+    fn element(&self, k: usize) -> RowRef<'_, F> {
+        match &self.lanes[k] {
+            Some(row) => RowRef::Lane(row),
+            None => RowRef::Field(&self.finals[k].2),
+        }
+    }
+}
+
 /// A pivot in whichever representation its batch reduces in.
 pub(super) enum PivotRow<'p, F> {
     Field(&'p [(u32, F)]),
     /// #1415: a field row as its columns and its coefficients apart, both lead first.
     Shared(&'p [u32], &'p [F]),
+    /// #1542: the same with two-byte columns.
+    Narrow(&'p [u16], &'p [F]),
     Lane(&'p LaneRow),
 }
 
@@ -2751,6 +3103,7 @@ impl<F> PivotRow<'_, F> {
         match self {
             PivotRow::Field(row) => row.len() as u64 - 1,
             PivotRow::Shared(columns, _) => columns.len() as u64 - 1,
+            PivotRow::Narrow(columns, _) => columns.len() as u64 - 1,
             PivotRow::Lane(row) => row.nonzeros(),
         }
     }
@@ -2825,7 +3178,7 @@ impl<F: FiniteField> Workspace<F> {
             return lane.reduce(entries, |c| {
                 pivot(c).map(|p| match p {
                     PivotRow::Lane(row) => row,
-                    PivotRow::Field(_) | PivotRow::Shared(..) => {
+                    PivotRow::Field(_) | PivotRow::Shared(..) | PivotRow::Narrow(..) => {
                         unreachable!("a field pivot in a lane workspace")
                     }
                 })
@@ -2952,6 +3305,19 @@ impl<F: FiniteField> Workspace<F> {
                                 subtract!(*cc, v);
                             }
                         }
+                        #[cfg(not(feature = "research-work"))]
+                        PivotRow::Narrow(columns, values) => {
+                            let touched = &mut self.touched;
+                            subtract_shared(&mut self.acc, columns, values, &factor, |cc| {
+                                touched[cc >> 6] |= 1 << (cc & 63)
+                            });
+                        }
+                        #[cfg(feature = "research-work")]
+                        PivotRow::Narrow(columns, values) => {
+                            for (cc, v) in columns[1..].iter().zip(&values[1..]) {
+                                subtract!(*cc, v);
+                            }
+                        }
                         PivotRow::Lane(_) => unreachable!("a lane pivot in a field workspace"),
                     }
                     products += row.products();
@@ -3032,9 +3398,9 @@ fn subtract_field<F: FiniteField>(
 /// [`subtract_field`] for a pivot whose columns and coefficients are apart (#1415). This form
 /// is slow inlined whatever its step (1.19 to 1.24 times the call).
 #[inline(never)]
-fn subtract_shared<F: FiniteField>(
+fn subtract_shared<F: FiniteField, C: Column>(
     acc: &mut [F],
-    columns: &[u32],
+    columns: &[C],
     values: &[F],
     factor: &PreparedFactor<F>,
     mut touch: impl FnMut(usize),
@@ -3044,8 +3410,8 @@ fn subtract_shared<F: FiniteField>(
     prefetch_ahead(columns);
     prefetch_ahead(values);
     let (columns, values) = (&columns[1..], &values[1..]);
-    let mut subtract = |cc: u32, v: &F| {
-        let cc = cc as usize;
+    let mut subtract = |cc: C, v: &F| {
+        let cc = cc.index();
         acc[cc] -= v.mul_prepared(factor);
         touch(cc);
     };
@@ -3057,6 +3423,25 @@ fn subtract_shared<F: FiniteField>(
     for (columns, values) in pairs.iter().zip(values[odd..].as_chunks::<2>().0) {
         subtract(columns[0], &values[0]);
         subtract(columns[1], &values[1]);
+    }
+}
+
+/// A shared pivot's column index: a symbolic handle, or two bytes of one (#1542).
+trait Column: Copy {
+    fn index(self) -> usize;
+}
+
+impl Column for u32 {
+    #[inline(always)]
+    fn index(self) -> usize {
+        self as usize
+    }
+}
+
+impl Column for u16 {
+    #[inline(always)]
+    fn index(self) -> usize {
+        usize::from(self)
     }
 }
 
@@ -3134,6 +3519,10 @@ impl<F: FiniteField> Workspace<F> {
                         PivotRow::Shared(columns, values) => {
                             subtract_shared(&mut self.acc, columns, values, &factor, |_| {});
                             columns.last().copied()
+                        }
+                        PivotRow::Narrow(columns, values) => {
+                            subtract_shared(&mut self.acc, columns, values, &factor, |_| {});
+                            columns.last().map(|&c| u32::from(c))
                         }
                         PivotRow::Lane(_) => unreachable!("a lane pivot in a field workspace"),
                     };
@@ -3335,6 +3724,22 @@ mod scan_tests {
                             .map(|(columns, values)| PivotRow::Shared(columns, values))
                     });
                     assert_eq!(shared, expected, "{ncols} columns");
+                    // #1542: the same pivots with two-byte columns.
+                    let narrow: Vec<Option<(Vec<u16>, &[F])>> = apart
+                        .iter()
+                        .map(|p| {
+                            p.as_ref().map(|(columns, values)| {
+                                let columns = columns.iter().map(|&c| c as u16).collect();
+                                (columns, values.as_slice())
+                            })
+                        })
+                        .collect();
+                    let narrowed = workspace.reduce_pivots(&target, |c| {
+                        narrow[c]
+                            .as_ref()
+                            .map(|(columns, values)| PivotRow::Narrow(columns, values))
+                    });
+                    assert_eq!(narrowed, expected, "{ncols} columns, two-byte");
                 }
             }
         }
