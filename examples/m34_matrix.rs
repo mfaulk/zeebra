@@ -55,6 +55,17 @@
 //! the integers of a round. Not with `--row-reuse` or `--adjacent-flat`. A count, never a timing
 //! record.
 //!
+//! `--features research-stage-census` (#1638) adds `stage_census` to a `sig` attempt under
+//! `--stages`: final interreduction by part, with its closure's rounds and each seed's products,
+//! and one line a batch of bookkeeping (`sigf4::stage_census`), whose `round_fields` names the
+//! integers. The build replays every round's syzygy-store calls, so its call time is not a timing.
+//!
+//! `--cascade-census N` (#1654; needs `--features research-cascade-census`, the `sig` arm, more
+//! than one worker) adds `cascade_census` (`sigf4::cascade_census`): the parallel cascade's pivot
+//! applications by pass, source and arm, in the batches the engine kept and in those it abandoned,
+//! and the reads four claims share, grouped by worker and by adjacent targets. `N` is the adjacent
+//! targets a claim takes: 1 is the cascade as shipped. A count, never a timing record.
+//!
 //! `--features research-abandon-census` (#1637) adds `abandoned_batches` to a `sig` attempt under
 //! `--stages`: every batch the parallel cascade finished and the engine abandoned at a promotion
 //! (`sigf4::abandon_census`), with the cascade's products, which no counter holds, by what the
@@ -251,6 +262,8 @@ struct Args {
     lane_census: Option<CensusDetail>,
     /// `--band-census`: whether the block pass is run first.
     band_census: Option<BandPass>,
+    /// `--cascade-census`: the adjacent targets a claim of the parallel cascade takes.
+    cascade_census: Option<usize>,
     /// `--band-trace` and its sampling: the file, then every, window and the product cap.
     band_trace: Option<String>,
     band_sampling: (u64, u64, u64),
@@ -283,6 +296,107 @@ enum CensusDetail {
     Batches,
     Arms,
     Runs,
+}
+
+/// #1638's `stage_census`: interreduction as an object, bookkeeping as one array of integers a
+/// batch, named by `round_fields`. Durations are nanoseconds.
+#[cfg(feature = "research-stage-census")]
+fn stage_census_json(census: &zeebra::grobner::sigf4::stage_census::StageCensus) -> Json {
+    const FIELDS: [&str; 25] = [
+        "pending",
+        "signatures",
+        "rewriter_calls",
+        "targets",
+        "elements",
+        "pairs",
+        "queries",
+        "covered_before",
+        "covered_in_round",
+        "pushed",
+        "pushed_covered_later",
+        "inserts",
+        "inserts_covered_before",
+        "inserts_kept",
+        "store_serial_ns",
+        "store_inserts_ns",
+        "store_queries_before_ns",
+        "store_recheck_ns",
+        "store_insert_checks_ns",
+        "store_inserts_passing_ns",
+        "select_sort_ns",
+        "select_criteria_ns",
+        "rank_ns",
+        "pair_loop_ns",
+        "insert_rest_ns",
+    ];
+    let ns = |d: std::time::Duration| d.as_nanos() as u64;
+    let rounds = census.rounds.iter().map(|r| {
+        let fields = [
+            r.pending as u64,
+            r.signatures as u64,
+            r.rewriter_calls,
+            r.targets as u64,
+            r.elements as u64,
+            r.pairs,
+            r.store.queries as u64,
+            r.store.covered_before as u64,
+            r.store.covered_in_round as u64,
+            r.store.pushed as u64,
+            r.store.pushed_covered_later as u64,
+            r.store.inserts as u64,
+            r.store.inserts_covered_before as u64,
+            r.store.inserts_kept as u64,
+            ns(r.clocks.serial),
+            ns(r.clocks.inserts),
+            ns(r.clocks.queries_before),
+            ns(r.clocks.recheck),
+            ns(r.clocks.insert_checks),
+            ns(r.clocks.inserts_passing),
+            ns(r.select_sort),
+            ns(r.select_criteria),
+            ns(r.rank),
+            ns(r.pair_loop),
+            ns(r.insert_rest),
+        ];
+        Json::Array(fields.into_iter().map(Json::int).collect())
+    });
+    let interreduction = census.interreduction.as_ref().map_or(Json::Null, |i| {
+        let rounds = i.rounds.iter().map(|r| {
+            let fields = [r.searched, r.reducers, r.terms];
+            Json::Array(fields.into_iter().map(Json::size).collect())
+        });
+        let products = i.seed_products.iter().map(|&p| Json::int(p));
+        Json::object([
+            ("seeds", Json::size(i.seeds)),
+            ("seed_terms", Json::size(i.seed_terms)),
+            ("columns", Json::size(i.columns)),
+            ("rounds", Json::Array(rounds.collect())),
+            ("seed_products", Json::Array(products.collect())),
+            ("closure_ns", Json::nanos(i.closure)),
+            ("order_ns", Json::nanos(i.order)),
+            ("lane_ns", Json::nanos(i.lane)),
+            ("sweep_ns", Json::nanos(i.sweep)),
+            ("build_ns", Json::nanos(i.build)),
+        ])
+    });
+    // The store's calls by signature index, over the run: calls, then nanoseconds.
+    let indices = census.rounds.iter().map(|r| r.by_index.len()).max();
+    let by_index = (0..indices.unwrap_or(0)).map(|index| {
+        let own = census.rounds.iter().filter_map(|r| r.by_index.get(index));
+        let (calls, serial) = own.fold((0, 0), |(calls, serial), i| {
+            (calls + i.calls, serial + ns(i.serial))
+        });
+        Json::Array(vec![Json::int(calls), Json::int(serial)])
+    });
+    Json::object([
+        ("interreduction", interreduction),
+        ("store_by_index", Json::Array(by_index.collect())),
+        (
+            "round_fields",
+            Json::Array(FIELDS.into_iter().map(Json::string).collect()),
+        ),
+        ("rounds", Json::Array(rounds.collect())),
+    ])
 }
 
 /// #1637's `abandoned_batches`: one object a batch, each class as its targets and its products.
@@ -443,6 +557,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
 
         lane_census: None,
         band_census: None,
+        cascade_census: None,
         band_trace: None,
         band_sampling: (1, 1, u64::MAX),
         symbolic_census: false,
@@ -549,6 +664,15 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--band-trace" => a.band_trace = Some(value()?),
             "--symbolic-census" => a.symbolic_census = true,
+            "--cascade-census" => {
+                a.cascade_census = Some(
+                    value()?
+                        .parse()
+                        .ok()
+                        .filter(|&width| width > 0)
+                        .ok_or("--cascade-census takes the targets a claim takes, 1 or more")?,
+                )
+            }
             "--band-trace-every" => {
                 a.band_sampling.0 = value()?.parse().map_err(|_| "--band-trace-every")?
             }
@@ -602,6 +726,15 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     {
         return Err(
             "--band-census counts the sig arm at one worker, under research-band-census".into(),
+        );
+    }
+    if a.cascade_census.is_some()
+        && (a.workers < 2 || a.engine != "sig" || !cfg!(feature = "research-cascade-census"))
+    {
+        return Err(
+            "--cascade-census counts the sig arm's parallel cascade, at more than one worker, \
+             under research-cascade-census"
+                .into(),
         );
     }
     if a.band_trace.is_some() && a.band_census.is_none() {
@@ -1145,6 +1278,10 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
     if args.symbolic_census {
         zeebra::grobner::sigf4::symbolic_census::start();
     }
+    #[cfg(feature = "research-cascade-census")]
+    if let Some(width) = args.cascade_census {
+        zeebra::grobner::sigf4::cascade_census::start(width);
+    }
     let cpu_before = process_cpu();
     let clock = Instant::now();
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
@@ -1167,6 +1304,8 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                 staged.push(("counters", sig_counters(&statistics)));
                 #[cfg(feature = "research-abandon-census")]
                 staged.push(("abandoned_batches", abandoned_json(&statistics.abandoned)));
+                #[cfg(feature = "research-stage-census")]
+                staged.push(("stage_census", stage_census_json(&statistics.stage_census)));
             }
             staged.push(("batches", Json::size(statistics.batches)));
             staged.push((
@@ -1482,6 +1621,14 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         }
         staged.push((
             "band_census",
+            Json::object(counts.into_iter().map(|(name, n)| (name, Json::int(n)))),
+        ));
+    }
+    #[cfg(feature = "research-cascade-census")]
+    if args.cascade_census.is_some() {
+        let counts = zeebra::grobner::sigf4::cascade_census::finish().fields();
+        staged.push((
+            "cascade_census",
             Json::object(counts.into_iter().map(|(name, n)| (name, Json::int(n)))),
         ));
     }
@@ -2354,6 +2501,122 @@ mod tests {
         }
     }
 
+    /// Under `research-stage-census` a staged `sig` attempt carries the census, and its rounds
+    /// add up to the reply's own counters.
+    #[cfg(feature = "research-stage-census")]
+    #[test]
+    fn stage_census_adds_up_to_the_counters() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let argv = ["--engine", "sig", "--stages"];
+        let out = solve(&record, &args(&argv).unwrap()).unwrap();
+        let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
+        let counters = field_of(&out, "counters").expect("counters");
+        let census = field_of(&out, "stage_census").expect("stage_census");
+        let list = |j: &Json, k: &str| match j.get(k) {
+            Some(Json::Array(items)) => items.clone(),
+            _ => panic!("{k}"),
+        };
+        let fields: Vec<String> = list(census, "round_fields")
+            .iter()
+            .map(|f| f.to_json().trim_matches('"').to_string())
+            .collect();
+        let at = |name: &str| fields.iter().position(|f| f == name).expect("a field");
+        let rounds = list(census, "rounds");
+        let column = |name: &str| -> i128 {
+            let k = at(name);
+            rounds
+                .iter()
+                .map(|round| match round {
+                    Json::Array(cells) => cells[k].as_int().expect("an integer"),
+                    _ => panic!("a round"),
+                })
+                .sum()
+        };
+        assert_eq!(column("elements"), int(counters, "elements_added"));
+        assert_eq!(
+            column("queries"),
+            column("covered_before") + column("covered_in_round") + column("pushed")
+        );
+        let interreduction = census.get("interreduction").expect("interreduction");
+        let products: i128 = list(interreduction, "seed_products")
+            .iter()
+            .map(|p| p.as_int().expect("an integer"))
+            .sum();
+        assert_eq!(products, int(counters, "interreduction_products"));
+        assert_eq!(
+            list(interreduction, "seed_products").len() as i128,
+            int(interreduction, "seeds")
+        );
+        let calls: i128 = list(census, "store_by_index")
+            .iter()
+            .map(|index| match index {
+                Json::Array(cells) => cells[0].as_int().expect("an integer"),
+                _ => panic!("an index"),
+            })
+            .sum();
+        assert_eq!(calls, column("queries") + column("inserts"));
+    }
+
+    /// `--cascade-census` takes a claim width on the `sig` arm above one worker, under its feature.
+    #[test]
+    fn cascade_census_flag_is_parsed() {
+        assert_eq!(args(&[]).unwrap().cascade_census, None);
+        let sig = ["--engine", "sig", "--workers", "4", "--cascade-census"];
+        assert!(args(&[&sig[..], &["0"]].concat()).is_err());
+        assert!(args(&["--engine", "sig", "--cascade-census", "4"]).is_err());
+        assert!(args(&["--workers", "4", "--cascade-census", "4"]).is_err());
+        let on = cfg!(feature = "research-cascade-census");
+        for width in [1usize, 4] {
+            let parsed = args(&[&sig[..], &[width.to_string().as_str()]].concat());
+            assert_eq!(
+                parsed.ok().and_then(|a| a.cascade_census),
+                on.then_some(width)
+            );
+        }
+    }
+
+    /// `--cascade-census` keeps an uncounted attempt's digest and counters, and its applications
+    /// sum to the products the cascade's outcomes report, at either claim width.
+    #[cfg(feature = "research-cascade-census")]
+    #[test]
+    fn cascade_census_keeps_the_digest_and_sums_to_the_outcomes() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let team = ["--engine", "sig", "--stages", "--workers", "3"];
+        let plain = solve(&record, &args(&team).unwrap()).unwrap();
+        let basis = |out: &[(&'static str, Json)]| field_of(out, "basis_sha256").unwrap().to_json();
+        let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
+        assert!(field_of(&plain, "cascade_census").is_none());
+        let mut digests = Vec::new();
+        for width in ["1", "4"] {
+            let argv = [&team[..], &["--cascade-census", width]].concat();
+            let out = solve(&record, &args(&argv).unwrap()).unwrap();
+            assert_eq!(basis(&out), basis(&plain));
+            let census = field_of(&out, "cascade_census").expect("cascade_census");
+            let (counters, plain_counters) = (
+                field_of(&out, "counters").expect("counters"),
+                field_of(&plain, "counters").expect("counters"),
+            );
+            assert_eq!(
+                int(counters, "coefficient_products"),
+                int(plain_counters, "coefficient_products")
+            );
+            for kind in ["kept", "abandoned"] {
+                let mut products = 0;
+                for pass in ["block_pass", "finish"] {
+                    for source in ["block", "target"] {
+                        for arm in ["sparse", "dense", "field"] {
+                            let name = format!("{kind}_{pass}_{source}_{arm}_products");
+                            products += int(census, &name);
+                        }
+                    }
+                }
+                assert_eq!(products, int(census, &format!("{kind}_outcome_products")));
+            }
+            digests.push(int(census, "rows_digest"));
+        }
+        assert_eq!(digests[0], digests[1]);
+    }
+
     /// Under `research-abandon-census` a staged `sig` attempt lists a batch for every promotion
     /// fallback, with every target in one class, and nothing at one worker.
     #[cfg(feature = "research-abandon-census")]
@@ -3179,6 +3442,7 @@ mod tests {
 
                     lane_census: None,
                     band_census: None,
+                    cascade_census: None,
                     band_trace: None,
                     band_sampling: (1, 1, u64::MAX),
                     symbolic_census: false,

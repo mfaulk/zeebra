@@ -118,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [default, delayed-reduction, comparand-replay, research-work, research-multirow, research-sigf4, research-sigf4-replay, research-sigf4-split, research-sigf4-usage, research-sigf4-variants, research-reuse, research-adjacent, research-run-test, research-lane-census, research-band-census, research-symbolic-census, research-abandon-census, research-zdd, seed-agreement]
+        set: [default, delayed-reduction, comparand-replay, research-work, research-multirow, research-sigf4, research-sigf4-replay, research-sigf4-split, research-sigf4-usage, research-sigf4-variants, research-reuse, research-adjacent, research-run-test, research-lane-census, research-band-census, research-symbolic-census, research-abandon-census, research-table-rounds, research-table-trace, research-stage-census, research-cascade-census, research-zdd, seed-agreement]
     env:
       # The replay builds nothing and runs only when its inputs change (tools/ci-scope.sh).
       ACTIVE: ${{ matrix.set != 'comparand-replay' || needs.changes.outputs.comparand == 'true' }}
@@ -171,6 +171,12 @@ jobs:
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::buchberger::tests::test_optimized_agrees_with_reference_on_slow_systems) + test(=grobner::f4::tests::agreement::test_f4_on_larger_systems)'
+      # #1656: `GradedEngine::Adaptive` returns conventional F4's basis over the corpus, so the
+      # equality holds after the default engine changes (#1354).
+      - name: Adaptive equals conventional F4 on the nightly corpus
+        run: |
+          cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
+            -E 'test(=grobner::sigf4::equality_corpus::test_adaptive_equals_conventional_on_the_nightly_corpus)'
       # The opt-in large corpus is excluded; its capture gate is run explicitly off CI.
       - name: The F4 matrix corpus is as pinned
         run: |

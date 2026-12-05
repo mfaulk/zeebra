@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-multirow research-sigf4
-    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-lane-census research-band-census research-symbolic-census research-abandon-census research-zdd seed-agreement)
+    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-lane-census research-band-census research-symbolic-census research-abandon-census research-table-rounds research-table-trace research-stage-census research-cascade-census research-zdd seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -195,10 +195,28 @@ case "$1" in
         cargo test --features research-symbolic-census --example m34_matrix
         python3 research/1636-symbolic-census/census.py table research/1636-symbolic-census/records.jsonl.gz | diff - research/1636-symbolic-census/tables.md
         ;;
+    research-table-rounds)
+        cargo test --features research-table-rounds --lib grobner::sigf4::table
+        cargo test --features research-table-rounds --example table_screen
+        ;;
+    research-table-trace)
+        cargo test --features research-table-trace --lib grobner::sigf4::table
+        ;;
     research-abandon-census)
         cargo test --features research-abandon-census --lib grobner::sigf4::abandon_census
         cargo test --features research-abandon-census --example m34_matrix
         python3 research/1637-eco-abandoned/census.py table research/1637-eco-abandoned/records.jsonl.gz | diff - research/1637-eco-abandoned/tables.md
+        ;;
+    research-stage-census)
+        cargo test --features research-stage-census --lib grobner::sigf4::stage_census
+        cargo test --features research-stage-census --example m34_matrix
+        python3 research/1638-serial-stage-census/census.py table research/1638-serial-stage-census/records.jsonl.gz | diff - research/1638-serial-stage-census/tables.md
+        ;;
+    research-cascade-census)
+        cargo test --features research-cascade-census --lib grobner::sigf4::cascade_census
+        cargo test --features research-cascade-census --lib grobner::sigf4::cascade_tests
+        cargo test --features research-cascade-census --example m34_matrix
+        python3 research/1654-cascade-band-census/census.py table research/1654-cascade-band-census/records.jsonl.gz | diff - research/1654-cascade-band-census/tables.md
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean

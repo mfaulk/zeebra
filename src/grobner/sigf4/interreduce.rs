@@ -80,6 +80,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         mut should_stop: impl FnMut() -> bool,
     ) -> Result<Reduced<N, F>, Declined> {
         let order = self.order;
+        #[cfg(feature = "research-stage-census")]
+        let census_clock = std::time::Instant::now();
         let leads: Vec<Monomial<N>> = self.basis.iter().map(|e| e.lead).collect();
         let seeds = minimal(&leads, order);
         let elements = seeds.len();
@@ -118,13 +120,34 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         for (k, row) in rows.iter().enumerate() {
             seed_at[row[0].0 as usize] = k as u32;
         }
+        #[cfg(feature = "research-stage-census")]
+        let mut census = crate::grobner::sigf4::stage_census::Interreduction {
+            seeds: elements,
+            seed_terms: nonzeros,
+            ..Default::default()
+        };
+        #[cfg(feature = "research-stage-census")]
+        let (mut census_round, mut census_round_end) = (
+            crate::grobner::sigf4::stage_census::ClosureRound::default(),
+            work.len(),
+        );
         let mut next = 0;
         while next < work.len() {
+            // #1638: a round ends where the columns its reducer rows brought begin.
+            #[cfg(feature = "research-stage-census")]
+            if next >= census_round_end {
+                census.rounds.push(std::mem::take(&mut census_round));
+                census_round_end = work.len();
+            }
             let column = work[next];
             let lead = next as u32;
             next += 1;
             if seed_at.get(lead as usize).is_some_and(|&k| k != NONE) {
                 continue;
+            }
+            #[cfg(feature = "research-stage-census")]
+            {
+                census_round.searched += 1;
             }
             let id = self.reducer(column);
             if id == NONE {
@@ -145,6 +168,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             handles.push(lead);
             terms.intern_times(&mut self.table, 1, &mult, hm, &mut work, &mut handles);
             nonzeros += handles.len();
+            #[cfg(feature = "research-stage-census")]
+            {
+                census_round.reducers += 1;
+                census_round.terms += handles.len();
+            }
             rows.push(terms.entries(handles, |h| h));
             if rows.len() > limits.rows
                 || work.len() > limits.columns
@@ -159,6 +187,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         if should_stop() {
             return Err(Declined::Stopped { elements });
         }
+        #[cfg(feature = "research-stage-census")]
+        let census_clock = {
+            census.rounds.push(census_round);
+            census.closure = census_clock.elapsed();
+            std::time::Instant::now()
+        };
 
         // Columns descending, batch-local ids remapped to positions in place: rows then read left
         // to right.
@@ -193,6 +227,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             return Err(Declined::Stopped { elements });
         }
 
+        #[cfg(feature = "research-stage-census")]
+        let census_clock = {
+            census.columns = ncols;
+            census.order = census_clock.elapsed();
+            std::time::Instant::now()
+        };
         // #1571: every row in the 31-bit lane, when the switch and the field allow it. A seed keeps
         // its field row too, as the sweep's input; a reducer's field row is dropped here.
         let lane = self
@@ -211,6 +251,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
 
+        #[cfg(feature = "research-stage-census")]
+        {
+            census.lane = census_clock.elapsed();
+        }
         // Tails only: each seed's tail swept against the fixed rows; its own lead is kept.
         let mut sweep = match lane {
             Some(lane) => Sweep::Lane(LaneWorkspace::new(lane, ncols)),
@@ -232,6 +276,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // row whose lead is left of it is dead: the matrix is freed as the output is built (#1342).
         let mut swept = 0;
         for k in by_lead {
+            #[cfg(feature = "research-stage-census")]
+            let census_clock = std::time::Instant::now();
             let seed = std::mem::take(&mut rows[k]);
             let lead = seed[0].0 as usize;
             for &dead in &pivot_at[swept..lead] {
@@ -264,6 +310,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 "a seed keeps its monic lead"
             );
             self.stats.interreduction_products += products;
+            #[cfg(feature = "research-stage-census")]
+            let census_clock = {
+                census.sweep += census_clock.elapsed();
+                census.seed_products.push(products);
+                std::time::Instant::now()
+            };
             // The fixed rows plus the reduced row, as the polynomial route's tails-only sweep counts.
             peak = peak.max(nonzeros + out.len());
             if peak > limits.live_entries {
@@ -279,6 +331,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     out.into_iter().map(|(c, v)| (columns[c as usize], v)),
                 ));
             }
+            #[cfg(feature = "research-stage-census")]
+            {
+                census.build += census_clock.elapsed();
+            }
+        }
+        #[cfg(feature = "research-stage-census")]
+        {
+            self.stats.stage_census.interreduction = Some(census);
         }
         let report = MatrixInterreductionReport {
             rows: rows.len(),
