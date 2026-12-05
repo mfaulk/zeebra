@@ -15,6 +15,10 @@ change to `y` may break the public API.
 
 ### Changed
 
+- `SigF4Options::row_reuse`'s buffer is charged to `SigF4Options::max_live_bytes` (#1634): the
+  handles an elimination holds count with the batch's fixed bytes, on either cascade, and
+  `SigF4Statistics::claim_peak_live_bytes` includes them. A run could hold up to a sixteenth more
+  than the limit before. The switch is off by default.
 - `util::build_profile()` and the stamp embedded in every artifact carry `incremental=true` or
   `incremental=false` before `rustflags=` (#1629): whether cargo compiled the build incrementally,
   from `CARGO_INCREMENTAL` and the profile. `tools/bench-job` refuses an incremental arm beside a
