@@ -15,6 +15,8 @@
 //! (#905); this module and its research knobs are public only under `research-sigf4`.
 #![cfg_attr(not(feature = "research-sigf4"), allow(dead_code))]
 
+#[cfg(feature = "research-abandon-census")]
+pub mod abandon_census;
 #[cfg(feature = "research-adjacent")]
 pub mod adjacent;
 #[cfg(feature = "research-band-census")]
@@ -557,6 +559,9 @@ pub struct SigF4Statistics {
     /// #1410: prefetch hints the monomial table issued.
     #[cfg(test)]
     pub(crate) table_prefetches: u64,
+    /// #1637: every batch the parallel cascade finished and the engine abandoned at a promotion.
+    #[cfg(feature = "research-abandon-census")]
+    pub abandoned: Vec<abandon_census::AbandonedBatch>,
     /// #901's elimination split and glue clocks; collected only under `research-sigf4-split`.
     #[cfg(feature = "research-sigf4-split")]
     pub split: SplitLog,

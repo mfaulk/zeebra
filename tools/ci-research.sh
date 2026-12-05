@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-multirow research-sigf4
-    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-lane-census research-band-census research-symbolic-census research-zdd seed-agreement)
+    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-lane-census research-band-census research-symbolic-census research-abandon-census research-zdd seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -194,6 +194,11 @@ case "$1" in
         cargo test --features research-symbolic-census --lib grobner::sigf4::symbolic_census
         cargo test --features research-symbolic-census --example m34_matrix
         python3 research/1636-symbolic-census/census.py table research/1636-symbolic-census/records.jsonl.gz | diff - research/1636-symbolic-census/tables.md
+        ;;
+    research-abandon-census)
+        cargo test --features research-abandon-census --lib grobner::sigf4::abandon_census
+        cargo test --features research-abandon-census --example m34_matrix
+        python3 research/1637-eco-abandoned/census.py table research/1637-eco-abandoned/records.jsonl.gz | diff - research/1637-eco-abandoned/tables.md
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean

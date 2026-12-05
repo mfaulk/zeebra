@@ -7,7 +7,7 @@ description = "Computational algebra over finite fields for cryptography: fields
 repository = "https://github.com/mfaulk/zeebra"
 homepage = "https://github.com/mfaulk/zeebra"
 documentation = "https://docs.rs/zeebra"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 # Measured: 1.90 lacks the stabilized `carrying_add`/`borrowing_sub`. CI's `msrv` job holds it.
 rust-version = "1.91"
@@ -153,6 +153,11 @@ research-band-census = ["research-lane-census"]
 # round of its closure each unit of work falls in, with the monomial table's inserts beside its
 # lookups. Opt-in per thread; off in every timed binary.
 research-symbolic-census = ["research-sigf4"]
+
+# #1637's count (`sigf4::abandon_census`): for every batch the parallel cascade finishes and the
+# engine abandons at a promotion, the cascade's uncounted products and how many of its rows the
+# serial pass changed. Keeps a copy of an abandoned batch's rows; off in every timed binary.
+research-abandon-census = ["research-sigf4"]
 
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.

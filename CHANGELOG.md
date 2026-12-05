@@ -7,6 +7,8 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
 ### Added
 
 - `grobner::sig_f4_monte_carlo` (#1184, #1496), a prototype: the signature engine with a
@@ -534,6 +536,7 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.5.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.5.0
 [0.4.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.4.0
 [0.3.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.2.0
