@@ -26,6 +26,11 @@ change to `y` may break the public API.
   two bytes each when the batch has at most 2^16 columns. The basis and every counter are
   unchanged; Eco-13's heap peak at 2⁶⁴ − 59 is 11% lower (`docs/research/m38-eco13-peak.md`).
   Under `research-sigf4`, `SigF4Statistics::held` counts what each serial batch holds.
+- `SigF4Options::band` and `band_min_sparse_percent` (#1607), off by default: a batch in the
+  31-bit lane reduces its targets four to a sweep, one 256-bit step per pivot entry where the CPU
+  has AVX2. `F4Lanes::signature_band` sets it under `GradedEngine::Adaptive`, and
+  `SigF4Statistics::band_rows` counts the rows swept. The basis and every work counter are
+  unchanged (`docs/research/m39-b-band.md`).
 - `SigF4Options::interreduction_lane` (#1571), off by default: the signature engine's final
   interreduction sweeps in the 31-bit lane over a prime above 46,337 and below 2^31. The basis and
   every counter are unchanged (`docs/research/m38-n-interreduction.md`).

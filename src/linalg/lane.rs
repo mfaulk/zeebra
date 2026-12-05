@@ -52,6 +52,11 @@ pub const MAX_LANE31_PRIME: u32 = (1 << 31) - 1;
 pub const MIN_LANE64_PRIME: u64 = 1 << 32;
 
 pub(crate) mod annihilator;
+mod band;
+
+#[cfg(all(test, feature = "research-sigf4"))]
+pub(crate) use band::FORCE_PORTABLE as FORCE_PORTABLE_BAND;
+pub(crate) use band::{BandLead, BandRow, LaneBand, BAND_ROWS};
 
 const NONE: u32 = u32::MAX;
 
@@ -254,6 +259,11 @@ impl<F> Lane<F> {
                 dense_percent: LaneKernel::DENSE_PERCENT_64,
             },
         }
+    }
+
+    /// Whether a [`LaneBand`] reduces in this lane (#1607): the 31-bit lane only.
+    pub(crate) fn bands(&self) -> bool {
+        self.kind == Kind::ThirtyOne
     }
 
     /// Bytes one working-row cell takes: 4 in the small lane, 8 in the 31-bit lane, 16 in the
@@ -927,6 +937,16 @@ impl LaneRow {
                 .map(|(c, v)| (c as u32, W::element(lane, W::residue(v)))),
         );
         row
+    }
+
+    /// Whether the row is stored as columns and values, and not as a dense span (#1607).
+    pub(crate) fn is_sparse(&self) -> bool {
+        matches!(
+            &self.body,
+            Body::Small(Pivot::Sparse { .. })
+                | Body::ThirtyOne(Pivot::Sparse { .. })
+                | Body::SixtyFour(Pivot::Sparse { .. })
+        )
     }
 
     /// Nonzeros right of the lead: the products one application costs.

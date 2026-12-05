@@ -3,7 +3,7 @@
 use std::{
     borrow::Cow,
     cmp::Ordering,
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashSet, VecDeque},
     mem::size_of,
     sync::{
         atomic::{AtomicUsize, Ordering as AtomicOrdering},
@@ -35,7 +35,9 @@ use crate::{
             F4Error, F4Options,
         },
     },
-    linalg::lane::{annihilator::RowRef, Lane, LaneRow, LaneWorkspace},
+    linalg::lane::{
+        annihilator::RowRef, BandLead, BandRow, Lane, LaneBand, LaneRow, LaneWorkspace, BAND_ROWS,
+    },
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -1965,7 +1967,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 block: &block,
                 targets: &targets,
                 workers: phase_a_workers,
+                band: self.bands(&block),
             };
+            if job.band {
+                self.stats.band_rows += targets.len();
+            }
             let done = if counted {
                 job.serial()
             } else {
@@ -2055,6 +2061,23 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
             _ => None,
         };
+        // #1607: the serial pass four targets to a sweep. The zero test settles rows the sweep
+        // would reduce, and a batch that ran phase A has no reducer left to share.
+        let mut band = (!phase_a && zero_test.is_none() && self.bands(&block))
+            .then(|| {
+                block
+                    .lane
+                    .as_ref()
+                    .and_then(|(lane, _)| LaneBand::new(*lane, ncols))
+            })
+            .flatten()
+            .map(SerialBand::new);
+        if band.is_some() {
+            self.stats.claim_peak_scratch_bytes = self
+                .stats
+                .claim_peak_scratch_bytes
+                .max(scratch + LaneBand::<F>::bytes(ncols));
+        }
         let mut next = 0;
         loop {
             let from_targets = match (targets.get(next), promoted.last()) {
@@ -2064,10 +2087,102 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             };
             #[cfg(feature = "research-run-test")]
             let index = from_targets.then_some(next);
+            // #1607: with none waiting, the next targets are swept as one band: as many, up to
+            // four, as come before every promoted row, and two at least.
+            let mut swept: Option<(usize, BandRow<F>)> = None;
+            if let (true, Some(band)) = (from_targets, band.as_mut()) {
+                if band.rows.is_empty() {
+                    let least = promoted.last().map(|(p, _)| *p);
+                    let rows: Vec<&[(u32, F)]> = targets[next..]
+                        .iter()
+                        .take(BAND_ROWS)
+                        .take_while(|(t, _)| {
+                            least.is_none_or(|p| t.cmp_in(&p, order) == Ordering::Less)
+                        })
+                        .map(|(_, row)| row.as_slice())
+                        .collect();
+                    if rows.len() >= 2 {
+                        let sigs = &targets[next..next + rows.len()];
+                        let (_, reducers) = block.lane.as_ref().expect("a band reduces in a lane");
+                        #[cfg(feature = "research-sigf4-split")]
+                        let mut cascaded = [0u64; BAND_ROWS];
+                        let done = band.band.sweep(
+                            &rows,
+                            |k, c| {
+                                let t = &sigs[k].0;
+                                if block.admits(c, t) {
+                                    return Some(&reducers[block.at[c] as usize]);
+                                }
+                                let at = target_at[c];
+                                if at == NONE {
+                                    return None;
+                                }
+                                assert!(
+                                    !check
+                                        || finals[at as usize].0.cmp_in(t, order) == Ordering::Less,
+                                    "an earlier target must have a smaller signature"
+                                );
+                                let row = final_lanes[at as usize]
+                                    .as_ref()
+                                    .expect("an element of a lane batch has a lane row");
+                                #[cfg(feature = "research-sigf4-split")]
+                                {
+                                    cascaded[k] += row.nonzeros();
+                                }
+                                Some(row)
+                            },
+                            |k, c| {
+                                // A row that will promote a reducer (#961) freezes the rows
+                                // the promoted one comes before: it may be their pivot.
+                                let t = &sigs[k].0;
+                                let pivot =
+                                    block.classify(t, &[(c as u32, F::one())]) == Kind::Element;
+                                let promotes = pivot
+                                    .then(|| self.promotion(&block, t, c as u32, &taken))
+                                    .flatten();
+                                let keep = match promotes {
+                                    Some((s, _)) => {
+                                        k + 1
+                                            + sigs[k + 1..]
+                                                .iter()
+                                                .take_while(|(later, _)| {
+                                                    later.cmp_in(&s, order) == Ordering::Less
+                                                })
+                                                .count()
+                                    }
+                                    None => sigs.len(),
+                                };
+                                BandLead { pivot, keep }
+                            },
+                        );
+                        #[cfg(feature = "research-sigf4-split")]
+                        {
+                            band.cascaded = cascaded;
+                        }
+                        self.stats.band_rows += done.len();
+                        band.rows = done.into_iter().enumerate().collect();
+                    }
+                }
+                swept = band.rows.pop_front();
+            }
             let (t, entries, earlier) = if from_targets {
                 let (t, raw) = &targets[next];
                 next += 1;
-                let (entries, earlier) = prereduced.next().unwrap_or_else(|| (raw.clone(), 0));
+                let (entries, earlier) = match (&swept, band.as_mut()) {
+                    // A swept row is done, or frozen: then what is left of it goes on below.
+                    (Some((k, row)), Some(band)) => {
+                        let placed = band.finals;
+                        let rest = row.frozen.map_or_else(Vec::new, |from| {
+                            band.band.resume(*k, from, row.applied, |j| {
+                                final_lanes[placed[j]]
+                                    .as_ref()
+                                    .expect("an applied band row is an element")
+                            })
+                        });
+                        (rest, 0)
+                    }
+                    _ => prereduced.next().unwrap_or_else(|| (raw.clone(), 0)),
+                };
                 (*t, entries, earlier)
             } else {
                 let (t, r) = promoted.pop().expect("matched above");
@@ -2119,7 +2234,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 Some(Verdict::Zero) => &[],
                 _ => &entries,
             };
-            let (mut out, later) = workspace.reduce_pivots(unreduced, |c| {
+            let (mut out, mut later) = workspace.reduce_pivots(unreduced, |c| {
                 let pivot = if let Some(pivot) = block.admissible_pivot(c, &t) {
                     Some(pivot)
                 } else if target_at[c] != NONE {
@@ -2161,6 +2276,28 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 );
                 pivot
             });
+            // #1607: a swept row's entries and products come first. A row of its own band that
+            // it applied costs that row's length, known now that the row is finished.
+            let mut swept_place = None;
+            if let (Some((k, row)), Some(band)) = (swept, band.as_ref()) {
+                let own: u64 = (0..k)
+                    .filter(|j| row.applied >> j & 1 == 1)
+                    .map(|j| {
+                        final_lanes[band.finals[j]]
+                            .as_ref()
+                            .map_or(0, LaneRow::nonzeros)
+                    })
+                    .sum();
+                later += row.products + own;
+                #[cfg(feature = "research-sigf4-split")]
+                {
+                    cascade += own + band.cascaded[k];
+                }
+                let mut whole = row.out;
+                whole.append(&mut out);
+                out = whole;
+                swept_place = Some(k);
+            }
             #[cfg(feature = "research-lane-census")]
             super::lane_census::row_end(out.len(), later);
             #[cfg(feature = "research-sigf4-replay")]
@@ -2233,6 +2370,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
             final_lanes.push(out_lane);
             finals.push((t, kind, out, earlier + later));
+            if let (Some(k), Some(band)) = (swept_place, band.as_mut()) {
+                band.finals[k] = finals.len() - 1;
+            }
         }
         #[cfg(feature = "research-sigf4-replay")]
         replay.finish();
@@ -2392,6 +2532,42 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.claim_peak_live_bytes = self.stats.claim_peak_live_bytes.max(live.peak);
         self.stats.elimination += clock.elapsed();
         stop
+    }
+
+    /// #1607: whether this batch's targets are reduced four to a sweep: the switch is on, the
+    /// batch is in the 31-bit lane, and enough of its reducer block is stored sparse. Off under
+    /// the parallel cascade, whose batches reduce elsewhere and whose redone batches keep its
+    /// products, and wherever a research instrument reads the one-row pass pivot by pivot.
+    fn bands(&self, block: &ReducerBlock<'_, N, F>) -> bool {
+        if !self.options.band
+            || self.options.parallel_cascade
+            || cfg!(any(
+                feature = "research-lane-census",
+                feature = "research-sigf4-replay",
+                feature = "research-run-test"
+            ))
+        {
+            return false;
+        }
+        #[cfg(any(test, feature = "research-sigf4"))]
+        if self.options.false_zero.is_some() {
+            return false;
+        }
+        #[cfg(feature = "research-reuse")]
+        if self.reuse.is_some() {
+            return false;
+        }
+        let Some((_, rows)) = block.lane.as_ref().filter(|(lane, _)| lane.bands()) else {
+            return false;
+        };
+        let (mut sparse, mut all) = (0u64, 0u64);
+        for row in rows.iter() {
+            all += row.nonzeros();
+            if row.is_sparse() {
+                sparse += row.nonzeros();
+            }
+        }
+        sparse * 100 >= all * u64::from(self.options.band_min_sparse_percent)
     }
 
     /// #961's promotion test for an element of signature `t` with lead column `lead`: the
@@ -3581,11 +3757,37 @@ impl<F: FiniteField> Workspace<F> {
     }
 }
 
+/// #1607: the serial pass's band and the swept rows waiting for their turn in it.
+struct SerialBand<F> {
+    band: LaneBand<F>,
+    /// The swept rows not yet taken, the next first, each with its place in its band.
+    rows: VecDeque<(usize, BandRow<F>)>,
+    /// Where each finished row of the current band is in the pass's finals.
+    finals: [usize; BAND_ROWS],
+    /// The current band's products against earlier targets' rows, a row.
+    #[cfg(feature = "research-sigf4-split")]
+    cascaded: [u64; BAND_ROWS],
+}
+
+impl<F> SerialBand<F> {
+    fn new(band: LaneBand<F>) -> Self {
+        Self {
+            band,
+            rows: VecDeque::new(),
+            finals: [0; BAND_ROWS],
+            #[cfg(feature = "research-sigf4-split")]
+            cascaded: [0; BAND_ROWS],
+        }
+    }
+}
+
 /// Design 2's parallel pass: every target reduced against the reducer block only.
 struct PhaseA<'a, const N: usize, F> {
     block: &'a ReducerBlock<'a, N, F>,
     targets: &'a [(Signature<N>, Vec<(u32, F)>)],
     workers: usize,
+    /// #1607: reduce the targets four to a sweep ([`SigF4Options::band`]).
+    band: bool,
 }
 
 impl<const N: usize, F: FiniteField> PhaseA<'_, N, F> {
@@ -3601,8 +3803,43 @@ impl<const N: usize, F: FiniteField> PhaseA<'_, N, F> {
         })
     }
 
+    /// #1607: a band over the block's columns, when the pass sweeps.
+    fn band(&self) -> Option<LaneBand<F>> {
+        let (lane, _) = self.block.lane.as_ref().filter(|_| self.band)?;
+        LaneBand::new(*lane, self.block.ncols)
+    }
+
+    /// #1607: [`Self::reduce_one`] for the targets from `first`, [`BAND_ROWS`] at most, in one
+    /// sweep. No row of the band is a pivot for another here, so none is frozen.
+    fn reduce_band(&self, band: &mut LaneBand<F>, first: usize) -> Vec<Reduced<F>> {
+        let targets = &self.targets[first..self.targets.len().min(first + BAND_ROWS)];
+        let rows: Vec<&[(u32, F)]> = targets.iter().map(|(_, row)| row.as_slice()).collect();
+        let (_, reducers) = self.block.lane.as_ref().expect("a band reduces in a lane");
+        let done = band.sweep(
+            &rows,
+            |k, c| {
+                self.block
+                    .admits(c, &targets[k].0)
+                    .then(|| &reducers[self.block.at[c] as usize])
+            },
+            |_, _| BandLead {
+                pivot: false,
+                keep: rows.len(),
+            },
+        );
+        done.into_iter()
+            .map(|row| (row.out, row.products))
+            .collect()
+    }
+
     /// The same pass on one thread, for a field that cannot cross threads.
     fn serial(self) -> Vec<Reduced<F>> {
+        if let Some(mut band) = self.band() {
+            return (0..self.targets.len())
+                .step_by(BAND_ROWS)
+                .flat_map(|first| self.reduce_band(&mut band, first))
+                .collect();
+        }
         let mut workspace = self.block.workspace();
         (0..self.targets.len())
             .map(|k| self.reduce_one(&mut workspace, k))
@@ -3625,6 +3862,20 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for PhaseA<'_, N, F> {
             let mut members = Vec::new();
             for _ in 0..workers {
                 members.push(crate::util::team::spawn(scope, || {
+                    if let Some(mut band) = self.band() {
+                        loop {
+                            let first = next.fetch_add(BAND_ROWS, AtomicOrdering::Relaxed);
+                            if first >= n {
+                                break;
+                            }
+                            let done = self.reduce_band(&mut band, first);
+                            for (k, row) in done.into_iter().enumerate() {
+                                *slots[first + k].lock().expect("a slot is never poisoned") =
+                                    Some(row);
+                            }
+                        }
+                        return;
+                    }
                     let mut workspace = self.block.workspace();
                     loop {
                         let k = next.fetch_add(1, AtomicOrdering::Relaxed);
