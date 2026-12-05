@@ -180,7 +180,8 @@ impl Outcome {
     }
 
     fn is_wall(&self) -> bool {
-        matches!(self, Self::Stop(name) if name == "TimeBudgetExceeded")
+        // `TimeBudgetExceeded` and `InterreductionTimeBudgetExceeded`.
+        matches!(self, Self::Stop(name) if name.ends_with("TimeBudgetExceeded"))
     }
 }
 
@@ -366,8 +367,6 @@ fn routes<const N: usize, F: KnownOrder>(
 type Solve = Box<dyn Fn(&'static str, usize, F4Limits) -> Row + Send + Sync>;
 
 struct Case {
-    instance: String,
-    field: String,
     graded: Tier,
     non_graded: Tier,
     solve: Solve,
@@ -383,8 +382,6 @@ fn case<const N: usize, F: KnownOrder + 'static>(
     let name = instance.to_string();
     let routed = instance.to_string();
     Case {
-        instance: instance.to_string(),
-        field: field_label::<F>(),
         graded,
         non_graded,
         solve: Box::new(move |label, workers, limits| {
@@ -460,7 +457,7 @@ fn mq_witnessed<const N: usize, F: KnownOrder>() -> System<N, F> {
                 .terms()
                 .iter()
                 .filter(|(m, _)| **m != square)
-                .map(|(m, c)| (m.clone(), *c))
+                .map(|(m, c)| (*m, *c))
                 .collect();
             MultivariatePolynomial::new(&terms)
         })
