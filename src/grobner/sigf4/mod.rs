@@ -34,6 +34,8 @@ pub mod dispatch;
 #[cfg(feature = "research-sigf4-usage")]
 pub mod early_stop;
 mod engine;
+#[cfg(test)]
+mod equality_corpus;
 #[cfg(feature = "research-sigf4")]
 pub mod handover;
 #[cfg(feature = "research-lane-census")]
