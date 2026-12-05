@@ -147,6 +147,7 @@ case "$1" in
     research-sigf4-split)
         cargo test --features research-sigf4-split --lib grobner::sigf4
         cargo test --features research-sigf4-split --example sig_f4_study
+        python3 research/1639-dense-mq-band/census.py table research/1639-dense-mq-band/records.jsonl.gz | diff - research/1639-dense-mq-band/tables.md
         ;;
     research-sigf4-usage)
         cargo test --features research-sigf4-usage --lib grobner::sigf4::usage
