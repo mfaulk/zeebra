@@ -3122,6 +3122,15 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     .insert_counted(k_old, SyzygySource::Koszul, koszul),
                 Ordering::Equal => false,
             };
+            // #1638: the reference loop's inserts are store calls of the round too.
+            #[cfg(feature = "research-stage-census")]
+            if let Some(log) = self.stage_round.as_mut() {
+                match k_new.cmp_in(&k_old, order) {
+                    Ordering::Greater => log.ops.push(super::stage_census::Op::Insert(k_new)),
+                    Ordering::Less => log.ops.push(super::stage_census::Op::Insert(k_old)),
+                    Ordering::Equal => {}
+                }
+            }
             #[cfg(feature = "research-sigf4-usage")]
             if k_new != k_old {
                 let k = if k_new.cmp_in(&k_old, order) == Ordering::Greater {
