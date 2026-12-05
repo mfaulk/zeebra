@@ -6,7 +6,9 @@ source, which names its own commit, so figures in different rows were taken on d
 cannot be compared with each other.
 **Status:** inventory. No default changes. The last column is a proposal for item 2, which belongs
 to the bench host and the owner. §3b (2026-12-05) settles the routing exceptions the default
-change has to carry; it times nothing.
+change has to carry; it times nothing. The default itself moved with #1354's second PR, so where
+§1 to §3a say a default call runs conventional F4 they describe the tree they were read at; the
+deciding read is [`research/1354-default-engine/`](../../research/1354-default-engine/README.md).
 
 Scope: options that change speed or memory and not the reduced basis. Budgets, diagnostics,
 certification and options behind research Cargo features are out.

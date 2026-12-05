@@ -23,6 +23,23 @@ change to `y` may break the public API.
 
 ### Changed
 
+- **The default engine under a graded order is `GradedEngine::Adaptive`** (#1354, M40 package D).
+  `F4Options::default()`, `F4Options::recommended()`, `GradedEngine::default()`, `f4`, the solvers
+  built on them and the `zeebra` command (`--engine adaptive` is now its default; `--engine f4`
+  selects conventional F4) run the pre-solve dispatch: the signature engine on grevlex inputs
+  with six or more variables and nonlinear degrees within one of each other, conventional F4
+  elsewhere, under lex, weighted and block orders, and as the fallback from a signature-engine
+  size limit. The reduced basis is the same, coefficient for coefficient
+  (`docs/research/adaptive-equality-corpus.md`). What changes for a caller:
+  - `F4Statistics` on the signature route carries batches, matrix extents, elements added,
+    `signature_band_rows` and `max_live_nonzeros`; the stage clocks and counters are zero, and
+    `graded_route` is `Some`.
+  - `max_matrix_rows` and `max_matrix_columns` admit ten times the caller's value on the
+    signature route, so Noon-9 and Noon-10 complete at the defaults where they stopped on
+    `TooManyColumns`. No call stops where conventional F4 completes.
+  - `f4_decomposed` reads its cancel flag between components on the signature route.
+  - `F4Options::conventional()` restores the previous default; `F4Options::baseline()` is
+    unchanged. `docs/guide/grobner-bases.md`, *What a default call runs*, has the rules.
 - `SigF4Options::row_reuse`'s buffer is charged to `SigF4Options::max_live_bytes` (#1634): the
   handles an elimination holds count with the batch's fixed bytes, on either cascade, and
   `SigF4Statistics::claim_peak_live_bytes` includes them. A run could hold up to a sixteenth more
