@@ -1861,6 +1861,141 @@ fn test_packed_keys_keep_the_batches_counters_and_basis() {
     ));
 }
 
+/// #1607: the run with the band against the same run without, under `options`: the same pairs,
+/// batches (rows and outcomes, term for term), work counters and reduced basis. Returns the rows
+/// the band swept.
+fn band_agrees<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+) -> usize {
+    let run = |band| {
+        let options = SigF4Options {
+            band,
+            check_signatures: true,
+            ..options.clone()
+        };
+        sig_f4_reported(system, GREVLEX, &options)
+    };
+    let (expected, before) = run(false);
+    let (actual, after) = run(true);
+    assert_eq!(before.band_rows, 0, "the switch was off");
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.lane_batches,
+            s.scan_batches,
+            s.claim_peak_live_bytes,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before), "counters differ");
+    after.band_rows
+}
+
+/// #1607: the band is off by default, and on it keeps every batch, work counter and basis on the
+/// kernel rows' small siblings (Eco, Katsura, Cyclic, dense MQ) and on Noon, at three 31-bit
+/// primes, serially and on a team of four, with every batch forced into the lane and every lane
+/// batch forced into a band, and on the step written without intrinsics.
+#[test]
+fn test_the_band_keeps_the_batches_counters_and_basis() {
+    use crate::fields::{BabyBear, KoalaBear};
+    assert!(!SigF4Options::default().band);
+    let serial = SigF4Options::default();
+    let design2 = SigF4Options {
+        workers: 4,
+        ..serial.clone()
+    };
+    // Every batch in the lane, and every lane batch swept however dense its reducers.
+    let forced = SigF4Options {
+        prime31_lane_min_reuse: 0,
+        lane_min_entries: 0,
+        band_min_sparse_percent: 0,
+        ..serial.clone()
+    };
+    let forced_team = SigF4Options {
+        workers: 4,
+        ..forced.clone()
+    };
+    for portable in [false, true] {
+        crate::linalg::lane::FORCE_PORTABLE_BAND.with(|f| f.set(portable));
+        for options in [&serial, &design2, &forced, &forced_team] {
+            let swept = band_agrees(&eco::<8, Mersenne31>(), options)
+                + band_agrees(&katsura::<7, Mersenne31>(), options)
+                + band_agrees(&katsura::<7, BabyBear>(), options)
+                + band_agrees(&eco::<8, KoalaBear>(), options)
+                + band_agrees(&cyclic::<6, Mersenne31>(), options)
+                + band_agrees(&noon::<5, BabyBear>(), options);
+            assert!(swept > 0, "no row was swept: {options:?}");
+            for seed in 0..3 {
+                band_agrees(&dense_quadratics::<6, Mersenne31>(seed), options);
+                band_agrees(&dense_quadratics::<6, BabyBear>(seed), options);
+            }
+        }
+        // Forced, the dense family is swept too.
+        assert!(band_agrees(&dense_quadratics::<6, Mersenne31>(0), &forced) > 0);
+    }
+    crate::linalg::lane::FORCE_PORTABLE_BAND.with(|f| f.set(false));
+}
+
+/// #1607: the band leaves alone what it does not cover, and the run is the run without it: a
+/// 64-bit prime, a small prime, the 31-bit lane switched off, the parallel cascade, and a batch
+/// whose zero rows the sketch settles.
+#[test]
+fn test_the_band_stays_out_of_what_it_does_not_cover() {
+    use crate::fields::Zp31;
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    let forced = SigF4Options {
+        prime31_lane_min_reuse: 0,
+        prime64_lane_min_reuse: 0,
+        lane_min_entries: 0,
+        band_min_sparse_percent: 0,
+        ..SigF4Options::default()
+    };
+    for workers in [1, 4] {
+        let options = SigF4Options {
+            workers,
+            ..forced.clone()
+        };
+        assert_eq!(band_agrees(&eco::<8, Prime64>(), &options), 0);
+        assert_eq!(band_agrees(&katsura::<7, Goldilocks>(), &options), 0);
+        assert_eq!(band_agrees(&noon::<5, Goldilocks>(), &options), 0);
+        let small = SigF4Options {
+            small_prime_lane: true,
+            ..options.clone()
+        };
+        assert_eq!(band_agrees(&katsura::<6, Zp31>(), &small), 0);
+        let no_lane = SigF4Options {
+            prime31_lane: false,
+            ..options.clone()
+        };
+        assert_eq!(band_agrees(&katsura::<7, Mersenne31>(), &no_lane), 0);
+    }
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..forced.clone()
+    };
+    assert_eq!(band_agrees(&eco::<8, Mersenne31>(), &cascade), 0);
+    assert_eq!(band_agrees(&katsura::<7, Mersenne31>(), &cascade), 0);
+}
+
 /// #1410: the run with `prefetch` against the same run without: the same pairs, batches, work
 /// counters and reduced basis, and the prefetching arm issued hints.
 fn table_prefetch_agrees<const N: usize, F: FiniteField>(

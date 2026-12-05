@@ -979,6 +979,23 @@ fn test_signature_prime31_lane_reaches_the_dispatched_signature_engine() {
     assert!(!signature_options::<Zp32003>(&off, 1).prime31_lane);
 }
 
+/// #1607: `F4Lanes::signature_band` alone decides the band of the signature engine Adaptive
+/// dispatches to, and it is off by default.
+#[test]
+fn test_signature_band_reaches_the_dispatched_signature_engine() {
+    assert!(!F4Options::default().lanes.signature_band);
+    for on in [false, true] {
+        let options = F4Options {
+            lanes: F4Lanes {
+                signature_band: on,
+                ..F4Lanes::default()
+            },
+            ..F4Options::default()
+        };
+        assert_eq!(signature_options::<Zp32003>(&options, 1).band, on);
+    }
+}
+
 /// #1408: `F4Lanes::signature_prime64_lane` alone decides the 64-bit lane of the signature
 /// engine Adaptive dispatches to.
 #[test]

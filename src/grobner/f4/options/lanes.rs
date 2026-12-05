@@ -69,6 +69,15 @@ pub struct F4Lanes {
     ///
     /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
     pub signature_prime64_lane: bool,
+
+    /// #1607: under [`GradedEngine::Adaptive`], set `SigF4Options::band` on the signature engine
+    /// the dispatcher runs: a batch in the 31-bit lane reduces its targets four to a sweep at one
+    /// worker. The basis and every counter are unchanged. Conventional F4 ignores it.
+    ///
+    /// Off at every preset: an M39 candidate.
+    ///
+    /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
+    pub signature_band: bool,
 }
 
 impl F4Lanes {
@@ -87,6 +96,7 @@ impl F4Lanes {
             min_entries: 0,
             signature_prime31_lane: false,
             signature_prime64_lane: false,
+            signature_band: false,
         }
     }
 
