@@ -32,6 +32,7 @@ not (
     (binary(=m33_thread_cap) & test(=test_thread_high_water_stays_within_the_worker_cap))
     | (binary(=hilbert_count_acceptance) & test(=count_acceptance_never_certifies_a_short_random_reduction))
     | test(=grobner::differential::tests::test_a_concurrent_sweep_reproduces_the_sequential_report)
+    | test(=grobner::differential::tests::test_adaptive_agrees_with_the_recorded_oracle)
     | test(=grobner::differential::tests::test_certified_agrees_with_the_recorded_oracle)
     | test(=grobner::differential::tests::test_combined_agrees_with_the_recorded_oracle)
     | test(=grobner::differential::tests::test_every_fixture_agrees_under_every_strategy)

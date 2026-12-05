@@ -70,6 +70,32 @@ They reach a caller only through the signature engine. **A default `f4_with_opti
 of them** while `graded_engine` is `Conventional`, so the first row of §2 decides how much of M35 to
 M37 a default call sees.
 
+## 3a. M38's and M39's switches (#1656)
+
+Read at `4851f7293a0c` on 2026-12-05; nothing was timed, and each figure is its source note's.
+All of these are fields of `SigF4Options`. `signature_options` (`src/grobner/sigf4/dispatch.rs`)
+copies `band` and `shared_coefficients` from `F4Options` and leaves the rest at
+`SigF4Options::default()`, so **a caller of `f4_with_options` cannot set the other six under any
+engine**: they are reachable only through `sig_f4`, which needs the `research-sigf4` feature.
+Every one leaves the basis and the work counters unchanged.
+
+| Switch | Today | Last read | Disposition |
+|---|---|---|---|
+| `band` (`F4Lanes::signature_band`), #1607 | **on** at `recommended()` since #1610 | Bench host, one worker, 2³¹ − 1: Chandrasekhar-H 1.22×, Eco 1.54×, Katsura-12 1.53×, no read row below 1.17× ([note](m39-b-band.md) §5). It does not run under the parallel cascade (#1641) | **Default**, already. It reaches a default call only when `Adaptive` does. The switch stays as the control arm |
+| `shared_coefficients` (`F4Reduction::signature_shared_coefficients`), #1415 | **on** | Adopted in M37 ([note](m37-reducer-row-coefficients.md)); listed in §3 | **Default**, already |
+| `row_reuse`, #1608 | off (`None`) | Bench host, pinned: 1.038× on Katsura and 1.028× on dense MQ against Z0, where adoption needs 1.05× on two families; peak RSS at most 1.035× ([note](m39-u-flat-reuse.md) §11) | **Opt-in, research only.** Rejected for adoption by its own gate; no row is slower, so it is kept for M40's symbolic work to re-read, and gets no `F4Options` field |
+| `packed_keys`, #1569 | off | Bench host, pinned: 1.03–1.08× on nine rows at 2³¹ − 1, no family with every row at 1.05× ([note](m38-n-symbolic.md) §7); with `row_reuse`, 1.051× and 1.037× | **Opt-in, research only**, for the same reason |
+| `narrow_columns`, #1542 | off | A laptop count: Eco-13's peak inside 1.5 × grobx at 2⁶⁴ − 59, short of the 20% cut at 2³¹ − 1 ([note](m38-eco13-peak.md)). No bench-host read | **Opt-in until read.** It is a memory option; D's RSS clause (1.10×) is where it would matter, so read it there or retire it |
+| `table_prefetch`, #1410 | off | Laptop only: the call at 0.985–1.008× ([note](monomial-table-probes-m38.md)). The issue's 16-worker read was not taken | **Opt-in until #1410 closes**, then retire unless that read finds 3% |
+| `syzygy_levels`, #1570 | off | No pinned read: its stage failed N's go rule ([M38 report](../MILESTONE-SPARSE-LANE.md)) | **Retire, or keep for #1638's count**, which reads the same stage |
+| `interreduction_lane`, #1571 | off | No pinned read: its stage qualified on dense MQ only | **Opt-in, research only**, pending #1638 |
+
+`band_min_sparse_percent` (50) is `band`'s threshold and follows it.
+
+What this changes for #1354: with `Adaptive` as the default, a default call gets the band and
+shared coefficients and nothing else from M38 and M39, which is the configuration every M39 figure
+was read at. No switch in this table has to move for the default to change.
+
 ## 4. Suggested order for item 2
 
 1. `Adaptive` as the grevlex default, on the small-prime and M36 panels, controls included.

@@ -105,7 +105,7 @@ mod tests {
         grobner::{
             f4::F4Options,
             fglm::{FglmOptions, OperatorConstruction, OperatorStorage},
-            F4Limits, F4Pairs, F4Reduction, F4Verification,
+            F4Limits, F4Pairs, F4Reduction, F4Verification, GradedEngine,
         },
     };
 
@@ -379,6 +379,18 @@ mod tests {
                     ..F4Options::default()
                 },
             ),
+            // #1656: the engine #1354 proposes as the default. Every fixture has under six
+            // variables, so this is the dispatch's `Small` and `Linear` rules and its entry path.
+            (
+                "adaptive",
+                F4Options {
+                    reduction: F4Reduction {
+                        graded_engine: GradedEngine::Adaptive,
+                        ..F4Reduction::default()
+                    },
+                    ..F4Options::default()
+                },
+            ),
         ]
     }
 
@@ -454,6 +466,7 @@ mod tests {
     );
     offline_oracle_test!(test_certified_agrees_with_the_recorded_oracle, "certified");
     offline_oracle_test!(test_combined_agrees_with_the_recorded_oracle, "combined");
+    offline_oracle_test!(test_adaptive_agrees_with_the_recorded_oracle, "adaptive");
 
     /// Every configuration in the list has an offline test of its own.
     ///
@@ -474,6 +487,7 @@ mod tests {
             "hilbert certified-zeros+0",
             "certified",
             "combined",
+            "adaptive",
         ];
         let listed: Vec<&str> = m22_configurations()
             .into_iter()
