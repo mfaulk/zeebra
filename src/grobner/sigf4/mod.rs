@@ -660,7 +660,8 @@ pub struct BatchSplit {
 
 /// One batch's symbolic stage by component (#939). The split build unfuses multiplication from
 /// interning (products go to a scratch buffer first) and clocks every reducer lookup, so its
-/// symbolic total runs above the timed build's; `total` here is this build's own. The CPU and its
+/// symbolic total runs above the timed build's; `total` here is this build's own. The scratch
+/// buffer is the only thing it builds that shipping does not (#1576). The CPU and its
 /// `scaling_cur_freq` are read outside the clock, before and after.
 #[cfg(feature = "research-sigf4-split")]
 #[derive(Clone, Debug, Default)]
@@ -693,27 +694,6 @@ impl SymbolicSplit {
             std::fs::read_to_string(path).ok()?.trim().parse().ok()
         });
         (cpu, khz)
-    }
-
-    /// Multiplies `terms` and their additive hashes by `mult` into `scratch`, then interns each
-    /// product, clocking each half.
-    #[allow(clippy::type_complexity)]
-    pub(crate) fn row<const N: usize>(
-        &mut self,
-        scratch: &mut Vec<(crate::Monomial<N>, u64)>,
-        terms: impl Iterator<Item = (crate::Monomial<N>, u64)>,
-        (mult, mult_hash): (crate::Monomial<N>, u64),
-        mut intern: impl FnMut(crate::Monomial<N>, u64) -> u32,
-        out: &mut Vec<u32>,
-    ) {
-        let clock = std::time::Instant::now();
-        scratch.clear();
-        scratch.extend(terms.map(|(m, h)| (m * mult, h.wrapping_add(mult_hash))));
-        let products = std::time::Instant::now();
-        out.extend(scratch.iter().map(|&(m, h)| intern(m, h)));
-        self.interning += products.elapsed();
-        self.multiply += products - clock;
-        self.terms += scratch.len() as u64;
     }
 }
 
