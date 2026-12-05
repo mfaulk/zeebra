@@ -17,9 +17,19 @@ pub struct Settings {
     pub lto: String,
     pub codegen_units: String,
     pub debug_assertions: String,
+    pub incremental: String,
 }
 
-const KEYS: [&str; 4] = ["opt-level", "lto", "codegen-units", "debug-assertions"];
+const KEYS: [&str; 5] = [
+    "opt-level",
+    "lto",
+    "codegen-units",
+    "debug-assertions",
+    "incremental",
+];
+
+/// Overrides every profile's `incremental`, and only the value `1` turns it on (#1629).
+const CARGO_INCREMENTAL: &str = "CARGO_INCREMENTAL";
 
 /// The profile a build script is running for, from the directory cargo put its `OUT_DIR` in.
 ///
@@ -68,10 +78,12 @@ fn builtin(name: &str, key: &str) -> Option<&'static str> {
         ("dev", "lto") => Some("false"),
         ("dev", "codegen-units") => Some("256"),
         ("dev", "debug-assertions") => Some("true"),
+        ("dev", "incremental") => Some("true"),
         ("release", "opt-level") => Some("3"),
         ("release", "lto") => Some("false"),
         ("release", "codegen-units") => Some("16"),
         ("release", "debug-assertions") => Some("false"),
+        ("release", "incremental") => Some("false"),
         _ => None,
     }
 }
@@ -150,6 +162,10 @@ pub fn resolve(
         lto,
         codegen_units: lookup("codegen-units"),
         debug_assertions: lookup("debug-assertions"),
+        incremental: match env(CARGO_INCREMENTAL) {
+            Some(value) => (value == "1").to_string(),
+            None => lookup("incremental"),
+        },
     })
 }
 
@@ -157,15 +173,18 @@ pub fn resolve(
 ///
 /// `observed_opt_level` is cargo's own `OPT_LEVEL`. When it disagrees with the resolved value, an
 /// override this resolver cannot see (`--config`, a `.cargo/config.toml` profile) is in effect, and
-/// the stamp says so rather than reporting settings it knows to be wrong.
+/// the stamp says so rather than reporting settings it knows to be wrong. `incremental` has no such
+/// check: a `build.incremental` in a cargo config file is not visible to a build script.
 pub fn stamp(settings: &Settings, observed_opt_level: &str, rustflags: &str) -> String {
     let mut stamp = format!(
-        "profile={}; opt-level={}; lto={}; codegen-units={}; debug-assertions={}; rustflags={}",
+        "profile={}; opt-level={}; lto={}; codegen-units={}; debug-assertions={}; incremental={}; \
+         rustflags={}",
         settings.profile,
         settings.opt_level,
         settings.lto,
         settings.codegen_units,
         settings.debug_assertions,
+        settings.incremental,
         if rustflags.trim().is_empty() {
             "none"
         } else {
@@ -194,5 +213,6 @@ pub fn watched_variables(
                 .chain(std::iter::once(&"inherits"))
                 .map(move |key| override_variable(profile, key))
         })
+        .chain(std::iter::once(CARGO_INCREMENTAL.to_string()))
         .collect()
 }

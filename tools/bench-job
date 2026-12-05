@@ -184,6 +184,10 @@ def publication_build_problem(arm):
             return (f'was built as `{stamp}`: a narrow development build (`--features m34-narrow-shapes`, '
                     f'#1574), which a milestone or publication figure never comes from. Rebuild without '
                     f'the feature, or submit in dev mode')
+        if settings.get('incremental') == 'true':
+            return (f'was built incrementally (`{stamp}`), which is a different and slower binary of the '
+                    f'same commit (#1626). Rebuild with `CARGO_INCREMENTAL=0` in an empty target directory, '
+                    f'or submit in dev mode')
         if key not in PUBLICATION_BUILDS or 'UNSEEN OVERRIDE' in stamp:
             return (f'was built as `{stamp}`; a publication figure is taken from a `--release` build '
                     f'(opt-level=3, lto=thin, codegen-units=16) or a `--profile release-fat` one. '
@@ -204,6 +208,48 @@ def mixed_profiles_problem(arms):
         listed = ', '.join(f'{name}: {PUBLICATION_BUILDS.get(key, key)}' for key, name in sorted(seen.items()))
         return f'the job mixes build profiles ({listed}); build every arm with one'
     return None
+
+
+NOT_RECORDED = 'not recorded'
+
+
+def incremental_of(stamps):
+    """What a binary's stamps say of incremental compilation: `true`, `false`, or `NOT_RECORDED` for a
+    stamp written before the setting was (#1629). Empty for a binary with no stamp."""
+    return sorted({_settings(stamp)[0].get('incremental', NOT_RECORDED) for stamp in stamps})
+
+
+def _deliberate(arm):
+    reason = arm['build'].get('incremental_deliberate')
+    return isinstance(reason, str) and bool(reason.strip())
+
+
+def incremental_problem(arms, mode):
+    """Why the arms cannot share a ratio on incremental compilation, or None. An incremental build
+    beside a non-incremental one is refused in both modes, because #1626's 5-18% was read in dev
+    mode; a dev job that measures the incremental build on purpose says so on that arm."""
+    values = {arm['name']: incremental_of(embedded_profiles(arm['binary'])) for arm in arms}
+    on = [arm['name'] for arm in arms if 'true' in values[arm['name']]
+          and not (mode == 'dev' and _deliberate(arm))]
+    off = [name for name, seen in values.items() if 'false' in seen]
+    if on and off:
+        listed = ', '.join(f'{name}: incremental={flag}' for flag, names in (('true', on), ('false', off))
+                           for name in names)
+        return (f'the job sets an incremental build beside a non-incremental one ({listed}); a ratio between '
+                f'them is not a measurement of the commit (#1626). Rebuild with `CARGO_INCREMENTAL=0`, or in '
+                f'dev mode say why on the incremental arm in build.incremental_deliberate')
+    return None
+
+
+def incremental_notes(arms):
+    """One line per stamped arm that does not record the setting while another arm does. A stamp from
+    before #1629 is accepted, so a baseline frozen earlier still pairs; the job is flagged instead."""
+    values = {arm['name']: incremental_of(embedded_profiles(arm['binary'])) for arm in arms}
+    if not any(set(seen) - {NOT_RECORDED} for seen in values.values()):
+        return []
+    return [f'{name}: incremental not recorded (its stamp predates #1629) beside arms that record it; '
+            f'check that it was built with CARGO_INCREMENTAL=0' for name, seen in values.items()
+            if NOT_RECORDED in seen]
 
 
 def validate(m):
@@ -244,9 +290,13 @@ def validate(m):
         _require(problem is None, f'arm {name}: {problem}')
         _require(build.get('profile_unverified') is None or isinstance(build['profile_unverified'], str),
                  f'arm {name}: build.profile_unverified must be a string')
+        _require(build.get('incremental_deliberate') is None or isinstance(build['incremental_deliberate'], str),
+                 f'arm {name}: build.incremental_deliberate must be a string')
         problem = publication_build_problem(arm) if m['mode'] == 'publication' else None
         _require(problem is None, f'arm {name}: {problem}')
     problem = mixed_profiles_problem(arms) if m['mode'] == 'publication' else None
+    _require(problem is None, problem)
+    problem = incremental_problem(arms, m['mode'])
     _require(problem is None, problem)
     for inst in instances:
         for key, spec in _inputs(inst):
@@ -405,6 +455,8 @@ def open_journal(directory, m):
 def submit(path, unattended=False):
     m = json.loads(Path(path).read_text())
     validate(m)
+    for note in incremental_notes(m['arms']):
+        print(f'bench-job: note: {note}', file=sys.stderr)
     root = jobs_root()
     job_id = hashlib.sha256(canonical(m)).hexdigest()[:12]
     final, stage = root / job_id, root / f'.{job_id}.partial'
@@ -639,7 +691,8 @@ def summarize(state, m, *, baseline=None, bound=1.05, references=None, builds=No
                         clock_sources=session.get('clock_sources'),
                         reservation='exclusive' if job['mode'] == 'publication' else 'ccd-scoped',
                         arms=[dict(name=a['name'], commit=a['commit'], sha256=a['sha256'],
-                                   built=(builds or {}).get(a['name']), **a['build'])
+                                   built=(builds or {}).get(a['name']),
+                                   incremental=incremental_of((builds or {}).get(a['name']) or []), **a['build'])
                               for a in m['arms']]),
         counts=dict(attempts=len(state['attempts']), statuses=dict(statuses), contaminated=len(flagged),
                     void=bool(session.get('void')), stopped=stop.get('reason') != 'complete',
@@ -707,6 +760,11 @@ def render(doc):
            '|---|---|---|---|---|---|']
     out += [f"| {a['name']} | `{a['commit'][:12]}` | `{a['sha256'][:16]}` | {a['profile']} | {a['flags']} | {_built(a)} |"
             for a in p['arms']]
+    recorded = [(a['name'], a['incremental']) for a in p['arms'] if a.get('incremental')]
+    if len({tuple(seen) for _, seen in recorded}) > 1:
+        out += ['\nincremental compilation differs: '
+                + '; '.join(f"{name} {'/'.join(seen)}" for name, seen in recorded)
+                + '. A ratio between an incremental and a non-incremental build is not of the commit (#1626).']
     out += ['\n## Attempts\n',
             f"{c['attempts']} attempts: " + ', '.join(f'{k} {v}' for k, v in sorted(c['statuses'].items()))
             + f"; contaminated {c['contaminated']} (excluded from timing){', session VOID' if c['void'] else ''}; "

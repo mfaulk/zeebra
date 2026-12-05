@@ -2,7 +2,8 @@
 //!
 //! Cargo tells a build script `PROFILE` (`debug` or `release`) and `OPT_LEVEL`, but not `lto` or
 //! `codegen-units`, which are what changed meaning when the release profile did (#1170). The
-//! resolver reads them from `Cargo.toml` and the `CARGO_PROFILE_*` overrides; it lives under
+//! resolver reads them from `Cargo.toml` and the `CARGO_PROFILE_*` overrides, and whether the build
+//! is incremental from `CARGO_INCREMENTAL` and the profile (#1629); it lives under
 //! `src/` so the library's tests exercise the same code.
 
 #[path = "src/util/build_profile/resolve.rs"]
