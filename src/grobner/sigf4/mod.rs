@@ -25,6 +25,8 @@ pub mod band_census;
 mod capacity_tests;
 #[cfg(feature = "research-sigf4")]
 pub mod carry;
+#[cfg(feature = "research-cascade-census")]
+pub mod cascade_census;
 #[cfg(all(test, feature = "research-sigf4"))]
 mod cascade_tests;
 mod claim;
@@ -54,6 +56,10 @@ pub mod stage_census;
 #[cfg(feature = "research-symbolic-census")]
 pub mod symbolic_census;
 mod table;
+#[cfg(feature = "research-table-rounds")]
+pub mod table_rounds;
+#[cfg(feature = "research-table-rounds")]
+pub mod table_trace;
 #[cfg(feature = "research-reuse")]
 pub mod tail_store;
 #[cfg(feature = "research-sigf4-replay")]

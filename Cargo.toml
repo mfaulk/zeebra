@@ -164,6 +164,21 @@ research-abandon-census = ["research-sigf4"]
 # syzygy-store calls four times over; off in every timed binary.
 research-stage-census = ["research-sigf4"]
 
+# #1653's round table (`sigf4::table_rounds`): readers of the run-wide monomial table that write
+# nothing, the one-thread merge of what a round's readers deferred, and the replay of a lookup
+# trace (`sigf4::table_trace`) on them and on the shipped lookups. The engine reads none of it.
+research-table-rounds = ["research-sigf4"]
+
+# #1653's capture: the monomial table records its own lookup stream, inside
+# `sigf4::table_trace::record` or to the file `ZEEBRA_TABLE_TRACE` names. A lock a lookup; never
+# in a timed binary, the replay screen included.
+research-table-trace = ["research-table-rounds"]
+
+# #1654's count (`sigf4::cascade_census`): the parallel cascade's pivot applications by pass,
+# source and arm, and the reads four claims of a worker, or four adjacent targets, would share.
+# Logs every application of a counted batch; off in every timed binary.
+research-cascade-census = ["research-lane-census"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 research-zdd = []
@@ -583,6 +598,13 @@ test = true
 # kernel to the shipped loop, lane by lane.
 [[example]]
 name = "band_screen"
+test = true
+
+# #1653's replay of a monomial-table lookup trace: the shipped lookups against a round's readers
+# and their merge, at one worker and at several. #1652's screen is its bench-host read.
+[[example]]
+name = "table_screen"
+required-features = ["research-table-rounds"]
 test = true
 
 [[test]]
