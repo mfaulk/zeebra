@@ -16,6 +16,7 @@ import collections
 import gzip
 import json
 import math
+import os
 import pathlib
 import random
 import statistics
@@ -59,6 +60,17 @@ def family(row):
 
 
 def extract(jobs, out):
+    # Checked before `out` is opened: with one path the caller's job would be the output, and a
+    # journal named as `out` is truncated (#1630's first off-arm read lost its record this way).
+    jobs = [job.rstrip('/') for job in jobs]
+    if not jobs:
+        sys.exit('extract: give at least one job directory, then the output path')
+    for job in jobs:
+        if not os.path.isfile(f'{job}/manifest.json'):
+            sys.exit(f'extract: {job} is not a job directory (no manifest.json)')
+    if os.path.exists(out) and any(os.path.commonpath([os.path.realpath(job), os.path.realpath(out)])
+                                   == os.path.realpath(job) for job in jobs):
+        sys.exit(f'extract: output {out} is inside a job directory')
     with gzip.open(out, 'wt') as sink:
         for job in jobs:
             extract_job(job.rstrip('/'), sink)
