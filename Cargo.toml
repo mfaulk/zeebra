@@ -7,7 +7,7 @@ description = "Computational algebra over finite fields for cryptography: fields
 repository = "https://github.com/mfaulk/zeebra"
 homepage = "https://github.com/mfaulk/zeebra"
 documentation = "https://docs.rs/zeebra"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 # Measured: 1.90 lacks the stabilized `carrying_add`/`borrowing_sub`. CI's `msrv` job holds it.
 rust-version = "1.91"
