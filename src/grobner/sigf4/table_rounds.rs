@@ -1241,6 +1241,25 @@ mod tests {
         assert_eq!(shipped.work.deferred, 0);
     }
 
+    /// One worker takes the shipped lookups whatever the round floor: no round goes to a reader,
+    /// nothing is deferred or merged, and the work, probe lengths included, and the digest are
+    /// the shipped arm's.
+    #[test]
+    fn test_one_worker_takes_the_shipped_lookups() {
+        let plan = Plan::<5>::new(&synthetic::<5>(33, shape())).unwrap();
+        let shipped = replay(&plan, ORDER, Arm::Shipped, BOTH);
+        for split in [0, 2, 4] {
+            let one = replay(&plan, ORDER, rounds(1, 0, split), BOTH);
+            assert_eq!(one.reader_pieces, 0, "split {split}");
+            assert_eq!((one.work.deferred, one.work.merged), (0, 0));
+            assert_eq!(one.work, shipped.work);
+            assert_eq!(one.digest, shipped.digest);
+            assert_eq!(one.rounds, shipped.rounds);
+        }
+        // Two workers on the same plan do go to the readers.
+        assert!(replay(&plan, ORDER, rounds(2, 0, 0), BOTH).reader_pieces > 0);
+    }
+
     /// A reader's probes are the shipped lookup's on every term the table already answered, so
     /// one worker's readers read at least as many slots as lookups and defer exactly the
     /// lookups the plan counted as a round's first sightings and its repeats of them.
