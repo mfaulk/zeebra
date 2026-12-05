@@ -55,6 +55,11 @@
 //! the integers of a round. Not with `--row-reuse` or `--adjacent-flat`. A count, never a timing
 //! record.
 //!
+//! `--features research-abandon-census` (#1637) adds `abandoned_batches` to a `sig` attempt under
+//! `--stages`: every batch the parallel cascade finished and the engine abandoned at a promotion
+//! (`sigf4::abandon_census`), with the cascade's products, which no counter holds, by what the
+//! serial pass made of each target. A count, never a timing record.
+//!
 //! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
 //! reply adds `failure_bound` (a decimal string: the record format has no floats), `seed`,
 //! `seed_source`, `failed_blocks` and `screening`: the always-on screening counts (`blocks`,
@@ -278,6 +283,55 @@ enum CensusDetail {
     Batches,
     Arms,
     Runs,
+}
+
+/// #1637's `abandoned_batches`: one object a batch, each class as its targets and its products.
+#[cfg(feature = "research-abandon-census")]
+fn abandoned_json(batches: &[zeebra::grobner::sigf4::abandon_census::AbandonedBatch]) -> Json {
+    let batches = batches.iter().map(|b| {
+        let mut fields = vec![
+            ("batch".to_string(), Json::size(b.batch)),
+            ("targets".to_string(), Json::size(b.targets)),
+            ("reducers".to_string(), Json::size(b.reducers)),
+            ("columns".to_string(), Json::size(b.columns)),
+            ("promotions".to_string(), Json::size(b.promotions)),
+        ];
+        let classes = [
+            ("settled", b.settled),
+            ("below", b.below),
+            ("equal", b.equal),
+            ("changed", b.changed),
+        ];
+        for (name, class) in classes {
+            fields.push((format!("{name}_targets"), Json::size(class.targets)));
+            fields.push((format!("{name}_products"), Json::int(class.products)));
+        }
+        fields.push(("settled_changed".to_string(), Json::size(b.settled_changed)));
+        fields.push(("below_changed".to_string(), Json::size(b.below_changed)));
+        fields.push((
+            "changed_redone_products".to_string(),
+            Json::int(b.changed_redone_products),
+        ));
+        fields.push((
+            "promoted_elements".to_string(),
+            Json::size(b.promoted_elements),
+        ));
+        fields.push((
+            "promoted_singular".to_string(),
+            Json::size(b.promoted_singular),
+        ));
+        fields.push((
+            "cascade_products".to_string(),
+            Json::int(b.cascade_products()),
+        ));
+        fields.push(("redone_products".to_string(), Json::int(b.redone_products)));
+        fields.push((
+            "promoted_products".to_string(),
+            Json::int(b.promoted_products),
+        ));
+        Json::object(fields)
+    });
+    Json::Array(batches.collect())
 }
 
 /// `--symbolic-census`'s reply: `round_fields` names a round's integers, and each batch holds its
@@ -1111,6 +1165,8 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             };
             if args.stages {
                 staged.push(("counters", sig_counters(&statistics)));
+                #[cfg(feature = "research-abandon-census")]
+                staged.push(("abandoned_batches", abandoned_json(&statistics.abandoned)));
             }
             staged.push(("batches", Json::size(statistics.batches)));
             staged.push((
@@ -2241,6 +2297,38 @@ mod tests {
         ] {
             let parsed = args(&["--engine", "sig", "--band-census", name]);
             assert_eq!(parsed.ok().and_then(|a| a.band_census), on.then_some(pass));
+        }
+    }
+
+    /// Under `research-abandon-census` a staged `sig` attempt lists a batch for every promotion
+    /// fallback, with every target in one class, and nothing at one worker.
+    #[cfg(feature = "research-abandon-census")]
+    #[test]
+    fn abandoned_batches_match_the_promotion_fallbacks() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
+        for workers in ["1", "3"] {
+            let argv = ["--engine", "sig", "--stages", "--workers", workers];
+            let out = solve(&record, &args(&argv).unwrap()).unwrap();
+            let counters = field_of(&out, "counters").expect("counters");
+            let Some(Json::Array(batches)) = field_of(&out, "abandoned_batches") else {
+                panic!("abandoned_batches");
+            };
+            assert_eq!(
+                batches.len() as i128,
+                int(counters, "claim_promotion_fallbacks")
+            );
+            assert!(workers != "1" || batches.is_empty());
+            for batch in batches {
+                let classes = ["settled", "below", "equal", "changed"];
+                let targets: i128 = classes
+                    .iter()
+                    .map(|c| int(batch, &format!("{c}_targets")))
+                    .sum();
+                assert_eq!(targets, int(batch, "targets"));
+                assert_eq!(int(batch, "settled_changed"), 0);
+                assert_eq!(int(batch, "below_changed"), 0);
+            }
         }
     }
 

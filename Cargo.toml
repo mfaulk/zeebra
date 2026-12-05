@@ -154,6 +154,11 @@ research-band-census = ["research-lane-census"]
 # lookups. Opt-in per thread; off in every timed binary.
 research-symbolic-census = ["research-sigf4"]
 
+# #1637's count (`sigf4::abandon_census`): for every batch the parallel cascade finishes and the
+# engine abandons at a promotion, the cascade's uncounted products and how many of its rows the
+# serial pass changed. Keeps a copy of an abandoned batch's rows; off in every timed binary.
+research-abandon-census = ["research-sigf4"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 research-zdd = []

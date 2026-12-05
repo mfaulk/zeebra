@@ -590,6 +590,9 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     tail_store: Option<super::tail_store::TailStoreCensus<N>>,
     #[cfg(feature = "research-adjacent")]
     adjacent: Option<super::adjacent::Adjacent<N>>,
+    /// #1637: the outcomes of a cascade the batch being redone was abandoned with.
+    #[cfg(feature = "research-abandon-census")]
+    abandoned: Option<Vec<super::abandon_census::Outcome<F>>>,
     row_reuse: Option<RowReuse>,
 }
 
@@ -723,6 +726,8 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         tail_store: options.tail_store_census.then(Default::default),
         #[cfg(feature = "research-adjacent")]
         adjacent: super::adjacent::Adjacent::new(options.adjacent, options.adjacent_budget),
+        #[cfg(feature = "research-abandon-census")]
+        abandoned: None,
         row_reuse: RowReuse::new(options.row_reuse, options.max_live_bytes),
     };
     #[cfg(feature = "research-sigf4-split")]
@@ -2130,6 +2135,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // the matrix. Largest signature first, so the least pops from the end.
         let mut taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
         let mut promoted: Vec<(Signature<N>, u32)> = Vec::new();
+        #[cfg(feature = "research-abandon-census")]
+        let (mut promotions, mut originals) = (Vec::new(), Vec::new());
         // The census replays the rows this pass reduced, promoted ones included, in its order.
         #[cfg(feature = "research-reuse")]
         let mut reduced_rows: Vec<(Signature<N>, Vec<(u32, F)>)> = Vec::new();
@@ -2467,8 +2474,16 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     promoted.insert(at, (s, r));
                     self.stats.targets += 1;
                     self.stats.promoted_reducers += 1;
+                    #[cfg(feature = "research-abandon-census")]
+                    promotions.push(super::abandon_census::Promotion {
+                        by: finals.len(),
+                        below: targets
+                            .partition_point(|(t, _)| t.cmp_in(&s, order) == Ordering::Less),
+                    });
                 }
             }
+            #[cfg(feature = "research-abandon-census")]
+            originals.push(from_targets);
             let out_lane = if kind == Kind::Element {
                 block.lane_row(&out)
             } else {
@@ -2521,6 +2536,22 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         #[cfg(any(test, feature = "research-sigf4"))]
         self.record_held(&block, &targets, &finals, &final_lanes, handle_bytes);
+        #[cfg(feature = "research-abandon-census")]
+        if let Some(cascade) = self.abandoned.take() {
+            let rows = finals.iter().zip(&final_lanes).zip(&originals);
+            let redone: Vec<_> = rows
+                .map(|(((_, kind, row, products), lane), &original)| {
+                    let row = block.field_row(row.clone(), lane.clone());
+                    super::abandon_census::Redone {
+                        original,
+                        outcome: (*kind, row, *products),
+                    }
+                })
+                .collect();
+            let batch = (self.stats.batches - 1, reducer_count, ncols);
+            let record = super::abandon_census::compare(batch, &cascade, &redone, &promotions);
+            self.stats.abandoned.push(record);
+        }
         self.stats.claim_peak_live_bytes = self.stats.claim_peak_live_bytes.max(live.peak);
         let settling = Instant::now();
         let mut results = Vec::new();
@@ -2777,6 +2808,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         });
         if promotes {
             self.stats.claim_promotion_fallbacks += 1;
+            #[cfg(feature = "research-abandon-census")]
+            {
+                let outcomes = report.outcomes.into_iter();
+                let rows = outcomes.map(|o| (o.kind, block.field_row(o.row, o.lane), o.products));
+                self.abandoned = Some(rows.collect());
+            }
             return Ok(None);
         }
         let settling = Instant::now();
