@@ -33,6 +33,7 @@ impl<const N: usize> Signature<N> {
         self.index == other.index && divides(&self.mono, &other.mono)
     }
 
+    #[inline]
     pub fn times(&self, t: &Monomial<N>) -> Self {
         Self::new(self.mono * t, self.index)
     }
