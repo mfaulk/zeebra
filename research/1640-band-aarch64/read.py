@@ -98,7 +98,7 @@ def tables(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description="#1640: the band on aarch64, paired arms")
     commands = parser.add_subparsers(dest="command", required=True)
     r = commands.add_parser("run")
     r.add_argument("--catalog", required=True)

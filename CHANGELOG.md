@@ -71,6 +71,11 @@ change to `y` may break the public API.
   1.22× on Chandrasekhar-H and 1.54× on Eco at 2³¹ − 1 against the milestone baseline
   (`docs/research/m39-b-band.md`); `band: false` or `signature_band: false` restores the one-row
   pass.
+- The four-row band takes a NEON step on aarch64 (#1640), where it had run the one-row step on
+  each of a cell's four rows. On an Apple M4 Pro at 2³¹ − 1 and one worker that step read 0.98×
+  of the band off on Katsura-12; the NEON step reads 1.28× on Katsura-12 and Eco-12 and 1.14× on
+  Chandrasekhar-H 12, unpinned laptop ratios. The basis and the counters are unchanged, and
+  x86-64 is untouched (`docs/research/1640-band-aarch64.md`).
 
 ## [0.4.0] - 2026-12-03
 
