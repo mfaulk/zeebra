@@ -19,6 +19,8 @@ use crate::Monomial;
 use crate::poly::MonomialMap;
 
 use super::engine::NONE;
+#[cfg(feature = "research-table-trace")]
+use super::table_trace::Recorder;
 use super::TablePrefetch;
 
 /// `splitmix64`'s output sequence from a fixed seed: one odd weight per variable.
@@ -91,6 +93,9 @@ pub(super) struct MonomialTable<const N: usize> {
     prefetch: TablePrefetch,
     #[cfg(test)]
     prefetches: u64,
+    /// #1653: the lookup stream, while one is being recorded.
+    #[cfg(feature = "research-table-trace")]
+    trace: Option<std::sync::Mutex<Recorder<N>>>,
 }
 
 /// The packed index: a key per id, open addressing over the keys, and each id's batch stamp and
@@ -225,6 +230,8 @@ impl<const N: usize> Default for MonomialTable<N> {
             prefetch: TablePrefetch::Off,
             #[cfg(test)]
             prefetches: 0,
+            #[cfg(feature = "research-table-trace")]
+            trace: Recorder::attach(),
         }
     }
 }
@@ -233,10 +240,17 @@ impl<const N: usize> MonomialTable<N> {
     /// The hashed table, or with `packed_keys` the packed one (#1569) where `N` leaves a variable
     /// at least four bits.
     pub(super) fn new(packed_keys: bool) -> Self {
-        Self {
+        #[allow(unused_mut)]
+        let mut table = Self {
             packed: packed_keys.then(Packed::new::<N>).flatten(),
             ..Self::default()
+        };
+        // The recorder's hooks are in the hashed lookups only.
+        #[cfg(feature = "research-table-trace")]
+        if table.packed.is_some() {
+            Recorder::discard(table.trace.take());
         }
+        table
     }
 
     /// The table with the symbolic stage's prefetch set to `prefetch` (#1410).
@@ -474,6 +488,8 @@ impl<const N: usize> MonomialTable<N> {
     }
 
     pub(super) fn reducer(&self, id: u32) -> (u32, u32) {
+        #[cfg(feature = "research-table-trace")]
+        self.traced(|r| r.search(id));
         self.reducers[id as usize]
     }
 
@@ -483,6 +499,8 @@ impl<const N: usize> MonomialTable<N> {
 
     /// Starts a batch: every monomial is new to it until interned.
     pub(super) fn begin_batch(&mut self) {
+        #[cfg(feature = "research-table-trace")]
+        self.traced(Recorder::begin);
         self.stamp += 1;
     }
 
@@ -506,6 +524,8 @@ impl<const N: usize> MonomialTable<N> {
         work: &mut Vec<u32>,
     ) -> u32 {
         debug_assert!(self.packed.is_none(), "intern_times on a packed table");
+        #[cfg(feature = "research-table-trace")]
+        self.traced(|r| r.times(id, mult));
         let entry = &self.entries[id as usize];
         let (m, h) = (entry.mono * *mult, entry.hash.wrapping_add(hm));
         let id = self.find_or_insert_hashed(m, h);
@@ -516,6 +536,8 @@ impl<const N: usize> MonomialTable<N> {
     /// sight: [`Self::intern`] without the product's probe.
     #[inline]
     pub(super) fn local(&mut self, id: u32, work: &mut Vec<u32>) -> u32 {
+        #[cfg(feature = "research-table-trace")]
+        self.traced(|r| r.local(id));
         let stamp = self.stamp;
         if let Some(packed) = self.packed.as_mut() {
             let mark = &mut packed.marks[id as usize];
@@ -545,7 +567,10 @@ impl<const N: usize> MonomialTable<N> {
         if self.packed.is_some() {
             return self.find_or_insert_packed(m, h);
         }
-        self.find_or_insert_hashed(m, h)
+        let id = self.find_or_insert_hashed(m, h);
+        #[cfg(feature = "research-table-trace")]
+        self.traced(|r| r.find(&m, id));
+        id
     }
 
     /// Out of line so the hashed lookup's code is what it was before the packed index (#1602).
@@ -623,6 +648,14 @@ impl<const N: usize> MonomialTable<N> {
         }
     }
 
+    #[cfg(feature = "research-table-trace")]
+    #[inline]
+    fn traced(&self, f: impl FnOnce(&mut Recorder<N>)) {
+        if let Some(trace) = &self.trace {
+            f(&mut trace.lock().expect("the recorder's lock"));
+        }
+    }
+
     /// The reducer cache as the replay harness keys it: searched monomials only.
     #[cfg(feature = "research-sigf4-replay")]
     pub(super) fn reducer_map(&self) -> MonomialMap<N, (u32, u32)> {
@@ -632,6 +665,103 @@ impl<const N: usize> MonomialTable<N> {
             .filter(|(_, r)| r.1 > 0)
             .map(|(e, r)| (e.mono, *r))
             .collect()
+    }
+}
+
+/// What a reader that may not write learns of a monomial (#1653).
+#[cfg(feature = "research-table-rounds")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Read {
+    /// A column of this batch, with its first-occurrence id.
+    Held(u32),
+    /// In the table under this run-wide id, and not yet a column of this batch.
+    Carried(u32),
+    Absent,
+}
+
+/// #1653: the lookups of a round's workers. They take `&self` and write nothing, so any number of
+/// threads share the table while no insert is in flight. The inserts and first sightings a round
+/// finds are made after it, on one thread, by the lookups above (`table_rounds`). Hashed tables
+/// only.
+#[cfg(feature = "research-table-rounds")]
+impl<const N: usize> MonomialTable<N> {
+    /// `mult` times run-wide id `id`'s monomial, and its hash. `hm` must be `hash(mult)`.
+    #[inline]
+    pub(super) fn times(&self, id: u32, mult: &Monomial<N>, hm: u64) -> (Monomial<N>, u64) {
+        let entry = &self.entries[id as usize];
+        (entry.mono * *mult, entry.hash.wrapping_add(hm))
+    }
+
+    /// [`Self::intern`]'s lookup without its writes. `h` must be `hash(m)`.
+    #[inline]
+    pub(super) fn read(&self, m: &Monomial<N>, h: u64) -> Read {
+        debug_assert!(self.packed.is_none(), "read on a packed table");
+        let tag = h << 32;
+        let mask = self.slots.len() - 1;
+        let mut slot = self.home(h);
+        loop {
+            let s = self.slots[slot];
+            if s == 0 {
+                return Read::Absent;
+            }
+            if s & !0xffff_ffff == tag {
+                let id = (s as u32) - 1;
+                let entry = &self.entries[id as usize];
+                if entry.mono == *m {
+                    return if entry.stamp == self.stamp {
+                        Read::Held(entry.local)
+                    } else {
+                        Read::Carried(id)
+                    };
+                }
+            }
+            slot = (slot + 1) & mask;
+        }
+    }
+
+    /// Slots a lookup of `m` reads, the one that ends it included.
+    pub(super) fn probes(&self, m: &Monomial<N>, h: u64) -> u64 {
+        let tag = h << 32;
+        let mask = self.slots.len() - 1;
+        let mut slot = self.home(h);
+        let mut read = 1;
+        loop {
+            let s = self.slots[slot];
+            if s == 0
+                || (s & !0xffff_ffff == tag && self.entries[(s as u32 - 1) as usize].mono == *m)
+            {
+                return read;
+            }
+            read += 1;
+            slot = (slot + 1) & mask;
+        }
+    }
+
+    /// Run-wide id `id`'s first-occurrence id in this batch, if the batch holds it.
+    pub(super) fn held(&self, id: u32) -> Option<u32> {
+        let entry = &self.entries[id as usize];
+        (entry.stamp == self.stamp).then_some(entry.local)
+    }
+
+    pub(super) fn count(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// `seed` folded with everything a lookup can read: each id's monomial, hash and batch mark,
+    /// the slots and the batch stamp. Two tables that fold alike answer every later lookup alike.
+    pub(super) fn fold(&self, seed: u64) -> u64 {
+        let step = |h: u64, x: u64| (h ^ x).wrapping_mul(0x0000_0100_0000_01b3);
+        let mut h = step(seed, u64::from(self.stamp));
+        for entry in &self.entries {
+            h = entry
+                .mono
+                .exponents
+                .iter()
+                .fold(h, |h, &e| step(h, u64::from(e)));
+            h = step(h, entry.hash);
+            h = step(h, u64::from(entry.stamp) << 32 | u64::from(entry.local));
+        }
+        self.slots.iter().fold(h, |h, &s| step(h, s))
     }
 }
 
