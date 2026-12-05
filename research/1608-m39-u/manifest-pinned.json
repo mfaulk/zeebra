@@ -3,7 +3,7 @@
  "mode": "publication",
  "context": {
   "issue": 1608,
-  "agent": "agent-a0f039168824305bd@perf/1608-row-reuse-switch",
+  "agent": "agent-a0f039168824305bd@research/1608-pinned",
   "job": "1608-pinned"
  },
  "arms": [
@@ -36,13 +36,13 @@
   },
   {
    "name": "reuse",
-   "commit": "63ab9879c962ad230ec17c472bf63d0f2392ccdb",
-   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-63ab9879-sig",
-   "sha256": "073b23647994b3ea1fe4d5563aa026e9db8360b6400485098dbc4017d0713ed5",
+   "commit": "27e5dc91418dde39a48d28b9edf070ef249daef6",
+   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-27e5dc91-sig",
+   "sha256": "1e38481fba5d8639c48843a38e4bc688fa7d2e1834a8736bbb4123da7690598a",
    "build": {
     "profile": "release",
     "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
-    "recipe": "git archive 63ab9879c962ad230ec17c472bf63d0f2392ccdb | tar -x; cargo build --release --locked --features research-sigf4 --example m34_matrix"
+    "recipe": "git archive 27e5dc91418dde39a48d28b9edf070ef249daef6 | tar -x; cargo build --release --locked --features research-sigf4 --example m34_matrix"
    },
    "argv": [
     "--catalog",
@@ -65,13 +65,13 @@
   },
   {
    "name": "reuse-pk",
-   "commit": "63ab9879c962ad230ec17c472bf63d0f2392ccdb",
-   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-63ab9879-sig",
-   "sha256": "073b23647994b3ea1fe4d5563aa026e9db8360b6400485098dbc4017d0713ed5",
+   "commit": "27e5dc91418dde39a48d28b9edf070ef249daef6",
+   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-27e5dc91-sig",
+   "sha256": "1e38481fba5d8639c48843a38e4bc688fa7d2e1834a8736bbb4123da7690598a",
    "build": {
     "profile": "release",
     "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
-    "recipe": "git archive 63ab9879c962ad230ec17c472bf63d0f2392ccdb | tar -x; cargo build --release --locked --features research-sigf4 --example m34_matrix"
+    "recipe": "git archive 27e5dc91418dde39a48d28b9edf070ef249daef6 | tar -x; cargo build --release --locked --features research-sigf4 --example m34_matrix"
    },
    "argv": [
     "--catalog",
