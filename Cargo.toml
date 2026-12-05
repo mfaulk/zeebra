@@ -564,6 +564,12 @@ test = true
 name = "sparse_arm_screen"
 test = true
 
+# #1607's standalone screen of a four-lane band step on #1606's traces. Its tests hold every band
+# kernel to the shipped loop, lane by lane.
+[[example]]
+name = "band_screen"
+test = true
+
 [[test]]
 name = "cli"
 required-features = ["external-runners"]

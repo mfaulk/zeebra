@@ -123,6 +123,10 @@ would live, at any worker count.
 ([`m39-band-census.md`](research/m39-band-census.md)): the go rule passes on Katsura-12 and
 Chandrasekhar-H 12, and Eco-13 fails its work clause.
 
+**B, read 2026-12-05** ([`m39-b-band.md`](research/m39-b-band.md)): step 1 passes and the band is
+1.14–1.76× on three families at one worker, but it is deferred and not merged. The off-arm rule
+fails against Z0 on Noon, where `main` is 9–17% slower than Z0 without the band.
+
 **Laptop track (`laptop-dev`).**
 
 | Issue | On the laptop | On the bench host |
