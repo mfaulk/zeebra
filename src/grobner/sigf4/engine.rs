@@ -403,23 +403,44 @@ impl<const N: usize, F: FiniteField> super::adjacent::RowTerms<N> for View<'_, N
         View::len(self)
     }
 
-    /// [`View::intern_times`]'s product and probe for term `k`, without the batch-local step.
+    /// [`View::intern_times`] with the prefetch off: the same lookup a term, hashed or packed
+    /// (#1608). The table's prefetch modes are not honoured here.
     #[inline]
-    fn product_id(
+    fn intern_range(
         self,
         table: &mut MonomialTable<N>,
-        k: usize,
+        (from, to): (usize, usize),
         mult: &Monomial<N>,
         hm: u64,
-    ) -> u32 {
-        let (m, h) = match self {
-            View::Full(terms, hashes) => (terms[k].0 * *mult, hashes[k].wrapping_add(hm)),
-            View::Ids(ids, _) => (
-                *table.mono(ids[k]) * *mult,
-                table.hash_of(ids[k]).wrapping_add(hm),
-            ),
-        };
-        table.find_or_insert(m, h)
+        work: &mut Vec<u32>,
+        out: &mut Vec<u32>,
+        kept: &mut Vec<u32>,
+    ) {
+        match self {
+            View::Full(terms, hashes) => {
+                for ((m, _), &h) in terms[from..to].iter().zip(&hashes[from..to]) {
+                    let id = table.find_or_insert(*m * *mult, h.wrapping_add(hm));
+                    kept.push(id);
+                    out.push(table.local(id, work));
+                }
+            }
+            View::Ids(ids, _) => match table.pack(mult) {
+                None => {
+                    for &id in &ids[from..to] {
+                        let (id, local) = table.intern_times_id(id, mult, hm, work);
+                        kept.push(id);
+                        out.push(local);
+                    }
+                }
+                Some(key) => {
+                    for &id in &ids[from..to] {
+                        let (id, local) = table.intern_times_packed_id(id, mult, key, hm, work);
+                        kept.push(id);
+                        out.push(local);
+                    }
+                }
+            },
+        }
     }
 }
 

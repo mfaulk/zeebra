@@ -102,12 +102,22 @@ impl AdjacentBatch {
     }
 }
 
-/// A row source's terms, as the buffer reads them: the run-wide id of `mult` times term `k`,
-/// interned as the shipping path interns it, with nothing collected per row.
+/// A row source's terms, as the buffer reads them.
 pub(super) trait RowTerms<const N: usize>: Copy {
     fn len(self) -> usize;
-    fn product_id(self, table: &mut MonomialTable<N>, k: usize, mult: &Monomial<N>, hm: u64)
-        -> u32;
+    /// Interns `mult` times each of terms `from..to` by the shipping path's lookup, pushing each
+    /// product's batch-local id to `out` and its run-wide id to `ids`. `hm` must be `hash(mult)`.
+    #[allow(clippy::too_many_arguments)]
+    fn intern_range(
+        self,
+        table: &mut MonomialTable<N>,
+        range: (usize, usize),
+        mult: &Monomial<N>,
+        hm: u64,
+        work: &mut Vec<u32>,
+        out: &mut Vec<u32>,
+        ids: &mut Vec<u32>,
+    );
 }
 
 /// A row's source as one word: an input index with the top bit set, or a basis element id.
@@ -166,6 +176,8 @@ struct Flat {
     budget: usize,
     /// This batch appends its rows' ids to `current`.
     keep: bool,
+    /// Where a row's ids go when nothing keeps them.
+    scratch: Vec<u32>,
 }
 
 impl Flat {
@@ -303,11 +315,8 @@ impl<const N: usize> Adjacent<N> {
         if let Some(column) = lead {
             ids.push(column);
         }
-        for k in usize::from(lead.is_some())..terms.len() {
-            let id = terms.product_id(table, k, &mult, mult_hash);
-            ids.push(id);
-            out.push(table.local(id, work));
-        }
+        let range = (usize::from(lead.is_some()), terms.len());
+        terms.intern_range(table, range, &mult, mult_hash, work, out, &mut ids);
         if stored.as_ref().is_some_and(|s| *s != ids) {
             self.batch.mismatches += 1;
         }
@@ -329,9 +338,10 @@ impl<const N: usize> Adjacent<N> {
         let column = match lead {
             Some(column) => column,
             None => {
-                let id = terms.product_id(table, 0, &mult, mult_hash);
-                out.push(table.local(id, work));
-                id
+                let scratch = &mut self.flat.scratch;
+                scratch.clear();
+                terms.intern_range(table, (0, 1), &mult, mult_hash, work, out, scratch);
+                scratch[0]
             }
         };
         let stamp = self.flat.stamp;
@@ -348,7 +358,10 @@ impl<const N: usize> Adjacent<N> {
             .filter(|&at| at != UNKEPT && self.mode != AdjacentMode::FlatCount)
             .map(|at| at as usize);
         let Flat {
-            previous, current, ..
+            previous,
+            current,
+            scratch,
+            ..
         } = &mut self.flat;
         let offset = current.len();
         match serve {
@@ -361,21 +374,15 @@ impl<const N: usize> Adjacent<N> {
             }
             None if keep => {
                 current.push(column);
-                for k in 1..len {
-                    let id = terms.product_id(table, k, &mult, mult_hash);
-                    current.push(id);
-                    out.push(table.local(id, work));
-                }
+                terms.intern_range(table, (1, len), &mult, mult_hash, work, out, current);
                 let stale = stored.filter(|&at| at != UNKEPT).map(|at| at as usize);
                 if stale.is_some_and(|at| previous[at..][..len] != current[offset..]) {
                     self.batch.mismatches += 1;
                 }
             }
             None => {
-                for k in 1..len {
-                    let id = terms.product_id(table, k, &mult, mult_hash);
-                    out.push(table.local(id, work));
-                }
+                scratch.clear();
+                terms.intern_range(table, (1, len), &mult, mult_hash, work, out, scratch);
             }
         }
         let offset = if !keep {
@@ -535,6 +542,54 @@ mod tests {
         assert!(flat > 0, "the flat buffer finds them by lead");
         agrees(&cyclic::<5, Zp32003>());
         agrees(&noon::<5, Zp32003>());
+    }
+
+    /// #1608: with packed keys or term-backed elements the buffered modes return the default's
+    /// basis and work, store no row that differs from the fresh one, and count the default
+    /// table's hits.
+    #[test]
+    fn test_buffer_is_exact_on_packed_keys_and_term_backed_elements() {
+        use crate::fields::Mersenne31;
+        let system = katsura::<6, Mersenne31>();
+        let run = |adjacent, packed_keys, id_terms| {
+            let options = SigF4Options {
+                adjacent,
+                packed_keys,
+                id_terms,
+                max_wall_time: Some(std::time::Duration::from_secs(20)),
+                ..SigF4Options::default()
+            };
+            let (result, stats) = sig_f4_reported(&system, GREVLEX, &options);
+            (result.expect("finishes"), stats)
+        };
+        let (expected, shipped) = run(AdjacentMode::Off, false, true);
+        let (_, reference) = run(AdjacentMode::FlatCount, false, true);
+        assert!(reference.adjacent.iter().any(|b| b.saved_probes > 0));
+        for (packed_keys, id_terms) in [(true, true), (false, false), (true, false)] {
+            for mode in [
+                AdjacentMode::Count,
+                AdjacentMode::Reuse,
+                AdjacentMode::FlatCount,
+                AdjacentMode::Flat,
+                AdjacentMode::FlatGated,
+            ] {
+                let (basis, stats) = run(mode, packed_keys, id_terms);
+                let case = format!("{mode:?}, packed {packed_keys}, ids {id_terms}");
+                assert_eq!(basis, expected, "{case}");
+                assert_eq!(work(&stats), work(&shipped), "{case}");
+                assert_eq!(
+                    stats.adjacent.iter().map(|b| b.mismatches).sum::<usize>(),
+                    0
+                );
+                if matches!(mode, AdjacentMode::FlatCount | AdjacentMode::Flat) {
+                    assert_eq!(
+                        untimed(&stats.adjacent),
+                        untimed(&reference.adjacent),
+                        "{case}"
+                    );
+                }
+            }
+        }
     }
 
     // The gate changes which batches keep their ids, never what a batch sees: every batch counts
