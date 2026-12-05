@@ -30,6 +30,10 @@ files (`research/1549-grobx-0202/`), which are M37's with the derived grobx requ
 - The counts job reads every count it compares, the one-worker cells included, so no ratio of
   §4 of `tables.md` crosses two jobs. Its §4d sets the two jobs' one-worker cells side by side.
 - No opt-in switch is on in any arm.
+- 64 of the one-worker job's 440 attempts were flagged and 23 of the counts job's 660, nearly all
+  by the clock rule; neither session is void. Each job stopped once with `mode-refused` and was
+  resumed by the drain, 87 and 115 minutes later (#1623).
+- 209 bench minutes: 91 and 118.
 
 ## Binaries
 
