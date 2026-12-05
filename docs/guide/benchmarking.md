@@ -575,7 +575,8 @@ cargo build --release --features research-sigf4,m34-narrow-shapes --example m34_
 - CI builds and tests the default, full set. The example's full test module compiles only without
   the feature; with it, a small module checks the narrow set and the failure.
 
-**Stage clocks above one worker (#1609).** A forced `sig` attempt with `--stages` reports the
+**Stage clocks above one worker (#1609).** (Read at 1, 4 and 8 workers against grobx in
+[`m39-t-scaling-attribution.md`](../research/m39-t-scaling-attribution.md).) A forced `sig` attempt with `--stages` reports the
 signature engine's four stage clocks (`bookkeeping_ns`, `symbolic_ns`, `elimination_ns`,
 `interreduction_ns`) and splits elimination by who runs it:
 

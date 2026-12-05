@@ -90,6 +90,11 @@ signature order against earlier targets' results (`Engine::eliminate`, design 2 
 pass. A band is four targets against one reducer read, so the reducer-block pass is where it
 would live, at any worker count.
 
+*Corrected by package T* ([`m39-t-scaling-attribution.md`](research/m39-t-scaling-attribution.md)
+§1): above one worker the dispatcher runs the parallel cascade, whose two passes are both on the
+team. Design 2's serial pass runs only on a batch the cascade abandons at a promotion. T's note
+also holds the by-stage attribution this section says nobody has made.
+
 ## 3. Central bets
 
 - **B1, most sparse-arm products are band-able.** The bet is that at 2³¹ − 1 at least half of the
@@ -126,6 +131,11 @@ Chandrasekhar-H 12, and Eco-13 fails its work clause.
 **B, read 2026-12-05** ([`m39-b-band.md`](research/m39-b-band.md)): step 1 passes and the band is
 1.14–1.76× on three families at one worker, but it is deferred and not merged. The off-arm rule
 fails against Z0 on Noon, where `main` is 9–17% slower than Z0 without the band.
+
+**T, read 2026-12-05** ([`m39-t-scaling-attribution.md`](research/m39-t-scaling-attribution.md)):
+B4 holds. At 8 workers 62–83% of the call is serial, and two stages hold 68% of those seconds on
+Eco-13 and 85% on dense MQ-12. T's commit (Z0 plus the stage clocks) is 1.005 of Z0 on Noon-9 and
+Noon-10 at one worker, so the clocks are not the Noon regression B met on `main`.
 
 **Laptop track (`laptop-dev`).**
 
