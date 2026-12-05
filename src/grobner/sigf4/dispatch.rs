@@ -430,6 +430,7 @@ pub(crate) fn adaptive_f4<const N: usize, F: FiniteField>(
             max_matrix_rows: work.max_matrix_rows,
             max_matrix_columns: work.max_matrix_columns,
             elements_added: work.elements_added,
+            signature_band_rows: work.band_rows,
             bytes_per_entry: F4Options::bytes_per_entry::<F>(),
             ..F4Statistics::default()
         },
