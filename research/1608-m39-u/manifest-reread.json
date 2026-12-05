@@ -1,0 +1,333 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 1608,
+  "agent": "agent-a0f039168824305bd@perf/1608-missed-path",
+  "job": "1608-reread"
+ },
+ "arms": [
+  {
+   "name": "z0",
+   "commit": "6cf14a21fa133651f8c22427ee98c29f25cac1fd",
+   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-z0",
+   "sha256": "7131c7610cecd3137d61923f771206f214cae6cf51d457c81ab5620694de4655",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 6cf14a21fa133651f8c22427ee98c29f25cac1fd | tar -x; cargo build --release --locked --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ],
+   "workers": [
+    1
+   ],
+   "library": "zeebra",
+   "instances": [
+    "m31/katsura-12",
+    "m31/eco-12",
+    "m31/mq-full-11-s0"
+   ]
+  },
+  {
+   "name": "off",
+   "commit": "0f9c2e2853304ff1098622363f57fed0389acfe7",
+   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-0f9c2e28-adjacent",
+   "sha256": "1fa035999113cfc5361c4ffd0cbd70da4fc7bef4d83085aa1fae3c21b5d80d5e",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 0f9c2e2853304ff1098622363f57fed0389acfe7 | tar -x; cargo build --release --locked --features research-adjacent --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "sig",
+    "--stages"
+   ],
+   "workers": [
+    1
+   ],
+   "library": "zeebra"
+  },
+  {
+   "name": "pk",
+   "commit": "0f9c2e2853304ff1098622363f57fed0389acfe7",
+   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-0f9c2e28-adjacent",
+   "sha256": "1fa035999113cfc5361c4ffd0cbd70da4fc7bef4d83085aa1fae3c21b5d80d5e",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 0f9c2e2853304ff1098622363f57fed0389acfe7 | tar -x; cargo build --release --locked --features research-adjacent --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "sig",
+    "--stages",
+    "--packed-keys"
+   ],
+   "workers": [
+    1
+   ],
+   "library": "zeebra"
+  },
+  {
+   "name": "flat",
+   "commit": "0f9c2e2853304ff1098622363f57fed0389acfe7",
+   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-0f9c2e28-adjacent",
+   "sha256": "1fa035999113cfc5361c4ffd0cbd70da4fc7bef4d83085aa1fae3c21b5d80d5e",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 0f9c2e2853304ff1098622363f57fed0389acfe7 | tar -x; cargo build --release --locked --features research-adjacent --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "sig",
+    "--stages",
+    "--adjacent-flat"
+   ],
+   "workers": [
+    1
+   ],
+   "library": "zeebra"
+  },
+  {
+   "name": "flat-pk",
+   "commit": "0f9c2e2853304ff1098622363f57fed0389acfe7",
+   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-0f9c2e28-adjacent",
+   "sha256": "1fa035999113cfc5361c4ffd0cbd70da4fc7bef4d83085aa1fae3c21b5d80d5e",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 0f9c2e2853304ff1098622363f57fed0389acfe7 | tar -x; cargo build --release --locked --features research-adjacent --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "sig",
+    "--stages",
+    "--adjacent-flat",
+    "--packed-keys"
+   ],
+   "workers": [
+    1
+   ],
+   "library": "zeebra"
+  },
+  {
+   "name": "off-aa",
+   "commit": "0f9c2e2853304ff1098622363f57fed0389acfe7",
+   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-0f9c2e28-adjacent",
+   "sha256": "1fa035999113cfc5361c4ffd0cbd70da4fc7bef4d83085aa1fae3c21b5d80d5e",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 0f9c2e2853304ff1098622363f57fed0389acfe7 | tar -x; cargo build --release --locked --features research-adjacent --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "sig",
+    "--stages"
+   ],
+   "workers": [
+    1
+   ],
+   "library": "zeebra",
+   "instances": [
+    "m31/gen-chandrasekhar-h-11",
+    "m31/mq-full-11-s0"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "m31/gen-chandrasekhar-h-11",
+   "params": {
+    "id": "gen-chandrasekhar-h-11@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zb-m39/1608/inputs/m31/gen-chandrasekhar-h-11/record.json",
+     "sha256": "73e494fcc186de22ed18eca9a4903f6bd3033e60a9aae842ccde8eff69c049e7"
+    }
+   }
+  },
+  {
+   "name": "m31/gen-chandrasekhar-h-12",
+   "params": {
+    "id": "gen-chandrasekhar-h-12@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zb-m39/1608/inputs/m31/gen-chandrasekhar-h-12/record.json",
+     "sha256": "7227d1d808220af1a1154a4a19e575d9ed11be8ce0170a21464b0bd9051b3957"
+    }
+   }
+  },
+  {
+   "name": "m31/gen-chandrasekhar-h-13",
+   "params": {
+    "id": "gen-chandrasekhar-h-13@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zb-m39/1608/inputs/m31/gen-chandrasekhar-h-13/record.json",
+     "sha256": "d659812991a29f9b73f8281b1ec1d8bdddfc46a1db2816ca7499020b0a3bc60a"
+    }
+   }
+  },
+  {
+   "name": "m31/katsura-12",
+   "params": {
+    "id": "katsura-12@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zb-m39/1608/inputs/m31/katsura-12/record.json",
+     "sha256": "c14821651c4a860b5b3cf4f9f4542990ba9e121df761e5761e3c97fe77be67ec"
+    }
+   }
+  },
+  {
+   "name": "m31/katsura-13",
+   "params": {
+    "id": "katsura-13@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zb-m39/1608/inputs/m31/katsura-13/record.json",
+     "sha256": "97c2f35f8cc7c288ebb3809411055615be455fb6ed870b4505fb20a1e3a32546"
+    }
+   }
+  },
+  {
+   "name": "m31/eco-12",
+   "params": {
+    "id": "eco-12@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zb-m39/1608/inputs/m31/eco-12/record.json",
+     "sha256": "a8ddaae2e66fe9cd1cf3868fb767798b04638f7b1bf2d0166eb56888c4d39fa4"
+    }
+   }
+  },
+  {
+   "name": "m31/eco-13",
+   "params": {
+    "id": "eco-13@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zb-m39/1608/inputs/m31/eco-13/record.json",
+     "sha256": "247b6f2544654c39471127bebb03285ce4d7ab5ae54984bffed27c7828d9522a"
+    }
+   }
+  },
+  {
+   "name": "m31/mq-full-11-s0",
+   "params": {
+    "id": "mq-full-11-s0@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zb-m39/1608/inputs/m31/mq-full-11-s0/record.json",
+     "sha256": "85414be6cd992eb52c5650332ba7b0dd58c84a5a42c114fc8440d128b8636ac8"
+    }
+   }
+  },
+  {
+   "name": "m31/mq-full-12-s0",
+   "params": {
+    "id": "mq-full-12-s0@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zb-m39/1608/inputs/m31/mq-full-12-s0/record.json",
+     "sha256": "7103ea5c496051c263a6531f17793522a3450bc0f30518444f150b51e8d5ef0d"
+    }
+   }
+  },
+  {
+   "name": "m31/noon-9",
+   "params": {
+    "id": "noon-9@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zb-m39/1608/inputs/m31/noon-9/record.json",
+     "sha256": "ebc146292c55ff5131f490105cca4ded08b3ce525f0aca76412aad1c033c9d6a"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1
+  ],
+  "cpus": "8-23",
+  "repetitions": 10,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 600,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 17179869184,
+   "live_bytes": null,
+   "output_bytes": 1073741824
+  }
+ }
+}
