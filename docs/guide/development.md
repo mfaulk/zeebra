@@ -268,7 +268,15 @@ cargo nextest run --profile ci --cargo-profile ci-release --tests
 bash tools/ci-research.sh <set>
 # A benchmark target
 cargo bench --profile ci-release -- --test
+# The dispatcher, either F4 engine, or a default in `F4Options`: Adaptive against conventional F4
+cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
+  -E 'test(=grobner::sigf4::equality_corpus::test_adaptive_equals_conventional_on_the_nightly_corpus)'
 ```
+
+The last of these is the equality corpus of
+[`adaptive-equality-corpus.md`](../research/adaptive-equality-corpus.md) (#1656): its quick tier
+runs with the default tests, its nightly tier in the nightly optimized job, and the laptop sweep by
+hand, as that note's header says.
 
 **A change that merges behind a switch is read with the switch off first** (#1602). Build
 `m34_matrix` with `--release` at the milestone's frozen baseline and at the branch, and run them
