@@ -3224,6 +3224,7 @@ mod tests {
 
                     lane_census: None,
                     band_census: None,
+                    cascade_census: None,
                     band_trace: None,
                     band_sampling: (1, 1, u64::MAX),
                     symbolic_census: false,

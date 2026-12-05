@@ -108,12 +108,19 @@ pub struct CascadeCensus {
     /// A hash of every target's applications in rank order, batch after batch: equal in two runs
     /// exactly when no target's work depended on the schedule.
     pub rows_digest: u64,
+    /// The same hash without each pivot's arm. The lane rule reads the worker count (#1123), so
+    /// a batch can be on the lane at one count and on field rows at another: this is equal when
+    /// the eliminations are the same and only their storage differs.
+    pub work_digest: u64,
 }
 
 impl CascadeCensus {
     /// Every counter by name, for a report.
     pub fn fields(&self) -> Vec<(String, u64)> {
-        let mut out = vec![("rows_digest".to_string(), self.rows_digest)];
+        let mut out = vec![
+            ("rows_digest".to_string(), self.rows_digest),
+            ("work_digest".to_string(), self.work_digest),
+        ];
         for (kind, b) in [("kept", &self.kept), ("abandoned", &self.abandoned)] {
             out.push((format!("{kind}_batches"), b.batches));
             out.push((format!("{kind}_lane_batches"), b.lane_batches));
@@ -225,6 +232,7 @@ pub fn start(width: usize) {
             width,
             census: CascadeCensus {
                 rows_digest: FNV_OFFSET,
+                work_digest: FNV_OFFSET,
                 ..CascadeCensus::default()
             },
             ..Caller::default()
@@ -350,7 +358,8 @@ pub(super) fn batch_end(lane: bool, abandoned: bool, outcome_products: u64) {
             for row in &ranked {
                 count.rows += 1;
                 count.refused += u64::from(row.refused);
-                c.census.rows_digest = digest(c.census.rows_digest, row);
+                c.census.rows_digest = digest(c.census.rows_digest, row, true);
+                c.census.work_digest = digest(c.census.work_digest, row, false);
                 for app in &row.apps {
                     let arms = if app.owner == NONE {
                         &mut count.block
@@ -379,7 +388,7 @@ fn rows_of(log: &[Row], pass: Pass) -> Vec<&Row> {
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 
-fn digest(mut hash: u64, row: &Row) -> u64 {
+fn digest(mut hash: u64, row: &Row, arms: bool) -> u64 {
     let mut put = |v: u32| {
         for byte in v.to_le_bytes() {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
@@ -393,7 +402,9 @@ fn digest(mut hash: u64, row: &Row) -> u64 {
         put(app.column);
         put(app.products);
         put(app.owner);
-        put(u32::from(app.arm));
+        if arms {
+            put(u32::from(app.arm));
+        }
     }
     hash
 }
@@ -409,13 +420,15 @@ struct Slot {
 
 #[derive(Default)]
 struct Scratch {
-    slots: Vec<Slot>,
-    touched: Vec<u32>,
+    /// A column's reducer read, then its earlier-target read.
+    slots: Vec<[Slot; 2]>,
+    touched: Vec<(u32, bool)>,
 }
 
 impl Scratch {
-    /// Adds one band's reads to `grouped`. A column has one pivot in a batch, so a column names
-    /// a read.
+    /// Adds one band's reads to `grouped`. A column has at most one reducer in a batch and at
+    /// most one target that leads there, and it has both when the rule refuses the reducer to
+    /// some rows: so a column and a source name a read.
     fn tally(&mut self, band: &[&Row], grouped: &mut Grouped) {
         let Some(first) = band.iter().map(|row| row.rank).min() else {
             return;
@@ -428,11 +441,12 @@ impl Scratch {
             for app in &row.apps {
                 let column = app.column as usize;
                 if self.slots.len() <= column {
-                    self.slots.resize(column + 1, Slot::default());
+                    self.slots.resize(column + 1, [Slot::default(); 2]);
                 }
-                let slot = &mut self.slots[column];
+                let target = app.owner != NONE;
+                let slot = &mut self.slots[column][usize::from(target)];
                 if slot.lanes == 0 {
-                    self.touched.push(app.column);
+                    self.touched.push((app.column, target));
                     *slot = Slot {
                         lanes: 0,
                         arm: app.arm,
@@ -443,8 +457,8 @@ impl Scratch {
                 slot.lanes += 1;
             }
         }
-        for column in self.touched.drain(..) {
-            let slot = std::mem::take(&mut self.slots[column as usize]);
+        for (column, target) in self.touched.drain(..) {
+            let slot = std::mem::take(&mut self.slots[column as usize][usize::from(target)]);
             let arms = if slot.owner == NONE {
                 &mut grouped.block
             } else if band.iter().any(|row| row.rank == slot.owner) {
@@ -489,6 +503,24 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    // A column whose reducer the rule refuses to some rows has two pivots, the reducer and the
+    // earlier target that leads there, and a band holding both counts two reads.
+    #[test]
+    fn test_a_column_with_a_reducer_and_a_target_is_two_reads() {
+        let rows = [
+            row(6, &[(5, 7, NONE)]),
+            row(7, &[(5, 3, 2)]),
+            row(8, &[(5, 3, 2)]),
+        ];
+        let band: Vec<&Row> = rows.iter().collect();
+        let mut grouped = Grouped::default();
+        Scratch::default().tally(&band, &mut grouped);
+        assert_eq!(grouped.block[0].reads, [1, 0, 0, 0]);
+        assert_eq!(grouped.block[0].products, [7, 0, 0, 0]);
+        assert_eq!(grouped.outer[0].reads, [0, 1, 0, 0]);
+        assert_eq!(grouped.outer[0].products, [0, 6, 0, 0]);
     }
 
     // A band's reads are counted once a column with the rows that applied them, a target's row
