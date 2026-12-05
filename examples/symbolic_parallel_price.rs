@@ -112,7 +112,7 @@ fn run<const N: usize, F: KnownOrder + Send + Sync>(
             },
             ..F4Parallel::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let mut replay = Replay {
         selection: options.reduction.reducer_selection,

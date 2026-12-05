@@ -96,7 +96,7 @@ fn measure<const N: usize>(
     try_product: bool,
     try_all: bool,
 ) -> Row {
-    let recommended = F4Options::recommended();
+    let recommended = F4Options::conventional();
     let baseline = F4Options::baseline();
 
     let f4_best = fastest(rounds, || {
@@ -209,7 +209,7 @@ fn main() {
     println!("    uses by default, so `vs matched` isolates F4's matrix algorithm from the");
     println!("    critical-pair selection that either engine can use.");
     println!(
-        "`f4 base` is F4Options::baseline(); `f4 best` is F4Options::recommended() = default."
+        "`f4 base` is F4Options::baseline(); `f4 best` is F4Options::conventional() = default."
     );
     println!();
     header();

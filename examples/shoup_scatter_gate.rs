@@ -31,7 +31,7 @@ fn run<const MODULUS: u64, const N: usize>(
     reps: usize,
 ) {
     let order = MonomialOrder::GradedReverseLexicographic;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let mut best = f64::INFINITY;
     let mut digest = String::new();
     let mut size = 0;

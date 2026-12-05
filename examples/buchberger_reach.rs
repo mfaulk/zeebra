@@ -38,7 +38,7 @@ fn run<const N: usize>(
     // F4 first, so the run also establishes that the two engines agree on this instance — the
     // whole point of reaching it with the classical engine is to have an oracle here.
     let (expected, _) =
-        f4_with_options(system, order, &F4Options::recommended()).expect("within limits");
+        f4_with_options(system, order, &F4Options::conventional()).expect("within limits");
 
     let at = Instant::now();
     let (basis, statistics) = buchberger_with_criteria(system, order, criteria);

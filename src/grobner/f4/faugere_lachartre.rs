@@ -325,9 +325,9 @@ mod tests {
                             reduction: F4Reduction {
                                 elimination,
                                 reduce_batch_rows,
-                                ..F4Reduction::default()
+                                ..F4Reduction::conventional()
                             },
-                            ..F4Options::default()
+                            ..F4Options::conventional()
                         };
                         agree(&katsura::<5, F>(), order, &options);
                         agree(&cyclic::<5, F>(), order, &options);
@@ -349,7 +349,7 @@ mod tests {
         agree(
             &katsura::<7, Zp32003>(),
             MonomialOrder::GradedReverseLexicographic,
-            &F4Options::default(),
+            &F4Options::conventional(),
         );
     }
 
@@ -367,7 +367,7 @@ mod tests {
                         forward: ParallelForward::Serial,
                         ..F4Parallel::default()
                     },
-                    ..F4Options::default()
+                    ..F4Options::conventional()
                 };
                 for workers in [1, 2, 4, 16] {
                     let options = F4Options {
@@ -375,7 +375,7 @@ mod tests {
                             forward: ParallelForward::Forced { workers },
                             ..F4Parallel::default()
                         },
-                        ..F4Options::default()
+                        ..F4Options::conventional()
                     };
                     for system in [katsura::<5, F>(), cyclic::<5, F>()] {
                         let fl = F4Options {
@@ -411,7 +411,7 @@ mod tests {
     fn parallel_fl_reproduces_katsura_7() {
         let system = katsura::<7, Zp32003>();
         let order = MonomialOrder::GradedReverseLexicographic;
-        let (expected, _) = f4_reported(&system, order, &F4Options::default());
+        let (expected, _) = f4_reported(&system, order, &F4Options::conventional());
         for parallel_forward in [
             ParallelForward::Forced { workers: 16 },
             ParallelForward::Auto { max_workers: 16 },
@@ -419,13 +419,13 @@ mod tests {
             let options = F4Options {
                 reduction: F4Reduction {
                     batch_order: BatchOrder::FaugereLachartre,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
                 parallel: F4Parallel {
                     forward: parallel_forward,
                     ..F4Parallel::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             };
             let (actual, statistics) = f4_reported(&system, order, &options);
             assert_eq!(actual.unwrap(), *expected.as_ref().unwrap());
@@ -450,7 +450,7 @@ mod tests {
             let at = |batch_order| F4Options {
                 reduction: F4Reduction {
                     batch_order,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
                 parallel: F4Parallel {
                     forward: parallel_forward,
@@ -460,7 +460,7 @@ mod tests {
                     measure_stages: true,
                     ..F4Diagnostics::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             };
             let (_, fl) = f4_reported(&system, order, &at(BatchOrder::FaugereLachartre));
             let stages = fl.stages;
@@ -482,17 +482,17 @@ mod tests {
         let options = F4Options {
             reduction: F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
-                ..F4Reduction::default()
+                ..F4Reduction::conventional()
             },
             parallel: F4Parallel {
                 forward: ParallelForward::Forced { workers: 4 },
                 ..F4Parallel::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         let system = katsura::<4, Gf13Pow4>();
         let order = MonomialOrder::GradedReverseLexicographic;
-        let (expected, _) = f4_reported(&system, order, &F4Options::default());
+        let (expected, _) = f4_reported(&system, order, &F4Options::conventional());
         let (actual, statistics) = f4_reported(&system, order, &options);
         assert_eq!(actual.unwrap(), expected.unwrap());
         assert_eq!(statistics.parallel_forward.batches, 0);
@@ -506,17 +506,17 @@ mod tests {
         let at = |parallel_forward, entries: usize| F4Options {
             reduction: F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
-                ..F4Options::default()
+                ..F4Options::conventional()
                     .with_live_entries::<Zp32003>(entries)
                     .reduction
             },
             parallel: F4Parallel {
                 forward: parallel_forward,
-                ..F4Options::default()
+                ..F4Options::conventional()
                     .with_live_entries::<Zp32003>(entries)
                     .parallel
             },
-            ..F4Options::default().with_live_entries::<Zp32003>(entries)
+            ..F4Options::conventional().with_live_entries::<Zp32003>(entries)
         };
         let (_, serial) = f4_reported(
             &system,
@@ -529,7 +529,7 @@ mod tests {
             order,
             &at(ParallelForward::Forced { workers: 16 }, peak),
         );
-        let (expected, _) = f4_reported(&system, order, &F4Options::default());
+        let (expected, _) = f4_reported(&system, order, &F4Options::conventional());
         assert_eq!(basis.unwrap(), expected.unwrap());
         assert!(statistics.parallel_forward.fallback_batches > 0);
     }
@@ -545,19 +545,21 @@ mod tests {
         let forced = |entries: usize| F4Options {
             reduction: F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
-                ..F4Options::default()
+                ..F4Options::conventional()
                     .with_live_entries::<Zp32003>(entries)
                     .reduction
             },
             parallel: F4Parallel {
                 forward: ParallelForward::Forced { workers },
-                ..F4Options::default()
+                ..F4Options::conventional()
                     .with_live_entries::<Zp32003>(entries)
                     .parallel
             },
-            ..F4Options::default().with_live_entries::<Zp32003>(entries)
+            ..F4Options::conventional().with_live_entries::<Zp32003>(entries)
         };
-        let expected = f4_reported(system, order, &F4Options::default()).0.unwrap();
+        let expected = f4_reported(system, order, &F4Options::conventional())
+            .0
+            .unwrap();
         let (_, unbounded) = f4_reported(system, order, &forced(usize::MAX / 64));
         let top = unbounded
             .max_live_nonzeros
@@ -604,17 +606,17 @@ mod tests {
         let at = |entries: usize| F4Options {
             reduction: F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
-                ..F4Options::default()
+                ..F4Options::conventional()
                     .with_live_entries::<Zp32003>(entries)
                     .reduction
             },
             parallel: F4Parallel {
                 forward: crate::grobner::f4::ParallelForward::Serial,
-                ..F4Options::default()
+                ..F4Options::conventional()
                     .with_live_entries::<Zp32003>(entries)
                     .parallel
             },
-            ..F4Options::default().with_live_entries::<Zp32003>(entries)
+            ..F4Options::conventional().with_live_entries::<Zp32003>(entries)
         };
         let (basis, statistics) = f4_reported(&system, order, &at(usize::MAX / 64));
         basis.unwrap();

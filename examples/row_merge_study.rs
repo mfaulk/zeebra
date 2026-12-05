@@ -266,7 +266,7 @@ fn solve<const N: usize, F: FiniteField + KnownOrder>(input: &Instance) -> Json 
             max_wall_time: Some(Duration::from_secs(60)),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let started = Instant::now();
     let (result, stats) = f4_reported(&system, input.order, &options);

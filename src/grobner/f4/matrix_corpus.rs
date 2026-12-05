@@ -926,7 +926,7 @@ mod tests {
                 max_matrix_rows: 1,
                 ..F4Limits::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         assert!(matches!(
             capture_matrix(
@@ -943,7 +943,7 @@ mod tests {
                 "missing",
                 &system,
                 GREVLEX,
-                &F4Options::default(),
+                &F4Options::conventional(),
                 BatchSelector::Prefix(usize::MAX)
             ),
             Err(CorpusError::NoSuchBatch { .. })
@@ -959,7 +959,7 @@ mod tests {
                 max_batches: Some(1),
                 ..F4Limits::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         let prefix = capture_matrix(
             "prefix",
@@ -973,7 +973,7 @@ mod tests {
             "complete",
             &system,
             GREVLEX,
-            &F4Options::default(),
+            &F4Options::conventional(),
             BatchSelector::Index(0),
         )
         .unwrap();
@@ -999,7 +999,7 @@ mod tests {
     #[test]
     fn test_the_largest_captured_matrix_is_the_largest_the_run_reports() {
         let system = katsura::<5, F>();
-        let options = F4Options::default();
+        let options = F4Options::conventional();
 
         let (_, statistics) = f4_observed(
             &system,
@@ -1053,7 +1053,7 @@ mod tests {
     /// build — and gets no error for it, which is why the agreement has to be asserted.
     #[test]
     fn test_a_rebuild_under_a_different_reducer_policy_is_a_different_matrix() {
-        let options = F4Options::default();
+        let options = F4Options::conventional();
         let captured = capture_matrix(
             "test",
             &katsura::<5, F>(),
@@ -1097,7 +1097,7 @@ mod tests {
             "test",
             &katsura::<5, F>(),
             GREVLEX,
-            &F4Options::default(),
+            &F4Options::conventional(),
             BatchSelector::Largest,
         )
         .expect("a batch to capture");
@@ -1151,7 +1151,7 @@ mod tests {
             "test",
             &cyclic::<5, Zp2>(),
             GREVLEX,
-            &F4Options::default(),
+            &F4Options::conventional(),
             BatchSelector::Largest,
         )
         .expect("a batch to capture");
@@ -1159,7 +1159,7 @@ mod tests {
             "test",
             &cyclic::<5, Gf256Mq>(),
             GREVLEX,
-            &F4Options::default(),
+            &F4Options::conventional(),
             BatchSelector::Largest,
         )
         .expect("a batch to capture");
@@ -1249,7 +1249,7 @@ mod tests {
             "test",
             &katsura::<4, F>(),
             GREVLEX,
-            &F4Options::default(),
+            &F4Options::conventional(),
             BatchSelector::Index(10_000),
         )
         .expect_err("no such batch");
@@ -1268,7 +1268,7 @@ mod tests {
             "test",
             &system,
             GREVLEX,
-            &F4Options::default(),
+            &F4Options::conventional(),
             BatchSelector::Largest,
         )
         .expect_err("no batch");

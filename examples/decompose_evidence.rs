@@ -61,7 +61,7 @@ fn shape<'a>(statistics: impl Iterator<Item = &'a F4Statistics>, ms: f64) -> Sha
 
 fn row<const N: usize>(label: &str, sizes: &[usize], order: MonomialOrder, order_name: &str) {
     let system: Vec<MultivariatePolynomial<N, F>> = dense_blocks(sizes, SEED);
-    let options = F4Options::default();
+    let options = F4Options::conventional();
 
     let start = Instant::now();
     let (whole_basis, whole) = f4_with_options(&system, order, &options).expect("undecomposed");

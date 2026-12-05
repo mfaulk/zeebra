@@ -398,7 +398,7 @@ mod tests {
 
     #[test]
     fn test_learning_does_not_change_the_basis() {
-        let options = F4Options::default();
+        let options = F4Options::conventional();
         for system in [katsura::<5, F>(), cyclic::<5, F>()] {
             let plain = f4_with_options(&system, GREVLEX, &options).unwrap().0;
             let (traced, trace) = learn(&system, GREVLEX, &options).unwrap();
@@ -411,13 +411,13 @@ mod tests {
     // that check on every round but the last.
     #[test]
     fn test_reference_fates_agree_with_f4_on_new_elements() {
-        let (_, trace) = learn(&katsura::<6, F>(), GREVLEX, &F4Options::default()).unwrap();
+        let (_, trace) = learn(&katsura::<6, F>(), GREVLEX, &F4Options::conventional()).unwrap();
         assert!(trace.rounds.iter().any(|r| r.new_elements() > 0));
     }
 
     #[test]
     fn test_katsura_has_zero_rows_and_their_products_are_a_share() {
-        let (_, trace) = learn(&katsura::<6, F>(), GREVLEX, &F4Options::default()).unwrap();
+        let (_, trace) = learn(&katsura::<6, F>(), GREVLEX, &F4Options::conventional()).unwrap();
         assert!(trace.zero_rows() > 0);
         assert!(trace.zero_row_products() > 0);
         assert!(trace.zero_row_products() <= trace.products());
@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     fn test_a_trace_replays_on_itself() {
-        let (_, trace) = learn(&katsura::<5, F>(), GREVLEX, &F4Options::default()).unwrap();
+        let (_, trace) = learn(&katsura::<5, F>(), GREVLEX, &F4Options::conventional()).unwrap();
         let comparison = compare(&trace, &trace);
         assert!(comparison.transfers());
         assert_eq!(comparison.matched_rounds, trace.rounds.len());
@@ -442,7 +442,7 @@ mod tests {
     // learned trace and the observed one must report the same skippable work.
     #[test]
     fn test_katsura_trace_transfers_across_generic_coefficients() {
-        let options = F4Options::default();
+        let options = F4Options::conventional();
         let (_, learned) = learn(&rescaled(&katsura::<5, F>(), 1), GREVLEX, &options).unwrap();
         for seed in 2..5 {
             let (_, observed) =
@@ -455,7 +455,7 @@ mod tests {
 
     #[test]
     fn test_a_different_system_diverges_detectably_in_round_zero() {
-        let options = F4Options::default();
+        let options = F4Options::conventional();
         let (_, a) = learn(&katsura::<5, F>(), GREVLEX, &options).unwrap();
         let (_, b) = learn(&cyclic::<5, F>(), GREVLEX, &options).unwrap();
         let comparison = compare(&a, &b);
@@ -469,7 +469,7 @@ mod tests {
     // the learned rows can carry an absent monomial as a zero column, not a missing reducer.
     #[test]
     fn test_support_divergence_says_whether_the_support_shrank() {
-        let (_, learned) = learn(&katsura::<5, F>(), GREVLEX, &F4Options::default()).unwrap();
+        let (_, learned) = learn(&katsura::<5, F>(), GREVLEX, &F4Options::conventional()).unwrap();
         let round = learned
             .rounds
             .iter()
@@ -496,7 +496,7 @@ mod tests {
     // Same rows in another order is neither a shrink nor a growth.
     #[test]
     fn test_reordered_rows_are_their_own_divergence() {
-        let (_, learned) = learn(&katsura::<5, F>(), GREVLEX, &F4Options::default()).unwrap();
+        let (_, learned) = learn(&katsura::<5, F>(), GREVLEX, &F4Options::conventional()).unwrap();
         let round = learned
             .rounds
             .iter()
@@ -517,7 +517,7 @@ mod tests {
     // A round whose only change is a skipped row turning nonzero is the silent case.
     #[test]
     fn test_a_skipped_row_turning_nonzero_is_silent() {
-        let (_, learned) = learn(&katsura::<6, F>(), GREVLEX, &F4Options::default()).unwrap();
+        let (_, learned) = learn(&katsura::<6, F>(), GREVLEX, &F4Options::conventional()).unwrap();
         let mut observed = learned.clone();
         let (round, row) = observed
             .rounds

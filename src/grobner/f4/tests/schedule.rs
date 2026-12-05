@@ -89,7 +89,7 @@ fn test_every_schedule_agrees_under_a_batch_cap() {
                             max_pairs_per_batch: cap,
                             ..F4Pairs::default()
                         },
-                        ..F4Options::default()
+                        ..F4Options::conventional()
                     },
                 )
                 .expect("within limits")
@@ -105,7 +105,7 @@ fn test_every_schedule_agrees_under_a_batch_cap() {
                                 schedule,
                                 ..F4Pairs::default()
                             },
-                            ..F4Options::default()
+                            ..F4Options::conventional()
                         },
                     )
                     .expect("within limits");
@@ -163,9 +163,9 @@ fn test_what_an_uncapped_schedule_changes() {
                     // default erases this effect is a finding about the default, not a reason to stop
                     // measuring the schedule.
                     reduce_batch_rows: false,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         )
         .expect("within limits");
@@ -230,19 +230,19 @@ fn test_mutants_occur_and_the_schedule_returns_to_them() {
         for (name, statistics) in [
             (
                 "katsura-5",
-                f4_with_options(&katsura::<5, G>(), order, &F4Options::default())
+                f4_with_options(&katsura::<5, G>(), order, &F4Options::conventional())
                     .expect("within limits")
                     .1,
             ),
             (
                 "katsura-6",
-                f4_with_options(&katsura::<6, G>(), order, &F4Options::default())
+                f4_with_options(&katsura::<6, G>(), order, &F4Options::conventional())
                     .expect("within limits")
                     .1,
             ),
             (
                 "cyclic-5",
-                f4_with_options(&cyclic::<5, G>(), order, &F4Options::default())
+                f4_with_options(&cyclic::<5, G>(), order, &F4Options::conventional())
                     .expect("within limits")
                     .1,
             ),

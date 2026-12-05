@@ -166,7 +166,7 @@ fn run<const N: usize, F: KnownOrder>(
         return run_apply(label, variant, seeds, instance);
     }
     let order = MonomialOrder::GradedReverseLexicographic;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let trace = |seed| -> F4Trace<N> { learn(&instance(seed), order, &options).unwrap().1 };
     let learned = trace(0);
     let mut row = Row {
@@ -231,7 +231,7 @@ fn median<T: Copy + PartialOrd + Default>(values: &mut [T]) -> T {
 fn one_worker() -> F4Options {
     F4Options {
         parallel: F4Parallel::baseline(),
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

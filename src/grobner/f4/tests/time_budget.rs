@@ -31,7 +31,7 @@ fn test_observed_and_reported_together() {
     // every batch the statistics counted.
     let mut watch = Watch(Vec::new());
     let (result, statistics) =
-        f4_observed_reported(&system, order, &F4Options::default(), &mut watch);
+        f4_observed_reported(&system, order, &F4Options::conventional(), &mut watch);
     let basis = result.expect("katsura-5 completes");
     assert_eq!(basis, f4(&system, order).expect("the same system"));
     assert_eq!(watch.0.len(), statistics.batches);
@@ -52,7 +52,7 @@ fn test_observed_and_reported_together() {
                 max_matrix_columns: 40,
                 ..F4Limits::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
         &mut watch,
     );
@@ -84,7 +84,7 @@ fn test_a_time_budget_stops_with_the_degree_and_the_counters() {
             max_wall_time: Some(Duration::ZERO),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     let (result, statistics) = f4_reported(&system, order, &options);
@@ -146,7 +146,7 @@ fn test_a_time_budget_stops_during_final_interreduction() {
             max_wall_time: Some(Duration::ZERO),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     let (result, statistics) = f4_reported(&system, order, &options);
@@ -224,11 +224,11 @@ fn test_stop_kinds_keep_clocks_and_budgets_apart() {
 /// No time budget means no stop, and the default leaves one unset.
 #[test]
 fn test_no_time_budget_by_default() {
-    assert_eq!(F4Options::default().limits.max_wall_time, None);
+    assert_eq!(F4Options::conventional().limits.max_wall_time, None);
 
     let order = MonomialOrder::GradedReverseLexicographic;
     let system = katsura::<4, Zp2147483647>();
     let basis = f4(&system, order).expect("katsura-4 completes");
-    let (result, _) = f4_reported(&system, order, &F4Options::default());
+    let (result, _) = f4_reported(&system, order, &F4Options::conventional());
     assert_eq!(result.expect("the same system completes"), basis);
 }

@@ -422,13 +422,13 @@ fn run<const N: usize, F: FiniteField>(record: &Record, model: bool, per_batch: 
         },
         reduction: F4Reduction {
             reducer_cache: CacheMode::Count,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         diagnostics: F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let mut census = Census::<N> {
         model: model.then(Model::default),

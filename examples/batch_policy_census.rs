@@ -447,9 +447,9 @@ fn options() -> F4Options {
         },
         reduction: F4Reduction {
             promote_first: promote_first(),
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

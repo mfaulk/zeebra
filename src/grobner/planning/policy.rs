@@ -1130,7 +1130,7 @@ mod tests {
                             max_matrix_rows: 1,
                             ..F4Limits::default()
                         },
-                        ..F4Options::default()
+                        ..F4Options::conventional()
                     },
                     ..SolveOptions::default()
                 },
@@ -1315,7 +1315,7 @@ mod tests {
                             max_matrix_rows: 1,
                             ..F4Limits::default()
                         },
-                        ..F4Options::default()
+                        ..F4Options::conventional()
                     },
                     ..SolveOptions::default()
                 },
@@ -1524,12 +1524,11 @@ mod tests {
     #[test]
     fn test_time_and_memory_objectives_choose_differently() {
         let system = eco::<6, F>();
+        // Both objectives on conventional F4, whose peak the pair cap lowers.
         let solve = |objective| {
-            solve_one_planned(
-                &system,
-                &mut StdRng::seed_from_u64(273),
-                &with_objective(SolvePolicy::ConservativeAuto, objective),
-            )
+            let mut options = with_objective(SolvePolicy::ConservativeAuto, objective);
+            options.attempt.f4 = F4Options::conventional();
+            solve_one_planned(&system, &mut StdRng::seed_from_u64(273), &options)
         };
         let (fast, time) = solve(PlanObjective::Time);
         let (lean, memory) = solve(PlanObjective::PeakMemory);
@@ -1591,10 +1590,10 @@ mod tests {
                 max_pairs_per_batch: Some(PlanObjective::MEMORY_PAIR_CAP),
                 ..F4Pairs::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         let (_, lean) = crate::grobner::f4_reported(&system, order, &capped);
-        let (_, full) = crate::grobner::f4_reported(&system, order, &F4Options::default());
+        let (_, full) = crate::grobner::f4_reported(&system, order, &F4Options::conventional());
         assert!(
             lean.live_entry_requirement() < full.live_entry_requirement(),
             "premise"
@@ -1603,7 +1602,7 @@ mod tests {
         let solve = |objective| {
             let mut options = with_objective(SolvePolicy::ConservativeAuto, objective);
             options.attempt.f4 =
-                F4Options::default().with_live_entries::<F>(lean.live_entry_requirement());
+                F4Options::conventional().with_live_entries::<F>(lean.live_entry_requirement());
             solve_one_planned(&system, &mut StdRng::seed_from_u64(3), &options)
         };
 

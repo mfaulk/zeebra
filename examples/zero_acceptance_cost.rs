@@ -97,7 +97,7 @@ fn serial() -> F4Options {
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

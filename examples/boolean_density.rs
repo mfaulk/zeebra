@@ -371,7 +371,7 @@ fn main() {
         "`Gf256` or `BinaryFieldElement`, so only `Backend::Adaptive` had ever run there, and only \
          because"
     );
-    println!("`F4Options::default()` selects it.");
+    println!("`F4Options::conventional()` selects it.");
     println!();
     println!(
         "`live entry bytes` is `peak live x {}` — what `max_live_bytes` actually spends, and what a",

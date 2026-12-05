@@ -510,7 +510,7 @@ fn shared_options(args: &Args) -> F4Options {
             measure_stages: args.measure_stages,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

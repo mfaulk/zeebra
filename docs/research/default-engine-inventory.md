@@ -5,7 +5,8 @@
 source, which names its own commit, so figures in different rows were taken on different engines and
 cannot be compared with each other.
 **Status:** inventory. No default changes. The last column is a proposal for item 2, which belongs
-to the bench host and the owner.
+to the bench host and the owner. §3b (2026-12-05) settles the routing exceptions the default
+change has to carry; it times nothing.
 
 Scope: options that change speed or memory and not the reduced basis. Budgets, diagnostics,
 certification and options behind research Cargo features are out.
@@ -98,6 +99,46 @@ was read at. No switch in this table has to move for the default to change.
 
 The equality corpus that the default change waits on, with the limit behaviour and the routing
 exceptions, is [`adaptive-equality-corpus.md`](adaptive-equality-corpus.md).
+
+## 3b. The routing exceptions, settled (#1354)
+
+The six exceptions of [`adaptive-equality-corpus.md`](adaptive-equality-corpus.md) §6, each with a
+rule that names no benchmark or a reason. Nothing was timed for this section. Two facts carry most
+of it:
+
+- **Every rule but the last moves an input to conventional F4, never away from it.** Such an
+  input runs what the conventional default ran, so D's time and RSS clauses hold for it by
+  construction, and the cost of a wrong rule is a saving not taken.
+- **A signature-engine size stop is never returned.** The call falls back to conventional F4
+  under the caller's limits as written (`ShippingReason::Fallback`), so `Adaptive` stops only
+  where conventional F4 stops, and returns conventional F4's own error when it does.
+
+| # | Exception | Settlement | Rule or reason |
+|---|---|---|---|
+| 1 | `DegreeSpread` keeps Cyclic and Reimer on conventional F4 | **Kept**, with its reason | The rule reads the spread of the nonlinear generator degrees (more than `SIGNATURE_MAX_DEGREE_SPREAD` = 1 apart) and nothing else. Widening the signature route is #1249, an owner decision whose last read left 14 cells unread at 16 workers and one family at 1.19× RSS against a 1.15× bound ([note](degree-spread-dispatch.md)). The deciding read times Cyclic-7 and -8 on both routes for it |
+| 2 | `WorkerCrossover` | **Kept**, with its reason | Fitted to one row (#927) and wrong on 11 of 20 held-out cells at 16 workers (#1141), but it reads variables, degree, terms, pure powers and the worker cap, and only ever picks conventional F4. A miss is a saving not taken, so these rows are listed, not regressed. The deciding read times the three 10-variable quadratics it catches on both routes, and the rule goes if the signature engine wins there |
+| 3 | `Order`: graded-lex runs conventional F4 | **Kept** | #961: the signature engine passed 8 GiB there. The default changes nothing under graded-lex, the Noon-9 and Noon-10 stops included |
+| 4 | GF(2) had no rule (#1674) | **New rule**, `ShippingReason::Packed` | An input conventional F4 may eliminate bit-packed stays on it: characteristic two, every coefficient one (`DispatchFeatures::unit_characteristic_two`), and `Gf2Elimination` other than `Generic` under structured reduction of batch rows. The signature engine has no packed pass and no row has been read where it beats one. A GF(2⁸) input with a coefficient outside GF(2), or a caller who turns packing off, keeps the signature route |
+| 5 | The ×10 on a caller's matrix limits (#1386) | **Kept**, documented on `F4Limits` | `max_matrix_rows` and `max_matrix_columns` are stated in conventional F4's matrices. The signature engine is held to ten times them and falls back under the limit as written, so the limit refuses nothing conventional F4 admits. `max_live_bytes` is charged unscaled on every route (#1271) and is the limit that bounds memory. Held to the limit unscaled, Noon-10 stops at the default where it completes at 526,074 rows. #1386's question, what the two defaults should be, is open and unchanged |
+| 6 | `max_basis_elements` counts a different basis in each engine | **Kept**, documented on `F4Limits` | The signature basis is neither a multiple of the reduced basis (4.2× on Cyclic-7, 10.8× on Cyclic-8, 1.0× on the dense quadratic) nor always the larger working basis, so no scale is right. The fallback makes the cap mean "stop where conventional F4 stops": `test_a_basis_cap_the_signature_basis_passes_falls_back_to_a_completion` |
+
+**Limit stops under D's rule** ("a limit stop under one engine is a limit stop or a completion
+under the other, never a wrong answer"), by limit:
+
+| Limit | Conventional F4 stops | Conventional F4 completes | Asserted by |
+|---|---|---|---|
+| `max_matrix_rows`, `max_matrix_columns` | `Adaptive` stops with the same error, or completes on the signature route inside ten times the limit | `Adaptive` completes | `equality_corpus` ladders; `test_noon_completes_on_the_signature_route_under_a_conventional_matrix_limit` |
+| `max_live_bytes`, `max_live_nonzeros` | the same error, or a completion on the signature route inside the same bytes | completes | ladders; `test_live_budget_that_suffices_at_one_worker_suffices_at_every_team` |
+| `max_basis_elements` | the same error, or a completion | completes, by fallback if the signature basis passed the cap | ladders; the test named in row 6 |
+| `max_wall_time` | a time stop under either; the fallback gets what remains of the budget | machine-dependent, as any clock is | `test_wall_budget_is_a_typed_error` |
+| `max_batches`, `max_pairs_per_batch` | the call is conventional F4 under either option | the same | `graded_engine_tests` |
+
+The one cost the fallback has: an input whose signature run crosses a limit pays for that run
+before conventional F4 starts. At the default limits no corpus row takes that route.
+
+**What the default leaves a caller to choose.** `F4Options::conventional()` is the recommended
+configuration on conventional F4 under every order, and is what every test and harness that
+measures conventional F4 now names, so none of them changed meaning with the default.
 
 ## 4. Suggested order for item 2
 

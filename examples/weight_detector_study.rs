@@ -122,7 +122,7 @@ fn panel_row<const N: usize>(record: &Json, solve: bool) -> Json {
     if solve && (d.statistics.lp_solves > 0 || !weights.is_empty()) {
         let run = |order| {
             let started = Instant::now();
-            match f4_with_options(&system, order, &F4Options::default()) {
+            match f4_with_options(&system, order, &F4Options::conventional()) {
                 Ok((_, f4)) => f4_counts(&f4, started.elapsed().as_nanos()),
                 Err(e) => Json::object([("error", Json::string(format!("{e:?}")))]),
             }
@@ -261,7 +261,7 @@ fn solve<const N: usize>(
     order: MonomialOrder,
 ) -> (Json, Json, Vec<MultivariatePolynomial<N, F>>) {
     let started = Instant::now();
-    let (basis, f4) = f4_with_options(system, order, &F4Options::default()).expect("F4");
+    let (basis, f4) = f4_with_options(system, order, &F4Options::conventional()).expect("F4");
     let f4_ns = started.elapsed().as_nanos();
     let started = Instant::now();
     let (lex, fglm) =

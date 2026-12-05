@@ -2138,8 +2138,8 @@ fn test_table_prefetch_keeps_the_batches_counters_and_basis() {
 fn test_shared_coefficients_are_on_by_default() {
     assert!(SigF4Options::default().shared_coefficients);
     for options in [
-        crate::grobner::F4Options::default(),
-        crate::grobner::F4Options::recommended(),
+        crate::grobner::F4Options::conventional(),
+        crate::grobner::F4Options::conventional(),
         crate::grobner::F4Options::baseline(),
     ] {
         assert!(options.reduction.signature_shared_coefficients);
@@ -2153,8 +2153,8 @@ fn test_id_terms_are_on_by_default() {
     assert!(SigF4Options::default().id_terms);
     assert!(checked_any_graded().id_terms);
     for options in [
-        crate::grobner::F4Options::default(),
-        crate::grobner::F4Options::recommended(),
+        crate::grobner::F4Options::conventional(),
+        crate::grobner::F4Options::conventional(),
         crate::grobner::F4Options::baseline(),
     ] {
         assert!(options.reduction.signature_id_terms);

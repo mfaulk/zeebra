@@ -4,8 +4,9 @@ use super::*;
 #[test]
 fn test_statistics_are_consistent() {
     for order in ALL_ORDERS {
-        let (basis, statistics) = f4_with_options(&katsura::<4, F>(), order, &F4Options::default())
-            .expect("within limits");
+        let (basis, statistics) =
+            f4_with_options(&katsura::<4, F>(), order, &F4Options::conventional())
+                .expect("within limits");
 
         assert_eq!(
             statistics.pairs_considered,
@@ -53,7 +54,7 @@ fn test_f4_absorbs_zero_reductions_into_fewer_matrices() {
     let f = katsura::<5, F>();
 
     let (_, classical) = buchberger_with_statistics(&f, order);
-    let (_, f4_statistics) = f4_with_options(&f, order, &F4Options::default()).unwrap();
+    let (_, f4_statistics) = f4_with_options(&f, order, &F4Options::conventional()).unwrap();
 
     assert!(classical.zero_reductions > 0, "the premise needs checking");
     assert!(
@@ -79,7 +80,7 @@ fn test_resource_limits_are_reported() {
                     max_batches: Some(1),
                     ..F4Limits::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             }
         ),
         Err(F4Error::TooManyBatches { limit: 1 })
@@ -94,7 +95,7 @@ fn test_resource_limits_are_reported() {
                     max_basis_elements: Some(1),
                     ..F4Limits::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             }
         ),
         Err(F4Error::TooManyBasisElements { limit: 1, .. })
@@ -109,7 +110,7 @@ fn test_resource_limits_are_reported() {
                     max_matrix_rows: 1,
                     ..F4Limits::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             }
         ),
         Err(F4Error::TooManyRows { limit: 1, .. })
@@ -124,7 +125,7 @@ fn test_resource_limits_are_reported() {
                     max_live_nonzeros: 1,
                     ..F4Limits::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             }
         ),
         Err(F4Error::TooManyNonzeros { limit: 1, .. })
@@ -150,7 +151,7 @@ fn test_basis_size_limit_covers_the_initial_generators() {
                 max_basis_elements: Some(1),
                 ..F4Limits::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         assert_eq!(
             f4_with_options(&f, order, &options),
@@ -169,7 +170,7 @@ fn test_basis_size_limit_covers_the_initial_generators() {
                 max_basis_elements: Some(2),
                 ..F4Limits::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         let (basis, _) = f4_with_options(&f, order, &options).expect("within limits");
         assert_eq!(basis, buchberger(&f, order), "{}", order.name());
@@ -195,7 +196,7 @@ fn test_basis_size_limit_is_applied_after_normalization() {
             max_basis_elements: Some(2),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     assert!(
         f4_with_options(&f, order, &options).is_ok(),
@@ -223,7 +224,7 @@ fn test_batch_limit_counts_matrices_not_passes() {
         // milestone measured, so it stays zero. Either way `batches` is zero.
         for (label, base) in [
             ("baseline", F4Options::baseline()),
-            ("default", F4Options::default()),
+            ("default", F4Options::conventional()),
         ] {
             let options = F4Options {
                 limits: F4Limits {
@@ -280,7 +281,7 @@ fn test_zero_pairs_per_batch_is_rejected() {
             max_pairs_per_batch: Some(0),
             ..F4Pairs::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     assert!(matches!(
         f4_with_options(&katsura::<4, F>(), order, &options),
@@ -298,7 +299,7 @@ fn test_zero_pairs_per_batch_is_rejected() {
 fn test_generous_limits_change_nothing() {
     let order = MonomialOrder::GradedReverseLexicographic;
     let f = katsura::<4, F>();
-    let (expected, _) = f4_with_options(&f, order, &F4Options::default()).unwrap();
+    let (expected, _) = f4_with_options(&f, order, &F4Options::conventional()).unwrap();
 
     let options = F4Options {
         limits: F4Limits {
@@ -313,7 +314,7 @@ fn test_generous_limits_change_nothing() {
             max_pairs_per_batch: Some(10_000),
             ..F4Pairs::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     assert_eq!(f4_with_options(&f, order, &options).unwrap().0, expected);
 }

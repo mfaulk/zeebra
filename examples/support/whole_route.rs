@@ -258,7 +258,7 @@ mod tests {
             .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
             .to_vec();
         for route in ["direct", "fglm"] {
-            let report = profile(&system, &names, &F4Options::default(), route, false);
+            let report = profile(&system, &names, &F4Options::conventional(), route, false);
             assert_eq!(
                 report.get("outcome").and_then(Json::as_str),
                 Some("verified-point")

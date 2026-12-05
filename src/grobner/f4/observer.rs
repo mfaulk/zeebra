@@ -182,7 +182,7 @@ mod tests {
         let error = crate::grobner::f4::f4_observed(
             &katsura::<4, F>(),
             MonomialOrder::GradedReverseLexicographic,
-            &F4Options::default(),
+            &F4Options::conventional(),
             &mut Stop,
         )
         .unwrap_err();

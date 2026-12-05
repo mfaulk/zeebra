@@ -21,14 +21,14 @@ fn test_the_matrix_interreduction_falls_back_on_its_elimination_working_set() {
         reduction: F4Reduction {
             interreduction: InterreductionRoute::Matrix,
             reduce_batch_rows: false,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         limits: F4Limits {
             max_live_nonzeros: usize::MAX,
             max_live_bytes: usize::MAX,
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let (basis, statistics) =
         f4_with_options(&system, order, &unbounded).expect("katsura-6 completes");
@@ -55,14 +55,14 @@ fn test_the_matrix_interreduction_falls_back_on_its_elimination_working_set() {
         reduction: F4Reduction {
             interreduction: InterreductionRoute::Matrix,
             reduce_batch_rows: false,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         limits: F4Limits {
             max_live_nonzeros: entries,
             max_live_bytes: entries * F4Options::bytes_per_entry::<G>(),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let (fallback, statistics) =
         f4_with_options(&system, order, &bounded).expect("the fallback completes the computation");
@@ -106,7 +106,7 @@ fn test_the_matrix_interreduction_falls_back_on_its_elimination_working_set() {
 #[test]
 fn test_the_defaults_are_by_order_and_reduced_batch_rows() {
     type G = Zp2147483647;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     assert!(
         options.reduction.reduce_batch_rows,
         "#575 made a reduced batch form the default"
@@ -145,9 +145,9 @@ fn test_by_order_builds_a_matrix_under_the_graded_orders_only() {
     let options = F4Options {
         reduction: F4Reduction {
             interreduction: InterreductionRoute::ByOrder,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     for order in [
@@ -180,9 +180,9 @@ fn test_an_explicit_route_overrides_the_order() {
         &F4Options {
             reduction: F4Reduction {
                 interreduction: InterreductionRoute::Matrix,
-                ..F4Reduction::default()
+                ..F4Reduction::conventional()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
     );
     assert!(
@@ -196,9 +196,9 @@ fn test_an_explicit_route_overrides_the_order() {
         &F4Options {
             reduction: F4Reduction {
                 interreduction: InterreductionRoute::Division,
-                ..F4Reduction::default()
+                ..F4Reduction::conventional()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
     );
     assert!(
@@ -223,9 +223,9 @@ fn test_tail_only_interreduction_matches_the_other_routes() {
                         interreduction,
                         tail_only_interreduction,
                         reduce_batch_rows,
-                        ..F4Reduction::default()
+                        ..F4Reduction::conventional()
                     },
-                    ..F4Options::default()
+                    ..F4Options::conventional()
                 },
             )
             .expect("katsura-6 completes")

@@ -694,7 +694,7 @@ mod tests {
         trace: &ReplayTrace<N>,
         system: &[MultivariatePolynomial<N, F>],
     ) -> Result<ReplayStatistics, ReplayFallback> {
-        let options = F4Options::default();
+        let options = F4Options::conventional();
         let expected = f4(system, GREVLEX).unwrap();
         match trace.apply(system, GREVLEX, &options, CHECK).unwrap() {
             ReplayOutcome::Replayed(result) => {
@@ -714,7 +714,8 @@ mod tests {
     fn learn<const N: usize, F: KnownOrder>(
         system: &[MultivariatePolynomial<N, F>],
     ) -> ReplayTrace<N> {
-        let (basis, trace) = ReplayTrace::learn(system, GREVLEX, &F4Options::default()).unwrap();
+        let (basis, trace) =
+            ReplayTrace::learn(system, GREVLEX, &F4Options::conventional()).unwrap();
         assert_eq!(basis, f4(system, GREVLEX).unwrap());
         trace
     }
@@ -809,7 +810,7 @@ mod tests {
             let trace = learn(&parse::<F>(&["x^2 - 1", "x*y + y"]));
             assert_eq!(trace.learned_work().zero_rows, 1);
             let system = parse::<F>(&["x^2 + 1", "x*y + y"]);
-            let options = F4Options::default();
+            let options = F4Options::conventional();
             let silent = trace
                 .replay(
                     &system,
@@ -884,7 +885,7 @@ mod tests {
             Err(ReplayFallback::Term { round: 0 })
         );
 
-        let options = F4Options::default();
+        let options = F4Options::conventional();
         let fell_back =
             |order, options: &F4Options| match trace.apply(&system, order, options, CHECK).unwrap()
             {
@@ -912,7 +913,7 @@ mod tests {
     #[test]
     fn test_other_options_and_orders_replay_under_themselves() {
         let template = katsura::<4, P31>();
-        for options in [F4Options::baseline(), F4Options::default()] {
+        for options in [F4Options::baseline(), F4Options::conventional()] {
             for order in [GREVLEX, MonomialOrder::Lexicographic] {
                 let (_, trace) =
                     ReplayTrace::learn(&redrawn(&template, 0), order, &options).unwrap();
@@ -936,7 +937,7 @@ mod tests {
                 certify: true,
                 ..F4Verification::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         let outcome = trace.apply(&system, GREVLEX, &options, CHECK).unwrap();
         let ReplayOutcome::Replayed(result) = outcome else {
@@ -958,7 +959,7 @@ mod tests {
                 ..CHECK
             };
             assert!(matches!(
-                trace.apply(&system, GREVLEX, &F4Options::default(), check),
+                trace.apply(&system, GREVLEX, &F4Options::conventional(), check),
                 Err(F4Error::InvalidOptions { .. })
             ));
         }
@@ -967,7 +968,7 @@ mod tests {
                 monte_carlo: Some(MonteCarloZeros::new(1)),
                 ..F4Verification::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         assert!(matches!(
             trace.apply(&system, GREVLEX, &screened, CHECK),
@@ -989,7 +990,7 @@ mod tests {
                 max_wall_time: Some(Duration::ZERO),
                 ..F4Limits::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         assert!(matches!(
             trace.apply(&system, GREVLEX, &options, CHECK),
@@ -1016,7 +1017,7 @@ mod tests {
             spent.forward_products + spent.backward_products + spent.check_products as usize;
         assert!(2 * apply < full, "{apply} against {full}");
         // `tracing` and this module read the same run.
-        let (_, reference) = tracing::learn(&system, GREVLEX, &F4Options::default()).unwrap();
+        let (_, reference) = tracing::learn(&system, GREVLEX, &F4Options::conventional()).unwrap();
         assert_eq!(reference.products(), trace.learned_work().forward_products);
     }
 }

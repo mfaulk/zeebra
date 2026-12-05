@@ -121,7 +121,7 @@ impl Plan {
     fn options(self) -> F4Options {
         match self {
             Plan::Unstructured => F4Options::baseline(),
-            Plan::Structured => F4Options::recommended(),
+            Plan::Structured => F4Options::conventional(),
         }
     }
 }

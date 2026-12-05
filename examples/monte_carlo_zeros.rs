@@ -155,7 +155,7 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
             measure_stages: args.stages,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     if args.census {
         return census(&system, &exact_options, args);

@@ -229,7 +229,7 @@ fn measure<const N: usize>(
     let (narrow, wide) = triple(black_box(order));
     let narrow = black_box(narrow);
     let wide = black_box(wide);
-    let options = F4Options::recommended();
+    let options = F4Options::conventional();
     let (_, _, trace) = trace_batches(&polynomials, order, &options)
         .unwrap_or_else(|err| panic!("{system} {}: trace failed: {err:?}", order.name()));
 

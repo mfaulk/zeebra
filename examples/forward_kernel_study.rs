@@ -273,7 +273,7 @@ fn run<const N: usize, F: FiniteField>(problem: &str, modulus: u64, mut study: S
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let (basis, _) = f4_observed_reported(&system, order, &options, &mut study);
     basis.expect("F4 completes");
@@ -393,7 +393,7 @@ mod tests {
             .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
             .collect();
         let mut matrices = Matrices(Vec::new());
-        f4_observed_reported(&system, order, &F4Options::default(), &mut matrices)
+        f4_observed_reported(&system, order, &F4Options::conventional(), &mut matrices)
             .0
             .unwrap();
         assert!(matrices.0.len() > 3);

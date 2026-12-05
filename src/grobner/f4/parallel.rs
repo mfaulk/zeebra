@@ -207,7 +207,7 @@ mod tests {
                 forward: ParallelForward::Serial,
                 ..F4Parallel::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         }
     }
 
@@ -217,7 +217,7 @@ mod tests {
                 forward: ParallelForward::Forced { workers },
                 ..F4Parallel::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         }
     }
 
@@ -376,7 +376,7 @@ mod tests {
                 forward: ParallelForward::Auto { max_workers: 64 },
                 ..F4Parallel::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         let statistics = agree(
             &cyclic::<5, Zp32003>(),
@@ -450,7 +450,7 @@ mod tests {
         crate::grobner::f4::f4_observed(
             &cyclic::<5, Zp32003>(),
             MonomialOrder::GradedReverseLexicographic,
-            &F4Options::default(),
+            &F4Options::conventional(),
             &mut capture,
         )
         .unwrap();

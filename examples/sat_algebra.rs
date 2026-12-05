@@ -309,7 +309,7 @@ fn clause_report(label: &str, system: &[Anf], variables: usize) {
 fn macaulay_matrices<const N: usize>(
     system: &[MultivariatePolynomial<N, Zp2>],
 ) -> Vec<MacaulayMatrix<N, Zp2>> {
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let (_, _, trace) = trace_batches(system, ORDER, &options).expect("within limits");
     trace
         .batches()

@@ -44,7 +44,7 @@ fn measure<const N: usize, F: FiniteField>(
     workers: &[usize],
     reps: usize,
 ) {
-    let (basis, _) = f4_with_options(system, ORDER, &F4Options::default()).expect("basis");
+    let (basis, _) = f4_with_options(system, ORDER, &F4Options::conventional()).expect("basis");
     let mut reference = None;
     let mut row = format!("{name:>19}");
     for &w in workers {

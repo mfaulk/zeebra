@@ -289,7 +289,7 @@ fn options(workers: usize) -> F4Options {
                 }
             },
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

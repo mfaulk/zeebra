@@ -200,7 +200,7 @@ fn options(workers: usize) -> F4Options {
             },
             ..F4Parallel::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

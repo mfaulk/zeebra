@@ -900,7 +900,7 @@ mod tests {
             G::prime31_lane().expect("a 31-bit prime")
         };
         let (_, _, trace) =
-            trace_batches(generators, order, &F4Options::default()).expect("within limits");
+            trace_batches(generators, order, &F4Options::conventional()).expect("within limits");
         assert!(!trace.batches().is_empty());
         for (index, batch) in trace.batches().iter().enumerate() {
             let preprocessed = symbolic_preprocessing(&batch.basis, &batch.pairs);
@@ -972,7 +972,7 @@ mod tests {
                 forward: ParallelForward::Serial,
                 ..F4Parallel::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         for order in ALL_ORDERS {
             let (expected, reference) = f4_reported(generators, order, &options(false));
@@ -1032,7 +1032,7 @@ mod tests {
                 forward_lane_min_reuse,
                 ..F4Lanes::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         let on = options(true, true, 40);
         assert!(on.forward_lane::<Mersenne31>(None).is_none());
@@ -1053,7 +1053,7 @@ mod tests {
         assert!(options(true, true, 0)
             .forward_lane::<Mersenne31>(None)
             .is_some());
-        assert!(F4Options::default().lanes.forward_lane_min_reuse > 0);
+        assert!(F4Options::conventional().lanes.forward_lane_min_reuse > 0);
     }
 
     /// #1308: F4 under the rule returns the basis it returns with the lane off.
@@ -1076,7 +1076,7 @@ mod tests {
                     forward: ParallelForward::Serial,
                     ..F4Parallel::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             };
             let system = katsura::<6, Mersenne31>();
             assert_eq!(
@@ -1097,12 +1097,12 @@ mod tests {
     /// lane is on at the default and `recommended` and off at `baseline`.
     #[test]
     fn test_31_bit_lane_presets() {
-        assert!(!F4Options::default().lanes.prime31_lane);
+        assert!(!F4Options::conventional().lanes.prime31_lane);
         assert!(!F4Options::baseline().lanes.prime31_lane);
-        assert!(!F4Options::recommended().lanes.prime31_lane);
-        assert!(!F4Options::default().lanes.prime64_lane);
-        assert!(F4Options::default().lanes.signature_prime31_lane);
-        assert!(F4Options::recommended().lanes.signature_prime31_lane);
+        assert!(!F4Options::conventional().lanes.prime31_lane);
+        assert!(!F4Options::conventional().lanes.prime64_lane);
+        assert!(F4Options::conventional().lanes.signature_prime31_lane);
+        assert!(F4Options::conventional().lanes.signature_prime31_lane);
         assert!(!F4Options::baseline().lanes.signature_prime31_lane);
     }
 
@@ -1110,8 +1110,8 @@ mod tests {
     /// off at `baseline`.
     #[test]
     fn test_signature_band_presets() {
-        assert!(F4Options::default().lanes.signature_band);
-        assert!(F4Options::recommended().lanes.signature_band);
+        assert!(F4Options::conventional().lanes.signature_band);
+        assert!(F4Options::conventional().lanes.signature_band);
         assert!(!F4Options::baseline().lanes.signature_band);
     }
 }

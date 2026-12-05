@@ -385,7 +385,7 @@ mod tests {
     /// `budget_report` names every budget F4 can refuse on, and only those.
     #[test]
     fn test_budget_report_covers_every_refusable_budget() {
-        let report = F4Options::recommended().budget_report::<Zp13>();
+        let report = F4Options::conventional().budget_report::<Zp13>();
         let named: Vec<&str> = report.lines().iter().map(|line| line.budget).collect();
         assert_eq!(
             named,
@@ -404,7 +404,7 @@ mod tests {
     // The narrow-field report identifies the entry budget when the coupled limits agree.
     #[test]
     fn test_the_report_says_which_live_budget_binds_over_a_narrow_field() {
-        let report = F4Options::recommended().budget_report::<Zp13>();
+        let report = F4Options::conventional().budget_report::<Zp13>();
         assert_eq!(report.bytes_per_entry(), 16);
         assert_eq!(report.live_entry_allowance(), 187_500_000);
         assert!(report.line("max_live_nonzeros").expect("the line").binding);
@@ -414,7 +414,7 @@ mod tests {
     // The wide-field report identifies the byte budget at the same payload allowance.
     #[test]
     fn test_the_report_says_which_live_budget_binds_over_a_wide_field() {
-        let report = F4Options::recommended().budget_report::<Bn254Fr>();
+        let report = F4Options::conventional().budget_report::<Bn254Fr>();
         assert_eq!(report.bytes_per_entry(), 40);
         assert_eq!(report.live_entry_allowance(), 3_000_000_000 / 40);
         assert!(!report.line("max_live_nonzeros").expect("the line").binding);
@@ -425,7 +425,7 @@ mod tests {
     /// reading the report cannot mistake `None` for a limit of zero.
     #[test]
     fn test_unset_budgets_report_as_unlimited() {
-        let options = F4Options::recommended();
+        let options = F4Options::conventional();
         let report = options.budget_report::<Zp13>();
         assert_eq!(
             report.line("max_batches").expect("the line").allowance,
@@ -455,7 +455,7 @@ mod tests {
                 max_wall_time: Some(Duration::from_millis(2500)),
                 ..F4Limits::recommended()
             },
-            ..F4Options::recommended()
+            ..F4Options::conventional()
         };
         let line = options
             .budget_report::<Zp13>()
@@ -488,7 +488,7 @@ mod tests {
     // Near-limit pressure ranks the live entry budget above low-utilization matrix bounds.
     #[test]
     fn test_budget_pressure_ranks_the_budget_that_was_nearly_crossed_first() {
-        let options = F4Options::recommended();
+        let options = F4Options::conventional();
         let statistics = statistics_at(100, 100, 185_625_000);
 
         let pressure = statistics.budget_pressure(&options);
@@ -508,7 +508,7 @@ mod tests {
     // Near-budget filtering reports only allowances at or above the requested threshold.
     #[test]
     fn test_near_budget_filters_on_the_threshold() {
-        let options = F4Options::recommended();
+        let options = F4Options::conventional();
         let statistics = statistics_at(100, 100, 185_625_000);
 
         let near: Vec<&str> = statistics
@@ -528,7 +528,7 @@ mod tests {
                 max_live_nonzeros: 800_000_000,
                 ..F4Limits::recommended()
             },
-            ..F4Options::recommended()
+            ..F4Options::conventional()
         };
         let statistics = statistics_at(10, 10, 19_000_000);
 
@@ -547,7 +547,7 @@ mod tests {
     fn test_live_pressure_counts_the_candidate_finishing_reservation() {
         let mut statistics = statistics_at(10, 10, 588);
         statistics.candidate_reduction.reserved_entries = 612;
-        let options = F4Options::default().with_live_entries::<Zp13>(612);
+        let options = F4Options::conventional().with_live_entries::<Zp13>(612);
 
         let live = statistics
             .budget_pressure(&options)
@@ -569,7 +569,7 @@ mod tests {
                 max_live_nonzeros: 800_000_000,
                 ..F4Limits::recommended()
             },
-            ..F4Options::recommended()
+            ..F4Options::conventional()
         };
 
         let live = statistics
@@ -585,7 +585,7 @@ mod tests {
     #[test]
     fn test_a_run_with_no_batches_reports_no_pressure() {
         assert!(F4Statistics::default()
-            .budget_pressure(&F4Options::recommended())
+            .budget_pressure(&F4Options::conventional())
             .is_empty());
     }
 
@@ -595,7 +595,7 @@ mod tests {
     fn test_unlimited_budgets_are_omitted_from_the_pressure_report() {
         let statistics = statistics_at(10, 10, 1_000);
         let unbounded: Vec<&str> = statistics
-            .budget_pressure(&F4Options::recommended())
+            .budget_pressure(&F4Options::conventional())
             .iter()
             .map(|approach| approach.budget)
             .collect();
@@ -608,7 +608,7 @@ mod tests {
                 max_basis_elements: Some(8),
                 ..F4Limits::recommended()
             },
-            ..F4Options::recommended()
+            ..F4Options::conventional()
         };
         let bounded: Vec<&str> = statistics
             .budget_pressure(&options)

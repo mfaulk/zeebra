@@ -155,7 +155,7 @@ fn run<const N: usize, F: FiniteField>(input: &Instance, arm: Arm) -> Json {
         .collect();
     let mut options = F4Options {
         parallel: F4Parallel::baseline(),
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     if fl {
         // The opt-in pass order whose pair rows never meet before the reducer columns are gone.

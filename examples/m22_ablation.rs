@@ -55,7 +55,7 @@ fn configurations() -> Vec<(&'static str, F4Options)> {
             max_batches: Some(20_000),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     vec![
         ("Baseline", base()),
@@ -408,7 +408,7 @@ fn main() {
     println!("# M22 ablation");
     println!();
     println!(
-        "Configuration: `F4Options::recommended()` as the baseline, with `profile_degrees`, \
+        "Configuration: `F4Options::conventional()` as the baseline, with `profile_degrees`, \
          `max_matrix_columns = 60_000`, `max_live_bytes = 400 MB`, `max_batches = 20_000`, grevlex \
          throughout. Variable order is the generated layout on every row, so its effect is not \
          attributed to whichever F4 strategy varied alongside it. Reproduce with `cargo run --release --example m22_ablation`."

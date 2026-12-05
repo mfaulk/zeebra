@@ -25,7 +25,7 @@ fn test_certification_runs_and_passes() {
                             certify: true,
                             ..F4Verification::default()
                         },
-                        ..F4Options::default()
+                        ..F4Options::conventional()
                     },
                 )
                 .expect("certification must pass");
@@ -137,7 +137,7 @@ fn test_certified_zeros_skips_work_where_it_applies() {
     fn check<const N: usize>(label: &str, system: Vec<MultivariatePolynomial<N, G>>) {
         let order = MonomialOrder::GradedReverseLexicographic;
         let (expected, plain) =
-            f4_with_options(&system, order, &F4Options::default()).expect("within limits");
+            f4_with_options(&system, order, &F4Options::conventional()).expect("within limits");
         for slack in [0, 4, 1_000_000] {
             let (actual, statistics) = f4_with_options(
                 &system,
@@ -147,7 +147,7 @@ fn test_certified_zeros_skips_work_where_it_applies() {
                         hilbert: HilbertSelection::CertifiedZeros { slack },
                         ..F4Pairs::default()
                     },
-                    ..F4Options::default()
+                    ..F4Options::conventional()
                 },
             )
             .expect("within limits");
@@ -191,7 +191,7 @@ fn test_certified_zeros_falls_back_where_it_does_not() {
             hilbert: HilbertSelection::CertifiedZeros { slack: 0 },
             ..F4Pairs::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     fn same<const N: usize>(
@@ -293,7 +293,7 @@ fn test_certified_zeros_drops_on_affine_input_that_is_not_square() {
         let label = format!("n={N} m={M} seed {seed} planted {planted}");
         let order = MonomialOrder::GradedReverseLexicographic;
         let (expected, plain) =
-            f4_with_options(&system, order, &F4Options::default()).expect("within limits");
+            f4_with_options(&system, order, &F4Options::conventional()).expect("within limits");
         for slack in [0, 4] {
             let (actual, statistics) = f4_with_options(
                 &system,
@@ -303,7 +303,7 @@ fn test_certified_zeros_drops_on_affine_input_that_is_not_square() {
                         hilbert: HilbertSelection::CertifiedZeros { slack },
                         ..F4Pairs::default()
                     },
-                    ..F4Options::default()
+                    ..F4Options::conventional()
                 },
             )
             .expect("within limits");
@@ -353,7 +353,7 @@ fn test_certification_cost_is_reported() {
                 measure_stages: true,
                 ..F4Diagnostics::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
     )
     .expect("within limits");
@@ -374,7 +374,7 @@ fn test_certification_cost_is_reported() {
                 certify: true,
                 ..F4Verification::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
     )
     .expect("within limits");
@@ -397,7 +397,7 @@ fn test_a_certification_budget_stops_as_time_not_rejection() {
     fn check<G: crate::FiniteField>() {
         let order = MonomialOrder::GradedReverseLexicographic;
         let system = cyclic::<4, G>();
-        for options in [F4Options::baseline(), F4Options::default()] {
+        for options in [F4Options::baseline(), F4Options::conventional()] {
             let options = F4Options {
                 verification: F4Verification {
                     certify: true,
@@ -441,7 +441,7 @@ fn test_an_ample_certification_budget_changes_nothing() {
                     certify: true,
                     ..F4Verification::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         )
         .expect("certifies");
@@ -458,7 +458,7 @@ fn test_an_ample_certification_budget_changes_nothing() {
                     max_wall_time: Some(Duration::from_secs(3600)),
                     ..F4Limits::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         )
         .expect("an hour is ample for both clocks");

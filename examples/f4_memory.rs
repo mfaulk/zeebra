@@ -541,7 +541,7 @@ fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     // Systems that finish, so the attribution can be read on a run that is not about a refusal.
     // Small enough for a developer loop and for CI.
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let wanted = arguments.first().map(String::as_str);
     if wanted.is_none() || wanted == Some("katsura-6") {
         report(

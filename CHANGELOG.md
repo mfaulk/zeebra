@@ -12,6 +12,14 @@ change to `y` may break the public API.
 - `F4Statistics::signature_band_rows` (#1639): the targets an Adaptive solve's signature engine
   reduced four to a sweep. Zero off the signature route, with `F4Lanes::signature_band` off and
   above one worker.
+- `F4Options::conventional()` and `F4Reduction::conventional()` (#1354): the recommended
+  configuration with `GradedEngine::Conventional`, so a caller, test or measurement of
+  conventional F4 names it and does not inherit whatever the default engine is.
+- `ShippingReason::Packed` and `DispatchFeatures::unit_characteristic_two` (#1674): under
+  `GradedEngine::Adaptive` an input conventional F4 may eliminate bit-packed (characteristic two,
+  every coefficient one, `Gf2Elimination` other than `Generic`) runs conventional F4. The
+  signature engine has no packed pass. `DispatchFeatures` gains a public field, which breaks a
+  struct literal of it.
 
 ### Changed
 
@@ -19,6 +27,13 @@ change to `y` may break the public API.
   handles an elimination holds count with the batch's fixed bytes, on either cascade, and
   `SigF4Statistics::claim_peak_live_bytes` includes them. A run could hold up to a sixteenth more
   than the limit before. The switch is off by default.
+- `GradedEngine::Adaptive` (#1354): a call that sets a Hilbert-driven pair mode
+  (`F4Pairs::hilbert` other than `Off`) stays on conventional F4, as one with `max_batches` or
+  `max_pairs_per_batch` already did. On the signature route `F4Statistics::max_live_nonzeros` is
+  the peak charge against the live budget in entries, where it was zero, and
+  `graded_route.dispatch` is zero unless `F4Diagnostics::measure_stages` is set, so two runs'
+  statistics compare equal. `F4Limits` documents what `max_matrix_rows`, `max_matrix_columns`
+  and `max_basis_elements` mean on the signature route; none of them changed.
 - `util::build_profile()` and the stamp embedded in every artifact carry `incremental=true` or
   `incremental=false` before `rustflags=` (#1629): whether cargo compiled the build incrementally,
   from `CARGO_INCREMENTAL` and the profile. `tools/bench-job` refuses an incremental arm beside a

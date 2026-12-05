@@ -155,6 +155,24 @@ impl F4Options {
         }
     }
 
+    /// [`recommended`](Self::recommended) on conventional F4 under every order
+    /// ([`F4Reduction::conventional`]). Named so that a measurement or a test of conventional F4
+    /// says so, and keeps meaning it when the default engine moves (#1354).
+    ///
+    /// ```
+    /// use zeebra::grobner::{F4Options, GradedEngine};
+    ///
+    /// let options = F4Options::conventional();
+    /// assert_eq!(options.reduction.graded_engine, GradedEngine::Conventional);
+    /// assert_eq!(options.limits, F4Options::recommended().limits);
+    /// ```
+    pub fn conventional() -> Self {
+        Self {
+            reduction: F4Reduction::conventional(),
+            ..Self::recommended()
+        }
+    }
+
     /// Bytes one live matrix entry over `F` occupies.
     ///
     /// A [`SparseRow`] holds `Vec<(usize, F)>`, so this is the
@@ -590,8 +608,8 @@ impl std::error::Error for F4Error {}
 #[cfg(test)]
 mod tests {
     use super::{
-        F4Diagnostics, F4Error, F4Limits, F4Options, F4Pairs, F4Reduction, ReducerSelection,
-        ReductionStrategy,
+        F4Diagnostics, F4Error, F4Limits, F4Options, F4Pairs, F4Reduction, GradedEngine,
+        ReducerSelection, ReductionStrategy,
     };
     use crate::{
         fields::{Bls12_381Fr, Bn254Fr, Zp18446744073709551557},
@@ -601,6 +619,21 @@ mod tests {
 
     /// The width every figure in M16 was measured at, and the width the two budgets agree over.
     type Narrow = Zp18446744073709551557;
+
+    /// `conventional()` is `recommended()` with the graded engine set to conventional F4 and
+    /// nothing else changed.
+    #[test]
+    fn test_conventional_differs_from_recommended_in_the_engine_alone() {
+        let conventional = F4Options::conventional();
+        assert_eq!(
+            conventional.reduction.graded_engine,
+            GradedEngine::Conventional
+        );
+        let mut recommended = F4Options::recommended();
+        recommended.reduction.graded_engine = GradedEngine::Conventional;
+        assert_eq!(conventional, recommended);
+        assert_eq!(conventional.reduction, F4Reduction::conventional());
+    }
 
     /// The defaults leave the batch size and the overall limits unbounded.
     #[test]

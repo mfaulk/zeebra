@@ -563,7 +563,7 @@ mod tests {
     fn test_exact_entry_points_refuse_the_mode() {
         let system = katsura::<3, F>();
         let order = MonomialOrder::GradedReverseLexicographic;
-        let options = mc(&F4Options::default(), MonteCarloZeros::new(1));
+        let options = mc(&F4Options::conventional(), MonteCarloZeros::new(1));
         let refused = |error: F4Error| matches!(error, F4Error::InvalidOptions { .. });
         assert!(refused(
             f4_with_options(&system, order, &options).unwrap_err()
@@ -582,41 +582,42 @@ mod tests {
             f4_with_options(&system, order, &adaptive).unwrap_err()
         ));
         assert!(refused(
-            f4_monte_carlo(&system, order, &F4Options::default()).unwrap_err()
+            f4_monte_carlo(&system, order, &F4Options::conventional()).unwrap_err()
         ));
     }
 
     #[test]
     fn test_the_basis_is_the_exact_one_on_the_corpus() {
         let presets = [
-            F4Options::default(),
+            F4Options::conventional(),
             F4Options::baseline(),
             F4Options {
                 reduction: F4Reduction {
                     strategy: ReductionStrategy::Unstructured,
                     elimination: Backend::Sparse,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
             F4Options {
                 reduction: F4Reduction {
                     batch_order: BatchOrder::FaugereLachartre,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
             F4Options {
                 reduction: F4Reduction {
                     reduce_batch_rows: false,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         ];
         for system in corpus() {
             for order in ORDERS {
-                let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+                let (expected, _) =
+                    f4_with_options(&system, order, &F4Options::conventional()).unwrap();
                 for options in &presets {
                     for seed in SEEDS {
                         for blocks in [
@@ -646,12 +647,12 @@ mod tests {
                 MonomialOrder::GradedLexicographic,
             ] {
                 let (expected, exact) =
-                    f4_with_options(&system, order, &F4Options::default()).unwrap();
+                    f4_with_options(&system, order, &F4Options::conventional()).unwrap();
                 for seed in SEEDS {
                     let counts = agrees(
                         &system,
                         order,
-                        &F4Options::default(),
+                        &F4Options::conventional(),
                         MonteCarloZeros::new(seed),
                         &expected,
                     );
@@ -678,7 +679,7 @@ mod tests {
         let system = katsura::<5, F>();
         let order = MonomialOrder::GradedReverseLexicographic;
         let run = |seed| {
-            let options = mc(&F4Options::default(), MonteCarloZeros::new(seed));
+            let options = mc(&F4Options::conventional(), MonteCarloZeros::new(seed));
             f4_monte_carlo(&system, order, &options).unwrap()
         };
         let (first, again, other) = (run(3), run(3), run(4));
@@ -708,11 +709,15 @@ mod tests {
     fn test_an_entropy_seed_is_recorded_in_the_guarantee() {
         let system = katsura::<4, F>();
         let order = MonomialOrder::GradedReverseLexicographic;
-        let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+        let (expected, _) = f4_with_options(&system, order, &F4Options::conventional()).unwrap();
         let configuration = MonteCarloZeros::from_entropy();
         assert_eq!(configuration.seed_source, SeedSource::Entropy);
-        let result =
-            f4_monte_carlo(&system, order, &mc(&F4Options::default(), configuration)).unwrap();
+        let result = f4_monte_carlo(
+            &system,
+            order,
+            &mc(&F4Options::conventional(), configuration),
+        )
+        .unwrap();
         assert_eq!(result.basis, expected);
         assert_eq!(result.guarantee.seed, configuration.seed);
         assert_eq!(result.guarantee.seed_source, SeedSource::Entropy);
@@ -764,13 +769,13 @@ mod tests {
     fn test_a_fixed_strength_states_no_bound() {
         let system = katsura::<5, F>();
         let order = MonomialOrder::GradedReverseLexicographic;
-        let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+        let (expected, _) = f4_with_options(&system, order, &F4Options::conventional()).unwrap();
         for zero_tests in [1, 2, 5] {
             let configuration = MonteCarloZeros {
                 policy: ZeroTestPolicy::Fixed { zero_tests },
                 ..MonteCarloZeros::new(9)
             };
-            let options = mc(&F4Options::default(), configuration);
+            let options = mc(&F4Options::conventional(), configuration);
             let result = f4_monte_carlo(&system, order, &options).unwrap();
             assert_eq!(result.basis, expected);
             assert_eq!(result.guarantee.run_bound, 1.0);
@@ -783,7 +788,7 @@ mod tests {
     fn test_an_unreachable_bound_screens_nothing() {
         let system = katsura::<5, F>();
         let order = MonomialOrder::GradedReverseLexicographic;
-        let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+        let (expected, _) = f4_with_options(&system, order, &F4Options::conventional()).unwrap();
         let configuration = MonteCarloZeros {
             policy: ZeroTestPolicy::FailureIndexed {
                 bound_bits: 32 * MAX_ZERO_TESTS,
@@ -793,7 +798,7 @@ mod tests {
         let counts = agrees(
             &system,
             order,
-            &F4Options::default(),
+            &F4Options::conventional(),
             configuration,
             &expected,
         );
@@ -807,12 +812,12 @@ mod tests {
     fn test_a_wrong_zero_is_caught_by_certification() {
         let system = katsura::<4, F>();
         let order = MonomialOrder::GradedReverseLexicographic;
-        let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+        let (expected, _) = f4_with_options(&system, order, &F4Options::conventional()).unwrap();
         let blind = MonteCarloZeros {
             policy: ZeroTestPolicy::Fixed { zero_tests: 0 },
             ..MonteCarloZeros::new(1)
         };
-        let wrong = f4_monte_carlo(&system, order, &mc(&F4Options::default(), blind)).unwrap();
+        let wrong = f4_monte_carlo(&system, order, &mc(&F4Options::conventional(), blind)).unwrap();
         assert_ne!(wrong.basis, expected);
         assert_eq!(wrong.guarantee.wrong_output_bound(), 1.0);
         assert!(wrong.statistics.monte_carlo.discarded_blocks > 0);
@@ -822,7 +827,7 @@ mod tests {
                 certify: true,
                 ..F4Verification::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         assert!(matches!(
             f4_monte_carlo(&system, order, &mc(&checked, blind)),
@@ -842,13 +847,13 @@ mod tests {
     fn test_a_wrong_zero_is_caught_by_the_output_check() {
         let system = katsura::<4, F>();
         let order = MonomialOrder::GradedReverseLexicographic;
-        let (expected, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+        let (expected, _) = f4_with_options(&system, order, &F4Options::conventional()).unwrap();
         let blind = MonteCarloZeros {
             policy: ZeroTestPolicy::Fixed { zero_tests: 0 },
             output_check: 1,
             ..MonteCarloZeros::new(1)
         };
-        let rerun = f4_monte_carlo(&system, order, &mc(&F4Options::default(), blind)).unwrap();
+        let rerun = f4_monte_carlo(&system, order, &mc(&F4Options::conventional(), blind)).unwrap();
         assert_eq!(rerun.basis, expected);
         assert_eq!(
             rerun.guarantee.output_check,
@@ -861,7 +866,8 @@ mod tests {
             output_check: 2,
             ..MonteCarloZeros::new(1)
         };
-        let checked = f4_monte_carlo(&system, order, &mc(&F4Options::default(), honest)).unwrap();
+        let checked =
+            f4_monte_carlo(&system, order, &mc(&F4Options::conventional(), honest)).unwrap();
         assert_eq!(checked.basis, expected);
         assert_eq!(
             checked.guarantee.output_check,

@@ -452,9 +452,9 @@ fn f4_options(args: &Args) -> F4Options {
             } else {
                 zeebra::grobner::CacheMode::Off
             },
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

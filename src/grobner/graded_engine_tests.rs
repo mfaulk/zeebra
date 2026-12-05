@@ -9,9 +9,10 @@ use crate::{
         f4,
         f4::observer,
         f4_observed_reported, f4_reported, f4_with_options, signature_route,
-        solve_zero_dimensional_with_options, F4Error, F4Limits, F4Options, F4Pairs, F4Parallel,
-        F4Reduction, F4Statistics, F4Verification, GradedEngine, ParallelForward, ParallelSymbolic,
-        ShippingReason, SignatureRoute, SolveOptions, SolveStrategy, StopKind,
+        solve_zero_dimensional_with_options, F4Diagnostics, F4Error, F4Limits, F4Options, F4Pairs,
+        F4Parallel, F4Reduction, F4Statistics, F4Verification, GradedEngine, HilbertSelection,
+        ParallelForward, ParallelSymbolic, ShippingReason, SignatureRoute, SolveOptions,
+        SolveStrategy, StopKind,
     },
     poly::{BlockOrder, BlockOrderKind, MonomialOrder, WeightedTieBreak},
     FiniteField, MultivariatePolynomial,
@@ -152,6 +153,51 @@ fn test_non_graded_orders_keep_conventional_f4() {
         assert_eq!(actual.1.graded_route, None);
         assert_eq!(actual.0, f4(&system, order));
     }
+}
+
+/// #1354: a Hilbert-driven pair mode acts on conventional F4's pair queue, so a call that sets one
+/// stays on conventional F4 and reports no dispatch.
+#[test]
+fn test_a_hilbert_pair_mode_stays_on_conventional_f4() {
+    let system = katsura::<6, Zp32003>();
+    let observing = F4Options {
+        pairs: F4Pairs {
+            hilbert: HilbertSelection::Observe,
+            ..F4Pairs::default()
+        },
+        ..adaptive(1)
+    };
+    let (basis, statistics) = f4_with_options(&system, GREVLEX, &observing).unwrap();
+    assert_eq!(statistics.graded_route, None);
+    assert!(statistics.pairs_reduced > 0);
+    assert_eq!(
+        basis,
+        f4_with_options(&system, GREVLEX, &adaptive(1)).unwrap().0
+    );
+}
+
+/// #1354: two signature-route calls return equal statistics, the dispatch's clock being read only
+/// under `measure_stages`, and `max_live_nonzeros` is the peak charge against the live budget.
+#[test]
+fn test_signature_route_statistics_are_reproducible_and_carry_the_live_peak() {
+    let system = katsura::<7, Zp32003>();
+    let (_, first) = f4_with_options(&system, GREVLEX, &adaptive(1)).unwrap();
+    let (_, second) = f4_with_options(&system, GREVLEX, &adaptive(1)).unwrap();
+    assert_eq!(first, second);
+    let route = first.graded_route.as_ref().expect("routed");
+    assert_eq!(route.route, SignatureRoute::Signature);
+    assert_eq!(route.dispatch, Duration::ZERO);
+    assert!(first.max_live_nonzeros > 0);
+    assert!(first.max_live_nonzeros <= adaptive(1).live_entry_allowance::<Zp32003>());
+    let staged = F4Options {
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::default()
+        },
+        ..adaptive(1)
+    };
+    let (_, timed) = f4_with_options(&system, GREVLEX, &staged).unwrap();
+    assert!(timed.graded_route.expect("routed").dispatch > Duration::ZERO);
 }
 
 /// A route that chooses conventional F4 keeps conventional F4's full statistics.

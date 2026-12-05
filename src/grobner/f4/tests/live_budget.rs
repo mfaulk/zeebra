@@ -40,7 +40,7 @@ fn test_mq_random_10_no_longer_approaches_the_live_entry_cap() {
     // a property of the computation, so all three must agree — a peak that moved with the cap
     // would mean the budget was shaping the work rather than bounding it.
     for entries in [20_000_000usize, 25_000_000, 64_000_000] {
-        let options = F4Options::default().with_live_entries::<G>(entries);
+        let options = F4Options::conventional().with_live_entries::<G>(entries);
         let (result, statistics) =
             f4_reported(&system, MonomialOrder::GradedReverseLexicographic, &options);
         assert!(
@@ -70,7 +70,7 @@ fn test_public_mq_refusal_reports_full_construction_demand() {
         .collect();
     let basis = MonicBasis::new(&system, order);
     let pairs = [CriticalPair::new(&system, 0, 1, order)];
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let full = build_batch_matrix(
         &basis,
         &pairs,
@@ -149,7 +149,7 @@ fn test_reduced_batches_complete_the_measured_live_budget_regression() {
             forward: crate::grobner::f4::ParallelForward::Serial,
             ..F4Parallel::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let (basis, stats) = f4_reported(&system, order, &serial);
     let basis = basis.expect("the default must admit the measured reduced-row workload");
@@ -162,7 +162,7 @@ fn test_reduced_batches_complete_the_measured_live_budget_regression() {
         crate::util::sha256_hex(canonical.join("\n").as_bytes()),
         "0e3f388bb4c88285a2f6f77c4b4b7d31d86d7ed315cfdd9359cf073b1e342512"
     );
-    for options in [F4Options::default(), serial.clone()] {
+    for options in [F4Options::conventional(), serial.clone()] {
         let options = options.with_live_entries::<G>(20_000_000);
         let (result, capped_stats) = f4_reported(&system, order, &options);
         let capped_basis =
@@ -201,7 +201,7 @@ fn test_a_run_budgeted_at_its_live_entry_requirement_is_admitted() {
                     max_pairs_per_batch: cap,
                     ..F4Pairs::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             };
             let system = katsura::<5, Narrow>();
             let (_, measured) = f4_with_options(&system, order, &options).expect("within limits");
@@ -229,7 +229,7 @@ fn test_pressure_at_the_live_entry_requirement_is_full() {
             pair_multiples: PairMultiples::Distinct,
             ..F4Pairs::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let system = katsura::<5, Narrow>();
     let (_, measured) = f4_with_options(&system, order, &options).expect("within limits");

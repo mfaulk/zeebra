@@ -85,7 +85,7 @@ fn test_observe_is_inert() {
             ("cyclic-5", cyclic::<5, G>()),
         ] {
             let (off, before) =
-                f4_with_options(&system, order, &F4Options::default()).expect("within limits");
+                f4_with_options(&system, order, &F4Options::conventional()).expect("within limits");
             let (observed, after) = f4_with_options(
                 &system,
                 order,
@@ -94,7 +94,7 @@ fn test_observe_is_inert() {
                         hilbert: HilbertSelection::Observe,
                         ..F4Pairs::default()
                     },
-                    ..F4Options::default()
+                    ..F4Options::conventional()
                 },
             )
             .expect("within limits");
@@ -153,7 +153,7 @@ fn test_the_limiting_modes_do_something() {
                     hilbert,
                     ..F4Pairs::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         )
         .expect("within limits")

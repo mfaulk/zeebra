@@ -263,7 +263,7 @@ fn test_batch_size_does_not_change_the_answer() {
                         max_pairs_per_batch: limit,
                         ..F4Pairs::default()
                     },
-                    ..F4Options::default()
+                    ..F4Options::conventional()
                 };
                 let (basis, statistics) =
                     f4_with_options(&f, order, &options).expect("within limits");
@@ -309,12 +309,12 @@ fn test_batching_reduces_the_number_of_matrices() {
                 max_pairs_per_batch: Some(1),
                 ..F4Pairs::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
     )
     .expect("within limits")
     .1;
-    let batched = f4_with_options(&f, order, &F4Options::default())
+    let batched = f4_with_options(&f, order, &F4Options::conventional())
         .expect("within limits")
         .1;
 
@@ -336,7 +336,9 @@ fn test_batching_reduces_the_number_of_matrices() {
     );
     // The same answer either way, which is the point of being allowed to choose.
     assert_eq!(
-        f4_with_options(&f, order, &F4Options::default()).unwrap().0,
+        f4_with_options(&f, order, &F4Options::conventional())
+            .unwrap()
+            .0,
         buchberger(&f, order)
     );
 }
