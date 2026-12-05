@@ -109,7 +109,7 @@ def manifest(a):
         context=dict(issue=1608, agent=a.agent, job=a.job),
         arms=arms, instances=instances,
         run=dict(workers=[1], cpus='8-23', repetitions=a.repetitions, interleave='rotate',
-                 seeds=[0], retries=0, mode_wait_seconds=3600,
+                 seeds=[0], retries=0, mode_wait_seconds=a.mode_wait,
                  limits=dict(wall_seconds=330, kill_after_seconds=30, rss_bytes=17179869184,
                              live_bytes=None, output_bytes=1073741824))), indent=1))
 
@@ -247,14 +247,17 @@ def tables(path, flagged=False):
 
     clock(records, out)
     out('## Controls\n')
-    out('| Row | `off` (s) | A/A: `off ÷ off-aa` [95%] | pairs | `z0 ÷ off` [95%] | pairs |')
-    out('|---|--:|---|--:|---|--:|')
+    out('| Row | `off` (s) | A/A: `off ÷ off-aa` [95%] | pairs | `z0 ÷ off` [95%] | pairs | '
+        '`z0 ÷ flat` [95%] | `z0 ÷ flat-pk` [95%] |')
+    out('|---|--:|---|--:|---|--:|---|---|')
     for row in ROWS:
         if not (R.value(row, 'off-aa') or R.value(row, 'z0')):
             continue
         aa, z0 = R.speedup(row, 'off', 'off-aa')[0], R.speedup(row, 'z0', 'off')[0]
         out(f"| {row} | {statistics.median(R.value(row, 'off').values()):.3f} | {cell(aa)} | "
-            f"{aa.n if aa else '–'} | {cell(z0)} | {z0.n if z0 else '–'} |")
+            f"{aa.n if aa else '–'} | {cell(z0)} | {z0.n if z0 else '–'} | "
+            f"{cell(R.speedup(row, 'z0', 'flat')[0])} | "
+            f"{cell(R.speedup(row, 'z0', 'flat-pk')[0])} |")
 
     out('\n## The four arms, by row\n')
     out('Speedups: baseline ÷ candidate, median of per-repetition ratios [95%].\n')
@@ -312,7 +315,9 @@ def tables(path, flagged=False):
         done = [r for r in records if r['row'] == row and r['complete']]
         if len({r['digest'] for r in done}) != 1:
             bad.append(f'{row}: digests differ')
-        work = {json.dumps({k: v for k, v in r['counters'].items() if k not in NOT_WORK},
+        # Every `_ns` counter is a clock; #1614 added some after the first read.
+        work = {json.dumps({k: v for k, v in r['counters'].items()
+                            if k not in NOT_WORK and not k.endswith('_ns')},
                            sort_keys=True) for r in done if r['arm'] in FLAGS}
         if len(work) != 1:
             bad.append(f'{row}: work counters differ')
@@ -332,6 +337,7 @@ def main():
     m.add_argument('--bin', required=True)
     m.add_argument('--repetitions', type=int, default=10)
     m.add_argument('--mode', default='dev')
+    m.add_argument('--mode-wait', type=int, default=3600)
     m.add_argument('--job', default='1608-first-read')
     m.add_argument('--z0-rows', nargs='+', default=list(Z0_ROWS))
     m.add_argument('--aa-rows', nargs='+', default=list(AA_ROWS))
