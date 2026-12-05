@@ -1,0 +1,89 @@
+instance	field	workers	route	engine	batches	products	second_products	max_matrix	basis
+cyclic-7	GF(32003)	1	DegreeSpread	conventional	26	558877	6063974	1119x1087	209
+cyclic-7	GF(32003)	1	DegreeSpread	signature	21	18248762	379596	1008x1347	209 (883 signature elements)
+cyclic-7	2^31-1	1	DegreeSpread	conventional	26	558884	6064187	1119x1087	209
+cyclic-7	2^31-1	1	DegreeSpread	signature	21	18249646	379596	1008x1347	209 (883 signature elements)
+cyclic-7	2^64-59	1	DegreeSpread	conventional	26	558884	6064187	1119x1087	209
+cyclic-7	2^64-59	1	DegreeSpread	signature	21	18249646	379596	1008x1347	209 (883 signature elements)
+cyclic-8	GF(32003)	1	DegreeSpread	conventional	38	5961085	198963603	5888x6530	372
+cyclic-8	GF(32003)	1	DegreeSpread	signature	37	1064467369	4763609	10327x11081	372 (4019 signature elements)
+cyclic-8	2^31-1	1	DegreeSpread	conventional	38	5961265	198975883	5888x6530	372
+cyclic-8	2^31-1	1	DegreeSpread	signature	37	1064528263	4763908	10327x11081	372 (4019 signature elements)
+cyclic-8	2^64-59	1	DegreeSpread	conventional	38	5961265	198975883	5888x6530	372
+cyclic-8	2^64-59	1	DegreeSpread	signature	37	1064528263	4763908	10327x11081	372 (4019 signature elements)
+cyclic-7	GF(32003)	4	DegreeSpread	conventional	26	559566	6058265	1119x1087	209
+cyclic-7	GF(32003)	4	DegreeSpread	signature	21	18761657	379596	1008x1347	209 (883 signature elements)
+cyclic-7	2^31-1	4	DegreeSpread	conventional	26	558529	6043271	1119x1087	209
+cyclic-7	2^31-1	4	DegreeSpread	signature	21	18762332	379596	1008x1347	209 (883 signature elements)
+cyclic-7	2^64-59	4	DegreeSpread	conventional	26	558498	6037472	1119x1087	209
+cyclic-7	2^64-59	4	DegreeSpread	signature	21	18762332	379596	1008x1347	209 (883 signature elements)
+cyclic-8	GF(32003)	4	DegreeSpread	conventional	38	5956402	198481989	5888x6530	372
+cyclic-8	GF(32003)	4	DegreeSpread	signature	37	1188925044	4763609	10327x11081	372 (4019 signature elements)
+cyclic-8	2^31-1	4	DegreeSpread	conventional	38	5956018	198473950	5888x6530	372
+cyclic-8	2^31-1	4	DegreeSpread	signature	37	1188996953	4763908	10327x11081	372 (4019 signature elements)
+cyclic-8	2^64-59	4	DegreeSpread	conventional	38	5957951	198482427	5888x6530	372
+cyclic-8	2^64-59	4	DegreeSpread	signature	37	1188996953	4763908	10327x11081	372 (4019 signature elements)
+cyclic-7	GF(32003)	8	DegreeSpread	conventional	26	559506	6018251	1119x1087	209
+cyclic-7	GF(32003)	8	DegreeSpread	signature	21	18761657	379596	1008x1347	209 (883 signature elements)
+cyclic-7	2^31-1	8	DegreeSpread	conventional	26	556031	5998047	1119x1087	209
+cyclic-7	2^31-1	8	DegreeSpread	signature	21	18762332	379596	1008x1347	209 (883 signature elements)
+cyclic-7	2^64-59	8	DegreeSpread	conventional	26	558362	6037984	1119x1087	209
+cyclic-7	2^64-59	8	DegreeSpread	signature	21	18762332	379596	1008x1347	209 (883 signature elements)
+cyclic-8	GF(32003)	8	DegreeSpread	conventional	38	5948639	198041549	5888x6530	372
+cyclic-8	GF(32003)	8	DegreeSpread	signature	37	1188925044	4763609	10327x11081	372 (4019 signature elements)
+cyclic-8	2^31-1	8	DegreeSpread	conventional	38	5955016	198184750	5888x6530	372
+cyclic-8	2^31-1	8	DegreeSpread	signature	37	1188996953	4763908	10327x11081	372 (4019 signature elements)
+cyclic-8	2^64-59	8	DegreeSpread	conventional	38	5959097	198088514	5888x6530	372
+cyclic-8	2^64-59	8	DegreeSpread	signature	37	1188996953	4763908	10327x11081	372 (4019 signature elements)
+mq-random-10	GF(32003)	1	Signature	conventional	10	7427960	23566622	12391x12020	247
+mq-random-10	GF(32003)	1	Signature	signature	11	80989126	754146	20086x20438	247 (402 signature elements)
+mq-random-10	2^31-1	1	Signature	conventional	10	7428169	23567093	12391x12020	247
+mq-random-10	2^31-1	1	Signature	signature	11	80993184	754146	20086x20438	247 (402 signature elements)
+mq-random-10	2^64-59	1	Signature	conventional	10	7428169	23567093	12391x12020	247
+mq-random-10	2^64-59	1	Signature	signature	11	80993184	754146	20086x20438	247 (402 signature elements)
+mq-random-10-overdetermined	GF(32003)	1	Signature	conventional	5	22036	120155	382x259	1
+mq-random-10-overdetermined	GF(32003)	1	Signature	signature	4	711647	0	598x417	1 (124 signature elements)
+mq-witnessed-10	2^31-1	1	Signature	conventional	11	16954545	314860702	29880x30894	427
+mq-witnessed-10	2^31-1	1	Signature	signature	10	532208132	12094693	13225x14240	427 (428 signature elements)
+mq-random-10	GF(32003)	4	WorkerCrossover	conventional	10	7426141	23559081	12391x12020	247
+mq-random-10	GF(32003)	4	WorkerCrossover	signature	11	85504059	754146	20086x20438	247 (402 signature elements)
+mq-random-10	2^31-1	4	WorkerCrossover	conventional	10	7423749	23570055	12391x12020	247
+mq-random-10	2^31-1	4	WorkerCrossover	signature	11	85507551	754146	20086x20438	247 (402 signature elements)
+mq-random-10	2^64-59	4	WorkerCrossover	conventional	10	7417985	23462022	12391x12020	247
+mq-random-10	2^64-59	4	WorkerCrossover	signature	11	85507551	754146	20086x20438	247 (402 signature elements)
+mq-random-10-overdetermined	GF(32003)	4	Signature	conventional	5	22051	120365	382x259	1
+mq-random-10-overdetermined	GF(32003)	4	Signature	signature	4	746290	0	598x417	1 (124 signature elements)
+mq-witnessed-10	2^31-1	4	Signature	conventional	11	16953058	314821524	29880x30894	427
+mq-witnessed-10	2^31-1	4	Signature	signature	10	532208132	12094693	13225x14240	427 (428 signature elements)
+mq-random-10	GF(32003)	8	WorkerCrossover	conventional	10	7412934	23414692	12391x12020	247
+mq-random-10	GF(32003)	8	WorkerCrossover	signature	11	85504059	754146	20086x20438	247 (402 signature elements)
+mq-random-10	2^31-1	8	WorkerCrossover	conventional	10	7412317	23460317	12391x12020	247
+mq-random-10	2^31-1	8	WorkerCrossover	signature	11	85507551	754146	20086x20438	247 (402 signature elements)
+mq-random-10	2^64-59	8	WorkerCrossover	conventional	10	7409955	23427949	12391x12020	247
+mq-random-10	2^64-59	8	WorkerCrossover	signature	11	85507551	754146	20086x20438	247 (402 signature elements)
+mq-random-10-overdetermined	GF(32003)	8	Signature	conventional	5	21901	118770	382x259	1
+mq-random-10-overdetermined	GF(32003)	8	Signature	signature	4	746290	0	598x417	1 (124 signature elements)
+mq-witnessed-10	2^31-1	8	Signature	conventional	11	17025064	310071545	29880x30894	427
+mq-witnessed-10	2^31-1	8	Signature	signature	10	532208132	12094693	13225x14240	427 (428 signature elements)
+mq-random-10	GF(32003)	16	WorkerCrossover	conventional	10	7395460	23146435	12391x12020	247
+mq-random-10	GF(32003)	16	WorkerCrossover	signature	11	85504059	754146	20086x20438	247 (402 signature elements)
+mq-random-10	2^31-1	16	WorkerCrossover	conventional	10	7409164	23181701	12391x12020	247
+mq-random-10	2^31-1	16	WorkerCrossover	signature	11	85507551	754146	20086x20438	247 (402 signature elements)
+mq-random-10	2^64-59	16	WorkerCrossover	conventional	10	7407462	23241499	12391x12020	247
+mq-random-10	2^64-59	16	WorkerCrossover	signature	11	85507551	754146	20086x20438	247 (402 signature elements)
+mq-random-10-overdetermined	GF(32003)	16	WorkerCrossover	conventional	5	21690	116493	382x259	1
+mq-random-10-overdetermined	GF(32003)	16	WorkerCrossover	signature	4	746290	0	598x417	1 (124 signature elements)
+mq-witnessed-10	2^31-1	16	WorkerCrossover	conventional	11	17017715	308488149	29880x30894	427
+mq-witnessed-10	2^31-1	16	WorkerCrossover	signature	10	532208132	12094693	13225x14240	427 (428 signature elements)
+eco-8	GF(2)	1	Signature	conventional	15	15474	3680	495x507	57
+eco-8	GF(2)	1	Signature	signature	14	50945	1526	233x286	57 (128 signature elements)
+mq-random-6	GF(2)	1	Signature	conventional	9	13575	477	400x431	36
+mq-random-6	GF(2)	1	Signature	signature	7	25020	1892	243x287	36 (44 signature elements)
+mq-random-10	GF(2)	1	Signature	conventional	10	1842688	1462678	10528x10460	215
+mq-random-10	GF(2)	1	Signature	signature	13	13336597	92928	10655x10964	215 (380 signature elements)
+eco-8	GF(2)	4	Signature	conventional	15	15481	3680	495x507	57
+eco-8	GF(2)	4	Signature	signature	14	50945	1526	233x286	57 (128 signature elements)
+mq-random-6	GF(2)	4	Signature	conventional	9	13575	477	400x431	36
+mq-random-6	GF(2)	4	Signature	signature	7	25224	1892	243x287	36 (44 signature elements)
+mq-random-10	GF(2)	4	WorkerCrossover	conventional	10	1842341	1468601	10528x10460	215
+mq-random-10	GF(2)	4	WorkerCrossover	signature	13	13894737	92928	10655x10964	215 (380 signature elements)
