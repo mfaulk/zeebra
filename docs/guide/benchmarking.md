@@ -480,8 +480,9 @@ Check a binary by hand with `strings -a <binary> | grep zeebra-build-profile`.
 
 One setting the stamp does not carry: build a measured binary with `CARGO_INCREMENTAL=0`. The
 development workstation's shells export `CARGO_INCREMENTAL=1`, which overrides the profile and makes
-a `--release` or `--profile release-fat` build incremental; its effect on runtime has not been
-measured (#1350).
+a `--release` or `--profile release-fat` build incremental. Under `release` that binary read
+5–18% slower on rows of 9 to 11 variables, and a ratio against a non-incremental arm is not a
+measurement of the commit ([`1626-main-vs-z0.md`](../research/1626-main-vs-z0.md)).
 
 ### Fixed clock (#954)
 
