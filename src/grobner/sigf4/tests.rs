@@ -1879,6 +1879,8 @@ fn table_prefetch_agrees<const N: usize, F: FiniteField>(
     let (expected, before) = run(super::TablePrefetch::Off);
     let (actual, after) = run(prefetch);
     assert_eq!(before.table_prefetches, 0, "the switch was off");
+    // The symbolic-split instrument's row build issues no hint.
+    #[cfg(not(feature = "research-sigf4-split"))]
     assert!(after.table_prefetches > 0, "{prefetch:?} issued no hint");
     assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
     assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");

@@ -117,6 +117,13 @@ Shares of the stage in the split build, with the counts that build keeps.
 | Masks per lookup | 1,077 | 3,117 |
 | Signature basis at the end | 3,736 | 10,343 |
 
+**Correction (#1576).** The split build of this read fed its product buffer through an iterator
+the shipping path does not have, which inflated the products share. With that removed, a laptop
+re-read moves products down by 1.3 points on Noon-9 and 3.1 on Noon-10 and every other part by at
+most 2.1; the reducer search moves up. The table above is the original read and was not re-taken
+on the bench host. This section's conclusion is unchanged
+([`split-instrument-per-row-vector.md`](split-instrument-per-row-vector.md) §3).
+
 `least_ratio` (`src/grobner/sigf4/engine.rs`) finds a column's reducer by testing the lead mask of
 every basis element added since the column's cached scan. The scan is 33× the elimination's
 coefficient products on Noon-9 and 54× on Noon-10, and it grows with the basis, which is why its
