@@ -561,10 +561,12 @@ figure on a multi-limb field says which profile it was built with.
 - **Build anything measured with `CARGO_INCREMENTAL=0`.** The environment variable overrides the
   profile, and the development workstation's shells export `CARGO_INCREMENTAL=1`, which makes a
   `--release` build incremental (`-C incremental=…` in `cargo build -v`). #1171 measured that as
-  30% slower to build under `release-fat` for no benefit, and never measured its runtime under
-  `release`; the build stamp does not record it. Left at 1 it is fine for running tests and
-  unmeasured examples, and the table above says what it saves per edit. #1350 owns measuring its
-  runtime.
+  30% slower to build under `release-fat` for no benefit. Under `release` it is a different
+  binary of the same commit: #1626 read one 5–18% slower than the `CARGO_INCREMENTAL=0` build
+  on rows of 9 to 11 variables, the monomial product left out of line
+  ([`1626-main-vs-z0.md`](../research/1626-main-vs-z0.md)). The build stamp does not record it.
+  Left at 1 it is fine for running tests and unmeasured examples, and the table above says what
+  it saves per edit.
 
 Observed on rustc 1.99.1 with `cargo build -v` (#1173, at `12d80b2b` with the profile change
 applied): under `release` and `bench` the library

@@ -162,6 +162,10 @@ The tests hold the switch to the run without it:
   the same distance from Z0, and the branch with the switch off is within 1% of `main` on every
   row with no interval above 1.01. Five commits touch the signature engine between Z0 and that
   `main`; which one costs Noon 9–17% was not bisected here.
+- **Correction (#1626).** No merge costs that. Both arms here were built with
+  `CARGO_INCREMENTAL=1` and Z0 with `0`; built as Z0 was, `main` is 0.99–1.01 of Z0 on these
+  rows ([`1626-main-vs-z0.md`](1626-main-vs-z0.md)). This table and §4's band ratios compare an
+  incremental build against a non-incremental one and await a re-read.
 - A first off-arm job (`01c1dcc285ee`, two arms) was void: 52 of 108 attempts off the clock while
   a build ran. Its records are kept (`offarm-void.jsonl.gz`) and nothing is quoted from it.
 
