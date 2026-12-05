@@ -174,6 +174,11 @@ research-table-rounds = ["research-sigf4"]
 # in a timed binary, the replay screen included.
 research-table-trace = ["research-table-rounds"]
 
+# #1654's count (`sigf4::cascade_census`): the parallel cascade's pivot applications by pass,
+# source and arm, and the reads four claims of a worker, or four adjacent targets, would share.
+# Logs every application of a counted batch; off in every timed binary.
+research-cascade-census = ["research-lane-census"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 research-zdd = []
