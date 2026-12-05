@@ -2806,6 +2806,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             o.kind == Kind::Element
                 && lead.is_some_and(|lead| self.promotion(block, t, lead, &taken).is_some())
         });
+        #[cfg(feature = "research-cascade-census")]
+        super::cascade_census::batch_end(
+            block.lane.is_some(),
+            promotes,
+            report.outcomes.iter().map(|o| o.products).sum(),
+        );
         if promotes {
             self.stats.claim_promotion_fallbacks += 1;
             #[cfg(feature = "research-abandon-census")]

@@ -159,6 +159,11 @@ research-symbolic-census = ["research-sigf4"]
 # serial pass changed. Keeps a copy of an abandoned batch's rows; off in every timed binary.
 research-abandon-census = ["research-sigf4"]
 
+# #1654's count (`sigf4::cascade_census`): the parallel cascade's pivot applications by pass,
+# source and arm, and the reads four claims of a worker, or four adjacent targets, would share.
+# Logs every application of a counted batch; off in every timed binary.
+research-cascade-census = ["research-lane-census"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 research-zdd = []
