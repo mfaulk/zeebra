@@ -1,0 +1,76 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "dev",
+ "context": {
+  "issue": 1652,
+  "agent": "agent-ac6ddded52e95242a@research/1652-table-screen",
+  "job": "table-screen"
+ },
+ "arms": [
+  {
+   "name": "screen",
+   "commit": "af100566c8661fda986d765c19310a747e5698db",
+   "binary": "/buildcache/cargo-target/zeebra-1652/target/release/examples/table_screen",
+   "sha256": "a01c81e4d81927b1c1387e5aa0839009c31ad8d1878c1c30a3ec2976ab0e7a6c",
+   "build": {
+    "profile": "release",
+    "flags": ".cargo/config.toml (x86-64-v3)",
+    "recipe": "git archive af100566c8661fda986d765c19310a747e5698db | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --features research-table-rounds --example table_screen"
+   },
+   "argv": [
+    "--traces",
+    "{inputs[eco-13]},{inputs[katsura-13]},{inputs[gen-chandrasekhar-h-13]},{inputs[mq-full-12-s0]},{inputs[noon-9]}",
+    "--workers",
+    "1,8",
+    "--rounds",
+    "5"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "m31-table-traces",
+   "params": {},
+   "inputs": {
+    "eco-13": {
+     "path": "/buildcache/cargo-target/zeebra-1652/scratch/traces/eco-13.tabletrace",
+     "sha256": "237b93af3610c2b10f0842055b71398b18f45119e3a1cbcfe10cea380cd80c82"
+    },
+    "katsura-13": {
+     "path": "/buildcache/cargo-target/zeebra-1652/scratch/traces/katsura-13.tabletrace",
+     "sha256": "6688ff14f0fccf922056d3477b5651a9f2eedaf654c497f6de878efcfebeb621"
+    },
+    "gen-chandrasekhar-h-13": {
+     "path": "/buildcache/cargo-target/zeebra-1652/scratch/traces/gen-chandrasekhar-h-13.tabletrace",
+     "sha256": "07e9fd90b047ce0e8e6a01b939ee1c3a023802371cefc0434c73c49717fdba5c"
+    },
+    "mq-full-12-s0": {
+     "path": "/buildcache/cargo-target/zeebra-1652/scratch/traces/mq-full-12-s0.tabletrace",
+     "sha256": "cdd077d28c541ee1d84afe47f79a366b423f26cfd490920fe1289b7cc211ac7d"
+    },
+    "noon-9": {
+     "path": "/buildcache/cargo-target/zeebra-1652/scratch/traces/noon-9.tabletrace",
+     "sha256": "c295f520a6965d9dd59520282ab1bdcf3bb64cee6902096128ad0241ee478142"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8
+  ],
+  "cpus": "8-15",
+  "repetitions": 5,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "limits": {
+   "wall_seconds": 1800,
+   "kill_after_seconds": 30,
+   "rss_bytes": 17179869184,
+   "live_bytes": null
+  }
+ }
+}
