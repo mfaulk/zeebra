@@ -38,14 +38,14 @@ fn forward_policy(workers: Option<usize>) -> zeebra::grobner::ParallelForward {
     match workers {
         Some(1) => zeebra::grobner::ParallelForward::Serial,
         Some(max_workers) => zeebra::grobner::ParallelForward::Auto { max_workers },
-        None => F4Options::default().parallel.forward,
+        None => F4Options::conventional().parallel.forward,
     }
 }
 
 fn symbolic_policy(workers: Option<usize>) -> zeebra::grobner::ParallelSymbolic {
     match workers {
         Some(_) => symbolic_team::capped_to(forward_policy(workers)),
-        None => F4Options::default().parallel.symbolic,
+        None => F4Options::conventional().parallel.symbolic,
     }
 }
 
@@ -394,11 +394,11 @@ fn run<const N: usize, F: KnownOrder + Send + Sync>(
             pair_multiples: match symbolic {
                 Some("original" | "order") => zeebra::grobner::PairMultiples::Every,
                 Some(_) => zeebra::grobner::PairMultiples::Distinct,
-                None => F4Options::default().pairs.pair_multiples,
+                None => F4Options::conventional().pairs.pair_multiples,
             },
             ..F4Pairs::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let forward_report = forward_workers.map(Json::size).unwrap_or(Json::Null);
     if let Some(route) = whole_route {
@@ -846,7 +846,10 @@ mod tests {
             forward_policy(Some(16)),
             ParallelForward::Auto { max_workers: 16 }
         );
-        assert_eq!(forward_policy(None), F4Options::default().parallel.forward);
+        assert_eq!(
+            forward_policy(None),
+            F4Options::conventional().parallel.forward
+        );
     }
 
     // --forward-workers=N caps the symbolic team at N as well; absent keeps the default (#891).
@@ -860,7 +863,7 @@ mod tests {
         );
         assert_eq!(
             symbolic_policy(None),
-            F4Options::default().parallel.symbolic
+            F4Options::conventional().parallel.symbolic
         );
     }
 
@@ -915,7 +918,7 @@ mod tests {
                 MonomialOrder::GradedReverseLexicographic,
                 MonomialOrder::Lexicographic,
             ] {
-                let options = F4Options::default();
+                let options = F4Options::conventional();
                 let (expected, original) = f4_with_options(&system, order, &options).unwrap();
                 for mode in ["full", "dense-all", "dense-selected"] {
                     let mut observer = selective_backward::Observer {
@@ -943,7 +946,7 @@ mod tests {
             f4::f4_observed,
         };
         for system in [cyclic::<4, Zp32003>(), katsura::<4, Zp32003>()] {
-            let options = F4Options::default();
+            let options = F4Options::conventional();
             let order = MonomialOrder::GradedReverseLexicographic;
             let expected = f4_with_options(&system, order, &options).unwrap().0;
             for workers in [1, 4] {

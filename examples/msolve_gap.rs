@@ -72,7 +72,7 @@ fn run<F: FiniteField>(modulus: u64) {
             measure_stages: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let (basis, statistics) =
         f4_observed(&system, order, &options, &mut shape).expect("within limits");

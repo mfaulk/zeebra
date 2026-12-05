@@ -178,7 +178,7 @@ fn f4_options(args: &Args) -> F4Options {
                 max_workers: args.workers,
             }
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

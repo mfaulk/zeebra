@@ -47,7 +47,7 @@ fn run<const N: usize, F: FiniteField + Send + Sync>(
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
     let mut capture = Capture(Vec::new());
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     f4_observed(&system, order, &options, &mut capture).expect("F4 completes");
     for (index, mut matrix) in capture.0.into_iter().enumerate() {
         let split = matrix.partition_reducers_first();

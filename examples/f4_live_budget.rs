@@ -43,7 +43,7 @@ fn run<const N: usize, F: KnownOrder>(name: &str, text: &str, entries: &str, red
         .filter(|s| !s.is_empty())
         .map(|p| MultivariatePolynomial::parse(p, variables).expect("polynomial parses"))
         .collect();
-    let mut options = F4Options::default();
+    let mut options = F4Options::conventional();
     match entries {
         "default" => {}
         "unbounded" => {

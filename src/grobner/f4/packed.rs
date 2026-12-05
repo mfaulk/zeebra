@@ -206,9 +206,9 @@ mod tests {
         F4Options {
             reduction: F4Reduction {
                 gf2_elimination,
-                ..F4Reduction::default()
+                ..F4Reduction::conventional()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         }
     }
 
@@ -508,9 +508,11 @@ mod tests {
         let tight = |mode| F4Options {
             reduction: F4Reduction {
                 gf2_elimination: mode,
-                ..F4Options::default().with_live_entries::<Zp2>(200).reduction
+                ..F4Options::conventional()
+                    .with_live_entries::<Zp2>(200)
+                    .reduction
             },
-            ..F4Options::default().with_live_entries::<Zp2>(200)
+            ..F4Options::conventional().with_live_entries::<Zp2>(200)
         };
         let generic = f4_with_options(&system, order, &tight(Gf2Elimination::Generic)).unwrap_err();
         let packed =
@@ -577,7 +579,7 @@ mod tests {
             assert!(!setting.selects_packed(1000, pairs, columns, dense - 1));
         }
         assert_eq!(
-            F4Options::default().reduction.gf2_elimination,
+            F4Options::conventional().reduction.gf2_elimination,
             Gf2Elimination::Auto
         );
         assert_eq!(

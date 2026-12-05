@@ -11,9 +11,22 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct F4Limits {
     /// The largest Macaulay matrix to build, in rows.
+    ///
+    /// Stated in conventional F4's matrices. Under [`GradedEngine::Adaptive`] the signature
+    /// engine builds matrices of its own and is held to ten times this, the ratio of the two
+    /// engines' defaults (#1186): held to it as written, Noon-10 stops at the default where it
+    /// completes at 526,074 rows. A call whose signature matrices cross the scaled limit falls
+    /// back to conventional F4 under the limit as written. So the limit refuses nothing
+    /// conventional F4 admits, and on the signature route admits up to ten times the rows.
+    /// [`max_live_bytes`](Self::max_live_bytes) is charged unscaled on every route and is the
+    /// limit to bound memory with; [`GradedEngine::Conventional`] holds this one as written.
+    ///
+    /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
+    /// [`GradedEngine::Conventional`]: crate::grobner::GradedEngine::Conventional
     pub max_matrix_rows: usize,
 
-    /// The largest Macaulay matrix to build, in columns.
+    /// The largest Macaulay matrix to build, in columns. Scaled on the signature route as
+    /// [`max_matrix_rows`](Self::max_matrix_rows) is.
     pub max_matrix_columns: usize,
 
     /// The most nonzero entries that may be live at once, in construction and in elimination.
@@ -149,6 +162,15 @@ pub struct F4Limits {
     ///
     /// Counts elements appended during the computation, before interreduction removes the
     /// redundant ones.
+    ///
+    /// Each engine counts its own working basis. The signature engine's holds one element a
+    /// signature and can be several times the reduced basis (883 elements against 209 on
+    /// Cyclic-7), or smaller than conventional F4's working basis. Under
+    /// [`GradedEngine::Adaptive`] a cap the signature basis crosses falls back to conventional
+    /// F4 under the same cap, so the call stops only where conventional F4 stops, and may
+    /// complete where conventional F4 would not.
+    ///
+    /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
     pub max_basis_elements: Option<usize>,
 }
 

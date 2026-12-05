@@ -50,7 +50,7 @@ fn random_mq<const N: usize>(
 }
 
 fn time<const N: usize>(label: &str, system: &[MultivariatePolynomial<N, Zp2>], reps: usize) {
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let mut best = Duration::MAX;
     let mut size = 0;
     for _ in 0..reps {

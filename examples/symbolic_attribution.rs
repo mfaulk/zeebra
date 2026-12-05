@@ -154,7 +154,7 @@ fn main() {
         [flag] if flag == "--sorted-input" => true,
         _ => panic!("usage: symbolic_attribution [--sorted-input]"),
     };
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let reference = sorted.then(|| {
         zeebra::grobner::f4_with_options(&system, order, &options)
             .unwrap()

@@ -16,7 +16,7 @@ const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 fn both<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
 ) -> Vec<MultivariatePolynomial<N, F>> {
-    let basis = f4_reported(system, GREVLEX, &F4Options::default())
+    let basis = f4_reported(system, GREVLEX, &F4Options::conventional())
         .0
         .unwrap();
     let signature = sig_f4(system, GREVLEX).unwrap();
@@ -84,11 +84,11 @@ fn degrees_past_the_u32_edge_are_refused() {
     };
     for order in [GREVLEX, MonomialOrder::GradedLexicographic] {
         refused(
-            f4_reported(&system, order, &F4Options::default())
+            f4_reported(&system, order, &F4Options::conventional())
                 .0
                 .unwrap_err(),
         );
-        match f4_signature(&system, order, &F4Options::default()).unwrap_err() {
+        match f4_signature(&system, order, &F4Options::conventional()).unwrap_err() {
             SigF4Error::Budget(error) => refused(error),
             other => panic!("{other:?}"),
         }

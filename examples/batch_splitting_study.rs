@@ -27,7 +27,7 @@ struct StudyOptions {
 impl Default for StudyOptions {
     fn default() -> Self {
         Self {
-            solver: F4Options::default(),
+            solver: F4Options::conventional(),
             adaptive: true,
             max_retries: 32,
             deadline: Duration::from_secs(60),
@@ -726,7 +726,7 @@ mod tests {
     #[test]
     fn failed_trial_is_transactional() {
         let input = cyclic::<3, F>();
-        let (basis, queue, leads) = initial(&input, &F4Options::default());
+        let (basis, queue, leads) = initial(&input, &F4Options::conventional());
         let before = queue.footprint();
         let options = F4Options {
             limits: F4Limits {
@@ -821,7 +821,7 @@ mod tests {
     #[test]
     fn rollback_preserves_deferred_and_tie_order() {
         let input = katsura::<4, F>();
-        let (basis, mut queue, leads) = initial(&input, &F4Options::default());
+        let (basis, mut queue, leads) = initial(&input, &F4Options::conventional());
         let first = queue.next_degree().unwrap();
         queue.defer_degree(first);
         let before = queue.footprint();
@@ -902,7 +902,7 @@ mod tests {
     fn snapshot_respects_stale_pairs() {
         let parse = |s| MultivariatePolynomial::<3, F>::parse(s, ["x", "y", "z"]).unwrap();
         let input = [parse("x^2*z"), parse("y^2*z"), parse("x*y")];
-        let mut options = F4Options::default();
+        let mut options = F4Options::conventional();
         options.pairs.criteria.product = false;
         let basis = MonicBasis::new(&input, ORDER);
         let leads: Vec<_> = basis.leading_monomials().collect();
@@ -953,7 +953,7 @@ mod tests {
     fn elimination_failure_is_not_retried() {
         let input = cyclic::<4, F>();
         let options = StudyOptions {
-            solver: F4Options::default().with_live_entries::<F>(19),
+            solver: F4Options::conventional().with_live_entries::<F>(19),
             ..Default::default()
         };
         let result = run(&input, &options);

@@ -31,7 +31,7 @@ fn with_criteria(criteria: PairCriteria) -> F4Options {
             criteria,
             ..F4Pairs::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 
@@ -120,7 +120,7 @@ fn test_a_stop_at_every_batch_boundary_resumes_to_the_uninterrupted_run() {
 fn test_a_chain_of_one_batch_calls_reaches_the_uninterrupted_run() {
     let system = katsura::<5, F>();
     for order in ORDERS {
-        let (expected, full) = complete(&system, order, &F4Options::default(), None);
+        let (expected, full) = complete(&system, order, &F4Options::conventional(), None);
         let mut checkpoint: Option<F4Checkpoint<5, F>> = None;
         let mut calls = 0;
         let basis = loop {
@@ -129,7 +129,7 @@ fn test_a_chain_of_one_batch_calls_reaches_the_uninterrupted_run() {
                     max_batches: Some(calls + 1),
                     ..F4Limits::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             };
             calls += 1;
             match f4_resumable(&system, order, &options, checkpoint.as_ref()).0 {
@@ -157,13 +157,13 @@ fn test_a_chain_of_one_batch_calls_reaches_the_uninterrupted_run() {
 fn test_a_time_stop_resumes_and_every_resumed_call_makes_progress() {
     let system = cyclic::<5, F>();
     let order = MonomialOrder::GradedReverseLexicographic;
-    let (expected, full) = complete(&system, order, &F4Options::default(), None);
+    let (expected, full) = complete(&system, order, &F4Options::conventional(), None);
     let zero = F4Options {
         limits: F4Limits {
             max_wall_time: Some(Duration::ZERO),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let mut checkpoint: Option<F4Checkpoint<5, F>> = None;
     let mut batch_stops = 0;
@@ -188,7 +188,12 @@ fn test_a_time_stop_resumes_and_every_resumed_call_makes_progress() {
         }
     }
     assert_eq!(batch_stops + 1, full.batches);
-    let (basis, resumed) = complete(&system, order, &F4Options::default(), checkpoint.as_ref());
+    let (basis, resumed) = complete(
+        &system,
+        order,
+        &F4Options::conventional(),
+        checkpoint.as_ref(),
+    );
     assert_eq!(basis, expected);
     assert_eq!(trajectory(&resumed), trajectory(&full));
 }
@@ -227,16 +232,21 @@ fn test_a_basis_size_stop_mid_batch_resumes_to_the_same_basis() {
 fn test_coefficients_round_trip_over_an_extension_field() {
     let system = katsura::<3, Gf13Pow4>();
     let order = MonomialOrder::GradedReverseLexicographic;
-    let (expected, _) = complete(&system, order, &F4Options::default(), None);
+    let (expected, _) = complete(&system, order, &F4Options::conventional(), None);
     let short = F4Options {
         limits: F4Limits {
             max_batches: Some(1),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let (_, checkpoint) = stopped(&system, order, &short, None);
-    let (basis, _) = complete(&system, order, &F4Options::default(), Some(&checkpoint));
+    let (basis, _) = complete(
+        &system,
+        order,
+        &F4Options::conventional(),
+        Some(&checkpoint),
+    );
     assert_eq!(basis, expected);
 }
 
@@ -247,7 +257,7 @@ fn one_batch_checkpoint() -> (Vec<MultivariatePolynomial<4, F>>, F4Checkpoint<4,
             max_batches: Some(1),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let (_, checkpoint) = stopped(
         &system,
@@ -274,7 +284,7 @@ fn refusal<const N: usize, K: FiniteField>(
 fn test_resume_refuses_another_computation() {
     let (system, checkpoint) = one_batch_checkpoint();
     let grevlex = MonomialOrder::GradedReverseLexicographic;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
 
     let mut other = system.clone();
     other[0] = other[0].clone() + MultivariatePolynomial::one();
@@ -328,7 +338,7 @@ fn test_resume_refuses_another_build() {
         refusal(
             &system,
             MonomialOrder::GradedReverseLexicographic,
-            &F4Options::default(),
+            &F4Options::conventional(),
             &checkpoint
         ),
         CheckpointError::Mismatch {
@@ -400,14 +410,14 @@ fn test_stateful_selection_is_refused() {
                 hilbert: HilbertSelection::Deferred { slack: 0 },
                 ..F4Pairs::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
         F4Options {
             verification: F4Verification {
                 monte_carlo: Some(MonteCarloZeros::new(7)),
                 ..F4Verification::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
     ] {
         assert!(matches!(
@@ -441,7 +451,7 @@ fn test_an_atomic_write_replaces_the_file_and_leaves_no_temporary() {
     let (basis, _) = complete(
         &system,
         MonomialOrder::GradedReverseLexicographic,
-        &F4Options::default(),
+        &F4Options::conventional(),
         Some(&read),
     );
     assert_eq!(
@@ -509,7 +519,7 @@ fn test_the_default_schedule_is_time_based() {
 fn test_periodic_checkpoints_land_on_schedule_and_each_resumes_exactly() {
     let system = katsura::<5, F>();
     for order in ORDERS {
-        let options = F4Options::default();
+        let options = F4Options::conventional();
         let (expected, full) = complete(&system, order, &options, None);
         assert!(full.batches > 4, "enough batches to see a schedule");
         for every in [1, 2, 3] {
@@ -553,7 +563,7 @@ fn test_periodic_checkpoints_land_on_schedule_and_each_resumes_exactly() {
 fn test_a_zero_interval_writes_once_per_batch() {
     let system = cyclic::<4, F>();
     let order = MonomialOrder::GradedReverseLexicographic;
-    let (expected, full) = complete(&system, order, &F4Options::default(), None);
+    let (expected, full) = complete(&system, order, &F4Options::conventional(), None);
     let directory = scratch("zero-interval");
     let path = directory.join("run.zbck");
     let schedule = CheckpointSchedule {
@@ -567,7 +577,7 @@ fn test_a_zero_interval_writes_once_per_batch() {
     let (result, _) = checkpointed_observed(
         &system,
         order,
-        &F4Options::default(),
+        &F4Options::conventional(),
         &schedule,
         &mut observer,
     );
@@ -590,7 +600,7 @@ fn test_a_zero_interval_writes_once_per_batch() {
 fn test_a_limit_stop_leaves_its_checkpoint_and_the_next_call_resumes_it() {
     let system = eco::<5, F>();
     let order = MonomialOrder::GradedReverseLexicographic;
-    let (expected, full) = complete(&system, order, &F4Options::default(), None);
+    let (expected, full) = complete(&system, order, &F4Options::conventional(), None);
     let directory = scratch("limit-stop");
     let path = directory.join("run.zbck");
     let schedule = CheckpointSchedule {
@@ -602,7 +612,7 @@ fn test_a_limit_stop_leaves_its_checkpoint_and_the_next_call_resumes_it() {
             max_batches: Some(2),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     match f4_checkpointed(&system, order, &short, &schedule).0 {
         Err(ResumableError::Stopped { error, checkpoint }) => {
@@ -611,7 +621,7 @@ fn test_a_limit_stop_leaves_its_checkpoint_and_the_next_call_resumes_it() {
         }
         other => panic!("expected a stop, got {other:?}"),
     }
-    let (result, resumed) = f4_checkpointed(&system, order, &F4Options::default(), &schedule);
+    let (result, resumed) = f4_checkpointed(&system, order, &F4Options::conventional(), &schedule);
     assert_eq!(result.unwrap(), expected);
     assert_eq!(trajectory(&resumed), trajectory(&full));
     assert!(!path.exists());
@@ -627,7 +637,7 @@ fn test_a_file_for_another_computation_is_refused_and_kept() {
     let other = cyclic::<4, F>();
     let order = MonomialOrder::GradedReverseLexicographic;
     let schedule = CheckpointSchedule::new(&path);
-    let (result, _) = f4_checkpointed(&other, order, &F4Options::default(), &schedule);
+    let (result, _) = f4_checkpointed(&other, order, &F4Options::conventional(), &schedule);
     assert!(matches!(
         result,
         Err(ResumableError::Resume(CheckpointError::Mismatch {
@@ -638,7 +648,7 @@ fn test_a_file_for_another_computation_is_refused_and_kept() {
     assert_eq!(F4Checkpoint::<4, F>::read(&path).unwrap(), checkpoint);
 
     std::fs::write(&path, b"torn").unwrap();
-    let (result, _) = f4_checkpointed(&other, order, &F4Options::default(), &schedule);
+    let (result, _) = f4_checkpointed(&other, order, &F4Options::conventional(), &schedule);
     assert!(matches!(
         result,
         Err(ResumableError::Resume(CheckpointError::Malformed { .. }))
@@ -653,12 +663,24 @@ fn test_a_failed_write_stops_the_run_with_the_unwritten_checkpoint() {
     let path = directory.join("no-such-directory").join("run.zbck");
     let system = katsura::<4, F>();
     let order = MonomialOrder::GradedReverseLexicographic;
-    let (expected, _) = complete(&system, order, &F4Options::default(), None);
-    match f4_checkpointed(&system, order, &F4Options::default(), &by_batches(&path, 1)).0 {
+    let (expected, _) = complete(&system, order, &F4Options::conventional(), None);
+    match f4_checkpointed(
+        &system,
+        order,
+        &F4Options::conventional(),
+        &by_batches(&path, 1),
+    )
+    .0
+    {
         Err(ResumableError::Write { error, checkpoint }) => {
             assert!(!error.is_empty());
             assert_eq!(checkpoint.counters().batches, 1);
-            let (basis, _) = complete(&system, order, &F4Options::default(), Some(&checkpoint));
+            let (basis, _) = complete(
+                &system,
+                order,
+                &F4Options::conventional(),
+                Some(&checkpoint),
+            );
             assert_eq!(basis, expected);
         }
         other => panic!("expected a write failure, got {other:?}"),
@@ -675,7 +697,7 @@ fn test_stateful_selection_is_refused_by_the_checkpointed_entry_point() {
             hilbert: HilbertSelection::Deferred { slack: 0 },
             ..F4Pairs::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let (result, _) = f4_checkpointed(
         &katsura::<4, F>(),
@@ -718,7 +740,7 @@ fn crash_child() {
     let (result, _) = checkpointed_observed(
         &crash_system(),
         CRASH_ORDER,
-        &F4Options::default(),
+        &F4Options::conventional(),
         &by_batches(Path::new(&path), 1),
         &mut Slow,
     );
@@ -728,7 +750,7 @@ fn crash_child() {
 #[test]
 fn test_a_killed_process_resumes_from_its_last_checkpoint() {
     let system = crash_system();
-    let (expected, full) = complete(&system, CRASH_ORDER, &F4Options::default(), None);
+    let (expected, full) = complete(&system, CRASH_ORDER, &F4Options::conventional(), None);
     let kill_points = [1, full.batches / 2, full.batches - 1];
     assert!(kill_points[0] < kill_points[1] && kill_points[1] < kill_points[2]);
     let executable = std::env::current_exe().unwrap();
@@ -781,7 +803,7 @@ fn test_a_killed_process_resumes_from_its_last_checkpoint() {
         let (result, resumed) = f4_checkpointed(
             &system,
             CRASH_ORDER,
-            &F4Options::default(),
+            &F4Options::conventional(),
             &by_batches(&path, 1),
         );
         assert_eq!(result.unwrap(), expected, "killed after batch {after}");

@@ -254,7 +254,7 @@ fn f4_headroom<const N: usize, F: FiniteField>(
             measure_stages: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let at = Instant::now();
     let (result, statistics) =

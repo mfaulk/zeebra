@@ -545,9 +545,9 @@ fn f4_options(args: &Args) -> F4Options {
                 BatchOrder::Forward
             },
             reducer_selection: args.reducer,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     // #1033: a raised live budget, stated in bytes so both limits move (#322); not a shipping arm.
     match args.live_gib {

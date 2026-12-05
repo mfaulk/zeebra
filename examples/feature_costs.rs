@@ -408,7 +408,7 @@ fn solve<const N: usize, F: FiniteField>(
             max_wall_time: Some(args.wall),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let spent = Duration::from_secs(10);
     let (mut entry, mut f4) = (Arm::default(), Arm::default());

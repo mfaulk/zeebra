@@ -1008,7 +1008,7 @@ fn digest_of_elements<'a, const N: usize, F: FiniteField + 'a>(
 /// teams' cap, then the one option an arm changes.
 fn options(args: &Args) -> F4Options {
     let w = args.workers;
-    let default = F4Options::default();
+    let default = F4Options::conventional();
     let shared = F4Options {
         limits: F4Limits {
             max_wall_time: Some(args.wall),
@@ -1030,15 +1030,15 @@ fn options(args: &Args) -> F4Options {
             prime31_lane: args.lane31 == Some(true),
             signature_prime31_lane: args
                 .lane31
-                .unwrap_or(F4Options::default().lanes.signature_prime31_lane),
+                .unwrap_or(F4Options::conventional().lanes.signature_prime31_lane),
             signature_prime64_lane: args
                 .lane64
-                .unwrap_or(F4Options::default().lanes.signature_prime64_lane),
+                .unwrap_or(F4Options::conventional().lanes.signature_prime64_lane),
             small_prime_lane: args.lane16,
             min_entries: args.lane_min_entries,
             signature_band: args
                 .band
-                .unwrap_or(F4Options::default().lanes.signature_band),
+                .unwrap_or(F4Options::conventional().lanes.signature_band),
             ..F4Lanes::default()
         },
         reduction: F4Reduction {
@@ -1048,7 +1048,7 @@ fn options(args: &Args) -> F4Options {
             signature_shared_coefficients: args
                 .shared_coefficients
                 .unwrap_or(default.reduction.signature_shared_coefficients),
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         pairs: F4Pairs {
             hilbert: args.hilbert,
@@ -1066,7 +1066,7 @@ fn options(args: &Args) -> F4Options {
                 ParallelSymbolic::Auto { max_workers: w }
             },
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     match args.engine.as_str() {
         "cap16" => F4Options {
@@ -2387,9 +2387,9 @@ mod tests {
             },
             reduction: F4Reduction {
                 graded_engine: GradedEngine::Adaptive,
-                ..F4Reduction::default()
+                ..F4Reduction::conventional()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         let (plain, quiet) = fallback(&system, &adaptive, sig);
         assert!(quiet.first.is_none(), "a completion never falls back");
@@ -3110,7 +3110,9 @@ mod tests {
         assert_eq!(lifted.max_wall_time, Some(wall));
         assert_eq!(
             options(&a).limits.max_live_bytes,
-            zeebra::grobner::F4Options::default().limits.max_live_bytes
+            zeebra::grobner::F4Options::conventional()
+                .limits
+                .max_live_bytes
         );
     }
 
@@ -3148,7 +3150,7 @@ mod tests {
     /// either flag every limit keeps the library default.
     #[test]
     fn limit_flags_set_the_live_budget_and_the_matrix_side() {
-        let default = F4Options::default();
+        let default = F4Options::conventional();
         let shipping = options(&args(&["--engine", "adaptive"]).unwrap());
         assert_eq!(
             shipping.limits.max_live_bytes,

@@ -49,7 +49,7 @@ fn measure<const N: usize>(
     full_only: bool,
 ) {
     let order = MonomialOrder::GradedReverseLexicographic;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let started = Instant::now();
     let (result, full) = f4_resumable(system, order, &options, None);
     let wall = started.elapsed();

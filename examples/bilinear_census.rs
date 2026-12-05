@@ -105,7 +105,7 @@ fn census<const N: usize, F: FiniteField>(
             max_wall_time: Some(cap),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     if let Some(entries) = std::env::var("ZB_ENTRIES")
         .ok()

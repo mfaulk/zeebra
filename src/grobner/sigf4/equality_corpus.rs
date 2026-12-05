@@ -93,7 +93,7 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits) -> F4Options 
     F4Options {
         reduction: F4Reduction {
             graded_engine: engine,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         parallel: F4Parallel {
             forward: ParallelForward::Forced { workers },
@@ -106,7 +106,7 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits) -> F4Options 
             },
         },
         limits,
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 
@@ -538,7 +538,9 @@ fn corpus() -> Vec<Case> {
     over!(c, "cyclic-6", 6, Nightly, Nightly, cyclic;
         Zp32003, Wide, Zp65521, BabyBear, Goldilocks, Zp2);
     over!(c, "eco-6", 6, Quick, Nightly, eco; Zp32003, Zp2147483647, Wide);
-    over!(c, "eco-6", 6, Nightly, Nightly, eco; Zp65521, BabyBear, Goldilocks, Zp2);
+    over!(c, "eco-6", 6, Nightly, Nightly, eco; Zp65521, BabyBear, Goldilocks);
+    // #1674: the `Packed` rule.
+    over!(c, "eco-6", 6, Quick, Nightly, eco; Zp2);
     over!(c, "noon-6", 6, Nightly, Laptop, noon; Zp32003, Zp2147483647, Wide);
     over!(c, "reimer-6", 6, Nightly, Laptop, reimer; Zp32003, Zp2147483647, Wide);
     over!(c, "mq-random-6", 6, Quick, Laptop, mq_random; Zp32003);
@@ -861,7 +863,15 @@ fn test_adaptive_equals_conventional_on_the_quick_corpus() {
         assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
     }
     let routed: Vec<&str> = rows.iter().map(|row| row.route.as_str()).collect();
-    for route in ["Small", "Linear", "DegreeSpread", "Signature", "Order", "-"] {
+    for route in [
+        "Small",
+        "Linear",
+        "DegreeSpread",
+        "Packed",
+        "Signature",
+        "Order",
+        "-",
+    ] {
         assert!(routed.contains(&route), "no {route} row");
     }
 }
@@ -885,8 +895,8 @@ fn test_a_tightened_limit_is_a_stop_or_the_same_basis() {
 }
 
 /// The nightly tier: every row equal, the limit ladders free of wrong answers at 1 and 4 workers,
-/// and the forced signature engine equal to conventional F4 on Cyclic-7, which the dispatch
-/// refuses it.
+/// and the forced signature engine equal to conventional F4 on Cyclic-7 and on Eco-8 at GF(2),
+/// which the dispatch refuses it (`DegreeSpread`, `Packed`).
 #[test]
 #[ignore = "about a minute optimized; the nightly release job runs it"]
 fn test_adaptive_equals_conventional_on_the_nightly_corpus() {
@@ -898,6 +908,7 @@ fn test_adaptive_equals_conventional_on_the_nightly_corpus() {
     ladders::<7, Zp2147483647>("eco-7", eco, &WORKERS, 2);
     ladders::<6, Wide>("noon-6", noon, &WORKERS, 2);
     route_work("cyclic-7", &cyclic::<7, Zp2147483647>(), 1);
+    route_work("eco-8", &eco::<8, Zp2>(), 1);
 }
 
 fn write_out(name: &str, header: &str, lines: &[String]) {

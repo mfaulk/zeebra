@@ -121,11 +121,11 @@ fn test_pair_multiples_default_is_distinct_and_baseline_is_every() {
     use super::super::PairMultiples;
 
     assert_eq!(
-        F4Options::default().pairs.pair_multiples,
+        F4Options::conventional().pairs.pair_multiples,
         PairMultiples::Distinct
     );
     assert_eq!(
-        F4Options::recommended().pairs.pair_multiples,
+        F4Options::conventional().pairs.pair_multiples,
         PairMultiples::Distinct
     );
     assert_eq!(
@@ -153,7 +153,7 @@ fn test_pair_multiple_deduplication_preserves_the_basis_and_removes_rows() {
                             pair_multiples,
                             ..F4Pairs::default()
                         },
-                        ..F4Options::default()
+                        ..F4Options::conventional()
                     },
                 )
                 .expect("within limits")

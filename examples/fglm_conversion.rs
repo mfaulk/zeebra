@@ -56,7 +56,7 @@ fn time(mut body: impl FnMut()) -> f64 {
 fn measure<const N: usize>(name: &str, system: &[MultivariatePolynomial<N, F>]) {
     let source_order = MonomialOrder::GradedReverseLexicographic;
     let lex = MonomialOrder::Lexicographic;
-    let f4_options = F4Options::default();
+    let f4_options = F4Options::conventional();
     let fglm_options = FglmOptions::unbounded();
 
     let source = f4(system, source_order).expect("within limits");
@@ -199,5 +199,5 @@ fn main() {
     println!(
         "`verify ms` prices `fglm_to_lex_checked` against `fglm_to_lex`, which trusts its input."
     );
-    println!("`no basis` means direct lex F4 crossed a limit in F4Options::default().");
+    println!("`no basis` means direct lex F4 crossed a limit in F4Options::conventional().");
 }

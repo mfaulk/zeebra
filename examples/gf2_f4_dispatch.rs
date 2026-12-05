@@ -75,13 +75,13 @@ fn options(gf2_elimination: Gf2Elimination) -> F4Options {
     F4Options {
         reduction: F4Reduction {
             gf2_elimination,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         diagnostics: F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

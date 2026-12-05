@@ -51,7 +51,7 @@ fn options() -> F4Options {
             max_live_bytes: 400_000_000,
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 
@@ -259,7 +259,7 @@ fn main() {
     // `max_live_bytes` to 400 MB while leaving `max_live_nonzeros` at its default, so over the
     // 16-byte entry every row here uses the cap is 320 MB and the 400 MB never applies (#469).
     println!(
-        "Configuration: `F4Options::recommended()` with `profile_degrees` and `measure_stages` \
+        "Configuration: `F4Options::conventional()` with `profile_degrees` and `measure_stages` \
          set, `max_matrix_columns = {}`, {}. Order: grevlex throughout. \
          Reproduce with `cargo run --release --example f4_degrees`.",
         options().limits.max_matrix_columns,

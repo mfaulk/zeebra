@@ -123,13 +123,13 @@ fn run_both<const N: usize>(
         reduction: F4Reduction {
             interreduction: InterreductionRoute::Division,
             reduce_batch_rows,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         limits: F4Limits {
             max_wall_time: Some(wall),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let matrix = F4Options {
         diagnostics: F4Diagnostics {
@@ -139,13 +139,13 @@ fn run_both<const N: usize>(
         reduction: F4Reduction {
             interreduction: InterreductionRoute::Matrix,
             reduce_batch_rows,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         limits: F4Limits {
             max_wall_time: Some(wall),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     let (division_basis, division_statistics) = f4_reported(system, order, &division);

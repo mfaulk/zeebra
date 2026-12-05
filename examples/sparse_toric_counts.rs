@@ -177,7 +177,7 @@ fn solve<const N: usize>(shape: &Shape, wall: Duration) -> Vec<(&'static str, Js
             max_wall_time: Some(wall),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let clock = Instant::now();
     let (result, statistics) = f4_reported(&system, ORDER, &options);

@@ -9,7 +9,8 @@ fn test_profiling_degrees_changes_nothing() {
     for order in ALL_ORDERS {
         for strings in corpus() {
             let f = system(&strings);
-            let plain = f4_with_options(&f, order, &F4Options::default()).expect("within limits");
+            let plain =
+                f4_with_options(&f, order, &F4Options::conventional()).expect("within limits");
             let profiled = f4_with_options(
                 &f,
                 order,
@@ -18,7 +19,7 @@ fn test_profiling_degrees_changes_nothing() {
                         profile_degrees: true,
                         ..F4Diagnostics::default()
                     },
-                    ..F4Options::default()
+                    ..F4Options::conventional()
                 },
             )
             .expect("within limits");
@@ -59,7 +60,7 @@ fn test_the_degree_profile_reconciles_with_the_totals() {
             profile_degrees: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     for order in ALL_ORDERS {
@@ -160,7 +161,7 @@ fn test_the_matrix_degree_is_at_least_the_selection_degree() {
             profile_degrees: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     for order in ALL_ORDERS {
@@ -203,7 +204,7 @@ fn test_a_failed_computation_retains_its_degree_profile() {
             profile_degrees: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let (result, statistics) = f4_reported(&katsura::<6, G>(), order, &budget);
 
@@ -245,20 +246,24 @@ fn test_the_rank_attribution_identity_holds_on_real_batches() {
         for (name, traced) in [
             (
                 "katsura-4",
-                trace_batches(&katsura::<4, G>(), order, &F4Options::default()),
+                trace_batches(&katsura::<4, G>(), order, &F4Options::conventional()),
             ),
             (
                 "cyclic-4",
-                trace_batches(&cyclic::<4, G>(), order, &F4Options::default()),
+                trace_batches(&cyclic::<4, G>(), order, &F4Options::conventional()),
             ),
         ] {
             let (_, _, trace) = traced.expect("within limits");
             assert!(!trace.is_empty(), "{} traced nothing", name);
 
             for (index, batch) in trace.batches().iter().enumerate() {
-                let outcome =
-                    reduce_batch(&batch.basis, &batch.pairs, order, &F4Options::default())
-                        .expect("within limits");
+                let outcome = reduce_batch(
+                    &batch.basis,
+                    &batch.pairs,
+                    order,
+                    &F4Options::conventional(),
+                )
+                .expect("within limits");
                 let s = &outcome.statistics;
 
                 assert_eq!(
@@ -303,8 +308,8 @@ fn test_the_degree_sequence_has_one_entry_per_batch() {
     macro_rules! check {
         ($name:expr, $system:expr) => {
             for order in ALL_ORDERS {
-                let (_, statistics) =
-                    f4_with_options(&$system, order, &F4Options::default()).expect("within limits");
+                let (_, statistics) = f4_with_options(&$system, order, &F4Options::conventional())
+                    .expect("within limits");
                 assert_eq!(
                     statistics.step_degrees.len(),
                     statistics.batches,
@@ -334,8 +339,9 @@ fn test_the_degree_sequence_has_one_entry_per_batch() {
 fn test_the_sequence_maximum_agrees_with_max_pair_degree() {
     type G = Zp2147483647;
     for order in ALL_ORDERS {
-        let (_, statistics) = f4_with_options(&katsura::<5, G>(), order, &F4Options::default())
-            .expect("within limits");
+        let (_, statistics) =
+            f4_with_options(&katsura::<5, G>(), order, &F4Options::conventional())
+                .expect("within limits");
         let observed = statistics
             .observed_solving_degree()
             .expect("matrices were built");
@@ -364,7 +370,7 @@ fn test_the_sequence_agrees_with_the_per_degree_profile() {
             profile_degrees: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     for order in ALL_ORDERS {
@@ -411,7 +417,7 @@ fn test_a_homogeneous_ideal_reaches_its_basis_degree() {
         MonomialOrder::GradedReverseLexicographic,
     ] {
         let (basis, statistics) =
-            f4_with_options(&system, order, &F4Options::default()).expect("within limits");
+            f4_with_options(&system, order, &F4Options::conventional()).expect("within limits");
         let basis_degree = basis
             .iter()
             .map(|f| f.leading_monomial(order).degree())
@@ -448,7 +454,7 @@ fn test_a_homogeneous_ideal_reaches_its_basis_degree() {
 fn test_descents_in_the_sequence_are_within_the_regression_count() {
     type G = Zp2147483647;
     for order in ALL_ORDERS {
-        let (_, statistics) = f4_with_options(&cyclic::<5, G>(), order, &F4Options::default())
+        let (_, statistics) = f4_with_options(&cyclic::<5, G>(), order, &F4Options::conventional())
             .expect("within limits");
         let descents = statistics
             .step_degrees
@@ -473,7 +479,7 @@ fn test_a_failed_computation_retains_its_degree_sequence() {
             max_batches: Some(3),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let (_, statistics) = f4_reported(&katsura::<5, G>(), MonomialOrder::Lexicographic, &options);
     assert_eq!(statistics.step_degrees.len(), statistics.batches);

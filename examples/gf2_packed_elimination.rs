@@ -163,7 +163,7 @@ fn f4_instance<const N: usize>(
             measure_stages: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let mut collect = Collect(Vec::new());
     let (basis, statistics) =

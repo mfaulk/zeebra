@@ -825,9 +825,9 @@ mod tests {
         F4Options {
             reduction: F4Reduction {
                 gf2_elimination,
-                ..F4Reduction::default()
+                ..F4Reduction::conventional()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         }
     }
 
@@ -1074,9 +1074,11 @@ mod tests {
         let tight = |mode| F4Options {
             reduction: F4Reduction {
                 gf2_elimination: mode,
-                ..F4Options::default().with_live_entries::<Zp2>(200).reduction
+                ..F4Options::conventional()
+                    .with_live_entries::<Zp2>(200)
+                    .reduction
             },
-            ..F4Options::default().with_live_entries::<Zp2>(200)
+            ..F4Options::conventional().with_live_entries::<Zp2>(200)
         };
         let generic = f4_with_options(&system, ORDER, &tight(Gf2Elimination::Generic)).unwrap_err();
         let ours = f4_with_options(&system, ORDER, &tight(Gf2Elimination::Packed)).unwrap_err();
@@ -1088,7 +1090,7 @@ mod tests {
     #[test]
     fn test_auto_packs_the_full_width_batches_on_the_residual_route() {
         assert_eq!(
-            F4Options::default().reduction.gf2_elimination,
+            F4Options::conventional().reduction.gf2_elimination,
             Gf2Elimination::Auto
         );
         for (n_system, system) in [
@@ -1106,7 +1108,8 @@ mod tests {
                 "system {n_system} leaves some batches generic"
             );
             assert_eq!(full.packed_gf2.residual, Default::default());
-            let (basis, ours) = f4_with_options(&system, ORDER, &F4Options::default()).unwrap();
+            let (basis, ours) =
+                f4_with_options(&system, ORDER, &F4Options::conventional()).unwrap();
             assert_eq!(basis, full_basis, "system {n_system}");
             assert_eq!(ours.packed_gf2.batches, full.packed_gf2.batches);
             assert_eq!(ours.packed_gf2.residual.batches, full.packed_gf2.batches);

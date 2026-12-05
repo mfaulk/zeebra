@@ -259,6 +259,12 @@ compare; the product columns size each engine's own work and say which rows are 
 
 Non-graded orders need nothing: `Adaptive` does not dispatch them.
 
+**Settled** in [`default-engine-inventory.md`](default-engine-inventory.md) §3b (#1354). Item 4
+became a rule, `ShippingReason::Packed`: a characteristic-two input with unit coefficients runs
+conventional F4, so the GF(2) rows §5 counts under `Signature` and `WorkerCrossover` are `Packed`
+from that change on. The test's quick tier has a `Packed` row and its nightly tier forces the
+signature engine on Eco-8 at GF(2).
+
 ## 7. The test
 
 `src/grobner/sigf4/equality_corpus.rs`, three tiers of one corpus:

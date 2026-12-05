@@ -30,7 +30,7 @@ fn options(batch_order: BatchOrder, forward: &str) -> F4Options {
     F4Options {
         reduction: F4Reduction {
             batch_order,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         parallel: F4Parallel {
             forward: parallel_forward,
@@ -40,7 +40,7 @@ fn options(batch_order: BatchOrder, forward: &str) -> F4Options {
             measure_stages: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

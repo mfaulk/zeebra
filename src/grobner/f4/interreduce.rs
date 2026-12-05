@@ -451,7 +451,7 @@ mod tests {
             label,
             system,
             order,
-            F4Options::default().reduction.reduce_batch_rows,
+            F4Options::conventional().reduction.reduce_batch_rows,
         )
     }
 
@@ -469,9 +469,9 @@ mod tests {
                 reduction: F4Reduction {
                     interreduction: InterreductionRoute::Division,
                     reduce_batch_rows,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         )
         .unwrap_or_else(|error| panic!("{label} completes by the division route: {error}"));
@@ -498,9 +498,9 @@ mod tests {
             &F4Options {
                 reduction: F4Reduction {
                     interreduction: InterreductionRoute::Division,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         ) else {
             return;
@@ -570,9 +570,9 @@ mod tests {
             &F4Options {
                 reduction: F4Reduction {
                     interreduction: InterreductionRoute::Division,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         )
         .expect("katsura-5 completes");
@@ -718,9 +718,9 @@ mod tests {
             &F4Options {
                 reduction: F4Reduction {
                     interreduction: InterreductionRoute::Division,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         )
         .expect("katsura-5 completes");
@@ -751,9 +751,9 @@ mod tests {
             &F4Options {
                 reduction: F4Reduction {
                     interreduction: InterreductionRoute::Division,
-                    ..F4Reduction::default()
+                    ..F4Reduction::conventional()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         )
         .expect("katsura-5 completes");

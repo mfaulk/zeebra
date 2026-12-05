@@ -63,8 +63,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         target: String::new(),
         workers: 0,
         stages: false,
-        pair_multiples: F4Options::default().pairs.pair_multiples,
-        batch_order: F4Options::default().reduction.batch_order,
+        pair_multiples: F4Options::conventional().pairs.pair_multiples,
+        batch_order: F4Options::conventional().reduction.batch_order,
         wall: Duration::from_secs(180),
         work: false,
         discovery: false,
@@ -168,7 +168,7 @@ fn options(args: &Args) -> F4Options {
         },
         reduction: F4Reduction {
             batch_order: args.batch_order,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         verification: F4Verification {
             certify: args.certify,
@@ -190,7 +190,7 @@ fn options(args: &Args) -> F4Options {
                 }
             },
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 
@@ -565,7 +565,7 @@ mod tests {
             sixteen.parallel.forward,
             ParallelForward::Auto { max_workers: 16 }
         );
-        let default = F4Options::default();
+        let default = F4Options::conventional();
         assert_eq!(sixteen.pairs.pair_multiples, default.pairs.pair_multiples);
         assert_eq!(sixteen.reduction, default.reduction);
         assert_eq!(sixteen.reduction.elimination, default.reduction.elimination);
@@ -662,7 +662,7 @@ mod tests {
         let base = ["--target", "eco12-wide64", "--workers", "16"];
         assert_eq!(
             options(&args(&base).unwrap()).reduction.batch_order,
-            F4Options::default().reduction.batch_order
+            F4Options::conventional().reduction.batch_order
         );
         let fl = args(&[&base[..], &["--batch-order", "fl"]].concat()).unwrap();
         assert_eq!(

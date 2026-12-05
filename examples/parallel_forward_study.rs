@@ -108,7 +108,7 @@ fn options(forward: &str) -> F4Options {
             forward: setting,
             symbolic: symbolic_team::capped_to(setting),
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 

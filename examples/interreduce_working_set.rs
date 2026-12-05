@@ -81,13 +81,13 @@ fn options(arm: Arm, wall: Option<Duration>, echelon_batches: bool) -> F4Options
                 InterreductionRoute::Matrix
             },
             tail_only_interreduction: arm == Arm::Tails,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
         limits: F4Limits {
             max_wall_time: wall,
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     if echelon_batches {
         options.reduction.reduce_batch_rows = false;

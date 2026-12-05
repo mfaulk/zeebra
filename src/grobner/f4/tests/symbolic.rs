@@ -9,7 +9,7 @@ use super::*;
 fn test_the_monomial_queue_is_counted() {
     let order = MonomialOrder::GradedReverseLexicographic;
     let system = katsura::<5, Zp2147483647>();
-    let (_, statistics) = f4_with_options(&system, order, &F4Options::default())
+    let (_, statistics) = f4_with_options(&system, order, &F4Options::conventional())
         .expect("katsura-5 completes under the default");
 
     assert!(statistics.monomials_enqueued > 0);
@@ -34,7 +34,7 @@ fn test_the_monomial_queue_is_counted() {
 fn test_the_unbudgeted_structures_are_reported() {
     let order = MonomialOrder::GradedReverseLexicographic;
     let system = katsura::<5, Zp2147483647>();
-    let (basis, statistics) = f4_with_options(&system, order, &F4Options::default())
+    let (basis, statistics) = f4_with_options(&system, order, &F4Options::conventional())
         .expect("katsura-5 completes under the default");
 
     let footprint = statistics.peak_pair_queue;
@@ -62,15 +62,23 @@ fn test_the_monomial_queue_is_bounded_by_the_column_count() {
     for (name, statistics) in [
         (
             "katsura-5",
-            f4_with_options(&katsura::<5, Zp2147483647>(), order, &F4Options::default())
-                .expect("katsura-5 completes under the default")
-                .1,
+            f4_with_options(
+                &katsura::<5, Zp2147483647>(),
+                order,
+                &F4Options::conventional(),
+            )
+            .expect("katsura-5 completes under the default")
+            .1,
         ),
         (
             "cyclic-5",
-            f4_with_options(&cyclic::<5, Zp2147483647>(), order, &F4Options::default())
-                .expect("cyclic-5 completes under the default")
-                .1,
+            f4_with_options(
+                &cyclic::<5, Zp2147483647>(),
+                order,
+                &F4Options::conventional(),
+            )
+            .expect("cyclic-5 completes under the default")
+            .1,
         ),
     ] {
         assert!(statistics.max_pending_monomials > 0, "{name}: no queue");
@@ -218,7 +226,7 @@ fn closure_trajectory<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
 ) -> Vec<(u64, usize, usize)> {
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let mut observer = ClosureEquivalence::<N>::new(options.clone());
     let (basis, _) = f4_observed_reported(system, order, &options, &mut observer);
     basis.unwrap_or_else(|error| panic!("{name} completes under the default: {error:?}"));
@@ -285,7 +293,7 @@ fn test_level_parallel_symbolic_preprocessing_matches_the_serial_closure() {
     };
     type G = Zp2147483647;
     fn check<const N: usize>(name: &str, system: &[MultivariatePolynomial<N, G>]) -> usize {
-        let options = F4Options::default();
+        let options = F4Options::conventional();
         let mut compared = 0;
         for order in ALL_ORDERS {
             let (_, _, trace) = trace_batches(system, order, &options).expect("within limits");
@@ -337,7 +345,7 @@ fn test_parallel_interning_matches_the_serial_closure() {
     };
     type G = Zp2147483647;
     fn check<const N: usize>(name: &str, system: &[MultivariatePolynomial<N, G>]) -> usize {
-        let options = F4Options::default();
+        let options = F4Options::conventional();
         let mut compared = 0;
         for order in ALL_ORDERS {
             let (_, _, trace) = trace_batches(system, order, &options).expect("within limits");
@@ -412,7 +420,7 @@ fn test_interning_scratch_is_not_reallocated_after_warm_up() {
         PairMultiples,
     };
     type G = Zp2147483647;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let order = MonomialOrder::GradedReverseLexicographic;
     let (_, _, trace) = trace_batches(&cyclic::<6, G>(), order, &options).expect("within limits");
     for (merge, retain) in [Merge::Serial, Merge::Sharded]
@@ -498,7 +506,7 @@ fn test_parallel_interning_charges_its_scratch_to_the_live_entry_budget() {
         PairMultiples,
     };
     type G = Zp2147483647;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let order = MonomialOrder::GradedReverseLexicographic;
     let (_, _, trace) = trace_batches(&katsura::<6, G>(), order, &options).expect("within limits");
     let config = InternConfig {
@@ -575,18 +583,18 @@ fn test_live_interning_trips_a_live_budget_the_shipping_path_meets() {
         min_seed_rows: 0,
         retain: Retain::Batch,
     };
-    let (shipping, stats) = super::super::f4_reported(&system, order, &F4Options::default());
+    let (shipping, stats) = super::super::f4_reported(&system, order, &F4Options::conventional());
     let shipping = shipping.unwrap();
     let peak = stats.max_live_nonzeros;
     let ((_, _), report) = with_live(config, || {
-        super::super::f4_reported(&system, order, &F4Options::default())
+        super::super::f4_reported(&system, order, &F4Options::conventional())
     });
     let charged = report.charged_entries;
     assert!(
         charged > peak,
         "the fixture needs scratch ({charged}) above the shipping peak ({peak})"
     );
-    let between = F4Options::default().with_live_entries::<G>(peak.max(charged - 1));
+    let between = F4Options::conventional().with_live_entries::<G>(peak.max(charged - 1));
     let (ship, _) = super::super::f4_reported(&system, order, &between);
     assert_eq!(
         ship.unwrap(),
@@ -600,7 +608,7 @@ fn test_live_interning_trips_a_live_budget_the_shipping_path_meets() {
         tripped.unwrap_err(),
         between.entry_budget_error::<G>(charged)
     );
-    let both = F4Options::default().with_live_entries::<G>(charged.max(peak));
+    let both = F4Options::conventional().with_live_entries::<G>(charged.max(peak));
     let ((admitted, _), _) = with_live(config, || super::super::f4_reported(&system, order, &both));
     assert_eq!(admitted.unwrap(), shipping);
 }
@@ -620,7 +628,7 @@ fn test_parallel_interning_stops_at_a_step_boundary() {
     };
     use std::cell::Cell;
     type G = Zp2147483647;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let order = MonomialOrder::GradedReverseLexicographic;
     let (_, _, trace) = trace_batches(&katsura::<6, G>(), order, &options).expect("within limits");
     let config = InternConfig {
@@ -706,7 +714,7 @@ fn test_live_interning_honors_an_observer_stop_at_the_first_step() {
         crate::grobner::f4::f4_observed(
             &katsura::<6, G>(),
             MonomialOrder::GradedReverseLexicographic,
-            &F4Options::default(),
+            &F4Options::conventional(),
             &mut observer,
         )
     });
@@ -724,7 +732,7 @@ fn test_live_interning_prototypes_leave_f4_unchanged() {
     type G = Zp2147483647;
     let system = katsura::<6, G>();
     let order = MonomialOrder::GradedReverseLexicographic;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let (basis, stats) = super::super::f4_reported(&system, order, &options);
     let basis = basis.unwrap();
     for merge in [Merge::Serial, Merge::Sharded] {
@@ -755,7 +763,7 @@ fn test_level_parallel_report_accounts_for_every_column_and_term() {
         observer::trace_batches, symbolic::symbolic_preprocessing_level_parallel_measured,
     };
     type G = Zp2147483647;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let order = MonomialOrder::GradedReverseLexicographic;
     let (_, _, trace) = trace_batches(&katsura::<6, G>(), order, &options).expect("within limits");
     let mut dispatched = 0;
@@ -806,7 +814,7 @@ fn test_parallel_symbolic_closure_matches_the_serial_closure_at_every_worker_cou
     };
     type G = Zp2147483647;
     fn check<const N: usize>(name: &str, system: &[MultivariatePolynomial<N, G>]) -> usize {
-        let options = F4Options::default();
+        let options = F4Options::conventional();
         let mut compared = 0;
         let order = MonomialOrder::GradedReverseLexicographic;
         let (_, _, trace) = trace_batches(system, order, &options).expect("within limits");
@@ -871,7 +879,7 @@ fn test_parallel_symbolic_without_a_wide_step_starts_no_team_and_holds_no_scratc
         PairMultiples,
     };
     type G = Zp2147483647;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let order = MonomialOrder::GradedReverseLexicographic;
     let (_, _, trace) = trace_batches(&katsura::<6, G>(), order, &options).expect("within limits");
     let config = InternConfig {
@@ -915,7 +923,7 @@ fn test_intern_report_times_the_seed_step_and_the_solo_steps() {
     };
     use std::time::Duration;
     type G = Zp2147483647;
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let order = MonomialOrder::GradedReverseLexicographic;
     let (_, _, trace) = trace_batches(&katsura::<6, G>(), order, &options).expect("within limits");
     for min_frontier in [usize::MAX, 1] {
@@ -964,7 +972,7 @@ fn test_parallel_symbolic_configuration_selects_the_serial_fallback() {
             symbolic: parallel_symbolic,
             ..F4Parallel::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     assert_eq!(configured(&with(ParallelSymbolic::Serial)), None);
     assert_eq!(
@@ -1001,7 +1009,7 @@ fn test_parallel_symbolic_configuration_selects_the_serial_fallback() {
         ParallelSymbolic::Serial
     );
     assert_eq!(
-        F4Options::default().parallel.symbolic,
+        F4Options::conventional().parallel.symbolic,
         ParallelSymbolic::Auto { max_workers: 16 }
     );
 }
@@ -1021,7 +1029,7 @@ fn test_parallel_symbolic_f4_is_identical_to_serial_across_worker_counts() {
                 symbolic: ParallelSymbolic::Serial,
                 ..F4Parallel::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         let (basis, stats) = f4_reported(&system, order, &serial);
         let basis = basis.unwrap();
@@ -1036,9 +1044,9 @@ fn test_parallel_symbolic_f4_is_identical_to_serial_across_worker_counts() {
                     },
                     reduction: F4Reduction {
                         reducer_cache: cache,
-                        ..F4Reduction::default()
+                        ..F4Reduction::conventional()
                     },
-                    ..F4Options::default()
+                    ..F4Options::conventional()
                 };
                 for _ in 0..2 {
                     let (got, got_stats) = f4_reported(&system, order, &options);
@@ -1073,7 +1081,7 @@ fn test_parallel_f4_teams_never_exceed_the_worker_cap() {
             },
             forward: ParallelForward::Forced { workers },
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let census = Census::arm(std::time::Duration::from_millis(20));
     f4_with_options(&system, order, &options).expect("katsura-8 completes");

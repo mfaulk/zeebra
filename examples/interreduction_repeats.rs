@@ -76,9 +76,9 @@ impl Arm {
                 // The route is irrelevant to the trace — the batches are the same either way — but
                 // naming it keeps this from depending on whatever the default becomes next.
                 interreduction: InterreductionRoute::Division,
-                ..F4Reduction::recommended()
+                ..F4Reduction::conventional()
             },
-            ..F4Options::recommended()
+            ..F4Options::conventional()
         }
     }
 }

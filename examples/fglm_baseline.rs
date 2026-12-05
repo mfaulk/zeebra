@@ -112,7 +112,7 @@ fn time_f4<const N: usize>(
     order: MonomialOrder,
     rounds: usize,
 ) -> Timed<N> {
-    let options = F4Options::default();
+    let options = F4Options::conventional();
     let (basis, _) = match f4_with_options(system, order, &options) {
         Ok(result) => result,
         Err(e) => return Timed::Limited(e),
@@ -316,7 +316,7 @@ fn main() {
     let rounds = 5;
 
     println!(
-        "# M17-0 baseline: GF(2^31 - 1), F4Options::default(), lex Buchberger at ALL criteria"
+        "# M17-0 baseline: GF(2^31 - 1), F4Options::conventional(), lex Buchberger at ALL criteria"
     );
     println!();
     header();

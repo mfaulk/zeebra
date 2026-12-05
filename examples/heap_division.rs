@@ -207,9 +207,9 @@ fn interreduction<const N: usize>(
         reduction: F4Reduction {
             reduce_batch_rows: false,
             interreduction: InterreductionRoute::Division,
-            ..F4Reduction::recommended()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::recommended()
+        ..F4Options::conventional()
     };
     let (_, _, trace) = trace_batches(system, order, &options).expect("within limits");
     let basis = pre_interreduction_basis(trace.batches(), order, &options);

@@ -162,7 +162,7 @@ fn configuration(name: &str) -> Option<F4Options> {
             },
             ..base
         },
-        // What `F4Options::default()` ships, which `recommended` above is not: it also carries
+        // What `F4Options::conventional()` ships, which `recommended` above is not: it also carries
         // #575's batch-row reduction and by-order interreduction, and the shipped live budgets
         // rather than the baseline's (#614).
         "shipped" => F4Options {
@@ -170,7 +170,7 @@ fn configuration(name: &str) -> Option<F4Options> {
                 measure_stages: true,
                 ..F4Diagnostics::recommended()
             },
-            ..F4Options::recommended()
+            ..F4Options::conventional()
         },
         // Everything, including what measurement rejected, for the ablation's sake.
         "abcd" => F4Options {
@@ -580,9 +580,9 @@ fn compare_batch_row_forms() {
         reduction: F4Reduction {
             interreduction,
             reduce_batch_rows,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     // Named routes rather than `ByOrder`, because this table is a 2x2 over the two flags and
     // `ByOrder` would make one axis depend on the order the other arm is also measured under.
@@ -667,13 +667,13 @@ fn compare_batch_row_forms_on_the_rungs() {
     /// one pair of runs cannot separate a real change from this box's spread.
     const REPETITIONS: usize = 7;
 
-    let echelon = F4Options::default();
+    let echelon = F4Options::conventional();
     let reduced = F4Options {
         reduction: F4Reduction {
             reduce_batch_rows: true,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     println!(
@@ -811,7 +811,7 @@ fn construction_split() {
                     measure_stages: true,
                     ..F4Diagnostics::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             },
         ),
     ];
@@ -1413,7 +1413,7 @@ fn compare_interreduction_routes() {
             measure_stages: true,
             ..F4Diagnostics::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let matrix = F4Options {
         diagnostics: F4Diagnostics {
@@ -1422,9 +1422,9 @@ fn compare_interreduction_routes() {
         },
         reduction: F4Reduction {
             interreduction: InterreductionRoute::Matrix,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     println!(
@@ -1657,7 +1657,7 @@ diagnostics: F4Diagnostics {
                 measure_stages: true,
 ..F4Diagnostics::default()
 },
-..F4Options::default()
+..F4Options::conventional()
 };
             let (basis, statistics) = f4_with_options(&system, $order, &options)
                 .expect("the instance finishes under the default budget");
@@ -1858,7 +1858,7 @@ fn divmask_counters() {
                     measure_divmask: true,
                     ..F4Diagnostics::default()
                 },
-                ..F4Options::default()
+                ..F4Options::conventional()
             };
             let maximum_exponent = system
                 .iter()
@@ -1943,7 +1943,7 @@ fn main() {
 
     if argument == "mq" {
         // `default()`, not `baseline()`, because that is what the record was taken under:
-        // `examples/competitive_sweep.rs` builds its Zeebra solver from `F4Options::default()`.
+        // `examples/competitive_sweep.rs` builds its Zeebra solver from `F4Options::conventional()`.
         // The difference is not cosmetic — under `baseline()` this instance does not finish at
         // all, refusing at 20 000 277 live nonzero entries against the 20 000 000 budget both
         // configurations share. Profiling the ablation's starting point would be a stage split of
@@ -1953,7 +1953,7 @@ fn main() {
                 measure_stages: true,
                 ..F4Diagnostics::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         competitive_mq(&options);
         return;
@@ -2085,7 +2085,7 @@ fn main() {
                 count_interreduction: true,
                 ..F4Diagnostics::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         };
         competitive_mq(&options);
         return;

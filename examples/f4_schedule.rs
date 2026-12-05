@@ -69,7 +69,7 @@ fn options(schedule: PairSchedule, cap: Option<usize>) -> F4Options {
             max_batches: Some(20_000),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 
@@ -350,7 +350,7 @@ fn main() {
     println!("# Critical-pair scheduling");
     println!();
     println!(
-        "Configuration: `F4Options::recommended()` with `profile_degrees`, \
+        "Configuration: `F4Options::conventional()` with `profile_degrees`, \
          `max_matrix_columns = 60_000`, `max_live_bytes = 400 MB`, grevlex throughout. \
          `cols` is the widest matrix, `peak` its live entries, `rank+` the rank the pair rows \
          added over the reducer block and `dep` the pair rows that added none. `RSS MB` is the \

@@ -401,7 +401,7 @@ fn run<const N: usize, F: FiniteField>(target: &str, system: &[MultivariatePolyn
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let mut census = Census::default();
     let (basis, statistics) = f4_observed(system, ORDER, &options, &mut census).expect("exact F4");

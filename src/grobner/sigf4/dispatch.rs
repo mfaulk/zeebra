@@ -19,7 +19,10 @@ use super::{engine, SigF4Error, SigF4Options, SigF4Statistics};
 use crate::{
     grobner::{
         column_basis::Output,
-        f4::{f4_reported, F4Error, F4Limits, F4Options, F4Reduction, F4Statistics, GradedEngine},
+        f4::{
+            f4_reported, F4Error, F4Limits, F4Options, F4Reduction, F4Statistics, GradedEngine,
+            HilbertSelection,
+        },
         planning::monomials_up_to_degree,
     },
     poly::MonomialOrder,
@@ -101,6 +104,12 @@ pub enum ShippingReason {
     /// katsura-9, katsura-11 and MQ11 it passed 8 GiB where conventional F4 takes seconds, and on
     /// MQ10 its signature basis reached 34× the grevlex run's (#961). Only grevlex is routed to it.
     Order,
+    /// Conventional F4 may eliminate this input bit-packed
+    /// ([`DispatchFeatures::unit_characteristic_two`], with
+    /// [`Gf2Elimination`](crate::grobner::Gf2Elimination) other than `Generic` under structured
+    /// reduction of batch rows). The signature engine reduces in field arithmetic and has no
+    /// packed pass, and no row has been measured where it beats the packed one (#1674).
+    Packed,
     /// A quadratic input in [`SIGNATURE_CROSSOVER_VARIABLES`] with a solution at infinity
     /// ([`DispatchFeatures::infinity_witness`]) and either at least
     /// [`SIGNATURE_CROSSOVER_WIDE_WORKERS`] workers, or at least [`SIGNATURE_CROSSOVER_WORKERS`]
@@ -145,6 +154,9 @@ pub struct DispatchFeatures {
     /// generator's top-degree form, i.e. no top form contains a pure power of `x_k`. Such a point
     /// is a solution at infinity, so the top forms are not a regular sequence (#978).
     pub infinity_witness: Option<usize>,
+    /// The field has characteristic two and every coefficient of every generator is one. All
+    /// arithmetic then stays in GF(2), so every matrix either engine builds has unit entries.
+    pub unit_characteristic_two: bool,
 }
 
 impl DispatchFeatures {
@@ -193,6 +205,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
     // Variables with a pure power in some top form; a nonzero constant covers them all.
     let mut covered = [false; N];
     let mut degrees = Vec::with_capacity(generators.len());
+    let mut unit = (F::ONE + F::ONE).is_zero();
     let mut features = DispatchFeatures {
         workers,
         field_bits: u32::try_from(8 * std::mem::size_of::<F>()).unwrap_or(u32::MAX),
@@ -205,6 +218,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         if degree == 0 {
             covered = [true; N];
         }
+        unit = unit && p.terms().values().all(|c| *c == F::ONE);
         for m in p.terms().keys() {
             let mut support = m.exponents().iter().enumerate().filter(|(_, &e)| e > 0);
             if let (Some((k, &e)), None) = (support.next(), support.next()) {
@@ -224,6 +238,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
     }
     features.variables = used.iter().filter(|&&u| u).count();
     features.infinity_witness = (0..N).find(|&k| used[k] && !covered[k]);
+    features.unit_characteristic_two = unit && features.generators > 0;
     features.monomials = degrees
         .iter()
         .map(|&d| monomials_up_to_degree(features.variables, d))
@@ -236,6 +251,8 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Shipping(ShippingReason::DegreeSpread)
     } else if order != MonomialOrder::GradedReverseLexicographic {
         SignatureRoute::Shipping(ShippingReason::Order)
+    } else if features.unit_characteristic_two && options.reduction.packs_characteristic_two() {
+        SignatureRoute::Shipping(ShippingReason::Packed)
     } else if (features.workers >= SIGNATURE_CROSSOVER_WIDE_WORKERS
         || (features.workers >= SIGNATURE_CROSSOVER_WORKERS
             && features.terms < SIGNATURE_CROSSOVER_TERMS))
@@ -290,7 +307,8 @@ pub fn signature_route<const N: usize, F: FiniteField>(
 /// covered.
 /// Measure your own systems before preferring this entry point; [`f4_signature_reported`] reports
 /// which route ran, on how many workers. Graded-lex always runs the shipping F4
-/// ([`ShippingReason::Order`], #961).
+/// ([`ShippingReason::Order`], #961), and so does an input it may eliminate bit-packed
+/// ([`ShippingReason::Packed`], #1674).
 ///
 /// ```
 /// use zeebra::{
@@ -404,8 +422,8 @@ fn dispatched<const N: usize, F: FiniteField>(
 pub(crate) type Reported<const N: usize, F> = (Result<Output<N, F>, F4Error>, F4Statistics);
 
 /// [`GradedEngine::Adaptive`](crate::grobner::GradedEngine::Adaptive) for the conventional entry
-/// points: `None` for an order the signature engine refuses, or for a batch budget, which then
-/// run conventional F4. Under `as_columns` the signature route's basis stays in rows (#1342).
+/// points: `None` for an order the signature engine refuses, for a batch budget, or for a
+/// Hilbert-driven pair mode, which then run conventional F4. Under `as_columns` the signature route's basis stays in rows (#1342).
 pub(crate) fn adaptive_f4<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
@@ -413,11 +431,19 @@ pub(crate) fn adaptive_f4<const N: usize, F: FiniteField>(
     as_columns: bool,
 ) -> Option<Reported<N, F>> {
     engine::graded(order).ok()?;
-    // Budgets counted in conventional F4's batches have no signature-engine meaning.
-    if options.limits.max_batches.is_some() || options.pairs.max_pairs_per_batch.is_some() {
+    // Budgets counted in conventional F4's batches have no signature-engine meaning, and a
+    // Hilbert-driven mode acts on conventional F4's pair queue.
+    if options.limits.max_batches.is_some()
+        || options.pairs.max_pairs_per_batch.is_some()
+        || options.pairs.hilbert != HilbertSelection::Off
+    {
         return None;
     }
-    let (result, report, work) = dispatched(generators, order, options, as_columns);
+    let (result, mut report, work) = dispatched(generators, order, options, as_columns);
+    // Statistics carry a clock only under `measure_stages`, so two runs' compare equal.
+    if !options.diagnostics.measure_stages {
+        report.dispatch = Duration::ZERO;
+    }
     let result = match result {
         Ok(basis) => Ok(basis),
         Err(SigF4Error::Budget(error)) => Err(error),
@@ -431,6 +457,7 @@ pub(crate) fn adaptive_f4<const N: usize, F: FiniteField>(
             max_matrix_columns: work.max_matrix_columns,
             elements_added: work.elements_added,
             signature_band_rows: work.band_rows,
+            max_live_nonzeros: work.claim_peak_live_bytes / F4Options::bytes_per_entry::<F>(),
             bytes_per_entry: F4Options::bytes_per_entry::<F>(),
             ..F4Statistics::default()
         },

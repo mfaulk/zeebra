@@ -63,7 +63,7 @@ fn options() -> F4Options {
             max_live_bytes: 400_000_000,
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 
@@ -464,7 +464,7 @@ fn main() {
     println!("# Hilbert functions: the model against the measurement");
     println!();
     println!(
-        "Configuration: `F4Options::recommended()` with `profile_degrees`, grevlex throughout, \
+        "Configuration: `F4Options::conventional()` with `profile_degrees`, grevlex throughout, \
          degrees compared over 0..={}. Reproduce with \
          `cargo run --release --example hilbert_study`.",
         UP_TO

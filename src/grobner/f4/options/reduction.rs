@@ -422,9 +422,13 @@ pub enum GradedEngine {
     /// presets, #1186), since its matrices are not conventional F4's. The team never exceeds the
     /// caller's worker caps. The live budget is charged the same at every
     /// worker count (#1271). A call with `max_batches` or `max_pairs_per_batch` set
-    /// stays on conventional F4, whose batches those count. [`F4Statistics::graded_route`] records
-    /// the decision. On the signature route the statistics carry only batches, matrix extents and
-    /// elements added, and the rest stay zero.
+    /// stays on conventional F4, whose batches those count, and so does one with a Hilbert-driven
+    /// pair mode ([`F4Pairs::hilbert`](crate::grobner::F4Pairs::hilbert)).
+    /// [`F4Statistics::graded_route`] records the decision; its `dispatch` clock is read only
+    /// under [`F4Diagnostics::measure_stages`](crate::grobner::F4Diagnostics::measure_stages).
+    /// On the signature route the statistics carry only batches, matrix extents, elements added,
+    /// `signature_band_rows` and `max_live_nonzeros` (the peak charge against the live budget, in
+    /// entries), and the rest stay zero: the stage clocks and counters describe conventional F4.
     ///
     /// Under `GradedLexicographic` the dispatch always takes conventional F4 (`Order`, #986): on
     /// non-trivial systems the signature engine there exhausted memory past every budget but wall
@@ -577,6 +581,14 @@ pub struct F4Reduction {
 }
 
 impl F4Reduction {
+    /// Whether a characteristic-two batch with unit coefficients may take the packed route: the
+    /// contract [`Gf2Elimination`] states, short of the per-batch density rule.
+    pub(crate) fn packs_characteristic_two(&self) -> bool {
+        self.gf2_elimination != Gf2Elimination::Generic
+            && self.strategy == ReductionStrategy::Structured
+            && self.reduce_batch_rows
+    }
+
     /// This group at [`F4Options::baseline`].
     ///
     /// [`F4Options::baseline`]: crate::grobner::F4Options::baseline
@@ -612,6 +624,17 @@ impl F4Reduction {
             interreduction: InterreductionRoute::ByOrder,
             gf2_elimination: Gf2Elimination::Auto,
             ..Self::baseline()
+        }
+    }
+}
+
+impl F4Reduction {
+    /// [`recommended`](Self::recommended) with [`GradedEngine::Conventional`]: conventional F4
+    /// under every order, whatever engine `recommended` selects.
+    pub fn conventional() -> Self {
+        Self {
+            graded_engine: GradedEngine::Conventional,
+            ..Self::recommended()
         }
     }
 }

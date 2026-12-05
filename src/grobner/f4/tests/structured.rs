@@ -182,16 +182,16 @@ fn test_reducing_batch_rows_returns_the_same_basis_on_the_corpus() {
     let echelon = F4Options {
         reduction: F4Reduction {
             reduce_batch_rows: false,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let reduced = F4Options {
         reduction: F4Reduction {
             reduce_batch_rows: true,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     for order in ALL_ORDERS {
         for strings in corpus() {
@@ -219,16 +219,16 @@ fn test_reducing_batch_rows_agrees_on_the_benchmark_families() {
     let echelon = F4Options {
         reduction: F4Reduction {
             reduce_batch_rows: false,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let reduced = F4Options {
         reduction: F4Reduction {
             reduce_batch_rows: true,
-            ..F4Reduction::default()
+            ..F4Reduction::conventional()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let mut tails_differed = 0usize;
 
@@ -520,7 +520,7 @@ fn test_the_byte_budget_is_what_makes_a_budget_mean_the_same_at_every_field_widt
             max_live_bytes: usize::MAX,
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     let (_, narrow) =
@@ -548,7 +548,7 @@ fn test_the_byte_budget_is_what_makes_a_budget_mean_the_same_at_every_field_widt
             max_live_bytes: narrow.live_entry_requirement() * narrow.bytes_per_entry,
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     assert!(f4_with_options(&katsura::<5, Narrow>(), order, &budget).is_ok());
     assert!(matches!(
@@ -564,7 +564,7 @@ fn test_the_byte_budget_is_what_makes_a_budget_mean_the_same_at_every_field_widt
             max_live_bytes: usize::MAX,
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     assert!(f4_with_options(&katsura::<5, Narrow>(), order, &entries_only).is_ok());
     assert!(f4_with_options(&katsura::<5, Bn254Fr>(), order, &entries_only).is_ok());
@@ -591,7 +591,7 @@ fn test_reported_statistics_survive_a_crossed_budget() {
             max_batches: Some(2),
             ..F4Limits::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
 
     let (result, statistics) = f4_reported(&system, order, &options);
@@ -613,7 +613,7 @@ fn test_reported_statistics_survive_a_crossed_budget() {
 
     // The same options that succeed give the same statistics through either entry point, so the
     // diagnostic path is not a second implementation of the main loop.
-    let unlimited = F4Options::default();
+    let unlimited = F4Options::conventional();
     let (reported_basis, reported) = f4_reported(&system, order, &unlimited);
     let (observed_basis, observed) =
         f4_with_options(&system, order, &unlimited).expect("within limits");
@@ -637,28 +637,28 @@ fn test_a_crossed_budget_yields_no_basis() {
                 max_batches: Some(1),
                 ..F4Limits::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
         F4Options {
             limits: F4Limits {
                 max_live_nonzeros: 1,
                 ..F4Limits::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
         F4Options {
             limits: F4Limits {
                 max_live_bytes: 16,
                 ..F4Limits::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
         F4Options {
             limits: F4Limits {
                 max_matrix_rows: 1,
                 ..F4Limits::default()
             },
-            ..F4Options::default()
+            ..F4Options::conventional()
         },
     ] {
         let (result, statistics) = f4_reported(&system, order, &options);
@@ -672,7 +672,7 @@ fn test_a_crossed_budget_yields_no_basis() {
 #[test]
 fn test_bytes_per_entry_is_reported_without_a_matrix() {
     let order = MonomialOrder::GradedReverseLexicographic;
-    let (basis, statistics) = f4_with_options::<3, F>(&[], order, &F4Options::default())
+    let (basis, statistics) = f4_with_options::<3, F>(&[], order, &F4Options::conventional())
         .expect("the zero ideal is not a failure");
     assert!(basis.is_empty());
     assert_eq!(statistics.batches, 0);
@@ -696,7 +696,7 @@ fn test_promoting_first_returns_the_same_candidates_batch_by_batch() {
             forward: ParallelForward::Serial,
             ..F4Parallel::default()
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     };
     let promoted = F4Options {
         reduction: F4Reduction {

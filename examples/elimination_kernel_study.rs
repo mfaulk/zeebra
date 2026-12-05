@@ -116,17 +116,17 @@ fn run<const N: usize, F: FiniteField>(
     let (order, preset, batch) = match shape {
         "mq10" => (
             MonomialOrder::GradedReverseLexicographic,
-            F4Options::default(),
+            F4Options::conventional(),
             7,
         ),
         "k7" => (
             MonomialOrder::GradedReverseLexicographic,
-            F4Options::default(),
+            F4Options::conventional(),
             4,
         ),
         "c6" => (
             MonomialOrder::GradedReverseLexicographic,
-            F4Options::default(),
+            F4Options::conventional(),
             7,
         ),
         "k6lex" => (MonomialOrder::Lexicographic, F4Options::baseline(), 21),
