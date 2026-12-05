@@ -40,6 +40,7 @@ pub mod lane_census;
 pub mod past_lead;
 #[cfg(feature = "research-sigf4-replay")]
 pub mod replay;
+pub mod row_reuse;
 #[cfg(feature = "research-run-test")]
 pub mod row_sketch;
 #[cfg(feature = "research-run-test")]
@@ -205,6 +206,14 @@ pub struct SigF4Options {
     /// rest of the run at the first monomial that does not pack (`128 / N` bits a variable, the
     /// top one spare). Off by default: an M38 candidate (`docs/research/m38-n-symbolic.md`).
     pub packed_keys: bool,
+    /// #1608: keep each batch's rows, as two-byte batch-local handles, for the batch after it, and
+    /// serve a row that batch builds again by one table read a term in place of a product and a
+    /// probe ([`row_reuse`]). The value is the bytes of handles a batch may keep; a row past it,
+    /// or with a column past the first 2^16 of its batch, is built and not kept. Every batch,
+    /// counter and basis is unchanged, at any [`workers`](Self::workers). The buffer's bytes are
+    /// not charged to [`max_live_bytes`](Self::max_live_bytes); under a limit it holds at most a
+    /// sixteenth of it. `None`, the default, is off (`docs/research/m39-u-flat-reuse.md`).
+    pub row_reuse: Option<usize>,
     /// #1410: hint the monomial table's slots and entries ahead of the symbolic stage's lookups
     /// ([`TablePrefetch`]). Every id, batch, counter and basis is unchanged; ignored while the
     /// table holds packed keys. Off by default: an M38 candidate
@@ -330,6 +339,7 @@ impl Default for SigF4Options {
             shared_coefficients: true,
             narrow_columns: false,
             packed_keys: false,
+            row_reuse: None,
             table_prefetch: TablePrefetch::Off,
             lane_min_entries: 0,
             interreduction_lane: false,
@@ -558,6 +568,8 @@ pub struct SigF4Statistics {
     /// #1198's per-batch count, when [`SigF4Options::tail_store_census`] asked for it.
     #[cfg(feature = "research-reuse")]
     pub tail_store: Vec<tail_store::TailBatch>,
+    /// What [`SigF4Options::row_reuse`]'s buffer built, served and held; zero with it off.
+    pub row_reuse: row_reuse::RowReuseStatistics,
     /// #1075's per-batch adjacent-round census, when [`SigF4Options::adjacent`] asked for it.
     #[cfg(feature = "research-adjacent")]
     pub adjacent: Vec<adjacent::AdjacentBatch>,
