@@ -1,6 +1,6 @@
 # M40 — The Serial Stages: Parallel Symbolic Preprocessing, a Banded Cascade, and One Default
 
-**Status:** proposed 2026-12-05. Not accepted: §11 lists the owner decisions, each with a default.
+**Status:** accepted 2026-12-05, with the default in each of §11's decisions.
 **Tracking issue:** #1650.
 **Predecessor:** M39 — Bands, Row Reuse, and Where the Workers Stall
 ([`MILESTONE-BAND-ELIMINATION.md`](MILESTONE-BAND-ELIMINATION.md); tracker #1611, report §13):
@@ -268,10 +268,10 @@ P's count is in, since the two write the same cascade.
 - **BabyBear is read a fourth time.** It is still untuned-on, but it is not fresh. KoalaBear was
   the alternative until M39 read its kernel rows as development rows.
 
-## 11. Owner decisions (open)
+## 11. Owner decisions (2026-12-05)
 
-Each has a default, which is what the plan above assumes. The alternative named is the one not
-taken.
+The owner accepted the plan with the default in every decision. Each alternative named is the
+one not taken.
 
 1. **Multicore first.** M40 scores X31 and holds E31 with a guard. The alternative is another
    one-worker milestone on dense MQ and Noon-9, where the band did nothing; nothing open targets
