@@ -1,25 +1,27 @@
 # M39 B: the four-row band (#1607)
 
-**Status:** read 2026-12-05. **Deferred.** The kernel passes step 1 (3.6× and 4.3× per product
-on two families). Behind its switch the band makes the one-worker solve 1.14×, 1.76× and 1.51×
-faster than Z0 on Chandrasekhar-H, Katsura and Eco at 2³¹ − 1, the same on KoalaBear, with every
-basis digest equal. It is **not merged and not adopted**: the off-arm rule fails against Z0 on
-Noon-10 and Noon-9, and the adoption gate's kernel-row and 64-bit clauses fail with it. `main`
-itself is 17.2% and 8.7% slower than Z0 on those rows before this change; with the switch off the
-change is within 1% of `main` on all six rows. The code is PR #1625, open.
+**Status:** re-read 2026-12-05 with every arm built without incremental compilation.
+**Adopt**: the off-arm rule passes and every clause of the adoption gate is met (§5). The band is
+merged behind `SigF4Options::band`, off by default (PR #1625, `284caa23`); the default is not
+flipped here. An earlier read the same day deferred it on a comparison of an incremental build
+against a non-incremental Z0; its tables are kept in §3 and §4, marked, and decide nothing.
 
-**Measured at:** §1: `668d37a9` (tag `measured/1607-screen`), `examples/band_screen`, binary
-SHA-256 `51d7d199a115ac7e…`. §3 and §4: `12e892f8` (tag `measured/1607-band`, the head of PR
-#1625: `main` at `39a6747c` plus the band), `examples/m34_matrix`, `f7e869068514b29b…`; Z0
-`6cf14a21` (tag `measured/1605-z0`), `7131c7610cecd313…`; `main` `39a6747c`, `e7a65f498c7c497d…`.
-Every binary is built `--release` from a `git archive` of its commit (Thin LTO, 16 codegen units,
-`-C target-cpu=x86-64-v3`), rustc 1.99.1, x86-64; the `m34_matrix` builds also `--locked`.
+**Measured at:** §5, the read that decides: `179e9996` (tag `measured/1607-band-clean`, the head
+of PR #1625 as merged: `main` at `6fbafce9` plus the band), `examples/m34_matrix`, binary SHA-256
+`258621b5dcafa820…`; Z0 `6cf14a21` (tag `measured/1605-z0`), `7131c7610cecd313…`. Both are built
+`CARGO_INCREMENTAL=0 cargo build --release --locked` from a `git archive` of the commit in an
+empty target directory (Thin LTO, 16 codegen units, `-C target-cpu=x86-64-v3`), rustc 1.99.1,
+x86-64. `main` at `6fbafce9` built the same way is `637324c635312f84…`, the binary
+[`1626-main-vs-z0.md`](1626-main-vs-z0.md) records for `39a6747c` and `7765e4ae`. §1:
+`668d37a9` (tag `measured/1607-screen`), `examples/band_screen`, `51d7d199a115ac7e…`. §3's table
+and §4, withdrawn: `12e892f8` (tag `measured/1607-band`), `f7e869068514b29b…`, and `main`
+`39a6747c`, `e7a65f498c7c497d…`, both built with `CARGO_INCREMENTAL=1`.
 
 **Mode:** `tools/bench-job` in development mode on the reserved bench host (Threadripper PRO
 5995WX), CPUs 8–23, boost clock, arm order rotated. Every figure is a Zeebra ÷ Zeebra ratio paired
-inside a repetition (§3, §4) or inside a process (§1); no wall time here is a publication figure.
-§1's two sessions are marked void by the clock rule and §4's is not (§1, §4). 1.95 bench hours of
-the package's 3.
+inside a repetition (§3–§5) or inside a process (§1); no wall time here is a publication figure.
+§1's two sessions are marked void by the clock rule; §5's is not. 2.83 bench hours of the
+package's 3.
 
 **Plan:** [`MILESTONE-BAND-ELIMINATION.md`](../MILESTONE-BAND-ELIMINATION.md) §3 (B1), §6.
 **Data:** [`research/1607-m39-b/`](../../research/1607-m39-b/README.md).
@@ -30,16 +32,26 @@ the package's 3.
 |---|---|---|
 | Step 1: the kernel at 1.5× per product on two families, control within 1.03×, stable over five processes | Katsura-12 3.62×, dense MQ-12 4.32×, each within 1.5% over 10 processes; control 0.999–1.001 (§1) | **pass**, in a session the clock rule marks void |
 | Step 2: counters and bases equal with the switch on and off | equal in every test (§3) | pass |
-| Off arm: switch off against Z0, no row's interval wholly above 1.01 | Noon-10 1.177 (1.168–1.186), Noon-9 1.096 (1.088–1.102). `main` against Z0: 1.172 and 1.087. Switch off against `main`: 0.990–1.008, no interval above 1.01 (§3) | **fail as written**; the cost is `main`'s |
-| Adoption: 1.10× at one worker on two families at 2³¹ − 1 and at KoalaBear | Chandrasekhar-H 1.14, Katsura 1.76, Eco 1.51; KoalaBear 1.14, 1.78, 1.52; no read row below 1.06 (§4) | met |
-| Adoption: no kernel row slower than 1.02× of Z0 at 1 or 8 workers | Noon-9 0.915 and 0.910, Chandrasekhar-H 12 at eight workers 0.961; the same binary with the switch off reads 0.914 on Noon-9 (§4) | **not met** |
-| Adoption: no 64-bit row slower than 1.02× | five of eight rows at 0.92–0.98, where the band cannot run; not re-read from one binary (§4) | **not met**, uncounted |
+| Off arm: switch off against Z0, no row's interval wholly above 1.01 | six BabyBear rows at 0.997–1.008; the highest lower bound is 1.000 (§5) | **pass** |
+| Adoption: 1.10× at one worker on two families at 2³¹ − 1 and at KoalaBear | Chandrasekhar-H 1.22, Eco 1.54, Katsura-12 1.53; KoalaBear 1.23, 1.54, 1.55; no read row below 1.17 (§5) | met |
+| Adoption: no kernel row slower than 1.02× of Z0 at 1 or 8 workers | lowest is dense MQ-12, 0.987 at one worker and 0.992 at eight; Noon-9 0.996 and 1.010 (§5) | met |
+| Adoption: no 64-bit row slower than 1.02× | four rows at 1.001–1.007, and 0.995–0.999 against the switch off in the one binary (§5) | met |
 | Adoption: digests | equal on every row and arm | met |
 
-**Verdict: defer.** The band does what the plan asked of it at one worker. What fails is the
-comparison to Z0 on rows the band never touches, and `main` fails that comparison by the same
-margin without the band. Re-reading after `main` is back at Z0 on Noon decides it; nothing about
-the band needs to change first.
+**Verdict: adopt.** No clause fails. The clause that had decided the deferral, the comparison to
+Z0 on rows the band never touches, was a build artifact: with both sides built alike, the switch
+off is within 1% of Z0 on every row read.
+
+What the verdict rests on, and what it does not:
+
+- **Two families are read on two rows each** (Chandrasekhar-H, Eco) and pass on their own.
+  Katsura is read on Katsura-12 only. Katsura-13, Chandrasekhar-H 13, dense MQ-11 and four of the
+  eight 64-bit rows were left out before the job ran, to give every cell nine pairs inside the
+  hour that was left.
+- **KoalaBear stands for BabyBear.** It is the panel's development proxy
+  (`research/1424-m37-panel/panel.json`); no BabyBear row was read with the band on.
+- **Dense MQ-12 is 1.3% slower with the band on** at one worker, interval wholly below 1.00. The
+  gate allows 2% on a kernel row and dense MQ is not one of the families claimed.
 
 **What adoption would change.** `SigF4Options::band` and `F4Lanes::signature_band` would default
 to on. The one-worker adaptive solve at a 31-bit prime would take the sweep on batches whose
@@ -145,7 +157,11 @@ The tests hold the switch to the run without it:
 - `sigf4::tests::test_the_band_stays_out_of_what_it_does_not_cover`: nothing is swept at a
   64-bit prime, a small prime, with the lane off, or under the parallel cascade.
 
-**The off arm.** Job `f13fbf073ecf` (§4's job), the six BabyBear rows of
+**The off arm, first read: withdrawn.** Both arms of this table other than Z0 were built with
+`CARGO_INCREMENTAL=1`, which the workstation's shells export, and Z0 with `0`. An incremental
+`--release` build is 5–18% slower on Noon and on 64-bit rows
+([`1626-main-vs-z0.md`](1626-main-vs-z0.md)), so the table measures the build and not the change.
+§5 has the off arm that counts. Job `f13fbf073ecf` (§4's job), the six BabyBear rows of
 `research/1602-main-vs-z0/chain.py`, 10 pairs a cell. Ratios are arm ÷ arm, above 1 slower:
 
 | Row | Z0 (s) | switch off ÷ Z0 | `main` ÷ Z0 | switch off ÷ `main` |
@@ -157,24 +173,21 @@ The tests hold the switch to the run without it:
 | eco-12 | 0.979 | 1.015 (1.007–1.020) | 1.010 (1.001–1.016) | 1.004 (1.002–1.011) |
 | mq-full-11-s0 | 0.916 | 1.029 (1.010–1.044) | 1.025 (1.011–1.049) | 0.994 (0.978–1.013) |
 
-- **The rule fails as written**: Noon-10's and Noon-9's intervals lie wholly above 1.01.
-- **The cost is not this change's.** `main` at `39a6747c`, the commit the branch starts from, is
-  the same distance from Z0, and the branch with the switch off is within 1% of `main` on every
-  row with no interval above 1.01. Five commits touch the signature engine between Z0 and that
-  `main`; which one costs Noon 9–17% was not bisected here.
-- **Correction (#1626).** No merge costs that. Both arms here were built with
-  `CARGO_INCREMENTAL=1` and Z0 with `0`; built as Z0 was, `main` is 0.99–1.01 of Z0 on these
-  rows ([`1626-main-vs-z0.md`](1626-main-vs-z0.md)). This table and §4's band ratios compare an
-  incremental build against a non-incremental one and await a re-read.
+- Read as built, Noon-10's and Noon-9's intervals lie wholly above 1.01 and the change was held
+  back. `main` at `39a6747c`, built the same incremental way, is the same distance from Z0, and
+  the two incremental builds agree within 1% on every row.
 - A first off-arm job (`01c1dcc285ee`, two arms) was void: 52 of 108 attempts off the clock while
   a build ran. Its records are kept (`offarm-void.jsonl.gz`) and nothing is quoted from it.
 
-The change is therefore not merged. BabyBear rows were read with the switch off only.
+BabyBear rows were read with the switch off only.
 
-## 4. Step 3: the pinned read
+## 4. Step 3, first read: withdrawn
 
-Read from the head of PR #1625 and not from a merged commit, because the off arm did not allow
-the merge; it is the tree that would merge. Job `f13fbf073ecf`: 850 attempts, 31 flagged by the
+**Every `band` and `off` figure in this section is from the incremental build** (`f7e869068514…`)
+against a non-incremental Z0. The 64-bit and Noon misses below are that build's, and the gains
+are understated by it. §5 replaces the section; it is kept as the record of what was read.
+
+Read from the head of PR #1625 before it merged. Job `f13fbf073ecf`: 850 attempts, 31 flagged by the
 clock rule and left out, session not void. Arms: `z0`; `band` (the branch, `--band`); `off` (the
 same binary, default arguments, on the kernel rows). Ratio = Z0's time ÷ the arm's, above 1
 faster, median of the per-repetition ratios with a paired-bootstrap 95% interval. KoalaBear is
@@ -202,7 +215,7 @@ read.
 - **Two cells have 8 pairs, not 9** (Chandrasekhar-H 11 and Eco-12 at 2³¹ − 1): the clock rule
   took two of ten repetitions. The gate asked for nine.
 - Dense MQ-11 is 3–4% slower than Z0 with the band on. Its `off` arm was not read at these
-  primes, so how much of that is `main`'s (2.5% on BabyBear, above) is not known.
+  primes, so how much of that is the incremental build's (2.5% on BabyBear, above) is not known.
 
 The kernel rows at 2³¹ − 1:
 
@@ -240,14 +253,89 @@ not enter.
 
 Basis digests are equal across arms on every row of the job.
 
-## 5. Open
+## 5. The re-read: both sides built alike
 
-- `main` against Z0 on Noon (17.2% on Noon-10, 8.7% on Noon-9 at BabyBear) and on the 64-bit
-  rows: which commit, and whether it is a cost on the default path. Until that is settled no
-  package can pass the off-arm rule on Noon.
-- The re-read: `off` and `band` from one binary at eight workers and at 2⁶⁴ − 59, and nine pairs
-  on the two short cells.
-- Dense MQ-11 with the band on: 3–4% slower than Z0, unattributed.
+One job, `a8ff779ddc94`: 704 attempts, 2 flagged by the clock rule and left out, session not
+void, 53 minutes, no compile on the host while it ran. Three arms at one worker and three at
+eight: `z0`; `off`, the band's binary with default arguments; `band`, the same binary with
+`--band`. Every cell has 10 or 11 pairs. A cell is median (95% paired-bootstrap interval), pairs.
+
+**The off arm**, BabyBear, one worker, `off` ÷ `z0`, above 1 slower:
+
+| Row | Z0 (s) | switch off ÷ Z0 |
+|---|--:|--:|
+| noon-10 | 6.292 | 1.006 (0.998–1.010), 11 |
+| noon-9 | 0.877 | 0.998 (0.991–1.008), 11 |
+| gen-chandrasekhar-h-12 | 3.107 | 1.003 (0.996–1.018), 11 |
+| katsura-12 | 1.508 | 1.008 (0.994–1.013), 11 |
+| eco-12 | 0.981 | 0.997 (0.982–1.002), 10 |
+| mq-full-11-s0 | 0.917 | 1.003 (1.000–1.014), 10 |
+
+No interval lies wholly above 1.01, so the rule passes and PR #1625 merged with the switch off.
+
+**One worker**, `z0` ÷ `band`, above 1 faster:
+
+| Family | Row | 2³¹ − 1: Z0 (s) | Z0 ÷ `band` | KoalaBear: Z0 ÷ `band` |
+|---|---|--:|--:|--:|
+| Chandrasekhar-H | gen-chandrasekhar-h-11 | 0.658 | 1.177 (1.162–1.181), 11 | 1.189 (1.171–1.194), 11 |
+| | gen-chandrasekhar-h-12 | 3.141 | 1.264 (1.251–1.275), 11 | 1.275 (1.258–1.290), 11 |
+| | **geometric mean** | | **1.220** | **1.231** |
+| Katsura | katsura-12 | 1.515 | 1.527 (1.512–1.552), 11 | 1.550 (1.540–1.576), 11 |
+| Eco | eco-12 | 0.970 | 1.433 (1.424–1.441), 11 | 1.433 (1.426–1.459), 11 |
+| | eco-13 | 6.082 | 1.656 (1.648–1.665), 11 | 1.657 (1.648–1.662), 11 |
+| | **geometric mean** | | **1.540** | **1.541** |
+| dense MQ | mq-full-12-s0 | 6.210 | 0.987 (0.982–0.995), 11 | not read |
+| Noon | noon-9 | 0.904 | 0.996 (0.994–1.003), 11 | not read |
+
+- **Chandrasekhar-H and Eco pass at both primes on two rows each**: geometric mean at 1.10× or
+  better, no row below 1.00×. Katsura-12 is 1.53× and 1.55×, one row.
+- The gains are larger than §4 read (1.14 and 1.51 there), as an incremental build on one side
+  would make them.
+
+**The kernel rows** at 2³¹ − 1, above 1 faster:
+
+| Row | Z0 ÷ `band`, 1 worker | Z0 ÷ `band`, 8 workers | Z0 ÷ `off`, 8 workers | `off` ÷ `band`, 8 workers |
+|---|--:|--:|--:|--:|
+| eco-13 | 1.656 (1.648–1.665) | 0.997 (0.988–1.001) | 0.998 (0.994–1.003) | 0.999 (0.993–1.005) |
+| katsura-12 | 1.527 (1.512–1.552) | 1.003 (0.991–1.010) | 0.992 (0.979–1.008) | 1.005 (1.002–1.026) |
+| gen-chandrasekhar-h-12 | 1.264 (1.251–1.275) | 1.011 (0.991–1.020) | 1.000 (0.994–1.014) | 1.005 (0.997–1.014) |
+| mq-full-12-s0 | 0.987 (0.982–0.995) | 0.992 (0.982–0.997) | 0.999 (0.989–1.018) | 0.980 (0.978–1.004) |
+| noon-9 | 0.996 (0.994–1.003) | 1.010 (0.994–1.013) | 1.005 (0.990–1.013) | 1.004 (0.998–1.012) |
+
+- **No kernel row is slower than 1.02× of Z0** at either count. Noon-9 with the switch off at one
+  worker is 1.001 (1.000–1.010).
+- **Chandrasekhar-H 12 at eight workers is 1.011 against Z0 and 1.005 against the switch off.**
+  §4's 0.961 was the incremental build. The adaptive engine takes the parallel cascade above one
+  worker and the band does not reach it, so 1.00 is what the row should read.
+- **Dense MQ-12 keeps a small loss with the band on**: 0.987 at one worker and 0.992 at eight
+  against Z0, both intervals wholly below 1.00, and 0.980 against the switch off at eight with
+  an interval that reaches 1.004. It is inside the 2% the gate allows. Its cause was not looked
+  for; the `band_min_sparse_percent` guard is meant to keep dense batches out of the sweep.
+
+**The 64-bit guard**, 2⁶⁴ − 59, one worker, above 1 faster. `off` and `band` are one binary,
+which is the re-read #1488 asks for before a 64-bit miss counts:
+
+| Row | Z0 (s) | Z0 ÷ `band` | Z0 ÷ `off` | `off` ÷ `band` |
+|---|--:|--:|--:|--:|
+| gen-chandrasekhar-h-11 | 0.795 | 1.003 (0.995–1.010) | 1.007 (0.998–1.010) | 0.997 (0.994–1.004) |
+| katsura-12 | 2.463 | 1.006 (0.995–1.011) | 1.005 (0.998–1.011) | 0.997 (0.991–1.004) |
+| eco-12 | 1.314 | 1.001 (0.998–1.008) | 1.001 (0.999–1.009) | 0.999 (0.990–1.004) |
+| noon-9 | 0.919 | 1.007 (1.001–1.015) | 1.010 (1.005–1.014) | 0.995 (0.991–1.002) |
+
+No row is slower than Z0. Basis digests are equal across the six arms on every row of the job.
+
+## 6. Open
+
+- **The default.** Adoption is this note's verdict and the flip is integration's (#1610), which
+  confirms on the untouched BabyBear rows.
+- **Rows the re-read left out**: Katsura-13 (2.01× in §4's withdrawn read), Chandrasekhar-H 13,
+  dense MQ-11 (0.967 in §4, from the incremental build, so unknown) and the 64-bit rows
+  Chandrasekhar-H 12, Eco-13 and dense MQ-11 and 12.
+- **Dense MQ-12's 1.3%** with the band on, unattributed.
+- **`m34_matrix --engine adaptive` does not report `band_rows`** (the `sig` arm does), so that
+  the sweep ran in the `band` arm is read from the times and from the tests, not from the job.
 - Step 1's sessions are void by the clock rule. The ratios are paired inside a process and the
   least over 24 processes is 2.54×, but no session of the screen was clean.
 - The step without intrinsics was tested for equality and not timed in the engine.
+- The tests were run at `12e892f8`, before the rebase over research-only commits; PR CI ran on
+  the rebased head.
