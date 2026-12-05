@@ -2045,6 +2045,190 @@ fn test_the_band_stays_out_of_what_it_does_not_cover() {
     assert_eq!(band_agrees(&katsura::<7, Mersenne31>(), &cascade), 0);
 }
 
+/// Chandrasekhar's H-equation collocated at `N` nodes with albedo 51/50, the panel's
+/// `gen-chandrasekhar-h` family (`tools/m34_public_corpus.py`):
+/// `2N H_i - c H_i sum_j i/(i+j) H_j - 2N`.
+fn chandrasekhar_h<const N: usize, F: FiniteField>() -> Vec<MultivariatePolynomial<N, F>> {
+    let albedo = F::new(51) * F::new(50).inverse();
+    let nodes = F::new(2 * N as u64);
+    (0..N)
+        .map(|i| {
+            let mut e = [0; N];
+            e[i] = 1;
+            let mut terms = vec![(Monomial::new(&e), nodes), (Monomial::new(&[0; N]), -nodes)];
+            for j in 0..N {
+                let mut product = e;
+                product[j] += 1;
+                let weight = F::new(i as u64 + 1) * F::new((i + j) as u64 + 2).inverse();
+                terms.push((Monomial::new(&product), -(albedo * weight)));
+            }
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect()
+}
+
+/// #1641: the parallel cascade with the band against the same cascade without and against the
+/// serial pass, under `options` at `workers`. Against the cascade without: the same pairs,
+/// batches (rows and outcomes, term for term), work counters, abandoned batches and reduced
+/// basis. Against the serial pass: the same pairs, batches, outcome counters and reduced basis.
+/// Returns the rows the cascade's band swept and the batches it abandoned at a promotion.
+fn cascade_band_agrees<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+    workers: usize,
+) -> (usize, usize) {
+    let run = |workers, band_cascade| {
+        let options = SigF4Options {
+            workers,
+            parallel_cascade: workers > 1,
+            band_cascade,
+            check_signatures: true,
+            // #1140's stop is timed, so it may end the serial pass and the cascade apart.
+            lead_ideal_stop: false,
+            ..options.clone()
+        };
+        sig_f4_reported(system, GREVLEX, &options)
+    };
+    let (serial_basis, serial) = run(1, false);
+    let (expected, before) = run(workers, false);
+    let (actual, after) = run(workers, true);
+    assert_eq!(before.band_rows, 0, "the switch was off");
+    let expected = expected.unwrap();
+    assert_eq!(actual.unwrap(), expected, "bases differ");
+    assert_eq!(
+        expected,
+        serial_basis.unwrap(),
+        "the cascade left the serial basis"
+    );
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    assert_eq!(
+        after.pair_trace, serial.pair_trace,
+        "queued pairs left the serial pass's"
+    );
+    assert_eq!(
+        after.batch_trace, serial.batch_trace,
+        "batches left the serial pass's"
+    );
+    let outcomes = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.singular_rows,
+            s.syzygy_signatures,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+        ]
+    };
+    let work = |s: &super::SigF4Statistics| {
+        [
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.lane_batches,
+            s.scan_batches,
+            s.claim_promotion_fallbacks,
+            s.claim_peak_live_bytes,
+        ]
+    };
+    assert_eq!(
+        outcomes(&after),
+        outcomes(&before),
+        "outcome counters differ"
+    );
+    assert_eq!(work(&after), work(&before), "work counters differ");
+    assert_eq!(
+        outcomes(&after),
+        outcomes(&serial),
+        "outcome counters left the serial pass's"
+    );
+    (after.band_rows, after.claim_promotion_fallbacks)
+}
+
+/// #1641: the band in the parallel cascade keeps every batch, work counter and basis of the
+/// cascade without it, and the serial pass's batches and basis, on the kernel rows' small
+/// siblings (Eco, Katsura, Chandrasekhar-H, dense MQ, Noon) at 2, 4 and 8 workers: at 2^31 - 1,
+/// BabyBear and KoalaBear with every batch forced into the lane and the band, at 2^31 - 1 under
+/// the default thresholds, and at 2^64 - 59, where no band runs.
+#[test]
+fn test_the_cascade_band_keeps_the_batches_counters_and_basis() {
+    use crate::fields::{BabyBear, KoalaBear};
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    fn family<F: FiniteField>(options: &SigF4Options) -> (usize, usize) {
+        let (mut swept, mut abandoned) = (0, 0);
+        for workers in [2, 4, 8] {
+            for (rows, fallbacks) in [
+                cascade_band_agrees(&eco::<8, F>(), options, workers),
+                cascade_band_agrees(&katsura::<7, F>(), options, workers),
+                cascade_band_agrees(&chandrasekhar_h::<6, F>(), options, workers),
+                cascade_band_agrees(&dense_quadratics::<6, F>(1), options, workers),
+                cascade_band_agrees(&noon::<5, F>(), options, workers),
+            ] {
+                // Forced into the lane and the band, every system has a batch the cascade sweeps.
+                let forced = options.band && options.prime31_lane_min_reuse == 0;
+                assert!(rows > 0 || !forced || F::prime31_lane().is_none());
+                swept += rows;
+                abandoned += fallbacks;
+            }
+        }
+        (swept, abandoned)
+    }
+    // Every batch in the lane, and every lane batch swept however dense its reducers.
+    let forced = SigF4Options {
+        prime31_lane_min_reuse: 0,
+        prime64_lane_min_reuse: 0,
+        lane_min_entries: 0,
+        band_min_sparse_percent: 0,
+        ..SigF4Options::default()
+    };
+    let (swept, abandoned) = family::<Mersenne31>(&forced);
+    assert!(
+        swept > 0 && abandoned > 0,
+        "{swept} rows, {abandoned} abandoned"
+    );
+    assert!(family::<BabyBear>(&forced).0 > 0);
+    assert!(family::<KoalaBear>(&forced).0 > 0);
+    family::<Mersenne31>(&SigF4Options::default());
+    assert_eq!(family::<Prime64>(&forced).0, 0);
+    // The switch needs the band it carries.
+    let no_band = SigF4Options {
+        band: false,
+        ..forced.clone()
+    };
+    assert_eq!(family::<Mersenne31>(&no_band).0, 0);
+    // The step written without intrinsics, on the calling thread's claims.
+    crate::linalg::lane::FORCE_PORTABLE_BAND.with(|f| f.set(true));
+    assert!(cascade_band_agrees(&katsura::<7, Mersenne31>(), &forced, 2).0 > 0);
+    crate::linalg::lane::FORCE_PORTABLE_BAND.with(|f| f.set(false));
+}
+
+/// #1641: the cascade's band is off by default, and a default run of the parallel cascade
+/// sweeps nothing.
+#[test]
+fn test_the_cascade_band_is_off_by_default() {
+    assert!(!SigF4Options::default().band_cascade);
+    assert!(!SigF4Options::checked().band_cascade);
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        prime31_lane_min_reuse: 0,
+        lane_min_entries: 0,
+        band_min_sparse_percent: 0,
+        ..SigF4Options::default()
+    };
+    let (_, statistics) = sig_f4_reported(&katsura::<7, Mersenne31>(), GREVLEX, &cascade);
+    assert_eq!(statistics.band_rows, 0);
+}
+
 /// #1410: the run with `prefetch` against the same run without: the same pairs, batches, work
 /// counters and reduced basis, and the prefetching arm issued hints.
 fn table_prefetch_agrees<const N: usize, F: FiniteField>(

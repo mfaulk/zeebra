@@ -79,6 +79,17 @@ pub struct F4Lanes {
     ///
     /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
     pub signature_band: bool,
+
+    /// #1641: under [`GradedEngine::Adaptive`], set `SigF4Options::band_cascade` on the signature
+    /// engine the dispatcher runs: above one worker, where that engine takes its parallel cascade,
+    /// a claim is four adjacent targets swept together. Needs
+    /// [`signature_band`](Self::signature_band). The basis and every counter are unchanged.
+    /// Conventional F4 ignores it.
+    ///
+    /// Off at every preset.
+    ///
+    /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
+    pub signature_band_cascade: bool,
 }
 
 impl F4Lanes {
@@ -98,6 +109,7 @@ impl F4Lanes {
             signature_prime31_lane: false,
             signature_prime64_lane: false,
             signature_band: false,
+            signature_band_cascade: false,
         }
     }
 

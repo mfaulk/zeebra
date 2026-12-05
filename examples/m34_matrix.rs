@@ -15,6 +15,7 @@
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
 //!     [--band-census serial|block-first] [--band-trace FILE] [--band-trace-every N]
 //!     [--band-trace-window N] [--band-trace-products N] [--symbolic-census]
+//!     [--band-cascade|--no-band-cascade]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -133,6 +134,11 @@
 //! counters unchanged. `--no-band` clears both; with neither the library default (on, #1610)
 //! stands. `--band-min-sparse P` (the `sig` arm) sets
 //! `SigF4Options::band_min_sparse_percent`. `sig` and the F4 arms report `band_rows`.
+//! `--band-cascade` (#1641) sets `SigF4Options::band_cascade` on the `sig` arm and
+//! `F4Lanes::signature_band_cascade` on `adaptive`'s signature engine: above one worker the
+//! parallel cascade claims four adjacent targets and sweeps them together. `--no-band-cascade`
+//! clears both; with neither the library default (off) stands. It needs the band, so `--no-band`
+//! turns it off too.
 //! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
 //! final interreduction sweeps in the 31-bit lane.
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
@@ -233,6 +239,9 @@ struct Args {
     /// `--band` or `--no-band`: `SigF4Options::band` and `F4Lanes::signature_band`; `None` keeps
     /// the library defaults.
     band: Option<bool>,
+    /// `--band-cascade` or `--no-band-cascade`: `SigF4Options::band_cascade` and
+    /// `F4Lanes::signature_band_cascade`; `None` keeps the library default.
+    band_cascade: Option<bool>,
     /// `--band-min-sparse`: `SigF4Options::band_min_sparse_percent` on the `sig` arm.
     band_min_sparse: Option<u32>,
     reference_pairs: bool,
@@ -538,6 +547,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         narrow_columns: false,
         interreduction_lane: false,
         band: None,
+        band_cascade: None,
         band_min_sparse: None,
         reference_pairs: false,
         lane16: false,
@@ -601,6 +611,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--interreduction-lane" => a.interreduction_lane = true,
             "--band" => a.band = Some(true),
             "--no-band" => a.band = Some(false),
+            "--band-cascade" => a.band_cascade = Some(true),
+            "--no-band-cascade" => a.band_cascade = Some(false),
             "--band-min-sparse" => {
                 a.band_min_sparse = Some(value()?.parse().map_err(|_| "--band-min-sparse")?)
             }
@@ -1039,6 +1051,9 @@ fn options(args: &Args) -> F4Options {
             signature_band: args
                 .band
                 .unwrap_or(F4Options::conventional().lanes.signature_band),
+            signature_band_cascade: args
+                .band_cascade
+                .unwrap_or(F4Options::conventional().lanes.signature_band_cascade),
             ..F4Lanes::default()
         },
         reduction: F4Reduction {
@@ -1192,6 +1207,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         narrow_columns: args.narrow_columns,
         interreduction_lane: args.interreduction_lane,
         band: args.band.unwrap_or(default.band),
+        band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
         band_min_sparse_percent: args
             .band_min_sparse
             .unwrap_or(default.band_min_sparse_percent),
@@ -2907,6 +2923,40 @@ mod tests {
         assert_eq!(digest(&["--engine", "adaptive", "--no-band"]), default);
     }
 
+    /// #1641: `--band-cascade` and `--no-band-cascade` parse to the switch, reach the adaptive
+    /// route and the `sig` arm, default to the library's (off), and keep the digest at 4 workers.
+    #[test]
+    fn band_cascade_reaches_both_arms_and_keeps_the_digest() {
+        let default = args(&["--engine", "adaptive"]).unwrap();
+        let off = args(&["--engine", "adaptive", "--no-band-cascade"]).unwrap();
+        let on = args(&["--engine", "adaptive", "--band-cascade"]).unwrap();
+        assert_eq!(
+            (default.band_cascade, off.band_cascade, on.band_cascade),
+            (None, Some(false), Some(true))
+        );
+        assert!(!options(&default).lanes.signature_band_cascade);
+        assert!(!options(&off).lanes.signature_band_cascade);
+        assert!(options(&on).lanes.signature_band_cascade);
+        #[cfg(feature = "research-sigf4")]
+        {
+            assert!(sig_options(&on, Duration::from_secs(9)).band_cascade);
+            assert!(!sig_options(&off, Duration::from_secs(9)).band_cascade);
+            assert!(!sig_options(&default, Duration::from_secs(9)).band_cascade);
+        }
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let digest = |extra: &[&str]| {
+            let out = solve(&record, &args(extra).unwrap()).unwrap();
+            field_of(&out, "basis_sha256").unwrap().to_json()
+        };
+        let team = ["--engine", "adaptive", "--workers", "4"];
+        let default = digest(&team);
+        assert_eq!(digest(&[&team[..], &["--band-cascade"]].concat()), default);
+        assert_eq!(
+            digest(&[&team[..], &["--no-band-cascade"]].concat()),
+            default
+        );
+    }
+
     /// #1321: the probabilistic engine returns the exact route's digest, states a bound within the
     /// plan's target, and records its seed; a fixed seed is reported as fixed.
     #[test]
@@ -3435,6 +3485,7 @@ mod tests {
                     narrow_columns: false,
                     interreduction_lane: false,
                     band: None,
+                    band_cascade: None,
                     band_min_sparse: None,
                     reference_pairs: false,
                     lane16: false,

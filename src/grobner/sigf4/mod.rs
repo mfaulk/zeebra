@@ -256,6 +256,13 @@ pub struct SigF4Options {
     /// many vector steps a product as it costs one row, so a dense block has nothing to share.
     /// `0` sweeps every lane batch.
     pub band_min_sparse_percent: u32,
+    /// #1641: carry [`band`](Self::band) into [`parallel_cascade`](Self::parallel_cascade). A
+    /// worker's claim is then four adjacent targets, swept together in both of the cascade's
+    /// passes, on the batches `band` would sweep. Each target takes the row operations it takes
+    /// alone, so every batch, counter and basis is unchanged. Needs `band`; a batch the cascade
+    /// abandons at a promotion is redone as without it. Off by default
+    /// (`docs/research/1641-cascade-band.md`).
+    pub band_cascade: bool,
     /// #1076: end the run at a fixed signature degree and finish with conventional F4
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
     #[cfg(feature = "research-sigf4")]
@@ -360,6 +367,7 @@ impl Default for SigF4Options {
             interreduction_lane: false,
             band: true,
             band_min_sparse_percent: 50,
+            band_cascade: false,
             #[cfg(feature = "research-sigf4")]
             carry: None,
             #[cfg(feature = "research-reuse")]

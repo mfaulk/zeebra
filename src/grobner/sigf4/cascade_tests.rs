@@ -2,7 +2,7 @@
 //! (#902 Theorem 1), under adverse schedules, budgets and cancellation.
 
 use super::{
-    claim::{Adversary, Claim, Kind},
+    claim::{Adversary, Claim, Kind, Stop},
     corpus::correctness_constructions,
     engine::{ReducerBlock, Workspace, NONE},
     sig_f4_reported,
@@ -10,12 +10,13 @@ use super::{
     SigF4Error, SigF4Options, SigF4Statistics,
 };
 use crate::{
-    fields::{ConcurrentJob, PrimeFieldElement64, Zp13, Zp32003},
+    fields::{BabyBear, ConcurrentJob, KoalaBear, Mersenne31, PrimeFieldElement64, Zp13, Zp32003},
     grobner::{
         benchmark_systems::{cyclic, eco, katsura},
         f4::{certify_f4_output, f4, F4Error},
         reference::buchberger_reference,
     },
+    linalg::lane::LaneRow,
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -421,6 +422,7 @@ impl<F: FiniteField> Synthetic<F> {
             deadline: None,
             live_limit: None,
             fixed_bytes: 0,
+            band: false,
             adversary,
         };
         let report = ConcurrentJob::run(job).expect("no budget is set");
@@ -468,4 +470,120 @@ fn test_synthetic_batches_with_singular_rows_match_design_1() {
     }
     check::<Zp32003>();
     check::<Goldilocks>();
+}
+
+/// One target of a lane batch: how it ended, its row, and the products it cost.
+type LaneOutcomes<F> = Vec<(Kind, Vec<(u32, F)>, u64)>;
+
+impl<F: FiniteField + Send + Sync> Synthetic<F> {
+    /// The claim schedule over this batch in the field's 31-bit lane, one target to a claim or,
+    /// with `band`, four adjacent targets swept together (#1641).
+    fn lane_claim(
+        &self,
+        workers: usize,
+        adversary: Option<Adversary>,
+        band: bool,
+    ) -> Result<LaneOutcomes<F>, Stop> {
+        let lane = F::prime31_lane().expect("a 31-bit lane prime");
+        let lane_rows: Vec<LaneRow> = self
+            .reducer_rows
+            .iter()
+            .map(|row| LaneRow::from_monic(&lane, lane.kernel(), row))
+            .collect();
+        let block = ReducerBlock {
+            lane: Some((lane, lane_rows.as_slice())),
+            ..self.block()
+        };
+        let job = Claim {
+            block: &block,
+            targets: &self.targets,
+            workers,
+            check: true,
+            deadline: None,
+            live_limit: None,
+            fixed_bytes: 0,
+            band,
+            adversary,
+        };
+        let report = ConcurrentJob::run(job)?;
+        Ok(report
+            .outcomes
+            .into_iter()
+            .map(|o| (o.kind, block.field_row(o.row, o.lane), o.products))
+            .collect())
+    }
+}
+
+/// #1641: on synthetic lane batches with singular rows, zero rows and deep cascades, claims of
+/// four swept as one band return design 1's outcome and row and the one-row cascade's products
+/// for every target, at every batch size around a band's, at 1–16 workers, with and without
+/// seeded adverse schedules, at three 31-bit primes.
+#[test]
+fn test_banded_claims_match_design_1_on_synthetic_lane_batches() {
+    fn check<F: FiniteField + Send + Sync>() {
+        let (mut singular, mut zero, mut products) = (0, 0, 0u64);
+        for seed in 1..=10u64 {
+            for m in [1, 2, 3, 4, 5, 7, 40] {
+                let batch = synthetic::<F>(seed, 48, m);
+                let expected = batch.design_1();
+                let alone = batch.lane_claim(1, None, false).expect("no budget is set");
+                let rows: Outcomes<F> = alone.iter().map(|(k, r, _)| (*k, r.clone())).collect();
+                assert!(rows == expected, "seed {seed}, {m} targets, one row");
+                singular += expected
+                    .iter()
+                    .filter(|(k, _)| *k == Kind::Singular)
+                    .count();
+                zero += expected.iter().filter(|(k, _)| *k == Kind::Zero).count();
+                products += alone.iter().map(|o| o.2).sum::<u64>();
+                for workers in 1..=16 {
+                    let adversary = Adversary {
+                        seed: seed * 37 + workers as u64,
+                        yield_permille: 30,
+                        reverse: seed % 2 == 0,
+                        slow_announcement: seed % 3,
+                        slow_publication: 4 * (seed % 4),
+                        cancel_after: None,
+                    };
+                    for adversary in [None, Some(adversary)] {
+                        let banded = batch
+                            .lane_claim(workers, adversary, true)
+                            .expect("no budget is set");
+                        assert!(
+                            banded == alone,
+                            "seed {seed}, {m} targets, w={workers} {adversary:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(singular > 0 && zero > 0 && products > 0);
+    }
+    check::<Mersenne31>();
+    check::<BabyBear>();
+    check::<KoalaBear>();
+}
+
+/// #1641: a banded batch stopped at any safe point ends on the wall stop with no outcome, or
+/// was already whole and returns the one-row cascade's outcomes; it neither hangs nor panics.
+#[test]
+fn test_a_banded_batch_stopped_mid_sweep_ends_on_the_wall() {
+    let batch = synthetic::<Mersenne31>(7, 48, 40);
+    let alone = batch.lane_claim(1, None, false).expect("no budget is set");
+    let mut stopped = 0;
+    for workers in [1, 2, 4, 8] {
+        for cancel_after in [1, 2, 5, 17, 60, 150, 400, 1_000_000] {
+            let adversary = Adversary {
+                seed: cancel_after,
+                yield_permille: 20,
+                cancel_after: Some(cancel_after),
+                ..Adversary::default()
+            };
+            match batch.lane_claim(workers, Some(adversary), true) {
+                Ok(outcomes) => assert!(outcomes == alone, "w={workers} after {cancel_after}"),
+                Err(Stop::Wall) => stopped += 1,
+                Err(stop) => panic!("w={workers} after {cancel_after}: {stop:?}"),
+            }
+        }
+    }
+    assert!(stopped >= 16, "only {stopped} runs were stopped");
 }
