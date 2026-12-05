@@ -1909,14 +1909,32 @@ fn band_agrees<const N: usize, F: FiniteField>(
     after.band_rows
 }
 
-/// #1607: the band is off by default, and on it keeps every batch, work counter and basis on the
+/// #1610: the band is on by default, and a default one-worker solve over BabyBear sweeps rows and
+/// returns the basis the run with the band off returns.
+#[test]
+fn test_the_band_is_on_by_default() {
+    use crate::fields::BabyBear;
+    assert!(SigF4Options::default().band);
+    assert!(checked_any_graded().band);
+    let system = katsura::<7, BabyBear>();
+    let off = SigF4Options {
+        band: false,
+        ..SigF4Options::default()
+    };
+    let (basis, statistics) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
+    let (alone, alone_statistics) = sig_f4_reported(&system, GREVLEX, &off);
+    assert!(statistics.band_rows > 0);
+    assert_eq!(alone_statistics.band_rows, 0);
+    assert_eq!(basis.unwrap(), alone.unwrap());
+}
+
+/// #1607: the band keeps every batch, work counter and basis on the
 /// kernel rows' small siblings (Eco, Katsura, Cyclic, dense MQ) and on Noon, at three 31-bit
 /// primes, serially and on a team of four, with every batch forced into the lane and every lane
 /// batch forced into a band, and on the step written without intrinsics.
 #[test]
 fn test_the_band_keeps_the_batches_counters_and_basis() {
     use crate::fields::{BabyBear, KoalaBear};
-    assert!(!SigF4Options::default().band);
     let serial = SigF4Options::default();
     let design2 = SigF4Options {
         workers: 4,

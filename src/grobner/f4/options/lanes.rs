@@ -74,7 +74,8 @@ pub struct F4Lanes {
     /// the dispatcher runs: a batch in the 31-bit lane reduces its targets four to a sweep at one
     /// worker. The basis and every counter are unchanged. Conventional F4 ignores it.
     ///
-    /// Off at every preset: an M39 candidate.
+    /// On at [`recommended`](Self::recommended), the default, since #1610; off at
+    /// [`baseline`](Self::baseline).
     ///
     /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
     pub signature_band: bool,
@@ -107,6 +108,8 @@ impl F4Lanes {
         Self {
             // #1273: see `research/1273-lane31-default/`.
             signature_prime31_lane: true,
+            // #1610: see `docs/research/m39-b-band.md` and `research/1610-m39-integration/`.
+            signature_band: true,
             ..Self::baseline()
         }
     }

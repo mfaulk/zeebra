@@ -980,10 +980,11 @@ fn test_signature_prime31_lane_reaches_the_dispatched_signature_engine() {
 }
 
 /// #1607: `F4Lanes::signature_band` alone decides the band of the signature engine Adaptive
-/// dispatches to, and it is off by default.
+/// dispatches to, and it is on by default (#1610).
 #[test]
 fn test_signature_band_reaches_the_dispatched_signature_engine() {
-    assert!(!F4Options::default().lanes.signature_band);
+    assert!(F4Options::default().lanes.signature_band);
+    assert!(signature_options::<Zp32003>(&F4Options::default(), 1).band);
     for on in [false, true] {
         let options = F4Options {
             lanes: F4Lanes {
