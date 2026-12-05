@@ -149,6 +149,11 @@ research-lane-census = ["research-sigf4"]
 # timed binary.
 research-band-census = ["research-lane-census"]
 
+# #1636's count (`sigf4::symbolic_census`): the signature engine's symbolic preprocessing by the
+# round of its closure each unit of work falls in, with the monomial table's inserts beside its
+# lookups. Opt-in per thread; off in every timed binary.
+research-symbolic-census = ["research-sigf4"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 research-zdd = []

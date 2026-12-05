@@ -47,6 +47,8 @@ pub mod row_sketch;
 pub mod run_test;
 pub mod signature;
 pub mod sketch;
+#[cfg(feature = "research-symbolic-census")]
+pub mod symbolic_census;
 mod table;
 #[cfg(feature = "research-reuse")]
 pub mod tail_store;

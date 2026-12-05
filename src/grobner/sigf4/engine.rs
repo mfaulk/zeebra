@@ -1295,6 +1295,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let total = self.basis.len() as u32;
         let added = total - cached.1;
         if added == 0 {
+            #[cfg(feature = "research-symbolic-census")]
+            super::symbolic_census::search(false, 0);
             #[cfg(feature = "research-sigf4-usage")]
             self.usage
                 .report
@@ -1329,6 +1331,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             );
         }
         self.table.set_reducer(id, (best, total));
+        #[cfg(feature = "research-symbolic-census")]
+        super::symbolic_census::search(indexed, _examined);
         #[cfg(feature = "research-sigf4-usage")]
         self.usage
             .report
@@ -1569,6 +1573,19 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         };
         let clock = Instant::now();
         self.table.begin_batch();
+        #[cfg(feature = "research-symbolic-census")]
+        if super::symbolic_census::active() {
+            assert!(
+                self.row_reuse.is_none(),
+                "the symbolic census counts the default row construction"
+            );
+            #[cfg(feature = "research-adjacent")]
+            assert!(
+                self.adjacent.is_none(),
+                "the symbolic census and #1075's buffer"
+            );
+            super::symbolic_census::begin(self.table.len());
+        }
         // Table ids in first-occurrence order: a term's handle indexes this until the sort.
         let mut work: Vec<u32> = Vec::new();
         let mut rows: Vec<Row<N>> = Vec::with_capacity(targets.len());
@@ -1628,6 +1645,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 );
                 handles.push(row);
             }
+            #[cfg(feature = "research-symbolic-census")]
+            super::symbolic_census::target(terms.len(), self.table.len(), work.len());
         }
         let mut reducers = 0;
         let mut next = 0;
@@ -1637,6 +1656,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             next += 1;
             #[cfg(feature = "research-sigf4-split")]
             let search = Instant::now();
+            #[cfg(feature = "research-symbolic-census")]
+            super::symbolic_census::column(lead as usize);
             let id = self.reducer(column);
             #[cfg(feature = "research-sigf4-split")]
             {
@@ -1709,6 +1730,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 &mut scratch,
                 &mut split,
             );
+            #[cfg(feature = "research-symbolic-census")]
+            super::symbolic_census::reducer(row.len() - 1, self.table.len(), work.len());
             handles.push(row);
             rows.push(Row {
                 sig,
@@ -1750,6 +1773,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             adjacent.finish();
             adjacent.record(clock.elapsed().as_nanos() as u64);
         }
+        #[cfg(feature = "research-symbolic-census")]
+        super::symbolic_census::end(columns.len(), handles.iter().map(Vec::len).sum());
         self.stats.reducer_rows += reducers;
         self.stats.max_matrix_rows = self.stats.max_matrix_rows.max(rows.len());
         self.stats.max_matrix_columns = self.stats.max_matrix_columns.max(columns.len());
