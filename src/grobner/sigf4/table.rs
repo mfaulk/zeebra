@@ -282,7 +282,7 @@ impl<const N: usize> MonomialTable<N> {
         self.prefetches
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "research-symbolic-census"))]
     pub(super) fn len(&self) -> usize {
         self.entries.len()
     }

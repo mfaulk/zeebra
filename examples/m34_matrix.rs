@@ -14,7 +14,7 @@
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
 //!     [--band-census serial|block-first] [--band-trace FILE] [--band-trace-every N]
-//!     [--band-trace-window N] [--band-trace-products N]
+//!     [--band-trace-window N] [--band-trace-products N] [--symbolic-census]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -47,6 +47,12 @@
 //! worker does, and bands that pass. `--band-trace FILE` writes the banded pass's sparse-arm reads
 //! (`BandTrace::to_bytes`), the first `--band-trace-window` (default 1) of every
 //! `--band-trace-every` (default 1) reads up to `--band-trace-products`. A count, never a timing
+//! record.
+//!
+//! `--symbolic-census` (#1636; needs `--features research-symbolic-census`, the `sig` arm) adds
+//! `symbolic_census` (`sigf4::symbolic_census`): for every batch, the symbolic stage's searches,
+//! rows, terms and table inserts by the round of its closure they fall in. `round_fields` names
+//! the integers of a round. Not with `--row-reuse` or `--adjacent-flat`. A count, never a timing
 //! record.
 //!
 //! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
@@ -243,6 +249,8 @@ struct Args {
     /// `--band-trace` and its sampling: the file, then every, window and the product cap.
     band_trace: Option<String>,
     band_sampling: (u64, u64, u64),
+    /// `--symbolic-census`: the symbolic stage's work by round.
+    symbolic_census: bool,
     column_basis: bool,
     /// `--id-terms` or `--no-id-terms`; `None` keeps the library defaults.
     id_terms: Option<bool>,
@@ -270,6 +278,51 @@ enum CensusDetail {
     Batches,
     Arms,
     Runs,
+}
+
+/// `--symbolic-census`'s reply: `round_fields` names a round's integers, and each batch holds its
+/// sorted columns, its renumbered handles and its rounds in order.
+#[cfg(feature = "research-symbolic-census")]
+fn symbolic_census_json(census: &zeebra::grobner::sigf4::symbolic_census::SymbolicCensus) -> Json {
+    const FIELDS: [&str; 9] = [
+        "searches",
+        "cached",
+        "indexed",
+        "examined",
+        "rows",
+        "terms",
+        "longest_row",
+        "inserts",
+        "sightings",
+    ];
+    let batches = census.batches.iter().map(|batch| {
+        let rounds = batch.rounds.iter().map(|r| {
+            let fields = [
+                r.searches,
+                r.cached,
+                r.indexed,
+                r.examined,
+                r.rows,
+                r.terms,
+                r.longest_row,
+                r.inserts,
+                r.sightings,
+            ];
+            Json::Array(fields.into_iter().map(Json::int).collect())
+        });
+        Json::object([
+            ("columns", Json::int(batch.columns)),
+            ("handles", Json::int(batch.handles)),
+            ("rounds", Json::Array(rounds.collect())),
+        ])
+    });
+    Json::object([
+        (
+            "round_fields",
+            Json::Array(FIELDS.into_iter().map(Json::string).collect()),
+        ),
+        ("batches", Json::Array(batches.collect())),
+    ])
 }
 
 /// `--band-census`'s pass, mirroring `sigf4::band_census::Pass`, which only its feature builds.
@@ -338,6 +391,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         band_census: None,
         band_trace: None,
         band_sampling: (1, 1, u64::MAX),
+        symbolic_census: false,
         column_basis: false,
         id_terms: None,
         shared_coefficients: None,
@@ -440,6 +494,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 })
             }
             "--band-trace" => a.band_trace = Some(value()?),
+            "--symbolic-census" => a.symbolic_census = true,
             "--band-trace-every" => {
                 a.band_sampling.0 = value()?.parse().map_err(|_| "--band-trace-every")?
             }
@@ -497,6 +552,17 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     }
     if a.band_trace.is_some() && a.band_census.is_none() {
         return Err("--band-trace needs --band-census".into());
+    }
+    if a.symbolic_census
+        && (a.engine != "sig"
+            || a.row_reuse
+            || a.adjacent_flat
+            || !cfg!(feature = "research-symbolic-census"))
+    {
+        return Err(
+            "--symbolic-census counts the sig arm's default rows, under research-symbolic-census"
+                .into(),
+        );
     }
     Ok(a)
 }
@@ -1021,6 +1087,10 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             sampling,
         );
     }
+    #[cfg(feature = "research-symbolic-census")]
+    if args.symbolic_census {
+        zeebra::grobner::sigf4::symbolic_census::start();
+    }
     let cpu_before = process_cpu();
     let clock = Instant::now();
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
@@ -1358,6 +1428,11 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             "band_census",
             Json::object(counts.into_iter().map(|(name, n)| (name, Json::int(n)))),
         ));
+    }
+    #[cfg(feature = "research-symbolic-census")]
+    if args.symbolic_census {
+        let census = zeebra::grobner::sigf4::symbolic_census::finish();
+        staged.push(("symbolic_census", symbolic_census_json(&census)));
     }
     let (result, order) = match (args.task, result) {
         (Task::GrevlexBasis, result) => (result, "grevlex"),
@@ -2169,6 +2244,70 @@ mod tests {
         }
     }
 
+    /// `--symbolic-census` is the `sig` arm's, under its feature, and not beside a row buffer.
+    #[test]
+    fn symbolic_census_flag_is_parsed() {
+        assert!(!args(&[]).unwrap().symbolic_census);
+        assert!(args(&["--symbolic-census"]).is_err());
+        assert!(args(&["--engine", "sig", "--symbolic-census", "--row-reuse"]).is_err());
+        let on = cfg!(feature = "research-symbolic-census");
+        for workers in ["1", "4"] {
+            let parsed = args(&["--engine", "sig", "--symbolic-census", "--workers", workers]);
+            assert_eq!(parsed.is_ok_and(|a| a.symbolic_census), on);
+        }
+    }
+
+    /// `--symbolic-census` keeps an uncounted attempt's digest, at one worker and at four, and
+    /// counts a batch for each of the engine's with one search for every column, the same at
+    /// both worker counts.
+    #[cfg(feature = "research-symbolic-census")]
+    #[test]
+    fn symbolic_census_keeps_the_digest_and_counts_every_column() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let plain = solve(&record, &args(&["--engine", "sig", "--stages"]).unwrap()).unwrap();
+        assert!(field_of(&plain, "symbolic_census").is_none());
+        let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
+        let mut censuses = Vec::new();
+        for workers in ["1", "4"] {
+            let argv = [
+                "--engine",
+                "sig",
+                "--stages",
+                "--symbolic-census",
+                "--workers",
+                workers,
+            ];
+            let out = solve(&record, &args(&argv).unwrap()).unwrap();
+            assert_eq!(
+                field_of(&out, "basis_sha256"),
+                field_of(&plain, "basis_sha256")
+            );
+            let census = field_of(&out, "symbolic_census")
+                .expect("symbolic_census")
+                .clone();
+            let Some(Json::Array(batches)) = census.get("batches") else {
+                panic!("batches");
+            };
+            let counters = field_of(&out, "counters").expect("counters");
+            assert_eq!(batches.len() as i128, int(counters, "batches"));
+            for batch in batches {
+                let Some(Json::Array(rounds)) = batch.get("rounds") else {
+                    panic!("rounds");
+                };
+                let searches: i128 = rounds
+                    .iter()
+                    .map(|round| match round {
+                        Json::Array(fields) => fields[0].as_int().expect("searches"),
+                        _ => panic!("a round"),
+                    })
+                    .sum();
+                assert_eq!(searches, int(batch, "columns"));
+            }
+            censuses.push(census);
+        }
+        assert_eq!(censuses[0], censuses[1]);
+    }
+
     /// Both `--band-census` passes keep an uncounted attempt's digest, and their counts sum to its products.
     #[cfg(feature = "research-band-census")]
     #[test]
@@ -2900,6 +3039,7 @@ mod tests {
                     band_census: None,
                     band_trace: None,
                     band_sampling: (1, 1, u64::MAX),
+                    symbolic_census: false,
                     column_basis: false,
                     id_terms: None,
                     shared_coefficients: None,
