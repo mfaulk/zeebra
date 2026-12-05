@@ -25,6 +25,8 @@ pub mod band_census;
 mod capacity_tests;
 #[cfg(feature = "research-sigf4")]
 pub mod carry;
+#[cfg(feature = "research-cascade-census")]
+pub mod cascade_census;
 #[cfg(all(test, feature = "research-sigf4"))]
 mod cascade_tests;
 mod claim;
