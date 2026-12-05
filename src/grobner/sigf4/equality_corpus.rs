@@ -491,68 +491,98 @@ macro_rules! over {
     )+};
 }
 
+/// `N` seeded linear forms in `N` variables: the dispatch's `Linear` rule.
+fn linear<const N: usize, F: KnownOrder>() -> System<N, F> {
+    let mut state = 1 + N as u64;
+    (0..N)
+        .map(|_| {
+            let terms: Vec<_> = (0..=N)
+                .map(|i| {
+                    let mut e = [0u32; N];
+                    if i < N {
+                        e[i] = 1;
+                    }
+                    state = state
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    (Monomial::new(&e), F::new(1 + (state >> 33) % 30000))
+                })
+                .collect();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect()
+}
+
 /// Every case: the generators of `benchmark_systems`, the ladder's seeded MQ rungs, RFC §10.1's
-/// constructions and dense quadratics, at a small prime, a 31-bit prime and a 64-bit prime, with
-/// GF(65521), BabyBear, Goldilocks and GF(2) on a subset. The tiers are by measured cost.
+/// constructions, dense quadratics and a linear system, at a small prime, a 31-bit prime and a
+/// 64-bit prime, with GF(65521), BabyBear, Goldilocks and GF(2) on a subset. The tiers are by
+/// measured cost; `Never` is a non-graded sweep known to pass the laptop budget at another field.
 fn corpus() -> Vec<Case> {
     let mut c = Vec::new();
     // Under six variables: the `Small` rule.
     over!(c, "katsura-3", 3, Quick, Quick, katsura; Zp32003, Zp2147483647, Wide);
-    over!(c, "katsura-4", 4, Quick, Quick, katsura; Zp32003, Zp2147483647, Wide);
-    over!(c, "katsura-4", 4, Nightly, Nightly, katsura; Zp65521, BabyBear, Goldilocks, Zp2);
-    over!(c, "cyclic-4", 4, Quick, Nightly, cyclic; Zp32003, Zp2147483647, Wide);
-    over!(c, "cyclic-4", 4, Nightly, Nightly, cyclic; Zp2);
-    over!(c, "noon-4", 4, Nightly, Nightly, noon; Zp32003, Zp2147483647, Wide);
-    over!(c, "reimer-4", 4, Nightly, Nightly, reimer; Zp32003, Zp2147483647, Wide);
-    over!(c, "katsura-4-minus-last", 4, Nightly, Nightly, katsura_minus_last;
-        Zp32003, Goldilocks);
+    over!(c, "katsura-4", 4, Quick, Quick, katsura;
+        Zp32003, Zp2147483647, Wide, Zp65521, BabyBear, Goldilocks, Zp2);
+    over!(c, "cyclic-4", 4, Quick, Quick, cyclic; Zp32003, Zp2147483647, Wide, Zp2);
+    over!(c, "noon-4", 4, Nightly, Laptop, noon; Zp32003, Zp2147483647, Wide);
+    over!(c, "reimer-4", 4, Quick, Nightly, reimer; Zp32003, Zp2147483647, Wide);
+    over!(c, "katsura-4-minus-last", 4, Quick, Quick, katsura_minus_last; Zp32003, Goldilocks);
     over!(c, "katsura-4-squared", 4, Nightly, Laptop, katsura_squared; Zp32003, Goldilocks);
-    over!(c, "katsura-5", 5, Nightly, Nightly, katsura; Zp32003, Zp2147483647, Wide);
-    over!(c, "cyclic-5", 5, Nightly, Nightly, cyclic; Zp32003, Zp2147483647, Wide);
-    over!(c, "eco-5", 5, Nightly, Nightly, eco; Zp32003, Zp2147483647, Wide);
+    over!(c, "katsura-5", 5, Quick, Nightly, katsura; Zp32003, Zp2147483647, Wide);
+    over!(c, "cyclic-5", 5, Quick, Nightly, cyclic; Zp32003, Zp2147483647, Wide);
+    over!(c, "eco-5", 5, Quick, Nightly, eco; Zp32003, Zp2147483647, Wide);
     over!(c, "noon-5", 5, Nightly, Laptop, noon; Zp32003, Zp2147483647, Wide);
     over!(c, "reimer-5", 5, Nightly, Laptop, reimer; Zp32003, Zp2147483647, Wide);
-    // Six variables and up: the signature engine's side of the dispatch.
-    over!(c, "katsura-6", 6, Quick, Nightly, katsura; Zp32003);
-    over!(c, "katsura-6", 6, Nightly, Nightly, katsura; Zp2147483647, Wide);
-    over!(c, "katsura-6", 6, Nightly, Laptop, katsura; Zp65521, BabyBear, Goldilocks, Zp2);
-    over!(c, "cyclic-6", 6, Nightly, Laptop, cyclic; Zp32003, Zp2147483647, Wide);
-    over!(c, "cyclic-6", 6, Nightly, Laptop, cyclic; Zp65521, BabyBear, Goldilocks, Zp2);
-    over!(c, "eco-6", 6, Quick, Nightly, eco; Zp2147483647);
-    over!(c, "eco-6", 6, Nightly, Nightly, eco; Zp32003, Wide);
-    over!(c, "eco-6", 6, Nightly, Laptop, eco; Zp65521, BabyBear, Goldilocks, Zp2);
+    // Six variables and up: the rules that choose between the engines.
+    over!(c, "linear-6", 6, Quick, Quick, linear; Zp32003, Zp2147483647, Wide);
+    over!(c, "katsura-6", 6, Quick, Nightly, katsura; Zp32003, Zp2147483647, Wide);
+    over!(c, "katsura-6", 6, Nightly, Nightly, katsura; Zp65521, BabyBear, Goldilocks, Zp2);
+    over!(c, "cyclic-6", 6, Quick, Nightly, cyclic; Zp2147483647);
+    over!(c, "cyclic-6", 6, Nightly, Nightly, cyclic;
+        Zp32003, Wide, Zp65521, BabyBear, Goldilocks, Zp2);
+    over!(c, "eco-6", 6, Quick, Nightly, eco; Zp32003, Zp2147483647, Wide);
+    over!(c, "eco-6", 6, Nightly, Nightly, eco; Zp65521, BabyBear, Goldilocks, Zp2);
     over!(c, "noon-6", 6, Nightly, Laptop, noon; Zp32003, Zp2147483647, Wide);
-    over!(c, "reimer-6", 6, Laptop, Laptop, reimer; Zp32003, Zp2147483647, Wide);
-    over!(c, "mq-random-6", 6, Quick, Nightly, mq_random; Wide);
-    over!(c, "mq-random-6", 6, Nightly, Nightly, mq_random; Zp32003, Zp2147483647);
-    over!(c, "mq-random-6", 6, Nightly, Laptop, mq_random; Zp65521, BabyBear, Goldilocks, Zp2);
-    over!(c, "mq-dense-6", 6, Nightly, Laptop, mq_dense; Zp32003, Zp2147483647, Wide);
-    over!(c, "katsura-7", 7, Nightly, Laptop, katsura; Zp32003, Zp2147483647, Wide);
-    over!(c, "katsura-7", 7, Nightly, Laptop, katsura; Zp65521, BabyBear, Goldilocks, Zp2);
-    over!(c, "cyclic-7", 7, Nightly, Laptop, cyclic; Zp32003, Zp2147483647, Wide);
-    over!(c, "cyclic-7", 7, Laptop, Laptop, cyclic; Zp65521, BabyBear, Goldilocks, Zp2);
+    over!(c, "reimer-6", 6, Nightly, Laptop, reimer; Zp32003, Zp2147483647, Wide);
+    over!(c, "mq-random-6", 6, Quick, Laptop, mq_random; Zp32003);
+    over!(c, "mq-random-6", 6, Quick, Never, mq_random; Zp2147483647, Wide);
+    over!(c, "mq-random-6", 6, Nightly, Never, mq_random; Zp65521, BabyBear, Goldilocks, Zp2);
+    over!(c, "mq-dense-6", 6, Nightly, Laptop, mq_dense; Zp32003);
+    over!(c, "mq-dense-6", 6, Nightly, Never, mq_dense; Zp2147483647, Wide);
+    over!(c, "katsura-7", 7, Nightly, Laptop, katsura; Zp32003);
+    over!(c, "katsura-7", 7, Nightly, Never, katsura;
+        Zp2147483647, Wide, Zp65521, BabyBear, Goldilocks, Zp2);
+    over!(c, "cyclic-7", 7, Nightly, Laptop, cyclic; Zp32003);
+    over!(c, "cyclic-7", 7, Nightly, Never, cyclic; Zp2147483647, Wide);
+    over!(c, "cyclic-7", 7, Laptop, Never, cyclic; Zp65521, BabyBear, Goldilocks, Zp2);
     over!(c, "eco-7", 7, Nightly, Laptop, eco; Zp32003, Zp2147483647, Wide);
     over!(c, "noon-7", 7, Nightly, Laptop, noon; Zp32003, Zp2147483647, Wide);
     over!(c, "katsura-8", 8, Nightly, Laptop, katsura; Zp32003, Zp2147483647, Wide);
-    over!(c, "katsura-8", 8, Laptop, Laptop, katsura; Zp65521, BabyBear, Goldilocks, Zp2);
+    over!(c, "katsura-8", 8, Nightly, Never, katsura; Zp65521, BabyBear, Goldilocks, Zp2);
     over!(c, "cyclic-8", 8, Laptop, Never, cyclic; Zp32003, Zp2147483647, Wide);
     over!(c, "eco-8", 8, Nightly, Laptop, eco; Zp32003, Zp2147483647, Wide);
-    over!(c, "eco-8", 8, Laptop, Laptop, eco; Zp65521, BabyBear, Goldilocks, Zp2);
+    over!(c, "eco-8", 8, Nightly, Never, eco; Zp65521, BabyBear, Goldilocks, Zp2);
     over!(c, "noon-8", 8, Laptop, Never, noon; Zp32003, Zp2147483647, Wide);
-    over!(c, "mq-dense-8", 8, Laptop, Laptop, mq_dense; Zp32003, Zp2147483647, Wide);
-    over!(c, "katsura-9", 9, Laptop, Never, katsura; Zp32003, Zp2147483647, Wide);
-    over!(c, "eco-9", 9, Laptop, Never, eco; Zp32003, Zp2147483647, Wide);
+    over!(c, "mq-dense-8", 8, Nightly, Laptop, mq_dense; Zp32003, Zp2147483647, Wide);
+    over!(c, "katsura-9", 9, Nightly, Never, katsura; Zp32003, Zp2147483647, Wide);
+    over!(c, "eco-9", 9, Nightly, Never, eco; Zp32003, Zp2147483647, Wide);
     over!(c, "noon-9", 9, Laptop, Never, noon; Zp32003, Zp2147483647, Wide);
     over!(c, "katsura-10", 10, Laptop, Never, katsura; Zp32003, Zp2147483647, Wide);
-    over!(c, "eco-10", 10, Laptop, Never, eco; Zp32003, Zp2147483647, Wide);
+    over!(c, "eco-10", 10, Nightly, Never, eco; Zp32003, Zp2147483647, Wide);
     over!(c, "noon-10", 10, Laptop, Never, noon; Zp2147483647);
-    over!(c, "mq-random-10", 10, Laptop, Never, mq_random; Zp32003, Zp2147483647, Wide);
+    over!(c, "mq-random-10", 10, Nightly, Never, mq_random; Zp32003, Zp2147483647, Wide);
     over!(c, "mq-random-10", 10, Laptop, Never, mq_random;
         Zp65521, BabyBear, Goldilocks, Zp2);
     over!(c, "mq-random-10-overdetermined", 10, Nightly, Laptop, mq_overdetermined;
         Zp32003, Goldilocks);
     over!(c, "mq-dense-10", 10, Laptop, Never, mq_dense; Zp32003, Zp2147483647, Wide);
     over!(c, "mq-witnessed-10", 10, Laptop, Never, mq_witnessed; Zp32003, Zp2147483647, Wide);
+    // The benchmark rows a laptop reaches, at the development field.
+    over!(c, "katsura-11", 11, Laptop, Never, katsura; Zp32003, Zp2147483647, Wide);
+    over!(c, "eco-11", 11, Laptop, Never, eco; Zp32003, Zp2147483647, Wide);
+    over!(c, "katsura-12", 12, Laptop, Never, katsura; Zp2147483647);
+    over!(c, "eco-12", 12, Laptop, Never, eco; Zp2147483647);
+    over!(c, "eco-13", 13, Laptop, Never, eco; Zp2147483647);
     c
 }
 
@@ -797,11 +827,10 @@ fn route_work<const N: usize, F: KnownOrder>(
         route_label(&decided.route)
     );
     let conventional = format!(
-        "{head}\tconventional\t{}\t{}\t{}\t{}\t{}x{}\t{}",
+        "{head}\tconventional\t{}\t{}\t{}\t{}x{}\t{}",
         f4.batches,
         f4.row_operations,
         f4.candidate_reduction.coefficient_products,
-        f4.parallel_forward.products,
         f4.max_matrix_rows,
         f4.max_matrix_columns,
         basis.len(),
@@ -810,7 +839,7 @@ fn route_work<const N: usize, F: KnownOrder>(
         Ok(forced) => {
             assert_eq!(forced, basis, "{instance}: the forced signature basis");
             format!(
-                "{head}\tsignature\t{}\t{}\t{}\t-\t{}x{}\t{} ({} signature elements)",
+                "{head}\tsignature\t{}\t{}\t{}\t{}x{}\t{} ({} signature elements)",
                 sig.batches,
                 sig.coefficient_products,
                 sig.interreduction_products,
@@ -835,7 +864,7 @@ fn test_adaptive_equals_conventional_on_the_quick_corpus() {
         assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
     }
     let routed: Vec<&str> = rows.iter().map(|row| row.route.as_str()).collect();
-    for route in ["Small", "Signature", "Order", "-"] {
+    for route in ["Small", "Linear", "DegreeSpread", "Signature", "Order", "-"] {
         assert!(routed.contains(&route), "no {route} row");
     }
 }
@@ -989,6 +1018,11 @@ fn test_the_laptop_sweep_finds_no_difference() {
             workers,
         ));
         work.extend(route_work(
+            "mq-random-10-overdetermined",
+            &mq_overdetermined::<10, Zp32003>(),
+            workers,
+        ));
+        work.extend(route_work(
             "mq-witnessed-10",
             &mq_witnessed::<10, Zp2147483647>(),
             workers,
@@ -996,7 +1030,7 @@ fn test_the_laptop_sweep_finds_no_difference() {
     }
     write_out(
         "work.tsv",
-        "instance\tfield\tworkers\troute\tengine\tbatches\tproducts\tsecond_products\tparallel_products\tmax_matrix\tbasis",
+        "instance\tfield\tworkers\troute\tengine\tbatches\tproducts\tsecond_products\tmax_matrix\tbasis",
         &work,
     );
 
