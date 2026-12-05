@@ -4,7 +4,7 @@
 dense MQ-12's 2,492 targets, in two early batches that hold 0.048% of the call's products, and
 above one worker it sweeps nothing. No change to the band or its entry rule is proposed.
 
-**Measured at:** `3903fc20` (tag `measured/1639-band-on-dense-mq`: `main` at `873b783e` plus the
+**Measured at:** `3903fc20` (tag `measured/1639-band-on-dense-mq`: `main` at `4851f729` plus the
 per-batch counts and `band_rows` on the adaptive arm). `examples/m34_matrix` built
 `--release --locked` (Thin LTO, 16 codegen units), rustc 1.95.0, aarch64-apple-darwin,
 `CARGO_INCREMENTAL=0`: binary SHA-256 `f17a57c2a812168f…`; with
