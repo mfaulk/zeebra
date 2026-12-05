@@ -788,7 +788,8 @@ pub struct F4Statistics {
 
     /// Targets the signature engine reduced four to a sweep, under
     /// [`F4Lanes::signature_band`](super::F4Lanes::signature_band); zero off the signature
-    /// route, with the switch off and above one worker.
+    /// route, with the switch off, and above one worker unless
+    /// [`F4Lanes::signature_band_cascade`](super::F4Lanes::signature_band_cascade) is on.
     pub signature_band_rows: usize,
 
     /// Aggregate selected-target work and temporary reservations; mathematical peaks stay separate.

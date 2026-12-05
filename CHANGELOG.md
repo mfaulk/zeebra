@@ -10,8 +10,14 @@ change to `y` may break the public API.
 ### Added
 
 - `F4Statistics::signature_band_rows` (#1639): the targets an Adaptive solve's signature engine
-  reduced four to a sweep. Zero off the signature route, with `F4Lanes::signature_band` off and
-  above one worker.
+  reduced four to a sweep. Zero off the signature route, with `F4Lanes::signature_band` off, and
+  above one worker unless `F4Lanes::signature_band_cascade` is on.
+- `SigF4Options::band_cascade` (#1641), off by default: under `parallel_cascade` a worker claims
+  four adjacent targets and sweeps them as one band in both of the cascade's passes, on the
+  batches `band` sweeps. `F4Lanes::signature_band_cascade` sets it under
+  `GradedEngine::Adaptive`. The basis and every work counter are unchanged
+  (`docs/research/1641-cascade-band.md`). Breaking: an exhaustive `SigF4Options` or `F4Lanes`
+  literal needs the new field.
 
 ### Changed
 
