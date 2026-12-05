@@ -489,6 +489,7 @@ pub(super) fn signature_options<F: FiniteField>(
         shared_coefficients: options.reduction.signature_shared_coefficients,
         small_prime_lane: options.lanes.small_prime_lane,
         lane_min_entries: options.lanes.min_entries,
+        band: options.lanes.signature_band,
         ..SigF4Options::default()
     }
 }

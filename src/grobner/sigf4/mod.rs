@@ -218,6 +218,20 @@ pub struct SigF4Options {
     /// [`crate::linalg::lane::MAX_LANE_PRIME`] and below 2^31; ignored otherwise. The reduced
     /// basis and every counter are unchanged. Off by default.
     pub interreduction_lane: bool,
+    /// #1607: reduce a batch's targets four to a sweep against each pivot read, where the
+    /// batch reduces in the 31-bit lane ([`prime31_lane`](Self::prime31_lane)) and at least
+    /// [`band_min_sparse_percent`](Self::band_min_sparse_percent) of its reducer block's
+    /// entries are in rows stored sparse. Each target takes the row operations it takes
+    /// alone, so every batch, counter and basis is unchanged: at one worker the serial pass is
+    /// swept, and with more, design 2's pass against the reducer block. Ignored under
+    /// [`parallel_cascade`](Self::parallel_cascade) and [`sketch_zeros`](Self::sketch_zeros).
+    /// Off by default: an M39 candidate (`docs/research/m39-b-band.md`).
+    pub band: bool,
+    /// #1607: the share of a reducer block's entries, in percent, that must be in rows stored
+    /// sparse for [`band`](Self::band) to sweep the batch. A dense pivot read costs a band as
+    /// many vector steps a product as it costs one row, so a dense block has nothing to share.
+    /// `0` sweeps every lane batch.
+    pub band_min_sparse_percent: u32,
     /// #1076: end the run at a fixed signature degree and finish with conventional F4
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
     #[cfg(feature = "research-sigf4")]
@@ -319,6 +333,8 @@ impl Default for SigF4Options {
             table_prefetch: TablePrefetch::Off,
             lane_min_entries: 0,
             interreduction_lane: false,
+            band: false,
+            band_min_sparse_percent: 50,
             #[cfg(feature = "research-sigf4")]
             carry: None,
             #[cfg(feature = "research-reuse")]
@@ -430,6 +446,8 @@ pub struct SigF4Statistics {
     pub max_matrix_columns: usize,
     /// #1123: batches whose reducer block ran in a lane.
     pub lane_batches: usize,
+    /// #1607: target rows reduced in a band sweep ([`SigF4Options::band`]).
+    pub band_rows: usize,
     /// #1407: batches reduced in the field by scanning columns
     /// ([`SigF4Options::column_scan`]). Disjoint from `lane_batches`.
     pub scan_batches: usize,
