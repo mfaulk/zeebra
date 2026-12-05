@@ -19,8 +19,8 @@ use std::mem::size_of;
 pub const DEFAULT_BUDGET: usize = 64 << 20;
 
 /// The share of [`SigF4Options::max_live_bytes`](super::SigF4Options::max_live_bytes) the buffer
-/// may hold, as a divisor: its bytes are not charged against the limit, so it is kept small
-/// beside it.
+/// may hold, as a divisor. Its bytes are charged against the limit (#1634); the cap is the
+/// buffer's own, so that turning it on takes at most a sixteenth of the limit from the batches.
 const LIVE_SHARE: usize = 16;
 
 /// What the buffer did over a run.
@@ -126,7 +126,7 @@ pub(super) struct RowReuse {
 
 impl RowReuse {
     /// `None` without a budget, so the shipping path runs untouched. `budget` is in bytes of
-    /// handles a batch; under a live-byte limit the buffer holds at most a sixteenth of it.
+    /// handles a batch; under a live-byte limit it is at most a sixteenth of the limit.
     pub(super) fn new(budget: Option<usize>, live_limit: Option<usize>) -> Option<Self> {
         let bytes = budget?.min(live_limit.map_or(usize::MAX, |limit| limit / LIVE_SHARE));
         Some(Self {
@@ -177,6 +177,12 @@ impl RowReuse {
             at: at as u32,
             reducer,
         });
+    }
+
+    /// The bytes held through an elimination: the handles of the batch being reduced, which
+    /// [`Self::finish`] has made the buffer. They are charged with the batch's fixed bytes.
+    pub(super) fn held_bytes(&self) -> usize {
+        self.previous.bytes()
     }
 
     /// Ends a batch whose first-occurrence list is `work`: its rows become the buffer and the
@@ -348,6 +354,50 @@ mod tests {
         assert_eq!(bounded.budget, (1 << 20) / 16 / 2);
         let free = RowReuse::new(Some(DEFAULT_BUDGET), None).unwrap();
         assert_eq!(free.budget, DEFAULT_BUDGET / 2);
+    }
+
+    /// #1634: the buffer an elimination holds is charged against the live-byte limit with the
+    /// batch's fixed bytes, the same on either cascade: a limit the run fits exactly without the
+    /// buffer refuses it with the buffer, at one worker and at two.
+    #[test]
+    fn test_row_reuse_is_charged_against_the_live_byte_limit() {
+        use crate::grobner::{f4::F4Error, sigf4::SigF4Error};
+        let system = katsura::<6, Mersenne31>();
+        let at = |workers, row_reuse, limit: Option<usize>| {
+            let default = SigF4Options::default();
+            let options = SigF4Options {
+                workers,
+                parallel_cascade: workers > 1,
+                row_reuse,
+                max_live_bytes: limit.or(default.max_live_bytes),
+                ..default
+            };
+            sig_f4_reported(&system, GREVLEX, &options)
+        };
+        let on = Some(DEFAULT_BUDGET);
+        let (expected, off) = at(1, None, None);
+        let expected = expected.expect("the default limit suffices");
+        let plain = off.claim_peak_live_bytes;
+        let (_, with) = at(1, on, None);
+        let peak = with.claim_peak_live_bytes;
+        assert!(peak > plain, "the buffer is charged");
+        assert!(peak <= plain + with.row_reuse.peak_bytes as usize);
+        for workers in [1, 2] {
+            let (basis, s) = at(workers, on, None);
+            assert_eq!(basis.unwrap(), expected, "{workers} workers");
+            assert_eq!(s.claim_peak_live_bytes, peak, "{workers} workers");
+            let (basis, s) = at(workers, None, Some(plain));
+            assert_eq!(basis.unwrap(), expected, "{workers} workers");
+            assert_eq!(s.claim_peak_live_bytes, plain, "{workers} workers");
+            let (refused, _) = at(workers, on, Some(plain));
+            assert!(
+                matches!(
+                    refused,
+                    Err(SigF4Error::Budget(F4Error::TooManyLiveBytes { .. }))
+                ),
+                "{workers} workers"
+            );
+        }
     }
 
     /// At two workers on the parallel cascade the buffer serves rows and leaves the basis and the

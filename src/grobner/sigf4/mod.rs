@@ -225,8 +225,9 @@ pub struct SigF4Options {
     /// probe ([`row_reuse`]). The value is the bytes of handles a batch may keep; a row past it,
     /// or with a column past the first 2^16 of its batch, is built and not kept. Every batch,
     /// counter and basis is unchanged, at any [`workers`](Self::workers). The buffer's bytes are
-    /// not charged to [`max_live_bytes`](Self::max_live_bytes); under a limit it holds at most a
-    /// sixteenth of it. `None`, the default, is off (`docs/research/m39-u-flat-reuse.md`).
+    /// charged to [`max_live_bytes`](Self::max_live_bytes) with each batch's (#1634), the same on
+    /// either cascade, and under a limit its handles are at most a sixteenth of it. `None`, the
+    /// default, is off (`docs/research/m39-u-flat-reuse.md`).
     pub row_reuse: Option<usize>,
     /// #1410: hint the monomial table's slots and entries ahead of the symbolic stage's lookups
     /// ([`TablePrefetch`]). Every id, batch, counter and basis is unchanged; ignored while the

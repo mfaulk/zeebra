@@ -2135,7 +2135,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         } else {
             0
         };
-        if let Err(stop) = live.charge(batch_fixed_bytes(&block, entries)) {
+        if let Err(stop) = live.charge(self.fixed_bytes(&block, entries)) {
             return Err(self.abandon(&live, clock, stop));
         }
         #[cfg(feature = "research-sigf4-split")]
@@ -2776,6 +2776,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         sparse * 100 >= all * u64::from(self.options.band_min_sparse_percent)
     }
 
+    /// The bytes a batch holds from its first row operation to its last, on either cascade:
+    /// [`batch_fixed_bytes`] and, under [`SigF4Options::row_reuse`], the buffer of its row
+    /// handles (#1634).
+    fn fixed_bytes(&self, block: &ReducerBlock<'_, N, F>, entries: usize) -> usize {
+        let held = self.row_reuse.as_ref().map_or(0, RowReuse::held_bytes);
+        batch_fixed_bytes(block, entries) + held
+    }
+
     /// #961's promotion test for an element of signature `t` with lead column `lead`: the
     /// reducer row there, when it has `t`'s degree, a larger signature, is not yet a target of the
     /// batch, and no known syzygy covers it.
@@ -2813,7 +2821,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         clock: Instant,
         entries: usize,
     ) -> Result<Option<Vec<(Signature<N>, Terms<N, F>)>>, SigF4Error> {
-        let rows_bytes = batch_fixed_bytes(block, entries);
+        let rows_bytes = self.fixed_bytes(block, entries);
         let job = Claim {
             block,
             targets,
