@@ -33,6 +33,7 @@ impl<const N: usize> Signature<N> {
         self.index == other.index && divides(&self.mono, &other.mono)
     }
 
+    #[inline]
     pub fn times(&self, t: &Monomial<N>) -> Self {
         Self::new(self.mono * t, self.index)
     }
@@ -51,6 +52,7 @@ pub fn divides<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
 ///
 /// Not `f4::divmask`'s 32-bit calibrated mask: shifted signatures outgrow any calibration taken
 /// from the input, and at `N = 12` the wider band keeps five exponent levels per variable.
+#[inline]
 pub fn mask<const N: usize>(m: &Monomial<N>) -> u64 {
     let band = (64 / N.max(1)).max(1);
     let full = if band >= 64 {

@@ -8,6 +8,10 @@ use std::ops;
 impl<const N: usize> ops::Mul<&Monomial<N>> for &Monomial<N> {
     type Output = Monomial<N>;
 
+    // `#[inline]` is load-bearing (#1626): without it this is one shared instance a shape, inlined
+    // into another codegen unit only at the optimizer's discretion, and a merge that touched no
+    // caller left it out of line at 9 to 11 variables for 9-17% of a Noon run.
+    #[inline]
     fn mul(self, rhs: &Monomial<N>) -> Self::Output {
         // Checked in every build, not only where `overflow-checks` is on. A wrapped exponent is not
         // a large monomial, it is a *different* monomial, so a release build would silently
@@ -33,6 +37,7 @@ impl_mul_variants!([const N: usize], Monomial<N>);
 
 impl<const N: usize> Monomial<N> {
     /// `self / rhs`, or `None` when `rhs` does not divide `self`.
+    #[inline]
     pub fn checked_div(&self, rhs: &Self) -> Option<Self> {
         // Every variable is compared and the verdict taken once, with no exit per variable, so
         // the comparison and the subtraction vectorize (#1411). A wrapped difference is discarded
