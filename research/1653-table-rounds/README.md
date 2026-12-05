@@ -2,14 +2,16 @@
 
 The note is [`docs/research/1653-round-table.md`](../../docs/research/1653-round-table.md).
 
-The note's header names the commit. `counts.md` is counts; the note's timings are development
-reads and no gate's.
+The note's header names the commit. `counts.md` is counts; the note's §5 timings are development
+reads and no gate's. §8 is the gate read, and it fails on the reader clause.
 
 | File | What |
 |---|---|
 | `screen.py` | `capture` writes the five kernel rows' lookup traces, `manifest` writes the `bench-job` manifest of #1652's screen, `verdict` reads a finished screen under the gate |
 | `traces.sha256` | What `capture` printed: each trace's basis, size and SHA-256. The traces are not committed (26 to 116 MB each, 275 MB together); the capture is deterministic, and two processes wrote identical files |
 | `counts.md` | What `table_screen --counts-only` printed for the five traces, as the note quotes it |
+| `screen.jsonl` | The gate read (#1652 step 1, note §8): `bench-job` `b2b3c5c65cc3`, one `table-screen-v1` reply line a process, five clean and none flagged. `screen.py verdict --lines` wants one file a process; split it by line to re-read the verdict |
+| `screen-manifest.json`, `screen-report.md` | That job's manifest as submitted and `bench-job report`'s provenance for it |
 
 ## The instruments
 

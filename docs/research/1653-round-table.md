@@ -1,10 +1,12 @@
 # A monomial table many workers read and one thread writes (#1653)
 
-**Status:** built and tested 2026-12-05; the gate is not read. The table, its tests, the lookup
-traces and the replay harness are in the tree behind two research features. The engine does not
-use any of it: the shipped one-worker path is the shipped table, unchanged. M40's gate for this
-step ("S's step 1", `docs/MILESTONE-SERIAL-STAGES.md` §6) is a bench-host read and is #1652's to
-take; §7 is its recipe.
+**Status:** built and tested 2026-12-05; **the gate was read the same day and FAILS** (§8). The
+8-worker replay is 2.9× to 4.7× the one-thread replay on all four gate rows, in every one of five
+processes; the one-thread reader is 1.048× the shipped table on Eco-13 and 1.039× on dense MQ-12
+against a rule of 1.03. The table, its tests, the lookup traces and the replay harness are in the
+tree behind two research features. The engine does not use any of it: the shipped one-worker path
+is the shipped table, unchanged. M40's gate for this step ("S's step 1",
+`docs/MILESTONE-SERIAL-STAGES.md` §6) is a bench-host read; §7 is its recipe and §8 the read.
 
 **Measured at:** `af100566` (tag `measured/1653-round-table`: `main` at `4851f729` plus this
 work). `examples/table_screen` built `--release --locked --features research-table-rounds` (Thin
@@ -13,7 +15,12 @@ directory; binary SHA-256 `a01c81e4d81927b1…`. §2 and §4 are counts, determi
 last column. The traces were captured by `examples/m34_matrix` built at the same
 commit with `--features research-table-trace,m34-narrow-shapes`.
 
-**Mode:** §5 is a development read and no gate's. The shared 64-core host under other sessions'
+§8 is the same commit rebuilt by the same recipe for #1652, to the same binary SHA-256; `bench-job`
+`b2b3c5c65cc3`.
+
+**Mode:** §8 is the gate read: a dev-mode `bench-job` on the bench host, CPUs 8-15 under a
+CCD-scoped reservation, five processes, none flagged as contaminated. §5 is a development read and
+no gate's. The shared 64-core host under other sessions'
 load (load average 10 to 30), `taskset -c 40-47`, one process, not reserved, not queued. Its
 ratios are indicative; a ratio within 0.05 of a threshold says nothing either way.
 
@@ -171,3 +178,87 @@ of about 100 s each on eight CPUs: under ten minutes of host time. `verdict` rea
 
 The second cargo build replaces the first's library in the target directory; the capture binary
 is copied out first for that reason, and the screen binary carries no recorder.
+
+## 8. The gate read (#1652 step 1): FAIL on the reader clause
+
+`bench-job` `b2b3c5c65cc3` (dev mode, CPUs 8-15, CCD-scoped reservation), §7's recipe with nothing
+changed: the traces matched `traces.sha256`, the binary matched the header's SHA-256. Five
+processes of 94 s, 7.8 minutes of the host; five clean, none flagged. The verdict is `screen.py
+verdict`'s, under the reading of the gate in its header. Data:
+[`screen.jsonl`](../../research/1653-table-rounds/screen.jsonl), one reply line a process.
+
+| Clause (plan §6) | Read | |
+|---|---|---|
+| 8 workers at least 2.5× the one-thread replay on two of the four rows | 2.75× to 4.83× on four of four, against either one-thread arm | **pass** |
+| Stable across five processes | every process at 2.5× or more on all four rows; the least is dense MQ-12's 2.537 | **pass** |
+| One-thread replay of the new table within 1.03× of the shipped table's | Eco-13 1.048, dense MQ-12 1.039; Katsura-13 1.017, Chandrasekhar-H 13 1.014 | **FAIL** |
+| **S's step 1** | | **FAIL** |
+
+Medians over the five processes of each process's median over five rounds; `[least, most]` is
+over processes.
+
+| Trace | rounds@1 / rounds@8 | [least, most] | shipped / rounds@8 | [least, most] | rounds@1 / shipped | [least, most] |
+|---|--:|--:|--:|--:|--:|--:|
+| Eco-13 | 3.851 | [3.720, 4.001] | 3.814 | [3.457, 4.016] | **1.048** | [0.960, 1.119] |
+| Katsura-13 | 4.708 | [4.438, 4.886] | 4.831 | [4.151, 5.191] | 1.017 | [0.934, 1.060] |
+| Chandrasekhar-H 13 | 4.367 | [4.173, 4.606] | 4.613 | [3.977, 4.656] | 1.014 | [0.920, 1.051] |
+| dense MQ-12 | 2.858 | [2.597, 2.937] | 2.749 | [2.537, 2.772] | **1.039** | [1.019, 1.087] |
+| Noon-9 (not a gate row) | 1.562 | [1.506, 1.674] | 1.388 | [1.361, 1.450] | 1.138 | [1.109, 1.150] |
+
+The reader ratio in each process, in the order they ran:
+
+| Trace | 1 | 2 | 3 | 4 | 5 |
+|---|--:|--:|--:|--:|--:|
+| Eco-13 | 0.961 | 1.119 | 1.048 | 0.960 | 1.063 |
+| Katsura-13 | 0.934 | 1.060 | 1.017 | 0.943 | 1.030 |
+| Chandrasekhar-H 13 | 0.951 | 1.051 | 1.019 | 0.920 | 1.014 |
+| dense MQ-12 | 1.039 | 1.024 | 1.087 | 1.019 | 1.081 |
+
+- **The fail is the gate's as declared, by 0.018 and 0.009.** It is reported as it reads and
+  nothing was re-run or re-cut.
+- **Five processes do not resolve the reader to 0.03 on three rows.** Processes 1 and 4 read the
+  new table 4% to 8% *faster* than the shipped one on Eco-13, Katsura-13 and Chandrasekhar-H 13
+  at once, and processes 2, 3 and 5 read it 1% to 12% slower: the ratio moves with the process,
+  across a range four to five times the tolerance. Dense MQ-12 does not share that: all five of
+  its processes read slower, 1.019 to 1.087. So MQ-12's miss is the better established of the
+  two, and it is the row that defers most (10.35% of lookups, §4).
+- **§5 foresaw this arm's fail and what it would mean for the engine**: at one worker the stage
+  can keep the shipped lookups, as `--min-terms` does for a narrow round, and the reader's cost
+  would then be paid only above one worker, where the first two clauses read it. That is an
+  argument about step 2's design. It is not what the gate reads, and the gate is not re-read
+  here under it. Whether the reader clause should gate a path one worker would not take is the
+  owner's decision (plan §8: a failed go rule returns the package's hours).
+
+**What is left serial at 8 workers.** Medians of the process medians, in milliseconds; the merge
+is inside the rows clock.
+
+| Trace | rows@1 | rows@8 | rows alone | merge@8 | sort and renumbering@8 | its share of the 8-worker replay |
+|---|--:|--:|--:|--:|--:|--:|
+| Eco-13 | 802 | 153 | 5.3× | 5.6 | 63 | 29% |
+| Katsura-13 | 1,438 | 233 | 6.2× | 3.7 | 81 | 26% |
+| Chandrasekhar-H 13 | 2,244 | 406 | 5.5× | 7.5 | 119 | 23% |
+| dense MQ-12 | 666 | 214 | 3.1× | 1.3 | 30 | 12% |
+| Noon-9 | 204 | 87 | 2.3× | 11.1 | 96 | 52% |
+
+The sort with its renumbering is the serial remainder on three gate rows. On dense MQ-12 it is
+not: the rows themselves stop at 3.1× on eight workers, where the census's bound for them is 8.
+That is the memory effect plan §10 named, on the row with the longest rows (1,129 terms a
+column).
+
+**What the screen does not cover, and whether it could change the verdict (#1669).** The screen
+replays products, lookups, the merge, the sort and the renumbering. It does not replay the
+reducer searches, which #1652's text asks for. The census clocked the searches at 3.7% of the
+one-thread stage on Eco-13, 2.1% on Katsura-13, 2.8% on Chandrasekhar-H 13 and 1.0% on dense
+MQ-12 ([`1636-symbolic-census.md`](1636-symbolic-census.md) §6; a laptop's split build, shares
+only).
+
+- **It cannot turn the fail into a pass.** At one thread both arms would run the same searches,
+  which adds the same time to both sides of the reader ratio: 1.048 becomes 1.046 on Eco-13 and
+  1.039 stays 1.039 on dense MQ-12.
+- **It could not have turned the speedup clause into a fail at those shares.** With the searches
+  added and given no speedup at all, the medians become 3.45× (Eco-13), 4.37× (Katsura-13),
+  3.99× (Chandrasekhar-H 13) and 2.70× (dense MQ-12), and the least process on MQ-12 is 2.50×.
+  For fewer than two rows to hold 2.5×, the searches would have to be 19% of the stage or more
+  on three rows, five to nine times the census's shares.
+- So #1669 is not needed to read this gate. It stays open for what it says: whether a round's
+  searches scale on the team is unmeasured.
