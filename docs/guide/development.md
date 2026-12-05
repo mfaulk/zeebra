@@ -564,7 +564,9 @@ figure on a multi-limb field says which profile it was built with.
   30% slower to build under `release-fat` for no benefit. Under `release` it is a different
   binary of the same commit: #1626 read one 5–18% slower than the `CARGO_INCREMENTAL=0` build
   on rows of 9 to 11 variables, the monomial product left out of line
-  ([`1626-main-vs-z0.md`](../research/1626-main-vs-z0.md)). The build stamp does not record it.
+  ([`1626-main-vs-z0.md`](../research/1626-main-vs-z0.md)). The build stamp records it as
+  `incremental=…` and `tools/bench-job` refuses an incremental arm beside a non-incremental one
+  (#1629; `docs/guide/benchmarking.md`, *Incremental compilation*).
   Left at 1 it is fine for running tests and unmeasured examples, and the table above says what
   it saves per edit.
 
@@ -578,7 +580,7 @@ binary links with `-C lto=thin -C codegen-units=16`; under `release-fat` the lib
 `ci-release` (opt-level 2, no LTO, 16 units) is CI's test profile and takes no measurements.
 
 Which profile a figure was taken under is recorded, not assumed: `build.rs` resolves the concrete
-`lto`, `codegen-units` and `opt-level` of the profile being built, and `zeebra::util::build_profile()`
+`lto`, `codegen-units`, `opt-level` and `incremental` of the profile being built, and `zeebra::util::build_profile()`
 returns them for a measurement record's `build` field. Override profile settings through
 `CARGO_PROFILE_<NAME>_<KEY>` or the manifest, which the stamp reads; a `--config` override is only
 partly visible to it (`docs/research/external-comparison-protocol.md` §10.4). The same stamp is

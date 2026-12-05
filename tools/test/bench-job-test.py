@@ -39,6 +39,10 @@ esac
 FAT = 'profile=release-fat; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false; rustflags=none'
 THIN = 'profile=release; opt-level=3; lto=thin; codegen-units=16; debug-assertions=false; rustflags=none'
 SLOW = 'profile=release; opt-level=3; lto=off; codegen-units=16; debug-assertions=false; rustflags=none'
+# The stamp since #1629, which records whether cargo compiled incrementally; THIN and FAT predate it.
+THIN_NON_INCREMENTAL = THIN.replace('; rustflags', '; incremental=false; rustflags')
+THIN_INCREMENTAL = THIN.replace('; rustflags', '; incremental=true; rustflags')
+MODES = ('dev', 'publication')
 # LANE_LOG records what each launch asked for; FAKE_GRANT is the lane a lane-offering run is given,
 # as tools/benchlock.sh would export it.
 FAKE_RESERVE = ('#!/bin/sh\n[ "$1" = run ] || exit 64\ncpus="$3"\nshift 3\n'
@@ -575,6 +579,68 @@ class BenchJobTest(unittest.TestCase):
         job = self.job(m)
         md = self.cli('report', job, check=0).stdout
         self.assertIn('unverified: commit predates the stamp', md)
+
+    def paired(self, first, second, mode='dev'):
+        """A one-repetition manifest whose arms `a` and `b` embed the stamps `first` and `second`."""
+        m = self.manifest(mode=mode, reps=1)
+        for arm, stamp in zip(m['arms'], (first, second)):
+            child = self.child.parent / f"child-{arm['name']}"
+            child.write_text(CHILD.split('# zeebra-build-profile')[0] + f'# zeebra-build-profile: {stamp}\n')
+            child.chmod(0o755)
+            arm.update(binary=str(child), sha256=sha(child))
+        return m
+
+    # An incremental arm beside a non-incremental one is refused in dev mode too: the ratio is not of the commit (#1629).
+    def test_submit_refuses_an_incremental_arm_beside_a_non_incremental_one(self):
+        r = self.submit(self.paired(THIN_INCREMENTAL, THIN_NON_INCREMENTAL))
+        self.assertEqual(r.returncode, 64, r.stderr)
+        self.assertIn('a: incremental=true', r.stderr)
+        self.assertIn('b: incremental=false', r.stderr)
+        self.assertIn('CARGO_INCREMENTAL=0', r.stderr)
+        self.assertFalse(any(p.is_dir() for p in self.jobs.glob('*')) if self.jobs.exists() else False)
+
+    # A dev job that measures the incremental build on purpose says so on that arm, and the report shows the difference (#1629).
+    def test_dev_mode_takes_a_declared_incremental_arm(self):
+        m = self.paired(THIN_INCREMENTAL, THIN_NON_INCREMENTAL)
+        m['arms'][1]['build']['incremental_deliberate'] = 'on the wrong arm'
+        self.assertEqual(self.submit(m).returncode, 64)
+        del m['arms'][1]['build']['incremental_deliberate']
+        m['arms'][0]['build']['incremental_deliberate'] = 'reads what the incremental build costs (#1626)'
+        job = self.job(m)
+        doc = json.loads(self.cli('report', job, '--json', check=0).stdout)
+        self.assertEqual([a['incremental'] for a in doc['provenance']['arms']], [['true'], ['false']])
+        self.assertIn('incremental compilation differs: a true; b false', self.cli('report', job, check=0).stdout)
+
+    # A publication figure never comes from an incremental build, alone or declared (#1629).
+    def test_publication_refuses_an_incremental_build(self):
+        m = self.paired(THIN_INCREMENTAL, THIN_INCREMENTAL, mode='publication')
+        for arm in m['arms']:
+            arm['build']['incremental_deliberate'] = 'declared'
+        r = self.submit(m)
+        self.assertEqual(r.returncode, 64, r.stderr)
+        self.assertIn('built incrementally', r.stderr)
+        self.assertIn('CARGO_INCREMENTAL=0', r.stderr)
+
+    # A stamp from before #1629 records nothing: beside a recorded arm it is flagged at submit and in the report, never refused.
+    def test_a_stamp_without_the_setting_is_flagged_not_refused(self):
+        for mode in ('dev', 'publication'):
+            m = self.paired(THIN, THIN_NON_INCREMENTAL, mode=mode)
+            m['run']['repetitions'] = 1 + MODES.index(mode)  # two manifests, so two jobs
+            r = self.submit(m)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn('a: incremental not recorded', r.stderr)
+            job = r.stdout.split()[-1]
+            self.assertIn('incremental compilation differs: a not recorded; b false',
+                          self.cli('report', job, check=0).stdout)
+
+    # Arms that record the same setting, or none at all, are neither refused nor flagged (#1629).
+    def test_matching_incremental_settings_are_not_flagged(self):
+        for reps, stamp in ((1, THIN_NON_INCREMENTAL), (2, THIN)):
+            m = self.paired(stamp, stamp, mode='publication')
+            m['run']['repetitions'] = reps
+            r = self.submit(m)
+            self.assertEqual((r.returncode, r.stderr), (0, ''))
+            self.assertNotIn('incremental compilation', self.cli('report', r.stdout.split()[-1], check=0).stdout)
 
     # Development mode takes the fast profile, and still records what the binary says it is.
     def test_dev_mode_accepts_and_records_the_fast_profile(self):

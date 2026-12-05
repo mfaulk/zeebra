@@ -15,7 +15,7 @@ mod resolve;
 
 /// The concrete build profile, e.g.
 /// `profile=release; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false;
-/// rustflags=-C target-cpu=x86-64-v3`. A build with the `m34-narrow-shapes` feature ends with
+/// incremental=false; rustflags=-C target-cpu=x86-64-v3`. A build with the `m34-narrow-shapes` feature ends with
 /// `; shape-set=m34-narrow` (#1574).
 ///
 /// Measurement records put this in `Environment::build`, so two figures from different profiles
@@ -87,7 +87,7 @@ lto = "off"
         assert_eq!(
             release,
             "profile=release; opt-level=3; lto=thin; codegen-units=16; debug-assertions=false; \
-             rustflags=-C target-cpu=x86-64-v3"
+             incremental=false; rustflags=-C target-cpu=x86-64-v3"
         );
         assert!(fat.contains("lto=fat; codegen-units=1"), "{fat}");
         // Inherited, not restated: `release-fat` takes `opt-level` from `release`'s built-in.
@@ -156,6 +156,38 @@ lto = "off"
         .is_err());
     }
 
+    /// `CARGO_INCREMENTAL` overrides the profile either way, and only `1` turns it on (#1629).
+    #[test]
+    fn test_the_stamp_records_incremental_compilation() {
+        let set = |value: &'static str| {
+            move |name: &str| (name == "CARGO_INCREMENTAL").then(|| value.to_string())
+        };
+        assert!(stamp_of("release", &no_env).contains("; incremental=false; "));
+        assert!(stamp_of("release", &set("1")).contains("; incremental=true; "));
+        assert!(stamp_of("release-fat", &set("1")).contains("; incremental=true; "));
+        assert!(stamp_of("release", &set("0")).contains("; incremental=false; "));
+        assert!(stamp_of("release", &set("true")).contains("; incremental=false; "));
+        let dev = |env: &dyn Fn(&str) -> Option<String>| resolve(MANIFEST, "dev", env).unwrap();
+        assert_eq!(dev(&no_env).incremental, "true");
+        assert_eq!(dev(&set("0")).incremental, "false");
+        // The profile's own key is read like any other when the variable is unset.
+        let profile =
+            |name: &str| (name == "CARGO_PROFILE_RELEASE_INCREMENTAL").then(|| "true".to_string());
+        assert_eq!(
+            resolve(MANIFEST, "release-fat", &profile)
+                .unwrap()
+                .incremental,
+            "true"
+        );
+        let watched = watched_variables(MANIFEST, "release-fat", &no_env);
+        for variable in ["CARGO_INCREMENTAL", "CARGO_PROFILE_RELEASE_INCREMENTAL"] {
+            assert!(
+                watched.iter().any(|w| w == variable),
+                "{variable} not in {watched:?}"
+            );
+        }
+    }
+
     /// An override the resolver cannot see shows up as a disagreement with cargo's own opt-level.
     #[test]
     fn test_an_unseen_override_is_reported_not_hidden() {
@@ -220,6 +252,10 @@ lto = "off"
         assert!(stamp.starts_with("profile="), "{stamp}");
         assert!(
             stamp.contains("; lto=") && stamp.contains("; codegen-units="),
+            "{stamp}"
+        );
+        assert!(
+            stamp.contains("; incremental=true; ") || stamp.contains("; incremental=false; "),
             "{stamp}"
         );
         assert_eq!(

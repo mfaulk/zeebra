@@ -740,10 +740,11 @@ parallel profile, after which a row taken before the switch and a row taken afte
 overrides at build time, and `zeebra::util::build_profile()` returns them as
 
 ```text
-profile=release; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false; rustflags=-C target-cpu=x86-64-v3
+profile=release; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false; incremental=false; rustflags=-C target-cpu=x86-64-v3
 ```
 
-which every harness writes into `Environment::build` (#1172). An override the resolver cannot see —
+which every harness writes into `Environment::build` (#1172). `incremental=` is there from #1629
+on, from `CARGO_INCREMENTAL` and the profile; a stamp without it records nothing about the setting. An override the resolver cannot see —
 `--config 'profile.….'` or a profile table in `.cargo/config.toml` — shows up as a disagreement with
 cargo's own `OPT_LEVEL` and is printed as `UNSEEN OVERRIDE` rather than hidden; an `lto` or
 `codegen-units` override by those routes alone is not caught, so set profile overrides through the

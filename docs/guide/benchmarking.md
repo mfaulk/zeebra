@@ -454,8 +454,9 @@ Rules that follow:
   and is unaffected; rebuild after rebasing over it and `target/release/` is the thin build.
 
 The profile is read from the binary, not taken from the caller. Every artifact linking `zeebra`
-embeds a `zeebra-build-profile: profile=…; opt-level=…; lto=…; codegen-units=…` line
-(`src/util/build_profile.rs`), and `tools/bench-job submit` reads it:
+embeds a `zeebra-build-profile: profile=…; opt-level=…; lto=…; codegen-units=…;
+debug-assertions=…; incremental=…; rustflags=…` line (`src/util/build_profile.rs`), and
+`tools/bench-job submit` reads it:
 
 - A **publication** job is refused at submit unless every Zeebra arm's stamp reads `opt-level=3`
   with either `lto=thin; codegen-units=16` or `lto=fat; codegen-units=1`, and names the profile its
@@ -472,17 +473,42 @@ embeds a `zeebra-build-profile: profile=…; opt-level=…; lto=…; codegen-uni
   older commit is the intended use. The report then prints `unverified: <reason>` for that arm.
 - A comparand arm (`build.comparand`) carries no Zeebra stamp and is accepted on its provenance; if
   it does embed one, the same settings rule applies.
-- In **dev** mode nothing is refused. In both modes the stamps are saved in the job directory as
-  `builds.json`, `report` prints them in the provenance table as *built as*, and `scoreboard` writes
-  the stamp, when there is exactly one, as the row's `environment.build`.
+- In **dev** mode none of the rules above refuses a job. In both modes the stamps are saved in the
+  job directory as `builds.json`, `report` prints them in the provenance table as *built as*, and
+  `scoreboard` writes the stamp, when there is exactly one, as the row's `environment.build`.
 
 Check a binary by hand with `strings -a <binary> | grep zeebra-build-profile`.
 
-One setting the stamp does not carry: build a measured binary with `CARGO_INCREMENTAL=0`. The
-development workstation's shells export `CARGO_INCREMENTAL=1`, which overrides the profile and makes
-a `--release` or `--profile release-fat` build incremental. Under `release` that binary read
-5–18% slower on rows of 9 to 11 variables, and a ratio against a non-incremental arm is not a
-measurement of the commit ([`1626-main-vs-z0.md`](../research/1626-main-vs-z0.md)).
+#### Incremental compilation (#1629)
+
+Build a measured binary with `CARGO_INCREMENTAL=0`, in an empty target directory. The development
+workstation's shells export `CARGO_INCREMENTAL=1`, which overrides the profile and makes a
+`--release` or `--profile release-fat` build incremental. Under `release` that binary read 5–18%
+slower on rows of 9 to 11 variables, and a ratio against a non-incremental arm is not a measurement
+of the commit ([`1626-main-vs-z0.md`](../research/1626-main-vs-z0.md)).
+
+The stamp records it as `incremental=true` or `incremental=false`, resolved as cargo resolves it:
+`CARGO_INCREMENTAL` when set (only `1` turns it on), else the profile's `incremental` key, which is
+`false` under `release` and `true` under `dev`. `tools/bench-job submit` reads it in **both** modes,
+because #1626's arms were a dev job:
+
+- A job that sets an `incremental=true` arm beside an `incremental=false` one is refused.
+- A **publication** job is refused on any `incremental=true` arm, alone or not.
+- A **dev** job that reads the incremental build on purpose says why on that arm, in
+  `build.incremental_deliberate` (a sentence). Publication mode has no such key.
+- A stamp written before #1629 has no `incremental=` field, and that is read as *not recorded*,
+  not as `false`. The arm is accepted, so a baseline frozen earlier still pairs with a new arm
+  (M39's Z0, `6cf14a21`, is one). Beside an arm that does record the setting, `submit` prints a
+  `note:` naming it and `report` prints `incremental compilation differs: …` under the provenance
+  table. How that binary was built is then the caller's to check. `report --json` carries each
+  arm's reading as `provenance.arms[].incremental`.
+
+Two limits. A `build.incremental` set in a cargo config file is not visible to a build script, so
+the stamp reads the profile's value there; nothing in this repository sets it. And for a binary
+with no field, the symbols still tell: cargo hashes the profile into the crate hash, so an
+incremental build's mangled names differ from a non-incremental build's of the same commit
+(`nm <binary> | grep -m1 zeebra`, compared with a build whose setting is known;
+[`1626-main-vs-z0.md`](../research/1626-main-vs-z0.md) §1).
 
 ### Fixed clock (#954)
 

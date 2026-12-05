@@ -7,6 +7,13 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+### Changed
+
+- `util::build_profile()` and the stamp embedded in every artifact carry `incremental=true` or
+  `incremental=false` before `rustflags=` (#1629): whether cargo compiled the build incrementally,
+  from `CARGO_INCREMENTAL` and the profile. `tools/bench-job` refuses an incremental arm beside a
+  non-incremental one (`docs/guide/benchmarking.md`, *Incremental compilation*).
+
 ## [0.5.0] - 2026-12-05
 
 ### Added
