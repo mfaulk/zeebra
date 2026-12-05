@@ -15,7 +15,7 @@
 //! Insertion makes every pair of a new element with an older one, asks the syzygy store whether
 //! the pair's signature is covered, and inserts the pair's Koszul signature. The store is the
 //! only thing one pair writes and another reads, so the census logs a round's store calls and
-//! replays them ([`replay`]) against the store as it stood when the round began. The store is
+//! replays them (`replay`) against the store as it stood when the round began. The store is
 //! one bucket a signature index and a call touches its own bucket only, so the replay also
 //! clocks each index's calls by themselves.
 
@@ -62,7 +62,7 @@ pub(super) enum Op<const N: usize> {
     Insert(Signature<N>),
 }
 
-/// What [`replay`] found in one round's store calls.
+/// What `replay` found in one round's store calls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StoreCounts {
     pub queries: usize,
