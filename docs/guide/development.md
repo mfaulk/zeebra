@@ -275,6 +275,8 @@ cargo bench --profile ci-release -- --test
 as paired one-worker arms of one development-mode job with
 `research/1602-main-vs-z0/chain.py manifest` (its README has the commands; about fifteen bench
 minutes). The change merges only if no row's interval lies wholly above 1.01 of the baseline.
+M39's baseline is `6cf14a21` (tag `measured/1605-z0`); its binary hash and recipe are in
+[`research/1605-m39-a/README.md`](../../research/1605-m39-a/README.md).
 Equal digests do not show this: `packed_keys` merged off with equal digests and cost the default
 route 1.0–4.6%.
 
