@@ -21,6 +21,25 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M39**, [bands, row reuse and where the workers stall](../MILESTONE-BAND-ELIMINATION.md#13-integration-report-1610),
+  reported as *band*: one change adopted (measured at `55320494`, untouched BabyBear rows, bench
+  host, both sides built with `--release`, grobx 0.202.1):
+  - The four-row band is on by default. At BabyBear and one worker the exact dispatcher is
+    1.02–1.66× behind grobx's exact arm, Noon-10 aside (0.33), where M38 read 1.43–2.16×, and
+    1.02–2.72× behind its default. Katsura-13, Eco-14 and Chandrasekhar-H 14 are within 6% of
+    the exact arm.
+  - Paired against the milestone's frozen baseline the band is 1.26× on Chandrasekhar-H, 1.52×
+    on Eco and 1.75× on Katsura. It does not move Noon, and dense MQ stays at 1.50 and 1.66×
+    behind, with dense MQ-12 2% slower than the baseline (#1643).
+  - No row at 2⁶⁴ − 59 is more than 0.6% slower than the baseline (eleven rows).
+  - With each engine at its fastest count the exact dispatcher is 2.0–3.0× behind grobx's exact
+    arm on twelve of thirteen rows (reported, not scored). The band runs at one worker only, so
+    on Eco one worker is now Zeebra's fastest count (#1641).
+  - The multicore deficit is attributed by stage at 2³¹ − 1 (measured at `33d3a80a`): at 8
+    workers 62–83% of Zeebra's call is serial, and symbolic preprocessing is the first or second
+    serial part on every row.
+  - Row reuse (1.03–1.04× against a bar of 1.05×) and packed monomial keys were read and not
+    adopted; both stay off.
 - **M38**, [the exact 31-bit quadrant](../MILESTONE-SPARSE-LANE.md#13-integration-report-1573),
   reported as research delivered with nothing adopted (measured at `a12af7bd`, untouched BabyBear
   rows, bench host, both sides built with `--release`). grobx is now 0.202.1, multi-threaded,
