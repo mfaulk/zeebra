@@ -30,7 +30,8 @@ change to `y` may break the public API.
   its targets four to a sweep, one 256-bit step per pivot entry where the CPU has AVX2.
   `F4Lanes::signature_band` sets it under `GradedEngine::Adaptive`, and
   `SigF4Statistics::band_rows` counts the rows swept. The basis and every work counter are
-  unchanged (`docs/research/m39-b-band.md`). On by default; see *Changed*.
+  unchanged (`docs/research/m39-b-band.md`). On by default; see *Changed*. Breaking: an
+  exhaustive `SigF4Options`, `F4Lanes` or `SigF4Statistics` literal needs the new fields.
 - `SigF4Options::interreduction_lane` (#1571), off by default: the signature engine's final
   interreduction sweeps in the 31-bit lane over a prime above 46,337 and below 2^31. The basis and
   every counter are unchanged (`docs/research/m38-n-interreduction.md`).
@@ -69,8 +70,10 @@ change to `y` may break the public API.
   half sparse-stored. The basis, the batches and the work counters are those of the switch off;
   more than one worker, 64-bit primes and the randomized zero test run as before. Measured
   1.22× on Chandrasekhar-H and 1.54× on Eco at 2³¹ − 1 against the milestone baseline
-  (`docs/research/m39-b-band.md`); `band: false` or `signature_band: false` restores the one-row
-  pass.
+  (`docs/research/m39-b-band.md`), and 1.26× on Chandrasekhar-H, 1.52× on Eco and 1.75× on
+  Katsura at BabyBear, with dense MQ-12 2% slower
+  (`docs/MILESTONE-BAND-ELIMINATION.md` §13.3, measured at `55320494`); `band: false` or
+  `signature_band: false` restores the one-row pass.
 - The four-row band takes a NEON step on aarch64 (#1640), where it had run the one-row step on
   each of a cell's four rows. On an Apple M4 Pro at 2³¹ − 1 and one worker that step read 0.98×
   of the band off on Katsura-12; the NEON step reads 1.28× on Katsura-12 and Eco-12 and 1.14× on
