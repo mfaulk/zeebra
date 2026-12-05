@@ -569,6 +569,10 @@ figure on a multi-limb field says which profile it was built with.
   (#1629; `docs/guide/benchmarking.md`, *Incremental compilation*).
   Left at 1 it is fine for running tests and unmeasured examples, and the table above says what
   it saves per edit.
+- **On the bench host, run `tools/bench-job quiet-needed` before starting a build.** Exit 0 lists
+  the publication jobs that are running or that the drain is holding for a quiet machine; a
+  compiler started then holds or contaminates them, so wait (#1623; `docs/guide/benchmarking.md`,
+  *Submitting a benchmark job*). Exit 1 means none.
 
 Observed on rustc 1.99.1 with `cargo build -v` (#1173, at `12d80b2b` with the profile change
 applied): under `release` and `bench` the library

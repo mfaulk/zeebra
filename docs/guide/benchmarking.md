@@ -698,6 +698,7 @@ tools/bench-reserve.sh reserve                # the job runs inside a reservatio
 setsid nohup tools/bench-job run <job-id> > /buildcache/bench-jobs/<job-id>.log 2>&1 < /dev/null &
 tools/bench-job status [<job-id>] [--json]     # queued, running, done, cancelled, refused, failed, interrupted
 tools/bench-job cancel <job-id>               # stops within 10 s (SIGINT to the child)
+tools/bench-job quiet-needed                  # rc 0 and the jobs when a build would hold a publication job
 tools/bench-job resume <job-id> [--force-uncancel]
 tools/bench-job report <job-id> [--json] [--baseline ARM] [--bound 1.05] [--references refs.json]
 tools/bench-job scoreboard <job-id> [--scored ARM] [--references refs.json] [--attempt-digests d.json] \
@@ -779,17 +780,39 @@ journalctl --user -u zeebra-bench-drain -f          # one line per job started, 
   or interrupted job is left for whoever reads its log.
 - **A publication job starts only when its start conditions hold.** While they fail the job is
   logged as held: no reservation is taken and no `mode-refused` record is written.
+- **A held job is tried again as soon as another job ends**, oldest first, before any job
+  submitted later (#1623). The same goes for a job whose own run stopped `mode-refused`. So a
+  held job waits for at most the one job that started while it was held, not for every job
+  submitted during the pass. Jobs that are refused one after another are not restarted until the
+  next pass.
 - **The reservation is the drain's only while it has work.** It reserves the default CCDs when a
   job is about to start and none are reserved, and releases them when no job is left to start. A
   reservation that already stood is used and left standing. A job whose `run.cpus` lie outside the
   reservation fails to start and is not taken again.
-- **Each job gets one start per pass** and its output goes to `<jobs root>/<job-id>.log`. Without
-  `--once` the drain sleeps `--poll` seconds (default 300) between passes. `--once` exits 0 when
-  nothing is left to start and 1 when a job is still held.
+- **A pass ends when no job can start.** A job that ran to any end but `mode-refused` is not taken
+  again in the pass, so one that fails to start cannot loop. Each job's output goes to
+  `<jobs root>/<job-id>.log`. Without `--once` the drain sleeps `--poll` seconds (default 300)
+  between passes. `--once` exits 0 when nothing is left to start and 1 when a job is still held.
 - **One drain at a time** (`drain.lock` in the jobs root; a second exits 75). SIGTERM lets the job
   in flight finish and then exits; `cancel <job-id>` is what stops a job.
 
-`<checkout>` should be one that stays on `main`: the unit runs that copy of the script.
+`<checkout>` should be one that stays on `main`: the unit runs that copy of the script. A running
+drain keeps the code it started with, so a change to `drain` takes effect when the unit is
+restarted (`systemctl --user restart zeebra-bench-drain`, between jobs: a restart lets the job in
+flight finish first).
+
+**Before starting a build, ask whether a publication job needs the machine quiet (#1623).**
+
+```sh
+tools/bench-job quiet-needed    # rc 0: lists the jobs, do not start a build; rc 1: none
+```
+
+It lists every publication job that is running or waiting for the benchlock, and, while a drain is
+alive, every unattended publication job that is queued or stopped `mode-refused`: the drain starts
+those as soon as no compiler runs. A held job is not `running`, so a rule of "no compiling while a
+publication job runs" lets in exactly the compilers that hold it; M39's one-worker session lost
+about 2.7 hours that way. With no drain alive a queued job is not listed, because nothing will
+start it. Any other exit status is an error, not an answer.
 
 **What submit refuses.** A binary whose SHA-256 differs from the manifest; a binary inside a git
 checkout with uncommitted changes, or one at another commit; a build recipe that does not record
@@ -882,8 +905,11 @@ lock (`bench-reserve run` with `ZEEBRA_BENCH_RESERVE_EXCLUSIVE=1`). Before every
 only the first, it checks `bench_contamination.publication_refusals` and re-checks every 60 s
 while they stand. A compiler that starts mid-job therefore holds the next attempt until it exits,
 where it would otherwise contaminate it (#1090). `run.mode_wait_seconds` (default 0) is one budget
-for the whole run, shared by every attempt's wait (a `resume` starts a fresh one). A wait that would outrun what remains of it
-journals a `mode-refused` stop, naming the attempt, its `waited_seconds` and the refusals, and
+of waiting for the whole run, shared by every attempt's wait (a `resume` starts a fresh one). Only
+seconds spent held count against it: the time attempts take to run does not (#1623; before that it
+was a deadline from the start of the run, so a job an hour in was refused by its first busy
+minute). A wait that would outrun what remains of it journals a `mode-refused` stop, naming the
+attempt, its `waited_seconds`, the `budget_seconds` that were left and the refusals, and
 exits 3; `resume` continues the job once the machine is quiet. Each attempt's exit metadata records its wait as `mode_wait: {waited_seconds, refusals}`.
 A cancel ends a wait at the next poll. Contamination flagging (below) stays as the backstop for
 whatever starts during an attempt.
