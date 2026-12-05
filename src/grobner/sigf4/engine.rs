@@ -256,20 +256,45 @@ impl<'a, const N: usize, F: FiniteField> View<'a, N, F> {
         }
     }
 
-    /// `(monomial, hash)` per term from `from` on, for the symbolic-split instrument's product
-    /// iterator: borrowed by default, collected from the table under id-backed terms.
+    /// [`View::intern_times`] for the symbolic-split instrument (#939): the products of the terms
+    /// from `from` on go to `scratch`, then each is interned, with a clock on each half. The
+    /// products are read from the terms inside the first clock and nothing else is built per
+    /// row (#1576), so under id-backed terms that clock holds the table reads of each term's
+    /// monomial and hash, which the shipping path does inside its interning. Packed keys and
+    /// prefetching are not taken here.
     #[cfg(feature = "research-sigf4-split")]
-    fn products(self, table: &MonomialTable<N>, from: usize) -> Products<'a, N, F> {
+    #[allow(clippy::too_many_arguments)]
+    fn intern_times_split(
+        self,
+        table: &mut MonomialTable<N>,
+        from: usize,
+        mult: &Monomial<N>,
+        hm: u64,
+        work: &mut Vec<u32>,
+        row: &mut Vec<u32>,
+        scratch: &mut Vec<(Monomial<N>, u64)>,
+        split: &mut super::SymbolicSplit,
+    ) {
+        let clock = Instant::now();
+        scratch.clear();
         match self {
-            View::Full(terms, hashes) => Products::Full(terms[from..].iter().zip(&hashes[from..])),
-            View::Ids(ids, _) => Products::Ids(
+            View::Full(terms, hashes) => scratch.extend(
+                terms[from..]
+                    .iter()
+                    .zip(&hashes[from..])
+                    .map(|((m, _), &h)| (*m * *mult, h.wrapping_add(hm))),
+            ),
+            View::Ids(ids, _) => scratch.extend(
                 ids[from..]
                     .iter()
-                    .map(|&id| (*table.mono(id), table.hash_of(id)))
-                    .collect::<Vec<_>>()
-                    .into_iter(),
+                    .map(|&id| (*table.mono(id) * *mult, table.hash_of(id).wrapping_add(hm))),
             ),
         }
+        let products = Instant::now();
+        row.extend(scratch.iter().map(|&(m, h)| table.intern(m, h, work)));
+        split.interning += products.elapsed();
+        split.multiply += products - clock;
+        split.terms += scratch.len() as u64;
     }
 
     /// Interns `mult · term` for each term from `from` on, pushing each one's batch-local id.
@@ -418,35 +443,6 @@ impl<const N: usize, F: FiniteField> super::adjacent::RowTerms<N> for View<'_, N
         }
     }
 }
-
-/// [`View::products`].
-#[cfg(feature = "research-sigf4-split")]
-enum Products<'a, const N: usize, F> {
-    Full(std::iter::Zip<std::slice::Iter<'a, (Monomial<N>, F)>, std::slice::Iter<'a, u64>>),
-    Ids(std::vec::IntoIter<(Monomial<N>, u64)>),
-}
-
-#[cfg(feature = "research-sigf4-split")]
-impl<const N: usize, F> Iterator for Products<'_, N, F> {
-    type Item = (Monomial<N>, u64);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self {
-            Products::Full(it) => it.next().map(|((m, _), &h)| (*m, h)),
-            Products::Ids(it) => it.next(),
-        }
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        match self {
-            Products::Full(it) => it.size_hint(),
-            Products::Ids(it) => it.size_hint(),
-        }
-    }
-}
-
-#[cfg(feature = "research-sigf4-split")]
-impl<const N: usize, F> ExactSizeIterator for Products<'_, N, F> {}
 
 /// What a pending signature reduces: an input, or `mult·element` (the pair's larger half), where
 /// `mult = sig / s(element)` and the smaller half is `(lcm / lm(other))·other`. Multipliers are
@@ -1545,14 +1541,15 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             #[cfg(feature = "research-sigf4-split")]
             {
                 let mut row = Vec::with_capacity(terms.len());
-                let products = terms.products(&self.table, 0);
-                let table = &mut self.table;
-                split.row(
-                    &mut scratch,
-                    products,
-                    (t.mult, hm),
-                    |m, h| table.intern(m, h, &mut work),
+                terms.intern_times_split(
+                    &mut self.table,
+                    0,
+                    &t.mult,
+                    hm,
+                    &mut work,
                     &mut row,
+                    &mut scratch,
+                    &mut split,
                 );
                 handles.push(row);
             }
@@ -1614,17 +1611,16 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             #[cfg(not(feature = "research-sigf4-split"))]
             terms.intern_times(&mut self.table, 1, &mult, hm, &mut work, &mut row);
             #[cfg(feature = "research-sigf4-split")]
-            {
-                let products = terms.products(&self.table, 1);
-                let table = &mut self.table;
-                split.row(
-                    &mut scratch,
-                    products,
-                    (mult, hm),
-                    |m, h| table.intern(m, h, &mut work),
-                    &mut row,
-                );
-            }
+            terms.intern_times_split(
+                &mut self.table,
+                1,
+                &mult,
+                hm,
+                &mut work,
+                &mut row,
+                &mut scratch,
+                &mut split,
+            );
             handles.push(row);
             rows.push(Row {
                 sig,

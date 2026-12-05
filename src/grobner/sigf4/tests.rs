@@ -721,6 +721,31 @@ fn test_symbolic_split_covers_every_batch() {
     }
 }
 
+/// #1576: the symbolic split counts the same terms and lookups, and returns the same basis,
+/// whether the basis terms are id-backed or held in full.
+#[cfg(feature = "research-sigf4-split")]
+#[test]
+fn test_symbolic_split_counts_do_not_depend_on_the_term_representation() {
+    let system = katsura::<6, Goldilocks>();
+    let read = |id_terms| {
+        let options = SigF4Options {
+            id_terms,
+            ..SigF4Options::checked()
+        };
+        let (basis, s) = sig_f4_reported(&system, GREVLEX, &options);
+        let counts: Vec<(u64, u64)> = s
+            .split
+            .symbolic
+            .iter()
+            .map(|b| (b.terms, b.searches))
+            .collect();
+        (basis.unwrap(), counts)
+    };
+    let (ids, full) = (read(true), read(false));
+    assert!(ids.1.iter().any(|&(terms, _)| terms > 0));
+    assert_eq!(ids, full);
+}
+
 /// #970's ledger: every element-adding row's products land on a kept or a redundant element,
 /// redundant elements are those the reduced basis drops, each batch counts its entries, and the
 /// minimal selection before interreduction is clocked.
@@ -1854,6 +1879,8 @@ fn table_prefetch_agrees<const N: usize, F: FiniteField>(
     let (expected, before) = run(super::TablePrefetch::Off);
     let (actual, after) = run(prefetch);
     assert_eq!(before.table_prefetches, 0, "the switch was off");
+    // The symbolic-split instrument's row build issues no hint.
+    #[cfg(not(feature = "research-sigf4-split"))]
     assert!(after.table_prefetches > 0, "{prefetch:?} issued no hint");
     assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
     assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
