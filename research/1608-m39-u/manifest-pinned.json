@@ -36,13 +36,13 @@
   },
   {
    "name": "reuse",
-   "commit": "1eb62e0c3899267a4ba9f08bd77948d64bcacd17",
-   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-1eb62e0c-sig",
+   "commit": "63ab9879c962ad230ec17c472bf63d0f2392ccdb",
+   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-63ab9879-sig",
    "sha256": "073b23647994b3ea1fe4d5563aa026e9db8360b6400485098dbc4017d0713ed5",
    "build": {
     "profile": "release",
     "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
-    "recipe": "git archive 1eb62e0c3899267a4ba9f08bd77948d64bcacd17 | tar -x; cargo build --release --locked --features research-sigf4 --example m34_matrix"
+    "recipe": "git archive 63ab9879c962ad230ec17c472bf63d0f2392ccdb | tar -x; cargo build --release --locked --features research-sigf4 --example m34_matrix"
    },
    "argv": [
     "--catalog",
@@ -65,13 +65,13 @@
   },
   {
    "name": "reuse-pk",
-   "commit": "1eb62e0c3899267a4ba9f08bd77948d64bcacd17",
-   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-1eb62e0c-sig",
+   "commit": "63ab9879c962ad230ec17c472bf63d0f2392ccdb",
+   "binary": "/buildcache/cargo-target/zb-m39/1608/bin/m34_matrix-63ab9879-sig",
    "sha256": "073b23647994b3ea1fe4d5563aa026e9db8360b6400485098dbc4017d0713ed5",
    "build": {
     "profile": "release",
     "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
-    "recipe": "git archive 1eb62e0c3899267a4ba9f08bd77948d64bcacd17 | tar -x; cargo build --release --locked --features research-sigf4 --example m34_matrix"
+    "recipe": "git archive 63ab9879c962ad230ec17c472bf63d0f2392ccdb | tar -x; cargo build --release --locked --features research-sigf4 --example m34_matrix"
    },
    "argv": [
     "--catalog",
