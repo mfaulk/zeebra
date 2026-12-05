@@ -8,6 +8,7 @@
     tools/bench-job cancel <job-id>
     tools/bench-job unattended <job-id> [--off]   let `drain` run this job, or withdraw it
     tools/bench-job drain [--once] [--poll SECONDS]      run the unattended jobs, oldest first (#1563)
+    tools/bench-job quiet-needed                  exit 0 and list the publication jobs a build would hold
     tools/bench-job report <job-id> [--json] [--baseline ARM] [--bound 1.05] [--references refs.json]
     tools/bench-job scoreboard <job-id> [--machine NAME] [--scored ARM] [--references refs.json]
                                [--attempt-digests digests.json] [--append history.json]
@@ -937,12 +938,13 @@ def lock_owner(job_id):
 MODE_POLL_SECONDS = 60
 
 
-def enforce_mode(m, journal, job_id, deadline, attempt, cancel_file):
+def enforce_mode(m, journal, job_id, budget, attempt, cancel_file):
     """Publication mode starts each attempt only once the §11.2 start conditions hold
-    (tools/bench_contamination.py), re-checking every `MODE_POLL_SECONDS` until `deadline`, the end of
-    the job's `run.mode_wait_seconds` budget: a compiler that starts mid-job holds the next attempt
-    rather than contaminating it (#1090). Returns `{waited_seconds, refusals}` for the attempt's exit
-    metadata; a wait that would outrun the budget is journaled as the `mode-refused` stop. A cancel
+    (tools/bench_contamination.py), re-checking every `MODE_POLL_SECONDS` while `budget` lasts: the
+    seconds of the job's `run.mode_wait_seconds` that earlier waits have not spent. A compiler that
+    starts mid-job holds the next attempt rather than contaminating it (#1090). Returns
+    `{waited_seconds, refusals}` for the attempt's exit metadata, which the caller takes off the
+    budget; a wait that would outrun the budget is journaled as the `mode-refused` stop. A cancel
     ends the wait early, for the caller's cancel check. Dev mode refuses nothing: its context is
     recorded per attempt."""
     if m['mode'] != 'publication':
@@ -956,10 +958,10 @@ def enforce_mode(m, journal, job_id, deadline, attempt, cancel_file):
         if not refusals or cancel_file.exists():
             return dict(waited_seconds=waited, refusals=seen)
         seen += [r for r in refusals if r not in seen]
-        if time.monotonic() + MODE_POLL_SECONDS > deadline:
+        if waited + MODE_POLL_SECONDS > budget:
             with Deferred():
                 journal.record_stop('mode-refused', at=now(), attempt=attempt, waited_seconds=waited,
-                                    refusals=refusals)
+                                    budget_seconds=budget, refusals=refusals)
             raise JobError(f'publication mode refused: {"; ".join(refusals)}', EXIT_REFUSED)
         print(f'bench-job: {attempt} waits for publication conditions: {"; ".join(refusals)}',
               file=sys.stderr, flush=True)
@@ -1284,7 +1286,8 @@ def run_job(directory, force_uncancel=False):
         with Deferred():
             journal.record_verdict(last['index'], classify(last['metadata']),
                                    dict(attempt_id=last['metadata']['attempt_id'], recovered=True))
-    mode_deadline = time.monotonic() + m['run'].get('mode_wait_seconds', 0)
+    # A budget of waiting, not a deadline: time the attempts spend running leaves it whole (#1623).
+    mode_budget = m['run'].get('mode_wait_seconds', 0)
     limits, retries = m['run']['limits'], m['run'].get('retries', 0)
     plan = journal.header['plan']
     (directory / 'scratch').mkdir(exist_ok=True)
@@ -1299,7 +1302,9 @@ def run_job(directory, force_uncancel=False):
     while (work := _next_work(journal, retries)) is not None:
         index, try_ = work
         cell, aid = plan[index], attempt_id(directory.name, index, try_)
-        mode_wait = enforce_mode(m, journal, directory.name, mode_deadline, aid, cancel_file)
+        mode_wait = enforce_mode(m, journal, directory.name, mode_budget, aid, cancel_file)
+        if mode_wait is not None:
+            mode_budget -= mode_wait['waited_seconds']
         if cancel_file.exists():
             with Deferred():
                 journal.record_stop('cancelled', at=now(), boundary='between-attempts', next_attempt=aid)
@@ -1475,9 +1480,69 @@ def _reserve(*args):
     return subprocess.run([script, *args], capture_output=True, text=True)
 
 
+def drain_alive():
+    """Whether a `drain` holds `drain.lock` now."""
+    try:
+        lock = open(jobs_root() / 'drain.lock')
+    except FileNotFoundError:
+        return False
+    with lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def quiet_needed():
+    """(job id, why) for each publication job a compiler would hold or contaminate now (#1623): one
+    that is running, and one a live drain starts as soon as its start conditions hold. The second
+    kind is not `running`, so "no compiling beside a publication job" did not cover it, and the
+    compilers it was waiting out kept arriving."""
+    root, out = jobs_root(), []
+    draining = drain_alive()
+    for d in sorted(root.glob('*')) if root.exists() else []:
+        if not (d / 'manifest.json').is_file() or load_manifest(d)['mode'] != 'publication':
+            continue
+        status = job_status(d)
+        if status['state'] in ('running', 'waiting-for-lock'):
+            out.append((d.name, status['state']))
+        elif draining and status.get('unattended') and status['state'] in DRAINABLE:
+            out.append((d.name, f"{status['state']}, the drain starts it when the machine is quiet"))
+    return out
+
+
+def drain_pass(candidates, why_not, start, say, stopping=()):
+    """One pass of `drain`. `candidates()` is `drain_candidates`, read again before every decision
+    so that a job submitted during the pass is seen; `why_not(directory)` is why the job may not
+    start now; `start(directory, verb)` runs it to an end and returns its state.
+
+    A held job is tried again as soon as another job has run, before anything newer (#1623): held
+    once for the whole pass, it waited for every job submitted meanwhile, and with several
+    submitters the pass did not end. A job whose own run ended `refused` waits the same way. One
+    refusal after another clears nothing, so jobs that refuse in turn end the pass rather than
+    restart each other, and a job that ran to any other end is not taken again this pass, so one
+    that fails to start cannot loop."""
+    ended, held = set(), set()
+    while not stopping:
+        todo = [c for c in candidates() if c[0].name not in ended | held]
+        if not todo:
+            return
+        directory, verb = todo[0]
+        refusals = why_not(directory)
+        if refusals:
+            held.add(directory.name)
+            say(directory.name, 'held:', '; '.join(refusals))
+        elif start(directory, verb) == 'refused':
+            held.add(directory.name)
+        else:
+            ended.add(directory.name)
+            held.clear()
+
+
 def drain(once, poll):
-    """Run the unattended jobs until none can start. Each job gets one start per pass, as a child
-    `run` or `resume` in its own session with its output in `<jobs root>/<job-id>.log`. The
+    """Run the unattended jobs until none can start, a pass at a time (`drain_pass`). A job runs as
+    a child `run` or `resume` in its own session with its output in `<jobs root>/<job-id>.log`. The
     reservation is taken when a job is about to start and none stands, and released at the end of
     the pass; one that stood already is left standing. SIGINT or SIGTERM lets the job in flight
     finish (`cancel` stops a job) and then exits. With `once`: 0 when nothing is left to start, 1
@@ -1494,31 +1559,31 @@ def drain(once, poll):
         signal.signal(sig, lambda *_: stopping.append(True))
     say = lambda *words: print('drain:', now(), *words, flush=True)
     reserved = False
+
+    def why_not(directory):
+        nonlocal reserved
+        refusals = drain_refusals(directory)
+        if not refusals and not reserved and (status := _reserve('status').returncode) != 0:
+            r = _reserve('reserve') if status == 1 else None
+            reserved = r is not None and r.returncode == 0
+            if reserved:
+                say('reserved')
+            else:
+                refusals = [f'no reservation (status rc {status})', *([r.stderr.strip()] if r else [])]
+        return refusals
+
+    def start(directory, verb):
+        with open(root / f'{directory.name}.log', 'ab') as log:
+            rc = subprocess.run([sys.executable, str(Path(__file__).resolve()), verb, directory.name],
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                start_new_session=True).returncode
+        state = job_status(directory)['state']
+        say(directory.name, verb, f'rc={rc}', f'state={state}')
+        return state
+
     try:
         while True:
-            tried = set()
-            while not stopping:
-                todo = [c for c in drain_candidates() if c[0].name not in tried]
-                if not todo:
-                    break
-                directory, verb = todo[0]
-                tried.add(directory.name)
-                refusals = drain_refusals(directory)
-                if not refusals and not reserved and (status := _reserve('status').returncode) != 0:
-                    r = _reserve('reserve') if status == 1 else None
-                    reserved = r is not None and r.returncode == 0
-                    if reserved:
-                        say('reserved')
-                    else:
-                        refusals = [f'no reservation (status rc {status})', *([r.stderr.strip()] if r else [])]
-                if refusals:
-                    say(directory.name, 'held:', '; '.join(refusals))
-                    continue
-                with open(root / f'{directory.name}.log', 'ab') as log:
-                    rc = subprocess.run([sys.executable, str(Path(__file__).resolve()), verb, directory.name],
-                                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                        start_new_session=True).returncode
-                say(directory.name, verb, f'rc={rc}', f"state={job_status(directory)['state']}")
+            drain_pass(drain_candidates, why_not, start, say, stopping)
             if reserved and _reserve('release').returncode == 0:
                 reserved = False
                 say('released')
@@ -1544,6 +1609,7 @@ def main(args=None):
     dr = sub.add_parser('drain')
     dr.add_argument('--once', action='store_true', help='exit when no job can start, instead of polling')
     dr.add_argument('--poll', type=float, default=300, help='seconds between passes (default 300)')
+    sub.add_parser('quiet-needed', help='exit 0 and list the publication jobs a build would hold, else exit 1')
     s = sub.add_parser('status')
     s.add_argument('job', nargs='?')
     s.add_argument('--json', action='store_true')
@@ -1580,6 +1646,11 @@ def main(args=None):
             print(set_unattended(job_dir(a.job), not a.off))
         elif a.command == 'drain':
             return drain(a.once, a.poll)
+        elif a.command == 'quiet-needed':
+            jobs = quiet_needed()
+            for job_id, why in jobs:
+                print(job_id, why)
+            return 0 if jobs else 1
         elif a.command == 'status':
             root = jobs_root()
             dirs = [job_dir(a.job)] if a.job else sorted(d for d in root.glob('*') if (d / 'manifest.json').is_file()) \

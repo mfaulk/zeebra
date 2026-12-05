@@ -406,6 +406,67 @@ class BenchJobTest(unittest.TestCase):
         self.assertIn(f'{job} run rc=64', r.stdout)
         self.assertEqual(self.drain_log().count('run'), 1)
 
+    def busy_context(self, snapshots):
+        """A context that reports one compiler for the first `snapshots` reads and a quiet machine after."""
+        busy, count = self.tmp / 'busy-context.json', self.tmp / 'context-reads'
+        self.fake_context(compilers=1)
+        busy.write_text((self.tmp / 'fake-context.sh').read_text().split("'")[1])
+        self.fake_context()
+        quiet = (self.tmp / 'fake-context.sh').read_text()
+        (self.tmp / 'fake-context.sh').write_text(
+            f'n=$(cat "{count}" 2>/dev/null || echo 0)\necho $((n + 1)) >"{count}"\n'
+            f'if [ "$n" -lt {snapshots} ]; then cat "{busy}"; exit 0; fi\n{quiet}')
+
+    # A job held at the top of a pass is started as soon as the job before it ends, ahead of newer jobs (#1623).
+    def test_drain_retries_a_held_job_before_newer_ones(self):
+        self.drain_env()
+        self.busy_context(snapshots=1)
+        held = self.marked(self.manifest(mode='publication', reps=1))
+        second = self.marked(self.manifest(reps=2))
+        newest = self.marked(self.manifest(reps=3))
+        r = self.cli('drain', '--once', check=0)
+        self.assertIn(f'{held} held: 1 compiler process(es)', r.stdout)
+        self.assertEqual([w for w in self.drain_log() if w.startswith('bench-job-')],
+                         [bj.lock_owner(second), bj.lock_owner(held), bj.lock_owner(newest)])
+        self.assertEqual([bj.job_status(self.jobs / j)['state'] for j in (held, second, newest)], ['done'] * 3)
+
+    def needing_quiet(self):
+        r = self.cli('quiet-needed')
+        self.assertIn(r.returncode, (0, 1), r.stderr)
+        self.assertEqual(r.returncode == 0, bool(r.stdout.strip()))
+        return [line.split()[0] for line in r.stdout.splitlines()]
+
+    # `quiet-needed` names a publication job a live drain will start next, so an agent holds its build (#1623).
+    def test_quiet_needed_names_a_publication_job_the_drain_holds(self):
+        self.drain_env()
+        self.fake_context(compilers=1)
+        self.marked(self.manifest(reps=1))
+        self.job(self.manifest(mode='publication', reps=2))
+        waiting = self.marked(self.manifest(mode='publication', reps=1))
+        refused = self.job(self.manifest(mode='publication', reps=3))
+        self.cli('run', refused, check=bj.EXIT_REFUSED)
+        self.cli('unattended', refused, check=0)
+        # Nothing will start them until a drain runs, so nothing asks for quiet yet.
+        self.assertEqual(self.needing_quiet(), [])
+        with open(self.jobs / 'drain.lock', 'a') as lock:
+            bj.fcntl.flock(lock, bj.fcntl.LOCK_EX)
+            self.assertEqual(sorted(self.needing_quiet()), sorted([waiting, refused]))
+            self.cli('unattended', waiting, '--off', check=0)
+            self.assertEqual(self.needing_quiet(), [refused])
+
+    # `quiet-needed` names a publication job that is running, with or without a drain (#1623).
+    def test_quiet_needed_names_a_running_publication_job(self):
+        self.fake_context()
+        marker = self.tmp / 'marker'
+        job = self.job(self.manifest(mode='publication', instances=(('i1', ['once', str(marker)]),), reps=1))
+        self.assertEqual(self.needing_quiet(), [])
+        proc = self.background(job)
+        self.wait_current(job)
+        self.assertEqual(self.needing_quiet(), [job])
+        self.cli('cancel', job, check=0)
+        proc.wait(timeout=30)
+        self.assertEqual(self.needing_quiet(), [])
+
     def fake_context(self, **over):
         snap = dict(at='2026-11-21T00:00:00.000Z', load1=0.5, compilers=0, runner_workers=0, benchlock_open=[],
                     clock='boost', rapl_uj=None, cpus=[dict(cpu=0, khz=4000000)],
@@ -671,10 +732,11 @@ class BenchJobTest(unittest.TestCase):
         self.assertIn('1 compiler process(es)', stop['refusals'])
         self.assertEqual(self.state(job)['attempts'], [])
 
-    def run_with_refusals(self, job, busy_after, clears):
+    def run_with_refusals(self, job, busy_after, clears, attempt_seconds=0):
         """`run_job` in process, on a fake clock, with a compiler that appears after each attempt in
-        `busy_after` and clears after the next of `clears` polls (None: never). Returns the attempt
-        starts as (fake seconds, busy) and the JobError `run_job` raised, if any."""
+        `busy_after` and clears after the next of `clears` polls (None: never). Each attempt takes
+        `attempt_seconds` of the fake clock. Returns the attempt starts as (fake seconds, busy) and
+        the JobError `run_job` raised, if any."""
         clock = dict(now=0.0, busy=False, sleeps=0)
         clears = list(clears)
         starts = []
@@ -699,6 +761,7 @@ class BenchJobTest(unittest.TestCase):
 
         def run_attempt(m, command, cpus, *_args, **_kw):
             starts.append((clock['now'], clock['busy']))
+            clock['now'] += attempt_seconds
             if len(starts) - 1 in busy_after:
                 clock['busy'] = True
             quiet = snapshot(cpus)
@@ -752,6 +815,22 @@ class BenchJobTest(unittest.TestCase):
         self.assertIn('1 compiler process(es)', stop['refusals'])
         # A per-attempt budget would have waited two polls here.
         self.assertEqual(stop['waited_seconds'], bj.MODE_POLL_SECONDS)
+
+    # The budget is of waiting: attempts that run longer than all of it leave it whole (#1623).
+    def test_publication_wait_budget_is_not_spent_by_running(self):
+        m = self.manifest(mode='publication', reps=1)
+        m['run']['mode_wait_seconds'] = 2.5 * bj.MODE_POLL_SECONDS
+        job = self.job(m)
+        long = 10 * bj.MODE_POLL_SECONDS
+        starts, error = self.run_with_refusals(job, busy_after={0, 2}, clears=[1, 1], attempt_seconds=long)
+        self.assertIsNone(error)
+        self.assertEqual([t for t, _ in starts],
+                         [0, long + bj.MODE_POLL_SECONDS, 2 * long + bj.MODE_POLL_SECONDS,
+                          3 * long + 2 * bj.MODE_POLL_SECONDS])
+        state = self.state(job)
+        self.assertEqual(state['stop']['reason'], 'complete')
+        self.assertEqual([a['metadata']['mode_wait']['waited_seconds'] for a in state['attempts']],
+                         [0, bj.MODE_POLL_SECONDS, 0, bj.MODE_POLL_SECONDS])
 
     # A job refused mid-run resumes without a flag and completes in the same journal, which keeps the stop and the resume (#1543).
     def test_mode_refused_job_resumes_and_completes(self):
@@ -1346,6 +1425,72 @@ class BenchJobTest(unittest.TestCase):
         doc = bj.summarize(state, m, references={'goldilocks/katsura-4': 'd1'})
         self.assertEqual(doc['counts']['selection'], {'completed-verified': 1, 'incorrect-output': 1})
         self.assertEqual(doc['cells'][0]['n'], 1)
+
+
+class DrainPassTest(unittest.TestCase):
+    def drain(self, queue, arrivals=None, held=None, ends=None):
+        """`drain_pass` over a scripted queue. `arrivals[n]` are the jobs submitted once `n` jobs have
+        been started, `held[job]` the number of starts before which the job's start conditions fail,
+        and `ends[job]` the state each of its runs ends in (`done` once the list is spent). Returns
+        the starts in order and the lines logged."""
+        arrivals, held, ends = arrivals or {}, held or {}, {k: list(v) for k, v in (ends or {}).items()}
+        starts, lines, done = [], [], set()
+
+        def candidates():
+            jobs = list(queue) + [j for n, js in sorted(arrivals.items()) if n <= len(starts) for j in js]
+            return [(Path(j), 'run') for j in jobs if j not in done]
+
+        def start(directory, verb):
+            starts.append(directory.name)
+            state = ends.get(directory.name) and ends[directory.name].pop(0) or 'done'
+            if state == 'done':
+                done.add(directory.name)
+            return state
+
+        bj.drain_pass(candidates, lambda d: ['busy'] if len(starts) < held.get(d.name, 0) else [],
+                      start, lambda *words: lines.append(' '.join(words)))
+        return starts, lines
+
+    # A job held at the top of the pass runs as soon as another job ends, before a job submitted meanwhile (#1623).
+    def test_a_held_job_is_retried_before_a_newer_one(self):
+        starts, lines = self.drain(['a', 'b'], arrivals={1: ['c']}, held=dict(a=1))
+        self.assertEqual(starts, ['b', 'a', 'c'])
+        self.assertEqual(lines, ['a held: busy'])
+
+    # A job whose run ended refused is resumed after the next job ends, before a job submitted meanwhile (#1623).
+    def test_a_refused_job_is_resumed_before_a_newer_one(self):
+        starts, _ = self.drain(['a', 'b'], arrivals={2: ['c']}, ends=dict(a=['refused']))
+        self.assertEqual(starts, ['a', 'b', 'a', 'c'])
+
+    # A job still held after every other job has run ends the pass: it is not polled in a loop.
+    def test_a_job_that_stays_held_ends_the_pass(self):
+        starts, lines = self.drain(['a', 'b'], held=dict(a=9))
+        self.assertEqual(starts, ['b'])
+        self.assertEqual(lines, ['a held: busy'] * 2)
+
+    # Jobs that are each refused in turn end the pass, so two of them cannot restart each other forever.
+    def test_jobs_refused_in_turn_end_the_pass(self):
+        starts, _ = self.drain(['a', 'b'], ends=dict(a=['refused'] * 9, b=['refused'] * 9))
+        self.assertEqual(starts, ['a', 'b'])
+
+    # A job that fails to start is taken once in a pass, whatever else runs after it.
+    def test_a_job_that_fails_to_start_is_taken_once(self):
+        starts, _ = self.drain(['a', 'b'], ends=dict(a=['queued'] * 9))
+        self.assertEqual(starts, ['a', 'b'])
+
+    # A stop request ends the pass before the next job is taken.
+    def test_a_stop_request_ends_the_pass(self):
+        stopping = []
+        started = []
+
+        def start(directory, verb):
+            started.append(directory.name)
+            stopping.append(True)
+            return 'done'
+
+        bj.drain_pass(lambda: [(Path(j), 'run') for j in 'ab' if j not in started], lambda d: [], start,
+                      lambda *words: None, stopping)
+        self.assertEqual(started, ['a'])
 
 
 class CampaignClassTest(unittest.TestCase):
