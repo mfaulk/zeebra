@@ -335,15 +335,19 @@ def table(a):
             'shares a reducer\'s when the earlier target is no row of the band (*outside*). When it',
             'is one of the band\'s own rows (*inside*) the band has to keep the relations among its',
             'rows, as the one-worker sweep does. Shares of the cascade\'s sparse-arm products, all',
-            'batches, in reads of two or more lanes.', '',
+            'batches, in reads of two or more lanes; the last column is every read of a row of the',
+            'band, one lane included.', '',
             '| Row | Workers | Bands | Outside the band | Inside the band | Reducers and outside '
-            '| Reducers, outside and inside |',
-            '|---|--:|---|--:|--:|--:|--:|']
+            '| Reducers, outside and inside | Inside the band, any lanes |',
+            '|---|--:|---|--:|--:|--:|--:|--:|']
     for rid, name in ROWS:
         for workers, grouping, runs in bandings(by, rid):
             cells = [lanes_row(runs, grouping, sources=sources)[-1]
                      for sources in (('outer',), ('inner',), ('block', 'outer'),
                                      ('block', 'outer', 'inner'))]
+            cells.append(span([grouped(r['cascade_census'], KINDS, grouping, ('inner',), LANES) /
+                               total(r['cascade_census'], KINDS, PASSES, BOTH) for r in runs],
+                              share))
             out.append(f'| {name} | {workers} | {grouping} | ' + ' | '.join(cells) + ' |')
 
     out += ['', '### 3c. Kept batches only', '',
@@ -376,10 +380,15 @@ def table(a):
     out += ['', '## 4. Claiming four against claiming one', '',
             'The cascade run with a claim taking four adjacent targets, against the cascade as',
             'shipped. *Refusals* are nonzero cells at a reducer\'s column that the signature rule',
-            'kept the reducer from, in both passes, all batches.', '',
+            'kept the reducer from, in both passes, all batches. The two wait counts are the',
+            'engine\'s own and depend on the schedule: a target that waited for an earlier target to',
+            'announce its lead, and one that waited for an earlier target\'s final row. Each is the',
+            'least and greatest of the attempt\'s runs, five with claims of one and two with claims',
+            'of four.', '',
             '| Row | Workers | Claim | Counted products | Cascade products, all batches '
-            '| Sparse arm | Refusals | Abandoned batches | Basis | Every target\'s applications |',
-            '|---|--:|--:|--:|--:|--:|--:|--:|---|---|']
+            '| Sparse arm | Refusals | Abandoned batches | Basis | Every target\'s applications '
+            '| Announcement waits | Final-row waits |',
+            '|---|--:|--:|--:|--:|--:|--:|--:|---|---|--:|--:|']
     for rid, name in ROWS:
         for workers in WORKERS:
             base = by[(rid, 'one', workers)][0]
@@ -394,7 +403,11 @@ def table(a):
                            f"| {cascade_products(c, KINDS):,} | {total(c, KINDS, PASSES, BOTH):,} "
                            f"| {refused:,} | {c['abandoned_batches']} "
                            f"| {'the same' if basis else 'DIFFERS'} "
-                           f"| {'the same' if rows else 'DIFFER'} |")
+                           f"| {'the same' if rows else 'DIFFER'} "
+                           + ''.join(' | ' + span([r['counters'][k] for r in by[(rid, arm, workers)]],
+                                                  lambda v: f'{v:,}')
+                                     for k in ('claim_announcement_waits', 'claim_final_waits'))
+                           + ' |')
 
     out += ['', '## 5. What depends on the run', '',
             'Names whose value differs between two runs of one attempt, over every row and worker',
@@ -424,9 +437,10 @@ def table(a):
             'Reducer reads of two or more lanes, both passes, over the cascade\'s sparse-arm',
             'products, at 8 workers. *All* counts every batch the cascade ran; *kept* leaves the',
             'abandoned ones out of both. A worker band\'s row passes on the greatest of its five',
-            'runs.', '',
-            '| Row | Bands | All batches | Passes | Kept batches | Passes |',
-            '|---|---|--:|---|--:|---|']
+            'runs. The last column is not the rule\'s: the same reads over every product the',
+            'cascade made, the dense arm and field rows included, all batches.', '',
+            '| Row | Bands | All batches | Passes | Kept batches | Passes | Of all cascade products |',
+            '|---|---|--:|---|--:|---|--:|']
     verdicts = {}
     for grouping in ('adjacent', 'worker'):
         for rid in RULE_ROWS:
@@ -438,6 +452,8 @@ def table(a):
                 ok = max(shares) >= BAR
                 verdicts.setdefault((grouping, kinds), []).append(ok)
                 cells += [span(shares, share), '**yes**' if ok else '**no**']
+            cells.append(span([grouped(c, KINDS, grouping, ('block',), (2, 3, 4)) /
+                               cascade_products(c, KINDS) for c in cs], share))
             out.append(f'| {label[rid]} | {grouping} | ' + ' | '.join(cells) + ' |')
     out.append('')
     for grouping, what in (('adjacent', 'Four adjacent targets to a claim'),

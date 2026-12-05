@@ -29,7 +29,9 @@ engine abandons at a promotion (#961) is counted apart from one it keeps.
 `m34_matrix --engine sig --workers W --cascade-census N` adds `cascade_census` to the reply. `N`
 is the adjacent targets a claim takes: 1 is the cascade as shipped, 4 makes every worker's claim
 an adjacent band. `rows_digest` hashes every target's applications in rank order, so two attempts
-with one digest did the same work on every target whatever the schedule was.
+with one digest did the same work on every target whatever the schedule was. A column whose
+reducer the signature rule refuses to some rows has two pivots, the reducer and the earlier target
+that leads there, so a read is named by its column and its source.
 
 With the feature off none of it is compiled: the hooks in `claim.rs` and `Engine::claim` are each
 behind `cfg(feature = "research-cascade-census")`. Its tests:
@@ -45,8 +47,11 @@ cargo test --features research-cascade-census --example m34_matrix
 - every attempt of a row returns the one-worker basis digest;
 - counting moves no engine counter but the wait counts: each counted attempt's counters equal the
   uncounted attempt's at the same worker count;
-- every attempt of a row has one `rows_digest`, and every count outside the worker bands is the
-  same at 4 and 8 workers, with claims of one and of four, in every run;
+- at one worker count every counted attempt of a row has one `rows_digest`, and every count
+  outside the worker bands is the same with claims of one and of four, in every run;
+- between 4 and 8 workers `work_digest`, the same hash with each pivot's arm left out, and the
+  counted products are equal: the lane rule reads the worker count, so a batch can be on the
+  lane at 4 workers and on field rows at 8 while the eliminations stay the same;
 - the logged applications sum to the products the cascade's outcomes report, in kept and in
   abandoned batches, and the abandoned total is #1637's `cascade_products`;
 - each grouping holds every application exactly once;
