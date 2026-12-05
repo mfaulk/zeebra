@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """M39 package U, first read (#1608): the flat row buffer at 2^31 - 1, packed keys off and on.
 
-    read.py manifest --inputs DIR --agent ID --z0 COMMIT=BINARY --bin COMMIT=BINARY > manifest.json
+    read.py manifest --inputs DIR --agent ID --z0 COMMIT=BINARY --bin COMMIT=BINARY \\
+                     [--mode dev|publication] [--job NAME] [--repetitions N] \\
+                     [--z0-rows ROW...] [--aa-rows ROW...] > manifest.json
     read.py extract JOB_DIR records.jsonl.gz
     read.py tables [--flagged] records.jsonl.gz
 
@@ -29,6 +31,11 @@ Rules, fixed here before the job was submitted (plan §6):
   (`off ÷ pk`) × (`off ÷ flat`).
 - Added after the session came back void (more than 20% of its attempts flagged):
   `tables --flagged` times every attempt, for comparison only, and the clock table.
+- The re-read (job name `1608-reread`), fixed before it was submitted: the same arms and rules
+  from the build with the buffer's missed rows on the shipping lookups, in publication mode,
+  which holds each attempt until no compiler runs and the load is under 4. The first session's
+  clock followed the builds on the other CCDs. The controls shrink to fit the hour: `z0` on
+  Katsura-12, Eco-12 and dense MQ-11, the A/A on Chandrasekhar-H 11 and dense MQ-11.
 - Digests and work counters must be equal across the four arms on every row; `z0`'s digest too.
 """
 import argparse
@@ -94,12 +101,12 @@ def manifest(a):
 
     feature = ' --features research-adjacent'
     sig = ['--engine', 'sig', '--stages']
-    arms = [arm('z0', z0_commit, z0_bin, '', ['--engine', 'adaptive'], Z0_ROWS)]
+    arms = [arm('z0', z0_commit, z0_bin, '', ['--engine', 'adaptive'], a.z0_rows)]
     arms += [arm(name, commit, binary, feature, sig + flags) for name, flags in FLAGS.items()]
-    arms.append(arm('off-aa', commit, binary, feature, sig, AA_ROWS))
+    arms.append(arm('off-aa', commit, binary, feature, sig, a.aa_rows))
     print(json.dumps(dict(
-        schema='bench-job-manifest-v1', mode='dev',
-        context=dict(issue=1608, agent=a.agent, job='1608-first-read'),
+        schema='bench-job-manifest-v1', mode=a.mode,
+        context=dict(issue=1608, agent=a.agent, job=a.job),
         arms=arms, instances=instances,
         run=dict(workers=[1], cpus='8-23', repetitions=a.repetitions, interleave='rotate',
                  seeds=[0], retries=0, mode_wait_seconds=3600,
@@ -243,7 +250,7 @@ def tables(path, flagged=False):
     out('| Row | `off` (s) | A/A: `off ÷ off-aa` [95%] | pairs | `z0 ÷ off` [95%] | pairs |')
     out('|---|--:|---|--:|---|--:|')
     for row in ROWS:
-        if row not in AA_ROWS + Z0_ROWS:
+        if not (R.value(row, 'off-aa') or R.value(row, 'z0')):
             continue
         aa, z0 = R.speedup(row, 'off', 'off-aa')[0], R.speedup(row, 'z0', 'off')[0]
         out(f"| {row} | {statistics.median(R.value(row, 'off').values()):.3f} | {cell(aa)} | "
@@ -324,6 +331,10 @@ def main():
     m.add_argument('--z0', required=True)
     m.add_argument('--bin', required=True)
     m.add_argument('--repetitions', type=int, default=10)
+    m.add_argument('--mode', default='dev')
+    m.add_argument('--job', default='1608-first-read')
+    m.add_argument('--z0-rows', nargs='+', default=list(Z0_ROWS))
+    m.add_argument('--aa-rows', nargs='+', default=list(AA_ROWS))
     e = sub.add_parser('extract')
     e.add_argument('job')
     e.add_argument('records')

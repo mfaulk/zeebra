@@ -363,6 +363,67 @@ impl<const N: usize> MonomialTable<N> {
         *mark as u32
     }
 
+    /// [`Self::intern_times`] for #1075's buffer, which keeps the product's run-wide id beside its
+    /// batch-local one: `(run-wide, local)`, by the same lookup.
+    #[cfg(feature = "research-adjacent")]
+    #[inline]
+    pub(super) fn intern_times_id(
+        &mut self,
+        id: u32,
+        mult: &Monomial<N>,
+        hm: u64,
+        work: &mut Vec<u32>,
+    ) -> (u32, u32) {
+        debug_assert!(self.packed.is_none(), "intern_times_id on a packed table");
+        let entry = &self.entries[id as usize];
+        let (m, h) = (entry.mono * *mult, entry.hash.wrapping_add(hm));
+        let id = self.find_or_insert_hashed(m, h);
+        (id, self.local_hashed(id, work))
+    }
+
+    /// [`Self::intern_times_packed`] as `(run-wide, local)`, for #1075's buffer.
+    #[cfg(feature = "research-adjacent")]
+    #[inline]
+    pub(super) fn intern_times_packed_id(
+        &mut self,
+        id: u32,
+        mult: &Monomial<N>,
+        key: u128,
+        hm: u64,
+        work: &mut Vec<u32>,
+    ) -> (u32, u32) {
+        let Some(packed) = self.packed.as_mut() else {
+            return self.intern_times_id(id, mult, hm, work);
+        };
+        let product = packed.keys[id as usize] + key;
+        if product & packed.spare != 0 {
+            self.unpack();
+            return self.intern_times_id(id, mult, hm, work);
+        }
+        let found = match packed.find(product) {
+            Ok(found) => found,
+            Err(slot) => {
+                let entry = &self.entries[id as usize];
+                let (m, h) = (entry.mono * *mult, entry.hash.wrapping_add(hm));
+                self.insert(m, h);
+                let found = self.entries.len() as u32 - 1;
+                self.packed
+                    .as_mut()
+                    .expect("still packed")
+                    .place(slot, product, found);
+                found
+            }
+        };
+        let packed = self.packed.as_mut().expect("still packed");
+        let stamp = self.stamp;
+        let mark = &mut packed.marks[found as usize];
+        if (*mark >> 32) as u32 != stamp {
+            *mark = u64::from(stamp) << 32 | work.len() as u64;
+            work.push(found);
+        }
+        (found, *mark as u32)
+    }
+
     /// Rebuilds the hashed index from the entries and drops the packed one, for the rest of the
     /// run.
     fn unpack(&mut self) {
@@ -642,6 +703,55 @@ mod tests {
                 assert_eq!(packed.hash_of(id), hashed.hash_of(id));
             }
             assert_eq!(packed.is_packed(), stays_packed);
+        }
+    }
+
+    /// #1608: the buffer's lookups return the shipping lookups' batch-local ids and columns, with
+    /// each product's run-wide id, on a hashed table, a packed one and one that falls back.
+    #[cfg(feature = "research-adjacent")]
+    #[test]
+    fn test_buffer_lookups_answer_as_the_shipping_lookups() {
+        for (packed_keys, bits, seed) in [
+            (false, None, 1608),
+            (true, None, 1609),
+            (true, Some(3), 1610),
+        ] {
+            let table = || {
+                PACKED_BITS.with(|b| b.set(bits));
+                let table = MonomialTable::<4>::new(packed_keys);
+                PACKED_BITS.with(|b| b.set(None));
+                table
+            };
+            let (mut buffer, mut shipping) = (table(), table());
+            let mut rng = StdRng::seed_from_u64(seed);
+            for batch in 0..12 {
+                buffer.begin_batch();
+                shipping.begin_batch();
+                let (mut bw, mut sw) = (Vec::new(), Vec::new());
+                let top = 2 + batch / 3;
+                for _ in 0..300 {
+                    let x = Monomial::<4>::new(&[0; 4].map(|_: u32| rng.gen_range(0..top)));
+                    let seeded = buffer.intern(x, hash(&x), &mut bw);
+                    assert_eq!(seeded, shipping.intern(x, hash(&x), &mut sw));
+                    let id = rng.gen_range(0..shipping.len() as u32);
+                    let mult = Monomial::<4>::new(&[0; 4].map(|_: u32| rng.gen_range(0..2)));
+                    let hm = hash(&mult);
+                    let (run_wide, local) = match buffer.pack(&mult) {
+                        Some(key) => buffer.intern_times_packed_id(id, &mult, key, hm, &mut bw),
+                        None => buffer.intern_times_id(id, &mult, hm, &mut bw),
+                    };
+                    let expected = match shipping.pack(&mult) {
+                        Some(key) => shipping.intern_times_packed(id, &mult, key, hm, &mut sw),
+                        None => shipping.intern_times(id, &mult, hm, &mut sw),
+                    };
+                    assert_eq!(local, expected, "batch {batch}");
+                    assert_eq!(bw[local as usize], run_wide, "batch {batch}");
+                    assert_eq!(*buffer.mono(run_wide), *shipping.mono(id) * mult);
+                }
+                assert_eq!(bw, sw, "batch {batch}'s columns");
+            }
+            assert_eq!(buffer.is_packed(), shipping.is_packed());
+            assert_eq!(buffer.is_packed(), packed_keys && bits.is_none());
         }
     }
 
