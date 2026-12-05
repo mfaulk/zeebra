@@ -10,9 +10,10 @@ The note is [`docs/research/m39-b-band.md`](../../docs/research/m39-b-band.md).
 | `verdict.py` | Reads a finished screen job (or saved reply lines) and prints each family's per-process ratios, the control, and `VERDICT: pass` or `fail` under the rule the issue states |
 | `screen-a6ee.jsonl`, `screen-a6ee-flagged.jsonl` | Job `a6ee269a7426`'s reply lines: the 10 unflagged processes the note quotes, and the 5 the clock rule flagged |
 | `screen-21b1.jsonl`, `screen-21b1-flagged.jsonl` | The first screen job, `21b1bf653bee`: 4 unflagged and 5 flagged |
-| `read.py` | Step 3 and the off arm as one job: `manifest`, `extract`, and `tables`, which prints every table of the note's §3 and §4 with the gate's clauses |
-| `records.jsonl.gz` | Job `f13fbf073ecf`, one line per attempt |
+| `read.py` | The off arm and step 3 as one job: `manifest`, `extract`, and `tables`, which prints every table of the note's §5 with the gate's clauses |
+| `records.jsonl.gz` | Job `a8ff779ddc94`, one line per attempt: the read that decides |
 | `tables.md` | What `read.py tables records.jsonl.gz` printed |
+| `records-incremental.jsonl.gz`, `tables-incremental.md` | Job `f13fbf073ecf` and its tables (the note's §3 and §4), withdrawn: its `band`, `off` and `main` arms were built with `CARGO_INCREMENTAL=1`. `read.py` at `7765e4ae` printed the tables; today's reads a different set of arms |
 | `offarm-void.jsonl.gz` | The first off-arm job, `01c1dcc285ee`, void by the clock rule; nothing is quoted from it |
 
 ## The instrument
@@ -44,17 +45,22 @@ python3 research/1607-m39-b/verdict.py <job directory> --save screen.jsonl
 
 ## Reproducing the off arm and step 3
 
-The band's binary is `m34_matrix` at the head of PR #1625, Z0's is `measured/1605-z0`, and `main`'s
-is the commit the branch starts from; each is built from a `git archive` with
-`cargo build --release --locked --example m34_matrix`. `FIELD=DIR` holds `<row>/record.json` as
-#1573's manifest wrote it.
+The band's binary is `m34_matrix` at `measured/1607-band-clean` and Z0's is `measured/1605-z0`.
+Build each from a `git archive` of its commit in an empty target directory, with incremental
+compilation off: the workstation's shells export `CARGO_INCREMENTAL=1`, and an incremental
+`--release` build reads 5–18% slow on Noon and 64-bit rows (#1626). `FIELD=DIR` holds
+`<row>/record.json` as #1573's manifest wrote it.
 
 ```sh
+RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix
 python3 research/1607-m39-b/read.py manifest \
   --inputs m31=DIR/m31 koalabear=DIR/koalabear w59=DIR/w59 babybear=DIR/babybear \
-  --agent "$(scripts/agent/zb-claim.sh id)" --z0 6cf14a21=Z0_BIN --band 12e892f8=BAND_BIN \
-  --main 39a6747c=MAIN_BIN --repetitions 10 > manifest.json
+  --agent "$(scripts/agent/zb-claim.sh id)" --z0 6cf14a21=Z0_BIN --band 179e9996=BAND_BIN \
+  > manifest.json
 tools/bench-job submit --unattended manifest.json
 python3 research/1607-m39-b/read.py extract <job directory> records.jsonl.gz
 python3 research/1607-m39-b/read.py tables records.jsonl.gz
 ```
+
+The job is 704 attempts and ran 53 minutes. Do not compile on the host while it runs: a build on
+other cores moves the boost clock and the clock rule voids the session.

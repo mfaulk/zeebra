@@ -128,14 +128,16 @@ also holds the by-stage attribution this section says nobody has made.
 ([`m39-band-census.md`](research/m39-band-census.md)): the go rule passes on Katsura-12 and
 Chandrasekhar-H 12, and Eco-13 fails its work clause.
 
-**B, read 2026-12-05** ([`m39-b-band.md`](research/m39-b-band.md)): step 1 passes and the band is
-1.14–1.76× on three families at one worker, but it is deferred and not merged. The off-arm rule
-fails against Z0 on Noon, where `main` is 9–17% slower than Z0 without the band.
+**B, read 2026-12-05** ([`m39-b-band.md`](research/m39-b-band.md)): step 1 passes, the off-arm
+rule passes, and the adoption gate is met: 1.22× on Chandrasekhar-H and 1.54× on Eco at one
+worker, no kernel or 64-bit row slower than Z0 by 2%. The band is merged behind
+`SigF4Options::band`, off by default; the verdict is adopt and the flip is I's. A first read
+that deferred it compared an incremental build with Z0 (#1626) and is withdrawn.
 
 **T, read 2026-12-05** ([`m39-t-scaling-attribution.md`](research/m39-t-scaling-attribution.md)):
 B4 holds. At 8 workers 62–83% of the call is serial, and two stages hold 68% of those seconds on
 Eco-13 and 85% on dense MQ-12. T's commit (Z0 plus the stage clocks) is 1.005 of Z0 on Noon-9 and
-Noon-10 at one worker, so the clocks are not the Noon regression B met on `main`.
+Noon-10 at one worker, so the clocks are not the Noon gap B's first read met, which was an incremental build (#1626).
 
 **Laptop track (`laptop-dev`).**
 
