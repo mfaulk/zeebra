@@ -6,7 +6,8 @@ conventional F4's reduced basis wherever both return one. A size limit never pro
 answer, and no row completes under conventional F4 and stops under `Adaptive`. The reverse
 happens, on Noon-9 and Noon-10 at the default limits (§4). No default changed here.
 
-**Measured at:** `d0d52c44` (this PR's branch: `main` at `4851f729` plus the test). The lib test
+**Measured at:** `d0d52c44` (tag `measured/1656-equality-corpus`: `main` at `4851f729` plus the
+test). The lib test
 binary, `cargo test --release --lib` (thin LTO, 16 codegen units), `CARGO_INCREMENTAL=0`, rustc
 1.99.1, x86-64; SHA-256 `820d04d549a326a3…`. **Mode:** digests, limit stops, routes and work
 counters; nothing here is a timing. Digests, stops and routes are deterministic, and two runs of

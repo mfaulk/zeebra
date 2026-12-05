@@ -96,6 +96,9 @@ What this changes for #1354: with `Adaptive` as the default, a default call gets
 shared coefficients and nothing else from M38 and M39, which is the configuration every M39 figure
 was read at. No switch in this table has to move for the default to change.
 
+The equality corpus that the default change waits on, with the limit behaviour and the routing
+exceptions, is [`adaptive-equality-corpus.md`](adaptive-equality-corpus.md).
+
 ## 4. Suggested order for item 2
 
 1. `Adaptive` as the grevlex default, on the small-prime and M36 panels, controls included.
