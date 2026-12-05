@@ -17,6 +17,7 @@ use super::sketch::{PivotRows, Verdict};
 use super::HeldBytes;
 use super::{
     claim::{Claim, Kind, Stop},
+    row_reuse::RowReuse,
     signature::{divides, mask, Signature, SyzygySource, SyzygyStore},
     table::{hash, MonomialTable},
     SigF4Error, SigF4Options, SigF4Statistics, TablePrefetch,
@@ -231,6 +232,55 @@ impl<'a, const N: usize, F: FiniteField> View<'a, N, F> {
             View::Full(_, hashes) => hashes[0],
             View::Ids(ids, _) => table.hash_of(ids[0]),
         }
+    }
+
+    /// `mult · lead`'s run-wide id and its batch-local id: [`Self::intern_times`]'s first term,
+    /// for a caller that needs the id. `hm` must be `hash(mult)`.
+    fn intern_lead(
+        self,
+        table: &mut MonomialTable<N>,
+        mult: &Monomial<N>,
+        hm: u64,
+        work: &mut Vec<u32>,
+    ) -> (u32, u32) {
+        let (m, h) = match self {
+            View::Full(terms, hashes) => (terms[0].0 * *mult, hashes[0]),
+            View::Ids(ids, _) => (*table.mono(ids[0]) * *mult, table.hash_of(ids[0])),
+        };
+        let id = table.find_or_insert(m, h.wrapping_add(hm));
+        (id, table.local(id, work))
+    }
+
+    /// #1608: the rest of a row whose lead handle `row` holds, from the previous batch's handles
+    /// when it built the row and by [`Self::intern_times`] otherwise; either way the row is kept
+    /// for the next batch. `lead` is the lead's run-wide id and `source` the row's source word.
+    #[allow(clippy::too_many_arguments)]
+    #[inline]
+    fn intern_rest_reusing(
+        self,
+        reuse: &mut RowReuse,
+        table: &mut MonomialTable<N>,
+        (lead, source, reducer): (u32, u32, bool),
+        mult: &Monomial<N>,
+        hm: u64,
+        work: &mut Vec<u32>,
+        row: &mut Vec<u32>,
+    ) {
+        let served = match reuse.find(lead, source, self.len()) {
+            Some((handles, ids)) => {
+                row.extend(
+                    handles
+                        .iter()
+                        .map(|&h| table.local(ids[usize::from(h)], work)),
+                );
+                handles.len()
+            }
+            None => {
+                self.intern_times(table, 1, mult, hm, work, row);
+                0
+            }
+        };
+        reuse.keep((lead, source, reducer), row, served, work.len());
     }
 
     /// The sparse row `(column(handle), coefficient)`, one handle per term in term order.
@@ -480,6 +530,14 @@ enum RowSource {
     Element(u32),
 }
 
+/// #1608's source word: an input index with the top bit set, or a basis element id.
+fn reuse_source(source: RowSource) -> u32 {
+    match source {
+        RowSource::Input(i) => i as u32 | 1 << 31,
+        RowSource::Element(id) => id,
+    }
+}
+
 /// #1075's buffer key for a row source: inputs with the top bit set, elements by id.
 #[cfg(feature = "research-adjacent")]
 fn source_key(source: RowSource) -> super::adjacent::SourceKey {
@@ -532,6 +590,7 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     tail_store: Option<super::tail_store::TailStoreCensus<N>>,
     #[cfg(feature = "research-adjacent")]
     adjacent: Option<super::adjacent::Adjacent<N>>,
+    row_reuse: Option<RowReuse>,
 }
 
 pub(super) fn run<const N: usize, F: FiniteField>(
@@ -664,6 +723,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         tail_store: options.tail_store_census.then(Default::default),
         #[cfg(feature = "research-adjacent")]
         adjacent: super::adjacent::Adjacent::new(options.adjacent, options.adjacent_budget),
+        row_reuse: RowReuse::new(options.row_reuse, options.max_live_bytes),
     };
     #[cfg(feature = "research-sigf4-split")]
     {
@@ -857,6 +917,9 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     {
         engine.stats.table_packed = engine.table.is_packed();
         engine.stats.table_prefetches = engine.table.prefetches();
+    }
+    if let Some(reuse) = engine.row_reuse.take() {
+        engine.stats.row_reuse = reuse.stats;
     }
     #[cfg(feature = "research-adjacent")]
     if let Some(census) = engine.adjacent.take() {
@@ -1534,6 +1597,16 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 handles.push(row);
                 continue;
             }
+            if let Some(reuse) = self.row_reuse.as_mut() {
+                let mut row = Vec::with_capacity(terms.len());
+                let (lead, handle) = terms.intern_lead(&mut self.table, &t.mult, hm, &mut work);
+                row.push(handle);
+                let key = (lead, reuse_source(t.source), false);
+                let table = &mut self.table;
+                terms.intern_rest_reusing(reuse, table, key, &t.mult, hm, &mut work, &mut row);
+                handles.push(row);
+                continue;
+            }
             #[cfg(not(feature = "research-sigf4-split"))]
             {
                 let mut row = Vec::with_capacity(terms.len());
@@ -1610,6 +1683,19 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 reducers += 1;
                 continue;
             }
+            if let Some(reuse) = self.row_reuse.as_mut() {
+                let key = (column, id, true);
+                let table = &mut self.table;
+                terms.intern_rest_reusing(reuse, table, key, &mult, hm, &mut work, &mut row);
+                handles.push(row);
+                rows.push(Row {
+                    sig,
+                    mult,
+                    source: RowSource::Element(id),
+                });
+                reducers += 1;
+                continue;
+            }
             #[cfg(not(feature = "research-sigf4-split"))]
             terms.intern_times(&mut self.table, 1, &mult, hm, &mut work, &mut row);
             #[cfg(feature = "research-sigf4-split")]
@@ -1635,6 +1721,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let sort = Instant::now();
         let order = self.order;
         let ids = work;
+        if let Some(reuse) = self.row_reuse.as_mut() {
+            reuse.finish(&ids);
+        }
         let work: Vec<Monomial<N>> = ids.iter().map(|&id| *self.table.mono(id)).collect();
         let by_position = crate::sorting::positions_descending(&work, order);
         let mut position = vec![0u32; work.len()];

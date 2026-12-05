@@ -41,6 +41,12 @@ change to `y` may break the public API.
   each monomial by its exponents packed into a `u128`, so a symbolic lookup needs no monomial
   product or exponent compare on a hit. The basis and every work counter are unchanged
   (`docs/research/m38-n-symbolic.md`).
+- `SigF4Options::row_reuse` and `sigf4::row_reuse` (#1608), off by default: the signature engine
+  keeps each batch's rows as two-byte batch-local handles, up to the given bytes, and serves a row
+  the next batch builds again by one table read a term. The basis and every work counter are
+  unchanged at any worker count. `SigF4Statistics::row_reuse` reports what was served and held.
+  Breaking: an exhaustive `SigF4Options` or `SigF4Statistics` literal needs the new field
+  (`docs/research/m39-u-flat-reuse.md`).
 - `SigF4Statistics::elimination_setup`, `elimination_settle` and `elimination_prereduce`
   (#1609): the two parts of the signature engine's elimination clock that run on the calling
   thread at every worker count, and the wall of design 2's parallel pass on a batch that takes

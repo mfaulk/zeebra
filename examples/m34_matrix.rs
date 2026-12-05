@@ -12,7 +12,7 @@
 //!     [--conversion-dimension N] [--conversion-mb N]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
-//!     [--table-prefetch off|rolling:D|batched] [--adjacent-flat]
+//!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
 //!     [--band-census serial|block-first] [--band-trace FILE] [--band-trace-every N]
 //!     [--band-trace-window N] [--band-trace-products N]
 //!
@@ -27,6 +27,8 @@
 //! `SigF4Options::packed_keys`, the symbolic stage's packed monomial keys; the basis is unchanged.
 //! `--table-prefetch` (#1410, the `sig` arm only) sets `SigF4Options::table_prefetch`: `rolling:D`
 //! hints the monomial table D terms ahead, `batched` sixteen at a time; the basis is unchanged.
+//! `--row-reuse` (#1608; the `sig` arm) sets `SigF4Options::row_reuse` to its default budget and
+//! adds a `row_reuse` object of the buffer's counts to the reply; the basis is unchanged.
 //! `--adjacent-flat` (#1608; the `sig` arm, one worker, `--features research-adjacent`) sets
 //! `SigF4Options::adjacent` to #1075's flat row buffer at its default budget and adds `adjacent`,
 //! the buffer's totals; the basis is unchanged.
@@ -246,6 +248,8 @@ struct Args {
     shared_coefficients: Option<bool>,
     /// `--packed-keys`: `SigF4Options::packed_keys` on the `sig` arm.
     packed_keys: bool,
+    /// `--row-reuse`: `SigF4Options::row_reuse` at its default budget on the `sig` arm.
+    row_reuse: bool,
     /// `--adjacent-flat`: `AdjacentMode::Flat` on the `sig` arm.
     adjacent_flat: bool,
     /// `--table-prefetch`: `SigF4Options::table_prefetch` on the `sig` arm, as written.
@@ -336,6 +340,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         id_terms: None,
         shared_coefficients: None,
         packed_keys: false,
+        row_reuse: false,
         adjacent_flat: false,
         table_prefetch: "off".to_string(),
     };
@@ -400,6 +405,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--shared-coefficients" => a.shared_coefficients = Some(true),
             "--no-shared-coefficients" => a.shared_coefficients = Some(false),
             "--packed-keys" => a.packed_keys = true,
+            "--row-reuse" => a.row_reuse = true,
             "--adjacent-flat" => a.adjacent_flat = true,
             "--table-prefetch" => {
                 let v = value()?;
@@ -459,6 +465,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     }
     if a.workers == 0 {
         return Err("--workers must be positive".into());
+    }
+    if a.row_reuse && a.engine != "sig" {
+        return Err("--row-reuse is for the sig arm".into());
     }
     if a.adjacent_flat
         && !(a.engine == "sig" && a.workers == 1 && cfg!(feature = "research-adjacent"))
@@ -946,6 +955,9 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             .shared_coefficients
             .unwrap_or(default.shared_coefficients),
         packed_keys: args.packed_keys,
+        row_reuse: args
+            .row_reuse
+            .then_some(zeebra::grobner::sigf4::row_reuse::DEFAULT_BUDGET),
         #[cfg(feature = "research-adjacent")]
         adjacent: if args.adjacent_flat {
             zeebra::grobner::sigf4::adjacent::AdjacentMode::Flat
@@ -1038,6 +1050,20 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             staged.push(("lane_batches", Json::size(statistics.lane_batches)));
             staged.push(("band_rows", Json::size(statistics.band_rows)));
             staged.push(("scan_batches", Json::size(statistics.scan_batches)));
+            if args.row_reuse {
+                let r = &statistics.row_reuse;
+                staged.push((
+                    "row_reuse",
+                    Json::object([
+                        ("rows", Json::int(r.rows)),
+                        ("served_rows", Json::int(r.served_rows)),
+                        ("terms", Json::int(r.terms)),
+                        ("served_terms", Json::int(r.served_terms)),
+                        ("unkept_rows", Json::int(r.unkept_rows)),
+                        ("peak_bytes", Json::int(r.peak_bytes)),
+                    ]),
+                ));
+            }
             #[cfg(feature = "research-adjacent")]
             if args.adjacent_flat {
                 let b = &statistics.adjacent;
@@ -1919,6 +1945,36 @@ mod tests {
                     read("--no-shared-coefficients"),
                     "p = {p}, {engine}"
                 );
+            }
+        }
+    }
+
+    /// #1608: `--row-reuse` is refused off the `sig` arm, and with it the digest is the default's
+    /// at 31 and 64 bits, at one and two workers, with packed keys off and on.
+    #[test]
+    fn row_reuse_keeps_the_digest() {
+        assert!(!args(&[]).unwrap().row_reuse);
+        assert!(args(&["--engine", "adaptive", "--row-reuse"]).is_err());
+        for p in ["2147483647", "18446744073709551557"] {
+            let read = |flags: &[&str]| {
+                let flags = [&["--engine", "sig"], flags].concat();
+                let out = solve(&record_at(p), &args(&flags).unwrap()).unwrap();
+                assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
+                (
+                    field_of(&out, "basis_sha256").unwrap().to_json(),
+                    field_of(&out, "row_reuse").map(Json::to_json),
+                )
+            };
+            let (off, none) = read(&[]);
+            assert!(none.is_none());
+            for flags in [
+                &["--row-reuse"][..],
+                &["--row-reuse", "--packed-keys"],
+                &["--row-reuse", "--workers", "2"],
+            ] {
+                let (digest, reuse) = read(flags);
+                assert_eq!(digest, off, "p = {p}, {flags:?}");
+                assert!(reuse.unwrap().contains("\"served_terms\""));
             }
         }
     }
@@ -2837,6 +2893,7 @@ mod tests {
                     id_terms: None,
                     shared_coefficients: None,
                     packed_keys: false,
+                    row_reuse: false,
                     adjacent_flat: false,
                     table_prefetch: "off".to_string(),
                 };
