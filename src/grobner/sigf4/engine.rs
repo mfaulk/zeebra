@@ -590,6 +590,9 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     tail_store: Option<super::tail_store::TailStoreCensus<N>>,
     #[cfg(feature = "research-adjacent")]
     adjacent: Option<super::adjacent::Adjacent<N>>,
+    /// #1638: the store calls and clocks of the insertion round under way.
+    #[cfg(feature = "research-stage-census")]
+    stage_round: Option<super::stage_census::RoundLog<N>>,
     /// #1637: the outcomes of a cascade the batch being redone was abandoned with.
     #[cfg(feature = "research-abandon-census")]
     abandoned: Option<Vec<super::abandon_census::Outcome<F>>>,
@@ -726,6 +729,8 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         tail_store: options.tail_store_census.then(Default::default),
         #[cfg(feature = "research-adjacent")]
         adjacent: super::adjacent::Adjacent::new(options.adjacent, options.adjacent_budget),
+        #[cfg(feature = "research-stage-census")]
+        stage_round: None,
         #[cfg(feature = "research-abandon-census")]
         abandoned: None,
         row_reuse: RowReuse::new(options.row_reuse, options.max_live_bytes),
@@ -1349,6 +1354,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     fn reject_by_syzygy(&mut self, t: &Signature<N>, at_creation: bool) -> bool {
         #[cfg(feature = "research-sigf4-usage")]
         self.usage.ops.push(super::usage::StoreOp::Query(*t));
+        #[cfg(feature = "research-stage-census")]
+        if let (true, Some(log)) = (at_creation, self.stage_round.as_mut()) {
+            log.ops.push(super::stage_census::Op::Query(*t));
+        }
         let work = &mut self.stats.pair_work;
         let work = if at_creation {
             &mut work.creation_queries
@@ -1371,9 +1380,21 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let before = (self.stats.symbolic, self.stats.elimination);
         let order = self.order;
         sort_pending(&mut entries, order);
+        #[cfg(feature = "research-stage-census")]
+        let mut census = super::stage_census::Round {
+            pending: entries.len(),
+            select_sort: clock.elapsed(),
+            ..Default::default()
+        };
+        #[cfg(feature = "research-stage-census")]
+        let rewriter_calls = self.stats.pair_work.rewriter_calls;
         let mut targets: Vec<Row<N>> = Vec::new();
         let mut start = 0;
         while start < entries.len() {
+            #[cfg(feature = "research-stage-census")]
+            {
+                census.signatures += 1;
+            }
             let mut end = start + 1;
             while end < entries.len() && entries[end].sig == entries[start].sig {
                 end += 1;
@@ -1436,7 +1457,15 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let select = clock.elapsed();
         self.stats.bookkeeping += select;
         self.stats.bookkeeping_select += select;
+        #[cfg(feature = "research-stage-census")]
+        {
+            census.select_criteria = select.saturating_sub(census.select_sort);
+            census.rewriter_calls = self.stats.pair_work.rewriter_calls - rewriter_calls;
+            census.targets = targets.len();
+        }
         if targets.is_empty() {
+            #[cfg(feature = "research-stage-census")]
+            self.stats.stage_census.rounds.push(census);
             return Ok(false);
         }
         #[cfg(feature = "research-sigf4-usage")]
@@ -1511,6 +1540,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
 
+        #[cfg(feature = "research-stage-census")]
+        {
+            let before = self.syzygies.clone();
+            self.stage_round = Some(super::stage_census::RoundLog::new(before));
+            census.elements = new.len();
+            census.pairs = self.stats.pair_work.visited;
+        }
         let clock = Instant::now();
         if self.options.check_signatures {
             for (sig, terms) in &new {
@@ -1548,6 +1584,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         self.stats.bookkeeping += clock.elapsed();
+        #[cfg(feature = "research-stage-census")]
+        {
+            let insertion = clock.elapsed();
+            let log = self.stage_round.take().expect("set before the insertion");
+            (census.store, census.clocks, census.by_index) =
+                super::stage_census::replay(&log.before, &self.syzygies, &log.ops);
+            census.pairs = self.stats.pair_work.visited - census.pairs;
+            census.rank = log.rank;
+            census.pair_loop = log.pair_loop;
+            census.insert_rest = insertion.saturating_sub(log.rank + log.pair_loop);
+            self.stats.stage_census.rounds.push(census);
+        }
         #[cfg(feature = "research-sigf4-usage")]
         self.usage.report.batches.push(batch_use);
         Ok(false)
@@ -2910,7 +2958,16 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let lead = terms.view().mono(&self.table, 0);
         let lead_mask = mask(&lead);
         let id = self.basis.len() as u32;
+        #[cfg(feature = "research-stage-census")]
+        let census_clock = Instant::now();
         self.rank(&sig, &lead);
+        #[cfg(feature = "research-stage-census")]
+        let census_clock = {
+            if let Some(log) = self.stage_round.as_mut() {
+                log.rank += census_clock.elapsed();
+            }
+            Instant::now()
+        };
         #[cfg(any(test, feature = "research-sigf4"))]
         let covered = if self.options.reference_pairs {
             self.pairs_reference(sig, lead, lead_mask)
@@ -2919,6 +2976,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         };
         #[cfg(not(any(test, feature = "research-sigf4")))]
         let covered = self.pairs(sig, lead, lead_mask);
+        #[cfg(feature = "research-stage-census")]
+        if let Some(log) = self.stage_round.as_mut() {
+            log.pair_loop += census_clock.elapsed();
+        }
         self.new_leads += usize::from(!covered);
         self.by_index[sig.index as usize].push((mask(&sig.mono), id));
         self.lead_masks.push(lead_mask);
@@ -3009,6 +3070,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     }
 
     fn insert_koszul(&mut self, k: Signature<N>) {
+        #[cfg(feature = "research-stage-census")]
+        if let Some(log) = self.stage_round.as_mut() {
+            log.ops.push(super::stage_census::Op::Insert(k));
+        }
         #[cfg(feature = "research-sigf4-usage")]
         self.usage
             .ops

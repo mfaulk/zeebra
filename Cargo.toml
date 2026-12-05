@@ -159,6 +159,11 @@ research-symbolic-census = ["research-sigf4"]
 # serial pass changed. Keeps a copy of an abandoned batch's rows; off in every timed binary.
 research-abandon-census = ["research-sigf4"]
 
+# #1638's count (`sigf4::stage_census`): final interreduction and bookkeeping by part, each part
+# clocked, with the units of each that wait on no other. Replays every insertion round's
+# syzygy-store calls four times over; off in every timed binary.
+research-stage-census = ["research-sigf4"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 research-zdd = []

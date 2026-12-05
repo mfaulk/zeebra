@@ -49,6 +49,8 @@ pub mod row_sketch;
 pub mod run_test;
 pub mod signature;
 pub mod sketch;
+#[cfg(feature = "research-stage-census")]
+pub mod stage_census;
 #[cfg(feature = "research-symbolic-census")]
 pub mod symbolic_census;
 mod table;
@@ -559,6 +561,9 @@ pub struct SigF4Statistics {
     /// #1410: prefetch hints the monomial table issued.
     #[cfg(test)]
     pub(crate) table_prefetches: u64,
+    /// #1638: final interreduction and bookkeeping by part, with what each part's units wait on.
+    #[cfg(feature = "research-stage-census")]
+    pub stage_census: stage_census::StageCensus,
     /// #1637: every batch the parallel cascade finished and the engine abandoned at a promotion.
     #[cfg(feature = "research-abandon-census")]
     pub abandoned: Vec<abandon_census::AbandonedBatch>,
