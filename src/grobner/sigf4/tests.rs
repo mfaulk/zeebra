@@ -799,6 +799,37 @@ fn test_split_batches_carry_degree_zero_rows_and_elements() {
     }
 }
 
+/// #1639: each batch's split carries the rows the band swept and the reducer block's lane
+/// nonzeros by storage, and the band sweeps only where the entry rule lets it.
+#[cfg(feature = "research-sigf4-split")]
+#[test]
+fn test_split_batches_carry_band_rows_and_the_reducer_blocks_storage() {
+    let system = katsura::<7, Zp2147483647>();
+    let on = SigF4Options::default();
+    assert!(on.band);
+    let off = SigF4Options { band: false, ..on };
+    let (_, s) = sig_f4_reported(&system, GREVLEX, &on);
+    let (_, plain) = sig_f4_reported(&system, GREVLEX, &off);
+    let log = &s.split.batches;
+    assert_eq!(log.iter().map(|b| b.band_rows).sum::<usize>(), s.band_rows);
+    assert!(s.band_rows > 0);
+    assert!(plain.split.batches.iter().all(|b| b.band_rows == 0));
+    let rule = u64::from(on.band_min_sparse_percent);
+    for (b, p) in log.iter().zip(&plain.split.batches) {
+        assert!(b.lane_sparse_nonzeros <= b.lane_nonzeros);
+        assert!(b.band_rows <= b.targets);
+        if b.band_rows > 0 {
+            assert!(b.lane_sparse_nonzeros * 100 >= b.lane_nonzeros * rule);
+        }
+        // The storage is the block's, whichever way it is swept.
+        assert_eq!(
+            (b.lane_nonzeros, b.lane_sparse_nonzeros),
+            (p.lane_nonzeros, p.lane_sparse_nonzeros)
+        );
+    }
+    assert!(log.iter().any(|b| b.lane_nonzeros > 0));
+}
+
 /// The #901 split accounts for every coefficient product, per batch, at one and four workers.
 #[cfg(feature = "research-sigf4-split")]
 #[test]

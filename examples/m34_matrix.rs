@@ -1811,6 +1811,12 @@ fn split_batches(log: &zeebra::grobner::sigf4::SplitLog) -> Json {
                     ("cascade_products", Json::int(b.cascade_products)),
                     ("zero_rows", Json::size(b.zero_rows)),
                     ("elements", Json::size(b.elements)),
+                    ("band_rows", Json::size(b.band_rows)),
+                    ("lane_nonzeros", Json::int(b.lane_nonzeros)),
+                    ("lane_sparse_nonzeros", Json::int(b.lane_sparse_nonzeros)),
+                    ("setup_ns", Json::nanos(b.setup)),
+                    ("parallel_pass_ns", Json::nanos(b.parallel_pass)),
+                    ("serial_pass_ns", Json::nanos(b.serial_pass)),
                 ])
             })
             .collect(),

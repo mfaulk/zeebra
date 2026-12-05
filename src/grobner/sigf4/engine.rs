@@ -2057,8 +2057,17 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             columns: ncols,
             entries: targets.iter().map(|t| t.1.len() as u64).sum::<u64>() + reducer_entries,
             setup: clock.elapsed(),
+            // The count before the batch; the difference is taken when it is pushed.
+            band_rows: self.stats.band_rows,
             ..Default::default()
         };
+        #[cfg(feature = "research-sigf4-split")]
+        for row in block.lane.iter().flat_map(|(_, rows)| rows.iter()) {
+            split.lane_nonzeros += row.nonzeros();
+            if row.is_sparse() {
+                split.lane_sparse_nonzeros += row.nonzeros();
+            }
+        }
         // Charged as the parallel cascade charges (#962): the batch's fixed bytes up front, then
         // each final row as it is made. A crossing abandons the batch before any of it is settled.
         let mut live = LiveBudget::new(self.options.max_live_bytes);
@@ -2529,6 +2538,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         {
             split.targets = finals.len();
             split.serial_pass = pass_clock.elapsed();
+            split.band_rows = self.stats.band_rows - split.band_rows;
             self.stats.split.batches.push(split);
         }
         if let (Some(run), Some(z)) = (self.sketch.as_mut(), zero_test.as_ref()) {
