@@ -1025,6 +1025,12 @@ fn test_the_laptop_sweep_finds_no_difference() {
             workers,
         ));
     }
+    // GF(2): the signature route leaves conventional F4's packed elimination unused.
+    for workers in [1, 4] {
+        work.extend(route_work("eco-8", &eco::<8, Zp2>(), workers));
+        work.extend(route_work("mq-random-6", &mq_random::<6, Zp2>(), workers));
+        work.extend(route_work("mq-random-10", &mq_random::<10, Zp2>(), workers));
+    }
     write_out(
         "work.tsv",
         "instance\tfield\tworkers\troute\tengine\tbatches\tproducts\tsecond_products\tmax_matrix\tbasis",
