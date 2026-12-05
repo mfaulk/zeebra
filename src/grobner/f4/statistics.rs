@@ -786,6 +786,11 @@ pub struct F4Statistics {
     /// does not route.
     pub graded_route: Option<crate::grobner::SignatureDispatch>,
 
+    /// Targets the signature engine reduced four to a sweep, under
+    /// [`F4Lanes::signature_band`](super::F4Lanes::signature_band); zero off the signature
+    /// route, with the switch off and above one worker.
+    pub signature_band_rows: usize,
+
     /// Aggregate selected-target work and temporary reservations; mathematical peaks stay separate.
     pub candidate_reduction: CandidateReductionStatistics,
 

@@ -1079,6 +1079,35 @@ fn test_default_adaptive_solve_over_babybear_keeps_the_basis_with_the_lane() {
     assert_eq!(basis.unwrap(), field.unwrap());
 }
 
+/// #1639: an Adaptive solve reports the targets its signature engine swept in bands. The switch
+/// off sweeps none, and above one worker the parallel cascade leaves the band nothing.
+#[test]
+fn test_adaptive_solve_reports_the_rows_its_band_swept() {
+    use crate::grobner::{f4::f4_reported, GradedEngine};
+    let system = katsura::<7, Zp2147483647>();
+    let adaptive = |count: usize, band: bool| F4Options {
+        reduction: F4Reduction {
+            graded_engine: GradedEngine::Adaptive,
+            ..workers(count).reduction
+        },
+        lanes: F4Lanes {
+            signature_band: band,
+            ..workers(count).lanes
+        },
+        ..workers(count)
+    };
+    let rows = |options: &F4Options| {
+        let (basis, statistics) = f4_reported(&system, GREVLEX, options);
+        let route = statistics.graded_route.expect("a graded order is routed");
+        assert_eq!(route.route, SignatureRoute::Signature);
+        (basis.unwrap(), statistics.signature_band_rows)
+    };
+    let (on, swept) = rows(&adaptive(1, true));
+    assert!(swept > 0);
+    assert_eq!(rows(&adaptive(1, false)), (on.clone(), 0));
+    assert_eq!(rows(&adaptive(4, true)), (on, 0));
+}
+
 /// #1123: `F4Lanes::small_prime_lane` and its batch threshold reach the signature engine
 /// Adaptive dispatches to.
 #[test]

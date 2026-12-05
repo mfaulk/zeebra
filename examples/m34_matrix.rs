@@ -132,7 +132,7 @@
 //! `adaptive`'s signature engine: targets four to a sweep in the 31-bit lane, the basis and the
 //! counters unchanged. `--no-band` clears both; with neither the library default (on, #1610)
 //! stands. `--band-min-sparse P` (the `sig` arm) sets
-//! `SigF4Options::band_min_sparse_percent`. `sig` reports `band_rows`.
+//! `SigF4Options::band_min_sparse_percent`. `sig` and the F4 arms report `band_rows`.
 //! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
 //! final interreduction sweeps in the 31-bit lane.
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
@@ -1580,6 +1580,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                 "max_matrix_columns",
                 Json::size(statistics.max_matrix_columns),
             ));
+            staged.push(("band_rows", Json::size(statistics.signature_band_rows)));
             if args.stages {
                 staged.push(("stages", f4_stages(&statistics)));
                 staged.push(("counters", f4_counters(&statistics)));
@@ -1958,6 +1959,12 @@ fn split_batches(log: &zeebra::grobner::sigf4::SplitLog) -> Json {
                     ("cascade_products", Json::int(b.cascade_products)),
                     ("zero_rows", Json::size(b.zero_rows)),
                     ("elements", Json::size(b.elements)),
+                    ("band_rows", Json::size(b.band_rows)),
+                    ("lane_nonzeros", Json::int(b.lane_nonzeros)),
+                    ("lane_sparse_nonzeros", Json::int(b.lane_sparse_nonzeros)),
+                    ("setup_ns", Json::nanos(b.setup)),
+                    ("parallel_pass_ns", Json::nanos(b.parallel_pass)),
+                    ("serial_pass_ns", Json::nanos(b.serial_pass)),
                 ])
             })
             .collect(),
@@ -2892,6 +2899,9 @@ mod tests {
             let out = solve(&record, &args(extra).unwrap()).unwrap();
             field_of(&out, "basis_sha256").unwrap().to_json()
         };
+        // #1639: the adaptive arm says how many rows the band swept, as `sig` does.
+        let out = solve(&record, &args(&["--engine", "adaptive"]).unwrap()).unwrap();
+        assert_eq!(field_of(&out, "band_rows").unwrap().to_json(), "0");
         let default = digest(&["--engine", "adaptive"]);
         assert_eq!(digest(&["--engine", "adaptive", "--band"]), default);
         assert_eq!(digest(&["--engine", "adaptive", "--no-band"]), default);

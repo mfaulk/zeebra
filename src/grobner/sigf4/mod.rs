@@ -706,6 +706,12 @@ pub struct BatchSplit {
     pub degree: u64,
     pub zero_rows: usize,
     pub elements: usize,
+    /// #1639: targets the four-row band swept in this batch.
+    pub band_rows: usize,
+    /// #1639: the reducer block's nonzeros in lane form, and those of its sparse-stored rows:
+    /// what the band's entry rule reads. Zero for a batch outside the lane.
+    pub lane_nonzeros: u64,
+    pub lane_sparse_nonzeros: u64,
 }
 
 /// One batch's symbolic stage by component (#939). The split build unfuses multiplication from
