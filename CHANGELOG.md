@@ -7,6 +7,12 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+### Added
+
+- `F4Statistics::signature_band_rows` (#1639): the targets an Adaptive solve's signature engine
+  reduced four to a sweep. Zero off the signature route, with `F4Lanes::signature_band` off and
+  above one worker.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added
