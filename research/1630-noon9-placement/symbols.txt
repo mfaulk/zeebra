@@ -1,0 +1,24 @@
+m34_matrix-main-873b783e 0356baeadb6b978b
+  reject_by_syzygy: none
+  intern_times: none
+m34_matrix-product-4851f729 1ef056d80284cc4f
+  reject_by_syzygy: none
+  intern_times: 6: 297, 7: 330, 8: 268, 9: 280, 10: 302, 11: 331, 12: 326, 13: 350, 14: 375, 15: 415, 16: 301, 18: 338, 20: 374, 21: 385
+m34_matrix-product-quotient-mask-4851f729 8ac2a24be8a21986
+  reject_by_syzygy: 8: 163, 9: 196, 10: 224, 11: 249, 12: 193, 13: 238, 14: 265, 15: 288, 16: 238, 24: 307, 25: 340, 26: 367
+  intern_times: 6: 297, 7: 330, 8: 268, 9: 280, 10: 302, 11: 331, 12: 326, 13: 350, 14: 375, 15: 415, 16: 301, 18: 338, 20: 374, 21: 385
+m34_matrix-all-marks-4851f729 104f5b1de3574c4e
+  reject_by_syzygy: 8: 163, 9: 196, 10: 224, 11: 249, 12: 193, 13: 238, 14: 265, 15: 288, 16: 238, 24: 307, 25: 340, 26: 367
+  intern_times: 6: 297, 7: 330, 8: 268, 9: 280, 10: 302, 11: 331, 12: 326, 13: 350, 14: 375, 15: 415, 16: 301, 18: 338, 20: 374, 21: 385
+m34_matrix-no-mask-53ee1ad4 95ff34eac8873e35
+  reject_by_syzygy: none
+  intern_times: none
+m34_matrix-pinned-0a004375 5a50aaaaee425e65
+  reject_by_syzygy: none
+  intern_times: none
+m34_matrix-z0 7131c7610cecd313
+  reject_by_syzygy: none
+  intern_times: none
+m34_matrix-dc792392 d23b191ee072745b
+  reject_by_syzygy: 8: 163, 9: 196, 10: 224, 11: 249, 12: 193, 13: 238, 14: 265, 15: 288, 16: 238, 24: 307, 25: 340, 26: 367
+  intern_times: 6: 297, 7: 330, 8: 268, 9: 280, 10: 302, 11: 331, 12: 326, 13: 350, 14: 375, 15: 415, 16: 301, 18: 338, 20: 374, 21: 385

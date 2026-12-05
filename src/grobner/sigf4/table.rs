@@ -515,7 +515,9 @@ impl<const N: usize> MonomialTable<N> {
     /// [`Self::intern`] of `mult` times run-wide id `id`'s monomial (#1240). `hm` must be
     /// `hash(mult)`. The table must be hashed, which a `None` from [`Self::pack`] establishes:
     /// this is the default route's lookup, and it tests for no packed index (#1602).
-    #[inline]
+    // `inline(always)` since the product is `#[inline]` (#1630): with the product's body in it this
+    // was left out of line, a call a term of every matrix row, 1.5% more instructions on dense MQ-11.
+    #[inline(always)]
     pub(super) fn intern_times(
         &mut self,
         id: u32,

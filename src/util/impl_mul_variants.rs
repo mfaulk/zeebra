@@ -9,6 +9,7 @@ macro_rules! impl_mul_variants {
         // Foo * &Foo
         impl<'b, $($parm)*> core::ops::Mul<&'b $type_> for $type_ {
             type Output = $type_;
+            #[inline]
             fn mul(self, rhs: &'b $type_) -> Self::Output {
                 &self * rhs
             }
@@ -17,6 +18,7 @@ macro_rules! impl_mul_variants {
         // &Foo * Foo
         impl<'b, $($parm)*> core::ops::Mul<$type_> for &'b $type_ {
             type Output = $type_;
+            #[inline]
             fn mul(self, rhs: $type_) -> Self::Output {
                 self * &rhs
             }
@@ -25,6 +27,7 @@ macro_rules! impl_mul_variants {
         // Foo * Foo
         impl<$($parm)*> core::ops::Mul<$type_> for $type_ {
             type Output = $type_;
+            #[inline]
             fn mul(self, rhs: Self) -> Self::Output {
                 &self * &rhs
             }
@@ -33,12 +36,14 @@ macro_rules! impl_mul_variants {
         // &mut Foo * &mut Foo
         impl<$($parm)*> core::ops::Mul<&mut $type_> for &mut $type_ {
             type Output = $type_;
+            #[inline]
             fn mul(self, rhs: &mut $type_) -> Self::Output {
                 &*self * &*rhs
             }
         }
 
         impl<$($parm)*> core::ops::MulAssign for $type_ {
+            #[inline]
             fn mul_assign(&mut self, rhs: $type_) {
                 *self = &*self * &rhs;
             }

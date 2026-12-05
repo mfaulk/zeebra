@@ -1351,6 +1351,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     }
 
     /// The syzygy criterion, counted with the pair-creation queries or the selection ones.
+    // `inline(always)` because `mask` is `#[inline]` (#1630): with the mask's body in it this is
+    // large enough to be left out of line, and then `t` is spilled and reloaded at every query.
+    #[inline(always)]
     fn reject_by_syzygy(&mut self, t: &Signature<N>, at_creation: bool) -> bool {
         #[cfg(feature = "research-sigf4-usage")]
         self.usage.ops.push(super::usage::StoreOp::Query(*t));
