@@ -1,5 +1,5 @@
-//! The opt-in entry point (#905): a pre-solve dispatch between the shipping F4 and the signature
-//! engine. The rule reads only the order, the input's size, degrees, density and pure powers in
+//! The dispatch `GradedEngine::Adaptive`, the default, runs (#905, #1354): a pre-solve choice
+//! between the shipping F4 and the signature engine. The rule reads only the order, the input's size, degrees, density and pure powers in
 //! the top forms, the caller's worker cap and the field's width, never an instance name or digest,
 //! so it costs one pass over
 //! the generators' terms; it never hands a solve over midway (plan §4.2).

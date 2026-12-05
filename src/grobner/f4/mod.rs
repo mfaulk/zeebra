@@ -137,10 +137,9 @@ pub fn f4<const N: usize, F: FiniteField>(
 
 /// As [`f4`], under the given limits, additionally reporting the work performed.
 ///
-/// With [`F4Reduction::graded_engine`] set to [`GradedEngine::Adaptive`], a graded order goes
-/// through [`f4_signature`]'s dispatch, which returns the same
-/// basis; every other order, and the default, runs conventional F4. [`f4_reported`] routes the
-/// same way.
+/// With [`F4Reduction::graded_engine`] at [`GradedEngine::Adaptive`], the default, a graded order
+/// goes through [`f4_signature`]'s dispatch, which returns the same basis; every other order,
+/// and [`GradedEngine::Conventional`], runs conventional F4. [`f4_reported`] routes the same way.
 ///
 /// [`F4Reduction::graded_engine`]: crate::grobner::F4Reduction::graded_engine
 /// [`f4_signature`]: crate::grobner::f4_signature

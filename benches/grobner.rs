@@ -9,8 +9,8 @@
 //! holds instances Buchberger cannot: they are the point of the milestone, and leaving them out
 //! would understate it while putting Buchberger in them would hang the suite.
 //!
-//! The `adaptive` group compares conventional F4 with the default-off `GradedEngine::Adaptive`
-//! option on the same inputs.
+//! The `adaptive` group compares conventional F4 with `GradedEngine::Adaptive`, the default, on
+//! the same inputs.
 //!
 //! `N` is a const generic, so each instance size is a separate instantiation.
 

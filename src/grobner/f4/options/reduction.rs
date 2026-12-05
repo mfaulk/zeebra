@@ -395,14 +395,18 @@ impl ReducerSelection {
 ///
 /// let system = katsura::<7, Zp32003>();
 /// let order = MonomialOrder::GradedReverseLexicographic;
-/// let adaptive = F4Options {
-///     reduction: F4Reduction { graded_engine: GradedEngine::Adaptive, ..F4Reduction::default() },
+/// // The default dispatches, and reports its decision, its features and its cost.
+/// let (basis, statistics) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+/// assert!(statistics.graded_route.is_some());
+/// // Conventional F4 under every order: the same basis, and no dispatch.
+/// let conventional = F4Options {
+///     reduction: F4Reduction { graded_engine: GradedEngine::Conventional, ..F4Reduction::default() },
 ///     ..F4Options::default()
 /// };
-/// let (basis, statistics) = f4_with_options(&system, order, &adaptive).unwrap();
-/// assert_eq!(basis, f4_with_options(&system, order, &F4Options::default()).unwrap().0);
-/// // The dispatch's decision, its features and its cost.
-/// assert!(statistics.graded_route.is_some());
+/// assert_eq!(conventional, F4Options::conventional());
+/// let (same, statistics) = f4_with_options(&system, order, &conventional).unwrap();
+/// assert_eq!(basis, same);
+/// assert!(statistics.graded_route.is_none());
 /// ```
 ///
 /// [`f4_observed`]: crate::grobner::f4_observed
@@ -411,8 +415,10 @@ impl ReducerSelection {
 /// [`f4_with_options`]: crate::grobner::f4_with_options
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum GradedEngine {
-    /// Conventional F4. The default.
-    #[default]
+    /// Conventional F4 under every order. [`F4Options::conventional`] selects it; it was the
+    /// default through 0.5.
+    ///
+    /// [`F4Options::conventional`]: crate::grobner::F4Options::conventional
     Conventional,
 
     /// [`f4_signature`]'s pre-solve dispatch: the signature engine
@@ -435,11 +441,12 @@ pub enum GradedEngine {
     /// time, or ran far slower than conventional F4 (#961). The engine itself refuses graded-lex
     /// unless its research options opt in (#1049).
     ///
-    /// Measured by #941 (`docs/research/m32-qualification.md`), which did not pass Gate Q; it stays
-    /// opt-in, and whether it becomes the default is #937's decision.
+    /// The default since #1354 (`docs/research/adaptive-equality-corpus.md`,
+    /// `docs/research/default-engine-inventory.md`).
     ///
     /// [`F4Statistics::graded_route`]: crate::grobner::F4Statistics::graded_route
     /// [`f4_signature`]: crate::grobner::f4_signature
+    #[default]
     Adaptive,
 }
 
@@ -560,7 +567,8 @@ pub struct F4Reduction {
 
     /// Which algorithm computes a basis under a graded order. See [`GradedEngine`].
     ///
-    /// [`GradedEngine::Conventional`] at every preset; nothing changes unless a caller opts in.
+    /// [`GradedEngine::Adaptive`] at [`recommended`](Self::recommended), [`GradedEngine::Conventional`]
+    /// at [`baseline`](Self::baseline) and [`conventional`](Self::conventional).
     pub graded_engine: GradedEngine,
 
     /// #1240: under [`GradedEngine::Adaptive`], set `SigF4Options::id_terms` on the signature
@@ -643,6 +651,7 @@ impl F4Reduction {
             gf2_elimination: Gf2Elimination::Auto,
             // #1652: see `docs/research/1652-parallel-symbolic.md`.
             signature_parallel_symbolic: true,
+            graded_engine: GradedEngine::Adaptive,
             ..Self::baseline()
         }
     }

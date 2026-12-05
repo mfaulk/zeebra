@@ -11,8 +11,8 @@
 //! basis because the elements lie in the input ideal.
 
 //!
-//! Compiled into every build for [`crate::grobner::f4_signature`], the supported opt-in entry
-//! (#905); this module and its research knobs are public only under `research-sigf4`.
+//! Compiled into every build for [`crate::grobner::f4_signature`] and the default graded engine
+//! (#905, #1354); this module and its research knobs are public only under `research-sigf4`.
 #![cfg_attr(not(feature = "research-sigf4"), allow(dead_code))]
 
 #[cfg(feature = "research-abandon-census")]

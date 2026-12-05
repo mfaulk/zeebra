@@ -23,6 +23,91 @@ The returned basis is reduced and in a deterministic order, so it is reproducibl
 Which order you pick matters: graded reverse lexicographic is usually cheapest, while lexicographic
 is what makes a system easy to solve by back-substitution and can be dramatically more expensive.
 
+## What a default call runs
+
+`f4`, `f4_with_options` and `f4_reported` with `F4Options::default()`, the solvers built on them and
+the `zeebra` command choose an engine from the order and the input before they solve (#1354). There
+are two engines, conventional F4 and the signature engine, and **every choice returns the same
+reduced basis**, coefficient for coefficient: 1,089 of 1,188 corpus rows compare equal and none
+differs ([`adaptive-equality-corpus.md`](../research/adaptive-equality-corpus.md)).
+`F4Statistics::graded_route` says which ran and why.
+
+| Order | Input | Engine | Reported as |
+|---|---|---|---|
+| lex, weighted, block | any | conventional F4 | no route |
+| graded-lex | any | conventional F4 | `Order`, or `Small`, `Linear`, `DegreeSpread` |
+| grevlex | no nonlinear generator | conventional F4 | `Linear` |
+| grevlex | fewer than 6 variables appear | conventional F4 | `Small` |
+| grevlex | nonlinear generator degrees more than one apart, as in Cyclic-n | conventional F4 | `DegreeSpread` |
+| grevlex | characteristic two and every coefficient one | conventional F4, which eliminates bit-packed | `Packed` |
+| grevlex | quadratic in exactly 10 variables with a solution at infinity, from 4 workers under 114 terms and from 16 otherwise | conventional F4 | `WorkerCrossover` |
+| grevlex | anything else | the signature engine | `Signature` |
+
+The rules read the order, the generators' terms, the worker cap and the field. None names an
+instance. Each one but the last sends an input to conventional F4, so a rule that is wrong costs a
+saving and nothing else; `DegreeSpread` and `WorkerCrossover` are known to be conservative (#1249,
+#1141).
+
+**By field size**, on the signature route:
+
+| Field | Reduction |
+|---|---|
+| p ≤ 46,337 | field arithmetic (`F4Lanes::small_prime_lane` is opt-in) |
+| 46,337 < p < 2³¹ | a 31-bit delayed-reduction lane on the batches that repay it (`signature_prime31_lane`), four targets to a sweep at one worker (`signature_band`) |
+| 2³¹ < p < 2⁶⁴ | field arithmetic (`signature_prime64_lane` was read and rejected, #1408) |
+| wider, and extension fields | field arithmetic |
+
+On conventional F4 a GF(2) batch is eliminated bit-packed where it is dense enough
+(`Gf2Elimination::Auto`), and every other field reduces sparse rows through a dense accumulator.
+
+**Calls that stay on conventional F4** whatever the input: `f4_observed` and
+`f4_observed_reported`, whose observer sees its batches; `f4_monte_carlo`; `f4_resumable`; and a
+call that sets `max_batches`, `max_pairs_per_batch` or a Hilbert-driven
+pair mode, each of which acts on conventional F4's batches.
+
+**To select conventional F4 everywhere**, use `F4Options::conventional()`, or `--engine f4` on the
+command line. It is the recommended configuration with `GradedEngine::Conventional`, and was the
+default through 0.5.
+
+```rust
+use zeebra::{
+    fields::Zp32003,
+    grobner::{benchmark_systems::katsura, f4_with_options, F4Options, SignatureRoute},
+    MonomialOrder,
+};
+
+let order = MonomialOrder::GradedReverseLexicographic;
+let system = katsura::<7, Zp32003>();
+let (basis, statistics) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+assert_eq!(statistics.graded_route.unwrap().route, SignatureRoute::Signature);
+let (same, statistics) = f4_with_options(&system, order, &F4Options::conventional()).unwrap();
+assert_eq!(basis, same);
+assert!(statistics.graded_route.is_none());
+```
+
+### Limits under the default
+
+A limit never changes the answer, and the default stops only where conventional F4 stops: when
+the signature engine crosses a size limit the call starts again on conventional F4 under the
+caller's limits as written, with what is left of the wall budget (`ShippingReason::Fallback`).
+It can complete where conventional F4 would stop.
+
+| Limit | On the signature route |
+|---|---|
+| `max_matrix_rows`, `max_matrix_columns` | Held to ten times the caller's value, the ratio of the two engines' defaults: the limits are stated in conventional F4's matrices and the signature engine builds its own. Noon-9 and Noon-10 complete at the defaults for that reason, where conventional F4 stops on 200,000 columns |
+| `max_live_bytes`, `max_live_nonzeros` | Charged unscaled, as one byte budget, the same at every worker count. This is the limit to bound memory with |
+| `max_basis_elements` | Counts the signature basis, which is not the basis conventional F4 counts and can be several times the reduced one. A cap it crosses falls back, so the call stops only if conventional F4's own count crosses the cap too |
+| `max_wall_time` | One budget across the signature attempt and any fallback |
+| `certify`, `max_certify_time` | Unchanged |
+
+**Statistics.** On the signature route `F4Statistics` carries the batches, the largest matrix,
+the elements added and `max_live_nonzeros`, the peak charge against the live budget in entries.
+The stage clocks and work counters describe conventional F4 and stay zero, so a measurement of
+conventional F4's stages should name `F4Options::conventional()`.
+
+**Cancellation.** The signature engine takes no observer. `f4_decomposed`'s cancel flag is read
+between components and in the fallback; `max_wall_time` stops either engine.
+
 ## Two-block elimination orders
 
 Use `MonomialOrder::Block(BlockOrder::checked(arity, split, prefix, suffix)?)` to
