@@ -7,6 +7,15 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+### Added
+
+- `SigF4Options::band_cascade` (#1641), off by default: under `parallel_cascade` a worker claims
+  four adjacent targets and sweeps them as one band in both of the cascade's passes, on the
+  batches `band` sweeps. `F4Lanes::signature_band_cascade` sets it under
+  `GradedEngine::Adaptive`. The basis and every work counter are unchanged
+  (`docs/research/1641-cascade-band.md`). Breaking: an exhaustive `SigF4Options` or `F4Lanes`
+  literal needs the new field.
+
 ### Changed
 
 - `util::build_profile()` and the stamp embedded in every artifact carry `incremental=true` or

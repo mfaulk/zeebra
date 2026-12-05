@@ -997,6 +997,24 @@ fn test_signature_band_reaches_the_dispatched_signature_engine() {
     }
 }
 
+/// #1641: `F4Lanes::signature_band_cascade` alone decides the cascade band of the signature
+/// engine Adaptive dispatches to, and it is off at every preset.
+#[test]
+fn test_signature_band_cascade_reaches_the_dispatched_signature_engine() {
+    assert!(!F4Options::default().lanes.signature_band_cascade);
+    assert!(!F4Options::baseline().lanes.signature_band_cascade);
+    for on in [false, true] {
+        let options = F4Options {
+            lanes: F4Lanes {
+                signature_band_cascade: on,
+                ..F4Lanes::default()
+            },
+            ..F4Options::default()
+        };
+        assert_eq!(signature_options::<Zp32003>(&options, 8).band_cascade, on);
+    }
+}
+
 /// #1408: `F4Lanes::signature_prime64_lane` alone decides the 64-bit lane of the signature
 /// engine Adaptive dispatches to.
 #[test]
