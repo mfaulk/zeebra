@@ -595,8 +595,8 @@ two passes, was abandoned at a promotion (#961), and is redone by design 2: a pa
 the serial pass in signature order.
 Symbolic preprocessing, bookkeeping and final interreduction run on the calling thread at every
 worker count. Every reply also carries `call_cpu_ns`, the process's CPU time over the span
-`call_ns` clocks (`/proc/self/stat`, 10 ms ticks), so `call_cpu_ns ÷ call_ns` is the team's mean
-occupancy. The clocks are always on: two `Instant` reads a batch.
+`call_ns` clocks (`/proc/self/stat` on Linux, 10 ms ticks; `getrusage` on macOS; `null` on any
+other target), so `call_cpu_ns ÷ call_ns` is the team's mean occupancy. The clocks are always on: two `Instant` reads a batch.
 
 The tool reads the rows that `--input-only` prints, and writes a catalog that carries the
 generator call, the commit, the seed and the lineage. It refuses a row whose generator text does

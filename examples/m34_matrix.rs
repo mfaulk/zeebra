@@ -1509,9 +1509,11 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
     fields
 }
 
-/// The process's user and system CPU time so far, every thread's and every joined thread's, from
-/// `/proc/self/stat` (#1609); `None` where that file is not Linux's. Its ticks are `USER_HZ`,
-/// which Linux fixes at 100 for user space, so a difference resolves 10 ms.
+/// The process's user and system CPU time so far, every thread's and every joined thread's
+/// (#1609). On Linux from `/proc/self/stat`, whose ticks are `USER_HZ`, fixed at 100 for user
+/// space, so a difference resolves 10 ms. On macOS from `getrusage` (#1646), in microseconds.
+/// `None` on any other target.
+#[cfg(not(target_os = "macos"))]
 fn process_cpu() -> Option<Duration> {
     let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
     // Fields 14 and 15 (utime, stime), counted after the parenthesised command name.
@@ -1519,6 +1521,38 @@ fn process_cpu() -> Option<Duration> {
     let utime: u64 = fields.next()?.parse().ok()?;
     let stime: u64 = fields.next()?.parse().ok()?;
     Some(Duration::from_millis(10 * (utime + stime)))
+}
+
+#[cfg(target_os = "macos")]
+fn process_cpu() -> Option<Duration> {
+    /// Darwin's `struct timeval` on its 64-bit targets.
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct Timeval {
+        seconds: i64,
+        micros: i32,
+    }
+    /// Darwin's `struct rusage`: the two times, then fourteen `long` counts this does not read.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Rusage {
+        user: Timeval,
+        system: Timeval,
+        counts: [i64; 14],
+    }
+    extern "C" {
+        fn getrusage(who: i32, usage: *mut Rusage) -> i32;
+    }
+    const RUSAGE_SELF: i32 = 0;
+    let mut usage = Rusage::default();
+    // SAFETY: `usage` is a live `struct rusage` of Darwin's layout, which the call fills.
+    if unsafe { getrusage(RUSAGE_SELF, &mut usage) } != 0 {
+        return None;
+    }
+    let time = |t: Timeval| {
+        Duration::from_secs(t.seconds.max(0) as u64) + Duration::from_micros(t.micros.max(0) as u64)
+    };
+    Some(time(usage.user) + time(usage.system))
 }
 
 /// FGLM's options under `--conversion-dimension` and `--conversion-mb`.
@@ -2031,6 +2065,7 @@ mod tests {
 
     /// #1608: `--row-reuse` is refused off the `sig` arm, and with it the digest is the default's
     /// at 31 and 64 bits, at one and two workers, with packed keys off and on.
+    #[cfg(feature = "research-sigf4")]
     #[test]
     fn row_reuse_keeps_the_digest() {
         assert!(!args(&[]).unwrap().row_reuse);
@@ -2212,10 +2247,29 @@ mod tests {
             assert!(int("claim_announcement_waits") + int("claim_final_waits") >= 0);
             assert!(int("claim_promotion_fallbacks") >= 0);
             let cpu = field_of(&out, "call_cpu_ns").expect("call_cpu_ns");
-            assert!(cpu
-                .as_int()
-                .is_some_and(|ns| ns >= 0 && ns % 10_000_000 == 0));
+            let tick = if cfg!(target_os = "linux") {
+                10_000_000
+            } else {
+                1_000
+            };
+            assert!(cpu.as_int().is_some_and(|ns| ns >= 0 && ns % tick == 0));
         }
+    }
+
+    /// The process CPU clock has a source on Linux and on macOS, and it counts work: a spin of
+    /// 50 ms of wall time on this thread moves it by at least 20 ms.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn process_cpu_counts_this_threads_work() {
+        let before = process_cpu().expect("a process CPU clock");
+        let wall = Instant::now();
+        let mut x = 1u64;
+        while wall.elapsed() < Duration::from_millis(50) {
+            x = std::hint::black_box(x.wrapping_mul(6364136223846793005).wrapping_add(1));
+        }
+        let spent = process_cpu().expect("a process CPU clock") - before;
+        assert!(spent >= Duration::from_millis(20), "{spent:?}");
+        assert!(spent < Duration::from_secs(60), "{spent:?}");
     }
 
     /// `--band-census` takes `serial` or `block-first` on the `sig` arm at one worker, under its feature.
