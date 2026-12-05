@@ -2,7 +2,8 @@
 //!
 //! A band holds its rows a column to a 32-byte cell, lane `k` of a cell being row `k`'s cell
 //! there, so one read of a pivot row updates every row that applies it: one 256-bit multiply-add
-//! per pivot entry where the CPU has AVX2. A lane that does not apply the pivot takes multiplier
+//! per pivot entry where the CPU has AVX2, two 128-bit ones with NEON on aarch64 (#1640), and
+//! the one-row step on each lane elsewhere. A lane that does not apply the pivot takes multiplier
 //! zero. The cells start on 32-byte boundaries, so no 256-bit move crosses a cache line
 //! (`docs/research/m39-band-census.md` §6).
 //!
@@ -59,6 +60,8 @@ enum Kernel {
     Portable,
     #[cfg(target_arch = "x86_64")]
     Avx2,
+    #[cfg(target_arch = "aarch64")]
+    Neon,
 }
 
 impl Kernel {
@@ -70,6 +73,10 @@ impl Kernel {
         #[cfg(target_arch = "x86_64")]
         if is_x86_feature_detected!("avx2") {
             return Kernel::Avx2;
+        }
+        #[cfg(target_arch = "aarch64")]
+        if std::arch::is_aarch64_feature_detected!("neon") {
+            return Kernel::Neon;
         }
         Kernel::Portable
     }
@@ -290,6 +297,18 @@ fn apply_band(
             // SAFETY: as above.
             unsafe { dense_avx2(target, values, negated, bound) }
         }
+        #[cfg(target_arch = "aarch64")]
+        (Pivot::Sparse { columns, values }, Kernel::Neon) => {
+            // SAFETY: `Kernel::Neon` is only built where the CPU reports NEON.
+            unsafe { sparse_neon(cells, columns, values, negated, bound) }
+        }
+        #[cfg(target_arch = "aarch64")]
+        (Pivot::Dense { start, values }, Kernel::Neon) => {
+            let start = *start as usize;
+            let target = &mut cells[start..start + values.len()];
+            // SAFETY: as above.
+            unsafe { dense_neon(target, values, negated, bound) }
+        }
         (Pivot::Sparse { columns, values }, Kernel::Portable) => {
             for (&c, &value) in columns.iter().zip(values) {
                 step_portable(&mut cells[c as usize], value, negated, bound);
@@ -384,6 +403,76 @@ unsafe fn dense_avx2(
     }
 }
 
+/// The multipliers of rows 0–1 and of rows 2–3, and the bound.
+#[cfg(target_arch = "aarch64")]
+type NeonConstants = (
+    core::arch::aarch64::uint32x2_t,
+    core::arch::aarch64::uint32x2_t,
+    core::arch::aarch64::uint64x2_t,
+);
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn neon_constants(negated: [u32; BAND_ROWS], bound: u64) -> NeonConstants {
+    use core::arch::aarch64::*;
+    (
+        vld1_u32(negated.as_ptr()),
+        vld1_u32(negated.as_ptr().add(2)),
+        vdupq_n_u64(bound),
+    )
+}
+
+/// One cell's step in two 128-bit halves: `sum = cell + value * multipliers` by a widening
+/// multiply-add, less `bound` on each lane where the sum reached it.
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+#[inline]
+unsafe fn step_neon(cell: &mut BandCell, value: u32, k: &NeonConstants) {
+    use core::arch::aarch64::*;
+    let at = cell.0.as_mut_ptr();
+    let value = vdup_n_u32(value);
+    let low = vmlal_u32(vld1q_u64(at), value, k.0);
+    let high = vmlal_u32(vld1q_u64(at.add(2)), value, k.1);
+    vst1q_u64(at, vsubq_u64(low, vandq_u64(vcgeq_u64(low, k.2), k.2)));
+    vst1q_u64(
+        at.add(2),
+        vsubq_u64(high, vandq_u64(vcgeq_u64(high, k.2), k.2)),
+    );
+}
+
+/// # Safety
+/// The CPU runs NEON.
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn sparse_neon(
+    cells: &mut [BandCell],
+    columns: &[u32],
+    values: &[u32],
+    negated: [u32; BAND_ROWS],
+    bound: u64,
+) {
+    let k = neon_constants(negated, bound);
+    for (&c, &value) in columns.iter().zip(values) {
+        step_neon(&mut cells[c as usize], value, &k);
+    }
+}
+
+/// # Safety
+/// The CPU runs NEON.
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn dense_neon(
+    cells: &mut [BandCell],
+    values: &[u32],
+    negated: [u32; BAND_ROWS],
+    bound: u64,
+) {
+    let k = neon_constants(negated, bound);
+    for (cell, &value) in cells.iter_mut().zip(values) {
+        step_neon(cell, value, &k);
+    }
+}
+
 /// `cells += negated * pivot` on lane `k` alone, at columns from `from` on.
 fn apply_lane(
     cells: &mut [BandCell],
@@ -413,10 +502,10 @@ fn apply_lane(
 
 #[cfg(test)]
 mod tests {
-    use super::{BandLead, LaneBand, BAND_ROWS, FORCE_PORTABLE};
+    use super::{apply_band, BandCell, BandLead, Kernel, LaneBand, BAND_ROWS, FORCE_PORTABLE};
     use crate::{
         fields::{BabyBear, KoalaBear, Mersenne31, Zp18446744069414584321, Zp2147483647, Zp31},
-        linalg::lane::{Lane, LaneKernel, LaneRow, LaneWorkspace},
+        linalg::lane::{Lane, LaneKernel, LaneRow, LaneWorkspace, Pivot},
         FiniteField,
     };
     use rand::{rngs::StdRng, Rng, SeedableRng};
@@ -627,7 +716,7 @@ mod tests {
         }
     }
 
-    /// Runs `check` with the AVX2 step where the CPU has it, then with the portable step.
+    /// Runs `check` with the AVX2 or NEON step where the CPU has one, then with the portable step.
     fn on_both_kernels(check: impl Fn()) {
         check();
         FORCE_PORTABLE.with(|f| f.set(true));
@@ -702,6 +791,57 @@ mod tests {
             cascade_agrees::<BabyBear>(|i| (i % 4 == 2).then_some(3));
             cascade_agrees::<KoalaBear>(|i| (i % 3 == 0).then_some(i % 4 + 1));
         });
+    }
+
+    /// A band takes NEON's step on aarch64, where the portable one is the slower (#1640).
+    #[test]
+    #[cfg(target_arch = "aarch64")]
+    fn test_a_band_takes_the_neon_step_on_aarch64() {
+        assert_eq!(Kernel::detect(), Kernel::Neon);
+    }
+
+    /// The step a band detects leaves every cell as the portable step leaves it, on sparse and
+    /// dense pivots: cells at both ends of the lane's range, zero multipliers, and sums that
+    /// land on the bound itself.
+    #[test]
+    fn test_the_detected_step_equals_the_portable_step_cell_for_cell() {
+        let lane = Mersenne31::prime31_lane().expect("a 31-bit lane prime");
+        let (bound, p) = (lane.bound, lane.modulus as u32);
+        let mut rng = StdRng::seed_from_u64(1640);
+        let edge = |rng: &mut StdRng, top: u64| match rng.gen_range(0..4) {
+            0 => 0,
+            1 => top - 1,
+            _ => rng.gen_range(0..top),
+        };
+        for round in 0..200 {
+            let mut cells: Vec<BandCell> = (0..67)
+                .map(|_| BandCell(std::array::from_fn(|_| edge(&mut rng, bound))))
+                .collect();
+            let negated: [u32; BAND_ROWS] =
+                std::array::from_fn(|_| edge(&mut rng, u64::from(p)) as u32);
+            let pivot = if round % 2 == 0 {
+                let columns: Vec<u32> = (0..67).filter(|_| rng.gen_bool(0.5)).collect();
+                let values = columns
+                    .iter()
+                    .map(|_| edge(&mut rng, u64::from(p)) as u32)
+                    .collect();
+                Pivot::Sparse { columns, values }
+            } else {
+                let values = (0..40)
+                    .map(|_| edge(&mut rng, u64::from(p)) as u32)
+                    .collect();
+                Pivot::Dense { start: 9, values }
+            };
+            // A sum exactly on the bound: the step must take the bound off it.
+            if let Pivot::Dense { values, .. } = &pivot {
+                cells[9].0[1] = bound - u64::from(values[0]) * u64::from(negated[1]);
+            }
+            let mut portable = cells.clone();
+            apply_band(Kernel::detect(), &mut cells, &pivot, negated, bound);
+            apply_band(Kernel::Portable, &mut portable, &pivot, negated, bound);
+            assert_eq!(cells, portable, "round {round}");
+            assert!(cells.iter().all(|cell| cell.0.iter().all(|&x| x < bound)));
+        }
     }
 
     /// A zero row, an empty band and a row with no pivot on offer come back as given.
