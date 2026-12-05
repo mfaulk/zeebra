@@ -234,7 +234,7 @@ pub struct SigF4Options {
     /// alone, so every batch, counter and basis is unchanged: at one worker the serial pass is
     /// swept, and with more, design 2's pass against the reducer block. Ignored under
     /// [`parallel_cascade`](Self::parallel_cascade) and [`sketch_zeros`](Self::sketch_zeros).
-    /// Off by default: an M39 candidate (`docs/research/m39-b-band.md`).
+    /// On by default since #1610 (`docs/research/m39-b-band.md`).
     pub band: bool,
     /// #1607: the share of a reducer block's entries, in percent, that must be in rows stored
     /// sparse for [`band`](Self::band) to sweep the batch. A dense pivot read costs a band as
@@ -343,7 +343,7 @@ impl Default for SigF4Options {
             table_prefetch: TablePrefetch::Off,
             lane_min_entries: 0,
             interreduction_lane: false,
-            band: false,
+            band: true,
             band_min_sparse_percent: 50,
             #[cfg(feature = "research-sigf4")]
             carry: None,

@@ -1105,4 +1105,13 @@ mod tests {
         assert!(F4Options::recommended().lanes.signature_prime31_lane);
         assert!(!F4Options::baseline().lanes.signature_prime31_lane);
     }
+
+    /// #1610: the signature engine's four-row band is on at the default and `recommended` and
+    /// off at `baseline`.
+    #[test]
+    fn test_signature_band_presets() {
+        assert!(F4Options::default().lanes.signature_band);
+        assert!(F4Options::recommended().lanes.signature_band);
+        assert!(!F4Options::baseline().lanes.signature_band);
+    }
 }

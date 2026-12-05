@@ -26,11 +26,11 @@ change to `y` may break the public API.
   two bytes each when the batch has at most 2^16 columns. The basis and every counter are
   unchanged; Eco-13's heap peak at 2⁶⁴ − 59 is 11% lower (`docs/research/m38-eco13-peak.md`).
   Under `research-sigf4`, `SigF4Statistics::held` counts what each serial batch holds.
-- `SigF4Options::band` and `band_min_sparse_percent` (#1607), off by default: a batch in the
-  31-bit lane reduces its targets four to a sweep, one 256-bit step per pivot entry where the CPU
-  has AVX2. `F4Lanes::signature_band` sets it under `GradedEngine::Adaptive`, and
+- `SigF4Options::band` and `band_min_sparse_percent` (#1607): a batch in the 31-bit lane reduces
+  its targets four to a sweep, one 256-bit step per pivot entry where the CPU has AVX2.
+  `F4Lanes::signature_band` sets it under `GradedEngine::Adaptive`, and
   `SigF4Statistics::band_rows` counts the rows swept. The basis and every work counter are
-  unchanged (`docs/research/m39-b-band.md`).
+  unchanged (`docs/research/m39-b-band.md`). On by default; see *Changed*.
 - `SigF4Options::interreduction_lane` (#1571), off by default: the signature engine's final
   interreduction sweeps in the 31-bit lane over a prime above 46,337 and below 2^31. The basis and
   every counter are unchanged (`docs/research/m38-n-interreduction.md`).
@@ -62,6 +62,15 @@ change to `y` may break the public API.
   `grobner::external::grobx::PINNED_REVISION` is that release's commit, and the adapter accepts
   the driver's contract 2 reply, which has no checker echo. A driver built at the earlier pin is
   refused (`docs/guide/external-engines.md`, *grobx*).
+- The four-row band is on by default (#1607, #1610): `SigF4Options::band` at
+  `SigF4Options::default()` and `F4Lanes::signature_band` at `F4Options::recommended()`, the
+  default; `F4Options::baseline()` keeps it off. A one-worker solve at a prime between 46,337 and
+  2^31 that takes the signature engine sweeps the lane batches whose reducer block is at least
+  half sparse-stored. The basis, the batches and the work counters are those of the switch off;
+  more than one worker, 64-bit primes and the randomized zero test run as before. Measured
+  1.22× on Chandrasekhar-H and 1.54× on Eco at 2³¹ − 1 against the milestone baseline
+  (`docs/research/m39-b-band.md`); `band: false` or `signature_band: false` restores the one-row
+  pass.
 
 ## [0.4.0] - 2026-12-03
 

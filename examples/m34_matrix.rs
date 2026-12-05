@@ -108,7 +108,8 @@
 //! build feature).
 //! `--band` (#1607) sets `SigF4Options::band` on the `sig` arm and `F4Lanes::signature_band` on
 //! `adaptive`'s signature engine: targets four to a sweep in the 31-bit lane, the basis and the
-//! counters unchanged. `--band-min-sparse P` (the `sig` arm) sets
+//! counters unchanged. `--no-band` clears both; with neither the library default (on, #1610)
+//! stands. `--band-min-sparse P` (the `sig` arm) sets
 //! `SigF4Options::band_min_sparse_percent`. `sig` reports `band_rows`.
 //! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
 //! final interreduction sweeps in the 31-bit lane.
@@ -207,8 +208,9 @@ struct Args {
     syzygy_levels: bool,
     narrow_columns: bool,
     interreduction_lane: bool,
-    /// `--band`: `SigF4Options::band` and `F4Lanes::signature_band`.
-    band: bool,
+    /// `--band` or `--no-band`: `SigF4Options::band` and `F4Lanes::signature_band`; `None` keeps
+    /// the library defaults.
+    band: Option<bool>,
     /// `--band-min-sparse`: `SigF4Options::band_min_sparse_percent` on the `sig` arm.
     band_min_sparse: Option<u32>,
     reference_pairs: bool,
@@ -314,7 +316,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         syzygy_levels: false,
         narrow_columns: false,
         interreduction_lane: false,
-        band: false,
+        band: None,
         band_min_sparse: None,
         reference_pairs: false,
         lane16: false,
@@ -374,7 +376,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--syzygy-levels" => a.syzygy_levels = true,
             "--narrow-columns" => a.narrow_columns = true,
             "--interreduction-lane" => a.interreduction_lane = true,
-            "--band" => a.band = true,
+            "--band" => a.band = Some(true),
+            "--no-band" => a.band = Some(false),
             "--band-min-sparse" => {
                 a.band_min_sparse = Some(value()?.parse().map_err(|_| "--band-min-sparse")?)
             }
@@ -780,7 +783,9 @@ fn options(args: &Args) -> F4Options {
                 .unwrap_or(F4Options::default().lanes.signature_prime64_lane),
             small_prime_lane: args.lane16,
             min_entries: args.lane_min_entries,
-            signature_band: args.band,
+            signature_band: args
+                .band
+                .unwrap_or(F4Options::default().lanes.signature_band),
             ..F4Lanes::default()
         },
         reduction: F4Reduction {
@@ -933,7 +938,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         syzygy_levels: args.syzygy_levels,
         narrow_columns: args.narrow_columns,
         interreduction_lane: args.interreduction_lane,
-        band: args.band,
+        band: args.band.unwrap_or(default.band),
         band_min_sparse_percent: args
             .band_min_sparse
             .unwrap_or(default.band_min_sparse_percent),
@@ -2313,14 +2318,19 @@ mod tests {
         );
     }
 
-    /// #1607: `--band` and `--band-min-sparse` parse to the switch, reach the adaptive route and the
-    /// `sig` arm, are off by default, and keep the digest.
+    /// #1607, #1610: `--band`, `--no-band` and `--band-min-sparse` parse to the switch, reach the
+    /// adaptive route and the `sig` arm, default to the library's (on), and keep the digest.
     #[test]
     fn band_reaches_both_arms_and_keeps_the_digest() {
-        let off = args(&["--engine", "adaptive"]).unwrap();
+        let default = args(&["--engine", "adaptive"]).unwrap();
+        let off = args(&["--engine", "adaptive", "--no-band"]).unwrap();
         let on = args(&["--engine", "adaptive", "--band", "--band-min-sparse", "0"]).unwrap();
-        assert!(!off.band && on.band);
+        assert_eq!(
+            (default.band, off.band, on.band),
+            (None, Some(false), Some(true))
+        );
         assert_eq!((off.band_min_sparse, on.band_min_sparse), (None, Some(0)));
+        assert!(options(&default).lanes.signature_band);
         assert!(!options(&off).lanes.signature_band);
         assert!(options(&on).lanes.signature_band);
         assert!(args(&["--band-min-sparse", "half"]).is_err());
@@ -2330,16 +2340,17 @@ mod tests {
             assert!(s.band && s.band_min_sparse_percent == 0);
             let s = sig_options(&off, Duration::from_secs(9));
             assert!(!s.band && s.band_min_sparse_percent == 50);
+            let s = sig_options(&default, Duration::from_secs(9));
+            assert!(s.band && s.band_min_sparse_percent == 50);
         }
         let record = find_record(CATALOG, "x@p31").unwrap();
         let digest = |extra: &[&str]| {
             let out = solve(&record, &args(extra).unwrap()).unwrap();
             field_of(&out, "basis_sha256").unwrap().to_json()
         };
-        assert_eq!(
-            digest(&["--engine", "adaptive", "--band"]),
-            digest(&["--engine", "adaptive"])
-        );
+        let default = digest(&["--engine", "adaptive"]);
+        assert_eq!(digest(&["--engine", "adaptive", "--band"]), default);
+        assert_eq!(digest(&["--engine", "adaptive", "--no-band"]), default);
     }
 
     /// #1321: the probabilistic engine returns the exact route's digest, states a bound within the
@@ -2867,7 +2878,7 @@ mod tests {
                     syzygy_levels: false,
                     narrow_columns: false,
                     interreduction_lane: false,
-                    band: false,
+                    band: None,
                     band_min_sparse: None,
                     reference_pairs: false,
                     lane16: false,
