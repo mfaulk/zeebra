@@ -57,3 +57,34 @@ python3 research/1608-m39-u/read.py extract /buildcache/bench-jobs/<job> \
 
 Tests: `cargo test --release --features research-adjacent --lib --example m34_matrix --
 adjacent table::tests id_terms`.
+
+## Stage 2: the switch (`SigF4Options::row_reuse`), its off-arm read and the pinned read
+
+`pinned.py` holds both reads' arms, rows and rules. The measured binaries are the switch commit
+built twice from `git archive`, with no features (`-plain`, the off arm) and with
+`--features research-sigf4` (`-sig`, the candidate arms); Z0 is package A's binary as above.
+
+```sh
+B=/buildcache/cargo-target/zb-m39/1608; C=<switch commit>
+export RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 TMPDIR=/buildcache/cargo-target/zeebra-1608/tmp
+git archive -o $B/src-$C.tar $C && mkdir -p $B/src-$C && tar -xf $B/src-$C.tar -C $B/src-$C
+(cd $B/src-$C && CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-1608/target-$C-plain \
+  cargo build -j24 --release --locked --example m34_matrix)
+(cd $B/src-$C && CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-1608/target-$C-sig \
+  cargo build -j24 --release --locked --features research-sigf4 --example m34_matrix)
+Z0=6cf14a21fa133651f8c22427ee98c29f25cac1fd=$B/bin/m34_matrix-z0
+python3 research/1608-m39-u/pinned.py manifest offarm --agent "$(scripts/agent/zb-claim.sh id)" \
+  --inputs /buildcache/cargo-target/zeebra-1573/inputs --z0 $Z0 \
+  --plain $C=$B/bin/m34_matrix-$C-plain --repetitions 11 > manifest-offarm.json
+python3 research/1608-m39-u/pinned.py manifest pinned --agent "$(scripts/agent/zb-claim.sh id)" \
+  --inputs /buildcache/cargo-target/zeebra-1605/inputs --z0 $Z0 \
+  --sig $C=$B/bin/m34_matrix-$C-sig --repetitions 13 > manifest-pinned.json
+tools/bench-job submit --unattended manifest-offarm.json    # likewise manifest-pinned.json
+python3 research/1608-m39-u/pinned.py extract /buildcache/bench-jobs/<job> records-offarm.jsonl.gz
+python3 research/1608-m39-u/pinned.py tables offarm records-offarm.jsonl.gz > tables-offarm.md
+```
+
+`rss.sh` is the memory count that preceded the bench time: each arm of the pinned read once a
+row, pinned to one CPU outside the bench CCDs, reading `call_peak_rss_bytes`.
+
+Tests: `cargo test --release --features research-sigf4 --lib --example m34_matrix -- row_reuse`.
