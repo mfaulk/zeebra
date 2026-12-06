@@ -2229,6 +2229,210 @@ fn test_the_cascade_band_is_off_by_default() {
     assert_eq!(statistics.band_rows, 0);
 }
 
+/// #1649: the parallel cascade with `keep_cascade` against the same cascade without it and
+/// against the serial pass, under `options` at `workers`. Against the cascade without, whose
+/// abandoned batches the serial pass makes: the same pairs, batches (rows and outcomes, term for
+/// term), outcome counters, work counters and reduced basis, and every batch it abandoned either
+/// kept or abandoned. Against the one-worker serial pass: the same pairs, batches, outcome
+/// counters and reduced basis. Returns the batches kept and the batches still abandoned.
+fn kept_cascade_agrees<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+    workers: usize,
+) -> (usize, usize) {
+    let run = |workers, keep_cascade| {
+        let options = SigF4Options {
+            workers,
+            parallel_cascade: workers > 1,
+            keep_cascade,
+            check_signatures: true,
+            // #1140's stop is timed, so it may end the serial pass and the cascade apart.
+            lead_ideal_stop: false,
+            ..options.clone()
+        };
+        sig_f4_reported(system, GREVLEX, &options)
+    };
+    let (serial_basis, serial) = run(1, false);
+    let (expected, before) = run(workers, false);
+    let (actual, after) = run(workers, true);
+    assert_eq!(before.claim_promotion_kept, 0, "the switch was off");
+    let expected = expected.unwrap();
+    assert_eq!(actual.unwrap(), expected, "bases differ");
+    assert_eq!(
+        expected,
+        serial_basis.unwrap(),
+        "the cascade left the serial basis"
+    );
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    assert_eq!(
+        after.pair_trace, serial.pair_trace,
+        "queued pairs left the serial pass's"
+    );
+    assert_eq!(
+        after.batch_trace, serial.batch_trace,
+        "batches left the serial pass's"
+    );
+    let outcomes = |s: &super::SigF4Statistics| {
+        [
+            s.batches,
+            s.targets,
+            s.reducer_rows,
+            s.reductions_to_zero,
+            s.zero_rows,
+            s.singular_rows,
+            s.rows_adding_no_rank,
+            s.syzygy_signatures,
+            s.promoted_reducers,
+            s.elements_added,
+            s.signature_basis_elements,
+            s.signature_basis_terms,
+            s.reduced_basis_elements,
+            s.max_matrix_rows,
+            s.max_matrix_columns,
+            s.interreduction_columns,
+            s.interreduction_nonzeros,
+        ]
+    };
+    let work = |s: &super::SigF4Statistics| {
+        [
+            s.coefficient_products as usize,
+            s.products_on_zero_rows as usize,
+            s.products_on_singular_rows as usize,
+            s.lane_batches,
+            s.scan_batches,
+            s.band_rows,
+            s.claim_peak_live_bytes,
+        ]
+    };
+    assert_eq!(
+        outcomes(&after),
+        outcomes(&before),
+        "outcome counters differ"
+    );
+    assert_eq!(work(&after), work(&before), "work counters differ");
+    assert_eq!(
+        outcomes(&after),
+        outcomes(&serial),
+        "outcome counters left the serial pass's"
+    );
+    assert_eq!(
+        after.claim_promotion_kept + after.claim_promotion_fallbacks,
+        before.claim_promotion_fallbacks,
+        "a batch the cascade promotes in is kept or abandoned"
+    );
+    if after.claim_promotion_kept > 0 {
+        assert!(
+            after.claim_discarded_products < before.claim_discarded_products,
+            "a kept batch's products are not discarded"
+        );
+    }
+    (after.claim_promotion_kept, after.claim_promotion_fallbacks)
+}
+
+/// #1649: keeping the cascade's rows where no promoted row ends as an element keeps every
+/// batch, work counter and basis, on the kernel rows' small siblings (Eco, Katsura,
+/// Chandrasekhar-H, dense MQ, Noon) at 2, 4 and 8 workers: at 2^31 - 1, BabyBear, KoalaBear and
+/// 2^64 - 59, alone and with the cascade's band, forced into the lane and under the default
+/// thresholds. Some batch is kept and some batch still falls back.
+#[test]
+fn test_the_kept_cascade_keeps_the_batches_counters_and_basis() {
+    use crate::fields::{BabyBear, KoalaBear};
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    fn family<F: FiniteField>(options: &SigF4Options) -> (usize, usize) {
+        let (mut kept, mut abandoned) = (0, 0);
+        for workers in [2, 4, 8] {
+            for (k, a) in [
+                kept_cascade_agrees(&eco::<8, F>(), options, workers),
+                kept_cascade_agrees(&katsura::<7, F>(), options, workers),
+                kept_cascade_agrees(&chandrasekhar_h::<6, F>(), options, workers),
+                kept_cascade_agrees(&dense_quadratics::<6, F>(1), options, workers),
+                kept_cascade_agrees(&noon::<5, F>(), options, workers),
+            ] {
+                kept += k;
+                abandoned += a;
+            }
+        }
+        (kept, abandoned)
+    }
+    let forced = SigF4Options {
+        prime31_lane_min_reuse: 0,
+        prime64_lane_min_reuse: 0,
+        lane_min_entries: 0,
+        band_min_sparse_percent: 0,
+        ..SigF4Options::default()
+    };
+    for band_cascade in [false, true] {
+        let forced = SigF4Options {
+            band_cascade,
+            ..forced.clone()
+        };
+        let (kept, abandoned) = family::<Mersenne31>(&forced);
+        assert!(
+            kept > 0 && abandoned > 0,
+            "{kept} kept, {abandoned} abandoned"
+        );
+        assert!(family::<BabyBear>(&forced).0 > 0);
+        assert!(family::<KoalaBear>(&forced).0 > 0);
+        assert!(family::<Prime64>(&forced).0 > 0);
+        let default = SigF4Options {
+            band_cascade,
+            ..SigF4Options::default()
+        };
+        assert!(family::<Mersenne31>(&default).0 > 0);
+    }
+    // Field rows: no lane at all.
+    let field = SigF4Options {
+        prime31_lane: false,
+        ..SigF4Options::default()
+    };
+    assert!(family::<Mersenne31>(&field).0 > 0);
+}
+
+/// #1649: a kept batch discards none of the cascade's products, so with the switch on the
+/// discarded products are those of the batches still abandoned and of their promoted rows, and
+/// with it off every abandoned batch's.
+#[test]
+fn test_the_kept_cascade_discards_only_what_it_abandons() {
+    let run = |keep_cascade| {
+        let options = SigF4Options {
+            workers: 4,
+            parallel_cascade: true,
+            keep_cascade,
+            ..SigF4Options::default()
+        };
+        sig_f4_reported(&eco::<8, Mersenne31>(), GREVLEX, &options).1
+    };
+    let (off, on) = (run(false), run(true));
+    assert!(off.claim_promotion_fallbacks > 0 && off.claim_discarded_products > 0);
+    assert!(on.claim_promotion_kept > 0);
+    if on.claim_promotion_fallbacks == 0 {
+        assert_eq!(on.claim_discarded_products, 0);
+    }
+    let serial = SigF4Options::default();
+    let (_, serial) = sig_f4_reported(&eco::<8, Mersenne31>(), GREVLEX, &serial);
+    assert_eq!(
+        (serial.claim_promotion_kept, serial.claim_discarded_products),
+        (0, 0),
+        "one worker runs no cascade"
+    );
+}
+
+/// #1649: the switch is off by default, and a default run of the parallel cascade keeps nothing.
+#[test]
+fn test_the_kept_cascade_is_off_by_default() {
+    assert!(!SigF4Options::default().keep_cascade);
+    assert!(!SigF4Options::checked().keep_cascade);
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..SigF4Options::default()
+    };
+    let (_, statistics) = sig_f4_reported(&eco::<8, Mersenne31>(), GREVLEX, &cascade);
+    assert_eq!(statistics.claim_promotion_kept, 0);
+    assert!(statistics.claim_promotion_fallbacks > 0);
+}
+
 /// #1410: the run with `prefetch` against the same run without: the same pairs, batches, work
 /// counters and reduced basis, and the prefetching arm issued hints.
 fn table_prefetch_agrees<const N: usize, F: FiniteField>(

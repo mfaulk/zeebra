@@ -15,7 +15,7 @@
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
 //!     [--band-census serial|block-first] [--band-trace FILE] [--band-trace-every N]
 //!     [--band-trace-window N] [--band-trace-products N] [--symbolic-census]
-//!     [--band-cascade|--no-band-cascade]
+//!     [--band-cascade|--no-band-cascade] [--keep-cascade|--no-keep-cascade]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -134,6 +134,13 @@
 //! counters unchanged. `--no-band` clears both; with neither the library default (on, #1610)
 //! stands. `--band-min-sparse P` (the `sig` arm) sets
 //! `SigF4Options::band_min_sparse_percent`. `sig` and the F4 arms report `band_rows`.
+//! `--keep-cascade` (#1649) sets `SigF4Options::keep_cascade` on the `sig` arm and
+//! `F4Reduction::signature_keep_cascade` on `adaptive`'s signature engine: above one worker a
+//! batch in which a reducer row is promoted keeps the parallel cascade's rows when no promoted
+//! row ends as an element. `--no-keep-cascade` clears both; with neither the library default
+//! (off) stands. `sig --stages` reports `claim_promotion_kept`, `claim_discarded_products` and
+//! `claim_promoted_ns`.
+//!
 //! `--band-cascade` (#1641) sets `SigF4Options::band_cascade` on the `sig` arm and
 //! `F4Lanes::signature_band_cascade` on `adaptive`'s signature engine: above one worker the
 //! parallel cascade claims four adjacent targets and sweeps them together. `--no-band-cascade`
@@ -242,6 +249,9 @@ struct Args {
     /// `--band-cascade` or `--no-band-cascade`: `SigF4Options::band_cascade` and
     /// `F4Lanes::signature_band_cascade`; `None` keeps the library default.
     band_cascade: Option<bool>,
+    /// `--keep-cascade` or `--no-keep-cascade`: `SigF4Options::keep_cascade` and
+    /// `F4Reduction::signature_keep_cascade`; `None` keeps the library default.
+    keep_cascade: Option<bool>,
     /// `--band-min-sparse`: `SigF4Options::band_min_sparse_percent` on the `sig` arm.
     band_min_sparse: Option<u32>,
     reference_pairs: bool,
@@ -548,6 +558,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         interreduction_lane: false,
         band: None,
         band_cascade: None,
+        keep_cascade: None,
         band_min_sparse: None,
         reference_pairs: false,
         lane16: false,
@@ -613,6 +624,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-band" => a.band = Some(false),
             "--band-cascade" => a.band_cascade = Some(true),
             "--no-band-cascade" => a.band_cascade = Some(false),
+            "--keep-cascade" => a.keep_cascade = Some(true),
+            "--no-keep-cascade" => a.keep_cascade = Some(false),
             "--band-min-sparse" => {
                 a.band_min_sparse = Some(value()?.parse().map_err(|_| "--band-min-sparse")?)
             }
@@ -1063,6 +1076,9 @@ fn options(args: &Args) -> F4Options {
             signature_shared_coefficients: args
                 .shared_coefficients
                 .unwrap_or(default.reduction.signature_shared_coefficients),
+            signature_keep_cascade: args
+                .keep_cascade
+                .unwrap_or(default.reduction.signature_keep_cascade),
             ..F4Reduction::default()
         },
         pairs: F4Pairs {
@@ -1208,6 +1224,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         interreduction_lane: args.interreduction_lane,
         band: args.band.unwrap_or(default.band),
         band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
+        keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
         band_min_sparse_percent: args
             .band_min_sparse
             .unwrap_or(default.band_min_sparse_percent),
@@ -1927,6 +1944,12 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
             "claim_promotion_fallbacks",
             Json::size(s.claim_promotion_fallbacks),
         ),
+        ("claim_promotion_kept", Json::size(s.claim_promotion_kept)),
+        (
+            "claim_discarded_products",
+            Json::int(s.claim_discarded_products),
+        ),
+        ("claim_promoted_ns", Json::nanos(s.claim_promoted)),
         ("bookkeeping_select_ns", Json::nanos(s.bookkeeping_select)),
         ("interreduction_ns", Json::nanos(s.interreduction)),
         ("total_ns", Json::nanos(s.total)),
@@ -2923,6 +2946,44 @@ mod tests {
         assert_eq!(digest(&["--engine", "adaptive", "--no-band"]), default);
     }
 
+    /// #1649: `--keep-cascade` and `--no-keep-cascade` parse to the switch, reach the adaptive
+    /// route and the `sig` arm, default to the library's (off), and keep the digest at 4 workers.
+    #[test]
+    fn keep_cascade_reaches_both_arms_and_keeps_the_digest() {
+        let default = args(&["--engine", "adaptive"]).unwrap();
+        let off = args(&["--engine", "adaptive", "--no-keep-cascade"]).unwrap();
+        let on = args(&["--engine", "adaptive", "--keep-cascade"]).unwrap();
+        assert_eq!(
+            (default.keep_cascade, off.keep_cascade, on.keep_cascade),
+            (None, Some(false), Some(true))
+        );
+        assert!(!options(&default).reduction.signature_keep_cascade);
+        assert!(!options(&off).reduction.signature_keep_cascade);
+        assert!(options(&on).reduction.signature_keep_cascade);
+        #[cfg(feature = "research-sigf4")]
+        {
+            assert!(sig_options(&on, Duration::from_secs(9)).keep_cascade);
+            assert!(!sig_options(&off, Duration::from_secs(9)).keep_cascade);
+            assert!(!sig_options(&default, Duration::from_secs(9)).keep_cascade);
+        }
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let digest = |extra: &[&str]| {
+            let out = solve(&record, &args(extra).unwrap()).unwrap();
+            field_of(&out, "basis_sha256").unwrap().to_json()
+        };
+        let team = ["--engine", "adaptive", "--workers", "4"];
+        let default = digest(&team);
+        assert_eq!(digest(&[&team[..], &["--keep-cascade"]].concat()), default);
+        assert_eq!(
+            digest(&[&team[..], &["--keep-cascade", "--band-cascade"]].concat()),
+            default
+        );
+        assert_eq!(
+            digest(&[&team[..], &["--no-keep-cascade"]].concat()),
+            default
+        );
+    }
+
     /// #1641: `--band-cascade` and `--no-band-cascade` parse to the switch, reach the adaptive
     /// route and the `sig` arm, default to the library's (off), and keep the digest at 4 workers.
     #[test]
@@ -3484,6 +3545,7 @@ mod tests {
                     interreduction_lane: false,
                     band: None,
                     band_cascade: None,
+                    keep_cascade: None,
                     band_min_sparse: None,
                     reference_pairs: false,
                     lane16: false,

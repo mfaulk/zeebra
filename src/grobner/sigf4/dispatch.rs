@@ -492,6 +492,7 @@ pub(super) fn signature_options<F: FiniteField>(
         lane_min_entries: options.lanes.min_entries,
         band: options.lanes.signature_band,
         band_cascade: options.lanes.signature_band_cascade,
+        keep_cascade: options.reduction.signature_keep_cascade,
         ..SigF4Options::default()
     }
 }
