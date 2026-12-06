@@ -3,7 +3,9 @@
 The note is [`docs/research/1653-round-table.md`](../../docs/research/1653-round-table.md).
 
 The note's header names the commit. `counts.md` is counts; the note's §5 timings are development
-reads and no gate's. §8 is the gate read, and it fails on the reader clause.
+reads and no gate's. §8 is the gate read, and it fails on the reader clause. §9 is the one
+corrective iteration, which passes; its reader clause reads the one-worker dispatch and not a
+lone reader, as §9 says.
 
 | File | What |
 |---|---|
@@ -12,6 +14,7 @@ reads and no gate's. §8 is the gate read, and it fails on the reader clause.
 | `counts.md` | What `table_screen --counts-only` printed for the five traces, as the note quotes it |
 | `screen.jsonl` | The gate read (#1652 step 1, note §8): `bench-job` `b2b3c5c65cc3`, one `table-screen-v1` reply line a process, five clean and none flagged. `screen.py verdict --lines` wants one file a process; split it by line to re-read the verdict |
 | `screen-manifest.json`, `screen-report.md` | That job's manifest as submitted and `bench-job report`'s provenance for it |
+| `screen-dispatch.jsonl`, `screen-dispatch-manifest.json`, `screen-dispatch-report.md` | The same three for the corrective iteration (note §9): `bench-job` `d796206fcdd4` at `3fed41c7`, where `rounds@1` takes the shipped lookups |
 
 ## The instruments
 

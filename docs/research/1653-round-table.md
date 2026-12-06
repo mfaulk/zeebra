@@ -1,12 +1,16 @@
 # A monomial table many workers read and one thread writes (#1653)
 
-**Status:** built and tested 2026-12-05; **the gate was read the same day and FAILS** (§8). The
-8-worker replay is 2.9× to 4.7× the one-thread replay on all four gate rows, in every one of five
-processes; the one-thread reader is 1.048× the shipped table on Eco-13 and 1.039× on dense MQ-12
-against a rule of 1.03. The table, its tests, the lookup traces and the replay harness are in the
+**Status:** built and tested 2026-12-05. **The gate was read twice. It FAILED as first built
+(§8) and PASSES after the one corrective iteration plan §8 allows (§9), and the two reads do not
+measure the same thing in the reader clause.** First read: the 8-worker replay is 2.9× to 4.7×
+the one-thread replay on all four gate rows, and one deferring reader alone is 1.048× the shipped
+table on Eco-13 and 1.039× on dense MQ-12 against a rule of 1.03. Second read, with one worker
+dispatched to the shipped lookups: 2.67× to 5.39× at 8 workers, and the one-worker arm is 0.994×
+to 1.000× of the shipped table, because it is the shipped table. The table, its tests, the lookup traces and the replay harness are in the
 tree behind two research features. The engine does not use any of it: the shipped one-worker path
 is the shipped table, unchanged. M40's gate for this step ("S's step 1",
-`docs/MILESTONE-SERIAL-STAGES.md` §6) is a bench-host read; §7 is its recipe and §8 the read.
+`docs/MILESTONE-SERIAL-STAGES.md` §6) is a bench-host read; §7 is its recipe and §8 and §9 the
+reads.
 
 **Measured at:** `af100566` (tag `measured/1653-round-table`: `main` at `4851f729` plus this
 work). `examples/table_screen` built `--release --locked --features research-table-rounds` (Thin
@@ -18,8 +22,14 @@ commit with `--features research-table-trace,m34-narrow-shapes`.
 §8 is the same commit rebuilt by the same recipe for #1652, to the same binary SHA-256; `bench-job`
 `b2b3c5c65cc3`.
 
-**Mode:** §8 is the gate read: a dev-mode `bench-job` on the bench host, CPUs 8-15 under a
-CCD-scoped reservation, five processes, none flagged as contaminated. §5 is a development read and
+§9 is measured at `3fed41c7` (tag `measured/1652-round-table-dispatch`: `main` at `5ff38a3e` plus
+the dispatch and its test), `examples/table_screen` built by the same recipe from a `git archive`
+in an empty target directory; binary SHA-256 `63f81a0a748af8f6…`; `bench-job` `d796206fcdd4`. The
+traces are §8's files: the trace format and the recorder did not change, and the job checks each
+against `traces.sha256`.
+
+**Mode:** §8 and §9 are the gate reads: each a dev-mode `bench-job` on the bench host, CPUs 8-15
+under a CCD-scoped reservation, five processes, none flagged as contaminated. §5 is a development read and
 no gate's. The shared 64-core host under other sessions'
 load (load average 10 to 30), `taskset -c 40-47`, one process, not reserved, not queued. Its
 ratios are indicative; a ratio within 0.05 of a threshold says nothing either way.
@@ -262,3 +272,72 @@ only).
   on three rows, five to nine times the census's shares.
 - So #1669 is not needed to read this gate. It stays open for what it says: whether a round's
   searches scale on the team is unmeasured.
+
+## 9. The corrective iteration (#1652): one worker takes the shipped lookups, and the gate PASSES
+
+The owner took the one corrective iteration plan §8 allows a package. The gate, its thresholds,
+the rows, the five processes and `screen.py`'s rules are §8's, unchanged.
+
+**The change.** `Arm::Rounds` at one worker builds every round on the shipped `intern` and
+`local`, as it already built a round below `--min-terms`; two or more workers are as they were.
+This is what §5 said the engine build would do at one worker. The lone deferring reader is kept
+as `Arm::Reader`, which no worker count takes, so that it stays under test. A test written first
+(`test_one_worker_takes_the_shipped_lookups`) holds the one-worker arm to zero reader pieces,
+zero deferred and merged lookups, and the shipped arm's work, probe lengths and digest; it failed
+at `ae60c9c3` and passes at `3fed41c7`. The shipped table and the engine are not touched.
+
+**What the reader clause measures now, and what it no longer does.** With the dispatch,
+`rounds@1` is the shipped path plus one branch a round: the same rows, the same lookups, the
+same code. The clause "the one-thread replay of the new table within 1.03× of the shipped
+table's" therefore reads that **the design costs one worker nothing**, which is the risk plan
+§10 names ("a concurrent table may cost one worker"). It **no longer measures the deferring
+reader at one thread**. That figure is §8's and stands: a lone reader is 1.048× the shipped table
+on Eco-13 and 1.039× on dense MQ-12. A pass here does not withdraw it; it says the engine build
+must not run a lone reader, and the test above is what holds the replay to that.
+
+`bench-job` `d796206fcdd4`, five processes of 87 s, 7.2 minutes of the host; five clean, none
+flagged. Data: [`screen-dispatch.jsonl`](../../research/1653-table-rounds/screen-dispatch.jsonl).
+
+| Clause (plan §6) | Read | |
+|---|---|---|
+| 8 workers at least 2.5× the one-thread replay on two of the four rows | 2.67× to 5.39× on four of four | **pass** |
+| Stable across five processes | every process at 2.5× or more on all four rows, against both one-thread arms; the least is dense MQ-12's 2.649 | **pass** |
+| One-thread replay of the new table within 1.03× of the shipped table's | 0.994 to 1.000 on the four rows; no process above 1.013 | **pass**, read as above |
+| **S's step 1** | | **PASS** |
+
+The gate's speedup clause as written is the first column, the 8-worker arm over the new
+one-thread arm. The third column is the same 8-worker arm over the shipped table on one thread,
+so that the speedup is not read against a slower baseline; the two agree within 0.07.
+
+| Trace | rounds@1 / rounds@8 | [least, most] | shipped / rounds@8 | [least, most] | rounds@1 / shipped | [least, most] | §8: lone reader / shipped |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| Eco-13 | 4.148 | [4.095, 4.391] | 4.144 | [4.068, 4.381] | 0.994 | [0.985, 1.002] | 1.048 |
+| Katsura-13 | 5.389 | [5.312, 5.737] | 5.456 | [5.333, 5.712] | 1.000 | [0.991, 1.001] | 1.017 |
+| Chandrasekhar-H 13 | 4.834 | [4.620, 4.968] | 4.834 | [4.610, 4.911] | 1.000 | [0.997, 1.013] | 1.014 |
+| dense MQ-12 | 2.667 | [2.649, 2.795] | 2.695 | [2.666, 2.757] | 0.996 | [0.986, 1.009] | 1.039 |
+| Noon-9 (not a gate row) | 1.488 | [1.399, 1.491] | 1.486 | [1.433, 1.492] | 1.002 | [0.998, 1.003] | 1.138 |
+
+- **Dense MQ-12 is the thin row.** It passes at 2.67× against a bar of 2.5 and its least process
+  is 2.649. §8 read the same arm over the shipped table at 2.749, least 2.537. The gate needs
+  two rows and has three at 4.1× or more, so the pass does not rest on it; but the build should
+  not expect dense MQ's stage to scale as the others do. Its rows alone are 3.0× on eight workers
+  here (5.6× to 7.3× on the other three gate rows), the memory effect of plan §10.
+- **Two identical arms read within 0.985 to 1.013 of each other in every process.** So the
+  instrument does resolve 1.03, and §8's reader ratios, which swung from 0.92 to 1.12 by process
+  on three rows, were the lone reader's own behaviour and not the clock's.
+- **The 8-worker arm is the code §8 read** and the two sessions put it at 3.81 and 4.14 (Eco-13),
+  4.83 and 5.46 (Katsura-13), 4.61 and 4.83 (Chandrasekhar-H 13) and 2.75 and 2.70 (dense MQ-12)
+  over the shipped table: a session-to-session spread of up to 13% on a ratio that clears its
+  bar by half or more on three rows and by 7% to 10% on MQ-12.
+- **Serial remainder at 8 workers**, as §8: the sort with its renumbering is 63, 81, 120 and
+  31 ms, which is 33%, 29%, 25% and 14% of the 8-worker replay; the merge is 1.3 to 7.5 ms.
+- **`screen.py verdict` prints "Deferred by one reader" as 0.00% for this job.** That column
+  reads the `rounds@1` arm, which now defers nothing; §4 has the lone reader's shares.
+- **The reducer searches are still not replayed (#1669)**, and §8's bound carries over: at the
+  census's 1.0% to 3.7% of the stage, searches given no speedup at all leave the medians at
+  3.7×, 4.9×, 4.4× and 2.6×, and add equal time to both sides of the reader ratio.
+
+**Disposition.** S's step 1 passes after one corrective iteration. No further iteration is
+available to the package. Step 2 inherits two conditions from this read: at one worker
+`Engine::symbolic` keeps the shipped lookups (the one-worker guard and the off-arm rule of plan
+§6 will read that in the engine), and the searches are timed there.
