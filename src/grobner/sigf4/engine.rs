@@ -1874,27 +1874,20 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// than one worker, and none of the routes the readers do not serve. The research
     /// instruments that hook the serial stage keep it.
     fn symbolic_on_team(&self) -> bool {
-        if !self.options.parallel_symbolic
-            || self.options.workers < 2
-            || self.row_reuse.is_some()
-            || !self.table.readable()
-            || cfg!(feature = "research-sigf4-split")
-        {
-            return false;
-        }
-        #[cfg(feature = "research-adjacent")]
-        if self.adjacent.is_some() {
-            return false;
-        }
-        #[cfg(feature = "research-symbolic-census")]
-        if super::symbolic_census::active() {
-            return false;
-        }
-        #[cfg(feature = "research-sigf4-replay")]
-        if symbolic_replay::active() {
-            return false;
-        }
-        true
+        let instrumented = [
+            cfg!(feature = "research-sigf4-split"),
+            #[cfg(feature = "research-adjacent")]
+            self.adjacent.is_some(),
+            #[cfg(feature = "research-symbolic-census")]
+            super::symbolic_census::active(),
+            #[cfg(feature = "research-sigf4-replay")]
+            symbolic_replay::active(),
+        ];
+        self.options.parallel_symbolic
+            && self.options.workers > 1
+            && self.row_reuse.is_none()
+            && self.table.readable()
+            && !instrumented.contains(&true)
     }
 
     /// [`Self::symbolic`] a round at a time (#1652). Round 0 is the targets' rows; round `k`
