@@ -578,6 +578,15 @@ pub struct F4Reduction {
     ///
     /// On at every preset.
     pub signature_shared_coefficients: bool,
+
+    /// #1649: under [`GradedEngine::Adaptive`], set `SigF4Options::keep_cascade` on the signature
+    /// engine the dispatcher runs: above one worker, a batch in which a reducer row is promoted
+    /// keeps the parallel cascade's rows when no promoted row ends as an element, and is not
+    /// redone on one thread. The basis and every counter are unchanged. Conventional F4 ignores
+    /// it.
+    ///
+    /// Off at every preset.
+    pub signature_keep_cascade: bool,
 }
 
 impl F4Reduction {
@@ -607,6 +616,7 @@ impl F4Reduction {
             graded_engine: GradedEngine::Conventional,
             signature_id_terms: true,
             signature_shared_coefficients: true,
+            signature_keep_cascade: false,
         }
     }
 
