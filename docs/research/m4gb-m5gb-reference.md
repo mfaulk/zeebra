@@ -8,6 +8,10 @@ basis agrees with Zeebra's coefficient for coefficient. The macOS development fi
 as development only. `manschga/M5GB`, run locally under an owner exception, cannot run this
 cohort at all: it is a GF(2) implementation (§3.2). The authors' own Mathic-based M5GB is public
 too; it is evaluated in [`m5gb-paper-reference.md`](m5gb-paper-reference.md) (#1165).
+**Attribution (§10, 2026-12-05):** nothing in M4GB's organization is left to adopt. At
+(16, 29) the GF(31) gap is mostly Zeebra's arithmetic (an opt-in lane, 2.9–3.5×) and a round
+that runs after the basis is complete (31% of the products, #1538). At GF(65521) M4GB now
+leads by 1.24× on the laptop.
 
 **Measured at:** `52268421` (planted rows, tag `measured/1030-m4gb-dev-planted`) and `4d1ec9b7`
 (unplanted rows, tag `measured/1030-m4gb-dev-unplanted`),
@@ -15,6 +19,8 @@ too; it is evaluated in [`m5gb-paper-reference.md`](m5gb-paper-reference.md) (#1
 worker, 2026-11-24. **§8 (the decision):** `41a36e93` (tag `measured/1030-m4gb-held-out`), AMD
 Threadripper PRO 5995WX, Linux x86_64, rustc 1.99.1, CCDs 1–2 reserved, each child on CPU 8, with
 peak RSS. **§9 (counters):** `6c07b4e8` (tag `measured/1030-m4gb-counters`), same host, unpinned.
+**§10 (attribution):** `832e3f43` (tag `measured/1030-lane-attribution`), macOS arm64,
+unpinned, thin LTO, one worker, 2026-12-05.
 Evidence: [`research/1030-m4gb-reference/`](../../research/1030-m4gb-reference/README.md).
 
 Parent: #1028 (candidate A). Census this reconciles with: #1031. Gated prototype: #1032.
@@ -215,14 +221,12 @@ field width changes only its per-coefficient cost.
 1. **The pinned re-run of the development cells.** It was not done: the held-out run took 3.1 h of
    reserved CCDs at 3 repetitions, and another gate was waiting for them. The decision does not
    depend on it.
-2. **#945's lane** (`SigF4Options::small_prime_lane`) as a Zeebra arm. It is reachable only through
-   `sig_f4`, not through `F4Options` or the external-contract adapter. It cannot change the
-   decision: the decision fails against grobx, not against Zeebra. Against Zeebra the margins are
-   5.8× and 16×. A 3× lane would leave 1.9× and 5.3×, still past the gate.
+2. ~~**#945's lane** as a Zeebra arm~~: done on the laptop in §10, as `zeebra-adaptive-lane`. It
+   is reachable through `F4Options` now (`F4Lanes::small_prime_lane`, under `Adaptive`). It
+   cannot change the decision, which fails against grobx.
 3. ~~Counters from M4GB's log~~: done in §9. Zeebra's side is counted in
    [`irreducible-tail-store.md`](irreducible-tail-store.md) (#1198): the irreducible widths equal
-   M4GB's. Was open for §6: Zeebra's per-degree matrix
-   dimensions on the same shapes.
+   M4GB's. Zeebra's per-degree rows, products and zero rows on the same shapes are in §10.
 
 M5GB: `manschga/M5GB` was run under an owner exception and found unable to compute over GF(31) or
 GF(65521) (§3.2). The paper's Mathic-based code is the route to an M5GB arm. It is public, contrary
@@ -327,3 +331,93 @@ at most 7 386 pending pairs, and a store of at most 19 197 multiples over at mos
 columns. 91–97% of its time is selection. The comparison §6 still needs is Zeebra's own per-degree
 matrix rows, columns and zero rows on the same shapes, against these figures. Without it the 16× of
 §8 cannot be split between M4GB's organization and Zeebra's small-prime arithmetic (#945).
+
+## 10. Attribution on the laptop (2026-12-05)
+
+This section answers the three attribution items of the 2026-11-27 review on #1030. **Measured
+at:** `832e3f43` (tag `measured/1030-lane-attribution`), macOS arm64, unpinned, `--release` with
+thin LTO, one worker. These are development figures. Tables:
+[`lane/tables.md`](../../research/1030-m4gb-reference/lane/tables.md). Evidence and commands:
+[`lane/`](../../research/1030-m4gb-reference/lane/README.md).
+
+**Verdict: nothing in M4GB's organization is left to adopt.** On the held-out shape (16, 29), two
+things explain most of the GF(31) gap, and neither is M4GB's organization:
+- Zeebra's own arithmetic: an opt-in lane gives 2.9–3.5×.
+- A round that Zeebra runs after its basis is complete: 31% of its products.
+
+At GF(65521) M4GB leads by 1.24×, and that round alone would cover the lead (estimate below).
+**For #1032: none**, as §8 found for the competitive question.
+
+### 10.1 The lane arm (item 2)
+
+`examples/m4gb_comparison` has a fourth Zeebra arm, `zeebra-adaptive-lane`. It is `Adaptive` with
+`F4Lanes::small_prime_lane`, which reduces each signature batch in `u32` lanes at primes up to
+46,337. The 8 held-out planted cells at n = 16 ran 3 times each, arms rotated:
+
+| field | Adaptive ÷ M4GB | Adaptive + small lane ÷ M4GB | Adaptive ÷ lane | M4GB s | Adaptive s |
+|---|--:|--:|--:|--:|--:|
+| GF(31), 4 cells | 9.11–9.31 | 2.58–3.19 | 2.92–3.53 | 0.71–0.73 | 6.62–6.65 |
+| GF(65521), 4 cells | 1.23–1.24 | 1.24 | 0.99–1.00 | 2.42–2.44 | 3.00–3.02 |
+
+- **At GF(31) `Adaptive` runs no lane.** The small lane is off at every preset, because #1123's
+  rule failed on Noon-8. So Zeebra is 2.2× slower at GF(31) than at GF(65521) on the same work.
+  With the lane it is 2.6–3.2× behind M4GB, not 9×. Putting this lane on by default is already
+  on #1354's inventory ("largest unused gain here").
+- **At GF(65521) the lane arm is an A/A control** (0.99–1.00), because 65,521 is above the small
+  lane's bound. That prime takes the 31-bit lane, which has been on by default under a reuse rule
+  since #1273. That is after §8's run, which is the main reason this field moved from 5.8× to 1.24×.
+  This is a different machine and commit from §8, so the figures are not a re-read of §8.
+- Every run completed, every basis has the 16 elements of the planted point, and every M4GB basis
+  was verified against Zeebra's.
+
+### 10.2 Zeebra's work by round (item 1)
+
+`sig_f4_study` (`research-sigf4-usage`, `research-sigf4-split`) at GF(31), beside §9's counters
+for M4GB:
+
+| (16, 29) | Zeebra (signature engine) | M4GB (§9) |
+|---|---|---|
+| rounds | 5, degrees 2–6 | 5, lcm degree at most 5 |
+| peak columns | 5,162; 1,321 of them irreducible (#1198) | dense width 1,321 |
+| pairs | 7,958 targets reduced | at most 7,386 pending |
+| reducer multiples | 7,591 distinct | store of at most 19,197 |
+| products | 10.23 G, 76.0% on zero rows | not counted |
+
+| degree | targets | elements added | products | share |
+|--:|--:|--:|--:|--:|
+| 4 | 507 | 507 | 334 M | 3.3% |
+| 5 | 2,870 | 1,151 | 6,727 M | 65.8% |
+| 6 | 4,434 | **0** | 3,159 M | **30.9%** |
+
+- **The leads are complete after degree 5**, the degree where M4GB stops: sixteen pairwise coprime
+  leads. Zeebra then runs a sixth round of 4,434 targets that adds nothing and costs 30.9% of all
+  products. At (14, 25) the same round costs 8.2%.
+- That round is #1538's tail. The check that would stop the engine there, reducing the inputs by
+  the final leads, costs 26,393 products. #1538's census did not include (16, 29).
+- Within degree 5, 1,719 of 2,870 targets reduce to zero, so zero rows outside the tail remain.
+- **Estimate, not a measurement:** suppose the tail's products cost what the call's do on average.
+  Take elimination as 71–96% of the call: those are the lane and no-lane shares in #1198's records
+  at this shape. Then removing the tail puts the lane arm at about 2× M4GB at GF(31), and
+  `Adaptive` at about 0.9–1.0× at GF(65521).
+
+What stays unattributed is about 2× at GF(31), and only there. §9 shows that M4GB's selection
+costs 3.0–3.4× more at GF(65521) than at GF(31) for identical work. So GF(31) is where its
+log-table arithmetic is cheapest. A gap that vanishes at the wider field does not point to an
+organizational advantage. Without M4GB product counts it cannot be split further.
+
+### 10.3 Memory (item 3)
+
+Zeebra's peak RSS on the laptop (`/usr/bin/time -l`, one run each, density 1000, seed 1) is
+87–91 MiB at GF(31) and 103–113 MiB at GF(65521), with and without the lane. §8 recorded M4GB at
+16–23 MiB and Zeebra at 148–164 MiB on the bench host at `41a36e93`, a different machine and
+allocator. #1198 §4 found the memory in the signature basis, which at the time stored its terms
+uncompressed (89 of 150 MiB at (16, 29)). #1240 has since stored those terms as monomial-table
+ids. The remaining 4–7× against M4GB is not attributed further here. It is a footprint question
+for the signature basis, not for M4GB's store.
+
+### 10.4 What is left
+
+- **Adoption:** no. The two levers are already filed, and neither is M4GB's organization: the
+  small lane's default (#1354, after #1123) and the post-completion stop (#1538).
+- **Bench host:** the pinned development re-run (§7 item 1), and a pinned read of §10.1 if
+  wanted. The decision depends on neither.
