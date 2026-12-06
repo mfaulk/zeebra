@@ -2418,19 +2418,18 @@ fn test_the_kept_cascade_discards_only_what_it_abandons() {
     );
 }
 
-/// #1649: the switch is off by default, and a default run of the parallel cascade keeps nothing.
+/// #1649: the switch is on by default, and a default run of the parallel cascade keeps batches.
 #[test]
-fn test_the_kept_cascade_is_off_by_default() {
-    assert!(!SigF4Options::default().keep_cascade);
-    assert!(!SigF4Options::checked().keep_cascade);
+fn test_the_kept_cascade_is_on_by_default() {
+    assert!(SigF4Options::default().keep_cascade);
+    assert!(SigF4Options::checked().keep_cascade);
     let cascade = SigF4Options {
         workers: 4,
         parallel_cascade: true,
         ..SigF4Options::default()
     };
     let (_, statistics) = sig_f4_reported(&eco::<8, Mersenne31>(), GREVLEX, &cascade);
-    assert_eq!(statistics.claim_promotion_kept, 0);
-    assert!(statistics.claim_promotion_fallbacks > 0);
+    assert!(statistics.claim_promotion_kept > 0);
 }
 
 /// #1410: the run with `prefetch` against the same run without: the same pairs, batches, work

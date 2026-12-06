@@ -138,7 +138,7 @@
 //! `F4Reduction::signature_keep_cascade` on `adaptive`'s signature engine: above one worker a
 //! batch in which a reducer row is promoted keeps the parallel cascade's rows when no promoted
 //! row ends as an element. `--no-keep-cascade` clears both; with neither the library default
-//! (off) stands. `sig --stages` reports `claim_promotion_kept`, `claim_discarded_products` and
+//! (on) stands. `sig --stages` reports `claim_promotion_kept`, `claim_discarded_products` and
 //! `claim_promoted_ns`.
 //!
 //! `--band-cascade` (#1641) sets `SigF4Options::band_cascade` on the `sig` arm and
@@ -2966,7 +2966,7 @@ mod tests {
     }
 
     /// #1649: `--keep-cascade` and `--no-keep-cascade` parse to the switch, reach the adaptive
-    /// route and the `sig` arm, default to the library's (off), and keep the digest at 4 workers.
+    /// route and the `sig` arm, default to the library's (on), and keep the digest at 4 workers.
     #[test]
     fn keep_cascade_reaches_both_arms_and_keeps_the_digest() {
         let default = args(&["--engine", "adaptive"]).unwrap();
@@ -2976,14 +2976,14 @@ mod tests {
             (default.keep_cascade, off.keep_cascade, on.keep_cascade),
             (None, Some(false), Some(true))
         );
-        assert!(!options(&default).reduction.signature_keep_cascade);
+        assert!(options(&default).reduction.signature_keep_cascade);
         assert!(!options(&off).reduction.signature_keep_cascade);
         assert!(options(&on).reduction.signature_keep_cascade);
         #[cfg(feature = "research-sigf4")]
         {
             assert!(sig_options(&on, Duration::from_secs(9)).keep_cascade);
             assert!(!sig_options(&off, Duration::from_secs(9)).keep_cascade);
-            assert!(!sig_options(&default, Duration::from_secs(9)).keep_cascade);
+            assert!(sig_options(&default, Duration::from_secs(9)).keep_cascade);
         }
         let record = find_record(CATALOG, "x@p31").unwrap();
         let digest = |extra: &[&str]| {

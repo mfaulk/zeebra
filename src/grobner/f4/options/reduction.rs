@@ -585,7 +585,7 @@ pub struct F4Reduction {
     /// redone on one thread. The basis and every counter are unchanged. Conventional F4 ignores
     /// it.
     ///
-    /// Off at every preset.
+    /// On at every preset.
     pub signature_keep_cascade: bool,
 }
 
@@ -616,7 +616,7 @@ impl F4Reduction {
             graded_engine: GradedEngine::Conventional,
             signature_id_terms: true,
             signature_shared_coefficients: true,
-            signature_keep_cascade: false,
+            signature_keep_cascade: true,
         }
     }
 

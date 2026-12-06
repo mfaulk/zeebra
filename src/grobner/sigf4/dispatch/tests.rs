@@ -1152,11 +1152,11 @@ fn test_signature_id_terms_reach_the_dispatched_signature_engine() {
 }
 
 /// #1649: `F4Reduction::signature_keep_cascade` alone decides whether the signature engine
-/// Adaptive dispatches to keeps a cascade's rows at a promotion, and it is off at every preset.
+/// Adaptive dispatches to keeps a cascade's rows at a promotion, and it is on at every preset.
 #[test]
 fn test_signature_keep_cascade_reaches_the_dispatched_signature_engine() {
-    assert!(!F4Options::default().reduction.signature_keep_cascade);
-    assert!(!F4Options::baseline().reduction.signature_keep_cascade);
+    assert!(F4Options::default().reduction.signature_keep_cascade);
+    assert!(F4Options::baseline().reduction.signature_keep_cascade);
     for on in [false, true] {
         let options = F4Options {
             reduction: F4Reduction {

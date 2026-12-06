@@ -274,7 +274,7 @@ pub struct SigF4Options {
     /// in signature order, before giving the batch up. When none of them ends as an element the
     /// cascade's rows are the serial pass's and are kept; otherwise the batch is abandoned and
     /// redone on one thread, as without the switch. Every batch, counter and basis is unchanged.
-    /// Off by default (`docs/research/1649-keep-cascade.md`).
+    /// On by default (`docs/research/1649-keep-cascade.md`).
     pub keep_cascade: bool,
     /// #1076: end the run at a fixed signature degree and finish with conventional F4
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
@@ -382,7 +382,7 @@ impl Default for SigF4Options {
             band: true,
             band_min_sparse_percent: 50,
             band_cascade: false,
-            keep_cascade: false,
+            keep_cascade: true,
             #[cfg(feature = "research-sigf4")]
             carry: None,
             #[cfg(feature = "research-reuse")]
