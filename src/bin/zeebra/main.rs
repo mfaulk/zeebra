@@ -204,9 +204,9 @@ OPTIONS
         --time-limit <s>       Stop after this many seconds, with exit status 3.
         --conversion <s>       adaptive (default) | classical | wiedemann. How FGLM converts;
                                every route's answer is certified, so none is probabilistic.
-        --engine <e>           f4 (default) | adaptive. How a graded basis is computed:
-                               conventional F4, or the dispatcher, which takes the signature
-                               engine where it expects it to win. Both are exact.
+        --engine <e>           adaptive (default) | f4. How a graded basis is computed: the
+                               dispatcher, which takes the signature engine where it expects
+                               it to win, or conventional F4 always. Both are exact.
         --probabilistic        Compute the basis by Monte Carlo F4 (gb, lex, eliminant): wrong
                                with probability at most the error bound, which the output
                                states. For one-solution the point is checked by substitution,
@@ -256,11 +256,12 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         threads: std::thread::available_parallelism().map_or(1, usize::from),
         time_limit: None,
         conversion: ConversionStrategy::default(),
-        engine: GradedEngine::Conventional,
+        engine: GradedEngine::Adaptive,
         verbose: false,
         monte_carlo: None,
     };
     let (mut probabilistic, mut bound, mut seed) = (false, None, None);
+    let mut dispatcher_asked = false;
     let (mut eliminating, mut eliminate) = (false, None);
     let mut iter = arguments.iter();
     while let Some(flag) = iter.next() {
@@ -350,7 +351,8 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
                     "f4" => GradedEngine::Conventional,
                     "adaptive" => GradedEngine::Adaptive,
                     other => return Err(bad(format!("unknown engine {:?}", other))),
-                }
+                };
+                dispatcher_asked = parsed.engine == GradedEngine::Adaptive;
             }
             "-v" | "--verbose" => parsed.verbose = true,
             "--probabilistic" => probabilistic = true,
@@ -401,10 +403,13 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         (false, Some(_)) => return Err(bad("--by needs --task saturate".to_string())),
         _ => {}
     }
-    if probabilistic && parsed.engine == GradedEngine::Adaptive {
+    if probabilistic && dispatcher_asked {
         return Err(bad(
             "--engine adaptive is exact; --probabilistic runs Monte Carlo F4".to_string(),
         ));
+    }
+    if probabilistic {
+        parsed.engine = GradedEngine::Conventional;
     }
     if probabilistic {
         if parsed.task == Task::AllFiniteFieldSolutions {
@@ -903,11 +908,16 @@ mod tests {
         }
     }
 
-    // #1566: --engine picks conventional F4, the default, or the dispatcher.
+    // #1566, #1354: --engine picks the dispatcher, the default, or conventional F4; Monte Carlo
+    // F4 is conventional, and is refused only beside an explicit --engine adaptive.
     #[test]
     fn test_engine_flag_picks_the_graded_engine() {
         let engine = |list: &[&str]| arguments(list).ok().flatten().unwrap().engine;
-        assert_eq!(engine(&["-f", "x"]), GradedEngine::Conventional);
+        assert_eq!(engine(&["-f", "x"]), GradedEngine::Adaptive);
+        assert_eq!(
+            engine(&["-f", "x", "--probabilistic"]),
+            GradedEngine::Conventional
+        );
         assert_eq!(
             engine(&["-f", "x", "--engine", "f4"]),
             GradedEngine::Conventional
