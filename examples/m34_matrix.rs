@@ -3020,7 +3020,7 @@ mod tests {
     }
 
     /// #1641: `--band-cascade` and `--no-band-cascade` parse to the switch, reach the adaptive
-    /// route and the `sig` arm, default to the library's (off), and keep the digest at 4 workers.
+    /// route and the `sig` arm, default to the library's (on), and keep the digest at 4 workers.
     #[test]
     fn band_cascade_reaches_both_arms_and_keeps_the_digest() {
         let default = args(&["--engine", "adaptive"]).unwrap();
@@ -3030,14 +3030,14 @@ mod tests {
             (default.band_cascade, off.band_cascade, on.band_cascade),
             (None, Some(false), Some(true))
         );
-        assert!(!options(&default).lanes.signature_band_cascade);
+        assert!(options(&default).lanes.signature_band_cascade);
         assert!(!options(&off).lanes.signature_band_cascade);
         assert!(options(&on).lanes.signature_band_cascade);
         #[cfg(feature = "research-sigf4")]
         {
             assert!(sig_options(&on, Duration::from_secs(9)).band_cascade);
             assert!(!sig_options(&off, Duration::from_secs(9)).band_cascade);
-            assert!(!sig_options(&default, Duration::from_secs(9)).band_cascade);
+            assert!(sig_options(&default, Duration::from_secs(9)).band_cascade);
         }
         let record = find_record(CATALOG, "x@p31").unwrap();
         let digest = |extra: &[&str]| {

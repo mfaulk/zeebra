@@ -1,12 +1,17 @@
 # M40 P: the band in the parallel cascade (#1641)
 
-**Status:** built 2026-12-05, behind `SigF4Options::band_cascade`, off by default. Equality
-holds in every test and on the three rule rows at full size (§3). **Rejected by P's adoption
-gate, merged behind its off switch** (§6): the off arm passes the off-arm rule, and with the band
-on only Katsura reaches 1.10× at 8 workers, at 2³¹ − 1 and at KoalaBear, where the gate needs two
-families. §4's ratios are indicative and decide nothing.
+**Status:** **adopted, on by default**, 2026-12-06, at the corrective iteration (§7). On the
+base P was first read on, the gate rejected it: only Katsura reached 1.10× at 8 workers, and it
+merged behind its off switch (§6). With E's kept rows and S's parallel symbolic stage on `main`,
+the band read off ÷ on at 8 workers is 1.170 and 1.159 on Eco-13 and 1.412 and 1.394 on
+Katsura-13 at 2³¹ − 1 and KoalaBear: two families at each field, the guard holds, every digest is
+equal. Equality holds in every test and on the three rule rows at full size (§3). §4's ratios
+are indicative and decide nothing.
 
-**Measured at:** §6, the gate reads: `c642e8bf` (tag `measured/1641-pinned`, the pull request's
+**Measured at:** §7, the corrective read: `main` at `683b7a29` (tag `measured/1641-corrective`),
+`m34_matrix` built the same way, SHA-256
+`06883d717a41678e2fe2075fd309a011f410fbbb360527e07ec028716fc95627`, stamp `incremental=false`,
+against the same Z0. §6, the first gate reads: `c642e8bf` (tag `measured/1641-pinned`, the pull request's
 head on `main` at `5ff38a3e`), `m34_matrix` built from a `git archive` of it in an empty target
 directory with `--release --locked`, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`, SHA-256
 `6c5d65af7730c7814356ff04d2faf6b28281a90bee497b954e438012fdecad41`, stamp `incremental=false`;
@@ -40,7 +45,9 @@ and no figure in §3 or §4 is a gate read. §6 is two publication-mode `tools/b
 | P's adoption, Z0 ÷ on at 8 workers, 2³¹ − 1 | Eco 1.085, **Katsura 1.232**, Chandrasekhar-H 1.009, MQ 1.009, Noon 1.001: one family (§6) |
 | P's adoption, Z0 ÷ on at 8 workers, KoalaBear | Eco 1.087, **Katsura 1.254**, Chandrasekhar-H 1.012, MQ 1.000, Noon 0.999: one family (§6) |
 | Guard, on ÷ Z0, 1, 8 and 16 workers | No kernel row above 1.02; digests equal (§6) |
-| Disposition | **Reject**; the code merges behind its off switch, as the off-arm rule allows |
+| First disposition | Reject; the code merged behind its off switch, as the off-arm rule allows |
+| Corrective read, off ÷ on at 8 workers, on E and S | Eco 1.170 / 1.159, **Katsura 1.412 / 1.394** (2³¹ − 1 / KoalaBear), others 0.998–1.016; guard holds (§7) |
+| Disposition | **Adopt**, on at `F4Options::recommended()` and in `SigF4Options::default()` |
 
 ## 1. The design
 
@@ -241,3 +248,36 @@ No interval lies wholly above 1.01: **the off-arm rule passes.**
   abandoned and redone unswept (§5), and the band gives it 8.5–8.7%. What it would give with
   #1649 keeping those rows is E's read, not this one.
 - Bench time: 8 minutes for the off-arm job and 67 for the pinned job, 75 of P's 180.
+
+## 7. The corrective iteration: the band on top of E and S
+
+**Why the base changed.** §6 read the band on a `main` where a batch the cascade abandons at a
+promotion is redone on one thread without a sweep. On Eco-13 those batches hold 82.0% of the
+cascade's products (§5), so most of what the band shortened was thrown away. Package E (#1649,
+`ca34a9c3`) then made `keep_cascade` the default: it keeps those rows, so the band's work on them
+now stands. Package S (#1652, `683b7a29`) made the parallel symbolic stage the default, so the
+8-worker call the band is measured in is not the one §6 read. E's own
+read already put Eco-13 with the band on at 1.683 against 1.489 for E alone. On the owner's
+decision this is P's one corrective iteration (plan §8): the same rows, re-read on the new base.
+
+**The read.** Job `7e3f30111535` (`read.py manifest corrective`), 5 repetitions, 450 attempts,
+none flagged, session not void; one binary built from `main` at `683b7a29`, which carries E, S and
+N (#1655, off) with every default as `main` has it; `--band-cascade` against `--no-band-cascade`,
+and Z0 as the guard's baseline. The gate's ratio is off ÷ on, not Z0 ÷ on, so that it credits the
+band alone and not E or S.
+
+| Row | 2³¹ − 1, off ÷ on at 8 | KoalaBear, off ÷ on at 8 | On ÷ Z0, worst of 1, 8, 16 |
+|---|--:|--:|--:|
+| Eco-13 | **1.170** (1.160–1.178) | **1.159** (1.154–1.164) | 0.999 |
+| Katsura-13 | **1.412** (1.362–1.420) | **1.394** (1.386–1.423) | 1.000 |
+| Chandrasekhar-H 13 | 1.013 | 1.016 | 1.000 |
+| dense MQ-12 | 1.000 | 0.999 | 0.998 |
+| Noon-9 | 1.004 | 0.998 | 1.000 |
+
+- **The gate is met.** Eco and Katsura pass at both fields, and the gate needs two families at
+  each. Chandrasekhar-H, MQ and Noon do not move.
+- **The guard holds.** With the band on, no kernel row is slower than 1.02× of Z0 at 1, 8 or 16
+  workers; the worst cell is 1.000. Every basis digest is equal across the three arms and the three
+  worker counts.
+- At one worker the switch reaches nothing (the cascade is not taken): off ÷ on is 0.993–1.009.
+- Bench time: 64 minutes of the 105 left to P; 139 of its 180 in all.

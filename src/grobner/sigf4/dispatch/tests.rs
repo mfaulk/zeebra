@@ -1075,7 +1075,7 @@ fn test_signature_band_reaches_the_dispatched_signature_engine() {
 /// engine Adaptive dispatches to, and it is off at every preset.
 #[test]
 fn test_signature_band_cascade_reaches_the_dispatched_signature_engine() {
-    assert!(!F4Options::default().lanes.signature_band_cascade);
+    assert!(F4Options::default().lanes.signature_band_cascade);
     assert!(!F4Options::baseline().lanes.signature_band_cascade);
     for on in [false, true] {
         let options = F4Options {

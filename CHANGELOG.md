@@ -33,10 +33,12 @@ change to `y` may break the public API.
   every coefficient one, `Gf2Elimination` other than `Generic`) runs conventional F4. The
   signature engine has no packed pass. `DispatchFeatures` gains a public field, which breaks a
   struct literal of it.
-- `SigF4Options::band_cascade` (#1641), off by default: under `parallel_cascade` a worker claims
-  four adjacent targets and sweeps them as one band in both of the cascade's passes, on the
-  batches `band` sweeps. `F4Lanes::signature_band_cascade` sets it under
-  `GradedEngine::Adaptive`. The basis and every work counter are unchanged
+- `SigF4Options::band_cascade` (#1641): under `parallel_cascade` a worker claims four adjacent
+  targets and sweeps them as one band in both of the cascade's passes, on the batches `band`
+  sweeps. `F4Lanes::signature_band_cascade` sets it under `GradedEngine::Adaptive`. The basis
+  and every work counter are unchanged. On by default (`F4Options::recommended()`,
+  `SigF4Options::default()`), off at `F4Options::baseline()`: with #1649's kept rows, 1.16–1.17×
+  on Eco-13 and 1.39–1.41× on Katsura-13 on the 8-worker call
   (`docs/research/1641-cascade-band.md`). Breaking: an exhaustive `SigF4Options` or `F4Lanes`
   literal needs the new field.
 - `SigF4Options::keep_cascade` (#1649), on by default: under `parallel_cascade`, a batch in

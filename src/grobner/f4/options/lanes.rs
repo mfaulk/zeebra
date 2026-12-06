@@ -86,9 +86,11 @@ pub struct F4Lanes {
     /// [`signature_band`](Self::signature_band). The basis and every counter are unchanged.
     /// Conventional F4 ignores it.
     ///
-    /// Off at every preset.
+    /// On at [`F4Options::recommended`], off at [`F4Options::baseline`].
     ///
     /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
+    /// [`F4Options::recommended`]: crate::grobner::F4Options::recommended
+    /// [`F4Options::baseline`]: crate::grobner::F4Options::baseline
     pub signature_band_cascade: bool,
 
     /// #1655: under [`GradedEngine::Adaptive`], set `SigF4Options::interreduction_team` on the
@@ -133,6 +135,8 @@ impl F4Lanes {
             signature_prime31_lane: true,
             // #1610: see `docs/research/m39-b-band.md` and `research/1610-m39-integration/`.
             signature_band: true,
+            // #1641: see `docs/research/1641-cascade-band.md`.
+            signature_band_cascade: true,
             ..Self::baseline()
         }
     }

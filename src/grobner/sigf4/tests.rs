@@ -2004,8 +2004,8 @@ fn test_the_band_keeps_the_batches_counters_and_basis() {
 }
 
 /// #1607: the band leaves alone what it does not cover, and the run is the run without it: a
-/// 64-bit prime, a small prime, the 31-bit lane switched off, the parallel cascade, and a batch
-/// whose zero rows the sketch settles.
+/// 64-bit prime, a small prime, the 31-bit lane switched off, the parallel cascade with
+/// `band_cascade` (#1641) off, and a batch whose zero rows the sketch settles.
 #[test]
 fn test_the_band_stays_out_of_what_it_does_not_cover() {
     use crate::fields::Zp31;
@@ -2039,6 +2039,7 @@ fn test_the_band_stays_out_of_what_it_does_not_cover() {
     let cascade = SigF4Options {
         workers: 4,
         parallel_cascade: true,
+        band_cascade: false,
         ..forced.clone()
     };
     assert_eq!(band_agrees(&eco::<8, Mersenne31>(), &cascade), 0);
@@ -2211,12 +2212,12 @@ fn test_the_cascade_band_keeps_the_batches_counters_and_basis() {
     crate::linalg::lane::FORCE_PORTABLE_BAND.with(|f| f.set(false));
 }
 
-/// #1641: the cascade's band is off by default, and a default run of the parallel cascade
-/// sweeps nothing.
+/// #1641: the cascade's band is on by default, and a default run of the parallel cascade
+/// sweeps its lane batches.
 #[test]
-fn test_the_cascade_band_is_off_by_default() {
-    assert!(!SigF4Options::default().band_cascade);
-    assert!(!SigF4Options::checked().band_cascade);
+fn test_the_cascade_band_is_on_by_default() {
+    assert!(SigF4Options::default().band_cascade);
+    assert!(SigF4Options::checked().band_cascade);
     let cascade = SigF4Options {
         workers: 4,
         parallel_cascade: true,
@@ -2226,7 +2227,7 @@ fn test_the_cascade_band_is_off_by_default() {
         ..SigF4Options::default()
     };
     let (_, statistics) = sig_f4_reported(&katsura::<7, Mersenne31>(), GREVLEX, &cascade);
-    assert_eq!(statistics.band_rows, 0);
+    assert!(statistics.band_rows > 0);
 }
 
 /// #1649: the parallel cascade with `keep_cascade` against the same cascade without it and

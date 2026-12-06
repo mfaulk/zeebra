@@ -267,7 +267,7 @@ pub struct SigF4Options {
     /// worker's claim is then four adjacent targets, swept together in both of the cascade's
     /// passes, on the batches `band` would sweep. Each target takes the row operations it takes
     /// alone, so every batch, counter and basis is unchanged. Needs `band`; a batch the cascade
-    /// abandons at a promotion is redone as without it. Off by default
+    /// abandons at a promotion is redone as without it. On by default
     /// (`docs/research/1641-cascade-band.md`).
     pub band_cascade: bool,
     /// #1649: under [`parallel_cascade`](Self::parallel_cascade), at a batch in which the serial
@@ -391,7 +391,7 @@ impl Default for SigF4Options {
             interreduction_team: false,
             band: true,
             band_min_sparse_percent: 50,
-            band_cascade: false,
+            band_cascade: true,
             keep_cascade: true,
             parallel_symbolic: true,
             #[cfg(feature = "research-sigf4")]
