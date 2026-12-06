@@ -1948,9 +1948,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     if helpers.is_empty() {
                         for worker in 1..team.workers() {
                             let team = &team;
-                            helpers.push(crate::util::team::spawn(scope, move || {
-                                team.help(worker)
-                            }));
+                            helpers
+                                .push(crate::util::team::spawn(scope, move || team.help(worker)));
                         }
                     }
                     for range in symbolic_team::pieces(&terms, shape) {

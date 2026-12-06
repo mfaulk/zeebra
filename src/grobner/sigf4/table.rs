@@ -749,7 +749,6 @@ impl<const N: usize> MonomialTable<N> {
 
 #[cfg(feature = "research-table-rounds")]
 impl<const N: usize> MonomialTable<N> {
-
     /// Slots a lookup of `m` reads, the one that ends it included.
     pub(super) fn probes(&self, m: &Monomial<N>, h: u64) -> u64 {
         let tag = h << 32;
