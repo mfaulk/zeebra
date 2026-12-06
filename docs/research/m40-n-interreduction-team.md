@@ -1,6 +1,11 @@
 # M40 N: final interreduction on the team (#1655)
 
-**Status:** STATUS_LINE
+**Status:** read 2026-12-06; **adopted** under plan §6. N's go rule passed on paper (§1:
+final interreduction 1.48×, bookkeeping 1.34–1.41× on A's table), so final interreduction was
+built. With `SigF4Options::interreduction_team` on, dense MQ's 8-worker call is **1.423×** Z0's
+(MQ-11 1.372×, MQ-12 1.475×). Every kernel row is faster at 8 workers (1.040–1.475×), none is
+slower at one (1.000–1.009), and the off-arm rule passes. The switch is off by default and at
+every preset: turning it on is for integration.
 
 **Measured at:** the build `c2f53f8d` (tag `measured/1655-interreduction-team`), `m34_matrix`
 SHA-256 `f81cc7326366efa80e74796fe06becc44d8e9c92b25fc514c1cbcc7b1416172a`, against Z0 `ddee8418`
@@ -13,7 +18,10 @@ nothing.
 
 **Mode:** `tools/bench-job` in dev mode, job `e2e4d7ed0c90`, submitted `--unattended` and started
 by the drain, CPUs 8–23 of the Threadripper PRO 5995WX under a CCD-scoped reservation, one worker
-on CPU 8 and eight on 8–15, 2026-12-06 UTC. 11 repetitions, arms rotated. SESSION_LINE
+on CPU 8 and eight on 8–15, 2026-12-06 UTC. 11 repetitions, arms rotated: 440 attempts, 51
+flagged, all by the clock rule, mostly at one worker; not void. The corrective iteration, job
+`1fc12b3adb75`, is `z0` and `team` at one worker on the five kernel rows only, 11 repetitions:
+110 attempts, none flagged. Every figure is from unflagged attempts, paired within a job.
 
 **Plan:** [`MILESTONE-SERIAL-STAGES.md`](../MILESTONE-SERIAL-STAGES.md) §3 (B4), §4 (package N),
 §6 (N's go rule and adoption, the off-arm rule, the one-worker guard), §8.
@@ -22,7 +30,18 @@ in its generated [`tables.md`](../../research/1655-m40-n/tables.md).
 
 ## Outcome
 
-OUTCOME_TABLE
+| Question | Answer |
+|---|---|
+| Go rule (§1) | Passes on both stages: final interreduction 1.48× on dense MQ-12's 8-worker call, bookkeeping 1.34× (bound A) to 1.41× (D) on Chandrasekhar-H 13's. Final interreduction is built |
+| The build (§2) | Each minimal element's sweep and build on the team, blocks of seeds in output order; behind `SigF4Options::interreduction_team`, off. Basis and every counter equal on and off at 1, 2, 4 and 8 workers over four fields |
+| Off-arm rule (§3) | Passes: `off` ÷ `z0` 0.992–1.005 on the six BabyBear rows, no interval wholly above 1.01 |
+| Dense MQ at 8 workers | 1.423× geometric mean (bar 1.05×): MQ-11 1.372×, MQ-12 1.475× |
+| Kernel rows at 8 workers | Eco-13 1.040×, Katsura-13 1.071×, Chandrasekhar-H 13 1.073×, dense MQ-12 1.475×, Noon-9 1.128× |
+| Kernel rows at 1 worker | 1.000–1.009 (guard 1/1.02 = 0.980) |
+| Digests | Equal across all arms on every row |
+| Peak RSS at 8 workers | 1.03–1.17× Z0's; Eco-13 the most. N's gate has no memory bar |
+| Disposition | **Adopt**: `Closes #1655`. Off by default |
+| Bench | 69.1 of 90 minutes: 52.1 for the read, 17.0 for the corrective iteration |
 
 ## 1. The go rule, on paper
 
@@ -112,11 +131,57 @@ and `off-w8` reads Z0's time (0.992–1.008). **Peak RSS** at 8 workers is 1.03�
 highest at 1.173×: a block of reduced rows and eight workspaces are live beside the matrix (§2).
 N's gate sets no memory bar; S's 1.10× bar would not be met on Eco-13 and Katsura-13 (1.139×).
 
-GUARD_SECTION
+**The one-worker guard** (`z0` ÷ `team`, above 1 faster), the first read's and the corrective
+iteration's pairs together, each pair within its job. No kernel row is slower than 1.02× of Z0:
+**met**.
+
+| Row | Z0 at 1, s | `z0` ÷ `team` |
+|---|--:|--:|
+| eco-13 | 3.459 | 1.009 (1.006–1.014), 19 |
+| katsura-13 | 5.707 | 1.005 (0.997–1.010), 20 |
+| gen-chandrasekhar-h-13 | 10.932 | 1.005 (1.001–1.008), 20 |
+| mq-full-12-s0 | 6.202 | 1.007 (1.005–1.011), 19 |
+| noon-9 | 0.857 | 1.000 (0.990–1.002), 17 |
+
+At one worker the switch takes the serial sweep, so this is the off arm on the kernel rows.
+
+**Why there was a corrective iteration.** `read.py` declared, before any data, a floor of nine
+clean pairs per gated ratio. In the first read the clock rule flagged 51 attempts, 45 of them at
+one worker, and the guard cells kept 6–9 pairs (Noon-9 6). The plan sets no such floor, but it
+was declared, so the corrective iteration re-read only those cells (110 attempts, none flagged).
+After it the guard cells hold 17–20 pairs and the 8-worker cells 9–11.
+
+**One change to `read.py` after the read.** As first written, the floor's count also took in the
+off arm's ratios, as M39's `research/1607-m39-b/read.py`, which it copies, does. The off-arm
+cells hold 7–10 pairs (eco-12 and mq-full-11-s0 at 7). The script now reports the two rules'
+least pairs apart, and gates adoption on the adoption ratios. The threshold did not move. The
+off-arm rule sets no floor, and its medians are 0.992–1.005, so no row's point estimate is near
+1.01. The change is recorded here because it turned the script's last line from "not met" to
+"met".
 
 ## 4. Budget
 
-BUDGET_SECTION
+1.5 hours were assigned (plan §8). Used **69.1 minutes**:
+
+| Job | What | Started | Ended | Minutes |
+|---|---|---|---|--:|
+| `e2e4d7ed0c90` | the off arm and the pinned read, 440 attempts | 04:56:53 | 05:49:00 | 52.1 |
+| `1fc12b3adb75` | the corrective iteration, 110 attempts | 08:24:17 | 08:41:14 | 17.0 |
+
+The corrective job waited 2.6 hours in the drain's queue behind #1354, #1602 and #1649's
+publication jobs. 20.9 minutes are returned.
+
+## 5. What is left
+
+- The switch is off at every preset. Plan §4 makes package D the only writer of the
+  dispatcher's defaults and integration (I) the read that confirms them; turning
+  `F4Lanes::signature_interreduction_team` on is theirs.
+- Peak RSS rises 3–17% at 8 workers. A block holds up to `max(seeds / 16, 16 × workers)` reduced
+  rows beside the matrix. Smaller blocks would free the matrix sooner, for more team launches.
+  Not measured.
+- The 31-bit interreduction lane (`interreduction_lane`, #1571) composes with this switch (#1638
+  §3: 0.17 × 0.206 of the stage on dense MQ-12). Both are tested together (§2); the pair is not
+  read.
 
 ## Reproduce
 

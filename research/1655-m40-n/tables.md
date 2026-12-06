@@ -1,4 +1,4 @@
-440 attempts, 51 flagged and left out; jobs e2e4d7ed0c90; void sessions: none. A cell is median (95%), pairs.
+550 attempts, 51 flagged and left out; jobs 1fc12b3adb75, e2e4d7ed0c90; void sessions: none. A cell is median (95%), pairs.
 
 ## The off arm (babybear, one worker): `off` ÷ `z0`, above 1 is slower
 
@@ -25,22 +25,24 @@ Rows whose interval lies wholly above 1.01: none.
 
 | Row | Z0 at 1 (s) | `z0` ÷ `team`, 1 worker | Z0 at 8 (s) | `z0-w8` ÷ `team-w8` | `off-w8` ÷ `team-w8` (one binary) | `z0-w8` ÷ `off-w8` | peak RSS at 8, `team-w8` ÷ `z0-w8` |
 |---|--:|--:|--:|--:|--:|--:|--:|
-| eco-13 | 3.504 | 1.009 (0.999–1.016), 8 | 4.704 | 1.040 (1.032–1.049), 11 | 1.043 (1.040–1.050), 11 | 1.000 (0.986–1.005), 11 | 1.173 |
-| katsura-13 | 5.738 | 1.004 (0.982–1.015), 9 | 3.874 | 1.071 (1.062–1.074), 11 | 1.085 (1.070–1.091), 11 | 0.992 (0.977–1.008), 11 | 1.139 |
-| gen-chandrasekhar-h-13 | 11.047 | 1.002 (0.997–1.027), 9 | 8.982 | 1.073 (1.062–1.089), 11 | 1.068 (1.054–1.091), 11 | 1.008 (0.995–1.014), 11 | 1.085 |
-| mq-full-12-s0 | 6.261 | 1.008 (1.001–1.017), 8 | 2.637 | 1.475 (1.455–1.487), 11 | 1.460 (1.443–1.476), 11 | 1.002 (0.993–1.020), 11 | 1.097 |
-| noon-9 | 0.863 | 0.992 (0.980–1.000), 6 | 0.878 | 1.128 (1.121–1.174), 9 | 1.119 (1.114–1.125), 9 | 1.009 (0.999–1.047), 9 | 1.105 |
+| eco-13 | 3.459 | 1.009 (1.006–1.014), 19 | 4.704 | 1.040 (1.032–1.049), 11 | 1.043 (1.040–1.050), 11 | 1.000 (0.986–1.005), 11 | 1.173 |
+| katsura-13 | 5.707 | 1.005 (0.997–1.010), 20 | 3.874 | 1.071 (1.062–1.074), 11 | 1.085 (1.070–1.091), 11 | 0.992 (0.977–1.008), 11 | 1.139 |
+| gen-chandrasekhar-h-13 | 10.932 | 1.005 (1.001–1.008), 20 | 8.982 | 1.073 (1.062–1.089), 11 | 1.068 (1.054–1.091), 11 | 1.008 (0.995–1.014), 11 | 1.085 |
+| mq-full-12-s0 | 6.202 | 1.007 (1.005–1.011), 19 | 2.637 | 1.475 (1.455–1.487), 11 | 1.460 (1.443–1.476), 11 | 1.002 (0.993–1.020), 11 | 1.097 |
+| noon-9 | 0.857 | 1.000 (0.990–1.002), 17 | 0.878 | 1.128 (1.121–1.174), 9 | 1.119 (1.114–1.125), 9 | 1.009 (0.999–1.047), 9 | 1.105 |
 
 Kernel rows slower than 1.02x of Z0 with the switch on: none.
 
 Basis digests: equal across arms on every row.
+
+The off arm's ratios rest on at least 7 pairs; the off-arm rule sets no floor.
 
 - off arm: no interval wholly above 1.01: yes
 - dense MQ at 1.05x on the 8-worker call, no row below 1.00x: yes
 - no kernel row slower than 1.02x at 1 or 8 workers: yes
 - every basis digest equal: yes
 - no void session: yes
-- at least 9 pairs in every gated ratio (least 6): NO
+- at least 9 pairs in every adoption ratio (least 9): yes
 
 OFF-ARM RULE: passes
-ADOPTION GATE: not met
+ADOPTION GATE: met

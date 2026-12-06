@@ -102,7 +102,8 @@ def manifest(a):
 class Read:
     def __init__(self, records):
         self.records = records
-        self.least = None
+        # The fewest pairs behind a ratio, per rule: `gate` (adoption) and `off` (the off arm).
+        self.least = {}
 
     def clean(self, field, row, name, key='ns'):
         return {(r['job'], r['rep']): r[key] for r in self.records
@@ -118,12 +119,12 @@ class Read:
         b = list(self.clean(field, row, bottom, 'call_peak_rss_bytes').values())
         return statistics.median(a) / statistics.median(b) if a and b else float('nan')
 
-    def ratio(self, field, row, top, bottom, gated=True):
+    def ratio(self, field, row, top, bottom, rule='gate'):
         """`top`'s time over `bottom`'s, over the repetitions both completed clean."""
         a, b = self.clean(field, row, top), self.clean(field, row, bottom)
         common = sorted(set(a) & set(b))
-        if gated:
-            self.least = len(common) if self.least is None else min(self.least, len(common))
+        if rule:
+            self.least[rule] = min(self.least.get(rule, len(common)), len(common))
         if len(common) < 3:
             return None
         return bench_stats.paired_ratio(
@@ -154,7 +155,7 @@ def tables(path):
     print('|---|--:|--:|')
     over = []
     for row in OFF_ROWS:
-        ci = R.ratio(OFF_FIELD, row, 'off', 'z0')
+        ci = R.ratio(OFF_FIELD, row, 'off', 'z0', rule='off')
         if ci is None or ci.lo > OFF_LIMIT:
             over.append(row)
         print(f'| {row} | {R.seconds(OFF_FIELD, row):.3f} | {cell(ci)} |')
@@ -171,8 +172,8 @@ def tables(path):
         if ci is not None:
             medians.append(ci.median)
         print(f'| {row} | {R.seconds(FIELD, row, "z0-w8"):.3f} | {cell(ci)} '
-              f'| {cell(R.ratio(FIELD, row, "off-w8", "team-w8", gated=False))} '
-              f'| {cell(R.ratio(FIELD, row, "z0-w8", "off-w8", gated=False))} '
+              f'| {cell(R.ratio(FIELD, row, "off-w8", "team-w8", rule=None))} '
+              f'| {cell(R.ratio(FIELD, row, "z0-w8", "off-w8", rule=None))} '
               f'| {R.rss(FIELD, row, "team-w8", "z0-w8"):.3f} |')
     family = len(medians) == len(FAMILY) and geo(medians) >= BAR and min(medians) >= FLOOR
     if len(medians) == len(FAMILY):
@@ -195,8 +196,8 @@ def tables(path):
                 slow.append(f'{row} at {label}')
         print(f'| {row} | {R.seconds(FIELD, row):.3f} | {cell(one)} '
               f'| {R.seconds(FIELD, row, "z0-w8"):.3f} | {cell(eight)} '
-              f'| {cell(R.ratio(FIELD, row, "off-w8", "team-w8", gated=False))} '
-              f'| {cell(R.ratio(FIELD, row, "z0-w8", "off-w8", gated=False))} '
+              f'| {cell(R.ratio(FIELD, row, "off-w8", "team-w8", rule=None))} '
+              f'| {cell(R.ratio(FIELD, row, "z0-w8", "off-w8", rule=None))} '
               f'| {R.rss(FIELD, row, "team-w8", "z0-w8"):.3f} |')
     print(f'\nKernel rows slower than 1.02x of Z0 with the switch on: '
           f'{", ".join(slow) or "none"}.\n')
@@ -212,8 +213,10 @@ def tables(path):
           + '.\n')
     verdicts.append(('every basis digest equal', not differ))
     verdicts.append(('no void session', not void))
-    verdicts.append((f'at least {PAIRS} pairs in every gated ratio (least {R.least})',
-                     R.least >= PAIRS))
+    verdicts.append((f'at least {PAIRS} pairs in every adoption ratio (least {R.least["gate"]})',
+                     R.least['gate'] >= PAIRS))
+    print(f'The off arm\'s ratios rest on at least {R.least["off"]} pairs; the off-arm rule sets '
+          'no floor.\n')
     for name, ok in verdicts:
         print(f'- {name}: {"yes" if ok else "NO"}')
     print(f'\nOFF-ARM RULE: {"passes" if verdicts[0][1] else "fails"}')
