@@ -3069,7 +3069,13 @@ mod tests {
         };
         let default = digest(&["--engine", "adaptive"]);
         for workers in ["1", "4"] {
-            let on = ["--engine", "adaptive", "--parallel-symbolic", "--workers", workers];
+            let on = [
+                "--engine",
+                "adaptive",
+                "--parallel-symbolic",
+                "--workers",
+                workers,
+            ];
             assert_eq!(digest(&on), default, "{workers} workers");
         }
     }
@@ -3606,6 +3612,7 @@ mod tests {
                     band_cascade: None,
                     keep_cascade: None,
                     band_min_sparse: None,
+                    parallel_symbolic: false,
                     reference_pairs: false,
                     lane16: false,
                     lane_min_entries: 0,

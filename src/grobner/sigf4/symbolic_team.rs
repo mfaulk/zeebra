@@ -74,7 +74,11 @@ pub(super) fn pieces(terms: &[usize], shape: Shape) -> Vec<Range<usize>> {
     if shape.split < 2 {
         return std::iter::once(0..terms.len()).collect();
     }
-    let cap = if shape.cap == 0 { usize::MAX } else { shape.cap };
+    let cap = if shape.cap == 0 {
+        usize::MAX
+    } else {
+        shape.cap
+    };
     let mut out: Vec<Range<usize>> = Vec::new();
     let (mut start, mut held, mut size) = (0, 0usize, shape.min_terms.clamp(1, cap));
     for (k, &t) in terms.iter().enumerate() {
@@ -692,10 +696,8 @@ mod tests {
         }
         (0..2 * N)
             .map(|_| {
-                let mut terms: Vec<(Monomial<N>, F)> = support
-                    .iter()
-                    .map(|m| (*m, F::new(next() | 1)))
-                    .collect();
+                let mut terms: Vec<(Monomial<N>, F)> =
+                    support.iter().map(|m| (*m, F::new(next() | 1))).collect();
                 let value = terms.iter().fold(F::zero(), |acc, (m, c)| {
                     let mut v = *c;
                     for (x, e) in point.iter().zip(m.exponents()) {
