@@ -153,6 +153,9 @@ The other 15 multi-worker cells are within 1.023×.
 - 2⁶⁴ − 59 was not read: S's rule names 2³¹ − 1 and KoalaBear. The 64-bit prime is covered by the
   equality tests only.
 - The second read has 4 repetitions, one fewer than the first, to fit the bench budget.
+- The arms predate package E's `keep_cascade` (#1685, on by default), which merged while these
+  reads ran. Both switches are on by default after this merge, and no read has measured them
+  together. The equality tests and the full suite pass on the combination.
 
 ## Files
 
