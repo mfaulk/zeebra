@@ -1,0 +1,254 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 1354,
+  "agent": "agent-af8fd2596e9dc35ba@feat/1354-default-engine",
+  "job": "m40-d-panel"
+ },
+ "arms": [
+  {
+   "name": "default",
+   "commit": "394835f7f7853cf6ce4df118886bf248d25e0a08",
+   "binary": "/buildcache/cargo-target/zeebra-1354/target-read/release/examples/default_engine_panel",
+   "sha256": "e7930d6ee1771170e15ab3dbc809bd76af97303493cd7ee913fcf98b257c5536",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 394835f7f7853cf6ce4df118886bf248d25e0a08 | tar -x; cargo build --release --locked --example default_engine_panel"
+   },
+   "argv": [
+    "--row",
+    "{row}",
+    "--field",
+    "{field}",
+    "--order",
+    "{order}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "default"
+   ],
+   "library": "zeebra"
+  },
+  {
+   "name": "conventional",
+   "commit": "394835f7f7853cf6ce4df118886bf248d25e0a08",
+   "binary": "/buildcache/cargo-target/zeebra-1354/target-read/release/examples/default_engine_panel",
+   "sha256": "e7930d6ee1771170e15ab3dbc809bd76af97303493cd7ee913fcf98b257c5536",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 394835f7f7853cf6ce4df118886bf248d25e0a08 | tar -x; cargo build --release --locked --example default_engine_panel"
+   },
+   "argv": [
+    "--row",
+    "{row}",
+    "--field",
+    "{field}",
+    "--order",
+    "{order}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "conventional"
+   ],
+   "library": "zeebra"
+  }
+ ],
+ "instances": [
+  {
+   "name": "gf65521/katsura-11/grevlex",
+   "params": {
+    "field": "gf65521",
+    "row": "katsura-11",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "gf65521/eco-12/grevlex",
+   "params": {
+    "field": "gf65521",
+    "row": "eco-12",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "gf65521/noon-8/grevlex",
+   "params": {
+    "field": "gf65521",
+    "row": "noon-8",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "gf65521/cyclic-7/grevlex",
+   "params": {
+    "field": "gf65521",
+    "row": "cyclic-7",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "gf32003/katsura-11/grevlex",
+   "params": {
+    "field": "gf32003",
+    "row": "katsura-11",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "gf32003/eco-12/grevlex",
+   "params": {
+    "field": "gf32003",
+    "row": "eco-12",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "gf32003/noon-8/grevlex",
+   "params": {
+    "field": "gf32003",
+    "row": "noon-8",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "gf32003/reimer-6/grevlex",
+   "params": {
+    "field": "gf32003",
+    "row": "reimer-6",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "m31/cyclic-7/grevlex",
+   "params": {
+    "field": "m31",
+    "row": "cyclic-7",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "m31/cyclic-8/grevlex",
+   "params": {
+    "field": "m31",
+    "row": "cyclic-8",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "m31/katsura-5/grevlex",
+   "params": {
+    "field": "m31",
+    "row": "katsura-5",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "m31/cyclic-5/grevlex",
+   "params": {
+    "field": "m31",
+    "row": "cyclic-5",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "m31/eco-5/grevlex",
+   "params": {
+    "field": "m31",
+    "row": "eco-5",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "m31/noon-5/grevlex",
+   "params": {
+    "field": "m31",
+    "row": "noon-5",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "gf32003/katsura-4/grevlex",
+   "params": {
+    "field": "gf32003",
+    "row": "katsura-4",
+    "order": "grevlex"
+   }
+  },
+  {
+   "name": "m31/katsura-11/grlex",
+   "params": {
+    "field": "m31",
+    "row": "katsura-11",
+    "order": "grlex"
+   }
+  },
+  {
+   "name": "m31/noon-8/grlex",
+   "params": {
+    "field": "m31",
+    "row": "noon-8",
+    "order": "grlex"
+   }
+  },
+  {
+   "name": "m31/katsura-6/lex",
+   "params": {
+    "field": "m31",
+    "row": "katsura-6",
+    "order": "lex"
+   }
+  },
+  {
+   "name": "m31/cyclic-6/lex",
+   "params": {
+    "field": "m31",
+    "row": "cyclic-6",
+    "order": "lex"
+   }
+  },
+  {
+   "name": "m31/katsura-8/block",
+   "params": {
+    "field": "m31",
+    "row": "katsura-8",
+    "order": "block"
+   }
+  },
+  {
+   "name": "m31/eco-11/block",
+   "params": {
+    "field": "m31",
+    "row": "eco-11",
+    "order": "block"
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1,
+   8
+  ],
+  "cpus": "8-23",
+  "repetitions": 9,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 3600,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 17179869184,
+   "live_bytes": null,
+   "output_bytes": 1073741824
+  }
+ }
+}

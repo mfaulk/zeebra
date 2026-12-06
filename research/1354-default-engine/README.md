@@ -1,8 +1,8 @@
 # M40 package D: the deciding read for one default engine (#1354)
 
-**Status:** prepared and sized, not run. Nothing here is a gate read: the jobs below are the read
-the orchestrator schedules on the bench host against M40's Z0, and D's adoption gate
-(`docs/MILESTONE-SERIAL-STAGES.md` §6) is read off their reports.
+**Status:** run on 2026-12-06 at `394835f7` (jobs `7073cf2220da` and `402a083b8832`); the verdict,
+**adopt**, is in [`m40-d-default-engine.md`](../../docs/research/m40-d-default-engine.md), and the
+submitted manifests and both reports are in this directory.
 **Sized at:** `d9aa9233` with the panel harness's rows widened to 13 variables (this directory's
 commit), on 2026-12-06: one unpinned run per cell, outside `bench-job`, `--release`. The sizing
 chose rows and repetitions; it is not a timing of either engine and nothing below is a ratio.
@@ -15,6 +15,8 @@ digest half of the gate is [`adaptive-equality-corpus.md`](../../docs/research/a
 |---|---|
 | `manifest.py` | writes a job's `bench-job` manifest: `kernel`, `panel` (the gate) and `routes` (not the gate) |
 | `gate.py` | D's time, RSS and digest clauses as one table, from the two gate jobs' `bench-job report --json` |
+| `kernel-manifest.json`, `panel-manifest.json` | the manifests as submitted |
+| `kernel-report.json.gz`, `panel-report.json.gz` | `bench-job report --json --baseline conventional --bound 1.02` of each job |
 
 ## The jobs
 
