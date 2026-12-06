@@ -11,10 +11,9 @@ use rand::{rngs::StdRng, SeedableRng};
 
 use crate::{
     grobner::f4::{symbolic::MonicBasis, F4Statistics},
-    poly::MonomialOrder,
+    poly::{MonomialMap, MonomialOrder},
     FiniteField, Monomial, MultivariatePolynomial,
 };
-use std::collections::{BinaryHeap, HashMap, HashSet};
 
 /// Which engine produced a probabilistic basis.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -145,23 +144,117 @@ pub struct OutputCheckReport {
     pub products: u64,
 }
 
-/// A monomial ordered by a monomial order, for the reduction's heap.
-struct Ordered<const N: usize>(Monomial<N>, MonomialOrder);
+/// The check's matrix, built once a call and shared by its repetitions.
+///
+/// Every monomial a repetition can reach is a column, sorted descending by the order: the tails of
+/// the kept pairs' multiples, the generators' terms, and, closed under reduction, the tail of each
+/// column's reducer. A column's reducer is the first basis element whose lead divides it, as in
+/// [`MonicBasis::find_divisor`], so the support does not depend on the coefficients drawn.
+struct CheckMatrix<const N: usize> {
+    /// Per column: the basis element that reduces it, or `None` when no lead divides it.
+    reducer: Vec<Option<u32>>,
+    /// Per column: where its reducer's tail columns sit in `tails`.
+    tail_span: Vec<(u32, u32)>,
+    /// The columns of each reducer's tail, in the element's term order.
+    tails: Vec<u32>,
+    /// Per kept pair: the columns of the two multiples' tails, the first's then the second's.
+    pair_columns: Vec<u32>,
+    /// Per generator: the columns of its terms.
+    generator_columns: Vec<u32>,
+    columns: usize,
+    _monomial: std::marker::PhantomData<Monomial<N>>,
+}
 
-impl<const N: usize> PartialEq for Ordered<N> {
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
-}
-impl<const N: usize> Eq for Ordered<N> {}
-impl<const N: usize> PartialOrd for Ordered<N> {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-impl<const N: usize> Ord for Ordered<N> {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.1.cmp(&self.0, &other.0)
+impl<const N: usize> CheckMatrix<N> {
+    fn new<F: FiniteField>(
+        monic: &MonicBasis<N, F>,
+        kept: &[(usize, usize, Monomial<N>)],
+        generators: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+    ) -> Self {
+        let shifted_tail = |index: usize, lcm: &Monomial<N>| {
+            let element = monic.element(index);
+            let shift = lcm
+                .checked_div(&element.leading_monomial)
+                .expect("a lead divides its pair's lcm");
+            element.terms[1..].iter().map(move |&(m, _)| m * shift)
+        };
+
+        // Discover every reachable monomial and its reducer; `found` is in discovery order.
+        let mut slot: MonomialMap<N, u32> = MonomialMap::default();
+        let mut found: Vec<Monomial<N>> = Vec::new();
+        let mut visit = |m: Monomial<N>, found: &mut Vec<Monomial<N>>| {
+            slot.entry(m).or_insert_with(|| {
+                found.push(m);
+                found.len() as u32 - 1
+            });
+        };
+        for &(i, j, lcm) in kept {
+            for m in shifted_tail(i, &lcm).chain(shifted_tail(j, &lcm)) {
+                visit(m, &mut found);
+            }
+        }
+        for generator in generators {
+            for (m, _) in generator.terms() {
+                visit(*m, &mut found);
+            }
+        }
+        let mut divisor: Vec<Option<(usize, Monomial<N>)>> = Vec::new();
+        let mut next = 0;
+        while next < found.len() {
+            let m = found[next];
+            let hit = monic.find_divisor(&m);
+            if let Some((index, shift)) = hit {
+                for &(t, _) in &monic.element(index).terms[1..] {
+                    visit(t * shift, &mut found);
+                }
+            }
+            divisor.push(hit);
+            next += 1;
+        }
+
+        // Columns descending by the order; `rank[k]` is the column of `found[k]`.
+        let mut by_order: Vec<u32> = (0..found.len() as u32).collect();
+        by_order.sort_unstable_by(|&a, &b| order.cmp(&found[b as usize], &found[a as usize]));
+        let mut rank = vec![0u32; found.len()];
+        for (column, &k) in by_order.iter().enumerate() {
+            rank[k as usize] = column as u32;
+        }
+        let column = |m: &Monomial<N>| rank[slot[m] as usize];
+
+        let mut reducer = vec![None; found.len()];
+        let mut tail_span = vec![(0, 0); found.len()];
+        let mut tails = Vec::new();
+        for (k, hit) in divisor.iter().enumerate() {
+            if let Some((index, shift)) = hit {
+                let start = tails.len() as u32;
+                tails.extend(
+                    monic.element(*index).terms[1..]
+                        .iter()
+                        .map(|&(t, _)| column(&(t * *shift))),
+                );
+                reducer[rank[k] as usize] = Some(*index as u32);
+                tail_span[rank[k] as usize] = (start, tails.len() as u32);
+            }
+        }
+        let pair_columns = kept
+            .iter()
+            .flat_map(|&(i, j, lcm)| shifted_tail(i, &lcm).chain(shifted_tail(j, &lcm)))
+            .map(|m| column(&m))
+            .collect();
+        let generator_columns = generators
+            .iter()
+            .flat_map(|g| g.terms().iter().map(|(m, _)| column(m)))
+            .collect();
+        Self {
+            reducer,
+            tail_span,
+            tails,
+            pair_columns,
+            generator_columns,
+            columns: found.len(),
+            _monomial: std::marker::PhantomData,
+        }
     }
 }
 
@@ -176,6 +269,10 @@ impl<const N: usize> Ord for Ordered<N> {
 /// combination of the summands' residues. So if any S-polynomial or generator has a nonzero
 /// residue, a repetition accepts with probability at most the field's atom. If none has, `basis`
 /// satisfies Buchberger's criterion and reduces every generator to zero.
+///
+/// Because the reducer depends on the monomial alone, so does every monomial a repetition can
+/// reach. The check finds them once, as the columns of one matrix, and each repetition reduces a
+/// dense vector over those columns from the largest down (#1190).
 ///
 /// The caller supplies what the check does not test: that `basis` lies in the generators' ideal
 /// (true of any engine output here, false zeros included) and that it is reduced. Given both,
@@ -231,52 +328,51 @@ pub fn randomized_output_check<const N: usize, F: FiniteField>(
         }
     }
     report.pairs_kept = kept.len() as u64;
+    if repetitions == 0 {
+        return report;
+    }
 
+    let matrix = CheckMatrix::new(&monic, &kept, generators, order);
     let mut rng = StdRng::seed_from_u64(seed);
+    let mut sum = vec![F::ZERO; matrix.columns];
     for _ in 0..repetitions {
-        let mut sum: HashMap<Monomial<N>, F> = HashMap::new();
-        for &(i, j, lcm) in &kept {
+        sum.iter_mut().for_each(|v| *v = F::ZERO);
+        let mut columns = matrix.pair_columns.iter();
+        for &(i, j, _) in &kept {
             let c = F::random(&mut rng);
             for (index, sign) in [(i, c), (j, -c)] {
-                let element = monic.element(index);
-                let shift = lcm
-                    .checked_div(&element.leading_monomial)
-                    .expect("a lead divides its pair's lcm");
                 // The leads cancel, so the combination starts below each pair's lcm.
-                for &(m, v) in &element.terms[1..] {
-                    *sum.entry(m * shift).or_insert(F::ZERO) += sign * v;
+                let tail = &monic.element(index).terms[1..];
+                for (&(_, v), &column) in tail.iter().zip(columns.by_ref()) {
+                    sum[column as usize] += sign * v;
                 }
-                report.products += element.terms.len() as u64 - 1;
+                report.products += tail.len() as u64;
             }
         }
+        let mut columns = matrix.generator_columns.iter();
         for generator in generators {
             let c = F::random(&mut rng);
-            for (m, v) in generator.terms() {
-                *sum.entry(*m).or_insert(F::ZERO) += c * *v;
+            for ((_, v), &column) in generator.terms().iter().zip(columns.by_ref()) {
+                sum[column as usize] += c * *v;
             }
             report.products += generator.terms().len() as u64;
         }
 
-        let mut heap: BinaryHeap<Ordered<N>> = sum.keys().map(|&m| Ordered(m, order)).collect();
-        let mut seen: HashSet<Monomial<N>> = sum.keys().copied().collect();
-        while let Some(Ordered(m, _)) = heap.pop() {
-            let Some(c) = sum.remove(&m).filter(|c| !c.is_zero()) else {
+        for column in 0..matrix.columns {
+            let c = sum[column];
+            if c.is_zero() {
                 continue;
-            };
-            let Some((index, shift)) = monic.find_divisor(&m) else {
+            }
+            let Some(index) = matrix.reducer[column] else {
                 report.accepted = false;
                 return report;
             };
-            let element = monic.element(index);
-            report.products += element.terms.len() as u64 - 1;
-            for &(t, v) in &element.terms[1..] {
-                let shifted = t * shift;
-                *sum.entry(shifted).or_insert(F::ZERO) -= c * v;
-                // Every term reached is below `m` and everything popped is at or above it, so a
-                // monomial seen before is still on the heap.
-                if seen.insert(shifted) {
-                    heap.push(Ordered(shifted, order));
-                }
+            let tail = &monic.element(index as usize).terms[1..];
+            let (start, end) = matrix.tail_span[column];
+            report.products += tail.len() as u64;
+            // Every tail column is below `column`, so it is reduced later in this sweep.
+            for (&(_, v), &target) in tail.iter().zip(&matrix.tails[start as usize..end as usize]) {
+                sum[target as usize] -= c * v;
             }
         }
     }
@@ -286,11 +382,11 @@ pub fn randomized_output_check<const N: usize, F: FiniteField>(
 #[cfg(test)]
 mod tests {
     use super::{
-        randomized_output_check, OutputCheckOutcome, ProbabilisticGuarantee, ProbabilisticRoute,
-        SeedSource,
+        randomized_output_check, OutputCheckOutcome, OutputCheckReport, ProbabilisticGuarantee,
+        ProbabilisticRoute, SeedSource,
     };
     use crate::{
-        fields::Zp2147483647,
+        fields::{Zp2147483647, Zp541},
         grobner::{
             benchmark_systems::{cyclic, eco, katsura},
             f4::f4,
@@ -300,7 +396,131 @@ mod tests {
         MultivariatePolynomial,
     };
 
+    use crate::{grobner::f4::symbolic::MonicBasis, FiniteField, Monomial};
+    use rand::{rngs::StdRng, SeedableRng};
+    use std::collections::{BinaryHeap, HashMap, HashSet};
+
     type F = Zp2147483647;
+
+    /// A monomial ordered by a monomial order, for the reduction's heap.
+    struct Ordered<const N: usize>(Monomial<N>, MonomialOrder);
+
+    impl<const N: usize> PartialEq for Ordered<N> {
+        fn eq(&self, other: &Self) -> bool {
+            self.0 == other.0
+        }
+    }
+    impl<const N: usize> Eq for Ordered<N> {}
+    impl<const N: usize> PartialOrd for Ordered<N> {
+        fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    impl<const N: usize> Ord for Ordered<N> {
+        fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+            self.1.cmp(&self.0, &other.0)
+        }
+    }
+
+    /// The check as it was before #1190: a hash map and a heap. Kept as the oracle the matrix form
+    /// must equal report for report.
+    fn heap_reference_check<const N: usize, F: FiniteField>(
+        generators: &[MultivariatePolynomial<N, F>],
+        basis: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+        seed: u64,
+        repetitions: u32,
+    ) -> OutputCheckReport {
+        let monic = MonicBasis::new(basis, order);
+        let leads: Vec<Monomial<N>> = monic.leading_monomials().collect();
+        let mut report = OutputCheckReport {
+            accepted: true,
+            repetitions,
+            ..OutputCheckReport::default()
+        };
+
+        let coprime = |a: &Monomial<N>, b: &Monomial<N>| {
+            a.exponents()
+                .iter()
+                .zip(b.exponents())
+                .all(|(x, y)| *x == 0 || *y == 0)
+        };
+        let mut kept: Vec<(usize, usize, Monomial<N>)> = Vec::new();
+        for i in 0..leads.len() {
+            for j in i + 1..leads.len() {
+                report.pairs += 1;
+                let (a, b) = (leads[i], leads[j]);
+                if coprime(&a, &b) {
+                    continue;
+                }
+                let lcm = Monomial::lcm(&a, &b);
+                // The strict chain criterion: a third lead dividing the lcm whose pairs with both have
+                // a strictly smaller lcm. Those pairs are kept or dropped by the same rules, so by
+                // induction on the lcm this pair has a standard representation when the kept ones do.
+                let chained = leads.iter().enumerate().any(|(k, c)| {
+                    k != i
+                        && k != j
+                        && lcm.checked_div(c).is_some()
+                        && Monomial::lcm(&a, c) != lcm
+                        && Monomial::lcm(&b, c) != lcm
+                });
+                if !chained {
+                    kept.push((i, j, lcm));
+                }
+            }
+        }
+        report.pairs_kept = kept.len() as u64;
+
+        let mut rng = StdRng::seed_from_u64(seed);
+        for _ in 0..repetitions {
+            let mut sum: HashMap<Monomial<N>, F> = HashMap::new();
+            for &(i, j, lcm) in &kept {
+                let c = F::random(&mut rng);
+                for (index, sign) in [(i, c), (j, -c)] {
+                    let element = monic.element(index);
+                    let shift = lcm
+                        .checked_div(&element.leading_monomial)
+                        .expect("a lead divides its pair's lcm");
+                    // The leads cancel, so the combination starts below each pair's lcm.
+                    for &(m, v) in &element.terms[1..] {
+                        *sum.entry(m * shift).or_insert(F::ZERO) += sign * v;
+                    }
+                    report.products += element.terms.len() as u64 - 1;
+                }
+            }
+            for generator in generators {
+                let c = F::random(&mut rng);
+                for (m, v) in generator.terms() {
+                    *sum.entry(*m).or_insert(F::ZERO) += c * *v;
+                }
+                report.products += generator.terms().len() as u64;
+            }
+
+            let mut heap: BinaryHeap<Ordered<N>> = sum.keys().map(|&m| Ordered(m, order)).collect();
+            let mut seen: HashSet<Monomial<N>> = sum.keys().copied().collect();
+            while let Some(Ordered(m, _)) = heap.pop() {
+                let Some(c) = sum.remove(&m).filter(|c| !c.is_zero()) else {
+                    continue;
+                };
+                let Some((index, shift)) = monic.find_divisor(&m) else {
+                    report.accepted = false;
+                    return report;
+                };
+                let element = monic.element(index);
+                report.products += element.terms.len() as u64 - 1;
+                for &(t, v) in &element.terms[1..] {
+                    let shifted = t * shift;
+                    *sum.entry(shifted).or_insert(F::ZERO) -= c * v;
+                    // Every term reached is below `m` and everything popped is at or above it, so a
+                    // monomial seen before is still on the heap.
+                    if seen.insert(shifted) {
+                        heap.push(Ordered(shifted, order));
+                    }
+                }
+            }
+        }
+        report
+    }
     const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
     fn guarantee(run_bound: f64, output_check: OutputCheckOutcome) -> ProbabilisticGuarantee {
@@ -423,5 +643,56 @@ mod tests {
             wrong += usize::from(output != expected);
         }
         assert!(wrong > 0, "no false zero of {rows} changed the output");
+    }
+
+    /// #1190: the matrix form reports what the heap form did, draw for draw: the verdict, the
+    /// pairs and every product. Exact bases, a truncated basis, a smaller ideal's basis, both
+    /// orders, a small field where coefficients cancel more often, and no repetition at all.
+    #[test]
+    fn test_the_matrix_check_equals_the_heap_check() {
+        fn agree<const N: usize, G: FiniteField>(
+            generators: &[MultivariatePolynomial<N, G>],
+            basis: &[MultivariatePolynomial<N, G>],
+            order: MonomialOrder,
+            name: &str,
+        ) -> bool {
+            let mut accepted = true;
+            for seed in [0, 7, u64::MAX] {
+                for repetitions in [0, 1, 2, 4] {
+                    let matrix =
+                        randomized_output_check(generators, basis, order, seed, repetitions);
+                    let heap = heap_reference_check(generators, basis, order, seed, repetitions);
+                    assert_eq!(matrix, heap, "{name} seed {seed} repetitions {repetitions}");
+                    accepted &= matrix.accepted;
+                }
+            }
+            accepted
+        }
+        fn family<const N: usize, G: FiniteField>(
+            system: Vec<MultivariatePolynomial<N, G>>,
+            name: &str,
+            orders: &[MonomialOrder],
+        ) {
+            for &order in orders {
+                let basis = f4(&system, order).unwrap();
+                assert!(agree(&system, &basis, order, name), "{name} exact");
+                let short: Vec<_> = basis[1..].to_vec();
+                assert!(!agree(&system, &short, order, name), "{name} truncated");
+                let fewer = &system[1..];
+                let smaller = f4(fewer, order).unwrap();
+                assert!(agree(fewer, &smaller, order, name), "{name} own ideal");
+                assert!(
+                    !agree(&system, &smaller, order, name),
+                    "{name} smaller ideal"
+                );
+            }
+        }
+        let both = [GREVLEX, MonomialOrder::Lexicographic];
+        family(katsura::<4, F>(), "katsura-4", &both);
+        family(cyclic::<4, F>(), "cyclic-4", &both);
+        family(eco::<5, F>(), "eco-5", &both);
+        family(katsura::<4, Zp541>(), "katsura-4 @ 541", &both);
+        family(katsura::<6, F>(), "katsura-6", &[GREVLEX]);
+        family(eco::<6, Zp541>(), "eco-6 @ 541", &[GREVLEX]);
     }
 }
