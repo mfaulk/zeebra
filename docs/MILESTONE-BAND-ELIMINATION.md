@@ -299,6 +299,9 @@ with the band on it is now the larger factor of the multicore gap on eleven of t
   dispatcher (`--engine adaptive`) with default arguments, the band on because it is the
   default. `m34_matrix` built from `git archive` of that commit, `CARGO_INCREMENTAL=0 cargo build
   --release --locked` in an empty target directory, no feature (sha256 `65a022278d54f6de…`).
+- **Correction (2026-12-05, #1658):** "shipping" names the route this report measured, not
+  the default. `GradedEngine::Adaptive` is opt-in: `F4Options::default()` and the command line
+  run conventional F4 ([F4 guide](guide/f4.md#through-the-conventional-entry-points)).
 - **Z0:** `6cf14a21` (tag `measured/1605-z0`), package A's binary of the same harness, used by
   verified copy (sha256 `7131c7610cecd313…`). Between Z0 and F `src/` gained the band
   (`linalg::lane::LaneBand`, the sweep in `Engine::eliminate`), `SigF4Options::row_reuse`, off,

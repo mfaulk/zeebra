@@ -7,11 +7,15 @@ under [`docs/research/`](../research/).
 
 ## Competitive standing
 
+The figures from M36 on are of the exact dispatcher, `GradedEngine::Adaptive`
+(`m34_matrix --engine adaptive`), which is opt-in: `F4Options::default()` and the command line
+run conventional F4 until #1354 decides the default ([F4 guide](f4.md#through-the-conventional-entry-points)).
+
 Zeebra is competitive but does not lead. It has outperformed Singular on benchmarks such as
 Katsura-11 and random MQ systems. The [competitive board](../../research/competitive/COMPETITIVE.md)
 records every attempt, including those that failed or hit a limit.
 
-- **M33**, the [latest integration report](../MILESTONE-COMPETITIVE-BENCHMARKING.md#172-competitive-scoreboard):
+- **M33**, the [M33 integration report](../MILESTONE-COMPETITIVE-BENCHMARKING.md#172-competitive-scoreboard):
   grobx stays 1.08–1.48× ahead at one worker on wide primes (2.35× on a held-out random MQ row),
   and msolve 1.9–2.8× ahead on MQ10 at 4–8 workers. Zeebra beat msolve on Katsura-11 at 8 workers,
   but that win did not hold on the held-out rows.
@@ -67,13 +71,19 @@ records every attempt, including those that failed or hit a limit.
     default it is at 0.40–1.05, Noon-9 aside (1.55).
   - At the 31-bit field (BabyBear) it is 1.29–2.07× behind grobx with its random tests closed and
     1.32–3.58× behind grobx's default, Noon-10 aside. This is the largest gap.
-  - At 16 workers against grobx's one thread it is at 0.09–0.67 at 64 bits and 0.59–1.72 at
-    BabyBear, Noon-9 aside.
+  - At 16 workers against grobx 0.155.1's one thread it was at 0.09–0.67 at 64 bits and
+    0.59–1.72 at BabyBear, Noon-9 aside. This is not a standing: grobx 0.202.1 is
+    multi-threaded, and M38 voided the comparison
+    ([M38 §2a](../MILESTONE-SPARSE-LANE.md#2a-grobx-02021)); M38 and M39 above give the
+    multicore reads against grobx's threads.
   - Peak memory is 0.75–1.46× grobx's on six of eight memory cells when the basis is returned as
     rows over shared columns (`f4_columns_reported`); Eco-13 is at 1.58 and 2.63. With the default
     output it is 2.05–3.67×.
   - Against msolve 0.11.0's exact mode at BabyBear, Zeebra's exact arm takes 0.10–0.35 of the time
-    at one worker.
+    at one worker. The table sets Zeebra's in-process call clock beside msolve's process wall
+    (startup and printing included), on one msolve attempt a cell
+    ([M37 §13.5](../MILESTONE-PRIME-FIELD-THROUGHPUT.md#135-unscored-comparand-column)), so it
+    is unscored and favours Zeebra by msolve's startup.
 - **M36**, [probabilistic solving](../MILESTONE-PROBABILISTIC-SOLVING.md#13-integration-report-1328),
   closed as research delivered with its probabilistic target missed (measured at `c1dc7157`,
   untouched rows, 64-bit primes, bench host):
@@ -83,8 +93,8 @@ records every attempt, including those that failed or hit a limit.
     Chandrasekhar-H and Katsura, 1.11–1.40 on Eco, 1.34–1.38 on dense MQ, 0.49 on Noon-10 and
     1.86 on Noon-9.
   - Against grobx with its random tests closed, an exact comparison, Zeebra is at or under 1.06
-    on every row but Noon-9 (1.92). At 16 workers against grobx's one thread it is 0.12–0.82,
-    Noon-9 aside.
+    on every row but Noon-9 (1.92). At 16 workers against grobx 0.155.1's one thread it was 0.12–0.82,
+    Noon-9 aside, a comparison void since grobx 0.202.1 (M38 §2a).
   - The largest gap is the 31-bit field: 1.79–3.76× behind grobx's default at 2³¹ − 1 (measured
     at `4ab1027c`, development rows).
   - Eco-14 and Chandrasekhar-H 14 now complete under the default 3 GB live budget.

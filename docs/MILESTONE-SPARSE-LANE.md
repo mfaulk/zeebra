@@ -387,6 +387,9 @@ as one: on most rows the ratio is a little worse than M37's.
 - **ZF:** `origin/main` at `a12af7bd` (tag `measured/1573-m38-integration`): the shipping
   dispatcher (`--engine adaptive`) with default arguments, `m34_matrix` built from `git archive`
   of that commit with `--release` and no feature (sha256 `18de35d0c43ed5bc…`).
+- **Correction (2026-12-05, #1658):** "shipping" names the route this report measured, not
+  the default. `GradedEngine::Adaptive` is opt-in: `F4Options::default()` and the command line
+  run conventional F4 ([F4 guide](guide/f4.md#through-the-conventional-entry-points)).
 - **Z0:** `a70aa22a` (tag `measured/1568-z0`), package A's binary of the same harness (sha256
   `55d657c159c4480a…`; [`research/m38-stage-attribution.md`](research/m38-stage-attribution.md)
   §1). `git diff a70aa22a a12af7bd -- src` is not empty: it is the six switches of §13.2
