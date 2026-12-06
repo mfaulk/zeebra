@@ -7,7 +7,8 @@
 //!
 //! `--engine` is `zeebra` (shipping F4 options, in-process), `zeebra-adaptive`
 //! (`GradedEngine::Adaptive`: `f4_signature`'s dispatch, which sends these rows to the signature
-//! engine), `m4gb` (the pinned reference from `tools/external/provision-m4gb.sh`) or `grobx` (the
+//! engine), `zeebra-adaptive-lane` (the same with `F4Lanes::small_prime_lane`, #945's lane, which
+//! reduces in `u32` lanes at primes up to `MAX_LANE_PRIME`; #1030 §10), `m4gb` (the pinned reference from `tools/external/provision-m4gb.sh`) or `grobx` (the
 //! pinned driver, raw mode). Both references are verified coefficient for coefficient against
 //! Zeebra, outside the timed region.
 //! `--unplanted` draws the inconsistent variant. `tools/external/m4gb-cohort.py` runs the cohort.
@@ -21,7 +22,7 @@ use zeebra::{
             contract::generators_agree, corpus::dense_mq_shaped, grobx, ExternalSolver,
             GrobxSolver, Limits, M4gbCounters, M4gbSolver, RunStatus, Task, ZeebraSolver,
         },
-        F4Options, F4Reduction, GradedEngine,
+        F4Lanes, F4Options, F4Reduction, GradedEngine,
     },
     util::Json,
     MonomialOrder,
@@ -86,6 +87,10 @@ fn main() {
                 },
                 ..F4Options::default()
             })
+            .measuring_one_row()
+            .run(&instance, task, &limits),
+        "zeebra-adaptive-lane" => zeebra()
+            .with_f4_options(adaptive_small_prime_lane())
             .measuring_one_row()
             .run(&instance, task, &limits),
         "grobx" => {
@@ -204,4 +209,42 @@ fn main() {
         ),
     ]);
     println!("{}", line.to_json());
+}
+
+/// `zeebra-adaptive` with #945's small-prime lane on the signature engine the dispatcher runs.
+fn adaptive_small_prime_lane() -> F4Options {
+    let options = F4Options::default();
+    F4Options {
+        reduction: F4Reduction {
+            graded_engine: GradedEngine::Adaptive,
+            ..options.reduction
+        },
+        lanes: F4Lanes {
+            small_prime_lane: true,
+            ..options.lanes
+        },
+        ..options
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zeebra::grobner::{benchmark_systems::katsura, f4_with_options};
+
+    /// The lane arm is the adaptive arm with only the lane switched on, and its basis is the
+    /// default's: the lane changes how a batch reduces, not what it returns.
+    #[test]
+    fn test_the_lane_arm_is_adaptive_with_the_small_prime_lane() {
+        let lane = adaptive_small_prime_lane();
+        assert_eq!(lane.reduction.graded_engine, GradedEngine::Adaptive);
+        assert!(lane.lanes.small_prime_lane);
+        assert!(!F4Options::default().lanes.small_prime_lane);
+
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let system = katsura::<6, Zp31>();
+        let (laned, _) = f4_with_options(&system, order, &lane).unwrap();
+        let (default, _) = f4_with_options(&system, order, &F4Options::default()).unwrap();
+        assert_eq!(laned, default);
+    }
 }
