@@ -9,11 +9,12 @@ change to `y` may break the public API.
 
 ### Added
 
-- `SigF4Options::interreduction_team` and `F4Lanes::signature_interreduction_team` (#1655), off
-  by default: the signature engine's final interreduction sweeps its minimal elements on the
-  call's workers. The basis and every work counter are unchanged;
-  `SigF4Statistics::interreduction_team` counts the threads the sweep ran on
-  (`docs/research/m40-n-interreduction-team.md`). Breaking: an exhaustive `SigF4Options`,
+- `SigF4Options::interreduction_team` and `F4Lanes::signature_interreduction_team` (#1655): the
+  signature engine's final interreduction sweeps its minimal elements on the call's workers. The
+  basis and every work counter are unchanged; `SigF4Statistics::interreduction_team` counts the
+  threads the sweep ran on. On by default (`F4Options::recommended()`,
+  `SigF4Options::default()`), off at `F4Options::baseline()`: 1.42× on dense MQ's 8-worker call,
+  no kernel row slower at one worker (`docs/research/m40-n-interreduction-team.md`). Breaking: an exhaustive `SigF4Options`,
   `F4Lanes` or `SigF4Statistics` literal needs the new field.
 - `SigF4Options::parallel_symbolic`, `F4Reduction::signature_parallel_symbolic` and
   `SigF4Statistics::symbolic_pieces` (#1652): above one worker, symbolic preprocessing's rows are

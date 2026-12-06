@@ -4,8 +4,9 @@
 final interreduction 1.48×, bookkeeping 1.34–1.41× on A's table), so final interreduction was
 built. With `SigF4Options::interreduction_team` on, dense MQ's 8-worker call is **1.423×** Z0's
 (MQ-11 1.372×, MQ-12 1.475×). Every kernel row is faster at 8 workers (1.040–1.475×), none is
-slower at one (1.000–1.009), and the off-arm rule passes. The switch is off by default and at
-every preset: turning it on is for integration.
+slower at one (1.000–1.009), and the off-arm rule passes. The switch was merged off and then turned
+on at `F4Options::recommended()` and in `SigF4Options::default()`, off at `baseline()`, as S, E and
+P's were at adoption.
 
 **Measured at:** the build `c2f53f8d` (tag `measured/1655-interreduction-team`), `m34_matrix`
 SHA-256 `f81cc7326366efa80e74796fe06becc44d8e9c92b25fc514c1cbcc7b1416172a`, against Z0 `ddee8418`
