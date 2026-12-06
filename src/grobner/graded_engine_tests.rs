@@ -91,25 +91,38 @@ fn agrees<const N: usize, F: FiniteField>(
         .route
 }
 
-/// The option is off in every preset, so no default changes.
+/// #1354: `Adaptive` is the default and the recommended engine, so a default call dispatches and
+/// reports its route; `baseline()` and `conventional()` stay on conventional F4 and report none.
 #[test]
-fn test_graded_engine_is_conventional_by_default() {
-    assert_eq!(GradedEngine::default(), GradedEngine::Conventional);
+fn test_graded_engine_is_adaptive_by_default() {
+    assert_eq!(GradedEngine::default(), GradedEngine::Adaptive);
     assert_eq!(
         F4Options::default().reduction.graded_engine,
-        GradedEngine::Conventional
+        GradedEngine::Adaptive
     );
     assert_eq!(
         F4Options::recommended().reduction.graded_engine,
-        GradedEngine::Conventional
+        GradedEngine::Adaptive
     );
+    for conventional in [F4Options::baseline(), F4Options::conventional()] {
+        assert_eq!(
+            conventional.reduction.graded_engine,
+            GradedEngine::Conventional
+        );
+        let (_, statistics) =
+            f4_with_options(&katsura::<6, Zp32003>(), GREVLEX, &conventional).unwrap();
+        assert_eq!(statistics.graded_route, None);
+    }
+    let system = katsura::<6, Zp32003>();
+    let (basis, statistics) = f4_with_options(&system, GREVLEX, &F4Options::default()).unwrap();
+    let route = statistics.graded_route.expect("a default call dispatches");
+    assert_eq!(route.route, SignatureRoute::Signature);
     assert_eq!(
-        F4Options::baseline().reduction.graded_engine,
-        GradedEngine::Conventional
+        basis,
+        f4_with_options(&system, GREVLEX, &F4Options::conventional())
+            .unwrap()
+            .0
     );
-    let (_, statistics) =
-        f4_with_options(&katsura::<6, Zp32003>(), GREVLEX, &F4Options::default()).unwrap();
-    assert_eq!(statistics.graded_route, None);
 }
 
 /// Every dispatch route (small, spread degrees, signature) at four fields returns the conventional

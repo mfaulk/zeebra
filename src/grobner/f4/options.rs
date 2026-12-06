@@ -112,9 +112,12 @@ impl F4Options {
 
     /// Every strategy the milestone's measurements justified.
     ///
-    /// Structured elimination, all pair criteria, and the dense accumulator. This is what
+    /// Structured elimination, all pair criteria, and the dense accumulator, with
+    /// [`GradedEngine::Adaptive`] choosing between conventional F4 and the signature engine under
+    /// a graded order (#1354). This is what
     /// [`F4Options::default`] is, and it is named separately so that a caller can say which
     /// configuration it meant rather than inheriting whatever the default becomes next.
+    /// [`conventional`](Self::conventional) is the same on conventional F4 alone.
     ///
     /// Two of M16's improvements are **not** here, because they are not options: a cheaper
     /// monomial hash in symbolic preprocessing and the rewritten final interreduction are

@@ -154,6 +154,14 @@ fn test_grevlex_bases_agree_with_the_library() {
     assert_basis_agrees::<5, Zp32003>(&rung, "gb", GREVLEX);
 }
 
+// #1354: --engine f4 still selects conventional F4, which returns the library's basis.
+#[test]
+fn test_the_conventional_engine_agrees_with_the_library() {
+    let conventional = ["--engine", "f4", "--threads", "1"];
+    let rung = instance("katsura-5", REFERENCE_CHARACTERISTIC, GREVLEX).expect("corpus");
+    assert_basis_agrees_with::<5, Reference>(&rung, "gb", GREVLEX, &conventional);
+}
+
 // #1566: the dispatcher returns the library's basis at a built-in prime and at a runtime one.
 #[test]
 fn test_the_dispatcher_engine_agrees_with_the_library() {
