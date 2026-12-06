@@ -520,6 +520,7 @@ pub(super) fn signature_options<F: FiniteField>(
         band: options.lanes.signature_band,
         band_cascade: options.lanes.signature_band_cascade,
         interreduction_team: options.lanes.signature_interreduction_team,
+        keep_cascade: options.reduction.signature_keep_cascade,
         ..SigF4Options::default()
     }
 }

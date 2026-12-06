@@ -269,6 +269,13 @@ pub struct SigF4Options {
     /// abandons at a promotion is redone as without it. Off by default
     /// (`docs/research/1641-cascade-band.md`).
     pub band_cascade: bool,
+    /// #1649: under [`parallel_cascade`](Self::parallel_cascade), at a batch in which the serial
+    /// pass promotes a reducer row (#961), reduce the promoted rows against the cascade's rows,
+    /// in signature order, before giving the batch up. When none of them ends as an element the
+    /// cascade's rows are the serial pass's and are kept; otherwise the batch is abandoned and
+    /// redone on one thread, as without the switch. Every batch, counter and basis is unchanged.
+    /// Off by default (`docs/research/1649-keep-cascade.md`).
+    pub keep_cascade: bool,
     /// #1076: end the run at a fixed signature degree and finish with conventional F4
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
     #[cfg(feature = "research-sigf4")]
@@ -375,6 +382,7 @@ impl Default for SigF4Options {
             band: true,
             band_min_sparse_percent: 50,
             band_cascade: false,
+            keep_cascade: false,
             #[cfg(feature = "research-sigf4")]
             carry: None,
             #[cfg(feature = "research-reuse")]
@@ -469,6 +477,14 @@ pub struct SigF4Statistics {
     pub promoted_reducers: usize,
     /// Claim-cascade batches redone by design 1 because design 1 promotes a reducer row there.
     pub claim_promotion_fallbacks: usize,
+    /// #1649: claim-cascade batches in which design 1 promotes a reducer row and whose rows were
+    /// kept all the same, no promoted row having ended as an element
+    /// ([`SigF4Options::keep_cascade`]). Disjoint from `claim_promotion_fallbacks`.
+    pub claim_promotion_kept: usize,
+    /// #1649: multiply-accumulates the parallel cascade spent on batches it then abandoned at a
+    /// promotion, and on promoted rows reduced before such a batch was given up. None of them is
+    /// in `coefficient_products`, which counts the redo.
+    pub claim_discarded_products: u64,
     /// Reducer multiples built by symbolic preprocessing.
     pub reducer_rows: usize,
     /// Targets that reduced to zero. Only targets are reduced, so this equals `zero_rows`.
@@ -569,6 +585,9 @@ pub struct SigF4Statistics {
     /// Parallel cascade only: phase A's wall and the cascade pass's, summed over batches.
     pub claim_phase_a: Duration,
     pub claim_cascade: Duration,
+    /// #1649: wall of reducing promoted rows against the cascade's rows
+    /// ([`SigF4Options::keep_cascade`]), summed over batches, kept or not.
+    pub claim_promoted: Duration,
     /// Per completed batch, each target's outcome and exact row in signature order: the oracle
     /// Theorem 1 of #902 makes per-batch.
     #[cfg(test)]

@@ -1151,6 +1151,24 @@ fn test_signature_id_terms_reach_the_dispatched_signature_engine() {
     assert_eq!(bases[0], bases[1]);
 }
 
+/// #1649: `F4Reduction::signature_keep_cascade` alone decides whether the signature engine
+/// Adaptive dispatches to keeps a cascade's rows at a promotion, and it is off at every preset.
+#[test]
+fn test_signature_keep_cascade_reaches_the_dispatched_signature_engine() {
+    assert!(!F4Options::default().reduction.signature_keep_cascade);
+    assert!(!F4Options::baseline().reduction.signature_keep_cascade);
+    for on in [false, true] {
+        let options = F4Options {
+            reduction: F4Reduction {
+                signature_keep_cascade: on,
+                ..F4Reduction::default()
+            },
+            ..F4Options::default()
+        };
+        assert_eq!(signature_options::<Zp32003>(&options, 8).keep_cascade, on);
+    }
+}
+
 /// #1415: `F4Reduction::signature_shared_coefficients` alone decides whether the signature engine
 /// Adaptive dispatches to shares its reducer rows' coefficients, and the basis is the same.
 #[test]
