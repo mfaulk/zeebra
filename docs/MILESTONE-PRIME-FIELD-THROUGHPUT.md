@@ -232,6 +232,9 @@ dispositions, one scoreboard per score, remaining gap, negative results.
 - **ZF:** `origin/main` at `66549b26` (tag `measured/1425-zf`): the shipping dispatcher
   (`--engine adaptive`) with default arguments, `m34_matrix` built from `git archive` of the tag
   with `--release` (sha256 `d7e914c53463e02e…`).
+- **Correction (2026-12-05, #1658):** "shipping" names the route this report measured, not
+  the default. `GradedEngine::Adaptive` is opt-in: `F4Options::default()` and the command line
+  run conventional F4 ([F4 guide](guide/f4.md#through-the-conventional-entry-points)).
 - **Z0:** `3778ffd4` (tag `measured/1424-z0`), the same harness and build
   ([`research/m37-z0-scores.md`](research/m37-z0-scores.md)).
 - **grobx:** 0.155.1 at `8005a2a1` through `tools/external/grobx-driver`, one thread in every arm,
@@ -347,6 +350,10 @@ paired-bootstrap 95% intervals):
 - C31 and C64 are met only in the sense of §8: `grobx-certified` was stopped at twice Zeebra's
   probe time on every row and never finished, so its true time is unknown.
 - Q4b puts Zeebra at 16 workers against grobx at one thread, as §6 defines it.
+- **Correction (2026-12-05, #1658):** Q4b is not a standing. grobx 0.202.1 is multi-threaded,
+  and M38 voided the comparison
+  ([M38 §2a](MILESTONE-SPARSE-LANE.md#2a-grobx-02021)); M38 and M39 read Zeebra's workers
+  against grobx's threads.
 - No untouched row is at KoalaBear or 2³¹ − 1; the 31-bit confirmation is at BabyBear.
 
 ### 13.4 Memory

@@ -205,6 +205,9 @@ one scoreboard per score, remaining gap, negative results.
   (`--engine adaptive`) as the exact arm and Monte Carlo conventional F4 (`--engine mc`, whole-call
   bound 2⁻³²) as the probabilistic arm, default limits, `m34_matrix` built from `git archive` of
   the tag with `--profile release-fat --features research-sigf4`.
+- **Correction (2026-12-05, #1658):** "shipping" names the route this report measured, not
+  the default. `GradedEngine::Adaptive` is opt-in: `F4Options::default()` and the command line
+  run conventional F4 ([F4 guide](guide/f4.md#through-the-conventional-entry-points)).
 - **Z0:** `4ab1027c` (tag `measured/1321-z0`), the same harness and build.
 - **grobx:** 0.155.1 at `8005a2a1` through `tools/external/grobx-driver`, one thread in every arm:
   default (probabilistic, no bound stated), `grobx-certified`, and `grobx-gated`, a *modified*
