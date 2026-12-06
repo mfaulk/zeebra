@@ -9,6 +9,12 @@ change to `y` may break the public API.
 
 ### Added
 
+- `SigF4Options::interreduction_team` and `F4Lanes::signature_interreduction_team` (#1655), off
+  by default: the signature engine's final interreduction sweeps its minimal elements on the
+  call's workers. The basis and every work counter are unchanged;
+  `SigF4Statistics::interreduction_team` counts the threads the sweep ran on
+  (`docs/research/m40-n-interreduction-team.md`). Breaking: an exhaustive `SigF4Options`,
+  `F4Lanes` or `SigF4Statistics` literal needs the new field.
 - `F4Statistics::signature_band_rows` (#1639): the targets an Adaptive solve's signature engine
   reduced four to a sweep. Zero off the signature route, with `F4Lanes::signature_band` off, and
   above one worker unless `F4Lanes::signature_band_cascade` is on.
