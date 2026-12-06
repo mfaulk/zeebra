@@ -4,7 +4,8 @@
 `7bef87acdd1e20eb`), 2026-11-27, on a 14-core macOS/arm64 laptop. The release profile with thin LTO
 and 16 codegen units (`CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`). Every
 figure is a deterministic count, and nothing is timed. The counts do not depend on the machine or the
-profile. §4 (the apply prototype) has its own commit and includes labelled unpinned clocks.
+profile. §4 (the apply prototype) has its own commit and includes labelled unpinned clocks;
+§4.4 (the matrix check) was measured at `87f3c12e` against `1e45bd1e`.
 
 **Verdict:** traces transfer. Over primes of 2³¹ − 1 the learned trace replays exactly on **660 of
 660** same-shaped instances, across dense MQ, Katsura, Eco and Cyclic. The rows a replay would skip
@@ -224,6 +225,42 @@ with four repetitions, apply was slower than full F4 on Katsura-8 (12.6 against 
 (28.1 against 20.8 ms). With the default parallel options full F4 also uses its worker team, and the
 replay is serial.
 
+### 4.4 The check as one matrix (2026-12-05)
+
+**Measured at:** `87f3c12e` (tag `measured/1190-matrix-check`) against its parent `1e45bd1e`,
+unpinned, as in §4.3. Evidence: [`research/1190-output-check/`](../../research/1190-output-check/README.md).
+
+The reducer of a monomial is the first basis element whose lead divides it. So every monomial a
+repetition can reach depends only on the basis, the kept pairs and the generators, not on the
+coefficients drawn. `randomized_output_check` now finds those monomials once a call, as the columns
+of one matrix sorted by the order. Each repetition then reduces a dense vector over them from the
+largest column down. Before, a repetition reduced through a SipHash map and a heap of monomials.
+The draws, the reduction order and the early rejection are unchanged, so the report is unchanged
+too. A test holds the matrix form to the heap form report for report, products included, on
+exact, truncated and smaller-ideal bases, at 2³¹ − 1 and 541. All 36 rows' counts are identical
+in the A/B.
+
+Two interleaved runs on each side, `coefficients` (`tables.md` has both variants):
+
+| family | p | full F4 ms | apply ms, before → after | check ms, before → after | check | apply |
+|---|---:|---:|---:|---:|---:|---:|
+| katsura-8 | 2³¹ − 1 | 7.2 | 7.7 → 4.4 | 5.2 → 1.9 | 2.67× | 1.72× |
+| katsura-10 | 2³¹ − 1 | 305 | 164 → 104 | 105 → 46 | 2.30× | 1.58× |
+| eco-9 | 2³¹ − 1 | 19.4 | 17.8 → 11.4 | 10.6 → 4.2 | 2.52× | 1.55× |
+| eco-11 | 2³¹ − 1 | 1028 | 493 → 322 | 300 → 130 | 2.31× | 1.53× |
+| cyclic-7 | 2³¹ − 1 | 143 | 74.3 → 58.8 | 26.3 → 10.2 | 2.59× | 1.26× |
+| katsura-8 | 541 | 7.5 | 12.4 → 4.7 | 10.0 → 2.2 | 4.52× | 2.61× |
+| eco-9 | 541 | 19.9 | 28.0 → 12.1 | 20.9 → 4.7 | 4.44× | 2.32× |
+
+- **At 541 a replay now beats full F4**: 4.7 against 7.5 ms on Katsura-8, and 12.1 against
+  19.9 ms on Eco-9. §4.3 had it slower on both. The gain is larger there because the four
+  repetitions share the one symbolic pass.
+- The check is still 40–44% of `apply` on Katsura-10 and Eco-11 (17% on Cyclic-7). It does
+  fewer products than the replay (§4.2), so what remains is the symbolic pass and the per-column
+  divisor search. Dense MQ, where the check was already under 4% of the products, does not move.
+- The check also runs after Monte Carlo F4 (`f4_monte_carlo`) and on the signature engine's
+  sketch route, which gain the same way. Neither was timed here.
+
 ## 5. What is not done
 
 - **Item 4, the measurement.** One-worker learn + N applies against N full solves on dense MQ, Eco
@@ -233,8 +270,8 @@ replay is serial.
 - **Families that matter for AO hashes.** These include round-constant changes of an
   arithmetization-oriented permutation (Poseidon, Anemoi, Griffin) over BabyBear, KoalaBear and
   Goldilocks. The `constants` variant is the closest analogue measured here.
-- **A cheaper check.** §4.3 says the check, and not the replay, is the larger cost on Katsura and
-  Eco. A matrix form of it is the obvious thing to try.
+- ~~**A cheaper check.**~~ Done in §4.4: the matrix form is 2.3–2.8× faster at 2³¹ − 1 and
+  4.4–4.5× at 541. It is still 40–44% of `apply` on the larger Katsura and Eco rows.
 
 ## Reproduce
 
