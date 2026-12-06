@@ -8,14 +8,16 @@
 
 use super::{divides, mask, Engine, View, Workspace, NONE};
 use crate::{
+    fields::ConcurrentJob,
     grobner::{
         column_basis::{ColumnBasis, Output},
         f4::interreduce::MatrixInterreductionReport,
     },
-    linalg::lane::{LaneRow, LaneWorkspace},
+    linalg::lane::{Lane, LaneRow, LaneWorkspace},
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The F4 interreduction budgets the polynomial route applies, which this route keeps.
 #[derive(Clone, Copy)]
@@ -39,6 +41,109 @@ type Reduced<const N: usize, F> = (Output<N, F>, MatrixInterreductionReport);
 enum Sweep<F> {
     Field(Workspace<F>),
     Lane(LaneWorkspace<F>),
+}
+
+/// A seed's reduced row: over the matrix's columns, or built.
+enum Swept<const N: usize, F: FiniteField> {
+    Columns(Vec<(u32, F)>),
+    Polynomial(MultivariatePolynomial<N, F>),
+}
+
+/// #1655: one block of seeds swept on the team. Every pivot a seed reads is a row as the closure
+/// built it, so the seeds share the matrix and nothing else.
+struct TeamSweep<'a, const N: usize, F> {
+    /// The block's seeds, as indices into `rows`, in output order.
+    seeds: &'a [usize],
+    rows: &'a [Vec<(u32, F)>],
+    lanes: &'a [Option<LaneRow>],
+    lane: Option<Lane<F>>,
+    pivot_at: &'a [u32],
+    columns: &'a [Monomial<N>],
+    as_columns: bool,
+    workers: usize,
+}
+
+/// A block's outcome per seed, in the block's order: the row, its products and its entries.
+type Block<const N: usize, F> = Vec<(Swept<N, F>, u64, usize)>;
+
+impl<const N: usize, F: FiniteField> TeamSweep<'_, N, F> {
+    fn sweep_one(&self, sweep: &mut Sweep<F>, k: usize) -> (Swept<N, F>, u64, usize) {
+        let seed = &self.rows[k];
+        let lead = seed[0].0 as usize;
+        let (mut out, products) = match sweep {
+            Sweep::Field(workspace) => workspace.reduce(seed, |c| {
+                let k = self.pivot_at[c];
+                (c != lead && k != NONE).then(|| self.rows[k as usize].as_slice())
+            }),
+            Sweep::Lane(workspace) => workspace.reduce(seed, |c| {
+                let k = self.pivot_at[c];
+                if c != lead && k != NONE {
+                    self.lanes[k as usize].as_ref()
+                } else {
+                    None
+                }
+            }),
+        };
+        debug_assert_eq!(
+            out[0],
+            (lead as u32, F::one()),
+            "a seed keeps its monic lead"
+        );
+        let entries = out.len();
+        let row = if self.as_columns {
+            out.shrink_to_fit();
+            Swept::Columns(out)
+        } else {
+            Swept::Polynomial(MultivariatePolynomial::from_distinct_terms(
+                out.into_iter().map(|(c, v)| (self.columns[c as usize], v)),
+            ))
+        };
+        (row, products, entries)
+    }
+}
+
+impl<const N: usize, F: FiniteField> ConcurrentJob<F> for TeamSweep<'_, N, F> {
+    type Output = Block<N, F>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        let n = self.seeds.len();
+        let next = AtomicUsize::new(0);
+        let ncols = self.pivot_at.len();
+        let claimed = crate::util::team::run(self.workers.min(n), |_| {
+            let mut sweep = match self.lane {
+                Some(lane) => Sweep::Lane(LaneWorkspace::new(lane, ncols)),
+                None => Sweep::Field(Workspace::new(ncols)),
+            };
+            let mut done = Vec::new();
+            loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= n {
+                    break done;
+                }
+                done.push((i, self.sweep_one(&mut sweep, self.seeds[i])));
+            }
+        });
+        let mut slots: Vec<Option<(Swept<N, F>, u64, usize)>> = (0..n).map(|_| None).collect();
+        for member in claimed {
+            let done = member.unwrap_or_else(|payload| std::panic::resume_unwind(payload));
+            for (i, row) in done {
+                slots[i] = Some(row);
+            }
+        }
+        slots
+            .into_iter()
+            .map(|slot| slot.expect("every seed was swept"))
+            .collect()
+    }
+}
+
+/// The seeds a block of the team sweep holds: enough that a team is spawned at most sixteen times
+/// a sweep, and at least sixteen seeds a worker.
+fn team_block(seeds: usize, workers: usize) -> usize {
+    seeds.div_ceil(16).max(16 * workers)
 }
 
 /// The minimal elements: one per minimal generator of the lead ideal, the earliest inserted on a
@@ -275,6 +380,64 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // A row reduces only columns right of its own lead, so once the sweep reaches a lead every
         // row whose lead is left of it is dead: the matrix is freed as the output is built (#1342).
         let mut swept = 0;
+        // #1655: the stage census clocks each seed on this thread.
+        let workers =
+            if self.options.interreduction_team && !cfg!(feature = "research-stage-census") {
+                self.options.workers.min(elements)
+            } else {
+                1
+            };
+        let mut by_lead = by_lead;
+        if workers > 1 {
+            let block = team_block(elements, workers);
+            let mut first = 0;
+            while first < elements {
+                let seeds = &by_lead[first..elements.min(first + block)];
+                let lead = rows[seeds[0]][0].0 as usize;
+                for &dead in &pivot_at[swept..lead] {
+                    if dead != NONE {
+                        rows[dead as usize] = Vec::new();
+                        if let Some(row) = lanes.get_mut(dead as usize) {
+                            *row = None;
+                        }
+                    }
+                }
+                swept = lead;
+                let job = TeamSweep {
+                    seeds,
+                    rows: &rows,
+                    lanes: &lanes,
+                    lane,
+                    pivot_at: &pivot_at,
+                    columns: &columns,
+                    as_columns,
+                    workers,
+                };
+                // A field that cannot cross threads is found at the first block, with nothing swept.
+                let Ok(done) = F::run_concurrent(job) else {
+                    break;
+                };
+                self.stats.interreduction_team = workers;
+                for (row, products, entries) in done {
+                    self.stats.interreduction_products += products;
+                    peak = peak.max(nonzeros + entries);
+                    match row {
+                        Swept::Columns(row) => kept.push(row),
+                        Swept::Polynomial(polynomial) => reduced.push(polynomial),
+                    }
+                }
+                if peak > limits.live_entries {
+                    self.stats.interreduction_rows = 0;
+                    self.stats.interreduction_products = 0;
+                    self.stats.interreduction_team = 0;
+                    return Err(Declined::Refused);
+                }
+                first += seeds.len();
+            }
+            if self.stats.interreduction_team > 0 {
+                by_lead = Vec::new();
+            }
+        }
         for k in by_lead {
             #[cfg(feature = "research-stage-census")]
             let census_clock = std::time::Instant::now();
@@ -435,6 +598,100 @@ mod tests {
     fn test_interreduction_lane_is_ignored_outside_its_range() {
         lane_agrees(&katsura::<6, Zp32003>());
         lane_agrees(&katsura::<6, PrimeFieldElement64<18446744069414584321>>());
+    }
+
+    /// #1655: `system`'s basis and every work counter with the sweep on the team equal the serial
+    /// sweep's at 1, 2, 4 and 8 workers, as polynomials and as columns, in the field and in the
+    /// lane; the team is used above one worker, and only there.
+    fn team_agrees<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        let options = |workers, interreduction_team, interreduction_lane| SigF4Options {
+            workers,
+            parallel_cascade: workers > 1,
+            interreduction_team,
+            interreduction_lane,
+            ..SigF4Options::default()
+        };
+        for lane in [false, true] {
+            let (serial, serial_stats) = sig_f4_reported(system, GREVLEX, &options(1, false, lane));
+            let serial = serial.unwrap();
+            assert!(serial_stats.interreduction_in_columns);
+            assert_eq!(serial_stats.interreduction_team, 0);
+            for workers in [1, 2, 4, 8] {
+                let (off, off_stats) =
+                    sig_f4_reported(system, GREVLEX, &options(workers, false, lane));
+                let (on, on_stats) =
+                    sig_f4_reported(system, GREVLEX, &options(workers, true, lane));
+                assert_eq!(off.unwrap(), serial, "off, {workers} workers");
+                assert_eq!(on.unwrap(), serial, "on, {workers} workers");
+                assert_eq!(counters(&off_stats), counters(&serial_stats));
+                assert_eq!(counters(&on_stats), counters(&serial_stats));
+                assert_eq!(off_stats.interreduction_team, 0);
+                let team = if workers > 1 {
+                    workers.min(serial_stats.reduced_basis_elements)
+                } else {
+                    0
+                };
+                assert_eq!(on_stats.interreduction_team, team, "{workers} workers");
+                let (columns, _) =
+                    sig_f4_columns_reported(system, GREVLEX, &options(workers, true, lane));
+                assert_eq!(columns.unwrap().into_polynomials(), serial);
+            }
+        }
+    }
+
+    /// #1655: the team sweep keeps every basis and counter on small siblings of the kernel rows
+    /// (Katsura, Eco, dense quadratics, Noon) at 2^31 - 1, BabyBear, KoalaBear and 2^64 - 59.
+    #[test]
+    fn test_interreduction_team_keeps_the_basis_and_counters() {
+        type P64 = PrimeFieldElement64<18446744073709551557>;
+        assert!(!SigF4Options::default().interreduction_team);
+        team_agrees(&katsura::<7, Zp2147483647>());
+        team_agrees(&katsura::<6, BabyBear>());
+        team_agrees(&katsura::<6, KoalaBear>());
+        team_agrees(&katsura::<6, P64>());
+        team_agrees(&eco::<8, Zp2147483647>());
+        team_agrees(&eco::<7, BabyBear>());
+        team_agrees(&eco::<7, KoalaBear>());
+        team_agrees(&eco::<7, P64>());
+        team_agrees(&noon::<5, Zp2147483647>());
+        team_agrees(&noon::<5, BabyBear>());
+        team_agrees(&noon::<4, KoalaBear>());
+        team_agrees(&noon::<4, P64>());
+        for seed in 0..2 {
+            team_agrees(&dense_blocks::<7, Zp2147483647>(&[7], seed));
+            team_agrees(&dense_blocks::<7, BabyBear>(&[7], seed));
+            team_agrees(&dense_blocks::<6, KoalaBear>(&[6], seed));
+            team_agrees(&dense_blocks::<6, P64>(&[6], seed));
+        }
+    }
+
+    /// #1655: a budget the sweep exceeds refuses the team sweep as it refuses the serial one, and
+    /// the fallback returns the same basis with the matrix counters at zero.
+    #[test]
+    fn test_interreduction_team_is_refused_as_the_serial_sweep_is() {
+        let system = katsura::<6, Zp2147483647>();
+        let (full, full_stats) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
+        let full = full.unwrap();
+        let mut refused = 0;
+        for budget in [
+            full_stats.interreduction_nonzeros + 1,
+            full_stats.interreduction_peak_nonzeros - 1,
+        ] {
+            let options = |workers, interreduction_team| SigF4Options {
+                workers,
+                parallel_cascade: workers > 1,
+                interreduction_team,
+                interreduction_live_entries: Some(budget),
+                ..SigF4Options::default()
+            };
+            let (off, off_stats) = sig_f4_reported(&system, GREVLEX, &options(4, false));
+            let (on, on_stats) = sig_f4_reported(&system, GREVLEX, &options(4, true));
+            assert_eq!(off.unwrap(), full);
+            assert_eq!(on.unwrap(), full);
+            assert_eq!(counters(&on_stats), counters(&off_stats));
+            refused += usize::from(!on_stats.interreduction_in_columns);
+        }
+        assert!(refused > 0, "no budget refused the sweep");
     }
 
     fn m(e: [u32; 3]) -> Monomial<3> {

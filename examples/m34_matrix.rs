@@ -141,6 +141,9 @@
 //! turns it off too.
 //! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
 //! final interreduction sweeps in the 31-bit lane.
+//! `--interreduction-team` (#1655) sets `SigF4Options::interreduction_team` on the `sig` arm and
+//! `F4Lanes::signature_interreduction_team` on `adaptive`'s signature engine: the final
+//! interreduction sweeps its minimal elements on the call's workers.
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
 //! library's `BabyBear` and `KoalaBear` (`u32`-backed); 2^31 - 1 stays `Zp2147483647`.
 //!
@@ -236,6 +239,7 @@ struct Args {
     syzygy_levels: bool,
     narrow_columns: bool,
     interreduction_lane: bool,
+    interreduction_team: bool,
     /// `--band` or `--no-band`: `SigF4Options::band` and `F4Lanes::signature_band`; `None` keeps
     /// the library defaults.
     band: Option<bool>,
@@ -546,6 +550,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         syzygy_levels: false,
         narrow_columns: false,
         interreduction_lane: false,
+        interreduction_team: false,
         band: None,
         band_cascade: None,
         band_min_sparse: None,
@@ -609,6 +614,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--syzygy-levels" => a.syzygy_levels = true,
             "--narrow-columns" => a.narrow_columns = true,
             "--interreduction-lane" => a.interreduction_lane = true,
+            "--interreduction-team" => a.interreduction_team = true,
             "--band" => a.band = Some(true),
             "--no-band" => a.band = Some(false),
             "--band-cascade" => a.band_cascade = Some(true),
@@ -1054,6 +1060,7 @@ fn options(args: &Args) -> F4Options {
             signature_band_cascade: args
                 .band_cascade
                 .unwrap_or(F4Options::conventional().lanes.signature_band_cascade),
+            signature_interreduction_team: args.interreduction_team,
             ..F4Lanes::default()
         },
         reduction: F4Reduction {
@@ -1206,6 +1213,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         syzygy_levels: args.syzygy_levels,
         narrow_columns: args.narrow_columns,
         interreduction_lane: args.interreduction_lane,
+        interreduction_team: args.interreduction_team,
         band: args.band.unwrap_or(default.band),
         band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
         band_min_sparse_percent: args
@@ -1936,6 +1944,7 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
             Json::size(s.reduced_basis_elements),
         ),
         ("interreduction_rows", Json::size(s.interreduction_rows)),
+        ("interreduction_team", Json::size(s.interreduction_team)),
         (
             "interreduction_columns",
             Json::size(s.interreduction_columns),
@@ -2885,6 +2894,16 @@ mod tests {
         );
     }
 
+    /// #1655: `--interreduction-team` parses to the switch, reaches the adaptive route and is off
+    /// without it.
+    #[test]
+    fn interreduction_team_reaches_the_adaptive_route() {
+        let default = args(&["--engine", "adaptive"]).unwrap();
+        let on = args(&["--engine", "adaptive", "--interreduction-team"]).unwrap();
+        assert!(!options(&default).lanes.signature_interreduction_team);
+        assert!(options(&on).lanes.signature_interreduction_team);
+    }
+
     /// #1607, #1610: `--band`, `--no-band` and `--band-min-sparse` parse to the switch, reach the
     /// adaptive route and the `sig` arm, default to the library's (on), and keep the digest.
     #[test]
@@ -3484,6 +3503,7 @@ mod tests {
                     syzygy_levels: false,
                     narrow_columns: false,
                     interreduction_lane: false,
+                    interreduction_team: false,
                     band: None,
                     band_cascade: None,
                     band_min_sparse: None,

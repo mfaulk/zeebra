@@ -90,6 +90,16 @@ pub struct F4Lanes {
     ///
     /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
     pub signature_band_cascade: bool,
+
+    /// #1655: under [`GradedEngine::Adaptive`], set `SigF4Options::interreduction_team` on the
+    /// signature engine the dispatcher runs: its final interreduction sweeps the minimal elements
+    /// on the call's workers. The basis and every counter are unchanged. Conventional F4 ignores
+    /// it.
+    ///
+    /// Off at every preset.
+    ///
+    /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
+    pub signature_interreduction_team: bool,
 }
 
 impl F4Lanes {
@@ -110,6 +120,7 @@ impl F4Lanes {
             signature_prime64_lane: false,
             signature_band: false,
             signature_band_cascade: false,
+            signature_interreduction_team: false,
         }
     }
 
