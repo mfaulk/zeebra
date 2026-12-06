@@ -1090,14 +1090,12 @@ fn test_signature_band_cascade_reaches_the_dispatched_signature_engine() {
 }
 
 /// #1655: `F4Lanes::signature_interreduction_team` alone decides whether the signature engine
-/// Adaptive dispatches to sweeps its final interreduction on the team, and it is off by default.
+/// Adaptive dispatches to sweeps its final interreduction on the team; it is on by default and
+/// off at the baseline.
 #[test]
 fn test_signature_interreduction_team_reaches_the_dispatched_signature_engine() {
-    assert!(
-        !F4Options::conventional()
-            .lanes
-            .signature_interreduction_team
-    );
+    assert!(F4Options::default().lanes.signature_interreduction_team);
+    assert!(!F4Options::baseline().lanes.signature_interreduction_team);
     for on in [false, true] {
         let options = F4Options {
             lanes: F4Lanes {

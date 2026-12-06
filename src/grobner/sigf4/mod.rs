@@ -247,7 +247,7 @@ pub struct SigF4Options {
     /// [`workers`](Self::workers) threads, and build each reduced element there. No element's
     /// sweep reads another's result, so the reduced basis and every counter are unchanged; the
     /// matrix is freed between blocks of elements, not after each. Ignored at one worker and for
-    /// a field that cannot cross threads. Off by default (`docs/research/m40-n-interreduction-team.md`).
+    /// a field that cannot cross threads. On by default (`docs/research/m40-n-interreduction-team.md`).
     pub interreduction_team: bool,
     /// #1607: reduce a batch's targets four to a sweep against each pivot read, where the
     /// batch reduces in the 31-bit lane ([`prime31_lane`](Self::prime31_lane)) and at least
@@ -388,7 +388,7 @@ impl Default for SigF4Options {
             table_prefetch: TablePrefetch::Off,
             lane_min_entries: 0,
             interreduction_lane: false,
-            interreduction_team: false,
+            interreduction_team: true,
             band: true,
             band_min_sparse_percent: 50,
             band_cascade: true,

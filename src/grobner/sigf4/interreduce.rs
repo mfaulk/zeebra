@@ -644,7 +644,6 @@ mod tests {
     #[test]
     fn test_interreduction_team_keeps_the_basis_and_counters() {
         type P64 = PrimeFieldElement64<18446744073709551557>;
-        assert!(!SigF4Options::default().interreduction_team);
         team_agrees(&katsura::<7, Zp2147483647>());
         team_agrees(&katsura::<6, BabyBear>());
         team_agrees(&katsura::<6, KoalaBear>());
@@ -663,6 +662,27 @@ mod tests {
             team_agrees(&dense_blocks::<6, KoalaBear>(&[6], seed));
             team_agrees(&dense_blocks::<6, P64>(&[6], seed));
         }
+    }
+
+    /// #1655: the team sweep is on by default, and a default run above one worker sweeps on the
+    /// team while a one-worker run does not.
+    #[test]
+    fn test_interreduction_team_is_on_by_default() {
+        assert!(SigF4Options::default().interreduction_team);
+        assert!(SigF4Options::checked().interreduction_team);
+        let system = katsura::<6, Zp2147483647>();
+        let run = |workers| {
+            let options = SigF4Options {
+                workers,
+                parallel_cascade: workers > 1,
+                ..SigF4Options::default()
+            };
+            sig_f4_reported(&system, GREVLEX, &options)
+                .1
+                .interreduction_team
+        };
+        assert_eq!(run(1), 0);
+        assert!(run(4) > 1);
     }
 
     /// #1655: a budget the sweep exceeds refuses the team sweep as it refuses the serial one, and
