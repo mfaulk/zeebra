@@ -283,7 +283,8 @@ pub struct SigF4Options {
     /// each piece on one thread in row order (`docs/research/1653-round-table.md`), so every id,
     /// column, row, counter and basis is the serial stage's. At one worker, with packed keys
     /// ([`packed_keys`](Self::packed_keys)), with [`row_reuse`](Self::row_reuse), or without
-    /// [`id_terms`](Self::id_terms), the stage is the serial one. Off by default.
+    /// [`id_terms`](Self::id_terms), the stage is the serial one. On by default
+    /// (`docs/research/1652-parallel-symbolic.md`).
     pub parallel_symbolic: bool,
     /// #1076: end the run at a fixed signature degree and finish with conventional F4
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
@@ -392,7 +393,7 @@ impl Default for SigF4Options {
             band_min_sparse_percent: 50,
             band_cascade: false,
             keep_cascade: true,
-            parallel_symbolic: false,
+            parallel_symbolic: true,
             #[cfg(feature = "research-sigf4")]
             carry: None,
             #[cfg(feature = "research-reuse")]

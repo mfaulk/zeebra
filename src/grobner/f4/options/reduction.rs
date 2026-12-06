@@ -592,7 +592,7 @@ pub struct F4Reduction {
     /// are built on the team. The basis and every batch are unchanged. Conventional F4 ignores
     /// it.
     ///
-    /// Off at every preset.
+    /// On at [`recommended`](Self::recommended), off at [`baseline`](Self::baseline).
     pub signature_parallel_symbolic: bool,
 }
 
@@ -641,6 +641,8 @@ impl F4Reduction {
             reduce_batch_rows: true,
             interreduction: InterreductionRoute::ByOrder,
             gf2_elimination: Gf2Elimination::Auto,
+            // #1652: see `docs/research/1652-parallel-symbolic.md`.
+            signature_parallel_symbolic: true,
             ..Self::baseline()
         }
     }

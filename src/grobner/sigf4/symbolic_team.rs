@@ -883,11 +883,14 @@ mod tests {
         TEST_SHAPE.with(|s| s.set(None));
     }
 
-    /// #1652: the switch is off by default, here and in the dispatcher's options.
+    /// #1652: adopted, the switch is on by default here and in the dispatcher's recommended
+    /// options, and off in the baseline.
     #[test]
-    fn test_the_team_is_off_by_default() {
-        assert!(!SigF4Options::default().parallel_symbolic);
+    fn test_the_team_is_on_by_default() {
+        assert!(SigF4Options::default().parallel_symbolic);
         let f4 = crate::grobner::F4Options::default();
-        assert!(!f4.reduction.signature_parallel_symbolic);
+        assert!(f4.reduction.signature_parallel_symbolic);
+        let baseline = crate::grobner::F4Options::baseline();
+        assert!(!baseline.reduction.signature_parallel_symbolic);
     }
 }
