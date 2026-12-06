@@ -10,8 +10,8 @@ change to `y` may break the public API.
 ### Added
 
 - `F4Statistics::signature_band_rows` (#1639): the targets an Adaptive solve's signature engine
-  reduced four to a sweep. Zero off the signature route, with `F4Lanes::signature_band` off and
-  above one worker.
+  reduced four to a sweep. Zero off the signature route, with `F4Lanes::signature_band` off, and
+  above one worker unless `F4Lanes::signature_band_cascade` is on.
 - `F4Options::conventional()` and `F4Reduction::conventional()` (#1354): the recommended
   configuration with `GradedEngine::Conventional`, so a caller, test or measurement of
   conventional F4 names it and does not inherit whatever the default engine is.
@@ -20,6 +20,12 @@ change to `y` may break the public API.
   every coefficient one, `Gf2Elimination` other than `Generic`) runs conventional F4. The
   signature engine has no packed pass. `DispatchFeatures` gains a public field, which breaks a
   struct literal of it.
+- `SigF4Options::band_cascade` (#1641), off by default: under `parallel_cascade` a worker claims
+  four adjacent targets and sweeps them as one band in both of the cascade's passes, on the
+  batches `band` sweeps. `F4Lanes::signature_band_cascade` sets it under
+  `GradedEngine::Adaptive`. The basis and every work counter are unchanged
+  (`docs/research/1641-cascade-band.md`). Breaking: an exhaustive `SigF4Options` or `F4Lanes`
+  literal needs the new field.
 
 ### Changed
 

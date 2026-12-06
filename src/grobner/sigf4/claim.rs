@@ -35,7 +35,13 @@ use super::{
     engine::{PivotRow, Reduced, ReducerBlock, Workspace, NONE},
     signature::Signature,
 };
-use crate::{fields::ConcurrentJob, FiniteField};
+use crate::{
+    fields::ConcurrentJob,
+    linalg::lane::{LaneBand, BAND_ROWS},
+    FiniteField,
+};
+
+mod band;
 
 /// How a target ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,6 +98,9 @@ pub(super) struct Claim<'a, const N: usize, F> {
     pub(super) live_limit: Option<usize>,
     /// What the batch holds before any target is finished, as the serial cascade charges it.
     pub(super) fixed_bytes: usize,
+    /// #1641: a claim is [`BAND_ROWS`] adjacent targets, swept in one band in each pass
+    /// ([`band`]). The block must reduce in a lane that bands.
+    pub(super) band: bool,
     #[cfg(test)]
     pub(super) adversary: Option<Adversary>,
 }
@@ -217,7 +226,11 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 + size_of::<Padded<OnceLock<Outcome<F>>>>()
                 + size_of::<AtomicBool>())
             + ncols * size_of::<AtomicU32>();
-        let workspaces = (workers - 1) * self.block.workspace_bytes();
+        let workspaces = if self.band {
+            (workers * LaneBand::<F>::bytes(ncols)).saturating_sub(self.block.workspace_bytes())
+        } else {
+            (workers - 1) * self.block.workspace_bytes()
+        };
         shared.scratch.store(slots + workspaces, Relaxed);
         shared.charge(self.fixed_bytes, self.live_limit);
         if self.deadline.is_some_and(|d| Instant::now() >= d) {
@@ -265,6 +278,9 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         if shared.stopped() {
             barrier.wait();
             return;
+        }
+        if self.band {
+            return self.band_worker(shared, barrier);
         }
         let mut workspace = self.block.workspace();
         #[cfg(feature = "research-cascade-census")]
@@ -488,7 +504,12 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for Claim<'_, N, F> {
     where
         F: Send + Sync,
     {
-        let workers = self.workers.min(self.targets.len()).max(1);
+        let claims = if self.band {
+            self.targets.len().div_ceil(BAND_ROWS)
+        } else {
+            self.targets.len()
+        };
+        let workers = self.workers.min(claims).max(1);
         self.run_with(workers, |shared, barrier| {
             std::thread::scope(|scope| {
                 let members: Vec<_> = (1..workers)

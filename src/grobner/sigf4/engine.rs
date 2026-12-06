@@ -2740,13 +2740,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         stop
     }
 
-    /// #1607: whether this batch's targets are reduced four to a sweep: the switch is on, the
-    /// batch is in the 31-bit lane, and enough of its reducer block is stored sparse. Off under
-    /// the parallel cascade, whose batches reduce elsewhere and whose redone batches keep its
-    /// products, and wherever a research instrument reads the one-row pass pivot by pivot.
+    /// #1607: whether the serial pass and design 2's pass reduce this batch's targets four to a
+    /// sweep. Off under the parallel cascade, whose batches reduce elsewhere
+    /// ([`SigF4Options::band_cascade`]) and whose redone batches keep its products.
     fn bands(&self, block: &ReducerBlock<'_, N, F>) -> bool {
+        !self.options.parallel_cascade && self.sweeps(block)
+    }
+
+    /// Whether a band may sweep this batch: the switch is on, the batch is in the 31-bit lane,
+    /// and enough of its reducer block is stored sparse. Off wherever a research instrument
+    /// reads the one-row pass pivot by pivot.
+    fn sweeps(&self, block: &ReducerBlock<'_, N, F>) -> bool {
         if !self.options.band
-            || self.options.parallel_cascade
             || cfg!(any(
                 feature = "research-lane-census",
                 feature = "research-sigf4-replay",
@@ -2830,9 +2835,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             deadline: self.wall.map(|(start, budget)| start + budget),
             live_limit: self.options.max_live_bytes,
             fixed_bytes: rows_bytes,
+            band: self.options.band_cascade && self.sweeps(block),
             #[cfg(test)]
             adversary: self.options.adversary,
         };
+        if job.band {
+            self.stats.band_rows += targets.len();
+        }
         let done = match F::run_concurrent(job) {
             Ok(done) => done,
             Err(job) => job.serial(),
