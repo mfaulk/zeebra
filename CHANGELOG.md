@@ -32,6 +32,16 @@ change to `y` may break the public API.
   `GradedEngine::Adaptive`. The basis and every work counter are unchanged
   (`docs/research/1641-cascade-band.md`). Breaking: an exhaustive `SigF4Options` or `F4Lanes`
   literal needs the new field.
+- `SigF4Options::keep_cascade` (#1649), on by default: under `parallel_cascade`, a batch in
+  which the serial pass would promote a reducer row keeps the cascade's rows when no promoted
+  row ends as an element, and is redone on one thread otherwise, as before.
+  `F4Reduction::signature_keep_cascade` sets it under `GradedEngine::Adaptive`. The basis and
+  every work counter are unchanged. On at every preset: 1.39× on Eco-12 and 1.49× on Eco-13 at 8
+  workers over M40's Z0 (`docs/research/1649-keep-cascade.md`).
+  `SigF4Statistics::claim_promotion_kept`, `claim_discarded_products` and `claim_promoted`
+  count the batches kept, the products the cascade spent on batches it abandoned, and the time
+  spent on promoted rows. Breaking: an exhaustive `SigF4Options`, `F4Reduction` or
+  `SigF4Statistics` literal needs the new fields.
 
 ### Changed
 

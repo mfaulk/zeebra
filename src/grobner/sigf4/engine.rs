@@ -16,7 +16,7 @@ use super::sketch::{PivotRows, Verdict};
 #[cfg(any(test, feature = "research-sigf4"))]
 use super::HeldBytes;
 use super::{
-    claim::{Claim, Kind, Stop},
+    claim::{Claim, Kind, Outcome, Stop},
     row_reuse::RowReuse,
     signature::{divides, mask, Signature, SyzygySource, SyzygyStore},
     table::{hash, MonomialTable},
@@ -2884,6 +2884,37 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             o.kind == Kind::Element
                 && lead.is_some_and(|lead| self.promotion(block, t, lead, &taken).is_some())
         });
+        // #1649: with no promoted row an element, the cascade's rows are design 1's.
+        let mut kept = Vec::new();
+        let mut promotes = promotes;
+        if promotes && self.options.keep_cascade && self.keeps() {
+            let reducing = Instant::now();
+            let (rows, products) = self.reduce_promoted(block, targets, &report.outcomes);
+            self.stats.claim_promoted += reducing.elapsed();
+            let bytes: usize = rows
+                .iter()
+                .flatten()
+                .map(|p| std::mem::size_of_val(p.row.as_slice()))
+                .sum();
+            let fits = self
+                .options
+                .max_live_bytes
+                .is_none_or(|limit| report.peak_live_bytes.saturating_add(bytes) <= limit);
+            match rows {
+                Some(rows) if fits => {
+                    self.stats.claim_peak_live_bytes = self
+                        .stats
+                        .claim_peak_live_bytes
+                        .max(report.peak_live_bytes + bytes);
+                    self.stats.claim_promotion_kept += 1;
+                    self.stats.targets += rows.len();
+                    self.stats.promoted_reducers += rows.len();
+                    kept = rows;
+                    promotes = false;
+                }
+                _ => self.stats.claim_discarded_products += products,
+            }
+        }
         #[cfg(feature = "research-cascade-census")]
         super::cascade_census::batch_end(
             block.lane.is_some(),
@@ -2892,6 +2923,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         );
         if promotes {
             self.stats.claim_promotion_fallbacks += 1;
+            self.stats.claim_discarded_products +=
+                report.outcomes.iter().map(|o| o.products).sum::<u64>();
             #[cfg(feature = "research-abandon-census")]
             {
                 let outcomes = report.outcomes.into_iter();
@@ -2902,16 +2935,113 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         let settling = Instant::now();
         let mut results = Vec::new();
-        for ((t, _), outcome) in targets.iter().zip(report.outcomes) {
+        let mut kept = kept.into_iter().peekable();
+        for (k, ((t, _), outcome)) in targets.iter().zip(report.outcomes).enumerate() {
+            while let Some(p) = kept.next_if(|p| p.before == k) {
+                self.settle(p.sig, p.kind, &p.row, p.products, columns);
+            }
             let row = block.field_row(outcome.row, outcome.lane);
             self.settle(*t, outcome.kind, &row, outcome.products, columns);
             if outcome.kind == Kind::Element {
                 results.push((*t, row));
             }
         }
+        for p in kept {
+            self.settle(p.sig, p.kind, &p.row, p.products, columns);
+        }
         self.stats.elimination_settle += settling.elapsed();
         self.stats.elimination += clock.elapsed();
         Ok(Some(finish_batch(results, columns, self.batch_ids())))
+    }
+
+    /// Whether a batch's rows may be kept at a promotion (#1649): not where the serial pass
+    /// would settle a row otherwise than by reducing it, or an instrument reads its redo.
+    fn keeps(&self) -> bool {
+        #[cfg(any(test, feature = "research-sigf4"))]
+        if self.options.false_zero.is_some() {
+            return false;
+        }
+        #[cfg(feature = "research-reuse")]
+        if self.reuse.is_some() {
+            return false;
+        }
+        self.sketch.is_none()
+    }
+
+    /// #1649: design 1's promoted rows (#961) for a batch the parallel cascade finished, each
+    /// reduced as design 1 reduces it: in signature order among the targets, against the
+    /// reducers its signature admits and the elements of smaller signature. `outcomes` are
+    /// design 1's up to the first promoted row; a promoted row that ends zero or singular is no
+    /// pivot and promotes nothing, so they are design 1's up to the next one, and so on.
+    ///
+    /// `None` at the first promoted row that ends as an element: it may be a pivot for the
+    /// targets after it, and the outcomes past it are not known to be design 1's. Beside it, the
+    /// multiply-accumulates spent on promoted rows.
+    fn reduce_promoted(
+        &self,
+        block: &ReducerBlock<'_, N, F>,
+        targets: &[(Signature<N>, Vec<(u32, F)>)],
+        outcomes: &[Outcome<F>],
+    ) -> (Option<Vec<PromotedRow<N, F>>>, u64) {
+        let order = self.order;
+        let mut taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
+        // Largest signature first, so the least pops from the end.
+        let mut promoted: Vec<(Signature<N>, u32)> = Vec::new();
+        let mut target_at: Vec<u32> = vec![NONE; block.ncols];
+        let mut workspace = block.workspace();
+        let mut rows = Vec::new();
+        let mut spent = 0;
+        let mut next = 0;
+        loop {
+            let from_targets = match (targets.get(next), promoted.last()) {
+                (None, None) => break,
+                (Some((t, _)), Some((p, _))) => t.cmp_in(p, order) == Ordering::Less,
+                (target, _) => target.is_some(),
+            };
+            if from_targets {
+                let (t, o) = (&targets[next].0, &outcomes[next]);
+                let lead = o
+                    .row
+                    .first()
+                    .map(|e| e.0)
+                    .or(o.lane.as_ref().map(LaneRow::lead));
+                if let (Kind::Element, Some(lead)) = (o.kind, lead) {
+                    target_at[lead as usize] = next as u32;
+                    if let Some((s, r)) = self.promotion(block, t, lead, &taken) {
+                        taken.insert(s);
+                        let at = promoted
+                            .partition_point(|(p, _)| p.cmp_in(&s, order) == Ordering::Greater);
+                        promoted.insert(at, (s, r));
+                    }
+                }
+                next += 1;
+                continue;
+            }
+            let (sig, r) = promoted.pop().expect("matched above");
+            let entries = block.reducer_entries(r as usize);
+            let (row, products) = workspace.reduce_pivots(&entries, |c| {
+                block.admissible_pivot(c, &sig).or_else(|| {
+                    let o = outcomes.get(target_at[c] as usize)?;
+                    Some(match &o.lane {
+                        Some(row) => PivotRow::Lane(row),
+                        None => PivotRow::Field(o.row.as_slice()),
+                    })
+                })
+            });
+            spent += products;
+            let kind = block.classify(&sig, &row);
+            if kind == Kind::Element {
+                return (None, spent);
+            }
+            rows.push(PromotedRow {
+                before: next,
+                sig,
+                kind,
+                row,
+                products,
+            });
+        }
+        (Some(rows), spent)
     }
 
     /// #1309: count a nonzero row of the serial pass, and return it as a zero row if it is the
@@ -3242,6 +3372,16 @@ fn batch_fixed_bytes<const N: usize, F: FiniteField>(
     entries * size_of::<(u32, F)>()
         + 2 * block.ncols * size_of::<u32>()
         + Workspace::<F>::bytes_with_cells(block.ncols, block.charged_cell)
+}
+
+/// A promoted row (#961) reduced beside a finished parallel cascade (#1649).
+struct PromotedRow<const N: usize, F> {
+    /// The target it is settled before, in signature order; the target count when after all.
+    before: usize,
+    sig: Signature<N>,
+    kind: Kind,
+    row: Vec<(u32, F)>,
+    products: u64,
 }
 
 /// The serial cascade's live-byte account, in the parallel cascade's units (#962): crossing the
