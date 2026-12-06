@@ -308,9 +308,17 @@ pub enum Arm {
     /// `min_terms` terms goes to the readers in pieces: the first of `min_terms` terms, each
     /// later one `split` times the one before and at most `cap` terms (no bound at 0), or the
     /// round whole when `split` is below 2. A smaller round is built as [`Arm::Shipped`] builds
-    /// it.
+    /// it, and so is every round at one worker: a reader defers lookups only so that other
+    /// readers can run beside it (#1652).
     Rounds {
         workers: usize,
+        min_terms: usize,
+        split: usize,
+        cap: usize,
+    },
+    /// One reader and its merge on the calling thread, cut as [`Arm::Rounds`] cuts. No worker
+    /// count takes it; it is here to test the reader and to read what it costs alone.
+    Reader {
         min_terms: usize,
         split: usize,
         cap: usize,
@@ -896,7 +904,13 @@ fn replay_as<const N: usize, const COUNT: bool>(
             split,
             cap,
         } => (workers.max(1), min_terms, split, cap),
+        Arm::Reader {
+            min_terms,
+            split,
+            cap,
+        } => (1, min_terms, split, cap),
     };
+    let readers = workers > 1 || matches!(arm, Arm::Reader { .. });
     let team = Team {
         plan,
         table: RwLock::new(MonomialTable::<N>::default()),
@@ -939,7 +953,7 @@ fn replay_as<const N: usize, const COUNT: bool>(
             let mut handles: Vec<Vec<u32>> = Vec::with_capacity(rows);
             for (r, round) in batch.rounds.iter().enumerate() {
                 replay.rounds += 1;
-                if round.counts.terms as usize >= min_terms {
+                if readers && round.counts.terms as usize >= min_terms {
                     for piece in pieces(&round.rows, min_terms, split, cap) {
                         replay.reader_pieces += 1;
                         replay.merge_ns +=
@@ -1090,6 +1104,14 @@ mod tests {
         }
     }
 
+    fn reader(min_terms: usize, split: usize) -> Arm {
+        Arm::Reader {
+            min_terms,
+            split,
+            cap: 0,
+        }
+    }
+
     fn shape() -> Shape {
         Shape {
             batches: 6,
@@ -1195,8 +1217,8 @@ mod tests {
         assert!(Plan::<4>::new(&base).is_ok());
     }
 
-    /// On generated streams the readers and the merge, at 1, 2, 3 and 8 workers, a round whole
-    /// or cut into pieces, leave every
+    /// On generated streams the readers and the merge, one reader alone and 2, 3, 4 and 8
+    /// workers, a round whole or cut into pieces, leave every
     /// batch's column list, sorted columns and renumbered rows and the table itself (ids,
     /// monomials, batch marks and slots) as the shipped lookups do, with as many products,
     /// lookups, inserts and first sightings.
@@ -1208,8 +1230,13 @@ mod tests {
             assert!(shipped.work.inserts > 100 && shipped.rounds > 12);
             let counts = plan.counts();
             let built = counts.iter().flatten().filter(|r| r.rows > 0).count() as u64;
-            for (workers, split) in [(1, 0), (2, 0), (3, 2), (8, 0), (8, 4), (4, 3)] {
-                let read = replay(&plan, ORDER, rounds(workers, 0, split), BOTH);
+            for (workers, split) in [(1, 0), (1, 2), (2, 0), (3, 2), (8, 0), (8, 4), (4, 3)] {
+                let arm = if workers == 1 {
+                    reader(0, split)
+                } else {
+                    rounds(workers, 0, split)
+                };
+                let read = replay(&plan, ORDER, arm, BOTH);
                 assert_eq!(
                     read.digest, shipped.digest,
                     "seed {seed}, {workers} workers, split {split}"
@@ -1241,13 +1268,32 @@ mod tests {
         assert_eq!(shipped.work.deferred, 0);
     }
 
+    /// One worker takes the shipped lookups whatever the round floor: no round goes to a reader,
+    /// nothing is deferred or merged, and the work, probe lengths included, and the digest are
+    /// the shipped arm's.
+    #[test]
+    fn test_one_worker_takes_the_shipped_lookups() {
+        let plan = Plan::<5>::new(&synthetic::<5>(33, shape())).unwrap();
+        let shipped = replay(&plan, ORDER, Arm::Shipped, BOTH);
+        for split in [0, 2, 4] {
+            let one = replay(&plan, ORDER, rounds(1, 0, split), BOTH);
+            assert_eq!(one.reader_pieces, 0, "split {split}");
+            assert_eq!((one.work.deferred, one.work.merged), (0, 0));
+            assert_eq!(one.work, shipped.work);
+            assert_eq!(one.digest, shipped.digest);
+            assert_eq!(one.rounds, shipped.rounds);
+        }
+        // Two workers on the same plan do go to the readers.
+        assert!(replay(&plan, ORDER, rounds(2, 0, 0), BOTH).reader_pieces > 0);
+    }
+
     /// A reader's probes are the shipped lookup's on every term the table already answered, so
-    /// one worker's readers read at least as many slots as lookups and defer exactly the
+    /// one reader alone reads at least as many slots as lookups and defers exactly the
     /// lookups the plan counted as a round's first sightings and its repeats of them.
     #[test]
     fn test_one_reader_defers_what_the_plan_counted() {
         let plan = Plan::<5>::new(&synthetic::<5>(32, shape())).unwrap();
-        let read = replay(&plan, ORDER, rounds(1, 0, 0), BOTH);
+        let read = replay(&plan, ORDER, reader(0, 0), BOTH);
         let counted: u64 = plan
             .counts()
             .iter()
@@ -1258,7 +1304,7 @@ mod tests {
         assert_eq!(read.work.merged, read.work.sightings);
         assert!(read.work.probes >= read.work.lookups);
         // Cut into pieces, a round's later pieces find the earlier ones' columns held.
-        let cut = replay(&plan, ORDER, rounds(1, 0, 2), BOTH);
+        let cut = replay(&plan, ORDER, reader(0, 2), BOTH);
         assert!(cut.work.deferred < read.work.deferred);
         assert_eq!(cut.work.merged, cut.work.sightings);
     }
@@ -1429,22 +1475,29 @@ mod recorded {
                     split,
                     cap,
                 };
-                let read = replay(&plan, ORDER, arm, both);
-                assert_eq!(read.digest, shipped.digest, "{name} at {workers}");
-                let (a, b) = (read.work, shipped.work);
-                assert_eq!(
-                    (a.products, a.lookups, a.inserts, a.sightings),
-                    (b.products, b.lookups, b.inserts, b.sightings),
-                    "{name} at {workers}"
-                );
+                let alone = Arm::Reader {
+                    min_terms,
+                    split,
+                    cap,
+                };
+                for arm in [arm, alone] {
+                    let read = replay(&plan, ORDER, arm, both);
+                    assert_eq!(read.digest, shipped.digest, "{name} at {workers}");
+                    let (a, b) = (read.work, shipped.work);
+                    assert_eq!(
+                        (a.products, a.lookups, a.inserts, a.sightings),
+                        (b.products, b.lookups, b.inserts, b.sightings),
+                        "{name} at {workers}"
+                    );
+                }
             }
         }
     }
 
     /// On the engine's own lookup streams (Katsura-7, Eco-7 and Noon-5 at 2³¹ − 1) recording
-    /// leaves the basis alone, the plan has the engine's batches and reducer rows, and readers
-    /// with a merge at 1, 2, 4 and 8 workers end as the shipped lookups do: ids, columns, rows
-    /// and table.
+    /// leaves the basis alone, the plan has the engine's batches and reducer rows, and the
+    /// rounds arm at 1, 2, 4 and 8 workers and one reader alone end as the shipped lookups do:
+    /// ids, columns, rows and table.
     #[test]
     fn test_recorded_streams_replay_to_the_serial_table() {
         check("katsura-7", &katsura::<7, Zp2147483647>());

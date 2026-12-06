@@ -16,8 +16,9 @@
 //!   round of at least `--min-terms` terms (default 16384) is dealt to the workers in pieces: the
 //!   first of `--min-terms` terms, each later one `--split` times the one before (default 4; 0
 //!   keeps a round whole) and at most `--piece-cap` terms (default 0, no bound). A narrower
-//!   round is built as `shipped` builds it. `rounds@1` is one worker reading and merging: the
-//!   reader's cost.
+//!   round is built as `shipped` builds it, and so is every round of `rounds@1`: at one worker
+//!   the design takes the shipped lookups (#1652), so `rounds@1` over `shipped` reads what the
+//!   design costs one worker and not what a reader costs alone.
 //!
 //! Before any timing each arm is run once counted and digested, and the run stops unless every
 //! arm leaves the shipped arm's columns, rows and table with its products, lookups, inserts and
