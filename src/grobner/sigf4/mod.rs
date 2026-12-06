@@ -57,6 +57,7 @@ pub mod sketch;
 pub mod stage_census;
 #[cfg(feature = "research-symbolic-census")]
 pub mod symbolic_census;
+mod symbolic_team;
 mod table;
 #[cfg(feature = "research-table-rounds")]
 pub mod table_rounds;
@@ -263,6 +264,14 @@ pub struct SigF4Options {
     /// abandons at a promotion is redone as without it. Off by default
     /// (`docs/research/1641-cascade-band.md`).
     pub band_cascade: bool,
+    /// #1652: above one worker, build symbolic preprocessing's rounds on the team. Each round's
+    /// reducer searches run on the calling thread in the serial order; its rows are read by the
+    /// workers against the monomial table, and what the table cannot answer yet is looked up after
+    /// each piece on one thread in row order (`docs/research/1653-round-table.md`), so every id,
+    /// column, row, counter and basis is the serial stage's. At one worker, with packed keys
+    /// ([`packed_keys`](Self::packed_keys)), with [`row_reuse`](Self::row_reuse), or without
+    /// [`id_terms`](Self::id_terms), the stage is the serial one. Off by default.
+    pub parallel_symbolic: bool,
     /// #1076: end the run at a fixed signature degree and finish with conventional F4
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
     #[cfg(feature = "research-sigf4")]
@@ -368,6 +377,7 @@ impl Default for SigF4Options {
             band: true,
             band_min_sparse_percent: 50,
             band_cascade: false,
+            parallel_symbolic: false,
             #[cfg(feature = "research-sigf4")]
             carry: None,
             #[cfg(feature = "research-reuse")]
@@ -481,6 +491,9 @@ pub struct SigF4Statistics {
     pub lane_batches: usize,
     /// #1607: target rows reduced in a band sweep ([`SigF4Options::band`]).
     pub band_rows: usize,
+    /// #1652: pieces of symbolic rounds the team read ([`SigF4Options::parallel_symbolic`]).
+    /// Zero with the switch off; it says which route ran and counts no work.
+    pub symbolic_pieces: usize,
     /// #1407: batches reduced in the field by scanning columns
     /// ([`SigF4Options::column_scan`]). Disjoint from `lane_batches`.
     pub scan_batches: usize,

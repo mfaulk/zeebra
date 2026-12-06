@@ -578,6 +578,14 @@ pub struct F4Reduction {
     ///
     /// On at every preset.
     pub signature_shared_coefficients: bool,
+
+    /// #1652: under [`GradedEngine::Adaptive`], set `SigF4Options::parallel_symbolic` on the
+    /// signature engine the dispatcher runs: above one worker, symbolic preprocessing's rounds
+    /// are built on the team. The basis and every batch are unchanged. Conventional F4 ignores
+    /// it.
+    ///
+    /// Off at every preset.
+    pub signature_parallel_symbolic: bool,
 }
 
 impl F4Reduction {
@@ -607,6 +615,7 @@ impl F4Reduction {
             graded_engine: GradedEngine::Conventional,
             signature_id_terms: true,
             signature_shared_coefficients: true,
+            signature_parallel_symbolic: false,
         }
     }
 

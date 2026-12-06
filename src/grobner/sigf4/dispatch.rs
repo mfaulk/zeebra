@@ -519,6 +519,7 @@ pub(super) fn signature_options<F: FiniteField>(
         lane_min_entries: options.lanes.min_entries,
         band: options.lanes.signature_band,
         band_cascade: options.lanes.signature_band_cascade,
+        parallel_symbolic: options.reduction.signature_parallel_symbolic,
         ..SigF4Options::default()
     }
 }

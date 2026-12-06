@@ -671,7 +671,6 @@ impl<const N: usize> MonomialTable<N> {
 }
 
 /// What a reader that may not write learns of a monomial (#1653).
-#[cfg(feature = "research-table-rounds")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Read {
     /// A column of this batch, with its first-occurrence id.
@@ -683,9 +682,8 @@ pub(super) enum Read {
 
 /// #1653: the lookups of a round's workers. They take `&self` and write nothing, so any number of
 /// threads share the table while no insert is in flight. The inserts and first sightings a round
-/// finds are made after it, on one thread, by the lookups above (`table_rounds`). Hashed tables
-/// only.
-#[cfg(feature = "research-table-rounds")]
+/// finds are made after it, on one thread, by the shipped lookups (`symbolic_team`, and the
+/// replay in `table_rounds`). Hashed tables only.
 impl<const N: usize> MonomialTable<N> {
     /// `mult` times run-wide id `id`'s monomial, and its hash. `hm` must be `hash(mult)`.
     #[inline]
@@ -720,6 +718,37 @@ impl<const N: usize> MonomialTable<N> {
             slot = (slot + 1) & mask;
         }
     }
+
+    /// Whether the readers can serve this table: hashed, and not recording its lookups.
+    pub(super) fn readable(&self) -> bool {
+        #[cfg(feature = "research-table-trace")]
+        if self.trace.is_some() {
+            return false;
+        }
+        self.packed.is_none()
+    }
+
+    /// A table holding nothing and allocating nothing, left in the engine while the real one is
+    /// lent to the symbolic team. No lookup may be made on it.
+    pub(super) fn vacant() -> Self {
+        Self {
+            entries: Vec::new(),
+            reducers: Vec::new(),
+            slots: Vec::new(),
+            shift: 0,
+            stamp: 0,
+            packed: None,
+            prefetch: TablePrefetch::Off,
+            #[cfg(test)]
+            prefetches: 0,
+            #[cfg(feature = "research-table-trace")]
+            trace: None,
+        }
+    }
+}
+
+#[cfg(feature = "research-table-rounds")]
+impl<const N: usize> MonomialTable<N> {
 
     /// Slots a lookup of `m` reads, the one that ends it included.
     pub(super) fn probes(&self, m: &Monomial<N>, h: u64) -> u64 {
