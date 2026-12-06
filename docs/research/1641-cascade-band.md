@@ -1,11 +1,17 @@
 # M40 P: the band in the parallel cascade (#1641)
 
 **Status:** built 2026-12-05, behind `SigF4Options::band_cascade`, off by default. Equality
-holds in every test and on the three rule rows at full size (§3). **Not adopted and not read:**
-the off-arm read and the pinned adoption read are bench-host jobs against M40's Z0, which is not
-frozen yet. §4's ratios are indicative, taken on a shared machine, and decide nothing.
+holds in every test and on the three rule rows at full size (§3). **Rejected by P's adoption
+gate, merged behind its off switch** (§6): the off arm passes the off-arm rule, and with the band
+on only Katsura reaches 1.10× at 8 workers, at 2³¹ − 1 and at KoalaBear, where the gate needs two
+families. §4's ratios are indicative and decide nothing.
 
-**Measured at:** `83ffb6b3` (tag `measured/1641-cascade-band`: `main` at `34ab201a` plus the
+**Measured at:** §6, the gate reads: `c642e8bf` (tag `measured/1641-pinned`, the pull request's
+head on `main` at `5ff38a3e`), `m34_matrix` built from a `git archive` of it in an empty target
+directory with `--release --locked`, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`, SHA-256
+`6c5d65af7730c7814356ff04d2faf6b28281a90bee497b954e438012fdecad41`, stamp `incremental=false`;
+against Z0 `ddee8418` (tag `measured/1651-z0`), SHA-256 `e8119a51…7f0b`
+(`research/1651-m40-a/README.md`). §3 and §4: `83ffb6b3` (tag `measured/1641-cascade-band`: `main` at `34ab201a` plus the
 build; the pull request's head is that commit rebased), `examples/m34_matrix`.
 §3's full-size counts: built `--release --locked --features research-sigf4`, binary SHA-256
 `2e851f953d833179…`. §4's times: built `--release --locked`, binary SHA-256
@@ -16,7 +22,8 @@ LTO, 16 codegen units, `-C target-cpu=x86-64-v3`), rustc 1.99.1, x86-64.
 **Mode:** §3 is counts. §4 is wall time of whole calls on the bench host (Threadripper PRO
 5995WX) with no reservation, unpinned, one process at a time, other agents' builds running:
 on ÷ off inside a pair, the two arms one binary, arm order alternated. No bench hour was spent
-and no figure here is a gate read.
+and no figure in §3 or §4 is a gate read. §6 is two publication-mode `tools/bench-job` jobs on CPUs
+8–23 of the reserved bench host, started by the unattended drain on 2026-12-06 UTC.
 
 **Plan:** [`MILESTONE-SERIAL-STAGES.md`](../MILESTONE-SERIAL-STAGES.md) §3 (B2), §4 (package P),
 §6 ("P's adoption", the off-arm rule, the one-worker guard).
@@ -29,8 +36,11 @@ and no figure here is a gate read.
 | Does a banded cascade keep the cascade's rows? | Yes. Each row takes the operations it takes alone (§1); bases, batches and work counters equal the band-off cascade's in every test and on Eco-13, Katsura-13 and Chandrasekhar-H 13 at 2, 4 and 8 workers (§3) |
 | What is the switch? | `SigF4Options::band_cascade`; `F4Lanes::signature_band_cascade` under `GradedEngine::Adaptive`; `m34_matrix --band-cascade`. It needs `band` (§2) |
 | What does the off arm run? | The one-row worker as it was, behind one branch a worker a batch (§2) |
-| Indicative, 8 workers, off ÷ on (above 1 faster) | Eco-13 1.06, Katsura-13 not read, Chandrasekhar-H 13 not read (§4) |
-| What is left | The off-arm read and the pinned read (§5) |
+| Off-arm rule, six BabyBear rows, off ÷ Z0 | **Pass**: 0.970–0.997, no interval above 1.01 (§6) |
+| P's adoption, Z0 ÷ on at 8 workers, 2³¹ − 1 | Eco 1.085, **Katsura 1.232**, Chandrasekhar-H 1.009, MQ 1.009, Noon 1.001: one family (§6) |
+| P's adoption, Z0 ÷ on at 8 workers, KoalaBear | Eco 1.087, **Katsura 1.254**, Chandrasekhar-H 1.012, MQ 1.000, Noon 0.999: one family (§6) |
+| Guard, on ÷ Z0, 1, 8 and 16 workers | No kernel row above 1.02; digests equal (§6) |
+| Disposition | **Reject**; the code merges behind its off switch, as the off-arm rule allows |
 
 ## 1. The design
 
@@ -170,13 +180,8 @@ Eco-13's first pair, 0.92, was taken at the highest load of the five. The row is
 census expected least of: 82.0% of its cascade products are in batches that are abandoned and
 redone without a sweep (§5).
 
-## 5. What is left, and what the next package meets
+## 5. What the next package meets
 
-- **The off-arm read**, against M40's Z0 when package A has frozen it: `m34_matrix` at this
-  branch with default arguments, on the six rows of `research/1602-main-vs-z0/chain.py`.
-- **The pinned read** (plan §6, "P's adoption"): `--band-cascade` against no flag and against
-  Z0, `--engine adaptive`, at 1, 8 and 16 workers on the kernel rows at 2³¹ − 1 and KoalaBear.
-  At one worker the switch reaches nothing: the cascade is not taken.
 - **Eco's abandoned batches (#1649).** The band meets the abandon path at one place:
   `Engine::claim` runs the banded cascade whole, finds the promotion from its outcomes and
   returns `None`; `Engine::eliminate` then redoes the batch with `Engine::bands` false, so the
@@ -189,3 +194,50 @@ redone without a sweep (§5).
   13's batches on field rows, out of the band's reach (census §7).
 - **The portable step on a team** is tested on the calling thread's claims only: the switch
   that forces it is thread-local.
+
+## 6. The gate reads
+
+Data, script and tables: [`research/1641-cascade-band/`](../../research/1641-cascade-band/).
+Every arm is `m34_matrix --engine adaptive`; a ratio is the median of per-repetition ratios with a
+paired-bootstrap 95% interval; flagged attempts are excluded. Neither session is void, so neither
+was re-run, and no corrective iteration was spent.
+
+**The off-arm read** (job `0fc1892fa6ec`, 7 repetitions, 84 attempts, none flagged): P's binary
+with default arguments ÷ Z0 at one worker on the six BabyBear rows of
+`research/1602-main-vs-z0/chain.py`.
+
+| Row | Z0 (s) | Off ÷ Z0 (95%) |
+|---|--:|--:|
+| noon-10 | 5.993 | 0.992 (0.990–0.994) |
+| noon-9 | 0.828 | 0.997 (0.996–1.004) |
+| gen-chandrasekhar-h-12 | 2.239 | 0.993 (0.984–1.002) |
+| katsura-12 | 0.948 | 0.987 (0.982–0.995) |
+| eco-12 | 0.635 | 0.988 (0.984–0.998) |
+| mq-full-11-s0 | 0.932 | 0.970 (0.965–0.991) |
+
+No interval lies wholly above 1.01: **the off-arm rule passes.**
+
+**The pinned read** (job `076e8bb11838`, 5 repetitions, 450 attempts, 2 flagged): Z0, P with
+`--no-band-cascade` and P with `--band-cascade` at 1, 8 and 16 workers on the five kernel rows at
+2³¹ − 1 and at KoalaBear. Z0 ÷ on, above 1 faster:
+
+| Row | 2³¹ − 1, 1 | 8 | 16 | KoalaBear, 1 | 8 | 16 |
+|---|--:|--:|--:|--:|--:|--:|
+| Eco-13 | 1.000 | **1.085** (1.072–1.096) | 1.053 | 1.003 | **1.087** (1.083–1.094) | 1.053 |
+| Katsura-13 | 0.995 | **1.232** (1.223–1.241) | 1.092 | 0.988 | **1.254** (1.229–1.273) | 1.101 |
+| Chandrasekhar-H 13 | 1.007 | 1.009 | 1.005 | 0.996 | 1.012 | 0.999 |
+| dense MQ-12 | 1.004 | 1.009 | 1.004 | 1.013 | 1.000 | 1.001 |
+| Noon-9 | 1.004 | 1.001 | 0.993 | 0.990 | 0.999 | 1.003 |
+
+- **The gate is not met.** One row a family is read, so a family's mean is its row: Katsura passes
+  at both fields; Eco's 8-worker interval lies wholly below 1.10 at both; Chandrasekhar-H, MQ and
+  Noon do not move. The gate needs two families at each field.
+- **The guard holds.** No kernel row is slower than 1.02× of Z0 with the band on at 1, 8 or 16
+  workers; the largest is Noon-9 at 2³¹ − 1 and 16 workers, 1.007. Every basis digest is equal
+  across the three arms and the three worker counts.
+- **The effect is the switch's.** P off ÷ Z0 is 0.989–1.010 on all thirty cells, and P off ÷ P on
+  repeats Z0 ÷ P on to within 0.006 on the four rows that move.
+- **Eco is where the census said it would be.** 82.0% of Eco-13's cascade products are in batches
+  abandoned and redone unswept (§5), and the band gives it 8.5–8.7%. What it would give with
+  #1649 keeping those rows is E's read, not this one.
+- Bench time: 8 minutes for the off-arm job and 67 for the pinned job, 75 of P's 180.
