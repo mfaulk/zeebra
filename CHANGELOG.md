@@ -9,6 +9,10 @@ change to `y` may break the public API.
 
 ### Added
 
+- `SigF4Options::parallel_symbolic`, `F4Reduction::signature_parallel_symbolic` and
+  `SigF4Statistics::symbolic_pieces` (#1652): above one worker, symbolic preprocessing's rows are
+  built on the team, round by round, with the basis, the matrices and every counter unchanged.
+  Off by default. Each adds a public field, which breaks a struct literal of its type.
 - `F4Statistics::signature_band_rows` (#1639): the targets an Adaptive solve's signature engine
   reduced four to a sweep. Zero off the signature route, with `F4Lanes::signature_band` off, and
   above one worker unless `F4Lanes::signature_band_cascade` is on.
