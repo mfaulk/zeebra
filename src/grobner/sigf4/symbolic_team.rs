@@ -231,18 +231,18 @@ impl<const N: usize> Pending<N> {
     }
 }
 
-/// One row by a reader. A term the table cannot answer gets `DEFERRED | key` and its place in
-/// the row goes to `fixes` as `(k, place)`.
+/// One row by a reader, into `out`, which the calling thread allocated. A term the table cannot
+/// answer gets `DEFERRED | key` and its place in the row goes to `fixes` as `(k, place)`.
 #[inline]
 fn read_row<const N: usize>(
     table: &MonomialTable<N>,
     ids: &[u32],
     (k, row): (u32, &RowSpec<N>),
+    out: &mut Vec<u32>,
     pending: &mut Pending<N>,
     fixes: &mut Vec<(u32, u32)>,
-) -> Vec<u32> {
+) {
     let terms = &ids[row.terms.0..row.terms.1];
-    let mut out = Vec::with_capacity(terms.len() + usize::from(row.lead != NONE));
     if row.lead != NONE {
         out.push(row.lead);
     }
@@ -259,7 +259,6 @@ fn read_row<const N: usize>(
         fixes.push((k, out.len() as u32));
         out.push(DEFERRED | pending.note(found, &m, h));
     }
-    out
 }
 
 /// The rows a worker built of one chunk of a piece.
@@ -287,6 +286,9 @@ struct Job<const N: usize> {
     /// Chunk `c` is rows `bounds[c]..bounds[c + 1]` of the piece.
     bounds: Vec<usize>,
     chunks: Vec<Mutex<Option<Chunk>>>,
+    /// Per chunk, its rows' storage. The calling thread allocates it: a row outlives the stage,
+    /// and one a helper allocated would leave its memory in that thread's arena when freed.
+    outs: Vec<Mutex<Vec<Vec<u32>>>>,
     next: AtomicUsize,
 }
 
@@ -297,6 +299,7 @@ impl<const N: usize> Default for Job<N> {
             piece: Piece::default(),
             bounds: Vec::new(),
             chunks: Vec::new(),
+            outs: Vec::new(),
             next: AtomicUsize::new(0),
         }
     }
@@ -431,19 +434,17 @@ impl<const N: usize> Team<N> {
             let (from, to) = (job.bounds[c], job.bounds[c + 1]);
             let first_key = seat.pending.keys.len();
             let mut fixes = Vec::new();
-            let built = rows[from..to]
-                .iter()
-                .enumerate()
-                .map(|(k, row)| {
-                    read_row(
-                        table,
-                        &job.piece.ids,
-                        (k as u32, row),
-                        &mut seat.pending,
-                        &mut fixes,
-                    )
-                })
-                .collect();
+            let mut built = mem::take(&mut *job.outs[c].lock().expect("a chunk's rows"));
+            for (k, (row, out)) in rows[from..to].iter().zip(&mut built).enumerate() {
+                read_row(
+                    table,
+                    &job.piece.ids,
+                    (k as u32, row),
+                    out,
+                    &mut seat.pending,
+                    &mut fixes,
+                );
+            }
             seat.built.push(c);
             *job.chunks[c].lock().expect("a chunk") = Some(Chunk {
                 worker,
@@ -516,6 +517,18 @@ impl<const N: usize> Team<N> {
             mem::swap(&mut job.piece, piece);
             job.phase = Phase::Scan;
             job.chunks = (1..bounds.len()).map(|_| Mutex::new(None)).collect();
+            job.outs = bounds
+                .windows(2)
+                .map(|w| {
+                    let rows = job.piece.rows[w[0]..w[1]].iter();
+                    Mutex::new(
+                        rows.map(|r| {
+                            Vec::with_capacity(r.terms.1 - r.terms.0 + usize::from(r.lead != NONE))
+                        })
+                        .collect(),
+                    )
+                })
+                .collect();
             job.bounds = bounds;
             job.next = AtomicUsize::new(0);
         }
