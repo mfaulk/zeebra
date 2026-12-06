@@ -242,6 +242,12 @@ pub struct SigF4Options {
     /// [`crate::linalg::lane::MAX_LANE_PRIME`] and below 2^31; ignored otherwise. The reduced
     /// basis and every counter are unchanged. Off by default.
     pub interreduction_lane: bool,
+    /// #1655: sweep the column-space final interreduction's minimal elements on
+    /// [`workers`](Self::workers) threads, and build each reduced element there. No element's
+    /// sweep reads another's result, so the reduced basis and every counter are unchanged; the
+    /// matrix is freed between blocks of elements, not after each. Ignored at one worker and for
+    /// a field that cannot cross threads. Off by default (`docs/research/m40-n-interreduction-team.md`).
+    pub interreduction_team: bool,
     /// #1607: reduce a batch's targets four to a sweep against each pivot read, where the
     /// batch reduces in the 31-bit lane ([`prime31_lane`](Self::prime31_lane)) and at least
     /// [`band_min_sparse_percent`](Self::band_min_sparse_percent) of its reducer block's
@@ -358,6 +364,7 @@ impl Default for SigF4Options {
             table_prefetch: TablePrefetch::Off,
             lane_min_entries: 0,
             interreduction_lane: false,
+            interreduction_team: false,
             band: true,
             band_min_sparse_percent: 50,
             #[cfg(feature = "research-sigf4")]
@@ -500,6 +507,9 @@ pub struct SigF4Statistics {
     /// (#1272). Both are 0 on the polynomial fallback, whose division route counts neither.
     pub interreduction_rows: usize,
     pub interreduction_products: u64,
+    /// #1655: the threads the final interreduction's sweep ran on
+    /// ([`SigF4Options::interreduction_team`]); 0 when it ran on the calling thread alone.
+    pub interreduction_team: usize,
     /// Minimal syzygy signatures held at the end.
     pub syzygy_signatures: usize,
     pub peak_pending: usize,

@@ -1071,6 +1071,30 @@ fn test_signature_band_reaches_the_dispatched_signature_engine() {
     }
 }
 
+/// #1655: `F4Lanes::signature_interreduction_team` alone decides whether the signature engine
+/// Adaptive dispatches to sweeps its final interreduction on the team, and it is off by default.
+#[test]
+fn test_signature_interreduction_team_reaches_the_dispatched_signature_engine() {
+    assert!(
+        !F4Options::conventional()
+            .lanes
+            .signature_interreduction_team
+    );
+    for on in [false, true] {
+        let options = F4Options {
+            lanes: F4Lanes {
+                signature_interreduction_team: on,
+                ..F4Lanes::default()
+            },
+            ..F4Options::conventional()
+        };
+        assert_eq!(
+            signature_options::<Zp32003>(&options, 8).interreduction_team,
+            on
+        );
+    }
+}
+
 /// #1408: `F4Lanes::signature_prime64_lane` alone decides the 64-bit lane of the signature
 /// engine Adaptive dispatches to.
 #[test]
