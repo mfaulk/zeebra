@@ -587,6 +587,13 @@ pub struct F4Reduction {
     ///
     /// On at every preset.
     pub signature_keep_cascade: bool,
+    /// #1652: under [`GradedEngine::Adaptive`], set `SigF4Options::parallel_symbolic` on the
+    /// signature engine the dispatcher runs: above one worker, symbolic preprocessing's rounds
+    /// are built on the team. The basis and every batch are unchanged. Conventional F4 ignores
+    /// it.
+    ///
+    /// On at [`recommended`](Self::recommended), off at [`baseline`](Self::baseline).
+    pub signature_parallel_symbolic: bool,
 }
 
 impl F4Reduction {
@@ -617,6 +624,7 @@ impl F4Reduction {
             signature_id_terms: true,
             signature_shared_coefficients: true,
             signature_keep_cascade: true,
+            signature_parallel_symbolic: false,
         }
     }
 
@@ -633,6 +641,8 @@ impl F4Reduction {
             reduce_batch_rows: true,
             interreduction: InterreductionRoute::ByOrder,
             gf2_elimination: Gf2Elimination::Auto,
+            // #1652: see `docs/research/1652-parallel-symbolic.md`.
+            signature_parallel_symbolic: true,
             ..Self::baseline()
         }
     }

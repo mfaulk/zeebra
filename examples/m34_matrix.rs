@@ -146,6 +146,11 @@
 //! parallel cascade claims four adjacent targets and sweeps them together. `--no-band-cascade`
 //! clears both; with neither the library default (off) stands. It needs the band, so `--no-band`
 //! turns it off too.
+//! `--parallel-symbolic` (#1652) sets `SigF4Options::parallel_symbolic` on the `sig` arm and
+//! `F4Reduction::signature_parallel_symbolic` on `adaptive`'s signature engine: above one worker,
+//! symbolic preprocessing's rounds on the team, the basis and the counters unchanged.
+//! `--no-parallel-symbolic` clears both; with neither the library default (on, #1652) stands.
+//! `sig` reports `symbolic_pieces`, the pieces the team read.
 //! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
 //! final interreduction sweeps in the 31-bit lane.
 //! `--interreduction-team` (#1655) sets `SigF4Options::interreduction_team` on the `sig` arm and
@@ -258,6 +263,9 @@ struct Args {
     keep_cascade: Option<bool>,
     /// `--band-min-sparse`: `SigF4Options::band_min_sparse_percent` on the `sig` arm.
     band_min_sparse: Option<u32>,
+    /// `--parallel-symbolic` or `--no-parallel-symbolic`: `SigF4Options::parallel_symbolic` and
+    /// its `F4Reduction` mirror; `None` keeps the library defaults.
+    parallel_symbolic: Option<bool>,
     reference_pairs: bool,
     lane16: bool,
     lane_min_entries: usize,
@@ -565,6 +573,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         band_cascade: None,
         keep_cascade: None,
         band_min_sparse: None,
+        parallel_symbolic: None,
         reference_pairs: false,
         lane16: false,
         lane_min_entries: 0,
@@ -632,6 +641,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-band-cascade" => a.band_cascade = Some(false),
             "--keep-cascade" => a.keep_cascade = Some(true),
             "--no-keep-cascade" => a.keep_cascade = Some(false),
+            "--parallel-symbolic" => a.parallel_symbolic = Some(true),
+            "--no-parallel-symbolic" => a.parallel_symbolic = Some(false),
             "--band-min-sparse" => {
                 a.band_min_sparse = Some(value()?.parse().map_err(|_| "--band-min-sparse")?)
             }
@@ -1086,6 +1097,9 @@ fn options(args: &Args) -> F4Options {
             signature_keep_cascade: args
                 .keep_cascade
                 .unwrap_or(default.reduction.signature_keep_cascade),
+            signature_parallel_symbolic: args
+                .parallel_symbolic
+                .unwrap_or(default.reduction.signature_parallel_symbolic),
             ..F4Reduction::conventional()
         },
         pairs: F4Pairs {
@@ -1233,6 +1247,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         band: args.band.unwrap_or(default.band),
         band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
         keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
+        parallel_symbolic: args.parallel_symbolic.unwrap_or(default.parallel_symbolic),
         band_min_sparse_percent: args
             .band_min_sparse
             .unwrap_or(default.band_min_sparse_percent),
@@ -1360,6 +1375,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             ));
             staged.push(("lane_batches", Json::size(statistics.lane_batches)));
             staged.push(("band_rows", Json::size(statistics.band_rows)));
+            staged.push(("symbolic_pieces", Json::size(statistics.symbolic_pieces)));
             staged.push(("scan_batches", Json::size(statistics.scan_batches)));
             if args.row_reuse {
                 let r = &statistics.row_reuse;
@@ -3037,6 +3053,45 @@ mod tests {
         );
     }
 
+    /// #1652: `--parallel-symbolic` and `--no-parallel-symbolic` parse to the switch, reach the
+    /// adaptive route and the `sig` arm, default to the library's (on), and keep the digest at
+    /// one and at four workers.
+    #[test]
+    fn parallel_symbolic_reaches_both_arms_and_keeps_the_digest() {
+        let default = args(&["--engine", "adaptive"]).unwrap();
+        let off = args(&["--engine", "adaptive", "--no-parallel-symbolic"]).unwrap();
+        let on = args(&["--engine", "adaptive", "--parallel-symbolic"]).unwrap();
+        assert_eq!(
+            (
+                default.parallel_symbolic,
+                off.parallel_symbolic,
+                on.parallel_symbolic
+            ),
+            (None, Some(false), Some(true))
+        );
+        assert!(options(&default).reduction.signature_parallel_symbolic);
+        assert!(!options(&off).reduction.signature_parallel_symbolic);
+        assert!(options(&on).reduction.signature_parallel_symbolic);
+        #[cfg(feature = "research-sigf4")]
+        {
+            assert!(sig_options(&default, Duration::from_secs(9)).parallel_symbolic);
+            assert!(sig_options(&on, Duration::from_secs(9)).parallel_symbolic);
+            assert!(!sig_options(&off, Duration::from_secs(9)).parallel_symbolic);
+        }
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let digest = |extra: &[&str]| {
+            let out = solve(&record, &args(extra).unwrap()).unwrap();
+            field_of(&out, "basis_sha256").unwrap().to_json()
+        };
+        let default = digest(&["--engine", "adaptive", "--no-parallel-symbolic"]);
+        for workers in ["1", "4"] {
+            let team = ["--engine", "adaptive", "--workers", workers];
+            assert_eq!(digest(&team), default, "{workers} workers");
+            let on = [&team[..], &["--parallel-symbolic"]].concat();
+            assert_eq!(digest(&on), default, "{workers} workers");
+        }
+    }
+
     /// #1321: the probabilistic engine returns the exact route's digest, states a bound within the
     /// plan's target, and records its seed; a fixed seed is reported as fixed.
     #[test]
@@ -3569,6 +3624,7 @@ mod tests {
                     band_cascade: None,
                     keep_cascade: None,
                     band_min_sparse: None,
+                    parallel_symbolic: None,
                     reference_pairs: false,
                     lane16: false,
                     lane_min_entries: 0,
