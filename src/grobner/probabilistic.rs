@@ -195,7 +195,7 @@ impl<const N: usize> CheckMatrix<N> {
             }
         }
         for generator in generators {
-            for (m, _) in generator.terms() {
+            for m in generator.terms().keys() {
                 visit(*m, &mut found);
             }
         }
@@ -244,7 +244,7 @@ impl<const N: usize> CheckMatrix<N> {
             .collect();
         let generator_columns = generators
             .iter()
-            .flat_map(|g| g.terms().iter().map(|(m, _)| column(m)))
+            .flat_map(|g| g.terms().keys().map(column))
             .collect();
         Self {
             reducer,
@@ -349,6 +349,7 @@ pub fn randomized_output_check<const N: usize, F: FiniteField>(
                 report.products += tail.len() as u64;
             }
         }
+        // A term map unchanged since the matrix was built iterates in the same order.
         let mut columns = matrix.generator_columns.iter();
         for generator in generators {
             let c = F::random(&mut rng);

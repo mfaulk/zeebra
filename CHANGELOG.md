@@ -23,6 +23,10 @@ change to `y` may break the public API.
 
 ### Changed
 
+- `randomized_output_check` (#1190) finds the monomials its reductions reach once a call, and
+  each repetition reduces a dense vector over them in place of a hash map and a heap. The report
+  is unchanged, draw for draw. The check is 2.3–2.8× faster at 2³¹ − 1 and 4.4–4.5× at 541 on
+  Katsura and Eco (laptop, unpinned), which makes `ReplayTrace::apply` 1.5–2.6× faster there.
 - `SigF4Options::row_reuse`'s buffer is charged to `SigF4Options::max_live_bytes` (#1634): the
   handles an elimination holds count with the batch's fixed bytes, on either cascade, and
   `SigF4Statistics::claim_peak_live_bytes` includes them. A run could hold up to a sixteenth more
