@@ -6,7 +6,9 @@ workers (1.036 on a 7.7 ms process), which the `Small` rule routes to convention
 cells of 8–9 MiB processes are listed for RSS; every instance has one digest; Noon-9 stops on a
 size limit under conventional F4 and completes under the default. bench-job's own sequential
 verdict settles 8 of 50 rows (`no-regression`, none `regression`); the other 42 are named in §3.
-The merge waits for S, E and N (plan §4).
+The read measured the routing decision at `394835f7`, before S, P, E and N turned their switches
+on (`signature_parallel_symbolic`, `signature_band_cascade`, `signature_keep_cascade`, the
+interreduction team); it stands for the route, and integration (#1657) times the combined default.
 **Measured at:** Zeebra `394835f7` (tag `measured/1354-default-engine`), the default-flip PR's
 head rebased onto Z0 (#1678). Two binaries built from one `git archive` of that commit with
 `--release`, in an empty target directory, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`
