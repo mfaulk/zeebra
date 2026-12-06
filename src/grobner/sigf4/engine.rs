@@ -19,6 +19,7 @@ use super::{
     claim::{Claim, Kind, Outcome, Stop},
     row_reuse::RowReuse,
     signature::{divides, mask, Signature, SyzygySource, SyzygyStore},
+    symbolic_team,
     table::{hash, MonomialTable},
     SigF4Error, SigF4Options, SigF4Statistics, TablePrefetch,
 };
@@ -1615,6 +1616,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         &mut self,
         targets: &[Row<N>],
     ) -> Result<(Vec<Monomial<N>>, Vec<Row<N>>, Vec<Vec<u32>>, usize), SigF4Error> {
+        if self.symbolic_on_team() {
+            return self.symbolic_rounds(targets);
+        }
         #[cfg(feature = "research-sigf4-replay")]
         let before = symbolic_replay::active().then(|| self.table.reducer_map());
         #[cfg(feature = "research-sigf4-split")]
@@ -1853,6 +1857,188 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             let serial = (&columns[..], &rows[..], &handles[..], &cache);
             symbolic_replay::replay(view, targets, &before, serial, clock.elapsed());
         }
+        if rows.len() > self.options.max_matrix_rows {
+            return Err(SigF4Error::Budget(F4Error::TooManyRows {
+                limit: self.options.max_matrix_rows,
+            }));
+        }
+        if columns.len() > self.options.max_matrix_columns {
+            return Err(SigF4Error::Budget(F4Error::TooManyColumns {
+                limit: self.options.max_matrix_columns,
+            }));
+        }
+        Ok((columns, rows, handles, reducers))
+    }
+
+    /// Whether this batch's symbolic stage runs its rounds on the team (#1652): the switch, more
+    /// than one worker, and none of the routes the readers do not serve. The research
+    /// instruments that hook the serial stage keep it.
+    fn symbolic_on_team(&self) -> bool {
+        if !self.options.parallel_symbolic
+            || self.options.workers < 2
+            || self.row_reuse.is_some()
+            || !self.table.readable()
+            || cfg!(feature = "research-sigf4-split")
+        {
+            return false;
+        }
+        #[cfg(feature = "research-adjacent")]
+        if self.adjacent.is_some() {
+            return false;
+        }
+        #[cfg(feature = "research-symbolic-census")]
+        if super::symbolic_census::active() {
+            return false;
+        }
+        #[cfg(feature = "research-sigf4-replay")]
+        if symbolic_replay::active() {
+            return false;
+        }
+        true
+    }
+
+    /// [`Self::symbolic`] a round at a time (#1652). Round 0 is the targets' rows; round `k`
+    /// searches, in order, the columns round `k − 1` was first to hold, then builds the rows of
+    /// the reducers found. The serial stage's first-in first-out closure does the same searches
+    /// and rows in the same order, so the rows, the reducer cache and the searches' running
+    /// totals are its own. A round of at least [`symbolic_team::shape`]'s terms whose rows are
+    /// all id-backed is read by the team in pieces; any other is built here on the shipped
+    /// lookups. The searches stay on this thread: the route each takes reads the running totals
+    /// of the ones before it.
+    #[allow(clippy::type_complexity)]
+    fn symbolic_rounds(
+        &mut self,
+        targets: &[Row<N>],
+    ) -> Result<(Vec<Monomial<N>>, Vec<Row<N>>, Vec<Vec<u32>>, usize), SigF4Error> {
+        let clock = Instant::now();
+        self.table.begin_batch();
+        let shape = symbolic_team::shape();
+        let team = symbolic_team::Team::<N>::new(self.options.workers);
+        let mut work: Vec<u32> = Vec::new();
+        let mut rows: Vec<Row<N>> = Vec::with_capacity(targets.len());
+        let mut handles: Vec<Vec<u32>> = Vec::with_capacity(targets.len());
+        let mut reducers = 0;
+        let mut pieces = 0;
+        // A round's rows: source, multiplier, the multiplier's hash, and the lead's handle
+        // (`NONE` for a target, whose every term is multiplied).
+        let mut round: Vec<(RowSource, Monomial<N>, u64, u32)> = targets
+            .iter()
+            .map(|t| (t.source, t.mult, hash(&t.mult), NONE))
+            .collect();
+        rows.extend(targets.iter().map(|t| Row {
+            sig: t.sig,
+            mult: t.mult,
+            source: t.source,
+        }));
+        std::thread::scope(|scope| {
+            let mut helpers = Vec::new();
+            let finish = symbolic_team::Finish(&team);
+            let mut piece = symbolic_team::Piece::default();
+            let mut terms: Vec<usize> = Vec::new();
+            let mut searched = 0;
+            loop {
+                terms.clear();
+                let mut readable = true;
+                for &(source, _, _, lead) in &round {
+                    let view = self.terms_of(source);
+                    readable &= matches!(view, View::Ids(..));
+                    terms.push(view.len() - usize::from(lead != NONE));
+                }
+                if readable && terms.iter().sum::<usize>() >= shape.min_terms.max(1) {
+                    if helpers.is_empty() {
+                        for worker in 1..team.workers() {
+                            let team = &team;
+                            helpers.push(crate::util::team::spawn(scope, move || {
+                                team.help(worker)
+                            }));
+                        }
+                    }
+                    for range in symbolic_team::pieces(&terms, shape) {
+                        for &(source, mult, hm, lead) in &round[range] {
+                            let View::Ids(ids, _) = self.terms_of(source) else {
+                                unreachable!("a round the team reads is id-backed")
+                            };
+                            let start = piece.ids.len();
+                            piece
+                                .ids
+                                .extend_from_slice(&ids[usize::from(lead != NONE)..]);
+                            piece.rows.push(symbolic_team::RowSpec {
+                                terms: (start, piece.ids.len()),
+                                mult,
+                                hm,
+                                lead,
+                            });
+                        }
+                        team.read(&mut self.table, &mut piece, &mut work, &mut handles);
+                        pieces += 1;
+                    }
+                } else {
+                    for &(source, mult, hm, lead) in &round {
+                        let view =
+                            source_view(&self.inputs, &self.input_hashes, &self.basis, source);
+                        let mut row = Vec::with_capacity(view.len());
+                        if lead != NONE {
+                            row.push(lead);
+                        }
+                        let from = usize::from(lead != NONE);
+                        view.intern_times(&mut self.table, from, &mult, hm, &mut work, &mut row);
+                        handles.push(row);
+                    }
+                }
+                round.clear();
+                let end = work.len();
+                for next in searched..end {
+                    let column = work[next];
+                    let id = self.reducer(column);
+                    if id == NONE {
+                        continue;
+                    }
+                    let e = &self.basis[id as usize];
+                    let mult = self
+                        .table
+                        .mono(column)
+                        .checked_div(&e.lead)
+                        .expect("the lead divides the column");
+                    // Additive: h(mult) = h(column) - h(lead).
+                    let hm = self
+                        .table
+                        .hash_of(column)
+                        .wrapping_sub(e.terms.view().lead_hash(&self.table));
+                    rows.push(Row {
+                        sig: e.sig.times(&mult),
+                        mult,
+                        source: RowSource::Element(id),
+                    });
+                    round.push((RowSource::Element(id), mult, hm, next as u32));
+                    reducers += 1;
+                }
+                searched = end;
+                if round.is_empty() {
+                    break;
+                }
+            }
+            drop(finish);
+            crate::util::team::join_all(helpers);
+        });
+        let ids = work;
+        let monos: Vec<Monomial<N>> = ids.iter().map(|&id| *self.table.mono(id)).collect();
+        let by_position = crate::sorting::positions_descending(&monos, self.order);
+        let mut position = vec![0u32; monos.len()];
+        for (k, &id) in by_position.iter().enumerate() {
+            position[id as usize] = k as u32;
+        }
+        symbolic_team::renumber(&mut handles, &position, self.options.workers);
+        let columns: Vec<Monomial<N>> = by_position.iter().map(|&id| monos[id as usize]).collect();
+        self.column_ids.clear();
+        if self.options.id_terms {
+            self.column_ids
+                .extend(by_position.iter().map(|&k| ids[k as usize]));
+        }
+        self.stats.reducer_rows += reducers;
+        self.stats.max_matrix_rows = self.stats.max_matrix_rows.max(rows.len());
+        self.stats.max_matrix_columns = self.stats.max_matrix_columns.max(columns.len());
+        self.stats.symbolic_pieces += pieces;
+        self.stats.symbolic += clock.elapsed();
         if rows.len() > self.options.max_matrix_rows {
             return Err(SigF4Error::Budget(F4Error::TooManyRows {
                 limit: self.options.max_matrix_rows,
