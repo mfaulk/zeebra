@@ -16,8 +16,8 @@ directory, `--release --locked`, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`, rustc 1
 opt-level=3; lto=thin; codegen-units=16; incremental=false; -C target-cpu=x86-64-v3`. §3 and §4's
 counts: `m34_matrix --features research-sigf4` built at `9582a583`, SHA-256
 `f1f913320432cf575ac1cf813487f40175eb9ea06372101c00b17a52abb9fceb`; they equal those first taken at
-`2a548970`, whose engine is the same. The default flips to on in the commit after it, which changes
-two `false`s and their tests, docs and comments only.
+`2a548970`, whose engine is the same. The default flips to on in a later commit, which changes two
+`false`s and their tests, docs and comments only.
 
 **Mode:** §5 is `tools/bench-job` in **publication mode** under the drain's reservation, CPUs
 8–23, Threadripper PRO 5995WX, 2026-12-06 UTC, arm order rotated. §3 and §4 are counts, the same
