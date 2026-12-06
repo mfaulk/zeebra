@@ -2,7 +2,7 @@
 """The off arm and the pinned read for #1655 (M40 package N), as paired arms of one job.
 
     read.py manifest --inputs FIELD=DIR... --agent ID --z0 COMMIT=BINARY --team COMMIT=BINARY
-                     [--repetitions N] [--mode dev] [--job LABEL] > manifest.json
+                     [--part all|guard] [--repetitions N] [--mode dev] [--job LABEL] > manifest.json
     read.py extract JOB_DIR... records.jsonl.gz
     read.py tables records.jsonl.gz
 
@@ -15,6 +15,9 @@ the build's, with default arguments and with `--interreduction-team`; `z0-w8`, `
 - The adoption gate: `team-w8` against `z0-w8` on the dense MQ rows at 2^31 - 1, and `team`
   against `z0` on the five kernel rows at one and eight workers. `off-w8` is the one-binary
   control and is reported, not gated.
+
+`--part guard` is the corrective read: `z0` and `team` at one worker on the kernel rows only, the
+one-worker guard's cells. Records of several jobs pair within a job, repetition by repetition.
 
 A ratio is the median of the per-repetition ratios with a paired-bootstrap 95% interval. The
 family's figure is the geometric mean of its read rows' medians.
@@ -74,17 +77,23 @@ def manifest(a):
     wide = [f'{FIELD}/{row}' for row in eight]
     off_rule = [f'{OFF_FIELD}/{row}' for row in OFF_ROWS]
     switch = ['--interreduction-team']
-    arms = [arm('z0', a.z0, [1], kernel + off_rule),
-            arm('off', a.team, [1], off_rule),
-            arm('team', a.team, [1], kernel, switch),
-            arm('z0-w8', a.z0, [8], wide),
-            arm('off-w8', a.team, [8], wide),
-            arm('team-w8', a.team, [8], wide, switch)]
+    if a.part == 'guard':
+        instances = [i for i in instances if i['name'] in kernel]
+        arms = [arm('z0', a.z0, [1], kernel), arm('team', a.team, [1], kernel, switch)]
+        workers = [1]
+    else:
+        workers = [1, 8]
+        arms = [arm('z0', a.z0, [1], kernel + off_rule),
+                arm('off', a.team, [1], off_rule),
+                arm('team', a.team, [1], kernel, switch),
+                arm('z0-w8', a.z0, [8], wide),
+                arm('off-w8', a.team, [8], wide),
+                arm('team-w8', a.team, [8], wide, switch)]
     print(json.dumps(dict(
         schema='bench-job-manifest-v1', mode=a.mode,
         context=dict(issue=1655, agent=a.agent, job=a.job),
         arms=arms, instances=instances,
-        run=dict(workers=[1, 8], cpus='8-23', repetitions=a.repetitions, interleave='rotate',
+        run=dict(workers=workers, cpus='8-23', repetitions=a.repetitions, interleave='rotate',
                  seeds=[0], retries=0, mode_wait_seconds=3600,
                  limits=dict(wall_seconds=330, kill_after_seconds=30, rss_bytes=17179869184,
                              live_bytes=None, output_bytes=1073741824))), indent=1))
@@ -96,7 +105,7 @@ class Read:
         self.least = None
 
     def clean(self, field, row, name, key='ns'):
-        return {r['rep']: r[key] for r in self.records
+        return {(r['job'], r['rep']): r[key] for r in self.records
                 if (r['field'], r['row'], r['arm']) == (field, row, name)
                 and r['complete'] and not r['flagged'] and r[key]}
 
@@ -222,6 +231,7 @@ def main():
     m.add_argument('--repetitions', type=int, default=11)
     m.add_argument('--mode', default='dev')
     m.add_argument('--job', default='1655-pinned')
+    m.add_argument('--part', choices=('all', 'guard'), default='all')
     e = sub.add_parser('extract')
     e.add_argument('paths', nargs='+')
     t = sub.add_parser('tables')
