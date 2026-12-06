@@ -4,6 +4,7 @@
     read.py inputs   --catalog FILE --inputs DIR
     read.py manifest off-arm  --inputs DIR --z0 BIN --p BIN --p-commit HASH --agent ID
     read.py manifest adoption --inputs DIR --z0 BIN --p BIN --p-commit HASH --agent ID
+    read.py manifest corrective --inputs DIR --z0 BIN --p BIN --p-commit HASH --agent ID
     read.py extract  JOB_DIR... records.jsonl.gz
     read.py tables   records.jsonl.gz
 
@@ -11,7 +12,10 @@
 one worker on the six BabyBear rows of `../1602-main-vs-z0/chain.py`. `adoption` is the pinned
 read: Z0, P with `--no-band-cascade` and P with `--band-cascade` at 1, 8 and 16 workers on the
 kernel rows at 2³¹ − 1 and at KoalaBear, so the switch's effect is read from one binary and the
-gate's ratios against Z0 come from the same job. `inputs` writes one `record.json` a row from a
+gate's ratios against Z0 come from the same job. `corrective` is the same job on a `main` where
+package E keeps the cascade's rows and S's parallel symbolic stage is on (the corrective
+iteration, the note's §7): its gate is read off ÷ on, so that it credits the band alone, and Z0
+is the guard's baseline only. `inputs` writes one `record.json` a row from a
 catalog `m34_matrix --catalog` reads.
 
 A ratio is the median of the per-repetition ratios with a paired-bootstrap 95% interval. Flagged
@@ -175,16 +179,17 @@ def adoption(ok, read, cells, counts):
             s = [statistics.median([r['ns'] / 1e9 for r in ok[(read, field, row, a, w)]] or [math.nan])
                  for a in ('z0', 'p-off', 'p-on')]
             print(f'| {field} | {row} | {w} | ' + ' | '.join(f'{x:.3f}' for x in s) + ' |')
+    gate_num = 'p-off' if 'corrective' in read else 'z0'
     print('\n### The gate\n')
     print(f'A family passes when the geometric mean of its read rows is at least {BAR:.2f} and no '
           'read row is below 1.00. One row a family is read, so the mean is the row.\n')
-    print('| Field | Family | `z0` ÷ `p-on`, 8 workers | Passes |')
+    print(f'| Field | Family | `{gate_num}` ÷ `p-on`, 8 workers | Passes |')
     print('|---|---|--:|---|')
     passed = collections.defaultdict(int)
     for field in dict.fromkeys(f for f, _ in cells):
         fam = collections.defaultdict(list)
         for f, row in cells:
-            ci = ratio(ok, read, f, row, 'z0', 'p-on', 8)
+            ci = ratio(ok, read, f, row, gate_num, 'p-on', 8)
             if f == field and ci is not None:
                 fam[m38i.family(row)].append(ci.median)
         for name, values in fam.items():
@@ -211,7 +216,7 @@ def main():
     i.add_argument('--catalog', type=pathlib.Path, required=True)
     i.add_argument('--inputs', type=pathlib.Path, required=True)
     m = sub.add_parser('manifest')
-    m.add_argument('read', choices=('off-arm', 'adoption'))
+    m.add_argument('read', choices=('off-arm', 'adoption', 'corrective'))
     m.add_argument('--inputs', type=pathlib.Path, required=True)
     m.add_argument('--z0', required=True)
     m.add_argument('--p', required=True)
