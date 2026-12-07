@@ -15,7 +15,7 @@ while IFS= read -r -d '' path; do
         tools/ci-scope.sh|.github/workflows/*)
             rust=true; docs=true; comparand=true ;;
         README.md|docs/guide/*.md) docs=true ;;
-        docs/*.md|research/*.md|CHANGELOG.md|CLAUDE.md) ;;
+        docs/*.md|research/*.md|CHANGELOG.md|changelog.d/*.md|CLAUDE.md) ;;
         *) rust=true; docs=true ;;
     esac
 done

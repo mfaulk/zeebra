@@ -31,6 +31,9 @@ check "$docs" README.md
 check "$docs" docs/guide/f4.md
 # Research prose needs provenance checks without compiling Rust.
 check "$prose" docs/research/classical-benchmarks.md research/competitive/CURATION.md
+# A changelog fragment is prose; anything else in that directory fails closed.
+check "$prose" changelog.d/1710-fragments.md CHANGELOG.md
+check "$code" changelog.d/1710.txt
 # Changed measurement records still exercise their Rust validation.
 check "$code" research/competitive/results/history.json
 # Mixed source and prose changes retain full coverage.
