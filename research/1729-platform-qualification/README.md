@@ -5,7 +5,8 @@ commands and the rule are in [`docs/guide/benchmarking.md`](../../docs/guide/ben
 *Whole-box sessions* and *Enforcing a memory ceiling*. This directory holds no timing: nothing here
 was measured for speed, and the solver rows are milliseconds long by choice.
 
-**Measured at:** Zeebra `d69e7886`, the branch commit that adds `m34_matrix --require-pinned`.
+**Measured at:** Zeebra `d69e7886` (tag `measured/1729-qualification`), the branch commit that
+adds `m34_matrix --require-pinned`, before the branch was rebased onto #1741.
 `m34_matrix` was built in the worktree at that commit with
 `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build -j24 --release --features research-sigf4 --example m34_matrix`;
 the tools are the same commit's plus the uncommitted guide text. Machine: the bench host
