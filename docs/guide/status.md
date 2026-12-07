@@ -8,8 +8,9 @@ under [`docs/research/`](../research/).
 ## Competitive standing
 
 The figures from M36 on are of the exact dispatcher, `GradedEngine::Adaptive`
-(`m34_matrix --engine adaptive`), which is opt-in: `F4Options::default()` and the command line
-run conventional F4 until #1354 decides the default ([F4 guide](f4.md#through-the-conventional-entry-points)).
+(`m34_matrix --engine adaptive`). Since M40 (#1354) it is the default: `F4Options::default()` and
+the command line run it ([F4 guide](f4.md#through-the-conventional-entry-points)). Before M40 they
+ran conventional F4.
 
 Zeebra is competitive but does not lead. It has outperformed Singular on benchmarks such as
 Katsura-11 and random MQ systems. The [competitive board](../../research/competitive/COMPETITIVE.md)
@@ -25,6 +26,29 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M40**, [the serial stages](../MILESTONE-SERIAL-STAGES.md#13-integration-report-1657), reported
+  as *X31 narrowed*: five changes adopted and the exact dispatcher made the default (measured at
+  `420b39ee`, untouched BabyBear rows, bench host, both sides built with `--release`, grobx
+  0.202.1, three repetitions a cell):
+  - Symbolic preprocessing, the parallel cascade's band, the cascade's kept rows and final
+    interreduction now run on the worker team, all on by default. This read is the first of the
+    combined default. Paired against the milestone's frozen baseline it is 1.29–2.41× faster at
+    8 workers on every row, and 1.001–1.024× at one worker. Peak memory at 8 workers is up to
+    1.22× the baseline's (Eco-13).
+  - With each engine at its fastest count, the exact dispatcher is 1.01–1.57× behind grobx's
+    exact arm on ten rows. It is ahead on Katsura-13 (0.87) and Noon-10 (0.27), and Noon-9 is at
+    1.66. M39 read 2.0–3.0× on twelve. Regime means: Chandrasekhar-H 1.48, Katsura and Eco 1.14,
+    dense MQ 1.10.
+  - 8 workers are faster than one on every row (0.20–0.78 of the one-worker time); Eco was slower
+    at 8 than at 1.
+  - At one worker it is 0.96–1.60× behind grobx's exact arm (Noon-10 0.31), as before: the
+    milestone did not build for one worker.
+  - At 2⁶⁴ − 59 no row is slower than the baseline at one worker (0.987–1.030). With each engine at
+    its fastest count Zeebra is ahead on ten of eleven rows (0.19–0.78), Noon-9 aside (1.46).
+  - Bookkeeping is the largest part still on one thread: 56% of Chandrasekhar-H 13's 8-worker call.
+  - Against msolve 0.11.0 at GF(65521), exact against exact, process wall on both sides (reported):
+    Zeebra's command line is 0.23–0.70 of msolve's time at one worker on ten of twelve rows and
+    0.60–0.87 with each at its fastest count. Cyclic-7 and Cyclic-8 are 2.6–14.4× behind.
 - **M39**, [bands, row reuse and where the workers stall](../MILESTONE-BAND-ELIMINATION.md#13-integration-report-1610),
   reported as *band*: one change adopted (measured at `55320494`, untouched BabyBear rows, bench
   host, both sides built with `--release`, grobx 0.202.1):
