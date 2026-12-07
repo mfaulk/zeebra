@@ -115,10 +115,10 @@ pub(super) fn cmp<const N: usize>(
 
 /// The pending queue's key for `sig`: its degree, or under `<pot` its index then its degree, so
 /// the queue's least key is always the least signatures' batch.
-pub(super) fn queue_key<const N: usize>(sig: &Signature<N>) -> u64 {
+pub(super) fn queue_key<const N: usize>(sig: &Signature<N>) -> (u32, u64) {
     match active().module {
-        ModuleOrder::Pot => (u64::from(sig.index) << 40) | sig.degree(),
-        _ => sig.degree(),
+        ModuleOrder::Pot => (sig.index, sig.degree()),
+        _ => (0, sig.degree()),
     }
 }
 

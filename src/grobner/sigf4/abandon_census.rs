@@ -240,6 +240,8 @@ mod tests {
         let options = SigF4Options {
             workers: 3,
             parallel_cascade: true,
+            // Compare only promotions from abandoned batches with the promotion total.
+            keep_cascade: false,
             ..SigF4Options::default()
         };
         let (basis, statistics) = sig_f4_reported(&system, order, &options);
