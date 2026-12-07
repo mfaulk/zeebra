@@ -6,6 +6,7 @@ both keep re-exporting these names so their campaigns replay unchanged. A child 
 killed controller does not leave a measurement running on reserved CPUs behind it.
 """
 import ctypes
+import importlib.util
 import json
 import os
 import signal
@@ -16,6 +17,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location('attempt_cgroup', ROOT / 'tools/attempt_cgroup.py')
+attempt_cgroup = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(attempt_cgroup)
 FIRST_CPU = 8
 _PR_SET_PDEATHSIG = 1
 
@@ -118,7 +122,7 @@ PERF = '/usr/bin/perf'
 PERF_PARANOID = Path('/proc/sys/kernel/perf_event_paranoid')
 PERF_EVENTS = 'cycles,task-clock'
 CLOCK_PERF, CLOCK_SAMPLED, CLOCK_SNAPSHOT = 'perf-cycles', 'sampled', 'snapshot'
-RUNNER_WRAPPERS = frozenset({'taskset', 'timeout', 'time'})
+RUNNER_WRAPPERS = frozenset({'taskset', 'timeout', 'time', 'systemd-run'})
 
 
 def perf_permitted(paranoid_text):
@@ -272,7 +276,7 @@ class CycleCounter(threading.Thread):
 
 
 def run_child(argv, cpus, timeout_s, kill_after_s=60, guard=None, should_stop=None, stop_grace_s=10,
-              scratch_dir=None, rss_reporter=None, perf=None):
+              scratch_dir=None, rss_reporter=None, perf=None, cgroup=None):
     """One child under `taskset -c cpus timeout --signal=INT`, with `cpu-context` before and after.
 
     With `rss_reporter` (a GNU time path, see `gnu_time`) the binary runs under it, and
@@ -282,6 +286,11 @@ def run_child(argv, cpus, timeout_s, kill_after_s=60, guard=None, should_stop=No
 
     With `perf` (a path, see `perf_stat`) a `CycleCounter` attaches to the solver, and `perf` in the
     result holds its counts and `effective_khz`; otherwise it is None.
+
+    With `cgroup` (`{unit, memory_max_bytes}`, #1729) the whole command runs in one transient scope
+    whose memory cap covers every process it starts (tools/attempt_cgroup.py), and `cgroup` in the
+    result is that scope's record; otherwise it is None. Making the scope is inside
+    `process_wall_ns`: tens of milliseconds, which a row timed in minutes does not see.
 
     `guard` is `(comm, cmdline-substring, ceiling_kb)` for `tools/rss-guard.sh`. `should_stop` is
     polled every 0.2 s; once it returns true the child gets SIGINT, then SIGKILL after
@@ -296,9 +305,15 @@ def run_child(argv, cpus, timeout_s, kill_after_s=60, guard=None, should_stop=No
         # binary still receives the INT, and time reports once it exits.
         reporter = [rss_reporter, '-f', '%M', '-o', report.name] if rss_reporter else []
         started = time.perf_counter_ns()
-        child = subprocess.Popen(['taskset', '-c', cpus, 'timeout', '--signal=INT', f'--kill-after={kill_after_s}s',
+        scope, watch_cgroup = [], None
+        if cgroup is not None:
+            scope = attempt_cgroup.prefix(cgroup['unit'], cgroup['memory_max_bytes'], cgroup.get('slice'))
+        child = subprocess.Popen([*scope, 'taskset', '-c', cpus, 'timeout', '--signal=INT', f'--kill-after={kill_after_s}s',
                                   str(timeout_s), *reporter, *map(str, argv)], stdout=out, stderr=err,
                                  preexec_fn=_die_with_parent)
+        if cgroup is not None:
+            watch_cgroup = attempt_cgroup.Watch(cgroup['unit'], cgroup['memory_max_bytes'])
+            watch_cgroup.start()
         sampler = Sampler(cpus)
         sampler.start()
         counter = None
@@ -334,6 +349,10 @@ def run_child(argv, cpus, timeout_s, kill_after_s=60, guard=None, should_stop=No
         _, status, usage = os.wait4(child.pid, 0)
         wall = time.perf_counter_ns() - started
         done.set()
+        cgroup_record = None
+        if cgroup is not None:
+            cgroup_record = attempt_cgroup.settle(cgroup['unit'], cgroup['memory_max_bytes'], watch_cgroup,
+                                                  slice_=scope[scope.index('--slice') + 1])
         # At once: with the tree reaped, a later search could only find an unrelated process.
         cycles = counter.finish() if counter is not None else None
         child.returncode = os.waitstatus_to_exitcode(status)
@@ -360,4 +379,5 @@ def run_child(argv, cpus, timeout_s, kill_after_s=60, guard=None, should_stop=No
                                 minflt=usage.ru_minflt, inblock=usage.ru_inblock, oublock=usage.ru_oublock),
                     rss_guard_rc=guard_rc, rss_guard_stderr=guard_err, before=before, after=after,
                     freq=summarize_freq(sampler.samples), perf=cycles, stopped=stopped.is_set(),
+                    cgroup=cgroup_record,
                     stdout=out.read(), stderr=err.read())
