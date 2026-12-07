@@ -18,10 +18,12 @@ Many examples need a feature flag. `cargo` names the missing one if you leave it
 | `research-sigf4` | the signature-F4 studies |
 | `research-zdd` | `zdd_normal_forms` |
 
-Use `--release` for development runs. Published figures and head-to-heads against other engines
-are built with `--profile release-fat`; see
-[`docs/guide/benchmarking.md`](../docs/guide/benchmarking.md). Each file's opening doc comment
-gives its arguments. `support/` holds modules shared by several examples and is not an example.
+Use `--release` for everything, published figures and head-to-heads against other engines
+included (#1459); see [`docs/guide/benchmarking.md`](../docs/guide/benchmarking.md). Each file's
+opening doc comment gives its arguments. `support/` holds modules that examples include with
+`#[path]` and is not an example. Only `timing.rs` is widely shared (36 examples);
+`symbolic_team.rs` and `basis_digest.rs` have three users each, and the other seven files each
+belong to one example.
 
 ## Getting started
 
@@ -210,7 +212,7 @@ gives its arguments. `support/` holds modules shared by several examples and is 
 | `sat_algebra` | What SAT costs and offers against Zeebra's algebra on Boolean systems. |
 | `membership_witness` | Certifying a submitted basis, with and without membership witnesses. |
 | `m33_qualify` | One fresh-process solve for M33's correctness and regression campaigns. |
-| `m34_matrix` | One fresh-process solve of a corpus record by one portfolio arm. |
+| `m34_matrix` | The live matrix harness, not an M34 relic: one fresh-process solve of a corpus record by one portfolio arm. Merge-gate and milestone reads build it ([development guide](../docs/guide/development.md)). |
 | `feature_costs` | What each cheap input feature costs beside the cheapest solve. |
 
 ## External engines and corpora

@@ -93,44 +93,53 @@ differential-tool = []
 
 # Opt-in work/GCD-size diagnostics and owned FGLM executor measurements.
 # Production defaults stay unchanged; diagnostic scopes must also be explicitly enabled.
+# Standing: the work counters F4, linalg and GCD share; `tools/ci-research.sh` runs a set on it.
 research-work = []
 
 # Research-only multirow (band) sparse pivot reuse for #715. Compiled out by default; with the
 # feature on, the production single-row path stays selected unless a caller opts in per thread.
+# Owner: #715
 research-multirow = []
 
 # Research-only signature-compatible F4 engine for #857 (RFC `docs/research/signature-f4-rfc.md`).
 # An isolated module behind its own entry point; the shipping F4 never reads it. Needs the
 # dependency-free `external-runners` corpus types for its pinned correctness constructions.
+# Standing: makes the default graded engine's module and knobs public; sigf4 instruments need it.
 research-sigf4 = ["external-runners"]
 
 # #902's replay of the cross-target cascade (`sigf4::replay`): engine call sites that record each
 # batch's dependency trace when a recording is active; and #933's replay of the symbolic closure
 # (`sigf4::symbolic_replay`). Separate so the plain research engine compiles none of it.
+# Owner: #902, #933
 research-sigf4-replay = ["research-sigf4"]
 
 # #901's instrument: per-batch reducer-block / cross-target-cascade split of the signature engine's
 # elimination, and clocks on the engine's unstaged glue. Off in every timed binary.
+# Owner: #901
 research-sigf4-split = ["research-sigf4"]
 
 # #936's instrument: which signature-basis elements the rewrite and syzygy criteria and the batch
 # matrices consult, the syzygy-store call log and its offline replay. Off in every timed binary.
+# Owner: #936
 research-sigf4-usage = ["research-sigf4"]
 
 # #1194's counting study: the module and rewrite orders of the RB framework (`sigf4::variants`),
 # chosen per serial run. Its comparison reads a thread-local, so it is off in every timed binary.
+# Owner: #1194
 research-sigf4-variants = ["research-sigf4"]
 
 # #1031's reduced-multiple reuse census (`grobner::reuse_census`): replays every batch with its
 # reducer block as built and tail-reduced, on the signature engine (opt-in per run) and, through
 # a batch observer, the conventional one. Off in every timed binary. Also #1198's count for a dense
 # tail store over irreducible monomials (`sigf4::tail_store`), which reduces nothing.
+# Owner: #1031, #1198
 research-reuse = ["research-sigf4", "research-work"]
 
 # #1075's adjacent-round census (`sigf4::adjacent`): a previous-batch buffer of each row's run-wide
 # monomial ids, counted (`Count`) or served in place of the products and interning (`Reuse`), and
 # the same from a flat arena found by lead column (`FlatCount`, `Flat`). Opt-in per run; off in every
 # shipping binary.
+# Owner: #1075
 research-adjacent = ["research-sigf4"]
 
 # #1296's run-test census (`sigf4::run_test`): per batch, the runs of targets that admit one reducer
@@ -138,51 +147,61 @@ research-adjacent = ["research-sigf4"]
 # combinations cost when reduced for real. Serial cascade only; off in every timed binary.
 # Also #1184 item 2's count (`sigf4::row_sketch`): a per-row sketch zero test that follows each
 # row's admissible pivots, and what keeping the sketch current costs.
+# Owner: #1296, #1184
 research-run-test = ["research-sigf4"]
 
 # #1414's count (`sigf4::lane_census`): rows and entries the serial signature cascade converts into
 # and out of lane form, the batches the reuse rule keeps on field rows, and the lane kernel's work
 # by arm, on TSC clocks. Opt-in per thread; off in every timed binary.
+# Owner: #1414
 research-lane-census = ["research-sigf4"]
 
 # #1606's band census (`sigf4::band_census`): the serial cascade's products by pivot source and
 # arm, the reducer reads four adjacent targets share, the same with the reducer-block pass run
 # first at one worker, and the band traces #1607's kernel replays. Opt-in per thread; off in every
 # timed binary.
+# Owner: #1606
 research-band-census = ["research-lane-census"]
 
 # #1636's count (`sigf4::symbolic_census`): the signature engine's symbolic preprocessing by the
 # round of its closure each unit of work falls in, with the monomial table's inserts beside its
 # lookups. Opt-in per thread; off in every timed binary.
+# Owner: #1636
 research-symbolic-census = ["research-sigf4"]
 
 # #1637's count (`sigf4::abandon_census`): for every batch the parallel cascade finishes and the
 # engine abandons at a promotion, the cascade's uncounted products and how many of its rows the
 # serial pass changed. Keeps a copy of an abandoned batch's rows; off in every timed binary.
+# Owner: #1637
 research-abandon-census = ["research-sigf4"]
 
 # #1638's count (`sigf4::stage_census`): final interreduction and bookkeeping by part, each part
 # clocked, with the units of each that wait on no other. Replays every insertion round's
 # syzygy-store calls four times over; off in every timed binary.
+# Owner: #1638
 research-stage-census = ["research-sigf4"]
 
 # #1653's round table (`sigf4::table_rounds`): readers of the run-wide monomial table that write
 # nothing, the one-thread merge of what a round's readers deferred, and the replay of a lookup
 # trace (`sigf4::table_trace`) on them and on the shipped lookups. The engine reads none of it.
+# Owner: #1653
 research-table-rounds = ["research-sigf4"]
 
 # #1653's capture: the monomial table records its own lookup stream, inside
 # `sigf4::table_trace::record` or to the file `ZEEBRA_TABLE_TRACE` names. A lock a lookup; never
 # in a timed binary, the replay screen included.
+# Owner: #1653
 research-table-trace = ["research-table-rounds"]
 
 # #1654's count (`sigf4::cascade_census`): the parallel cascade's pivot applications by pass,
 # source and arm, and the reads four claims of a worker, or four adjacent targets, would share.
 # Logs every application of a counted batch; off in every timed binary.
+# Owner: #1654
 research-cascade-census = ["research-lane-census"]
 
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
+# Owner: #1168
 research-zdd = []
 
 # #1574: `m34_matrix` compiles only the (field, variable count) shapes of M38's kernel rows, 12 of
@@ -197,7 +216,6 @@ m34-narrow-shapes = []
 proptest = ["dep:proptest"]
 
 [dependencies]
-lazy_static = "1.4.0"
 pest = "2.7"
 pest_derive = "2.7"
 # Optional: the `proptest` feature implements `Arbitrary` for the public types, so a downstream
@@ -421,7 +439,7 @@ test = false
 # development read. Verified with `cargo build --profile bench -v`: the library compiles with
 # `-C linker-plugin-lto -C codegen-units=16` and each binary links with `-C lto=thin`.
 #
-# A published figure is not taken under this profile; see `release-fat`.
+# From #1459 a published figure is taken under this profile too; see `release-fat`.
 [profile.release]
 lto = "thin"
 codegen-units = 16

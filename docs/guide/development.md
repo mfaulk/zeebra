@@ -246,6 +246,28 @@ under its own feature, and a new `research-*` feature needs a set of its own;
 `Swatinem/rust-cache` saves caches only from `main` (scheduled runs included): PR saves overflowed
 the repository's 10 GB cache quota and evicted `main`'s, which every PR restores from.
 
+### Retiring a research instrument
+
+A `research-*` feature is an instrument for one study, and it costs every later change: `cfg`
+sites to read around in the engine, a module to keep compiling, and a nightly runner that rebuilds
+the crate. So it leaves with its study.
+
+- **Adding one.** The comment above the feature in `Cargo.toml` names the issue it serves,
+  `# Owner: #1234` (several: `#1234, #1250`). A feature tied to no single issue says
+  `# Standing: <reason>` instead. `tools/check-research-features.py` fails CI without one of them.
+- **Closing the study.** The pull request that lands the note under `docs/research/` and closes
+  the owner issue also deletes the instrument: its module, its `cfg` sites, the feature, its set in
+  `tools/ci-research.sh` and the matrix entry. The note records the last commit that carried the
+  instrument, so a later study can read it or bring it back from there.
+- **Keeping one past its issue** takes a reason a reader can check, written beside the owner:
+  `# Kept: #1607's kernel replays these traces`. "Might be useful" is not one; git keeps the code.
+
+`python3 tools/check-research-features.py --online` asks GitHub for each owner's state and prints
+the audit as a table: exit 1 names every feature whose owners are all closed with no `Kept:` line,
+exit 2 means an issue could not be read, which is not a clean audit. Run it when closing a study
+issue and at milestone integration. It is not a CI gate yet: when the rule was written 15 of the
+19 features were past their issue, and #1303 is the audit that retires or justifies them.
+
 The suite runs under Nextest in debug on every code change and under `ci-release` nightly. Both
 matter: release arithmetic has `debug-assertions` and `overflow-checks` disabled. The nightly
 optimized and smoke jobs override `ci-release` with `CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3` and
@@ -312,8 +334,9 @@ Release compilation and execution are separate steps. Cargo's HTML build-timing 
 uploaded as `release-build-timings` and `debug-build-timings` from nightly runs. Compare compiler
 time plus test time when tuning a CI profile. Shared runners provide CI latency evidence, not
 publishable algebra benchmark measurements. Local `cargo bench` and `cargo test --release` use
-`release` (ThinLTO, 16 codegen units); a figure for publication comes from a `--profile release-fat`
-build ([Build configuration](#build-configuration)).
+`release` (ThinLTO, 16 codegen units), and so does a figure for publication: everything is built
+with `--release` (#1459), and `release-fat` only when the owner asks for a final read
+([Build configuration](#build-configuration)).
 
 The benchmark smoke run executes because compilation alone missed a setup panic in #586.
 `cargo bench --profile ci-release -- --test` executes each case once and takes no samples;
@@ -409,8 +432,8 @@ runnable when its commit becomes a measurement baseline. Documentation-only PRs 
 to the allowlist above; a changed benchmark source always selects the full suite.
 
 CI never publishes benchmark figures: `--test` executes each case once without sampling. Real
-measurements run under `tools/benchlock.sh`: a `release-fat` build on a quiet machine for a published
-absolute figure, or a `release` build on a reserved CCD (`tools/bench-reserve.sh`) for an
+measurements run under `tools/benchlock.sh` from a `--release` build (#1459): on a quiet machine
+for a published absolute figure, or on a reserved CCD (`tools/bench-reserve.sh`) for an
 interleaved development A/B ratio — see `docs/guide/benchmarking.md`, *Reserved CCDs* and *Which
 profile a figure is built with*.
 
@@ -884,7 +907,8 @@ walks `pageInfo.hasNextPage`, and a walk it cannot finish — no cursor to resum
 `ZB_ORIENT_MAX_PAGES` pages (default 20) — is status **2**, never a short list. Silent truncation
 was the bug, so the only safe way to be incomplete is loudly.
 
-The release job also runs the ignored reduced-batch resource regression on every Rust PR. It
+The nightly release job (`release-tests`, which no PR run includes) also runs the ignored
+reduced-batch resource regression. It
 checks the measured 109-element basis under the recommended live budget and confirms that an
 explicit historical 20-million-entry cap still refuses. The debug suite leaves that workload
 ignored for cost; run it locally with the command in

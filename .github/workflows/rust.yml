@@ -433,6 +433,8 @@ jobs:
           python3 tools/test/records-inventory-test.py
           python3 tools/test/changelog-test.py
           python3 tools/changelog.py check
+          python3 tools/test/check-research-features-test.py
+          python3 tools/check-research-features.py
 
       - name: Sage interface formats and exit statuses
         if: ${{ !cancelled() }}
