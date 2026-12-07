@@ -31,4 +31,16 @@ python3 research/1705-crypto-field-read/manifest.py --catalog $W/catalog.json --
 tools/bench-job submit --unattended $W/manifest.json
 ```
 
-msolve and Singular at the three 31-bit fields are a second job, not yet written.
+## Second job: msolve and Singular
+
+`97afbc9f8db2`, submitted 2026-12-07 unattended: #1351's task T1 (exact reduced basis) on the 21
+rows at BabyBear, KoalaBear and Mersenne31. M40 I's `zeebra` command line (`--engine adaptive`)
+and msolve 0.11.0 (`-l 2`) at 1 and 8 threads, Singular 4.4.1 `std` at 1, 3 repetitions.
+`comparands.py` writes it, reusing #1351's inputs, command lines and answer digests:
+
+```sh
+python3 research/1705-crypto-field-read/comparands.py manifest --catalog $W/catalog.json \
+  --inputs $W/comparand-inputs --cli <M40 I zeebra> --msolve <msolve 0.11.0> \
+  --singular /usr/bin/Singular --agent "$(scripts/agent/zb-claim.sh id)" > $W/comparands.json
+tools/bench-job submit --unattended $W/comparands.json
+```
