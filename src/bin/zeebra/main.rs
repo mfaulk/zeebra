@@ -560,7 +560,7 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
     // The width the solver runs at: one more than the input's for saturation.
     let width = run_variables.len();
 
-    let (f4_options, fglm_options) = engine_options(&arguments);
+    let (f4_options, fglm_options) = engine_options(arguments);
     let mut solver = ZeebraSolver::new()
         .with_f4_options(f4_options)
         .with_fglm_options(fglm_options)
