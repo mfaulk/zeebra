@@ -101,9 +101,10 @@ research-work = []
 # Owner: #715
 research-multirow = []
 
-# Research-only signature-compatible F4 engine for #857 (RFC `docs/research/signature-f4-rfc.md`).
-# An isolated module behind its own entry point; the shipping F4 never reads it. Needs the
-# dependency-free `external-runners` corpus types for its pinned correctness constructions.
+# The signature engine (`grobner::sigf4`, RFC `docs/research/signature-f4-rfc.md`) is compiled into
+# every build as the default graded engine. This feature makes the module public and compiles its
+# research knobs (`carry`, `handover`, fault injection, the pinned `corpus`). Needs the
+# dependency-free `external-runners` corpus types for the pinned correctness constructions.
 # Standing: makes the default graded engine's module and knobs public; sigf4 instruments need it.
 research-sigf4 = ["external-runners"]
 

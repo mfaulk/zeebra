@@ -1,7 +1,7 @@
-//! Research-only signature-compatible F4 (#857, RFC `docs/research/signature-f4-rfc.md` design 1):
-//! batched F4-RB under Schreyer shifted signatures, sig-lead-ratio rewriting, Koszul and zero-row
-//! syzygies plus the product criterion, serial regular elimination, then the shipping
-//! interreduction. Isolated from the shipping F4: nothing on that path reads this module.
+//! Signature-compatible F4 (#857, RFC `docs/research/signature-f4-rfc.md` design 1), the default
+//! graded engine: batched F4-RB under Schreyer shifted signatures, sig-lead-ratio rewriting, Koszul
+//! and zero-row syzygies plus the product criterion, regular elimination, then interreduction.
+//! [`dispatch`] routes [`crate::grobner::f4_signature`] and the default graded route here.
 //!
 //! Correctness rests on Lairez Thm 62 (Algorithm 8): every row is reduced only by rows of strictly
 //! smaller signature, a batch's rows are processed in increasing signature order, and its results
@@ -9,11 +9,10 @@
 //! [`crate::grobner::f4()`]'s coefficient for coefficient. Under graded-lex a run may instead
 //! end in conventional F4 over its elements (#1140, `lead_ideal.rs`), which returns the same
 //! basis because the elements lie in the input ideal.
-
 //!
-//! Compiled into every build for [`crate::grobner::f4_signature`] and the default graded engine
-//! (#905, #1354); this module and its research knobs are public only under `research-sigf4`.
-#![cfg_attr(not(feature = "research-sigf4"), allow(dead_code))]
+//! The crate re-exports the entry points and option types. `research-sigf4` makes this module
+//! public and compiles its research knobs; the census and replay submodules have features of
+//! their own.
 
 #[cfg(feature = "research-abandon-census")]
 pub mod abandon_census;
@@ -27,11 +26,13 @@ mod capacity_tests;
 pub mod carry;
 #[cfg(feature = "research-cascade-census")]
 pub mod cascade_census;
-#[cfg(all(test, feature = "research-sigf4"))]
+#[cfg(test)]
 mod cascade_tests;
 mod claim;
 #[cfg(feature = "research-sigf4")]
 pub mod corpus;
+#[cfg(all(test, feature = "external-runners", not(feature = "research-sigf4")))]
+mod corpus;
 pub mod dispatch;
 #[cfg(feature = "research-sigf4-usage")]
 pub mod early_stop;
@@ -67,7 +68,7 @@ pub mod table_trace;
 pub mod tail_store;
 #[cfg(feature = "research-sigf4-replay")]
 pub use engine::symbolic_replay;
-#[cfg(all(test, feature = "research-sigf4"))]
+#[cfg(test)]
 mod tests;
 #[cfg(feature = "research-sigf4-usage")]
 pub mod usage;
@@ -79,14 +80,15 @@ use std::time::Duration;
 use crate::{
     fields::KnownOrder,
     grobner::{
-        column_basis::ColumnBasis,
         f4::{F4Error, F4Limits, F4Options, F4Parallel, ParallelForward, ParallelSymbolic},
         randomized_output_check, OutputCheckOutcome, ProbabilisticBasis, ProbabilisticGuarantee,
         ProbabilisticRoute,
     },
     poly::MonomialOrder,
-    FiniteField, MultivariatePolynomial,
+    MultivariatePolynomial,
 };
+#[cfg(any(test, feature = "research-sigf4"))]
+use crate::{grobner::column_basis::ColumnBasis, FiniteField};
 
 /// #1410: software prefetch in the symbolic stage's monomial-table lookups
 /// ([`SigF4Options::table_prefetch`]). A hint never changes a lookup's answer.
@@ -832,6 +834,7 @@ pub struct SplitLog {
 /// # Errors
 /// [`SigF4Error::Unsupported`] for a non-graded order, or for `GradedLexicographic` without
 /// [`SigF4Options::allow_graded_lex`] (#961); [`SigF4Error::Budget`] for a crossed budget.
+#[cfg(any(test, feature = "research-sigf4"))]
 pub fn sig_f4<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
@@ -840,6 +843,7 @@ pub fn sig_f4<const N: usize, F: FiniteField>(
 }
 
 /// As [`sig_f4`] under `options`, with statistics returned even on refusal.
+#[cfg(any(test, feature = "research-sigf4"))]
 pub fn sig_f4_reported<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
@@ -857,6 +861,7 @@ pub fn sig_f4_reported<const N: usize, F: FiniteField>(
 /// same order. When final interreduction stays in the engine's columns, its reduced rows are
 /// returned as they are; a carry, a hand-off, an inconsistent input and the polynomial fallback
 /// build polynomials and convert them. Certification reads a copy as polynomials.
+#[cfg(any(test, feature = "research-sigf4"))]
 pub fn sig_f4_columns_reported<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,

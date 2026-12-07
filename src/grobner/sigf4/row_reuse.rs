@@ -16,6 +16,7 @@ use std::mem::size_of;
 
 /// The budget [`SigF4Options::row_reuse`](super::SigF4Options::row_reuse) is read at: 64 MiB of
 /// handles a batch.
+#[cfg(any(test, feature = "research-sigf4"))]
 pub const DEFAULT_BUDGET: usize = 64 << 20;
 
 /// The share of [`SigF4Options::max_live_bytes`](super::SigF4Options::max_live_bytes) the buffer

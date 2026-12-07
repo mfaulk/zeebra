@@ -21,6 +21,8 @@ path = "junit.xml"
 # uses, and the nightly optimized job runs them in seconds. One 27 s test stays in on purpose:
 # `differential::tests::test_every_committed_fixture_agrees`, so a pull request still checks the
 # default configuration against the recorded oracle.
+# The three `sigf4::cascade_tests` and `sigf4::tests` entries were timed on a laptop, at 8 s or more
+# there, when those modules joined the default-feature suite (#1708).
 #
 # A renamed test falls out of the filter and runs on pull requests again; that costs time and
 # hides nothing. Re-derive the list from a run's PASS lines when the job creeps back up.
@@ -54,7 +56,10 @@ not (
     | test(=grobner::f4::packed_residual::tests::test_random_batches_agree_and_every_tail_is_built)
     | test(=grobner::f4::tests::certification::test_certified_zeros_drops_on_affine_input_that_is_not_square)
     | test(=grobner::fglm::quotient_algebra::tests::test_adaptive_storage_is_never_the_larger_choice)
+    | test(=grobner::sigf4::cascade_tests::test_banded_claims_match_design_1_on_synthetic_lane_batches)
+    | test(=grobner::sigf4::cascade_tests::test_synthetic_batches_with_singular_rows_match_design_1)
     | test(=grobner::sigf4::dispatch::tests::test_entry_point_equals_shipping_f4_on_every_route)
+    | test(=grobner::sigf4::tests::test_the_kept_cascade_keeps_the_batches_counters_and_basis)
     | test(=grobner::solve_zero_dimensional::tests::test_neither_strategy_dominates)
     | test(=poly::multivariate::kronecker::tests::test_kronecker_agrees_with_the_materialising_reference)
     | test(=poly::univariate::berlekamp_massey::tests::test_berlekamp_massey_agrees_across_its_dispatch)

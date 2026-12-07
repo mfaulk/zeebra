@@ -29,6 +29,7 @@ impl<const N: usize> Signature<N> {
             .then(self.index.cmp(&other.index))
     }
 
+    #[cfg(any(test, feature = "research-sigf4"))]
     pub fn divides(&self, other: &Self) -> bool {
         self.index == other.index && divides(&self.mono, &other.mono)
     }
@@ -354,6 +355,7 @@ impl<const N: usize> SyzygyStore<N> {
             .sum()
     }
 
+    #[cfg(feature = "research-sigf4")]
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -379,6 +381,7 @@ impl<const N: usize> SyzygyStore<N> {
     }
 
     /// Insert `s` unless it is already covered; drops entries `s` divides. True if kept.
+    #[cfg(any(test, feature = "research-sigf4"))]
     pub fn insert(&mut self, s: Signature<N>, source: SyzygySource) -> bool {
         self.insert_counted(s, source, &mut InsertWork::default())
     }
