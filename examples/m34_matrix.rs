@@ -83,6 +83,8 @@
 //! `--task` (#1189) picks what the attempt computes. `gb`, the default, is the reduced grevlex
 //! basis. `lex` converts the engine's grevlex basis to the reduced lex basis by FGLM, inside what
 //! remains of the wall budget, and `basis_sha256` is then the lex basis' digest with order "lex".
+//! With `--stages`, both `lex` and `point` add an `fglm` object with the conversion route,
+//! fallback or cooperative stop, quotient dimension, operator counts and stage timings.
 //! `--engine sig-mc` (#1184) is the signature engine's Monte Carlo zero test, `sig_f4_monte_carlo`:
 //! `sig`'s options with the serial cascade and `SketchZeros` at its defaults, the seed as for
 //! `mc`. It is one worker only (#1496): above one, the call fails. `--sketches N` fixes the sketch vectors a
@@ -1862,7 +1864,10 @@ fn process_cpu() -> Option<Duration> {
 
 /// FGLM's options under `--conversion-dimension` and `--conversion-mb`.
 fn fglm_options(args: &Args) -> FglmOptions {
-    let mut options = FglmOptions::default();
+    let mut options = FglmOptions {
+        measure_stages: args.stages,
+        ..FglmOptions::default()
+    };
     if let Some(bytes) = args.memory_ceiling {
         options = options.with_memory_ceiling(bytes);
     }
@@ -1891,8 +1896,59 @@ fn finish_task<const N: usize, F: KnownOrder>(
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, String> {
     let clock = Instant::now();
     let control = FglmControl::unlimited().with_time_limit(args.wall.saturating_sub(spent));
-    let (lex, _) = fglm_to_lex_with_control(basis, ORDER, &fglm_options(args), &control);
+    let (lex, stats) = fglm_to_lex_with_control(basis, ORDER, &fglm_options(args), &control);
     staged.push(("fglm_ns", Json::nanos(clock.elapsed())));
+    if args.stages {
+        let timings = stats.timings;
+        staged.push((
+            "fglm",
+            Json::object([
+                (
+                    "route",
+                    lex.as_ref().map_or(Json::Null, |_| {
+                        Json::string(format!("{:?}", stats.conversion_route))
+                    }),
+                ),
+                (
+                    "wiedemann_fallback",
+                    stats
+                        .wiedemann_fallback
+                        .map_or(Json::Null, |reason| Json::string(format!("{reason:?}"))),
+                ),
+                (
+                    "stopped_at",
+                    stats
+                        .stopped_at
+                        .map_or(Json::Null, |stage| Json::string(format!("{stage:?}"))),
+                ),
+                ("quotient_dimension", Json::size(stats.quotient_dimension)),
+                ("operators_built", Json::size(stats.operators_built)),
+                ("operator_entries", Json::size(stats.operator_entries)),
+                (
+                    "operator_columns",
+                    Json::size(stats.border.operator_columns),
+                ),
+                ("unit_columns", Json::size(stats.border.standard_columns)),
+                ("operator_bytes", Json::size(stats.memory.operator_bytes)),
+                ("wiedemann_attempts", Json::size(stats.wiedemann_attempts)),
+                ("wiedemann_products", Json::size(stats.wiedemann_products)),
+                (
+                    "operator_construction_ns",
+                    Json::nanos(timings.operator_construction()),
+                ),
+                ("dependence_ns", Json::nanos(timings.dependence)),
+                ("scalar_sequence_ns", Json::nanos(timings.scalar_sequence)),
+                (
+                    "scalar_reconstruction_ns",
+                    Json::nanos(timings.scalar_reconstruction),
+                ),
+                (
+                    "scalar_certificate_ns",
+                    Json::nanos(timings.scalar_certificate),
+                ),
+            ]),
+        ));
+    }
     let lex = lex.map_err(|e| format!("{e:?}"))?;
     if task == Task::OnePoint {
         let clock = Instant::now();
@@ -3814,6 +3870,17 @@ mod tests {
                 "{engine}"
             );
         }
+    }
+
+    #[test]
+    fn lex_task_reports_conversion_route_and_dimension_with_stages() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let args = args(&["--task", "lex", "--stages"]).unwrap();
+        let out = solve(&record, &args).unwrap();
+        let report = field_of(&out, "fglm").unwrap();
+        assert_eq!(report.get("quotient_dimension").unwrap().to_json(), "4");
+        assert_eq!(report.get("route").unwrap().to_json(), "\"Classical\"");
+        assert_eq!(report.get("stopped_at").unwrap().to_json(), "null");
     }
 
     /// #1189: the point task returns a point of the system. Over 2^31 - 1, 3 x1^2 + x2 = 0 and
