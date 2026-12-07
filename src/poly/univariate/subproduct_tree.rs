@@ -73,8 +73,7 @@ pub(crate) const TREE_CROSSOVER_32_BIT: usize = 64;
 /// The same, for an element of 5 to 8 bytes.
 pub(crate) const TREE_CROSSOVER_64_BIT: usize = 128;
 
-/// The same, for an element wider than 8 bytes. Measured over BN254 `Fr`; the 16-byte
-/// `PrimeFieldElement128` is not separately measured and takes this figure.
+/// The same, for an element wider than 8 bytes. Measured over BN254 `Fr`.
 pub(crate) const TREE_CROSSOVER_WIDE: usize = 128;
 
 /// The measured crossover for `F`, the single source of truth for the dispatch.

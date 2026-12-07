@@ -540,7 +540,7 @@ impl PrimeModulus256 for Bls12_381FrModulus {
 /// The Proth prime 3*2^66 + 1 = 221360928884514619393, 68 bits.
 ///
 /// Occupies the low two limbs, which is the whole point: a modulus between 2^64 and 2^128 is
-/// served here rather than by the deprecated [`PrimeFieldElement128`](crate::fields::PrimeFieldElement128).
+/// served here, with no field type of its own.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 pub struct Proth68FrModulus;
 
@@ -554,9 +554,8 @@ pub type Bn254Fr = PrimeFieldElement256<Bn254FrModulus>;
 
 /// The field of order 3*2^66 + 1, the NTT-friendly 68-bit prime of two-adicity 66.
 ///
-/// The replacement for the deprecated
-/// [`Zp221360928884514619393`](crate::fields::Zp221360928884514619393), which is the same field
-/// over a `u128` that reduces by software long division. Same modulus, same arithmetic, and
+/// The replacement for `Zp221360928884514619393`, the same field over a `u128` that reduced by
+/// software long division and was removed in #1719. Same modulus, same arithmetic, and
 /// multiplication and inversion are faster by the factors recorded in
 /// `docs/guide/finite-fields.md`'s field table.
 pub type Proth68Fr = PrimeFieldElement256<Proth68FrModulus>;
@@ -1615,14 +1614,15 @@ mod tests {
         assert_eq!(found, by_evaluation);
     }
 
-    // === the 68-bit Proth prime, the migration target for the deprecated 128-bit field ===
+    // === the 68-bit Proth prime, which replaced the removed 128-bit field ===
     //
-    // `PrimeFieldElement128` is deprecated in favour of this type (#163). The deprecation is only
-    // honest if the replacement actually serves the one modulus the 128-bit field was declared
-    // for, so these three tests pin that: the modulus, agreement with the type being retired, and
-    // the two-adic structure that was the sole argument for keeping a 68-bit field at all.
+    // `PrimeFieldElement128` was deprecated in favour of this type (#163) and removed in #1719.
+    // These three tests pin that the replacement serves the one modulus the 128-bit field was
+    // declared for: the modulus, agreement with an independent implementation (`ark-ff`, where the
+    // removed type used to stand), and the two-adic structure that was the sole argument for
+    // keeping a 68-bit field at all.
 
-    /// The migration target is the same prime the deprecated 128-bit alias was declared over.
+    /// The migration target is the same prime the removed 128-bit alias was declared over.
     #[test]
     fn test_the_proth_68_modulus_is_three_times_two_to_the_66_plus_one() {
         // 3*2^66 + 1 = 12*2^64 + 1, so the limbs are exactly [1, 12, 0, 0].
@@ -1637,29 +1637,26 @@ mod tests {
         assert_eq!(Proth68Fr::order_limbs().len(), 2);
     }
 
-    /// Arithmetic over the migration target agrees with the deprecated 128-bit field it replaces.
+    /// Arithmetic over the 2-limb Proth prime agrees with the oracle on every field operation.
     #[test]
-    #[allow(deprecated)]
-    fn test_proth_68_agrees_with_the_deprecated_128_bit_field() {
-        use crate::fields::PrimeFieldElement128;
+    fn test_proth_68_arithmetic_agrees_with_the_oracle() {
+        fn ours(a: ArkProth68Fr) -> Proth68Fr {
+            let [low, high] = a.into_bigint().0;
+            Proth68Fr::from_canonical_limbs([low, high, 0, 0]).expect("reduced")
+        }
 
-        type Old = PrimeFieldElement128<221_360_928_884_514_619_393>;
-
-        // Operands are drawn once and handed to both fields through their decimal form, so the two
-        // sides are the same mathematical element however each represents it internally.
         let mut rng = StdRng::seed_from_u64(163);
-        for _ in 0..500 {
-            let a_old = <Old as FiniteField>::random(&mut rng);
-            let b_old = <Old as FiniteField>::random(&mut rng);
-            let a_new = <Proth68Fr as FiniteField>::from_str(&a_old.to_string()).expect("decimal");
-            let b_new = <Proth68Fr as FiniteField>::from_str(&b_old.to_string()).expect("decimal");
+        for case in 0..500 {
+            let a = ArkProth68Fr::from_le_bytes_mod_order(&random_bytes(&mut rng));
+            let b = ArkProth68Fr::from_le_bytes_mod_order(&random_bytes(&mut rng));
+            let (za, zb) = (ours(a), ours(b));
 
-            assert_eq!((a_old + b_old).to_string(), (a_new + b_new).to_string());
-            assert_eq!((a_old - b_old).to_string(), (a_new - b_new).to_string());
-            assert_eq!((a_old * b_old).to_string(), (a_new * b_new).to_string());
-            if !a_old.is_zero() {
-                assert_eq!(a_old.inverse().to_string(), a_new.inverse().to_string());
-                assert_eq!((b_old / a_old).to_string(), (b_new / a_new).to_string());
+            assert_eq!(ours(a + b), za + zb, "add, case {case}");
+            assert_eq!(ours(a - b), za - zb, "sub, case {case}");
+            assert_eq!(ours(a * b), za * zb, "mul, case {case}");
+            if let Some(inverse) = a.inverse() {
+                assert_eq!(ours(inverse), za.inverse(), "inverse, case {case}");
+                assert_eq!(ours(b / a), zb / za, "div, case {case}");
             }
         }
     }

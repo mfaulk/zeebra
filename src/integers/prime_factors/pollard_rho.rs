@@ -111,7 +111,6 @@ mod tests {
     #[test]
     fn test_pollards_rho() {
         // Depending on the initial point, the algorithm should return Some(1931), Some(7573), or None.
-        // let n = U256::from(14623463); // 1931 * 7573 = 14623463
         let n = BigUInt::new_from_u64(14623463); // 1931 * 7573 = 14623463
         assert_eq!(
             pollards_rho(&n, &BigUInt::new_from_u64(2)).unwrap(),
