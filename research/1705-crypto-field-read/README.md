@@ -15,6 +15,9 @@ The finding is [`docs/research/crypto-field-read.md`](../../docs/research/crypto
 | `tables.py` | `extract JOB_DIR records.jsonl.gz`, then `tables records.jsonl.gz > tables.md` |
 | `records.jsonl.gz` | one line per attempt of job `c9816dcd1a71` |
 | `tables.md` | the tables, generated |
+| `comparands.py` | the msolve and Singular job: `manifest`, `extract`, `tables` |
+| `comparand-records.jsonl.gz` | one line per attempt of job `97afbc9f8db2` |
+| `comparand-tables.md` | its tables, generated |
 
 ## Job
 
