@@ -30,6 +30,7 @@ exclude = [
     "/changelog.d",
     "/clippy.toml",
     "/docs/MILESTONE-*.md",
+    "/docs/agent-coordination.md",
     "/docs/research",
     "/research",
     "/scripts",
