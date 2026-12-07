@@ -33,7 +33,7 @@ pub(crate) const KARATSUBA_BASE_CASE_32_BIT: usize = 48;
 pub(crate) const KARATSUBA_BASE_CASE_64_BIT: usize = 16;
 
 /// The same, for an element wider than 8 bytes. Measured over BN254 `Fr`, where an element is 32
-/// bytes; the 16-byte `PrimeFieldElement128` is not separately measured and takes this figure.
+/// bytes.
 pub(crate) const KARATSUBA_BASE_CASE_WIDE: usize = 4;
 
 /// The measured schoolbook base case for `F`, the single source of truth for a dispatcher.

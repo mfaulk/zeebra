@@ -6,7 +6,7 @@
 //!
 //! The way round it is a **concrete local type** in the `Self` position. One invocation per field
 //! element *struct* rather than per field, because `PrimeFieldElement64<P>` is local for every `P`:
-//! six invocations below cover every prime, every binary modulus and every extension the crate
+//! five invocations below cover every prime, every binary modulus and every extension the crate
 //! names, including ones nobody has written an alias for yet.
 //!
 //! This module is impls and nothing else. It is here rather than beside the fields because it
@@ -24,16 +24,6 @@ use crate::{
 
 impl_left_scalar_mul!([const P: u32], PrimeFieldElement32<P>);
 impl_left_scalar_mul!([const P: u64], PrimeFieldElement64<P>);
-// `PrimeFieldElement128` is deprecated in favour of `PrimeFieldElement256` (#163), and the impl
-// stays while the type does: a deprecated type that silently lost `c * p` would break a caller for
-// a reason unrelated to the deprecation. The allow is on the invocation rather than the module, so
-// the next deprecated field type is a new decision rather than an inherited one.
-#[allow(deprecated)]
-mod deprecated_128 {
-    use crate::{fields::PrimeFieldElement128, impl_left_scalar_mul};
-
-    impl_left_scalar_mul!([const P: u128], PrimeFieldElement128<P>);
-}
 impl_left_scalar_mul!([M: PrimeModulus256], PrimeFieldElement256<M>);
 impl_left_scalar_mul!([const P: u64], BinaryFieldElement<P>);
 impl_left_scalar_mul!(
@@ -42,10 +32,9 @@ impl_left_scalar_mul!(
 );
 
 #[cfg(test)]
-#[allow(deprecated)]
 mod tests {
     use crate::{
-        fields::{Bn254Fr, Gf13Pow4, Gf256, KoalaBear, Zp13, Zp221360928884514619393},
+        fields::{Bn254Fr, Gf13Pow4, Gf256, KoalaBear, Zp13},
         linalg::{Matrix, Vector},
         FiniteField, Monomial, MultivariatePolynomial, UnivariatePolynomial,
     };
@@ -133,7 +122,6 @@ mod tests {
 
         covered::<KoalaBear>(); // PrimeFieldElement32
         covered::<Zp13>(); // PrimeFieldElement64
-        covered::<Zp221360928884514619393>(); // PrimeFieldElement128
         covered::<Bn254Fr>(); // PrimeFieldElement256
         covered::<Gf256>(); // BinaryFieldElement
         covered::<Gf13Pow4>(); // ExtensionFieldElement

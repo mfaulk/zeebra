@@ -473,15 +473,9 @@ fn bench_small_exponent_sites<F: FiniteField>(c: &mut Criterion, name: &str) {
     group.finish();
 }
 
-/// 3 * 2^66 + 1, a 68-bit Proth prime over the deprecated 128-bit field. It is the one arm of
-/// #160's A/B that still reached `pow` after that change, so it is kept here for continuity.
-#[allow(deprecated)]
-type Zp128 = zeebra::fields::PrimeFieldElement128<221360928884514619393>;
-
 fn benches(c: &mut Criterion) {
     bench_pow::<Mersenne31>(c, "p31_u32");
     bench_pow::<Zp18446744073709551557>(c, "p64");
-    bench_pow::<Zp128>(c, "p68");
     bench_pow::<Bn254Fr>(c, "p254_bn254");
 
     bench_power_permutation::<Mersenne31>(c, "p31_u32");

@@ -992,10 +992,9 @@ mod tests {
 
     /// An order above 2^64 reports both limbs, least significant first.
     #[test]
-    #[allow(deprecated)]
     fn test_a_wide_order_reports_both_limbs_little_endian() {
         // 3 * 2^66 + 1 = 12 * 2^64 + 1.
-        type F = crate::fields::PrimeFieldElement128<221360928884514619393>;
+        type F = crate::fields::Proth68Fr;
         assert_eq!(F::order_limbs(), &[1, 12]);
         assert_eq!(F::order_u128(), Some(221360928884514619393));
     }
@@ -1021,9 +1020,8 @@ mod tests {
     /// Against [`recursive_pow`] and not against `pow`, which since #181 *is* `pow_limbs` and so
     /// would make this tautological.
     #[test]
-    #[allow(deprecated)]
     fn test_pow_limbs_agrees_with_the_recursive_reference() {
-        type F = crate::fields::PrimeFieldElement128<221360928884514619393>;
+        type F = crate::fields::Proth68Fr;
         for value in [0u64, 1, 2, 3, 97, 12345] {
             let a = <F as FiniteField>::new(value);
             for exponent in [0u128, 1, 2, 3, 8, 17, 64, 255, 1 << 40, u64::MAX as u128] {
