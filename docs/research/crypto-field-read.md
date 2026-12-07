@@ -3,6 +3,7 @@
 **Status:** done, 2026-12-07. On the in-process call at eight threads, Zeebra is 1.10–1.71× slower
 than grobx's `exact_reduction` route on all 21 rows at BabyBear, KoalaBear and Mersenne31. At
 Goldilocks it takes 0.42–0.77 of grobx's time on 6 of 7 rows, and Noon-9 is 1.48× slower.
+**Verdict:** reference
 **Measured at:** Zeebra `420b39ee` (tag `measured/1657-f`), M40's F `m34_matrix` binary
 (sha256 `8450f544…`, `--release`, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`, `--engine adaptive`);
 grobx 0.202.1 `0ac297af` through `tools/external/grobx-driver`, M40 package A's binary

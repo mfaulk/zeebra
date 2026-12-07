@@ -14,6 +14,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 
 | | Document | Status |
 |---|---|---|
+| M41 | [Workstation Scale: Cryptographic Rows, 64 Cores, and the Limits That Stop Them](../MILESTONE-WORKSTATION-SCALE.md) | accepted 2026-12-07 with the default in each of §11's decisions; amended the same day (§11a): solving is reported on a defined clock, and the tiers… |
 | M40 | [The Serial Stages: Parallel Symbolic Preprocessing, a Banded Cascade, and One Default](../MILESTONE-SERIAL-STAGES.md) | reported 2026-12-06 as *X31 narrowed*: S, P, E, N and D adopted, workers pay and X31 narrowed met, X31 met missed (§13). |
 | M39 | [The 31-bit Engine: Bands, Row Reuse, and Where the Workers Stall](../MILESTONE-BAND-ELIMINATION.md) | reported 2026-12-05 as *band*: research delivered and the four-row band adopted (§13). |
 | M38 | [The Exact 31-bit Quadrant: the Call outside the Kernel, and the Sparse Arm](../MILESTONE-SPARSE-LANE.md) | reported 2026-12-04 as *research delivered*, with nothing adopted; the report is §13. |
@@ -40,7 +41,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (257)
+## Notes (258)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -99,6 +100,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [CPU performance review: SIMD, layout, locality and parallel execution (#1406)](cpu-performance-review.md) | #1406 |  | review and three bounded experiments, 2026-12-01. |
 | [The cross-library corpus: the same ideal in every engine, and the two ways that silently fails](cross-library-corpus.md) | #10 |  |  |
 | [A run test that crosses reducer signatures: counted, and rejected (#1319)](cross-reducer-run-test.md) | #1319 |  | M36 package C, the count. |
+| [The cryptographic-field read against grobx 0.202.1 (#1705)](crypto-field-read.md) | #1705 | reference | done, 2026-12-07. |
 | [One default engine: the opt-ins and what blocks each (#1354, item 1)](default-engine-inventory.md) | #1354 |  | inventory. |
 | [F4 degree by degree: the M22 baseline](degree-profiles.md) | #10 |  |  |
 | [The `DegreeSpread` refusal against the current signature engine (#1249, #1151)](degree-spread-dispatch.md) | #1249, #1151 |  | complete. |
