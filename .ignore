@@ -1,0 +1,31 @@
+# Search-tool ignore file (ripgrep, fd, and the editors and agents built on them). Not .gitignore:
+# everything named here is tracked. It keeps a repo-wide search for a symbol from returning
+# measurement records ahead of source. Each record directory's README, scripts and notes stay
+# searchable; to search the payloads on purpose, pass `--no-ignore`:
+#
+#     rg --no-ignore -g 'research/**' <pattern>
+
+# Record payloads: raw runs, journals, logs and catalogs.
+/research/**/*.gz
+/research/**/*.json
+/research/**/*.jsonl
+/research/**/*.log
+/research/**/*.tsv
+/research/**/*.csv
+/research/**/*.txt
+/research/**/*.stdout
+/research/**/*.stderr
+/research/**/*.time
+/research/**/*.line
+/research/**/*.sample
+/research/**/*.sha256
+/research/**/*.bandtrace
+/research/**/*.usage
+/research/**/*.asm
+/research/**/*.lock
+
+# Extensionless job transcripts.
+/research/concurrent-calibration/pilot/
+
+# The generated competitive board: 880 KB of table rows that match almost any system name.
+/research/competitive/COMPETITIVE.md
