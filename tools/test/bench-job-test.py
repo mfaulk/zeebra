@@ -1676,6 +1676,13 @@ class WholeBoxTest(unittest.TestCase):
         self.assertEqual(self.log(), ['reserve --whole-box', 'run 0-127 exclusive=1 reserved=yes', 'release --force'])
         self.assertEqual(json.loads(self.cli('status', job, '--json').stdout)['state'], 'done')
 
+    # The attempt's RSS ceiling reaches the solver through argv, for `m34_matrix --memory-ceiling` (#1730).
+    def test_argv_can_name_the_rss_ceiling(self):
+        m = self.whole_box()
+        m['arms'][0]['argv'] = ['--memory-ceiling', '{rss_bytes}']
+        cell = dict(arm='a', instance='i1', workers=1, seed=0, rep=0)
+        self.assertEqual(bj.argv(m, cell, Path('/job'))[1:], ['--memory-ceiling', str(GIB)])
+
     # A cgroup that ended an attempt at its cap reads as the memory ceiling, and as a campaign memory stop.
     def test_a_cgroup_cap_is_a_memory_stop(self):
         metadata = dict(exit=-9, stop=None, wall_seconds=1.0, process_wall_ns=10**9,

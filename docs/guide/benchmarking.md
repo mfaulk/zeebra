@@ -789,6 +789,10 @@ of the statement, 1 for any other and 2 for a request it cannot read.
   and a record made under it is labelled with its name.
 - **`flags` prints `run.limits` with a cgroup cap**, `memory_max_bytes`, 1/16 above `rss_bytes`
   (*Enforcing a memory ceiling*, below the guard's table).
+- **One ceiling, three readers.** An arm's argv may name the job's `rss_bytes` as `{rss_bytes}`, so
+  `m34_matrix --memory-ceiling {rss_bytes}` (#1730) derives the solver's own limits from the
+  ceiling the guard and the cgroup enforce. The tiers' explicit admission flags still stand where
+  a tier states them.
 - **These are budgets, not authorization.** A `selected` attempt needs the exclusive lock, `TMPDIR`
   off tmpfs and the owner's go-ahead for each run (#1441).
 

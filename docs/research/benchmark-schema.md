@@ -202,7 +202,7 @@ missing.
 | `run.repetitions`, `run.interleave`, `run.seeds` | *n* ≥ 1; `"rotate"` (the only rule); integer seeds, default `[0]` |
 | `run.retries` | extra tries for a `failed`, `timeout` or `rss-limit` attempt, default 0 |
 | `run.limits.wall_seconds`, `.kill_after_seconds` | the `timeout --signal=INT` cap and its `--kill-after` (default 60) |
-| `run.limits.rss_bytes`, `.live_bytes` | `rss-guard` ceiling (null: unguarded); the live-bytes limit for argv templates |
+| `run.limits.rss_bytes`, `.live_bytes` | `rss-guard` ceiling (null: unguarded), also `{rss_bytes}` in argv templates (#1729); the live-bytes limit for argv templates |
 | `run.limits.memory_max_bytes`, `.memory_headroom_bytes` | optional (#1729). The cap of the one cgroup each attempt runs in, over the solver and every descendant; an attempt that reaches it ends `rss-limit` with `cgroup.outcome: "memory-cap"` in its metadata. Free memory must cover the ceiling plus the headroom (default 8 GiB) before an attempt starts, else the job stops `memory-refused` |
 | `run.session` | optional; `"whole-box"` (#1729) is the only value. The job takes every CCD: it starts only inside the window declared with `bench-job window declare`, and must state `rss_bytes` or `memory_max_bytes` |
 | `run.placement`, `run.smt_workers` | optional (#1729). `"whole-ccd"` checks every attempt's CPUs against the topology and the runner's affinity: whole CCDs, SMT siblings idle, or the job stops `placement-refused`. A whole-box job is always checked. A worker count in `smt_workers` takes both threads of each core |

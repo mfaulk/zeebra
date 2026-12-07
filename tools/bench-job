@@ -632,7 +632,8 @@ def argv(m, cell, directory):
     values = dict(inst.get('params', {}), instance=inst['name'], input=str(input_path(directory, inst) or ''),
                   inputs={k: str(input_path(directory, inst, k)) for k in inst.get('inputs') or {}},
                   workers=cell['workers'], seed=cell['seed'], rep=cell['rep'], cpus=attempt_cpus(m, cell['workers']),
-                  wall_seconds=m['run']['limits']['wall_seconds'], live_bytes=m['run']['limits'].get('live_bytes'))
+                  wall_seconds=m['run']['limits']['wall_seconds'], live_bytes=m['run']['limits'].get('live_bytes'),
+                  rss_bytes=m['run']['limits'].get('rss_bytes'))
     try:
         return [str(binary_path(directory, arm)), *(a.format_map(values) for a in arm['argv'])]
     except (KeyError, IndexError, ValueError) as e:
