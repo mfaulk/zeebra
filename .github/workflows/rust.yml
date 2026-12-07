@@ -431,6 +431,8 @@ jobs:
           python3 tools/test/check-driver-profiles-test.py
           python3 tools/test/migrate-f4-options-test.py
           python3 tools/test/records-inventory-test.py
+          python3 tools/test/changelog-test.py
+          python3 tools/changelog.py check
           python3 tools/test/research-index-test.py
           python3 tools/research-index.py --check
 
