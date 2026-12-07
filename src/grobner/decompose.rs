@@ -52,20 +52,14 @@
 //! # Engines
 //!
 //! Each component runs the route the options select: conventional F4, or under
-//! [`GradedEngine::Adaptive`] the same dispatch [`f4_with_options`](super::f4_with_options) uses.
-//! The adaptive dispatch takes no observer, so under it `cancel` is honoured between components
-//! and in the fallback only.
+//! [`super::GradedEngine::Adaptive`] the same dispatch [`f4_with_options`](super::f4_with_options) uses.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::{
     grobner::{
-        f4::{
-            f4_observed_reported, f4_reported, BatchObserver, F4Error, F4Options, F4Statistics,
-            GradedEngine, MonicBasis, StopKind,
-        },
-        pairs::CriticalPair,
+        f4::{f4_cancellable_reported, F4Error, F4Options, F4Statistics, StopKind},
         planning::structure::{incidence, IncidenceComponent},
     },
     poly::MonomialOrder,
@@ -146,6 +140,26 @@ pub fn f4_decomposed<const N: usize, F: FiniteField>(
     Result<Vec<MultivariatePolynomial<N, F>>, F4Error>,
     DecomposeReport,
 ) {
+    match cancel {
+        Some(flag) => decompose(
+            generators,
+            order,
+            options,
+            Some(&|| flag.load(Ordering::Relaxed)),
+        ),
+        None => decompose(generators, order, options, None),
+    }
+}
+
+fn decompose<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &F4Options,
+    cancel: Option<&dyn Fn() -> bool>,
+) -> (
+    Result<Vec<MultivariatePolynomial<N, F>>, F4Error>,
+    DecomposeReport,
+) {
     let started = Instant::now();
     // Width is not needed here; a zero cap makes it free.
     let structure = incidence(generators, 0);
@@ -178,7 +192,7 @@ pub fn f4_decomposed<const N: usize, F: FiniteField>(
     let mut retained: Vec<MultivariatePolynomial<N, F>> = Vec::new();
     let mut retained_terms = 0usize;
     for (index, component) in structure.components.into_iter().enumerate() {
-        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        if cancel.is_some_and(|stop| stop()) {
             return (Err(F4Error::StoppedByObserver), report);
         }
         // F4 always reduces one batch before reading its clock, so a spent deadline is enforced
@@ -266,20 +280,15 @@ fn run<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
     options: &F4Options,
-    cancel: Option<&AtomicBool>,
+    cancel: Option<&dyn Fn() -> bool>,
 ) -> (
     Result<Vec<MultivariatePolynomial<N, F>>, F4Error>,
     F4Statistics,
 ) {
-    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+    if cancel.is_some_and(|stop| stop()) {
         return (Err(F4Error::StoppedByObserver), F4Statistics::default());
     }
-    match (options.reduction.graded_engine, cancel) {
-        (GradedEngine::Adaptive, _) | (_, None) => f4_reported(generators, order, options),
-        (GradedEngine::Conventional, Some(flag)) => {
-            f4_observed_reported(generators, order, options, &mut Cancel(flag))
-        }
-    }
+    f4_cancellable_reported(generators, order, options, cancel)
 }
 
 /// The caller's limits, less what earlier components spent.
@@ -336,16 +345,5 @@ impl<'a> Budget<'a> {
             .map(|limit| limit.saturating_sub(self.elements));
         options.limits.max_live_bytes = self.caller.limits.max_live_bytes - retained_bytes;
         options
-    }
-}
-
-/// Stops a conventional F4 run at its next batch once the flag is set.
-struct Cancel<'a>(&'a AtomicBool);
-
-impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Cancel<'_> {
-    fn batch(&mut self, _basis: &MonicBasis<N, F>, _pairs: &[CriticalPair<N>]) {}
-
-    fn should_stop(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
     }
 }

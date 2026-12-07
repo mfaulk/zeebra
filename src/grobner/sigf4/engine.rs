@@ -634,7 +634,7 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
     stats: &mut SigF4Statistics,
     exported: Option<&mut Option<Exported<N, F>>>,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error> {
-    run_as(generators, order, options, stats, exported, false).map(Output::into_polynomials)
+    run_as(generators, order, options, stats, exported, false, None).map(Output::into_polynomials)
 }
 
 /// [`run_to`] with the column-space interreduction's rows left as they are under `as_columns`
@@ -647,6 +647,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     stats: &mut SigF4Statistics,
     exported: Option<&mut Option<Exported<N, F>>>,
     as_columns: bool,
+    cancel: Option<&dyn Fn() -> bool>,
 ) -> Result<Output<N, F>, SigF4Error> {
     let started = Instant::now();
     #[cfg(feature = "research-sigf4-split")]
@@ -756,6 +757,9 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     let mut carried: Option<(u64, Vec<MultivariatePolynomial<N, F>>)> = None;
     #[cfg(feature = "research-sigf4")]
     let mut carry_stop = options.carry.map(super::carry::CarryStop::new);
+    if cancel.is_some_and(|stop| stop()) {
+        return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
+    }
     while let Some(degree) = engine.queue.keys().next().copied() {
         if let Some((clock, budget)) = wall {
             if engine.stats.batches > 0 && clock.elapsed() >= budget {
@@ -778,13 +782,17 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         let entries = engine.queue.remove(&degree).unwrap_or_default();
         engine.pending -= entries.len();
         stop.observe(degree, engine.new_leads);
-        if engine.batch(entries)? {
+        let unit = engine.batch(entries)?;
+        if cancel.is_some_and(|stop| stop()) {
+            return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
+        }
+        if unit {
             inconsistent = true;
             break;
         }
         let next = engine.queue.keys().next().copied();
         if stop.due(engine.new_leads, next, engine.pending) {
-            early = Some(engine.hand_off(generators, wall)?);
+            early = Some(engine.hand_off(generators, wall, cancel)?);
             break;
         }
         #[cfg(feature = "research-sigf4")]
@@ -821,7 +829,8 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         let clock = std::time::Instant::now();
         let remaining = wall.map(|(start, budget)| budget.saturating_sub(start.elapsed()));
         let f4_options = super::conventional_options(options, remaining);
-        let (result, f4_stats) = crate::grobner::f4::f4_reported(&seed, order, &f4_options);
+        let (result, f4_stats) =
+            crate::grobner::f4::f4_cancellable_reported(&seed, order, &f4_options, cancel);
         stats.carry = Some(super::carry::CarryReport {
             degree,
             seed: seed.len(),
