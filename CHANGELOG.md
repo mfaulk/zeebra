@@ -7,6 +7,8 @@ change to `y` may break the public API.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
 ### Added
 
 - `SigF4Options::interreduction_team` and `F4Lanes::signature_interreduction_team` (#1655): the
@@ -624,6 +626,7 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.6.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.6.0
 [0.5.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.5.0
 [0.4.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.4.0
 [0.3.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.3.0
