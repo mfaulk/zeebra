@@ -1427,6 +1427,267 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual(doc['cells'][0]['n'], 1)
 
 
+# A reservation that knows the whole-box mode: `status` reports it, and every call is logged with
+# whether the box was reserved when it was made.
+WHOLE_BOX_RESERVE = ('#!/bin/sh\ncase "$1" in\n'
+                     '  status) if [ -e "$WB_STATE" ]; then echo "status=reserved mode=whole-box"; exit 0; fi\n'
+                     '    echo status=released; exit 1 ;;\n'
+                     '  reserve) echo "reserve $2" >>"$WB_LOG"; [ -z "${WB_RESERVE_RC:-}" ] || exit "$WB_RESERVE_RC"\n'
+                     '    : >"$WB_STATE"; exit 0 ;;\n'
+                     '  release) echo "release $2" >>"$WB_LOG"; rm -f "$WB_STATE"; exit 0 ;;\n'
+                     '  run) ;;\n  *) exit 64 ;;\nesac\n'
+                     'echo "run $3 exclusive=${ZEEBRA_BENCH_RESERVE_EXCLUSIVE:-} '
+                     'reserved=$([ -e "$WB_STATE" ] && echo yes || echo no)" >>"$WB_LOG"\n'
+                     '[ -z "${WB_RUN_RC:-}" ] || exit "$WB_RUN_RC"\n'
+                     'shift 3\nexec "$@"\n')
+ANNOUNCE = '#!/bin/sh\necho "$1|$2|$3" >>"$ANNOUNCE_LOG"\nexit "${ANNOUNCE_RC:-0}"\n'
+GIB = 1 << 30
+
+
+class WholeBoxTest(unittest.TestCase):
+    """#1729: whole-box sessions, placement, the memory check and the window, over a synthetic
+    topology shaped like the bench host (8 CCDs of 8 cores, siblings 64 above)."""
+    tearDown = BenchJobTest.tearDown
+    manifest = BenchJobTest.manifest
+    submit = BenchJobTest.submit
+    cli = BenchJobTest.cli
+    job = BenchJobTest.job
+    state = BenchJobTest.state
+
+    def setUp(self):
+        BenchJobTest.setUp(self)
+        sysfs = self.tmp / 'sys'
+        sysfs.mkdir()
+        (sysfs / 'online').write_text('0-127\n')
+        for c in range(128):
+            (sysfs / f'cpu{c}/cache/index3').mkdir(parents=True)
+            (sysfs / f'cpu{c}/topology').mkdir()
+            (sysfs / f'cpu{c}/cache/index3/id').write_text(f'{c % 64 // 8}\n')
+            (sysfs / f'cpu{c}/topology/thread_siblings_list').write_text(f'{c % 64},{c % 64 + 64}\n')
+        for name, text in (('wb-reserve.sh', WHOLE_BOX_RESERVE), ('announce.sh', ANNOUNCE)):
+            (self.tmp / name).write_text(text)
+            (self.tmp / name).chmod(0o755)
+        self.meminfo = self.tmp / 'meminfo'
+        self.memory(100)
+        self.env.update(ZEEBRA_BENCH_RESERVE_SYS=str(sysfs), ZEEBRA_BENCH_PLACEMENT_ALLOWED='0-127',
+                        ZEEBRA_BENCH_JOB_RESERVE=str(self.tmp / 'wb-reserve.sh'),
+                        ZEEBRA_BENCH_JOB_ANNOUNCE=str(self.tmp / 'announce.sh'),
+                        ZEEBRA_BENCH_JOB_MEMINFO=str(self.meminfo), WB_STATE=str(self.tmp / 'wb-state'),
+                        WB_LOG=str(self.tmp / 'wb-log'), ANNOUNCE_LOG=str(self.tmp / 'announce-log'))
+        os.environ.update(self.env)
+
+    def memory(self, gib):
+        self.meminfo.write_text(f'MemTotal:       527413268 kB\nMemAvailable:   {gib * GIB // 1024} kB\n')
+
+    def window(self, start=-3600, end=3600):
+        at = lambda s: (bj.datetime.datetime.now(bj.datetime.timezone.utc)
+                        + bj.datetime.timedelta(seconds=s)).isoformat(timespec='seconds')
+        self.jobs.mkdir(exist_ok=True)
+        w = dict(schema=bj.WINDOW_SCHEMA, start=at(start), end=at(end), tracker=1738, note=None,
+                 declared_by='test', declared_at=at(0))
+        (self.jobs / 'whole-box-window.json').write_text(json.dumps(w))
+        return w
+
+    def whole_box(self, workers=(1, 8), **run):
+        m = self.manifest(instances=(('i1', ['ok']),), reps=1)
+        limits = dict(m['run']['limits'], rss_bytes=GIB, **run.pop('limits', {}))
+        m['run'].update(dict(dict(session='whole-box', cpus='0-127', workers=list(workers)), **run), limits=limits)
+        return m
+
+    def log(self, name='wb-log'):
+        path = self.tmp / name
+        return path.read_text().splitlines() if path.exists() else []
+
+    def events(self):
+        return [line.split('|')[0] for line in self.log('announce-log')]
+
+    # A whole-box job states its ceiling, and its session, placement and SMT counts are checked at submit.
+    def test_submit_checks_the_session_keys(self):
+        m = self.whole_box()
+        m['run']['limits']['rss_bytes'] = None
+        self.assertIn('memory ceiling', self.submit(m).stderr)
+        self.assertIn('run.session', self.submit(self.whole_box(session='half-box')).stderr)
+        self.assertIn('smt_workers', self.submit(self.whole_box(smt_workers=[128])).stderr)
+        self.assertEqual(self.submit(self.whole_box(workers=(1, 64, 128), smt_workers=[128])).returncode, 0)
+        # 16 workers on one CCD's 16 threads pair every worker with another on its core.
+        paired = self.whole_box(workers=(16,), cpus='0-7,64-71')
+        r = self.submit(paired)
+        self.assertEqual(r.returncode, 64)
+        self.assertIn('SMT siblings must stay idle', r.stderr)
+
+    # Outside a declared window nothing starts: not `run`, not the queue, and nothing is reserved or announced.
+    def test_no_start_outside_a_window(self):
+        job = self.job(self.whole_box())
+        r = self.cli('run', job, check=3)
+        self.assertIn('no whole-box window is declared', r.stderr)
+        r = self.cli('run', '--next', check=1)
+        self.assertIn('stays queued', r.stderr)
+        self.window(start=600, end=4000)
+        self.assertIn('opens at', self.cli('run', job, check=3).stderr)
+        self.window(start=-4000, end=-600)
+        self.assertIn('closed at', self.cli('run', job, check=3).stderr)
+        self.assertEqual(json.loads(self.cli('status', job, '--json').stdout)['state'], 'queued')
+        self.assertEqual((self.log(), self.events()), ([], []))
+
+    # An attempt that could outrun the window does not start in it.
+    def test_an_attempt_must_fit_the_window(self):
+        job = self.job(self.whole_box())
+        self.window(end=20)
+        self.assertIn('would outrun the window', self.cli('run', job, check=3).stderr)
+        self.assertEqual(self.log(), [])
+
+    # Inside a window the session announces, reserves every CCD, runs under the exclusive lock,
+    # releases and announces the end; each attempt records its mask, the window and the ceiling.
+    def test_a_session_reserves_announces_and_releases(self):
+        w = self.window()
+        job = self.job(self.whole_box())
+        self.cli('run', job, check=0)
+        self.assertEqual(self.log(), ['reserve --whole-box', 'run 0-127 exclusive=1 reserved=yes', 'release --force'])
+        self.assertEqual(self.events(), ['start', 'end'])
+        self.assertIn('Every CCD is released', self.log('announce-log')[1])
+        self.assertFalse((self.tmp / 'wb-state').exists())
+        attempts = self.state(job)['attempts']
+        self.assertEqual([a['status'] for a in attempts], ['ok'] * 4)
+        session = next(a['metadata']['session'] for a in attempts if a['cell']['workers'] == 8)
+        self.assertEqual(session['window'], dict(start=w['start'], end=w['end'], tracker=1738))
+        self.assertEqual(session['memory'], dict(ceiling_bytes=GIB, headroom_bytes=bj.MEMORY_HEADROOM,
+                                                 available_bytes=100 * GIB))
+        self.assertEqual(session['placement'], dict(mask='0-7', cpus=8, ccds=[0], smt='idle', rule='whole-ccd',
+                                                    launch_affinity='0-127'))
+
+    # A runner that fails still gives the box back and says so.
+    def test_a_failed_runner_releases_the_box(self):
+        self.window()
+        job = self.job(self.whole_box())
+        self.env['WB_RUN_RC'] = '9'
+        self.cli('run', job, check=9)
+        self.assertEqual(self.log()[-1], 'release --force')
+        self.assertEqual(self.events(), ['start', 'end'])
+        self.assertIn('runner rc 9', self.log('announce-log')[1])
+
+    # A reservation that cannot be taken ends the session with a release and an announced end.
+    def test_a_failed_reserve_releases_and_announces(self):
+        self.window()
+        job = self.job(self.whole_box())
+        self.env['WB_RESERVE_RC'] = '2'
+        self.assertIn('reserve --whole-box rc 2', self.cli('run', job, check=3).stderr)
+        self.assertEqual(self.log(), ['reserve --whole-box', 'release --force'])
+        self.assertEqual(self.events(), ['start', 'end'])
+
+    # A start that cannot be announced reserves nothing.
+    def test_no_reservation_without_an_announcement(self):
+        self.window()
+        job = self.job(self.whole_box())
+        self.env['ANNOUNCE_RC'] = '1'
+        self.assertIn('could not announce', self.cli('run', job, check=3).stderr)
+        self.assertEqual(self.log(), [])
+
+    # Memory short of the ceiling plus headroom refuses the session before it reserves.
+    def test_memory_is_checked_against_the_ceiling(self):
+        self.window()
+        job = self.job(self.whole_box(limits=dict(memory_max_bytes=96 * GIB)))
+        r = self.cli('run', job, check=3)
+        self.assertIn('100.0 GiB available, and the attempt needs its 96.0 GiB ceiling plus 8.0 GiB', r.stderr)
+        self.assertEqual(self.log(), [])
+        self.memory(104)
+        self.assertEqual(bj.memory_check(bj.load_manifest(self.jobs / job))[0], None)
+        self.meminfo.unlink()
+        self.assertIn('could not be read', bj.memory_check(bj.load_manifest(self.jobs / job))[0])
+
+    # A capped attempt that finds memory short is journaled `memory-refused`, which `resume` may continue.
+    def test_a_capped_attempt_is_refused_when_memory_is_short(self):
+        m = self.manifest(instances=(('i1', ['ok']),), reps=1)
+        m['run']['limits']['memory_max_bytes'] = 200 * GIB
+        job = self.job(m)
+        self.cli('run', job, check=3)
+        stop = self.state(job)['stop']
+        self.assertEqual((stop['reason'], stop['ceiling_bytes'], stop['available_bytes']),
+                         ('memory-refused', 200 * GIB, 100 * GIB))
+        self.assertEqual(json.loads(self.cli('status', job, '--json').stdout)['state'], 'refused')
+        self.assertIn('memory-refused', bj.RESUMABLE_STOPS)
+
+    # A 64-worker launch confined to two CCDs fails placement validation and runs nothing.
+    def test_a_confined_launch_fails_placement(self):
+        m = self.manifest(instances=(('i1', ['ok']),), reps=1)
+        m['run'].update(placement='whole-ccd', cpus='0-63', workers=[64])
+        job = self.job(m)
+        self.env['ZEEBRA_BENCH_PLACEMENT_ALLOWED'] = '8-23,72-87'
+        r = self.cli('run', job, check=3)
+        stop = self.state(job)['stop']
+        self.assertEqual((stop['reason'], stop['launch_affinity']), ('placement-refused', '8-23,72-87'))
+        self.assertIn('outside the launch affinity 8-23,72-87 (32 CPUs)', stop['problem'])
+        self.assertEqual(self.state(job)['attempts'], [])
+        self.assertIn('placement-refused', r.stderr)
+
+    # A window that closes between attempts stops the job as `window-closed`, not as a failure.
+    def test_a_closing_window_stops_between_attempts(self):
+        m = self.whole_box()
+        self.window()
+        self.assertEqual(bj.start_refusal(m, 1)['kind'], 'whole-box')
+        self.window(end=30)
+        refusal = bj.start_refusal(m, 1)
+        self.assertEqual(refusal['refused'], 'window-closed')
+        self.assertIn('window-closed', bj.RESUMABLE_STOPS)
+
+    # The window: declared with an announcement, shown with three outcomes, and cleared.
+    def test_window_declare_show_clear(self):
+        self.assertEqual(self.cli('window', 'show').returncode, 1)
+        self.cli('window', 'declare', '--start', '2026-01-01T00:00:00Z', '--end', '2999-01-01T00:00:00Z',
+                 '--tracker', '1738', '--note', 'package A', check=0)
+        self.assertEqual(self.events(), ['window declared'])
+        shown = self.cli('window', 'show', check=0)
+        self.assertEqual(json.loads(shown.stdout)['tracker'], 1738)
+        self.assertEqual(self.cli('quiet-needed', check=0).stdout.split()[0], 'whole-box')
+        self.cli('window', 'clear', check=0)
+        self.assertEqual(self.cli('window', 'show').returncode, 1)
+        self.cli('window', 'declare', '--start', '2026-01-02T00:00:00Z', '--end', '2026-01-01T00:00:00Z',
+                 '--tracker', '1738', check=64)
+        self.cli('window', 'declare', '--start', '2026-01-01T00:00:00', '--end', '2026-01-02T00:00:00',
+                 '--tracker', '1738', check=64)
+        self.env['ANNOUNCE_RC'] = '1'
+        self.cli('window', 'declare', '--start', '2026-01-01T00:00:00Z', '--end', '2999-01-01T00:00:00Z',
+                 '--tracker', '1738', check=2)
+        self.assertFalse((self.jobs / 'whole-box-window.json').exists())
+        (self.jobs / 'whole-box-window.json').write_text('{"schema": "other"}')
+        self.assertEqual(self.cli('window', 'show').returncode, 2)
+
+    # A whole-box reservation no session holds is released by `window sweep`; a held one is left.
+    def test_sweep_releases_an_orphaned_whole_box(self):
+        self.window()
+        self.assertEqual(self.cli('window', 'sweep', check=0).stdout.strip(), 'nothing to release')
+        (self.tmp / 'wb-state').write_text('')
+        lock = open(self.jobs / 'whole-box.lock', 'a')
+        bj.fcntl.flock(lock, bj.fcntl.LOCK_EX)
+        self.assertEqual(self.cli('window', 'sweep', check=0).stdout.strip(), 'nothing to release')
+        lock.close()
+        self.assertIn('released an orphaned', self.cli('window', 'sweep', check=0).stdout)
+        self.assertEqual((self.log(), self.events()), (['release --force'], ['end']))
+
+    # `drain` holds an unattended whole-box job outside a window and takes no reservation for it.
+    def test_drain_holds_a_whole_box_job_outside_a_window(self):
+        path = self.tmp / 'manifest.json'
+        path.write_text(json.dumps(self.whole_box()))
+        job = self.cli('submit', '--unattended', str(path), check=0).stdout.split()[-1]
+        r = self.cli('drain', '--once', check=1)
+        self.assertIn('held: no whole-box window is declared', r.stdout)
+        self.assertEqual(self.log(), [])
+        self.window()
+        self.cli('drain', '--once', check=0)
+        self.assertEqual(self.log(), ['reserve --whole-box', 'run 0-127 exclusive=1 reserved=yes', 'release --force'])
+        self.assertEqual(json.loads(self.cli('status', job, '--json').stdout)['state'], 'done')
+
+    # A cgroup that ended an attempt at its cap reads as the memory ceiling, and as a campaign memory stop.
+    def test_a_cgroup_cap_is_a_memory_stop(self):
+        metadata = dict(exit=-9, stop=None, wall_seconds=1.0, process_wall_ns=10**9,
+                        guard=dict(wall_seconds=30, rss_guard_rc=0),
+                        cgroup=dict(outcome='memory-cap', stopped_by='watcher', descendants_left=0))
+        self.assertEqual(bj.classify(metadata), 'rss-limit')
+        outcome = bj.selection_outcome('rss-limit', metadata, {}, 30)
+        self.assertEqual(bj.campaign_class(outcome, {})['class'], 'memory-stop')
+        metadata['cgroup']['outcome'] = 'within-cap'
+        self.assertEqual(bj.classify(metadata), 'failed')
+
+
 class DrainPassTest(unittest.TestCase):
     def drain(self, queue, arrivals=None, held=None, ends=None):
         """`drain_pass` over a scripted queue. `arrivals[n]` are the jobs submitted once `n` jobs have

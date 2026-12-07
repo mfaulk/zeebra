@@ -9,6 +9,9 @@
     tools/bench-job unattended <job-id> [--off]   let `drain` run this job, or withdraw it
     tools/bench-job drain [--once] [--poll SECONDS]      run the unattended jobs, oldest first (#1563)
     tools/bench-job quiet-needed                  exit 0 and list the publication jobs a build would hold
+    tools/bench-job window declare --start T --end T --tracker N [--note TEXT]   a whole-box window (#1729)
+    tools/bench-job window show                   rc 0 inside a window, 1 outside or none, 2 unreadable
+    tools/bench-job window clear | sweep          withdraw it | release a whole box no session holds
     tools/bench-job report <job-id> [--json] [--baseline ARM] [--bound 1.05] [--references refs.json]
     tools/bench-job scoreboard <job-id> [--machine NAME] [--scored ARM] [--references refs.json]
                                [--attempt-digests digests.json] [--append history.json]
@@ -21,6 +24,11 @@ the CCD-scoped benchlock for the whole job, and a SIGKILLed runner loses at most
 flight, which `resume` re-runs because its exit never became durable. `drain` is the one
 long-lived process: it starts those runners for the jobs marked unattended and holds no state of
 its own, so killing it loses nothing.
+
+A manifest with `run.session: "whole-box"` (#1729) takes every CCD, so it runs only inside the
+window declared with `window declare`: `run`, `run --next`, `resume` and `drain` all refuse outside
+one. The session announces its start and end on the window's tracker, reserves the whole box, and
+releases it however the runner ends.
 """
 import argparse
 import datetime
@@ -48,6 +56,13 @@ DEFAULT_ROOT = '/buildcache/bench-jobs'
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._/-]*$')
 HEX = re.compile(r'^[0-9a-f]+$')
 RETRYABLE = ('failed', 'timeout', 'rss-limit')
+SESSIONS = ('whole-box',)
+PLACEMENTS = ('whole-ccd',)
+# Stops that record the machine's state at the time, not a verdict on the job: `resume` continues.
+RESUMABLE_STOPS = ('mode-refused', 'window-closed', 'memory-refused', 'placement-refused')
+WINDOW_SCHEMA = 'whole-box-window-v1'
+# Free memory an attempt needs beyond its ceiling: the harness, the page cache its inputs use.
+MEMORY_HEADROOM = 8 << 30
 # docs/research/adaptive-selection-contracts.md §2 (#1004).
 TASK_CONTRACTS = ('T-GB', 'T-GB-conv', 'T-RAD', 'T-PT1', 'T-PTALL', 'T-ALG')
 EXIT_REFUSED, EXIT_CANCELLED, EXIT_BUSY, EXIT_USAGE = 3, 4, 75, 64
@@ -66,6 +81,8 @@ aj = _module('attempt_journal', TOOLS / 'external' / 'attempt_journal.py')
 campaign = _module('bench_campaign', TOOLS / 'bench_campaign.py')
 bc = _module('bench_contamination', TOOLS / 'bench_contamination.py')
 bs = _module('bench_stats', TOOLS / 'bench_stats.py')
+bp = _module('bench_placement', TOOLS / 'bench_placement.py')
+ac = campaign.attempt_cgroup
 
 
 class JobError(Exception):
@@ -321,6 +338,20 @@ def validate(m):
         _require(arm.get('instances') is None or (isinstance(arm['instances'], list) and arm['instances']
                                                   and set(arm['instances']) <= names),
                  f'arm {arm["name"]}: instances must be a non-empty list of instance names')
+    _require(run.get('session') is None or run['session'] in SESSIONS, f'run.session must be one of {SESSIONS}')
+    _require(run.get('placement') is None or run['placement'] in PLACEMENTS,
+             f'run.placement must be one of {PLACEMENTS}')
+    smt = run.get('smt_workers', [])
+    _require(isinstance(smt, list) and set(smt) <= set(workers), 'run.smt_workers must be a subset of run.workers')
+    for key in ('memory_max_bytes', 'memory_headroom_bytes'):
+        _require(limits.get(key) is None or (isinstance(limits[key], int) and not isinstance(limits[key], bool)
+                                             and limits[key] > 0), f'run.limits.{key} must be a positive integer')
+    _require(run.get('session') != 'whole-box' or memory_ceiling(m),
+             'a whole-box job states its memory ceiling: run.limits.rss_bytes or memory_max_bytes')
+    if placement_of(m):
+        for w in workers:
+            problem = placement_problem(m, w)
+            _require(problem is None, f'run.placement: {problem}')
     _require(isinstance(run.get('repetitions'), int) and run['repetitions'] > 0, 'run.repetitions must be >= 1')
     _require(run.get('interleave', 'rotate') == 'rotate', 'run.interleave supports only "rotate"')
     _require(all(isinstance(s, int) for s in run.get('seeds', [0])), 'run.seeds must be integers')
@@ -379,6 +410,183 @@ def _inputs(inst):
 
 def attempt_cpus(m, workers):
     return compress_cpus(expand_cpus(m['run']['cpus'])[:workers])
+
+
+def placement_of(m):
+    """`whole-ccd` when the job's attempts are checked against the topology (#1729): asked for, or
+    implied by a whole-box session."""
+    run = m['run']
+    return run.get('placement') or ('whole-ccd' if run.get('session') == 'whole-box' else None)
+
+
+def placement_problem(m, workers, allowed=None):
+    """Why an attempt of `workers` is not on whole CCDs with its SMT siblings idle (or, for a count
+    in `run.smt_workers`, on whole cores), or None. With `allowed`, the launch's affinity, a CPU the
+    runner cannot reach is a finding too: `taskset` would drop it without a word."""
+    try:
+        topo = bp.topology()
+    except bp.TopologyError as e:
+        return str(e)
+    return bp.placement_problem(expand_cpus(m['run']['cpus'])[:workers], workers, topo, allowed,
+                                smt=workers in m['run'].get('smt_workers', []))
+
+
+def placement_record(m, workers, allowed):
+    cpus = expand_cpus(m['run']['cpus'])[:workers]
+    return dict(bp.describe(cpus, bp.topology(), workers in m['run'].get('smt_workers', [])),
+                rule=placement_of(m), launch_affinity=bp.compress(allowed))
+
+
+def memory_ceiling(m):
+    """The most an attempt may hold: the cgroup's cap where there is one, else the RSS guard's."""
+    limits = m['run'].get('limits') or {}
+    return limits.get('memory_max_bytes') or limits.get('rss_bytes')
+
+
+def checks_memory(m):
+    return m['run'].get('session') == 'whole-box' or bool(m['run']['limits'].get('memory_max_bytes'))
+
+
+def available_memory():
+    """`MemAvailable` in bytes, or None when it cannot be read. It already leaves out tmpfs pages:
+    /tmp on the bench host is RAM, and a full one is memory an attempt cannot have."""
+    try:
+        text = Path(os.environ.get('ZEEBRA_BENCH_JOB_MEMINFO', '/proc/meminfo')).read_text()
+    except OSError:
+        return None
+    found = re.search(r'^MemAvailable:\s+(\d+) kB', text, re.M)
+    return int(found[1]) * 1024 if found else None
+
+
+def memory_check(m):
+    """(problem or None, record) for starting an attempt now against its ceiling."""
+    ceiling = memory_ceiling(m)
+    headroom = m['run']['limits'].get('memory_headroom_bytes', MEMORY_HEADROOM)
+    available = available_memory()
+    record = dict(ceiling_bytes=ceiling, headroom_bytes=headroom, available_bytes=available)
+    if available is None:
+        return 'MemAvailable could not be read', record
+    if available < ceiling + headroom:
+        return (f'{available / 2**30:.1f} GiB available, and the attempt needs its {ceiling / 2**30:.1f} GiB '
+                f'ceiling plus {headroom / 2**30:.1f} GiB'), record
+    return None, record
+
+
+# ------------------------------------------------------------------------------------------------
+# Whole-box windows (#1729; docs/MILESTONE-WORKSTATION-SCALE.md §8).
+# ------------------------------------------------------------------------------------------------
+
+def window_path():
+    return jobs_root() / 'whole-box-window.json'
+
+
+def _instant(text):
+    t = datetime.datetime.fromisoformat(str(text).replace('Z', '+00:00'))
+    if t.tzinfo is None:
+        raise ValueError(f'{text!r} names no time zone')
+    return t
+
+
+def read_window():
+    """The declared window, or None when none is. A file that cannot be read as one is an error,
+    never "no window": the two answers lead to different actions."""
+    try:
+        w = json.loads(window_path().read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        raise JobError(f'whole-box window unreadable: {e}', 2) from None
+    try:
+        ok = w['schema'] == WINDOW_SCHEMA and _instant(w['start']) < _instant(w['end']) and isinstance(w['tracker'], int)
+    except (KeyError, TypeError, ValueError):
+        ok = False
+    if not ok:
+        raise JobError(f'whole-box window unreadable: {window_path()} is not a {WINDOW_SCHEMA}', 2)
+    return w
+
+
+def window_problem(need_seconds=0, at=None):
+    """Why a whole-box attempt needing `need_seconds` may not start at `at` (default now), or None."""
+    w = read_window()
+    at = at or datetime.datetime.now(datetime.timezone.utc)
+    if w is None:
+        return 'no whole-box window is declared (tools/bench-job window declare)'
+    if at < _instant(w['start']):
+        return f"the whole-box window opens at {w['start']}"
+    if at >= _instant(w['end']):
+        return f"the whole-box window closed at {w['end']}"
+    if at + datetime.timedelta(seconds=need_seconds) > _instant(w['end']):
+        return f"an attempt of up to {need_seconds:.0f} s would outrun the window, which closes at {w['end']}"
+    return None
+
+
+def attempt_seconds(m):
+    limits = m['run']['limits']
+    return limits['wall_seconds'] + limits.get('kill_after_seconds', 60)
+
+
+def announce(event, text, tracker):
+    """Tell the tracker. True only when the comment is known to have been posted: `gh` can exit 0
+    having done nothing, so its printed comment URL is the evidence. ZEEBRA_BENCH_JOB_ANNOUNCE
+    replaces `gh` with `<command> <event> <tracker> <text>`."""
+    body = f'**Whole-box session, {event}.** {text}'
+    hook = os.environ.get('ZEEBRA_BENCH_JOB_ANNOUNCE')
+    try:
+        if hook:
+            return subprocess.run([hook, event, str(tracker), body]).returncode == 0
+        r = subprocess.run(['gh', 'issue', 'comment', str(tracker), '--body', body], capture_output=True, text=True)
+    except OSError:
+        return False
+    return r.returncode == 0 and 'issuecomment' in r.stdout
+
+
+def declare_window(start, end, tracker, note=None, by=None):
+    w = dict(schema=WINDOW_SCHEMA, start=start, end=end, tracker=tracker, note=note,
+             declared_by=by or os.environ.get('USER', 'unknown'), declared_at=now())
+    try:
+        ok = _instant(start) < _instant(end)
+    except ValueError as e:
+        raise JobError(f'window: {e}', EXIT_USAGE) from None
+    if not ok:
+        raise JobError('window: --start must be before --end', EXIT_USAGE)
+    text = (f'Declared for {start} to {end}. While it is open a `bench-job` whole-box session may take every '
+            f'CCD: nothing else can build, test or push through the pre-push hook.' + (f' {note}' if note else ''))
+    if not announce('window declared', text, tracker):
+        raise JobError(f'window: could not announce on #{tracker}; nothing was declared', 2)
+    jobs_root().mkdir(parents=True, exist_ok=True)
+    aj._atomic_write(window_path(), canonical(w))
+    return w
+
+
+def whole_box_orphaned():
+    """True when a whole-box reservation stands and no session holds `whole-box.lock`: its
+    supervisor was killed, and every other session is still parked."""
+    if 'mode=whole-box' not in _reserve('status').stdout:
+        return False
+    try:
+        lock = open(jobs_root() / 'whole-box.lock')
+    except FileNotFoundError:
+        return True
+    with lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+    return True
+
+
+def sweep_whole_box():
+    """Release a whole-box reservation no session holds. Returns what it did, or None."""
+    if not whole_box_orphaned():
+        return None
+    r = _reserve('release', '--force')
+    try:
+        tracker = (read_window() or {}).get('tracker')
+    except JobError:
+        tracker = None
+    if tracker is not None:
+        announce('end', 'A whole-box reservation was found with no session holding it and has been released.', tracker)
+    return f'released an orphaned whole-box reservation (rc {r.returncode})'
 
 
 def on_lane(m, lane):
@@ -534,8 +742,8 @@ def job_status(directory):
     out.update(outcomes=outcomes, stop=stop)
     started = directory / 'started'
     if stop is not None:
-        out['state'] = {'complete': 'done', 'cancelled': 'cancelled', 'mode-refused': 'refused'}.get(
-            stop['reason'], 'failed')
+        out['state'] = {'complete': 'done', 'cancelled': 'cancelled',
+                        **dict.fromkeys(RESUMABLE_STOPS, 'refused')}.get(stop['reason'], 'failed')
     elif not _lock_free(directory):
         out['state'] = 'running'
         try:
@@ -991,7 +1199,7 @@ def _cpu_used():
                                                                          resource.RUSAGE_CHILDREN)))
 
 
-def run_attempt(m, command, cpus, guard, cancel_file, directory, rss_reporter=None, perf=None):
+def run_attempt(m, command, cpus, guard, cancel_file, directory, rss_reporter=None, perf=None, cgroup=None):
     """`run_child`, with the harness kept off the attempt's CPUs where it can be. A cpu-context
     snapshot costs ~0.5 CPU-s, inside the window its /proc/stat reads bound: on a 0.3 s 16-worker
     attempt that alone exceeds the 5% rule. Where no CPU is spare, the harness's CPU time is
@@ -1004,7 +1212,7 @@ def run_attempt(m, command, cpus, guard, cancel_file, directory, rss_reporter=No
         r = campaign.run_child(command, cpus, m['run']['limits']['wall_seconds'],
                                m['run']['limits'].get('kill_after_seconds', 60), guard,
                                should_stop=cancel_file.exists, scratch_dir=directory / 'scratch',
-                               rss_reporter=rss_reporter, perf=perf)
+                               rss_reporter=rss_reporter, perf=perf, cgroup=cgroup)
     finally:
         os.sched_setaffinity(0, saved)
     harness = max(0.0, _cpu_used() - used - r['cpu_seconds'])
@@ -1065,6 +1273,10 @@ def classify(metadata):
     if metadata['stop'] == 'cancelled':
         return 'cancelled'
     if metadata['guard'].get('rss_guard_rc') == 3:
+        return 'rss-limit'
+    # The cgroup's cap is the same ceiling seen over every process of the attempt (#1729); `cgroup`
+    # in the metadata says which of the two stopped it.
+    if (metadata.get('cgroup') or {}).get('outcome') == 'memory-cap':
         return 'rss-limit'
     if metadata['exit'] in (124, 137) and metadata['wall_seconds'] >= metadata['guard']['wall_seconds']:
         return 'timeout'
@@ -1270,7 +1482,7 @@ def run_job(directory, force_uncancel=False):
             return 0
         # A refusal is the machine's state at the time, neither a verdict on the job nor an operator's
         # decision, and the start conditions are checked again before the next attempt (#1543).
-        if reason == 'mode-refused':
+        if reason in RESUMABLE_STOPS:
             resume = dict(reason=reason, next_attempt=stop['attempt'])
         elif reason == 'cancelled' and force_uncancel:
             resume = dict(reason='force-uncancel')
@@ -1325,6 +1537,15 @@ def run_job(directory, force_uncancel=False):
                 journal.record_stop(refusal.pop('reason'), attempt=aid, at=now(), **refusal)
             raise JobError(f'{aid}: refused, {journal_stop(directory)}', EXIT_REFUSED)
         cpus = attempt_cpus(m, cell['workers'])
+        session = start_refusal(m, cell['workers'])
+        if 'refused' in session:
+            with Deferred():
+                journal.record_stop(session.pop('refused'), at=now(), attempt=aid, **session)
+            raise JobError(f'{aid}: refused, {journal_stop(directory)}', EXIT_REFUSED)
+        cgroup = None
+        if limits.get('memory_max_bytes'):
+            cgroup = dict(unit=f'zb-attempt-{directory.name}-{index}-{try_}-{os.getpid()}',
+                          memory_max_bytes=limits['memory_max_bytes'])
         aj._atomic_write(directory / 'current.json', canonical(dict(
             attempt=aid, index=index, cell=cell, runner_pid=os.getpid(), started=now(),
             started_unix=time.time())))
@@ -1333,7 +1554,7 @@ def run_job(directory, force_uncancel=False):
         if limits.get('rss_bytes'):
             guard = (Path(command[0]).name[:15], command[0], limits['rss_bytes'] // 1024)
         load = os.getloadavg()[0]
-        r = run_attempt(m, command, cpus, guard, cancel_file, directory, rss_reporter, perf)
+        r = run_attempt(m, command, cpus, guard, cancel_file, directory, rss_reporter, perf, cgroup)
         metadata = dict(attempt_id=aid, attempt_try=try_, cpus=cpus, argv=command, binary_sha256=actual, load_start=load,
                         process_wall_ns=r['process_wall_ns'], wall_seconds=r['process_wall_ns'] / 1e9,
                         cpu_seconds=r['cpu_seconds'], harness_cpu_seconds=r['harness_cpu_seconds'],
@@ -1344,6 +1565,10 @@ def run_job(directory, force_uncancel=False):
                                    rss_guard_rc=r['rss_guard_rc'], rss_guard_stderr=r['rss_guard_stderr']),
                         before=r['before'], after=r['after'], freq=r['freq'], perf=r['perf'], rusage=r.get('rusage'),
                         contamination=contamination(r, m, directory.name))
+        if r.get('cgroup') is not None:
+            metadata['cgroup'] = r['cgroup']
+        if session:
+            metadata['session'] = session
         if mode_wait is not None:
             metadata['mode_wait'] = mode_wait
         status = classify(metadata)
@@ -1363,6 +1588,32 @@ def run_job(directory, force_uncancel=False):
     return 0
 
 
+def start_refusal(m, workers):
+    """What a whole-box, placed or memory-capped attempt is checked against as it starts (#1729).
+    Returns the record its metadata keeps (`window`, `memory`, `placement`; empty for a job that
+    asks for none of them), or, with `refused` naming the journal stop, why it may not start: the
+    window would close on it, memory is short of its ceiling, or its CPUs are not its own."""
+    out = {}
+    if m['run'].get('session') == 'whole-box':
+        out['kind'] = 'whole-box'
+        problem = window_problem(attempt_seconds(m))
+        if problem:
+            return dict(refused='window-closed', problem=problem)
+        w = read_window()
+        out['window'] = dict(start=w['start'], end=w['end'], tracker=w['tracker'])
+    if checks_memory(m):
+        problem, out['memory'] = memory_check(m)
+        if problem:
+            return dict(refused='memory-refused', problem=problem, **out['memory'])
+    if placement_of(m):
+        allowed = bp.launch_affinity()
+        problem = placement_problem(m, workers, allowed)
+        if problem:
+            return dict(refused='placement-refused', problem=problem, launch_affinity=bp.compress(allowed))
+        out['placement'] = placement_record(m, workers, allowed)
+    return out
+
+
 def journal_stop(directory):
     stop = aj.load(directory / 'journal')['stop']
     return ' '.join([stop['reason'], *(f'{k}={v}' for k, v in sorted(stop.items()) if k not in ('reason', 'at'))])
@@ -1377,6 +1628,8 @@ def launch(directory, force_uncancel, resume=False):
     inner = [sys.executable, str(Path(__file__).resolve()), '_run', directory.name]
     if force_uncancel:
         inner.append('--force-uncancel')
+    if m['run'].get('session') == 'whole-box':
+        sys.exit(whole_box_session(directory, m, reserve, inner))
     env = dict(os.environ)
     for key in ('ZEEBRA_BENCH_RESERVE_EXCLUSIVE', 'ZEEBRA_BENCH_RESERVE_LANES', 'ZEEBRA_BENCHLOCK_GRANTED'):
         env.pop(key, None)
@@ -1393,8 +1646,76 @@ def launch(directory, force_uncancel, resume=False):
     os.execvpe(reserve, [reserve, 'run', lock_owner(directory.name), cpus, *inner], env)
 
 
+def whole_box_refusals(m):
+    """Why a whole-box job may not start now, before anything is announced or reserved: no window,
+    memory short of the ceiling, or a placement the topology does not have. Empty for other jobs."""
+    if m['run'].get('session') != 'whole-box':
+        return []
+    problems = [window_problem(attempt_seconds(m)), memory_check(m)[0],
+                *(placement_problem(m, w) for w in m['run']['workers'])]
+    return [p for p in problems if p]
+
+
+def whole_box_session(directory, m, reserve, inner):
+    """Run a whole-box job's runner between an announced start and end, with every CCD reserved for
+    exactly that long. The release and the closing announcement happen however the runner ends: its
+    own exit, a refusal, a signal to this process, or an exception here. A SIGKILL of this process
+    is the one case left, and `window sweep` (which `drain` and `window show` also run) ends it."""
+    refusals = whole_box_refusals(m)
+    if refusals:
+        raise JobError(f'whole-box session refused: {"; ".join(refusals)}', EXIT_REFUSED)
+    window = read_window()
+    job = f'job `{directory.name}` (#{m["context"]["issue"]}, {m["context"]["agent"]})'
+    lock = open(jobs_root() / 'whole-box.lock', 'a')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise JobError('another whole-box session is running', EXIT_BUSY) from None
+    if _reserve('status').returncode == 2:
+        raise JobError('whole-box session refused: the reservation state is inconsistent '
+                       '(tools/bench-reserve.sh status)', EXIT_REFUSED)
+    ceiling = memory_ceiling(m)
+    if not announce('start', f'{job} takes every CCD now, until it ends or the window closes at {window["end"]}. '
+                             f'Workers {m["run"]["workers"]} on CPUs {m["run"]["cpus"]}; memory ceiling '
+                             f'{ceiling / 2**30:.0f} GiB. Builds, tests and the pre-push hook will stall until the '
+                             f'end is announced here.', window['tracker']):
+        raise JobError(f'whole-box session refused: could not announce the start on #{window["tracker"]}', EXIT_REFUSED)
+    rc, child, released = 1, None, None
+
+    def forward(sig, _frame):
+        if child is not None and child.poll() is None:
+            child.send_signal(sig)
+
+    saved = {sig: signal.signal(sig, forward) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        r = _reserve('reserve', '--whole-box')
+        if r.returncode != 0:
+            raise JobError(f'whole-box session refused: reserve --whole-box rc {r.returncode}: {r.stderr.strip()}',
+                           EXIT_REFUSED)
+        env = dict(os.environ, ZEEBRA_BENCH_RESERVE_EXCLUSIVE='1')
+        for key in ('ZEEBRA_BENCH_RESERVE_LANES', 'ZEEBRA_BENCHLOCK_GRANTED'):
+            env.pop(key, None)
+        sys.stdout.flush()
+        child = subprocess.Popen([reserve, 'run', lock_owner(directory.name), m['run']['cpus'], *inner], env=env)
+        rc = child.wait()
+    finally:
+        released = _reserve('release', '--force')
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
+        state = job_status(directory)['state']
+        ok = released.returncode in (0, 1) and 'mode=whole-box' not in _reserve('status').stdout
+        announce('end', f'{job} ended (runner rc {rc}, state `{state}`). '
+                        + ('Every CCD is released.' if ok else
+                           f'**The release failed (rc {released.returncode}): run `tools/bench-reserve.sh release '
+                           f'--force`.** {released.stderr.strip()}'), window['tracker'])
+    return rc
+
+
 def start(directory, resume, force_uncancel):
     started = directory / 'started'
+    refusals = whole_box_refusals(load_manifest(directory))
+    if refusals:
+        raise JobError(f'whole-box session refused: {"; ".join(refusals)}', EXIT_REFUSED)
     if resume:
         if not started.exists():
             raise JobError(f'job {directory.name} never started; use run')
@@ -1423,6 +1744,10 @@ def next_queued():
                 and not (jobs_root() / job_id / 'started').exists():
             seen.append(job_id)
     for job_id in seen:
+        refusals = whole_box_refusals(load_manifest(jobs_root() / job_id))
+        if refusals:  # stays queued: the queue never starts a whole-box job outside a window (#1729)
+            print(f'bench-job: {job_id} stays queued: {"; ".join(refusals)}', file=sys.stderr)
+            continue
         try:
             fd = os.open(jobs_root() / job_id / 'started', os.O_WRONLY | os.O_CREAT | os.O_EXCL)
         except FileExistsError:
@@ -1467,8 +1792,9 @@ def drain_refusals(directory):
     """Why a drain may not start this job now. A publication job waits here for its start conditions,
     so a busy machine costs it neither a reservation nor a `mode-refused` record."""
     m = load_manifest(directory)
-    if m['mode'] != 'publication':
-        return []
+    refusals = whole_box_refusals(m)
+    if refusals or m['mode'] != 'publication':
+        return refusals
     snap = campaign.snapshot(m['run']['cpus'])
     if 'stat' not in snap:
         return [f'cpu-context failed: {snap}']
@@ -1500,6 +1826,12 @@ def quiet_needed():
     kind is not `running`, so "no compiling beside a publication job" did not cover it, and the
     compilers it was waiting out kept arriving."""
     root, out = jobs_root(), []
+    try:
+        if window_problem() is None:
+            w = read_window()
+            out.append(('whole-box', f"a window is open until {w['end']} (#{w['tracker']}); a session may take every CCD"))
+    except JobError:
+        out.append(('whole-box', 'the declared window is unreadable'))
     draining = drain_alive()
     for d in sorted(root.glob('*')) if root.exists() else []:
         if not (d / 'manifest.json').is_file() or load_manifest(d)['mode'] != 'publication':
@@ -1563,6 +1895,8 @@ def drain(once, poll):
     def why_not(directory):
         nonlocal reserved
         refusals = drain_refusals(directory)
+        if load_manifest(directory)['run'].get('session') == 'whole-box':
+            return refusals  # its session reserves and releases the whole box itself
         if not refusals and not reserved and (status := _reserve('status').returncode) != 0:
             r = _reserve('reserve') if status == 1 else None
             reserved = r is not None and r.returncode == 0
@@ -1583,6 +1917,8 @@ def drain(once, poll):
 
     try:
         while True:
+            if (swept := sweep_whole_box()):
+                say(swept)
             drain_pass(drain_candidates, why_not, start, say, stopping)
             if reserved and _reserve('release').returncode == 0:
                 reserved = False
@@ -1610,6 +1946,15 @@ def main(args=None):
     dr.add_argument('--once', action='store_true', help='exit when no job can start, instead of polling')
     dr.add_argument('--poll', type=float, default=300, help='seconds between passes (default 300)')
     sub.add_parser('quiet-needed', help='exit 0 and list the publication jobs a build would hold, else exit 1')
+    wn = sub.add_parser('window', help='the declared whole-box window (#1729)')
+    wsub = wn.add_subparsers(dest='window_command', required=True)
+    wd = wsub.add_parser('declare')
+    wd.add_argument('--start', required=True, help='ISO 8601 with a zone, e.g. 2026-12-08T02:00:00Z')
+    wd.add_argument('--end', required=True)
+    wd.add_argument('--tracker', type=int, required=True, help='the issue the session announces on')
+    wd.add_argument('--note')
+    for name in ('show', 'clear', 'sweep'):
+        wsub.add_parser(name)
     s = sub.add_parser('status')
     s.add_argument('job', nargs='?')
     s.add_argument('--json', action='store_true')
@@ -1651,6 +1996,21 @@ def main(args=None):
             for job_id, why in jobs:
                 print(job_id, why)
             return 0 if jobs else 1
+        elif a.command == 'window':
+            if a.window_command == 'declare':
+                print(json.dumps(declare_window(a.start, a.end, a.tracker, a.note), sort_keys=True))
+            elif a.window_command == 'clear':
+                window_path().unlink(missing_ok=True)
+            elif a.window_command == 'sweep':
+                print(sweep_whole_box() or 'nothing to release')
+            else:
+                if (swept := sweep_whole_box()):
+                    print(f'bench-job: {swept}', file=sys.stderr)
+                w, problem = read_window(), window_problem()
+                print(json.dumps(w, sort_keys=True) if w else 'no window declared')
+                if problem:
+                    print(f'bench-job: {problem}', file=sys.stderr)
+                return 1 if problem else 0
         elif a.command == 'status':
             root = jobs_root()
             dirs = [job_dir(a.job)] if a.job else sorted(d for d in root.glob('*') if (d / 'manifest.json').is_file()) \
