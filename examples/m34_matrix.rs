@@ -5,6 +5,7 @@
 //!
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
 //!     [--engine f4|cap16|adaptive|sig|sig-mc|fallback|mc|handover] [--workers N] [--wall-s S]
+//!     [--require-pinned]
 //!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
 //!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
 //!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
@@ -28,6 +29,8 @@
 //! the same for `F4Reduction::signature_shared_coefficients` and
 //! `SigF4Options::shared_coefficients`. `--packed-keys` (#1569, the `sig` arm only) sets
 //! `SigF4Options::packed_keys`, the symbolic stage's packed monomial keys; the basis is unchanged.
+//! `--require-pinned` (#1729) fails the launch unless the process's affinity mask holds exactly
+//! `--workers` CPUs; the mask is recorded as `affinity` either way (null off Linux).
 //! `--table-prefetch` (#1410, the `sig` arm only) sets `SigF4Options::table_prefetch`: `rolling:D`
 //! hints the monomial table D terms ahead, `batched` sixteen at a time; the basis is unchanged.
 //! `--row-reuse` (#1608; the `sig` arm) sets `SigF4Options::row_reuse` to its default budget and
@@ -242,6 +245,8 @@ struct Args {
     id: String,
     engine: String,
     workers: usize,
+    /// `--require-pinned` (#1729): the affinity mask must hold exactly `workers` CPUs.
+    require_pinned: bool,
     wall: Duration,
     stages: bool,
     /// `--lane31` or `--no-lane31`; `None` keeps the library defaults.
@@ -563,6 +568,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         id: String::new(),
         engine: "f4".into(),
         workers: 1,
+        require_pinned: false,
         wall: Duration::from_secs(300),
         stages: false,
         lane31: None,
@@ -618,6 +624,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--engine" => a.engine = value()?,
             "--workers" => a.workers = value()?.parse().map_err(|_| "--workers")?,
             "--wall-s" => a.wall = Duration::from_secs(value()?.parse().map_err(|_| "--wall-s")?),
+            "--require-pinned" => a.require_pinned = true,
             "--stages" => a.stages = true,
             "--seed" => a.seed = Some(value()?.parse().map_err(|_| "--seed")?),
             "--sketches" => a.sketches = Some(value()?.parse().map_err(|_| "--sketches")?),
@@ -2178,10 +2185,54 @@ fn solve(record: &Record, args: &Args) -> Result<Vec<(&'static str, Json)>, Stri
     Ok(shapes!(dispatch))
 }
 
+/// The CPU list of this process's affinity mask, as the kernel prints it; `None` off Linux.
+fn affinity_list() -> Option<String> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status
+        .lines()
+        .find_map(|l| l.strip_prefix("Cpus_allowed_list:"))?;
+    Some(line.trim().to_string())
+}
+
+/// How many CPUs a kernel CPU list (`0-7,64`) names; `None` when it is malformed.
+fn cpu_list_len(list: &str) -> Option<usize> {
+    list.split(',').try_fold(0, |n, part| {
+        let (lo, hi) = part.split_once('-').unwrap_or((part, part));
+        let (lo, hi): (usize, usize) = (lo.trim().parse().ok()?, hi.trim().parse().ok()?);
+        (lo <= hi).then(|| n + hi - lo + 1)
+    })
+}
+
+/// #1729: why a launch whose mask is `affinity` is not `workers` workers on their own CPUs. A
+/// 64-worker launch confined to two CCDs holds 16 or 32 CPUs and would time something else.
+fn pinning_problem(workers: usize, affinity: Option<&str>) -> Option<String> {
+    let Some(list) = affinity else {
+        return Some("--require-pinned: this platform reports no affinity mask".into());
+    };
+    match cpu_list_len(list) {
+        Some(n) if n == workers => None,
+        Some(n) => Some(format!(
+            "--require-pinned: {workers} workers on an affinity mask of {n} CPUs ({list})"
+        )),
+        None => Some(format!(
+            "--require-pinned: unreadable affinity mask {list:?}"
+        )),
+    }
+}
+
 fn main() {
     let started = Instant::now();
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let args = parse_args(&raw).unwrap_or_else(|e| panic!("{e}"));
+    let affinity = affinity_list();
+    // A failed attempt, never a typed refusal: the engine declined nothing.
+    if let Some(problem) = args
+        .require_pinned
+        .then(|| pinning_problem(args.workers, affinity.as_deref()))
+        .flatten()
+    {
+        panic!("{problem}");
+    }
     let catalog = std::fs::read_to_string(&args.catalog).unwrap_or_else(|e| panic!("{e}"));
     let record = find_record(&catalog, &args.id).unwrap_or_else(|e| panic!("{e}"));
     // A shape a narrow build left out is a failed attempt, never a typed refusal: a refusal is a
@@ -2201,6 +2252,10 @@ fn main() {
         ("engine", Json::string(&args.engine)),
         ("shape_set", Json::string(SHAPE_SET)),
         ("workers", Json::size(args.workers)),
+        (
+            "affinity",
+            affinity.as_deref().map_or(Json::Null, Json::string),
+        ),
         ("lane31", args.lane31.map_or(Json::Null, Json::Bool)),
         ("lane64", args.lane64.map_or(Json::Null, Json::Bool)),
         ("reference_pairs", Json::Bool(args.reference_pairs)),
@@ -2254,6 +2309,41 @@ mod tests {
         assert!(args(&["--engine", "entry"]).is_err());
         assert!(args(&["--workers", "0"]).is_err());
         assert!(parse_args(&["--id".into(), "x".into()]).is_err());
+    }
+
+    /// #1729: 32, 64 and 128 workers parse, and `--require-pinned` passes only a mask of exactly
+    /// that many CPUs, so a 64-worker launch confined to two CCDs is refused.
+    #[test]
+    fn wide_worker_counts_need_a_mask_of_their_own_size() {
+        for workers in ["32", "64", "128"] {
+            let parsed = args(&["--workers", workers, "--require-pinned"]).unwrap();
+            assert!(parsed.require_pinned);
+            assert_eq!(parsed.workers.to_string(), workers);
+        }
+        assert!(!args(&[]).unwrap().require_pinned);
+        assert_eq!(cpu_list_len("0-63"), Some(64));
+        assert_eq!(cpu_list_len("8-23,72-87"), Some(32));
+        assert_eq!(cpu_list_len("5"), Some(1));
+        assert_eq!(cpu_list_len("7-3"), None);
+        assert_eq!(cpu_list_len("a"), None);
+        assert_eq!(pinning_problem(64, Some("0-63")), None);
+        assert_eq!(pinning_problem(128, Some("0-127")), None);
+        let confined = pinning_problem(64, Some("8-23")).unwrap();
+        assert!(confined.contains("64 workers") && confined.contains("16 CPUs"));
+        assert!(pinning_problem(64, Some("8-23,72-87")).is_some());
+        assert!(pinning_problem(1, None).is_some());
+    }
+
+    /// #1729: a solve on 64 workers returns the one-worker basis.
+    #[test]
+    fn sixty_four_workers_return_the_one_worker_basis() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let digest = |workers: &str| {
+            let solved = solve(&record, &args(&["--workers", workers]).unwrap()).unwrap();
+            let (_, value) = solved.iter().find(|(k, _)| *k == "basis_sha256").unwrap();
+            value.to_json()
+        };
+        assert_eq!(digest("64"), digest("1"));
     }
 
     /// The reduced-basis digest equals `basis_digest` in `tools/m34_public_corpus.py` on a fixed basis.
@@ -3628,6 +3718,7 @@ mod tests {
                     id: record.id.clone(),
                     engine: engine.to_string(),
                     workers: 1,
+                    require_pinned: false,
                     wall: Duration::from_secs(10),
                     stages: false,
                     lane31: None,
