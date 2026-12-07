@@ -10,9 +10,8 @@ No time or memory figure is recorded here.
   must accept and must reject with any one coordinate moved. A `T-GB-conv` row also converts to lex.
 - **Result:** `smoke.jsonl`. 19 of 19 rows agree with the comparand; the three points are accepted
   and their mutations rejected.
-- **Commit:** `de0f8dbecd9b0bc7e3086ab28dfd5366c1821891`. The `m34_matrix`, `sig_f4_study` and
-  `m33_qualify` binaries were built from that tree before a `cargo fmt` pass and two doc-comment
-  edits that are in the commit; no executable line differs.
+- **Commit:** `c89ec32ff7ecffba4d36a57765981ac9d4ecbce1`, the branch rebased on `main` at
+  `4f4e5618`. The `m34_matrix`, `sig_f4_study` and `m33_qualify` binaries were built from it.
 - **Build:** `cargo build --release --features research-sigf4`, `RUSTC_WRAPPER=""`,
   `CARGO_INCREMENTAL=0`, rustc 1.99.1.
 - **Machine:** the Linux bench host (Threadripper PRO 5995WX), shared and unreserved, which is
