@@ -188,7 +188,7 @@ the nightly scheduled run (`17 9 * * *`, UTC) and on manual dispatch instead.
 |---|---|
 | PR or push to `main`, code change | Debug tests (`--tests`, nextest profile `pr`), debug doctests in their own job, Clippy, Rustdoc, package, MSRV and shell/provenance checks |
 | PR or push to `main`, only `README.md` or guide Markdown | Debug doctests, guide-inclusion test, formatting, Rustdoc, shell/provenance checks |
-| PR or push to `main`, only other prose (`docs/` outside the guides, `research/` Markdown, `CHANGELOG.md`, `CLAUDE.md`) | Shell/provenance checks and merge-staleness notice |
+| PR or push to `main`, only other prose (`docs/` outside the guides, `research/` Markdown, `CHANGELOG.md`, `changelog.d/` fragments, `CLAUDE.md`) | Shell/provenance checks and merge-staleness notice |
 | Nightly and manual dispatch | Everything above, plus `cargo build --all-targets`, the optimized tests, the research-artifact checks, the comparand replay, the benchmark smoke run and the 2-attempt `bench-job` smoke (`tools/bench-job-smoke.sh`, timing ignored) |
 | Manual, local only | Performance campaigns and gates (`tools/bench-job` under a reservation). No GitHub job times anything: there is no self-hosted runner, and shared-runner timing is meaningless |
 
@@ -840,8 +840,10 @@ not from wherever `main` has moved to since:
 ```bash
 git switch -c release/<version> <last-commit-of-the-milestone>
 # Cargo.toml `version`; the `zeebra` entry in Cargo.lock and in every lockfile with a path
-# dependency on the crate (bindings/python, tools/external/ark-*-driver); in CHANGELOG.md: rename
-# `[Unreleased]` to `[<version>] - <date>`, add a fresh `[Unreleased]` and the link reference.
+# dependency on the crate (bindings/python, tools/external/ark-*-driver).
+python3 tools/changelog.py assemble   # folds changelog.d/ into [Unreleased] and deletes the fragments
+# In CHANGELOG.md: rename `[Unreleased]` to `[<version>] - <date>`, add a fresh `[Unreleased]` and
+# the link reference.
 # CITATION.cff: `version` and `date-released` (tests/documentation.rs checks the version).
 cargo publish --dry-run --locked --allow-dirty
 cargo nextest run --profile ci
@@ -852,8 +854,14 @@ cargo publish --locked
 ```
 
 While the version is `0.y.z`, a `Breaking` entry in the changelog means a new `y`. Afterwards,
-carry the version and the changelog split to `main` in a `chore(release)` PR; entries merged after
-the cut stay under `[Unreleased]`.
+carry the version, the changelog split and the fragment deletions to `main` in a `chore(release)`
+PR; fragments merged after the cut stay in `changelog.d/` for the next release.
+
+Between releases a pull request records a user-visible change as its own file,
+`changelog.d/<issue>.md`, and leaves `CHANGELOG.md` alone: every pull request used to prepend to
+the same list there, and 102 commits in three weeks conflicted on it for no reason of substance
+(#1710). The format is in `changelog.d/README.md`; `python3 tools/changelog.py check` validates it
+and runs in CI.
 
 `cargo publish` reads its token from `$CARGO_HOME/credentials.toml`. On the development machine
 `CARGO_HOME` is `/buildcache/cargo`, so a token saved under `~/.cargo` is not found; run
