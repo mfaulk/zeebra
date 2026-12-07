@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="710" viewBox="-12 -4 784 718" role="img" aria-label="Zeebra against grobx: ratio of call times per benchmark row">
+<style>.h{font:600 14px sans-serif;fill:#0b0b0b}.p{font:600 13px sans-serif;fill:#0b0b0b}.s{font:12px sans-serif;fill:#52514e}.m{font:11px sans-serif;fill:#898781}</style>
+<rect x="-12" y="-4" width="784" height="718" rx="6" fill="#fcfcfb"/>
+<text x="0" y="16" class="h">Zeebra time ÷ grobx time, exact against exact. Below 1, Zeebra is faster.</text>
+<rect x="190" y="29" width="12" height="10" rx="2" fill="#2a78d6"/>
+<text x="208" y="38" class="s">1 thread each</text>
+<rect x="340" y="29" width="12" height="10" rx="2" fill="#eb6834"/>
+<text x="358" y="38" class="s">8 threads each</text>
+<text x="0" y="74" class="p">BabyBear (p = 15·2²⁷ + 1, 31-bit)</text>
+<line x1="190.0" y1="84" x2="190.0" y2="370" stroke="#e1e0d9" stroke-width="1"/>
+<text x="190.0" y="384" text-anchor="middle" class="m">⅛×</text>
+<line x1="326.5" y1="84" x2="326.5" y2="370" stroke="#e1e0d9" stroke-width="1"/>
+<text x="326.5" y="384" text-anchor="middle" class="m">¼×</text>
+<line x1="463.0" y1="84" x2="463.0" y2="370" stroke="#e1e0d9" stroke-width="1"/>
+<text x="463.0" y="384" text-anchor="middle" class="m">½×</text>
+<line x1="599.5" y1="84" x2="599.5" y2="370" stroke="#c3c2b7" stroke-width="1.5"/>
+<text x="599.5" y="384" text-anchor="middle" class="m">1×</text>
+<line x1="736.0" y1="84" x2="736.0" y2="370" stroke="#e1e0d9" stroke-width="1"/>
+<text x="736.0" y="384" text-anchor="middle" class="m">2×</text>
+<text x="182" y="99.0" text-anchor="end" class="s">eco-12</text>
+<rect x="599.5" y="87" width="37.8" height="7" rx="2" fill="#2a78d6"><title>eco-12, 1 thread: 1.21</title></rect>
+<rect x="599.5" y="96" width="21.2" height="7" rx="2" fill="#eb6834"><title>eco-12, 8 threads: 1.11</title></rect>
+<text x="182" y="121.0" text-anchor="end" class="s">eco-13</text>
+<rect x="599.5" y="109" width="18.4" height="7" rx="2" fill="#2a78d6"><title>eco-13, 1 thread: 1.10</title></rect>
+<rect x="599.5" y="118" width="63.7" height="7" rx="2" fill="#eb6834"><title>eco-13, 8 threads: 1.38</title></rect>
+<text x="182" y="143.0" text-anchor="end" class="s">eco-14</text>
+<rect x="596.4" y="131" width="3.1" height="7" rx="2" fill="#2a78d6"><title>eco-14, 1 thread: 0.98</title></rect>
+<rect x="599.5" y="140" width="48.4" height="7" rx="2" fill="#eb6834"><title>eco-14, 8 threads: 1.28</title></rect>
+<text x="182" y="165.0" text-anchor="end" class="s">gen-chandrasekhar-h-11</text>
+<rect x="599.5" y="153" width="67.5" height="7" rx="2" fill="#2a78d6"><title>gen-chandrasekhar-h-11, 1 thread: 1.41</title></rect>
+<rect x="599.5" y="162" width="65.8" height="7" rx="2" fill="#eb6834"><title>gen-chandrasekhar-h-11, 8 threads: 1.40</title></rect>
+<text x="182" y="187.0" text-anchor="end" class="s">gen-chandrasekhar-h-12</text>
+<rect x="599.5" y="175" width="43.5" height="7" rx="2" fill="#2a78d6"><title>gen-chandrasekhar-h-12, 1 thread: 1.25</title></rect>
+<rect x="599.5" y="184" width="86.4" height="7" rx="2" fill="#eb6834"><title>gen-chandrasekhar-h-12, 8 threads: 1.55</title></rect>
+<text x="182" y="209.0" text-anchor="end" class="s">gen-chandrasekhar-h-13</text>
+<rect x="599.5" y="197" width="19.9" height="7" rx="2" fill="#2a78d6"><title>gen-chandrasekhar-h-13, 1 thread: 1.11</title></rect>
+<rect x="599.5" y="206" width="93.8" height="7" rx="2" fill="#eb6834"><title>gen-chandrasekhar-h-13, 8 threads: 1.61</title></rect>
+<text x="182" y="231.0" text-anchor="end" class="s">gen-chandrasekhar-h-14</text>
+<rect x="590.8" y="219" width="8.7" height="7" rx="2" fill="#2a78d6"><title>gen-chandrasekhar-h-14, 1 thread: 0.96</title></rect>
+<rect x="599.5" y="228" width="98.4" height="7" rx="2" fill="#eb6834"><title>gen-chandrasekhar-h-14, 8 threads: 1.65</title></rect>
+<text x="182" y="253.0" text-anchor="end" class="s">katsura-12</text>
+<rect x="599.5" y="241" width="28.5" height="7" rx="2" fill="#2a78d6"><title>katsura-12, 1 thread: 1.16</title></rect>
+<rect x="599.5" y="250" width="35.1" height="7" rx="2" fill="#eb6834"><title>katsura-12, 8 threads: 1.19</title></rect>
+<text x="182" y="275.0" text-anchor="end" class="s">katsura-13</text>
+<rect x="599.5" y="263" width="1.1" height="7" rx="2" fill="#2a78d6"><title>katsura-13, 1 thread: 1.01</title></rect>
+<rect x="596.2" y="272" width="3.3" height="7" rx="2" fill="#eb6834"><title>katsura-13, 8 threads: 0.98</title></rect>
+<text x="182" y="297.0" text-anchor="end" class="s">mq-full-11-s0</text>
+<rect x="599.5" y="285" width="78.9" height="7" rx="2" fill="#2a78d6"><title>mq-full-11-s0, 1 thread: 1.49</title></rect>
+<rect x="599.5" y="294" width="39.6" height="7" rx="2" fill="#eb6834"><title>mq-full-11-s0, 8 threads: 1.22</title></rect>
+<text x="182" y="319.0" text-anchor="end" class="s">mq-full-12-s0</text>
+<rect x="599.5" y="307" width="92.9" height="7" rx="2" fill="#2a78d6"><title>mq-full-12-s0, 1 thread: 1.60</title></rect>
+<rect x="599.5" y="316" width="58.6" height="7" rx="2" fill="#eb6834"><title>mq-full-12-s0, 8 threads: 1.35</title></rect>
+<text x="182" y="341.0" text-anchor="end" class="s">noon-10</text>
+<rect x="366.5" y="329" width="233.0" height="7" rx="2" fill="#2a78d6"><title>noon-10, 1 thread: 0.31</title></rect>
+<rect x="342.1" y="338" width="257.4" height="7" rx="2" fill="#eb6834"><title>noon-10, 8 threads: 0.27</title></rect>
+<text x="182" y="363.0" text-anchor="end" class="s">noon-9</text>
+<rect x="599.5" y="351" width="82.2" height="7" rx="2" fill="#2a78d6"><title>noon-9, 1 thread: 1.52</title></rect>
+<rect x="599.5" y="360" width="100.2" height="7" rx="2" fill="#eb6834"><title>noon-9, 8 threads: 1.66</title></rect>
+<text x="0" y="414" class="p">64-bit prime (p = 2⁶⁴ − 59)</text>
+<line x1="190.0" y1="424" x2="190.0" y2="666" stroke="#e1e0d9" stroke-width="1"/>
+<text x="190.0" y="680" text-anchor="middle" class="m">⅛×</text>
+<line x1="326.5" y1="424" x2="326.5" y2="666" stroke="#e1e0d9" stroke-width="1"/>
+<text x="326.5" y="680" text-anchor="middle" class="m">¼×</text>
+<line x1="463.0" y1="424" x2="463.0" y2="666" stroke="#e1e0d9" stroke-width="1"/>
+<text x="463.0" y="680" text-anchor="middle" class="m">½×</text>
+<line x1="599.5" y1="424" x2="599.5" y2="666" stroke="#c3c2b7" stroke-width="1.5"/>
+<text x="599.5" y="680" text-anchor="middle" class="m">1×</text>
+<line x1="736.0" y1="424" x2="736.0" y2="666" stroke="#e1e0d9" stroke-width="1"/>
+<text x="736.0" y="680" text-anchor="middle" class="m">2×</text>
+<text x="182" y="439.0" text-anchor="end" class="s">eco-12</text>
+<rect x="553.3" y="427" width="46.2" height="7" rx="2" fill="#2a78d6"><title>eco-12, 1 thread: 0.79</title></rect>
+<rect x="486.1" y="436" width="113.4" height="7" rx="2" fill="#eb6834"><title>eco-12, 8 threads: 0.56</title></rect>
+<text x="182" y="461.0" text-anchor="end" class="s">eco-13</text>
+<rect x="547.7" y="449" width="51.8" height="7" rx="2" fill="#2a78d6"><title>eco-13, 1 thread: 0.77</title></rect>
+<rect x="541.4" y="458" width="58.1" height="7" rx="2" fill="#eb6834"><title>eco-13, 8 threads: 0.74</title></rect>
+<text x="182" y="483.0" text-anchor="end" class="s">gen-chandrasekhar-h-11</text>
+<rect x="544.9" y="471" width="54.6" height="7" rx="2" fill="#2a78d6"><title>gen-chandrasekhar-h-11, 1 thread: 0.76</title></rect>
+<rect x="550.4" y="480" width="49.1" height="7" rx="2" fill="#eb6834"><title>gen-chandrasekhar-h-11, 8 threads: 0.78</title></rect>
+<text x="182" y="505.0" text-anchor="end" class="s">gen-chandrasekhar-h-12</text>
+<rect x="529.0" y="493" width="70.5" height="7" rx="2" fill="#2a78d6"><title>gen-chandrasekhar-h-12, 1 thread: 0.70</title></rect>
+<rect x="543.0" y="502" width="56.5" height="7" rx="2" fill="#eb6834"><title>gen-chandrasekhar-h-12, 8 threads: 0.75</title></rect>
+<text x="182" y="527.0" text-anchor="end" class="s">gen-chandrasekhar-h-13</text>
+<rect x="522.7" y="515" width="76.8" height="7" rx="2" fill="#2a78d6"><title>gen-chandrasekhar-h-13, 1 thread: 0.68</title></rect>
+<rect x="545.5" y="524" width="54.0" height="7" rx="2" fill="#eb6834"><title>gen-chandrasekhar-h-13, 8 threads: 0.76</title></rect>
+<text x="182" y="549.0" text-anchor="end" class="s">katsura-12</text>
+<rect x="456.5" y="537" width="143.0" height="7" rx="2" fill="#2a78d6"><title>katsura-12, 1 thread: 0.48</title></rect>
+<rect x="445.8" y="546" width="153.7" height="7" rx="2" fill="#eb6834"><title>katsura-12, 8 threads: 0.46</title></rect>
+<text x="182" y="571.0" text-anchor="end" class="s">katsura-13</text>
+<rect x="471.3" y="559" width="128.2" height="7" rx="2" fill="#2a78d6"><title>katsura-13, 1 thread: 0.52</title></rect>
+<rect x="424.5" y="568" width="175.0" height="7" rx="2" fill="#eb6834"><title>katsura-13, 8 threads: 0.41</title></rect>
+<text x="182" y="593.0" text-anchor="end" class="s">mq-full-11-s0</text>
+<rect x="476.1" y="581" width="123.4" height="7" rx="2" fill="#2a78d6"><title>mq-full-11-s0, 1 thread: 0.53</title></rect>
+<rect x="437.3" y="590" width="162.2" height="7" rx="2" fill="#eb6834"><title>mq-full-11-s0, 8 threads: 0.44</title></rect>
+<text x="182" y="615.0" text-anchor="end" class="s">mq-full-12-s0</text>
+<rect x="473.3" y="603" width="126.2" height="7" rx="2" fill="#2a78d6"><title>mq-full-12-s0, 1 thread: 0.53</title></rect>
+<rect x="426.1" y="612" width="173.4" height="7" rx="2" fill="#eb6834"><title>mq-full-12-s0, 8 threads: 0.41</title></rect>
+<text x="182" y="637.0" text-anchor="end" class="s">noon-10</text>
+<rect x="311.4" y="625" width="288.1" height="7" rx="2" fill="#2a78d6"><title>noon-10, 1 thread: 0.23</title></rect>
+<rect x="273.2" y="634" width="326.3" height="7" rx="2" fill="#eb6834"><title>noon-10, 8 threads: 0.19</title></rect>
+<text x="182" y="659.0" text-anchor="end" class="s">noon-9</text>
+<rect x="599.5" y="647" width="64.4" height="7" rx="2" fill="#2a78d6"><title>noon-9, 1 thread: 1.39</title></rect>
+<rect x="599.5" y="656" width="75.2" height="7" rx="2" fill="#eb6834"><title>noon-9, 8 threads: 1.46</title></rect>
+<text x="0" y="700" class="m">Measured at 420b39ee (M40), grobx 0.202.1, both built --release. Threadripper PRO 5995WX, median of 3 runs.</text>
+</svg>

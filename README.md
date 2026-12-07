@@ -64,19 +64,33 @@ this repository, `cargo run --release --example quickstart` runs a longer versio
 
 ## How Zeebra compares
 
-Singular, Magma, msolve and Groebner.jl are mature, fast Gröbner-basis systems. Zeebra differs
-from them in four ways:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mfaulk/zeebra/main/docs/charts/vs-grobx-dark.svg">
+  <img alt="Zeebra's time over grobx's per benchmark row, at BabyBear and at 2⁶⁴ − 59, at 1 and 8 threads" src="https://raw.githubusercontent.com/mfaulk/zeebra/main/docs/charts/vs-grobx-light.svg">
+</picture>
 
-- **Cryptographic fields.** Singular and msolve limit prime characteristic to below 2³¹. Zeebra
-  runs F4, FGLM and solving over 64-bit primes and the BN254 and BLS12-381 scalar fields.
+- **Faster than grobx at 64-bit primes.** At 2⁶⁴ − 59, Zeebra takes 0.19–0.79 of grobx
+  0.202.1's time on 10 of 11 rows, at one thread and at eight, exact against exact.
+- **Behind grobx at BabyBear.** At eight threads Zeebra is 1.1–1.7× slower on 11 of 13 rows.
+  The last milestone cut that gap from 2.0–3.0× to 1.0–1.6×, each engine at its fastest count.
+- **msolve.** At GF(65521), Zeebra takes 0.23–0.70 of msolve 0.11.0's time on 10 of 12 rows at
+  one thread; Cyclic-7 and -8 are 6.2× and 14.4× slower.
+
+Zeebra also runs where the others cannot, and differs from them in three more ways:
+
+| Field | Zeebra | grobx | msolve | Singular |
+|---|:-:|:-:|:-:|:-:|
+| BabyBear, KoalaBear, Mersenne31 (31-bit) | ✓ | ✓ | ✓ | ✓ |
+| Goldilocks, 2⁶⁴ − 59 (64-bit) | ✓ | ✓ | – | – |
+| BN254 and BLS12-381 scalar fields | ✓ | – | – | – |
+
 - **A library, not a system.** Plain stable Rust with no C dependencies, under the MIT licence.
   Singular, msolve and Groebner.jl are GPL, and Magma is commercial.
 - **Explicit budgets.** Resource limits are part of the API contract.
-- **Evidence.** Published measurements name their commit and can be reproduced. Benchmark
-  problems are checked for ideal equivalence across engines before they are timed.
+- **Evidence.** Figures name their commit, on problems checked equivalent across engines.
 
-On speed, Zeebra is competitive but does not lead. The [status page](docs/guide/status.md) has
-the current standing against each engine.
+Figures from M40, measured at `420b39ee` on a Threadripper PRO 5995WX. Full tables are on the
+[status page](docs/guide/status.md); every attempt, failures included, is on the [competitive board](research/competitive/COMPETITIVE.md).
 
 ## Documentation
 
