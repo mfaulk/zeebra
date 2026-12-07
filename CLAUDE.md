@@ -297,6 +297,12 @@ the cost is measured and unaffordable — see `docs/guide/development.md`,
 run the coverage assertion from that section before
 merging: CI has no msolve, so those tests pass on the runner without being run.
 
+**A research instrument leaves with its study.** A new `research-*` feature names its issue in the
+comment above it in `Cargo.toml` (`# Owner: #NNN`). The PR that lands the study's note and closes
+that issue deletes the instrument, its feature and its nightly set, and the note records the last
+commit that carried it. Keeping one needs a `# Kept: <reason>` line
+(`docs/guide/development.md`, *Retiring a research instrument*).
+
 **Release at the end of each milestone.** A new version goes to crates.io when a milestone
 integrates, unless there is a strong reason not to; the steps are in `docs/guide/development.md`,
 *Releasing*.
