@@ -1,7 +1,7 @@
 # M41 — Workstation Scale: Cryptographic Rows, 64 Cores, and the Limits That Stop Them
 
 **Status:** accepted 2026-12-07 with the default in each of §11's decisions; amended the same day
-(§11a): solving is scored, and the tiers are the campaign manifest's.
+(§11a): solving is reported on a defined clock, and the tiers are the campaign manifest's.
 **Tracking issue:** #1738.
 **Predecessor:** M40 — The Serial Stages
 ([`MILESTONE-SERIAL-STAGES.md`](MILESTONE-SERIAL-STAGES.md); tracker #1650, report §13): scored
@@ -37,7 +37,7 @@ publish how far each family completes on this host.
 | W64: the same at Goldilocks and 2⁶⁴ − 59 | as W31 | as W31 |
 | WS: small fields, GF(31) and GF(2) | as W31 | msolve `-l 2`, and grobx where it runs the field (§10) |
 | Frontier (reported) | largest rung completed inside the tier of §5 | the same rung, each comparand |
-| P: one verified base-field point (`T-PT1`) | the fastest eligible route, at its fastest count | the best eligible baseline (below) |
+| P (reported): one verified base-field point (`T-PT1`) | the fastest eligible route, at its fastest count | the best eligible baseline (below) |
 | E31, X31, E64 (guards) | M40's definitions, M40's rows | M40's |
 
 A **workstation row** takes at least 60 s at one worker at Z0, or peaks at 8 GiB or more.
@@ -55,13 +55,13 @@ publication mode, `--release` on both sides of every ratio (#1459).
   problem description and stops on the first point an independent implementation of the original
   permutation, circuit or equations accepts. It includes building the system, solving,
   conversion or other extraction, reconstructing eliminated coordinates and the check. A
-  conversion from a supplied basis is a separate record and earns no P.
+  conversion from a supplied basis is a separate record and is not a P figure.
 
 **The best eligible baseline.** P's denominator is the fastest route that already returns a
 verified point on that statement at Z0: a comparand's whole pipeline (msolve, grobx where it
 returns a point) or a route Zeebra already has, a specialized one included. It is chosen on
-development rows and frozen. A faster basis wins no P on a row where a route that needs no basis
-is faster still.
+development rows and frozen. A faster basis is no gain in P on a row where a route that
+needs no basis is faster still.
 
 ## 2. Where it stands
 
@@ -122,7 +122,7 @@ Each row names its issue and the existing issues it extends.
 | B | #1734; #1638 | Bookkeeping on the team. A laptop count of independent units already bounds it at 1.34–1.41× on Chandrasekhar-H 13's call. Entered only if C shows it as the first or second one-thread stage on two workstation rows | C's go rule | the pinned read |
 | M | #1735; #1692 | Memory per worker. Count what each worker holds at 8, 32 and 64 (accumulators, lane buffers, kept rows), bound it, and charge it to the live budget | C | the pinned read |
 | Q | #1736; #1643, #1639 | Dense MQ at one worker. Count where its products go against grobx's at 14 variables and above, then one build on the count's largest term | A's rows | the pinned read |
-| F | #1452, #1233 | P's package. Conversion and point extraction at quotient dimension 8,192–32,768, and the whole `T-PT1` pipeline on the permutation and circuit rows, against the best eligible baseline: the stage that stops it and its cost, with the Krylov step's worker count chosen by measurement, not fixed | L, A's bases | yes |
+| F | #1452, #1233 | P's package, reported. Conversion and point extraction at quotient dimension 8,192–32,768, and the whole `T-PT1` pipeline on the permutation and circuit rows, against the best eligible baseline: the stage that stops it and its cost, with the Krylov step's worker count chosen by measurement, not fixed | L, A's bases | yes |
 | I | #1737 | Integrate, confirm on the untouched rows, write §13, append the frontier table | all | yes, whole box for 64 |
 
 **Counts first.** B, M and Q each begin with a count that decides whether a build is entered.
@@ -208,11 +208,9 @@ go rule is a reject". New here:
 - **Q's go rule.** One term of the census holds at least 20% of the one-worker gap to grobx on
   two dense MQ rungs. **Adoption:** at least 1.15× at one worker on dense MQ at 2³¹ − 1 and
   BabyBear, and no slower at the fastest count.
-- **P is met** on a row when the paired ratio against the best eligible baseline is at most 1.00
-  under the speed-claim rule, or when Zeebra returns a verified point on a rung where that
-  baseline stops inside the same tier.
-- **W is met** on a field class when the family geometric mean is at most 1.00 with an upper 95%
-  bound at most 1.05, and no workstation row's median exceeds 1.10.
+- **F's read** is reported, not gated: P on each `T-PT1` row against the best eligible baseline,
+  completion, and the stage that stops it. A ratio it publishes still follows the speed-claim
+  rule's pairing; with fewer pairs it is labelled a single read.
 
 ## 7. Success tiers
 
@@ -226,9 +224,8 @@ go rule is a reject". New here:
 - **W64 held:** W64 is met on the workstation rows, as X64 is on M40's.
 - **W31 narrowed:** every scored family mean at or under 1.25, no row above 1.50.
 - **W31 met:** stretch.
-- **Solving:** P is met on a held-out row of two families, one of them R7 or R8. If no route
-  completes a workstation `T-PT1` row, the tier is missed and the report names the stage that
-  stops it.
+- **Solving read:** F returns a verified point on a held-out row of two families, one of them
+  R7 or R8, with P against the best eligible baseline; or it names the stage that stops it.
 
 The 0.60 and one-half bars have no measurement behind them at this size. They are set from M39 T's
 team occupancy and are accepted provisionally (§11.5).
@@ -305,7 +302,8 @@ Each alternative named is the one not taken.
 6. **The budget:** 48 hours with 14 whole-box, and whole-box sessions only in declared windows.
    The alternative caps every read at 32 workers and reports 64 once, at integration.
 7. **The refactors land first**, before B, L and M start. The alternative holds them until I.
-8. **F is reported, not scored.** Reversed the same day; see §11a.
+8. **F is reported, not scored.** The alternative makes point solving a score. §11a gives the
+   reported figure its clock and its baseline.
 9. **The tier's ceilings.** Replaced the same day; see §11a.
 10. **msolve is a scored comparand on WS.** The alternative reports it, as M40 did.
 
@@ -314,7 +312,9 @@ Each alternative named is the one not taken.
 After acceptance the owner had a second plan for this milestone written independently and took
 six points from it. The plan above already carries them.
 
-1. **Time to a verified point is scored** (§1, P; §6; §7). This reverses decision 8.
+1. **Time to a verified point is P's clock** (§1): from the frozen problem description to an
+   independently checked point. P stays reported, as decision 8 has it; the owner considered
+   scoring it and kept it reported.
 2. **P's denominator is the best eligible baseline** (§1), not F4 and not a basis engine alone.
 3. **Problem construction is a stage** of C's table on `T-PT1` rows (§4).
 4. **Adoption reads follow the speed-claim rule** (§6): nine clean pairs on a held-out row.
