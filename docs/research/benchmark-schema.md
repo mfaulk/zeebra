@@ -203,6 +203,9 @@ missing.
 | `run.retries` | extra tries for a `failed`, `timeout` or `rss-limit` attempt, default 0 |
 | `run.limits.wall_seconds`, `.kill_after_seconds` | the `timeout --signal=INT` cap and its `--kill-after` (default 60) |
 | `run.limits.rss_bytes`, `.live_bytes` | `rss-guard` ceiling (null: unguarded); the live-bytes limit for argv templates |
+| `run.limits.memory_max_bytes`, `.memory_headroom_bytes` | optional (#1729). The cap of the one cgroup each attempt runs in, over the solver and every descendant; an attempt that reaches it ends `rss-limit` with `cgroup.outcome: "memory-cap"` in its metadata. Free memory must cover the ceiling plus the headroom (default 8 GiB) before an attempt starts, else the job stops `memory-refused` |
+| `run.session` | optional; `"whole-box"` (#1729) is the only value. The job takes every CCD: it starts only inside the window declared with `bench-job window declare`, and must state `rss_bytes` or `memory_max_bytes` |
+| `run.placement`, `run.smt_workers` | optional (#1729). `"whole-ccd"` checks every attempt's CPUs against the topology and the runner's affinity: whole CCDs, SMT siblings idle, or the job stops `placement-refused`. A whole-box job is always checked. A worker count in `smt_workers` takes both threads of each core |
 | `run.limits.aggregate_wall_seconds`, `.output_bytes` | the journal's budget; defaults: every try at its cap, 1 GiB. `output_bytes` must be a positive integer: the job stops with `output-bytes` once the retained (gzipped) child output reaches it. Prefer a digest-only reply to raising it (#1020) |
 
 The journal it writes extends `StudyJournal` without forking it. An `exit` record may carry
@@ -210,6 +213,13 @@ The journal it writes extends `StudyJournal` without forking it. An `exit` recor
 `stop`, lifting it. Journals written before #967 contain neither and replay unchanged. Every exit's
 metadata carries `attempt_id` (`<job-id>:<index>:<try>`), `binary_sha256`, `cpus`, `argv`, the
 `cpu-context` snapshots and `contamination` (null until #968 fills it).
+
+From #1729 an exit of a whole-box, placed or capped job carries `session`: `placement` (`mask`,
+`cpus`, `ccds`, `smt`, `rule`, `launch_affinity`), `window` (`start`, `end`, `tracker`) and `memory`
+(`ceiling_bytes`, `headroom_bytes`, `available_bytes`), each only where the job asks for that
+check; and a capped attempt carries `cgroup`. The stops `window-closed`, `memory-refused` and
+`placement-refused` record the machine at that moment, as `mode-refused` does, and `resume`
+continues past them.
 
 From #1105 an exit also carries `rusage` (the child tree's `nvcsw`, `nivcsw`, `majflt`, `minflt`,
 `inblock`, `oublock` from `wait4`), and `contamination.metrics` adds the interference telemetry

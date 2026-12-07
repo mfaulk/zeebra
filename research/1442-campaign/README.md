@@ -12,6 +12,9 @@ manifest and tiers*, has the commands.
   `next`, `stretch`, `separate` (MinRank's `d = 3` target), and `quoted`. A `quoted` row is an M36 or
   M37 panel size: the campaign cites its record and does not run it, so it has no tier. #1452's
   Katsura-13 is a `control` for the conversion and not a basis read.
+- **Tiers:** `default`, `discovery` and `selected` are a row's first tier. `selected-384` (#1729)
+  is a retry tier: one re-attempt of a rung that stopped on `selected`'s 256 GiB ceiling alone,
+  recorded under its own name. No row names it.
 - **The second-field and fresh-seed rows** that depend on which rung completes are not here. Add them
   with `catalog --freeze` once that is known.
 - **M41's rows** (#1731) carry a `split`, `development` or `confirmation`: by field for MQ and
