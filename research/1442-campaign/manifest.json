@@ -29,6 +29,18 @@
     "conversion_mb": 274878,
     "conversion_dimension": 40000
    }
+  },
+  "selected-384": {
+   "retry_of": "selected",
+   "wall_seconds": 14400,
+   "solver_wall_seconds": 13920,
+   "rss_bytes": 412316860416,
+   "admission": {
+    "live_budget_mb": 412317,
+    "matrix_side": 100000000,
+    "conversion_mb": 412317,
+    "conversion_dimension": 40000
+   }
   }
  },
  "rows": [

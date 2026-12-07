@@ -43,6 +43,35 @@ class CampaignManifest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cm.validate(edit(change))
 
+    # #1729: the 384 GiB tier is `selected` with a higher ceiling, labelled apart, and never a row's first tier.
+    def test_the_384_gib_tier_is_a_separate_retry(self):
+        selected, retry = self.m['tiers']['selected'], self.m['tiers']['selected-384']
+        self.assertEqual((selected['rss_bytes'], retry['rss_bytes']), (256 << 30, 384 << 30))
+        self.assertEqual(retry['retry_of'], 'selected')
+        self.assertEqual((retry['wall_seconds'], retry['solver_wall_seconds']),
+                         (selected['wall_seconds'], selected['solver_wall_seconds']))
+        self.assertEqual({r['tier'] for r in self.m['rows']} & set(cm.RETRY_TIERS), set())
+        self.assertEqual(cm.flags(self.m, 'selected-384', 'adaptive')[4:6], ['--live-budget-mb', '412317'])
+        for change in [
+                lambda m: m['rows'][0].update(tier='selected-384'),
+                lambda m: m['tiers']['selected-384'].pop('retry_of'),
+                lambda m: m['tiers']['selected-384'].update(rss_bytes=256 << 30),
+                lambda m: m['tiers']['selected-384'].update(wall_seconds=28800),
+                lambda m: m['tiers']['selected'].update(retry_of='discovery')]:
+            m = copy.deepcopy(self.m)
+            change(m)
+            with self.assertRaises(ValueError):
+                cm.validate(m)
+
+    # The job limits of a tier: its wall, its RSS guard, and a cgroup cap 1/16 above the guard.
+    def test_job_limits_carry_the_cgroup_cap(self):
+        self.assertEqual(cm.job_limits(self.m, 'discovery'),
+                         dict(wall_seconds=1800, rss_bytes=64 << 30, memory_max_bytes=68 << 30))
+        self.assertEqual(cm.job_limits(self.m, 'selected-384')['memory_max_bytes'], 408 << 30)
+        r = subprocess.run([sys.executable, str(ROOT / 'tools/campaign_manifest.py'), 'flags', '--tier',
+                            'selected-384'], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout.splitlines()[1])['rss_bytes'], 384 << 30, r.stderr)
+
     def test_a_row_that_regenerates_differently_is_refused(self):
         row = next(r for r in self.m['rows'] if r['id'] == 'chandrasekhar-h-6@wide64')
         cm.check_identity(row, cm.build(row))
