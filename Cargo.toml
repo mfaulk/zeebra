@@ -24,6 +24,7 @@ exclude = [
     "/.config",
     "/.github",
     "/.idea",
+    "/.ignore",
     "/CLAUDE.md",
     "/bindings",
     "/clippy.toml",

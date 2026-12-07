@@ -324,6 +324,12 @@ explicitly, set Priority, and link parent ↔ sub-issue both ways.
 
 Details: [`docs/guide/development.md`](docs/guide/development.md#retrieving-iacr-eprint-papers).
 
+## Searching
+
+The root `.ignore` keeps ripgrep-based search out of the record payloads under `research/` (JSON,
+logs, archives); READMEs and scripts there stay searchable. To search the payloads on purpose:
+`rg --no-ignore -g 'research/**' <pattern>`. `git grep` does not read `.ignore`.
+
 ## Board reference
 
 | Thing | Value |
