@@ -1,0 +1,30 @@
+# tools
+
+Measurement, CI and repository tooling. None of it ships in the crate. Check here before writing
+a new script: most needs already have one.
+
+| Need | Use |
+|---|---|
+| Time something for the record | `bench-job` under a reservation (`bench-reserve.sh`); `docs/guide/benchmarking.md` |
+| Bound a run's memory | `rss-guard.sh`. Never find the measured process with `pgrep -f` (#328) |
+| Describe the CPU a run saw | `cpu-context.sh`, `bench-clock.sh`, `bench-isolation-audit.sh` |
+| Statistics over attempts; campaign manifests and records | `bench_stats.py`, `campaign_manifest.py`, `campaign_record.py`, `bench_campaign.py` |
+| Install or drive another engine | `external/provision*.sh`, `external/env.sh`, the `external/*-driver` crates |
+| What a diff makes CI run | `ci-scope.sh`; research feature sets are in `ci-research.sh` |
+| Repository checks | `check-agent-authorship.sh`, `check-measurement-provenance.sh`, `check-driver-profiles.py`, `check-research-features.py`, `changelog.py check`, `research-index.py --check` |
+| Size and readers of `research/` | `records-inventory.py` |
+
+Conventions:
+
+- **Three outcomes.** A check exits 0 for clean, 1 for a finding, 2 when it could not run. A new
+  check follows this, and its caller branches on the status, never on empty output.
+- **Every script has a test** in `tools/test/`, named `<script>-test.sh` or `-test.py`, run by the
+  `agent-scripts` CI job. Tests cover the pure half over synthetic input; thin wrappers around
+  `gh` are not mocked.
+- **Linux first.** Much of this assumes the bench host (`taskset`, `/proc`, bash 5, GNU tools).
+  On macOS several tests fail for that reason alone; run the suite in a Linux container to check
+  a change.
+- **Studies do not accumulate here.** A script for one study (`external/*-study.py`,
+  `external/*-cohort.py`, `m34_*_corpus.py`) belongs beside its records under `research/<issue>-…/`
+  unless a second study uses it. Shared logic goes in the modules above, not in a copy.
+- Shell passes `shellcheck -S warning`.

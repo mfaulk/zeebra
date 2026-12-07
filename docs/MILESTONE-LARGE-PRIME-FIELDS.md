@@ -1,4 +1,4 @@
-# Milestone: Large Prime Fields and Cryptographic Algebra Readiness
+# M20 — Large Prime Fields and Cryptographic Algebra Readiness
 
 **Measured at:** publication bound `885e4f21`…`20b390d0` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](research/external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).

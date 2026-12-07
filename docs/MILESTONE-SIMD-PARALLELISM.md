@@ -1,4 +1,4 @@
-# Milestone: Hardware-Efficient Arithmetic — SIMD and Parallelism
+# M19 — Hardware-Efficient Arithmetic — SIMD and Parallelism
 
 **Measured at:** publication bound `ef639645`…`c28b77f4` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](research/external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).

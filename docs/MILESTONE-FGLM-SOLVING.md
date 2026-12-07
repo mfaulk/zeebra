@@ -1,4 +1,4 @@
-# Milestone: FGLM and Zero-Dimensional Polynomial-System Solving
+# M17 — FGLM and Zero-Dimensional Polynomial-System Solving
 
 **Measured at:** publication bound `a65bd7cb`…`328cf8e2` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](research/external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).

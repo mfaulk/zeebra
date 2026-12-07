@@ -1,4 +1,4 @@
-# Milestone: Quotient-Algebra and FGLM Scalability
+# M18 — Quotient-Algebra and FGLM Scalability
 
 **Measured at:** publication bound `aef9ab81`…`bcd2ec21` for §2 through §9 — the commits that
 published those figures, recovered from git rather than recorded at the time
