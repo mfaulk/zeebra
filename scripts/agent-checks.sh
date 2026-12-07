@@ -68,7 +68,7 @@ unit_tests() {
 
 # Globs, so a new script is checked without anyone adding it here.
 check shellcheck -S warning \
-    scripts/*.sh scripts/preflight scripts/fetch-eprint scripts/test/*.sh \
+    scripts/*.sh scripts/preflight scripts/fetch-eprint scripts/release-notes scripts/test/*.sh \
     scripts/agent/*.sh scripts/agent/test/*.sh .githooks/pre-push \
     tools/*.sh tools/test/*.sh tools/external/*.sh tools/external/smoke/*.sh
 
