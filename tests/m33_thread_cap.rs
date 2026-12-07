@@ -1,3 +1,6 @@
+//! The live thread-cap check, run locally and in no GitHub job (`.config/nextest.toml`); the name
+//! records where it began.
+//!
 //! #974 M33-Q thread high-water (plan §11.5, §12.1). One sampled test in its own binary, so the
 //! only threads in the process are the harness's, the sampler and the solver's own; the checker's
 //! own tests read no `/proc` and finish in microseconds.

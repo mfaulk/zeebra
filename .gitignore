@@ -1,20 +1,17 @@
 /target
 
 # User-specific stuff
-.idea/**/workspace.xml
-.idea/**/tasks.xml
-.idea/**/usage.statistics.xml
-.idea/**/dictionaries
-.idea/**/shelf
+/.idea/
 
-# Fukuoka MQ Challenge data: "All Rights Reserved", fetched by tools/fetch-mq-challenge.sh
+# Fukuoka MQ Challenge data: "All Rights Reserved", never committed. The fetch script,
+# tools/fetch-mq-challenge.sh, was moved out with the cryptanalysis research in #668.
 research/instances/
 
 # Python bytecode from tools/
 __pycache__/
 *.pyc
 
-# Per-worktree build directories. The README and CLAUDE.md both require a `CARGO_TARGET_DIR`
-# inside the caller’s own checkout for measurement, because the shared default is keyed by package
-# and profile rather than by checkout; those directories are build output like `/target` is.
+# Per-worktree build directories. CLAUDE.md requires each agent's `CARGO_TARGET_DIR` to be outside
+# the checkout (`/buildcache/cargo-target/zeebra-<issue>`); this pattern only keeps a stray one
+# created here from being committed.
 /target-*

@@ -1999,14 +1999,14 @@ mod tests {
 
     /// A failure of the harness's **own** input write is a skipped row, not a failed driver.
     ///
-    /// Driven for real: `/bin/true` exists so the absent-tool short cut does not fire, and a
+    /// Driven for real: `true` exists so the absent-tool short cut does not fire, and a
     /// directory is placed at exactly the input path the first run writes, so `fs::write` cannot
     /// succeed. Needs no driver (#610).
     #[test]
     fn test_a_failed_input_write_is_a_skipped_row_and_not_a_failed_solve() {
         let root = scratch_root("harness-io");
         std::fs::create_dir_all(root.join("pair-1.ms")).expect("the blocking directory");
-        let mut solver = SagebrushSolver::new("/bin/true", &root)
+        let mut solver = SagebrushSolver::new(super::super::true_binary(), &root)
             .expect("a writable scratch directory")
             .with_switch_probe(|_| None);
         let report = solver.run(
