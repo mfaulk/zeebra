@@ -1,6 +1,7 @@
 # M41 — Workstation Scale: Cryptographic Rows, 64 Cores, and the Limits That Stop Them
 
-**Status:** accepted 2026-12-07 with the default in each of §11's decisions.
+**Status:** accepted 2026-12-07 with the default in each of §11's decisions; amended the same day
+(§11a): solving is scored, and the tiers are the campaign manifest's.
 **Tracking issue:** #1738.
 **Predecessor:** M40 — The Serial Stages
 ([`MILESTONE-SERIAL-STAGES.md`](MILESTONE-SERIAL-STAGES.md); tracker #1650, report §13): scored
@@ -36,12 +37,31 @@ publish how far each family completes on this host.
 | W64: the same at Goldilocks and 2⁶⁴ − 59 | as W31 | as W31 |
 | WS: small fields, GF(31) and GF(2) | as W31 | msolve `-l 2`, and grobx where it runs the field (§10) |
 | Frontier (reported) | largest rung completed inside the tier of §5 | the same rung, each comparand |
-| P (reported) | one point, exact pipeline, fastest count | msolve; grobx where it has a route |
+| P: one verified base-field point (`T-PT1`) | the fastest eligible route, at its fastest count | the best eligible baseline (below) |
 | E31, X31, E64 (guards) | M40's definitions, M40's rows | M40's |
 
 A **workstation row** takes at least 60 s at one worker at Z0, or peaks at 8 GiB or more.
 M37's definitions carry over: guarantee matched to guarantee, medians with a paired bootstrap,
 publication mode, `--release` on both sides of every ratio (#1459).
+
+**Two outputs and two clocks.**
+
+- **A complete basis (`T-GB`)**, for the W scores: the field, generators, variable order and
+  monomial order are fixed, and the output is the reduced basis. The clock is the library call.
+  The answer is accepted on a digest equal to an independent engine's on the same ideal. Where
+  no comparand completes, the basis is published as provisional.
+- **One verified point (`T-PT1`)**, for P: the original statement and field are fixed, and any
+  assignment satisfying the whole original relation qualifies. The clock starts at the frozen
+  problem description and stops on the first point an independent implementation of the original
+  permutation, circuit or equations accepts. It includes building the system, solving,
+  conversion or other extraction, reconstructing eliminated coordinates and the check. A
+  conversion from a supplied basis is a separate record and earns no P.
+
+**The best eligible baseline.** P's denominator is the fastest route that already returns a
+verified point on that statement at Z0: a comparand's whole pipeline (msolve, grobx where it
+returns a point) or a route Zeebra already has, a specialized one included. It is chosen on
+development rows and frozen. A faster basis wins no P on a row where a route that needs no basis
+is faster still.
 
 ## 2. Where it stands
 
@@ -94,15 +114,15 @@ Each row names its issue and the existing issues it extends.
 
 | WP | Issue | Work | Depends on | Bench host |
 |---|---|---|---|---|
-| 0 | #1729; #1442, #1665 | Prerequisites. Close #1442's harness gaps (generators and runner arms above 13 variables, outcome classes, tier presets, capacity checks). `bench-reserve` and `bench-job` learn a whole-box session, and the worker arms read 32 and 64 | — | a smoke only |
+| 0 | #1729; #1442, #1665 | Prerequisites. Close #1442's remaining harness gaps (generators and runner arms above 13 variables, outcome classes, capacity checks). The worker arms read 32 and 64. `bench-reserve` refuses a reservation that leaves no CPU for anything else, so a whole-box session is a new, explicit mode. Platform qualification on the bench host: a 64-worker launch confined to two CCDs must fail placement validation, and each attempt runs in one cgroup whose memory cap covers the solver, every child and the verifier | — | qualification, 2 hours |
 | L | #1730; #1386 | Limits from the machine. One resource policy sets the live budget, the matrix row and column caps and the quotient-dimension and operator-storage caps from a stated memory ceiling; the constants stay as the default for callers who state none. A typed stop names the resource | — | no |
-| K | #1731; #1451, #1449, #1450, #1202 | The cryptographic corpus, public. Catalog families with lineage records: dense and planted MQ at GF(2), GF(31) and the 31-bit fields; MinRank; bilinear; and reduced-round permutation models (Poseidon2, Anemoi, Feistel-MiMC) at BabyBear, KoalaBear, Goldilocks and BN254, behind §6's frontier rule | — | no |
+| K | #1731; #1451, #1449, #1450, #1202 | The cryptographic corpus, public. Catalog families with lineage records: dense and planted MQ at GF(2), GF(31) and the 31-bit fields; MinRank; bilinear; reduced-round permutation models (Poseidon2, Anemoi, Feistel-MiMC) at BabyBear, KoalaBear, Goldilocks and BN254, behind §6's frontier rule; and a circuit relation, a coupled Plonky3 AIR fixture with its public values bound. Every `T-PT1` row carries an independent verifier that accepts a valid point and rejects a mutated one | — | no |
 | A | #1732; #1441, #1443–#1450 | Freeze Z0. Discovery ladders one rung at a time under §5's tier, then the confirmation read of every workstation row at 1, 8, 16, 32 and 64 workers beside grobx and msolve, with peak RSS | 0, L, K | yes, whole box for 64 |
-| C | #1733; M39 T | The stage table at 1, 8, 32 and 64 workers on four workstation rows, with each stage's one-thread seconds, team occupancy, and counters for cache and TLB misses. One arm with workers pinned a CCD at a time, one on 128 threads | A's rows | yes |
+| C | #1733; M39 T | The stage table at 1, 8, 32 and 64 workers on four workstation rows, with each stage's one-thread seconds, team occupancy, and counters for cache and TLB misses. One arm with workers pinned a CCD at a time, one on 128 threads. On `T-PT1` rows the table starts at the problem description: construction, the basis, conversion, extraction and verification are stages | A's rows | yes |
 | B | #1734; #1638 | Bookkeeping on the team. A laptop count of independent units already bounds it at 1.34–1.41× on Chandrasekhar-H 13's call. Entered only if C shows it as the first or second one-thread stage on two workstation rows | C's go rule | the pinned read |
 | M | #1735; #1692 | Memory per worker. Count what each worker holds at 8, 32 and 64 (accumulators, lane buffers, kept rows), bound it, and charge it to the live budget | C | the pinned read |
 | Q | #1736; #1643, #1639 | Dense MQ at one worker. Count where its products go against grobx's at 14 variables and above, then one build on the count's largest term | A's rows | the pinned read |
-| F | #1452, #1233 | Conversion and point extraction at quotient dimension 8,192–32,768 against msolve: the stage that stops it and its cost, with the Krylov step's worker count chosen by measurement, not fixed | L, A's bases | yes |
+| F | #1452, #1233 | P's package. Conversion and point extraction at quotient dimension 8,192–32,768, and the whole `T-PT1` pipeline on the permutation and circuit rows, against the best eligible baseline: the stage that stops it and its cost, with the Krylov step's worker count chosen by measurement, not fixed | L, A's bases | yes |
 | I | #1737 | Integrate, confirm on the untouched rows, write §13, append the frontier table | all | yes, whole box for 64 |
 
 **Counts first.** B, M and Q each begin with a count that decides whether a build is entered.
@@ -111,7 +131,7 @@ Each row names its issue and the existing issues it extends.
 
 | Package | On the laptop | On the bench host |
 |---|---|---|
-| 0 | Generators, runner arms, outcome classes, tier presets, capacity checks, their tests | The whole-box session's smoke |
+| 0 | Generators, runner arms, outcome classes, tier presets, capacity checks, their tests | Platform qualification |
 | L | All of it: the policy, typed stops, tests at small ceilings, the guide page | Nothing |
 | K | Generators, importers, digests, lineage records, small-rung smokes against a comparand | Nothing |
 | B | The count; the build behind its switch; digest and counter equality | The pinned read |
@@ -140,15 +160,19 @@ variant at 31 bits; lex route selection (#1188); the Cargo workspace split (#130
 
 ## 5. Panel
 
-- **Families, scored:** R3 dense and planted MQ, R5 MinRank, R6 bilinear, R7 permutation models.
+- **Families, scored:** R3 dense and planted MQ, R5 MinRank, R6 bilinear, R7 permutation models,
+  R8 a circuit relation. R8 is rejected as a benchmark if leaving out its public bindings makes
+  it trivial, or if a larger rung only concatenates disjoint instances.
 - **Families, guard only:** R1 Chandrasekhar-H, R2 Katsura and Eco, R4 Noon, on M40's rows.
 - **Fields.** W31: 2³¹ − 1 (development) and BabyBear (confirmation). W64: 2⁶⁴ − 59
   (development) and Goldilocks (confirmation). WS: GF(31) and GF(2). Reported: KoalaBear, BN254.
 - **Worker counts:** 1, 8, 16, 32 and 64, each on whole CCDs with SMT siblings idle. One arm of C
   reads 128 threads.
-- **Tier.** Discovery: one attempt, 1 hour wall, 128 GiB ceiling. Selected attempt: 4 hours,
-  384 GiB. A rung is promoted while the one below completed with at least 4× headroom in wall and
-  memory, as #1452 states it. The ceiling leaves the tmpfs and the other sessions their memory.
+- **Tier.** The campaign manifest's (`research/1442-campaign/manifest.json`), unchanged.
+  Discovery: one attempt, 30 minutes, 64 GiB. Selected attempt: 4 hours, 256 GiB. A rung is
+  promoted while the one below completed with at least 4× headroom in wall and memory, as #1452
+  states it. A rung that stops on the 256 GiB ceiling alone may be re-attempted once at 384 GiB,
+  labelled as a separate tier.
 - **Development and confirmation rows are separate rungs of a family**, declared in the manifest
   before A runs. Nothing is tuned on a confirmation row. A new prime or seed is a confirmation,
   not a holdout (#1453's rule).
@@ -167,6 +191,11 @@ go rule is a reject". New here:
 - **The frontier rule (new).** A permutation-model rung is published only below the best
   published attack on that primitive at that field. A rung at or past it is not run from this
   repository; it is recorded as "not attempted here" and handed to the private repository.
+- **The speed-claim rule (new).** An adoption read is at least nine clean pairs on a held-out
+  row declared before the build, arm order rotated: the median of the paired ratios meets the
+  package's bar and the lower end of the paired 95% interval is above 1.00. It is corroborated
+  on a second seed or rung. If either arm times out, completion counts are published and no
+  ratio is derived.
 - **L's adoption.** With no ceiling stated, every digest and every typed stop in the equality
   corpus is unchanged. With a ceiling stated, Noon-11 and `sd-fee-2` complete, and peak RSS stays
   under the ceiling on every A row or the stop is typed and names the resource.
@@ -179,7 +208,9 @@ go rule is a reject". New here:
 - **Q's go rule.** One term of the census holds at least 20% of the one-worker gap to grobx on
   two dense MQ rungs. **Adoption:** at least 1.15× at one worker on dense MQ at 2³¹ − 1 and
   BabyBear, and no slower at the fastest count.
-- **F's read** is reported, not gated: completion, the stopping stage and wall against msolve.
+- **P is met** on a row when the paired ratio against the best eligible baseline is at most 1.00
+  under the speed-claim rule, or when Zeebra returns a verified point on a rung where that
+  baseline stops inside the same tier.
 - **W is met** on a field class when the family geometric mean is at most 1.00 with an upper 95%
   bound at most 1.05, and no workstation row's median exceeds 1.10.
 
@@ -195,18 +226,21 @@ go rule is a reject". New here:
 - **W64 held:** W64 is met on the workstation rows, as X64 is on M40's.
 - **W31 narrowed:** every scored family mean at or under 1.25, no row above 1.50.
 - **W31 met:** stretch.
-- **Solving read:** F completes one row at quotient dimension 16,384 or above, or names the stage
-  that stops it.
+- **Solving:** P is met on a held-out row of two families, one of them R7 or R8. If no route
+  completes a workstation `T-PT1` row, the tier is missed and the report names the stage that
+  stops it.
 
 The 0.60 and one-half bars have no measurement behind them at this size. They are set from M39 T's
 team occupancy and are accepted provisionally (§11.5).
 
 ## 8. Budget and stopping
 
-48 bench-session hours, of which at most 14 are whole-box: 0 0.5, A 14 (6 whole-box), C 5 (2),
-B 3, M 3 (1), Q 3, F 6, I 10 (5), reserve 3.5. Rows are minutes long and are read at five counts,
+48 bench-session hours, of which at most 14 are whole-box: 0 2, A 14 (6 whole-box), C 5 (2),
+B 3, M 3 (1), Q 3, F 6, I 10 (5), reserve 2. Rows are minutes long and are read at five counts,
 so an hour buys about a tenth of what it bought in M40. Three repetitions a confirmation cell;
-discovery rungs are single attempts and labelled so.
+discovery rungs are single attempts and labelled so. An adoption read's nine pairs run on a
+held-out row of 2 to 10 minutes, so that they fit their package's hours; a longer one draws on
+the reserve.
 
 **A whole-box session takes every CCD.** No agent can build, test or push through the pre-push
 hook while it runs. They are scheduled in declared windows, announced on the tracker, and never
@@ -271,10 +305,29 @@ Each alternative named is the one not taken.
 6. **The budget:** 48 hours with 14 whole-box, and whole-box sessions only in declared windows.
    The alternative caps every read at 32 workers and reports 64 once, at integration.
 7. **The refactors land first**, before B, L and M start. The alternative holds them until I.
-8. **F is reported, not scored.** The alternative makes point solving a score, which needs a
-   comparand contract M36 declared and never read.
-9. **The tier's ceilings:** 384 GiB and 4 hours for a selected attempt.
+8. **F is reported, not scored.** Reversed the same day; see §11a.
+9. **The tier's ceilings.** Replaced the same day; see §11a.
 10. **msolve is a scored comparand on WS.** The alternative reports it, as M40 did.
+
+## 11a. Amendment 1 (2026-12-07)
+
+After acceptance the owner had a second plan for this milestone written independently and took
+six points from it. The plan above already carries them.
+
+1. **Time to a verified point is scored** (§1, P; §6; §7). This reverses decision 8.
+2. **P's denominator is the best eligible baseline** (§1), not F4 and not a basis engine alone.
+3. **Problem construction is a stage** of C's table on `T-PT1` rows (§4).
+4. **Adoption reads follow the speed-claim rule** (§6): nine clean pairs on a held-out row.
+5. **Platform qualification** is part of package 0 (§4).
+6. **A circuit relation** is a scored family, R8 (§4, §5).
+
+The same amendment corrects the tiers. The plan as accepted declared 1 hour and 128 GiB for
+discovery and 4 hours and 384 GiB for a selected attempt, without reading the campaign manifest
+that #1442 had already merged. The manifest's tiers stand (§5), which replaces decision 9.
+
+Not taken from that plan: a single intervention chosen after the baseline (B, M and Q are each
+already gated by a count), records kept in the private repository (decision 3), and a protocol
+for a larger machine (decision 1).
 
 ## 12. Report
 
