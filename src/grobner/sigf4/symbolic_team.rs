@@ -795,8 +795,8 @@ mod tests {
                 ..SigF4Options::default()
             };
             let pieces = every_family::<F>(&options);
-            if workers == 1 {
-                assert_eq!(pieces, 0, "one worker takes the shipped lookups");
+            if workers == 1 || cfg!(feature = "research-sigf4-split") {
+                assert_eq!(pieces, 0, "the run uses serial symbolic lookups");
             } else {
                 assert!(pieces > 0, "the team read nothing at {workers} workers");
             }
@@ -847,7 +847,8 @@ mod tests {
             ..SigF4Options::default()
         };
         TEST_SHAPE.with(|s| s.set(Some(EVERY_ROUND)));
-        assert!(every_family::<Mersenne31>(&cascade) > 0);
+        let pieces = every_family::<Mersenne31>(&cascade);
+        assert_eq!(pieces > 0, !cfg!(feature = "research-sigf4-split"));
         TEST_SHAPE.with(|s| s.set(None));
         let shipped_shape = SigF4Options {
             workers: 8,
@@ -878,7 +879,11 @@ mod tests {
             } else {
                 team_agrees(&eco::<8, KoalaBear>(), &options)
             };
-            assert!(pieces > 10, "run {run} read {pieces} pieces");
+            if cfg!(feature = "research-sigf4-split") {
+                assert_eq!(pieces, 0, "split timings use serial symbolic lookups");
+            } else {
+                assert!(pieces > 10, "run {run} read {pieces} pieces");
+            }
         }
         TEST_SHAPE.with(|s| s.set(None));
     }

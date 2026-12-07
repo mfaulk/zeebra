@@ -569,7 +569,7 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     /// The elements in ascending ratio order, to place the next one.
     by_ratio: Vec<u32>,
     syzygies: SyzygyStore<N>,
-    queue: BTreeMap<u64, Vec<Pending<N>>>,
+    queue: BTreeMap<QueueKey, Vec<Pending<N>>>,
     pending: usize,
     /// Elements inserted with a lead no earlier lead divides (#1140).
     new_leads: usize,
@@ -598,6 +598,18 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     #[cfg(feature = "research-abandon-census")]
     abandoned: Option<Vec<super::abandon_census::Outcome<F>>>,
     row_reuse: Option<RowReuse>,
+}
+
+#[cfg(feature = "research-sigf4-variants")]
+type QueueKey = (u32, u64);
+#[cfg(not(feature = "research-sigf4-variants"))]
+type QueueKey = u64;
+
+fn queue_degree(key: QueueKey) -> u64 {
+    #[cfg(feature = "research-sigf4-variants")]
+    return key.1;
+    #[cfg(not(feature = "research-sigf4-variants"))]
+    key
 }
 
 pub(super) fn run<const N: usize, F: FiniteField>(
@@ -760,7 +772,9 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     if cancel.is_some_and(|stop| stop()) {
         return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
     }
-    while let Some(degree) = engine.queue.keys().next().copied() {
+    while let Some(key) = engine.queue.keys().next().copied() {
+        // Position-over-term orders the queue by generator index before signature degree.
+        let degree = queue_degree(key);
         if let Some((clock, budget)) = wall {
             if engine.stats.batches > 0 && clock.elapsed() >= budget {
                 return Err(SigF4Error::Budget(F4Error::TimeBudgetExceeded {
@@ -779,7 +793,10 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
                 limit,
             }));
         }
-        let entries = engine.queue.remove(&degree).unwrap_or_default();
+        let entries = engine
+            .queue
+            .remove(&key)
+            .expect("the first batch is queued");
         engine.pending -= entries.len();
         stop.observe(degree, engine.new_leads);
         let unit = engine.batch(entries)?;
@@ -790,7 +807,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
             inconsistent = true;
             break;
         }
-        let next = engine.queue.keys().next().copied();
+        let next = engine.queue.keys().next().copied().map(queue_degree);
         if stop.due(engine.new_leads, next, engine.pending) {
             early = Some(engine.hand_off(generators, wall, cancel)?);
             break;
