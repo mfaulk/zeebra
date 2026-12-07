@@ -78,3 +78,19 @@ pub use sylvester::SylvesterSolver;
 pub use zeebra::ZeebraSolver;
 #[cfg(feature = "external-runners")]
 pub use zeebra_cli::ZeebraCliSolver;
+
+/// The absolute path of `true`, a binary that exists on every host and does nothing.
+///
+/// Tests that need a present binary resolve it through `PATH`: it is `/bin/true` on Linux and
+/// `/usr/bin/true` on macOS, so a hardcoded path fails on one of them (#1719).
+#[cfg(all(test, feature = "external-runners"))]
+pub(crate) fn true_binary() -> String {
+    let path = std::env::var_os("PATH").expect("PATH is set");
+    std::env::split_paths(&path)
+        .map(|dir| dir.join("true"))
+        .find(|candidate| candidate.is_file())
+        .expect("`true` is on PATH")
+        .to_str()
+        .expect("a UTF-8 path")
+        .to_owned()
+}

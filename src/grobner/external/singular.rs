@@ -983,14 +983,15 @@ mod tests {
 
     /// A failure of the oracle's **own** script write is a skipped row, not a failed Singular.
     ///
-    /// Driven for real through both entry points the adapter has: `/bin/true` exists so the
+    /// Driven for real through both entry points the adapter has: `true` exists so the
     /// absent-tool short cut does not fire, and a directory sits at exactly the script path the
     /// oracle's first run writes. Needs no Singular (#610).
     #[test]
     fn test_a_failed_script_write_is_a_skipped_row_and_not_a_failed_solve() {
         for (tag, probe) in [("harness-io-run", false), ("harness-io-probe", true)] {
             let root = scratch_root(tag);
-            let mut solver = solver_with_timeout("/bin/true", tag, Duration::from_secs(5));
+            let mut solver =
+                solver_with_timeout(&super::super::true_binary(), tag, Duration::from_secs(5));
             // The oracle numbers its scripts `run-<pid>-<n>.sing` and this oracle is fresh, so
             // the next one is `-1`.
             let blocked = root.join(format!("run-{}-1.sing", std::process::id()));

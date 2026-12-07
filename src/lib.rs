@@ -1,16 +1,15 @@
 //! Finite-field algebra with const-generic multivariate polynomial arity.
 
-// These are noisy. Maybe re-enable them later.
+// Tried without each at `eb2c831d` (#1719; `cargo clippy --all-targets --all-features`). All three
+// stay: 11 findings in 9 field files, each correct as written (a `Div` that multiplies by the
+// inverse, or binary-field addition by XOR), so there is nothing to fix, only to suppress.
 #![allow(clippy::suspicious_arithmetic_impl)]
+// 35 findings in 21 files, index loops over limbs and several slices at once in arithmetic kernels.
 #![allow(clippy::needless_range_loop)]
+// 71 findings in 23 files, most from the operator-variant macros forwarding `&a op &b`.
 #![allow(clippy::op_ref)]
 // Macros for implementing Add/Sub/Mul/Div variants trigger these.
 #![allow(non_local_definitions)]
-
-#[macro_use]
-extern crate lazy_static;
-extern crate core;
-extern crate pest;
 
 // macros should be at the top in order for macros to be accessible in subsequent modules
 #[macro_use]

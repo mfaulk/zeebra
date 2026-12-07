@@ -1,3 +1,5 @@
+//! The live budget-safety suite, run with the default tests; the name records where it began.
+//!
 //! #974 M33-Q safety suite (plan §12.1): every budget M33 relies on, tripped on purpose through the
 //! public entry points at one worker and at sixteen, on rows where the budget is what stops the
 //! solve. Thread high-water is in `m33_thread_cap.rs`, alone in its binary so no other test's

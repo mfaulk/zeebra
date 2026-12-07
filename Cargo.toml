@@ -195,7 +195,6 @@ m34-narrow-shapes = []
 proptest = ["dep:proptest"]
 
 [dependencies]
-lazy_static = "1.4.0"
 pest = "2.7"
 pest_derive = "2.7"
 # Optional: the `proptest` feature implements `Arbitrary` for the public types, so a downstream
@@ -419,7 +418,7 @@ test = false
 # development read. Verified with `cargo build --profile bench -v`: the library compiles with
 # `-C linker-plugin-lto -C codegen-units=16` and each binary links with `-C lto=thin`.
 #
-# A published figure is not taken under this profile; see `release-fat`.
+# From #1459 a published figure is taken under this profile too; see `release-fat`.
 [profile.release]
 lto = "thin"
 codegen-units = 16
