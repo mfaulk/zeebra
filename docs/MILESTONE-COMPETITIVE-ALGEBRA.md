@@ -3,7 +3,8 @@
 **Measured at:** publication bound `9b87d868`…`4c8b5e6b` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](research/external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 
-**Status:** in progress.
+**Status:** closed; the final measurements and conclusions are §13. Two items were still
+running when §13 was written and are marked there.
 **Parent issue:** #292. **Integration issue:** #299.
 **Prerequisite:** M24, complete and merged — #217 (report), #281 (close), #291 (the `RUSTFLAGS`
 correction that invalidated two sets of #185 and #231 figures).

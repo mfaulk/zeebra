@@ -1,4 +1,4 @@
-# Milestone: Resource-Aware Solving and Experiment Infrastructure
+# M21 — Resource-Aware Solving and Experiment Infrastructure
 
 **Measured at:** publication bound `70fd8c8c`…`cb02bc27` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](research/external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).

@@ -909,8 +909,9 @@ reported `LOST RACE` against the agent itself, which is the dangerous direction 
 fail in: agents are told to obey it, so a spurious one trains the operator to override a signal
 that may next time be real.
 
-The protocol, the staleness rule, and the rules for fanning out writers are in
-[CLAUDE.md](../../CLAUDE.md#multi-agent-coordination-claiming-work). The one invariant worth repeating
+The rules are in [CLAUDE.md](../../CLAUDE.md#multi-agent-coordination-claiming-work), and the
+protocol in full, with the reason for each rule, is in
+[`docs/agent-coordination.md`](../agent-coordination.md). The one invariant worth repeating
 here: every read exits **0 = data, 1 = genuinely empty, 2 = the read failed**, because a
 rate-limited `gh` prints nothing and exits 0, and treating that as "nothing is claimed" would hand
 the same issue to every agent at once.

@@ -1,3 +1,12 @@
+//! Helpers shared across the crate that are not algebra. Check here before writing another.
+//!
+//! - Measurement records: `Json` (integer-only, insertion-ordered), `build_profile` and
+//!   `isa_floor` (how this artifact was built), `peak_resident_bytes`.
+//! - Instance identity and seeded generation: `Sha256`, `sha256_hex`, `Shake128`.
+//! - Worker threads: `team` (crate-private), a scoped team joined before its call returns.
+//! - Operator boilerplate: the `impl_*_variants!` macros derive the by-value and by-reference
+//!   forms of an arithmetic operator from one implementation.
+
 mod build_profile;
 mod duplicates;
 mod impl_add_variants;

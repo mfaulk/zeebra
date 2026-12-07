@@ -1,6 +1,7 @@
 # M29 — Verified Competitive F4
 
-**Status:** planning, 2026-11-16 (revised proposal).
+**Status:** closed by the integration report (§14, #837): Minimum met, both quantitative
+targets missed. §§1–13 are the plan as proposed 2026-11-16.
 **Predecessor:** M28 — Competitive Multicore Algebra and Wide-Field Frontier
 ([`MILESTONE-MULTICORE-COMPETITIVENESS.md`](MILESTONE-MULTICORE-COMPETITIVENESS.md), §18).
 **Planning base:** `main` at `7834aa04`.
