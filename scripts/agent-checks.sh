@@ -117,10 +117,13 @@ check regenerates research/ntt-caller-gate/table.md python3 research/ntt-caller-
 unit_tests research/transform-tree-gate
 check regenerates research/transform-tree-gate/table.md python3 research/transform-tree-gate/estimate.py
 
-# These two read the repository's own documents and manifests: a finding is a document or a
-# driver `Cargo.toml` to fix, not a broken script (#335, #1173).
+# These read the repository's own documents and manifests: a finding is a document, a driver
+# `Cargo.toml`, a changelog fragment or a feature comment to fix, not a broken script
+# (#335, #1173, #1710, #1711).
 check bash tools/check-measurement-provenance.sh
 check python3 tools/check-driver-profiles.py
+check python3 tools/changelog.py check
+check python3 tools/check-research-features.py
 
 [[ "$list" == true ]] && exit 0
 printf 'agent-checks: %s passed, %s failed, %s not run\n' "$passed" "$failed" "$not_run"

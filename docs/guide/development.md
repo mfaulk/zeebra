@@ -179,7 +179,7 @@ the nightly scheduled run (`17 9 * * *`, UTC) and on manual dispatch instead.
 |---|---|
 | PR or push to `main`, code change | Debug tests (`--tests`, nextest profile `pr`), debug doctests in their own job, Clippy, Rustdoc, package, MSRV and shell/provenance checks |
 | PR or push to `main`, only `README.md` or guide Markdown | Debug doctests, guide-inclusion test, formatting, Rustdoc, shell/provenance checks |
-| PR or push to `main`, only other prose (`docs/` outside the guides, `research/` Markdown, `CHANGELOG.md`, `CLAUDE.md`) | Shell/provenance checks and merge-staleness notice |
+| PR or push to `main`, only other prose (`docs/` outside the guides, `research/` Markdown, `CHANGELOG.md`, `changelog.d/` fragments, `CLAUDE.md`) | Shell/provenance checks and merge-staleness notice |
 | Nightly and manual dispatch | Everything above, plus `cargo build --all-targets`, the optimized tests, the research-artifact checks, the comparand replay, the benchmark smoke run and the 2-attempt `bench-job` smoke (`tools/bench-job-smoke.sh`, timing ignored) |
 | Manual, local only | Performance campaigns and gates (`tools/bench-job` under a reservation). No GitHub job times anything: there is no self-hosted runner, and shared-runner timing is meaningless |
 
@@ -236,6 +236,28 @@ under its own feature, and a new `research-*` feature needs a set of its own;
 `tools/test/ci-research-test.sh` enforces both and that the workflow matrix matches the script.
 `Swatinem/rust-cache` saves caches only from `main` (scheduled runs included): PR saves overflowed
 the repository's 10 GB cache quota and evicted `main`'s, which every PR restores from.
+
+### Retiring a research instrument
+
+A `research-*` feature is an instrument for one study, and it costs every later change: `cfg`
+sites to read around in the engine, a module to keep compiling, and a nightly runner that rebuilds
+the crate. So it leaves with its study.
+
+- **Adding one.** The comment above the feature in `Cargo.toml` names the issue it serves,
+  `# Owner: #1234` (several: `#1234, #1250`). A feature tied to no single issue says
+  `# Standing: <reason>` instead. `tools/check-research-features.py` fails CI without one of them.
+- **Closing the study.** The pull request that lands the note under `docs/research/` and closes
+  the owner issue also deletes the instrument: its module, its `cfg` sites, the feature, its set in
+  `tools/ci-research.sh` and the matrix entry. The note records the last commit that carried the
+  instrument, so a later study can read it or bring it back from there.
+- **Keeping one past its issue** takes a reason a reader can check, written beside the owner:
+  `# Kept: #1607's kernel replays these traces`. "Might be useful" is not one; git keeps the code.
+
+`python3 tools/check-research-features.py --online` asks GitHub for each owner's state and prints
+the audit as a table: exit 1 names every feature whose owners are all closed with no `Kept:` line,
+exit 2 means an issue could not be read, which is not a clean audit. Run it when closing a study
+issue and at milestone integration. It is not a CI gate yet: when the rule was written 15 of the
+19 features were past their issue, and #1303 is the audit that retires or justifies them.
 
 The suite runs under Nextest in debug on every code change and under `ci-release` nightly. Both
 matter: release arithmetic has `debug-assertions` and `overflow-checks` disabled. The nightly
@@ -834,8 +856,10 @@ not from wherever `main` has moved to since:
 ```bash
 git switch -c release/<version> <last-commit-of-the-milestone>
 # Cargo.toml `version`; the `zeebra` entry in Cargo.lock and in every lockfile with a path
-# dependency on the crate (bindings/python, tools/external/ark-*-driver); in CHANGELOG.md: rename
-# `[Unreleased]` to `[<version>] - <date>`, add a fresh `[Unreleased]` and the link reference.
+# dependency on the crate (bindings/python, tools/external/ark-*-driver).
+python3 tools/changelog.py assemble   # folds changelog.d/ into [Unreleased] and deletes the fragments
+# In CHANGELOG.md: rename `[Unreleased]` to `[<version>] - <date>`, add a fresh `[Unreleased]` and
+# the link reference.
 # CITATION.cff: `version` and `date-released` (tests/documentation.rs checks the version).
 cargo publish --dry-run --locked --allow-dirty
 cargo nextest run --profile ci
@@ -846,8 +870,14 @@ cargo publish --locked
 ```
 
 While the version is `0.y.z`, a `Breaking` entry in the changelog means a new `y`. Afterwards,
-carry the version and the changelog split to `main` in a `chore(release)` PR; entries merged after
-the cut stay under `[Unreleased]`.
+carry the version, the changelog split and the fragment deletions to `main` in a `chore(release)`
+PR; fragments merged after the cut stay in `changelog.d/` for the next release.
+
+Between releases a pull request records a user-visible change as its own file,
+`changelog.d/<issue>.md`, and leaves `CHANGELOG.md` alone: every pull request used to prepend to
+the same list there, and 102 commits in three weeks conflicted on it for no reason of substance
+(#1710). The format is in `changelog.d/README.md`; `python3 tools/changelog.py check` validates it
+and runs in CI.
 
 `cargo publish` reads its token from `$CARGO_HOME/credentials.toml`. On the development machine
 `CARGO_HOME` is `/buildcache/cargo`, so a token saved under `~/.cargo` is not found; run
