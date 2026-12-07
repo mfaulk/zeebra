@@ -26,6 +26,12 @@ pub fn peak_resident_bytes() -> Option<u64> {
     status_field_bytes("VmHWM:")
 }
 
+/// The process's current resident set size in bytes, from `VmRSS`, or `None` wherever
+/// [`peak_resident_bytes`] is.
+pub fn resident_bytes() -> Option<u64> {
+    status_field_bytes("VmRSS:")
+}
+
 /// A `/proc/self/status` size field in bytes, by line prefix, or `None` if unavailable.
 #[allow(unused_variables)]
 fn status_field_bytes(prefix: &str) -> Option<u64> {

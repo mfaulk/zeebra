@@ -10,7 +10,7 @@
 //!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--no-column-scan] [--syzygy-levels] [--narrow-columns]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
-//!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N]
+//!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
 //!     [--conversion-dimension N] [--conversion-mb N]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
@@ -187,6 +187,12 @@
 //! arms, which Adaptive's signature attempt reads scaled as the dispatcher scales any caller's, and
 //! `SigF4Options`' on `sig` (#1442). Either flag replaces `--research-envelope`'s figure for it.
 //!
+//! `--memory-ceiling SIZE` (#1730) states the resident size the process may reach, in bytes or
+//! with a binary suffix (`64G`), and derives every arm's limits from it through
+//! `ResourcePolicy`: the live budget, the matrix caps of each engine, and the conversion's
+//! dimension, operator and span limits. A more specific flag above or below replaces its own
+//! figure.
+//!
 //! `--conversion-dimension N` and `--conversion-mb N` (#1442, for #1452) set the limits `--task lex`
 //! and `point` convert under: `FglmOptions::max_quotient_dimension`, which caps the classical walk,
 //! and `N` MB (10^6 bytes) each for the operators and the span, with the entry caps lifted.
@@ -280,6 +286,8 @@ struct Args {
     live_budget: Option<usize>,
     /// `--matrix-side`; `None` keeps the library default.
     matrix_side: Option<usize>,
+    /// `--memory-ceiling`, in bytes; `None` keeps the library's constants.
+    memory_ceiling: Option<usize>,
     /// `--conversion-dimension`; `None` keeps the library default.
     conversion_dimension: Option<usize>,
     /// `--conversion-mb`, in bytes; `None` keeps the library default.
@@ -586,6 +594,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         research_envelope: false,
         live_budget: None,
         matrix_side: None,
+        memory_ceiling: None,
         conversion_dimension: None,
         conversion_bytes: None,
         carry: None,
@@ -663,6 +672,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--live-budget-mb" => {
                 let mb: usize = value()?.parse().map_err(|_| "--live-budget-mb")?;
                 a.live_budget = Some(mb.saturating_mul(1_000_000));
+            }
+            "--memory-ceiling" => {
+                a.memory_ceiling =
+                    Some(zeebra::grobner::parse_memory_size(&value()?).ok_or("--memory-ceiling")?)
             }
             "--conversion-dimension" => {
                 a.conversion_dimension =
@@ -1056,7 +1069,11 @@ fn digest_of_elements<'a, const N: usize, F: FiniteField + 'a>(
 /// teams' cap, then the one option an arm changes.
 fn options(args: &Args) -> F4Options {
     let w = args.workers;
-    let default = F4Options::conventional();
+    // #1730: under `--memory-ceiling` the derived limits stand where the constants do.
+    let default = match args.memory_ceiling {
+        Some(bytes) => F4Options::conventional().with_memory_ceiling(bytes),
+        None => F4Options::conventional(),
+    };
     let shared = F4Options {
         limits: F4Limits {
             max_wall_time: Some(args.wall),
@@ -1068,7 +1085,7 @@ fn options(args: &Args) -> F4Options {
             max_live_nonzeros: args
                 .live_budget
                 .map_or(default.limits.max_live_nonzeros, |_| usize::MAX),
-            ..F4Limits::default()
+            ..default.limits
         },
         diagnostics: F4Diagnostics {
             measure_stages: args.stages,
@@ -1234,9 +1251,24 @@ fn table_prefetch(v: &str) -> Result<zeebra::grobner::sigf4::TablePrefetch, Stri
 
 #[cfg(feature = "research-sigf4")]
 fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Options {
-    let default = zeebra::grobner::sigf4::SigF4Options::default();
+    let constants = zeebra::grobner::sigf4::SigF4Options::default();
+    // #1730: under `--memory-ceiling` the derived limits stand where the constants do.
+    let default = match args
+        .memory_ceiling
+        .map(zeebra::grobner::ResourcePolicy::from_memory_ceiling)
+    {
+        Some(policy) => zeebra::grobner::sigf4::SigF4Options {
+            max_matrix_rows: policy.signature_matrix_rows(),
+            max_matrix_columns: policy.signature_matrix_columns(),
+            max_live_bytes: Some(policy.live_bytes()),
+            memory_ceiling: Some(policy.memory_ceiling()),
+            ..constants
+        },
+        None => constants,
+    };
     let shipping = zeebra::grobner::sigf4::SigF4Options {
         max_wall_time: Some(wall),
+        memory_ceiling: default.memory_ceiling,
         workers: args.workers,
         parallel_cascade: args.workers > 1,
         prime31_lane: args.lane31.unwrap_or(default.prime31_lane),
@@ -1831,6 +1863,9 @@ fn process_cpu() -> Option<Duration> {
 /// FGLM's options under `--conversion-dimension` and `--conversion-mb`.
 fn fglm_options(args: &Args) -> FglmOptions {
     let mut options = FglmOptions::default();
+    if let Some(bytes) = args.memory_ceiling {
+        options = options.with_memory_ceiling(bytes);
+    }
     if let Some(dimension) = args.conversion_dimension {
         options.max_quotient_dimension = dimension;
     }
@@ -3390,6 +3425,37 @@ mod tests {
         assert_eq!(side.limits.max_live_bytes, default.limits.max_live_bytes);
     }
 
+    /// #1730: `--memory-ceiling` derives every arm's limits from one size, a more specific flag
+    /// replaces its own figure, and a malformed size is refused.
+    #[test]
+    fn memory_ceiling_derives_the_limits_of_every_arm() {
+        let policy = zeebra::grobner::ResourcePolicy::from_memory_ceiling(32 << 30);
+        let a = args(&["--engine", "adaptive", "--memory-ceiling", "32G"]).unwrap();
+        let derived = options(&a);
+        assert_eq!(derived.limits.memory_ceiling, Some(32 << 30));
+        assert_eq!(derived.limits.max_live_bytes, policy.live_bytes());
+        assert_eq!(derived.limits.max_live_nonzeros, policy.live_entries());
+        assert_eq!(derived.limits.max_matrix_rows, policy.matrix_rows());
+        assert_eq!(derived.limits.max_matrix_columns, policy.matrix_columns());
+        assert_eq!(
+            fglm_options(&a),
+            FglmOptions::default().with_memory_ceiling(32 << 30)
+        );
+        #[cfg(feature = "research-sigf4")]
+        {
+            let sig = sig_options(&a, Duration::from_secs(9));
+            assert_eq!(sig.memory_ceiling, Some(32 << 30));
+            assert_eq!(sig.max_matrix_rows, policy.signature_matrix_rows());
+            assert_eq!(sig.max_live_bytes, Some(policy.live_bytes()));
+        }
+        let a = args(&["--memory-ceiling", "32G", "--matrix-side", "700000"]).unwrap();
+        let side = options(&a);
+        assert_eq!(side.limits.max_matrix_rows, 700_000);
+        assert_eq!(side.limits.max_live_bytes, policy.live_bytes());
+        assert_eq!(options(&args(&[]).unwrap()).limits.memory_ceiling, None);
+        assert!(args(&["--memory-ceiling", "32GB"]).is_err());
+    }
+
     /// #1442, #1452: the conversion flags set FGLM's limits for `--task lex` and `point`, lifting the
     /// entry caps so the bytes bind; without them each limit keeps the library default.
     #[test]
@@ -3651,6 +3717,7 @@ mod tests {
                     research_envelope: false,
                     live_budget: None,
                     matrix_side: None,
+                    memory_ceiling: None,
                     conversion_dimension: None,
                     conversion_bytes: None,
                     carry: None,

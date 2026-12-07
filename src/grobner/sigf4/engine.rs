@@ -784,6 +784,9 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
                 }));
             }
         }
+        if let Some(stop) = crate::grobner::ResourcePolicy::resident_stop(options.memory_ceiling) {
+            return Err(SigF4Error::Budget(stop));
+        }
         // #1505: a pair multiplies a signature by at most a lead, and both have degree at most the
         // highest batch degree so far, so twice that bounds every exponent the batch can create.
         let limit = u64::from(u32::MAX / 2);

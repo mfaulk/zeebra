@@ -128,6 +128,7 @@ is its degree, the number of points over the algebraic closure counted with mult
 | `--task <task>` | One of the tasks above |
 | `-t`, `--threads <n>` | Worker threads. Default: every available core |
 | `--time-limit <s>` | Stop after this many seconds, with exit status 3 |
+| `--memory-ceiling <size>` | The resident memory the run may reach: bytes, or a number with `K`, `M`, `G` or `T` (binary), such as `64G`. Every memory limit is derived from it. Default: the library's fixed limits |
 | `--conversion <s>` | FGLM route: `adaptive` (default), `classical` or `wiedemann` |
 | `--engine <e>` | How a graded basis is computed: `adaptive` (default), the dispatcher, which takes the signature engine where it expects it to win and conventional F4 elsewhere, or `f4`, conventional F4 always. Both are exact; not with `--probabilistic` |
 | `--probabilistic` | Compute the basis by Monte Carlo F4, for `gb`, `lex`, `eliminant` and `one-solution` |
@@ -140,6 +141,15 @@ is its degree, the number of points over the algebraic closure counted with mult
 Every answer is exact unless `--probabilistic` is given. F4 is deterministic, and the Wiedemann
 conversion certifies every basis it returns and falls back to the classical walk when it cannot, so
 `--conversion` chooses speed only.
+
+**`--memory-ceiling` (#1730)** replaces the fixed limits (3 GB of live matrix entries, 200,000
+matrix rows and columns, a quotient dimension of 4,096, 320 MB of operators) with limits derived
+from the size given, so a large machine is not stopped by constants sized for a small one. A run
+that would pass the ceiling stops with exit status 3, and the message names the limit:
+`memory_ceiling` when the process's resident size is what ran out, `max_matrix_rows` and the
+others when a derived cap is. The check reads the resident size between batches, on Linux; it is
+not a hard bound, which is the operating system's to give. The derivation is in
+[f4.md](f4.md#limits-from-a-memory-ceiling).
 
 **`--probabilistic` (#1336)** computes the grevlex basis with `f4_monte_carlo`, which screens rows
 by random combinations instead of reducing each one. The answer is then wrong with probability at

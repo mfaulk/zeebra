@@ -115,6 +115,14 @@ impl SolveOptions {
             ..Self::default()
         }
     }
+
+    /// The basis computation's and the conversion's limits derived from one memory ceiling, in
+    /// bytes ([`ResourcePolicy`](crate::grobner::ResourcePolicy), #1730).
+    pub fn with_memory_ceiling(mut self, bytes: usize) -> Self {
+        self.f4 = self.f4.with_memory_ceiling(bytes);
+        self.fglm = self.fglm.with_memory_ceiling(bytes);
+        self
+    }
 }
 
 /// What a zero-dimensional solve did.

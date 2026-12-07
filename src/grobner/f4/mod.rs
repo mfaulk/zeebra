@@ -827,6 +827,22 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 });
             }
         }
+        // #1730: the resident size against the memory ceiling, read only when one is stated.
+        if let Some(stop) =
+            crate::grobner::ResourcePolicy::resident_stop(options.limits.memory_ceiling)
+        {
+            if let Some(session) = session.as_deref_mut() {
+                capture_before_batch(
+                    session,
+                    &basis,
+                    &pending,
+                    &batch,
+                    statistics,
+                    criteria_counts,
+                );
+            }
+            return Err(stop);
+        }
         // #872: the parallel closure checks the same budget at its step boundaries, under the
         // same one-batch rule.
         symbolic_intern::arm_deadline(

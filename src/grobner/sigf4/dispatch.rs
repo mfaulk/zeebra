@@ -486,7 +486,8 @@ fn caller_workers(options: &F4Options) -> usize {
 ///
 /// The matrix limits are scaled by the ratio of the signature engine's default to F4's (#1186):
 /// the caller's limits are sized for conventional F4's matrices, and held to them unscaled the
-/// signature engine stopped on Noon-10 at 200,000 rows, where it completes at 526,074.
+/// signature engine stopped on Noon-10 at 200,000 rows, where it completes at 526,074. Under a
+/// memory ceiling the ratio is the policy's (#1730).
 pub(super) fn signature_options<F: FiniteField>(
     options: &F4Options,
     workers: usize,
@@ -495,20 +496,14 @@ pub(super) fn signature_options<F: FiniteField>(
         .live_entry_allowance::<F>()
         .saturating_mul(F4Options::bytes_per_entry::<F>())
         .min(options.limits.max_live_bytes);
-    let (conventional, signature) = (F4Options::default(), SigF4Options::default());
+    let (max_matrix_rows, max_matrix_columns) =
+        crate::grobner::ResourcePolicy::signature_matrix_caps(&options.limits);
     SigF4Options {
         max_wall_time: options.limits.max_wall_time,
         max_basis_elements: options.limits.max_basis_elements,
-        max_matrix_rows: scaled(
-            options.limits.max_matrix_rows,
-            signature.max_matrix_rows,
-            conventional.limits.max_matrix_rows,
-        ),
-        max_matrix_columns: scaled(
-            options.limits.max_matrix_columns,
-            signature.max_matrix_columns,
-            conventional.limits.max_matrix_columns,
-        ),
+        max_matrix_rows,
+        max_matrix_columns,
+        memory_ceiling: options.limits.memory_ceiling,
         certify: options.verification.certify,
         max_certify_time: options.verification.max_certify_time,
         workers,
@@ -527,12 +522,6 @@ pub(super) fn signature_options<F: FiniteField>(
         parallel_symbolic: options.reduction.signature_parallel_symbolic,
         ..SigF4Options::default()
     }
-}
-
-/// `limit * numerator / denominator`, saturating at `usize::MAX`.
-fn scaled(limit: usize, numerator: usize, denominator: usize) -> usize {
-    let wide = limit as u128 * numerator as u128 / denominator.max(1) as u128;
-    usize::try_from(wide).unwrap_or(usize::MAX)
 }
 
 /// Limits on quantities the signature engine holds more of than the shipping F4 does: its

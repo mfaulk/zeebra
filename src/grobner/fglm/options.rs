@@ -425,6 +425,13 @@ impl FglmOptions {
         }
     }
 
+    /// The quotient-dimension cap and the operator and span budgets derived from the resident
+    /// size the process may reach, in bytes, by
+    /// [`ResourcePolicy`](crate::grobner::ResourcePolicy) (#1730). The strategies are kept.
+    pub fn with_memory_ceiling(self, bytes: usize) -> Self {
+        crate::grobner::ResourcePolicy::from_memory_ceiling(bytes).fglm_options(self)
+    }
+
     /// These options with different border-batch limits.
     pub fn with_border_batch(self, border_batch: BorderBatch) -> Self {
         Self {

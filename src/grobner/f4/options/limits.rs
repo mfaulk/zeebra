@@ -15,7 +15,8 @@ pub struct F4Limits {
     /// Stated in conventional F4's matrices. Under [`GradedEngine::Adaptive`] the signature
     /// engine builds matrices of its own and is held to ten times this, the ratio of the two
     /// engines' defaults (#1186): held to it as written, Noon-10 stops at the default where it
-    /// completes at 526,074 rows. A call whose signature matrices cross the scaled limit falls
+    /// completes at 526,074 rows. With a [`memory_ceiling`](Self::memory_ceiling) stated the
+    /// ratio is that of the two engines' byte costs a row instead (#1730). A call whose signature matrices cross the scaled limit falls
     /// back to conventional F4 under the limit as written. So the limit refuses nothing
     /// conventional F4 admits, and on the signature route admits up to ten times the rows.
     /// [`max_live_bytes`](Self::max_live_bytes) is charged unscaled on every route and is the
@@ -172,6 +173,22 @@ pub struct F4Limits {
     ///
     /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
     pub max_basis_elements: Option<usize>,
+
+    /// The resident size the process may reach, in bytes, or `None` — the default — for the
+    /// constants above.
+    ///
+    /// Set by [`F4Options::with_memory_ceiling`], which derives the live budgets and the matrix
+    /// caps from it ([`ResourcePolicy`]); assigning this field alone derives nothing. While it is
+    /// set, both engines read the process's resident size before each batch and stop with
+    /// [`F4Error::MemoryCeilingExceeded`] above [`ResourcePolicy::resident_limit`], and the
+    /// signature engine's matrix caps are the caller's scaled by the two engines' byte costs
+    /// and not by ten.
+    ///
+    /// [`F4Error::MemoryCeilingExceeded`]: crate::grobner::F4Error::MemoryCeilingExceeded
+    /// [`F4Options::with_memory_ceiling`]: crate::grobner::F4Options::with_memory_ceiling
+    /// [`ResourcePolicy`]: crate::grobner::ResourcePolicy
+    /// [`ResourcePolicy::resident_limit`]: crate::grobner::ResourcePolicy::resident_limit
+    pub memory_ceiling: Option<usize>,
 }
 
 impl F4Limits {
@@ -187,6 +204,7 @@ impl F4Limits {
             max_batches: None,
             max_wall_time: None,
             max_basis_elements: None,
+            memory_ceiling: None,
         }
     }
 
