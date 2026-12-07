@@ -51,6 +51,24 @@ class CampaignManifest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'normalized_input_digest'):
             cm.check_identity(row, cm.build(moved))
 
+    # #1731: a permutation row rebuilds to its frozen identity with no binary, a row at or past its
+    # model's best published attack is refused, and so is a split outside the two declared sides.
+    def test_permutation_rows_rebuild_and_respect_the_frontier(self):
+        row = next(r for r in self.m['rows']
+                   if r['source']['kind'] == 'permutation' and r['role'] == 'smoke')
+        cm.check_identity(row, cm.build(row))
+        self.assertIn(row['split'], cm.SPLITS)
+        for change, message in [
+                (dict(id='past@koalabear', source=dict(kind='permutation', field='koalabear',
+                                                       name='poseidon2-rf6-rp4-s0')), 'not attempted here'),
+                (dict(id='none@babybear', source=dict(kind='permutation', field='babybear',
+                                                      name='poseidon2-rf2-rp0-s0')), 'not admitted'),
+                (dict(id='side@goldilocks', split='holdout'), 'split')]:
+            m = copy.deepcopy(self.m)
+            m['rows'].append(dict(copy.deepcopy(row), **change))
+            with self.assertRaisesRegex(ValueError, message):
+                cm.validate(m)
+
     # The H rows are the M34 panel's construction: at the panel's field the digests agree.
     def test_chandrasekhar_rows_follow_the_panel(self):
         catalog = json.loads((ROOT / 'research/m34-public-corpus/catalog.json').read_text())
