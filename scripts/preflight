@@ -1,0 +1,349 @@
+#!/usr/bin/env bash
+# The one command to run before opening a PR. It classifies this branch's diff against
+# origin/main with tools/ci-scope.sh, the classifier CI uses, and runs what that diff needs:
+#
+#   always             tools/check-agent-authorship.sh and scripts/agent-checks.sh (CI's
+#                      `agent-scripts` job)
+#   code row           scripts/ci-lint.sh fmt rustdoc clippy clippy-no-default, the debug tests
+#                      and the doctests
+#   guide-only row     scripts/ci-lint.sh fmt rustdoc, the doctests and the guide-inclusion test
+#   prose-only row     nothing more
+#
+# The nightly-only suites the diff can break are printed, not run, unless --full is given.
+#
+#   scripts/preflight [--list] [--scripts-only] [--full] [--docker] [--allow-skips] [--base <ref>]
+#
+#   --list          print what would run and run nothing
+#   --scripts-only  only the checks that need no cargo
+#   --full          also run the nightly-only suites the diff selects
+#   --docker        off Linux, run scripts/agent-checks.sh in a Linux container
+#   --allow-skips   exit 0 when nothing failed even though a check was NOT RUN
+#   --base <ref>    compare against <ref> instead of origin/main
+#   --stdin         with --list: read the changed paths, NUL-separated, from stdin instead of git
+#
+# Each check ends as PASS, FAIL or NOT RUN; a check that did not run is never reported as passed
+# (CLAUDE.md §0). Exit status: 0 everything required passed, 1 a check failed, 2 nothing failed
+# but a required check was NOT RUN, 64 usage.
+#
+# Cargo steps are NOT RUN unless CARGO_TARGET_DIR is set to a directory outside the checkout and,
+# on Linux, outside $HOME (CLAUDE.md §1). They run with TMPDIR=$CARGO_TARGET_DIR/tmp.
+#
+# Runs under macOS bash 3.2 as well as Linux.
+set -uo pipefail
+
+usage() {
+    sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed -e '$d' -e 's/^# \{0,1\}//' >&2
+    exit 64
+}
+
+TAB=$'\t'
+
+# The tested half. Reads NUL-separated changed paths on stdin and prints the plan, one line per
+# check: `run<TAB>command` for a required check, `also<TAB>command<TAB>why` for a nightly-only
+# suite the diff can break. `--full` turns each `also` whose command is complete into a `run`.
+plan() {
+    local base="$1" full="$2" scripts_only="$3" root="$4"
+    local paths scope path='' seen=false
+    local src=false grobner=false bench=false records=false features=false
+    paths="$(mktemp "${TMPDIR:-/tmp}/zb-preflight.XXXXXX")" || return 2
+    cat >"$paths"
+    if ! scope="$(bash "$root/tools/ci-scope.sh" <"$paths")"; then
+        rm -f "$paths"
+        echo "preflight: tools/ci-scope.sh failed" >&2
+        return 2
+    fi
+    while IFS= read -r -d '' path; do
+        seen=true
+        case "$path" in
+            src/grobner/*) src=true; grobner=true; features=true ;;
+            src/*) src=true; features=true ;;
+            benches/*) bench=true ;;
+            Cargo.toml|examples/*|tests/*) features=true ;;
+        esac
+        case "$path" in
+            research/*.md) ;;
+            research/*|examples/*|tools/ci-research.sh|tools/test/*|tools/external/*) records=true ;;
+        esac
+    done <"$paths"
+    rm -f "$paths"
+    # Empty or truncated input says nothing about what changed, so it suggests everything.
+    if [[ "$seen" == false || -n "$path" ]]; then
+        src=true; grobner=true; bench=true; records=true; features=true
+    fi
+
+    local rust=false docs=false comparand=false
+    [[ "$scope" == *rust=true* ]] && rust=true
+    [[ "$scope" == *docs=true* ]] && docs=true
+    [[ "$scope" == *comparand=true* ]] && comparand=true
+    printf 'scope\trust=%s docs=%s comparand=%s\n' "$rust" "$docs" "$comparand"
+
+    printf 'run\tbash tools/check-agent-authorship.sh %s HEAD\n' "$base"
+    printf 'run\tbash scripts/agent-checks.sh\n'
+    [[ "$scripts_only" == true ]] && return 0
+
+    if [[ "$rust" == true ]]; then
+        printf 'run\tscripts/ci-lint.sh fmt rustdoc clippy clippy-no-default\n'
+        printf 'run\tcargo nextest run --profile ci --tests\n'
+        printf 'run\tcargo test --doc -j24 -- --test-threads=16\n'
+    elif [[ "$docs" == true ]]; then
+        printf 'run\tscripts/ci-lint.sh fmt rustdoc\n'
+        printf 'run\tcargo test --doc -j24 -- --test-threads=16\n'
+        printf 'run\tcargo test --test documentation\n'
+    fi
+    [[ "$rust" == true ]] || return 0
+
+    local kind=also
+    [[ "$full" == true ]] && kind=run
+    if [[ "$src" == true ]]; then
+        printf '%s\tcargo nextest run --profile ci --cargo-profile ci-release --tests\t%s\n' "$kind" \
+            "the optimized suite, for arithmetic, F4 or linear-algebra kernels"
+    fi
+    if [[ "$grobner" == true ]]; then
+        printf '%s\t%s\t%s\n' "$kind" \
+            "cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only -E 'test(=grobner::sigf4::equality_corpus::test_adaptive_equals_conventional_on_the_nightly_corpus)'" \
+            "the dispatcher, either F4 engine, or a default in F4Options"
+        printf '%s\t%s\t%s\n' "$kind" \
+            "ZEEBRA_REQUIRE_MSOLVE=1 cargo nextest run --profile ci --lib -E 'test(/^grobner::external::/)'" \
+            "the external comparands or the corpus; CI has no msolve"
+    fi
+    if [[ "$bench" == true ]]; then
+        printf '%s\tcargo bench --profile ci-release -- --test\ta benchmark target\n' "$kind"
+    fi
+    if [[ "$records" == true ]]; then
+        printf '%s\tbash tools/ci-research.sh default\ta research record, summary, example or its test\n' "$kind"
+    fi
+    if [[ "$comparand" == true ]]; then
+        printf '%s\tbash tools/ci-research.sh comparand-replay\tthe retained comparand records or tools/external/; about 12 minutes\n' "$kind"
+    fi
+    # Which sets is not a property of the paths; `research_sets` reads the diff text for it.
+    if [[ "$features" == true ]]; then
+        printf 'also\tbash tools/ci-research.sh <set>\teach research-* feature the change touches; list the sets with --sets\n'
+    fi
+}
+
+# `target_dir_refusal <CARGO_TARGET_DIR> <checkout> <home> <os>`: prints why cargo must not run
+# and returns 0, or returns 1 when the directory is acceptable.
+target_dir_refusal() {
+    local dir="$1" top="$2" home="$3" os="$4"
+    if [[ -z "$dir" ]]; then
+        echo "CARGO_TARGET_DIR is unset; set a private one outside the checkout"
+        return 0
+    fi
+    if [[ "$dir" != /* ]]; then
+        echo "CARGO_TARGET_DIR ($dir) is relative, so it lands inside the checkout"
+        return 0
+    fi
+    case "$dir/" in
+        "$top"/*) echo "CARGO_TARGET_DIR ($dir) is inside the checkout"; return 0 ;;
+    esac
+    if [[ "$os" == Linux && -n "$home" ]]; then
+        case "$dir/" in
+            "${home%/}"/*) echo "CARGO_TARGET_DIR ($dir) is under \$HOME, the system drive"; return 0 ;;
+        esac
+    fi
+    return 1
+}
+
+if [[ "${1:-}" == --check-target-dir ]]; then
+    [[ $# -eq 5 ]] || usage
+    if target_dir_refusal "$2" "$3" "$4" "$5"; then exit 1; fi
+    exit 0
+fi
+
+list=false scripts_only=false full=false docker=false allow_skips=false stdin=false
+base=origin/main
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --list) list=true ;;
+        --scripts-only) scripts_only=true ;;
+        --full) full=true ;;
+        --docker) docker=true ;;
+        --allow-skips) allow_skips=true ;;
+        --stdin) stdin=true ;;
+        --base) [[ $# -ge 2 ]] || usage; base="$2"; shift ;;
+        *) usage ;;
+    esac
+    shift
+done
+[[ "$stdin" == false || "$list" == true ]] || usage
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || exit 2
+cd "$root" || exit 2
+
+# Committed, staged, unstaged and untracked: the checks read the working tree. A failed read
+# yields no paths, which the classifier takes as the code row.
+merge_base=
+changed_paths() {
+    if ! merge_base="$(git merge-base "$base" HEAD 2>/dev/null)"; then
+        echo "preflight: no merge base with $base (git fetch?); assuming everything changed" >&2
+        merge_base=
+        return 0
+    fi
+    git diff --no-renames --name-only -z "$merge_base" || return 0
+    git ls-files --others --exclude-standard -z
+}
+
+# The research sets named in the diff text, one per line.
+research_sets() {
+    [[ -n "$merge_base" ]] || return 0
+    git diff "$merge_base" | grep -oE 'research-[a-z0-9-]+' | sort -u \
+        | grep -Fx -f <(bash tools/ci-research.sh --sets 2>/dev/null)
+}
+
+steps="$(mktemp "${TMPDIR:-/tmp}/zb-preflight-plan.XXXXXX")" || exit 2
+results="$(mktemp "${TMPDIR:-/tmp}/zb-preflight-results.XXXXXX")" || exit 2
+trap 'rm -f "$steps" "$results" "${steps}.paths"' EXIT
+
+if [[ "$stdin" == true ]]; then
+    plan "$base" "$full" "$scripts_only" "$root" >"$steps" || exit 2
+else
+    # Through a file: `merge_base` must outlive the read, which a pipeline's subshell would lose.
+    changed_paths >"${steps}.paths"
+    plan "$base" "$full" "$scripts_only" "$root" <"${steps}.paths" >"$steps" || exit 2
+    sets="$(research_sets || true)"
+    if [[ -n "$sets" ]] && grep -q '<set>' "$steps"; then
+        kind=also
+        [[ "$full" == true ]] && kind=run
+        grep -v '<set>' "$steps" >"${steps}.paths"
+        for s in $sets; do
+            printf '%s\tbash tools/ci-research.sh %s\tthe diff names this research feature\n' "$kind" "$s"
+        done >>"${steps}.paths"
+        cp "${steps}.paths" "$steps"
+    fi
+fi
+
+scope="$(sed -n "s/^scope$TAB//p" "$steps")"
+
+print_also() {
+    grep -q "^also$TAB" "$steps" || return 0
+    echo "also run before opening the PR (nightly-only in CI; --full runs the complete ones):"
+    while IFS="$TAB" read -r kind cmd why; do
+        [[ "$kind" == also ]] && printf '  %s\n      # %s\n' "$cmd" "$why"
+    done <"$steps"
+    return 0
+}
+
+needs_cargo() {
+    case "$1" in
+        cargo\ *|*\ cargo\ *|scripts/ci-lint.sh\ *|bash\ tools/ci-research.sh\ *) return 0 ;;
+    esac
+    return 1
+}
+
+if [[ "$list" == true ]]; then
+    echo "diff against $base: $scope"
+    while IFS="$TAB" read -r kind cmd _; do
+        [[ "$kind" == run ]] && printf 'run: %s\n' "$cmd"
+    done <"$steps"
+    print_also
+    exit 0
+fi
+
+os="$(uname -s)"
+target_dir="${CARGO_TARGET_DIR:-}"
+# Resolve symlinks (/tmp on macOS) so a directory inside the checkout cannot hide behind one.
+if [[ -n "$target_dir" && -d "$target_dir" ]]; then
+    target_dir="$(cd "$target_dir" && pwd -P)"
+fi
+refusal=
+if reason="$(target_dir_refusal "$target_dir" "$root" "${HOME:-}" "$os")"; then
+    refusal="$reason"
+fi
+
+checks_in_docker() {
+    local common main
+    docker build -q -t zeebra-agent-checks - >/dev/null <<'EOF' || return 1
+FROM python:3.12-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git time procps shellcheck \
+    && rm -rf /var/lib/apt/lists/* \
+    && git config --system --add safe.directory '*'
+EOF
+    # A linked worktree's `.git` file points into the main checkout, so mount that too.
+    common="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)" || return 1
+    main="$(dirname "$common")"
+    if [[ "$main" == "$root" ]]; then
+        docker run --rm -v "$root:$root" -w "$root" zeebra-agent-checks bash scripts/agent-checks.sh
+    else
+        docker run --rm -v "$root:$root" -v "$main:$main" -w "$root" zeebra-agent-checks \
+            bash scripts/agent-checks.sh
+    fi
+}
+
+record() {
+    printf '%s\t%s\t%s\n' "$1" "$2" "${3:-}" >>"$results"
+}
+
+run_step() {
+    local cmd="$1" rc=0
+    printf '\n==> %s\n' "$cmd"
+    if [[ "$cmd" == "bash scripts/agent-checks.sh" && "$os" != Linux ]]; then
+        if [[ "$docker" == false ]]; then
+            record "NOT RUN" "$cmd" "the suite needs Linux and this is $os; rerun with --docker"
+            return 0
+        fi
+        if ! docker info >/dev/null 2>&1; then
+            record "NOT RUN" "$cmd" "--docker was given but docker is not running"
+            return 0
+        fi
+        checks_in_docker || rc=$?
+        cmd="$cmd  (in docker)"
+    elif needs_cargo "$cmd"; then
+        if [[ -n "$refusal" ]]; then
+            record "NOT RUN" "$cmd" "$refusal"
+            return 0
+        fi
+        mkdir -p "$target_dir/tmp" || { record "NOT RUN" "$cmd" "cannot create $target_dir/tmp"; return 0; }
+        CARGO_TARGET_DIR="$target_dir" TMPDIR="$target_dir/tmp" bash -c "$cmd" || rc=$?
+    else
+        bash -c "$cmd" || rc=$?
+    fi
+    case "$rc" in
+        0) record PASS "$cmd" ;;
+        2)
+            # agent-checks.sh: nothing failed, but a check could not run.
+            if [[ "$cmd" == "bash scripts/agent-checks.sh"* ]]; then
+                record "NOT RUN" "$cmd" "some of its checks could not run; see its output"
+            else
+                record FAIL "$cmd" "exit 2"
+            fi
+            ;;
+        *) record FAIL "$cmd" "exit $rc" ;;
+    esac
+}
+
+echo "preflight: diff against $base: $scope"
+# The steps read the terminal's stdin, not the plan.
+while IFS="$TAB" read -r kind cmd _ <&3; do
+    [[ "$kind" == run ]] && run_step "$cmd"
+done 3<"$steps"
+
+printf '\npreflight summary (diff against %s: %s)\n' "$base" "$scope"
+failed=0
+not_run=0
+while IFS="$TAB" read -r status cmd note; do
+    case "$status" in
+        FAIL) failed=$((failed + 1)) ;;
+        "NOT RUN") not_run=$((not_run + 1)) ;;
+    esac
+    if [[ -n "$note" ]]; then
+        printf '  %-8s %s\n           (%s)\n' "$status" "$cmd" "$note"
+    else
+        printf '  %-8s %s\n' "$status" "$cmd"
+    fi
+done <"$results"
+print_also
+
+if [[ $failed -gt 0 ]]; then
+    echo "preflight: $failed failed, $not_run not run"
+    exit 1
+fi
+if [[ $not_run -gt 0 ]]; then
+    if [[ "$allow_skips" == true ]]; then
+        echo "preflight: nothing failed; $not_run NOT RUN and allowed by --allow-skips"
+        exit 0
+    fi
+    echo "preflight: nothing failed, but $not_run required check(s) were NOT RUN; this is not a pass"
+    exit 2
+fi
+echo "preflight: all checks passed"

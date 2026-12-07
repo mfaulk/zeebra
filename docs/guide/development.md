@@ -55,33 +55,24 @@ the hook names them and skips the checks. If the queue check fails, lint runs as
 
 `git push --no-verify` skips the hook. `bash scripts/test/pre-push-test.sh` tests these decisions.
 
-The shell tooling under `scripts/agent/` and `tools/` is invisible to every Rust job, so CI's
-`agent-scripts` job checks it separately. The shellcheck arguments are globs rather than a file
-list, so a script added under either directory is checked without anyone remembering to add it:
+The shell tooling under `scripts/` and `tools/` is invisible to every Rust job, so CI's
+`agent-scripts` job checks it separately. The job is one command, and the list of checks is in the
+script and nowhere else:
 
 ```sh
-shellcheck -S warning scripts/agent/*.sh scripts/agent/test/*.sh \
-  tools/*.sh tools/test/*.sh tools/external/*.sh tools/external/smoke/*.sh
-bash scripts/agent/test/zb-claim-test.sh
-bash scripts/test/pre-push-test.sh
-bash tools/test/rss-guard-test.sh
-bash tools/test/merge-base-age-test.sh
-bash tools/test/benchlock-test.sh
-bash tools/test/check-measurement-provenance-test.sh
-bash tools/test/ci-scope-test.sh
-bash tools/test/cpu-context-test.sh
-bash tools/test/bench-reserve-test.sh
-bash tools/test/bench-isolation-audit-test.sh
-bash tools/test/bench-clock-test.sh
-python3 tools/test/bench-contamination-test.py
-python3 tools/test/bench-stats-test.py
-python3 tools/test/corpus-lineage-test.py
-python3 tools/test/m34-public-corpus-test.py
-python3 tools/test/m34-structural-corpus-test.py
-python3 tools/test/campaign-record-test.py
-python3 tools/test/campaign-manifest-test.py
-bash tools/check-measurement-provenance.sh      # the documents, not the script
+bash scripts/agent-checks.sh          # every check; one PASS / FAIL / NOT RUN line each
+bash scripts/agent-checks.sh --list   # the commands, without running them
 ```
+
+It runs shellcheck, the tooling's unit tests, the research helpers' tests and table checks,
+`tools/check-measurement-provenance.sh` (the documents, not the script) and
+`tools/check-driver-profiles.py`. A failing check does not stop the ones after it. Shellcheck's
+arguments and the unit tests are globs, so a new script, or a new `*-test.sh` or `*-test.py`
+under `scripts/test/`, `scripts/agent/test/` or `tools/test/`, is checked without an edit to the
+script. Two kinds of test are left out: one that a set in `tools/ci-research.sh` already runs
+(it belongs to the nightly `Research artifacts` job), and `tools/test/bench-job-test.py`, which
+`bench-job-test.sh` runs. The suite needs Linux; on macOS, `scripts/preflight --docker` runs it
+in a container.
 
 The Rust examples in `README.md` and in every file under `docs/guide/` are **compiled and run** by
 `cargo test --doc`, through a `cfg(doctest)` item in `src/lib.rs`, so they cannot drift from the API
@@ -260,7 +251,38 @@ the nightly `cargo build --all-targets --timings` catches example-only linker er
 
 ### Before opening a PR
 
-Run locally what PR CI no longer runs for the change at hand, with a private `CARGO_TARGET_DIR`:
+Run `scripts/preflight`, with a private `CARGO_TARGET_DIR`. It classifies the branch's diff
+against `origin/main` (uncommitted and untracked files included) with `tools/ci-scope.sh`, the
+classifier CI uses, runs what that row needs, and prints the nightly-only suites the diff can
+break:
+
+```sh
+scripts/preflight                 # run what the diff needs
+scripts/preflight --list          # print the plan and run nothing
+scripts/preflight --scripts-only  # only the checks that need no cargo
+scripts/preflight --full          # also run the nightly-only suites it would print
+scripts/preflight --docker        # off Linux: run the script suite in a container
+```
+
+| Diff | Runs |
+|---|---|
+| any | `bash tools/check-agent-authorship.sh origin/main HEAD`, `bash scripts/agent-checks.sh` |
+| code row | `scripts/ci-lint.sh fmt rustdoc clippy clippy-no-default`, `cargo nextest run --profile ci --tests`, `cargo test --doc -j24 -- --test-threads=16` |
+| only `README.md` or guide Markdown | `scripts/ci-lint.sh fmt rustdoc`, the doctests, `cargo test --test documentation` |
+| only other prose | nothing more |
+
+Every check ends as `PASS`, `FAIL` or `NOT RUN`, and the exit status is 0 only when each one ran
+and passed: 1 means a check failed, 2 that none failed but one did not run. Cargo steps are
+`NOT RUN` when `CARGO_TARGET_DIR` is unset, inside the checkout or, on Linux, under `$HOME`; they
+run with `TMPDIR=$CARGO_TARGET_DIR/tmp`. Off Linux the script suite is `NOT RUN` without
+`--docker`. `--allow-skips` exits 0 despite a `NOT RUN`, which the summary still shows.
+`bash scripts/test/preflight-test.sh` tests the plan and the target-directory rule.
+
+The suites it prints under "also run before opening the PR" are chosen from the changed paths:
+the optimized suite for `src/`, the equality corpus and the comparand coverage assertion for
+`src/grobner/`, the benchmark smoke run for `benches/`, and the research sets for records,
+examples, the comparand tooling and each `research-*` feature the diff names. `--full` runs them.
+The reference list of what PR CI no longer runs, for the change at hand:
 
 ```sh
 cargo nextest run --profile ci --tests                    # always, for a code change
@@ -299,13 +321,7 @@ cargo test --profile ci-release --tests --no-run --timings
 CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_CI_RELEASE_LTO=thin \
   cargo test --profile ci-release --doc -- --test-threads=4
 cargo build --all-targets --timings
-bash tools/test/ci-research-test.sh
-bash tools/test/ci-scope-test.sh
-bash tools/test/cpu-context-test.sh
-bash tools/test/bench-reserve-test.sh
-bash tools/test/bench-isolation-audit-test.sh
-bash tools/test/bench-clock-test.sh
-python3 tools/test/bench-contamination-test.py
+bash scripts/agent-checks.sh
 ```
 
 Release compilation and execution are separate steps. Cargo's HTML build-timing reports are

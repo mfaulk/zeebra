@@ -345,32 +345,22 @@ the modal).
 
 ## Tests for the agent tooling
 
-`scripts/agent/zb-claim.sh` has unit tests over its pure half — marker parsing,
-race resolution, and the lease arithmetic:
+Run `scripts/preflight` before opening a PR. It classifies the diff against `origin/main` and
+runs what that diff needs: the authorship check, the script suite, and for a code or guide change
+the lint, test and doctest commands, with the `CARGO_TARGET_DIR` and `TMPDIR` rules of §1. It then
+prints the nightly-only suites the diff can break. A check that did not run is reported `NOT RUN`
+and the exit status is non-zero. `docs/guide/development.md`, *Before opening a PR*, has the flags.
 
 ```bash
-bash scripts/agent/test/zb-claim-test.sh
-bash scripts/test/fetch-eprint-test.sh
-bash scripts/test/pre-push-test.sh
-bash tools/test/rss-guard-test.sh
-bash tools/test/cpu-context-test.sh
-bash tools/test/bench-reserve-test.sh
-bash tools/test/bench-isolation-audit-test.sh
-bash tools/test/bench-clock-test.sh
-python3 tools/test/bench-contamination-test.py
-bash tools/test/bench-job-test.sh
-bash tools/test/check-archive-reproducible-test.sh
-bash tools/test/check-measurement-provenance-test.sh
-bash tools/check-measurement-provenance.sh
-bash tools/test/check-agent-authorship-test.sh
-python3 tools/test/check-driver-profiles-test.py
-python3 tools/test/migrate-f4-options-test.py
-python3 tools/test/records-inventory-test.py
-python3 tools/check-driver-profiles.py
-shellcheck -S warning scripts/agent/*.sh scripts/agent/test/*.sh \
-  scripts/fetch-eprint scripts/test/*.sh scripts/ci-lint.sh .githooks/pre-push \
-  tools/*.sh tools/test/*.sh tools/external/*.sh tools/external/smoke/*.sh
+scripts/preflight                # --list prints the plan; --docker runs the script suite on macOS
+bash scripts/agent-checks.sh     # the script suite alone: every check of CI's agent-scripts job
 ```
+
+`scripts/agent-checks.sh` holds the one list of script checks: shellcheck, every `*-test.sh` and
+`*-test.py` under `scripts/test/`, `scripts/agent/test/` and `tools/test/` that no research set
+runs, the research helpers' tests, and the two checkers below. A new test script there is picked
+up by its name. `scripts/agent/zb-claim.sh` has unit tests over its pure half — marker parsing,
+race resolution, and the lease arithmetic.
 
 `tools/rss-guard.sh` is the memory-ceiling guard for benchmark runs; its tests
 cover the pure half against a synthetic `/proc`, because the failure it exists
@@ -392,6 +382,6 @@ both sides of a ratio (#1459): a build must finish in about ten minutes. Do not 
 release-fat` build unless the owner asks (`docs/guide/development.md`, *Build
 configuration*).
 
-All of the above run in CI (the `agent-scripts` job). The subcommands that call `gh` are
+CI's `agent-scripts` job runs `scripts/agent-checks.sh`. The subcommands that call `gh` are
 deliberately not unit-tested: they are thin wrappers whose failure modes are the
 API's, and a test that mocked `gh` would pin the mock rather than the behaviour.
