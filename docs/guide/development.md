@@ -870,6 +870,12 @@ git push origin release/<version> v<version>
 cargo publish --locked
 ```
 
+Pushing the tag runs `.github/workflows/release.yml`, which checks the tag against the
+`Cargo.toml` version and creates the GitHub Release, with the version's CHANGELOG section as its
+notes (`scripts/release-notes <version>` prints them). If that run fails, create the release by
+hand with the same notes: `gh release create v<version> --verify-tag --title "zeebra <version>"
+--notes-file <(scripts/release-notes <version>)`.
+
 While the version is `0.y.z`, a `Breaking` entry in the changelog means a new `y`. Afterwards,
 carry the version, the changelog split and the fragment deletions to `main` in a `chore(release)`
 PR; fragments merged after the cut stay in `changelog.d/` for the next release.
