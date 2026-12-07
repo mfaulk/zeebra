@@ -64,16 +64,16 @@ git -C "$repo" commit -q -m base
 git -C "$repo" update-ref refs/remotes/origin/main HEAD
 
 push_runs() {
-    local sha
+    local ref="${1:-refs/heads/x}" sha
     sha="$(git -C "$repo" rev-parse HEAD)"
     rm -f "$scratch/ran"
-    (cd "$repo" && printf 'refs/heads/x %s refs/heads/x %040d\n' "$sha" 0 | bash "$HOOK" 2>/dev/null)
+    (cd "$repo" && printf '%s %s %s %040d\n' "$ref" "$sha" "$ref" 0 | bash "$HOOK" 2>"$scratch/notice")
     if [[ -f "$scratch/ran" ]]; then cat "$scratch/ran"; else echo skipped; fi
 }
 
 expect_run() {
     local expected="$1" what="$2" actual
-    actual="$(push_runs)"
+    actual="$(push_runs "${3:-refs/heads/x}")"
     if [[ "$actual" != "$expected" ]]; then
         printf 'FAIL: %s: expected %q, got %q\n' "$what" "$expected" "$actual" >&2
         exit 1
@@ -92,6 +92,37 @@ echo 'fn main() {}' > "$repo/lib.rs"
 git -C "$repo" add lib.rs
 git -C "$repo" commit -q -m rust
 expect_run "fmt rustdoc" "rust push"
+
+mkdir -p "$repo/tools"
+cat > "$repo/tools/bench-job" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" == quiet-needed ]] || exit 2
+case "$FAKE_QUEUE" in
+    busy) echo 'publication-job running'; exit 0 ;;
+    empty) exit 1 ;;
+    failed) exit 2 ;;
+esac
+EOF
+chmod +x "$repo/tools/bench-job"
+
+FAKE_QUEUE=empty expect_run "fmt rustdoc" "quiet queue"
+FAKE_QUEUE=busy expect_run skipped "publication job running"
+[[ "$(cat "$scratch/notice")" == *skipping*publication-job* ]] \
+    || { echo "FAIL: skip notice did not name the publication job" >&2; exit 1; }
+FAKE_QUEUE=failed expect_run "fmt rustdoc" "queue check failed"
+FAKE_QUEUE=empty expect_run skipped "tag-only push" refs/tags/measured/test
+
+# A tag in a mixed push does not suppress checks for a branch.
+sha="$(git -C "$repo" rev-parse HEAD)"
+rm -f "$scratch/ran"
+(
+    cd "$repo"
+    printf '%s %s %s %040d\n' refs/tags/test "$sha" refs/tags/test 0 \
+        refs/heads/x "$sha" refs/heads/x 0 | FAKE_QUEUE=empty bash "$HOOK" 2>"$scratch/notice"
+)
+[[ "$(cat "$scratch/ran")" == "fmt rustdoc" ]] \
+    || { echo "FAIL: mixed push did not run ci-lint" >&2; exit 1; }
+checks=$((checks + 1))
 
 # A branch deletion (all-zero local sha) has nothing to check.
 rm -f "$scratch/ran"

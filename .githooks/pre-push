@@ -36,8 +36,9 @@ root="$(git rev-parse --show-toplevel)"
 
 # pre-push stdin: <local ref> <local sha> <remote ref> <remote sha>, one line per ref.
 pushed_paths() {
-    local local_sha base
-    while read -r _ local_sha _ _; do
+    local local_sha remote_ref base
+    while read -r _ local_sha remote_ref _; do
+        [[ "$remote_ref" == refs/tags/* ]] && continue
         [[ "$local_sha" =~ ^0+$ ]] && continue   # branch deletion
         if base="$(git merge-base origin/main "$local_sha" 2>/dev/null)"; then
             git diff --no-renames --name-only -z "$base" "$local_sha"
@@ -60,6 +61,12 @@ fi
 # script this hook calls (#881). Skipping is safe: CI runs the same checks.
 if [[ ! -f "$root/scripts/ci-lint.sh" ]]; then
     echo "pre-push: this branch predates scripts/ci-lint.sh; skipping ${steps[*]} (merge origin/main to restore it)" >&2
+    exit 0
+fi
+# The queue check is advisory. A missing or failing tool leaves the regular checks in place.
+if [[ -x "$root/tools/bench-job" ]] && jobs="$("$root/tools/bench-job" quiet-needed)"; then
+    echo "pre-push: skipping ${steps[*]} while benchmark jobs need a quiet host:" >&2
+    printf '%s\n' "$jobs" >&2
     exit 0
 fi
 echo "pre-push: running ${steps[*]} (skip with --no-verify)" >&2

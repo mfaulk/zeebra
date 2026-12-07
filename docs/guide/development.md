@@ -49,7 +49,11 @@ checkout's copy instead, and the hook stops running altogether when the main che
 branch without `.githooks/`. If the pushing branch predates `scripts/ci-lint.sh`, the hook prints
 a notice and lets the push through, since CI runs the same checks.
 
-`git push --no-verify` skips it. `bash scripts/test/pre-push-test.sh` tests the classification.
+Tag-only pushes skip the checks. For a branch push that needs lint, the hook runs
+`tools/bench-job quiet-needed`. If the command lists publication jobs that need a quiet host,
+the hook names them and skips the checks. If the queue check fails, lint runs as usual.
+
+`git push --no-verify` skips the hook. `bash scripts/test/pre-push-test.sh` tests these decisions.
 
 The shell tooling under `scripts/agent/` and `tools/` is invisible to every Rust job, so CI's
 `agent-scripts` job checks it separately. The shellcheck arguments are globs rather than a file
