@@ -148,7 +148,7 @@ pub fn f4_with_options<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
 ) -> Result<(Vec<MultivariatePolynomial<N, F>>, F4Statistics), F4Error> {
-    if let Some((basis, statistics)) = graded_engine(generators, order, options, false) {
+    if let Some((basis, statistics)) = graded_engine(generators, order, options, false, None) {
         return basis.map(|basis| (basis.into_polynomials(), statistics));
     }
     f4_observed(generators, order, options, &mut observer::Ignore)
@@ -163,6 +163,7 @@ fn graded_engine<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
     as_columns: bool,
+    cancel: Option<&dyn Fn() -> bool>,
 ) -> Option<crate::grobner::sigf4::dispatch::Reported<N, F>> {
     // The Monte Carlo mode is conventional F4's; `f4_into` refuses it on these entry points.
     if options.verification.monte_carlo.is_some() {
@@ -170,9 +171,9 @@ fn graded_engine<const N: usize, F: FiniteField>(
     }
     match options.reduction.graded_engine {
         GradedEngine::Conventional => None,
-        GradedEngine::Adaptive => {
-            crate::grobner::sigf4::dispatch::adaptive_f4(generators, order, options, as_columns)
-        }
+        GradedEngine::Adaptive => crate::grobner::sigf4::dispatch::adaptive_f4(
+            generators, order, options, as_columns, cancel,
+        ),
     }
 }
 
@@ -208,8 +209,23 @@ pub fn f4_reported<const N: usize, F: FiniteField>(
     Result<Vec<MultivariatePolynomial<N, F>>, F4Error>,
     F4Statistics,
 ) {
-    if let Some((basis, statistics)) = graded_engine(generators, order, options, false) {
+    f4_cancellable_reported(generators, order, options, None)
+}
+
+pub(crate) fn f4_cancellable_reported<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &F4Options,
+    cancel: Option<&dyn Fn() -> bool>,
+) -> (
+    Result<Vec<MultivariatePolynomial<N, F>>, F4Error>,
+    F4Statistics,
+) {
+    if let Some((basis, statistics)) = graded_engine(generators, order, options, false, cancel) {
         return (basis.map(Output::into_polynomials), statistics);
+    }
+    if let Some(cancel) = cancel {
+        return f4_observed_reported(generators, order, options, &mut observer::Cancel(cancel));
     }
     let mut statistics = new_statistics::<F>();
     let basis = f4_into(
@@ -237,7 +253,7 @@ pub fn f4_columns_reported<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
 ) -> (Result<ColumnBasis<N, F>, F4Error>, F4Statistics) {
-    if let Some((basis, statistics)) = graded_engine(generators, order, options, true) {
+    if let Some((basis, statistics)) = graded_engine(generators, order, options, true, None) {
         return (basis.map(|basis| basis.into_columns(order)), statistics);
     }
     let mut statistics = new_statistics::<F>();

@@ -345,6 +345,39 @@ fn test_cancellation_is_a_caller_stop_without_fallback() {
 }
 
 #[test]
+fn test_cancellation_after_one_signature_batch() {
+    use std::cell::Cell;
+    use std::sync::atomic::Ordering;
+
+    let system = dense_blocks::<6, Zp31>(&[6], 5);
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let options = F4Options::default();
+    let (basis, report) = f4_decomposed(&system, order, &options, None);
+    assert!(basis.is_ok());
+    assert!(report.components[0].statistics.batches > 1);
+
+    let polls = Cell::new(0);
+    let flag = AtomicBool::new(false);
+    let cancel = || {
+        polls.set(polls.get() + 1);
+        // The first two polls precede dispatch and the first signature batch.
+        if polls.get() == 3 {
+            flag.store(true, Ordering::Relaxed);
+        }
+        flag.load(Ordering::Relaxed)
+    };
+    let (basis, report) = super::decompose(&system, order, &options, Some(&cancel));
+    assert_eq!(basis, Err(F4Error::StoppedByObserver));
+    assert!(report.fallback.is_none());
+    let statistics = &report.components[0].statistics;
+    assert_eq!(statistics.batches, 1);
+    assert_eq!(
+        statistics.graded_route.as_ref().unwrap().route,
+        crate::grobner::SignatureRoute::Signature
+    );
+}
+
+#[test]
 fn test_spent_wall_time_is_not_refunded() {
     let system = dense_blocks::<6, Zp31>(&[3, 3], 5);
     let options = F4Options {

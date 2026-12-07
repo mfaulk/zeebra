@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use super::{Engine, SigF4Error, SigF4Options};
 use crate::{
-    grobner::f4::{f4_with_options, F4Options},
+    grobner::f4::{f4_cancellable_reported, F4Options},
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -71,6 +71,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         &mut self,
         generators: &[MultivariatePolynomial<N, F>],
         wall: Option<(Instant, Duration)>,
+        cancel: Option<&dyn Fn() -> bool>,
     ) -> Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error> {
         let clock = Instant::now();
         let mut seed = self.minimal_elements();
@@ -80,10 +81,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .collect();
         seed.extend(generators.iter().cloned());
         let options = handoff_options(self.options, wall);
-        let result = f4_with_options(&seed, self.order, &options);
+        let (result, _) = f4_cancellable_reported(&seed, self.order, &options, cancel);
         self.stats.lead_ideal_stop = true;
         self.stats.lead_ideal_handoff = clock.elapsed();
-        let (reduced, _) = result.map_err(SigF4Error::Budget)?;
+        let reduced = result.map_err(SigF4Error::Budget)?;
         let mut kept: Vec<Monomial<N>> = reduced
             .iter()
             .map(|p| p.leading_monomial(self.order))

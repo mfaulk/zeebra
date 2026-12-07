@@ -20,8 +20,8 @@ use crate::{
     grobner::{
         column_basis::Output,
         f4::{
-            f4_reported, F4Error, F4Limits, F4Options, F4Reduction, F4Statistics, GradedEngine,
-            HilbertSelection,
+            f4_cancellable_reported, F4Error, F4Limits, F4Options, F4Reduction, F4Statistics,
+            GradedEngine, HilbertSelection,
         },
         planning::monomials_up_to_degree,
     },
@@ -351,7 +351,7 @@ pub fn f4_signature_reported<const N: usize, F: FiniteField>(
     Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error>,
     SignatureDispatch,
 ) {
-    let (result, report, _) = dispatched(generators, order, options, false);
+    let (result, report, _) = dispatched(generators, order, options, false, None);
     (result.map(Output::into_polynomials), report)
 }
 
@@ -368,6 +368,7 @@ fn dispatched<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
     as_columns: bool,
+    cancel: Option<&dyn Fn() -> bool>,
 ) -> (Result<Output<N, F>, SigF4Error>, SignatureDispatch, Work) {
     let started = Instant::now();
     let mut report = match signature_route(generators, order, options) {
@@ -384,7 +385,7 @@ fn dispatched<const N: usize, F: FiniteField>(
         }
     };
     if report.route != SignatureRoute::Signature {
-        let (result, work) = shipping(generators, order, options);
+        let (result, work) = shipping(generators, order, options, cancel);
         return (result, report, work);
     }
     let mut statistics = SigF4Statistics::default();
@@ -395,6 +396,7 @@ fn dispatched<const N: usize, F: FiniteField>(
         &mut statistics,
         None,
         as_columns,
+        cancel,
     );
     match result {
         Err(SigF4Error::Budget(limit)) if is_signature_size_limit(&limit) => {
@@ -410,14 +412,14 @@ fn dispatched<const N: usize, F: FiniteField>(
                 ..options.clone()
             };
             report.route = SignatureRoute::Shipping(ShippingReason::Fallback(limit));
-            let (result, work) = shipping(generators, order, &fallback);
+            let (result, work) = shipping(generators, order, &fallback, cancel);
             (result, report, work)
         }
         result => (result, report, Work::Signature(Box::new(statistics))),
     }
 }
 
-/// What [`f4_reported`] returns before its return type is applied: the basis or the budget
+/// What [`crate::grobner::f4_reported`] returns before its return type is applied: the basis or the budget
 /// crossed, and the work done.
 pub(crate) type Reported<const N: usize, F> = (Result<Output<N, F>, F4Error>, F4Statistics);
 
@@ -429,6 +431,7 @@ pub(crate) fn adaptive_f4<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
     as_columns: bool,
+    cancel: Option<&dyn Fn() -> bool>,
 ) -> Option<Reported<N, F>> {
     engine::graded(order).ok()?;
     // Budgets counted in conventional F4's batches have no signature-engine meaning, and a
@@ -439,7 +442,7 @@ pub(crate) fn adaptive_f4<const N: usize, F: FiniteField>(
     {
         return None;
     }
-    let (result, mut report, work) = dispatched(generators, order, options, as_columns);
+    let (result, mut report, work) = dispatched(generators, order, options, as_columns, cancel);
     // Statistics carry a clock only under `measure_stages`, so two runs' compare equal.
     if !options.diagnostics.measure_stages {
         report.dispatch = Duration::ZERO;
@@ -551,6 +554,7 @@ fn shipping<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
     options: &F4Options,
+    cancel: Option<&dyn Fn() -> bool>,
 ) -> (Result<Output<N, F>, SigF4Error>, Work) {
     let conventional = F4Options {
         reduction: F4Reduction {
@@ -559,7 +563,7 @@ fn shipping<const N: usize, F: FiniteField>(
         },
         ..options.clone()
     };
-    let (result, statistics) = f4_reported(generators, order, &conventional);
+    let (result, statistics) = f4_cancellable_reported(generators, order, &conventional, cancel);
     (
         result.map(Output::Polynomials).map_err(SigF4Error::Budget),
         Work::Shipping(Box::new(statistics)),

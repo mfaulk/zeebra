@@ -144,6 +144,16 @@ pub fn trace_batches<const N: usize, F: FiniteField>(
     Ok((basis, statistics, trace))
 }
 
+pub(super) struct Cancel<'a>(pub(super) &'a dyn Fn() -> bool);
+
+impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Cancel<'_> {
+    fn batch(&mut self, _basis: &MonicBasis<N, F>, _pairs: &[CriticalPair<N>]) {}
+
+    fn should_stop(&self) -> bool {
+        (self.0)()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{trace_batches, BatchTrace};

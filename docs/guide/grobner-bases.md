@@ -105,8 +105,9 @@ the elements added and `max_live_nonzeros`, the peak charge against the live bud
 The stage clocks and work counters describe conventional F4 and stay zero, so a measurement of
 conventional F4's stages should name `F4Options::conventional()`.
 
-**Cancellation.** The signature engine takes no observer. `f4_decomposed`'s cancel flag is read
-between components and in the fallback; `max_wall_time` stops either engine.
+**Cancellation.** `f4_decomposed` checks the cancel flag at batch boundaries on both engines,
+including fallback runs, and between components. A set flag stops the solve with
+`F4Error::StoppedByObserver`.
 
 ## Two-block elimination orders
 
