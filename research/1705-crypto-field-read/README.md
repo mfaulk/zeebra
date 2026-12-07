@@ -2,7 +2,7 @@
 
 The deciding read #1189 left open: its structured rows at BabyBear, KoalaBear, Mersenne31 and
 Goldilocks, in publication mode, against grobx 0.202.1's default and `exact_reduction` routes.
-In progress: no figure is published yet.
+The finding is [`docs/research/crypto-field-read.md`](../../docs/research/crypto-field-read.md).
 
 **Binaries:** M40's, by verified hash, so the ratios sit beside the README chart's. Zeebra is F,
 `420b39ee` (tag `measured/1657-f`, `m34_matrix` sha256 `8450f544…`, `--engine adaptive`); grobx
@@ -12,6 +12,9 @@ In progress: no figure is published yet.
 | File | What |
 |---|---|
 | `manifest.py` | writes each instance's one-record catalog, the four grobx requests, and the job manifest |
+| `tables.py` | `extract JOB_DIR records.jsonl.gz`, then `tables records.jsonl.gz > tables.md` |
+| `records.jsonl.gz` | one line per attempt of job `c9816dcd1a71` |
+| `tables.md` | the tables, generated |
 
 ## Job
 
