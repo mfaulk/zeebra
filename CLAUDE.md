@@ -19,7 +19,7 @@ Where a change is documented instead:
 |---|---|
 | A measurement or research result | its own note under `docs/research/` |
 | API, behaviour, a command or config | the relevant `docs/guide/*.md` page |
-| A user-visible API change | `CHANGELOG.md` |
+| A user-visible API change | a fragment, `changelog.d/<issue>.md` (see its README); not `CHANGELOG.md` |
 | Standing against other engines, milestone status | `docs/guide/status.md`, at milestone integration only |
 
 The global "README upkeep" policy still applies to every other README (guides, tools, research

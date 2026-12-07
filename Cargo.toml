@@ -27,6 +27,7 @@ exclude = [
     "/.ignore",
     "/CLAUDE.md",
     "/bindings",
+    "/changelog.d",
     "/clippy.toml",
     "/docs/MILESTONE-*.md",
     "/docs/research",
