@@ -1,0 +1,31 @@
+# #1705: the cryptographic-field read against grobx 0.202.1
+
+The deciding read #1189 left open: its structured rows at BabyBear, KoalaBear, Mersenne31 and
+Goldilocks, in publication mode, against grobx 0.202.1's default and `exact_reduction` routes.
+In progress: no figure is published yet.
+
+**Binaries:** M40's, by verified hash, so the ratios sit beside the README chart's. Zeebra is F,
+`420b39ee` (tag `measured/1657-f`, `m34_matrix` sha256 `8450f544…`, `--engine adaptive`); grobx
+0.202.1 is M40 package A's driver (sha256 `9d23bd71…`). **Inputs:** #1189's catalog, rebuilt by
+`../1189-ao-field-panel/catalog.py build`, SHA-256 `fe3a480f…` as declared.
+
+| File | What |
+|---|---|
+| `manifest.py` | writes each instance's one-record catalog, the four grobx requests, and the job manifest |
+
+## Job
+
+`c9816dcd1a71`, submitted 2026-12-07 unattended: 28 instances (7 rows × 4 fields), Zeebra at 1, 8
+and 16 workers, grobx `exact_reduction` and default at 1 and 8 threads, 3 repetitions, 300 s
+wall, CPUs 8–23 of the reserved bench host.
+
+```sh
+W=/buildcache/cargo-target/zeebra-1705
+python3 research/1189-ao-field-panel/catalog.py build --qualify <m33_qualify> --out $W/catalog.json
+python3 research/1705-crypto-field-read/manifest.py --catalog $W/catalog.json --inputs $W/inputs \
+  --zeebra <M40 F m34_matrix> --grobx <M40 grobx-driver> --agent "$(scripts/agent/zb-claim.sh id)" \
+  > $W/manifest.json
+tools/bench-job submit --unattended $W/manifest.json
+```
+
+msolve and Singular at the three 31-bit fields are a second job, not yet written.
