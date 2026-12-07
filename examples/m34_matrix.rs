@@ -3875,12 +3875,17 @@ mod tests {
         }
         assert!(instantiated("18446744069414584321", 18));
         assert!(instantiated("18446744073709551263", 18));
+        // #1731: Poseidon2 at t = 16 has 18 + R_P unknowns.
+        for n in [18, 20, 21, 22] {
+            assert!(instantiated("2130706433", n), "{n}");
+        }
+        assert!(!instantiated("2130706433", 19));
         let built = PRIMES
             .iter()
             .flat_map(|p| (0..64).map(move |n| instantiated(p, n)))
             .filter(|&b| b)
             .count();
-        assert_eq!(built, 12 * 15 + 2 * 7 + 5 + 2);
+        assert_eq!(built, 12 * 15 + 2 * 7 + 5 + 2 + 4);
         assert!(!instantiated("65537", 4));
     }
 
