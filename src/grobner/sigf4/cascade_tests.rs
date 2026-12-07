@@ -1,19 +1,22 @@
 //! M31-S2 (#904): the parallel cascade must reproduce design 1 row for row in every batch
 //! (#902 Theorem 1), under adverse schedules, budgets and cancellation.
 
+#[cfg(feature = "external-runners")]
+use super::corpus::correctness_constructions;
 use super::{
     claim::{Adversary, Claim, Kind, Stop},
-    corpus::correctness_constructions,
     engine::{ReducerBlock, Workspace, NONE},
     sig_f4_reported,
     signature::Signature,
     SigF4Error, SigF4Options, SigF4Statistics,
 };
+#[cfg(feature = "external-runners")]
+use crate::grobner::f4::{certify_f4_output, f4};
 use crate::{
     fields::{BabyBear, ConcurrentJob, KoalaBear, Mersenne31, PrimeFieldElement64, Zp13, Zp32003},
     grobner::{
         benchmark_systems::{cyclic, eco, katsura},
-        f4::{certify_f4_output, f4, F4Error},
+        f4::F4Error,
         reference::buchberger_reference,
     },
     linalg::lane::LaneRow,
@@ -261,6 +264,7 @@ fn test_live_budget_is_charged_and_typed() {
 
 /// RFC §10.1's correctness constructions at GF(32003) and Goldilocks, both graded orders: equal to
 /// shipping F4 and certified, at 16 workers with every signature check on.
+#[cfg(feature = "external-runners")]
 #[test]
 fn test_correctness_corpus_matches_f4_at_16_workers() {
     fn agrees<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
