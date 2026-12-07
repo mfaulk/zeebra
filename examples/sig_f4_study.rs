@@ -20,7 +20,9 @@
 //! generators and solves nothing. The classical families go up to 16 variables. A run takes 15 or
 //! 16 at m31 and wide64 only (#1442). `bilinear-KxL-sS` is #1034's census row: `K + L` planted affine
 //! bilinear equations at full support, the first `K` variables being the `x` block, at m31, wide64,
-//! gf31 and gf32003 up to 18 variables.
+//! gf31, gf32003, babybear, w59 and goldilocks up to 18 variables. `mq-half-N-sS` (#1731) is the
+//! planted `mq-dense` row at half density, at any field; over gf2, where a full-density row is one
+//! repeated polynomial, it is the family's only row.
 //!
 //! Every complete run reports `basis_m33`, the `m33-basis-v1` digest
 //! (`tools/external/basis_digest.py`) every M33 solver is compared by. `--digest-only` skips the
@@ -871,6 +873,10 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
             "wide64" => census::<Wide>(name, x, y, seed, p),
             "gf31" => census::<Zp31>(name, x, y, seed, p),
             "gf32003" => census::<Zp32003>(name, x, y, seed, p),
+            // #1731: the M41 panel's confirmation and 64-bit fields.
+            "babybear" => census::<BabyBear>(name, x, y, seed, p),
+            "w59" => census::<Zp18446744073709551557>(name, x, y, seed, p),
+            "goldilocks" => census::<Goldilocks>(name, x, y, seed, p),
             _ => None,
         }
         .ok_or_else(refused)?;
@@ -882,7 +888,11 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
         });
     }
     let (stem, seed) = match name.rsplit_once("-s") {
-        Some((stem, seed)) if stem.starts_with("mq-random-") || stem.starts_with("mq-dense-") => {
+        Some((stem, seed))
+            if stem.starts_with("mq-random-")
+                || stem.starts_with("mq-dense-")
+                || stem.starts_with("mq-half-") =>
+        {
             (stem, Some(seed.parse::<u64>().map_err(|_| refused())?))
         }
         _ => (name, None),
@@ -891,6 +901,10 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
     let n: usize = n.parse().map_err(|_| refused())?;
     let instance = match (fam, seed) {
         ("mq-random", Some(seed)) => corpus::random_mq_instance(n, seed, p, ORDER),
+        // #1731: the planted family at half density, which over GF(2) is a uniform random system.
+        ("mq-half", Some(seed)) if n > 0 => {
+            corpus::dense_mq_shaped(n, equations.unwrap_or(2 * n), 500, seed, p, ORDER, true)
+        }
         ("mq-dense", Some(seed)) => match equations {
             None => corpus::dense_mq_instance(n, seed, p, ORDER, true),
             Some(m) => corpus::dense_mq_shaped(n, m, 1000, seed, p, ORDER, true),
@@ -2851,6 +2865,48 @@ mod tests {
             assert!(generated("m31", refused).is_err(), "{refused}");
         }
         assert!(generated_shaped("m31", "bilinear-7x7-s1", Some(15)).is_err());
+    }
+
+    /// #1731: the census bilinear rows also generate at BabyBear, 2^64 - 59 and Goldilocks, each a
+    /// different input of the same shape.
+    #[test]
+    fn generate_builds_bilinear_rows_at_the_m41_fields() {
+        let digests: Vec<String> = ["m31", "babybear", "w59", "goldilocks"]
+            .iter()
+            .map(|field| {
+                let row = generated(field, "bilinear-3x3-s1").unwrap();
+                assert_eq!((row.variables.len(), row.generators.len()), (6, 6));
+                row.digest
+            })
+            .collect();
+        let distinct: std::collections::BTreeSet<&String> = digests.iter().collect();
+        assert_eq!(distinct.len(), 4);
+        assert!(generated("koalabear", "bilinear-3x3-s1").is_err());
+    }
+
+    /// #1731: the planted dense rows generate over the 64-bit fields, and `mq-half-N-sS` is the
+    /// half-density planted row, the only one of the family GF(2) admits.
+    #[test]
+    fn generate_builds_dense_rows_at_64_bits_and_half_density_rows_at_gf2() {
+        for field in ["w59", "goldilocks"] {
+            let row = generated(field, "mq-dense-6-s6").unwrap();
+            assert_eq!((row.variables.len(), row.generators.len()), (6, 12));
+        }
+        let half = generated("gf2", "mq-half-8-s8").unwrap();
+        assert_eq!((half.variables.len(), half.generators.len()), (8, 16));
+        assert_ne!(
+            half.digest,
+            generated("gf2", "mq-half-8-s9").unwrap().digest
+        );
+        assert_eq!(
+            generated_shaped("gf2", "mq-half-8-s8", Some(12))
+                .unwrap()
+                .generators
+                .len(),
+            12
+        );
+        assert!(generated("gf2", "mq-half-8").is_err());
+        assert!(generated("gf2", "mq-half-0-s1").is_err());
     }
 
     /// `--m` sets the dense rows' equation count; without it the row is `2n`, unchanged.
