@@ -270,7 +270,9 @@ assert_eq!(system.rows()[8], (3, 4)); // system row 8 is constraint 4 on the las
 - **Not read.** Extension-field constraints, so lookup and permutation arguments. A file with such
   leaves is refused.
 - **Size.** There is one variable per public value and trace cell, and each constraint is expanded on
-  each row. Only short traces fit the default limits.
+  each row. Only short traces fit the default limits. One row of Plonky3's own Poseidon2 AIR (width 16
+  over BabyBear, 282 constraints over 298 cells) needs a larger `max_wires`,
+  `max_products` and `max_expanded_terms`.
 
 ## halo2 circuits
 
