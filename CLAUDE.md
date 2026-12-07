@@ -19,7 +19,7 @@ Where a change is documented instead:
 |---|---|
 | A measurement or research result | its own note under `docs/research/` |
 | API, behaviour, a command or config | the relevant `docs/guide/*.md` page |
-| A user-visible API change | `CHANGELOG.md` |
+| A user-visible API change | a fragment, `changelog.d/<issue>.md` (see its README); not `CHANGELOG.md` |
 | Standing against other engines, milestone status | `docs/guide/status.md`, at milestone integration only |
 
 The global "README upkeep" policy still applies to every other README (guides, tools, research
@@ -297,6 +297,12 @@ the cost is measured and unaffordable — see `docs/guide/development.md`,
 run the coverage assertion from that section before
 merging: CI has no msolve, so those tests pass on the runner without being run.
 
+**A research instrument leaves with its study.** A new `research-*` feature names its issue in the
+comment above it in `Cargo.toml` (`# Owner: #NNN`). The PR that lands the study's note and closes
+that issue deletes the instrument, its feature and its nightly set, and the note records the last
+commit that carried it. Keeping one needs a `# Kept: <reason>` line
+(`docs/guide/development.md`, *Retiring a research instrument*).
+
 **Release at the end of each milestone.** A new version goes to crates.io when a milestone
 integrates, unless there is a strong reason not to; the steps are in `docs/guide/development.md`,
 *Releasing*.
@@ -323,6 +329,12 @@ explicitly, set Priority, and link parent ↔ sub-issue both ways.
    after that, and check `~/Downloads` for a copy they supplied first.
 
 Details: [`docs/guide/development.md`](docs/guide/development.md#retrieving-iacr-eprint-papers).
+
+## Searching
+
+The root `.ignore` keeps ripgrep-based search out of the record payloads under `research/` (JSON,
+logs, archives); READMEs and scripts there stay searchable. To search the payloads on purpose:
+`rg --no-ignore -g 'research/**' <pattern>`. `git grep` does not read `.ignore`.
 
 ## Board reference
 

@@ -901,15 +901,15 @@ mod tests {
 
     /// A failure of the harness's **own** script write is a skipped row, not a failed Groebner.jl.
     ///
-    /// Driven for real: `/bin/true` exists so the absent-tool short cut does not fire, and a
+    /// Driven for real: `true` exists so the absent-tool short cut does not fire, and a
     /// directory is placed at exactly the script path the first run writes, so `fs::write` cannot
     /// succeed. Needs no Julia (#610).
     #[test]
     fn test_a_failed_script_write_is_a_skipped_row_and_not_a_failed_solve() {
         let root = scratch_root("harness-io");
         std::fs::create_dir_all(root.join("pair-1.jl")).expect("the blocking directory");
-        let mut solver =
-            GroebnerJlSolver::new("/bin/true", None, &root).expect("a writable scratch directory");
+        let mut solver = GroebnerJlSolver::new(super::super::true_binary(), None, &root)
+            .expect("a writable scratch directory");
         let report = solver.run(
             &instance(65521, MonomialOrder::GradedReverseLexicographic),
             Task::ReducedGrobnerBasis,

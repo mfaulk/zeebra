@@ -2755,8 +2755,8 @@ rational param(cpu)             0.75 sec
             std::fs::create_dir_all(parent).expect("a writable temp dir");
         }
         std::fs::write(&blocker, b"not a directory").expect("the blocking file");
-        // `/bin/true` exists and is executable, so absence is not what this row reports.
-        let mut solver = MsolveSolver::new("/bin/true", blocker.join("work"));
+        // `true` exists and is executable, so absence is not what this row reports.
+        let mut solver = MsolveSolver::new(super::super::true_binary(), blocker.join("work"));
         let report = solver.run(
             &pair(P30),
             Task::ReducedGrobnerBasis,

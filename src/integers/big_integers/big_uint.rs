@@ -20,13 +20,12 @@ use std::{
     cmp::Ordering,
     fmt::{Display, Formatter},
     ops::{Add, Div, Mul, Rem, Shl, Shr, Sub},
+    sync::LazyLock,
 };
 
-lazy_static! {
-    pub static ref ZERO: BigUInt = BigUInt::zero();
-    pub static ref ONE: BigUInt = BigUInt::one();
-    pub static ref TWO: BigUInt = BigUInt::new_from_u64(2);
-}
+pub static ZERO: LazyLock<BigUInt> = LazyLock::new(BigUInt::zero);
+pub static ONE: LazyLock<BigUInt> = LazyLock::new(BigUInt::one);
+pub static TWO: LazyLock<BigUInt> = LazyLock::new(|| BigUInt::new_from_u64(2));
 
 #[derive(Default, Debug, Clone, Hash, PartialEq)]
 pub struct BigUInt {

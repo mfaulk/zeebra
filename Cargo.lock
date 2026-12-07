@@ -1533,7 +1533,6 @@ dependencies = [
  "ark-poly",
  "bincode",
  "criterion",
- "lazy_static",
  "pest",
  "pest_derive",
  "proptest",

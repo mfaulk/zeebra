@@ -5,6 +5,9 @@ All notable changes to this crate are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): while the version is `0.y.z`, a
 change to `y` may break the public API.
 
+Changes merged since the last release are one file each under [`changelog.d/`](changelog.d/) until
+the release folds them in below.
+
 ## [Unreleased]
 
 ## [0.6.0] - 2026-12-06
