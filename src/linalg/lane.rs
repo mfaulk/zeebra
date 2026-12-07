@@ -54,7 +54,7 @@ pub const MIN_LANE64_PRIME: u64 = 1 << 32;
 pub(crate) mod annihilator;
 mod band;
 
-#[cfg(all(test, feature = "research-sigf4"))]
+#[cfg(test)]
 pub(crate) use band::FORCE_PORTABLE as FORCE_PORTABLE_BAND;
 pub(crate) use band::{BandLead, BandRow, LaneBand, BAND_ROWS};
 

@@ -125,7 +125,7 @@ pub(crate) const NEWTON_CROSSOVER_32_BIT: usize = 1024;
 pub(crate) const NEWTON_CROSSOVER_64_BIT: usize = 256;
 
 /// The same, for an element wider than 8 bytes. Measured over BN254 `Fr`, where an element is 32
-/// bytes; the 16-byte `PrimeFieldElement128` is not separately measured and takes this figure.
+/// bytes.
 pub(crate) const NEWTON_CROSSOVER_WIDE: usize = 128;
 
 /// The measured balanced crossover for `F`, the single source of truth for the dispatch.

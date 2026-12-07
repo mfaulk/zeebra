@@ -55,33 +55,24 @@ the hook names them and skips the checks. If the queue check fails, lint runs as
 
 `git push --no-verify` skips the hook. `bash scripts/test/pre-push-test.sh` tests these decisions.
 
-The shell tooling under `scripts/agent/` and `tools/` is invisible to every Rust job, so CI's
-`agent-scripts` job checks it separately. The shellcheck arguments are globs rather than a file
-list, so a script added under either directory is checked without anyone remembering to add it:
+The shell tooling under `scripts/` and `tools/` is invisible to every Rust job, so CI's
+`agent-scripts` job checks it separately. The job is one command, and the list of checks is in the
+script and nowhere else:
 
 ```sh
-shellcheck -S warning scripts/agent/*.sh scripts/agent/test/*.sh \
-  tools/*.sh tools/test/*.sh tools/external/*.sh tools/external/smoke/*.sh
-bash scripts/agent/test/zb-claim-test.sh
-bash scripts/test/pre-push-test.sh
-bash tools/test/rss-guard-test.sh
-bash tools/test/merge-base-age-test.sh
-bash tools/test/benchlock-test.sh
-bash tools/test/check-measurement-provenance-test.sh
-bash tools/test/ci-scope-test.sh
-bash tools/test/cpu-context-test.sh
-bash tools/test/bench-reserve-test.sh
-bash tools/test/bench-isolation-audit-test.sh
-bash tools/test/bench-clock-test.sh
-python3 tools/test/bench-contamination-test.py
-python3 tools/test/bench-stats-test.py
-python3 tools/test/corpus-lineage-test.py
-python3 tools/test/m34-public-corpus-test.py
-python3 tools/test/m34-structural-corpus-test.py
-python3 tools/test/campaign-record-test.py
-python3 tools/test/campaign-manifest-test.py
-bash tools/check-measurement-provenance.sh      # the documents, not the script
+bash scripts/agent-checks.sh          # every check; one PASS / FAIL / NOT RUN line each
+bash scripts/agent-checks.sh --list   # the commands, without running them
 ```
+
+It runs shellcheck, the tooling's unit tests, the research helpers' tests and table checks,
+`tools/check-measurement-provenance.sh` (the documents, not the script) and
+`tools/check-driver-profiles.py`. A failing check does not stop the ones after it. Shellcheck's
+arguments and the unit tests are globs, so a new script, or a new `*-test.sh` or `*-test.py`
+under `scripts/test/`, `scripts/agent/test/` or `tools/test/`, is checked without an edit to the
+script. Two kinds of test are left out: one that a set in `tools/ci-research.sh` already runs
+(it belongs to the nightly `Research artifacts` job), and `tools/test/bench-job-test.py`, which
+`bench-job-test.sh` runs. The suite needs Linux; on macOS, `scripts/preflight --docker` runs it
+in a container.
 
 The Rust examples in `README.md` and in every file under `docs/guide/` are **compiled and run** by
 `cargo test --doc`, through a `cfg(doctest)` item in `src/lib.rs`, so they cannot drift from the API
@@ -246,6 +237,28 @@ under its own feature, and a new `research-*` feature needs a set of its own;
 `Swatinem/rust-cache` saves caches only from `main` (scheduled runs included): PR saves overflowed
 the repository's 10 GB cache quota and evicted `main`'s, which every PR restores from.
 
+### Retiring a research instrument
+
+A `research-*` feature is an instrument for one study, and it costs every later change: `cfg`
+sites to read around in the engine, a module to keep compiling, and a nightly runner that rebuilds
+the crate. So it leaves with its study.
+
+- **Adding one.** The comment above the feature in `Cargo.toml` names the issue it serves,
+  `# Owner: #1234` (several: `#1234, #1250`). A feature tied to no single issue says
+  `# Standing: <reason>` instead. `tools/check-research-features.py` fails CI without one of them.
+- **Closing the study.** The pull request that lands the note under `docs/research/` and closes
+  the owner issue also deletes the instrument: its module, its `cfg` sites, the feature, its set in
+  `tools/ci-research.sh` and the matrix entry. The note records the last commit that carried the
+  instrument, so a later study can read it or bring it back from there.
+- **Keeping one past its issue** takes a reason a reader can check, written beside the owner:
+  `# Kept: #1607's kernel replays these traces`. "Might be useful" is not one; git keeps the code.
+
+`python3 tools/check-research-features.py --online` asks GitHub for each owner's state and prints
+the audit as a table: exit 1 names every feature whose owners are all closed with no `Kept:` line,
+exit 2 means an issue could not be read, which is not a clean audit. Run it when closing a study
+issue and at milestone integration. It is not a CI gate yet: when the rule was written 15 of the
+19 features were past their issue, and #1303 is the audit that retires or justifies them.
+
 The suite runs under Nextest in debug on every code change and under `ci-release` nightly. Both
 matter: release arithmetic has `debug-assertions` and `overflow-checks` disabled. The nightly
 optimized and smoke jobs override `ci-release` with `CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3` and
@@ -260,7 +273,38 @@ the nightly `cargo build --all-targets --timings` catches example-only linker er
 
 ### Before opening a PR
 
-Run locally what PR CI no longer runs for the change at hand, with a private `CARGO_TARGET_DIR`:
+Run `scripts/preflight`, with a private `CARGO_TARGET_DIR`. It classifies the branch's diff
+against `origin/main` (uncommitted and untracked files included) with `tools/ci-scope.sh`, the
+classifier CI uses, runs what that row needs, and prints the nightly-only suites the diff can
+break:
+
+```sh
+scripts/preflight                 # run what the diff needs
+scripts/preflight --list          # print the plan and run nothing
+scripts/preflight --scripts-only  # only the checks that need no cargo
+scripts/preflight --full          # also run the nightly-only suites it would print
+scripts/preflight --docker        # off Linux: run the script suite in a container
+```
+
+| Diff | Runs |
+|---|---|
+| any | `bash tools/check-agent-authorship.sh origin/main HEAD`, `bash scripts/agent-checks.sh` |
+| code row | `scripts/ci-lint.sh fmt rustdoc clippy clippy-no-default`, `cargo nextest run --profile ci --tests`, `cargo test --doc -j24 -- --test-threads=16` |
+| only `README.md` or guide Markdown | `scripts/ci-lint.sh fmt rustdoc`, the doctests, `cargo test --test documentation` |
+| only other prose | nothing more |
+
+Every check ends as `PASS`, `FAIL` or `NOT RUN`, and the exit status is 0 only when each one ran
+and passed: 1 means a check failed, 2 that none failed but one did not run. Cargo steps are
+`NOT RUN` when `CARGO_TARGET_DIR` is unset, inside the checkout or, on Linux, under `$HOME`; they
+run with `TMPDIR=$CARGO_TARGET_DIR/tmp`. Off Linux the script suite is `NOT RUN` without
+`--docker`. `--allow-skips` exits 0 despite a `NOT RUN`, which the summary still shows.
+`bash scripts/test/preflight-test.sh` tests the plan and the target-directory rule.
+
+The suites it prints under "also run before opening the PR" are chosen from the changed paths:
+the optimized suite for `src/`, the equality corpus and the comparand coverage assertion for
+`src/grobner/`, the benchmark smoke run for `benches/`, and the research sets for records,
+examples, the comparand tooling and each `research-*` feature the diff names. `--full` runs them.
+The reference list of what PR CI no longer runs, for the change at hand:
 
 ```sh
 cargo nextest run --profile ci --tests                    # always, for a code change
@@ -299,21 +343,16 @@ cargo test --profile ci-release --tests --no-run --timings
 CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_CI_RELEASE_LTO=thin \
   cargo test --profile ci-release --doc -- --test-threads=4
 cargo build --all-targets --timings
-bash tools/test/ci-research-test.sh
-bash tools/test/ci-scope-test.sh
-bash tools/test/cpu-context-test.sh
-bash tools/test/bench-reserve-test.sh
-bash tools/test/bench-isolation-audit-test.sh
-bash tools/test/bench-clock-test.sh
-python3 tools/test/bench-contamination-test.py
+bash scripts/agent-checks.sh
 ```
 
 Release compilation and execution are separate steps. Cargo's HTML build-timing reports are
 uploaded as `release-build-timings` and `debug-build-timings` from nightly runs. Compare compiler
 time plus test time when tuning a CI profile. Shared runners provide CI latency evidence, not
 publishable algebra benchmark measurements. Local `cargo bench` and `cargo test --release` use
-`release` (ThinLTO, 16 codegen units); a figure for publication comes from a `--profile release-fat`
-build ([Build configuration](#build-configuration)).
+`release` (ThinLTO, 16 codegen units), and so does a figure for publication: everything is built
+with `--release` (#1459), and `release-fat` only when the owner asks for a final read
+([Build configuration](#build-configuration)).
 
 The benchmark smoke run executes because compilation alone missed a setup panic in #586.
 `cargo bench --profile ci-release -- --test` executes each case once and takes no samples;
@@ -409,8 +448,8 @@ runnable when its commit becomes a measurement baseline. Documentation-only PRs 
 to the allowlist above; a changed benchmark source always selects the full suite.
 
 CI never publishes benchmark figures: `--test` executes each case once without sampling. Real
-measurements run under `tools/benchlock.sh`: a `release-fat` build on a quiet machine for a published
-absolute figure, or a `release` build on a reserved CCD (`tools/bench-reserve.sh`) for an
+measurements run under `tools/benchlock.sh` from a `--release` build (#1459): on a quiet machine
+for a published absolute figure, or on a reserved CCD (`tools/bench-reserve.sh`) for an
 interleaved development A/B ratio — see `docs/guide/benchmarking.md`, *Reserved CCDs* and *Which
 profile a figure is built with*.
 
@@ -885,7 +924,8 @@ walks `pageInfo.hasNextPage`, and a walk it cannot finish — no cursor to resum
 `ZB_ORIENT_MAX_PAGES` pages (default 20) — is status **2**, never a short list. Silent truncation
 was the bug, so the only safe way to be incomplete is loudly.
 
-The release job also runs the ignored reduced-batch resource regression on every Rust PR. It
+The nightly release job (`release-tests`, which no PR run includes) also runs the ignored
+reduced-batch resource regression. It
 checks the measured 109-element basis under the recommended live budget and confirms that an
 explicit historical 20-million-entry cap still refuses. The debug suite leaves that workload
 ignored for cost; run it locally with the command in

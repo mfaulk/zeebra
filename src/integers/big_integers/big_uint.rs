@@ -5,9 +5,7 @@ use crate::integers::{
         multi_word_cmp::multi_word_cmp,
         multi_word_shift::{shift_left, shift_right},
     },
-    multi_word_add, multi_word_div, multi_word_mul, multi_word_sub, num_digits,
-    ux64::Ux64,
-    FromDecStrErr,
+    multi_word_add, multi_word_div, multi_word_mul, multi_word_sub, num_digits, FromDecStrErr,
 };
 #[cfg(any(test, feature = "proptest"))]
 use proptest::{
@@ -20,13 +18,12 @@ use std::{
     cmp::Ordering,
     fmt::{Display, Formatter},
     ops::{Add, Div, Mul, Rem, Shl, Shr, Sub},
+    sync::LazyLock,
 };
 
-lazy_static! {
-    pub static ref ZERO: BigUInt = BigUInt::zero();
-    pub static ref ONE: BigUInt = BigUInt::one();
-    pub static ref TWO: BigUInt = BigUInt::new_from_u64(2);
-}
+pub static ZERO: LazyLock<BigUInt> = LazyLock::new(BigUInt::zero);
+pub static ONE: LazyLock<BigUInt> = LazyLock::new(BigUInt::one);
+pub static TWO: LazyLock<BigUInt> = LazyLock::new(|| BigUInt::new_from_u64(2));
 
 #[derive(Default, Debug, Clone, Hash, PartialEq)]
 pub struct BigUInt {
@@ -210,12 +207,6 @@ impl BigUInt {
     /// The integer's words, in big-endian order. An empty vector is also interpreted as 0.
     pub fn as_be_words(&self) -> &[u64] {
         todo!()
-    }
-}
-
-impl<const N_WORDS: usize> From<Ux64<N_WORDS>> for BigUInt {
-    fn from(src: Ux64<N_WORDS>) -> Self {
-        BigUInt::new(&src.words)
     }
 }
 

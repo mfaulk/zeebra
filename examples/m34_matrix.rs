@@ -1,5 +1,7 @@
-//! #1012 Gate H: one fresh-process solve of one `corpus-instance-v1` record by one portfolio arm,
-//! for the development-panel performance matrix (`research/m34-gate-h/`).
+//! The live matrix harness: one fresh-process solve of one `corpus-instance-v1` record by one
+//! portfolio arm. The name is historical (#1012 Gate H, `research/m34-gate-h/`); the file is not an
+//! M34 relic. Merge-gate A/B reads, milestone baselines and the campaign tools all build it
+//! (`docs/guide/development.md`), and committed record commands name it, so it keeps the name.
 //!
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
 //!     [--engine f4|cap16|adaptive|sig|sig-mc|fallback|mc|handover] [--workers N] [--wall-s S]

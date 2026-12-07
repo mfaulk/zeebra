@@ -466,7 +466,6 @@ mod tests {
     }
     // Adaptive and sparse elimination agree exactly and refuse fill-in at the same operation, including generic fallbacks.
     #[test]
-    #[allow(deprecated)]
     fn exact_results_and_mid_operation_limits() {
         fn check<F: FiniteField>() {
             let input = SparseMatrix::new(
@@ -491,7 +490,7 @@ mod tests {
         check::<Mersenne31>();
         check::<Zp18446744073709551557>();
         check::<Bn254Fr>();
-        check::<zeebra::fields::Zp221360928884514619393>();
+        check::<zeebra::fields::Proth68Fr>();
         check::<zeebra::fields::Gf256>();
         check::<zeebra::fields::Gf13Pow4>();
     }

@@ -183,13 +183,6 @@ fn bench_field<F: FiniteField>(c: &mut Criterion, name: &str) {
     group.finish();
 }
 
-/// 3 * 2^66 + 1, a 68-bit Proth prime, over the deprecated 128-bit field.
-///
-/// Kept after that type's deprecation (#163) so the cost of its dividing multiply stays visible
-/// next to `p68_mont`, which is the same field over `PrimeFieldElement256`.
-#[allow(deprecated)]
-type Zp128 = zeebra::fields::PrimeFieldElement128<221360928884514619393>;
-
 /// KoalaBear, `2^31 - 2^24 + 1`, in a `u64` — the NTT sweep's own storage width.
 ///
 /// `examples/ntt_access.rs` measures its own multiply rate in-run and quotes this arm beside it, so
@@ -216,9 +209,8 @@ fn benches(c: &mut Criterion) {
     // two-adicity 2, so an NTT comparand had to come from outside this bench.
     bench_field::<KoalaBearIn64>(c, "p31_koalabear");
     bench_field::<Goldilocks>(c, "p64_goldilocks");
-    bench_field::<Zp128>(c, "p68");
-    // The same 68-bit modulus as two limbs of a `PrimeModulus256`. `p68` against `p68_mont` is
-    // the representation alone, with the field held fixed — the measurement #163 turns on.
+    // The 68-bit Proth prime as two limbs of a `PrimeModulus256`. Its `u128` counterpart, the
+    // `p68` arm #163 measured it against, went with `PrimeFieldElement128` in #1719.
     bench_field::<Proth68Fr>(c, "p68_mont");
     // The cryptographic scalar fields. Named by width so the ordering in the report matches the
     // ordering of the moduli.

@@ -3,8 +3,9 @@
 
 use proptest::prelude::*;
 
+#[cfg(feature = "external-runners")]
+use super::corpus::{correctness_constructions, Construction};
 use super::{
-    corpus::{correctness_constructions, Construction},
     sig_f4, sig_f4_reported,
     signature::{mask, Signature, SyzygySource, SyzygyStore},
     SigF4Error, SigF4Options,
@@ -239,6 +240,7 @@ fn test_positive_dimensional_and_non_regular_inputs_match_f4() {
 }
 
 /// Every predeclared correctness construction (RFC §10.1) agrees with F4 at both fields.
+#[cfg(feature = "external-runners")]
 #[test]
 fn test_correctness_constructions_match_f4() {
     for construction in correctness_constructions() {
@@ -257,6 +259,7 @@ fn test_correctness_constructions_match_f4() {
 }
 
 /// The construction digests are pinned before any timing, as RFC §10.1 requires.
+#[cfg(feature = "external-runners")]
 #[test]
 fn test_correctness_construction_digests_are_pinned() {
     let digests: Vec<(&str, u64, String)> = correctness_constructions()
@@ -3108,6 +3111,7 @@ fn test_tail_store_census_observes_without_changing_the_run() {
 
 /// #1076: a run carried into conventional F4 at a fixed degree, by restart or continue, returns
 /// shipping F4's basis and reports the handoff it made.
+#[cfg(feature = "research-sigf4")]
 #[test]
 fn test_carried_runs_return_the_shipping_basis() {
     use super::carry::{Boundary, Carry, CarryMode};
@@ -3140,6 +3144,7 @@ fn test_carried_runs_return_the_shipping_basis() {
 
 /// #1324: a signature prefix handed to Monte Carlo F4 returns shipping F4's basis at three seeds,
 /// under the handover route and the conventional leg's stated bound.
+#[cfg(feature = "research-sigf4")]
 #[test]
 fn test_handover_returns_the_shipping_basis_and_states_its_bound() {
     use super::{
@@ -3175,6 +3180,7 @@ fn test_handover_returns_the_shipping_basis_and_states_its_bound() {
 
 /// #1324: a boundary the signature run never reaches leaves an exact basis with a zero bound and
 /// no conventional leg.
+#[cfg(feature = "research-sigf4")]
 #[test]
 fn test_handover_past_the_run_is_exact() {
     use super::{
@@ -3193,6 +3199,7 @@ fn test_handover_past_the_run_is_exact() {
 }
 
 /// #1076: a boundary past the run's last degree never hands off.
+#[cfg(feature = "research-sigf4")]
 #[test]
 fn test_carry_boundary_past_the_run_is_inert() {
     use super::carry::{Boundary, Carry, CarryMode};
@@ -3211,6 +3218,7 @@ fn test_carry_boundary_past_the_run_is_inert() {
 
 /// #1076: the lead-fall boundary hands Cyclic-7 to F4 at the degree its minimal leads first fall
 /// (12, as on #1076's m31 row), returns shipping F4's basis, and never fires on Katsura-6.
+#[cfg(feature = "research-sigf4")]
 #[test]
 fn test_lead_fall_boundary_fires_on_cyclic_and_not_on_katsura() {
     use super::carry::{Boundary, Carry, CarryMode};

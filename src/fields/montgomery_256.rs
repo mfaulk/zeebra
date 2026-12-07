@@ -4,11 +4,10 @@
 //! This is `prime_field_64`'s [`montgomery`](super::prime_field_64) module at four limbs rather
 //! than one, with the same invariant and the same reason for existing.
 //!
-//! The crate's existing wide-integer operations are not usable here. `Ux64::carrying_mul`
-//! allocates a `Vec` for the double-width product and `Rem` goes through `multi_word_div`'s long
-//! division with more allocation — which is exactly what `PrimeFieldElement128` does, and why its
-//! multiplication costs 135 ns against this module's 21. Nothing below allocates, and the
-//! constants are `const fn`s so they are computed at compile time.
+//! The crate's general wide-integer operations are not usable here: `multi_word_mul` and
+//! `multi_word_div` allocate, and long division is what made the removed `PrimeFieldElement128`
+//! multiply in 135 ns against this module's 21. Nothing below allocates, and the constants are
+//! `const fn`s so they are computed at compile time.
 //!
 //! # References
 //! * Koç, Acar and Kaliski, *Analyzing and Comparing Montgomery Multiplication Algorithms*, IEEE

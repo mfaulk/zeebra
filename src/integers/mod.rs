@@ -9,9 +9,7 @@ mod gcd;
 mod jacobi;
 mod prime_factors;
 mod roots;
-mod u256;
 pub mod utils;
-mod ux64;
 
 pub use big_integers::{
     big_uint,
@@ -30,7 +28,6 @@ pub use prime_factors::{
 #[cfg(test)]
 use rand::{CryptoRng, RngCore};
 pub use roots::perfect_power;
-pub use u256::U256;
 
 /// Bit `index` of `limbs`, counted from the least significant bit of the least significant limb.
 ///
