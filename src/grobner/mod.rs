@@ -18,6 +18,7 @@ pub mod planning;
 pub mod probabilistic;
 pub mod record;
 pub mod reference;
+mod resource_policy;
 pub mod resultant;
 #[cfg(feature = "research-reuse")]
 pub mod reuse_census;
@@ -101,6 +102,7 @@ pub use probabilistic::{
     randomized_output_check, OutputCheckOutcome, OutputCheckReport, ProbabilisticBasis,
     ProbabilisticGuarantee, ProbabilisticRoute, SeedSource,
 };
+pub use resource_policy::{parse_memory_size, ExhaustedResource, ResourcePolicy};
 pub use s_polynomial::s_polynomial;
 pub use shape_certificate::{shape_position_hypotheses, HypothesisGap, PurePower, ShapeHypotheses};
 pub use sigf4::{

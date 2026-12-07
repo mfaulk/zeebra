@@ -117,6 +117,8 @@ pub struct SigF4Options {
     pub max_matrix_rows: usize,
     /// Columns per batch matrix.
     pub max_matrix_columns: usize,
+    /// [`crate::grobner::F4Limits::memory_ceiling`]: the resident size is read before each batch.
+    pub memory_ceiling: Option<usize>,
     /// Run [`crate::grobner::f4::certify_f4_output`] on the result, on `workers` threads, and
     /// refuse a failure.
     pub certify: bool,
@@ -366,6 +368,7 @@ impl Default for SigF4Options {
             max_basis_elements: None,
             max_matrix_rows: 2_000_000,
             max_matrix_columns: 2_000_000,
+            memory_ceiling: None,
             certify: false,
             max_certify_time: None,
             check_signatures: false,
@@ -974,10 +977,16 @@ pub fn sig_f4_monte_carlo<const N: usize, F: KnownOrder>(
 /// `wall`.
 fn conventional_options(options: &SigF4Options, wall: Option<Duration>) -> F4Options {
     let workers = options.workers.max(1);
+    let limits = F4Limits {
+        max_wall_time: wall,
+        ..F4Limits::default()
+    };
     F4Options {
-        limits: F4Limits {
-            max_wall_time: wall,
-            ..F4Limits::default()
+        limits: match options.memory_ceiling {
+            Some(ceiling) => {
+                crate::grobner::ResourcePolicy::from_memory_ceiling(ceiling).f4_limits(limits)
+            }
+            None => limits,
         },
         parallel: F4Parallel {
             forward: if workers == 1 {

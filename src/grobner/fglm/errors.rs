@@ -95,6 +95,25 @@ impl FglmError {
     pub fn is_stop(&self) -> bool {
         matches!(self, Self::DeadlineExceeded { .. } | Self::Cancelled { .. })
     }
+
+    /// The resource this refusal exhausted, or `None` for a stop or a fact about the input.
+    pub fn exhausted_resource(&self) -> Option<crate::grobner::ExhaustedResource> {
+        use crate::grobner::ExhaustedResource as Resource;
+        match self {
+            Self::QuotientDimensionExceeded { .. } => Some(Resource::QuotientDimension),
+            Self::OperatorStorageExceeded { .. } | Self::OperatorBytesExceeded { .. } => {
+                Some(Resource::OperatorStorage)
+            }
+            Self::SpanStorageExceeded { .. } | Self::SpanBytesExceeded { .. } => {
+                Some(Resource::SpanStorage)
+            }
+            Self::BorderBatchExceeded { .. } => Some(Resource::BorderBatch),
+            Self::PositiveDimensional
+            | Self::NotAGrobnerBasis
+            | Self::DeadlineExceeded { .. }
+            | Self::Cancelled { .. } => None,
+        }
+    }
 }
 
 impl Display for FglmError {

@@ -69,7 +69,9 @@ assert_eq!(solve_one(&curve, &mut rng), Err(SolveError::PositiveDimensional));
 is an answer, not a failure. `x^2 + 1` over GF(3) has quotient dimension two and no point in GF(3).
 Only `Err` means the computation could not be completed, and `SolveOptions` bounds it: search
 branches, returned solutions, and the F4 and FGLM limits underneath. An exceeded budget is an error
-rather than a truncated list.
+rather than a truncated list. `SolveOptions::default().with_memory_ceiling(bytes)` derives both
+stages' memory limits from the resident size the process may reach, in place of the fixed
+defaults ([f4.md](f4.md#limits-from-a-memory-ceiling)).
 
 ### Which answer, and what it cost
 

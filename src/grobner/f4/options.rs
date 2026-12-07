@@ -235,6 +235,18 @@ impl F4Options {
         self
     }
 
+    /// The live budgets and the matrix caps derived from the resident size the process may
+    /// reach, in bytes, by [`ResourcePolicy`](crate::grobner::ResourcePolicy) (#1730).
+    ///
+    /// Records the ceiling in [`F4Limits::memory_ceiling`], which arms the resident check and
+    /// replaces the signature engine's tenfold matrix caps with derived ones. The batch,
+    /// wall-time and basis-size limits are kept.
+    pub fn with_memory_ceiling(mut self, bytes: usize) -> Self {
+        self.limits =
+            crate::grobner::ResourcePolicy::from_memory_ceiling(bytes).f4_limits(self.limits);
+        self
+    }
+
     /// Both live budgets set to the same quantity of memory, stated in entries.
     ///
     /// [`with_live_budget`](Self::with_live_budget) from the other direction, which is the
@@ -338,6 +350,11 @@ pub enum StopKind {
     /// rankable against a [`Self::Resource`] stop.**
     Time,
 
+    /// The process's resident size passed what [`F4Limits::memory_ceiling`] leaves a batch to
+    /// start at. A fact about one process on one machine, as [`Self::Time`] is: not rankable
+    /// against a [`Self::Resource`] stop, and no fallback route is tried after it.
+    Memory,
+
     /// Invalid options or an explicit observer stop, rather than a resource outcome.
     Caller,
 
@@ -385,6 +402,18 @@ pub enum F4Error {
     /// never both plausible for one failure. `bytes` is the exact construction demand or the
     /// live count at an elimination crossing, times `size_of::<(usize, F)>()` (saturating).
     TooManyLiveBytes { bytes: usize, limit: usize },
+
+    /// A batch was about to start with the process holding `resident_bytes`, over the `limit`
+    /// that [`F4Limits::memory_ceiling`] of `ceiling` leaves it
+    /// ([`ResourcePolicy::resident_limit`](crate::grobner::ResourcePolicy::resident_limit)).
+    ///
+    /// Read between batches, so a batch in progress runs on under the derived caps.
+    /// [`Self::stop_kind`] reports [`StopKind::Memory`].
+    MemoryCeilingExceeded {
+        resident_bytes: usize,
+        limit: usize,
+        ceiling: usize,
+    },
 
     /// The computation did not finish within the allowed number of batches.
     TooManyBatches { limit: usize },
@@ -493,6 +522,7 @@ impl F4Error {
             | Self::TooManyBatches { .. }
             | Self::TooManyBasisElements { .. }
             | Self::DegreeTooLarge { .. } => StopKind::Resource,
+            Self::MemoryCeilingExceeded { .. } => StopKind::Memory,
             Self::TimeBudgetExceeded { .. }
             | Self::InterreductionTimeBudgetExceeded { .. }
             | Self::CertificationTimeBudgetExceeded { .. } => StopKind::Time,
@@ -511,6 +541,7 @@ impl F4Error {
             Self::TooManyColumns { .. } => "max_matrix_columns",
             Self::TooManyNonzeros { .. } => "max_live_nonzeros",
             Self::TooManyLiveBytes { .. } => "max_live_bytes",
+            Self::MemoryCeilingExceeded { .. } => "memory_ceiling",
             Self::TooManyBatches { .. } => "max_batches",
             Self::TooManyBasisElements { .. } => "max_basis_elements",
             Self::DegreeTooLarge { .. } => "monomial_degree",
@@ -521,6 +552,28 @@ impl F4Error {
             Self::StoppedByObserver => "observer",
             Self::CertificationFailed { .. } => "certification",
             Self::CertificationTimeBudgetExceeded { .. } => "max_certify_time",
+        }
+    }
+
+    /// The resource this stop exhausted, or `None` for a stop that is a clock, a caller's
+    /// mistake or a failed check.
+    pub fn exhausted_resource(&self) -> Option<crate::grobner::ExhaustedResource> {
+        use crate::grobner::ExhaustedResource as Resource;
+        match self {
+            Self::TooManyRows { .. } => Some(Resource::MatrixRows),
+            Self::TooManyColumns { .. } => Some(Resource::MatrixColumns),
+            Self::TooManyNonzeros { .. } => Some(Resource::LiveEntries),
+            Self::TooManyLiveBytes { .. } => Some(Resource::LiveBytes),
+            Self::MemoryCeilingExceeded { .. } => Some(Resource::ResidentMemory),
+            Self::TooManyBatches { .. } => Some(Resource::Batches),
+            Self::TooManyBasisElements { .. } => Some(Resource::BasisElements),
+            Self::DegreeTooLarge { .. } => Some(Resource::MonomialDegree),
+            Self::StoppedByObserver
+            | Self::TimeBudgetExceeded { .. }
+            | Self::InterreductionTimeBudgetExceeded { .. }
+            | Self::InvalidOptions { .. }
+            | Self::CertificationFailed { .. }
+            | Self::CertificationTimeBudgetExceeded { .. } => None,
         }
     }
 }
@@ -548,6 +601,16 @@ impl Display for F4Error {
                 f,
                 "{} bytes of live entries were needed, over the limit of {}",
                 bytes, limit
+            ),
+            Self::MemoryCeilingExceeded {
+                resident_bytes,
+                limit,
+                ceiling,
+            } => write!(
+                f,
+                "the process held {} resident bytes before a batch, over the {} that a memory \
+                 ceiling of {} leaves it",
+                resident_bytes, limit, ceiling
             ),
             Self::TooManyBatches { limit } => {
                 write!(f, "the computation did not finish within {} batches", limit)

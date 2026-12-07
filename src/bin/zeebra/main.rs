@@ -27,8 +27,8 @@ use zeebra::grobner::external::{
 };
 use zeebra::grobner::fglm::{ConversionStrategy, FglmOptions};
 use zeebra::grobner::{
-    F4Limits, F4Options, F4Reduction, F4Verification, GradedEngine, HilbertSeries, MonteCarloZeros,
-    ZeroTestPolicy,
+    parse_memory_size, F4Limits, F4Options, F4Reduction, F4Verification, GradedEngine,
+    HilbertSeries, MonteCarloZeros, ZeroTestPolicy,
 };
 use zeebra::{BlockOrder, BlockOrderKind, Monomial, MonomialOrder};
 
@@ -116,6 +116,8 @@ struct Arguments {
     saturate_by: Option<String>,
     threads: usize,
     time_limit: Option<Duration>,
+    /// `--memory-ceiling`, in bytes: every memory limit is derived from it (#1730).
+    memory_ceiling: Option<usize>,
     conversion: ConversionStrategy,
     /// `--engine`: conventional F4, or the dispatcher between it and the signature engine (#1566).
     engine: GradedEngine,
@@ -202,6 +204,11 @@ OPTIONS
                                input's variables, such as x1*x2-1.
     -t, --threads <n>          Worker threads. Default: every available core.
         --time-limit <s>       Stop after this many seconds, with exit status 3.
+        --memory-ceiling <n>   The resident memory the run may reach: bytes, or a number with
+                               K, M, G or T (binary), such as 64G. The matrix, live-entry,
+                               quotient-dimension and operator limits are derived from it, and a
+                               run that would pass it stops with exit status 3, naming the
+                               limit. Default: the library's fixed limits.
         --conversion <s>       adaptive (default) | classical | wiedemann. How FGLM converts;
                                every route's answer is certified, so none is probabilistic.
         --engine <e>           adaptive (default) | f4. How a graded basis is computed: the
@@ -242,6 +249,37 @@ EXIT STATUS
     )
 }
 
+/// The basis and conversion options the command line asks for. Without `--memory-ceiling` the
+/// limits are the library's defaults.
+fn engine_options(arguments: &Arguments) -> (F4Options, FglmOptions) {
+    let f4 = F4Options {
+        limits: F4Limits {
+            max_wall_time: arguments.time_limit,
+            ..F4Limits::default()
+        },
+        verification: F4Verification {
+            monte_carlo: arguments.monte_carlo,
+            ..F4Verification::default()
+        },
+        reduction: F4Reduction {
+            graded_engine: arguments.engine,
+            ..F4Reduction::default()
+        },
+        ..F4Options::default()
+    };
+    let fglm = FglmOptions {
+        conversion_strategy: arguments.conversion,
+        ..FglmOptions::default()
+    };
+    match arguments.memory_ceiling {
+        Some(bytes) => (
+            f4.with_memory_ceiling(bytes),
+            fglm.with_memory_ceiling(bytes),
+        ),
+        None => (f4, fglm),
+    }
+}
+
 /// The command line, or the exit to take instead. `Ok(None)` is `--help` or `--version`.
 fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
     let bad =
@@ -255,6 +293,7 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
         saturate_by: None,
         threads: std::thread::available_parallelism().map_or(1, usize::from),
         time_limit: None,
+        memory_ceiling: None,
         conversion: ConversionStrategy::default(),
         engine: GradedEngine::Adaptive,
         verbose: false,
@@ -337,6 +376,16 @@ fn parse_arguments(arguments: &[String]) -> Result<Option<Arguments>, Exit> {
                         ))
                     })?;
                 parsed.time_limit = Some(Duration::from_secs_f64(seconds));
+            }
+            "--memory-ceiling" => {
+                let text = value()?;
+                parsed.memory_ceiling = Some(parse_memory_size(&text).ok_or_else(|| {
+                    bad(format!(
+                        "--memory-ceiling takes a positive size in bytes or with K, M, G or T, \
+                         not {:?}",
+                        text
+                    ))
+                })?);
             }
             "--conversion" => {
                 parsed.conversion = match value()?.as_str() {
@@ -511,26 +560,10 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
     // The width the solver runs at: one more than the input's for saturation.
     let width = run_variables.len();
 
+    let (f4_options, fglm_options) = engine_options(arguments);
     let mut solver = ZeebraSolver::new()
-        .with_f4_options(F4Options {
-            limits: F4Limits {
-                max_wall_time: arguments.time_limit,
-                ..F4Limits::default()
-            },
-            verification: F4Verification {
-                monte_carlo: arguments.monte_carlo,
-                ..F4Verification::default()
-            },
-            reduction: F4Reduction {
-                graded_engine: arguments.engine,
-                ..F4Reduction::default()
-            },
-            ..F4Options::default()
-        })
-        .with_fglm_options(FglmOptions {
-            conversion_strategy: arguments.conversion,
-            ..FglmOptions::default()
-        })
+        .with_f4_options(f4_options)
+        .with_fglm_options(fglm_options)
         .serving_solution_tasks();
     // Without --time-limit nothing stops the run on the clock; the contract still needs a value.
     let wall = arguments
@@ -928,11 +961,40 @@ mod tests {
         );
     }
 
+    // #1730: --memory-ceiling derives the basis and conversion limits from one size and keeps
+    // --time-limit; without it both are the library defaults.
+    #[test]
+    fn test_memory_ceiling_flag_derives_the_engine_limits() {
+        use zeebra::grobner::ResourcePolicy;
+        let parsed = |list: &[&str]| arguments(list).ok().flatten().unwrap();
+        let (f4, fglm) = engine_options(&parsed(&["-f", "x"]));
+        assert_eq!(f4.limits, F4Limits::default());
+        assert_eq!(fglm, FglmOptions::default());
+
+        let stated = parsed(&["-f", "x", "--memory-ceiling", "64G", "--time-limit", "5"]);
+        assert_eq!(stated.memory_ceiling, Some(64 << 30));
+        let policy = ResourcePolicy::from_memory_ceiling(64 << 30);
+        let (f4, fglm) = engine_options(&stated);
+        assert_eq!(f4.limits.memory_ceiling, Some(64 << 30));
+        assert_eq!(f4.limits.max_live_bytes, policy.live_bytes());
+        assert_eq!(f4.limits.max_matrix_rows, policy.matrix_rows());
+        assert_eq!(f4.limits.max_wall_time, Some(Duration::from_secs(5)));
+        assert_eq!(fglm.max_quotient_dimension, policy.quotient_dimension());
+        assert_eq!(fglm.max_operator_bytes, policy.operator_bytes());
+        for bad in ["0", "64GB", "lots"] {
+            let Err(exit) = arguments(&["-f", "x", "--memory-ceiling", bad]) else {
+                panic!("{:?} should be refused", bad)
+            };
+            assert_eq!(exit.code, EXIT_BAD_INPUT);
+        }
+    }
+
     #[test]
     fn test_malformed_arguments_are_bad_input() {
         for list in [
             &[][..],
             &["-f"],
+            &["-f", "x", "--memory-ceiling"],
             &["-f", "x", "--task", "groebner"],
             &["-f", "x", "--threads", "0"],
             &["-f", "x", "--time-limit", "-1"],
