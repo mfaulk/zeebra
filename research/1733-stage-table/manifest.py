@@ -6,13 +6,15 @@
 
 `--sig` is `m34_matrix` at Z0 (`8acc419b`) built with `--features research-sigf4`, whose
 `--engine sig --stages` reply carries the stage clocks. Every arm runs it through a copy of `perfstat.sh` outside the checkout (`--wrapper`),
-so each attempt also prints hardware counters. The rows are four workstation rows of package A,
-one per scored family, and one `T-PT1` row (`--task point --stages`, the dispatcher's route).
+so each attempt also prints hardware counters. The rows are five workstation rows of package A
+and one `T-PT1` row (`--task point --stages`, the dispatcher's route).
 The limits are the discovery tier's explicit ones: under the derived ones two of these rows
 leave the signature route (#1759).
 
-- `lanes`: 1 and 8 workers on CPUs 8-15, publication mode. Poseidon2 R_P = 3 is read from 8
-  workers up, because it does not finish at one inside the tier.
+- `lanes`: 1 and 8 workers on CPUs 8-15, publication mode. It forces the signature route on
+  Poseidon2 R_P = 3 at 8 workers, which stops on the tier's live bytes.
+- `lanes-2`: what that stop left unread at 1 and 8 workers: dense MQ-13 over Goldilocks on the
+  signature route, and Poseidon2 R_P = 3 on the dispatcher's route.
 - `whole-box`: 32 and 64 workers and one arm on 128 threads, in a whole-box session, dev mode
   (#1762: the session's own park thread flags and stalls a publication job). With them, 8 and
   32 workers spread over all eight CCDs against the same counts packed onto whole CCDs.
@@ -34,9 +36,14 @@ stage = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(stage)
 
 TIER = 'discovery'
-GB_ROWS = ('mq-full-14-s0@babybear', 'bilinear-4x12-s1@babybear',
-           'gamba-minrank_d_3_p_2_q_8_r_2-15', 'poseidon2-rf2-rp3-s0@goldilocks')
-SLOW_AT_ONE = ('poseidon2-rf2-rp3-s0@goldilocks',)
+QUICK = ('mq-full-14-s0@babybear', 'bilinear-4x12-s1@babybear',
+         'gamba-minrank_d_3_p_2_q_8_r_2-15')
+# The first lane job forced the signature route on Poseidon2 R_P = 3, which stops on the tier's
+# live bytes there; the dispatcher completes the row by leaving that route. So the 64-bit
+# signature row is dense MQ-13, and Poseidon2 R_P = 3 is read on the dispatcher's route.
+SECOND = ('mq-full-13-s0@goldilocks',)
+DISPATCHED = ('poseidon2-rf2-rp3-s0@goldilocks',)
+GB_ROWS = QUICK + SECOND + DISPATCHED
 POINT_ROWS = ('pt-poseidon2-rf2-rp2-s0@goldilocks',)
 
 
@@ -58,7 +65,7 @@ def arm(name, a, m, task, engine, placement, workers, names):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument('job', choices=('lanes', 'whole-box'))
+    p.add_argument('job', choices=('lanes', 'lanes-2', 'whole-box'))
     for flag in ('--bin', '--sig', '--agent', '--wrapper'):
         p.add_argument(flag, required=True)
     p.add_argument('--inputs', type=pathlib.Path, required=True)
@@ -74,20 +81,27 @@ def main():
         campaign.check_identity(rows[rid], record)
         instances.append(stage.instance(rows[rid], record, a.inputs))
     name = {rid: stage.name(rows[rid]) for rid in rows}
-    gb, point = [name[r] for r in GB_ROWS], [name[r] for r in POINT_ROWS]
-    quick = [name[r] for r in GB_ROWS if r not in SLOW_AT_ONE]
+    point = [name[r] for r in POINT_ROWS]
+    quick, second = [name[r] for r in QUICK], [name[r] for r in SECOND]
+    dispatched = [name[r] for r in DISPATCHED]
     limits = dict(campaign.job_limits(m, TIER), kill_after_seconds=60, live_bytes=None,
                   aggregate_wall_seconds=a.budget_s, output_bytes=1073741824)
     if a.job == 'lanes':
         arms = [arm('zeebra-sig', a, m, 'T-GB', 'sig', 'packed', [1, 8], quick),
-                arm('zeebra-sig-from8', a, m, 'T-GB', 'sig', 'packed', [8],
-                    [name[r] for r in SLOW_AT_ONE]),
+                arm('zeebra-sig-from8', a, m, 'T-GB', 'sig', 'packed', [8], dispatched),
                 arm('zeebra-point', a, m, 'T-PT1', 'adaptive', 'packed', [1, 8], point)]
         run = dict(workers=[1, 8], cpus='8-15', mode_wait_seconds=3600)
         mode = 'publication'
+    elif a.job == 'lanes-2':
+        arms = [arm('zeebra-sig', a, m, 'T-GB', 'sig', 'packed', [1, 8], second),
+                arm('zeebra-adaptive', a, m, 'T-GB', 'adaptive', 'packed', [8], dispatched)]
+        run = dict(workers=[1, 8], cpus='8-15', mode_wait_seconds=3600)
+        mode = 'publication'
     else:
+        gb = quick + second
         arms = [arm('zeebra-sig', a, m, 'T-GB', 'sig', 'packed', [8, 32, 64, 128], gb),
                 arm('zeebra-sig-spread', a, m, 'T-GB', 'sig', 'spread', [8, 32], gb),
+                arm('zeebra-adaptive', a, m, 'T-GB', 'adaptive', 'packed', [32, 64], dispatched),
                 arm('zeebra-point', a, m, 'T-PT1', 'adaptive', 'packed', [32, 64], point)]
         plan = json.loads(subprocess.run(
             [sys.executable, str(ROOT / 'tools' / 'bench_placement.py'), 'plan',
