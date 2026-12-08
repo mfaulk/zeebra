@@ -1,0 +1,133 @@
+ran           smoke    mq-full-8-s0@babybear                        w1: 0.1s 0.01G  w8: 0.0s 0.01G 
+ran           control  mq-full-13-s0@babybear                       w1: 52.3s 2.41G  w8: 18.0s 2.40G 
+ran           control  mq-full-14-s0@babybear                       w1: 307.5s 10.10G  w8: 95.1s 10.07G WS
+ran           initial  mq-full-15-s0@babybear                       w1: -  w8: 677.4s 39.53G WS
+held          stretch  mq-full-16-s0@babybear                       w1: -  w8: - 
+ran           smoke    mq-full-8-s0@goldilocks                      w1: 0.0s 0.01G  w8: 0.1s 0.01G 
+ran           control  mq-full-13-s0@goldilocks                     w1: 134.4s 2.81G  w8: 28.7s 2.79G WS
+ran           control  mq-full-14-s0@goldilocks                     w1: 902.7s 11.21G  w8: 171.1s 11.16G WS
+ran           initial  mq-full-15-s0@goldilocks                     w1: -  w8: 1273.8s 45.34G WS
+held          stretch  mq-full-16-s0@goldilocks                     w1: -  w8: - 
+ran           smoke    mq-full-8-s0@m31                             w1: 0.0s 0.02G  w8: 0.0s 0.01G 
+ran           control  mq-full-13-s0@m31                            w1: 51.9s 2.65G  w8: 17.9s 2.63G 
+ran           control  mq-full-14-s0@m31                            w1: 299.2s 10.60G  w8: 93.6s 10.55G WS
+ran           initial  mq-full-15-s0@m31                            w1: timeout (timeout)  w8: 644.3s 42.99G WS
+held          stretch  mq-full-16-s0@m31                            w1: -  w8: - 
+ran           smoke    mq-full-8-s0@w59                             w1: 0.1s 0.01G  w8: 0.0s 0.01G 
+ran           control  mq-full-13-s0@w59                            w1: 136.4s 2.81G  w8: 28.9s 2.79G WS
+ran           control  mq-full-14-s0@w59                            w1: 900.8s 11.21G  w8: 175.1s 11.16G WS
+ran           initial  mq-full-15-s0@w59                            w1: -  w8: 1275.4s 45.33G WS
+held          stretch  mq-full-16-s0@w59                            w1: -  w8: - 
+ran           smoke    bilinear-3x3-s1@babybear                     w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  bilinear-7x7-s1@babybear                     w1: 113.6s 1.41G  w8: 68.6s 1.88G WS
+ran           control  bilinear-4x12-s1@babybear                    w1: 79.2s 0.95G  w8: 40.2s 1.19G WS
+ran           initial  bilinear-8x8-s1@babybear                     w1: -  w8: timeout (timeout) 
+ran           smoke    bilinear-3x3-s1@goldilocks                   w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  bilinear-7x7-s1@goldilocks                   w1: 423.6s 1.58G  w8: 149.3s 2.02G WS
+ran           control  bilinear-4x12-s1@goldilocks                  w1: 279.6s 1.01G  w8: 87.7s 1.33G WS
+ran           initial  bilinear-8x8-s1@goldilocks                   w1: -  w8: timeout (TimeBudgetExceeded) 
+held          stretch  bilinear-9x9-s1@goldilocks                   w1: -  w8: - 
+ran           smoke    bilinear-3x3-s1@m31                          w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  bilinear-7x7-s1@m31                          w1: 107.0s 1.85G  w8: 68.5s 2.30G WS
+ran           control  bilinear-7x7-s2@m31                          w1: 109.0s 1.85G  w8: 68.7s 2.33G WS
+ran           control  bilinear-4x12-s1@m31                         w1: 78.9s 1.08G  w8: 40.2s 1.46G WS
+ran           control  bilinear-4x12-s2@m31                         w1: 79.3s 1.08G  w8: 40.3s 1.46G WS
+ran           initial  bilinear-8x8-s1@m31                          w1: internal-limit-refusal (TooManyNonzeros)  w8: timeout (timeout) 
+held          initial  bilinear-8x8-s2@m31                          w1: -  w8: - 
+held          stretch  bilinear-9x9-s1@m31                          w1: -  w8: - 
+held          stretch  bilinear-9x9-s2@m31                          w1: -  w8: - 
+ran           smoke    bilinear-3x3-s1@w59                          w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  bilinear-7x7-s1@w59                          w1: 439.4s 1.58G  w8: 154.8s 2.07G WS
+ran           control  bilinear-4x12-s1@w59                         w1: 284.0s 1.01G  w8: 89.8s 1.33G WS
+ran           initial  bilinear-8x8-s1@w59                          w1: -  w8: timeout (TimeBudgetExceeded) 
+held          stretch  bilinear-9x9-s1@w59                          w1: -  w8: - 
+ran           smoke    mq-dense-8-s8@babybear                       w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  mq-dense-14-s14@babybear                     w1: 0.4s 0.03G  w8: 0.1s 0.03G 
+ran           initial  mq-dense-16-s16@babybear                     w1: 2.8s 0.08G  w8: 0.5s 0.09G 
+ran           smoke    mq-half-8-s8@gf2                             w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  mq-half-12-s12@gf2                           w1: 0.1s 0.01G  w8: 0.1s 0.01G 
+ran           control  mq-half-14-s1014@gf2                         w1: 0.2s 0.02G  w8: 0.2s 0.02G 
+ran           control  mq-half-14-s14@gf2                           w1: 0.2s 0.02G  w8: 0.2s 0.02G 
+ran           initial  mq-half-16-s1016@gf2                         w1: 0.7s 0.12G  w8: 0.7s 0.11G 
+ran           initial  mq-half-16-s16@gf2                           w1: 0.8s 0.12G  w8: 0.8s 0.11G 
+ran           smoke    mq-dense-8-s8@gf31                           w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  mq-dense-18-s18@gf31                         w1: 45.5s 0.15G  w8: 6.6s 0.22G 
+ran           control  mq-dense-20-s1020@gf31                       w1: 386.9s 0.66G  w8: 57.7s 0.69G WS
+ran           control  mq-dense-20-s20@gf31                         w1: 382.8s 0.65G  w8: 57.3s 0.70G WS
+ran           initial  mq-dense-22-s1022@gf31                       w1: timeout (timeout)  w8: 512.6s 3.43G WS
+held          initial  mq-dense-22-s22@gf31                         w1: -  w8: - 
+held          next     mq-dense-24-s24@gf31                         w1: -  w8: - 
+held          stretch  mq-dense-26-s26@gf31                         w1: -  w8: - 
+ran           smoke    mq-dense-8-s8@goldilocks                     w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  mq-dense-14-s14@goldilocks                   w1: 1.2s 0.03G  w8: 0.3s 0.04G 
+ran           control  mq-dense-16-s16@goldilocks                   w1: 8.5s 0.09G  w8: 1.4s 0.11G 
+ran           initial  mq-dense-18-s18@goldilocks                   w1: 62.1s 0.23G  w8: 8.2s 0.34G WS
+ran           smoke    mq-dense-8-s8@m31                            w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  mq-dense-14-s14@m31                          w1: 0.4s 0.04G  w8: 0.2s 0.04G 
+ran           control  mq-dense-16-s16@m31                          w1: 2.7s 0.10G  w8: 0.5s 0.12G 
+ran           initial  mq-dense-18-s18@m31                          w1: 20.7s 0.26G  w8: 3.4s 0.38G 
+ran           next     mq-dense-20-s20@m31                          w1: 131.5s 1.10G  w8: 26.4s 1.24G WS
+selected-tier stretch  mq-dense-22-s22@m31                          w1: -  w8: - 
+ran           smoke    mq-dense-8-s8@w59                            w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  mq-dense-14-s14@w59                          w1: 1.2s 0.03G  w8: 0.3s 0.04G 
+ran           control  mq-dense-16-s16@w59                          w1: 8.5s 0.09G  w8: 1.4s 0.11G 
+ran           initial  mq-dense-18-s18@w59                          w1: 63.1s 0.23G  w8: 8.3s 0.34G WS
+selected-tier next     mq-dense-20-s20@w59                          w1: -  w8: - 
+ran           smoke    gamba-minrank_d_2_p_2_q_3_r_2-31             w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           initial  gamba-minrank_d_2_p_2_q_8_r_2-31             w1: 0.4s 0.05G  w8: 0.3s 0.05G 
+ran           next     gamba-minrank_d_2_p_2_q_9_r_2-31             w1: 2.7s 0.21G  w8: 1.2s 0.20G 
+ran           next     gamba-minrank_d_2_p_2_q_10_r_2-31            w1: 21.8s 0.95G  w8: 7.2s 0.95G 
+selected-tier next     gamba-minrank_d_2_p_2_q_11_r_2-31            w1: -  w8: - 
+ran           smoke    gamba-minrank_d_2_p_2_q_3_r_2-15             w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  gamba-minrank_d_2_p_2_q_4_r_2-15             w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  gamba-minrank_d_2_p_2_q_5_r_2-15             w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  gamba-minrank_d_2_p_2_q_6_r_2-15             w1: 0.1s 0.01G  w8: 0.0s 0.01G 
+ran           control  gamba-minrank_d_3_p_2_q_6_r_2-15             w1: 2.2s 0.07G  w8: 0.7s 0.07G 
+ran           control  gamba-minrank_d_3_p_2_q_7_r_2-15             w1: 15.7s 0.38G  w8: 3.8s 0.37G 
+ran           control  gamba-minrank_d_3_p_2_q_8_r_2-15             w1: 470.9s 4.70G  w8: 85.0s 4.68G WS
+ran           initial  gamba-minrank_d_2_p_2_q_8_r_2-15             w1: -  w8: 0.3s 0.04G 
+ran           next     gamba-minrank_d_2_p_2_q_9_r_2-15             w1: -  w8: 1.6s 0.18G 
+ran           next     gamba-minrank_d_2_p_2_q_10_r_2-15            w1: 51.6s 0.80G  w8: 10.3s 0.80G 
+selected-tier next     gamba-minrank_d_2_p_2_q_11_r_2-15            w1: -  w8: - 
+held          next     gamba-minrank_d_2_p_2_q_12_r_2-15            w1: -  w8: - 
+held          stretch  gamba-minrank_d_2_p_2_q_13_r_2-15            w1: -  w8: - 
+held          separate gamba-minrank_d_3_p_2_q_9_r_2-15             w1: -  w8: - 
+ran           smoke    poseidon2-rf2-rp0-s0@goldilocks              w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  poseidon2-rf2-rp1-s0@goldilocks              w1: 0.4s 0.06G  w8: 0.3s 0.07G 
+ran           control  poseidon2-rf2-rp2-s0@goldilocks              w1: 45.3s 2.69G  w8: 16.2s 2.94G 
+ran           control  poseidon2-rf2-rp2-s1@goldilocks              w1: 44.6s 2.69G  w8: 16.2s 2.89G 
+ran           initial  poseidon2-rf2-rp3-s0@goldilocks              w1: timeout (TimeBudgetExceeded)  w8: 354.9s 7.57G WS
+ran           initial  poseidon2-rf2-rp3-s1@goldilocks              w1: -  w8: 354.9s 7.55G 
+selected-tier next     poseidon2-rf2-rp4-s0@goldilocks              w1: -  w8: - 
+held          next     poseidon2-rf2-rp4-s1@goldilocks              w1: -  w8: - 
+held          stretch  poseidon2-rf2-rp5-s0@goldilocks              w1: -  w8: - 
+ran           smoke    pt-poseidon2-rf2-rp1-s0@goldilocks           w1: 0.4s 0.06G  w8: 0.3s 0.07G 
+ran           control  pt-poseidon2-rf2-rp2-s0@goldilocks           w1: 55.4s 2.69G  w8: 23.6s 2.92G 
+ran           initial  pt-poseidon2-rf2-rp3-s0@goldilocks           w1: timeout (TimeBudgetExceeded)  w8: timeout (unclassified stop: DeadlineExceeded) 
+held          initial  pt-poseidon2-rf2-rp3-s1@goldilocks           w1: -  w8: - 
+ran           smoke    poseidon2-rf2-rp0-s0@koalabear               w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  poseidon2-rf2-rp2-s0@koalabear               w1: 1.1s 0.10G  w8: 1.1s 0.09G 
+ran           control  poseidon2-rf2-rp2-s1@koalabear               w1: 1.0s 0.10G  w8: 1.1s 0.09G 
+ran           initial  poseidon2-rf2-rp3-s0@koalabear               w1: 19.9s 1.06G  w8: 19.0s 1.23G 
+ran           initial  poseidon2-rf2-rp3-s1@koalabear               w1: 21.5s 1.06G  w8: 20.0s 1.23G 
+selected-tier next     poseidon2-rf2-rp4-s0@koalabear               w1: -  w8: - 
+ran           smoke    pt-poseidon2-rf2-rp0-s3@koalabear            w1: 0.0s 0.02G  w8: 0.0s 0.02G 
+ran           initial  pt-poseidon2-rf2-rp2-s0@koalabear            w1: 1.3s 0.10G  w8: 1.3s 0.09G 
+ran           initial  pt-poseidon2-rf2-rp2-s1@koalabear            w1: 1.3s 0.10G  w8: 1.3s 0.09G 
+ran           smoke    poseidon2-rf2-rp0-s0@m31                     w1: 22.6s 2.12G  w8: 12.4s 2.43G 
+ran           control  poseidon2-rf2-rp2-s0@m31                     w1: timeout (timeout)  w8: timeout (timeout) 
+held          control  poseidon2-rf2-rp2-s1@m31                     w1: -  w8: - 
+held          initial  poseidon2-rf2-rp3-s0@m31                     w1: -  w8: - 
+held          initial  poseidon2-rf2-rp3-s1@m31                     w1: -  w8: - 
+held          next     poseidon2-rf2-rp4-s0@m31                     w1: -  w8: - 
+ran           smoke    feistel-mimc-r4@w59                          w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  feistel-mimc-r5@w59                          w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           control  feistel-mimc-r6@w59                          w1: 0.1s 0.02G  w8: 0.1s 0.02G 
+ran           control  feistel-mimc-r7@w59                          w1: 0.2s 0.02G  w8: 0.2s 0.02G 
+ran           initial  feistel-mimc-r8@w59                          w1: 1.1s 0.02G  w8: 1.1s 0.02G 
+ran           initial  feistel-mimc-r9@w59                          w1: 7.8s 0.04G  w8: 7.8s 0.04G 
+selected-tier stretch  feistel-mimc-r10@w59                         w1: -  w8: - 
+ran           smoke    pt-feistel-mimc-r3@w59                       w1: 0.0s 0.01G  w8: 0.0s 0.01G 
+ran           smoke    poseidon2-air-chain-1@babybear               w1: 1483.6s 33.73G  w8: 718.3s 34.16G WS
+held          initial  poseidon2-air-chain-2@babybear               w1: -  w8: - 
+held          stretch  poseidon2-air-chain-4@babybear               w1: -  w8: - 
