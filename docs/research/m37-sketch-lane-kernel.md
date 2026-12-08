@@ -1,5 +1,7 @@
 # A lane-form sketch, a gate Eco passes, and the windowed test (#1496, laptop stage)
 
+**Verdict:** superseded by [the one-worker sketch port](m38-sketch-one-worker.md), which records the revised scope and gate.
+
 **Status:** M37 package E, the laptop stage of #1496, 2026-12-02. **Items 1 and 2 are built, and
 their counts and digests check. The timing gate is open: it needs the bench host (§7).** Item 3 is
 counted: a windowed test under the claim schedule has margin at 16 workers on dense MQ and Katsura

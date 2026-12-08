@@ -1,5 +1,7 @@
 # Eco's rows dominated at birth, reduced past their blocked lead (#1292)
 
+**Verdict:** rejected. Reducing past the blocked lead does not expose enough zeros to justify this zero-test route.
+
 **Measured at:** `b1911718` (tag `measured/1292-blocked-lead`), `examples/sig_f4_study.rs` with
 `--release --features research-sigf4-usage,research-sigf4-split` and `--past-lead 100000000000`
 (binary sha256 prefix `8eb84a8761d5c50b`), rustc 1.95.0, one worker, on a macOS/arm64 laptop on

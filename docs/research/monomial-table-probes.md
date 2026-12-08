@@ -1,5 +1,7 @@
 # Monomial-table lookups: probe study and a batched-probe prototype (#1410)
 
+**Verdict:** superseded by [the M38 monomial-table probe study](monomial-table-probes-m38.md) for the current representation and rolling-prefetch gate.
+
 **Status:** study and two prototypes, 2026-12-01. Nothing here changes the crate. Both prototypes
 are retained patches, not branches to merge. **Decision on the laptop: no-go for (a).**
 

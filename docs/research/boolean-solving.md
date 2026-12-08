@@ -1,5 +1,7 @@
 # Boolean solving readiness: what works in characteristic two, and what the blocker actually was
 
+**Verdict:** reference. Characteristic-two solver readiness, verified backends and resolved gaps.
+
 Reference for #218 (G2), a child of the Boolean epic #196. **The headline result is a negative one
 in the useful direction: the Gröbner stack already works in characteristic two, and nothing had to
 change for it to.** The issue was written expecting a list of failures and said so — "Report what

@@ -1,5 +1,7 @@
 # Exact ideal-membership witness feasibility
 
+**Verdict:** adopted. The bounded exact membership-witness verifier ships.
+
 **Measured at:** `54187fb23dd0e25851377c4575a11775db2aea7b`.
 
 On 2026-11-13 UTC (2026-11-12 local), the public `membership_witness` example verified

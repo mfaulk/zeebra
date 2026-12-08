@@ -1,5 +1,7 @@
 # M40 P: the band census of the parallel cascade (#1654)
 
+**Verdict:** reference. The cascade census passed package P's build gate.
+
 **Status:** counted 2026-12-05. **P's go rule passes, on all three rule rows.** At 8 workers,
 reducer reads that two or more lanes of a band share hold 85.7% of the cascade's sparse-arm
 products on Eco-13, 88.5% on Katsura-13 and 72.7% on Chandrasekhar-H 13 with four adjacent

@@ -1,5 +1,7 @@
 # M39 U: the flat row-reuse buffer at 2³¹ − 1, with and without packed keys (#1608)
 
+**Verdict:** rejected. The flat-row reuse switch cleared the off-arm check but missed the speed gate.
+
 **Status:** closed, 2026-12-05. The buffer is `SigF4Options::row_reuse`, off by default (§9). Its
 off-arm read passes (§10). **The pinned read rejects both configurations for adoption** (§11):
 against Z0 the switch is 1.038× on Katsura and 1.028× on dense MQ, and with `packed_keys` 1.051×

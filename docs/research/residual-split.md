@@ -1,5 +1,7 @@
 # The residual split: where an F4 batch's time goes, and a reordering that halves it
 
+**Verdict:** adopted — opt-in Faugère–Lachartre ordering after correction
+
 **Measured at:** `ca65b34d` (stock build of `examples/block_density.rs`, `split` mode), on an AMD
 Ryzen Threadripper PRO 5995WX, pinned to one core (`taskset -c 8`) under `tools/benchlock.sh`, load
 average 2.08 at the start of the run and 1.35 at the end, 2026-11-16. Five interleaved repetitions

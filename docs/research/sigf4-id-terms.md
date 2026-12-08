@@ -1,5 +1,7 @@
 # Signature-basis terms as monomial-table ids (#1240), laptop stage
 
+**Verdict:** superseded by [m37-id-terms-default.md](m37-id-terms-default.md)
+
 **Measured at:** `ffddf05c`, 2026-11-27, `examples/sig_f4_study.rs` with `--features research-sigf4`,
 binary sha256 prefix `d412482ada0ad60c`. The build was the release profile with thin LTO and 16
 codegen units (`CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`), so absolute

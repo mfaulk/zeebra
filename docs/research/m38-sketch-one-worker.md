@@ -1,5 +1,7 @@
 # The sketch zero test on `main`, one worker only (#1496, laptop stage)
 
+**Verdict:** pending. The one-worker sketch port is opt-in pending the pinned timing gate.
+
 **Status:** M38 nice-to-have (#1565), the laptop stage of #1496 after the owner's decision of
 2026-12-02, 2026-12-03. **The tagged sketch code is on a branch over current `main`, one worker only,
 and its counts reproduce the tag's exactly. On nine rows declared before they were run, the gate

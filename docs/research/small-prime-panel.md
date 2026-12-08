@@ -1,5 +1,7 @@
 # The scored small-prime panel against msolve and Singular: declaration (#1351)
 
+**Verdict:** reference — declared panel, scoring protocol and plumbing smoke
+
 **Measured at:** not measured here — this note declares a panel before any read, and contains no
 time and no memory figure. The counts of §3 are deterministic and were taken at `dc69c393` on a
 macOS arm64 laptop; the plumbing smoke of §7 ran there too and kept no time.

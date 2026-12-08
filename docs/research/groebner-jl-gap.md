@@ -1,5 +1,7 @@
 # The 348x against Groebner.jl, decomposed: three factors, and only one of them is §6's
 
+**Verdict:** reference. Measures the stage and work split and corrects the earlier source-study ranking.
+
 **Measured at:** publication bound `4527b3b7` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 

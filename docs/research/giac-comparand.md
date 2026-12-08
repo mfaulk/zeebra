@@ -1,5 +1,7 @@
 # Giac modular basis adapter and acceptance cohort (#740)
 
+**Verdict:** adopted for the bounded modular grevlex task. MQ and Cyclic answers verified, while Katsura-11 hit the time cap.
+
 **Measured at:** `fa0790de` (Rust source), based on `55fef8d9`, 2026-11-13.
 The [source recovery patch](../../research/giac/source.patch) and
 [manifest](../../research/giac/manifest.json) bind the compiled code, harness and

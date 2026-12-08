@@ -1,5 +1,7 @@
 # Probabilistic zero tests in a signature engine: grobx's run test, the literature, Zeebra's failure model (#1287)
 
+**Verdict:** superseded by [run-test-census.md](run-test-census.md) for the signature Monte Carlo gate
+
 **Status:** reading and design, 2026-11-29. No Zeebra code changes and no new measurement. Every
 figure below is quoted from the note named beside it and keeps that note's provenance.
 **Sources read at:** Zeebra `44e869d7`; grobx v0.155.1 `8005a2a1` (`MANUAL.md`, `src/matrix.rs`,

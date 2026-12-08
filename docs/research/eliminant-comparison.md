@@ -1,5 +1,7 @@
 # Public univariate-eliminant comparisons (#456, #482)
 
+**Verdict:** reference. Public eliminant comparison records and verification boundaries.
+
 **Measured at:** `cbcdf5a0`, base `ff757b7f`, patch id
 `7c8391ccc17bd5e301607d35d12d8411cdb2aa53`, on 2026-11-10 (America/New_York).
 

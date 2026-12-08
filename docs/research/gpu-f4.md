@@ -1,5 +1,7 @@
 # GPU F4: the Type V record, and whether Zeebra's matrices give a dense kernel anything to do
 
+**Verdict:** rejected for GPU rental on the tested inputs. The residual timing did not clear the CPU-side gate.
+
 **Measured at:** `8dbf9bcf` plus this change's `examples/block_density.rs` (#225). Every figure in
 §3 is an exact count — shapes, nonzeros, ranks, multiply-adds — not a timing, so it does not depend
 on load, pinning or the benchmark lock, and it reproduces from

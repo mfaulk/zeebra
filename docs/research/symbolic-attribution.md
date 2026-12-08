@@ -1,5 +1,7 @@
 # Why MQ10 symbolic preprocessing is larger than msolve's (#742)
 
+**Verdict:** reference — frozen-batch reducer and input-order attribution
+
 **Measured at:** `575f59d9` (frozen controls) and `f80adee9` (complete sorted-input
 run), both on `a7827de1`, with no library change. The instrument and code-delta
 SHA256s, base commit and raw-record SHA256s are retained in

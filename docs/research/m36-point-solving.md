@@ -1,5 +1,7 @@
 # Randomized point solving: an option, not the default (#1327)
 
+**Verdict:** rejected. The randomized point pipeline misses the default-adoption gate. The opt-in path remains.
+
 **Status:** M36 package H, laptop stage. The pipeline exists as `SolveOptions::monte_carlo`. It
 is **not** made the default: on the development rows it is slower than the exact pipeline. Score P
 against grobx is not read here (§5).

@@ -1,5 +1,7 @@
 # Graeffe root finding: the published algorithm, the degree it consumes, and whether Zeebra's NTT is access-bound
 
+**Verdict:** reference. Records the Graeffe derivation, access-cost measurements and root-finding evidence.
+
 **Measured at:** publication bound `bc8778cc`…`bfec9d71` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 [§6.3.1](#631-the-binary-landed--and-what-it-answers-which-is-half-the-question)'s post-#161 sweeps

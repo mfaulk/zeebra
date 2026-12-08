@@ -1,5 +1,7 @@
 # Concurrent F4 pivot discovery (#728)
 
+**Verdict:** rejected. Unconditional parallel forward reduction failed the controls. The opt-in prototype was retained.
+
 Source audit: Zeebra `e22b9b58`; serial census **measured at `65a02699`** with Rust
 instrumentation from `8e971167`. [Protocol and reproduction](../../research/concurrent-pivots/README.md).
 The post-prefix #713 census is reused, not relabelled as a new timing result.

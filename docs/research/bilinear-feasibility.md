@@ -1,5 +1,7 @@
 # Bilinear and multigraded Gröbner feasibility (#1034)
 
+**Verdict:** pending. The count gate cleared for a bounded bilinear prototype. Solver performance remains open.
+
 **Status:** decision recorded: **go** under the pre-declared count criteria (§6), and the bounded
 prototype filed as #1224. The instruments are here: the exact structure verifier, the seeded
 bilinear generator and the bidegree census. So are the matrix counts (§5), now at three balanced

@@ -1,5 +1,7 @@
 # Release profiles: build time against runtime (#1171)
 
+**Verdict:** adopted — thin LTO and 16 codegen units for the release profile
+
 **Measured at:** `079cf302` (tag `measured/1171-profiles`), 2026-11-29. Every arm is that one tree;
 the arms differ only in `CARGO_PROFILE_RELEASE_LTO`, `CARGO_PROFILE_RELEASE_CODEGEN_UNITS` and, where
 a row says so, `CARGO_INCREMENTAL`. rustc 1.99.1 (LLVM 23.1.1), mold 2.40.4, `opt-level = 3`,

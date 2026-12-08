@@ -1,5 +1,7 @@
 # M33-M1: where the equal-worker gap to msolve lives (#972)
 
+**Verdict:** reference. Attributes the msolve gap to both work and per-product cost and records the FL sweep.
+
 **Status:** complete, 2026-11-21. Sub-issue #918 (the FL sweep against D′) is §7.
 **Measured at:** F0 `31e334bd` for every `entry`, `sigf4` and `sigf4claim` arm (the #966 baseline
 binary, SHA-256 `d00a6baf…`, tag `measured/966-baseline-harness`); `a81627e6` (tag

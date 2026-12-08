@@ -1,5 +1,7 @@
 # XL and block Wiedemann: a differently-posed problem, priced from construction
 
+**Verdict:** rejected — no build at the measured frontier
+
 **Measured at:** not measured here — no solver runs and no matrix is built. Every XL figure is an
 exact combinatorial count from `examples/xl_dimensions.rs` (moved out in #668), reproducing
 bit-for-bit; the F4 comparands are measurements transcribed from `research/scoreboard/runs/` (moved

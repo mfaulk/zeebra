@@ -1,5 +1,7 @@
 # Signature variants counted against the current engine (#1194)
 
+**Verdict:** superseded by [sigf4-newest-rewrite-panel.md](sigf4-newest-rewrite-panel.md) for newest-element rewriting
+
 **Measured at:** `eea7578a` (the engine and harness are those of `2247e2e9`; `eea7578a` adds only
 the campaign script). Release build with `lto=thin`, `codegen-units=16`, on a macOS M-series
 laptop, one worker, **unpinned, development only**, with three other agents building. The

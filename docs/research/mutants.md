@@ -1,5 +1,7 @@
 # Mutants: measured, and why no mechanism follows
 
+**Verdict:** rejected — existing selection already prioritizes the useful pairs
+
 Reference for M22-D (#74). Figures from
 
 ```sh

@@ -1,5 +1,7 @@
 # M36 at Z0: the five scores on the development rows (#1321)
 
+**Verdict:** rejected. The M36 baseline fails the go rule for more screening work and the parallel probabilistic gate.
+
 **Status:** M36 package A. All five scores are missed or unread at Z0. Package B's go rule is not
 met.
 **Measured at:** Zeebra `4ab1027c` (tag `measured/1321-z0`), `m34_matrix` built from

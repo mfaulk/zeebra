@@ -1,5 +1,7 @@
 # The register tile in `Matrix`'s `Mul`: every shape that was swept, and what each one measured
 
+**Verdict:** rejected. Larger register tiles missed the gate, so the 2×8 kernel stays shipped.
+
 **Measured at:** `8720c5b7` for §2 and §3 (the shapes swept for #496, re-stated here from that pull
 request rather than re-measured), and `17f8f32c` for §4 and §5 (the hand-written 4-row shapes,
 measured for #517). The only commit to touch `src/linalg/matrix/arithmetic_ops.rs` or

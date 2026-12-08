@@ -1,5 +1,7 @@
 # Faugère's `Simplify` (reduced-row reuse across F4 batches): deferred
 
+**Verdict:** superseded by [reduced-multiple-reuse-census.md](reduced-multiple-reuse-census.md) for the prototype gate
+
 **Measured at:** not measured here — every figure is quoted from a cited source: #835's work ledger
 ([`m29-grobx-attribution.md`](m29-grobx-attribution.md), measured at `7e18d089`, counter binary
 built from `2fe11b8d`, evidence in [`research/m29-c1/`](../../research/m29-c1/README.md)), the

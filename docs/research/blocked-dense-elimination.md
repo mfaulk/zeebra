@@ -1,5 +1,7 @@
 # Blocked dense elimination on F4's dense residual (#1193, laptop stage)
 
+**Verdict:** pending. A matrix-level bench-host read remains open. The laptop evidence rejects wiring this into F4 as the dense-MQ fix.
+
 **Status:** laptop stage complete, 2026-11-27. Research prototype, opt-in by construction: nothing in
 F4 or the signature engine calls it. **Measured at:** `3e1810b1` (§7, the campaign),
 `efbc8a6c` (§6 tuning and square products, and the §5 verification runs; it differs from

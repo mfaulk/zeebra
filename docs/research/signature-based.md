@@ -1,5 +1,7 @@
 # Signature-based criteria: a ~2× ceiling, measured, and a won't-do
 
+**Verdict:** superseded by [signature-f4-rfc.md](signature-f4-rfc.md) for the signature-engine go/no-go
+
 Deliverable for B5 (#223), a child of the MQ-algorithms epic #66. B5's instruction was to read the
 ceiling off instruments that already exist before contemplating an implementation, because **the upper
 bound on what any selection-strategy change can win is already measured and had never been read

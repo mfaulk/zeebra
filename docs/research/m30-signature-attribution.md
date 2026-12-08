@@ -1,5 +1,7 @@
 # M30-S1: grobx signature F4 on, off and without handover (#716)
 
+**Verdict:** reference. The narrow A1 pass on Eco-12 justified a design study under a separate gate.
+
 **Measured at:** controller `c143b178` (grobx primary cohort) and `dd951927` (MQ11 extension); Zeebra
 census binary built from `e03284d6` (`examples/m29_cost_model.rs` with two added targets); production `src/` identical to the M30 freeze `4f5784c5` (this branch changes no
 `src/` file). grobx pin `1854835d`; stock driver build `9267861f…` (the same build identity as

@@ -1,5 +1,7 @@
 # Symbolic preprocessing's rounds on the team (#1652, M40 package S, steps 2 and 3)
 
+**Verdict:** adopted. Team symbolic preprocessing passed after moving row allocation to the calling thread.
+
 **Status:** adopted 2026-12-06. `SigF4Options::parallel_symbolic` and its `Adaptive` mirror
 `F4Reduction::signature_parallel_symbolic` are on by default. The off-arm read passed. The first
 pinned read met every clause of S's adoption rule but peak RSS: one cell read 1.106× Z0 against

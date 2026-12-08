@@ -11,6 +11,8 @@ build`.
 | 2 | 2026-11-22 00:24–04:03 | `accae594` (correctness), `dd57bc4e` (regression top-up) | `e562ea30cd462eee` / `fe8fe83cb14a861b` | `6902bdc942139bf7` / `b14b4680e3221daa` | correctness and regression top-up |
 | Gate D | 2026-11-22 14:21–14:34, publication mode | `dd57bc4e` | `fe8fe83cb14a861b` | `b14b4680e3221daa` | the held-out read, once |
 
+**Verdict:** superseded by [the M33 integration record](../MILESTONE-COMPETITIVE-BENCHMARKING.md#176-correctness-and-safety) for the final qualification decision.
+
 The regression top-up reused session 1's binaries, so its repetitions pool with session 1's. The
 correctness re-run needed harness `accae594`, which samples thread states per team. That harness
 differs from `dd57bc4e` only in its thread sampler.

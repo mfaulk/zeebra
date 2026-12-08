@@ -1,5 +1,7 @@
 # The pinned sylvester F4 comparand (#684)
 
+**Verdict:** reference — bounded external comparand and verification protocol
+
 **Measured at:** `3f8cff57`, 2026-11-12. Source is sylvester 0.4.0 at
 `ea34ddf3c9b9a275265576cd881c39c0c473e9f9` (MIT OR Apache-2.0), linked only in the isolated
 [driver workspace](../../tools/external/sylvester-driver/README.md). No runtime dependency is

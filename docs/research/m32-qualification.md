@@ -1,5 +1,7 @@
 # M32-Q: qualification of the adaptive graded path (#941)
 
+**Verdict:** superseded by [m40-d-default-engine.md](m40-d-default-engine.md) for the default-engine decision. The M32 Gate Q failure remains a historical result.
+
 **Status:** complete, 2026-11-20. **Gate Q fails** (T4, T7, T8). The held-out set passes. Recommendation for #937: keep the option opt-in (§6).
 **Measured at:** freeze F2 = `f427e8d7` (`main` after #950) plus this PR's option, head `f8ec0b4c`
 (tag `measured/941-head`), against the M31 reference entry point `c1d93389` (tag

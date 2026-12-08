@@ -1,5 +1,7 @@
 # Inside final interreduction: which half, and what the reductions actually cost
 
+**Verdict:** adopted in parts. The later cohort moved both defaults in §3h.4, with the other route decisions scoped in their sections.
+
 **Measured at:** publication bound `530816cb`…`d412374c` for §0–§3b — the commits that published
 those figures, recovered from git rather than recorded at the time
 ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)). **§3c was

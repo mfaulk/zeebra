@@ -1,5 +1,7 @@
 # Elimination kernels: sparse prefixes and bounded specialization
 
+**Verdict:** adopted. Sparse prefix-only back substitution was retained. The note also records rejected kernel candidates.
+
 **Measured at:** `cc6916fc` (baseline) and `dd36652e` (final prefix-only kernel).
 Earlier prototypes: `220a99f1` and `cc993a00`. Build metadata inside each artifact records full
 commits, rustc identity and executable SHA-256 values. Focused repeats use runner `62c252d3` with

@@ -1,5 +1,7 @@
 # Probabilistic mechanisms in Gröbner engines beyond block combinations: survey and M36 dispositions (#1288)
 
+**Verdict:** superseded by [run-test-census.md](run-test-census.md) for the signature run-test recommendation
+
 **Status:** reading, 2026-11-29. No Zeebra code changes and no new measurement. Figures are quoted
 from the note named beside them and keep that note's provenance.
 **Sources read at:** Zeebra `44e869d7`; grobx v0.155.1 `8005a2a1`; msolve 0.11.0

@@ -1,5 +1,7 @@
 # `main` against Z0 on Noon: an incremental build, not a merge (#1626)
 
+**Verdict:** reference. The slowdown reproduced with incremental builds. See [the placement study](1630-noon9-placement.md) for the later inlining candidate.
+
 **Measured at:** Z0 `6cf14a21` (tag `measured/1605-z0`); `main` at `cd9020dc`, `5b9e17ba`,
 `9ec3a06b`, `b0f670b0`, `39a6747c` and `7765e4ae`; an inlining candidate `dc792392` (tag
 `measured/1626-inline`, not merged). Every arm is `m34_matrix --engine adaptive` at one worker,

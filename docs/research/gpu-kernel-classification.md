@@ -1,5 +1,7 @@
 # GPU suitability of Zeebra's kernels: runtime share and arithmetic intensity, per field width (#86)
 
+**Verdict:** rejected for GPU offload on the measured public workloads. No kernel met both E4 filters.
+
 **Measured at:** `25d9588a` (this issue's instrument commit; its `src/` is identical to `main` at
 `6a69522f`), 2026-11-18, for §3's ceilings, §2's BN254 / GF(2^8) / Goldilocks / Mersenne31 stage
 rows and every `D'` count in §4. Ceilings and stage clocks ran under `tools/benchlock.sh zb-86`

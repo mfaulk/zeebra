@@ -1,5 +1,7 @@
 # Build time: where a release build of the milestone harness goes (#1462)
 
+**Verdict:** adopted. The milestone harness builds a narrower set of shapes.
+
 **Measured at:** `0d33ead8` (the baseline) and `54885936` (tag `measured/1462-shapes`: the same tree
 with the harness's shape list narrowed), 2026-12-03. Bench host: Threadripper PRO 5995WX, 64 cores,
 128 threads, 502 GiB. rustc 1.99.1, mold 2.40.4, `cargo build -j24`, a private target directory on

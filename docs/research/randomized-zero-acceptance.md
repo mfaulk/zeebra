@@ -1,5 +1,7 @@
 # Exact acceptance for randomized zero skipping: the final check and the batch check (#955)
 
+**Verdict:** rejected — exact final and batch checks cost too much on the measured rows
+
 **Status:** laptop stage, 2026-11-28. Answers research questions 2 and 3 of #955. Question 1 is
 settled in [`hilbert-count-acceptance.md`](hilbert-count-acceptance.md) (#1038, prototype #1080).
 **Measured at:** `15a70eb8` (`main`) plus this branch's

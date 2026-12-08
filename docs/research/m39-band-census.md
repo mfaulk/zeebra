@@ -1,5 +1,7 @@
 # M39 C: the band census (#1606)
 
+**Verdict:** reference. Counts shared reducer reads and supplies the basis for the band build's go rule.
+
 **Status:** counted 2026-12-04. **C's go rule passes, on Katsura-12 and Chandrasekhar-H 12.**
 Eco-13 passes the sharing clause (82.0% against 50%) and fails the work clause: a reducer-block
 pass first adds 23.3% to its one-worker products, against 5%. The band figure's two modes are

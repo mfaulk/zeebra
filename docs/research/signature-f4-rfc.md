@@ -1,5 +1,7 @@
 # M30-S2: signature-compatible F4 — invariants, architecture and implementation RFC (#856)
 
+**Verdict:** adopted — isolated signature-compatible F4 prototype
+
 **Status:** RFC, 2026-11-17. Documents only: no code under `src/` was written or changed.
 **Measured at:** not measured here. Every figure is quoted from a source that carries its own commit:
 the [C1 attribution](m29-grobx-attribution.md) (`7e18d089`), [#223's note](signature-based.md),

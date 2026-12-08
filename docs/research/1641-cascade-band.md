@@ -1,5 +1,7 @@
 # M40 P: the band in the parallel cascade (#1641)
 
+**Verdict:** adopted. The banded cascade passed the corrective read on top of E and S.
+
 **Status:** **adopted, on by default**, 2026-12-06, at the corrective iteration (§7). On the
 base P was first read on, the gate rejected it: only Katsura reached 1.10× at 8 workers, and it
 merged behind its off switch (§6). With E's kept rows and S's parallel symbolic stage on `main`,

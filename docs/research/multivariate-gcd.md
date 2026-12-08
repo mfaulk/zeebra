@@ -1,5 +1,7 @@
 # The multivariate GCD routes, measured: each is the fastest somewhere, and the default is the one that always answers
 
+**Verdict:** rejected — no solver-driven multivariate dispatcher for the audited call graph
+
 **Measured at:** §§0–4 at `261b9540` plus the change that adds `examples/gcd_routes.rs`; §5 from a
 tree based on `4de99385` plus the change that adds `GcdRoute::Brown` and the third arm. Both are
 commits on `main` and so stay resolvable ([#505](https://github.com/mfaulk/zeebra/issues/505)).

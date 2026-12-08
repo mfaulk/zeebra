@@ -1,5 +1,7 @@
 # The reducer search's lead index (#1434)
 
+**Verdict:** adopted. The lead index for reducer search is on by default.
+
 **Status:** M37 package C. **Adopted**, on by default. Switched inside one binary on the bench
 host, Noon-9 runs in 0.875× the time at 2⁶⁴ − 59 and 0.903× at 2³¹ − 1 (1.14× and 1.11× faster),
 Noon-10 in 0.78×, and no other row's median is above 1.017. Digests and counts are unchanged. The

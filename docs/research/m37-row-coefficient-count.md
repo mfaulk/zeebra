@@ -1,5 +1,7 @@
 # Row coefficients that duplicate a basis element's, and what holds the library's peak (#1415, step 1)
 
+**Verdict:** superseded by [the reducer-row coefficient re-count and adoption](m37-reducer-row-coefficients.md).
+
 **Status:** M37 package D, the count before the prototype. **No-go for steps 1–3 on their own; go
 if the returned basis stops being a hash map first (#1342).**
 **Measured at:** `e69e49aa` (tag `measured/1415-count`): `origin/main` at `41a6f456`, after #1310

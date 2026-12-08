@@ -1,5 +1,7 @@
 # The cross-library corpus: the same ideal in every engine, and the two ways that silently fails
 
+**Verdict:** reference. Cross-library corpus identities, equivalence checks and admission rules.
+
 **Measured at:** publication bound `f94b3df0` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 The upper-rung sweep in §9c was measured at `19ff732c`.

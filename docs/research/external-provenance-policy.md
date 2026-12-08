@@ -1,5 +1,7 @@
 # External provenance and licensing: what may be read, what may be reused, and how to cite it
 
+**Verdict:** reference. Documents the provenance and reuse policy and its source audit.
+
 **Measured at:** not measured here. This document holds licences, not timings; the provenance lint reads the names M4GB and M5GB in the table as memory figures.
 
 Policy for #274, gating code-level reuse in #264–#273. Zeebra is MIT (`Cargo.toml:10`,

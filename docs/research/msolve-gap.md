@@ -1,5 +1,7 @@
 # The msolve gap on `mq-random-10`, decomposed by work counts (#737)
 
+**Verdict:** superseded by [msolve-small-prime-work.md](msolve-small-prime-work.md) for work counts and stage priorities
+
 > **Superseded in part (#1352).** The back-substitution this note ranks first is now 23.6 M of
 > `mq-random-10`'s 541.8 M products, not 580 M of 1,165 M, and the work ratio is 1.93x, not 4.14x.
 > The current counts across six families are in [`msolve-small-prime-work.md`](msolve-small-prime-work.md).

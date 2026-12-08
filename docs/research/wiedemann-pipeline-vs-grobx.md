@@ -1,5 +1,7 @@
 # M34 WP E: the certified-Wiedemann lex pipeline against pinned grobx's lex route (#1039, M-5)
 
+**Verdict:** reference — narrow chain-family pipeline comparison
+
 **Status:** Complete. The demonstration holds on the box-staircase chain family (`adaptive` ÷ grobx
 0.07–0.39 on five deciding rows, three held out) and goes to M34-C, conditional on a forced grobx
 F4-lex run; no routing change; #731 stands with a note.

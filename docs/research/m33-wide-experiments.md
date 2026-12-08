@@ -1,5 +1,7 @@
 # M33-G2: bounded wide-field one-worker experiments (#971)
 
+**Verdict:** adopted. M33 took both wide-field changes, with the run-wide table's MQ11 miss recorded.
+
 **Status:** candidate 1 measured at Gate B and Gate C, 2026-11-21; Gate C fails on one cell (§6).
 Candidate 1 merged as `2f8253f3` (owner, #965), with MQ11 at 1 w reported as no improvement. Candidate 2
 measured at Gate B (Gate A stage criterion missed; the owner ruled the Gate B pass governs) and at Gate C,

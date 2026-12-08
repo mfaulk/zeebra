@@ -1,5 +1,7 @@
 # Waiting-row scheduler feasibility (#729)
 
+**Verdict:** pending — current evidence does not justify a second scheduler
+
 **Source audit:** `b9898c9a` (2026-11-13), including production candidate-only reduction #749.
 **Measured at:** no new measurements. Reanalysis of #728's `cf92a3cb64aaa56346b68c19b8db5dc99f5ae383`
 parallel cohort and #747's `ff15a0afa463c31cbeee0dac7f9163e09d1c70c8` forward/backward crossing.

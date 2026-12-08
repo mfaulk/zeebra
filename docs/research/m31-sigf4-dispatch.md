@@ -1,5 +1,7 @@
 # M31-S4: pre-solve dispatch and opt-in qualification of signature F4 (#905)
 
+**Verdict:** superseded by [m40-d-default-engine.md](m40-d-default-engine.md) for the decision to leave signature dispatch opt-in only.
+
 **Status:** complete, 2026-11-18. **Gate C passes** on every §6.2 criterion as written; the
 signature path ships as the opt-in `grobner::f4_signature`. The library default does not change.
 **Measured at:** `5bd0db63` (both arms from one `sig_f4_study` binary built from a `git archive` of

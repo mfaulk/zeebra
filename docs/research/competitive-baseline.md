@@ -1,5 +1,7 @@
 # The first competitive baseline: where Zeebra leads, lags, and cannot be compared
 
+**Verdict:** reference. The historical competitive baseline and the research priorities it informed.
+
 **Measured at:** publication bound `80855572`…`abb5f806` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 

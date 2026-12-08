@@ -1,5 +1,7 @@
 # A 128-bit delayed-reduction lane for 64-bit primes (#1408)
 
+**Verdict:** superseded by [the pinned lane read](reducer-column-scan.md). The 128-bit lane stays opt-in.
+
 **Status:** the lane, its carry proof as tests and its wiring into the signature engine are in
 (laptop stage, 2026-12-01). The engine's switch, `SigF4Options::prime64_lane`, is **off by
 default**: the issue's acceptance read is the bench host's, against the column scan of #1407.

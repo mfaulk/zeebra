@@ -1,5 +1,7 @@
 # Concurrent-benchmark calibration: results (#1107)
 
+**Verdict:** rejected. No loaded workload cleared the preregistered development A/B gate.
+
 **Status:** final. The preregistered verdict is **no-go for #1108**. The owner chose on 2026-11-26
 to publish it unchanged, with §5's control as a separate finding, and filed the follow-up under §7.
 

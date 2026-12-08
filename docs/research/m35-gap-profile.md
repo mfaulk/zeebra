@@ -1,5 +1,7 @@
 # M35's remaining gap to grobx: Eco, Chandrasekhar-H 14 and resident memory (#1272)
 
+**Verdict:** reference. Counts the M35 work and memory gap and bounds candidate gains.
+
 **Measured at:** `28b86c21` (tag `measured/1272-harness`), `examples/sig_f4_study.rs` built from
 `git archive` with `--release --features research-sigf4` (sha256 `550d50bf8929773c…`); the per-batch
 and by-destination counts come from the same commit with `research-sigf4-split` added. grobx

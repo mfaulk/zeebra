@@ -1,5 +1,7 @@
 # Cached monomial degrees: the stage gate rejects adoption
 
+**Verdict:** rejected. The public cached-degree monomial missed the end-to-end gain threshold.
+
 **Measured at:** baseline library `a1466a6e`; cached-degree prototype `018ba170`.
 Both use the `monomial_degree_profile` harness committed at `018ba170`. The exact library
 and layout-test delta is retained in

@@ -1,5 +1,7 @@
 # M40 D: one default engine, the deciding read (#1354)
 
+**Verdict:** adopted. Signature F4 became the default graded engine.
+
 **Status:** done, 2026-12-06. **Adopt** under plan §6 (`docs/MILESTONE-SERIAL-STAGES.md`): no panel
 row is slower than 1.02× of the conventional default at 1 or 8 workers except Cyclic-5 at 8
 workers (1.036 on a 7.7 ms process), which the `Small` rule routes to conventional F4; five

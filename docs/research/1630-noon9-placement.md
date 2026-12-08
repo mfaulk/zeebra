@@ -1,5 +1,7 @@
 # Why the inlining candidate lost Noon-9, and two placements that do not (#1630)
 
+**Verdict:** adopted. The inlining passed the off-arm rule and entered M40 Z0 ([M40 disposition](../MILESTONE-SERIAL-STAGES.md#13-integration-report-1657)).
+
 **Measured at:** candidates `0a004375` (tag `measured/1630-pinned`) and `53ee1ad4` (tag
 `measured/1630-no-mask`); `main` at `873b783e`; M39's Z0 `6cf14a21` (tag `measured/1605-z0`);
 the placement variants of §2 are `4851f729` with `#[inline]` marks added by

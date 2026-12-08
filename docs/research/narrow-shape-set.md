@@ -1,5 +1,7 @@
 # A narrow shape set for development builds of the harness (#1574)
 
+**Verdict:** adopted — opt-in narrow development build
+
 **Measured at:** `e3819a81`, 2026-12-03. Development laptop: Apple M4 Pro, 14 cores, 48 GiB, macOS,
 rustc 1.95.0, `cargo build --release` at the default job count, a private target directory per
 build, `RUSTC_WRAPPER=""`, `CARGO_INCREMENTAL=0`. Three other agents built beside every row (1-minute

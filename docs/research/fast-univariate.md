@@ -1,5 +1,7 @@
 # Fast univariate algorithms: the wide-field root of unity, and what each stage costs
 
+**Verdict:** adopted. The note records the measured production crossovers and preserves the individual rejected alternatives.
+
 **Measured at:** publication bound `29ce42b4`…`b9c104be` for everything but §4.3.3 — the commits
 that published those figures, recovered from git rather than recorded at the time
 ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)). **§4.3.3

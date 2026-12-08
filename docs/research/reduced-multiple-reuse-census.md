@@ -1,5 +1,7 @@
 # Reduced-multiple reuse census on the current routes (#1031)
 
+**Verdict:** rejected — the counterfactual does not support the prototype
+
 **Measured at:** `f6cafd44` (tag `measured/1031-reuse-census`), census binary `--features
 research-reuse` (sha256 prefix `9bcbcb6bafebe6cc`) and timed binary `--features research-sigf4`
 (`98e6ca5b3e66361e`), both `examples/reuse_census.rs`, one worker, 2026-11-22. Evidence:

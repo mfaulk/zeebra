@@ -1,5 +1,7 @@
 # CPU performance review: SIMD, layout, locality and parallel execution (#1406)
 
+**Verdict:** reference. CPU profiles and bounded experiments that informed subsequent kernel work.
+
 **Status:** review and three bounded experiments, 2026-12-01. Nothing here changes the crate. The
 experiments are a retained patch, not a branch to merge.
 

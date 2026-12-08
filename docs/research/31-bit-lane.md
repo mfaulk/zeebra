@@ -1,5 +1,7 @@
 # M35-E2: a delayed-reduction lane for 31-bit primes (#1183)
 
+**Verdict:** adopted. Signature F4 uses the lane by default under its reuse rule. Conventional F4 keeps it opt-in.
+
 **Status:** the kernel, the overflow proof and the bit-identical tests are in (laptop stage,
 2026-11-27). Since #1273 the signature engine's lane is on by default under a per-batch reuse rule,
 and conventional F4's lane pass is opt-in. **No timing is published here.** The regime read (§9.8 of

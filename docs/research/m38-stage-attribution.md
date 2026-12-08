@@ -1,5 +1,7 @@
 # M38 A, bench host: Z0, and the 31-bit call attributed by stage against grobx (#1568)
 
+**Verdict:** reference. Records the M38 baseline and the stage attribution used to screen the candidates.
+
 **Status:** done, 2026-12-03. E31 is missed on every row but Noon-10 and E64 on Noon-9 alone, as
 at M37. **The split rule is met** (the sparse arm is 35–67% of the call on three families).
 **One stage outside the kernel meets N's go rule: symbolic preprocessing.** The plan's §2c does

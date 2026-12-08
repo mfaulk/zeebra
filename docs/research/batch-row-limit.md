@@ -1,5 +1,7 @@
 # A batch limit by matrix rows or fill, counted (#1458)
 
+**Verdict:** pending. The count gate warrants timing the tight limits before considering a library option.
+
 **Status:** Counted. The gate (one setting cuts products by at least 10% on two families, with no
 row above 1.02x) is met, but only by limits small enough that most batches hold one or two pairs.
 Those rebuild the reducer closure per pair: 70 to 500 times the plain run's reducer rows, which a

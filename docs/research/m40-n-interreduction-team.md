@@ -1,5 +1,7 @@
 # M40 N: final interreduction on the team (#1655)
 
+**Verdict:** adopted. Final interreduction runs on the existing worker team.
+
 **Status:** read 2026-12-06; **adopted** under plan §6. N's go rule passed on paper (§1:
 final interreduction 1.48×, bookkeeping 1.34–1.41× on A's table), so final interreduction was
 built. With `SigF4Options::interreduction_team` on, dense MQ's 8-worker call is **1.423×** Z0's

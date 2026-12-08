@@ -1,5 +1,7 @@
 # The band on dense MQ: what it sweeps (#1639)
 
+**Verdict:** reference. The measured dense MQ rows spend negligible work in the band.
+
 **Status:** counted 2026-12-05. The band is not where dense MQ's 1–2% goes. It sweeps 88 of
 dense MQ-12's 2,492 targets, in two early batches that hold 0.048% of the call's products, and
 above one worker it sweeps nothing. No change to the band or its entry rule is proposed.

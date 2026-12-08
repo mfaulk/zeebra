@@ -1,5 +1,7 @@
 # The benchmark schema, as implemented: two schemas and one set of conventions
 
+**Verdict:** reference. The implemented benchmark schemas and their measurement conventions.
+
 **Measured at:** not measured here — this document takes no measurement of its own. Every figure in
 it is quoted from a source doc comment or another research note and cited there; the one number that
 looks like a measurement, the 4.1x between an estimated and a measured peak on katsura-7, is quoted

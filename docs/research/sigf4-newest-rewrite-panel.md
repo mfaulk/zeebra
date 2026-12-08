@@ -1,5 +1,7 @@
 # Newest-element rewriting on the signature route: panel count read (#1248)
 
+**Verdict:** rejected — newest-element rewriting missed the stop rule
+
 **Measured at:** `c5fd7eff`, tag `measured/1248-newest-rewrite` (the #1194 engine and switch of PR #1247, plus `sig_f4_study` reading
 the M35 panel's other primes). Release build with `lto=thin`, `codegen-units=16`, feature
 `research-sigf4-variants`, on a macOS M-series laptop, one worker. Only operation counts are used,

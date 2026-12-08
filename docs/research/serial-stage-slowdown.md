@@ -1,5 +1,7 @@
 # Serial stages in the 16-worker arm, and the price of symbolic preprocessing (#827)
 
+**Verdict:** reference — stage attribution and development comparisons
+
 **Measured at:** `de02e8d2` (stage arms, stock `mq10_profile`) and `8912ce17` (the research-gated
 replay and the `--symbolic` policies; the library's default path is unchanged from `de02e8d2`).
 AMD Threadripper PRO 5995WX, release, `amd-pstate-epp` with the `performance` governor, boost on.

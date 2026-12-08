@@ -1,5 +1,7 @@
 # Sparse (toric) Gröbner bases: feasibility on Zeebra's inputs (#1035)
 
+**Verdict:** rejected — missed the public-panel feasibility rule
+
 **Measured at:** branch `research/1035-sparse-toric` from `main` `04d949ff`. Apple M-series
 laptop, release build. Every figure is a matrix count, so none depends on the machine.
 **Status:** complete, 2026-11-25. **Decision: disproved** under the rule predeclared on #1035

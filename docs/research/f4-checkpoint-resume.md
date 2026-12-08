@@ -1,5 +1,7 @@
 # Checkpoint and resume for F4, the Wiedemann conversion and the resultant route (#1228)
 
+**Verdict:** pending. The conventional F4, conversion and resultant implementations are recorded. Overhead and signature-engine coverage remain open.
+
 **Measured at:** `4a1de08b`, 2026-11-29, on a 14-core macOS/arm64 laptop (M4 Pro). One worker,
 unpinned, one process at a time; load average 4.3–10.7 from other agents' builds. Default release
 profile (`profile=release; opt-level=3; lto=fat; codegen-units=1`), binary sha256 prefix

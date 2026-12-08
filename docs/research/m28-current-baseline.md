@@ -1,5 +1,7 @@
 # M28 current whole-route baseline (#751)
 
+**Verdict:** reference. The current cohort and the historical windows support separate comparisons.
+
 **Status:** current cohort at `2ec9d3af` retained: pilot 6/6 and a complete native window 4 at
 **75/75** (five repetitions of every cell, #788). Native window 2 (61/75, four repetitions) is
 retained unpooled. The historical 70/75 is unchanged.

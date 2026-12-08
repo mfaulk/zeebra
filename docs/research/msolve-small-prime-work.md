@@ -1,5 +1,7 @@
 # The work gap to msolve at small primes, by degree (#1352, item 1)
 
+**Verdict:** reference — per-degree work attribution
+
 **Counted at:** library `b486189d` (`main`), unchanged. The harness is this note's PR:
 `examples/small_prime_work.rs` (`--release --features research-work`) and
 `tools/external/msolve-count.py` with per-round snapshots and a stable sort (§1.2). msolve 0.11.0

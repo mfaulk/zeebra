@@ -1,5 +1,7 @@
 # Randomized zero tests in a signature engine: error bounds and the failure model (#1309)
 
+**Verdict:** reference. Error bounds and fault-injection evidence for randomized zero tests.
+
 **Status:** theorems with proofs, one fault-injection experiment, a prior-art pass. No engine change
 beyond a research-only injection hook. Every count in §6 is deterministic (fixed seeds), and there
 are no timings.
