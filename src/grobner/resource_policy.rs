@@ -328,6 +328,9 @@ pub(crate) struct ResidentWatch {
     next_read: AtomicU64,
     #[cfg(test)]
     pinned: std::sync::Mutex<Option<std::sync::Arc<Pinned>>>,
+    /// A test's time on `clock`, under which a pinned size is throttled as a real read is.
+    #[cfg(test)]
+    pinned_now: std::sync::Mutex<Option<Duration>>,
 }
 
 impl ResidentWatch {
@@ -389,12 +392,13 @@ impl ResidentWatch {
 
     /// Whether this call makes a read: the first does, and then one per interval.
     fn due(&self) -> bool {
-        // Under a pinned size every call reads, so a test places its stop by counting them.
+        // Under a pinned size and no pinned time every call reads, so a test places its stop by
+        // counting them.
         #[cfg(test)]
-        if self.pinned.lock().unwrap().is_some() {
+        if self.pinned.lock().unwrap().is_some() && self.pinned_now.lock().unwrap().is_none() {
             return true;
         }
-        let now = millis(self.clock.get_or_init(Instant::now).elapsed());
+        let now = millis(self.elapsed());
         let next = self.next_read.load(Ordering::Relaxed);
         now >= next
             && self
@@ -406,6 +410,30 @@ impl ResidentWatch {
                     Ordering::Relaxed,
                 )
                 .is_ok()
+    }
+
+    /// Time since the watch's first throttled ask.
+    fn elapsed(&self) -> Duration {
+        #[cfg(test)]
+        if let Some(now) = *self.pinned_now.lock().unwrap() {
+            return now;
+        }
+        self.clock.get_or_init(Instant::now).elapsed()
+    }
+
+    /// Reads [`elapsed`](Self::elapsed) as `now` from here on.
+    #[cfg(test)]
+    fn at(&self, now: Duration) {
+        *self.pinned_now.lock().unwrap() = Some(now);
+    }
+
+    /// How many reads the pin this watch was armed under has served.
+    #[cfg(test)]
+    fn pinned_reads(&self) -> usize {
+        let pinned = self.pinned.lock().unwrap();
+        pinned
+            .as_deref()
+            .map_or(0, |pinned| pinned.reads.load(Ordering::Relaxed))
     }
 
     fn resident_bytes(&self) -> Option<usize> {
@@ -1208,20 +1236,41 @@ mod tests {
         assert_eq!(FglmOptions::unbounded().memory_ceiling, None);
     }
 
-    /// A watch with no ceiling reports nothing; with one it reads on its first call and not
-    /// again inside the interval, latches the first read over the limit, and forgets it when
-    /// armed again.
+    /// On a pinned clock a watch reads on its first ask, not again inside the interval however
+    /// often it is asked, and exactly once more at each interval's end.
     #[test]
-    fn test_a_watch_reads_once_per_interval_and_latches() {
+    fn test_a_watch_reads_exactly_once_per_interval() {
+        let interval = RESIDENT_READ_INTERVAL;
+        let last = interval - Duration::from_millis(1);
+        let under = PinnedReads::after(0, 0);
+        let watch = with_resident_reads(PinnedReads::after(0, 0), under, || {
+            ResidentWatch::new(Some(GIB))
+        })
+        .0;
+        let asked = |now: Duration, asks: usize| {
+            watch.at(now);
+            for _ in 0..asks {
+                assert_eq!(watch.over(), None);
+            }
+            watch.pinned_reads()
+        };
+        assert_eq!(asked(Duration::ZERO, 1), 1);
+        assert_eq!(asked(Duration::ZERO, 1_000), 1);
+        assert_eq!(asked(last, 1_000), 1);
+        assert_eq!(asked(interval, 1), 2);
+        assert_eq!(asked(interval, 1_000), 2);
+        assert_eq!(asked(interval + last, 1_000), 2);
+        assert_eq!(asked(2 * interval, 1_000), 3);
+        // A long gap is one read, not one per interval missed.
+        assert_eq!(asked(10 * interval, 1_000), 4);
+    }
+
+    /// A watch with no ceiling reports nothing; with one it latches the first read over the
+    /// limit, and forgets it when armed again.
+    #[test]
+    fn test_a_watch_latches_the_first_read_over_the_limit() {
         let unarmed = with_resident(OVER, || ResidentWatch::new(None));
         assert_eq!((unarmed.over(), unarmed.stopped()), (None, None));
-
-        // Unpinned: the test process's own size, far under this limit.
-        let watch = ResidentWatch::new(Some(usize::MAX));
-        assert!(watch.due());
-        let again = (0..1_000).filter(|_| watch.due()).count();
-        assert!(again <= 1, "{} reads inside one interval", again);
-        assert_eq!(watch.over(), None);
 
         let ceiling = 8 * GIB;
         let limit = ResourcePolicy::from_memory_ceiling(ceiling).resident_limit();
