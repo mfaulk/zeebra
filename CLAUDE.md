@@ -105,6 +105,14 @@ esac
   agent's cpuset until `release`. Reserve only for a measurement session. If `taskset` fails with
   `Invalid argument`, run `tools/bench-reserve.sh status` (`docs/guide/benchmarking.md`,
   *Reserved CCDs*).
+- **Check for a publication job before building.** On the bench host run
+  `tools/bench-job quiet-needed` before a build: exit 0 lists the jobs a build would hold, so
+  wait; exit 1 means none. It also lists an open whole-box window.
+- **A whole-box session takes every CCD.** No other session can build, test or push through the
+  pre-push hook while it runs. A job with `run.session: "whole-box"` runs only inside a window
+  declared with `tools/bench-job window declare` and announced on the tracker; never start one
+  from the queue without a window, and never call `bench-reserve.sh reserve --whole-box` outside
+  one (`docs/guide/benchmarking.md`, *Whole-box sessions*).
 - **Doctests:** run `cargo test --doc -j24 -- --test-threads=16` with
   `TMPDIR=$CARGO_TARGET_DIR/tmp` (create it first). Dozens of doctests failing at *varying* lines
   with `ld terminated with signal 7` is a full `/tmp`, not the diff; do not retry in a loop.
