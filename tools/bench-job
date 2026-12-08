@@ -1204,10 +1204,14 @@ def run_attempt(m, command, cpus, guard, cancel_file, directory, rss_reporter=No
     """`run_child`, with the harness kept off the attempt's CPUs where it can be. A cpu-context
     snapshot costs ~0.5 CPU-s, inside the window its /proc/stat reads bound: on a 0.3 s 16-worker
     attempt that alone exceeds the 5% rule. Where no CPU is spare, the harness's CPU time is
-    counted as own time (`own_cpu_s`), which can hide at most that much foreign time."""
+    counted as own time (`own_cpu_s`), which can hide at most that much foreign time. A spare set the
+    kernel refuses (none of it online or in this cpuset, EINVAL) is no spare CPU."""
     spare, saved = harness_cpus(m, cpus), os.sched_getaffinity(0)
     if spare:
-        os.sched_setaffinity(0, spare)  # this thread only; the snapshot children and sampler inherit it
+        try:
+            os.sched_setaffinity(0, spare)  # this thread only; the snapshot children and sampler inherit it
+        except OSError:
+            spare = set()
     used = _cpu_used()
     try:
         r = campaign.run_child(command, cpus, m['run']['limits']['wall_seconds'],

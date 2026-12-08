@@ -1676,6 +1676,19 @@ class WholeBoxTest(unittest.TestCase):
         self.assertEqual(self.log(), ['reserve --whole-box', 'run 0-127 exclusive=1 reserved=yes', 'release --force'])
         self.assertEqual(json.loads(self.cli('status', job, '--json').stdout)['state'], 'done')
 
+    # Spare CPUs the machine cannot give the harness (a small CI runner) count as no spare CPU, not a crash.
+    def test_an_unusable_spare_set_is_no_spare_set(self):
+        m = self.whole_box()
+        m['run']['cpus'] = '4000-4003'
+        real, before = bj.campaign.run_child, os.sched_getaffinity(0)
+        bj.campaign.run_child = lambda *a, **k: dict(cpu_seconds=0.0)
+        try:
+            r = bj.run_attempt(m, ['true'], '4000', None, Path('/nonexistent'), Path('/nonexistent'))
+        finally:
+            bj.campaign.run_child = real
+        self.assertEqual(r['own_cpu_s'], r['harness_cpu_seconds'])
+        self.assertEqual(os.sched_getaffinity(0), before)
+
     # The attempt's RSS ceiling reaches the solver through argv, for `m34_matrix --memory-ceiling` (#1730).
     def test_argv_can_name_the_rss_ceiling(self):
         m = self.whole_box()
