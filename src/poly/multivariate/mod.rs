@@ -11,6 +11,7 @@ mod monomial_hash;
 mod monomial_order;
 mod multi_poly_parser;
 mod multivariate_gcd;
+mod normal_form;
 mod sparse_multivariate_compose;
 mod sparse_multivariate_multiply;
 mod sparse_multivariate_polynomial;
@@ -37,8 +38,6 @@ pub mod unstable {
         multivariate_multiply_route_unstable, MultiplyRoute,
     };
 }
+pub(crate) use normal_form::PreparedDivisors;
+pub use normal_form::{CrossCallRepeats, DivisionRoute, NormalFormCounts, NormalFormError};
 pub use sparse_multivariate_polynomial::SparseMultiPoly as MultivariatePolynomial;
-pub(crate) use sparse_multivariate_polynomial_arithmetic::PreparedDivisors;
-pub use sparse_multivariate_polynomial_arithmetic::{
-    CrossCallRepeats, DivisionRoute, NormalFormCounts, NormalFormError,
-};
