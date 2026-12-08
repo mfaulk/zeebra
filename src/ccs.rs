@@ -339,10 +339,13 @@ impl<F: KnownOrder> Ccs<F> {
                     .try_fold(1usize, |count, &j| {
                         count.checked_mul(self.matrices[j].rows[row].len())
                     })
-                    .and_then(|count| stats.products.checked_add(count))
                     .unwrap_or(usize::MAX);
-                bound(products, limits.max_products, "products")?;
-                stats.products = products;
+                stats.products = stats.products.saturating_add(products);
+                bound(stats.products, limits.max_products, "products")?;
+                // AIR lowering leaves many groups empty on short rows.
+                if products == 0 {
+                    continue;
+                }
                 let mut product = constant::<N, F>(term.coefficient);
                 for &j in &term.matrices {
                     product = &product * &self.linear_form::<N>(j, row);
