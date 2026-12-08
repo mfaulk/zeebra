@@ -1,5 +1,7 @@
 # A/A width criterion: preregistered amendment (#1180)
 
+**Verdict:** pending. The amended A/A width criterion awaits sign-off and deciding sessions.
+
 **Status:** DRAFT for owner sign-off. Nothing here binds until the owner signs §6 on #1180. No
 deciding session has run, and none may run before the sign-off.
 

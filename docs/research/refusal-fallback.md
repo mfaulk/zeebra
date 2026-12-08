@@ -1,5 +1,7 @@
 # Typed-refusal fallback from conventional F4 to signature F4 (#1134)
 
+**Verdict:** rejected — no out-of-sample support for qualification
+
 **Measured at:** branch `research/1134-refusal-fallback` from `main` `5451e9f8`. Apple M-series
 laptop (macOS, 14 cores), release build, `--features research-sigf4`, unpinned, one solve per cell.
 **Status:** complete, 2026-11-25. **Parent:** #1003. **Found by:** #1015.

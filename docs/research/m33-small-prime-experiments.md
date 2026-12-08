@@ -1,5 +1,7 @@
 # M33-M2: bounded small-prime experiments (#973)
 
+**Verdict:** rejected. Parallel final interreduction stopped at the M33 go rule on Katsura-11. The other candidate was deferred.
+
 **Measured at:** `159f1958` (tag `measured/973-k-ir-split`: merge base `b14196fb` plus the
 `ZB_IR_SPLIT` sub-stage clocks, binary SHA-256 `341d650c…`), bench-job `3468877ae5a1`, dev mode,
 CPUs 8–23 (CCDs 1–2), n = 9 per cell.

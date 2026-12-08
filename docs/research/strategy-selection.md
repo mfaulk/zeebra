@@ -1,5 +1,7 @@
 # Strategy selection: what the planner optimizes, measured (#273)
 
+**Verdict:** adopted — explicit time, memory and completion objectives
+
 **Measured at:** `ea3af415` (the first commit of #273, based on `8dbf9bcf`; the binary was
 built from that tree). One run, 2026-11-15, under `tools/benchlock.sh` (tag `zb-273`, `START
 load=22.31`, `END load=10.46`, 62 s), pinned with `taskset -c 4`, `--release` (fat LTO,

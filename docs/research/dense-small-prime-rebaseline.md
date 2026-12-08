@@ -1,5 +1,7 @@
 # M34-D: dense small-prime elimination against pinned grobx (#1033, Gate D-0)
 
+**Verdict:** adopted. The rebaseline opened the full #945 kernel investigation.
+
 **Status:** complete, 2026-11-23. **Decision: Gate D-0 opens #945**, not narrowed to D′.
 **Measured at:** `00c9f29f` (tag `measured/1033-dense-rebaseline`) for every Zeebra arm, built from
 `git archive` of that tag: `sig_f4_study` with `--features research-sigf4` (SHA-256 `3a202886…`) for

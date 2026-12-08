@@ -1,5 +1,7 @@
 # Univariate primitives against FLINT and NTL, one primitive at a time
 
+**Verdict:** reference — per-primitive comparison and follow-up candidates
+
 **Measured at:** `6b150bd7` for every row except `mulfft`, and `5abda6b3` for the `mulfft` rows.
 Both are #1206 branch commits, not on `main`; after the merge they are kept as the tag
 `measured/1206-univariate-primitives`. The machine was an M4 Pro laptop (macOS, arm64), **unpinned

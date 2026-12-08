@@ -1,5 +1,7 @@
 # SAT and algebra: baseline yes, backend won't-do, one hybrid deferred
 
+**Verdict:** rejected — in-process SAT backend; external SAT retained as an oracle
+
 Decision record for [#220](https://github.com/mfaulk/zeebra/issues/220) (G3, child of #196), in the
 form of [`wiedemann-krylov.md`](wiedemann-krylov.md) (#58). The issue's point was to keep three
 very different answers to "does SAT belong in Zeebra?" apart, because the literature on SAT versus

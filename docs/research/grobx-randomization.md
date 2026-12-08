@@ -1,5 +1,7 @@
 # Grobx randomization attribution and exact-acceptance cost (#714)
 
+**Verdict:** rejected for the tested residual-audit integration. Exact production integration remains deferred.
+
 **Measured at:** `32996435`, reconstructed from base `02b21224` and the SHA-256-bound
 [source patch](../../research/grobx-randomization/source.patch.gz). The external engine is
 `1854835dbc25f24dc9a9ba017024d5030e99da1c`. [Build identities](../../research/grobx-randomization/builds.json),

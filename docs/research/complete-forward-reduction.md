@@ -1,5 +1,7 @@
 # Complete reduction of new pivots in the forward pass, counted against msolve (#1558)
 
+**Verdict:** rejected. Complete forward reduction failed to clear the FL-order control.
+
 **Counted at:** library `101b7ece` (`main`), unchanged. The harness is this note's PR:
 `examples/small_prime_work.rs` (`--release --features research-work`) with
 `--complete-forward`, `--head-control` and `--promote-first`, and

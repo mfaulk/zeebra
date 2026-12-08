@@ -1,5 +1,7 @@
 # The symbolic-split instrument's own overhead, and which notes it touched (#1576)
 
+**Verdict:** adopted — remove temporary row construction from the profiling instrument
+
 **Measured at:** before, `9ec3a06b` (`origin/main`); after, `8ac3dc79` (tag
 `measured/1576-split-instrument`). `sig_f4_study` built with `--release --features
 research-sigf4-split,research-sigf4-usage` (thin LTO, 16 codegen units), rustc 1.95.0.

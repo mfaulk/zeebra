@@ -1,5 +1,7 @@
 # M38 package G: grobx at 4 and 8 threads, its bounded checker, and a GF(65521) column (#1566)
 
+**Verdict:** reference. Records the grobx scaling and small-prime comparisons. The bounded-checker session was void.
+
 **Measured at:** Zeebra `e1afad9d` (tag `measured/1566-m38-g`), grobx 0.202.1 `0ac297af` through
 the driver at that commit, msolve 0.11.0 as provisioned; every binary built with `--release`
 (`profile=release; opt-level=3; lto=thin; codegen-units=16`, the driver with

@@ -1,5 +1,7 @@
 # The handover on dense MQ at 64-bit primes: the count earns a pinned read, and the read rejects it (#1417)
 
+**Verdict:** rejected. The pinned read favors exact signature F4 over every tested handover at 64 bits.
+
 **Status:** M37 package E. Every boundary passes E's count rule (§1–§3). The pinned read (§5)
 **rejects the handover**: every Monte Carlo and handover arm is 1.21–1.53× slower than the exact
 signature engine, where the bar was 1.10× faster. #1419–#1423 stay outside the milestone.

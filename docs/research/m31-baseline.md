@@ -1,5 +1,7 @@
 # M31-0: baseline, protocol and signature-F4 performance model (#901)
 
+**Verdict:** reference. Frozen baseline, replay inputs and stage data for the M31 gates.
+
 **Status:** complete, 2026-11-18. One session of the four the plan allows (§8.5).
 **Measured at:** `5919caaa` (source of every executable; the freeze `acbaf12c` plus a feature-gated
 instrument that no timed binary contains), 2026-11-18, three `tools/bench-reserve.sh` sessions on

@@ -1,5 +1,7 @@
 # M38 S, step 1: a standalone screen of the 31-bit sparse arm's step (#1572)
 
+**Verdict:** rejected. No sparse-arm variant earned an engine build on the bench-host screen.
+
 **Status:** read on the bench host, 2026-12-04 (§7). **The go rule fails: no variant earns an
 engine build.** The control reads within 1.02× of the shipped loop on both families, and the best
 screened variant, `grobx`, reads 1.15–1.16× against a rule of 1.25×. Steps 2 and 3 of package S

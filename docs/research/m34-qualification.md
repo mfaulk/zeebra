@@ -1,5 +1,7 @@
 # M34 candidate qualification (G2)
 
+**Verdict:** reference. Records candidate admissions and the separate rejection of the fewest-terms/FL candidate.
+
 **Issue:** #1011 (tracker #1043, plan [`docs/MILESTONE-GENERALIZABLE-SELECTION.md`](../MILESTONE-GENERALIZABLE-SELECTION.md)
 §7.2, §7.6, §8.6). **Measured at:** Z0 = `28df047f` (tag `measured/1011-z0`). **Status:** complete. Every candidate has a decision (§3, §7). The only timed figures are #997's
 gate ratios (§7.1), measured at Z0 `28df047f` with harness `2099df6e`, jobs `1076f513f424` and

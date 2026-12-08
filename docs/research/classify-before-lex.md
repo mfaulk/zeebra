@@ -1,5 +1,7 @@
 # Classify before direct lex elimination (#417)
 
+**Verdict:** adopted. Classify-then-direct-lex remains an explicit solver policy.
+
 **Measured at:** `78172295`, based on `ffdb08fd`; raw records retain the delta patch id.
 
 `SolvePolicy::ClassifyThenDirectLex` is an opt-in M27 route-selection policy. It computes a

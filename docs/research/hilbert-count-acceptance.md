@@ -1,5 +1,7 @@
 # Hilbert-count acceptance of randomized zero tests: soundness (#1038)
 
+**Verdict:** adopted as an opt-in conventional F4 route for the certified cases proved here.
+
 **Status:** proof note and harness complete, 2026-11-22. **Parent:** #1028. **Feeds:** #955
 (research question 1). **Measured at:** branch base `0cabbad2` plus this note's harness
 ([`tests/hilbert_count_acceptance.rs`](../../tests/hilbert_count_acceptance.rs)). The §8 cost ratios

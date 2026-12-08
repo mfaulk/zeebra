@@ -1,5 +1,7 @@
 # M29-C1: where the grobx gap is on Eco-12 and MQ11 at current code (#835)
 
+**Verdict:** reference. Work attribution and ceilings for M29, including the rejection of the tested Hilbert C2 route.
+
 **Measured at:** Zeebra `7e18d089` (`main` after #851; the counter binary was built from
 `2fe11b8d`, whose production source is identical, plus this branch's `--hilbert` flag and
 zero-row census in `examples/m29_cost_model.rs`). grobx: the pinned `1854835d` driver's stock

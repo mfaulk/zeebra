@@ -1,5 +1,7 @@
 # Learn/apply tracing for conventional F4: does a trace transfer? (#1190, laptop stage)
 
+**Verdict:** pending. Trace replay transferred on the tested same-shaped systems. The end-to-end repeated-solve comparison remains open.
+
 **Measured at:** `cdabb83e` (`examples/f4_trace_study.rs --seeds=30`, binary sha256 prefix
 `7bef87acdd1e20eb`), 2026-11-27, on a 14-core macOS/arm64 laptop. The release profile with thin LTO
 and 16 codegen units (`CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`). Every
@@ -7,7 +9,7 @@ figure is a deterministic count, and nothing is timed. The counts do not depend 
 profile. §4 (the apply prototype) has its own commit and includes labelled unpinned clocks;
 §4.4 (the matrix check) was measured at `87f3c12e` against `1e45bd1e`.
 
-**Verdict:** traces transfer. Over primes of 2³¹ − 1 the learned trace replays exactly on **660 of
+**Status:** traces transfer. Over primes of 2³¹ − 1 the learned trace replays exactly on **660 of
 660** same-shaped instances, across dense MQ, Katsura, Eco and Cyclic. The rows a replay would skip
 carry **80–98 %** of the pair-row elimination products on every family except small dense MQ, where
 they carry 10–40 %. **No divergence was silent** in 1,080 comparisons. Over small primes the

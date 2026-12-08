@@ -1,5 +1,7 @@
 # Bounded quotient spectra
 
+**Verdict:** adopted — bounded quotient-operator polynomials
+
 **Measured at:** `e4ea4655a02b429cda8a7e0b40088fc281c9ea54` on 2026-11-13 UTC.
 
 Implementation and feasibility check for #686. Mathematical implementation is

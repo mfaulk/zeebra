@@ -1,5 +1,7 @@
 # msolve 0.11.0: what it actually does, and which of it Zeebra may reimplement
 
+**Verdict:** reference — implementation survey and historical F4 experiments
+
 **Measured at:** `dbab79eb`, reproduced at `3139025d`; §4.1's scatter split is stamped base
 `a756eb95`, its column-sort A/B base `87e11e72`, its handle-scatter A/B base `19ff732c`, and
 §4 H2's divisor-search projection base `ced9cb51` plus blob `7781cc636114`

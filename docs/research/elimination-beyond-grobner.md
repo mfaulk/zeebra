@@ -1,5 +1,7 @@
 # Elimination beyond Gröbner bases: a feasibility assessment
 
+**Verdict:** reference. Historical feasibility and arithmetic gap assessment.
+
 **Measured at:** publication bound `f2135cce`…`03b419f7` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 The bound is unchanged by the 2026-11-08 re-scoring (§0.1, §5.1, §7.1): **nothing was measured for

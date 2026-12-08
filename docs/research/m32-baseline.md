@@ -1,5 +1,7 @@
 # M32-0: baseline, corpus pin and signature-F4 performance model (#939)
 
+**Verdict:** reference. Frozen F0 comparison, held-out admission and stage split for M32.
+
 **Status:** complete, 2026-11-19 (#939 deliverables 1–6; #934 and #935 within it).
 **Measured at:** baseline `7b25a1ee` and M31 reference `8715c8ed` for the cohort; `f26b8d80` (tag
 `measured/939-pin`) for the held-out admission read; `45107ec3` (tag `measured/939-instrument`) for

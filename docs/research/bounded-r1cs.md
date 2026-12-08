@@ -1,5 +1,7 @@
 # Bounded R1CS adapter decision (#725)
 
+**Verdict:** adopted. The narrow checked R1CS importer was integrated.
+
 **Measured at:** `d7e1e130` — role-corrected importer pilot. Its base is `02b21224`, and the full
 [retained source patch](../../research/r1cs-725/final-source.patch) reconstructs that importer.
 The earlier `c01a9377` and `f6df75c3` cohorts and their original recovery patches are retained

@@ -1,5 +1,7 @@
 # The `DegreeSpread` refusal against the current signature engine (#1249, #1151)
 
+**Verdict:** rejected. Neither candidate change to DegreeSpread passed the held-out reads.
+
 **Measured at:** development read (§3) at `079cf302` (`main`); deciding read (§5) with arm `base`
 at `079cf302` and arm `rule` at `3e8513b6` (tag `measured/1249-degree-spread`), both
 `sig_f4_study` built from a `git archive` of the commit: release, fat LTO, one codegen unit,

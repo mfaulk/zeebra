@@ -1,5 +1,7 @@
 # M5GB, the authors' implementation, on ordinary prime-field ideals (#1165)
 
+**Verdict:** pending. The authors' M5GB is conditionally eligible as a comparand and awaits bench-host qualification.
+
 **Status:** laptop stage done. **Eligibility: conditionally eligible** as a #1030-style arm for
 grevlex reduced bases over odd primes p < 2³², on systems with no zero, duplicate or redundant
 generator, and only with every basis canonicalized and verified (§8). It is not a deciding

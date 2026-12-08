@@ -1,5 +1,7 @@
 # Residual backward parallelism after candidate selection (#730)
 
+**Verdict:** rejected — no full-RREF scheduler for ordinary F4
+
 **Measured at:** not measured here — timer cohorts are #269 build `0ed4fe332e3a6bcb51f9502b8f39e75c34b055dc`, controller `c148058bba3f65f794666394db1689835d4c4ada`;
 production work is #749 build `a9f86ec00f8040618b26372073ba43ee5240f384`, controller `36f792a142efcaea6fee2252cf1800359972337d`;
 dispatch is #592 source `6360904ab06f9ed773a530da3314ecfaef3d5837`.

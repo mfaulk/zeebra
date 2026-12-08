@@ -1,5 +1,7 @@
 # Batched-step inversion for the 254/255-bit fields (#1366)
 
+**Verdict:** adopted. The supported wide moduli use batched-step inversion.
+
 **Measured at:** `c408db3e`, `cargo test --release --lib time_inverse_against_the_oracle --
 --ignored --nocapture`, three fresh processes, 2026-11-30 UTC, on an Apple M4 Pro laptop
 (aarch64) under a load average of 6 to 12. This is a laptop reading: the deciding timings for the

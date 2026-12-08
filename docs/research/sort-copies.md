@@ -1,5 +1,7 @@
 # One sort per element type: the harness's sort copies (#1546)
 
+**Verdict:** adopted — share the harness sort by element type
+
 **Measured at:** `02487dce` (the baseline, `main`) and `d50497c1` (tag `measured/1546-sort-copies`:
 the change), 2026-12-03. Apple M4 Pro, 14 cores, 48 GiB, macOS 15.6. rustc 1.99.1, `cargo build
 --release` (`profile=release; lto=thin; codegen-units=16`), `CARGO_INCREMENTAL=0`, default `-j`

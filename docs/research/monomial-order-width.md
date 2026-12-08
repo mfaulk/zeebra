@@ -1,5 +1,7 @@
 # Monomial order width in F4 column sorting
 
+**Verdict:** reference. Measures enum-width cost at one column-sort call site.
+
 **Measured at:** base `690b894b`, with the
 [`monomial_order_width` example](../../examples/monomial_order_width.rs)
 (blob `987fd8674bd7`).

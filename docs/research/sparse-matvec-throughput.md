@@ -1,5 +1,7 @@
 # Sparse matvec throughput per field: the CPU baseline
 
+**Verdict:** reference — CPU and field throughput baseline
+
 **Measured at:** `55a7af25`, 2026-11-14, one `tools/benchlock.sh` run (`zb-87`, START load 1.51,
 END `end=exited` after 1 030 s, load 6.42; per-arm load over the sweep min 2.02, median 3.80, max
 7.12). Instrument `examples/sparse_matvec_throughput.rs` with kernels in

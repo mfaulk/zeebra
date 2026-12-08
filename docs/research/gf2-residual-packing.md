@@ -1,5 +1,7 @@
 # Packing only the residual columns over GF(2) (#1077)
 
+**Verdict:** adopted with eager tails. Lazy tail construction was rejected.
+
 **Measured at:** `7f223df4` (§5, the bench host: decision figures), `7ceea6fd` (§5.1, the bench
 host: #1092's confirmation, tag `measured/1092-residual-sweep`) and `2ac6488f` (§3–§4, the
 laptop). The kernel is unchanged between the two; `7f223df4` adds only the `AutoResidual` arm and

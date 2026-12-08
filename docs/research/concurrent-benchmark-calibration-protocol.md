@@ -1,5 +1,7 @@
 # Concurrent-benchmark calibration: preregistered protocol (#1106)
 
+**Verdict:** reference. The preregistered protocol for the concurrent benchmark calibration.
+
 **Status:** preregistration, written before any deciding measurement. **The gates in §6 were
 accepted by the owner on 2026-11-25**, after the pilot (§7.1), with two amendments: the A/A CI band
 of the 16-worker cells is widened to ±4% (§6), and `m5` is dropped on every cell whose idle wall is

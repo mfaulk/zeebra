@@ -1,5 +1,7 @@
 # Inputs with many linear generators: common in reaction networks, with no gain on a large one (#1431)
 
+**Verdict:** rejected for a substitution stage on the measured evidence. The larger solves offered no useful saving under the shipping dispatch.
+
 **Measured at:** `17fa9f7c` for SymbolicData and `ec08196b` (tag `measured/1431-biomodels`) for
 BioModels, `cargo build --release --features research-sigf4` (BioModels with thin LTO), one worker,
 p = 2³¹ − 1. **Every figure is a count**; no clock was read.

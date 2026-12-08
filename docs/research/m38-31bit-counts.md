@@ -1,5 +1,7 @@
 # M38 A, laptop stage: the 31-bit call counted against grobx, and grobx's 31-bit row update (#1567)
 
+**Verdict:** reference. Counts work at matched primes and provides inputs to the bench-host attribution.
+
 **Status:** counts and source read done, 2026-12-03. The bench-host half, every figure in
 seconds, is #1568.
 **Measured at:** `22b05fe1` (`main` at `a70aa22a` plus the per-batch fields this note adds to the

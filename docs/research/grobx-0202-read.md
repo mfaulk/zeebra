@@ -1,5 +1,7 @@
 # grobx 0.202.1 against 0.155.1, and against Zeebra with threads on both sides (#1549)
 
+**Verdict:** adopted. Pin 0.202.1 and use its native exact-reduction arm for exact comparisons.
+
 **Measured at:** Zeebra `c2f02439` (tag `measured/1549-grobx-0202`), grobx 0.155.1 `8005a2a1` and
 grobx 0.202.1 `0ac297af`, all built with `--release`
 (`profile=release; opt-level=3; lto=thin; codegen-units=16`); `tools/bench-job` job `db6b4aaaf6a0`

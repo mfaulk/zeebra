@@ -1,5 +1,7 @@
 # Candidate-only production F4 backward reduction (#749)
 
+**Verdict:** adopted. Production F4 fully reduces only new-leading pivot rows in the backward pass.
+
 **Measured at:** Rust/build `a9f86ec00f8040618b26372073ba43ee5240f384`; controller `36f792a142efcaea6fee2252cf1800359972337d`.
 The measurement controller has the same production-library, Cargo and profiling-example content
 as the build pin. Later publication changes only documentation/data and the `cfg(test)` resource

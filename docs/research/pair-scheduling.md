@@ -1,5 +1,7 @@
 # Critical-pair order, and batch size, measured apart
 
+**Verdict:** rejected — no default change to pair or reducer ordering
+
 Reference for M22-A (#74), extended by #253 with a third selection axis — term count — in §2's last
 subsection and in §6. Every figure in §§1–5 comes from
 

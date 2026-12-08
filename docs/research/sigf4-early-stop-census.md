@@ -1,5 +1,7 @@
 # Can the signature engine stop once the polynomial basis is complete? (#946)
 
+**Verdict:** rejected — general early stop missed the gate; coprime leads tracked separately
+
 **Status:** complete, 2026-12-02. **No-go for MQ10** and for both published criteria in general.
 **Go for one special case** found on the way: pairwise coprime leads, on overdetermined systems (§5).
 **Measured at:** `27dcac03` (tag `measured/946-early-stop`), `examples/sig_f4_study.rs` with

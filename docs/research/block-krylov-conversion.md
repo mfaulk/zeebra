@@ -1,5 +1,7 @@
 # Batched and block Krylov conversion over the scalar Wiedemann baseline
 
+**Verdict:** rejected. The block Wiedemann prototype failed its economic gate. Batched retries were deferred.
+
 **Measured at:** `aa2638c2` (stage split, §2) and `2c005d63` (sequence arms, §3), 2026-11-16. The
 two commits differ only in `examples/block_krylov_study.rs`; the library code that the stage split
 times is identical. Both campaigns ran under `tools/benchlock.sh` (`zb-731`), START loads 1.63 and

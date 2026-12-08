@@ -1,5 +1,7 @@
 # Moving measurement records to a separate repository: inventory and design (#1301)
 
+**Verdict:** pending — migration awaits an owner decision
+
 **Measured at:** `1938a0a6`, 2026-12-02: file counts, sizes and readers. Apple M4 Pro laptop, macOS.
 **Script:** [`tools/records-inventory.py`](../../tools/records-inventory.py). Re-run it at migration time.
 

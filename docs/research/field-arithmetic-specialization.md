@@ -1,5 +1,7 @@
 # Field arithmetic specialization: which reduction per width (H14, #270)
 
+**Verdict:** adopted. Canonical residues for the selected word-size fields and prepared-factor Shoup scatter for eligible 62-bit fields passed their gates.
+
 **Measured at:** `0dc61474` (microbenchmark binary, and the end-to-end baseline arm, whose
 `src/fields/prime_field_64.rs` is `2ec9d3af`'s) and `9860988e` (the adopted end-to-end arm; the
 binary was built from the same logic before the constant was named). The narrow-only middle arm is

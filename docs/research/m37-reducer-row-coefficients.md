@@ -1,5 +1,7 @@
 # Reducer rows that share their element's coefficients (#1415, steps 2 and 3)
 
+**Verdict:** adopted. Shared reducer-row coefficients are on by default after the re-count and pinned read.
+
 **Status:** M37 package D. **Re-count: go. Adopted: `SigF4Options::shared_coefficients` is on by
 default.** The gate is met on the code that ships. It was not met on two earlier builds of the
 loop, and the third read came after one more change than the gate allowed for; §4 has the

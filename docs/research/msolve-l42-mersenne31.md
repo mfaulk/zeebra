@@ -1,5 +1,7 @@
 # msolve `-l 42` at 2³¹ − 1 returns a smaller ideal's basis where `rand()` is Park–Miller (#1593)
 
+**Verdict:** adopted — the panel refuses the affected arm on Park–Miller hosts
+
 **Measured at:** not a measurement. This note holds no time and no memory figure. Every count
 below is deterministic and was taken at `7253659f` on a macOS 15.7 arm64 laptop, with msolve 0.11.0
 (Homebrew), msolve `master` at `38cb9552` built there, and Singular 4.4.1.

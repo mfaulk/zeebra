@@ -1,5 +1,7 @@
 # M27-D: defer an additional solver prototype
 
+**Verdict:** rejected for a further algorithmic prototype on the retained evidence.
+
 **Issue:** #457. **Decision:** no additional algorithmic prototype is justified by the retained
 evidence. Reopen on the measurements in §5.
 **Reviewed at:** `800b75df3a9b10fc9dfd83e1d03d67496ac5d4b4`, 2026-11-11.

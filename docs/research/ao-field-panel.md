@@ -1,5 +1,7 @@
 # The AO-field panel against grobx: a laptop development read (#1189, item 1)
 
+**Verdict:** reference. Laptop AO-field comparisons and capability checks.
+
 **Measured at:** `27e4afd8` (the `examples/m34_matrix.rs` harness commit; `src/` identical to
 `origin/main` at `15a70eb8`). grobx 0.155.1 at `8005a2a1`, through the pinned
 `tools/external/grobx-driver` built on this host (sha256 `c616976bda7b6c16…`).

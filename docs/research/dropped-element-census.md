@@ -1,5 +1,7 @@
 # The signature-basis elements Eco's reduced basis drops: a census (#1292)
 
+**Verdict:** reference. Eco's dropped-element census, with the blocked-lead question resolved in the [follow-up](blocked-lead-census.md).
+
 **Measured at:** `b0fd8628` (tag `measured/1292-dropped-census`), `examples/sig_f4_study.rs` with
 `--release --features research-sigf4-usage,research-sigf4-split` (binary sha256 prefix
 `bb38b831c8b416ae`), one worker, on a macOS/arm64 laptop on 2026-11-29. **Every figure is a count**,

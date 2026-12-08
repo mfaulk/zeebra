@@ -1,5 +1,7 @@
 # Sagebrush at the matched ISA floor (#520)
 
+**Verdict:** reference — matched-ISA cohort
+
 **Measured at:** `c033f027` (Zeebra); Sagebrush
 `86d9f1c787030752dcaab1ddb8d99cf1b7fa5e1b` through driver contract 3.
 Historical cohorts: `7adb29e` and `87a807e`, retained in the competitive history

@@ -1,5 +1,7 @@
 # The gamba MinRank fixtures: parameter convention and admission
 
+**Verdict:** adopted. The published GF(32003) MinRank fixtures are admitted with their lineage and exposure recorded.
+
 **Measured at:** `24bb1a3c4e693eb0ee17f5a415e77376030c08b2` (the `m34_matrix` build; macOS arm64, 4
 workers). Issue #1451, part 1. No timing is reported here.
 

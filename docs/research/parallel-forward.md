@@ -1,5 +1,7 @@
 # Adaptive parallel F4 forward elimination (#752)
 
+**Verdict:** adopted — gated forward parallelism in recommended F4
+
 **Measured at:** gate calibration from a binary built on the tree committed as `8ccea616`
 (SHA-256 in `research/parallel-forward/calibration/binary.sha256`); design 1 at `46867c14`;
 design 2 at `f45bcc47`. The adopting commit `394a9ca1` changes only the default value, docs

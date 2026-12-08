@@ -1,5 +1,7 @@
 # M30-P1: post-M29 symbolic preprocessing cost model and Amdahl ceiling (#859)
 
+**Verdict:** reference. The measured ceilings and bottleneck attribution informed the parallel interning experiment.
+
 **Measured at:** `419813ec` (walls, stages, components, level), whose production source (`src/`
 outside `research-work`, `Cargo.lock`) is byte-identical to the M30 freeze `4f5784c5`; the branch
 adds only `research-work` counters to the level-parallel prototype and the `symbolic_cost_model`

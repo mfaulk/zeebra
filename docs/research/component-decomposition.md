@@ -1,5 +1,7 @@
 # Exact decomposition into disjoint variable components (#1036, Stage 1)
 
+**Verdict:** pending. The opt-in decomposition prototype landed, but its expected reject signal leaves a narrow workstation question about matrix width.
+
 **Measured at:** `e5aad5a8` — `cargo run --release --example decompose_evidence`, the
 repository's release profile, on the owner's M4 Pro laptop (macOS, ARM64). One unpinned run per row,
 no repetition, no comparand: **development figures, not a deciding measurement** (tracker #1169).

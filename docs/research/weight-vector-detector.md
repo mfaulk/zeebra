@@ -1,5 +1,7 @@
 # Weight vectors: inputs that already are a basis, and weighted grading (#1192, laptop stage)
 
+**Verdict:** rejected — default routing; the detector stays opt-in
+
 **Measured at:** `1b0bab73` (branch `research/1192-weight-detector`, on `b364f557`),
 `examples/weight_detector_study.rs` in release, `lto=thin`, `codegen-units=16`, one process, on a
 macOS M4 Pro laptop, **unpinned, development only**. Every figure in §§3–5 is a count and does

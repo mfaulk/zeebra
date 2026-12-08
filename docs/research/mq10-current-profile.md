@@ -1,5 +1,7 @@
 # Current-default MQ10 profile (#709)
 
+**Verdict:** reference — historical F4 elimination profile
+
 **Measured at:** `5409f2bf`, 2026-11-12, after merging #705, #707 and #708
 (`main` at `832a53d1`). Native cycle sampling uses `a7a11368`; only the campaign
 runner and report changed, and the Rust executable has the same SHA-256. Production F4 code

@@ -1,5 +1,7 @@
 # Signature prefix, then Monte Carlo F4: the handover is rejected (#1324)
 
+**Verdict:** rejected. The handover failed the development count at every tested boundary.
+
 **Status:** M36 package D. Rejected on the development count; the bench-host read was not spent.
 The entry point stays as a research function (`research-sigf4`), not a route.
 **Measured at:** `8c4de347` (tag `measured/1324-handover`), `cargo build --release --features

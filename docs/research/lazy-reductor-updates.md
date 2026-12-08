@@ -1,5 +1,7 @@
 # Lazy, signature-safe updates for a tail-reduced reductor store (#1197)
 
+**Verdict:** rejected for adopting the store on these shapes. Lazy upkeep reduces update volume but leaves the net verdict negative.
+
 **Status:** done. **Recommendation: if a store is built, update lazily, keep a few batches, and
 do not adopt M5GB's signature flags.** A lazy store does 17–35% of an eager store's updates, and
 24–35% of invalidated entries are reused, so the stop rule (fewer than about 3% reused) is not met.

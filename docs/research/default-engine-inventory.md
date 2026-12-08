@@ -1,5 +1,7 @@
 # One default engine: the opt-ins and what blocks each (#1354, item 1)
 
+**Verdict:** superseded by [the default-engine decision](m40-d-default-engine.md) for shipping defaults. The inventory records the pre-adoption tree.
+
 **Options read at:** `acdce5362b3a836b90615a57f0c07c34a6c412db`.
 **Measured at:** unrecorded: nothing was timed for this note. Every figure is quoted from its linked
 source, which names its own commit, so figures in different rows were taken on different engines and

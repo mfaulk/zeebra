@@ -1,5 +1,7 @@
 # M37 at Z0: the scores, the memory baseline and the row targets (#1424)
 
+**Verdict:** reference. Records the M37 score and memory baselines.
+
 **Status:** M37 package A. E64 is missed on one row, Noon-9. E31 is missed on every row but
 Noon-10. M is missed on every memory row. The memory gate is fixed in §4.
 **Measured at:** Zeebra `3778ffd4` (tag `measured/1424-z0`), `m34_matrix` built from `git archive`

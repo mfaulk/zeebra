@@ -1,5 +1,7 @@
 # M30-S3: bounded signature-F4 prototype — results (#857)
 
+**Verdict:** rejected under M30's entry gate. Both bounded designs agreed algebraically and neither met that milestone's speed threshold.
+
 **Status:** complete, 2026-11-17. Both designs the RFC allows were built, and both are correct on
 every corpus output. The predeclared #858 entry threshold on the primary instance is **not met**.
 **Measured at:** `2d589a80` (design 1, `sig_f4_study`) and `7d85eee5` (design 2,

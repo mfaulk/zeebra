@@ -1,5 +1,7 @@
 # A run test that crosses reducer signatures: counted, and rejected (#1319)
 
+**Verdict:** rejected. Cross-reducer run counting failed the prototype gate.
+
 **Status:** M36 package C, the count. The #1296 rule is not met, so the signature Monte Carlo
 prototype (#1323) is not built.
 **Measured at:** `695f82a1` (tag `measured/1319-cross-reducer`). Deterministic counts only, no

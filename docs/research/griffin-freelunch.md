@@ -1,5 +1,7 @@
 # Griffin and the Algebraic FreeLunch: what a free Gröbner basis costs Zeebra
 
+**Verdict:** adopted for weighted monomial order support. The measured fixture and the corrected tie-break are recorded in §10.
+
 **Measured at:** publication bound `63180dcf`…`5ebb5165` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 

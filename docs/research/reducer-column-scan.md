@@ -1,5 +1,7 @@
 # A column scan in the signature engine's field reducer (#1407)
 
+**Verdict:** adopted — default signature field-reducer column scan
+
 **Status:** shipped, on by default (`SigF4Options::column_scan`). The basis is unchanged.
 
 **Measured at:** `49897681` (tag `measured/1407-column-scan`), `examples/m34_matrix.rs` built with

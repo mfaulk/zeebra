@@ -1,5 +1,7 @@
 # Proposal: a ZDD equivalence checker over structured Boolean circuits (#1211)
 
+**Verdict:** pending. The ZDD equivalence proposal awaits acceptance.
+
 **Status:** proposal, 2026-11-27. **Not accepted.** The owner decides whether to accept it. No code
 is written until then, and acceptance authorizes only the bounded prototype and measurement in §8.
 **Measured at:** not measured here. Every figure below is quoted from #1168's note, which was measured

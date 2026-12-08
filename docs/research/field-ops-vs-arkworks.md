@@ -1,5 +1,7 @@
 # Field operations, transforms and polynomials against arkworks: a laptop development read (#1364)
 
+**Verdict:** pending. The development comparison awaits the pinned bench-host read.
+
 **Measured at:** stage 1 at `3cc32d41` (`src/` as on `origin/main`; the harness,
 `examples/field_vs_arkworks.rs`, is the only addition). Stages 3–4 at `f2ca942e` for `src/`, with
 the harness `examples/poly_vs_arkworks.rs` as merged here (it has not changed since the run).

@@ -1,5 +1,7 @@
 # M32-S3: signature-basis growth and bookkeeping (#936)
 
+**Verdict:** rejected. The safe bookkeeping options missed Gate G.
+
 **Status:** complete, 2026-11-19. **Gate G fails** (§6): every sound option projects ≤ 3.1% of
 Eco-12's 16-worker wall, and Cyclic-7 cannot reach conventional F4 even with bookkeeping at zero.
 **Measured at:** `3d46b15f`, tag `measured/936-sig-basis-growth` (the `research-sigf4-usage` instrument; binary sha256 prefix

@@ -1,5 +1,7 @@
 # `Adaptive` against conventional F4: equality corpus, limit behaviour and routing audit (#1656)
 
+**Verdict:** reference. The equality corpus and limit audit support the default-engine decision.
+
 **Status:** done, 2026-12-05. M40 package D's laptop half; it feeds #1354. **No digest differs.**
 On 1,188 rows (162 cases, five orders, 1 and 4 workers) `GradedEngine::Adaptive` returns
 conventional F4's reduced basis wherever both return one. A size limit never produced a wrong

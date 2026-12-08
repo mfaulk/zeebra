@@ -1,5 +1,7 @@
 # The F4 matrix corpus: real Macaulay matrices, pinned, and whether they predict
 
+**Verdict:** adopted. The generator and pinned fingerprints serve as reusable F4 kernel fixtures.
+
 **Measured at:** `395ba5e0` for the eighteen-entry capture costs in §4.2 (#640).
 The older kernel timings below retain their original provenance:
 

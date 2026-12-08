@@ -1,5 +1,7 @@
 # M33-0: F0 baseline cohort, competitive scoreboard and cost model (#966)
 
+**Verdict:** reference. Frozen M33 baseline, comparand identities and timed-region data.
+
 **Status:** complete, 2026-11-21 (#966 deliverables 6–9). Part 1 (timed region, pins, census,
 held-out draw) is [`research/m33-baseline/README.md`](../../research/m33-baseline/README.md) §§1–4.
 **Measured at:** F0 `31e334bd` (tag `measured/966-f0`), built as `git archive 9d6f16e4` (tag

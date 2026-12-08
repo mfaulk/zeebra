@@ -1,5 +1,7 @@
 # Dedicated Montgomery squaring for the 4-limb fields (#1365)
 
+**Verdict:** adopted. Montgomery squaring uses the dedicated eight-limb square.
+
 **Measured at:** `92ebf260`, `cargo run --release --example field_square`, five fresh processes,
 2026-11-30 UTC, on an Apple M4 Pro laptop (aarch64) under a load average of about 6. This is a
 laptop reading: the deciding timings for the gate belong on the bench host (x86-64), where they

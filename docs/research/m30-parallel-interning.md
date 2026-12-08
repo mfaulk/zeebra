@@ -1,5 +1,7 @@
 # M30-P2: deterministic parallel monomial interning and dispatch (#860), integrated by #861
 
+**Verdict:** adopted. Parallel symbolic interning shipped as the conventional F4 default after the RSS gate.
+
 **Measured at:** `514cada9` (the `intern` and `live` suites; executable SHA-256 `c6e9b6d3…`), and
 `bcf5af6a` for the retained first `intern` pass (`intern-seed512`). Both heads' production source
 outside `research-work` is the M30 freeze `4f5784c5` plus a refactor of one call site that compiles

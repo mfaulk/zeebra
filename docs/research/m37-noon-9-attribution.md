@@ -1,5 +1,7 @@
 # Noon-9 against Noon-10: where the reversal comes from (#1416)
 
+**Verdict:** reference. Attributes Noon-9 to symbolic preprocessing and motivates the reducer-search follow-up.
+
 **Status:** M37 package C. Attribution only, no source change. Follow-up: #1434.
 **Measured at:** Zeebra `41a6f456` (`origin/main`), `sig_f4_study` built with
 `--profile release-fat --features research-sigf4`; grobx 0.155.1 at `8005a2a1` through

@@ -1,5 +1,7 @@
 # The four-row band on aarch64: the fallback step loses on Katsura, a NEON step gains (#1640)
 
+**Verdict:** adopted. The aarch64 band uses the NEON step.
+
 **Measured at:** `55a8b08c` (tag `measured/1640-band-neon`, `main` at `55320494` plus the NEON
 step), `examples/m34_matrix`, binary SHA-256 `1c3abb99b90de115…`; and `main` at `55320494`,
 `dae80a3acd0f0560…`. Both built `CARGO_INCREMENTAL=0 cargo build --release --locked` (Thin LTO,

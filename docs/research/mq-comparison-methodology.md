@@ -1,5 +1,7 @@
 # MQ solver comparison methodology, and the F4 baseline column
 
+**Verdict:** reference. Records the comparison protocol for unlike MQ solver outputs.
+
 **Measured at:** not measured here — every figure is quoted from the record that produced it, and
 cited there. §7's baseline table transcribed `research/scoreboard/runs/` and `fukuoka-mq.md` §4
 (both moved out in #668); the external figures in §6 are published attacks' own reported times.

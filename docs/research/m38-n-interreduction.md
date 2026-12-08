@@ -1,5 +1,7 @@
 # M38 N, laptop stage: final interreduction on lane words at 31 bits (#1571)
 
+**Verdict:** rejected. The 31-bit interreduction lane stays off after only dense MQ met the M38 go rule.
+
 **Status:** laptop stage done, 2026-12-03. The go-rule check and any pinned read are the bench
 host's (§6).
 **Measured at:** `8f1bcbaa` (`main` at `a70aa22a` plus the switch). `sig_f4_study` built with

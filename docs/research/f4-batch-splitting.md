@@ -1,5 +1,7 @@
 # Bounded F4 construction retry study
 
+**Verdict:** rejected for production adoption of this scheduler. The bounded recovery results warrant a separate design proposal.
+
 **Baseline source:** `a33a192e819f3ed63fed20b6e3df1445cd0fb1f7`.
 
 **Measured at:** `f1158dbad91cb648f3560feaea4209efc28157a4` on 2026-11-13 UTC.

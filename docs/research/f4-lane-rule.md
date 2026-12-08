@@ -1,5 +1,7 @@
 # A per-batch rule for conventional F4's lane pass (#1308)
 
+**Verdict:** pending. The laptop passed the controls for the per-batch rule. Default adoption awaits the pinned read.
+
 **Status:** the laptop stage: the counter, the rule, its tests and a laptop control table.
 `prime31_lane` and `prime64_lane` stay off at every preset until a bench-host §9.1 read.
 **Measured at:** Zeebra `a82d2357`, `sig_f4_study` built `--release --features research-sigf4` with

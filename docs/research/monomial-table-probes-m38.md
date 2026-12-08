@@ -1,5 +1,7 @@
 # Monomial-table probes re-taken on M38's `main`: counts, prefetch behind a switch (#1410)
 
+**Verdict:** pending. The rolling prefetch arms still need the issue's 16-worker pinned test.
+
 **Status:** laptop stage, 2026-12-03. A direction, not a result. The 16-worker accept read and the
 x86 miss counters belong to the bench host (§6). **Laptop verdict: no-go for the 3% bar. The
 lookup is still a meaningful share, but no prefetch arm moves the whole call by more than 1.5%.**

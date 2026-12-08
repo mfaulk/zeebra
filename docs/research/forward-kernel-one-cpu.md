@@ -1,5 +1,7 @@
 # The concurrent forward kernel at one CPU: the same arithmetic as the serial kernel (#894)
 
+**Verdict:** rejected. The concurrent algorithm does the same work at one worker, so the worker clamp stands.
+
 **Measured at:** `63696c08` plus `examples/forward_kernel_study.rs` from this branch, which adds no
 library code. Neither forward kernel has changed since `b1d8e36a`, the build #894 measured:
 `git diff b1d8e36a 63696c08` is empty for `src/linalg/dense/accumulator.rs`,

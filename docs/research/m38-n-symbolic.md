@@ -1,5 +1,7 @@
 # M38 N: symbolic preprocessing at 31 bits, and packed monomial keys (#1569)
 
+**Verdict:** rejected. Packed symbolic keys missed the pinned adoption bar.
+
 **Status:** done, 2026-12-04. **Rejected on the bench host: the switch stays off.** The pinned
 read has the call 1.03–1.08× faster on the nine scored rows at 2³¹ − 1, but no family has every
 row at 1.05×, and the plan's §6 needs two (§7). Nothing is slower: the 64-bit rows gain

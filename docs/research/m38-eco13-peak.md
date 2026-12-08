@@ -1,5 +1,7 @@
 # Eco-13's peak after shared coefficients: two-byte reducer columns (#1542)
 
+**Verdict:** pending. The two-byte column switch is opt-in. The 64-bit heap result needs pinned validation and the 31-bit design misses its cut.
+
 **Status:** laptop stage done, 2026-12-03. **The count: two-byte columns bring Eco-13 inside
 1.5 × grobx at 2⁶⁴ − 59; neither of the issue's two parts, nor both, cuts 20% at 2³¹ − 1.** The
 accept needs both, so it cannot be met by these parts. Built: `SigF4Options::narrow_columns`, off by

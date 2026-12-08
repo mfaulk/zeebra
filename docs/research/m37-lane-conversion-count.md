@@ -1,5 +1,7 @@
 # M37 B1, step 1: what the 31-bit lane converts and what stays off it (#1414)
 
+**Verdict:** rejected. The conversion and off-lane shares miss the threshold for per-call coefficient work.
+
 **Status:** count done, 2026-12-01. **The go rule is not met: no-go for per-call coefficient
 storage as specified.** The counted ceiling is 3.6–7.7% of the call on the five rows, against 15%
 on two families. The lane's sparse arm is where the 31-bit rows spend their time.

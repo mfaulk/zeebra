@@ -1,5 +1,7 @@
 # Splitting the crate into a workspace: design note (#1302)
 
+**Verdict:** pending — measure the harness split before further changes
+
 **Measured at:** `4ab03cca`, 2026-12-02: the module graph and the build times. Apple M4 Pro
 laptop (arm64, 14 cores), rustc 1.95.0, shared and unpinned, load 4–10. Not the bench host.
 **Scripts:** [`research/1302-workspace-split/`](../../research/1302-workspace-split/README.md).

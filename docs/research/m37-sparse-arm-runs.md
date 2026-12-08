@@ -1,5 +1,7 @@
 # M37 B, corrective iteration, step 1: the 31-bit lane's sparse arm in consecutive runs (#1438)
 
+**Verdict:** rejected. The sparse-arm run bound supports a gain on at most one family, short of the two-family adoption rule.
+
 **Status:** census done, 2026-12-01. **The go rule is met to the letter, on Katsura and dense MQ,
 and the prototype is not built.** Dense MQ passes on a sparse arm that is 3% of its call, so only
 Katsura could reach the acceptance's 1.2×. The issue also sequences the prototype after #1407,

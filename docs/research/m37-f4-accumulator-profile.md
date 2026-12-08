@@ -1,5 +1,7 @@
 # Conventional F4's accumulator share, and the 64-bit lane (#1409)
 
+**Verdict:** pending. The conventional F4 64-bit lane is opt-in pending a pinned read and memory bound.
+
 **Status:** the laptop stage. The profile decides the issue's gate, and the 64-bit lane is ported
 as an opt-in option. The deciding read on the bench host, and any default change, remain.
 **Measured at:** Zeebra `c2cb9c26` (profile) and `c69dfa1a` (lane A/B), built `--release

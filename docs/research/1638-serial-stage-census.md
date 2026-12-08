@@ -1,5 +1,7 @@
 # Final interreduction and bookkeeping: what waits on what (#1638)
 
+**Verdict:** reference. The census bounds parallel interreduction and bookkeeping.
+
 **Status:** counted 2026-12-05. A count, not a build. Both stages have independent units, and
 neither has a dependency chain. Final interreduction's sweep is independent seed by seed, and on
 dense MQ-12 the stage bounds at 0.14 of its one-thread time on 8 workers. Bookkeeping's pair

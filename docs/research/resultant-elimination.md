@@ -1,5 +1,7 @@
 # Elimination that is not a Gröbner basis: a resultant on the registered CICO slices
 
+**Verdict:** reference — historical resultant experiments and their corrections
+
 **Measured at:** publication bound `2b8aa354`…`43ff9fa4` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 §6.13.1 alone is measured at `a0ddb56d`.

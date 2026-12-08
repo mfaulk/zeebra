@@ -1,5 +1,7 @@
 # Sagebrush at `86d9f1c7`: what the engine is, how mature it is, and what reuse would cost
 
+**Verdict:** reference — source, maturity and licensing survey
+
 Source study for #266, read at the commit Zeebra measures against:
 **`86d9f1c787030752dcaab1ddb8d99cf1b7fa5e1b`**, dated 2026-11-06, cloned by
 `tools/external/provision.sh`. Every `path:line` below is relative to the repository root and was

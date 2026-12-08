@@ -1,5 +1,7 @@
 # Linear generators across the corpora: a count, and what substituting them does (#1421)
 
+**Verdict:** rejected. Linear substitution did not earn a stage within M37. Broader cohorts were studied separately.
+
 **Measured at:** `41a6f456`, plus this note's harness (`examples/linear_generator_count.rs`), which
 adds no library code. **Every figure is a count**, so none depends on the machine or the build
 profile, and no clock is reported. **Evidence:**

@@ -1,5 +1,7 @@
 # M38 R, step 1: runs of 4 to 7 and the per-run overhead of a segmented pivot (#1584)
 
+**Verdict:** rejected. Short runs cannot amortize the per-run overhead under the go rule.
+
 **Status:** count done, 2026-12-03. **The go rule is not met: reject.** With runs of 4 to 7 going
 2× faster and the counted per-run overhead charged, the bound reaches 1.10× on Eco only (1.114×
 on the shipped loop, 1.091× on top of an S step at 1.25×). Katsura-12 and Chandrasekhar-H 12 stay
