@@ -10,7 +10,7 @@ bin="${CARGO_TARGET_DIR:-target}/release/examples"
 tools/campaign_manifest.py check --bin "$bin" --air "$fixture_dir"
 tools/campaign_manifest.py catalog --bin "$bin" --air "$fixture_dir" \
   --row poseidon2-air-chain-1@babybear > air.json
-tools/corpus_lineage.py validate air.json
+python3 tools/corpus_lineage.py validate air.json
 "$bin/m34_matrix" --catalog air.json --id poseidon2-air-chain-1@babybear \
   --task gb --engine f4 --workers 1 --wall-s 60 --stages
 ```
