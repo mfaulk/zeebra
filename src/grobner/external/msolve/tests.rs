@@ -1,0 +1,1939 @@
+use super::{
+    computational_datum, eliminant_answer, failure_from_log, input_file, leading_monomial,
+    parse_basis, parse_list, parse_parametrization, parse_stages, render_eliminant,
+    unknown_identifier, MsolveSolver, Parametrization, MAX_CHARACTERISTIC,
+    MAX_CHARACTERISTIC_ELIMINANT, MAX_STAGES,
+};
+use crate::{
+    fields::PrimeFieldElement64,
+    grobner::{
+        benchmark_systems::{cyclic, katsura},
+        differential::monomial_to_string,
+        external::{
+            corpus, ExternalSolver, FieldSpec, Instance, Invariants, Limits, Measurement,
+            RunFailure, RunReport, RunStatus, Support, Task, Unsupported, REFERENCE_CHARACTERISTIC,
+        },
+        f4, f4_with_options, F4Limits, F4Options,
+    },
+    FiniteField, MonomialOrder, MultivariatePolynomial,
+};
+use std::time::Duration;
+
+const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+/// The corpus's reference field, `2^31 - 1`. Also msolve's own ceiling less one, so the basis
+/// fixtures pin that the top of the supported range works — and it is **above** the eliminant
+/// ceiling, which is why the eliminant rungs use `P30`.
+const P31: u64 = REFERENCE_CHARACTERISTIC;
+/// The corpus's reference field type, for recomputing a rung's basis in Zeebra.
+type Reference = PrimeFieldElement64<REFERENCE_CHARACTERISTIC>;
+/// The prime the recorded parametrization fixtures were taken over, `2^30 + 3`. Below
+/// [`MAX_CHARACTERISTIC_ELIMINANT`], which `P31` is not.
+///
+/// Taken from the corpus rather than written again: the corpus generates over the prime it
+/// declares, so a rung at a prime the corpus has no compiled field for is `None` — and a
+/// literal here would make that a panic in these tests instead of a build error.
+const P30: u64 = corpus::ALTERNATE_CHARACTERISTIC;
+
+// ---------------------------------------------------------------------------------------
+// Fixtures. Every one is **verbatim output of msolve 0.11.0** on this machine, captured on
+// 2026-11-06 from an input file this adapter's own `input_file` generated. Recorded rather
+// than re-run so that the parse, the normalization and the agreement with Zeebra are all
+// tested in CI with no msolve installed.
+// ---------------------------------------------------------------------------------------
+
+/// `msolve -g 2` on **the corpus's `katsura-4`** at [`REFERENCE_CHARACTERISTIC`], the exact
+/// instance #263's sweep will run — digest `825a3aa54e15…`, matching `corpus::ladder`'s frozen
+/// value. Captured from `input_file(corpus::instance("katsura-4", ..))`.
+const KATSURA_4_BASIS: &str = "\
+#Reduced Groebner basis data
+#---
+#field characteristic: 2147483647
+#variable order:       x1, x2, x3, x4
+#monomial order:       graded reverse lexicographical
+#length of basis:      7 elements sorted by increasing leading monomials
+#---
+[1*x1^1+2*x2^1+2*x3^1+2*x4^1+2147483646,
+1*x3^2+2*x2^1*x4^1+920350139*x3^1*x4^1+306783382*x4^2+306783378*x2^1+1227133512*x3^1+613566755*x4^1,
+1*x2^1*x3^1+2147483645*x2^1*x4^1+613566753*x3^1*x4^1+920350131*x4^2+1994091958*x2^1+1533916891*x3^1+1840700270*x4^1,
+1*x2^2+2*x2^1*x4^1+1840700270*x3^1*x4^1+613566758*x4^2+613566756*x2^1+306783378*x3^1+1227133512*x4^1,
+1*x3^1*x4^2+1908874354*x4^3+119304647*x2^1*x4^1+2120971503*x3^1*x4^1+318145725*x4^2+1391887549*x2^1+888156817*x3^1+636291451*x4^1,
+1*x2^1*x4^2+715827882*x4^3+238609294*x2^1*x4^1+1391887549*x3^1*x4^1+1908874353*x4^2+1133394147*x2^1+1511192196*x3^1,
+1*x4^4+1349709138*x4^3+1819697142*x2^1*x4^1+1238170675*x3^1*x4^1+1345692147*x4^2+440061417*x2^1+755127449*x3^1+912660465*x4^1]:
+";
+
+/// `msolve -g 2` on **the corpus's `cyclic-4`** at [`REFERENCE_CHARACTERISTIC`], digest
+/// `e1d8d59448b3…`.
+///
+/// cyclic-4 is **positive-dimensional** (`benchmark_systems.rs:10-15`), which does not stop it
+/// having a perfectly good grevlex basis — it stops it having an eliminant, which is a
+/// separate fixture below.
+const CYCLIC_4_BASIS: &str = "\
+#Reduced Groebner basis data
+#---
+#field characteristic: 2147483647
+#variable order:       x1, x2, x3, x4
+#monomial order:       graded reverse lexicographical
+#length of basis:      7 elements sorted by increasing leading monomials
+#---
+[1*x1^1+1*x2^1+1*x3^1+1*x4^1,
+1*x2^2+2*x2^1*x4^1+1*x4^2,
+1*x2^1*x3^2+1*x3^2*x4^1+2147483646*x2^1*x4^2+2147483646*x4^3,
+1*x2^1*x3^1*x4^2+1*x3^2*x4^2+2147483646*x2^1*x4^3+1*x3^1*x4^3+2147483646*x4^4+2147483646,
+1*x2^1*x4^4+1*x4^5+2147483646*x2^1+2147483646*x4^1,
+1*x3^3*x4^2+1*x3^2*x4^3+2147483646*x3^1+2147483646*x4^1,
+1*x3^2*x4^4+1*x2^1*x3^1+2147483646*x2^1*x4^1+1*x3^1*x4^1+2147483645*x4^2]:
+";
+
+/// `msolve -g 1` on `x^2*y+1, x*y^2+x+1` over `GF(1073741827)` with **`x,y`** on line 1.
+///
+/// Half of the variable-order witness: the same two generators under the other order give a
+/// basis of a different *cardinality*, so no amount of coefficient normalization could
+/// reconcile them.
+const ASYMMETRIC_X_FIRST: &str = "\
+#Leading ideal data
+#---
+#field characteristic: 1073741827
+#variable order:       x, y
+#monomial order:       graded reverse lexicographical
+#length of basis:      3 elements sorted by increasing leading monomials
+#---
+[x^1*y^1,
+x^2,
+y^3]:
+";
+
+/// The same two generators with **`y,x`** on line 1. Two leading monomials, not three.
+const ASYMMETRIC_Y_FIRST: &str = "\
+#Reduced Groebner basis data
+#---
+#field characteristic: 1073741827
+#variable order:       y, x
+#monomial order:       graded reverse lexicographical
+#length of basis:      2 elements sorted by increasing leading monomials
+#---
+[1*x^2+1073741826*y^1+1*x^1,
+1*y^2+1073741826*y^1*x^1+1]:
+";
+
+/// The default mode on `x^2-2, y-x-1` over `GF(1073741827)`: generic, so the variable list is
+/// untouched and the linear form is the last variable alone.
+const GENERIC_PARAMETRIZATION: &str = "\
+[0, [1073741827,
+2,
+2,
+['x', 'y'],
+[0, 1],
+[1,
+[[2,
+[1073741826, 1073741825, 1]],
+[0,
+[1]],
+[
+[[1,
+[1, 1073741826]]]
+]]]]]:
+";
+
+/// The default mode on the smoke system over `GF(1073741827)`.
+///
+/// **The silent failure.** Exit 0, a well-formed parametrization, and a fourth variable `A`
+/// that was never in the input — msolve's genericity recovery substituting a problem it could
+/// solve. Truncated after the eliminant, which is all the parser reads.
+const ADDED_VARIABLE_PARAMETRIZATION: &str = "\
+[0, [1073741827,
+4,
+12,
+['x', 'y', 'z', 'A'],
+[1,2,3,1],
+[1,
+[[12,
+[3083428, 62208, 1072369795, 17280, 321120, 432, 1073707323, 0, 2160, 0, 1073741755, 0, 1]],
+[0,
+[1]],
+[
+[[11,
+[311843434, 18732829, 277220721, 227251407, 410133853, 509849746, 1013921499, 597713747, 848965636, 1013763370, 376241973, 501401011]]]
+]]]]]:
+";
+
+/// The default mode on `cyclic::<4>` over `GF(1073741827)`: `-1` in the third field.
+const POSITIVE_DIMENSIONAL: &str = "[1, 4, -1, []]:\n";
+
+/// The default mode on `x-1, x-2, y-1`: the variety is empty.
+const NO_SOLUTION: &str = "[-1]:\n";
+
+/// The verbose log of `msolve -f katsura-4.ms -g 2 -v 1`, trimmed to the two blocks the
+/// adapter reads. The figures really are `0.00`: msolve's resolution is 10 ms and katsura-4
+/// takes under a millisecond, which is itself worth pinning.
+const KATSURA_4_LOG: &str = "
+---------------- TIMINGS ----------------
+overall(elapsed)        0.00 sec
+overall(cpu)            0.00 sec
+select                  0.00 sec   4.9%
+symbolic prep.          0.00 sec   5.9%
+update                  0.00 sec  35.4%
+convert                 0.00 sec  13.0%
+linear algebra          0.00 sec   8.0%
+reduce gb               0.00 sec   0.0%
+-----------------------------------------
+
+---------- COMPUTATIONAL DATA -----------
+size of basis                     7
+#terms in basis                  49
+-----------------------------------------
+";
+
+/// msolve's three `TIMINGS` writers in the order a parametrization run emits them, with the
+/// seconds scaled above the 10 ms resolution so the values can be asserted. The labels and the
+/// layout are byte-for-byte msolve's.
+const THREE_BLOCK_LOG: &str = "
+---------------- TIMINGS ----------------
+overall(elapsed)        1.50 sec
+overall(cpu)            1.50 sec
+select                  0.10 sec   3.8%
+symbolic prep.          0.20 sec   4.1%
+update                  0.30 sec  25.0%
+convert                 0.40 sec  25.4%
+linear algebra          0.50 sec   6.8%
+reduce gb               0.00 sec   0.0%
+-----------------------------------------
+
+---------- COMPUTATIONAL DATA -----------
+size of basis                    22
+-----------------------------------------
+
+
+---------------- TIMINGS ----------------
+overall(elapsed)        2.25 sec
+overall(cpu)            2.25 sec
+-----------------------------------------
+
+---------- COMPUTATIONAL DATA -----------
+degree of ideal                  32
+deg. elim. pol.                  32
+-----------------------------------------
+
+
+---------------- TIMINGS ----------------
+rational param(elapsed)         0.75 sec
+rational param(cpu)             0.75 sec
+-----------------------------------------
+";
+
+// ---------------------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------------------
+
+fn instance(name: &str, characteristic: u64, variables: &[&str], system: &[&str]) -> Instance {
+    Instance::new(
+        name,
+        "test",
+        FieldSpec::prime(characteristic),
+        variables.iter().map(|v| v.to_string()).collect(),
+        system.iter().map(|s| s.to_string()).collect(),
+        GREVLEX,
+    )
+}
+
+fn pair(characteristic: u64) -> Instance {
+    instance(
+        "pair",
+        characteristic,
+        &["x1", "x2"],
+        &["x1^2+x2", "x2^2-1"],
+    )
+}
+
+/// Where one test's scratch files go, so that a test can also assert what is *not* written.
+fn scratch_root(tag: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!(
+        "zeebra-msolve-solver-{}-{}-{:?}",
+        tag,
+        std::process::id(),
+        std::thread::current().id()
+    ))
+}
+
+fn solver(binary: &str, tag: &str) -> MsolveSolver {
+    MsolveSolver::new(binary, scratch_root(tag))
+}
+
+/// A corpus rung as the rendered [`Instance`] #263's sweep will hand msolve.
+///
+/// **Digest-identical** to the sweep's, including the `x1..xN` naming — which is the naming
+/// with the `x1`/`x10` prefix hazard in it. Separate from [`corpus_pair`] so that a caller
+/// wanting only the instance does not ask for an oracle it then discards: several rungs here
+/// are built at [`P30`], where an oracle over [`Reference`] would be over the *wrong field*.
+fn corpus_instance(name: &str, characteristic: u64) -> Instance {
+    corpus::instance(name, characteristic, GREVLEX)
+        .unwrap_or_else(|| panic!("{} is a corpus rung", name))
+}
+
+/// A corpus instance, and Zeebra's own invariants for it under grevlex.
+///
+/// Zeebra's side is computed here and now, so an agreement test is live Zeebra against
+/// recorded msolve rather than two recordings.
+///
+/// Panics if the rung has no oracle. Every caller names its rung as a literal at [`P31`], so
+/// that is a programming error rather than a gap; the ladder-wide test uses
+/// [`has_compiled_pair`] and [`zeebra_oracle`] directly, because it needs to tell a rung with
+/// no oracle from one whose oracle ran out of budget.
+fn corpus_pair(name: &str, characteristic: u64) -> (Instance, Invariants) {
+    let instance = corpus_instance(name, characteristic);
+    let invariants = zeebra_oracle(&instance).unwrap_or_else(|| {
+        panic!(
+            "no oracle for {} at characteristic {}",
+            name, characteristic
+        )
+    });
+    (instance, invariants)
+}
+
+/// The variable counts Zeebra's side has a compiled instantiation for.
+///
+/// The whole coupling this list replaces: the dispatch used to be on **family name**, so each
+/// of the twelve families #324 added needed an edit in two places before it had an oracle, and
+/// had none until someone made it. Dispatching on width means a family added at a count
+/// already here is covered with no edit at all. Only a genuinely new width needs a line — and
+/// [`zeebra_oracle`] panics rather than silently reporting "no oracle" if this list and its
+/// match ever disagree.
+const COMPILED_WIDTHS: &[usize] = &[4, 5, 6, 7, 8, 9, 10, 11, 14];
+
+/// Whether a rung can have an oracle at all, from its field and its width alone.
+///
+/// Cheap by design: it runs no F4, so the ladder-wide coverage assertion can cover all
+/// twenty-six rungs without computing a fourteen-variable basis.
+///
+/// The field check is not a formality. Parsing a rung's text into [`Reference`] reduces its
+/// coefficients modulo [`REFERENCE_CHARACTERISTIC`], so an oracle built for a rung over any
+/// other prime would be an answer to a different problem — silently.
+fn has_compiled_pair(instance: &Instance) -> bool {
+    instance.field.characteristic == REFERENCE_CHARACTERISTIC
+        && COMPILED_WIDTHS.contains(&instance.variables.len())
+}
+
+/// Zeebra's invariants for a rung, by **parsing the rung's own text**.
+///
+/// `None` for two different reasons, which [`has_compiled_pair`] separates: the rung has no
+/// oracle (another field, or an uncompiled width), or Zeebra's own F4 crossed
+/// [`ZEEBRA_ORACLE_BUDGET`]. Neither is a disagreement, and a caller must not report them as
+/// one.
+///
+/// # Why parse rather than re-instantiate the family
+///
+/// Rebuilding from `katsura::<4, _>()` *assumes* that the rendered corpus text and the typed
+/// generator agree. Parsing the text instead means **the bytes checked are the bytes every
+/// engine is handed**: the corpus renders through `polynomial_to_string` and this reads back
+/// through `parse`, so a round-trip failure in either direction surfaces as a disagreement
+/// rather than as a silently different problem.
+///
+/// That matters most for msolve. The one hazard cross-engine agreement structurally *cannot*
+/// catch is text misread identically by everything, because every engine was handed the same
+/// bytes — and `iofiles.c:57-62` has no `else`, so a factor naming a variable not on line 1 is
+/// **silently dropped**. The fourteen-variable rungs are where that is live.
+fn zeebra_oracle(instance: &Instance) -> Option<Invariants> {
+    if !has_compiled_pair(instance) {
+        return None;
+    }
+    let leading = match instance.variables.len() {
+        4 => zeebra_leading_parsed::<4>(instance),
+        5 => zeebra_leading_parsed::<5>(instance),
+        6 => zeebra_leading_parsed::<6>(instance),
+        7 => zeebra_leading_parsed::<7>(instance),
+        8 => zeebra_leading_parsed::<8>(instance),
+        9 => zeebra_leading_parsed::<9>(instance),
+        10 => zeebra_leading_parsed::<10>(instance),
+        11 => zeebra_leading_parsed::<11>(instance),
+        14 => zeebra_leading_parsed::<14>(instance),
+        // `has_compiled_pair` admitted this width, so a missing arm is a bug in this file and
+        // not a rung without an oracle. Reporting it as the latter is how a rung quietly loses
+        // its oracle, which is the recurring defect this issue exists to remove.
+        other => panic!("COMPILED_WIDTHS admits {} with no dispatch arm", other),
+    }?;
+    Some(Invariants::none().with_leading_monomials(leading))
+}
+
+/// How long Zeebra's own F4 is given per rung when it is acting as the oracle.
+///
+/// Not a measurement and not a claim about Zeebra's speed — it is the budget that keeps this
+/// test runnable. The default `F4Options` limits are *resource* bounds with `max_wall_time`
+/// unset, so a hard rung such as fourteen random quadratics in fourteen variables can grind
+/// for a long time before crossing one. An oracle slower than the tool it checks makes the
+/// test impractical to run, which is how a test stops being run and therefore stops being
+/// true. It is also symmetric with the external side, which always gets a `Limits::wall`.
+///
+/// The same budget and the same reasoning as `tests/external_comparands.rs`.
+///
+/// **It is not a reliable bound, which is why [`DEFAULT_ORACLE_WIDTH_CEILING`] exists too.**
+/// The check is cooperative and happens once per batch (`src/grobner/f4/mod.rs:416`), so a
+/// single long matrix reduction overruns it: measured here, `mq-random-10` ran past **ten
+/// minutes** under this 120-second budget. The budget still earns its place for rungs where a
+/// batch boundary arrives in time; it just cannot be the only guard.
+const ZEEBRA_ORACLE_BUDGET: Duration = Duration::from_secs(120);
+
+/// The widest rung the live ladder test builds an oracle for unless asked otherwise.
+///
+/// **A test-runtime bound, not a capability claim.** [`zeebra_oracle`] handles every width in
+/// [`COMPILED_WIDTHS`]; this only decides what one `cargo test` pays for by default, because
+/// `test_a_real_msolve_agrees_with_zeebra_on_katsura_and_cyclic` is deliberately **not**
+/// `#[ignore]`d — it runs whenever msolve is installed.
+///
+/// Measured on the provisioning machine: the rungs at or below seven variables built their
+/// oracles in **1.4 seconds in total**, while `mq-random-10` alone did not finish in ten
+/// minutes. A test that takes ten minutes stops being run, and a test that stops being run
+/// stops being true.
+///
+/// **That figure is now ~29 s, and the ceiling was kept at 7 anyway.** #424 added `cyclic-7`,
+/// which is also seven variables and about fifteen times `katsura-7`'s cost — width is a crude
+/// proxy for work, and this is where that shows. The trade was taken deliberately: `cyclic-7`
+/// is the top of the *reachable* cyclic family and the rung whose `D = 924` is the one
+/// externally published count the crate can check, so an oracle for it is worth having on every
+/// `cargo test`. Twenty-nine seconds is still two orders of magnitude inside the threshold the
+/// paragraph above sets. Lowering the ceiling to 6 would buy the time back and cost both
+/// `katsura-7`'s and `cyclic-7`'s coverage, which is the worse half of the trade.
+///
+/// `ZEEBRA_FULL_CORPUS_ORACLE=1` lifts it, for a machine that wants the eight- to
+/// fourteen-variable rungs covered. Rungs left out are **printed**, never silently dropped.
+const DEFAULT_ORACLE_WIDTH_CEILING: usize = 7;
+
+/// [`DEFAULT_ORACLE_WIDTH_CEILING`], or no ceiling when `ZEEBRA_FULL_CORPUS_ORACLE` is set.
+fn oracle_width_ceiling() -> usize {
+    if std::env::var_os("ZEEBRA_FULL_CORPUS_ORACLE").is_some() {
+        usize::MAX
+    } else {
+        DEFAULT_ORACLE_WIDTH_CEILING
+    }
+}
+
+/// The leading monomials of Zeebra's grevlex basis of `instance`, parsed from its own text.
+///
+/// `None` when Zeebra's F4 crosses one of its `F4Options` limits, including
+/// [`ZEEBRA_ORACLE_BUDGET`]. A parse failure is **not** folded into that: the corpus text is
+/// Zeebra's own rendering, so failing to read it back is a defect rather than a budget, and it
+/// panics with the offending generator.
+fn zeebra_leading_parsed<const N: usize>(instance: &Instance) -> Option<Vec<String>> {
+    let names: Vec<&str> = instance.variable_refs();
+    let fixed: [&str; N] = names.clone().try_into().ok()?;
+    let system: Vec<MultivariatePolynomial<N, Reference>> = instance
+        .system
+        .iter()
+        .map(|generator| {
+            MultivariatePolynomial::parse(generator, fixed).unwrap_or_else(|e| {
+                panic!(
+                    "Zeebra cannot parse its own corpus text {:?}: {}",
+                    generator, e
+                )
+            })
+        })
+        .collect();
+    let options = F4Options {
+        limits: F4Limits {
+            max_wall_time: Some(ZEEBRA_ORACLE_BUDGET),
+            ..F4Limits::default()
+        },
+        ..F4Options::default()
+    };
+    let (basis, _statistics) = f4_with_options(&system, GREVLEX, &options).ok()?;
+    Some(
+        basis
+            .iter()
+            .map(|p| monomial_to_string(&p.leading_monomial(GREVLEX), &names))
+            .collect(),
+    )
+}
+
+/// Fixed wide-field rungs are outside this reference-field oracle's compiled pairs.
+const WITHOUT_A_COMPILED_PAIR: &[&str] = &[
+    "mq-planted-wide-6",
+    "mq-planted-wide-10",
+    "mq-planted-wide-14",
+];
+
+/// Every rung at the reference field has an oracle; only the other-field ones do not.
+///
+/// The property #345 is about. The dispatch is on **variable count**, so a family added at a
+/// width already present — 4, 5, 6, 7, 10 or 14 — is covered with no edit here, and
+/// [`WITHOUT_A_COMPILED_PAIR`] shrinks to the rungs that are genuinely out of reach. The
+/// previous dispatch was on family name, so each of the twelve families #324 added arrived
+/// with no oracle until someone wrote a match arm.
+///
+/// Deliberately checks the *decision* and not the oracle: `has_compiled_pair` reads the
+/// instance's characteristic and width, so this checks the whole ladder without running
+/// Zeebra's F4 on a fourteen-variable system.
+#[test]
+fn test_every_reference_field_rung_has_a_compiled_oracle() {
+    let mut without: Vec<&str> = Vec::new();
+    for entry in corpus::ladder() {
+        let instance = corpus_instance(entry.name, P31);
+        if !has_compiled_pair(&instance) {
+            without.push(entry.name);
+            continue;
+        }
+        assert_eq!(
+            instance.field.characteristic, P31,
+            "{}: an oracle at another field would parse into the wrong one",
+            entry.name
+        );
+        assert!(
+            COMPILED_WIDTHS.contains(&instance.variables.len()),
+            "{}: {} variables",
+            entry.name,
+            instance.variables.len()
+        );
+    }
+    without.sort_unstable();
+    let mut expected = WITHOUT_A_COMPILED_PAIR.to_vec();
+    expected.sort_unstable();
+    assert_eq!(
+        without, expected,
+        "a corpus rung gained or lost a compiled Zeebra side; see #333"
+    );
+}
+
+/// Parsing the rung's own text gives the same basis as instantiating the family in Rust.
+///
+/// The guard on replacing the route. Rebuilding from `katsura::<4, _>()` *assumes* that the
+/// rendered corpus text and the typed generator agree; parsing the text instead makes a
+/// round-trip failure in either direction show up, because the bytes parsed are the bytes
+/// every engine is handed. This asserts the two routes coincide where both exist, so the
+/// change is a strengthening rather than a substitution.
+#[test]
+fn test_the_parsed_oracle_agrees_with_the_instantiated_one() {
+    // Both sides go through `with_leading_monomials`, which sorts: the initial ideal is a
+    // *set*, so comparing print order would be comparing something that carries no meaning.
+    let instantiated = |leading: Vec<String>| Invariants::none().with_leading_monomials(leading);
+
+    let katsura_4 = corpus_instance("katsura-4", P31);
+    let refs: Vec<&str> = katsura_4.variable_refs();
+    assert_eq!(
+        zeebra_oracle(&katsura_4).expect("katsura-4 has an oracle"),
+        instantiated(zeebra_leading(&katsura::<4, Reference>(), &refs)),
+        "parsing katsura-4's text must give the basis katsura::<4> does"
+    );
+
+    let cyclic_4 = corpus_instance("cyclic-4", P31);
+    let refs: Vec<&str> = cyclic_4.variable_refs();
+    assert_eq!(
+        zeebra_oracle(&cyclic_4).expect("cyclic-4 has an oracle"),
+        instantiated(zeebra_leading(&cyclic::<4, Reference>(), &refs)),
+        "parsing cyclic-4's text must give the basis cyclic::<4> does"
+    );
+}
+
+/// The leading monomials of Zeebra's grevlex basis, rendered with `variables`.
+fn zeebra_leading<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    variables: &[&str],
+) -> Vec<String> {
+    f4(system, GREVLEX)
+        .expect("Zeebra computes a basis for a corpus rung")
+        .iter()
+        .map(|p| monomial_to_string(&p.leading_monomial(GREVLEX), variables))
+        .collect()
+}
+
+/// The msolve binary, when one is installed where the M25 provisioning puts it.
+///
+/// Returns `None` otherwise, which is how the live tests skip: CI has no msolve and must not
+/// need one, so nothing below may assert on its presence.
+fn installed_binary() -> Option<String> {
+    let path = std::path::Path::new(env!("HOME"))
+        .join(".local/opt/zeebra-ext/bin/msolve")
+        .to_string_lossy()
+        .into_owned();
+    let found = std::path::Path::new(&path).is_file().then_some(path);
+    if found.is_none() {
+        // Three outcomes, not two. A test that returns early on an absent tool is
+        // indistinguishable in the harness's output from one that ran and agreed, which is
+        // how a panic on the mq/poseidon rungs reached `main` with CI green: CI has no
+        // msolve, so the only machine that runs these for real is the one no automated
+        // check covers (#333). The line below makes "not checked" say so, and
+        // `ZEEBRA_REQUIRE_MSOLVE=1` turns absence into a failure for any environment that
+        // does have the binary and wants to assert coverage rather than hope for it.
+        // This is the same discipline `zb-claim.sh` applies to a board read and
+        // `Outcome::instead_of_a_time` applies to a row that carries no wall time.
+        eprintln!("msolve NOT CHECKED: no binary at $HOME/.local/opt/zeebra-ext/bin/msolve");
+        assert!(
+            std::env::var_os("ZEEBRA_REQUIRE_MSOLVE").is_none(),
+            "ZEEBRA_REQUIRE_MSOLVE is set and msolve is absent: coverage was asserted, \
+             not obtained"
+        );
+    }
+    found
+}
+
+// ---------------------------------------------------------------------------------------
+// Input conversion: the variable order
+// ---------------------------------------------------------------------------------------
+
+/// The input file is variables, characteristic, then one generator per line without a trailing
+/// comma — msolve's three-part format.
+#[test]
+fn test_the_input_file_has_msolves_three_parts() {
+    let text = input_file(&pair(P30));
+    assert_eq!(text, "x1,x2\n1073741827\nx1^2+x2,\nx2^2-1\n");
+    assert!(
+        !text.trim_end().ends_with(','),
+        "msolve rejects a trailing comma after the last generator"
+    );
+}
+
+/// Line 1 is the instance's variable order verbatim, because for msolve that line *is* the
+/// order.
+#[test]
+fn test_line_one_is_the_instances_variable_order_verbatim() {
+    let forward = instance("f", P30, &["x", "y", "z"], &["x+y+z"]);
+    let reversed = instance("r", P30, &["z", "y", "x"], &["x+y+z"]);
+    assert_eq!(input_file(&forward).lines().next(), Some("x,y,z"));
+    assert_eq!(input_file(&reversed).lines().next(), Some("z,y,x"));
+    // And the two are different problems to the contract as well as to msolve.
+    assert_ne!(forward.digest(), reversed.digest());
+}
+
+// ---------------------------------------------------------------------------------------
+// Leading monomials
+// ---------------------------------------------------------------------------------------
+
+/// A leading monomial drops msolve's explicit coefficient and its `^1` exponents, matching
+/// Zeebra's rendering.
+#[test]
+fn test_the_leading_monomial_is_normalized_to_zeebras_rendering() {
+    assert_eq!(leading_monomial("1*x^1*y^1+1*x^1*z^1"), "x*y");
+    assert_eq!(leading_monomial("920350139*u2^2+2*u1^1"), "u2^2");
+    assert_eq!(leading_monomial("1*u1^1*u3^12+1*u3^1"), "u1*u3^12");
+    // `-g 1` prints the same monomial with no coefficient at all.
+    assert_eq!(leading_monomial("x^1*y^1"), "x*y");
+    assert_eq!(leading_monomial("y^3"), "y^3");
+}
+
+/// A basis element that is a nonzero constant has leading monomial `1`, not the empty string.
+#[test]
+fn test_a_constant_element_has_leading_monomial_one() {
+    assert_eq!(leading_monomial("1"), "1");
+    assert_eq!(leading_monomial("1073741826"), "1");
+}
+
+// ---------------------------------------------------------------------------------------
+// The variable-order hazard, which is the whole point
+// ---------------------------------------------------------------------------------------
+
+/// The same two generators give bases of **different cardinality** under a permuted variable
+/// order, so a wrong order cannot be rescued by normalizing coefficients.
+///
+/// Both sides are recorded msolve output. This is the witness the adapter's order handling is
+/// defended by: three leading monomials under `x > y`, two under `y > x`.
+#[test]
+fn test_an_asymmetric_system_has_a_different_basis_under_a_permuted_order() {
+    let x_first = instance("asym", P30, &["x", "y"], &["x^2*y+1", "x*y^2+x+1"]);
+    let y_first = instance("asym", P30, &["y", "x"], &["x^2*y+1", "x*y^2+x+1"]);
+
+    let under_x = parse_basis(ASYMMETRIC_X_FIRST, &x_first, "").expect("x-first parses");
+    let under_y = parse_basis(ASYMMETRIC_Y_FIRST, &y_first, "").expect("y-first parses");
+
+    assert_eq!(
+        under_x.invariants.leading_monomials,
+        Some(vec![
+            "x*y".to_string(),
+            "x^2".to_string(),
+            "y^3".to_string()
+        ])
+    );
+    assert_eq!(
+        under_y.invariants.leading_monomials,
+        Some(vec!["x^2".to_string(), "y^2".to_string()])
+    );
+    assert_eq!(under_x.invariants.basis_cardinality, Some(3));
+    assert_eq!(under_y.invariants.basis_cardinality, Some(2));
+
+    // The invariants genuinely disagree, and on something both sides reported.
+    let disagreements = under_x.invariants.agree(&under_y.invariants);
+    assert!(under_x.invariants.overlap(&under_y.invariants) > 0);
+    assert!(
+        !disagreements.is_empty(),
+        "a permuted variable order must be visible as a disagreement"
+    );
+}
+
+/// A header reporting a variable order other than the instance's is rejected, never parsed.
+///
+/// The structural defence: even if the input file were written wrong, msolve's echo of the
+/// order it used does not match, and the run becomes a failure rather than an incomparable
+/// basis.
+#[test]
+fn test_a_basis_whose_header_reports_another_variable_order_is_rejected() {
+    // The y-first output offered against an x-first instance.
+    let x_first = instance("asym", P30, &["x", "y"], &["x^2*y+1", "x*y^2+x+1"]);
+    match parse_basis(ASYMMETRIC_Y_FIRST, &x_first, "") {
+        Err(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains("variable order"), "got {:?}", detail);
+            assert!(detail.contains("y, x"), "got {:?}", detail);
+        }
+        other => panic!("expected a rejected variable order, got {:?}", other),
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Agreement with Zeebra, recorded
+// ---------------------------------------------------------------------------------------
+
+/// msolve's recorded katsura-4 basis agrees with Zeebra's freshly computed one.
+///
+/// The Katsura rung of the correctness check: Zeebra runs F4 here and now, msolve's answer is
+/// the recorded fixture, and `agree` compares the leading monomials and the cardinality with a
+/// non-zero overlap asserted so the agreement is not vacuous.
+#[test]
+fn test_the_recorded_katsura_4_basis_agrees_with_zeebras() {
+    let (instance, ours) = corpus_pair("katsura-4", P31);
+    let theirs = parse_basis(KATSURA_4_BASIS, &instance, KATSURA_4_LOG)
+        .expect("the recorded katsura-4 basis parses")
+        .invariants;
+
+    assert_eq!(ours.basis_cardinality, Some(7));
+    assert!(
+        ours.overlap(&theirs) >= 2,
+        "both sides must report the leading monomials and the cardinality"
+    );
+    assert_eq!(
+        ours.agree(&theirs),
+        vec![],
+        "msolve and Zeebra must agree on katsura-4"
+    );
+}
+
+/// msolve's recorded cyclic-4 basis agrees with Zeebra's freshly computed one.
+///
+/// The Cyclic rung. cyclic-4 is positive-dimensional, which is a fact about its *eliminant*
+/// and not about its grevlex basis — both engines produce the same seven leading monomials.
+#[test]
+fn test_the_recorded_cyclic_4_basis_agrees_with_zeebras() {
+    let (instance, ours) = corpus_pair("cyclic-4", P31);
+    let theirs = parse_basis(CYCLIC_4_BASIS, &instance, "")
+        .expect("the recorded cyclic-4 basis parses")
+        .invariants;
+
+    assert_eq!(ours.basis_cardinality, Some(7));
+    assert!(ours.overlap(&theirs) >= 2);
+    assert_eq!(
+        ours.agree(&theirs),
+        vec![],
+        "msolve and Zeebra must agree on cyclic-4"
+    );
+}
+
+/// msolve's katsura convention is Zeebra's: `katN` is **N variables**, not `n + 1`.
+///
+/// Pinned because external tools differ on it and `katsura::<N, F>()` is N = n + 1 variables
+/// (`benchmark_systems.rs:54-66`). msolve's shipped `input_files/kat6-31.ms` declares
+/// `x1..x6` — six variables — and its first equation is the linear one, matching
+/// `katsura::<6, F>()` term for term under `x_{j+1} = u_j`. So the two agree on the variable
+/// count for a given label and a row named `katsura-6` means the same system to both.
+#[test]
+fn test_the_katsura_convention_is_the_variable_count() {
+    assert_eq!(
+        katsura::<4, Reference>().len(),
+        4,
+        "katsura::<4> is four equations"
+    );
+    let instance = corpus_instance("katsura-4", P31);
+    assert_eq!(instance.variables.len(), 4);
+    // And msolve's echo of that input agrees it read four variables, under the corpus's own
+    // `x1..xN` naming.
+    assert_eq!(
+        super::header(KATSURA_4_BASIS, "variable order"),
+        Some("x1, x2, x3, x4".to_string())
+    );
+}
+
+// ---------------------------------------------------------------------------------------
+// Header and list defences
+// ---------------------------------------------------------------------------------------
+
+/// A header characteristic that disagrees with the input file is self-inconsistent.
+#[test]
+fn test_a_header_characteristic_that_disagrees_is_self_inconsistent() {
+    let wrong = instance("katsura-4", P30, &["x1", "x2", "x3", "x4"], &["x1"]);
+    match parse_basis(KATSURA_4_BASIS, &wrong, "") {
+        Err(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains("characteristic"), "got {:?}", detail)
+        }
+        other => panic!("expected self-inconsistent, got {:?}", other),
+    }
+}
+
+/// A monomial-order header that is not plain grevlex is rejected.
+///
+/// `-e` makes msolve print an elimination-order line instead (`iofiles.c:212-218`), and a
+/// two-block order is not the order the instance declared.
+#[test]
+fn test_an_elimination_order_header_is_rejected() {
+    let elimination = KATSURA_4_BASIS.replace(
+        "#monomial order:       graded reverse lexicographical",
+        "#monomial order:       eliminating first variable, blocks: graded reverse lexicographical",
+    );
+    let instance = corpus_instance("katsura-4", P31);
+    match parse_basis(&elimination, &instance, "") {
+        Err(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains("monomial order"), "got {:?}", detail)
+        }
+        other => panic!("expected self-inconsistent, got {:?}", other),
+    }
+}
+
+/// A declared basis length that disagrees with the list is self-inconsistent.
+#[test]
+fn test_a_declared_length_that_disagrees_with_the_list_is_rejected() {
+    let lying = KATSURA_4_BASIS.replace("7 elements", "9 elements");
+    let instance = corpus_instance("katsura-4", P31);
+    match parse_basis(&lying, &instance, "") {
+        Err(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains("declares 9"), "got {:?}", detail)
+        }
+        other => panic!("expected self-inconsistent, got {:?}", other),
+    }
+}
+
+/// A verbose `size of basis` that disagrees with the output file is self-inconsistent.
+///
+/// msolve's two independent routes to the same number: the printer walks the basis, while
+/// `size of basis` comes from `get_final_statistics`. A disagreement is the tool contradicting
+/// itself and nothing may be concluded from the run.
+#[test]
+fn test_a_verbose_basis_size_that_disagrees_is_self_inconsistent() {
+    let lying = KATSURA_4_LOG.replace("size of basis                     7", "size of basis 9");
+    let instance = corpus_instance("katsura-4", P31);
+    match parse_basis(KATSURA_4_BASIS, &instance, &lying) {
+        Err(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains("verbose log"), "got {:?}", detail)
+        }
+        other => panic!("expected self-inconsistent, got {:?}", other),
+    }
+}
+
+/// A basis list without its closing `]:` is a truncated write, not a short basis.
+#[test]
+fn test_a_truncated_basis_list_is_a_missing_marker() {
+    // Drop the final element, and with it the closing `]:` — exactly what a process killed
+    // mid-write leaves behind.
+    let truncated = KATSURA_4_BASIS
+        .rsplit_once(",\n")
+        .map(|(head, _)| head.to_string())
+        .expect("the fixture has more than one element");
+    assert!(!truncated.contains("]:"));
+    assert!(matches!(
+        parse_list(&truncated),
+        Err(RunFailure::MissingMarker { .. })
+    ));
+}
+
+/// The singular `1 element` header parses, because msolve writes it without the trailing
+/// clause (`iofiles.c:216-220`).
+#[test]
+fn test_a_one_element_basis_header_parses() {
+    let single = "\
+#Reduced Groebner basis data
+#---
+#field characteristic: 1073741827
+#variable order:       x1, x2
+#monomial order:       graded reverse lexicographical
+#length of basis:      1 element
+#---
+[1]:
+";
+    let answer = parse_basis(single, &pair(P30), "").expect("a one-element basis parses");
+    assert_eq!(answer.invariants.basis_cardinality, Some(1));
+    assert_eq!(
+        answer.invariants.leading_monomials,
+        Some(vec!["1".to_string()])
+    );
+}
+
+// ---------------------------------------------------------------------------------------
+// The parametrization, and the silent failure
+// ---------------------------------------------------------------------------------------
+
+/// `[-1]:` is recognised as an empty variety rather than parsed as a basis.
+#[test]
+fn test_the_no_solution_output_is_recognised() {
+    assert_eq!(
+        parse_parametrization(NO_SOLUTION),
+        Ok(Parametrization::NoSolution)
+    );
+}
+
+/// `[1, nvars, -1, []]:` is recognised as positive-dimensional.
+#[test]
+fn test_the_positive_dimensional_output_is_recognised() {
+    assert_eq!(
+        parse_parametrization(POSITIVE_DIMENSIONAL),
+        Ok(Parametrization::PositiveDimensional)
+    );
+}
+
+/// cyclic-4's eliminant request fails with the reason, because the ideal is not
+/// zero-dimensional — recorded rather than assumed from Zeebra's classification.
+#[test]
+fn test_cyclic_4_has_no_eliminant_and_says_why() {
+    let instance = corpus_instance("cyclic-4", P30);
+    // The corpus agrees it is not zero-dimensional, which is why the rung is there.
+    assert!(corpus::ladder()
+        .iter()
+        .any(|e| e.name == "cyclic-4" && !e.zero_dimensional));
+    let parsed = parse_parametrization(POSITIVE_DIMENSIONAL).expect("parses");
+    match eliminant_answer(parsed, &instance, "") {
+        Err(RunFailure::Reported { message }) => {
+            assert!(
+                message.contains("not zero-dimensional"),
+                "got {:?}",
+                message
+            )
+        }
+        other => panic!("expected a reported failure, got {:?}", other),
+    }
+}
+
+/// A generic parametrization yields the quotient dimension, the eliminant degree and the
+/// eliminant itself.
+#[test]
+fn test_a_generic_parametrization_yields_the_eliminant() {
+    let instance = instance("gen", P30, &["x", "y"], &["x^2-2", "y-x-1"]);
+    let parsed = parse_parametrization(GENERIC_PARAMETRIZATION).expect("parses");
+    let answer = eliminant_answer(
+        parsed,
+        &instance,
+        THREE_BLOCK_LOG.replace("32", "2").as_str(),
+    )
+    .expect("a generic parametrization is an answer");
+    assert_eq!(answer.invariants.quotient_dimension, Some(2));
+    assert_eq!(answer.invariants.eliminant_degree, Some(2));
+    // Coefficients ascending in msolve, descending here: y^2 - 2y - 1 over GF(1073741827).
+    assert_eq!(
+        answer.eliminant.as_deref(),
+        Some("y^2+1073741825*y+1073741826")
+    );
+}
+
+/// **The silent failure mode.** An added variable is a failure, never a `Complete` answer.
+///
+/// msolve exits 0 and writes a well-formed parametrization of an ideal it augmented with a
+/// random linear form in a new variable `A`. The only signal is the output's variable list,
+/// and this asserts the adapter reads it.
+#[test]
+fn test_an_added_variable_is_a_failure_and_never_an_answer() {
+    let smoke = instance(
+        "smoke",
+        P30,
+        &["x", "y", "z"],
+        &["x^2+y^2+z^2-1", "x*y+y*z+z*x-1", "x*y*z-1"],
+    );
+    let parsed = parse_parametrization(ADDED_VARIABLE_PARAMETRIZATION).expect("parses");
+    // The parse itself succeeds — the output really is well-formed, which is the hazard.
+    match &parsed {
+        Parametrization::Zero { variables, .. } => {
+            assert_eq!(variables, &["x", "y", "z", "A"])
+        }
+        other => panic!("expected a parametrization, got {:?}", other),
+    }
+    match eliminant_answer(parsed, &smoke, "") {
+        Err(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains("added the variable"), "got {:?}", detail);
+            assert!(detail.contains('A'), "got {:?}", detail);
+            assert!(detail.contains("-c 0"), "got {:?}", detail);
+        }
+        other => panic!("an added variable must not be an answer, got {:?}", other),
+    }
+}
+
+/// A permutation alone — msolve's first genericity remedy — is also a failure.
+#[test]
+fn test_a_permuted_parametrization_is_a_failure() {
+    let smoke = instance("gen", P30, &["x", "y"], &["x^2-2", "y-x-1"]);
+    let permuted = GENERIC_PARAMETRIZATION.replace("['x', 'y']", "['y', 'x']");
+    let parsed = parse_parametrization(&permuted).expect("parses");
+    match eliminant_answer(parsed, &smoke, "") {
+        Err(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains("permuted"), "got {:?}", detail)
+        }
+        other => panic!("expected a permutation failure, got {:?}", other),
+    }
+}
+
+/// A linear form that is not the last variable alone is rejected: the eliminant would be the
+/// minimal polynomial of a combination, not of the requested variable.
+#[test]
+fn test_a_non_identity_linear_form_is_rejected() {
+    let instance = instance("gen", P30, &["x", "y"], &["x^2-2", "y-x-1"]);
+    let combined = GENERIC_PARAMETRIZATION.replace("[0, 1],", "[3, 1],");
+    let parsed = parse_parametrization(&combined).expect("parses");
+    match eliminant_answer(parsed, &instance, "") {
+        Err(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains("linear form"), "got {:?}", detail)
+        }
+        other => panic!("expected a linear-form failure, got {:?}", other),
+    }
+}
+
+/// A declared eliminant degree that disagrees with the coefficient count is
+/// self-inconsistent.
+#[test]
+fn test_an_eliminant_degree_that_disagrees_with_its_coefficients_is_rejected() {
+    let instance = instance("gen", P30, &["x", "y"], &["x^2-2", "y-x-1"]);
+    let lying = GENERIC_PARAMETRIZATION.replace("[[2,", "[[5,");
+    let parsed = parse_parametrization(&lying).expect("parses");
+    assert!(matches!(
+        eliminant_answer(parsed, &instance, ""),
+        Err(RunFailure::SelfInconsistent { .. })
+    ));
+}
+
+/// A verbose `degree of ideal` that disagrees with the output file is self-inconsistent.
+#[test]
+fn test_a_verbose_quotient_dimension_that_disagrees_is_rejected() {
+    let instance = instance("gen", P30, &["x", "y"], &["x^2-2", "y-x-1"]);
+    let parsed = parse_parametrization(GENERIC_PARAMETRIZATION).expect("parses");
+    // The log says 32, the output file says 2.
+    match eliminant_answer(parsed, &instance, THREE_BLOCK_LOG) {
+        Err(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains("degree of ideal"), "got {:?}", detail)
+        }
+        other => panic!("expected self-inconsistent, got {:?}", other),
+    }
+}
+
+/// An empty output file is a missing marker, not an empty answer.
+#[test]
+fn test_an_empty_parametrization_file_is_a_missing_marker() {
+    assert!(matches!(
+        parse_parametrization(""),
+        Err(RunFailure::MissingMarker { .. })
+    ));
+    assert!(matches!(
+        parse_parametrization("[0, [1073741827,\n2,\n"),
+        Err(RunFailure::MissingMarker { .. })
+    ));
+}
+
+/// The eliminant renders descending in the last variable, matching Zeebra's printer.
+#[test]
+fn test_the_eliminant_renders_descending_with_unit_coefficients_implicit() {
+    let coefficients = ["5".to_string(), "0".to_string(), "1".to_string()];
+    assert_eq!(render_eliminant(&coefficients, "y"), "y^2+5");
+    let linear = ["7".to_string(), "1".to_string()];
+    assert_eq!(render_eliminant(&linear, "z"), "z+7");
+    assert_eq!(render_eliminant(&[], "y"), "0");
+}
+
+// ---------------------------------------------------------------------------------------
+// Stage timings
+// ---------------------------------------------------------------------------------------
+
+/// The F4 stage labels are msolve's own, verbatim, and not renamed to Zeebra's spelling.
+///
+/// The correspondence between msolve's stage names and Zeebra's is the finding; a translation
+/// layer here would hide it.
+#[test]
+fn test_the_f4_stage_labels_are_msolves_own() {
+    let stages = parse_stages(KATSURA_4_LOG);
+    let names: Vec<&str> = stages.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        vec![
+            "f4/overall(elapsed)",
+            "f4/overall(cpu)",
+            "f4/select",
+            "f4/symbolic prep.",
+            "f4/update",
+            "f4/convert",
+            "f4/linear algebra",
+            "f4/reduce gb",
+        ]
+    );
+    // katsura-4 finishes inside msolve's 10 ms resolution, so every figure really is zero.
+    assert!(stages.iter().all(|(_, elapsed)| elapsed.is_zero()));
+}
+
+/// msolve's three `TIMINGS` writers are told apart, so F4's `overall(elapsed)` and
+/// sparse-FGLM's are not conflated.
+#[test]
+fn test_the_three_timings_blocks_are_distinguished() {
+    let stages = parse_stages(THREE_BLOCK_LOG);
+    let find = |name: &str| {
+        stages
+            .iter()
+            .find(|(stage, _)| stage == name)
+            .map(|(_, elapsed)| *elapsed)
+    };
+    assert_eq!(
+        find("f4/overall(elapsed)"),
+        Some(Duration::from_millis(1500))
+    );
+    assert_eq!(
+        find("sparse-fglm/overall(elapsed)"),
+        Some(Duration::from_millis(2250))
+    );
+    assert_eq!(
+        find("rational-param/rational param(elapsed)"),
+        Some(Duration::from_millis(750))
+    );
+    assert_eq!(find("f4/linear algebra"), Some(Duration::from_millis(500)));
+    assert_eq!(find("f4/convert"), Some(Duration::from_millis(400)));
+}
+
+/// A repeated stage is suffixed rather than dropped, because a genericity retry is real work.
+#[test]
+fn test_a_repeated_stage_is_suffixed_and_not_dropped() {
+    let twice = format!("{}{}", THREE_BLOCK_LOG, THREE_BLOCK_LOG);
+    let stages = parse_stages(&twice);
+    assert!(stages.iter().any(|(name, _)| name == "f4/select"));
+    assert!(stages.iter().any(|(name, _)| name == "f4/select#2"));
+}
+
+/// The stage list is capped, so a runaway retry loop cannot produce an unusable report.
+#[test]
+fn test_the_stage_list_is_capped() {
+    let runaway = THREE_BLOCK_LOG.repeat(40);
+    assert_eq!(parse_stages(&runaway).len(), MAX_STAGES);
+}
+
+/// A `COMPUTATIONAL DATA` integer is read from the column msolve pads it into.
+#[test]
+fn test_a_computational_datum_is_read_from_its_padded_column() {
+    assert_eq!(computational_datum(KATSURA_4_LOG, "size of basis"), Some(7));
+    assert_eq!(
+        computational_datum(THREE_BLOCK_LOG, "deg. elim. pol."),
+        Some(32)
+    );
+    assert_eq!(computational_datum(KATSURA_4_LOG, "no such label"), None);
+}
+
+// ---------------------------------------------------------------------------------------
+// Capability: `supports`
+// ---------------------------------------------------------------------------------------
+
+/// A characteristic at or above msolve's own bound is unsupported, naming the bound.
+#[test]
+fn test_a_characteristic_above_msolves_bound_is_unsupported() {
+    let solver = solver("msolve", "char");
+    let goldilocks = 0xFFFF_FFFF_0000_0001;
+    match solver.supports(&pair(goldilocks), Task::ReducedGrobnerBasis) {
+        Support::No(Unsupported::Characteristic {
+            characteristic,
+            supported_below,
+        }) => {
+            assert_eq!(characteristic, goldilocks);
+            assert_eq!(supported_below, MAX_CHARACTERISTIC);
+        }
+        other => panic!("expected an unsupported characteristic, got {:?}", other),
+    }
+    // And the top of the supported range is supported.
+    assert!(solver
+        .supports(&pair(MAX_CHARACTERISTIC - 1), Task::ReducedGrobnerBasis)
+        .is_supported());
+}
+
+/// The eliminant task has a much lower ceiling, and it is declared rather than discovered by
+/// running into msolve's unbounded retry loop.
+///
+/// `Mersenne31` is above it, so a basis comparison over `GF(2^31 - 1)` is possible and an
+/// eliminant comparison over the same field is not.
+#[test]
+fn test_the_eliminant_ceiling_is_lower_than_the_basis_ceiling() {
+    let solver = solver("msolve", "elim-char");
+    const { assert!(MAX_CHARACTERISTIC_ELIMINANT < MAX_CHARACTERISTIC) };
+
+    // Mersenne31: fine for a basis, refused for an eliminant.
+    assert!(solver
+        .supports(&pair(P31), Task::ReducedGrobnerBasis)
+        .is_supported());
+    match solver.supports(&pair(P31), Task::UnivariateEliminant) {
+        Support::No(Unsupported::Characteristic {
+            characteristic,
+            supported_below,
+        }) => {
+            assert_eq!(characteristic, P31);
+            assert_eq!(supported_below, MAX_CHARACTERISTIC_ELIMINANT);
+        }
+        other => panic!("expected the eliminant ceiling, got {:?}", other),
+    }
+    // Just inside it, the eliminant is on offer.
+    assert!(solver
+        .supports(
+            &pair(MAX_CHARACTERISTIC_ELIMINANT - 2),
+            Task::UnivariateEliminant
+        )
+        .is_supported());
+}
+
+/// An extension field is unsupported: msolve's input format has no syntax for one.
+#[test]
+fn test_an_extension_field_is_unsupported() {
+    let solver = solver("msolve", "ext");
+    let mut extension = pair(2);
+    extension.field = FieldSpec::extension(2, 8, "t^8+t^4+t^3+t+1");
+    assert!(matches!(
+        solver.supports(&extension, Task::ReducedGrobnerBasis),
+        Support::No(Unsupported::ExtensionField {
+            extension_degree: 8,
+            ..
+        })
+    ));
+}
+
+/// Characteristic zero is unsupported: on line 2 of msolve's input file it means Q.
+#[test]
+fn test_characteristic_zero_is_unsupported_because_it_means_the_rationals() {
+    let solver = solver("msolve", "qq");
+    assert!(matches!(
+        solver.supports(&pair(0), Task::ReducedGrobnerBasis),
+        Support::No(Unsupported::Representation { .. })
+    ));
+}
+
+/// A basis under lex or grlex is unsupported: `-g` only ever computes grevlex.
+#[test]
+fn test_a_non_grevlex_basis_is_an_unsupported_order() {
+    let solver = solver("msolve", "order");
+    for order in [
+        MonomialOrder::Lexicographic,
+        MonomialOrder::GradedLexicographic,
+    ] {
+        let mut posed = pair(P30);
+        posed.order = order;
+        match solver.supports(&posed, Task::ReducedGrobnerBasis) {
+            Support::No(Unsupported::Order { order: reported }) => {
+                assert_eq!(reported, order)
+            }
+            other => panic!(
+                "expected an unsupported order for {:?}, got {:?}",
+                order, other
+            ),
+        }
+    }
+}
+
+/// The tasks msolve has no mode for are refused by name, not approximated.
+///
+/// `LexBasis` and `LexBasisByConversion`: msolve has no lex order at all — `-e` is a two-block
+/// degrevlex elimination order and the parametrization is not a basis. The two solution tasks:
+/// over `GF(p)` msolve returns a rational parametrization and its root-isolation path is for
+/// rational input, so **operation (c) is not a mode msolve has**. Confirmed independently of
+/// the provisioning survey, which found the same of all four comparands.
+#[test]
+fn test_the_tasks_msolve_has_no_mode_for_are_refused_by_name() {
+    let solver = solver("msolve", "tasks");
+    for task in [
+        Task::LexBasis,
+        Task::LexBasisByConversion,
+        Task::OneFiniteFieldSolution,
+        Task::AllFiniteFieldSolutions,
+    ] {
+        match solver.supports(&pair(P30), task) {
+            Support::No(Unsupported::Task { task: reported }) => assert_eq!(reported, task),
+            other => panic!("expected {} to be refused, got {:?}", task, other),
+        }
+    }
+    // And the two it does serve are on offer.
+    for task in [Task::ReducedGrobnerBasis, Task::UnivariateEliminant] {
+        assert!(
+            solver.supports(&pair(P30), task).is_supported(),
+            "{} should be supported",
+            task
+        );
+    }
+}
+
+/// A generator carrying one of msolve's delimiters is refused rather than silently split.
+#[test]
+fn test_a_generator_carrying_a_delimiter_is_unrepresentable() {
+    let solver = solver("msolve", "delim");
+    for bad in ["x1^2+x2,x2", "x1^2\n+x2"] {
+        let broken = instance("broken", P30, &["x1", "x2"], &[bad]);
+        assert!(
+            matches!(
+                solver.supports(&broken, Task::ReducedGrobnerBasis),
+                Support::No(Unsupported::Representation { .. })
+            ),
+            "{:?} must be refused",
+            bad
+        );
+    }
+}
+
+/// An instance with no variables or no generators is unrepresentable.
+#[test]
+fn test_an_empty_instance_is_unrepresentable() {
+    let solver = solver("msolve", "empty");
+    let no_variables = instance("empty", P30, &[], &["1"]);
+    let no_generators = instance("empty", P30, &["x"], &[]);
+    for bad in [no_variables, no_generators] {
+        assert!(matches!(
+            solver.supports(&bad, Task::ReducedGrobnerBasis),
+            Support::No(Unsupported::Representation { .. })
+        ));
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// The absent-tool path, which CI must be able to exercise
+// ---------------------------------------------------------------------------------------
+
+/// An absent msolve is reported as unavailable from a run under a budget nothing could meet,
+/// and without writing a scratch file.
+///
+/// Needs no msolve installed, which is the point: CI must exercise this and must never depend
+/// on the binary's presence.
+#[test]
+fn test_an_absent_binary_is_reported_and_not_a_failed_solve() {
+    let mut solver = solver("zeebra-no-such-msolve", "absent");
+    // `Duration::ZERO`, because the assertion is about *which* failure is reported and must not
+    // depend on a wall budget the spawn-and-fail path could lose a race with under suite load
+    // (#391). A clock-coupled verdict fails this every time instead of once in a while.
+    let report = solver.run(
+        &pair(P30),
+        Task::ReducedGrobnerBasis,
+        &Limits::wall(Duration::ZERO),
+    );
+    match &report.status {
+        RunStatus::Failed(RunFailure::Unavailable { binary, .. }) => {
+            assert_eq!(binary, "zeebra-no-such-msolve")
+        }
+        other => panic!("expected Unavailable, got {:?}", other),
+    }
+    assert!(report.was_skipped(), "an absent tool is a skipped row");
+    assert!(!report.status.is_timing_evidence());
+    assert!(report.measurement.is_unmeasured());
+    assert_eq!(report.instance, "pair");
+    // The command line is still recorded, so the row says what was attempted.
+    assert!(report
+        .command_line
+        .as_deref()
+        .is_some_and(|line| line.contains("zeebra-no-such-msolve")));
+    // Nothing was written, so nothing about the filesystem can decide this row either.
+    let root = scratch_root("absent");
+    let written = std::fs::read_dir(&root).map_or(0, |dir| dir.count());
+    assert_eq!(written, 0, "{} holds {} file(s)", root.display(), written);
+}
+
+/// A failure of the harness's **own** scratch work is a skipped row, not a failed msolve.
+///
+/// Driven for real rather than asserted on a constructed report: the binary is present, so the
+/// absent-tool short cut does not fire, and the scratch root is named under an existing *file*
+/// so `create_dir_all` cannot succeed. Needs no msolve (#610).
+#[test]
+fn test_a_failed_scratch_write_is_a_skipped_row_and_not_a_failed_solve() {
+    let blocker = scratch_root("harness-io-blocker");
+    if let Some(parent) = blocker.parent() {
+        std::fs::create_dir_all(parent).expect("a writable temp dir");
+    }
+    std::fs::write(&blocker, b"not a directory").expect("the blocking file");
+    // `true` exists and is executable, so absence is not what this row reports.
+    let mut solver = MsolveSolver::new(super::super::true_binary(), blocker.join("work"));
+    let report = solver.run(
+        &pair(P30),
+        Task::ReducedGrobnerBasis,
+        &Limits::wall(Duration::from_secs(30)),
+    );
+    let _ = std::fs::remove_file(&blocker);
+
+    match &report.status {
+        RunStatus::Failed(RunFailure::Harness { detail }) => {
+            assert!(detail.contains("work"), "{}", detail)
+        }
+        other => panic!("expected Harness, got {:?}", other),
+    }
+    assert!(
+        report.was_skipped(),
+        "the harness's own filesystem failed, so msolve was never attempted"
+    );
+    assert!(!report.status.is_timing_evidence());
+    assert!(report.measurement.is_unmeasured());
+}
+
+/// msolve's own `Cannot open output file` is the **tool's** I/O, so the row is attempted.
+///
+/// The other half of #610's split, read off the log the way every other msolve failure is.
+#[test]
+fn test_msolves_own_output_file_error_is_the_tools_io_and_not_skipped() {
+    let failure = failure_from_log("Cannot open output file\n", Some(1));
+    match &failure {
+        RunFailure::Io { reason } => assert!(reason.contains("output file"), "{}", reason),
+        other => panic!("expected Io, got {:?}", other),
+    }
+    let report = RunReport::new(
+        "msolve",
+        &pair(P30),
+        Task::ReducedGrobnerBasis,
+        &Limits::wall(Duration::from_secs(30)),
+        RunStatus::Failed(failure),
+        Measurement::unmeasured(),
+    );
+    assert!(
+        !report.was_skipped(),
+        "msolve ran and reported a failure of its own I/O"
+    );
+}
+
+/// An absent msolve fails the version probe the same way.
+#[test]
+fn test_an_absent_binary_fails_the_version_probe_the_same_way() {
+    let mut solver = solver("zeebra-no-such-msolve", "absent-probe");
+    match solver.probe_version() {
+        Err(RunFailure::Unavailable { binary, .. }) => {
+            assert_eq!(binary, "zeebra-no-such-msolve")
+        }
+        other => panic!("expected Unavailable, got {:?}", other),
+    }
+}
+
+/// An unsupported instance yields an unsupported run with no measurement, without spawning
+/// anything.
+#[test]
+fn test_an_unsupported_instance_is_not_a_timing() {
+    let mut solver = solver("zeebra-no-such-msolve", "unsupported");
+    let report = solver.run(
+        &pair(0xFFFF_FFFF_0000_0001),
+        Task::ReducedGrobnerBasis,
+        &Limits::wall(Duration::from_secs(5)),
+    );
+    assert!(matches!(report.status, RunStatus::Unsupported(_)));
+    assert!(!report.status.is_timing_evidence());
+    assert!(report.measurement.is_unmeasured());
+    // Nothing was run, so there is no command to reproduce.
+    assert!(report.command_line.is_none());
+}
+
+/// msolve's own error lines are mapped to failures, and an unrecognised non-zero exit is kept
+/// as one.
+#[test]
+fn test_msolves_error_lines_are_recognised() {
+    assert!(matches!(
+        failure_from_log("Warning: characteristic must be 0 or < 2^31\n", Some(1)),
+        RunFailure::Reported { .. }
+    ));
+    assert!(matches!(
+        failure_from_log("\n=====> Computation failed <=====\n", Some(1)),
+        RunFailure::Reported { .. }
+    ));
+    match failure_from_log("something nobody has seen before", Some(7)) {
+        RunFailure::NonZeroExit { code } => assert_eq!(code, Some(7)),
+        other => panic!("expected a non-zero exit, got {:?}", other),
+    }
+    // A signal death carries no code and must not be reported as an exit status.
+    match failure_from_log("", None) {
+        RunFailure::NonZeroExit { code } => assert_eq!(code, None),
+        other => panic!("expected a signal death, got {:?}", other),
+    }
+}
+
+/// The run's flags are the ones the comparison depends on: `-v 1`, `-t` from the declared
+/// worker count, and `-g 2` for a basis.
+///
+/// Checked through the recorded command line of a run against an absent binary, so no msolve
+/// is needed. `-t` matters because msolve's default is **1** thread: an unflagged msolve would
+/// be measured single-threaded against a parallel Zeebra.
+#[test]
+fn test_the_invocation_sets_verbosity_threads_and_the_basis_mode() {
+    let mut solver = solver("zeebra-no-such-msolve", "flags");
+    let limits = Limits::wall(Duration::from_secs(5)).with_workers(8);
+    let basis = solver.run(&pair(P30), Task::ReducedGrobnerBasis, &limits);
+    let line = basis.command_line.expect("a recorded command line");
+    assert!(line.contains("-v 1"), "{}", line);
+    assert!(line.contains("-t 8"), "{}", line);
+    assert!(line.contains("-g 2"), "{}", line);
+
+    // The eliminant uses the default mode, so it must *not* pass `-g`. Asserted over the
+    // command line's **tokens**: the recorded line embeds the temporary input and output paths,
+    // and a substring test for `-g` matches any checkout directory that happens to contain one
+    // — which made this assertion a fact about where the repository was cloned.
+    let eliminant = solver.run(&pair(P30), Task::UnivariateEliminant, &limits);
+    let line = eliminant.command_line.expect("a recorded command line");
+    assert!(
+        !line.split_whitespace().any(|token| token == "-g"),
+        "{}",
+        line
+    );
+    assert!(line.contains("-t 8"), "{}", line);
+}
+
+/// The invocation is the solver itself, never a shell or a `timeout`/`taskset` wrapper.
+///
+/// The contract's rule 2: the direct child has to be msolve, or the peak-RSS figure is a
+/// wrapper's.
+#[test]
+fn test_the_child_is_msolve_and_not_a_wrapper() {
+    let mut solver = solver("zeebra-no-such-msolve", "wrapper");
+    let report = solver.run(
+        &pair(P30),
+        Task::ReducedGrobnerBasis,
+        &Limits::wall(Duration::from_secs(5)),
+    );
+    let line = report.command_line.expect("a recorded command line");
+    assert!(line.starts_with("zeebra-no-such-msolve"), "{}", line);
+    for wrapper in ["sh ", "timeout", "taskset", "/bin/sh"] {
+        assert!(
+            !line.contains(wrapper),
+            "{} must not appear in {}",
+            wrapper,
+            line
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// The prefix collision, and the undeclared-variable drop
+// ---------------------------------------------------------------------------------------
+
+/// `x1` and `x10` are distinct identifiers, so a fourteen-variable instance is representable.
+///
+/// The hazard this guards: a greedy tokenizer reads `x1*x10` as `x1*x1*0`. msolve is immune by
+/// construction — `store_exponent` (`iofiles.c:26-73`) splits each term on `*` and matches
+/// factor names with a full `strcmp` — and this adapter's own identifier check has to be
+/// whole-token for the same reason, or it would reject what msolve accepts.
+#[test]
+fn test_a_variable_that_is_a_prefix_of_another_is_not_confused() {
+    let names: Vec<String> = (1..=14).map(|i| format!("x{}", i)).collect();
+    assert_eq!(unknown_identifier("x1*x10+x10*x14-x1^2", &names), None);
+    assert_eq!(unknown_identifier("x1*x10", &names), None);
+    // And a genuinely absent name is still caught even though `x1` is present.
+    assert_eq!(unknown_identifier("x1*x15", &names).as_deref(), Some("x15"));
+
+    let solver = solver("msolve", "prefix");
+    let wide = instance(
+        "wide",
+        P30,
+        &names.iter().map(String::as_str).collect::<Vec<_>>(),
+        &["x1*x10-1", "x2*x11+x10*x14"],
+    );
+    assert!(solver
+        .supports(&wide, Task::ReducedGrobnerBasis)
+        .is_supported());
+    // Line 1 carries all fourteen in order, and `x1` is not `x10`.
+    let first = input_file(&wide).lines().next().unwrap().to_string();
+    assert_eq!(first, "x1,x2,x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13,x14");
+}
+
+/// A coefficient is never mistaken for an identifier.
+#[test]
+fn test_digits_are_not_identifiers() {
+    let names = vec!["x".to_string(), "y".to_string()];
+    assert_eq!(unknown_identifier("1073741826*x^2+12*y+7", &names), None);
+    assert_eq!(unknown_identifier("-x+2*y-1", &names), None);
+}
+
+/// A generator naming a variable that is not declared is unsupported, not run.
+///
+/// **The third silent failure mode.** `store_exponent`'s matching loop (`iofiles.c:57-62`) has
+/// no `else`, so a factor matching no declared name is dropped and msolve computes a basis of a
+/// different ideal, exits 0, and reports `#invalid equations 0`. Measured: `x*z-1` with only
+/// `x,y` declared yields the leading ideal `{x, y^2}` instead of `{x*z, y^2}`.
+#[test]
+fn test_a_generator_naming_an_undeclared_variable_is_unsupported() {
+    let solver = solver("msolve", "undeclared");
+    let dropped = instance("dropped", P30, &["x", "y"], &["x*z-1", "y^2-1"]);
+    match solver.supports(&dropped, Task::ReducedGrobnerBasis) {
+        Support::No(Unsupported::Representation { detail }) => {
+            assert!(detail.contains("\"z\""), "got {:?}", detail);
+            assert!(detail.contains("silently"), "got {:?}", detail);
+        }
+        other => panic!("an undeclared variable must be refused, got {:?}", other),
+    }
+}
+
+/// A repeated variable name is unsupported.
+#[test]
+fn test_a_repeated_variable_name_is_unsupported() {
+    let solver = solver("msolve", "dup");
+    let repeated = instance("dup", P30, &["x", "y", "x"], &["x+y"]);
+    assert!(matches!(
+        solver.supports(&repeated, Task::ReducedGrobnerBasis),
+        Support::No(Unsupported::Representation { .. })
+    ));
+}
+
+/// msolve's own `#invalid equations` echo is checked, so a discarded generator is a failure.
+#[test]
+fn test_a_discarded_generator_is_self_inconsistent() {
+    let instance = corpus_instance("katsura-4", P31);
+    let discarded = KATSURA_4_LOG.replace(
+        "size of basis                     7",
+        "#invalid equations               1\nsize of basis                     7",
+    );
+    match parse_basis(KATSURA_4_BASIS, &instance, &discarded) {
+        Err(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains("invalid equations"), "got {:?}", detail)
+        }
+        other => panic!("expected self-inconsistent, got {:?}", other),
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Live, and skipped wherever msolve is not installed
+// ---------------------------------------------------------------------------------------
+
+/// Against a real msolve, the version probe reports a version.
+#[test]
+fn test_a_real_msolve_reports_its_version() {
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let mut solver = MsolveSolver::new(&binary, std::env::temp_dir().join("zeebra-msolve-live-v"));
+    let version = solver.probe_version().expect("msolve -V");
+    assert_eq!(version.tool, "msolve");
+    assert!(
+        version.version.starts_with(char::is_numeric),
+        "got {:?}",
+        version.version
+    );
+}
+
+/// Against a real msolve, the katsura and cyclic rungs agree with Zeebra's own F4.
+///
+/// The end-to-end correctness check, through `ExternalSolver::run` rather than through a
+/// recorded fixture. Skipped where msolve is absent, so CI never needs it; the recorded
+/// fixtures above cover the same ground there.
+#[test]
+fn test_a_real_msolve_agrees_with_zeebra_on_katsura_and_cyclic() {
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let mut solver = MsolveSolver::new(
+        &binary,
+        std::env::temp_dir().join(format!("zeebra-msolve-live-{}", std::process::id())),
+    );
+    let limits = Limits::wall(Duration::from_secs(60));
+
+    // Every rung on the corpus ladder, so a rung added there is covered here without an edit.
+    // A rung with no compiled Zeebra side is skipped, and the skipped set is asserted below
+    // rather than left implicit: a loop that silently covers less than it appears to is the
+    // failure this milestone keeps finding.
+    //
+    // Three outcomes per rung, not two, because "no oracle" has two causes that must not be
+    // conflated. `skipped` is the structural one — another field — and is asserted against an
+    // explicit constant. `over_budget` is Zeebra's own F4 running out of time, which varies
+    // with the machine and so cannot be asserted, and is therefore **printed**: a rung that
+    // quietly loses its oracle is the recurring defect of this milestone, and making it say so
+    // is the fix.
+    let mut skipped: Vec<&str> = Vec::new();
+    let mut over_budget: Vec<&str> = Vec::new();
+    for entry in corpus::ladder() {
+        let instance = corpus_instance(entry.name, P31);
+        // Checked for every rung, including the ones with no oracle: a row is only the problem
+        // the corpus pinned if its digest is the frozen one.
+        assert_eq!(
+            Some(instance.digest().as_str()),
+            entry.digest_at(instance.field.characteristic),
+            "{}: the corpus digest must be frozen",
+            entry.name
+        );
+        if !has_compiled_pair(&instance) {
+            skipped.push(entry.name);
+            continue;
+        }
+        if instance.variables.len() > oracle_width_ceiling() {
+            eprintln!(
+                "{}: NO ORACLE — {} variables is above the default ceiling of {}; \
+                 set ZEEBRA_FULL_CORPUS_ORACLE=1 to include it",
+                entry.name,
+                instance.variables.len(),
+                DEFAULT_ORACLE_WIDTH_CEILING
+            );
+            over_budget.push(entry.name);
+            continue;
+        }
+        let Some(ours) = zeebra_oracle(&instance) else {
+            eprintln!(
+                "{}: NO ORACLE — Zeebra's own F4 crossed its {:?} budget, so msolve's answer \
+                 for this rung is unchecked",
+                entry.name, ZEEBRA_ORACLE_BUDGET
+            );
+            over_budget.push(entry.name);
+            continue;
+        };
+        let report = solver.run(&instance, Task::ReducedGrobnerBasis, &limits);
+        let answer = match &report.status {
+            RunStatus::Complete(answer) => answer,
+            other => panic!("{} did not complete: {:?}", instance.name, other),
+        };
+        assert!(
+            ours.overlap(&answer.invariants) >= 2,
+            "{}: nothing shared is not agreement",
+            instance.name
+        );
+        assert_eq!(
+            ours.agree(&answer.invariants),
+            vec![],
+            "{} disagreed between msolve and Zeebra",
+            instance.name
+        );
+        // The run is timing evidence and carries msolve's own stage breakdown.
+        assert!(report.status.is_timing_evidence());
+        assert!(
+            report
+                .measurement
+                .stages
+                .iter()
+                .any(|(name, _)| name == "f4/linear algebra"),
+            "{}: msolve's stage breakdown should be captured",
+            instance.name
+        );
+    }
+
+    skipped.sort_unstable();
+    let mut expected = WITHOUT_A_COMPILED_PAIR.to_vec();
+    expected.sort_unstable();
+    assert_eq!(
+        skipped, expected,
+        "a corpus rung gained or lost a compiled Zeebra side; see #333"
+    );
+    // Printed and not asserted: the width ceiling is liftable and a budget crossing depends on
+    // the machine, so pinning either would make the test fail for being run somewhere slower
+    // or configured differently. Saying how many rungs went unchecked is what stops the loop
+    // from appearing to cover more than it did — which is the recurring defect this issue is
+    // about.
+    if !over_budget.is_empty() {
+        eprintln!(
+            "{} of {} rungs had msolve's answer left unchecked: {:?}",
+            over_budget.len(),
+            corpus::ladder().len(),
+            over_budget
+        );
+    }
+}
+
+/// Against a real msolve, a fourteen-variable monomial ideal round-trips as a **set**.
+///
+/// The direct test of the `x1`/`x10` prefix collision, and the reason it is a set equality
+/// rather than a basis comparison: a set of *distinct degree-2 monomials* is pairwise
+/// non-dividing, so the reduced Gröbner basis of the monomial ideal they generate **is that
+/// set**. Any tokenizer error changes the set, and nothing else can. Every single-digit index
+/// is paired with every double-digit one, in both orders of appearance.
+///
+/// Cross-engine agreement cannot catch this class of bug — every engine is handed the same
+/// bytes, so a prefix collision makes all of them agree on the wrong ideal — which is why the
+/// check has to be against the input rather than against another tool.
+#[test]
+fn test_a_real_msolve_round_trips_fourteen_variables_as_a_set() {
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let names: Vec<String> = (1..=14).map(|i| format!("x{}", i)).collect();
+    let render = |a: usize, b: usize| {
+        if a == b {
+            format!("x{}^2", a)
+        } else {
+            let (lo, hi) = (a.min(b), a.max(b));
+            format!("x{}*x{}", lo, hi)
+        }
+    };
+    let mut monomials: Vec<String> = Vec::new();
+    for i in 1..=9 {
+        for j in 10..=14 {
+            monomials.push(render(i, j));
+            monomials.push(render(j, i));
+        }
+    }
+    for (a, b) in [
+        (10, 11),
+        (11, 14),
+        (12, 13),
+        (1, 2),
+        (9, 9),
+        (10, 10),
+        (14, 14),
+        (1, 1),
+    ] {
+        monomials.push(render(a, b));
+    }
+    monomials.sort();
+    monomials.dedup();
+
+    let wide = Instance::new(
+        "prefix-14",
+        "test",
+        FieldSpec::prime(P30),
+        names,
+        monomials.clone(),
+        GREVLEX,
+    );
+    let mut solver = MsolveSolver::new(
+        &binary,
+        std::env::temp_dir().join(format!("zeebra-msolve-live-p-{}", std::process::id())),
+    );
+    let report = solver.run(
+        &wide,
+        Task::ReducedGrobnerBasis,
+        &Limits::wall(Duration::from_secs(60)),
+    );
+    let answer = match &report.status {
+        RunStatus::Complete(answer) => answer,
+        other => panic!(
+            "the fourteen-variable instance did not complete: {:?}",
+            other
+        ),
+    };
+    // The leading monomials msolve reports must be exactly the generators it was given.
+    assert_eq!(
+        answer.invariants.leading_monomials.as_ref(),
+        Some(&monomials),
+        "msolve did not round-trip the generators of a monomial ideal"
+    );
+}
+
+/// Against a real msolve, cyclic-4's eliminant is refused as positive-dimensional and
+/// katsura's is produced with the quotient dimension Zeebra's FGLM also reports.
+#[test]
+fn test_a_real_msolve_handles_the_eliminant_task() {
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let mut solver = MsolveSolver::new(
+        &binary,
+        std::env::temp_dir().join(format!("zeebra-msolve-live-e-{}", std::process::id())),
+    );
+    let limits = Limits::wall(Duration::from_secs(60));
+
+    // `P30`, not the corpus's reference field: `P31` is above
+    // `MAX_CHARACTERISTIC_ELIMINANT`, so an eliminant row over it is `Unsupported` by design.
+    let katsura_5 = corpus_instance("katsura-5", P30);
+    match &solver
+        .run(&katsura_5, Task::UnivariateEliminant, &limits)
+        .status
+    {
+        RunStatus::Complete(answer) => {
+            assert_eq!(answer.invariants.quotient_dimension, Some(16));
+            assert_eq!(answer.invariants.eliminant_degree, Some(16));
+            // The eliminant is in the last variable of the corpus's order.
+            assert!(answer
+                .eliminant
+                .as_deref()
+                .is_some_and(|e| e.contains("x5")));
+        }
+        other => panic!("katsura-5's eliminant did not complete: {:?}", other),
+    }
+
+    let cyclic_4 = corpus_instance("cyclic-4", P30);
+    match &solver
+        .run(&cyclic_4, Task::UnivariateEliminant, &limits)
+        .status
+    {
+        RunStatus::Failed(RunFailure::Reported { message }) => {
+            assert!(
+                message.contains("not zero-dimensional"),
+                "got {:?}",
+                message
+            )
+        }
+        other => panic!("cyclic-4 has no eliminant; got {:?}", other),
+    }
+}
+
+/// msolve and Zeebra return the **same eliminant** on katsura-5, polynomial not text.
+///
+/// The corroboration gain #465 unlocked. Until Zeebra served the task, the eliminant was the
+/// only one the board defines with two external engines and no in-crate operand — the
+/// invariant could not be checked against Zeebra at all. Both renderers were already made to
+/// agree (`render_eliminant` matches Zeebra's printer), but a text comparison would pass on a
+/// coincidence of formatting and fail on a harmless one, so this parses both sides back into
+/// polynomials over the same field and compares those.
+///
+/// `P30`, not the corpus reference prime: `P31` is above `MAX_CHARACTERISTIC_ELIMINANT`, so
+/// msolve is `Unsupported` there by design.
+#[test]
+fn test_a_real_msolve_and_zeebra_return_the_same_eliminant() {
+    use crate::fields::PrimeFieldElement64;
+    use crate::grobner::external::zeebra::ZeebraSolver;
+    use crate::MultivariatePolynomial;
+
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let katsura_5 = corpus_instance("katsura-5", P30);
+    let limits = Limits::wall(Duration::from_secs(60));
+
+    let mut msolve = MsolveSolver::new(
+        &binary,
+        std::env::temp_dir().join(format!("zeebra-msolve-live-agree-{}", std::process::id())),
+    );
+    let theirs = match msolve
+        .run(&katsura_5, Task::UnivariateEliminant, &limits)
+        .status
+    {
+        RunStatus::Complete(answer) => answer,
+        other => panic!("msolve's eliminant did not complete: {:?}", other),
+    };
+
+    let mut zeebra = ZeebraSolver::new();
+    let ours = match zeebra
+        .run(&katsura_5, Task::UnivariateEliminant, &limits)
+        .status
+    {
+        RunStatus::Complete(answer) => answer,
+        other => panic!("zeebra's eliminant did not complete: {:?}", other),
+    };
+
+    // The invariant first, which is what a board row compares.
+    assert_eq!(ours.invariants.eliminant_degree, Some(16));
+    assert_eq!(
+        ours.invariants.eliminant_degree,
+        theirs.invariants.eliminant_degree
+    );
+
+    // Then the polynomial. Parsed rather than string-compared: equality has to be on the
+    // object, since both sides are rendered by printers that could agree or differ for
+    // reasons that have nothing to do with the mathematics.
+    type F = PrimeFieldElement64<P30>;
+    let names: Vec<&str> = katsura_5.variables.iter().map(String::as_str).collect();
+    let mut compiled = [""; 5];
+    compiled.copy_from_slice(&names[..5]);
+    let parse = |text: &str, who: &str| {
+        MultivariatePolynomial::<5, F>::parse(text, compiled)
+            .unwrap_or_else(|e| panic!("{}'s eliminant does not parse: {} ({})", who, text, e))
+    };
+    assert_eq!(
+        parse(ours.eliminant.as_deref().expect("ours"), "zeebra"),
+        parse(theirs.eliminant.as_deref().expect("theirs"), "msolve"),
+    );
+}
+
+/// Against a real msolve, the smoke system's eliminant request hits the silent failure and is
+/// reported rather than completed.
+///
+/// The live counterpart of `test_an_added_variable_is_a_failure_and_never_an_answer`: msolve
+/// really does exit 0 here with a well-formed answer about a different ideal.
+#[test]
+fn test_a_real_msolve_does_not_pass_off_an_augmented_ideal() {
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let mut solver = MsolveSolver::new(
+        &binary,
+        std::env::temp_dir().join(format!("zeebra-msolve-live-a-{}", std::process::id())),
+    );
+    let smoke = instance(
+        "smoke",
+        P30,
+        &["x", "y", "z"],
+        &[
+            "x^2+y^2+z^2+1073741826",
+            "x*y+y*z+x*z+1073741826",
+            "x*y*z+1073741826",
+        ],
+    );
+    let report = solver.run(
+        &smoke,
+        Task::UnivariateEliminant,
+        &Limits::wall(Duration::from_secs(60)),
+    );
+    match &report.status {
+        RunStatus::Failed(RunFailure::SelfInconsistent { detail }) => {
+            assert!(detail.contains('A'), "got {:?}", detail)
+        }
+        other => panic!(
+            "expected the genericity substitution to be caught, got {:?}",
+            other
+        ),
+    }
+    assert!(
+        !report.status.is_timing_evidence(),
+        "a substituted problem must never be a timing"
+    );
+}
