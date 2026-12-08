@@ -89,8 +89,11 @@ def main():
             by_workers = {w: seen.get((name(row), w)) for w in (1, PROMOTION_WORKERS)}
             ran = any(by_workers.values())
             one = by_workers[1]
-            workstation = None if not ran else bool(
-                (one and one['wall_s'] is not None and one['wall_s'] >= WORKSTATION_SECONDS)
+            # A row no count completed is a frontier entry, not a workstation row; one that timed
+            # out at one worker and completed at 8 took more than the tier's wall there.
+            completed = any(x and x['wall_s'] is not None for x in by_workers.values())
+            workstation = None if not ran else completed and bool(
+                (one and (one['wall_s'] or one['censored_s'] or 0) >= WORKSTATION_SECONDS)
                 or any(x and x['rss_bytes'] is not None and x['rss_bytes'] >= WORKSTATION_BYTES
                        for x in by_workers.values()))
             state = 'ran' if ran else ('runnable' if open_ and row.get('tier') in ('default', 'discovery')
