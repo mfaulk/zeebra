@@ -35,26 +35,28 @@ research/1729-platform-qualification/qualify.py \
 | Each attempt runs in one cgroup whose cap covers the solver and every child | Every attempt of both jobs ran in its own scope in `zbattempt.slice` | `…attempts[].cgroup` |
 | Two children that fit alone and exceed the cap together end in a typed outcome, with every descendant cleaned up | Cap 256 MiB. One child holding 160 MiB: `ok`, `within-cap`. Two such children, each leading its own session: `rss-limit`, `cgroup.outcome: memory-cap`, stopped by the watcher with the cgroup at 262 MiB, `descendants_left: 0`, and no attempt scope left in the user manager. No kernel OOM kill was logged | `memory_cap` |
 
-## What did not run
+## The cpuset fence of a real whole-box reservation (2026-12-08)
 
-**The cpuset fence of a real whole-box reservation.** `tools/bench-reserve.sh reserve --whole-box`
-parks every other session on one hardware thread. That stalls every build on the machine, and
-the plan allows it only inside a declared, announced window, which the owner had not declared. Its
-arithmetic and its state handling are tested over a synthetic topology and cgroup
-(`tools/test/bench-reserve-test.sh`), and `bench-job`'s use of it is tested and rehearsed above.
-What is unqualified is `systemd` applying the plan on this host: that `app.slice` ends up on CPU 127
-alone and comes back.
+The record above left one step out: `systemd` applying the whole-box plan on this host. It ran
+inside a declared 20-minute window (announced on #1738), with the tools at `8acc419b` and nothing
+being measured. Record: `whole-box-fence.json`; the full audit is
+`whole-box-fence-inventory.json.gz`. No timing was taken.
 
-To complete it, inside a declared window and with no other measurement running:
+| Step | Result |
+|---|---|
+| `bench-reserve.sh reserve --whole-box` | rc 0; `status=reserved mode=whole-box ccds=all bench=0-127 rest=127 app.slice=127`, `status` rc 0 |
+| The reserving shell while it was held | `Cpus_allowed_list: 127`; `app.slice`'s effective cpuset `127` |
+| `bench-isolation-audit.sh inventory` | 75 groups (6,429 tasks) confined to CPU 127. 21 tasks in five groups kept `0-127` |
+| `bench-reserve.sh release` | rc 0; `status=released ... app.slice=0-127`, `status` rc 1; the shell back on `0-127` |
 
-```sh
-tools/bench-job window declare --start <T> --end <T> --tracker 1738
-tools/bench-reserve.sh reserve --whole-box   # expect: status=reserved mode=whole-box ccds=all bench=0-127 rest=127 app.slice=127
-tools/bench-isolation-audit.sh inventory | jq '.escapes'
-tools/bench-reserve.sh release               # expect: status=released, rc 0
-```
+- **The reservation was held for about two seconds**: reserve, audit, release.
+- **The 21 tasks that were not confined** are outside the slices the reservation fences: the user
+  manager itself (`init.scope`, 2 tasks), `uresourced.service` (5), a `catatonit` in `user.slice`
+  (1), the GDM login session (`session-*.scope`, 12), and one task of a Flatpak scope whose other
+  495 were confined. They are idle desktop plumbing. A whole-box read's contamination record is
+  what shows whether one of them ran during an attempt; #1144 tracks fencing the remaining slices.
 
-#1743 tracks it. Package A's first whole-box job runs the same path through `tools/bench-job run`.
+Package A's first whole-box job (#1732) runs the same path through `tools/bench-job run`.
 
 ## Limits of what this shows
 
