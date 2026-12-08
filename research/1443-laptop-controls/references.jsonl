@@ -1,0 +1,4 @@
+{"id": "mq-dense-18-s18@gf31", "status": "frontier", "oracle": "singular", "reason": "Singular std exceeded 120 s"}
+{"id": "bilinear-7x7-s1@m31", "status": "frontier", "oracle": "singular", "reason": "Singular std exceeded 120 s"}
+{"id": "mq-full-13-s0@m31", "oracle": "msolve-0.11.0-exact", "status": "timeout", "wall_limit_seconds": 240}
+{"id": "mq-dense-18-s18@gf31", "oracle": "msolve-0.11.0-exact", "status": "complete", "basis_size": 18, "basis_sha256": "ccff46b584c7aaaa7e3a8e1928224d8d6e15c8cacb3538c5e2afb5ae639ddb0a", "quotient_dimension": 1}
