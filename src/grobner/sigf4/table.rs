@@ -13,7 +13,7 @@
 //! every batch are those of the hashed table. The first monomial that does not pack turns the
 //! table into the hashed one for the rest of the run.
 
-use crate::Monomial;
+use crate::{grobner::monomial_probe::probe, Monomial};
 
 #[cfg(feature = "research-sigf4-replay")]
 use crate::poly::MonomialMap;
@@ -598,22 +598,12 @@ impl<const N: usize> MonomialTable<N> {
 
     fn find_or_insert_hashed(&mut self, m: Monomial<N>, h: u64) -> u32 {
         debug_assert_eq!(h, hash(&m), "an additive hash must match its monomial");
-        let tag = h << 32;
-        let mask = self.slots.len() - 1;
-        let mut slot = self.home(h);
-        loop {
-            let s = self.slots[slot];
-            if s == 0 {
-                break;
-            }
-            if s & !0xffff_ffff == tag {
-                let id = (s as u32) - 1;
-                if self.entries[id as usize].mono == m {
-                    return id;
-                }
-            }
-            slot = (slot + 1) & mask;
-        }
+        let slot = match probe(&self.slots, self.home(h), h as u32, |id| {
+            self.entries[id as usize].mono == m
+        }) {
+            Ok(id) => return id,
+            Err(slot) => slot,
+        };
         let id = self.entries.len() as u32;
         assert!(id < NONE - 1, "a run interns fewer than 2³² − 2 monomials");
         self.entries.push(Entry {
@@ -623,7 +613,7 @@ impl<const N: usize> MonomialTable<N> {
             local: 0,
         });
         self.reducers.push((NONE, 0));
-        self.slots[slot] = tag | u64::from(id + 1);
+        self.slots[slot] = (h << 32) | u64::from(id + 1);
         if 2 * self.entries.len() > self.slots.len() {
             self.grow();
         }
@@ -696,26 +686,16 @@ impl<const N: usize> MonomialTable<N> {
     #[inline]
     pub(super) fn read(&self, m: &Monomial<N>, h: u64) -> Read {
         debug_assert!(self.packed.is_none(), "read on a packed table");
-        let tag = h << 32;
-        let mask = self.slots.len() - 1;
-        let mut slot = self.home(h);
-        loop {
-            let s = self.slots[slot];
-            if s == 0 {
-                return Read::Absent;
-            }
-            if s & !0xffff_ffff == tag {
-                let id = (s as u32) - 1;
-                let entry = &self.entries[id as usize];
-                if entry.mono == *m {
-                    return if entry.stamp == self.stamp {
-                        Read::Held(entry.local)
-                    } else {
-                        Read::Carried(id)
-                    };
-                }
-            }
-            slot = (slot + 1) & mask;
+        let Ok(id) = probe(&self.slots, self.home(h), h as u32, |id| {
+            self.entries[id as usize].mono == *m
+        }) else {
+            return Read::Absent;
+        };
+        let entry = &self.entries[id as usize];
+        if entry.stamp == self.stamp {
+            Read::Held(entry.local)
+        } else {
+            Read::Carried(id)
         }
     }
 

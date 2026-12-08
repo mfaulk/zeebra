@@ -41,7 +41,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (263)
+## Notes (264)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -121,6 +121,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [A per-batch rule for conventional F4's lane pass (#1308)](f4-lane-rule.md) | #1308 | pending. The laptop passed the controls for the per-batch rule. Default adoption awaits the pinned read. | the laptop stage: the counter, the rule, its tests and a laptop control table. |
 | [F4 live budgets after reduced batch rows (#659, #490)](f4-live-budget.md) | #659, #490 | adopted. The live-budget defaults were raised again in #1186 after a confirmation sweep. |  |
 | [The F4 matrix corpus: real Macaulay matrices, pinned, and whether they predict](f4-matrix-corpus.md) | #640 | adopted. The generator and pinned fingerprints serve as reusable F4 kernel fixtures. |  |
+| [Monomial tables and divisibility masks in F4 (#1717)](f4-monomial-tables.md) | #1717 | adopted shared tagged lookup and divmask logic. Each engine keeps its table layout and symbolic routes. |  |
 | [F4 resource scaling: what a larger live-entry budget buys, and what it does not](f4-resource-scaling.md) | #10 | superseded by f4-live-budget.md for the default live allowance. Earlier measurements describe their historical configurations. |  |
 | [Learn/apply tracing for conventional F4: does a trace transfer? (#1190, laptop stage)](f4-tracing.md) | #1190 | pending. Trace replay transferred on the tested same-shaped systems. The end-to-end repeated-solve comparison remains open. | traces transfer. |
 | [Randomized zero tests in a signature engine: error bounds and the failure model (#1309)](false-zero-bound.md) | #1309 | reference. Error bounds and fault-injection evidence for randomized zero tests. | theorems with proofs, one fault-injection experiment, a prior-art pass. |

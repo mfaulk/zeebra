@@ -28,6 +28,7 @@ use crate::{
     grobner::{
         buchberger::{minimal_basis_for_interreduction, reduce_grobner_basis_until},
         column_basis::Output,
+        divmask::rejects,
         f4::{
             certify_f4_output_with_workers, certify_f4_output_within,
             interreduce::{
@@ -1228,7 +1229,7 @@ fn least_ratio<const N: usize, F>(
         let mm = mask(m);
         for (offset, &lead_mask) in lead_masks[scanned as usize..].iter().enumerate() {
             let id = scanned + offset as u32;
-            if lead_mask & !mm != 0 || !divides(&basis[id as usize].lead, m) {
+            if rejects(lead_mask, mm) || !divides(&basis[id as usize].lead, m) {
                 continue;
             }
             if best == NONE || ratio_cmp(basis, order, id, best) != Ordering::Greater {
@@ -1313,7 +1314,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let candidates = &self.by_index[t.index as usize];
         let mut tests = 0;
         for &(sig_mask, id) in candidates {
-            let passes = sig_mask & !m == 0;
+            let passes = !rejects(sig_mask, m);
             tests += u64::from(passes);
             let divisible = passes && divides(&self.basis[id as usize].sig.mono, &t.mono);
             #[cfg(feature = "research-sigf4-usage")]
@@ -3419,7 +3420,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             self.stats.pair_work.visited += 1;
             let other = &self.basis[g];
             let (g_sig, g_lead) = (other.sig, other.lead);
-            covered = covered || (self.lead_masks[g] & !lead_mask == 0 && divides(&g_lead, &lead));
+            covered =
+                covered || (!rejects(self.lead_masks[g], lead_mask) && divides(&g_lead, &lead));
             let (element, partner, winner, w_lead, o_lead) = match rank.cmp(&self.ratio_rank[g]) {
                 Ordering::Equal => {
                     self.stats.pairs_singular += 1;
@@ -3478,7 +3480,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let mut covered = false;
         for g in 0..self.basis.len() {
             let (g_sig, g_lead) = (self.basis[g].sig, self.basis[g].lead);
-            covered = covered || (self.lead_masks[g] & !lead_mask == 0 && divides(&g_lead, &lead));
+            covered =
+                covered || (!rejects(self.lead_masks[g], lead_mask) && divides(&g_lead, &lead));
             self.stats.pair_work.visited += 1;
             let k_new = sig.times(&g_lead);
             let k_old = g_sig.times(&lead);
