@@ -1,0 +1,95 @@
+{
+  "schema": "whole-box-fence-v1",
+  "commit": "8acc419b",
+  "window": {
+    "start": "2026-12-08T02:13:20Z",
+    "end": "2026-12-08T02:33:20Z",
+    "tracker": 1738
+  },
+  "held": {
+    "start": "2026-12-08T02:13:29Z",
+    "end": "2026-12-08T02:13:31Z"
+  },
+  "reserve_rc": 0,
+  "status_reserved": "status=reserved mode=whole-box ccds=all bench=0-127 rest=127 app.slice=127",
+  "status_reserved_rc": 0,
+  "shell_cpus_allowed_while_reserved": "127",
+  "app_slice_cpuset_effective_while_reserved": "127",
+  "release_rc": 0,
+  "status_released": "status=released ccds= bench=- rest=- app.slice=0-127",
+  "status_released_rc": 1,
+  "shell_cpus_allowed_after_release": "0-127",
+  "audit": {
+    "escape_groups": 80,
+    "on_park_cpu_only": {
+      "groups": 75,
+      "tasks": 6429
+    },
+    "not_confined": [
+      {
+        "group": "user.slice",
+        "class": "user-manager-other",
+        "tasks": 1,
+        "comms": [
+          "catatonit"
+        ],
+        "affinity": {
+          "0-127": 1
+        }
+      },
+      {
+        "group": "init.scope",
+        "class": "user-manager-other",
+        "tasks": 2,
+        "comms": [
+          "(sd-pam)",
+          "systemd"
+        ],
+        "affinity": {
+          "0-127": 2
+        }
+      },
+      {
+        "group": "app.slice/app-flatpak-org.signal.Signal-*.scope",
+        "class": "user-fenced",
+        "tasks": 496,
+        "comms": [
+          "bwrap",
+          "cat",
+          "flatpak-spawn",
+          "glycin-image-rs",
+          "signal-desktop",
+          "xdg-dbus-proxy"
+        ],
+        "affinity": {
+          "127": 495,
+          "0-127": 1
+        }
+      },
+      {
+        "group": "session-*.scope",
+        "class": "login-session",
+        "tasks": 12,
+        "comms": [
+          "gdm-session-wor",
+          "gdm-wayland-ses",
+          "gnome-session-i"
+        ],
+        "affinity": {
+          "0-127": 12
+        }
+      },
+      {
+        "group": "uresourced.service",
+        "class": "user-manager-other",
+        "tasks": 5,
+        "comms": [
+          "uresourced"
+        ],
+        "affinity": {
+          "0-127": 5
+        }
+      }
+    ]
+  }
+}
