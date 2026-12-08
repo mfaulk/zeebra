@@ -47,6 +47,8 @@ def attempts(reports):
         report = json.loads(pathlib.Path(path).read_text())
         rss = {(c['instance'], c['workers'], c['arm']): c['rss_mib'] for c in report['cells']}
         for s in report['selection']:
+            if s['status'] == 'not-run':  # a cancelled job's last attempt is no observation
+                continue
             key = (s['instance'], s['workers'])
             mib = rss.get((s['instance'], s['workers'], s['arm']))
             out[key] = dict(
