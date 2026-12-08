@@ -6,7 +6,10 @@ a new script: most needs already have one.
 | Need | Use |
 |---|---|
 | Time something for the record | `bench-job` under a reservation (`bench-reserve.sh`); `docs/guide/benchmarking.md` |
+| Read 32 or 64 workers | `bench_placement.py plan` for the manifest's run keys, then a whole-box `bench-job` inside a declared window (`bench-job window declare`) |
+| Know whether a build would disturb a measurement | `bench-job quiet-needed`: exit 0 lists the jobs and any open whole-box window |
 | Bound a run's memory | `rss-guard.sh`. Never find the measured process with `pgrep -f` (#328) |
+| Bound an attempt and all its children | `attempt_cgroup.py`: one capped cgroup for the solver, its children and the verifier |
 | Describe the CPU a run saw | `cpu-context.sh`, `bench-clock.sh`, `bench-isolation-audit.sh` |
 | Statistics over attempts; campaign manifests and records | `bench_stats.py`, `campaign_manifest.py`, `campaign_record.py`, `bench_campaign.py` |
 | A reduced-round permutation model: equations, or checking a point | `permutation_corpus.py` (it refuses a rung past the recorded published attack), `permutation_models.py verify` |
