@@ -84,7 +84,7 @@ impl Kernel {
 
 #[cfg(test)]
 thread_local! {
-    /// Makes every band built on this thread take the step written without intrinsics.
+    /// Selects the portable step on this thread and workers it starts through the team launcher.
     pub(crate) static FORCE_PORTABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -790,6 +790,25 @@ mod tests {
             cascade_agrees::<Mersenne31>(|i| (i % 4 == 1).then_some(2));
             cascade_agrees::<BabyBear>(|i| (i % 4 == 2).then_some(3));
             cascade_agrees::<KoalaBear>(|i| (i % 3 == 0).then_some(i % 4 + 1));
+        });
+    }
+
+    #[test]
+    fn test_team_workers_inherit_the_portable_band_override() {
+        let native = Kernel::detect();
+        FORCE_PORTABLE.with(|forced| {
+            forced.set(true);
+            std::thread::scope(|scope| {
+                let worker = crate::util::team::spawn(scope, || {
+                    let lane = Mersenne31::prime31_lane().unwrap();
+                    let band = LaneBand::new(lane, 8).unwrap();
+                    (FORCE_PORTABLE.with(std::cell::Cell::get), band.kernel)
+                });
+                let unrelated = scope.spawn(Kernel::detect);
+                assert_eq!(crate::util::team::join(worker), (true, Kernel::Portable));
+                assert_eq!(unrelated.join().unwrap(), native);
+            });
+            forced.set(false);
         });
     }
 
