@@ -117,7 +117,8 @@ pub struct SigF4Options {
     pub max_matrix_rows: usize,
     /// Columns per batch matrix.
     pub max_matrix_columns: usize,
-    /// [`crate::grobner::F4Limits::memory_ceiling`]: the resident size is read before each batch.
+    /// [`crate::grobner::F4Limits::memory_ceiling`]: the resident size is read before each batch
+    /// and at the stop points of final interreduction.
     pub memory_ceiling: Option<usize>,
     /// Run [`crate::grobner::f4::certify_f4_output`] on the result, on `workers` threads, and
     /// refuse a failure.

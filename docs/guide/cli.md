@@ -147,8 +147,9 @@ matrix rows and columns, a quotient dimension of 4,096, 320 MB of operators) wit
 from the size given, so a large machine is not stopped by constants sized for a small one. A run
 that would pass the ceiling stops with exit status 3, and the message names the limit:
 `memory_ceiling` when the process's resident size is what ran out, `max_matrix_rows` and the
-others when a derived cap is. The check reads the resident size between batches, on Linux; it is
-not a hard bound, which is the operating system's to give. The derivation is in
+others when a derived cap is. The check reads the resident size before each batch, in final
+interreduction and at a conversion's safe points, on Linux; it is not a hard bound, which is the
+operating system's to give. The derivation is in
 [f4.md](f4.md#limits-from-a-memory-ceiling).
 
 **`--probabilistic` (#1336)** computes the grevlex basis with `f4_monte_carlo`, which screens rows

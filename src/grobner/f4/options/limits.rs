@@ -179,7 +179,8 @@ pub struct F4Limits {
     ///
     /// Set by [`F4Options::with_memory_ceiling`], which derives the live budgets and the matrix
     /// caps from it ([`ResourcePolicy`]); assigning this field alone derives nothing. While it is
-    /// set, both engines read the process's resident size before each batch and stop with
+    /// set, both engines read the process's resident size before each batch and at the stop
+    /// points of final interreduction (#1744), and stop with
     /// [`F4Error::MemoryCeilingExceeded`] above [`ResourcePolicy::resident_limit`], and the
     /// signature engine's matrix caps are the caller's scaled by the two engines' byte costs
     /// and not by ten.

@@ -130,6 +130,10 @@ pub fn fglm_to_lex_with_options<const N: usize, F: FiniteField>(
 /// describe the stages that ran. Any other error is returned as it would be without a control, and
 /// its statistics are likewise those of the stages that ran.
 ///
+/// With [`FglmOptions::memory_ceiling`] set, the same safe points read the process's resident
+/// size, and a read over the limit returns [`FglmError::MemoryCeilingExceeded`] naming the stage
+/// (#1744). That check is armed on `control` by each conversion from its own options.
+///
 /// # Example
 /// ```
 /// use std::time::Duration;
@@ -179,6 +183,7 @@ pub(super) fn convert_reported<const N: usize, F: FiniteField>(
         source_basis_elements: source_basis.len(),
         ..FglmStatistics::default()
     };
+    control.watch_resident(options.memory_ceiling);
     let result = convert(
         source_basis,
         source_order,
@@ -187,7 +192,12 @@ pub(super) fn convert_reported<const N: usize, F: FiniteField>(
         &mut statistics,
         session,
     );
-    if let Err(FglmError::DeadlineExceeded { stage } | FglmError::Cancelled { stage }) = result {
+    if let Err(
+        FglmError::DeadlineExceeded { stage }
+        | FglmError::Cancelled { stage }
+        | FglmError::MemoryCeilingExceeded { stage, .. },
+    ) = result
+    {
         statistics.stopped_at = Some(stage);
     }
     (result, statistics)

@@ -411,6 +411,10 @@ fn fglm_stop(error: crate::grobner::FglmError, task: Task) -> RunStatus {
         | QuotientDimensionExceeded { .. } => RunStatus::StoppedByLimit(LimitStop::ToolCap {
             detail: error.to_string(),
         }),
+        // Named as `f4_stop` names the basis stage's (#1744).
+        MemoryCeilingExceeded { .. } => RunStatus::StoppedByLimit(LimitStop::ToolCap {
+            detail: format!("{} (memory_ceiling)", error),
+        }),
         // Not a budget: no limit would make this possible, so it is a statement
         // about the input rather than about the resources.
         PositiveDimensional => RunStatus::Unsupported(Unsupported::PositiveDimensional { task }),
@@ -1686,6 +1690,26 @@ mod tests {
                 panic!("an interreduction time stop was filed as a capability cap: {detail}")
             }
             other => panic!("expected a wall-clock stop, got {other:?}"),
+        }
+    }
+
+    /// A conversion's memory-ceiling stop is a limit stop that names `memory_ceiling`, not a failure.
+    #[test]
+    fn test_a_conversion_memory_stop_is_a_limit_that_names_the_ceiling() {
+        use crate::grobner::external::LimitStop;
+        use crate::grobner::{FglmError, FglmStage};
+
+        let stop = FglmError::MemoryCeilingExceeded {
+            stage: FglmStage::ClassicalWalk,
+            resident_bytes: 49 << 30,
+            limit: 48 << 30,
+            ceiling: 64 << 30,
+        };
+        match fglm_stop(stop, Task::ReducedGrobnerBasis) {
+            RunStatus::StoppedByLimit(LimitStop::ToolCap { detail }) => {
+                assert!(detail.ends_with("(memory_ceiling)"), "{detail}");
+            }
+            other => panic!("expected a limit stop, got {other:?}"),
         }
     }
 

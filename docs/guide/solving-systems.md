@@ -278,6 +278,12 @@ statistics record `stopped_at` and the figures of the stages that ran. Storage r
 own variants. An unlimited control gives the same basis and statistics as
 `fglm_to_lex_with_options`.
 
+With `FglmOptions::memory_ceiling` set, which `with_memory_ceiling` does, the same safe points
+read the process's resident size, at most once every 100 ms, and every entry point stops with
+`FglmError::MemoryCeilingExceeded { stage, resident_bytes, limit, ceiling }` above three quarters
+of the ceiling (#1744; [f4.md](f4.md#limits-from-a-memory-ceiling)). It is a refusal that names
+`ExhaustedResource::ResidentMemory`, not an `is_stop()`, and `stopped_at` records its stage.
+
 One control governs the whole conversion. A Wiedemann attempt that declines or fails does not give
 the classical fallback a fresh allowance: the fallback polls the same deadline, and a stop observed
 before it starts keeps it from allocating at all.

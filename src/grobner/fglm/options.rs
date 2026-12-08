@@ -231,6 +231,17 @@ pub struct FglmOptions {
     ///
     /// Ignored by every other strategy. See [`BorderBatch`].
     pub border_batch: BorderBatch,
+
+    /// The resident size the process may reach, in bytes, or `None` for no ceiling (#1744).
+    ///
+    /// Set by [`with_memory_ceiling`](Self::with_memory_ceiling), which derives the budgets above
+    /// from it. While it is set the conversion reads the process's resident size at its safe
+    /// points, at most ten times a second, and stops with
+    /// [`FglmError::MemoryCeilingExceeded`](super::FglmError::MemoryCeilingExceeded) above
+    /// [`ResourcePolicy::resident_limit`](crate::grobner::ResourcePolicy::resident_limit): the
+    /// source basis is resident beside the operators and the dense blocks, and no budget sums
+    /// them. With `None` nothing is read.
+    pub memory_ceiling: Option<usize>,
 }
 
 /// Field-element cells [`FglmOptions::recommended`] lets the conversion's dense blocks hold.
@@ -354,6 +365,7 @@ impl FglmOptions {
             operator_construction: OperatorConstruction::BatchedBorder,
             operator_storage: OperatorStorage::Adaptive,
             border_batch: BorderBatch::recommended(),
+            memory_ceiling: None,
         }
     }
 
@@ -379,6 +391,7 @@ impl FglmOptions {
             operator_construction: OperatorConstruction::PerColumn,
             operator_storage: OperatorStorage::Sparse,
             border_batch: BorderBatch::unbounded(),
+            memory_ceiling: None,
         }
     }
 
@@ -404,6 +417,7 @@ impl FglmOptions {
             operator_construction: OperatorConstruction::PerColumn,
             operator_storage: OperatorStorage::Sparse,
             border_batch: BorderBatch::recommended(),
+            memory_ceiling: None,
         }
     }
 
@@ -427,7 +441,9 @@ impl FglmOptions {
 
     /// The quotient-dimension cap and the operator and span budgets derived from the resident
     /// size the process may reach, in bytes, by
-    /// [`ResourcePolicy`](crate::grobner::ResourcePolicy) (#1730). The strategies are kept.
+    /// [`ResourcePolicy`](crate::grobner::ResourcePolicy) (#1730), and the ceiling recorded in
+    /// [`memory_ceiling`](Self::memory_ceiling), which arms the resident check. The strategies
+    /// are kept.
     pub fn with_memory_ceiling(self, bytes: usize) -> Self {
         crate::grobner::ResourcePolicy::from_memory_ceiling(bytes).fglm_options(self)
     }

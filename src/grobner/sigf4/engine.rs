@@ -872,11 +872,16 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     engine.stats.signature_basis_terms = engine.basis.iter().map(|e| e.terms.len()).sum();
     engine.stats.signature_basis_term_bytes = engine.basis.iter().map(|e| e.terms.bytes()).sum();
     let interreduction = Instant::now();
+    // #1744: the resident size at the stage's stop points, only under a ceiling.
+    let resident = crate::grobner::resource_policy::ResidentWatch::new(options.memory_ceiling);
     let direct = if inconsistent || early.is_some() {
         None
     } else {
         let limits = interreduction_limits::<F>(options);
-        let should_stop = || wall.is_some_and(|(clock, budget)| clock.elapsed() >= budget);
+        let should_stop = || {
+            resident.over().is_some()
+                || wall.is_some_and(|(clock, budget)| clock.elapsed() >= budget)
+        };
         // The research builds below materialize the signature basis after this stage.
         let release = !cfg!(any(
             feature = "research-sigf4-split",
@@ -886,6 +891,9 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
             Ok(done) => Some(done),
             Err(columns::Declined::Refused) => None,
             Err(columns::Declined::Stopped { elements }) => {
+                if let Some(over) = resident.stopped() {
+                    return Err(SigF4Error::Budget(over.into()));
+                }
                 let (clock, budget) = wall.unwrap_or((Instant::now(), Duration::ZERO));
                 return Err(SigF4Error::Budget(
                     F4Error::InterreductionTimeBudgetExceeded {
@@ -1002,7 +1010,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         (None, Some(done)) => done,
         (None, None) => {
             let clock = Instant::now();
-            let (reduced, matrix) = interreduce(basis, order, wall)?;
+            let (reduced, matrix) = interreduce(basis, order, wall, &resident)?;
             interreduction_time += clock.elapsed();
             (Output::Polynomials(reduced), matrix)
         }
@@ -1114,6 +1122,7 @@ fn interreduce<const N: usize, F: FiniteField>(
     basis: Vec<MultivariatePolynomial<N, F>>,
     order: MonomialOrder,
     wall: Option<(Instant, Duration)>,
+    resident: &crate::grobner::resource_policy::ResidentWatch,
 ) -> Result<
     (
         Vec<MultivariatePolynomial<N, F>>,
@@ -1122,8 +1131,13 @@ fn interreduce<const N: usize, F: FiniteField>(
     SigF4Error,
 > {
     let defaults = F4Options::default();
-    let should_stop = || wall.is_some_and(|(clock, budget)| clock.elapsed() >= budget);
+    let should_stop = || {
+        resident.over().is_some() || wall.is_some_and(|(clock, budget)| clock.elapsed() >= budget)
+    };
     let stopped = |elements_reduced, elements| {
+        if let Some(over) = resident.stopped() {
+            return SigF4Error::Budget(over.into());
+        }
         let (clock, budget) = wall.unwrap_or((Instant::now(), Duration::ZERO));
         SigF4Error::Budget(F4Error::InterreductionTimeBudgetExceeded {
             elements_reduced,

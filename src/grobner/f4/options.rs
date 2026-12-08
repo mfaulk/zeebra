@@ -403,8 +403,9 @@ pub enum F4Error {
     /// live count at an elimination crossing, times `size_of::<(usize, F)>()` (saturating).
     TooManyLiveBytes { bytes: usize, limit: usize },
 
-    /// A batch was about to start with the process holding `resident_bytes`, over the `limit`
-    /// that [`F4Limits::memory_ceiling`] of `ceiling` leaves it
+    /// A batch was about to start, or final interreduction reached a stop point (#1744), with the
+    /// process holding `resident_bytes`, over the `limit` that [`F4Limits::memory_ceiling`] of
+    /// `ceiling` leaves it
     /// ([`ResourcePolicy::resident_limit`](crate::grobner::ResourcePolicy::resident_limit)).
     ///
     /// Read between batches, so a batch in progress runs on under the derived caps.
