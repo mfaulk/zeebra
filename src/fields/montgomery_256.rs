@@ -18,21 +18,6 @@
 /// 64-bit limbs in a 256-bit value.
 pub const LIMBS: usize = 4;
 
-/// `-p^{-1} mod 2^64`, the factor that makes the low limb of `t + m*p` vanish.
-///
-/// Newton's iteration for the inverse of an odd number modulo a power of two doubles the number
-/// of correct bits each step, so one bit reaches 64 in six steps. Only the low limb of p
-/// participates, which is why this is identical to the 64-bit field's version.
-pub const fn n_prime(p_low: u64) -> u64 {
-    let mut inverse: u64 = 1;
-    let mut step = 0;
-    while step < 6 {
-        inverse = inverse.wrapping_mul(2u64.wrapping_sub(p_low.wrapping_mul(inverse)));
-        step += 1;
-    }
-    inverse.wrapping_neg()
-}
-
 /// `a < b`, comparing from the most significant limb down.
 pub const fn less_than(a: &[u64; LIMBS], b: &[u64; LIMBS]) -> bool {
     let mut i = LIMBS;
@@ -624,6 +609,7 @@ pub fn batched_inverse(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fields::residue::montgomery_factor;
 
     /// BN254's scalar field modulus, for exercising the primitives directly.
     const P: [u64; LIMBS] = [
@@ -636,7 +622,7 @@ mod tests {
     /// `n_prime` is the negated inverse of the low limb modulo 2^64.
     #[test]
     fn test_n_prime_negates_the_inverse_of_the_low_limb() {
-        let np = n_prime(P[0]);
+        let np = montgomery_factor(P[0], 6);
         assert_eq!(P[0].wrapping_mul(np), 1u64.wrapping_neg());
     }
 
@@ -656,7 +642,7 @@ mod tests {
 
         // In Montgomery form `mul(x, y)` is `x*y/R`, so `mul(r, r)` is `R^2/R = R`, and
         // `mul(r2, 1)` is `R^2/R = R` as well.
-        let np = n_prime(P[0]);
+        let np = montgomery_factor(P[0], 6);
         assert_eq!(mul(&r, &r, &P, np), r);
         assert_eq!(mul(&r2, &[1, 0, 0, 0], &P, np), r);
     }
@@ -736,7 +722,7 @@ mod tests {
     #[test]
     fn test_batched_inverse_agrees_with_the_binary_inverse() {
         for p in [P, P_BLS] {
-            let np = n_prime(p[0]);
+            let np = montgomery_factor(p[0], 6);
             let r_squared = power_of_two_mod_p(512, &p);
             let corrections = batched_inverse_corrections(&p);
 
@@ -772,7 +758,7 @@ mod tests {
         batched_inverse(
             &[0; LIMBS],
             &P,
-            n_prime(P[0]),
+            montgomery_factor(P[0], 6),
             &batched_inverse_corrections(&P),
         );
     }

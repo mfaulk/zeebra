@@ -21,9 +21,8 @@ Many examples need a feature flag. `cargo` names the missing one if you leave it
 Use `--release` for everything, published figures and head-to-heads against other engines
 included (#1459); see [`docs/guide/benchmarking.md`](../docs/guide/benchmarking.md). Each file's
 opening doc comment gives its arguments. `support/` holds modules that examples include with
-`#[path]` and is not an example. Only `timing.rs` is widely shared (36 examples);
-`symbolic_team.rs` and `basis_digest.rs` have three users each, and the other seven files each
-belong to one example.
+`#[path]` and is not an example. Use `timing.rs` for shared timing helpers and
+`tracking_allocator.rs` for heap peaks or allocation counts.
 
 ## Getting started
 

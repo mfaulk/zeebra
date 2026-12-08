@@ -7,13 +7,8 @@ use zeebra::{
 };
 
 fn peak_rss() -> String {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|s| {
-            s.lines()
-                .find(|line| line.starts_with("VmHWM:"))
-                .map(str::to_owned)
-        })
+    zeebra::util::peak_resident_bytes()
+        .map(|bytes| format!("VmHWM: {} kB", bytes / 1024))
         .unwrap_or_else(|| "VmHWM unavailable".into())
 }
 

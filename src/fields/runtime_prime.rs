@@ -187,14 +187,7 @@ fn reduced_residue<'de, D>(deserializer: D) -> Result<u32, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
-    let value = u32::deserialize(deserializer)?;
-    match RuntimePrimeField::modulus() {
-        None => Err(serde::de::Error::custom("the runtime modulus is not set")),
-        Some(p) if value >= p => Err(serde::de::Error::custom(format!(
-            "{value} is not a reduced residue modulo {p}"
-        ))),
-        _ => Ok(value),
-    }
+    super::residue::read_reduced(deserializer, RuntimePrimeField::modulus)
 }
 
 impl RuntimePrimeField {

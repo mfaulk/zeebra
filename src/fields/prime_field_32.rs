@@ -60,14 +60,7 @@ mod montgomery {
     /// odd; for even `p` the result is meaningless but harmless, since every caller is guarded by
     /// [`uses_montgomery`] and the arithmetic here only wraps.
     pub const fn n_prime(p: u32) -> u32 {
-        let mut inverse: u32 = 1;
-        let mut step = 0;
-        while step < 5 {
-            // x <- x * (2 - p*x), which is exact modulo 2^(2k) when x is exact modulo 2^k.
-            inverse = inverse.wrapping_mul(2u32.wrapping_sub(p.wrapping_mul(inverse)));
-            step += 1;
-        }
-        inverse.wrapping_neg()
+        crate::fields::residue::montgomery_factor(p as u64, 5) as u32
     }
 
     /// `R^2 mod P`, which converts a canonical residue into Montgomery form via one reduction.
@@ -208,12 +201,7 @@ fn reduced_residue<'de, D, const P: u32>(deserializer: D) -> Result<u32, D::Erro
 where
     D: serde::Deserializer<'de>,
 {
-    let value = u32::deserialize(deserializer)?;
-    if value >= P {
-        return Err(serde::de::Error::custom(format!(
-            "{value} is not a reduced residue modulo {P}"
-        )));
-    }
+    let value = super::residue::read_reduced(deserializer, || Some(P))?;
     Ok(montgomery::to_internal::<P>(value))
 }
 

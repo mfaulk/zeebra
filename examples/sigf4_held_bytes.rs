@@ -8,11 +8,6 @@
 //! `m34_matrix --engine adaptive --column-basis` returns it. The heap peak is a tracking
 //! allocator's: every allocation's size, so it is deterministic and is not resident memory.
 
-use std::{
-    alloc::{GlobalAlloc, Layout, System},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
 use zeebra::{
     fields::{Zp18446744073709551557, Zp2147483647},
     grobner::{
@@ -23,45 +18,12 @@ use zeebra::{
     FiniteField, MonomialOrder, MultivariatePolynomial,
 };
 
-struct Tracking;
-
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-fn grew(bytes: usize) {
-    let live = LIVE.fetch_add(bytes, Ordering::Relaxed) + bytes;
-    PEAK.fetch_max(live, Ordering::Relaxed);
-}
-
-unsafe impl GlobalAlloc for Tracking {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let pointer = System.alloc(layout);
-        if !pointer.is_null() {
-            grew(layout.size());
-        }
-        pointer
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
-        System.dealloc(pointer, layout);
-    }
-
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        let moved = System.realloc(pointer, layout, new_size);
-        if !moved.is_null() {
-            if new_size >= layout.size() {
-                grew(new_size - layout.size());
-            } else {
-                LIVE.fetch_sub(layout.size() - new_size, Ordering::Relaxed);
-            }
-        }
-        moved
-    }
-}
+#[path = "support/tracking_allocator.rs"]
+mod tracking_allocator;
 
 #[global_allocator]
-static ALLOCATOR: Tracking = Tracking;
+static ALLOCATOR: tracking_allocator::TrackingAllocator =
+    tracking_allocator::TrackingAllocator::heap();
 
 const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
@@ -114,12 +76,11 @@ fn run<const N: usize, F: FiniteField>(
     system: Vec<MultivariatePolynomial<N, F>>,
     a: &Args,
 ) -> Json {
-    let baseline = LIVE.load(Ordering::Relaxed);
-    PEAK.store(baseline, Ordering::Relaxed);
+    let baseline = ALLOCATOR.reset_peak();
     let clock = std::time::Instant::now();
     let (result, stats) = sig_f4_columns_reported(&system, ORDER, &a.options);
     let call = clock.elapsed();
-    let peak = PEAK.load(Ordering::Relaxed) - baseline;
+    let peak = ALLOCATOR.peak_since(baseline);
     let basis = result.expect("the run completes");
     let mut text = String::new();
     for i in 0..basis.len() {

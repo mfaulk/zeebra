@@ -1,15 +1,54 @@
-/// Run one test body over every field implementation in the crate.
+/// Field families and their representatives for the shared trait-law tests.
+///
+/// The empty rows have no representative in the `Arbitrary`-based suite.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! field_types {
+    ($callback:path $(, $arg:ident)?) => {
+        $callback! {
+            ($($arg)?)
+            [const P: u32] $crate::fields::PrimeFieldElement32<P> => [zp31: Zp31, koala_bear: KoalaBear, mersenne31: Mersenne31];
+            [const P: u64] $crate::fields::PrimeFieldElement64<P> => [zp13: Zp13, zp65537: Zp65537, goldilocks: Zp18446744069414584321];
+            [M: $crate::fields::PrimeModulus256] $crate::fields::PrimeFieldElement256<M> => [
+                proth_68_fr: Proth68Fr,
+                bn254_fr: Bn254Fr,
+                bls12_381_fr: Bls12_381Fr,
+                bn254_fq: Bn254Fq,
+                secp256k1_fq: Secp256k1Fq,
+                bls12_377_fr: Bls12_377Fr,
+                pallas_fr: PallasFr,
+                vesta_fr: VestaFr,
+                secp256k1_fr: Secp256k1Fr,
+                curve25519_fq: Curve25519Fq,
+                curve25519_fr: Curve25519Fr,
+            ];
+            [M: $crate::fields::PrimeModulus384] $crate::fields::PrimeFieldElement384<M> => [bls12_381_fq: Bls12_381Fq, bls12_377_fq: Bls12_377Fq];
+            [const P: u64] $crate::fields::BinaryFieldElement<P> => [gf256: Gf256];
+            [const P: u64, const N: usize, M: $crate::fields::IrreduciblePolynomial<P, N>] $crate::fields::ExtensionFieldElement<P, N, M> => [gf13_pow_4: Gf13Pow4];
+            [T: $crate::fields::TowerWord] $crate::fields::BinaryTower<T> => [binary_tower_128: BinaryTower128];
+            [F: $crate::KnownOrder + 'static, const D: usize, M: $crate::fields::BinomialModulus<F, D>] $crate::fields::BinomialExtension<F, D, M> => [];
+            [] $crate::fields::RuntimePrimeField => [];
+        }
+    };
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! field_type_tests {
+    (($body:ident) $([$($params:tt)*] $field:ty => [$($name:ident: $alias:ident),* $(,)?];)*) => {
+        $($($crate::for_each_field_test!($body, $name, $crate::fields::$alias);)*)*
+    };
+}
+
+/// Run one test body over the representative fields in the registry.
 ///
 /// Coverage was uneven by accident: a trait law tested for `PrimeFieldElement64` was usually not
 /// tested for `BinaryFieldElement` unless someone remembered to copy the test. The body is written
 /// once, generic over `F: KnownOrder + Arbitrary`, and expands to one `#[test]` per field named after that
 /// field, so a failure says which one.
 ///
-/// The list spans every implementation family — the five prime field widths, a binary field and an
-/// extension field — and within the prime fields the moduli whose structure differs: a Mersenne
-/// prime of two-adicity 1, two NTT-friendly primes, and the declared 253- to 256-bit fields that
-/// host a small FFT domain, secp256k1's scalar field among them, whose modulus fills all 256 bits, and the two
-/// 6-limb base fields.
+/// The representatives cover the fixed prime widths, binary fields and polynomial extensions,
+/// including primes with different two-adicities and moduli close to the full storage width.
 ///
 /// ```ignore
 /// for_each_field!(fn inverse_undoes_multiplication<F>() {
@@ -31,31 +70,7 @@ macro_rules! for_each_field {
 
             fn body<$type_parameter: $crate::KnownOrder + ::proptest::arbitrary::Arbitrary>() $body
 
-            $crate::for_each_field_test!(body, zp31, $crate::fields::Zp31);
-            $crate::for_each_field_test!(body, koala_bear, $crate::fields::KoalaBear);
-            $crate::for_each_field_test!(body, mersenne31, $crate::fields::Mersenne31);
-            $crate::for_each_field_test!(body, zp13, $crate::fields::Zp13);
-            $crate::for_each_field_test!(body, zp65537, $crate::fields::Zp65537);
-            $crate::for_each_field_test!(body, goldilocks, $crate::fields::Zp18446744069414584321);
-            // A two-limb modulus over `PrimeFieldElement256`, between the one-limb and four-limb fields.
-            $crate::for_each_field_test!(body, proth_68_fr, $crate::fields::Proth68Fr);
-            $crate::for_each_field_test!(body, bn254_fr, $crate::fields::Bn254Fr);
-            $crate::for_each_field_test!(body, bls12_381_fr, $crate::fields::Bls12_381Fr);
-            // Two-adicity 1: their small domains have odd orders, reached by #1393's cofactor route.
-            $crate::for_each_field_test!(body, bn254_fq, $crate::fields::Bn254Fq);
-            $crate::for_each_field_test!(body, secp256k1_fq, $crate::fields::Secp256k1Fq);
-            $crate::for_each_field_test!(body, bls12_377_fr, $crate::fields::Bls12_377Fr);
-            $crate::for_each_field_test!(body, pallas_fr, $crate::fields::PallasFr);
-            $crate::for_each_field_test!(body, vesta_fr, $crate::fields::VestaFr);
-            $crate::for_each_field_test!(body, secp256k1_fr, $crate::fields::Secp256k1Fr);
-            $crate::for_each_field_test!(body, curve25519_fq, $crate::fields::Curve25519Fq);
-            $crate::for_each_field_test!(body, curve25519_fr, $crate::fields::Curve25519Fr);
-            $crate::for_each_field_test!(body, bls12_381_fq, $crate::fields::Bls12_381Fq);
-            $crate::for_each_field_test!(body, bls12_377_fq, $crate::fields::Bls12_377Fq);
-            $crate::for_each_field_test!(body, gf256, $crate::fields::Gf256);
-            $crate::for_each_field_test!(body, gf13_pow_4, $crate::fields::Gf13Pow4);
-            // Characteristic two with an order no `u128` holds.
-            $crate::for_each_field_test!(body, binary_tower_128, $crate::fields::BinaryTower128);
+            $crate::field_types!($crate::field_type_tests, body);
         }
     };
 }

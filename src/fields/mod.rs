@@ -14,9 +14,11 @@ mod prime_field_256;
 mod prime_field_32;
 mod prime_field_384;
 mod prime_field_64;
+mod residue;
 mod runtime_prime;
 mod sqrt;
 pub mod two_adic;
+mod wide_prime_field;
 
 pub use batch_inverse::{batch_inverse, batch_invert};
 pub use binary_field::BinaryFieldElement;

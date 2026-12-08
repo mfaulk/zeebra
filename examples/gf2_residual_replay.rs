@@ -96,15 +96,7 @@ fn arm(name: &str) -> F4Options {
 
 /// The process's peak resident set, in KiB.
 fn peak_rss_kib() -> u64 {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix("VmHWM:"))
-                .and_then(|value| value.trim().trim_end_matches("kB").trim().parse().ok())
-        })
-        .unwrap_or(0)
+    zeebra::util::peak_resident_bytes().unwrap_or(0) / 1024
 }
 
 /// Which instance, arm and worker count `one` runs.

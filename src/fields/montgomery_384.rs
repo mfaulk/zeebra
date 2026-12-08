@@ -5,7 +5,7 @@
 //! change the code the 4-limb scalar fields compile to. The bodies are the 4-limb ones with the
 //! width changed; the references and the argument for each step are there. Two things are left
 //! out: the batched inverse, whose batch count and bounds were derived for 226 to 255 bits, and
-//! `n_prime`, which depends on the low limb alone and is shared.
+//! the Montgomery factor, which depends on the low limb alone and is shared.
 
 /// 64-bit limbs in a 384-bit value.
 pub const LIMBS: usize = 6;

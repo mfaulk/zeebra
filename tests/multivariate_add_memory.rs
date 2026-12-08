@@ -15,67 +15,27 @@
 //! measured here in the same binary rather than quoted. The fold's half of that gap is
 //! `multivariate_mds_fold_memory.rs`.
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use zeebra::{fields::KoalaBear, FiniteField, Monomial, MultivariatePolynomial};
 
 type F = KoalaBear;
 type Poly = MultivariatePolynomial<2, F>;
 
-struct Tracking;
-
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-/// Record a growth of the live total, raising the peak if it is one.
-fn grew(bytes: usize) {
-    let live = LIVE.fetch_add(bytes, Ordering::Relaxed) + bytes;
-    PEAK.fetch_max(live, Ordering::Relaxed);
-}
-
-unsafe impl GlobalAlloc for Tracking {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let pointer = System.alloc(layout);
-        if !pointer.is_null() {
-            grew(layout.size());
-        }
-        pointer
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
-        System.dealloc(pointer, layout);
-    }
-
-    // Delegated rather than left to the default, which would be an alloc-copy-dealloc. A `Vec`'s
-    // growth goes through here, so the default would also double-count a reallocating push.
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        let moved = System.realloc(pointer, layout, new_size);
-        if !moved.is_null() {
-            if new_size >= layout.size() {
-                grew(new_size - layout.size());
-            } else {
-                LIVE.fetch_sub(layout.size() - new_size, Ordering::Relaxed);
-            }
-        }
-        moved
-    }
-}
+#[path = "../examples/support/tracking_allocator.rs"]
+mod tracking_allocator;
 
 #[global_allocator]
-static ALLOCATOR: Tracking = Tracking;
+static ALLOCATOR: tracking_allocator::TrackingAllocator =
+    tracking_allocator::TrackingAllocator::heap();
 
 /// Run `work`, returning its value and the peak live heap bytes it added.
 ///
-/// Correct only because this binary holds one test: `PEAK` is reset to the current `LIVE` here, so
+/// Correct only because this binary holds one test: the peak is reset to the current live bytes here, so
 /// a concurrent measurement would erase this one's high-water mark, and a concurrent *allocation*
 /// of any kind would be charged to it.
 fn measure<T>(work: impl FnOnce() -> T) -> (T, usize) {
-    let baseline = LIVE.load(Ordering::Relaxed);
-    PEAK.store(baseline, Ordering::Relaxed);
+    let baseline = ALLOCATOR.reset_peak();
     let value = work();
-    let peak = PEAK.load(Ordering::Relaxed).saturating_sub(baseline);
+    let peak = ALLOCATOR.peak_since(baseline);
     (value, peak)
 }
 
