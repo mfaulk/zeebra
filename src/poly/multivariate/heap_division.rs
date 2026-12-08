@@ -19,8 +19,8 @@ use std::cmp::Ordering;
 use crate::{
     poly::{
         multivariate::{
+            normal_form::{sorted_terms, Reducer},
             sparse_multivariate_polynomial::SparseMultiPoly,
-            sparse_multivariate_polynomial_arithmetic::{sorted_terms, Reducer},
         },
         MonomialOrder,
     },
