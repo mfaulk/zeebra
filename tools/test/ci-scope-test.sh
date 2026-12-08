@@ -40,6 +40,8 @@ check "$code" research/competitive/results/history.json
 check "$code" README.md docs/research/notes.md src/util/json.rs
 # Markdown in source directories cannot bypass the suite.
 check "$code" src/new.md
+# Agent instruction files are prose in any directory, since nothing compiles or tests them.
+check "$prose" CLAUDE.md tools/CLAUDE.md src/grobner/CLAUDE.md research/CLAUDE.md
 # Retained comparand records select the comparand replay.
 check "$full" research/comparand-scaling/inventory.json
 # The replay checks the generated board, so comparand Markdown selects it too.
