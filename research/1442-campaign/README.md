@@ -14,6 +14,13 @@ manifest and tiers*, has the commands.
   Katsura-13 is a `control` for the conversion and not a basis read.
 - **The second-field and fresh-seed rows** that depend on which rung completes are not here. Add them
   with `catalog --freeze` once that is known.
+- **M41's rows** (#1731) carry a `split`, `development` or `confirmation`: by field for MQ and
+  bilinear (2^31 - 1 and 2^64 - 59 develop, BabyBear and Goldilocks confirm), by seed at GF(31) and
+  GF(2), and by seed or round parity for the permutation models. The `-31` MinRank rows are the
+  `-15` fixtures over a second prime and confirm them. Rows from before M41 name no split.
+- **The permutation rows** (`"kind": "permutation"`) are reduced-round Poseidon2 and Feistel-MiMC
+  CICO systems written by `tools/permutation_corpus.py`. Each is below the best published attack on
+  its model; `docs/research/crypto-corpus-families.md` names the attack and its source.
 - **The MinRank rows** are public gamba fixtures under GPL-3.0. The manifest holds their revision,
   SHA-256 and digest, not their equations. Their parameters are the file name's;
   `docs/research/minrank-fixtures.md` says what they mean (#1451).

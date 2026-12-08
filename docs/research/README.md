@@ -41,7 +41,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (258)
+## Notes (259)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -100,6 +100,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [CPU performance review: SIMD, layout, locality and parallel execution (#1406)](cpu-performance-review.md) | #1406 |  | review and three bounded experiments, 2026-12-01. |
 | [The cross-library corpus: the same ideal in every engine, and the two ways that silently fails](cross-library-corpus.md) | #10 |  |  |
 | [A run test that crosses reducer signatures: counted, and rejected (#1319)](cross-reducer-run-test.md) | #1319 |  | M36 package C, the count. |
+| [The public cryptographic corpus for M41: families, fields and the frontier rule (#1731)](crypto-corpus-families.md) | #1731 | reference | done, 2026-12-07. |
 | [The cryptographic-field read against grobx 0.202.1 (#1705)](crypto-field-read.md) | #1705 | reference | done, 2026-12-07. |
 | [One default engine: the opt-ins and what blocks each (#1354, item 1)](default-engine-inventory.md) | #1354 |  | inventory. |
 | [F4 degree by degree: the M22 baseline](degree-profiles.md) | #10 |  |  |

@@ -2100,7 +2100,9 @@ macro_rules! full_shapes {
             "2147483647" => Zp2147483647: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
                                            18, 20, 21, 22, 24, 25, 34],
             "2013265921" => BabyBear: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
-            "2130706433" => KoalaBear: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            // 18 to 22 are #1731's Poseidon2 rows at t = 16: 18 + R_P unknowns.
+            "2130706433" => KoalaBear: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+                                        18, 20, 21, 22],
             "18446744073709551557" => Zp18446744073709551557:
                 [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 21, 22, 24, 25, 34],
             "18446744069414584321" => PrimeFieldElement64<18446744069414584321>:
@@ -3873,12 +3875,17 @@ mod tests {
         }
         assert!(instantiated("18446744069414584321", 18));
         assert!(instantiated("18446744073709551263", 18));
+        // #1731: Poseidon2 at t = 16 has 18 + R_P unknowns.
+        for n in [18, 20, 21, 22] {
+            assert!(instantiated("2130706433", n), "{n}");
+        }
+        assert!(!instantiated("2130706433", 19));
         let built = PRIMES
             .iter()
             .flat_map(|p| (0..64).map(move |n| instantiated(p, n)))
             .filter(|&b| b)
             .count();
-        assert_eq!(built, 12 * 15 + 2 * 7 + 5 + 2);
+        assert_eq!(built, 12 * 15 + 2 * 7 + 5 + 2 + 4);
         assert!(!instantiated("65537", 4));
     }
 

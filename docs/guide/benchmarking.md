@@ -666,6 +666,14 @@ tools/campaign_manifest.py flags --tier discovery --engine adaptive   # m34_matr
 `catalog` needs the `sig_f4_study` (with `--features research-sigf4`) and `m33_qualify` examples in
 `--bin`. It skips the MinRank rows without `--gamba`, a directory of the pinned fixtures.
 
+M41's rows (#1731) carry a `split`, `development` or `confirmation`, declared before any run. Its
+permutation-model rows have the source kind `permutation` and need no binary:
+`tools/permutation_corpus.py` writes the equations, and `check` rebuilds each one and refuses a row
+at or past the best published attack recorded for its model
+([the note](../research/crypto-corpus-families.md)). A point of a `T-PT1` row is checked with
+`tools/permutation_models.py verify --model MODEL --point X1,X2,...`, which exits 0 for a point
+of the statement, 1 for any other and 2 for a request it cannot read.
+
 | Tier | Wall | RSS ceiling | Solver admission |
 |---|---:|---:|---|
 | `default` | 30 min | 64 GiB | the library's own limits |

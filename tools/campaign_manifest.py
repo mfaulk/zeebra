@@ -5,7 +5,8 @@
     tools/campaign_manifest.py catalog --bin DIR [--gamba DIR] [--row ID ...] > catalog.json
     tools/campaign_manifest.py flags --tier discovery --engine adaptive
 
-`check` validates the manifest and rebuilds the Chandrasekhar-H rows, which need no binary.
+`check` validates the manifest and rebuilds the Chandrasekhar-H and permutation rows, which need
+no binary. A permutation row (#1731) is refused when the frontier rule excludes it.
 `catalog` regenerates rows with the `sig_f4_study` and `m33_qualify` examples in DIR, refuses any
 whose identity is not the frozen one, and writes the `m34_matrix --catalog` file. MinRank fixtures
 are GPL-3.0 and are read from `--gamba DIR`; the catalog then holds them, so do not commit it.
@@ -26,6 +27,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import campaign_record  # noqa: E402
 import corpus_lineage  # noqa: E402
 import m34_public_corpus as public  # noqa: E402
+import permutation_corpus  # noqa: E402
 
 MANIFEST = ROOT / 'research/1442-campaign/manifest.json'
 SCHEMA = 'campaign-manifest-v1'
@@ -33,8 +35,13 @@ TIERS = ('default', 'discovery', 'selected')
 TASKS = ('T-GB', 'T-GB-conv', 'T-PT1', 'T-PTALL')
 # `quoted` rows are M36/M37 panel rows: the campaign cites their records and never runs them (#1441).
 ROLES = ('smoke', 'control', 'quoted', 'initial', 'next', 'stretch', 'separate')
-FAMILY_ISSUES = (1443, 1444, 1445, 1446, 1447, 1448, 1449, 1450, 1451, 1452)
+# 1731 is M41's permutation-model family; its MQ, MinRank and bilinear rows stay under their issues.
+FAMILY_ISSUES = (1443, 1444, 1445, 1446, 1447, 1448, 1449, 1450, 1451, 1452, 1731)
 GENERATORS = ('sig_f4_study', 'm33_qualify')
+# Rows that need no binary: `check` rebuilds them.
+SELF_BUILT = ('chandrasekhar-h', 'permutation')
+# M41 plan, section 5: a row's side, declared before any run. Rows from before M41 name none.
+SPLITS = ('development', 'confirmation')
 ADMISSION = ('live_budget_mb', 'matrix_side', 'conversion_mb', 'conversion_dimension')
 
 
@@ -78,6 +85,8 @@ def build(row, binaries=None, gamba=None):
     source, kind = row['source'], row['source']['kind']
     if kind == 'chandrasekhar-h':
         record = chandrasekhar_record(source)
+    elif kind == 'permutation':
+        record = permutation_corpus.record(source['name'], source['field'], campaign_record.head())
     elif kind == 'gamba':
         if gamba is None:
             return None
@@ -126,7 +135,11 @@ def validate(m):
         _require(r['role'] in ROLES and r['task'] in TASKS, f'{name}: unknown role or task')
         _require(r['tier'] in TIERS if r['role'] != 'quoted' else r['tier'] is None,
                  f'{name}: a row names its first tier, and a quoted row names none')
-        _require(source['kind'] in GENERATORS + ('chandrasekhar-h', 'gamba'), f'{name}: unknown source')
+        _require(source['kind'] in GENERATORS + SELF_BUILT + ('gamba',), f'{name}: unknown source')
+        _require(r.get('split', SPLITS[0]) in SPLITS, f'{name}: split must be one of {SPLITS}')
+        if source['kind'] == 'permutation':
+            reason = permutation_corpus.refusal(source['name'], source['field'])
+            _require(reason is None, f'{name}: {reason}')
         _require(source['kind'] != 'gamba' or re.fullmatch('[0-9a-f]{64}', source.get('sha256', '')),
                  f'{name}: a fixture needs its sha256')
         i = r.get('identity') or {}
@@ -176,7 +189,7 @@ def main():
     if args.command == 'check':
         validate(m)
         for row in m['rows']:
-            if row['source']['kind'] == 'chandrasekhar-h':
+            if row['source']['kind'] in SELF_BUILT:
                 check_identity(row, build(row))
         print(f'{len(m["rows"])} rows valid')
         return

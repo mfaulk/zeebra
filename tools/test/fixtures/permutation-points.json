@@ -1,0 +1,5 @@
+[
+ {"model": "poseidon2-goldilocks-rf2-rp1", "point": ["54606532194379390", "0", "0", "0", "0", "0", "0"], "found_by": "m34_matrix --task point on poseidon2-rf2-rp1-s0@goldilocks"},
+ {"model": "feistel-mimc-w59-r3", "point": ["1193016076841983358"], "found_by": "gcd(X^p - X, f) on the degree-27 output polynomial; the other root is 4596686861028778022"},
+ {"model": "poseidon2-koalabear-rf2-rp0", "point": ["907482572", "36605816", "3", "6", "9", "12", "15", "18", "21", "24", "27", "30", "33", "36"], "found_by": "m34_matrix --task point on poseidon2-rf2-rp0-s3@koalabear"}
+]

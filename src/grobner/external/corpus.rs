@@ -852,7 +852,8 @@ pub fn dense_mq_point(n: usize, seed: u64, characteristic: u64) -> Vec<u64> {
 /// which draws at most `4n` terms per generator. [`dense_mq_shaped`] varies `m` and the density.
 ///
 /// # Panics
-/// If `characteristic` is below 3 or does not fit the coefficient arithmetic (`< 2^63`).
+/// If `characteristic` is 2: GF(2) has one nonzero coefficient, so every full-density generator
+/// is one polynomial. [`dense_mq_shaped`] below full density takes GF(2).
 pub fn dense_mq_instance(
     n: usize,
     seed: u64,
@@ -872,7 +873,7 @@ pub fn dense_mq_instance(
 /// quadratic. The planted constant is computed over the kept terms.
 ///
 /// # Panics
-/// As [`dense_mq_instance`], or if `density_per_mille` is 0 or above 1000.
+/// If `density_per_mille` is 0 or above 1000, or if `characteristic` is 2 at full density.
 pub fn dense_mq_shaped(
     n: usize,
     m: usize,
@@ -882,8 +883,12 @@ pub fn dense_mq_shaped(
     order: MonomialOrder,
     planted: bool,
 ) -> Instance {
-    assert!((3..1 << 63).contains(&characteristic));
     assert!((1..=1000).contains(&density_per_mille));
+    assert!(characteristic >= 2);
+    assert!(
+        characteristic > 2 || density_per_mille < 1000,
+        "GF(2) has one nonzero coefficient: a full density row repeats one polynomial"
+    );
     let p = characteristic as u128;
     let mut rng = StdRng::seed_from_u64(seed);
     let point: Vec<u128> = (0..n)
@@ -3048,6 +3053,60 @@ mod tests {
         let share = kept as f64 / (16 * full) as f64;
         assert!((0.4..0.6).contains(&share), "kept {share}");
         assert!(row.name.contains("d500"), "{}", row.name);
+    }
+
+    /// #1731: a dense planted row over a 64-bit prime vanishes at its seed's point.
+    #[test]
+    fn test_a_dense_planted_row_over_a_64_bit_prime_vanishes_at_its_point() {
+        use crate::{fields::PrimeFieldElement64, FiniteField};
+        fn check<const P: u64>() {
+            let row = dense_mq_instance(4, 9, P, GREVLEX, true);
+            let drawn = dense_mq_point(4, 9, P);
+            let point: [PrimeFieldElement64<P>; 4] =
+                std::array::from_fn(|i| PrimeFieldElement64::<P>::new(drawn[i]));
+            let parsed: Vec<MultivariatePolynomial<4, PrimeFieldElement64<P>>> = row
+                .system
+                .iter()
+                .map(|text| MultivariatePolynomial::parse(text, names::<4>()).expect("parses"))
+                .collect();
+            assert_eq!(parsed.len(), 8);
+            assert!(
+                satisfies(&parsed, &point),
+                "the planted point is a zero at {P}"
+            );
+        }
+        check::<18446744069414584321>();
+        check::<18446744073709551557>();
+    }
+
+    /// #1731: over GF(2) a half-density planted row is a uniform random quadratic system through
+    /// its point, and it still vanishes there.
+    #[test]
+    fn test_a_half_density_row_over_gf2_vanishes_at_its_point() {
+        use crate::{fields::Zp2, FiniteField};
+        let row = dense_mq_shaped(8, 16, 500, 3, 2, GREVLEX, true);
+        let drawn = dense_mq_point(8, 3, 2);
+        let point: [Zp2; 8] = std::array::from_fn(|i| Zp2::new(drawn[i]));
+        let parsed: Vec<MultivariatePolynomial<8, Zp2>> = row
+            .system
+            .iter()
+            .map(|text| MultivariatePolynomial::parse(text, names::<8>()).expect("parses"))
+            .collect();
+        assert_eq!(parsed.len(), 16);
+        assert!(satisfies(&parsed, &point), "the planted point is a zero");
+        let distinct: std::collections::BTreeSet<&String> = row.system.iter().collect();
+        assert!(
+            distinct.len() > 8,
+            "the generators are not one repeated polynomial"
+        );
+    }
+
+    /// #1731: at full density GF(2) has one coefficient choice, so every generator would be the
+    /// same polynomial up to its constant; the row is refused.
+    #[test]
+    #[should_panic(expected = "full density")]
+    fn test_a_full_density_row_over_gf2_is_refused() {
+        dense_mq_instance(6, 1, 2, GREVLEX, true);
     }
 
     /// A random MQ rung is reproducible from its name alone, and is genuinely quadratic.
