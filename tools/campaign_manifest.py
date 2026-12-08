@@ -12,6 +12,9 @@ whose identity is not the frozen one, and writes the `m34_matrix --catalog` file
 are GPL-3.0 and are read from `--gamba DIR`; the catalog then holds them, so do not commit it.
 `catalog --freeze` writes the identities into the manifest instead: for new rows only.
 `flags` prints a tier's `m34_matrix` flags and the limits of its `bench-job` manifest.
+
+`selected-384` (#1729) is not a row's tier: it is one re-attempt of a rung that stopped on
+`selected`'s 256 GiB ceiling alone, and its records are labelled with its own name.
 """
 import argparse
 import hashlib
@@ -31,7 +34,9 @@ import permutation_corpus  # noqa: E402
 
 MANIFEST = ROOT / 'research/1442-campaign/manifest.json'
 SCHEMA = 'campaign-manifest-v1'
-TIERS = ('default', 'discovery', 'selected')
+TIERS = ('default', 'discovery', 'selected', 'selected-384')
+# tier -> the tier it re-attempts once, with only the memory ceiling raised (M41 plan §5).
+RETRY_TIERS = {'selected-384': 'selected'}
 TASKS = ('T-GB', 'T-GB-conv', 'T-PT1', 'T-PTALL')
 # `quoted` rows are M36/M37 panel rows: the campaign cites their records and never runs them (#1441).
 ROLES = ('smoke', 'control', 'quoted', 'initial', 'next', 'stretch', 'separate')
@@ -126,6 +131,13 @@ def validate(m):
         for key in ('live_budget_mb', 'conversion_mb'):
             _require(not admission or admission[key] * 10**6 >= tier['rss_bytes'] - 10**6,
                      f'tier {name}: {key} would bind before the RSS ceiling')
+    for name, tier in m['tiers'].items():
+        _require(tier.get('retry_of') == RETRY_TIERS.get(name), f'tier {name}: retry_of must be {RETRY_TIERS.get(name)}')
+        if name in RETRY_TIERS:
+            base = m['tiers'][RETRY_TIERS[name]]
+            _require(tier['rss_bytes'] > base['rss_bytes'] and all(
+                tier[k] == base[k] for k in ('wall_seconds', 'solver_wall_seconds')),
+                f'tier {name}: a retry tier raises the memory ceiling of {RETRY_TIERS[name]} and nothing else')
     ids = [r['id'] for r in m['rows']]
     _require(len(set(ids)) == len(ids), 'row ids must be unique')
     for r in m['rows']:
@@ -133,8 +145,8 @@ def validate(m):
         _require(re.fullmatch('[A-Za-z0-9._@-]+', name), f'{name}: not a plain id')
         _require(r['issue'] in FAMILY_ISSUES, f'{name}: {r["issue"]} is not a family issue')
         _require(r['role'] in ROLES and r['task'] in TASKS, f'{name}: unknown role or task')
-        _require(r['tier'] in TIERS if r['role'] != 'quoted' else r['tier'] is None,
-                 f'{name}: a row names its first tier, and a quoted row names none')
+        _require(r['tier'] in TIERS and r['tier'] not in RETRY_TIERS if r['role'] != 'quoted' else r['tier'] is None,
+                 f'{name}: a row names its first tier, never a retry tier, and a quoted row names none')
         _require(source['kind'] in GENERATORS + SELF_BUILT + ('gamba',), f'{name}: unknown source')
         _require(r.get('split', SPLITS[0]) in SPLITS, f'{name}: split must be one of {SPLITS}')
         if source['kind'] == 'permutation':
@@ -167,6 +179,15 @@ def flags(m, tier, engine):
     return out
 
 
+def job_limits(m, tier):
+    """`run.limits` of a tier's `bench-job` manifest. The RSS guard stops a solver at the tier's
+    ceiling; the cgroup cap sits 1/16 above it, so the guard's typed stop comes first for one
+    process and the cap still bounds the solver, its children and the verifier together (#1729)."""
+    t = m['tiers'][tier]
+    return dict(wall_seconds=t['wall_seconds'], rss_bytes=t['rss_bytes'],
+                memory_max_bytes=t['rss_bytes'] + t['rss_bytes'] // 16)
+
+
 def main():
     parser = argparse.ArgumentParser(description='The challenge campaign manifest (#1442).')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -182,9 +203,8 @@ def main():
     args = parser.parse_args()
     m = json.loads(MANIFEST.read_text())
     if args.command == 'flags':
-        t = m['tiers'][args.tier]
         print(' '.join(flags(m, args.tier, args.engine)))
-        print(json.dumps(dict(wall_seconds=t['wall_seconds'], rss_bytes=t['rss_bytes'])))
+        print(json.dumps(job_limits(m, args.tier)))
         return
     if args.command == 'check':
         validate(m)

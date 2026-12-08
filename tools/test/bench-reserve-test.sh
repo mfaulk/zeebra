@@ -144,6 +144,79 @@ check_rc "delegated: with cpuset" 0 $?
 br_delegated "$ROOT/missing"
 check_rc "delegated: unreadable is rc 2" 2 $?
 
+# --- the whole box (#1729) -------------------------------------------------
+#
+# Taking every CCD is its own mode: the fenced slices are parked on one thread, and a release
+# puts back whatever reservation the whole box replaced. systemctl is replaced by a script that
+# writes the cpuset a slice would be given.
+
+# The plan gives the bench every CPU and parks the rest on the last one.
+check "whole box: every CPU, parked on the last" "bench=0-11 rest=11" "$(br_whole_box_plan | paste -sd' ')"
+check "whole box: a named park" "bench=0-11 rest=6-7" "$(br_whole_box_plan 6-7 | paste -sd' ')"
+# A park that is offline, malformed or the whole machine is refused.
+br_whole_box_plan 40 >/dev/null 2>&1
+check_rc "whole box: an offline park is rc 64" 64 $?
+br_whole_box_plan q >/dev/null 2>&1
+check_rc "whole box: a malformed park is rc 64" 64 $?
+br_whole_box_plan 0-11 >/dev/null 2>&1
+check_rc "whole box: parking on everything is rc 64" 64 $?
+mv "$SYS/online" "$ROOT/online.away"
+br_whole_box_plan >/dev/null 2>&1
+check_rc "whole box: unreadable topology is rc 2" 2 $?
+mv "$ROOT/online.away" "$SYS/online"
+
+WB="$ROOT/wb"
+mkdir -p "$WB/cg/app.slice"
+printf 'cpuset cpu io memory pids\n' >"$WB/cg/cgroup.controllers"
+cat >"$WB/systemctl" <<'FAKE'
+#!/bin/sh
+# systemctl --user set-property --runtime <slice> AllowedCPUs=<list>
+echo "$4 $5" >>"$WB_LOG"
+[ "$4" = app.slice ] || exit 0
+list="${5#AllowedCPUs=}"
+[ -n "$list" ] || list="$(cat "$ZEEBRA_BENCH_RESERVE_SYS/online")"
+echo "$list" >"$ZEEBRA_BENCH_RESERVE_CGROUP/app.slice/cpuset.cpus.effective"
+FAKE
+chmod +x "$WB/systemctl"
+export WB_LOG="$WB/log" ZEEBRA_BENCH_RESERVE_CGROUP="$WB/cg" ZEEBRA_BENCH_RESERVE_STATE="$WB/state" \
+  ZEEBRA_BENCH_RESERVE_SYSTEMCTL="$WB/systemctl"
+
+# A plain reservation of every CCD is still refused, and changes nothing.
+br_reserve 0,1,2 >/dev/null 2>&1
+check_rc "whole box: reserve with every CCD listed is rc 64" 64 $?
+check "whole box: the refusal wrote no state" "" "$(cat "$WB/state" 2>/dev/null)"
+# The explicit mode reserves, and status verifies it against the kernel's cpuset.
+check "whole box: reserved and verified" "status=reserved mode=whole-box ccds=all bench=0-11 rest=11 app.slice=11" \
+  "$(br_reserve --whole-box)"
+br_status --quiet
+check_rc "whole box: status is reserved" 0 $?
+check "whole box: the bench slice got every CPU" "zbbench.slice AllowedCPUs=0-11" "$(head -1 "$WB/log")"
+# Asking again, or for the default CCDs, leaves the whole box standing.
+br_reserve --whole-box >/dev/null
+br_reserve 1 >/dev/null
+check "whole box: a narrower reserve does not shrink it" "whole-box" "$(br_state_get mode)"
+# Release with nothing before it releases everything.
+br_release >/dev/null
+check_rc "whole box: release" 0 $?
+br_status --quiet
+check_rc "whole box: status is released" 1 $?
+# Over a standing reservation, the whole box remembers it and release puts it back.
+br_reserve 1 >/dev/null
+br_reserve --whole-box >/dev/null
+check "whole box: remembers the reservation it replaced" "1" "$(br_state_get prior)"
+check "whole box: release restores it" "status=reserved ccds=1 bench=2-3,8-9 rest=0-1,4-7,10-11 app.slice=0-1,4-7,10-11" \
+  "$(br_release)"
+br_release >/dev/null
+br_status --quiet
+check_rc "whole box: the restored reservation releases as usual" 1 $?
+# A cpuset that does not match the plan is not a reservation.
+br_reserve --whole-box >/dev/null
+echo 0-11 >"$WB/cg/app.slice/cpuset.cpus.effective"
+br_status --quiet
+check_rc "whole box: an unenforced whole box is rc 2" 2 $?
+rm -f "$WB/state"
+unset ZEEBRA_BENCH_RESERVE_CGROUP ZEEBRA_BENCH_RESERVE_STATE ZEEBRA_BENCH_RESERVE_SYSTEMCTL
+
 # --- the root step it prints -----------------------------------------------
 
 # setup names the drop-in and the controller it adds; it never runs sudo itself.

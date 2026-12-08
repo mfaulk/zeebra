@@ -1,0 +1,567 @@
+{
+ "at": "2026-12-07T22:55:30+00:00",
+ "commit": "d69e7886",
+ "confined_launch": {
+  "bench_job": {
+   "job": "b20fb0cda84f",
+   "journal": {
+    "attempts": [],
+    "stop": {
+     "at": "2026-12-07T22:55:31+00:00",
+     "attempt": "b20fb0cda84f:0:0",
+     "launch_affinity": "8-23,72-87",
+     "problem": "64 workers on 0-63: CPUs 0-7,24-63 are outside the launch affinity 8-23,72-87 (32 CPUs)",
+     "reason": "placement-refused"
+    }
+   },
+   "run": {
+    "argv": [
+     "/usr/bin/python3",
+     "/home/mfaulk/projects/zeebra/.claude/worktrees/agent-ad882a7348a74b5b7/tools/bench-job",
+     "run",
+     "b20fb0cda84f"
+    ],
+    "rc": 3,
+    "stderr": "bench-job: perf cannot count cycles here; the clock rule uses sampled scaling_cur_freq (#999)\nbench-job: b20fb0cda84f:0:0: refused, placement-refused attempt=b20fb0cda84f:0:0 launch_affinity=8-23,72-87 problem=64 workers on 0-63: CPUs 0-7,24-63 are outside the launch affinity 8-23,72-87 (32 CPUs)",
+    "stdout": ""
+   }
+  },
+  "placement_check": {
+   "argv": [
+    "taskset",
+    "-c",
+    "8-23,72-87",
+    "/usr/bin/python3",
+    "/home/mfaulk/projects/zeebra/.claude/worktrees/agent-ad882a7348a74b5b7/tools/bench_placement.py",
+    "check",
+    "--workers",
+    "64",
+    "--cpus",
+    "0-63"
+   ],
+   "rc": 1,
+   "stderr": "bench-placement: refused: 64 workers on 0-63: CPUs 0-7,24-63 are outside the launch affinity 8-23,72-87 (32 CPUs)",
+   "stdout": ""
+  },
+  "placement_check_unconfined": {
+   "argv": [
+    "/usr/bin/python3",
+    "/home/mfaulk/projects/zeebra/.claude/worktrees/agent-ad882a7348a74b5b7/tools/bench_placement.py",
+    "check",
+    "--workers",
+    "64",
+    "--cpus",
+    "0-63"
+   ],
+   "rc": 0,
+   "stderr": "",
+   "stdout": "{\"mask\": \"0-63\", \"cpus\": 64, \"ccds\": [0, 1, 2, 3, 4, 5, 6, 7], \"smt\": \"idle\", \"affinity\": \"0-127\"}"
+  },
+  "solver": {
+   "argv": [
+    "taskset",
+    "-c",
+    "8-23,72-87",
+    "/buildcache/cargo-target/zeebra-1729/release/examples/m34_matrix",
+    "--catalog",
+    "/home/mfaulk/projects/zeebra/.claude/worktrees/agent-ad882a7348a74b5b7/research/m34-public-corpus/catalog.json",
+    "--id",
+    "gen-chandrasekhar-h-6@p31",
+    "--workers",
+    "64",
+    "--require-pinned"
+   ],
+   "rc": 101,
+   "stderr": "thread 'main' (1880037) panicked at examples/m34_matrix.rs:2234:9:\n--require-pinned: 64 workers on an affinity mask of 32 CPUs (8-23,72-87)\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+   "stdout": ""
+  },
+  "two_ccds": "8-23,72-87"
+ },
+ "issue": 1729,
+ "machine": "fedora",
+ "memory_cap": {
+  "cap_bytes": 268435456,
+  "job": "50393cdd0546",
+  "journal": {
+   "attempts": [
+    {
+     "cell": {
+      "arm": "children",
+      "instance": "one-child",
+      "rep": 0,
+      "seed": 0,
+      "workers": 1
+     },
+     "cgroup": {
+      "descendants_killed": 0,
+      "descendants_left": 0,
+      "memory_at_stop_bytes": null,
+      "memory_backstop_bytes": 335544320,
+      "memory_cap_bytes": 268435456,
+      "memory_peak_bytes": 179752960,
+      "outcome": "within-cap",
+      "slice": "zbattempt.slice",
+      "stopped_by": null,
+      "unit": "zb-attempt-50393cdd0546-0-0-1898226"
+     },
+     "child_affinity": null,
+     "child_status": "ok",
+     "child_workers": null,
+     "cpus": "24",
+     "exit": 0,
+     "session": {
+      "memory": {
+       "available_bytes": 472337149952,
+       "ceiling_bytes": 268435456,
+       "headroom_bytes": 8589934592
+      }
+     },
+     "status": "ok"
+    },
+    {
+     "cell": {
+      "arm": "children",
+      "instance": "two-children",
+      "rep": 0,
+      "seed": 0,
+      "workers": 1
+     },
+     "cgroup": {
+      "descendants_killed": 0,
+      "descendants_left": 0,
+      "memory_at_stop_bytes": 275005440,
+      "memory_backstop_bytes": 335544320,
+      "memory_cap_bytes": 268435456,
+      "memory_peak_bytes": 275005440,
+      "outcome": "memory-cap",
+      "slice": "zbattempt.slice",
+      "stopped_by": "watcher",
+      "unit": "zb-attempt-50393cdd0546-1-0-1898226"
+     },
+     "child_affinity": null,
+     "child_status": null,
+     "child_workers": null,
+     "cpus": "24",
+     "exit": -9,
+     "session": {
+      "memory": {
+       "available_bytes": 469117423616,
+       "ceiling_bytes": 268435456,
+       "headroom_bytes": 8589934592
+      }
+     },
+     "status": "rss-limit"
+    }
+   ],
+   "stop": {
+    "at": "2026-12-07T22:55:58+00:00",
+    "attempts": 2,
+    "contamination": {
+     "clock_sources": {
+      "sampled": 2
+     },
+     "contaminated": 1,
+     "flagged": {
+      "50393cdd0546:1:0": [
+       "bench foreign busy 22.9%"
+      ]
+     },
+     "grouping": "arm",
+     "median_khz": {
+      "one-child@1w/children": 1433184,
+      "two-children@1w/children": 3475264
+     },
+     "total": 2,
+     "version": 3,
+     "void": true
+    },
+    "reason": "complete"
+   }
+  },
+  "run": {
+   "argv": [
+    "/usr/bin/python3",
+    "/home/mfaulk/projects/zeebra/.claude/worktrees/agent-ad882a7348a74b5b7/tools/bench-job",
+    "run",
+    "50393cdd0546"
+   ],
+   "rc": 0,
+   "stderr": "bench-job: perf cannot count cycles here; the clock rule uses sampled scaling_cur_freq (#999)",
+   "stdout": "50393cdd0546:0:0 children one-child w=1 ok 3.159s\n50393cdd0546:1:0 children two-children w=1 rss-limit 0.319s"
+  },
+  "scopes_left": ""
+ },
+ "placement_plan": {
+  "cpus": "0-127",
+  "masks": {
+   "128": {
+    "ccds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "cpus": 128,
+    "mask": "0-127",
+    "smt": "paired"
+   },
+   "32": {
+    "ccds": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "cpus": 32,
+    "mask": "0-31",
+    "smt": "idle"
+   },
+   "64": {
+    "ccds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "cpus": 64,
+    "mask": "0-63",
+    "smt": "idle"
+   }
+  },
+  "placement": "whole-ccd",
+  "session": "whole-box",
+  "smt_workers": [
+   128
+  ],
+  "workers": [
+   32,
+   64,
+   128
+  ]
+ },
+ "reservation": {
+  "argv": [
+   "/home/mfaulk/projects/zeebra/.claude/worktrees/agent-ad882a7348a74b5b7/tools/bench-reserve.sh",
+   "status"
+  ],
+  "rc": 1,
+  "stderr": "",
+  "stdout": "status=released ccds= bench=- rest=- app.slice=0-127"
+ },
+ "schema": "platform-qualification-v1",
+ "whole_box_rehearsal": {
+  "announced": [
+   "window declared",
+   "start",
+   "end"
+  ],
+  "job": "75e37e23198f",
+  "journal": {
+   "attempts": [
+    {
+     "cell": {
+      "arm": "zeebra",
+      "instance": "chandrasekhar-h-6-p31",
+      "rep": 0,
+      "seed": 0,
+      "workers": 32
+     },
+     "cgroup": {
+      "descendants_killed": 0,
+      "descendants_left": 0,
+      "memory_at_stop_bytes": null,
+      "memory_backstop_bytes": 4848615424,
+      "memory_cap_bytes": 4563402752,
+      "memory_peak_bytes": null,
+      "outcome": "within-cap",
+      "slice": "zbattempt.slice",
+      "stopped_by": null,
+      "unit": "zb-attempt-75e37e23198f-0-0-1880313"
+     },
+     "child_affinity": "0-31",
+     "child_status": "complete",
+     "child_workers": 32,
+     "cpus": "0-31",
+     "exit": 0,
+     "session": {
+      "kind": "whole-box",
+      "memory": {
+       "available_bytes": 475238764544,
+       "ceiling_bytes": 4563402752,
+       "headroom_bytes": 8589934592
+      },
+      "placement": {
+       "ccds": [
+        0,
+        1,
+        2,
+        3
+       ],
+       "cpus": 32,
+       "launch_affinity": "0-127",
+       "mask": "0-31",
+       "rule": "whole-ccd",
+       "smt": "idle"
+      },
+      "window": {
+       "end": "2026-12-07T23:25:31+00:00",
+       "start": "2026-12-07T22:54:31+00:00",
+       "tracker": 1738
+      }
+     },
+     "status": "ok"
+    },
+    {
+     "cell": {
+      "arm": "zeebra",
+      "instance": "chandrasekhar-h-6-p31",
+      "rep": 0,
+      "seed": 0,
+      "workers": 64
+     },
+     "cgroup": {
+      "descendants_killed": 0,
+      "descendants_left": 0,
+      "memory_at_stop_bytes": null,
+      "memory_backstop_bytes": 4848615424,
+      "memory_cap_bytes": 4563402752,
+      "memory_peak_bytes": null,
+      "outcome": "within-cap",
+      "slice": "zbattempt.slice",
+      "stopped_by": null,
+      "unit": "zb-attempt-75e37e23198f-1-0-1880313"
+     },
+     "child_affinity": "0-63",
+     "child_status": "complete",
+     "child_workers": 64,
+     "cpus": "0-63",
+     "exit": 0,
+     "session": {
+      "kind": "whole-box",
+      "memory": {
+       "available_bytes": 472557441024,
+       "ceiling_bytes": 4563402752,
+       "headroom_bytes": 8589934592
+      },
+      "placement": {
+       "ccds": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+       ],
+       "cpus": 64,
+       "launch_affinity": "0-127",
+       "mask": "0-63",
+       "rule": "whole-ccd",
+       "smt": "idle"
+      },
+      "window": {
+       "end": "2026-12-07T23:25:31+00:00",
+       "start": "2026-12-07T22:54:31+00:00",
+       "tracker": 1738
+      }
+     },
+     "status": "ok"
+    },
+    {
+     "cell": {
+      "arm": "zeebra",
+      "instance": "chandrasekhar-h-6-p31",
+      "rep": 0,
+      "seed": 0,
+      "workers": 128
+     },
+     "cgroup": {
+      "descendants_killed": 0,
+      "descendants_left": 0,
+      "memory_at_stop_bytes": null,
+      "memory_backstop_bytes": 4848615424,
+      "memory_cap_bytes": 4563402752,
+      "memory_peak_bytes": null,
+      "outcome": "within-cap",
+      "slice": "zbattempt.slice",
+      "stopped_by": null,
+      "unit": "zb-attempt-75e37e23198f-2-0-1880313"
+     },
+     "child_affinity": "0-127",
+     "child_status": "complete",
+     "child_workers": 128,
+     "cpus": "0-127",
+     "exit": 0,
+     "session": {
+      "kind": "whole-box",
+      "memory": {
+       "available_bytes": 472248557568,
+       "ceiling_bytes": 4563402752,
+       "headroom_bytes": 8589934592
+      },
+      "placement": {
+       "ccds": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+       ],
+       "cpus": 128,
+       "launch_affinity": "0-127",
+       "mask": "0-127",
+       "rule": "whole-ccd",
+       "smt": "paired"
+      },
+      "window": {
+       "end": "2026-12-07T23:25:31+00:00",
+       "start": "2026-12-07T22:54:31+00:00",
+       "tracker": 1738
+      }
+     },
+     "status": "ok"
+    }
+   ],
+   "stop": {
+    "at": "2026-12-07T22:55:52+00:00",
+    "attempts": 3,
+    "contamination": {
+     "clock_sources": {
+      "sampled": 3
+     },
+     "contaminated": 3,
+     "flagged": {
+      "75e37e23198f:0:0": [
+       "sibling cpu 64 busy 100.0%",
+       "sibling cpu 65 busy 100.0%",
+       "sibling cpu 66 busy 7.7%",
+       "sibling cpu 67 busy 68.9%",
+       "sibling cpu 68 busy 72.2%",
+       "sibling cpu 69 busy 22.8%",
+       "sibling cpu 70 busy 100.0%",
+       "sibling cpu 71 busy 100.0%",
+       "sibling cpu 78 busy 15.0%",
+       "sibling cpu 79 busy 14.3%",
+       "sibling cpu 80 busy 27.8%",
+       "sibling cpu 92 busy 26.4%",
+       "bench foreign busy 6.3%"
+      ],
+      "75e37e23198f:1:0": [
+       "sibling cpu 100 busy 99.4%",
+       "sibling cpu 101 busy 9.1%",
+       "sibling cpu 102 busy 39.9%",
+       "sibling cpu 103 busy 100.0%",
+       "sibling cpu 106 busy 5.7%",
+       "sibling cpu 107 busy 15.3%",
+       "sibling cpu 108 busy 10.1%",
+       "sibling cpu 109 busy 9.5%",
+       "sibling cpu 110 busy 8.2%",
+       "sibling cpu 111 busy 5.5%",
+       "sibling cpu 112 busy 15.1%",
+       "sibling cpu 113 busy 7.3%",
+       "sibling cpu 114 busy 18.7%",
+       "sibling cpu 115 busy 17.3%",
+       "sibling cpu 116 busy 16.7%",
+       "sibling cpu 117 busy 32.2%",
+       "sibling cpu 118 busy 34.4%",
+       "sibling cpu 119 busy 30.0%",
+       "sibling cpu 120 busy 5.1%",
+       "sibling cpu 122 busy 25.2%",
+       "sibling cpu 123 busy 20.7%",
+       "sibling cpu 124 busy 25.1%",
+       "sibling cpu 127 busy 27.7%",
+       "sibling cpu 64 busy 34.9%",
+       "sibling cpu 65 busy 59.1%",
+       "sibling cpu 66 busy 53.0%",
+       "sibling cpu 67 busy 70.5%",
+       "sibling cpu 68 busy 30.9%",
+       "sibling cpu 69 busy 72.5%",
+       "sibling cpu 70 busy 45.5%",
+       "sibling cpu 71 busy 92.4%",
+       "sibling cpu 72 busy 5.9%",
+       "sibling cpu 75 busy 6.5%",
+       "sibling cpu 80 busy 6.5%",
+       "sibling cpu 81 busy 6.7%",
+       "sibling cpu 82 busy 6.1%",
+       "sibling cpu 84 busy 10.1%",
+       "sibling cpu 86 busy 6.3%",
+       "sibling cpu 87 busy 6.7%",
+       "sibling cpu 90 busy 8.2%",
+       "sibling cpu 91 busy 6.3%",
+       "sibling cpu 92 busy 12.9%",
+       "sibling cpu 94 busy 5.1%",
+       "sibling cpu 95 busy 7.6%",
+       "sibling cpu 96 busy 50.5%",
+       "sibling cpu 97 busy 28.7%",
+       "sibling cpu 98 busy 26.6%",
+       "sibling cpu 99 busy 27.6%",
+       "bench foreign busy 13.5%"
+      ],
+      "75e37e23198f:2:0": [
+       "bench foreign busy 18.4%"
+      ]
+     },
+     "grouping": "arm",
+     "median_khz": {
+      "chandrasekhar-h-6-p31@128w/zeebra": 2650318,
+      "chandrasekhar-h-6-p31@32w/zeebra": 2059652,
+      "chandrasekhar-h-6-p31@64w/zeebra": 2263036
+     },
+     "total": 3,
+     "version": 3,
+     "void": true
+    },
+    "reason": "complete"
+   }
+  },
+  "outside_a_window": {
+   "argv": [
+    "/usr/bin/python3",
+    "/home/mfaulk/projects/zeebra/.claude/worktrees/agent-ad882a7348a74b5b7/tools/bench-job",
+    "run",
+    "75e37e23198f"
+   ],
+   "rc": 3,
+   "stderr": "bench-job: whole-box session refused: no whole-box window is declared (tools/bench-job window declare)",
+   "stdout": ""
+  },
+  "reserve_calls": [
+   "run 0-63 exclusive=",
+   "reserve --whole-box",
+   "run 0-127 exclusive=1",
+   "release --force"
+  ],
+  "run": {
+   "argv": [
+    "/usr/bin/python3",
+    "/home/mfaulk/projects/zeebra/.claude/worktrees/agent-ad882a7348a74b5b7/tools/bench-job",
+    "run",
+    "75e37e23198f"
+   ],
+   "rc": 0,
+   "stderr": "bench-job: perf cannot count cycles here; the clock rule uses sampled scaling_cur_freq (#999)",
+   "stdout": "75e37e23198f:0:0 zeebra chandrasekhar-h-6-p31 w=32 ok 0.047s\n75e37e23198f:1:0 zeebra chandrasekhar-h-6-p31 w=64 ok 0.047s\n75e37e23198f:2:0 zeebra chandrasekhar-h-6-p31 w=128 ok 0.047s"
+  },
+  "window": {
+   "declared_at": "2026-12-07T22:55:33+00:00",
+   "declared_by": "mfaulk",
+   "end": "2026-12-07T23:25:31+00:00",
+   "note": "Qualification rehearsal of #1729: no CCD is reserved.",
+   "schema": "whole-box-window-v1",
+   "start": "2026-12-07T22:54:31+00:00",
+   "tracker": 1738
+  }
+ }
+}

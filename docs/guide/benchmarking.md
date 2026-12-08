@@ -181,6 +181,67 @@ What that sets:
   do, and *Fixed clock* below adds an opt-in one (#954). It is not yet qualified: its A/A
   validation is part of #968's calibration.
 
+### Whole-box sessions: 32 and 64 workers (#1729)
+
+M41 reads 1, 8, 16, 32 and 64 workers, each on whole CCDs with the SMT siblings idle, and one arm
+on all 128 threads. A 64-worker attempt needs all eight CCDs.
+
+**The rule.** A whole-box session takes every CCD. While it runs, no other session can build, test
+or push through the pre-push hook. It therefore runs only inside a window that has been declared
+and announced on the tracker, and is never started from the queue without one. The owner declares
+the window, or agrees to it.
+
+```sh
+tools/bench_placement.py plan --workers 1,8,16,32,64 --smt-workers 128   # the manifest's run keys
+tools/campaign_manifest.py flags --tier selected                         # runner flags, then run.limits
+tools/bench-job window declare --start 2026-12-08T02:00:00Z --end 2026-12-08T08:00:00Z --tracker 1738
+tools/bench-job window show      # rc 0 inside the window, 1 outside it or with none, 2 unreadable
+tools/bench-job submit manifest.json
+tools/bench-job run <job-id>     # announces, reserves every CCD, runs, releases, announces
+tools/bench-job window clear
+```
+
+- **The manifest asks for it.** `run.session: "whole-box"` makes the job a whole-box job. It must
+  state a memory ceiling (`run.limits.rss_bytes` or `memory_max_bytes`).
+  `bench_placement.py plan` prints `cpus`, `workers`, `smt_workers`, `placement` and `session` for
+  the host's topology, with the mask of each worker count. On the bench host `run.cpus` is
+  `0-127`: an attempt takes its first *w* CPUs, so 32 workers are CPUs 0-31 (CCDs 0-3) and 64 are
+  0-63. A count listed in `run.smt_workers` takes both threads of each core instead.
+- **Outside a window nothing starts.** `run`, `run --next`, `resume` and `drain` all refuse, and
+  the job stays queued. An attempt that could outrun the window does not start either: the job
+  stops as `window-closed`, and `resume` continues it in the next window.
+- **Start and end are announced** as comments on the window's tracker issue. A start that cannot
+  be announced reserves nothing.
+- **The box is released however the runner ends**: its own exit, a refusal, a failure, or a signal
+  to `bench-job`. The end announcement says whether the release worked. If `bench-job` itself is
+  killed with SIGKILL the reservation is left standing; `tools/bench-job window sweep` releases a
+  whole-box reservation that no session holds, and `drain` and `window show` run it too. By hand:
+  `tools/bench-reserve.sh release --force`.
+- **Free memory is checked against the ceiling** before the session reserves and before each
+  attempt: `MemAvailable` must cover the ceiling plus 8 GiB (`run.limits.memory_headroom_bytes`).
+  `/tmp` is a 252 G tmpfs backed by the same RAM, and `MemAvailable` already leaves its pages out.
+  A short machine is the `memory-refused` stop, not an outcome of the row.
+- **Placement is checked** at submit against the topology and at each attempt against the
+  runner's own affinity. A 64-worker attempt launched inside two CCDs is the `placement-refused`
+  stop: `taskset` would otherwise pin it to 32 CPUs without a word. Any job can ask for the check
+  with `run.placement: "whole-ccd"`; a whole-box job always has it.
+- **Each attempt records** `session.placement` (its mask, CCDs and whether siblings were idle),
+  `session.window` and `session.memory` (the ceiling and what was available) in its exit metadata.
+  `m34_matrix` records its own `affinity`, and with `--require-pinned` fails unless that mask
+  holds exactly `--workers` CPUs.
+- **`quiet-needed` lists an open window**, so a build that checks it first sees the session coming.
+
+`tools/bench-reserve.sh reserve --whole-box` is the reservation underneath, and `bench-job` is its
+only caller. A plain `reserve` that lists every CCD is still refused. A cpuset cannot be empty, so
+the other slices are parked on one hardware thread, the last online CPU (127 on the bench host;
+`ZEEBRA_BENCH_RESERVE_PARK` names another). Shells stay alive there and nothing can usefully build.
+The 128-thread arm shares that one thread with them, and its contamination record shows it. A
+64-worker attempt leaves the harness no free core, so its snapshots and sampler run on sibling
+threads; the placement record names the mask the solver had.
+
+The platform qualification of #1729 is recorded in
+[`research/1729-platform-qualification/`](../../research/1729-platform-qualification/README.md).
+
 ### Why a run ended
 
 An `END` line names its cause, and **`end=exited` rather than `status=0` is what says a measurement
@@ -292,6 +353,39 @@ the pid from `$!` and pass it with `--kill-pid`.
 `tools/test/rss-guard-test.sh` covers the pure half against a synthetic `/proc` — including a case
 where both wrappers' command lines contain the row id and only the binary is matched — and runs in
 CI's `agent-scripts` job.
+
+**One cgroup per attempt (#1729).** `rss-guard` watches one process. Two children that each
+fit under the ceiling can exceed it together, and a verifier started by the solver is not watched at
+all. With `run.limits.memory_max_bytes` in the manifest, `bench-job` runs each attempt in a
+transient systemd scope (`tools/attempt_cgroup.py`), so the solver, every child and the verifier
+are charged to one counter:
+
+- The cap is enforced without a kernel OOM kill. `MemoryHigh` is the cap, a watcher reads
+  `memory.current`, and when it is at the cap on two consecutive reads the watcher ends every
+  process of the cgroup through `cgroup.kill`. `MemoryMax`, 1/16 above the cap, is the backstop.
+- The attempt then ends `rss-limit` (campaign class `memory-stop`), and its metadata carries
+  `cgroup`: `outcome` (`memory-cap` or `within-cap`), `stopped_by` (`watcher` or `kernel`), the
+  memory at the stop, the peak, and `descendants_killed` and `descendants_left`.
+- After every attempt, capped or not, whatever the leader left in the cgroup is killed and
+  counted. `descendants_left` is 0 unless the kernel refused the kill.
+- The scope goes in `zbbench.slice` inside a reservation and in `zbattempt.slice` outside one,
+  never in `app.slice`.
+- Use it with `rss_bytes`, not in its place. `tools/campaign_manifest.py flags --tier T` prints
+  both: the guard at the tier's ceiling, the cap 1/16 above it. A single solver then gets the
+  guard's SIGINT and a typed stop first.
+
+**The desktop's "memory nearly full" notification.** A desktop session reports any kernel OOM kill
+inside the user manager as if the machine were out of memory, and it is not: the kill is one
+cgroup reaching its own cap. The watcher exists to avoid that kill. If the notification appears
+while a capped attempt runs, the backstop fired (`stopped_by: kernel` in the attempt's record):
+the attempt outran the watcher's 0.1 s poll by more than 1/16 of its cap. The machine's memory is
+fine; check `free -g` if in doubt. `tools/test/attempt-cgroup-test.py` has one test that makes real
+scopes. It is skipped unless `ZEEBRA_ATTEMPT_CGROUP_LIVE=1`, and it ends its cgroup through the
+watcher, not through a kernel kill.
+
+`tools/attempt_cgroup.py probe` exits 0 when a capped scope can be made, 1 when the memory
+controller is not delegated to the user manager (`tools/bench-reserve.sh setup` prints the root
+step), and 2 when it could not tell.
 
 ### Recording the CPU context of a multicore timing
 
@@ -679,6 +773,7 @@ of the statement, 1 for any other and 2 for a request it cannot read.
 | `default` | 30 min | 64 GiB | the library's own limits |
 | `discovery` | 30 min | 64 GiB | raised, below |
 | `selected` | 4 h | 256 GiB | raised, below |
+| `selected-384` | 4 h | 384 GiB | raised, below |
 
 - **A default-options refusal is its own observation.** It is recorded under `default`, never mixed
   with a campaign-tier attempt.
@@ -689,6 +784,15 @@ of the statement, 1 for any other and 2 for a request it cannot read.
   stop before the harness kills it. A batch in progress can still overrun it.
 - **The RSS ceiling goes to `run.limits.rss_bytes`.** The 16 GiB guard of earlier records is too low
   for either campaign tier.
+- **`selected-384` is a separate tier, not a larger `selected`** (#1729). A rung that stopped on
+  the 256 GiB ceiling alone may be re-attempted once under it. No row names it as its first tier,
+  and a record made under it is labelled with its name.
+- **`flags` prints `run.limits` with a cgroup cap**, `memory_max_bytes`, 1/16 above `rss_bytes`
+  (*Enforcing a memory ceiling*, below the guard's table).
+- **One ceiling, three readers.** An arm's argv may name the job's `rss_bytes` as `{rss_bytes}`, so
+  `m34_matrix --memory-ceiling {rss_bytes}` (#1730) derives the solver's own limits from the
+  ceiling the guard and the cgroup enforce. The tiers' explicit admission flags still stand where
+  a tier states them.
 - **These are budgets, not authorization.** A `selected` attempt needs the exclusive lock, `TMPDIR`
   off tmpfs and the owner's go-ahead for each run (#1441).
 

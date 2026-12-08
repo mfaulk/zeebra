@@ -4,10 +4,19 @@
 #
 #   tools/bench-reserve.sh setup                       print the one-time root step
 #   tools/bench-reserve.sh reserve [CCDS]              default CCDS=1,2 (CPUs 8-23 + siblings)
+#   tools/bench-reserve.sh reserve --whole-box         every CCD; only `bench-job` runs this (#1729)
 #   tools/bench-reserve.sh status                      rc 0 reserved, 1 released, 2 failed/inconsistent
 #   tools/bench-reserve.sh run <owner> <cpulist> <command> [args...]
 #   tools/bench-reserve.sh lanes <cpulist>             the placements `run` may choose between
 #   tools/bench-reserve.sh release [--force]
+#
+# Whole box (#1729). `reserve` with a CCD list refuses a plan that leaves nothing for anyone else,
+# so taking every CCD is its own mode. `reserve --whole-box` gives the bench slice every CPU and
+# parks the fenced slices on one hardware thread, the last online CPU unless
+# ZEEBRA_BENCH_RESERVE_PARK names another: a cpuset cannot be empty, and a shell has to stay
+# alive to end the session. Nothing can build there. `release` puts back the reservation the
+# whole box replaced, if there was one. `tools/bench-job` is the only caller: it reserves inside a
+# declared window and releases on every exit (docs/guide/benchmarking.md, *Whole-box sessions*).
 #
 # The 5995WX's L3 is per CCD (8 x 32 MB), so a reserved CCD shares no cache with the rest of the
 # box. `reserve` restricts the user manager's app/background/session slices to the other CCDs;
@@ -34,8 +43,8 @@
 # also releases it, along with the state file in $XDG_RUNTIME_DIR.
 #
 # Test seams (tools/test/bench-reserve-test.sh): ZEEBRA_BENCH_RESERVE_SYS relocates
-# /sys/devices/system/cpu, ZEEBRA_BENCH_RESERVE_CGROUP the user manager's cgroup, and
-# ZEEBRA_BENCH_RESERVE_STATE the state file.
+# /sys/devices/system/cpu, ZEEBRA_BENCH_RESERVE_CGROUP the user manager's cgroup,
+# ZEEBRA_BENCH_RESERVE_STATE the state file, and ZEEBRA_BENCH_RESERVE_SYSTEMCTL replaces systemctl.
 
 set -uo pipefail
 
@@ -51,6 +60,7 @@ br_cgroup() {
   uid="$(id -u)"
   printf '%s' "${ZEEBRA_BENCH_RESERVE_CGROUP:-/sys/fs/cgroup/user.slice/user-$uid.slice/user@$uid.service}"
 }
+br_systemctl() { "${ZEEBRA_BENCH_RESERVE_SYSTEMCTL:-systemctl}" "$@"; }
 br_state() { printf '%s' "${ZEEBRA_BENCH_RESERVE_STATE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/zeebra-bench-reserve}"; }
 
 # ---------------------------------------------------------------------------------------------
@@ -89,6 +99,29 @@ br_plan() { # <ccds, comma or space separated>
   done
   [ "${#rest[@]}" -gt 0 ] || { printf 'bench-reserve: that leaves no CPUs for anything else\n' >&2; return 64; }
   printf 'bench=%s\nrest=%s\n' "$(br_compress "${bench[@]}")" "$(br_compress "${rest[@]}")"
+}
+
+# The whole-box plan (#1729): every online CPU to the bench, and the fenced slices parked on
+# <park>, by default the last online CPU. rc 64 for a park that is empty, not online or everything;
+# rc 2 when the topology cannot be read.
+br_whole_box_plan() { # [park-cpulist]
+  local online cpus park last
+  online="$(ctx_read "$(br_sys)/online")" || return 2
+  cpus="$(ctx_expand_cpulist "$online")" || return 2
+  [ -n "$cpus" ] || return 2
+  last="${cpus##* }"
+  park="${1:-$last}"
+  park="$(ctx_expand_cpulist "$park")" || return 64
+  [ -n "$park" ] || return 64
+  # shellcheck disable=SC2086  # deliberate splitting into ids
+  park="$(br_compress $park)"
+  br_subset "$park" "$online" || { printf 'bench-reserve: park %s is not online\n' "$park" >&2; return 64; }
+  if br_same_set "$park" "$online"; then
+    printf 'bench-reserve: parking everything on every CPU is no reservation\n' >&2
+    return 64
+  fi
+  # shellcheck disable=SC2086
+  printf 'bench=%s\nrest=%s\n' "$(br_compress $cpus)" "$park"
 }
 
 br_subset() { # <inner-cpulist> <outer-cpulist>  ->  rc 0 inside, 1 not, 64 malformed
@@ -213,8 +246,10 @@ br_status() { # [--quiet]
   eff="$(ctx_read "$cg/app.slice/cpuset.cpus.effective")" || eff="$online"
   verdict="$(br_classify "$rest" "$eff" "$online")"
   if [ "$quiet" != --quiet ]; then
-    printf 'status=%s ccds=%s bench=%s rest=%s app.slice=%s\n' \
-      "$verdict" "$(br_state_get ccds 2>/dev/null || true)" "${bench:--}" "${rest:--}" "$eff"
+    local mode
+    mode="$(br_state_get mode 2>/dev/null || true)"
+    printf 'status=%s%s ccds=%s bench=%s rest=%s app.slice=%s\n' \
+      "$verdict" "${mode:+ mode=$mode}" "$(br_state_get ccds 2>/dev/null || true)" "${bench:--}" "${rest:--}" "$eff"
   fi
   case "$verdict" in
     reserved) return 0 ;;
@@ -223,8 +258,43 @@ br_status() { # [--quiet]
   esac
 }
 
-br_reserve() { # [ccds]
-  local ccds="${1:-1,2}" cg plan bench rest s rc=0
+br_apply() { # <bench> <rest>  -- the two cpusets of a plan
+  local s
+  br_systemctl --user set-property --runtime "$BR_BENCH_SLICE" AllowedCPUs="$1" || return 2
+  for s in $BR_FENCED_SLICES; do
+    br_systemctl --user set-property --runtime "$s" AllowedCPUs="$2" || return 2
+  done
+}
+
+br_reserve_whole_box() {
+  local cg plan bench rest prior="" rc=0
+  cg="$(br_cgroup)"
+  br_delegated "$cg/cgroup.controllers" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'bench-reserve: cpuset is not delegated to the user manager (%s)\n\n' "$cg" >&2
+    br_setup_text >&2
+    return 2
+  fi
+  if [ "$(br_state_get mode 2>/dev/null)" = whole-box ]; then
+    br_status
+    return $?
+  fi
+  plan="$(br_whole_box_plan "${ZEEBRA_BENCH_RESERVE_PARK:-}")" || return $?
+  bench="$(sed -n 's/^bench=//p' <<<"$plan")"
+  rest="$(sed -n 's/^rest=//p' <<<"$plan")"
+  prior="$(br_state_get ccds 2>/dev/null)" || prior=""
+  br_apply "$bench" "$rest" || return 2
+  printf 'mode=whole-box\nccds=all\nbench=%s\nrest=%s\nprior=%s\nat=%s\n' "$bench" "$rest" "$prior" \
+    "$(date --iso-8601=seconds)" >"$(br_state)" || return 2
+  br_status
+}
+
+br_reserve() { # [ccds | --whole-box]
+  if [ "${1:-}" = --whole-box ]; then
+    br_reserve_whole_box
+    return $?
+  fi
+  local ccds="${1:-1,2}" cg plan bench rest rc=0
   cg="$(br_cgroup)"
   br_delegated "$cg/cgroup.controllers" || rc=$?
   if [ "$rc" -ne 0 ]; then
@@ -248,25 +318,32 @@ br_reserve() { # [ccds]
       return 1
     fi
   fi
-  systemctl --user set-property --runtime "$BR_BENCH_SLICE" AllowedCPUs="$bench" || return 2
-  for s in $BR_FENCED_SLICES; do
-    systemctl --user set-property --runtime "$s" AllowedCPUs="$rest" || return 2
-  done
+  br_apply "$bench" "$rest" || return 2
   printf 'ccds=%s\nbench=%s\nrest=%s\nat=%s\n' "${ccds// /,}" "$bench" "$rest" \
     "$(date --iso-8601=seconds)" >"$(br_state)" || return 2
   br_status
 }
 
 br_release() { # [--force]
-  local cg procs s
+  local cg procs s prior plan
   cg="$(br_cgroup)"
+  # Ending a whole-box session puts back the reservation it replaced; the runs that were on it are
+  # on CPUs that stay reserved, so there is nothing to wait for.
+  if [ "$(br_state_get mode 2>/dev/null)" = whole-box ] && prior="$(br_state_get prior)" && [ -n "$prior" ]; then
+    plan="$(br_plan "$prior")" || return 2
+    br_apply "$(sed -n 's/^bench=//p' <<<"$plan")" "$(sed -n 's/^rest=//p' <<<"$plan")" || return 2
+    printf 'ccds=%s\nbench=%s\nrest=%s\nat=%s\n' "$prior" "$(sed -n 's/^bench=//p' <<<"$plan")" \
+      "$(sed -n 's/^rest=//p' <<<"$plan")" "$(date --iso-8601=seconds)" >"$(br_state)" || return 2
+    br_status
+    return $?
+  fi
   procs="$(cat "$cg/$BR_BENCH_SLICE"/*/cgroup.procs 2>/dev/null | wc -l)"
   if [ "$procs" -gt 0 ] && [ "${1:-}" != --force ]; then
     printf 'bench-reserve: %s process(es) still running in %s; wait, or --force\n' "$procs" "$BR_BENCH_SLICE" >&2
     return 1
   fi
   for s in $BR_FENCED_SLICES; do
-    systemctl --user set-property --runtime "$s" AllowedCPUs= || return 2
+    br_systemctl --user set-property --runtime "$s" AllowedCPUs= || return 2
   done
   rm -f "$(br_state)"
   br_status
@@ -313,7 +390,7 @@ br_pin() { # <command> [args...]  -- under benchlock, on the lane it granted
 }
 
 br_usage() {
-  sed -n '3,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
 }
 
 br_main() {
