@@ -3,7 +3,8 @@
 
 use std::cmp::Ordering;
 
-use crate::{poly::MonomialOrder, Monomial};
+pub use crate::grobner::divmask::fixed_mask as mask;
+use crate::{grobner::divmask::rejects, poly::MonomialOrder, Monomial};
 
 /// A module term in shifted form: `mono = t·lm(f_index)` stands for `t·e_index`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -49,35 +50,6 @@ pub fn divides<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
     a.exponents().iter().zip(b.exponents()).all(|(x, y)| x <= y)
 }
 
-/// A 64-bit divisibility filter: bit `k` of variable `v`'s band is set when `x_v^{k+1}` divides.
-///
-/// Not `f4::divmask`'s 32-bit calibrated mask: shifted signatures outgrow any calibration taken
-/// from the input, and at `N = 12` the wider band keeps five exponent levels per variable.
-#[inline]
-pub fn mask<const N: usize>(m: &Monomial<N>) -> u64 {
-    let band = (64 / N.max(1)).max(1);
-    let full = if band >= 64 {
-        u64::MAX
-    } else {
-        (1u64 << band) - 1
-    };
-    let mut mask = 0u64;
-    for (v, &e) in m.exponents().iter().enumerate().take(64) {
-        let shift = v * band;
-        if shift >= 64 {
-            break;
-        }
-        let levels = (e as usize).min(band);
-        let bits = if levels >= 64 {
-            full
-        } else {
-            (1u64 << levels) - 1
-        };
-        mask |= bits << shift;
-    }
-    mask
-}
-
 /// Where a syzygy signature came from (plan §2.2 asks for rejections by mechanism).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SyzygySource {
@@ -104,7 +76,7 @@ impl<const N: usize> Bucket<N> {
     fn first_dividing(&self, mono: &Monomial<N>, m: u64, work: &mut ScanWork) -> Option<usize> {
         first_hit(
             &self.masks,
-            |e| e & !m == 0,
+            |e| !rejects(e, m),
             |k| divides(&self.monos[k], mono),
             work,
         )
@@ -401,11 +373,11 @@ impl<const N: usize> SyzygyStore<N> {
         let bucket = &mut self.buckets[s.index as usize];
         let before = bucket.masks.len();
         let dropped = |bucket: &Bucket<N>, k: usize| {
-            m & !bucket.masks[k] == 0 && divides(&s.mono, &bucket.monos[k])
+            !rejects(m, bucket.masks[k]) && divides(&s.mono, &bucket.monos[k])
         };
         let first = first_hit(
             &bucket.masks,
-            |e| m & !e == 0,
+            |e| !rejects(m, e),
             |k| divides(&s.mono, &bucket.monos[k]),
             &mut work.sweep,
         );
