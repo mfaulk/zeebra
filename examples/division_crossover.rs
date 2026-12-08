@@ -29,11 +29,7 @@
 //! cargo run --release --example division_crossover -- all max_log=13
 //! ```
 
-use std::{
-    alloc::{GlobalAlloc, Layout, System},
-    sync::atomic::{AtomicUsize, Ordering},
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
@@ -67,55 +63,18 @@ const SKEW_RATIOS: [usize; 4] = [1, 4, 16, 64];
 
 // === the allocator ===
 
-/// Counts live heap bytes, so a measurement's peak is exact rather than estimated. Same instrument
-/// as `examples/karatsuba_crossover.rs` and `examples/univariate_scaling.rs`, for figures that
-/// compare directly with theirs.
-struct Tracking;
-
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-fn grew(bytes: usize) {
-    let live = LIVE.fetch_add(bytes, Ordering::Relaxed) + bytes;
-    PEAK.fetch_max(live, Ordering::Relaxed);
-}
-
-unsafe impl GlobalAlloc for Tracking {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let pointer = System.alloc(layout);
-        if !pointer.is_null() {
-            grew(layout.size());
-        }
-        pointer
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
-        System.dealloc(pointer, layout);
-    }
-
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        let moved = System.realloc(pointer, layout, new_size);
-        if !moved.is_null() {
-            if new_size >= layout.size() {
-                grew(new_size - layout.size());
-            } else {
-                LIVE.fetch_sub(layout.size() - new_size, Ordering::Relaxed);
-            }
-        }
-        moved
-    }
-}
+#[path = "support/tracking_allocator.rs"]
+mod tracking_allocator;
 
 #[global_allocator]
-static ALLOCATOR: Tracking = Tracking;
+static ALLOCATOR: tracking_allocator::TrackingAllocator =
+    tracking_allocator::TrackingAllocator::heap();
 
 /// Peak live heap bytes added by `work`, discarding its value.
 fn peak_bytes<T>(work: impl FnOnce() -> T) -> usize {
-    let baseline = LIVE.load(Ordering::Relaxed);
-    PEAK.store(baseline, Ordering::Relaxed);
+    let baseline = ALLOCATOR.reset_peak();
     let value = work();
-    let peak = PEAK.load(Ordering::Relaxed).saturating_sub(baseline);
+    let peak = ALLOCATOR.peak_since(baseline);
     drop(value);
     peak
 }

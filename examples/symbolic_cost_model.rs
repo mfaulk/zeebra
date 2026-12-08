@@ -11,11 +11,9 @@
 //!     --target eco12-wide64 --workers 16 --replay components|level [--level-workers 16]
 //!     [--min-frontier 256]
 use std::{
-    alloc::{GlobalAlloc, Layout, System},
     collections::{HashSet, VecDeque},
     hash::BuildHasher,
     hint::black_box,
-    sync::atomic::{AtomicUsize, Ordering::Relaxed},
     time::{Duration, Instant},
 };
 use zeebra::{
@@ -61,29 +59,12 @@ const TARGETS: &[&str] = &[
     "cyclic7-m31",
 ];
 
-/// Counts every allocation the process makes; the replay reads the difference across one call.
-struct Counting;
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
-static ALLOCATED_BYTES: AtomicUsize = AtomicUsize::new(0);
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Relaxed);
-        ALLOCATED_BYTES.fetch_add(layout.size(), Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(ptr, layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Relaxed);
-        ALLOCATED_BYTES.fetch_add(new_size, Relaxed);
-        unsafe { System.realloc(ptr, layout, new_size) }
-    }
-}
+#[path = "support/tracking_allocator.rs"]
+mod tracking_allocator;
 
 #[global_allocator]
-static GLOBAL: Counting = Counting;
+static ALLOCATOR: tracking_allocator::TrackingAllocator =
+    tracking_allocator::TrackingAllocator::requested_bytes();
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Replay {
@@ -255,7 +236,7 @@ fn wide(field: &str, name: &str) -> Input {
 }
 
 fn allocations() -> (usize, usize) {
-    (ALLOCATIONS.load(Relaxed), ALLOCATED_BYTES.load(Relaxed))
+    ALLOCATOR.allocation_totals()
 }
 
 /// Time `f`, returning its value, the wall, and the allocations it made.

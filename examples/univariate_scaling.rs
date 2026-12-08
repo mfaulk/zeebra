@@ -49,11 +49,7 @@
 //! for comparison against `docs/research/resultant-elimination.md` §4.1, whose table is not in
 //! powers of two.
 
-use std::{
-    alloc::{GlobalAlloc, Layout, System},
-    sync::atomic::{AtomicUsize, Ordering},
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
@@ -115,61 +111,23 @@ const EVALUATION_CHECKS: usize = 4;
 
 // === the allocator ===
 
-/// Counts live heap bytes, so a stage's peak is exact rather than estimated.
-struct Tracking;
-
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-/// Record a growth of the live total, raising the peak if it is one.
-fn grew(bytes: usize) {
-    let live = LIVE.fetch_add(bytes, Ordering::Relaxed) + bytes;
-    PEAK.fetch_max(live, Ordering::Relaxed);
-}
-
-unsafe impl GlobalAlloc for Tracking {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let pointer = System.alloc(layout);
-        if !pointer.is_null() {
-            grew(layout.size());
-        }
-        pointer
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
-        System.dealloc(pointer, layout);
-    }
-
-    // Delegated rather than left to the default, which would be an alloc-copy-dealloc. `Vec`
-    // growth goes through here, so the default would also double-count a reallocating push.
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        let moved = System.realloc(pointer, layout, new_size);
-        if !moved.is_null() {
-            if new_size >= layout.size() {
-                grew(new_size - layout.size());
-            } else {
-                LIVE.fetch_sub(layout.size() - new_size, Ordering::Relaxed);
-            }
-        }
-        moved
-    }
-}
+#[path = "support/tracking_allocator.rs"]
+mod tracking_allocator;
 
 #[global_allocator]
-static ALLOCATOR: Tracking = Tracking;
+static ALLOCATOR: tracking_allocator::TrackingAllocator =
+    tracking_allocator::TrackingAllocator::heap();
 
 /// Run `work`, returning its value, its wall time, and the peak live heap bytes it added.
 ///
 /// Single-threaded by construction: the counters are process-wide, so a concurrent allocation
 /// elsewhere would be attributed here. This binary spawns no threads.
 fn measure<T>(work: impl FnOnce() -> T) -> (T, Duration, usize) {
-    let baseline = LIVE.load(Ordering::Relaxed);
-    PEAK.store(baseline, Ordering::Relaxed);
+    let baseline = ALLOCATOR.reset_peak();
     let start = Instant::now();
     let value = work();
     let elapsed = start.elapsed();
-    let peak = PEAK.load(Ordering::Relaxed).saturating_sub(baseline);
+    let peak = ALLOCATOR.peak_since(baseline);
     (value, elapsed, peak)
 }
 

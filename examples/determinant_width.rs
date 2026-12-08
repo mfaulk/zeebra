@@ -6,11 +6,7 @@
 mod timing;
 use timing::median;
 
-use std::{
-    alloc::{GlobalAlloc, Layout, System},
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
-    time::Instant,
-};
+use std::time::Instant;
 
 use rand::{prelude::StdRng, SeedableRng};
 
@@ -26,40 +22,13 @@ use zeebra::{
 /// KoalaBear, `2^31 - 2^24 + 1`, at 64-bit storage.
 type K = PrimeFieldElement64<2_130_706_433>;
 
-/// Allocation calls since the counter was armed, and whether it is armed.
-///
-/// Armed only by `--count-allocations`, which prints counts and refuses to print timings: a
-/// `fetch_add` per allocation from 32 threads onto one cache line is itself the contention this
-/// example is trying to attribute, so a counted run cannot also be a timed one. Disarmed the cost
-/// is one relaxed load of a line nobody writes, which is shared-state and does not invalidate.
-static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
-static COUNTING: AtomicBool = AtomicBool::new(false);
+#[path = "support/tracking_allocator.rs"]
+mod tracking_allocator;
 
-/// `System`, counting calls when armed.
-struct Counting;
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if COUNTING.load(Ordering::Relaxed) {
-            ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-        }
-        System.alloc(layout)
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        System.dealloc(pointer, layout)
-    }
-
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        if COUNTING.load(Ordering::Relaxed) {
-            ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-        }
-        System.realloc(pointer, layout, new_size)
-    }
-}
-
+// Counted runs omit timings because counting introduces contention across workers.
 #[global_allocator]
-static ALLOCATOR: Counting = Counting;
+static ALLOCATOR: tracking_allocator::TrackingAllocator =
+    tracking_allocator::TrackingAllocator::armed_calls();
 
 /// The widths swept by default: every power of two out to 32.
 const WIDTHS: [usize; 6] = [1, 2, 4, 8, 16, 32];
@@ -784,16 +753,14 @@ fn count_allocations(
         // One untimed pass first, so a lazily initialized allocation inside the field or the
         // polynomial type is not counted against the kernel.
         let _ = time_sylvester_determinants(f, g, 1, &at[..1], 1, kernel);
-        ALLOCATIONS.store(0, Ordering::Relaxed);
-        COUNTING.store(true, Ordering::Relaxed);
+        ALLOCATOR.start_counting();
         let _ = time_sylvester_determinants(f, g, 1, &at, 1, kernel);
-        COUNTING.store(false, Ordering::Relaxed);
-        let total = ALLOCATIONS.load(Ordering::Relaxed);
+        let total = ALLOCATOR.stop_counting();
         println!(
             "| {} | {} | **{}** |",
             kernel,
             total,
-            total / samples.max(1) as u64
+            total / samples.max(1)
         );
     }
 }
