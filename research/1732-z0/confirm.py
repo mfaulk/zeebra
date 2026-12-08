@@ -44,6 +44,7 @@ PANELS = dict(
     short=('mq-full-13-s0@goldilocks', 'bilinear-4x12-s1@babybear', 'mq-dense-20-s20@m31'),
     long=('mq-full-14-s0@babybear', 'mq-dense-20-s20@gf31', 'gamba-minrank_d_3_p_2_q_8_r_2-15'),
     deep=('poseidon2-rf2-rp3-s0@goldilocks',))
+PANELS['wide'] = PANELS['short'] + PANELS['long']  # the whole-box job's rows
 
 
 def grobx_request(record, threads, limits):
