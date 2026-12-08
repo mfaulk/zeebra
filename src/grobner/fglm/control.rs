@@ -1,4 +1,5 @@
-//! A cooperative wall deadline and cancellation for one FGLM conversion (#1167).
+//! A cooperative wall deadline and cancellation for one FGLM conversion (#1167), and the resident
+//! check under a memory ceiling (#1744).
 //!
 //! **Cooperative, not preemptive.** The conversion polls its control at safe points and stops at
 //! the first one that finds the deadline passed or the cancellation set. Nothing interrupts an
@@ -15,6 +16,7 @@ use std::{
 };
 
 use super::FglmError;
+use crate::grobner::resource_policy::{ResidentOver, ResidentWatch};
 
 /// The stage of a conversion a safe point belongs to, and so where a stopped conversion stopped.
 ///
@@ -73,6 +75,7 @@ pub const SAFE_POINT_STRIDE: usize = 64;
 pub(crate) enum StopReason {
     Deadline,
     Cancelled,
+    Memory(ResidentOver),
 }
 
 /// A test-only safe-point observer: called with each safe point's stage, it may order a stop.
@@ -96,6 +99,8 @@ pub struct FglmControl<'a> {
     deadline: Option<Instant>,
     cancel: Option<&'a AtomicBool>,
     stopped: OnceLock<(StopReason, FglmStage)>,
+    /// Armed by the conversion from [`FglmOptions::memory_ceiling`](super::FglmOptions).
+    resident: ResidentWatch,
     #[cfg(test)]
     hook: Option<HookCell<'a>>,
 }
@@ -125,6 +130,7 @@ impl<'a> FglmControl<'a> {
             deadline: None,
             cancel: None,
             stopped: OnceLock::new(),
+            resident: ResidentWatch::default(),
             #[cfg(test)]
             hook: None,
         }
@@ -173,10 +179,18 @@ impl<'a> FglmControl<'a> {
         self
     }
 
+    /// Reads the resident size against `memory_ceiling` at this control's safe points from now
+    /// on, at most once per interval ([`ResidentWatch`]); `None` reads nothing. A conversion calls
+    /// this with its options' ceiling before its first safe point.
+    pub(crate) fn watch_resident(&self, memory_ceiling: Option<usize>) {
+        self.resident.arm(memory_ceiling);
+    }
+
     /// A safe point in `stage`: `Err` if the conversion must stop here.
     ///
     /// The cancellation is tested before the deadline, so a conversion both cancelled and late
-    /// reports the cancellation, which is the caller's explicit act.
+    /// reports the cancellation, which is the caller's explicit act. The resident size is tested
+    /// last.
     pub(crate) fn poll(&self, stage: FglmStage) -> Result<(), FglmError> {
         if let Some(&(reason, stage)) = self.stopped.get() {
             return Err(error(reason, stage));
@@ -185,6 +199,8 @@ impl<'a> FglmControl<'a> {
             Some(StopReason::Cancelled)
         } else if self.deadline.is_some_and(|d| Instant::now() >= d) {
             Some(StopReason::Deadline)
+        } else if let Some(over) = self.resident.over() {
+            Some(StopReason::Memory(over))
         } else {
             self.hooked(stage)
         };
@@ -212,6 +228,12 @@ fn error(reason: StopReason, stage: FglmStage) -> FglmError {
     match reason {
         StopReason::Deadline => FglmError::DeadlineExceeded { stage },
         StopReason::Cancelled => FglmError::Cancelled { stage },
+        StopReason::Memory(over) => FglmError::MemoryCeilingExceeded {
+            stage,
+            resident_bytes: over.resident_bytes,
+            limit: over.limit,
+            ceiling: over.ceiling,
+        },
     }
 }
 

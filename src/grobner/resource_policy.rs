@@ -3,7 +3,16 @@
 //!
 //! The derived caps bound what one batch may add; the basis, the pair queue and allocator slack
 //! are bounded by no cap, so [`ResourcePolicy::resident_limit`] is checked against the process's
-//! resident size between batches.
+//! resident size between batches, and by a [`ResidentWatch`] at the stop points of final
+//! interreduction and at a conversion's safe points (#1744).
+
+use std::{
+    sync::{
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        OnceLock,
+    },
+    time::{Duration, Instant},
+};
 
 use super::f4::{F4Error, F4Limits, F4Options};
 use super::fglm::{largest_quotient_dimension_within, FglmOptions};
@@ -45,7 +54,8 @@ pub enum ExhaustedResource {
     LiveEntries,
     /// [`F4Limits::max_live_bytes`].
     LiveBytes,
-    /// The process's resident size against [`F4Limits::memory_ceiling`].
+    /// The process's resident size against [`F4Limits::memory_ceiling`] or
+    /// [`FglmOptions::memory_ceiling`].
     ResidentMemory,
     /// [`F4Limits::max_batches`].
     Batches,
@@ -208,8 +218,8 @@ impl ResourcePolicy {
         }
     }
 
-    /// `options` with the quotient-dimension cap and the operator and span budgets derived. The
-    /// strategies and the border-batch limits are kept.
+    /// `options` with the quotient-dimension cap and the operator and span budgets derived, and
+    /// the ceiling recorded. The strategies and the border-batch limits are kept.
     pub fn fglm_options(&self, options: FglmOptions) -> FglmOptions {
         FglmOptions {
             max_quotient_dimension: self.quotient_dimension(),
@@ -217,6 +227,7 @@ impl ResourcePolicy {
             max_operator_bytes: self.operator_bytes(),
             max_span_entries: self.span_entries(),
             max_span_bytes: self.span_bytes(),
+            memory_ceiling: Some(self.memory_ceiling),
             ..options
         }
     }
@@ -260,15 +271,182 @@ impl ResourcePolicy {
     /// [`resident_limit`](Self::resident_limit), or `None` with no ceiling stated or no resident
     /// size to read.
     pub(crate) fn resident_stop(memory_ceiling: Option<usize>) -> Option<F4Error> {
-        let ceiling = memory_ceiling?;
-        let limit = Self::from_memory_ceiling(ceiling).resident_limit();
-        let resident_bytes = resident_bytes()?;
-        (resident_bytes > limit).then_some(F4Error::MemoryCeilingExceeded {
+        let over = Self::from_memory_ceiling(memory_ceiling?).over(batch_resident_bytes()?)?;
+        Some(over.into())
+    }
+
+    /// `resident_bytes` against [`resident_limit`](Self::resident_limit).
+    fn over(&self, resident_bytes: usize) -> Option<ResidentOver> {
+        let limit = self.resident_limit();
+        (resident_bytes > limit).then_some(ResidentOver {
             resident_bytes,
             limit,
-            ceiling,
+            ceiling: self.memory_ceiling,
         })
     }
+}
+
+/// A resident size read over [`ResourcePolicy::resident_limit`]: the fields of
+/// [`F4Error::MemoryCeilingExceeded`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ResidentOver {
+    pub(crate) resident_bytes: usize,
+    pub(crate) limit: usize,
+    pub(crate) ceiling: usize,
+}
+
+impl From<ResidentOver> for F4Error {
+    fn from(over: ResidentOver) -> Self {
+        Self::MemoryCeilingExceeded {
+            resident_bytes: over.resident_bytes,
+            limit: over.limit,
+            ceiling: over.ceiling,
+        }
+    }
+}
+
+/// The least time between two resident reads by one [`ResidentWatch`]. A read is one
+/// `/proc/self/status`, tens of microseconds; a stop predicate is asked before every element of a
+/// division interreduction and every [`SAFE_POINT_STRIDE`](super::fglm::SAFE_POINT_STRIDE)
+/// iterations of a conversion loop, which can be nanoseconds apart.
+const RESIDENT_READ_INTERVAL: Duration = Duration::from_millis(100);
+
+/// The resident check for a stage that asks a stop predicate at its own granularity (#1744):
+/// final interreduction, and a conversion through its [`FglmControl`](super::fglm::FglmControl).
+///
+/// With no ceiling [`over`](Self::over) is one load and reads nothing. With one it reads the
+/// resident size on the first call and then at most once per [`RESIDENT_READ_INTERVAL`], on
+/// whichever thread asks, and latches the first read over the limit.
+#[derive(Debug, Default)]
+pub(crate) struct ResidentWatch {
+    armed: AtomicBool,
+    ceiling: AtomicUsize,
+    /// The first resident size read over the limit; zero until then.
+    latched: AtomicUsize,
+    clock: OnceLock<Instant>,
+    /// Milliseconds on `clock` before which no read is made.
+    next_read: AtomicU64,
+    #[cfg(test)]
+    pinned: std::sync::Mutex<Option<std::sync::Arc<Pinned>>>,
+    /// A test's time on `clock`, under which a pinned size is throttled as a real read is.
+    #[cfg(test)]
+    pinned_now: std::sync::Mutex<Option<Duration>>,
+}
+
+impl ResidentWatch {
+    pub(crate) fn new(memory_ceiling: Option<usize>) -> Self {
+        let watch = Self::default();
+        watch.arm(memory_ceiling);
+        watch
+    }
+
+    /// Watches `memory_ceiling` from now, forgetting any earlier ceiling and stop.
+    pub(crate) fn arm(&self, memory_ceiling: Option<usize>) {
+        self.ceiling
+            .store(memory_ceiling.unwrap_or(0), Ordering::Relaxed);
+        self.latched.store(0, Ordering::Relaxed);
+        self.next_read.store(0, Ordering::Relaxed);
+        // A test's pinned size is the arming thread's, and a worker's poll reads it too.
+        #[cfg(test)]
+        {
+            *self.pinned.lock().unwrap() = PINNED_RESIDENT.with(|slot| slot.borrow().clone());
+        }
+        self.armed
+            .store(memory_ceiling.is_some(), Ordering::Relaxed);
+    }
+
+    /// The process over the resident limit, as of the last read; reads when one is due.
+    #[inline]
+    pub(crate) fn over(&self) -> Option<ResidentOver> {
+        if !self.armed.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.read()
+    }
+
+    /// The stop [`over`](Self::over) has already reported, without reading.
+    pub(crate) fn stopped(&self) -> Option<ResidentOver> {
+        let resident_bytes = self.latched.load(Ordering::Relaxed);
+        if !self.armed.load(Ordering::Relaxed) || resident_bytes == 0 {
+            return None;
+        }
+        self.policy().over(resident_bytes)
+    }
+
+    fn policy(&self) -> ResourcePolicy {
+        ResourcePolicy::from_memory_ceiling(self.ceiling.load(Ordering::Relaxed))
+    }
+
+    #[cold]
+    fn read(&self) -> Option<ResidentOver> {
+        if let Some(stopped) = self.stopped() {
+            return Some(stopped);
+        }
+        if !self.due() {
+            return None;
+        }
+        let over = self.policy().over(self.resident_bytes()?)?;
+        self.latched.store(over.resident_bytes, Ordering::Relaxed);
+        Some(over)
+    }
+
+    /// Whether this call makes a read: the first does, and then one per interval.
+    fn due(&self) -> bool {
+        // Under a pinned size and no pinned time every call reads, so a test places its stop by
+        // counting them.
+        #[cfg(test)]
+        if self.pinned.lock().unwrap().is_some() && self.pinned_now.lock().unwrap().is_none() {
+            return true;
+        }
+        let now = millis(self.elapsed());
+        let next = self.next_read.load(Ordering::Relaxed);
+        now >= next
+            && self
+                .next_read
+                .compare_exchange(
+                    next,
+                    now.saturating_add(millis(RESIDENT_READ_INTERVAL)),
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                )
+                .is_ok()
+    }
+
+    /// Time since the watch's first throttled ask.
+    fn elapsed(&self) -> Duration {
+        #[cfg(test)]
+        if let Some(now) = *self.pinned_now.lock().unwrap() {
+            return now;
+        }
+        self.clock.get_or_init(Instant::now).elapsed()
+    }
+
+    /// Reads [`elapsed`](Self::elapsed) as `now` from here on.
+    #[cfg(test)]
+    fn at(&self, now: Duration) {
+        *self.pinned_now.lock().unwrap() = Some(now);
+    }
+
+    /// How many reads the pin this watch was armed under has served.
+    #[cfg(test)]
+    fn pinned_reads(&self) -> usize {
+        let pinned = self.pinned.lock().unwrap();
+        pinned
+            .as_deref()
+            .map_or(0, |pinned| pinned.reads.load(Ordering::Relaxed))
+    }
+
+    fn resident_bytes(&self) -> Option<usize> {
+        #[cfg(test)]
+        if let Some(pinned) = self.pinned.lock().unwrap().as_deref() {
+            return Some(pinned.stage.read(&pinned.reads));
+        }
+        process_resident_bytes()
+    }
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 /// `limit * numerator / denominator`, saturating at `usize::MAX`.
@@ -304,26 +482,89 @@ pub fn parse_memory_size(text: &str) -> Option<usize> {
     number.checked_mul(1 << shift).filter(|&bytes| bytes > 0)
 }
 
+/// One kind of read under a test's pinned sizes: zero for the first `clear` reads, then `bytes`.
+#[cfg(test)]
+#[derive(Debug)]
+pub(crate) struct PinnedReads {
+    clear: std::sync::Mutex<usize>,
+    bytes: usize,
+}
+
+#[cfg(test)]
+impl PinnedReads {
+    pub(crate) fn after(clear: usize, bytes: usize) -> Self {
+        Self {
+            clear: std::sync::Mutex::new(clear),
+            bytes,
+        }
+    }
+
+    fn read(&self, reads: &AtomicUsize) -> usize {
+        reads.fetch_add(1, Ordering::Relaxed);
+        let mut clear = self.clear.lock().unwrap();
+        match clear.checked_sub(1) {
+            Some(left) => {
+                *clear = left;
+                0
+            }
+            None => self.bytes,
+        }
+    }
+}
+
+/// The resident sizes a test pins: what the engines' reads before a batch see, and what a
+/// [`ResidentWatch`] sees.
+#[cfg(test)]
+#[derive(Debug)]
+pub(crate) struct Pinned {
+    batch: PinnedReads,
+    stage: PinnedReads,
+    reads: AtomicUsize,
+}
+
 #[cfg(test)]
 thread_local! {
-    static PINNED_RESIDENT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    static PINNED_RESIDENT: std::cell::RefCell<Option<std::sync::Arc<Pinned>>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// Runs `body` with this thread's resident size read as `bytes`, so a test reaches a derived cap
 /// at a ceiling far under the test process's own size.
 #[cfg(test)]
 pub(crate) fn with_resident<T>(bytes: usize, body: impl FnOnce() -> T) -> T {
-    let before = PINNED_RESIDENT.with(|pinned| pinned.replace(Some(bytes)));
-    let result = body();
-    PINNED_RESIDENT.with(|pinned| pinned.set(before));
-    result
+    let (batch, stage) = (PinnedReads::after(0, bytes), PinnedReads::after(0, bytes));
+    with_resident_reads(batch, stage, body).0
 }
 
-fn resident_bytes() -> Option<usize> {
+/// Runs `body` with the reads before a batch pinned to `batch` and every [`ResidentWatch`] armed
+/// on this thread pinned to `stage`, and returns how many reads of both kinds it made.
+#[cfg(test)]
+pub(crate) fn with_resident_reads<T>(
+    batch: PinnedReads,
+    stage: PinnedReads,
+    body: impl FnOnce() -> T,
+) -> (T, usize) {
+    let pinned = std::sync::Arc::new(Pinned {
+        batch,
+        stage,
+        reads: AtomicUsize::new(0),
+    });
+    let before = PINNED_RESIDENT.with(|slot| slot.replace(Some(pinned.clone())));
+    let result = body();
+    PINNED_RESIDENT.with(|slot| slot.replace(before));
+    (result, pinned.reads.load(Ordering::Relaxed))
+}
+
+/// The resident size a read before a batch sees.
+fn batch_resident_bytes() -> Option<usize> {
     #[cfg(test)]
-    if let Some(pinned) = PINNED_RESIDENT.with(|pinned| pinned.get()) {
-        return Some(pinned);
+    if let Some(pinned) = PINNED_RESIDENT.with(|slot| slot.borrow().clone()) {
+        return Some(pinned.batch.read(&pinned.reads));
     }
+    process_resident_bytes()
+}
+
+fn process_resident_bytes() -> Option<usize> {
     crate::util::resident_bytes().map(|bytes| usize::try_from(bytes).unwrap_or(usize::MAX))
 }
 
@@ -333,13 +574,18 @@ mod tests {
     use crate::fields::{Bn254Fr, Zp32003};
     use crate::grobner::benchmark_systems::katsura;
     use crate::grobner::fglm::{
-        fglm_to_lex_with_options, FglmError, RECOMMENDED_MAX_QUOTIENT_DIMENSION,
+        fglm_to_lex_with_control, fglm_to_lex_with_options, ConversionStrategy, FglmControl,
+        FglmError, FglmStage, RECOMMENDED_MAX_QUOTIENT_DIMENSION,
     };
+    use crate::grobner::sigf4::sig_f4_reported;
     use crate::grobner::{
-        f4_reported, f4_signature_reported, ShippingReason, SigF4Error, SignatureRoute,
-        SolveOptions, StopKind,
+        f4_reported, f4_signature_reported, solve_zero_dimensional_with_options,
+        InterreductionRoute, ShippingReason, SigF4Error, SignatureRoute, SolveError, SolveOptions,
+        SolveStrategy, StopKind,
     };
-    use crate::poly::MonomialOrder;
+    use crate::poly::{MonomialOrder, MultivariatePolynomial};
+    use rand::{prelude::StdRng, SeedableRng};
+    use std::sync::Mutex;
 
     const GIB: usize = 1 << 30;
 
@@ -664,7 +910,7 @@ mod tests {
             .0
             .expect("completes");
         let derived = FglmOptions::baseline().with_memory_ceiling(4 << 10);
-        let dimension = fglm_to_lex_with_options(&basis, GREVLEX, &derived).expect_err("D = 16");
+        let dimension = converted(&basis, &derived).expect_err("D = 16");
         assert_eq!(dimension, FglmError::QuotientDimensionExceeded { limit: 8 });
         assert_eq!(
             dimension.exhausted_resource(),
@@ -677,7 +923,7 @@ mod tests {
             max_span_bytes: usize::MAX,
             ..derived
         };
-        let operators = fglm_to_lex_with_options(&basis, GREVLEX, &lifted).expect_err("32 entries");
+        let operators = converted(&basis, &lifted).expect_err("32 entries");
         assert!(
             matches!(
                 operators,
@@ -691,6 +937,356 @@ mod tests {
             operators.exhausted_resource(),
             Some(ExhaustedResource::OperatorStorage)
         );
+    }
+
+    const OVER: usize = usize::MAX;
+
+    /// `body` with every read before a batch under the limit, a stage's first `clear` reads under
+    /// it and its later ones over it.
+    fn stage_over<T>(clear: usize, body: impl FnOnce() -> T) -> T {
+        let batch = PinnedReads::after(usize::MAX, 0);
+        with_resident_reads(batch, PinnedReads::after(clear, OVER), body).0
+    }
+
+    fn memory_stop(ceiling: usize) -> F4Error {
+        F4Error::MemoryCeilingExceeded {
+            resident_bytes: OVER,
+            limit: ResourcePolicy::from_memory_ceiling(ceiling).resident_limit(),
+            ceiling,
+        }
+    }
+
+    /// A conversion with every resident read under the limit.
+    fn converted<const N: usize>(
+        basis: &[MultivariatePolynomial<N, Zp32003>],
+        options: &FglmOptions,
+    ) -> Result<Vec<MultivariatePolynomial<N, Zp32003>>, FglmError> {
+        with_resident(0, || fglm_to_lex_with_options(basis, GREVLEX, options)).map(|(lex, _)| lex)
+    }
+
+    /// What `run` returns as a stage's reads go over the limit one read later each time, up to
+    /// the first run that no read stops.
+    fn stops_at_each_stage_read<T, E>(run: impl Fn() -> Result<T, E>) -> Vec<E> {
+        let mut stops = Vec::new();
+        loop {
+            match stage_over(stops.len(), &run) {
+                Err(stop) => stops.push(stop),
+                Ok(_) => return stops,
+            }
+            assert!(stops.len() < 10_000, "a stage read stops every run");
+        }
+    }
+
+    /// Conventional F4 stops at every stop point of final interreduction, on the division route
+    /// and the matrix route, after the loop has run all its batches.
+    #[test]
+    fn test_conventional_f4_stops_in_final_interreduction() {
+        let ceiling = 1 << 30;
+        let system = katsura::<6, Zp32003>();
+        for route in [InterreductionRoute::Division, InterreductionRoute::Matrix] {
+            let mut options = F4Options::conventional().with_memory_ceiling(ceiling);
+            options.reduction.interreduction = route;
+            let (clean, statistics) = with_resident(0, || f4_reported(&system, GREVLEX, &options));
+            clean.expect("completes");
+            let stops = stops_at_each_stage_read(|| {
+                let (stop, stopped) = f4_reported(&system, GREVLEX, &options);
+                stop.map_err(|stop| (stop, stopped.batches))
+            });
+            assert!(stops.len() >= 2, "{:?}: {:?}", route, stops);
+            for stop in stops {
+                assert_eq!(stop, (memory_stop(ceiling), statistics.batches));
+            }
+        }
+    }
+
+    /// The signature engine stops at every stop point of final interreduction, in its column
+    /// space and in the polynomial fallback a refused column space takes, and the adaptive route
+    /// returns the same stop without falling back.
+    #[test]
+    fn test_the_signature_engine_stops_in_final_interreduction() {
+        let ceiling = 1 << 30;
+        let budget = SigF4Error::Budget(memory_stop(ceiling));
+        let system = katsura::<6, Zp32003>();
+        let in_columns = SigF4Options {
+            memory_ceiling: Some(ceiling),
+            ..SigF4Options::default()
+        };
+        let refused = SigF4Options {
+            interreduction_live_entries: Some(0),
+            ..in_columns.clone()
+        };
+        for (options, columns) in [(in_columns, true), (refused, false)] {
+            let (clean, statistics) =
+                with_resident(0, || sig_f4_reported(&system, GREVLEX, &options));
+            clean.expect("completes");
+            assert_eq!(statistics.interreduction_in_columns, columns);
+            let stops = stops_at_each_stage_read(|| sig_f4_reported(&system, GREVLEX, &options).0);
+            assert!(stops.len() >= 2, "{:?}", stops);
+            assert!(stops.iter().all(|stop| *stop == budget), "{:?}", stops);
+        }
+
+        let options = F4Options::default().with_memory_ceiling(ceiling);
+        let (stop, report) = stage_over(0, || f4_signature_reported(&system, GREVLEX, &options));
+        assert_eq!(stop, Err(budget));
+        assert_eq!(report.route, SignatureRoute::Signature);
+        let adaptive = stage_over(0, || f4_reported(&system, GREVLEX, &options).0);
+        assert_eq!(adaptive, Err(memory_stop(ceiling)));
+    }
+
+    /// The stages a conversion polls, in order, with the resident size under the limit.
+    fn polled_stages(
+        basis: &[MultivariatePolynomial<5, Zp32003>],
+        options: &FglmOptions,
+    ) -> Vec<FglmStage> {
+        let seen = Mutex::new(Vec::new());
+        let hook = |stage| {
+            seen.lock().unwrap().push(stage);
+            None
+        };
+        let control = FglmControl::unlimited().with_hook(&hook);
+        with_resident(0, || {
+            fglm_to_lex_with_control(basis, GREVLEX, options, &control)
+        })
+        .0
+        .expect("converts");
+        seen.into_inner().unwrap()
+    }
+
+    /// A conversion stops at the first safe point of each stage it runs, with a refusal that
+    /// names the stage and the resident size, and latches it on its control.
+    #[test]
+    fn test_a_conversion_stops_at_the_first_safe_point_of_each_stage() {
+        let ceiling = 1 << 30;
+        let limit = ResourcePolicy::from_memory_ceiling(ceiling).resident_limit();
+        let basis = f4_reported(&katsura::<5, Zp32003>(), GREVLEX, &F4Options::default())
+            .0
+            .expect("completes");
+        // Scalar operator construction, so the safe points come in one order on one thread.
+        let classical = FglmOptions::baseline().with_memory_ceiling(ceiling);
+        let wiedemann = FglmOptions {
+            conversion_strategy: ConversionStrategy::Wiedemann,
+            ..classical
+        };
+        let mut stopped_in = Vec::new();
+        for options in [classical, wiedemann] {
+            let stages = polled_stages(&basis, &options);
+            for (index, &stage) in stages.iter().enumerate() {
+                if stages[..index].contains(&stage) {
+                    continue;
+                }
+                let control = FglmControl::unlimited();
+                let (stop, statistics) = stage_over(index, || {
+                    fglm_to_lex_with_control(&basis, GREVLEX, &options, &control)
+                });
+                let stop = stop.expect_err("the read is over the limit");
+                assert_eq!(
+                    stop,
+                    FglmError::MemoryCeilingExceeded {
+                        stage,
+                        resident_bytes: OVER,
+                        limit,
+                        ceiling,
+                    }
+                );
+                assert_eq!(
+                    stop.exhausted_resource(),
+                    Some(ExhaustedResource::ResidentMemory)
+                );
+                assert!(!stop.is_stop());
+                assert_eq!(statistics.stopped_at, Some(stage));
+                assert_eq!(control.stopped(), Some(stop));
+                stopped_in.push(stage);
+            }
+        }
+        for stage in [
+            FglmStage::QuotientEnumeration,
+            FglmStage::BorderClassification,
+            FglmStage::OperatorConstruction,
+            FglmStage::Wiedemann,
+            FglmStage::ClassicalWalk,
+        ] {
+            assert!(stopped_in.contains(&stage), "{:?}", stage);
+        }
+    }
+
+    /// The recommended conversion, whose operator construction polls on workers, stops in
+    /// operator construction when the first read there is over the limit, and at its first safe
+    /// point when the process arrives over it.
+    #[test]
+    fn test_the_recommended_conversion_stops_on_its_workers_safe_points() {
+        let ceiling = 1 << 30;
+        let basis = f4_reported(&katsura::<5, Zp32003>(), GREVLEX, &F4Options::default())
+            .0
+            .expect("completes");
+        let options = FglmOptions::recommended().with_memory_ceiling(ceiling);
+        let stages = polled_stages(&basis, &options);
+        let construction = stages
+            .iter()
+            .position(|&stage| stage == FglmStage::OperatorConstruction)
+            .expect("operators are built");
+        for (clear, stage) in [
+            (0, FglmStage::QuotientEnumeration),
+            (construction, FglmStage::OperatorConstruction),
+        ] {
+            let stop = stage_over(clear, || {
+                fglm_to_lex_with_options(&basis, GREVLEX, &options)
+            });
+            assert!(
+                matches!(stop, Err(FglmError::MemoryCeilingExceeded { stage: at, .. }) if at == stage),
+                "{:?}",
+                stop
+            );
+        }
+    }
+
+    /// Solving under one ceiling stops in whichever leg is running when the resident size goes
+    /// over the limit: the basis's interreduction first, and the conversion it hands to after.
+    #[test]
+    fn test_solving_stops_in_the_basis_and_in_the_conversion_it_hands_to() {
+        let ceiling = 1 << 30;
+        let options = SolveOptions::with_strategy(SolveStrategy::GrevlexF4ThenFglm)
+            .with_memory_ceiling(ceiling);
+        let system = katsura::<4, Zp32003>();
+        let stops = stops_at_each_stage_read(|| {
+            let mut rng = StdRng::seed_from_u64(1744);
+            solve_zero_dimensional_with_options(&system, &mut rng, &options)
+        });
+        assert_eq!(stops[0], SolveError::Grobner(memory_stop(ceiling)));
+        let conversion = stops
+            .iter()
+            .position(|stop| !matches!(stop, SolveError::Grobner(_)))
+            .expect("the conversion's safe points are reached");
+        for stop in &stops[..conversion] {
+            assert_eq!(*stop, SolveError::Grobner(memory_stop(ceiling)));
+        }
+        for stop in &stops[conversion..] {
+            assert!(
+                matches!(
+                    stop,
+                    SolveError::Fglm(FglmError::MemoryCeilingExceeded { .. })
+                ),
+                "{:?}",
+                stop
+            );
+        }
+    }
+
+    /// When the signature route stops on a size limit and the dispatcher hands the system to
+    /// conventional F4, the conventional leg's first read stops it on the resident limit.
+    #[test]
+    fn test_the_dispatchers_conventional_leg_stops_on_the_resident_limit() {
+        let ceiling = 64 << 10;
+        let policy = ResourcePolicy::from_memory_ceiling(ceiling);
+        let mut options = F4Options::default().with_memory_ceiling(ceiling);
+        options.limits.max_matrix_columns = usize::MAX;
+        options.limits.max_live_bytes = usize::MAX;
+        options.limits.max_live_nonzeros = usize::MAX;
+        let system = katsura::<6, Zp32003>();
+        let signature_rows = F4Error::TooManyRows {
+            limit: policy.signature_matrix_rows(),
+        };
+        let handed = SignatureRoute::Shipping(ShippingReason::Fallback(signature_rows));
+        // One more batch read under the limit each time, until a run is stopped by no read.
+        let mut in_the_leg = 0;
+        for clear in 0.. {
+            let batch = PinnedReads::after(clear, OVER);
+            let ((stop, report), _) = with_resident_reads(batch, PinnedReads::after(0, 0), || {
+                f4_signature_reported(&system, GREVLEX, &options)
+            });
+            let Err(SigF4Error::Budget(stop)) = stop else {
+                panic!("the conventional row cap stops the run: {:?}", stop);
+            };
+            if stop != memory_stop(ceiling) {
+                assert_eq!(report.route, handed);
+                break;
+            }
+            in_the_leg += usize::from(report.route == handed);
+        }
+        assert!(in_the_leg >= 1);
+    }
+
+    /// With no ceiling no stage reads a resident size, whatever it is, and every result is the
+    /// one an unpinned run returns.
+    #[test]
+    fn test_no_ceiling_reads_nothing_in_any_stage() {
+        let system = katsura::<5, Zp32003>();
+        let run = || {
+            let adaptive = f4_reported(&system, GREVLEX, &F4Options::default()).0;
+            let conventional = f4_reported(&system, GREVLEX, &F4Options::conventional()).0;
+            let basis = adaptive.clone().expect("completes");
+            let lex = fglm_to_lex_with_options(&basis, GREVLEX, &FglmOptions::recommended())
+                .map(|(lex, _)| lex);
+            let mut rng = StdRng::seed_from_u64(1744);
+            let points =
+                solve_zero_dimensional_with_options(&system, &mut rng, &SolveOptions::default())
+                    .map(|(points, _)| points);
+            (adaptive, conventional, lex, points)
+        };
+        let plain = run();
+        let (pinned, reads) = with_resident_reads(
+            PinnedReads::after(0, OVER),
+            PinnedReads::after(0, OVER),
+            run,
+        );
+        assert_eq!(reads, 0);
+        assert_eq!(pinned, plain);
+        assert!(plain.2.is_ok() && plain.3.is_ok());
+        assert_eq!(FglmOptions::recommended().memory_ceiling, None);
+        assert_eq!(FglmOptions::baseline().memory_ceiling, None);
+        assert_eq!(FglmOptions::unbounded().memory_ceiling, None);
+    }
+
+    /// On a pinned clock a watch reads on its first ask, not again inside the interval however
+    /// often it is asked, and exactly once more at each interval's end.
+    #[test]
+    fn test_a_watch_reads_exactly_once_per_interval() {
+        let interval = RESIDENT_READ_INTERVAL;
+        let last = interval - Duration::from_millis(1);
+        let under = PinnedReads::after(0, 0);
+        let watch = with_resident_reads(PinnedReads::after(0, 0), under, || {
+            ResidentWatch::new(Some(GIB))
+        })
+        .0;
+        let asked = |now: Duration, asks: usize| {
+            watch.at(now);
+            for _ in 0..asks {
+                assert_eq!(watch.over(), None);
+            }
+            watch.pinned_reads()
+        };
+        assert_eq!(asked(Duration::ZERO, 1), 1);
+        assert_eq!(asked(Duration::ZERO, 1_000), 1);
+        assert_eq!(asked(last, 1_000), 1);
+        assert_eq!(asked(interval, 1), 2);
+        assert_eq!(asked(interval, 1_000), 2);
+        assert_eq!(asked(interval + last, 1_000), 2);
+        assert_eq!(asked(2 * interval, 1_000), 3);
+        // A long gap is one read, not one per interval missed.
+        assert_eq!(asked(10 * interval, 1_000), 4);
+    }
+
+    /// A watch with no ceiling reports nothing; with one it latches the first read over the
+    /// limit, and forgets it when armed again.
+    #[test]
+    fn test_a_watch_latches_the_first_read_over_the_limit() {
+        let unarmed = with_resident(OVER, || ResidentWatch::new(None));
+        assert_eq!((unarmed.over(), unarmed.stopped()), (None, None));
+
+        let ceiling = 8 * GIB;
+        let limit = ResourcePolicy::from_memory_ceiling(ceiling).resident_limit();
+        let over = ResidentOver {
+            resident_bytes: limit + 1,
+            limit,
+            ceiling,
+        };
+        let (batch, stage) = (PinnedReads::after(0, 0), PinnedReads::after(2, limit + 1));
+        let watch = with_resident_reads(batch, stage, || ResidentWatch::new(Some(ceiling))).0;
+        assert_eq!((watch.over(), watch.stopped()), (None, None));
+        assert_eq!(watch.over(), None);
+        assert_eq!(watch.over(), Some(over));
+        assert_eq!((watch.over(), watch.stopped()), (Some(over), Some(over)));
+        watch.arm(Some(ceiling));
+        assert_eq!(watch.stopped(), None);
     }
 
     /// `SolveOptions::with_memory_ceiling` derives both stages' limits from the one ceiling.

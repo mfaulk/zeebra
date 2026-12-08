@@ -87,6 +87,21 @@ pub enum FglmError {
     /// The [`FglmControl`](super::FglmControl)'s cancellation was set, observed at a safe point in
     /// `stage`.
     Cancelled { stage: FglmStage },
+
+    /// The process held `resident_bytes` at a safe point in `stage`, over the `limit` that
+    /// [`FglmOptions::memory_ceiling`](super::FglmOptions::memory_ceiling) of `ceiling` leaves
+    /// ([`ResourcePolicy::resident_limit`](crate::grobner::ResourcePolicy::resident_limit)).
+    ///
+    /// Stands to the conversion as
+    /// [`F4Error::MemoryCeilingExceeded`](crate::grobner::F4Error::MemoryCeilingExceeded) stands
+    /// to a basis computation: a fact about this process on this machine, which a larger ceiling
+    /// or a smaller source basis may change, and not a verdict about the ideal.
+    MemoryCeilingExceeded {
+        stage: FglmStage,
+        resident_bytes: usize,
+        limit: usize,
+        ceiling: usize,
+    },
 }
 
 impl FglmError {
@@ -108,6 +123,7 @@ impl FglmError {
                 Some(Resource::SpanStorage)
             }
             Self::BorderBatchExceeded { .. } => Some(Resource::BorderBatch),
+            Self::MemoryCeilingExceeded { .. } => Some(Resource::ResidentMemory),
             Self::PositiveDimensional
             | Self::NotAGrobnerBasis
             | Self::DeadlineExceeded { .. }
@@ -162,6 +178,17 @@ impl Display for FglmError {
             Self::Cancelled { stage } => {
                 write!(f, "the conversion was cancelled during {}", stage)
             }
+            Self::MemoryCeilingExceeded {
+                stage,
+                resident_bytes,
+                limit,
+                ceiling,
+            } => write!(
+                f,
+                "the process held {} bytes during {}, over the {} that a memory ceiling of {} \
+                 leaves",
+                resident_bytes, stage, limit, ceiling
+            ),
         }
     }
 }

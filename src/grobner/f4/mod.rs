@@ -1024,9 +1024,10 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // rather than left to the end of the function, and `basis` is **moved** into the stage, so one
     // copy reaches it instead of three.
     // #1228: the loop is done, so a stop in interreduction resumes with no pairs left. The stage
-    // consumes `basis`, so this is a second copy. Only the wall clock stops the stage, so a run
-    // without that budget does not make it.
-    let can_stop = options.limits.max_wall_time.is_some();
+    // consumes `basis`, so this is a second copy. Only the wall clock and the resident check
+    // stop the stage, so a run with neither does not make it.
+    let can_stop =
+        options.limits.max_wall_time.is_some() || options.limits.memory_ceiling.is_some();
     let finished_loop = session.as_ref().filter(|_| can_stop).map(|_| {
         (
             basis.clone(),
@@ -1041,9 +1042,15 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     drop(term_counts);
 
     let mut interreduction_clock = StageClock::new(options.diagnostics.measure_stages);
-    let should_stop = || match (wall_clock.as_ref(), options.limits.max_wall_time) {
-        (Some(clock), Some(budget)) => clock.elapsed() >= budget,
-        _ => false,
+    // #1744: the resident size too, at most once per interval and only under a ceiling.
+    let resident =
+        crate::grobner::resource_policy::ResidentWatch::new(options.limits.memory_ceiling);
+    let should_stop = || {
+        resident.over().is_some()
+            || match (wall_clock.as_ref(), options.limits.max_wall_time) {
+                (Some(clock), Some(budget)) => clock.elapsed() >= budget,
+                _ => false,
+            }
     };
     // The measured variant is the same code behind a const-generic flag, so the split and the
     // operation counters cannot drift from the path that runs when nothing is being measured.
@@ -1116,12 +1123,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 // The division route always terminates inside the memory the old default used, so
                 // a refusal is a fallback rather than a failure. It takes its own stop predicate,
                 // at its own per-element granularity.
-                reduce_grobner_basis_until(minimal, order, || {
-                    match (wall_clock.as_ref(), options.limits.max_wall_time) {
-                        (Some(clock), Some(budget)) => clock.elapsed() >= budget,
-                        _ => false,
-                    }
-                })
+                reduce_grobner_basis_until(minimal, order, should_stop)
             }
             Err(MatrixInterreductionAborted::Stopped(stopped)) => Err(stopped),
         }
@@ -1163,6 +1165,9 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 (session, finished_loop)
             {
                 session.capture(basis, Vec::new(), handled, track_handled, counters);
+            }
+            if let Some(over) = resident.stopped() {
+                return Err(over.into());
             }
             // The stage time is recorded above before returning, so a stopped run still accounts
             // for where it spent the budget — which is the point of a cooperative stop.
