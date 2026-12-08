@@ -13,9 +13,9 @@ under `docs/research/`; start from the index there (`docs/research/README.md`), 
   re-measurement is a new record beside the old one.
 - **Provenance.** A document that publishes a timing or memory figure names its commit in its
   header (`tools/check-measurement-provenance.sh`).
-- **Scripts.** Reuse `tools/bench_stats.py`, `tools/campaign_record.py` and
-  `tools/campaign_manifest.py` in a `summarize.py` or `campaign.py`; do not copy another
-  directory's helpers.
+- **Scripts.** Start new directories with `tools/templates/research-campaign/`. Its summary
+  imports `tools/research_records/` for JSONL and file hashes. Reuse `tools/bench_stats.py`,
+  `tools/campaign_record.py` and `tools/campaign_manifest.py` for statistics and campaign records.
 - **Size.** Compress raw runs (`.jsonl.gz`). This tree is most of the checkout, and moving it to
   its own repository is planned (#1301).
 - A few record files are read by tests (`tests/committed_records.rs`) and by CI; changing a
