@@ -389,7 +389,17 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             };
         let mut by_lead = by_lead;
         if workers > 1 {
-            let block = team_block(elements, workers);
+            let default_block = team_block(elements, workers);
+            let block = std::env::var("ZEEBRA_1692_BLOCK")
+                .ok()
+                .map_or(default_block, |value| {
+                    value.parse::<usize>().unwrap().max(1)
+                });
+            let workspace_bytes = match lane {
+                Some(lane) => ncols * lane.cell_bytes(),
+                None => Workspace::<F>::bytes_with_cells(ncols, 0),
+            };
+            let mut prefix_entries = 0usize;
             let mut first = 0;
             while first < elements {
                 let seeds = &by_lead[first..elements.min(first + block)];
@@ -417,6 +427,22 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 let Ok(done) = F::run_concurrent(job) else {
                     break;
                 };
+                let field_entries: usize = rows.iter().map(Vec::len).sum();
+                let lane_entries: usize = lanes
+                    .iter()
+                    .flatten()
+                    .map(|row| row.nonzeros() as usize + 1)
+                    .sum();
+                let matrix_bytes = rows.iter().map(Vec::capacity).sum::<usize>()
+                    * std::mem::size_of::<(u32, F)>()
+                    + lanes.iter().flatten().map(LaneRow::bytes).sum::<usize>();
+                let block_entries: usize = done.iter().map(|(_, _, entries)| *entries).sum();
+                eprintln!(
+                    "census1692 {default_block} {block} {first} {} {field_entries} {lane_entries}                      {matrix_bytes} {prefix_entries} {block_entries} {} {workspace_bytes} {} {ncols}",
+                    seeds.len(), done.iter().map(|(_, _, entries)| *entries).max().unwrap_or(0),
+                    workers.min(seeds.len()) + 1
+                );
+                prefix_entries += block_entries;
                 self.stats.interreduction_team = workers;
                 for (row, products, entries) in done {
                     self.stats.interreduction_products += products;
