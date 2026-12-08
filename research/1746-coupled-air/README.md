@@ -19,3 +19,8 @@ Generate one catalog row per attempt. Each exponent in the catalog has a slot fo
 variable, so the larger heights take more space to decode than their sparse source files.
 The AIR and trace are generated outside the repository. The pinned Plonky3 revision is
 `0d803737b681774186cd283b1fd2d8e493655c82`.
+
+The development smoke ran the height-one row with conventional F4 in a release build
+trimmed to the three AIR shapes. `smoke.jsonl.gz` holds its runner reply. The exact
+msolve 0.11.0 reference used `-g 2 -l 1 -t 4` on the matching sparse input from
+`air_chain`. Its reduced basis digest and staircase size are in `msolve.json`.
