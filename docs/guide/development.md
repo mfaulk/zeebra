@@ -138,6 +138,11 @@ version explicitly:
 rustup run stable cargo clippy --all-targets --all-features -- -D warnings
 ```
 
+Keep large unit-test modules in separate files. In `foo.rs`, declare `#[cfg(test)] mod tests;`
+and put the tests in `foo/tests.rs`. This keeps the tests in the same module hierarchy,
+with access to private items through `super`. When moving a Proptest test, move its
+checked-in regression seeds to the path that matches its new source file.
+
 A test of a property that should hold over *every* field is written once and expanded per field by
 `for_each_field!`, or by `for_each_small_field!` where the body enumerates the field. Each
 expansion is named after its field, so a failure says which one:
