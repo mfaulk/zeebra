@@ -43,7 +43,9 @@ fn fibonacci<F: Field>(builder: &mut SymbolicAirBuilder<F, F>) {
     builder.when_first_row().assert_eq(a, public[0]);
     builder.when_first_row().assert_eq(b, public[1]);
     builder.when_transition().assert_eq(next_a, b);
-    builder.when_transition().assert_eq(next_b, expression(a) + expression(b));
+    builder
+        .when_transition()
+        .assert_eq(next_b, expression(a) + expression(b));
     builder.when_last_row().assert_eq(b, public[2]);
 }
 
@@ -80,21 +82,54 @@ fn poseidon2() {
         BABYBEAR_POSEIDON2_RC_16_EXTERNAL_FINAL,
     );
     type Layers = GenericPoseidon2LinearLayersBabyBear;
-    let input: [BabyBear; 16] = std::array::from_fn(|i| BabyBear::from_u64(i as u64));
-    let trace = generate_trace_rows::<_, Layers, 16, 7, 1, 4, 13>(vec![input], &constants, 0);
-    assert_eq!(trace.values[..16], input);
-    let output = default_babybear_poseidon2_16().permute(input);
-    assert_eq!(trace.values[trace.values.len() - 16..], output);
+    let permutation = default_babybear_poseidon2_16();
+    let input = std::array::from_fn(|i| BabyBear::from_u64(i as u64));
+    let inputs: Vec<_> =
+        std::iter::successors(Some(input), |state| Some(permutation.permute(*state)))
+            .take(4)
+            .collect();
+    let trace = generate_trace_rows::<_, Layers, 16, 7, 1, 4, 13>(inputs.clone(), &constants, 0);
 
     let air = Poseidon2Air::<BabyBear, Layers, 16, 7, 1, 4, 13>::new(constants);
     let layout = AirLayout {
         main_width: BaseAir::<BabyBear>::width(&air),
         ..Default::default()
     };
+    let width = layout.main_width;
+    for (row, input) in trace.values.chunks_exact(width).zip(inputs) {
+        assert_eq!(row[..16], input);
+        assert_eq!(row[width - 16..], permutation.permute(input));
+    }
+
     export::<BabyBear>("poseidon2", layout, |builder| air.eval(builder));
-    let cells = trace.values.iter().map(|v| format!("{}\n", v.as_canonical_u32()));
+    let chain_layout = AirLayout {
+        num_public_values: 16,
+        ..layout
+    };
+    export::<BabyBear>("poseidon2_chain", chain_layout, |builder| {
+        air.eval(builder);
+        let public = builder.public_values().to_vec();
+        let main = builder.main();
+        for (i, input) in public.into_iter().enumerate() {
+            builder
+                .when_first_row()
+                .assert_eq(main.current(i).unwrap(), input);
+            builder
+                .when_transition()
+                .assert_eq(main.next(i).unwrap(), main.current(width - 16 + i).unwrap());
+        }
+    });
     let directory = PathBuf::from(env::args().nth(1).expect("an output directory"));
-    fs::write(directory.join("poseidon2.trace.txt"), cells.collect::<String>()).unwrap();
+    for (name, trace) in [
+        ("poseidon2.trace.txt", &trace.values[..width]),
+        ("poseidon2_chain.trace.txt", trace.values.as_slice()),
+    ] {
+        let cells: String = trace
+            .iter()
+            .map(|v| format!("{}\n", v.as_canonical_u32()))
+            .collect();
+        fs::write(directory.join(name), cells).unwrap();
+    }
 }
 
 fn main() {

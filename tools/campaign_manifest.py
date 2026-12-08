@@ -2,7 +2,7 @@
 """#1442 gaps 5 and 7: the challenge campaign's rows and tier presets (research/1442-campaign/).
 
     tools/campaign_manifest.py check
-    tools/campaign_manifest.py catalog --bin DIR [--gamba DIR] [--row ID ...] > catalog.json
+    tools/campaign_manifest.py catalog --bin DIR [--gamba DIR] [--air DIR] [--row ID ...] > catalog.json
     tools/campaign_manifest.py flags --tier discovery --engine adaptive
 
 `check` validates the manifest and rebuilds the Chandrasekhar-H and permutation rows, which need
@@ -27,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+import air_chain_corpus  # noqa: E402
 import campaign_record  # noqa: E402
 import corpus_lineage  # noqa: E402
 import m34_public_corpus as public  # noqa: E402
@@ -41,7 +42,7 @@ TASKS = ('T-GB', 'T-GB-conv', 'T-PT1', 'T-PTALL')
 # `quoted` rows are M36/M37 panel rows: the campaign cites their records and never runs them (#1441).
 ROLES = ('smoke', 'control', 'quoted', 'initial', 'next', 'stretch', 'separate')
 # 1731 is M41's permutation-model family; its MQ, MinRank and bilinear rows stay under their issues.
-FAMILY_ISSUES = (1443, 1444, 1445, 1446, 1447, 1448, 1449, 1450, 1451, 1452, 1731)
+FAMILY_ISSUES = (1443, 1444, 1445, 1446, 1447, 1448, 1449, 1450, 1451, 1452, 1731, 1746)
 GENERATORS = ('sig_f4_study', 'm33_qualify')
 # Rows that need no binary: `check` rebuilds them.
 SELF_BUILT = ('chandrasekhar-h', 'permutation')
@@ -85,13 +86,18 @@ def chandrasekhar_record(source):
     return record
 
 
-def build(row, binaries=None, gamba=None):
+def build(row, binaries=None, gamba=None, air=None):
     """The row's record from its source, under the row's id. `None` when its inputs were not given."""
     source, kind = row['source'], row['source']['kind']
     if kind == 'chandrasekhar-h':
         record = chandrasekhar_record(source)
     elif kind == 'permutation':
         record = permutation_corpus.record(source['name'], source['field'], campaign_record.head())
+    elif kind == 'air-chain':
+        if binaries is None or air is None:
+            return None
+        record = air_chain_corpus.record(
+            source['height'], Path(binaries) / 'air_chain', air, campaign_record.head())
     elif kind == 'gamba':
         if gamba is None:
             return None
@@ -147,13 +153,17 @@ def validate(m):
         _require(r['role'] in ROLES and r['task'] in TASKS, f'{name}: unknown role or task')
         _require(r['tier'] in TIERS and r['tier'] not in RETRY_TIERS if r['role'] != 'quoted' else r['tier'] is None,
                  f'{name}: a row names its first tier, never a retry tier, and a quoted row names none')
-        _require(source['kind'] in GENERATORS + SELF_BUILT + ('gamba',), f'{name}: unknown source')
+        _require(source['kind'] in GENERATORS + SELF_BUILT + ('gamba', 'air-chain'), f'{name}: unknown source')
         _require(r.get('split', SPLITS[0]) in SPLITS, f'{name}: split must be one of {SPLITS}')
         if source['kind'] == 'permutation':
             reason = permutation_corpus.refusal(source['name'], source['field'])
             _require(reason is None, f'{name}: {reason}')
         _require(source['kind'] != 'gamba' or re.fullmatch('[0-9a-f]{64}', source.get('sha256', '')),
                  f'{name}: a fixture needs its sha256')
+        if source['kind'] == 'air-chain':
+            _require(source.get('height') in air_chain_corpus.HEIGHTS
+                     and r.get('split') in SPLITS and r['task'] == 'T-GB',
+                     f'{name}: invalid AIR chain height, split or task')
         i = r.get('identity') or {}
         _require(re.fullmatch('[0-9a-f]{64}', i.get('normalized_input_digest', '')),
                  f'{name}: no frozen identity')
@@ -191,9 +201,12 @@ def job_limits(m, tier):
 def main():
     parser = argparse.ArgumentParser(description='The challenge campaign manifest (#1442).')
     sub = parser.add_subparsers(dest='command', required=True)
-    sub.add_parser('check', help='validate the manifest and the rows that need no binary')
+    check = sub.add_parser('check', help='validate the manifest and the rows that need no binary')
+    check.add_argument('--air', help='directory holding the pinned Poseidon2 chain AIR export')
+    check.add_argument('--bin', help='directory holding the air_chain example for --air')
     cat = sub.add_parser('catalog', help='regenerate rows, verify their identity, write a catalog')
-    cat.add_argument('--bin', help='directory holding the sig_f4_study and m33_qualify examples')
+    cat.add_argument('--bin', help='directory holding the built generator examples')
+    cat.add_argument('--air', help='directory holding the pinned Poseidon2 chain AIR export')
     cat.add_argument('--gamba', help='directory holding the gamba fixtures')
     cat.add_argument('--row', action='append', help='only these row ids')
     cat.add_argument('--freeze', action='store_true', help='write identities of rows that have none')
@@ -201,6 +214,8 @@ def main():
     show.add_argument('--tier', choices=TIERS, required=True)
     show.add_argument('--engine', default='adaptive')
     args = parser.parse_args()
+    if args.command in ('check', 'catalog') and args.air and args.bin is None:
+        parser.error('--air requires --bin')
     m = json.loads(MANIFEST.read_text())
     if args.command == 'flags':
         print(' '.join(flags(m, args.tier, args.engine)))
@@ -211,6 +226,8 @@ def main():
         for row in m['rows']:
             if row['source']['kind'] in SELF_BUILT:
                 check_identity(row, build(row))
+            if row['source']['kind'] == 'air-chain' and args.air:
+                check_identity(row, build(row, args.bin, air=args.air))
         print(f'{len(m["rows"])} rows valid')
         return
     unknown = set(args.row or ()) - {r['id'] for r in m['rows']}
@@ -220,9 +237,11 @@ def main():
     for row in m['rows']:
         if args.row and row['id'] not in args.row:
             continue
-        record = build(row, args.bin, args.gamba)
+        record = build(row, args.bin, args.gamba, args.air)
         if record is None:
-            print(f'skipped {row["id"]}: no --{"gamba" if row["source"]["kind"] == "gamba" else "bin"}',
+            kind = row['source']['kind']
+            missing = {'gamba': '--gamba', 'air-chain': '--air and --bin'}.get(kind, '--bin')
+            print(f'skipped {row["id"]}: needs {missing}',
                   file=sys.stderr)
             continue
         if args.freeze and 'identity' not in row:

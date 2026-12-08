@@ -28,3 +28,16 @@ that reads it is ignored by default:
 ```sh
 ZEEBRA_POSEIDON2_AIR=<output directory> cargo test --test air -- --ignored
 ```
+
+The same export also writes `poseidon2_chain.json` and `poseidon2_chain.trace.txt`. The latter
+contains four consecutive permutations of the public input `0, 1, ..., 15`. Heights 1, 2 and 4
+use prefixes of that trace. A transition equates each output coordinate to the corresponding
+input coordinate on the next row. Only the first row reads the public values.
+
+The optional AIR tests check that a valid chain passes, that a changed public value fails and
+that individually valid rows fail when spliced together across a mismatched boundary. To
+lower a bound rung into the same sparse input format used by msolve:
+
+```sh
+cargo run --release --example air_chain -- <output directory> 1 > chain.ms
+```

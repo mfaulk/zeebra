@@ -185,6 +185,64 @@ fn test_the_poseidon2_air_accepts_its_trace_only() {
 }
 
 #[test]
+#[ignore = "reads the coupled Poseidon2 export described in tests/fixtures/air/README.md"]
+fn test_poseidon2_chain_couples_valid_rows_even_with_free_public_values() {
+    const WIDTH: usize = 298;
+    const PUBLIC: usize = 16;
+    const PERMUTATION_CONSTRAINTS: usize = 282;
+    let directory = std::env::var("ZEEBRA_POSEIDON2_AIR").expect("ZEEBRA_POSEIDON2_AIR");
+    let read = |name| std::fs::read_to_string(format!("{directory}/{name}")).unwrap();
+    let limits = ImportLimits {
+        max_wires: 1_300,
+        max_constraints: 1_300,
+        max_products: 4_000_000,
+        max_expanded_terms: 4_000_000,
+        ..ImportLimits::default()
+    };
+    let air = Air::<BabyBear>::parse(&read("poseidon2_chain.json"), MONTGOMERY, &limits).unwrap();
+    let trace: Vec<u64> = read("poseidon2_chain.trace.txt")
+        .lines()
+        .map(|v| v.parse().unwrap())
+        .collect();
+    assert_eq!(trace.len(), 4 * WIDTH);
+    for height in [1, 2, 4] {
+        let system = air.lower(&shape(height, WIDTH, PUBLIC), &limits).unwrap();
+        assert_eq!(system.ccs().degree(), 3);
+        assert_eq!(
+            system.rows().len(),
+            PERMUTATION_CONSTRAINTS * height + PUBLIC * height
+        );
+        let assignment = [&trace[..PUBLIC], &trace[..height * WIDTH]].concat();
+        assert!(failing(&system, &assignment).is_empty(), "height {height}");
+
+        let mut wrong_public = assignment;
+        wrong_public[0] += 1;
+        assert_eq!(
+            failing(&system, &wrong_public),
+            [(0, PERMUTATION_CONSTRAINTS)]
+        );
+    }
+
+    let two = air.lower(&shape(2, WIDTH, PUBLIC), &limits).unwrap();
+    // The public values are free here. A suffix with a different public seed is valid.
+    let suffix = [&trace[WIDTH..WIDTH + PUBLIC], &trace[WIDTH..3 * WIDTH]].concat();
+    assert_ne!(suffix[..PUBLIC], trace[..PUBLIC]);
+    assert!(failing(&two, &suffix).is_empty());
+
+    // Both rows of this splice are individually valid, including the first-row public relation.
+    // Only the transition constraints distinguish the splice from a chain.
+    let repeated = [&trace[..PUBLIC], &trace[..WIDTH], &trace[..WIDTH]].concat();
+    let failed = failing(&two, &repeated);
+    assert_eq!(failed.len(), PUBLIC);
+    assert!(failed.iter().all(|&(row, constraint)| {
+        row == 0 && constraint >= PERMUTATION_CONSTRAINTS && constraint % 2 == 1
+    }));
+    assert!(failing(&two, &[0; PUBLIC + 2 * WIDTH])
+        .iter()
+        .any(|&(_, constraint)| constraint < PERMUTATION_CONSTRAINTS));
+}
+
+#[test]
 fn test_malformed_files_are_refused() {
     let canonical = ConstantForm::Canonical;
     let leaf = r#"{"Leaf":{"Constant":1}}"#;

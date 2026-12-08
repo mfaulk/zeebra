@@ -59,8 +59,13 @@ def validate_shape(value, schema, path='$'):
             raise ValueError(f'{path}: too few entries')
         if schema.get('uniqueItems') and len({encoded(x) for x in value}) != len(value):
             raise ValueError(f'{path}: duplicate entries')
+        items = schema.get('items', {})
+        # Large circuit catalogs have long exponent vectors of nonnegative integers.
+        # Keep the recursive path for invalid values so diagnostics still name the exact index.
+        if items == {'type': 'integer', 'minimum': 0} and all(type(item) is int and item >= 0 for item in value):
+            return
         for i, item in enumerate(value):
-            validate_shape(item, schema.get('items', {}), f'{path}[{i}]')
+            validate_shape(item, items, f'{path}[{i}]')
     if isinstance(value, str):
         if len(value.strip()) < schema.get('minLength', 0):
             raise ValueError(f'{path}: empty text')

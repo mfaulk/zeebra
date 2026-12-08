@@ -117,6 +117,7 @@ belong to one example.
 
 | Example | What it measures |
 |---|---|
+| `air_chain` | Bound polynomial inputs from a coupled Plonky3 Poseidon2 AIR export. |
 | `f4_profile` | Where an F4 computation's time goes, per stage, for a named configuration. |
 | `f4_degrees` | Where F4's work goes, degree by degree. |
 | `f4_memory` | F4 memory, by tracking allocator and per-structure counters. |
