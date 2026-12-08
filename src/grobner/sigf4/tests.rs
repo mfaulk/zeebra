@@ -2209,7 +2209,7 @@ fn test_the_cascade_band_keeps_the_batches_counters_and_basis() {
         ..forced.clone()
     };
     assert_eq!(family::<Mersenne31>(&no_band).0, 0);
-    // The step written without intrinsics, on the calling thread's claims.
+    // The step written without intrinsics, including claims taken by spawned workers.
     crate::linalg::lane::FORCE_PORTABLE_BAND.with(|f| f.set(true));
     assert!(cascade_band_agrees(&katsura::<7, Mersenne31>(), &forced, 2).0 > 0);
     crate::linalg::lane::FORCE_PORTABLE_BAND.with(|f| f.set(false));

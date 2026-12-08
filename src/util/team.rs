@@ -18,7 +18,16 @@ where
     T: Send + 'scope,
 {
     #[cfg(test)]
-    let f = census::enlist(f);
+    let f = {
+        use crate::linalg::lane::FORCE_PORTABLE_BAND;
+
+        let portable_band = FORCE_PORTABLE_BAND.with(std::cell::Cell::get);
+        let f = census::enlist(f);
+        move || {
+            FORCE_PORTABLE_BAND.set(portable_band);
+            f()
+        }
+    };
     scope.spawn(f)
 }
 
