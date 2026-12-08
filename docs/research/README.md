@@ -41,7 +41,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (261)
+## Notes (262)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -58,6 +58,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Symbolic preprocessing's rounds on the team (#1652, M40 package S, steps 2 and 3)](1652-parallel-symbolic.md) | #1652 |  | adopted 2026-12-06. |
 | [A monomial table many workers read and one thread writes (#1653)](1653-round-table.md) | #1653 |  | built and tested 2026-12-05. |
 | [M40 P: the band census of the parallel cascade (#1654)](1654-cascade-band-census.md) | #1654 |  | counted 2026-12-05. |
+| [Smaller blocks leave the final interreduction storage peak nearly unchanged (#1692)](1692-interreduction-memory.md) | #1692 | rejected for a smaller fixed block on these two controls. |  |
 | [M35-E2: a delayed-reduction lane for 31-bit primes (#1183)](31-bit-lane.md) | #1183 |  | the kernel, the overflow proof and the bit-identical tests are in (laptop stage, 2026-11-27). |
 | [A 128-bit delayed-reduction lane for 64-bit primes (#1408)](64-bit-lane.md) | #1408 |  | the lane, its carry proof as tests and its wiring into the signature engine are in (laptop stage, 2026-12-01). |
 | [A/A width criterion: preregistered amendment (#1180)](aa-width-criterion-preregistration.md) | #1180 |  | DRAFT for owner sign-off. |
