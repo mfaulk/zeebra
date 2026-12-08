@@ -3,11 +3,11 @@
 **Measured at:** `b0ae251d` (tag `measured/1692-interreduction-memory`) on a Mac16,7,
 macOS 15.7.3, rustc 1.95.0. Narrow matrix runner, release profile, unreserved development runs.
 
-**Verdict:** rejected for a smaller fixed block on these two controls.
+**Verdict:** rejected.
 
 At eight workers, reducing the block to 32 seeds cut the largest block's output entries by
 75% on both Eco-13 and Katsura-13 at Mersenne31. The largest combined storage estimate fell
-by only 0.26 MiB and 0.82 MiB respectively. At that peak more than 99% of the reduced output
+by only 0.27 MiB and 0.83 MiB respectively. At that peak more than 99% of the reduced output
 entries were already live. The matrix had mostly been freed, so reducing the block further
 could only affect the small overlap near the end. The 32-seed arm also needed roughly four
 times as many team launches.
