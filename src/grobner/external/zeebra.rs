@@ -1705,7 +1705,7 @@ mod tests {
             limit: 48 << 30,
             ceiling: 64 << 30,
         };
-        match fglm_stop(stop, Task::ReducedGrobnerBasis) {
+        match super::fglm_stop(stop, Task::ReducedGrobnerBasis) {
             RunStatus::StoppedByLimit(LimitStop::ToolCap { detail }) => {
                 assert!(detail.ends_with("(memory_ceiling)"), "{detail}");
             }
