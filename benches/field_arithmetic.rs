@@ -1,10 +1,8 @@
 //! Prime field arithmetic.
 //!
-//! Four widths spanning the sizes the project cares about: a 31-bit Mersenne prime held in a
-//! `u32` and in a `u64`, the largest 64-bit prime, and a 68-bit prime held in a `u128`. The
-//! middle two share an implementation and differ only in operand size; `p31_u32` is the same
-//! modulus as `p31` over a separate 4-byte type, so the pair isolates storage width at a fixed
-//! field; the last exercises the separate 128-bit type.
+//! Includes the same Mersenne prime in 32- and 64-bit storage, several 64-bit fields, and
+//! four- and six-limb Montgomery fields. The 68-bit Proth prime exercises a narrow modulus
+//! in four-limb storage.
 //!
 //! Operands are drawn in advance and the loop consumes them in order, so the measurement covers
 //! the arithmetic and not the generation.
@@ -24,8 +22,8 @@ use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criteri
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
     fields::{
-        batch_invert, Bls12_381Fr, Bn254Fr, Mersenne31, PrimeFieldElement64, Proth68Fr,
-        Zp18446744073709551557, Zp2147483647,
+        batch_invert, Bls12_381Fq, Bls12_381Fr, Bn254Fr, Mersenne31, PrimeFieldElement64,
+        Proth68Fr, Zp18446744073709551557, Zp2147483647,
     },
     FiniteField,
 };
@@ -216,6 +214,7 @@ fn benches(c: &mut Criterion) {
     // ordering of the moduli.
     bench_field::<Bn254Fr>(c, "p254_bn254");
     bench_field::<Bls12_381Fr>(c, "p255_bls12_381");
+    bench_field::<Bls12_381Fq>(c, "p381_bls12_381_fq");
 }
 
 criterion_group!(field_arithmetic, benches);
