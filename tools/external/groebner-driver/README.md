@@ -15,7 +15,7 @@ tools/external/provision-groebner-rs.sh
 
 Set `ZEEBRA_GROEBNER_RS_TARGET` to a private build-cache directory to override the default
 `/buildcache/cargo-target/zeebra-groebner-rs`. The provisioner uses fat LTO, one codegen unit and
-`x86-64-v3`, and installs a symlink under `$ZEEBRA_EXT_PREFIX/bin` (default
+`x86-64-v3`, and installs a copy of the binary under `$ZEEBRA_EXT_PREFIX/bin` (default
 `$HOME/.local/opt/zeebra-ext/bin`). It does not build other comparands.
 
 Driver contract 2 accepts a JSON file path, `--version`, or `--startup`. Input fields are ordered

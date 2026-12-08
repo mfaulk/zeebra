@@ -54,7 +54,8 @@ tools/external/provision-grobx.sh
 ```
 
 The provisioner pins Rust 1.99.1 and Cargo.lock, builds with `--release` (#1459) and
-`x86-64-v3`, and installs a symlink under `$ZEEBRA_EXT_PREFIX/bin`. Override the target with
+`x86-64-v3` and `CARGO_INCREMENTAL=0`, and installs a copy of the binary under
+`$ZEEBRA_EXT_PREFIX/bin`, so sweeping the build directory does not break it. Override the target with
 `ZEEBRA_GROBX_TARGET` (default `/buildcache/cargo-target/zeebra-grobx`). Build and temporary output
 stay off the system drive. The driver sets upstream's `grobx::Allocator`, which at this pin hands
 every request to the system allocator and only reports requests of 1 GiB or more, so grobx and
