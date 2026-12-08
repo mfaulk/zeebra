@@ -12,7 +12,7 @@ tools/external/provision-sylvester.sh
 
 Override `ZEEBRA_SYLVESTER_TARGET` to select a private build-cache directory (default
 `/buildcache/cargo-target/zeebra-sylvester`). The script builds release/fat LTO/one codegen unit,
-`x86-64-v3`, system allocator, then installs a symlink under `$ZEEBRA_EXT_PREFIX/bin`.
+`x86-64-v3`, system allocator, then installs a copy of the binary under `$ZEEBRA_EXT_PREFIX/bin`.
 `--version` records revision, source/lock/toolchain hashes, effective compiler/profile flags and
 binary build identity. `--startup` runs only the loader/identity path.
 
