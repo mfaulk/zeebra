@@ -10,6 +10,10 @@ on CPUs 8-23, one attempt a cell.
 
 - `ladder`: `T-GB-conv` on Katsura-13 and 14 at 16 workers (quotient dimension 4,096 and 8,192).
 - `ladder-15`: Katsura-15 (16,384), entered only if 14 completed with the headroom #1452 asks.
+- `workers`: Katsura-13 and 14 at 1 and 4 workers with the tier's ceiling also stated: what the
+  conversion's memory and time do with the worker count, and a typed stop where it outgrows it.
+- `selected-14`, `selected-14-8`: Katsura-14 under the selected tier (4 hours, 256 GiB), ceiling
+  stated, at 16 and at 8 workers.
 - `points`: `T-PT1` on the permutation rows at 1, 8 and 16 workers, and `T-GB-conv` on
   Feistel-MiMC at 8 and 9 rounds at 16 workers.
 """
@@ -33,6 +37,9 @@ TIER = 'discovery'
 JOBS = {
     'ladder': (('T-GB-conv', [16], ('conv-katsura-13@wide64', 'conv-katsura-14@wide64')),),
     'ladder-15': (('T-GB-conv', [16], ('conv-katsura-15@wide64',)),),
+    'workers': (('T-GB-conv', [1, 4], ('conv-katsura-13@wide64', 'conv-katsura-14@wide64')),),
+    'selected-14': (('T-GB-conv', [16], ('conv-katsura-14@wide64',)),),
+    'selected-14-8': (('T-GB-conv', [8], ('conv-katsura-14@wide64',)),),
     'points': (
         ('T-PT1', [1, 8, 16], ('pt-feistel-mimc-r3@w59', 'pt-poseidon2-rf2-rp2-s0@goldilocks',
                                'pt-poseidon2-rf2-rp2-s0@koalabear',
@@ -43,7 +50,7 @@ JOBS = {
 }
 
 
-def arm(index, a, m, contract, workers, names):
+def arm(index, a, m, tier, contract, workers, names, extra):
     return dict(name=f'zeebra-{stage.TASKS[contract]}-{index}', commit=a.commit, binary=a.matrix,
                 sha256=stage.sha(a.matrix), contract=contract, instances=names, workers=workers,
                 library='zeebra',
@@ -53,7 +60,7 @@ def arm(index, a, m, contract, workers, names):
                                   '--features research-sigf4 --example m34_matrix'),
                 argv=['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}',
                       '--task', stage.TASKS[contract], '--stages']
-                + campaign.flags(m, TIER, 'adaptive'))
+                + campaign.flags(m, tier, 'adaptive') + extra)
 
 
 def main():
@@ -66,6 +73,7 @@ def main():
     a = p.parse_args()
     m = json.loads(campaign.MANIFEST.read_text())
     rows = {r['id']: r for r in m['rows']}
+    tier = 'selected' if a.job.startswith('selected') else TIER
     instances, arms, counts = [], [], set()
     for index, (contract, workers, ids) in enumerate(JOBS[a.job]):
         names = []
@@ -74,9 +82,13 @@ def main():
             campaign.check_identity(rows[rid], record)
             instances.append(stage.instance(rows[rid], record, a.inputs))
             names.append(stage.name(rows[rid]))
-        arms.append(arm(index, a, m, contract, workers, names))
+        # With the ceiling stated the conversion reads the resident size at its safe points, so
+        # a row that outgrows the tier stops with the stage named and is not killed by the guard.
+        stated = a.job == 'workers' or a.job.startswith('selected')
+        extra = ['--memory-ceiling', '{rss_bytes}'] if stated else []
+        arms.append(arm(index, a, m, tier, contract, workers, names, extra))
         counts.update(workers)
-    limits = dict(campaign.job_limits(m, TIER), kill_after_seconds=60, live_bytes=None,
+    limits = dict(campaign.job_limits(m, tier), kill_after_seconds=60, live_bytes=None,
                   aggregate_wall_seconds=a.budget_s, output_bytes=1073741824)
     run = dict(workers=sorted(counts), cpus='8-23', mode_wait_seconds=3600, repetitions=1,
                interleave='rotate', seeds=[0], retries=0, limits=limits)

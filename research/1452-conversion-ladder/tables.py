@@ -5,15 +5,20 @@
     tables.py table records.jsonl.gz
 
 `extract` keeps one line per attempt of a `bench-job` directory: the cell, the runner's verdict
-and the whole reply less the coordinates. `table` prints one line per attempt: the outcome, the
-route, the seconds in the grevlex basis, the conversion and the root search, the conversion's
-own stages, and peak RSS.
+and the whole reply. `table` prints one line per attempt: the outcome, the route, the seconds in
+the grevlex basis, the conversion and the root search, the conversion's own stages, and peak
+RSS. A returned point is checked against the original statement by `tools/permutation_models.py`,
+which shares no evaluation code with the equations, and so is each one-coordinate mutation of it.
 """
 import argparse
 import gzip
 import json
 import pathlib
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / 'tools'))
+import permutation_corpus  # noqa: E402
+import permutation_models  # noqa: E402
 
 GIB = 2 ** 30
 
@@ -36,7 +41,6 @@ def extract(a):
                 reply = json.loads(blob(journal, line['stdout']))
             except ValueError:
                 reply = {}
-            reply.pop('coordinates', None)
             records.append(dict(
                 job=job_dir.name, instance=cell['instance'], arm=cell['arm'],
                 workers=cell['workers'], rep=cell['rep'], exit=meta['exit'],
@@ -57,16 +61,32 @@ def seconds(value):
     return '' if value is None else f'{value / 1e9:.1f}'
 
 
+def point(instance, reply):
+    """The `Point` cell: what the search returned, and the independent verifier's answer."""
+    if reply.get('point') != 'found':
+        return reply.get('point') or ''
+    field, _, name = instance.partition('/')
+    name = name.removeprefix('pt-')
+    statement = permutation_corpus.statement(name, field)
+    x = permutation_corpus.point(name, field, [int(c) for c in reply['coordinates']])
+    p = int(permutation_models.parse(statement)[1])
+    mutated = any(permutation_models.accepts(statement, x[:i] + [(x[i] + 1) % p] + x[i + 1:])
+                  for i in range(len(x)))
+    if permutation_models.accepts(statement, x) and not mutated:
+        return 'found, verified'
+    return 'found, NOT VERIFIED'
+
+
 def table(a):
     with gzip.open(a.records, 'rt') as f:
         records = [json.loads(text) for text in f]
     if not records:
         return 1
-    print('| Row | Workers | Outcome | Basis route | D | Call (s) | Basis (s) | Conversion (s) '
+    print('| Row | Job | Workers | Outcome | Basis route | D | Call (s) | Basis (s) | Conversion (s) '
           '| Search (s) | Conversion route | Operators (s) | Dependence (s) | Sequence (s) '
-          '| Reconstruction (s) | Operator GiB | Peak RSS (GiB) |')
-    print('|---|--:|---|---|--:|--:|--:|--:|--:|---|--:|--:|--:|--:|--:|--:|')
-    for r in sorted(records, key=lambda r: (r['instance'], r['workers'])):
+          '| Reconstruction (s) | Operator GiB | Peak RSS (GiB) | Point |')
+    print('|---|---|--:|---|---|--:|--:|--:|--:|--:|---|--:|--:|--:|--:|--:|--:|---|')
+    for r in sorted(records, key=lambda r: (r['instance'], r['workers'], r['job'])):
         y = r['reply']
         g = y.get('fglm') or {}
         outcome = y.get('status') or f"no reply ({r.get('stop') or r['exit']})"
@@ -79,14 +99,15 @@ def table(a):
             route += f" (Wiedemann declined: {g['wiedemann_fallback']})"
         peak = y.get('call_peak_rss_bytes') or r.get('cgroup_peak_bytes')
         flag = '¹' if r['flagged'] else ''
-        print(f"| {r['instance']}{flag} | {r['workers']} | {outcome} | {y.get('route', '')} "
+        print(f"| {r['instance']}{flag} | {r['job']} | {r['workers']} | {outcome} | {y.get('route', '')} "
               f"| {g.get('quotient_dimension', '')} | {seconds(y.get('call_ns'))} "
               f"| {seconds(y.get('grevlex_ns'))} | {seconds(y.get('fglm_ns'))} "
               f"| {seconds(y.get('search_ns'))} | {route} "
               f"| {seconds(g.get('operator_construction_ns'))} | {seconds(g.get('dependence_ns'))} "
               f"| {seconds(g.get('scalar_sequence_ns'))} "
               f"| {seconds(g.get('scalar_reconstruction_ns'))} "
-              f"| {g.get('operator_bytes', 0) / GIB:.2f} | {(peak or 0) / GIB:.2f} |")
+              f"| {g.get('operator_bytes', 0) / GIB:.2f} | {(peak or 0) / GIB:.2f} "
+              f"| {point(r['instance'], y)} |")
     if any(r['flagged'] for r in records):
         print('\n¹ the runner flagged the attempt.')
     return 0
