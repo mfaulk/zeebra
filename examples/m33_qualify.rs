@@ -5,7 +5,7 @@
 //!
 //! cargo run --release --example m33_qualify -- --field FIELD --name ROW [--order grevlex|grlex|lex]
 //!     [--engine entry|f4|cap16|adaptive|fewest-fl|sig] [--workers N] [--wall-s S] [--repeat K]
-//!     [--sample-threads] [--input-only] [--measure-stages]
+//!     [--sample-threads] [--input-only] [--measure-stages] [--quotient-cap N]
 //!
 //! `entry` is `f4_signature_reported` (the dispatch), `f4` the shipping default. The #1011 arms:
 //! `cap16` is `f4` with `max_pairs_per_batch = Some(16)`, `adaptive` is `f4` under
@@ -75,6 +75,7 @@ struct Args {
     measure_stages: bool,
     input_only: bool,
     catalog: bool,
+    quotient_cap: Option<usize>,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -91,6 +92,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         measure_stages: false,
         input_only: false,
         catalog: false,
+        quotient_cap: None,
     };
     let mut it = raw.iter();
     while let Some(arg) = it.next() {
@@ -119,6 +121,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--measure-stages" => a.measure_stages = true,
             "--input-only" => a.input_only = true,
             "--catalog" => a.catalog = true,
+            "--quotient-cap" => {
+                a.quotient_cap =
+                    Some(positive(value()?).ok_or("--quotient-cap takes a positive integer")?);
+            }
             // An empty argv slot is a manifest parameter left unset (`{catalog}`).
             "" => {}
             other => return Err(format!("unexpected argument {other}")),
@@ -566,7 +572,7 @@ fn run<const N: usize, F: FiniteField>(input: &Input, args: &Args) -> Vec<(&'sta
         Err(e) if e.contains("Unsupported") => "refused",
         Err(_) => "stopped",
     };
-    vec![
+    let mut record = vec![
         ("status", Json::string(status)),
         (
             "error",
@@ -607,7 +613,14 @@ fn run<const N: usize, F: FiniteField>(input: &Input, args: &Args) -> Vec<(&'sta
             "team_running_peak",
             threads.map_or(Json::Null, |t| Json::size(t.team_running)),
         ),
-    ]
+    ];
+    if let (Some(cap), Ok(basis)) = (args.quotient_cap, &result) {
+        match zeebra::grobner::QuotientBasis::new(basis, args.order, cap) {
+            Ok(quotient) => record.push(("quotient_dimension", Json::size(quotient.dimension()))),
+            Err(error) => record.push(("quotient_error", Json::string(format!("{error:?}")))),
+        }
+    }
+    record
 }
 
 fn main() {
