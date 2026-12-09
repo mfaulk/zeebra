@@ -26,6 +26,31 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M41**, [workstation scale](../MILESTONE-WORKSTATION-SCALE.md#13-integration-report-1737),
+  reported as *research delivered*: no engine change adopted (measured at `ec045bdb` beside the
+  milestone's frozen baseline `8acc419b`, bench host, `--release`; grobx 0.202.1 and msolve
+  0.11.0 figures from the baseline's session; three repetitions a cell):
+  - The first read on rows that need the machine: 29 rows in dense and planted MQ, bilinear,
+    MinRank, Poseidon2 and a Plonky3 AIR chain take 60 s or more at one worker or 8 GiB.
+    Seven were confirmed at 1 to 64 workers.
+  - With each engine at its fastest count up to 32 workers, Zeebra takes 0.14–1.00 of grobx's
+    exact time on three 31-bit rows (mean 0.45) and 0.18–0.34 on two Goldilocks rows (0.25).
+    grobx is slower at 32 threads than at 8 or 16 on every one. At one worker grobx leads on
+    dense MQ-14 (1.58) and planted MQ-20 (1.32).
+  - At small fields Zeebra is behind grobx: 2.23× on planted MQ-20 at GF(31) and 4.19× on
+    MinRank at GF(32003), and 0.98 of msolve's time on the two. On MinRank the dispatcher
+    holds the team to eight workers (#1784).
+  - 32 workers take 0.33–0.50 of the 8-worker time on four of six rows; bilinear is 0.79. From
+    32 to 64 the call gains 1.19–1.45× on three rows of four. No 64-worker figure is clean
+    (#1762).
+  - Limits can now be derived from one stated memory ceiling (`--memory-ceiling`), and a stop
+    names its resource.
+  - Three counts each stopped a build: bookkeeping on the team, per-worker memory (1–4% of
+    peak), and dense MQ's interreduction lane (1.11–1.15× at one worker against a 1.15× bar).
+  - Order conversion on dense systems stops at quotient dimension 8,192 inside 64 GiB, in
+    operator construction; Katsura-14 converts in 1,286 s with a 117 GiB peak.
+  - The final tree is within 1.6% of the baseline on every panel cell and returns the same
+    bases; no M40 row is slower than 0.985 of it.
 - **M40**, [the serial stages](../MILESTONE-SERIAL-STAGES.md#13-integration-report-1657), reported
   as *X31 narrowed*: five changes adopted and the exact dispatcher made the default (measured at
   `420b39ee`, untouched BabyBear rows, bench host, both sides built with `--release`, grobx
