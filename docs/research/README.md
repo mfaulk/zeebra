@@ -41,7 +41,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (269)
+## Notes (270)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -128,7 +128,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Learn/apply tracing for conventional F4: does a trace transfer? (#1190, laptop stage)](f4-tracing.md) | #1190 | pending. Trace replay transferred on the tested same-shaped systems. The end-to-end repeated-solve comparison remains open. | traces transfer. |
 | [Randomized zero tests in a signature engine: error bounds and the failure model (#1309)](false-zero-bound.md) | #1309 | reference. Error bounds and fault-injection evidence for randomized zero tests. | theorems with proofs, one fault-injection experiment, a prior-art pass. |
 | [Fast univariate algorithms: the wide-field root of unity, and what each stage costs](fast-univariate.md) | #10 | adopted. The note records the measured production crossovers and preserves the individual rejected alternatives. |  |
-| [FGLM work and route coverage at small primes (#1353)](fglm-small-prime-census.md) | #1353 | pending. Laptop counts and route coverage are recorded. The pinned comparison remains open. | Laptop stage only. |
+| [FGLM work and route coverage at small primes (#1353)](fglm-small-prime-census.md) | #1353 | pending. Laptop counts and route coverage are recorded. The pinned comparison remains open. | laptop stage complete. |
 | [Field arithmetic specialization: which reduction per width (H14, #270)](field-arithmetic-specialization.md) | #270 | adopted. Canonical residues for the selected word-size fields and prepared-factor Shoup scatter for eligible 62-bit fields passed their gates. |  |
 | [Field operations, transforms and polynomials against arkworks: a laptop development read (#1364)](field-ops-vs-arkworks.md) | #1364 | pending. The development comparison awaits the pinned bench-host read. |  |
 | [The concurrent forward kernel at one CPU: the same arithmetic as the serial kernel (#894)](forward-kernel-one-cpu.md) | #894 | rejected. The concurrent algorithm does the same work at one worker, so the worker clamp stands. |  |

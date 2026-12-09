@@ -1,5 +1,8 @@
 # FGLM work and route coverage at small primes (#1353)
 
+**Verdict:** pending. Laptop counts and route coverage are recorded. The pinned comparison remains open.
+**Status:** laptop stage complete.
+
 The census reads the 11 zero-dimensional #1351 inputs at each of GF(32003),
 GF(1073741827), and GF(2147483647). Cyclic-8 is positive-dimensional and is excluded
 from conversion. The panel inputs are regenerated and checked against #1351's
