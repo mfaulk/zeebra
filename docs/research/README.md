@@ -41,7 +41,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (265)
+## Notes (266)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -228,6 +228,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [M40 D: one default engine, the deciding read (#1354)](m40-d-default-engine.md) | #1354 | adopted. Signature F4 became the default graded engine. | done, 2026-12-06. |
 | [M40 N: final interreduction on the team (#1655)](m40-n-interreduction-team.md) | #1655 | adopted. Final interreduction runs on the existing worker team. | read 2026-12-06; adopted under plan §6. |
 | [M41 A: Z0 at workstation scale, the first frontier table and the scores (#1732)](m41-a-z0.md) | #1732 | reference. Z0 is `8acc419b`. | done, 2026-12-08. |
+| [M41 C: the stage table at 32 and 64 workers (#1733)](m41-c-stage-table.md) | #1733 | reference. Package B's go rule is not met; package M's is met on three rows by a | done, 2026-12-09. |
 | [M41 R8, a coupled Poseidon2 AIR witness relation (#1746)](m41-coupled-air.md) | #1746 | reference. |  |
 | [M41 laptop controls for square MQ, planted MQ, bilinear and Katsura conversion (#1443, #1449, #1450, #1452)](m41-laptop-controls.md) | #1443, #1449, #1450, #1452 | reference. |  |
 | [M4GB/M5GB reference comparison on dense overdetermined MQ (#1030)](m4gb-m5gb-reference.md) | #1030 | rejected. The held-out read and mechanism attribution did not support a Zeebra M4GB build. | decided, reject (§8). |
