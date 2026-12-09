@@ -55,7 +55,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         }
     }
 
-    fn reducers(&self) -> &[LaneRow] {
+    fn reducers(&self) -> &[LaneRow<F>] {
         self.block
             .lane
             .as_ref()

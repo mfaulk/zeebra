@@ -55,7 +55,7 @@ struct TeamSweep<'a, const N: usize, F> {
     /// The block's seeds, as indices into `rows`, in output order.
     seeds: &'a [usize],
     rows: &'a [Vec<(u32, F)>],
-    lanes: &'a [Option<LaneRow>],
+    lanes: &'a [Option<LaneRow<F>>],
     lane: Option<Lane<F>>,
     pivot_at: &'a [u32],
     columns: &'a [Monomial<N>],
@@ -345,7 +345,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .interreduction_lane
             .then(F::prime31_lane)
             .flatten();
-        let mut lanes: Vec<Option<LaneRow>> = Vec::new();
+        let mut lanes: Vec<Option<LaneRow<F>>> = Vec::new();
         if let Some(lane) = &lane {
             lanes.reserve_exact(rows.len());
             for (k, row) in rows.iter_mut().enumerate() {

@@ -17,7 +17,7 @@
 //! has just left it with at this very column, so the sum is exact and costs one product per
 //! entry of the earlier row's result, which is what applying that row would have cost.
 
-use super::{Lane, LaneRow, Pivot, Wide, Word};
+use super::{Body, Lane, LaneRow, Pivot, Shared31, Wide, Word};
 use crate::FiniteField;
 
 /// Rows a [`LaneBand`] reduces together.
@@ -129,9 +129,12 @@ impl<F: FiniteField> LaneBand<F> {
     pub(crate) fn sweep<'p>(
         &mut self,
         rows: &[&[(u32, F)]],
-        mut pivot: impl FnMut(usize, usize) -> Option<&'p LaneRow>,
+        mut pivot: impl FnMut(usize, usize) -> Option<&'p LaneRow<F>>,
         mut lead: impl FnMut(usize, usize) -> BandLead,
-    ) -> Vec<BandRow<F>> {
+    ) -> Vec<BandRow<F>>
+    where
+        F: 'p,
+    {
         assert!(rows.len() <= BAND_ROWS, "a band of {} rows", rows.len());
         let lane = self.lane;
         let bound = lane.bound;
@@ -169,7 +172,7 @@ impl<F: FiniteField> LaneBand<F> {
             }
             // The residues rows keep at this column, for the relations of the rows after them.
             let mut kept = [0u32; BAND_ROWS];
-            let mut reads: [(Option<&'p LaneRow>, [u32; BAND_ROWS]); 2] =
+            let mut reads: [(Option<&'p LaneRow<F>>, [u32; BAND_ROWS]); 2] =
                 [(None, [0; BAND_ROWS]); 2];
             let mut keep = active;
             for k in 0..active {
@@ -223,9 +226,15 @@ impl<F: FiniteField> LaneBand<F> {
             }
             for (row, negated) in reads {
                 if let Some(row) = row {
-                    let body = Wide::unwrap(&row.body);
-                    apply_band(self.kernel, &mut self.cells, body, negated, bound);
-                    tail = tail.max(body.tail());
+                    let pivot_tail = if let Body::Shared31(shared) = &row.body {
+                        apply_shared_band(self.kernel, &lane, &mut self.cells, shared, negated);
+                        shared.columns.tail()
+                    } else {
+                        let body = Wide::unwrap(&row.body);
+                        apply_band(self.kernel, &mut self.cells, body, negated, bound);
+                        body.tail()
+                    };
+                    tail = tail.max(pivot_tail);
                 }
             }
             for row in &mut done[keep..active] {
@@ -245,8 +254,11 @@ impl<F: FiniteField> LaneBand<F> {
         k: usize,
         from: u32,
         applied: u8,
-        mut row: impl FnMut(usize) -> &'p LaneRow,
-    ) -> Vec<(u32, F)> {
+        mut row: impl FnMut(usize) -> &'p LaneRow<F>,
+    ) -> Vec<(u32, F)>
+    where
+        F: 'p,
+    {
         let lane = self.lane;
         let from = from as usize;
         let mut tail = self.tail;
@@ -322,6 +334,57 @@ fn apply_band(
             }
         }
     }
+}
+
+/// Apply a shared reducer with the same band kernel as an owned sparse reducer.
+fn apply_shared_band<F>(
+    kernel: Kernel,
+    lane: &Lane<F>,
+    cells: &mut [BandCell],
+    pivot: &Shared31<F>,
+    negated: [u32; BAND_ROWS],
+) {
+    match kernel {
+        #[cfg(target_arch = "x86_64")]
+        Kernel::Avx2 => {
+            // SAFETY: this kernel is selected only where AVX2 is available.
+            unsafe { shared_avx2(lane, cells, pivot, negated) }
+        }
+        #[cfg(target_arch = "aarch64")]
+        Kernel::Neon => {
+            // SAFETY: this kernel is selected only where NEON is available.
+            unsafe { shared_neon(lane, cells, pivot, negated) }
+        }
+        Kernel::Portable => {
+            pivot.for_each(|c, value| {
+                step_portable(&mut cells[c], Wide::raw(lane, value), negated, lane.bound);
+            });
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn shared_avx2<F>(
+    lane: &Lane<F>,
+    cells: &mut [BandCell],
+    pivot: &Shared31<F>,
+    negated: [u32; BAND_ROWS],
+) {
+    let k = constants(negated, lane.bound);
+    pivot.for_each(|c, value| step_avx2(&mut cells[c], Wide::raw(lane, value), &k));
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn shared_neon<F>(
+    lane: &Lane<F>,
+    cells: &mut [BandCell],
+    pivot: &Shared31<F>,
+    negated: [u32; BAND_ROWS],
+) {
+    let k = neon_constants(negated, lane.bound);
+    pivot.for_each(|c, value| step_neon(&mut cells[c], Wide::raw(lane, value), &k));
 }
 
 /// The lane's corrected step on each of a cell's four rows.
@@ -521,7 +584,7 @@ mod tests {
     struct Batch<F> {
         lane: Lane<F>,
         columns: usize,
-        reducers: Vec<LaneRow>,
+        reducers: Vec<LaneRow<F>>,
         /// The reducer leading at each column, or `NONE`.
         at: Vec<u32>,
         ranks: Vec<usize>,
@@ -587,13 +650,13 @@ mod tests {
         }
 
         /// The reducer target `i` may take at column `c`.
-        fn reducer(&self, i: usize, c: usize) -> Option<&LaneRow> {
+        fn reducer(&self, i: usize, c: usize) -> Option<&LaneRow<F>> {
             let r = self.at[c];
             (r != NONE && self.ranks[r as usize] < 2 * i + 1).then(|| &self.reducers[r as usize])
         }
 
         /// `out` made monic, as the finished row a later target takes as a pivot.
-        fn finished(&self, out: &[(u32, F)]) -> Option<LaneRow> {
+        fn finished(&self, out: &[(u32, F)]) -> Option<LaneRow<F>> {
             let inverse = out.first()?.1.inverse();
             let monic: Vec<(u32, F)> = out.iter().map(|&(c, v)| (c, v * inverse)).collect();
             Some(LaneRow::from_monic(&self.lane, self.lane.kernel(), &monic))
@@ -637,11 +700,11 @@ mod tests {
         /// the finished earlier target that leads there.
         fn cascade_pivot<'p>(
             &'p self,
-            finals: &'p [Option<LaneRow>],
+            finals: &'p [Option<LaneRow<F>>],
             target_at: &[u32],
             i: usize,
             c: usize,
-        ) -> Option<&'p LaneRow> {
+        ) -> Option<&'p LaneRow<F>> {
             self.reducer(i, c).or_else(|| match target_at[c] {
                 NONE => None,
                 at => finals[at as usize].as_ref(),
@@ -652,7 +715,7 @@ mod tests {
         /// earlier target's finished row.
         fn cascade(&self) -> Vec<Reduced<F>> {
             let mut workspace = LaneWorkspace::new(self.lane, self.columns);
-            let mut finals: Vec<Option<LaneRow>> = Vec::new();
+            let mut finals: Vec<Option<LaneRow<F>>> = Vec::new();
             let mut target_at = vec![NONE; self.columns];
             let mut done = Vec::new();
             for (i, target) in self.targets.iter().enumerate() {
@@ -672,7 +735,7 @@ mod tests {
         fn banded_cascade(&self, keep: impl Fn(usize) -> Option<usize>) -> Vec<Reduced<F>> {
             let mut band = LaneBand::new(self.lane, self.columns).expect("a 31-bit lane");
             let mut workspace = LaneWorkspace::new(self.lane, self.columns);
-            let mut finals: Vec<Option<LaneRow>> = Vec::new();
+            let mut finals: Vec<Option<LaneRow<F>>> = Vec::new();
             let mut target_at = vec![NONE; self.columns];
             let mut done = Vec::new();
             for first in (0..self.targets.len()).step_by(BAND_ROWS) {

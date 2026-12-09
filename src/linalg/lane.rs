@@ -134,6 +134,10 @@ fn no_fold(_: u128) -> u64 {
 }
 
 impl<F> Lane<F> {
+    pub(crate) fn is_31_bit(&self) -> bool {
+        self.kind == Kind::ThirtyOne
+    }
+
     /// A small lane for the prime `modulus`, or `None` above [`MAX_LANE_PRIME`].
     ///
     /// `raw` and `element` must be inverse bijections on `[0, modulus)`, linear in the sense that
@@ -363,10 +367,11 @@ impl<V: Copy + Default + Eq> Pivot<V> {
 
 /// A [`LaneRow`]'s body in its lane's width.
 #[derive(Clone, Debug)]
-enum Body {
+enum Body<F> {
     Small(Pivot<u16>),
     ThirtyOne(Pivot<u32>),
     SixtyFour(Pivot<u64>),
+    Shared31(Shared31<F>),
 }
 
 /// A lane's widths and the arithmetic between them; the kernels are generic over it.
@@ -399,8 +404,8 @@ trait Word {
         negated: Self::Residue,
         bound: Self::Cell,
     );
-    fn wrap(pivot: Pivot<Self::Value>) -> Body;
-    fn unwrap(body: &Body) -> &Pivot<Self::Value>;
+    fn wrap<F>(pivot: Pivot<Self::Value>) -> Body<F>;
+    fn unwrap<F>(body: &Body<F>) -> &Pivot<Self::Value>;
 }
 
 /// The small lane: `u16` values, `u32` cells.
@@ -477,12 +482,12 @@ impl Word for Small {
         };
     }
 
-    fn wrap(pivot: Pivot<u16>) -> Body {
+    fn wrap<F>(pivot: Pivot<u16>) -> Body<F> {
         Body::Small(pivot)
     }
 
     #[inline(always)]
-    fn unwrap(body: &Body) -> &Pivot<u16> {
+    fn unwrap<F>(body: &Body<F>) -> &Pivot<u16> {
         match body {
             Body::Small(pivot) => pivot,
             _ => unreachable!("another lane's pivot in a small lane"),
@@ -555,12 +560,12 @@ impl Word for Wide {
         };
     }
 
-    fn wrap(pivot: Pivot<u32>) -> Body {
+    fn wrap<F>(pivot: Pivot<u32>) -> Body<F> {
         Body::ThirtyOne(pivot)
     }
 
     #[inline(always)]
-    fn unwrap(body: &Body) -> &Pivot<u32> {
+    fn unwrap<F>(body: &Body<F>) -> &Pivot<u32> {
         match body {
             Body::ThirtyOne(pivot) => pivot,
             _ => unreachable!("another lane's pivot in a 31-bit lane"),
@@ -632,12 +637,12 @@ impl Word for Long {
         *cell = sum + if carry { k } else { 0 };
     }
 
-    fn wrap(pivot: Pivot<u64>) -> Body {
+    fn wrap<F>(pivot: Pivot<u64>) -> Body<F> {
         Body::SixtyFour(pivot)
     }
 
     #[inline(always)]
-    fn unwrap(body: &Body) -> &Pivot<u64> {
+    fn unwrap<F>(body: &Body<F>) -> &Pivot<u64> {
         match body {
             Body::SixtyFour(pivot) => pivot,
             _ => unreachable!("another lane's pivot in a 64-bit lane"),
@@ -873,34 +878,117 @@ impl LaneKernel {
     }
 }
 
-/// A monic row in lane form for [`LaneWorkspace`], its unit lead omitted.
+/// Batch-local handles for a shared lane reducer, including its lead.
 #[derive(Clone, Debug)]
-pub struct LaneRow {
-    lead: u32,
-    body: Body,
-    nonzeros: u64,
+pub(crate) enum SharedLaneColumns {
+    Wide(Vec<u32>),
+    Narrow(Vec<u16>),
 }
 
-impl LaneRow {
-    /// `row`, whose first entry is its lead with coefficient one, stored under `kernel`'s policy.
-    pub fn from_monic<F: FiniteField>(
-        lane: &Lane<F>,
-        kernel: LaneKernel,
-        row: &[(u32, F)],
-    ) -> Self {
-        debug_assert!(row.first().is_some_and(|e| e.1 == F::ONE), "a monic row");
-        match lane.kind {
-            Kind::Small => Self::build::<Small, F>(lane, kernel, row),
-            Kind::ThirtyOne => Self::build::<Wide, F>(lane, kernel, row),
-            Kind::SixtyFour => Self::build::<Long, F>(lane, kernel, row),
+impl SharedLaneColumns {
+    fn bounds(&self) -> (u32, u32, usize) {
+        match self {
+            Self::Wide(c) => (c[0], c[c.len() - 1], c.len()),
+            Self::Narrow(c) => (u32::from(c[0]), u32::from(c[c.len() - 1]), c.len()),
         }
     }
 
-    fn build<W: Word, F: FiniteField>(
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Wide(c) => size_of_val(c.as_slice()),
+            Self::Narrow(c) => size_of_val(c.as_slice()),
+        }
+    }
+
+    fn tail(&self) -> usize {
+        self.bounds().1 as usize + 1
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Shared31<F> {
+    columns: SharedLaneColumns,
+    coefficients: std::sync::Arc<[F]>,
+}
+
+impl<F> Shared31<F> {
+    #[inline]
+    fn for_each(&self, mut step: impl FnMut(usize, &F)) {
+        let values = &self.coefficients[1..];
+        match &self.columns {
+            SharedLaneColumns::Wide(c) => {
+                for (&column, value) in c[1..].iter().zip(values) {
+                    step(column as usize, value);
+                }
+            }
+            SharedLaneColumns::Narrow(c) => {
+                for (&column, value) in c[1..].iter().zip(values) {
+                    step(column as usize, value);
+                }
+            }
+        }
+    }
+}
+
+/// A monic row in lane form for [`LaneWorkspace`], its unit lead omitted.
+#[derive(Clone, Debug)]
+pub struct LaneRow<F> {
+    lead: u32,
+    body: Body<F>,
+    nonzeros: u64,
+}
+
+impl<F> LaneRow<F> {
+    /// `row`, whose first entry is its lead with coefficient one, stored under `kernel`'s policy.
+    pub fn from_monic(lane: &Lane<F>, kernel: LaneKernel, row: &[(u32, F)]) -> Self
+    where
+        F: FiniteField,
+    {
+        debug_assert!(row.first().is_some_and(|e| e.1 == F::ONE), "a monic row");
+        match lane.kind {
+            Kind::Small => Self::build::<Small>(lane, kernel, row),
+            Kind::ThirtyOne => Self::build::<Wide>(lane, kernel, row),
+            Kind::SixtyFour => Self::build::<Long>(lane, kernel, row),
+        }
+    }
+
+    /// Keep sparse 31-bit reducers in their element's coefficient storage.
+    pub(crate) fn from_shared(
         lane: &Lane<F>,
-        kernel: LaneKernel,
-        row: &[(u32, F)],
-    ) -> Self {
+        columns: SharedLaneColumns,
+        coefficients: std::sync::Arc<[F]>,
+    ) -> Self
+    where
+        F: FiniteField,
+    {
+        let kernel = lane.kernel();
+        let (lead, last, entries) = columns.bounds();
+        debug_assert_eq!(entries, coefficients.len());
+        let nonzeros = (entries - 1) as u64;
+        if lane.kind == Kind::ThirtyOne
+            && (nonzeros == 0
+                || nonzeros * 100 < u64::from(kernel.dense_percent) * u64::from(last - lead))
+        {
+            Self {
+                lead,
+                body: Body::Shared31(Shared31 {
+                    columns,
+                    coefficients,
+                }),
+                nonzeros,
+            }
+        } else {
+            let shared = Shared31 {
+                columns,
+                coefficients,
+            };
+            let mut row = vec![(lead, F::ONE)];
+            shared.for_each(|column, value| row.push((column as u32, *value)));
+            Self::from_monic(lane, kernel, &row)
+        }
+    }
+
+    fn build<W: Word>(lane: &Lane<F>, kernel: LaneKernel, row: &[(u32, F)]) -> Self {
         let entries: Vec<(u32, W::Value)> = row
             .iter()
             .skip(1)
@@ -920,15 +1008,26 @@ impl LaneRow {
     }
 
     /// The monic field row this was made from.
-    pub fn to_field<F: FiniteField>(&self, lane: &Lane<F>) -> Vec<(u32, F)> {
+    pub fn to_field(&self, lane: &Lane<F>) -> Vec<(u32, F)>
+    where
+        F: FiniteField,
+    {
+        if let Body::Shared31(shared) = &self.body {
+            let mut row = vec![(self.lead, F::ONE)];
+            shared.for_each(|column, value| row.push((column as u32, *value)));
+            return row;
+        }
         match lane.kind {
-            Kind::Small => self.to_field_in::<Small, F>(lane),
-            Kind::ThirtyOne => self.to_field_in::<Wide, F>(lane),
-            Kind::SixtyFour => self.to_field_in::<Long, F>(lane),
+            Kind::Small => self.to_field_in::<Small>(lane),
+            Kind::ThirtyOne => self.to_field_in::<Wide>(lane),
+            Kind::SixtyFour => self.to_field_in::<Long>(lane),
         }
     }
 
-    fn to_field_in<W: Word, F: FiniteField>(&self, lane: &Lane<F>) -> Vec<(u32, F)> {
+    fn to_field_in<W: Word>(&self, lane: &Lane<F>) -> Vec<(u32, F)>
+    where
+        F: FiniteField,
+    {
         let mut row = Vec::with_capacity(self.nonzeros as usize + 1);
         row.push((self.lead, F::ONE));
         row.extend(
@@ -946,6 +1045,7 @@ impl LaneRow {
             Body::Small(Pivot::Sparse { .. })
                 | Body::ThirtyOne(Pivot::Sparse { .. })
                 | Body::SixtyFour(Pivot::Sparse { .. })
+                | Body::Shared31(_)
         )
     }
 
@@ -989,6 +1089,7 @@ impl LaneRow {
     #[cfg(any(test, feature = "research-sigf4"))]
     pub fn index_bytes(&self) -> usize {
         let columns = match &self.body {
+            Body::Shared31(shared) => return shared.columns.bytes(),
             Body::Small(Pivot::Sparse { columns, .. }) => columns.len(),
             Body::ThirtyOne(Pivot::Sparse { columns, .. }) => columns.len(),
             Body::SixtyFour(Pivot::Sparse { columns, .. }) => columns.len(),
@@ -1003,6 +1104,7 @@ impl LaneRow {
             Body::Small(pivot) => pivot.bytes(),
             Body::ThirtyOne(pivot) => pivot.bytes(),
             Body::SixtyFour(pivot) => pivot.bytes(),
+            Body::Shared31(shared) => shared.columns.bytes(),
         }
     }
 }
@@ -1043,8 +1145,11 @@ impl<F: FiniteField> LaneWorkspace<F> {
     pub fn reduce<'p>(
         &mut self,
         entries: &[(u32, F)],
-        pivot: impl FnMut(usize) -> Option<&'p LaneRow>,
-    ) -> (Vec<(u32, F)>, u64) {
+        pivot: impl FnMut(usize) -> Option<&'p LaneRow<F>>,
+    ) -> (Vec<(u32, F)>, u64)
+    where
+        F: 'p,
+    {
         match &mut self.cells {
             Cells::Small(cells) => {
                 reduce_in::<Small, F>(&self.lane, cells, self.correct, entries, pivot)
@@ -1061,12 +1166,12 @@ impl<F: FiniteField> LaneWorkspace<F> {
 
 /// [`LaneWorkspace::reduce`] in one width.
 #[inline(always)]
-fn reduce_in<'p, W: Word, F: FiniteField>(
+fn reduce_in<'p, W: Word, F: FiniteField + 'p>(
     lane: &Lane<F>,
     cells: &mut [W::Cell],
     correct: bool,
     entries: &[(u32, F)],
-    mut pivot: impl FnMut(usize) -> Option<&'p LaneRow>,
+    mut pivot: impl FnMut(usize) -> Option<&'p LaneRow<F>>,
 ) -> (Vec<(u32, F)>, u64) {
     let (Some(&(first, _)), Some(&(last, _))) = (entries.first(), entries.last()) else {
         return (Vec::new(), 0);
@@ -1084,15 +1189,25 @@ fn reduce_in<'p, W: Word, F: FiniteField>(
             if r != nought {
                 match pivot(column) {
                     Some(row) => {
-                        let body = W::unwrap(&row.body);
                         let negated = W::negated(lane, r);
-                        if correct {
-                            apply::<W, true>(cells, body, negated, bound);
+                        let pivot_tail = if let Body::Shared31(shared) = &row.body {
+                            if correct {
+                                apply_shared::<W, F, true>(lane, cells, shared, negated, bound);
+                            } else {
+                                apply_shared::<W, F, false>(lane, cells, shared, negated, bound);
+                            }
+                            shared.columns.tail()
                         } else {
-                            apply::<W, false>(cells, body, negated, bound);
-                        }
+                            let body = W::unwrap(&row.body);
+                            if correct {
+                                apply::<W, true>(cells, body, negated, bound);
+                            } else {
+                                apply::<W, false>(cells, body, negated, bound);
+                            }
+                            body.tail()
+                        };
                         products += row.nonzeros;
-                        tail = tail.max(body.tail());
+                        tail = tail.max(pivot_tail);
                     }
                     None => out.push((column as u32, W::element(lane, r))),
                 }
@@ -1101,6 +1216,20 @@ fn reduce_in<'p, W: Word, F: FiniteField>(
         column += 1;
     }
     (out, products)
+}
+
+#[inline]
+fn apply_shared<W: Word, F, const CORRECT: bool>(
+    lane: &Lane<F>,
+    cells: &mut [W::Cell],
+    pivot: &Shared31<F>,
+    negated: W::Residue,
+    bound: W::Cell,
+) {
+    pivot.for_each(|c, value| {
+        let value = W::value(W::raw(lane, value));
+        W::step::<CORRECT>(&mut cells[c], value, negated, bound);
+    });
 }
 
 /// A 31-bit lane pivot stored sparse, applied by the shipped `apply` itself: the reference and
@@ -1445,7 +1574,7 @@ mod tests {
                 })
             })
             .collect();
-        let lanes: Vec<Option<LaneRow>> = pivots
+        let lanes: Vec<Option<LaneRow<F>>> = pivots
             .iter()
             .map(|p| {
                 p.as_ref()
@@ -1958,7 +2087,7 @@ mod tests {
         ];
         for dense_percent in [0, 101] {
             let kernel = LaneKernel { dense_percent };
-            let lanes: Vec<Option<LaneRow>> = pivots
+            let lanes: Vec<Option<LaneRow<F>>> = pivots
                 .iter()
                 .map(|p| {
                     p.as_ref()

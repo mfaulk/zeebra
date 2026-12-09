@@ -176,6 +176,8 @@ pub struct SignatureTuning {
     /// in two bytes each when the batch has at most 2^16 columns. Every batch, counter and basis
     /// is unchanged. Off by default (`docs/research/m38-eco13-peak.md`).
     pub narrow_columns: bool,
+    /// Share the coefficients of sparse 31-bit lane reducers with their basis elements.
+    pub shared_lane_reducers: bool,
     /// #1569: key the monomial table by exponents packed into a `u128`, so a symbolic lookup
     /// adds two keys and compares one slot, with no product or exponent compare on a hit. Ids,
     /// batches, counters and the basis are unchanged; the table falls back to hashing for the
@@ -262,6 +264,7 @@ impl Default for SignatureTuning {
             lead_ideal_stop: true,
             lead_index: true,
             narrow_columns: false,
+            shared_lane_reducers: false,
             packed_keys: false,
             parallel_symbolic: true,
             prime31_lane: true,

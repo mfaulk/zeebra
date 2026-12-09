@@ -498,7 +498,7 @@ impl<F: FiniteField + Send + Sync> Synthetic<F> {
         band: bool,
     ) -> Result<LaneOutcomes<F>, Stop> {
         let lane = F::prime31_lane().expect("a 31-bit lane prime");
-        let lane_rows: Vec<LaneRow> = self
+        let lane_rows: Vec<LaneRow<F>> = self
             .reducer_rows
             .iter()
             .map(|row| LaneRow::from_monic(&lane, lane.kernel(), row))
