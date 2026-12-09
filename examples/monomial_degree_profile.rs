@@ -9,25 +9,23 @@ use zeebra::{
 
 fn run<const N: usize>(order: MonomialOrder) {
     // Match f4_profile's recommended preset, including its division interreduction route.
-    let options = F4Options {
-        diagnostics: F4Diagnostics {
+    let options = (F4Options::baseline()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::baseline()
-        },
-        ..F4Options::baseline()
-    };
-    let options = F4Options {
-        reduction: F4Reduction {
+        };
+    });
+    let options = (options).configured(|options| {
+        options.reduction = F4Reduction {
             strategy: zeebra::grobner::ReductionStrategy::Structured,
             elimination: zeebra::linalg::Backend::Adaptive,
             ..options.reduction
-        },
-        pairs: F4Pairs {
+        };
+        options.pairs = F4Pairs {
             criteria: zeebra::grobner::PairCriteria::ALL,
             ..options.pairs
-        },
-        ..options
-    };
+        };
+    });
     let (basis, statistics) = f4_with_options(&katsura::<N, F>(), order, &options).unwrap();
     let s = statistics.stages;
     eprintln!("katsura-{N} {} total_ms={:.3} symbolic_ms={:.3} construction_ms={:.3} elimination_ms={:.3} interreduction_ms={:.3} peak_rss_bytes={:?}",

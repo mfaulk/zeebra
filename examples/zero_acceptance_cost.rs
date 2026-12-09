@@ -92,13 +92,12 @@ fn input(source: &str, field: &str, name: &str) -> (Vec<String>, Vec<String>) {
 }
 
 fn serial() -> F4Options {
-    F4Options {
-        parallel: F4Parallel {
+    (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel {
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 /// The batched final check: F4 on `basis` itself. Accepts exactly when F4 returns `basis` back,
@@ -212,13 +211,12 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
         ],
     );
 
-    let options = F4Options {
-        verification: F4Verification {
+    let options = (serial()).configured(|options| {
+        options.verification = F4Verification {
             monte_carlo: Some(MonteCarloZeros::new(args.seed)),
             ..serial().verification
-        },
-        ..serial()
-    };
+        };
+    });
     let started = Instant::now();
     let (result, work) = measure(|| f4_monte_carlo(&system, ORDER, &options));
     let wall = started.elapsed();

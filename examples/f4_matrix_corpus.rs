@@ -18,7 +18,7 @@ use zeebra::{
             rebuild_matrix,
             structured::{eliminate_to, BlockPlan, RowForm},
         },
-        F4Options, F4Reduction,
+        F4Reduction,
     },
     linalg::Backend,
     FiniteField,
@@ -236,13 +236,12 @@ fn predict() {
                 }
 
                 for (arm, (name, backend)) in ARMS.iter().enumerate() {
-                    let whole = F4Options {
-                        reduction: F4Reduction {
+                    let whole = options.clone().configured(|options| {
+                        options.reduction = F4Reduction {
                             elimination: *backend,
                             ..options.reduction
-                        },
-                        ..options
-                    };
+                        };
+                    });
                     let started = Instant::now();
                     match f4_with_options(&captured.generators, spec.order, &whole) {
                         Ok((basis, _)) => {

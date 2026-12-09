@@ -71,17 +71,16 @@ fn run<const N: usize>(c: &PublicCase, input: &Instance) -> Vec<(&'static str, J
         .iter()
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
-    let options = F4Options {
-        diagnostics: F4Diagnostics {
+    let options = (F4Options::default()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_wall_time: Some(Duration::from_secs(60)),
             ..F4Limits::default()
-        },
-        ..F4Options::default()
-    };
+        };
+    });
     let started = Instant::now();
     let (answer, stats) = f4_reported(&generators, input.order, &options);
     let elapsed = started.elapsed();

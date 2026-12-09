@@ -243,13 +243,12 @@ fn zeebra_for<const N: usize>(instance: &Instance) -> Option<(Invariants, Vec<St
             })
         })
         .collect();
-    let options = F4Options {
-        limits: F4Limits {
+    let options = (F4Options::default()).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(ZEEBRA_ORACLE_BUDGET),
             ..F4Limits::default()
-        },
-        ..F4Options::default()
-    };
+        };
+    });
     let (basis, _statistics) = f4_with_options(&system, instance.order, &options).ok()?;
     let leading = basis
         .iter()

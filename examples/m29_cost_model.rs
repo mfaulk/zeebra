@@ -152,29 +152,29 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
 /// Shipping defaults with forward elimination and the symbolic team serial at one worker and capped
 /// at `workers` above.
 fn options(args: &Args) -> F4Options {
-    F4Options {
-        diagnostics: F4Diagnostics {
+    (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: args.stages,
             ..F4Diagnostics::default()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_wall_time: Some(args.wall),
             ..F4Limits::default()
-        },
-        pairs: F4Pairs {
+        };
+        options.pairs = F4Pairs {
             pair_multiples: args.pair_multiples,
             hilbert: args.hilbert,
             ..F4Pairs::default()
-        },
-        reduction: F4Reduction {
+        };
+        options.reduction = F4Reduction {
             batch_order: args.batch_order,
             ..F4Reduction::conventional()
-        },
-        verification: F4Verification {
+        };
+        options.verification = F4Verification {
             certify: args.certify,
             ..F4Verification::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: if args.workers == 1 {
                 ParallelForward::Serial
             } else {
@@ -189,9 +189,8 @@ fn options(args: &Args) -> F4Options {
                     max_workers: args.workers,
                 }
             },
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 struct Input {

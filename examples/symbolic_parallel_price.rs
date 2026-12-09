@@ -97,12 +97,12 @@ fn run<const N: usize, F: KnownOrder + Send + Sync>(
         .iter()
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
-    let options = F4Options {
-        diagnostics: F4Diagnostics {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: if forward_workers == 1 {
                 ParallelForward::Serial
             } else {
@@ -111,9 +111,8 @@ fn run<const N: usize, F: KnownOrder + Send + Sync>(
                 }
             },
             ..F4Parallel::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let mut replay = Replay {
         selection: options.reduction.reducer_selection,
         workers,

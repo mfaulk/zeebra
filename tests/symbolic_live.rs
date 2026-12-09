@@ -84,13 +84,12 @@ fn complete<F: FiniteField>() {
         let expected = zeebra::grobner::buchberger(&input, order);
         for order_initial in [false, true] {
             for pair_multiples in [PairMultiples::Every, PairMultiples::Distinct] {
-                let options = F4Options {
-                    pairs: F4Pairs {
+                let options = (F4Options::default()).configured(|options| {
+                    options.pairs = F4Pairs {
                         pair_multiples,
                         ..F4Pairs::default()
-                    },
-                    ..F4Options::default()
-                };
+                    };
+                });
                 let actual =
                     live_symbolic::with_policy(Policy { order_initial }, input.len(), || {
                         zeebra::grobner::f4_with_options(&input, order, &options)

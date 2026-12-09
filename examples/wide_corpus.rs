@@ -138,17 +138,17 @@ fn build<const N: usize, F: FiniteField>(field: &str, modulus: &str, row: &str) 
 /// The shipping default under the campaign's 60 s / 2 GiB budget, forward elimination and the
 /// symbolic team capped at `workers` and serial at one, so a cohort's recorded worker count bounds the threads it used.
 fn zeebra_options(workers: usize) -> F4Options {
-    F4Options {
-        limits: F4Limits {
+    (F4Options::default()).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(Duration::from_secs(60)),
             max_live_bytes: 2 * 1024 * 1024 * 1024,
             ..F4Limits::default()
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: if workers <= 1 {
                 ParallelForward::Serial
             } else {
@@ -163,9 +163,8 @@ fn zeebra_options(workers: usize) -> F4Options {
                     max_workers: workers,
                 }
             },
-        },
-        ..F4Options::default()
-    }
+        };
+    })
 }
 
 fn run<const N: usize, F: FiniteField>(

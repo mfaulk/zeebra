@@ -717,7 +717,10 @@ mod tests {
         s: usize,
     ) -> (Vec<MultivariatePolynomial<N, F>>, SigF4Statistics) {
         let options = SigF4Options {
-            run_test: Some(s),
+            research: crate::grobner::sigf4::SignatureResearch {
+                run_test: Some(s),
+                ..(SigF4Options::default()).research
+            },
             ..SigF4Options::default()
         };
         let (basis, stats) = sig_f4_reported(system, GREVLEX, &options);

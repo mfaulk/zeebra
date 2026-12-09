@@ -274,13 +274,12 @@ mod tests {
     fn basis_refusal_has_no_point_or_partial_basis() {
         let names = ["x", "y"];
         let system = vec![MultivariatePolynomial::<2, Zp32003>::parse("x^2+y^2-1", names).unwrap()];
-        let options = F4Options {
-            limits: F4Limits {
+        let options = F4Options::default().configured(|options| {
+            options.limits = F4Limits {
                 max_basis_elements: Some(0),
                 ..Default::default()
-            },
-            ..Default::default()
-        };
+            };
+        });
         let report = profile(&system, &names, &options, "fglm", false);
         assert_eq!(
             report.get("outcome").and_then(Json::as_str),

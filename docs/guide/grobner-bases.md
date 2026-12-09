@@ -333,10 +333,9 @@ use zeebra::{fields::Zp2147483647, grobner::{benchmark_systems::katsura, f4, f4_
 
 let system = katsura::<5, Zp2147483647>();
 let order = MonomialOrder::GradedReverseLexicographic;
-let short = F4Options {
-    limits: F4Limits { max_batches: Some(2), ..F4Limits::default() },
-    ..F4Options::default()
-};
+let short = F4Options::default().configured(|options| {
+    options.limits = F4Limits { max_batches: Some(2), ..F4Limits::default() };
+});
 let Err(ResumableError::Stopped { checkpoint, .. }) = f4_resumable(&system, order, &short, None).0
 else { panic!("two batches do not finish Katsura-5") };
 
@@ -425,13 +424,12 @@ let system: Vec<MultivariatePolynomial<3, Zp2147483647>> =
         .iter()
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
-let options = F4Options {
-    verification: F4Verification {
+let options = F4Options::default().configured(|options| {
+    options.verification = F4Verification {
         monte_carlo: Some(MonteCarloZeros::from_entropy()),
         ..F4Verification::default()
-    },
-    ..F4Options::default()
-};
+    };
+});
 let result =
     f4_monte_carlo(&system, MonomialOrder::GradedReverseLexicographic, &options).unwrap();
 assert!(result.guarantee.wrong_output_bound() <= 0.5_f64.powi(32));
@@ -497,10 +495,9 @@ let system: Vec<MultivariatePolynomial<3, Zp2147483647>> =
         .iter()
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
-let options = SigF4Options {
-    sketch_zeros: Some(SketchZeros::from_entropy()),
-    ..SigF4Options::default()
-};
+let options = SigF4Options::default().configured(|options| {
+    options.sketch_zeros = Some(SketchZeros::from_entropy());
+});
 let result =
     sig_f4_monte_carlo(&system, MonomialOrder::GradedReverseLexicographic, &options).unwrap();
 assert!(result.guarantee.wrong_output_bound() <= 0.5_f64.powi(41));

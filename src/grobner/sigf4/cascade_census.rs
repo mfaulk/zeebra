@@ -583,9 +583,12 @@ mod tests {
         SigF4Statistics,
     ) {
         let options = SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane_min_reuse: 0,
+                ..(SigF4Options::default()).tuning
+            },
             workers,
             parallel_cascade: true,
-            prime31_lane_min_reuse: 0,
             ..SigF4Options::default()
         };
         start(width);
@@ -648,9 +651,12 @@ mod tests {
     fn test_claiming_four_changes_no_target_and_makes_worker_bands_adjacent() {
         let system = eco::<7, Zp2147483647>();
         let options = SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane_min_reuse: 0,
+                ..(SigF4Options::default()).tuning
+            },
             workers: 3,
             parallel_cascade: true,
-            prime31_lane_min_reuse: 0,
             ..SigF4Options::default()
         };
         let (plain, plain_stats) = sig_f4_reported(&system, ORDER, &options);

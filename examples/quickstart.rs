@@ -51,13 +51,12 @@ fn main() {
         "x + 2*y + 2*z - 1",
     ]
     .map(|text| MultivariatePolynomial::<3, F>::parse(text, ["x", "y", "z"]).unwrap());
-    let tight = F4Options {
-        limits: F4Limits {
+    let tight = (F4Options::default()).configured(|options| {
+        options.limits = F4Limits {
             max_matrix_rows: 2,
             ..F4Limits::default()
-        },
-        ..F4Options::default()
-    };
+        };
+    });
     match f4_with_options(
         &katsura_like,
         MonomialOrder::GradedReverseLexicographic,

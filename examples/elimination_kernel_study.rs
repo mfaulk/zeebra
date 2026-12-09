@@ -132,13 +132,12 @@ fn run<const N: usize, F: FiniteField>(
         "k6lex" => (MonomialOrder::Lexicographic, F4Options::baseline(), 21),
         _ => panic!("shape must be k7, c6 or k6lex"),
     };
-    let options = F4Options {
-        limits: F4Limits {
+    let options = (preset).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(Duration::from_secs(60)),
-            ..preset.limits
-        },
-        ..preset
-    };
+            ..options.limits
+        };
+    });
     let mut captured = capture_matrix(
         "h13",
         generators,

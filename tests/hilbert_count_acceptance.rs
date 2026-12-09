@@ -979,13 +979,12 @@ fn design_d<const N: usize, F: FiniteField>(
     let expected = f4(system, GREVLEX).unwrap();
     let mut outcome = CountRoute::Unused;
     for slack in [0, 2] {
-        let options = F4Options {
-            pairs: F4Pairs {
+        let options = (F4Options::default()).configured(|options| {
+            options.pairs = F4Pairs {
                 hilbert: HilbertSelection::CertifiedZeros { slack },
                 ..F4Pairs::default()
-            },
-            ..F4Options::default()
-        };
+            };
+        });
         let (basis, statistics) = f4_with_options(system, GREVLEX, &options).unwrap();
         assert_eq!(
             basis, expected,
@@ -1113,13 +1112,12 @@ fn affine_search<const N: usize, F: FiniteField>(p: u64, seeds: u64) -> (usize, 
             let label = format!("GF({p}), n={N}, m={m}, seed {seed}");
             let expected = f4(&system, GREVLEX).unwrap();
             for slack in [0, 2] {
-                let options = F4Options {
-                    pairs: F4Pairs {
+                let options = (F4Options::default()).configured(|options| {
+                    options.pairs = F4Pairs {
                         hilbert: HilbertSelection::CertifiedZeros { slack },
                         ..F4Pairs::default()
-                    },
-                    ..F4Options::default()
-                };
+                    };
+                });
                 let (basis, statistics) = f4_with_options(&system, GREVLEX, &options).unwrap();
                 assert_eq!(
                     basis, expected,

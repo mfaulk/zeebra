@@ -399,10 +399,9 @@ impl ReducerSelection {
 /// let (basis, statistics) = f4_with_options(&system, order, &F4Options::default()).unwrap();
 /// assert!(statistics.graded_route.is_some());
 /// // Conventional F4 under every order: the same basis, and no dispatch.
-/// let conventional = F4Options {
-///     reduction: F4Reduction { graded_engine: GradedEngine::Conventional, ..F4Reduction::default() },
-///     ..F4Options::default()
-/// };
+/// let conventional = F4Options::default().configured(|options| {
+///     options.reduction = F4Reduction { graded_engine: GradedEngine::Conventional, ..F4Reduction::default() };
+/// });
 /// assert_eq!(conventional, F4Options::conventional());
 /// let (same, statistics) = f4_with_options(&system, order, &conventional).unwrap();
 /// assert_eq!(basis, same);
@@ -570,38 +569,6 @@ pub struct F4Reduction {
     /// [`GradedEngine::Adaptive`] at [`recommended`](Self::recommended), [`GradedEngine::Conventional`]
     /// at [`baseline`](Self::baseline) and [`conventional`](Self::conventional).
     pub graded_engine: GradedEngine,
-
-    /// #1240: under [`GradedEngine::Adaptive`], set `SigF4Options::id_terms` on the signature
-    /// engine the dispatcher runs: each signature-basis term is held as a monomial-table id and a
-    /// coefficient. The basis and every batch are unchanged. Conventional F4 ignores it.
-    ///
-    /// On at every preset; off restores the full terms.
-    pub signature_id_terms: bool,
-
-    /// #1415: under [`GradedEngine::Adaptive`], set `SigF4Options::shared_coefficients` on the
-    /// signature engine the dispatcher runs: a reducer row is its columns and a reference to its
-    /// basis element's coefficients, not a copy of them. The basis and every batch are
-    /// unchanged. It needs [`signature_id_terms`](Self::signature_id_terms). Conventional F4
-    /// ignores it.
-    ///
-    /// On at every preset.
-    pub signature_shared_coefficients: bool,
-
-    /// #1649: under [`GradedEngine::Adaptive`], set `SigF4Options::keep_cascade` on the signature
-    /// engine the dispatcher runs: above one worker, a batch in which a reducer row is promoted
-    /// keeps the parallel cascade's rows when no promoted row ends as an element, and is not
-    /// redone on one thread. The basis and every counter are unchanged. Conventional F4 ignores
-    /// it.
-    ///
-    /// On at every preset.
-    pub signature_keep_cascade: bool,
-    /// #1652: under [`GradedEngine::Adaptive`], set `SigF4Options::parallel_symbolic` on the
-    /// signature engine the dispatcher runs: above one worker, symbolic preprocessing's rounds
-    /// are built on the team. The basis and every batch are unchanged. Conventional F4 ignores
-    /// it.
-    ///
-    /// On at [`recommended`](Self::recommended), off at [`baseline`](Self::baseline).
-    pub signature_parallel_symbolic: bool,
 }
 
 impl F4Reduction {
@@ -629,10 +596,6 @@ impl F4Reduction {
             batch_order: BatchOrder::Forward,
             promote_first: false,
             graded_engine: GradedEngine::Conventional,
-            signature_id_terms: true,
-            signature_shared_coefficients: true,
-            signature_keep_cascade: true,
-            signature_parallel_symbolic: false,
         }
     }
 
@@ -649,8 +612,6 @@ impl F4Reduction {
             reduce_batch_rows: true,
             interreduction: InterreductionRoute::ByOrder,
             gf2_elimination: Gf2Elimination::Auto,
-            // #1652: see `docs/research/1652-parallel-symbolic.md`.
-            signature_parallel_symbolic: true,
             graded_engine: GradedEngine::Adaptive,
             ..Self::baseline()
         }

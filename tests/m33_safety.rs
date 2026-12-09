@@ -28,8 +28,8 @@ const OVERSHOOT: Duration = Duration::from_secs(20);
 
 /// The options the M33 harness gives a `workers`-worker call (`examples/m33_qualify.rs`).
 fn at(workers: usize) -> F4Options {
-    F4Options {
-        parallel: F4Parallel {
+    (F4Options::default()).configured(|options| {
+        options.parallel = F4Parallel {
             forward: if workers == 1 {
                 ParallelForward::Serial
             } else {
@@ -44,9 +44,8 @@ fn at(workers: usize) -> F4Options {
                     max_workers: workers,
                 }
             },
-        },
-        ..F4Options::default()
-    }
+        };
+    })
 }
 
 /// Katsura-11 is on the signature route at both counts: eleven variables are past the small-team
@@ -88,13 +87,12 @@ fn test_wall_budget_stops_the_signature_route_typed_at_1_and_16_workers() {
     let system = signature_row::<Wide>();
     for workers in [1, 16] {
         let budget = Duration::from_millis(WALL_BUDGET_MILLIS);
-        let options = F4Options {
-            limits: F4Limits {
+        let options = (at(workers)).configured(|options| {
+            options.limits = F4Limits {
                 max_wall_time: Some(budget),
                 ..at(workers).limits
-            },
-            ..at(workers)
-        };
+            };
+        });
         let (result, route, elapsed) = entry(&system, &options, workers);
         assert_eq!(route, SignatureRoute::Signature, "{workers} workers");
         match result {
@@ -120,13 +118,12 @@ fn test_matrix_row_budget_falls_back_typed_at_1_and_16_workers() {
     fn check<F: FiniteField>() {
         let system = signature_row::<F>();
         for workers in [1, 16] {
-            let options = F4Options {
-                limits: F4Limits {
+            let options = (at(workers)).configured(|options| {
+                options.limits = F4Limits {
                     max_matrix_rows: 20,
                     ..at(workers).limits
-                },
-                ..at(workers)
-            };
+                };
+            });
             let (result, route, _) = entry(&system, &options, workers);
             assert!(
                 matches!(
@@ -154,13 +151,12 @@ fn test_live_byte_budget_binds_on_the_signature_route_at_1_and_16_workers() {
     fn check<F: FiniteField>() {
         let system = signature_row::<F>();
         for workers in [1, 16] {
-            let options = F4Options {
-                limits: F4Limits {
+            let options = (at(workers)).configured(|options| {
+                options.limits = F4Limits {
                     max_live_bytes: 1 << 16,
                     ..at(workers).limits
-                },
-                ..at(workers)
-            };
+                };
+            });
             let (result, route, _) = entry(&system, &options, workers);
             assert!(
                 matches!(

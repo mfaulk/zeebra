@@ -249,13 +249,12 @@ fn f4_headroom<const N: usize, F: FiniteField>(
     label: &str,
     system: Vec<zeebra::MultivariatePolynomial<N, F>>,
 ) -> (String, F4Statistics, Duration) {
-    let options = F4Options {
-        diagnostics: F4Diagnostics {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let at = Instant::now();
     let (result, statistics) =
         f4_reported(&system, MonomialOrder::GradedReverseLexicographic, &options);

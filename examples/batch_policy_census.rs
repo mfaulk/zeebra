@@ -440,17 +440,16 @@ fn promote_first() -> bool {
 }
 
 fn options() -> F4Options {
-    F4Options {
-        parallel: F4Parallel {
+    (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel {
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
-        },
-        reduction: F4Reduction {
+        };
+        options.reduction = F4Reduction {
             promote_first: promote_first(),
             ..F4Reduction::conventional()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 fn run_policy<const N: usize, F: FiniteField>(
@@ -759,13 +758,12 @@ fn run<const N: usize, F: FiniteField>(target: &str, system: &[MultivariatePolyn
     );
     for arm in &arms {
         if arm == "cap512" {
-            let options = F4Options {
-                pairs: F4Pairs {
+            let options = (options()).configured(|options| {
+                options.pairs = F4Pairs {
                     max_pairs_per_batch: Some(SPLIT_TAKE),
-                    ..options().pairs
-                },
-                ..options()
-            };
+                    ..options.pairs
+                };
+            });
             let mut census = Census::default();
             let (capped, s) = f4_observed(system, ORDER, &options, &mut census).expect("F4");
             assert_eq!(digest(&capped), reference, "cap512 changed the basis");

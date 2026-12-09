@@ -455,10 +455,7 @@ pub(crate) fn adaptive_f4<const N: usize, F: FiniteField>(
     let mut statistics = match work {
         Work::Shipping(statistics) => *statistics,
         Work::Signature(work) => F4Statistics {
-            batches: work.batches,
-            max_matrix_rows: work.max_matrix_rows,
-            max_matrix_columns: work.max_matrix_columns,
-            elements_added: work.elements_added,
+            common: work.common,
             signature_band_rows: work.band_rows,
             max_live_nonzeros: work.claim_peak_live_bytes / F4Options::bytes_per_entry::<F>(),
             bytes_per_entry: F4Options::bytes_per_entry::<F>(),
@@ -509,17 +506,9 @@ pub(super) fn signature_options<F: FiniteField>(
         workers,
         parallel_cascade: workers > 1,
         max_live_bytes: Some(live),
-        prime31_lane: options.lanes.signature_prime31_lane,
-        prime64_lane: options.lanes.signature_prime64_lane,
-        id_terms: options.reduction.signature_id_terms,
-        shared_coefficients: options.reduction.signature_shared_coefficients,
+        tuning: options.signature,
         small_prime_lane: options.lanes.small_prime_lane,
         lane_min_entries: options.lanes.min_entries,
-        band: options.lanes.signature_band,
-        band_cascade: options.lanes.signature_band_cascade,
-        interreduction_team: options.lanes.signature_interreduction_team,
-        keep_cascade: options.reduction.signature_keep_cascade,
-        parallel_symbolic: options.reduction.signature_parallel_symbolic,
         ..SigF4Options::default()
     }
 }

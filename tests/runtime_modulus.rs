@@ -21,13 +21,12 @@ fn system<F: FiniteField>() -> Vec<MultivariatePolynomial<3, F>> {
 
 /// The bytes of an F4 checkpoint taken after one batch.
 fn checkpoint_bytes() -> Vec<u8> {
-    let options = F4Options {
-        limits: F4Limits {
+    let options = (F4Options::default()).configured(|options| {
+        options.limits = F4Limits {
             max_batches: Some(1),
             ..F4Limits::default()
-        },
-        ..F4Options::default()
-    };
+        };
+    });
     match f4_resumable(&system::<RuntimePrimeField>(), GREVLEX, &options, None).0 {
         Err(ResumableError::Stopped { checkpoint, .. }) => checkpoint.to_bytes(),
         other => panic!("expected a resumable stop, got {other:?}"),

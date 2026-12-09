@@ -67,13 +67,12 @@ fn run<F: FiniteField>(modulus: u64) {
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
     let mut shape = Shape::default();
-    let options = F4Options {
-        diagnostics: F4Diagnostics {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let (basis, statistics) =
         f4_observed(&system, order, &options, &mut shape).expect("within limits");
     println!("# mq-random-10 GF({modulus}) digest {}", input.digest());

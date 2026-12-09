@@ -1,5 +1,5 @@
 //! #1309's fault injection: settle each nonzero row of the exact signature run, one run at a time,
-//! as a zero row (`SigF4Options::false_zero`), and record what the output then is.
+//! as a zero row (`SignatureResearch::false_zero`), and record what the output then is.
 //!
 //! cargo run --release --features research-sigf4 --example false_zero_study -- [--quick]
 //!
@@ -139,22 +139,23 @@ fn study<const N: usize, F: FiniteField>(
     order: MonomialOrder,
 ) -> String {
     let expected = f4(system, order).expect("exact F4 finishes");
-    let base = SigF4Options {
-        allow_graded_lex: true,
-        ..SigF4Options::default()
-    };
+    let base = (SigF4Options::default()).configured(|options| {
+        options.tuning = zeebra::grobner::SignatureTuning {
+            allow_graded_lex: true,
+            ..(SigF4Options::default()).tuning
+        };
+    });
     let (exact, plain) = sig_f4_reported(system, order, &base);
     assert_eq!(exact.expect("exact run finishes"), expected, "{name}");
     let rows = plain.nonzero_rows;
     let mut rng = StdRng::seed_from_u64(1309);
     let mut tally = [0usize; 12];
     for k in 0..rows {
-        let options = SigF4Options {
-            false_zero: Some(k),
-            max_basis_elements: Some(20 * plain.signature_basis_elements + 100),
-            max_wall_time: Some(std::time::Duration::from_secs(60)),
-            ..base.clone()
-        };
+        let options = (base.clone()).configured(|options| {
+            options.research.false_zero = Some(k);
+            options.max_basis_elements = Some(20 * plain.signature_basis_elements + 100);
+            options.max_wall_time = Some(std::time::Duration::from_secs(60));
+        });
         let (result, statistics) = sig_f4_reported(system, order, &options);
         let fault = statistics.false_zero.clone().expect("row reached");
         let output = match result {

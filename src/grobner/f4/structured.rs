@@ -1101,17 +1101,17 @@ mod tests {
         assert!(!F4Options::baseline().lanes.prime31_lane);
         assert!(!F4Options::conventional().lanes.prime31_lane);
         assert!(!F4Options::conventional().lanes.prime64_lane);
-        assert!(F4Options::conventional().lanes.signature_prime31_lane);
-        assert!(F4Options::conventional().lanes.signature_prime31_lane);
-        assert!(!F4Options::baseline().lanes.signature_prime31_lane);
+        assert!(F4Options::conventional().signature.prime31_lane);
+        assert!(F4Options::conventional().signature.prime31_lane);
+        assert!(!F4Options::baseline().signature.prime31_lane);
     }
 
     /// #1610: the signature engine's four-row band is on at the default and `recommended` and
     /// off at `baseline`.
     #[test]
     fn test_signature_band_presets() {
-        assert!(F4Options::conventional().lanes.signature_band);
-        assert!(F4Options::conventional().lanes.signature_band);
-        assert!(!F4Options::baseline().lanes.signature_band);
+        assert!(F4Options::conventional().signature.band);
+        assert!(F4Options::conventional().signature.band);
+        assert!(!F4Options::baseline().signature.band);
     }
 }

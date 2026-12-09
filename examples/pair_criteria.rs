@@ -80,13 +80,12 @@ fn f4_row<const N: usize>(
 ) {
     for &(order_name, order) in orders {
         for (configuration, criteria) in CONFIGURATIONS {
-            let options = F4Options {
-                pairs: F4Pairs {
+            let options = (F4Options::baseline()).configured(|options| {
+                options.pairs = F4Pairs {
                     criteria,
                     ..F4Pairs::baseline()
-                },
-                ..F4Options::baseline()
-            };
+                };
+            });
             let start = Instant::now();
             let Ok((basis, s)) = f4_with_options(system, order, &options) else {
                 println!(

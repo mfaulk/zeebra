@@ -153,10 +153,9 @@ fn run<const N: usize, F: FiniteField>(input: &Instance, arm: Arm) -> Json {
         .iter()
         .map(|s| MultivariatePolynomial::parse(s, names).expect("generator parses"))
         .collect();
-    let mut options = F4Options {
-        parallel: F4Parallel::baseline(),
-        ..F4Options::conventional()
-    };
+    let mut options = (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel::baseline();
+    });
     if fl {
         // The opt-in pass order whose pair rows never meet before the reducer columns are gone.
         options.reduction.batch_order = BatchOrder::FaugereLachartre;

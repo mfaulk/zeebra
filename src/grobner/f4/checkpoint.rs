@@ -765,10 +765,9 @@ pub(crate) fn checkpointed_observed<
 ///     ["x^2 + y*z - 1", "y^2 + x*z - 2", "z^2 + x*y - 3"]
 ///         .iter().map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect();
 /// let order = MonomialOrder::GradedReverseLexicographic;
-/// let short = F4Options {
-///     limits: F4Limits { max_batches: Some(1), ..F4Limits::default() },
-///     ..F4Options::default()
-/// };
+/// let short = F4Options::default().configured(|options| {
+///     options.limits = F4Limits { max_batches: Some(1), ..F4Limits::default() };
+/// });
 /// let Err(ResumableError::Stopped { checkpoint, .. }) = f4_resumable(&system, order, &short, None).0
 /// else { panic!("one batch does not finish this system") };
 /// let resumed = f4_resumable(&system, order, &F4Options::default(), Some(&checkpoint)).0;

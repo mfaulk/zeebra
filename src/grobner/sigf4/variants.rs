@@ -1,6 +1,6 @@
 //! #1194's counting study: the module orders and rewrite orders of Eder–Faugère's RB framework
 //! (EF §2, §7, §11) that the engine can run without a new design, selected per run by
-//! [`super::SigF4Options::variant`]. Research only; a timed build compiles none of it.
+//! [`super::SignatureResearch::variant`]. Research only; a timed build compiles none of it.
 //!
 //! The choice lives in a thread-local for the duration of one serial run, so that
 //! [`Signature::cmp_in`] keeps its signature and the engine's call sites are unchanged. Runs with
@@ -152,7 +152,10 @@ mod tests {
         variant: Variant,
     ) -> SigF4Statistics {
         let options = SigF4Options {
-            variant,
+            research: crate::grobner::sigf4::SignatureResearch {
+                variant,
+                ..Default::default()
+            },
             ..SigF4Options::checked()
         };
         let (result, stats) = sig_f4_reported(system, GREVLEX, &options);
@@ -249,7 +252,10 @@ mod tests {
         let expected = f4(&system, GREVLEX).expect("shipping F4 finishes");
         for module in [DegreePot, Pot] {
             let options = SigF4Options {
-                variant: Variant::new(module, Newest),
+                research: crate::grobner::sigf4::SignatureResearch {
+                    variant: Variant::new(module, Newest),
+                    ..(SigF4Options::default()).research
+                },
                 ..SigF4Options::default()
             };
             let (result, _) = sig_f4_reported(&system, GREVLEX, &options);
@@ -264,7 +270,10 @@ mod tests {
         let pot = Variant::new(ModuleOrder::Pot, RewriteOrder::Ratio);
         for (workers, parallel_cascade) in [(2, false), (1, true)] {
             let options = SigF4Options {
-                variant: pot,
+                research: crate::grobner::sigf4::SignatureResearch {
+                    variant: pot,
+                    ..(SigF4Options::default()).research
+                },
                 workers,
                 parallel_cascade,
                 ..SigF4Options::default()

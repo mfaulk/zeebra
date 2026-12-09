@@ -69,12 +69,12 @@ enum Arm {
 }
 
 fn options(arm: Arm, wall: Option<Duration>, echelon_batches: bool) -> F4Options {
-    let mut options = F4Options {
-        diagnostics: F4Diagnostics {
+    let mut options = (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        reduction: F4Reduction {
+        };
+        options.reduction = F4Reduction {
             interreduction: if arm == Arm::Division {
                 InterreductionRoute::Division
             } else {
@@ -82,13 +82,12 @@ fn options(arm: Arm, wall: Option<Duration>, echelon_batches: bool) -> F4Options
             },
             tail_only_interreduction: arm == Arm::Tails,
             ..F4Reduction::conventional()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_wall_time: wall,
             ..F4Limits::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     if echelon_batches {
         options.reduction.reduce_batch_rows = false;
     }

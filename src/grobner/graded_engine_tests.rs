@@ -219,7 +219,7 @@ fn test_shipping_route_keeps_conventional_statistics() {
     let system = katsura::<4, Goldilocks>();
     let (basis, statistics) = f4_with_options(&system, GREVLEX, &adaptive(1)).unwrap();
     assert_eq!(basis, f4(&system, GREVLEX).unwrap());
-    let route = statistics.graded_route.expect("routed");
+    let route = statistics.graded_route.as_ref().expect("routed");
     assert_eq!(route.route, SignatureRoute::Shipping(ShippingReason::Small));
     assert!(statistics.batches > 0);
     assert!(statistics.max_matrix_rows > 0);
@@ -231,7 +231,7 @@ fn test_signature_route_reports_its_work() {
     for count in [1, 4] {
         let (_, statistics) =
             f4_with_options(&katsura::<7, Zp32003>(), GREVLEX, &adaptive(count)).unwrap();
-        let route = statistics.graded_route.expect("routed");
+        let route = statistics.graded_route.as_ref().expect("routed");
         assert_eq!(route.route, SignatureRoute::Signature);
         assert!(route.workers <= count);
         assert!(statistics.batches > 0);

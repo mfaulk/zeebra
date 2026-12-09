@@ -203,14 +203,13 @@ fn interreduction<const N: usize>(
 ) {
     // Candidates in echelon form (`reduce_batch_rows` off), because that is the input §3 counted;
     // the route is named so the trace does not depend on the default.
-    let options = F4Options {
-        reduction: F4Reduction {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.reduction = F4Reduction {
             reduce_batch_rows: false,
             interreduction: InterreductionRoute::Division,
             ..F4Reduction::conventional()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let (_, _, trace) = trace_batches(system, order, &options).expect("within limits");
     let basis = pre_interreduction_basis(trace.batches(), order, &options);
     assert_eq!(

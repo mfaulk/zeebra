@@ -461,8 +461,11 @@ mod tests {
     ) -> (Basis<N, F>, SigF4Statistics) {
         // A wrong buffered row can make the closure diverge; the budget turns that into a failure.
         let options = SigF4Options {
-            adjacent: mode,
-            adjacent_budget: budget,
+            research: crate::grobner::sigf4::SignatureResearch {
+                adjacent: mode,
+                adjacent_budget: budget,
+                ..(SigF4Options::default()).research
+            },
             max_wall_time: Some(std::time::Duration::from_secs(20)),
             ..SigF4Options::default()
         };
@@ -553,9 +556,15 @@ mod tests {
         let system = katsura::<6, Mersenne31>();
         let run = |adjacent, packed_keys, id_terms| {
             let options = SigF4Options {
-                adjacent,
-                packed_keys,
-                id_terms,
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    packed_keys,
+                    id_terms,
+                    ..(SigF4Options::default()).tuning
+                },
+                research: crate::grobner::sigf4::SignatureResearch {
+                    adjacent,
+                    ..Default::default()
+                },
                 max_wall_time: Some(std::time::Duration::from_secs(20)),
                 ..SigF4Options::default()
             };

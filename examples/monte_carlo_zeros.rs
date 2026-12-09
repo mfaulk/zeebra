@@ -142,21 +142,20 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
         .iter()
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
-    let exact_options = F4Options {
-        parallel: F4Parallel {
+    let exact_options = (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel {
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
-        },
-        verification: F4Verification {
+        };
+        options.verification = F4Verification {
             certify: args.certify,
             ..F4Verification::default()
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             measure_stages: args.stages,
             ..F4Diagnostics::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     if args.census {
         return census(&system, &exact_options, args);
     }
@@ -201,8 +200,8 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
     }
     let exact = exact.expect("--reps is at least one");
     for &seed in &args.seeds {
-        let options = F4Options {
-            verification: F4Verification {
+        let options = (exact_options.clone()).configured(|options| {
+            options.verification = F4Verification {
                 monte_carlo: Some(MonteCarloZeros {
                     policy: match args.tests {
                         Some(zero_tests) => ZeroTestPolicy::Fixed { zero_tests },
@@ -219,9 +218,8 @@ fn run<const N: usize, F: KnownOrder>(variables: &[String], generators: &[String
                     ..MonteCarloZeros::new(seed)
                 }),
                 ..exact_options.verification
-            },
-            ..exact_options.clone()
-        };
+            };
+        });
         for _ in 0..args.reps {
             let started = Instant::now();
             let result = f4_monte_carlo(&system, ORDER, &options).expect("Monte Carlo completes");

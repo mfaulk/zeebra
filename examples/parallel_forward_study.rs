@@ -103,13 +103,12 @@ fn options(forward: &str) -> F4Options {
         },
         _ => panic!("forward: serial | forced:P | auto:MAX"),
     };
-    F4Options {
-        parallel: F4Parallel {
+    (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel {
             forward: setting,
             symbolic: symbolic_team::capped_to(setting),
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 fn run<const N: usize, F: FiniteField>(problem: &str, modulus: u64, arm: &str, started: Instant) {

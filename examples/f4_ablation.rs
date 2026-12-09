@@ -59,143 +59,154 @@ const CONFIGURATIONS: &[Configuration] = &[
     Configuration {
         name: "A",
         purpose: "structured elimination",
-        options: |base| F4Options {
-            reduction: F4Reduction {
-                strategy: ReductionStrategy::Structured,
-                ..base.reduction
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.reduction = F4Reduction {
+                    strategy: ReductionStrategy::Structured,
+                    ..options.reduction
+                };
+            })
         },
     },
     Configuration {
         name: "b-selection",
         purpose: "M16-B's rejected reducer-selection policy, kept to show the rejection",
-        options: |base| F4Options {
-            reduction: F4Reduction {
-                reducer_selection: ReducerSelection::LargestLeadingMonomial,
-                ..base.reduction
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.reduction = F4Reduction {
+                    reducer_selection: ReducerSelection::LargestLeadingMonomial,
+                    ..options.reduction
+                };
+            })
         },
     },
     Configuration {
         name: "C",
         purpose: "chain criterion and Gebauer-Moller",
-        options: |base| F4Options {
-            pairs: F4Pairs {
-                criteria: PairCriteria::ALL,
-                ..base.pairs
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.pairs = F4Pairs {
+                    criteria: PairCriteria::ALL,
+                    ..options.pairs
+                };
+            })
         },
     },
     Configuration {
         name: "D",
         purpose: "dense accumulator",
-        options: |base| F4Options {
-            reduction: F4Reduction {
-                elimination: Backend::Adaptive,
-                ..base.reduction
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.reduction = F4Reduction {
+                    elimination: Backend::Adaptive,
+                    ..options.reduction
+                };
+            })
         },
     },
     Configuration {
         name: "d-dense",
         purpose: "fully dense rows, the control D is compared against",
-        options: |base| F4Options {
-            reduction: F4Reduction {
-                elimination: Backend::Dense,
-                ..base.reduction
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.reduction = F4Reduction {
+                    elimination: Backend::Dense,
+                    ..options.reduction
+                };
+            })
         },
     },
     Configuration {
         name: "A+b-sel",
         purpose: "does a different reducer choice help structured elimination?",
-        options: |base| F4Options {
-            reduction: F4Reduction {
-                strategy: ReductionStrategy::Structured,
-                reducer_selection: ReducerSelection::LargestLeadingMonomial,
-                ..base.reduction
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.reduction = F4Reduction {
+                    strategy: ReductionStrategy::Structured,
+                    reducer_selection: ReducerSelection::LargestLeadingMonomial,
+                    ..options.reduction
+                };
+            })
         },
     },
     Configuration {
         name: "A+C",
         purpose: "do the criteria remove the matrices A optimizes?",
-        options: |base| F4Options {
-            reduction: F4Reduction {
-                strategy: ReductionStrategy::Structured,
-                ..base.reduction
-            },
-            pairs: F4Pairs {
-                criteria: PairCriteria::ALL,
-                ..base.pairs
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.reduction = F4Reduction {
+                    strategy: ReductionStrategy::Structured,
+                    ..options.reduction
+                };
+                options.pairs = F4Pairs {
+                    criteria: PairCriteria::ALL,
+                    ..options.pairs
+                };
+            })
         },
     },
     Configuration {
         name: "A+D",
         purpose: "does a sparser matrix leave the accumulator anything to win?",
-        options: |base| F4Options {
-            reduction: F4Reduction {
-                strategy: ReductionStrategy::Structured,
-                elimination: Backend::Adaptive,
-                ..base.reduction
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.reduction = F4Reduction {
+                    strategy: ReductionStrategy::Structured,
+                    elimination: Backend::Adaptive,
+                    ..options.reduction
+                };
+            })
         },
     },
     Configuration {
         name: "C+D",
         purpose: "fewer matrices against faster elimination",
-        options: |base| F4Options {
-            pairs: F4Pairs {
-                criteria: PairCriteria::ALL,
-                ..base.pairs
-            },
-            reduction: F4Reduction {
-                elimination: Backend::Adaptive,
-                ..base.reduction
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.pairs = F4Pairs {
+                    criteria: PairCriteria::ALL,
+                    ..options.pairs
+                };
+                options.reduction = F4Reduction {
+                    elimination: Backend::Adaptive,
+                    ..options.reduction
+                };
+            })
         },
     },
     Configuration {
         name: "A+C+D",
         purpose: "the complete optimized engine",
-        options: |base| F4Options {
-            reduction: F4Reduction {
-                strategy: ReductionStrategy::Structured,
-                elimination: Backend::Adaptive,
-                ..base.reduction
-            },
-            pairs: F4Pairs {
-                criteria: PairCriteria::ALL,
-                ..base.pairs
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.reduction = F4Reduction {
+                    strategy: ReductionStrategy::Structured,
+                    elimination: Backend::Adaptive,
+                    ..options.reduction
+                };
+                options.pairs = F4Pairs {
+                    criteria: PairCriteria::ALL,
+                    ..options.pairs
+                };
+            })
         },
     },
     Configuration {
         name: "A+b-sel+C+D",
         purpose: "everything, including what was rejected",
-        options: |base| F4Options {
-            reduction: F4Reduction {
-                strategy: ReductionStrategy::Structured,
-                reducer_selection: ReducerSelection::LargestLeadingMonomial,
-                elimination: Backend::Adaptive,
-                ..base.reduction
-            },
-            pairs: F4Pairs {
-                criteria: PairCriteria::ALL,
-                ..base.pairs
-            },
-            ..base
+        options: |base| {
+            base.configured(|options| {
+                options.reduction = F4Reduction {
+                    strategy: ReductionStrategy::Structured,
+                    reducer_selection: ReducerSelection::LargestLeadingMonomial,
+                    elimination: Backend::Adaptive,
+                    ..options.reduction
+                };
+                options.pairs = F4Pairs {
+                    criteria: PairCriteria::ALL,
+                    ..options.pairs
+                };
+            })
         },
     },
 ];
@@ -259,13 +270,12 @@ fn run<const N: usize>(
     println!("\n=== {} / {} ===", name, order.name());
     header();
 
-    let base_options = F4Options {
-        diagnostics: F4Diagnostics {
+    let base_options = (F4Options::baseline()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::baseline()
-        },
-        ..F4Options::baseline()
-    };
+        };
+    });
     let mut reference: Option<(f64, Vec<MultivariatePolynomial<N, F>>)> = None;
 
     for configuration in CONFIGURATIONS {

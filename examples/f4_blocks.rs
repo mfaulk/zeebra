@@ -96,13 +96,12 @@ fn measure<const N: usize>(
     into: &mut Vec<Report>,
 ) {
     let baseline = F4Options::baseline();
-    let structured = F4Options {
-        reduction: F4Reduction {
+    let structured = (F4Options::baseline()).configured(|options| {
+        options.reduction = F4Reduction {
             strategy: ReductionStrategy::Structured,
             ..F4Reduction::baseline()
-        },
-        ..F4Options::baseline()
-    };
+        };
+    });
 
     for &(order_name, order) in orders {
         let Ok((_, _, trace)) = trace_batches(system, order, &baseline) else {

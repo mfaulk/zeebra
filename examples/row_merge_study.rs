@@ -135,13 +135,12 @@ fn matrix<const N: usize, F: FiniteField>(
     backend: Backend,
     diagnose: bool,
 ) -> Json {
-    let options = F4Options {
-        limits: F4Limits {
+    let options = (spec.options.options()).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(Duration::from_secs(60)),
             ..spec.options.options().limits
-        },
-        ..spec.options.options()
-    };
+        };
+    });
     let captured = capture_matrix(
         spec.label,
         system,
@@ -257,17 +256,16 @@ fn parsed<const N: usize, F: FiniteField + KnownOrder>(
 
 fn solve<const N: usize, F: FiniteField + KnownOrder>(input: &Instance) -> Json {
     let system = parsed::<N, F>(input);
-    let options = F4Options {
-        diagnostics: F4Diagnostics {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_wall_time: Some(Duration::from_secs(60)),
             ..F4Limits::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let started = Instant::now();
     let (result, stats) = f4_reported(&system, input.order, &options);
     let elapsed = started.elapsed();

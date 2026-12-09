@@ -299,7 +299,7 @@ impl<const N: usize> SyzygyStore<N> {
     }
 
     /// An empty store whose queries read #1570's exponent-level index
-    /// ([`SigF4Options::syzygy_levels`](super::SigF4Options::syzygy_levels)). Every answer,
+    /// ([`super::SignatureTuning::syzygy_levels`](super::SignatureTuning::syzygy_levels)). Every answer,
     /// insert and drop is the plain store's; only the masks and divisibility tests counted differ.
     pub fn with_levels(indices: usize) -> Self {
         let bucket = Bucket {

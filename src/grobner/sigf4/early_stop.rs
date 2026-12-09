@@ -507,7 +507,10 @@ mod tests {
     /// wherever the leads are complete, and the plain check agrees.
     fn check<const N: usize>(system: &[MultivariatePolynomial<N, Zp32003>]) {
         let options = SigF4Options {
-            early_stop: Some(u64::MAX),
+            research: crate::grobner::sigf4::SignatureResearch {
+                early_stop: Some(u64::MAX),
+                ..(SigF4Options::default()).research
+            },
             ..SigF4Options::default()
         };
         let (result, stats) = sig_f4_reported(system, ORDER, &options);

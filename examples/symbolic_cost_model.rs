@@ -170,8 +170,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
 
 /// Shipping defaults; forward elimination serial at one worker and capped at `workers` above.
 fn options(workers: usize) -> F4Options {
-    F4Options {
-        parallel: F4Parallel {
+    (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel {
             forward: if workers == 1 {
                 ParallelForward::Serial
             } else {
@@ -180,9 +180,8 @@ fn options(workers: usize) -> F4Options {
                 }
             },
             ..F4Parallel::default()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 struct Input {
@@ -639,12 +638,12 @@ fn run<const N: usize, F: FiniteField + Sync>(input: Input, args: &Args) -> Json
         .iter()
         .map(|s| MultivariatePolynomial::parse(s, names).expect("generator parses"))
         .collect();
-    let options = F4Options {
-        diagnostics: F4Diagnostics {
+    let options = (options(args.workers)).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: args.stages,
-            ..options(args.workers).diagnostics
-        },
-        parallel: F4Parallel {
+            ..options.diagnostics
+        };
+        options.parallel = F4Parallel {
             symbolic: if args.auto {
                 ParallelSymbolic::Auto {
                     max_workers: args.level_workers,
@@ -652,10 +651,9 @@ fn run<const N: usize, F: FiniteField + Sync>(input: Input, args: &Args) -> Json
             } else {
                 ParallelSymbolic::Serial
             },
-            ..options(args.workers).parallel
-        },
-        ..options(args.workers)
-    };
+            ..options.parallel
+        };
+    });
     let intern = args.merge.map(|merge| InternConfig {
         workers: args.level_workers,
         merge,

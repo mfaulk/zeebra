@@ -27,21 +27,20 @@ fn options(batch_order: BatchOrder, forward: &str) -> F4Options {
         },
         _ => panic!("forward: serial | auto:MAX | forced:WORKERS"),
     };
-    F4Options {
-        reduction: F4Reduction {
+    (F4Options::conventional()).configured(|options| {
+        options.reduction = F4Reduction {
             batch_order,
             ..F4Reduction::conventional()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: parallel_forward,
             symbolic: symbolic_team::capped_to(parallel_forward),
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 fn run<const N: usize, F: FiniteField>(

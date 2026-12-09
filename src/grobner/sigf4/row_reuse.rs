@@ -14,7 +14,7 @@
 
 use std::mem::size_of;
 
-/// The budget [`SigF4Options::row_reuse`](super::SigF4Options::row_reuse) is read at: 64 MiB of
+/// The budget [`super::SignatureTuning::row_reuse`](super::SignatureTuning::row_reuse) is read at: 64 MiB of
 /// handles a batch.
 #[cfg(any(test, feature = "research-sigf4"))]
 pub const DEFAULT_BUDGET: usize = 64 << 20;
@@ -264,7 +264,10 @@ mod tests {
         for variant in variants {
             let (off, plain) = run(system, variant.clone());
             let on = SigF4Options {
-                row_reuse: Some(DEFAULT_BUDGET),
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    row_reuse: Some(DEFAULT_BUDGET),
+                    ..(variant.clone()).tuning
+                },
                 ..variant.clone()
             };
             let (basis, stats) = run(system, on);
@@ -285,8 +288,11 @@ mod tests {
 
     fn variants() -> [SigF4Options; 4] {
         let with = |packed_keys, id_terms| SigF4Options {
-            packed_keys,
-            id_terms,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                packed_keys,
+                id_terms,
+                ..(SigF4Options::default()).tuning
+            },
             ..SigF4Options::default()
         };
         [
@@ -328,7 +334,10 @@ mod tests {
         let system = katsura::<6, Mersenne31>();
         let at = |budget| {
             let options = SigF4Options {
-                row_reuse: Some(budget),
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    row_reuse: Some(budget),
+                    ..(SigF4Options::default()).tuning
+                },
                 ..SigF4Options::default()
             };
             run(&system, options)
@@ -367,9 +376,12 @@ mod tests {
         let at = |workers, row_reuse, limit: Option<usize>| {
             let default = SigF4Options::default();
             let options = SigF4Options {
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    row_reuse,
+                    ..(default).tuning
+                },
                 workers,
                 parallel_cascade: workers > 1,
-                row_reuse,
                 max_live_bytes: limit.or(default.max_live_bytes),
                 ..default
             };
@@ -408,9 +420,12 @@ mod tests {
         let system = katsura::<6, Mersenne31>();
         let at = |workers, row_reuse| {
             let options = SigF4Options {
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    row_reuse,
+                    ..(SigF4Options::default()).tuning
+                },
                 workers,
                 parallel_cascade: workers > 1,
-                row_reuse,
                 ..SigF4Options::default()
             };
             run(&system, options)

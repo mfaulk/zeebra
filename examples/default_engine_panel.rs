@@ -75,22 +75,21 @@ fn parse(list: &[String]) -> Result<Args, String> {
 fn options(args: &Args) -> F4Options {
     let base = match args.engine.as_str() {
         "conventional" => F4Options::conventional(),
-        "adaptive" => F4Options {
-            reduction: F4Reduction {
+        "adaptive" => (F4Options::default()).configured(|options| {
+            options.reduction = F4Reduction {
                 graded_engine: GradedEngine::Adaptive,
                 ..F4Reduction::default()
-            },
-            ..F4Options::default()
-        },
+            };
+        }),
         _ => F4Options::default(),
     };
     let w = args.workers;
-    F4Options {
-        limits: F4Limits {
+    (base).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(args.wall),
-            ..base.limits
-        },
-        parallel: F4Parallel {
+            ..options.limits
+        };
+        options.parallel = F4Parallel {
             forward: if w == 1 {
                 ParallelForward::Serial
             } else {
@@ -101,9 +100,8 @@ fn options(args: &Args) -> F4Options {
             } else {
                 ParallelSymbolic::Auto { max_workers: w }
             },
-        },
-        ..base
-    }
+        };
+    })
 }
 
 fn order<const N: usize>(label: &str) -> Result<MonomialOrder, String> {

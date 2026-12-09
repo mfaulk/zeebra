@@ -1572,7 +1572,10 @@ mod tests {
         type G = Zp2147483647;
         let order = MonomialOrder::GradedReverseLexicographic;
         let census = SigF4Options {
-            reuse_census: true,
+            research: crate::grobner::sigf4::SignatureResearch {
+                reuse_census: true,
+                ..(SigF4Options::default()).research
+            },
             ..SigF4Options::default()
         };
         let systems: [Vec<crate::MultivariatePolynomial<6, G>>; 2] = [katsura(), cyclic()];
@@ -1580,7 +1583,7 @@ mod tests {
             let (plain, _) = sig_f4_reported(&system, order, &SigF4Options::default());
             let (counted, stats) = sig_f4_reported(&system, order, &census);
             assert_eq!(plain.unwrap(), counted.unwrap());
-            let (summary, batches) = stats.reuse.expect("census requested");
+            let (summary, batches) = stats.reuse.as_ref().expect("census requested");
             let int = |key: &str| summary.get(key).and_then(|v| v.as_int()).unwrap();
             assert_eq!(int("batches") as usize, stats.batches);
             assert_eq!(int("batches") as usize, batches.items().len());
@@ -1619,11 +1622,14 @@ mod tests {
         let systems: [Vec<crate::MultivariatePolynomial<6, G>>; 2] = [katsura(), cyclic()];
         for (system, name) in systems.iter().zip(["katsura-6", "cyclic-6"]) {
             let census = SigF4Options {
-                reuse_census: true,
+                research: crate::grobner::sigf4::SignatureResearch {
+                    reuse_census: true,
+                    ..(SigF4Options::default()).research
+                },
                 ..SigF4Options::default()
             };
             let (_, stats) = sig_f4_reported(system, order, &census);
-            let (summary, _) = stats.reuse.expect("census requested");
+            let (summary, _) = stats.reuse.as_ref().expect("census requested");
             let totals = StoreTotals::from_json(summary.get("store").expect("store ledger"));
             let hits = summary.get("exact_hits").and_then(|v| v.as_int()).unwrap();
             check(&totals, hits as u64, &format!("sigf4 {name}"));
@@ -1657,7 +1663,10 @@ mod tests {
             MonomialOrder,
         };
         let options = SigF4Options {
-            reuse_census: true,
+            research: crate::grobner::sigf4::SignatureResearch {
+                reuse_census: true,
+                ..(SigF4Options::default()).research
+            },
             workers: 2,
             ..SigF4Options::default()
         };

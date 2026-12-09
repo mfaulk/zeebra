@@ -44,7 +44,7 @@
 //!
 //! `--matrix-side N` (sigf4) sets the batch row and column limits, and `--interreduction-live-gib G`
 //! (sigf4) gives the column-space final interreduction a `G` GiB live budget under those limits in
-//! place of F4's defaults (`SigF4Options::interreduction_live_entries`): #1272's diagnostic for
+//! place of F4's defaults (`SignatureResearch::interreduction_live_entries`): #1272's diagnostic for
 //! Chandrasekhar-H 14, where the defaults refuse the closure. Neither is a shipping arm.
 //!
 //! `--capture DIR --batches i,j` (f4) writes those batches' matrices, as built and before
@@ -505,12 +505,12 @@ fn variant(args: &Args) -> zeebra::grobner::sigf4::variants::Variant {
 
 /// Shipping defaults; only the forward and symbolic worker caps vary, as in `m29_cost_model`.
 fn f4_options(args: &Args) -> F4Options {
-    let options = F4Options {
-        limits: F4Limits {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(args.wall),
             ..F4Limits::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: if args.workers == 1 {
                 ParallelForward::Serial
             } else {
@@ -525,12 +525,12 @@ fn f4_options(args: &Args) -> F4Options {
                     max_workers: args.workers,
                 }
             },
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             measure_stages: args.stages,
             ..F4Diagnostics::default()
-        },
-        lanes: F4Lanes {
+        };
+        options.lanes = F4Lanes {
             // #1409: `--lane` puts conventional F4's serial forward pass in the field's lane.
             prime31_lane: args.lane,
             prime64_lane: args.lane,
@@ -539,8 +539,8 @@ fn f4_options(args: &Args) -> F4Options {
                 .lane_min_reuse
                 .unwrap_or(F4Lanes::FORWARD_LANE_MIN_REUSE),
             ..F4Lanes::default()
-        },
-        reduction: F4Reduction {
+        };
+        options.reduction = F4Reduction {
             batch_order: if args.fl {
                 BatchOrder::FaugereLachartre
             } else {
@@ -548,19 +548,17 @@ fn f4_options(args: &Args) -> F4Options {
             },
             reducer_selection: args.reducer,
             ..F4Reduction::conventional()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     // #1033: a raised live budget, stated in bytes so both limits move (#322); not a shipping arm.
     match args.live_gib {
-        Some(gib) => F4Options {
-            limits: F4Limits {
+        Some(gib) => (options).configured(|options| {
+            options.limits = F4Limits {
                 max_live_bytes: gib << 30,
                 max_live_nonzeros: usize::MAX,
                 ..options.limits
-            },
-            ..options
-        },
+            };
+        }),
         None => options,
     }
 }
@@ -1836,10 +1834,11 @@ mod cascade {
         digest: &str,
         args: &Args,
     ) -> Json {
-        let options = |workers| SigF4Options {
-            max_wall_time: Some(args.wall),
-            workers,
-            ..SigF4Options::default()
+        let options = |workers| {
+            (SigF4Options::default()).configured(|options| {
+                options.max_wall_time = Some(args.wall);
+                options.workers = workers;
+            })
         };
         let (plain, plain_stats) = sig_f4_reported(system, ORDER, &options(1));
         let ((d1, d1_stats), d1_records) = record(|| sig_f4_reported(system, ORDER, &options(1)));
@@ -1920,13 +1919,15 @@ mod closure {
         args: &Args,
     ) -> Json {
         // The replay reads full terms off its own threads.
-        let options = SigF4Options {
-            max_wall_time: Some(args.wall),
-            workers: args.workers,
-            parallel_cascade: args.claim,
-            id_terms: false,
-            ..SigF4Options::default()
-        };
+        let options = (SigF4Options::default()).configured(|options| {
+            options.tuning = zeebra::grobner::SignatureTuning {
+                id_terms: false,
+                ..(SigF4Options::default()).tuning
+            };
+            options.max_wall_time = Some(args.wall);
+            options.workers = args.workers;
+            options.parallel_cascade = args.claim;
+        });
         let (plain, plain_stats) = sig_f4_reported(system, ORDER, &options);
         let ((recorded, stats), records) = record(args.min_frontier, || {
             sig_f4_reported(system, ORDER, &options)
@@ -2120,13 +2121,12 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
     let mut calls = Vec::with_capacity(args.repeat);
     let solve = || {
         if args.engine == "adaptive" {
-            let options = F4Options {
-                reduction: F4Reduction {
+            let options = (f4_options(args)).configured(|options| {
+                options.reduction = F4Reduction {
                     graded_engine: GradedEngine::Adaptive,
                     ..f4_options(args).reduction
-                },
-                ..f4_options(args)
-            };
+                };
+            });
             let (result, stats) = f4_reported(&system, args.order, &options);
             let route = stats.graded_route.as_ref();
             let summary = Json::object([
@@ -2171,48 +2171,56 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
             ]);
             (result.map_err(|e| e.to_string()), summary, Json::Null)
         } else if args.engine == "sigf4" {
-            let options = SigF4Options {
-                max_wall_time: Some(args.wall),
-                workers: args.workers,
-                // Graded-lex is opt-in on the engine (#961); this arm studies it directly.
-                allow_graded_lex: args.order == MonomialOrder::GradedLexicographic,
-                parallel_cascade: args.claim,
-                small_prime_lane: args.lane,
-                prime31_lane: args.lane,
-                prime31_lane_min_reuse: args.lane_min_reuse.map_or(0, |n| n as u32),
-                id_terms: args.id_terms,
-                syzygy_levels: args.syzygy_levels,
-                interreduction_lane: args.interreduction_lane,
-                max_live_bytes: args
+            let options = (SigF4Options::default()).configured(|options| {
+                options.tuning = zeebra::grobner::SignatureTuning {
+                    // Graded-lex is opt-in on the engine (#961); this arm studies it directly.
+                    allow_graded_lex: args.order == MonomialOrder::GradedLexicographic,
+                    prime31_lane: args.lane,
+                    prime31_lane_min_reuse: args.lane_min_reuse.map_or(0, |n| n as u32),
+                    id_terms: args.id_terms,
+                    syzygy_levels: args.syzygy_levels,
+                    interreduction_lane: args.interreduction_lane,
+                    ..(SigF4Options::default()).tuning
+                };
+                options.max_wall_time = Some(args.wall);
+                options.workers = args.workers;
+                options.parallel_cascade = args.claim;
+                options.small_prime_lane = args.lane;
+                options.max_live_bytes = args
                     .live_gib
                     .map(|gib| gib << 30)
-                    .or(SigF4Options::default().max_live_bytes),
-                max_matrix_rows: args
+                    .or(SigF4Options::default().max_live_bytes);
+                options.max_matrix_rows = args
                     .matrix_side
-                    .unwrap_or(SigF4Options::default().max_matrix_rows),
-                max_matrix_columns: args
+                    .unwrap_or(SigF4Options::default().max_matrix_rows);
+                options.max_matrix_columns = args
                     .matrix_side
-                    .unwrap_or(SigF4Options::default().max_matrix_columns),
-                interreduction_live_entries: args
+                    .unwrap_or(SigF4Options::default().max_matrix_columns);
+                options.research.interreduction_live_entries = args
                     .interreduction_live_gib
-                    .map(|gib| (gib << 30) / F4Options::bytes_per_entry::<F>()),
+                    .map(|gib| (gib << 30) / F4Options::bytes_per_entry::<F>());
                 #[cfg(feature = "research-reuse")]
-                tail_store_census: args.tail_store,
+                {
+                    options.research.tail_store_census = args.tail_store;
+                }
                 #[cfg(feature = "research-sigf4-variants")]
-                variant: variant(args),
+                {
+                    options.research.variant = variant(args);
+                }
                 #[cfg(feature = "research-run-test")]
-                run_test: args
-                    .run_test
-                    .then(|| run_test::combinations(modulus(&args.field)))
-                    .flatten(),
-                #[cfg(feature = "research-run-test")]
-                row_sketch: args.row_sketch,
+                {
+                    options.research.run_test = args
+                        .run_test
+                        .then(|| run_test::combinations(modulus(&args.field)))
+                        .flatten();
+                    options.research.row_sketch = args.row_sketch;
+                }
                 #[cfg(feature = "research-sigf4-usage")]
-                early_stop: args.early_stop,
-                #[cfg(feature = "research-sigf4-usage")]
-                past_lead: args.past_lead,
-                ..SigF4Options::default()
-            };
+                {
+                    options.research.early_stop = args.early_stop;
+                    options.research.past_lead = args.past_lead;
+                }
+            });
             #[cfg(not(feature = "research-sigf4-usage"))]
             assert!(
                 args.early_stop.is_none(),

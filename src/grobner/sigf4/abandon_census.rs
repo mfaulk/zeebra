@@ -238,10 +238,13 @@ mod tests {
         let (serial, statistics) = sig_f4_reported(&system, order, &SigF4Options::default());
         assert!(statistics.abandoned.is_empty());
         let options = SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                // Compare only promotions from abandoned batches with the promotion total.
+                keep_cascade: false,
+                ..(SigF4Options::default()).tuning
+            },
             workers: 3,
             parallel_cascade: true,
-            // Compare only promotions from abandoned batches with the promotion total.
-            keep_cascade: false,
             ..SigF4Options::default()
         };
         let (basis, statistics) = sig_f4_reported(&system, order, &options);

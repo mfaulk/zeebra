@@ -3,12 +3,17 @@
 
     tools/migrate-f4-options.py literals <file.rs>...     # struct literals, imports, doc mentions
     tools/migrate-f4-options.py accesses [-- <cargo check arguments>]
+    tools/migrate-f4-options.py signature <file.rs>...  # 0.6 literals to the preset builder
     cargo fmt
 
 `literals` is lexical and leaves an already grouped literal alone. `accesses` runs `cargo check`
 and edits where rustc reports a field missing on `F4Options`, until none is left; it needs the
 literals done first, because rustc reports accesses only once names resolve. Both are safe to
-repeat. The paths after `literals` may be directories. `accesses` forwards its arguments to
+repeat. The paths after `literals` may be directories.
+For code already on grouped 0.6 options, `signature` converts the non-exhaustive option
+literals to `configured` calls and moves the signature tuning fields. Reads of direct signature
+tuning fields still work. Move references to research options under `research` and consult the
+changelog for statistics literals and any manual edits. `accesses` forwards its arguments to
 `cargo check` and defaults to `--all-targets --all-features`, which skips the `#[cfg(test)]` code of
 examples marked `test = false`; run it again with `-- --profile test --examples --all-features`.
 
@@ -308,16 +313,103 @@ def rust_files(paths):
             yield from (os.path.join(directory, n) for n in names if n.endswith(".rs"))
 
 
+SIGNATURE_FIELDS = frozenset("""
+    allow_graded_lex band band_cascade band_min_sparse_percent check_signatures column_scan
+    id_terms interreduction_lane interreduction_team keep_cascade lead_ideal_stop lead_index
+    narrow_columns packed_keys parallel_symbolic prime31_lane prime31_lane_min_reuse
+    prime64_lane prime64_lane_min_reuse row_reuse shared_coefficients syzygy_levels table_prefetch
+""".split())
+SIGNATURE_RESEARCH_FIELDS = frozenset("""
+    adjacent adjacent_budget carry early_stop false_zero interreduction_live_entries past_lead
+    reference_pairs reuse_census row_sketch run_test tail_store_census variant
+""".split())
+SIGNATURE_MIRRORS = frozenset("""
+    band band_cascade id_terms interreduction_team keep_cascade parallel_symbolic
+    prime31_lane prime64_lane shared_coefficients
+""".split())
+
+
+def field_parts(raw, code):
+    """Split an ordinary or shorthand Rust field into its prefix, name and value."""
+    field = re.search(r'(?:#\[[^\]]*\]\s*)*(\w+)\s*(?::\s*|$)', code.strip())
+    if not field or field.start():
+        raise ValueError(f'unsupported field initializer: {raw.strip()}')
+    offset = code.index(code.strip())
+    name = field[1]
+    prefix = raw[:offset + field.start(1)].strip()
+    value = raw[offset + field.end():].strip() or name
+    return prefix, name, value
+
+
+def signature_builder(text):
+    """Convert old options literals to the preset builder and grouped signature controls."""
+    pattern = r'((?:\b\w+::)*(F4Options|SigF4Options))\s*\{'
+    for match in reversed(list(re.finditer(pattern, mask(text)))):
+        masked = mask(text)
+        if re.search(r'(?:->|\b(?:struct|impl|for))\s*$', masked[:match.start()]):
+            continue
+        start = match.end() - 1
+        end = closing(masked, start)
+        base = f'{match[1]}::default()'
+        statements = []
+        for raw, code, comment in split_fields(text, masked, start + 1, end):
+            if not code.strip():
+                continue
+            if code.strip().startswith('..'):
+                base = raw.strip()[2:].strip()
+                if re.fullmatch(r'(?:Default|<_>)::default\(\)', base):
+                    base = f'{match[1]}::default()'
+                elif not re.fullmatch(r'(?:\w+::)+\w+\(\)', base):
+                    base = f'({base}).clone()'
+                continue
+            prefix, name, value = field_parts(raw, code)
+            target = name
+            if match[2] == 'SigF4Options':
+                if name in SIGNATURE_FIELDS:
+                    target = f'tuning.{name}'
+                elif name in SIGNATURE_RESEARCH_FIELDS:
+                    target = f'research.{name}'
+            elif name in {'lanes', 'reduction'}:
+                value_mask = mask(value)
+                nested = re.match(r'(?:\w+::)*(?:F4Lanes|F4Reduction)\s*\{', value_mask)
+                if nested:
+                    begin = nested.end() - 1
+                    finish = closing(value_mask, begin)
+                    kept = []
+                    for inner, inner_code, trailing in split_fields(value, value_mask, begin + 1, finish):
+                        if not inner_code.strip():
+                            continue
+                        if inner_code.strip().startswith('..'):
+                            kept.append(inner.strip())
+                            continue
+                        attrs, key, expression = field_parts(inner, inner_code)
+                        if key.startswith('signature_') and key[10:] in SIGNATURE_MIRRORS:
+                            statement = f'configured.signature.{key[10:]} = {expression};'
+                            statements.append(f'{attrs}\n{{ {statement} }}' if attrs else statement)
+                        else:
+                            kept.append(inner.strip() + ',' + trailing)
+                    value = value[:begin + 1] + '\n' + '\n'.join(kept) + '\n' + value[finish:]
+            statement = f'configured.{target} = {value};{comment}'
+            statements.append(f'{prefix}\n{{ {statement}\n}}' if prefix else statement)
+        replacement = f'{base}.configured(|configured| {{\n' + '\n'.join(statements) + '\n})'
+        text = text[:match.start()] + replacement + text[end + 1:]
+    for name in SIGNATURE_MIRRORS:
+        text = re.sub(r'\.(?:lanes|reduction)\s*\.signature_' + name + r'\b',
+                      '.signature.' + name, text)
+    return text
+
+
 def main(arguments):
     if arguments[:1] == ["accesses"]:
         return accesses([a for a in arguments[1:] if a != "--"])
-    if arguments[:1] != ["literals"] or len(arguments) < 2:
+    if arguments[:1] not in (["literals"], ["signature"]) or len(arguments) < 2:
         print(__doc__, file=sys.stderr)
         return 64
     for path in rust_files(arguments[1:]):
         with open(path, encoding="utf-8") as file:
             before = file.read()
-        after = mentions(literals(before))
+        after = (signature_builder(before) if arguments[0] == "signature"
+                 else mentions(literals(before)))
         if after != before:
             with open(path, "w", encoding="utf-8") as file:
                 file.write(after)

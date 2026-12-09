@@ -70,13 +70,12 @@ fn parse_request(text: &str) -> Result<Request, String> {
 fn solver(wall: Duration) -> ZeebraSolver {
     let registered = ZeebraSolver::new()
         .measuring_one_row()
-        .with_f4_options(F4Options {
-            limits: F4Limits {
+        .with_f4_options((F4Options::default()).configured(|options| {
+            options.limits = F4Limits {
                 max_wall_time: Some(wall),
                 ..F4Limits::default()
-            },
-            ..F4Options::default()
-        })
+            };
+        }))
         .with_instantiation::<4, Goldilocks>()
         .and_then(|s| s.with_instantiation::<7, Goldilocks>())
         .and_then(|s| s.with_instantiation::<9, Goldilocks>())
