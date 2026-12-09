@@ -1244,7 +1244,7 @@ fn test_adaptive_solve_reports_the_rows_its_band_swept() {
     let system = katsura::<7, Zp2147483647>();
     let adaptive = |count: usize, band: bool| F4Options {
         signature: crate::grobner::sigf4::SignatureTuning {
-            band: band,
+            band,
             ..(workers(count)).signature
         },
         reduction: F4Reduction {

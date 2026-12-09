@@ -994,7 +994,7 @@ pub struct F4Statistics {
 
     /// Elements in the minimized basis that final interreduction reduced.
     ///
-    /// Not [`Self::elements_added`]: minimization runs first and drops the subsumed ones, so this
+    /// Not [`F4Work::elements_added`]: minimization runs first and drops the subsumed ones, so this
     /// is the loop's actual trip count and the denominator for a per-element cost.
     pub interreduction_elements: usize,
 
@@ -1402,6 +1402,20 @@ impl F4Statistics {
     }
 }
 
+impl std::ops::Deref for F4Statistics {
+    type Target = crate::grobner::F4Work;
+
+    fn deref(&self) -> &Self::Target {
+        &self.common
+    }
+}
+
+impl std::ops::DerefMut for F4Statistics {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.common
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{BatchStatistics, ConstructionTimings, F4Statistics, StageClock, StageTimings};
@@ -1762,19 +1776,5 @@ mod tests {
             ..Default::default()
         };
         assert!((statistics.stage_coverage() - 0.8).abs() < 1e-12);
-    }
-}
-
-impl std::ops::Deref for F4Statistics {
-    type Target = crate::grobner::F4Work;
-
-    fn deref(&self) -> &Self::Target {
-        &self.common
-    }
-}
-
-impl std::ops::DerefMut for F4Statistics {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.common
     }
 }
