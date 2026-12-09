@@ -1848,6 +1848,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         if self.team < self.options.workers {
             self.stats.small_team_batches += 1;
         }
+        use crate::linalg::dispatch::LaneOptions;
+
         // #1273, per worker: the pass into lane form is serial, the products are the team's.
         let workers = self.team.max(1) as u64;
         let admits = |on: bool, min_reuse: u32| {
@@ -1855,47 +1857,26 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .lane_reuse
                 .admits(target_count, u64::from(min_reuse) * workers)
         };
-        // #1843: the small lane answers to the same reuse rule, at its own threshold.
-        let small = || {
-            admits(
-                self.options.small_prime_lane,
-                self.options.small_prime_lane_min_reuse,
-            )
-            .then(F::small_prime_lane)
-            .flatten()
+        let enabled = LaneOptions::new(
+            self.options.small_prime_lane,
+            self.options.prime31_lane,
+            self.options.prime64_lane,
+        );
+        let (lane, charged_cell) = if entries >= self.options.lane_min_entries {
+            // #1843: the small lane answers to the same reuse rule, at its own threshold.
+            let batch = LaneOptions::new(
+                admits(enabled.small, self.options.small_prime_lane_min_reuse),
+                admits(enabled.prime31, self.options.prime31_lane_min_reuse),
+                admits(enabled.prime64, self.options.prime64_lane_min_reuse),
+            );
+            let lane = batch.select::<F>();
+            // #1384: the workspace is charged at the cell of the lane this run's options and field
+            // allow, whether or not the reuse rule, which is per worker, admits this batch to it.
+            let charged_cell = enabled.select::<F>().map_or(0, |lane| lane.cell_bytes());
+            (lane, charged_cell)
+        } else {
+            (None, 0)
         };
-        let wide = || {
-            admits(
-                self.options.prime31_lane,
-                self.options.prime31_lane_min_reuse,
-            )
-            .then(F::prime31_lane)
-            .flatten()
-        };
-        let long = || {
-            admits(
-                self.options.prime64_lane,
-                self.options.prime64_lane_min_reuse,
-            )
-            .then(F::prime64_lane)
-            .flatten()
-        };
-        let sized = entries >= self.options.lane_min_entries;
-        let lane = sized.then(|| small().or_else(wide).or_else(long)).flatten();
-        // #1384: the workspace is charged at the cell of the lane this run's options and field
-        // allow, whether or not the reuse rule, which is per worker, admits this batch to it.
-        let charged_cell = sized
-            .then(|| {
-                (self
-                    .options
-                    .small_prime_lane
-                    .then(F::small_prime_lane)
-                    .flatten())
-                .or_else(|| self.options.prime31_lane.then(F::prime31_lane).flatten())
-                .or_else(|| self.options.prime64_lane.then(F::prime64_lane).flatten())
-            })
-            .flatten()
-            .map_or(0, |lane| lane.cell_bytes());
         // #1296's census reduces its combinations against field rows.
         #[cfg(feature = "research-run-test")]
         let lane = lane.filter(|_| {

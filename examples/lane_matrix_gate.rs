@@ -75,8 +75,8 @@ fn run<const N: usize, F: FiniteField>(path: &str, arm: &str, dense_percent: u32
             usize::MAX,
         ),
         "lane" => {
-            let lane = F::small_prime_lane()
-                .or_else(F::prime31_lane)
+            let lane = zeebra::linalg::dispatch::LaneOptions::new(true, true, false)
+                .select::<F>()
                 .expect("a lane prime");
             LaneKernel { dense_percent }.reduce_rows_against_pivots(
                 &lane,

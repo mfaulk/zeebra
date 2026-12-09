@@ -149,7 +149,8 @@ fn concurrent_arm<const N: usize, F: FiniteField>(
 ) -> (MacaulayMatrix<N, F>, concurrent::Report, u64) {
     let mut copy = matrix.clone();
     let split = copy.partition_reducers_first();
-    let dispatch = F::concurrent_elimination().expect("field has a concurrent handle");
+    let dispatch = zeebra::linalg::concurrent::Dispatch::<F>::for_field()
+        .expect("field has a concurrent handle");
     let started = Instant::now();
     let report = dispatch
         .reduce(copy.matrix_mut(), split, config, &AtomicBool::new(false))

@@ -478,9 +478,7 @@ pub(super) enum Verdict {
 
 /// The lane the field offers, whatever form the batch reduces in.
 fn lane<F: FiniteField>() -> Option<Lane<F>> {
-    F::small_prime_lane()
-        .or_else(F::prime31_lane)
-        .or_else(F::prime64_lane)
+    crate::linalg::dispatch::LaneOptions::ALL.select::<F>()
 }
 
 #[cfg(test)]

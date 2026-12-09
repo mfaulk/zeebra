@@ -347,7 +347,18 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
                 .map(|monomial| !preprocessed.leading_monomials.contains(monomial))
                 .collect()
         };
-        if packed_eligible {
+        use crate::linalg::dispatch::{select, Kernel, Request};
+
+        if matches!(
+            select::<F>(
+                options.reduction.elimination,
+                Request {
+                    packed: packed_eligible,
+                    ..Request::default()
+                }
+            ),
+            Kernel::Packed
+        ) {
             let selected = candidate_columns(matrix);
             let packed = match options.reduction.gf2_elimination {
                 super::options::Gf2Elimination::FullWidth
@@ -424,16 +435,30 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         let mut block = match parallel {
             // #1867: the batch loop's time stop, at the degree it reports between batches.
             Some(block) => block.map_err(|late| late.error(pairs))?,
-            None => eliminate_to_in(
-                plan,
-                RowForm::Echelon,
-                options.reduction.elimination,
-                options.forward_lane::<F>(cache.lane_reuse).as_ref(),
-                options.reduction.uncounted_forward,
-                matrix,
-                allowance,
-            )
-            .map_err(budget)?,
+            None => {
+                let backend = options.reduction.elimination;
+                let (backend, lane) = match select::<F>(
+                    backend,
+                    Request {
+                        lanes: options.forward_lanes(cache.lane_reuse),
+                        ..Request::default()
+                    },
+                ) {
+                    Kernel::Lane(lane) => (backend, Some(lane)),
+                    Kernel::Field(backend) => (backend, None),
+                    _ => unreachable!("only serial forward kernels were requested"),
+                };
+                eliminate_to_in(
+                    plan,
+                    RowForm::Echelon,
+                    backend,
+                    lane.as_ref(),
+                    options.reduction.uncounted_forward,
+                    matrix,
+                    allowance,
+                )
+                .map_err(budget)?
+            }
         };
         cache.lane_reuse = Some((block.statistics.row_operations, matrix.matrix().num_rows()));
         stages.forward = split_clock.lap();

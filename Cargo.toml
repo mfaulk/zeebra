@@ -97,6 +97,10 @@ differential-tool = []
 # Standing: the work counters F4, linalg and GCD share; `tools/ci-research.sh` runs a set on it.
 research-work = []
 
+# Owner: #1193
+# Kept: replay of the blocked dense comparison and the external linalg comparands.
+research-blocked = []
+
 # The signature engine (`grobner::sigf4`, RFC `docs/research/signature-f4-rfc.md`) is compiled into
 # every build as the default graded engine. This feature makes the module public and compiles its
 # research knobs (`carry`, `handover`, fault injection, the pinned `corpus`). Needs the
@@ -559,3 +563,7 @@ test = true
 [[test]]
 name = "cli"
 required-features = ["external-runners"]
+
+[[example]]
+name = "blocked_dense_study"
+required-features = ["research-blocked"]

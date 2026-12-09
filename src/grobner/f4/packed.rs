@@ -52,10 +52,7 @@ pub(super) fn pair_table_bits(rows: usize) -> usize {
     }
 }
 
-/// Whether `F` has characteristic two, the precondition for reading a one-coefficient matrix as `GF(2)`.
-pub(crate) fn characteristic_two<F: FiniteField>() -> bool {
-    (F::ONE + F::ONE).is_zero()
-}
+pub(crate) use crate::linalg::dispatch::characteristic_two;
 
 /// Bytes the packed route holds for `pair_rows` rows over `columns` columns, at its peak.
 pub(crate) fn workspace_bytes(pair_rows: usize, columns: usize) -> usize {

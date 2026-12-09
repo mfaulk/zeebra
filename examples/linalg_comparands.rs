@@ -26,6 +26,9 @@ use std::{
     time::Instant,
 };
 
+#[cfg(feature = "research-blocked")]
+use zeebra::linalg::blocked::{self, BlockedCounts, BlockedOptions, DenseMatrix, Modulus};
+
 use zeebra::{
     fields::{KnownOrder, PrimeFieldElement32, PrimeFieldElement64},
     grobner::f4::{
@@ -33,7 +36,6 @@ use zeebra::{
         matrix_corpus::{capture_matrix, visit_corpus_entry, MatrixEntryVisitor, MatrixSpec},
     },
     linalg::{
-        blocked::{self, BlockedCounts, BlockedOptions, DenseMatrix, Modulus},
         concurrent, gauss_jordan_elimination,
         gf2::{reduced_row_echelon_four_russians, BitMatrix},
         lane::LaneKernel,
@@ -251,7 +253,7 @@ fn rref_arm<F: FiniteField + Send + Sync>(
                     workers,
                     ..concurrent::Config::default()
                 };
-                F::concurrent_elimination()
+                zeebra::linalg::concurrent::Dispatch::<F>::for_field()
                     .ok_or("no concurrent handle")?
                     .reduce(&mut matrix, split, &config, &AtomicBool::new(false))
                     .map_err(|e| format!("{e:?}"))?
@@ -262,8 +264,9 @@ fn rref_arm<F: FiniteField + Send + Sync>(
             matrix
         }
         "lane" => {
-            let lane = F::small_prime_lane()
-                .or_else(F::prime31_lane)
+            let lane = zeebra::linalg::dispatch::LaneOptions::SMALL
+                .select::<F>()
+                .or_else(|| zeebra::linalg::dispatch::LaneOptions::PRIME31.select::<F>())
                 .ok_or("no lane for this prime")?;
             let mut statistics = LaneKernel::default()
                 .reduce_rows_against_pivots(&lane, &mut matrix, split, usize::MAX)
@@ -272,8 +275,13 @@ fn rref_arm<F: FiniteField + Send + Sync>(
                 .expect("unbounded");
             matrix
         }
+        #[cfg(not(feature = "research-blocked"))]
+        "blocked" => return Err("the blocked arm requires the research-blocked feature".into()),
+        #[cfg(feature = "research-blocked")]
         "blocked" => {
-            let lane = F::small_prime_lane().ok_or("no small-prime lane for this prime")?;
+            let lane = zeebra::linalg::dispatch::LaneOptions::SMALL
+                .select::<F>()
+                .ok_or("no small-prime lane for this prime")?;
             if u32::try_from(lane.modulus())
                 .ok()
                 .and_then(Modulus::new)
@@ -373,6 +381,9 @@ fn mul_arm<F: FiniteField>(
                 seconds,
             ))
         }
+        #[cfg(not(feature = "research-blocked"))]
+        "blocked" => return Err("the blocked arm requires the research-blocked feature".into()),
+        #[cfg(feature = "research-blocked")]
         "blocked" => {
             let modulus = u32::try_from(prime)
                 .ok()
@@ -675,9 +686,29 @@ mod tests {
     #[test]
     fn every_arm_agrees_on_synthetic_matrices() {
         let sparse = synthetic::<Zp32003>(false, 60, 50, 3, 32003, 1);
-        agree(&sparse, 0, &["f4", "lane", "blocked", "matrix"]);
+        agree(
+            &sparse,
+            0,
+            &[
+                "f4",
+                "lane",
+                #[cfg(feature = "research-blocked")]
+                "blocked",
+                "matrix",
+            ],
+        );
         let dense = synthetic::<Zp32003>(true, 30, 40, 0, 32003, 2);
-        agree(&dense, 0, &["f4", "lane", "blocked", "matrix"]);
+        agree(
+            &dense,
+            0,
+            &[
+                "f4",
+                "lane",
+                #[cfg(feature = "research-blocked")]
+                "blocked",
+                "matrix",
+            ],
+        );
         let wide = synthetic::<Mersenne31>(false, 40, 40, 2, 2147483647, 3);
         agree(&wide, 0, &["f4", "lane", "matrix"]);
         let bits = synthetic::<Zp2>(false, 70, 90, 5, 2, 4);
@@ -703,6 +734,7 @@ mod tests {
     }
 
     // The product arms agree with each other and with FLINT's digest of the same product.
+    #[cfg(feature = "research-blocked")]
     #[test]
     fn product_arms_agree() {
         let (matrix, _) = mul_arm::<Zp32003>(9, 32003, 5, "matrix").unwrap();
