@@ -77,6 +77,7 @@ def extract(a):
                 flagged=meta['contamination']['verdict']['contaminated'],
                 reasons=meta['contamination']['verdict']['reasons'],
                 median_khz=(meta.get('freq') or {}).get('median_khz'),
+                max_khz=(meta.get('freq') or {}).get('max_khz'),
                 perf=perf(blob(journal, line['stderr'])), reply=reply,
                 complete=reply.get('status') == 'complete' and reply.get('call_ns') is not None))
     with gzip.open(a.out, 'wt') as f:
@@ -117,6 +118,7 @@ class Cell:
         self.rss = med(r.get('call_peak_rss_bytes') for r in replies)
         self.live = med(r.get('peak_live_bytes') for r in replies)
         self.khz = med(r['median_khz'] for r in use)
+        self.khz_max = med(r['max_khz'] for r in use)
         self.team = med(r.get('team') for r in replies)
         self.replies = replies
         if all('claim_phase_a_ns' in (r.get('counters') or {}) for r in replies):
@@ -200,9 +202,22 @@ def tables(path):
                 for k in ranked[:4]])
         table(['Row', 'All one-thread parts', 'First', 'Second', 'Third', 'Fourth'], body)
 
+    print('**The team parts against the count**\n')
+    print('Seconds of the three team parts together, and how far they fall per doubling '
+          'of the count twice over (8 to 32) and once (32 to 64).\n')
+    body = []
+    for r in rows:
+        t = {w: sum(T[(r, 'whole-box', 'sig', w)].parts[k] for k in TEAM)
+             for w in (8, 32, 64, 128) if (r, 'whole-box', 'sig', w) in T}
+        if len(t) == 4:
+            body.append([r] + [fmt(t[w], 2) for w in (8, 32, 64, 128)]
+                        + [fmt(t[8] / t[32], 2), fmt(t[32] / t[64], 2)])
+    table(['Row', '8', '32', '64', '128 threads', '8 ÷ 32', '32 ÷ 64'], body)
+
     print('## 5. Hardware counters\n')
     print('User-mode counts over the whole process, per thousand instructions (PKI) where '
-          'stated. GHz is the runner\'s median core clock.\n')
+          'stated. The GHz columns are the runner\'s samples of the attempt\'s cores: the '
+          'median counts a core while its worker is parked, the highest is a busy core.\n')
     body = []
     for r in rows:
         for c in cols:
@@ -214,9 +229,11 @@ def tables(path):
                          fmt(p['L1-dcache-load-misses'] / ki, 1),
                          fmt(p['cache-misses'] / ki, 2), fmt(p['dTLB-load-misses'] / ki, 2),
                          fmt(p['cycles'] / 1e12, 1), fmt(p['instructions'] / 1e12, 1),
-                         fmt(cell.khz / 1e6 if cell.khz else None, 2)])
+                         fmt(cell.khz / 1e6 if cell.khz else None, 2),
+                         fmt(cell.khz_max / 1e6 if cell.khz_max else None, 2)])
     table(['Cell', 'Instructions per cycle', 'L1d misses PKI', 'Cache misses PKI',
-           'dTLB load misses PKI', 'Cycles (10¹²)', 'Instructions (10¹²)', 'GHz'], body)
+           'dTLB load misses PKI', 'Cycles (10¹²)', 'Instructions (10¹²)', 'GHz, median',
+           'GHz, highest'], body)
 
     print('## 6. Packed against spread\n')
     print('The same count on whole CCDs (packed) and on an equal share of every CCD (spread), '
@@ -250,26 +267,41 @@ def tables(path):
     table(['Row'] + head + ['Growth ÷ peak at 64'], body)
 
     print('## 8. The dispatcher\'s route\n')
-    print('The point task (`T-PT1`) and the Gröbner-basis row the signature route does not '
-          'finish, both under the dispatcher. Seconds; the FGLM columns are parts of '
-          'conversion.\n')
-    body = []
-    for k in sorted(k for k in T if k[2] in ('point', 'adaptive')):
-        cell, reply = T[k], T[k].replies[0]
+    print('Seconds, under the dispatcher (`--engine adaptive`).\n')
 
-        def clock(name, source=None):
-            values = [(r if source is None else r.get(source) or {}).get(name)
-                      for r in cell.replies]
-            m = med(values)
-            return fmt(m / 1e9 if m is not None else None, 2)
-        body.append([f'{k[0]}, {k[3]}' + (' (wb)' if k[1] == 'whole-box' else ''),
-                     str(reply.get('route')), fmt(cell.call, 2) + cell.mark,
-                     fmt(cell.cpu / (cell.call * k[3]), 2) if cell.cpu else '–',
-                     clock('grevlex_ns'), clock('fglm_ns'), clock('scalar_sequence_ns', 'fglm'),
-                     clock('scalar_certificate_ns', 'fglm'), clock('search_ns'),
-                     fmt(cell.rss / GIB if cell.rss else None, 2)])
+    def clock(cell, name, source=None):
+        m = med((r if source is None else r.get(source) or {}).get(name)
+                for r in cell.replies)
+        return m / 1e9 if m is not None else None
+
+    def lead(k):
+        cell = T[k]
+        return [f'{k[0]}, {k[3]}' + (' (wb)' if k[1] == 'whole-box' else ''),
+                str(cell.replies[0].get('route')).split('(')[0], fmt(cell.call, 2) + cell.mark,
+                fmt(cell.cpu / (cell.call * k[3]), 2) if cell.cpu else '–']
+
+    print('**The point task (`T-PT1`).** The sequence and certificate columns are parts of '
+          'conversion.\n')
     table(['Cell', 'Route', 'Call', 'Occupancy', 'Basis', 'Conversion', 'FGLM: sequence',
-           'FGLM: certificate', 'Search', 'Peak RSS (GiB)'], body)
+           'FGLM: certificate', 'Search', 'Peak RSS (GiB)'],
+          [lead(k) + [fmt(clock(T[k], 'grevlex_ns'), 2), fmt(clock(T[k], 'fglm_ns'), 2),
+                      fmt(clock(T[k], 'scalar_sequence_ns', 'fglm'), 2),
+                      fmt(clock(T[k], 'scalar_certificate_ns', 'fglm'), 2),
+                      fmt(clock(T[k], 'search_ns'), 2),
+                      fmt(T[k].rss / GIB if T[k].rss else None, 2)]
+           for k in sorted(k for k in T if k[2] == 'point')])
+    print('**The Gröbner-basis row the signature route does not finish.** The dispatcher '
+          'starts on the signature route, which stops on the live-byte limit, and finishes '
+          'on F4. The abandoned attempt is the call less F4\'s own total.\n')
+    table(['Cell', 'Route', 'Call', 'Occupancy', 'Abandoned attempt', 'F4', 'F4: symbolic',
+           'F4: construction', 'F4: forward', 'F4: backward', 'F4: interreduction',
+           'Peak RSS (GiB)'],
+          [lead(k) + [fmt(T[k].call - clock(T[k], 'total_ns', 'stages'), 2)]
+           + [fmt(clock(T[k], f'{name}_ns', 'stages'), 2)
+              for name in ('total', 'symbolic', 'construction', 'forward', 'backward',
+                           'interreduction')]
+           + [fmt(T[k].rss / GIB if T[k].rss else None, 2)]
+           for k in sorted(k for k in T if k[2] == 'adaptive')])
 
 
 def main():
