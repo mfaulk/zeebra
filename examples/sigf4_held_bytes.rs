@@ -3,6 +3,7 @@
 //!
 //! cargo run --release --features research-sigf4 --example sigf4_held_bytes -- \
 //!     --field m31|w59 --row eco-13 [--no-shared-coefficients] [--narrow-columns] [--no-lane31]
+//!     [--shared-lane-reducers] [--workers N]
 //!
 //! One worker, the engine's default options, the basis returned as a column basis as
 //! `m34_matrix --engine adaptive --column-basis` returns it. The heap peak is a tracking
@@ -45,6 +46,15 @@ fn args() -> Result<Args, String> {
             "--field" => a.field = it.next().ok_or("--field needs a value")?,
             "--row" => a.row = it.next().ok_or("--row needs a value")?,
             "--no-shared-coefficients" => a.options.shared_coefficients = false,
+            "--shared-lane-reducers" => a.options.shared_lane_reducers = true,
+            "--workers" => {
+                a.options.workers = it
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .filter(|&n| n > 0)
+                    .ok_or("--workers needs a positive integer")?;
+                a.options.parallel_cascade = a.options.workers > 1;
+            }
             "--narrow-columns" => a.options.narrow_columns = true,
             "--no-lane31" => a.options.prime31_lane = false,
             other => return Err(format!("unknown flag {other}")),
@@ -92,9 +102,14 @@ fn run<const N: usize, F: FiniteField>(
     Json::object([
         ("field", Json::string(a.field.clone())),
         ("row", Json::string(a.row.clone())),
+        ("workers", Json::size(a.options.workers)),
         (
             "shared_coefficients",
             Json::Bool(a.options.shared_coefficients),
+        ),
+        (
+            "shared_lane_reducers",
+            Json::Bool(a.options.shared_lane_reducers),
         ),
         ("narrow_columns", Json::Bool(a.options.narrow_columns)),
         ("prime31_lane", Json::Bool(a.options.prime31_lane)),

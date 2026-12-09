@@ -7,7 +7,7 @@
 
 use rand::rngs::StdRng;
 
-use super::{Kind, Lane, LaneRow, Long, Pivot, Small, Wide, Word};
+use super::{Body, Kind, Lane, LaneRow, Long, Pivot, Small, Wide, Word};
 use crate::FiniteField;
 
 /// A monic row, its unit lead first, as its batch holds it.
@@ -17,7 +17,7 @@ pub(crate) enum RowRef<'r, F> {
     Shared(&'r [u32], &'r [F]),
     /// #1542: the same with two-byte columns.
     Narrow(&'r [u16], &'r [F]),
-    Lane(&'r LaneRow),
+    Lane(&'r LaneRow<F>),
 }
 
 /// Calls `$body` for each entry right of the lead, column ascending.
@@ -41,6 +41,15 @@ macro_rules! for_tail {
                     let ($c, $v) = (*c as usize, <$W>::value(<$W>::raw($lane, v)));
                     $body;
                 }
+            }
+            RowRef::Lane(row) if matches!(&row.body, Body::Shared31(_)) => {
+                let Body::Shared31(shared) = &row.body else {
+                    unreachable!()
+                };
+                shared.for_each(|$c, value| {
+                    let $v = <$W>::value(<$W>::raw($lane, value));
+                    $body;
+                });
             }
             RowRef::Lane(row) => match <$W>::unwrap(&row.body) {
                 Pivot::Sparse { columns, values } => {

@@ -355,7 +355,7 @@ impl Sampler {
         self.open = false;
     }
 
-    fn pivot(&mut self, row: Option<&LaneRow>, applied: bool) {
+    fn pivot<F>(&mut self, row: Option<&LaneRow<F>>, applied: bool) {
         let Some(sampling) = self.sampling else {
             return;
         };
@@ -485,9 +485,9 @@ pub fn finish_sampled() -> (LaneCensus, SparseSample) {
 
 /// A batch whose reducer block was put in lane form from `started` on, or left as field rows
 /// when `lane_rows` is `None`.
-pub(super) fn batch(
+pub(super) fn batch<F>(
     started: u64,
-    lane_rows: Option<&[LaneRow]>,
+    lane_rows: Option<&[LaneRow<F>]>,
     reducer_rows: usize,
     entries: usize,
     target_entries: usize,

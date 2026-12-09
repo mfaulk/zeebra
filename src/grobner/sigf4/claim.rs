@@ -57,7 +57,7 @@ pub(super) struct Outcome<F> {
     pub(super) row: Vec<(u32, F)>,
     pub(super) products: u64,
     /// #945: an element's row in lane form, when the batch reduces in lanes.
-    pub(super) lane: Option<crate::linalg::lane::LaneRow>,
+    pub(super) lane: Option<crate::linalg::lane::LaneRow<F>>,
 }
 
 impl<F> Outcome<F> {

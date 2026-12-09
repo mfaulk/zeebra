@@ -39,7 +39,8 @@ use crate::{
         },
     },
     linalg::lane::{
-        annihilator::RowRef, BandLead, BandRow, Lane, LaneBand, LaneRow, LaneWorkspace, BAND_ROWS,
+        annihilator::RowRef, BandLead, BandRow, Lane, LaneBand, LaneRow, LaneWorkspace,
+        SharedLaneColumns, BAND_ROWS,
     },
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
@@ -2267,7 +2268,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(feature = "research-lane-census")]
         let census_start = super::lane_census::ticks();
         let mut shared_rows: Vec<SharedRow<F>> = Vec::new();
-        let lane_rows: Vec<LaneRow> = match &lane {
+        let lane_rows: Vec<LaneRow<F>> = match &lane {
             None => {
                 shared_rows = reducer_columns
                     .into_iter()
@@ -2289,10 +2290,21 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .into_iter()
                 .zip(&rows[target_count..])
                 .map(|(columns, row)| {
-                    let row = self
-                        .terms_of(row.source)
-                        .entries(columns.into_wide(), |h| h);
-                    LaneRow::from_monic(lane, lane.kernel(), &row)
+                    if self.options.shared_lane_reducers && lane.is_31_bit() {
+                        let columns = match columns {
+                            RowColumns::Wide(c) if ncols <= 1 << 16 => {
+                                SharedLaneColumns::Narrow(c.into_iter().map(|c| c as u16).collect())
+                            }
+                            RowColumns::Wide(c) => SharedLaneColumns::Wide(c),
+                            RowColumns::Narrow(c) => SharedLaneColumns::Narrow(c),
+                        };
+                        LaneRow::from_shared(lane, columns, self.coefficients_of(row.source))
+                    } else {
+                        let row = self
+                            .terms_of(row.source)
+                            .entries(columns.into_wide(), |h| h);
+                        LaneRow::from_monic(lane, lane.kernel(), &row)
+                    }
                 })
                 .collect(),
             Some(lane) => std::mem::take(&mut reducer_rows)
@@ -2411,7 +2423,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let mut finals: Vec<(Signature<N>, Kind, Vec<(u32, F)>, u64)> = Vec::new();
         let mut workspace = block.workspace();
         // #945: each element's row in lane form, beside `finals`, when the batch uses lanes.
-        let mut final_lanes: Vec<Option<LaneRow>> = Vec::new();
+        let mut final_lanes: Vec<Option<LaneRow<F>>> = Vec::new();
         let check = self.options.check_signatures;
         #[cfg(feature = "research-sigf4-replay")]
         let mut replay = super::replay::Recorder::new(ncols);
@@ -2924,11 +2936,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         block: &ReducerBlock<'_, N, F>,
         targets: &[(Signature<N>, Vec<(u32, F)>)],
         finals: &[(Signature<N>, Kind, Vec<(u32, F)>, u64)],
-        final_lanes: &[Option<LaneRow>],
+        final_lanes: &[Option<LaneRow<F>>],
         handles: usize,
     ) {
         let lane_rows = block.lane.as_ref().map_or(&[][..], |(_, rows)| rows);
-        let lane_bytes = |row: &LaneRow| row.bytes() + size_of::<LaneRow>();
+        let lane_bytes = |row: &LaneRow<F>| row.bytes() + size_of::<LaneRow<F>>();
         let reducer_entries = block.rows.iter().map(Vec::len).sum::<usize>()
             + block.shared.iter().map(|r| r.columns.len()).sum::<usize>();
         let reducer_entries = if block.rows.is_empty() && block.shared.is_empty() {
@@ -3771,7 +3783,7 @@ pub(super) struct ReducerBlock<'a, const N: usize, F> {
     /// #1407: whether a field workspace scans its columns; see [`LaneReuse::scans`].
     pub(super) scan: bool,
     /// #945: the field's lane and `rows` in lane form, when the batch reduces in `u32` lanes.
-    pub(super) lane: Option<(Lane<F>, &'a [LaneRow])>,
+    pub(super) lane: Option<(Lane<F>, &'a [LaneRow<F>])>,
     /// Whether `rows` and each element's field row are kept beside their lane forms. Without
     /// lanes, always; with them, only for a research census, so each pivot is held once.
     pub(super) field_copies: bool,
@@ -3833,7 +3845,11 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
 
     /// A target's field row for settlement: `row` itself, or its lane form converted back when
     /// only that was kept.
-    pub(super) fn field_row(&self, row: Vec<(u32, F)>, lane_row: Option<LaneRow>) -> Vec<(u32, F)>
+    pub(super) fn field_row(
+        &self,
+        row: Vec<(u32, F)>,
+        lane_row: Option<LaneRow<F>>,
+    ) -> Vec<(u32, F)>
     where
         F: FiniteField,
     {
@@ -3902,7 +3918,7 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     }
 
     /// A monic `row` in lane form, when the batch reduces in lanes.
-    pub(super) fn lane_row(&self, row: &[(u32, F)]) -> Option<LaneRow>
+    pub(super) fn lane_row(&self, row: &[(u32, F)]) -> Option<LaneRow<F>>
     where
         F: FiniteField,
     {
@@ -3925,7 +3941,7 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
 struct SketchRows<'a, const N: usize, F> {
     block: &'a ReducerBlock<'a, N, F>,
     finals: &'a [(Signature<N>, Kind, Vec<(u32, F)>, u64)],
-    lanes: &'a [Option<LaneRow>],
+    lanes: &'a [Option<LaneRow<F>>],
 }
 
 impl<const N: usize, F> PivotRows<F> for SketchRows<'_, N, F> {
@@ -3955,7 +3971,7 @@ pub(super) enum PivotRow<'p, F> {
     Shared(&'p [u32], &'p [F]),
     /// #1542: the same with two-byte columns.
     Narrow(&'p [u16], &'p [F]),
-    Lane(&'p LaneRow),
+    Lane(&'p LaneRow<F>),
 }
 
 impl<F> PivotRow<'_, F> {
