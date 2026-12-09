@@ -102,11 +102,6 @@
 //! stage; `grevlex_ns`, `fglm_ns` and `search_ns` split it. `call_cpu_ns` (#1609) is the process's
 //! CPU time over the span `call_ns` clocks, every thread's, in 10 ms ticks.
 //!
-//! Built with `--features research-heap-count` (#1735) the binary counts its heap and is not a
-//! timed one. It adds `heap_peak_bytes`, the call's peak of live allocated bytes;
-//! `heap_peak_other_threads_bytes`, the peak of the blocks allocated on threads other than the
-//! calling one; and `heap_other_threads_at_peak_bytes`, what those blocks held at the call's peak.
-//!
 //! `--features m34-narrow-shapes` (#1574) builds only the shapes of M38's kernel rows
 //! (`kernel_shapes!`), for development reads; a record of any other shape the full harness has
 //! fails the attempt with a panic naming the feature. Every reply carries `shape_set`.
@@ -226,15 +221,6 @@
 //! selection-outcome classifier reads. `basis_sha256` is the corpus's `reduced-basis-v1` digest
 //! (`tools/m34_public_corpus.py basis_digest`), so it compares directly with the panel's
 //! `references.json`.
-
-#[cfg(feature = "research-heap-count")]
-#[path = "support/tracking_allocator.rs"]
-mod tracking_allocator;
-
-#[cfg(feature = "research-heap-count")]
-#[global_allocator]
-static ALLOCATOR: tracking_allocator::TrackingAllocator =
-    tracking_allocator::TrackingAllocator::heap_by_thread();
 
 use rand::{rngs::StdRng, SeedableRng};
 use std::time::{Duration, Instant};
@@ -1405,8 +1391,6 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
     if let Some(width) = args.cascade_census {
         zeebra::grobner::sigf4::cascade_census::start(width);
     }
-    #[cfg(feature = "research-heap-count")]
-    let heap_window = ALLOCATOR.begin_call();
     let cpu_before = process_cpu();
     let clock = Instant::now();
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
@@ -1787,8 +1771,6 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
     // Read before the digest renders the basis (#1294): `peak_rss_bytes`, taken at exit, includes
     // that text, and this is the library's peak plus the parsed input.
     let call_peak = peak_resident_bytes();
-    #[cfg(feature = "research-heap-count")]
-    let heap = ALLOCATOR.call_peaks(&heap_window);
     let status = match &result {
         Ok(_) => "complete",
         Err(e) if e.contains("Unsupported") => "refused",
@@ -1834,15 +1816,6 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             call_peak.map_or(Json::Null, Json::int),
         ),
     ];
-    #[cfg(feature = "research-heap-count")]
-    fields.extend([
-        ("heap_peak_bytes", Json::size(heap.total)),
-        ("heap_peak_other_threads_bytes", Json::size(heap.others)),
-        (
-            "heap_other_threads_at_peak_bytes",
-            Json::size(heap.others_at_total_peak),
-        ),
-    ]);
     if args.engine == "fallback" {
         fields.push(("fallback_from", fallback_from));
     }
@@ -2750,26 +2723,6 @@ mod tests {
             };
             assert!(cpu.as_int().is_some_and(|ns| ns >= 0 && ns % tick == 0));
         }
-    }
-
-    /// The heap count reports a peak for the call, and blocks allocated off the calling thread
-    /// only when a team runs.
-    #[cfg(all(feature = "research-heap-count", feature = "research-sigf4"))]
-    #[test]
-    fn the_heap_count_splits_the_peak_by_allocating_thread() {
-        let record = find_record(CATALOG, "x@p31").unwrap();
-        let peaks = |workers: &str| {
-            let argv = ["--engine", "sig", "--workers", workers];
-            let out = solve(&record, &args(&argv).unwrap()).unwrap();
-            let int = |k: &str| field_of(&out, k).and_then(Json::as_int).expect(k);
-            (
-                int("heap_peak_bytes"),
-                int("heap_other_threads_at_peak_bytes"),
-            )
-        };
-        let (total, others) = peaks("1");
-        assert!(total > 0);
-        assert!(others <= total);
     }
 
     /// The process CPU clock has a source on Linux and on macOS, and it counts work: a spin of

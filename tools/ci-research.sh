@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-multirow research-sigf4
-    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-lane-census research-band-census research-symbolic-census research-abandon-census research-table-rounds research-table-trace research-stage-census research-cascade-census research-heap-count research-zdd seed-agreement)
+    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-lane-census research-band-census research-symbolic-census research-abandon-census research-table-rounds research-table-trace research-stage-census research-cascade-census research-zdd seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -218,10 +218,6 @@ case "$1" in
         cargo test --features research-cascade-census --lib grobner::sigf4::cascade_tests
         cargo test --features research-cascade-census --example m34_matrix
         python3 research/1654-cascade-band-census/census.py table research/1654-cascade-band-census/records.jsonl.gz | diff - research/1654-cascade-band-census/tables.md
-        ;;
-    research-heap-count)
-        cargo test --test tracking_allocator_threads
-        cargo test --features research-heap-count,research-sigf4 --example m34_matrix the_heap_count
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean
