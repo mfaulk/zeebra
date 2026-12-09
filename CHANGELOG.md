@@ -10,6 +10,49 @@ the release folds them in below.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
+### Added
+
+- `ResourcePolicy` and `with_memory_ceiling` on `F4Options`, `FglmOptions` and `SolveOptions`
+  (#1730): the live budget, the matrix caps of both engines, the quotient-dimension cap and the
+  operator and span budgets derived from one memory ceiling. With none stated every limit is as
+  before. Breaking: none.
+- `F4Error::exhausted_resource`, `FglmError::exhausted_resource` and `ExhaustedResource` (#1730):
+  the resource a stop names. Also `util::resident_bytes` and `grobner::parse_memory_size`.
+  Breaking: none.
+- `zeebra --memory-ceiling <size>` (#1730), such as `64G`. Breaking: none.
+- Left-hand scalar multiplication for 384-bit prime fields, binomial extensions, binary towers,
+  and runtime prime fields across polynomials, matrices, and vectors (#1718).
+
+### Changed
+
+- Under a memory ceiling the resident check also runs in final interreduction, on both engines,
+  and at a conversion's safe points (#1744). With no ceiling nothing is read. Breaking: none.
+- `FglmOptions` gains a public field `memory_ceiling` and `FglmError` a variant
+  `MemoryCeilingExceeded` (#1744). Breaking: a struct literal naming every field, or an
+  exhaustive `match`, needs the new member; `..FglmOptions::default()` and a wildcard arm do not.
+- `grobner::external::corpus::dense_mq_shaped` (#1731) accepts every prime below 2^64, and GF(2)
+  below full density; it refused 2^63 and above. A full-density GF(2) row panics, as before.
+  Existing rows and their digests are unchanged. Breaking: none.
+- `F4Limits` and `SigF4Options` gain a public field `memory_ceiling`, `F4Error` a variant
+  `MemoryCeilingExceeded` and `StopKind` a variant `Memory` (#1730). Breaking: a struct literal
+  naming every field, or an exhaustive `match` on either enum, needs the new member; `F4Limits {
+  .., ..F4Limits::default() }` and a wildcard arm are unaffected.
+- F4 dispatch and direct signature F4 share `SignatureTuning` (#1715). Breaking:
+  options are non-exhaustive and support `configured` builders. Signature tuning
+  and research controls move to subgroups, and shared statistics use `F4Work`.
+  Run `tools/migrate-f4-options.py signature` to migrate older options literals.
+- Experimental `SigF4Options::shared_lane_reducers` (#1595) shares sparse 31-bit
+  lane reducer coefficients with the signature basis. Breaking: explicit
+  `LaneRow` type annotations now take the field type as `LaneRow<F>`.
+
+### Removed
+
+- `PrimeFieldElement128`, `Zp221360928884514619393` and `integers::U256` (#1719), deprecated since
+  0.1.0. Breaking: use `PrimeFieldElement256` with a two-limb `PrimeModulus256`, as `Proth68Fr`
+  does.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added
@@ -629,6 +672,7 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.7.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.7.0
 [0.6.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.6.0
 [0.5.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.5.0
 [0.4.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.4.0
