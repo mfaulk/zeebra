@@ -279,6 +279,7 @@ impl Default for SignatureTuning {
 /// Feature-gated controls for research runs and tests.
 #[cfg(any(test, feature = "research-sigf4"))]
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(feature = "research-adjacent"), derive(Default))]
 pub struct SignatureResearch {
     /// #1076: end the run at a fixed signature degree and finish with conventional F4
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
@@ -344,7 +345,7 @@ pub struct SignatureResearch {
     pub false_zero: Option<usize>,
 }
 
-#[cfg(any(test, feature = "research-sigf4"))]
+#[cfg(feature = "research-adjacent")]
 impl Default for SignatureResearch {
     fn default() -> Self {
         Self {
