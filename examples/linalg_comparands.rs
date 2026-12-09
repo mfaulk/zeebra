@@ -382,7 +382,7 @@ fn mul_arm<F: FiniteField>(
             ))
         }
         #[cfg(not(feature = "research-blocked"))]
-        "blocked" => return Err("the blocked arm requires the research-blocked feature".into()),
+        "blocked" => Err("the blocked arm requires the research-blocked feature".into()),
         #[cfg(feature = "research-blocked")]
         "blocked" => {
             let modulus = u32::try_from(prime)
