@@ -201,6 +201,12 @@ research-table-trace = ["research-table-rounds"]
 # Owner: #1654
 research-cascade-census = ["research-lane-census"]
 
+# #1735's count: `m34_matrix` installs a tracking allocator and reports the call's heap peak and
+# the share allocated on threads other than the caller's. Every block gains a header and loses
+# the system allocator's zeroed pages, so it is off in every timed binary.
+# Owner: #1735
+research-heap-count = []
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 # Owner: #1168
