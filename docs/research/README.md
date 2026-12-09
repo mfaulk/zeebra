@@ -41,7 +41,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (268)
+## Notes (269)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -231,6 +231,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [M41 A: Z0 at workstation scale, the first frontier table and the scores (#1732)](m41-a-z0.md) | #1732 | reference. Z0 is `8acc419b`. | done, 2026-12-08. |
 | [M41 C: the stage table at 32 and 64 workers (#1733)](m41-c-stage-table.md) | #1733 | reference. Package B's go rule is not met; package M's is met on three rows by a | done, 2026-12-09. |
 | [M41 R8, a coupled Poseidon2 AIR witness relation (#1746)](m41-coupled-air.md) | #1746 | reference. |  |
+| [M41 F: order conversion and one point at quotient dimension 4,096–19,683 (#1452)](m41-f-conversion-ladder.md) | #1452 | reference. Dense conversion stops at D = 8,192 in operator construction, on memory; the point task stops at D = 16,807 in the Wiedemann scalar sequence, on one thread. | done, 2026-12-09. |
 | [M41 laptop controls for square MQ, planted MQ, bilinear and Katsura conversion (#1443, #1449, #1450, #1452)](m41-laptop-controls.md) | #1443, #1449, #1450, #1452 | reference. |  |
 | [M41 M: per-worker memory at 64 workers (#1735)](m41-m-per-worker-memory.md) | #1735 | rejected. Per-worker state is 1–4% of peak RSS at 64 workers, under the 15% go | done, 2026-12-08. |
 | [M4GB/M5GB reference comparison on dense overdetermined MQ (#1030)](m4gb-m5gb-reference.md) | #1030 | rejected. The held-out read and mechanism attribution did not support a Zeebra M4GB build. | decided, reject (§8). |
