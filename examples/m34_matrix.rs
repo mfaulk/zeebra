@@ -200,7 +200,8 @@
 //!
 //! `--conversion-dimension N` and `--conversion-mb N` (#1442, for #1452) set the limits `--task lex`
 //! and `point` convert under: `FglmOptions::max_quotient_dimension`, which caps the classical walk,
-//! and `N` MB (10^6 bytes) each for the operators and the span, with the entry caps lifted.
+//! and `N` MB (10^6 bytes) each for the operators and the span, with the entry caps lifted. The
+//! border batch's closure takes the same bytes at 16 an entry, in place of its fixed counts.
 //!
 //! `--carry` (#1076, M35 plan §7.3 arms 4 and 5) sets `SigF4Options::carry` on the `sig` arm: once
 //! signature degree `D` is finished, the run stops and conventional F4 finishes it on the same
@@ -1886,6 +1887,11 @@ fn fglm_options(args: &Args) -> FglmOptions {
         options.max_span_bytes = bytes;
         options.max_operator_entries = usize::MAX;
         options.max_span_entries = usize::MAX;
+        // The border batch's own counts are fixed figures that stop Katsura-13 (#1452); under a
+        // stated size its closure is bounded by those bytes, at F4's 16 bytes an entry.
+        options.border_batch.max_nonzeros = bytes / 16;
+        options.border_batch.max_reducer_rows = usize::MAX;
+        options.border_batch.max_columns = usize::MAX;
     }
     options
 }
@@ -3622,6 +3628,15 @@ mod tests {
         assert_eq!(set.max_span_bytes, 64_000_000_000);
         assert_eq!(set.max_operator_entries, usize::MAX);
         assert_eq!(set.max_span_entries, usize::MAX);
+        // The border batch's closure is bounded by the same bytes, at 16 bytes an entry, and
+        // not by the default's entry, row and column counts (Katsura-13 stops on those).
+        assert_eq!(set.border_batch.max_nonzeros, 4_000_000_000);
+        assert_eq!(set.border_batch.max_reducer_rows, usize::MAX);
+        assert_eq!(set.border_batch.max_columns, usize::MAX);
+        assert_eq!(
+            set.border_batch.size,
+            FglmOptions::default().border_batch.size
+        );
         assert!(args(&["--conversion-mb", "x"]).is_err());
         // A limit that binds is a typed stop, and a raised one leaves the basis alone.
         let record = record_at("2147483647");
