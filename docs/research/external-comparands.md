@@ -1,5 +1,7 @@
 # External comparands: what is installed, how to invoke it, and what each one means by "degrevlex"
 
+**Verdict:** reference. Operational provisioning, invocation and capability record.
+
 **Measured at:** publication bound `b6e6bc3a`…`baaa6fcc` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 

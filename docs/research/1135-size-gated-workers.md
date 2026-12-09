@@ -1,5 +1,7 @@
 # #1135: a size-gated worker count for `GradedEngine::Adaptive` (laptop stage)
 
+**Verdict:** rejected. The Bézout worker gate failed on the laptop panel.
+
 **Measured at:** `68ed9b14` for the laptop read (source tree of `main` `f77dc563`; the commit adds
 only research Python, documents and a CI step), Apple M4 Pro, unpinned, 2026-11-28
 (`research/1135-size-gated-workers/provenance.txt`). The development figures are from `36fd4137`

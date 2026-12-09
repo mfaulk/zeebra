@@ -1,5 +1,7 @@
 # Live symbolic ordering and exact pair-multiple deduplication (#753)
 
+**Verdict:** pending — retain the research policy and defer production adoption
+
 **Measured at:** binary build `d8a322888fdc6837c32fc8c24f7ce5385ee3c849`; initial controller
 `bd7b7764`, continuation controller `6c5de01f` (repair implementation `29e17521`). Later publication
 changes only analysis, documentation and retained data. The sole Rust source delta from the build

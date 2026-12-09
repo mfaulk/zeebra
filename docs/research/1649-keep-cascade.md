@@ -1,5 +1,7 @@
 # M40 E: keeping the cascade's rows at a promotion (#1649)
 
+**Verdict:** adopted. The cascade keeps its results when no promoted pivot survives.
+
 **Status:** adopted by the gate, 2026-12-06. The off-arm rule **passes** (§5), and the adoption read
 **passes** with the switch alone (plan §6, "E's adoption"): Z0 ÷ E at 8 workers at 2³¹ − 1 is
 **1.388 on Eco-12 and 1.489 on Eco-13**, no other kernel cell is slower than 1.010× of Z0, and the

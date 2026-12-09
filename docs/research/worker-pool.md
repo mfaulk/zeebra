@@ -1,5 +1,7 @@
 # Persistent workers: dispatch is cheaper, small border batches still bind (#592)
 
+**Verdict:** pending — warm dispatch premise confirmed; production integration deferred
+
 **Measured at:** runner `6360904ab06f9ed773a530da3314ecfaef3d5837`; Rust instrument/source
 `81aaa1be098e67ed3d4ede23123404f5668fa54a`, based on main `c5f7ecdb`. Later changes harden
 supervision/storage only. All accepted arms use executable SHA-256

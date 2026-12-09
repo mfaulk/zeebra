@@ -1,5 +1,7 @@
 # M31-S2: parallel signature cascade, prereduce + claim (#904)
 
+**Verdict:** adopted behind the experimental switch after Gate B passed.
+
 **Status:** complete, 2026-11-18. Gate B **passes** on Eco-12 / 2⁶⁴−353 at 16 workers; the code
 merges as experimental behind `research-sigf4` (`SigF4Options::parallel_cascade`,
 `sig_f4_study --claim`).

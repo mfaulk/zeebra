@@ -47,7 +47,7 @@ links, which carries its own commit.
 One row per document. To learn whether something has been tried, search this page before the
 notes themselves. A new note states its verdict in its header, `**Verdict:** adopted | rejected |
 pending | superseded by <note> | reference`, and the index is regenerated with
-`python3 tools/research-index.py`. Notes older than that rule show no verdict; read their status.
+`python3 tools/research-index.py`. Read the note for the scope and evidence behind its verdict.
 """
 
 

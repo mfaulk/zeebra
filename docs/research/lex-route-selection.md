@@ -1,5 +1,7 @@
 # Lex and point-solving route selection against grobx's faster lex route (#1188, laptop stage)
 
+**Verdict:** pending. The candidate rule and task contract await the pinned read.
+
 **Status:** Laptop stage only. This is a development probe and decides nothing. It gives a
 candidate routing rule, makes no routing change, and declares the point-solving contract. The
 pinned paired read and any default change belong to the bench host.

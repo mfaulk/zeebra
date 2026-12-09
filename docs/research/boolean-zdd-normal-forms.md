@@ -1,5 +1,7 @@
 # Bounded ZDD normal forms for structured Boolean systems (#1168)
 
+**Verdict:** pending. The ZDD representation cleared the feasibility gate on two families. A separate consumer proposal awaits acceptance.
+
 **Status:** prototype complete, 2026-11-27. **Disposition: GO, qualified, under the predeclared
 criterion (§6).** On two of three structured families (adder and AND/XOR ladder), the ZDD normal form
 beats the expanded-ANF route by 10^3–10^4× at the largest sizes the ANF route completes. Its state

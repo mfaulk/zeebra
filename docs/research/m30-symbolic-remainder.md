@@ -1,5 +1,7 @@
 # Symbolic preprocessing after #861: what is left (#888)
 
+**Verdict:** rejected. Neither remaining serial stage met the threshold for another implementation.
+
 **Measured at:** `c49479bb` — `main` `b1d8e36a` plus the two `InternReport` fields this note adds
 (`seed_step`, `solo`) and their `symbolic_cost_model --replay live` output; the shipped closure is
 otherwise unchanged. Executable `symbolic_cost_model` (features `external-runners,research-work`),

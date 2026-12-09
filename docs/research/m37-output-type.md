@@ -1,5 +1,7 @@
 # The reduced basis as rows over shared columns, and the library's peak (#1342)
 
+**Verdict:** adopted. ColumnBasis ships as an additive output type.
+
 **Status:** M37 package D. **The output type is added. Alone it moves no peak; with id-backed
 terms (#1240) it meets D's rule on three of three rows.**
 **Measured at:** `ced92a57` (tag `measured/1342-output-type`): `origin/main` at `c8e2e125` plus

@@ -1,5 +1,7 @@
 # Multicore NTT: caller and crossover gate (#732)
 
+**Verdict:** pending — keep serial dispatch until caller and scheduling costs justify a prototype
+
 **Measured at:** `e22b9b58cd29fd074a4234593d8790303a99c5f5` plus the
 [reporting-only probe](../../research/ntt-caller-gate/probe.patch), 2026-11-13.
 The [manifest](../../research/ntt-caller-gate/manifest.json) binds compiler,

@@ -8,7 +8,7 @@ links, which carries its own commit.
 One row per document. To learn whether something has been tried, search this page before the
 notes themselves. A new note states its verdict in its header, `**Verdict:** adopted | rejected |
 pending | superseded by <note> | reference`, and the index is regenerated with
-`python3 tools/research-index.py`. Notes older than that rule show no verdict; read their status.
+`python3 tools/research-index.py`. Read the note for the scope and evidence behind its verdict.
 
 ## Milestones
 
@@ -41,271 +41,273 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (264)
+## Notes (266)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
-| [#1135: a size-gated worker count for `GradedEngine::Adaptive` (laptop stage)](1135-size-gated-workers.md) | #1135 |  | laptop stage. |
-| [`main` against Z0 on Noon: an incremental build, not a merge (#1626)](1626-main-vs-z0.md) | #1626 |  |  |
-| [Why the inlining candidate lost Noon-9, and two placements that do not (#1630)](1630-noon9-placement.md) | #1630 |  |  |
-| [Symbolic preprocessing in the signature engine: what could run beside itself (#1636)](1636-symbolic-census.md) | #1636 |  | counted 2026-12-05. |
-| [Eco's abandoned batches: what the parallel cascade wastes at a promotion (#1637)](1637-eco-abandoned.md) | #1637 |  | counted 2026-12-05. |
-| [Final interreduction and bookkeeping: what waits on what (#1638)](1638-serial-stage-census.md) | #1638 |  | counted 2026-12-05. |
-| [The band on dense MQ: what it sweeps (#1639)](1639-dense-mq-band.md) | #1639 |  | counted 2026-12-05. |
-| [The four-row band on aarch64: the fallback step loses on Katsura, a NEON step gains (#1640)](1640-band-aarch64.md) | #1640 |  |  |
-| [M40 P: the band in the parallel cascade (#1641)](1641-cascade-band.md) | #1641 |  | adopted, on by default, 2026-12-06, at the corrective iteration (§7). |
-| [M40 E: keeping the cascade's rows at a promotion (#1649)](1649-keep-cascade.md) | #1649 |  | adopted by the gate, 2026-12-06. |
-| [Symbolic preprocessing's rounds on the team (#1652, M40 package S, steps 2 and 3)](1652-parallel-symbolic.md) | #1652 |  | adopted 2026-12-06. |
-| [A monomial table many workers read and one thread writes (#1653)](1653-round-table.md) | #1653 |  | built and tested 2026-12-05. |
-| [M40 P: the band census of the parallel cascade (#1654)](1654-cascade-band-census.md) | #1654 |  | counted 2026-12-05. |
+| [#1135: a size-gated worker count for `GradedEngine::Adaptive` (laptop stage)](1135-size-gated-workers.md) | #1135 | rejected. The Bézout worker gate failed on the laptop panel. | laptop stage. |
+| [`main` against Z0 on Noon: an incremental build, not a merge (#1626)](1626-main-vs-z0.md) | #1626 | reference. The slowdown reproduced with incremental builds. See the placement study for the later inlining candidate. |  |
+| [Why the inlining candidate lost Noon-9, and two placements that do not (#1630)](1630-noon9-placement.md) | #1630 | adopted. The inlining passed the off-arm rule and entered M40 Z0 (M40 disposition). |  |
+| [Symbolic preprocessing in the signature engine: what could run beside itself (#1636)](1636-symbolic-census.md) | #1636 | reference. The census bounds work available within symbolic rounds. | counted 2026-12-05. |
+| [Eco's abandoned batches: what the parallel cascade wastes at a promotion (#1637)](1637-eco-abandoned.md) | #1637 | reference. The census traces Eco's discarded products to restarts. | counted 2026-12-05. |
+| [Final interreduction and bookkeeping: what waits on what (#1638)](1638-serial-stage-census.md) | #1638 | reference. The census bounds parallel interreduction and bookkeeping. | counted 2026-12-05. |
+| [The band on dense MQ: what it sweeps (#1639)](1639-dense-mq-band.md) | #1639 | reference. The measured dense MQ rows spend negligible work in the band. | counted 2026-12-05. |
+| [The four-row band on aarch64: the fallback step loses on Katsura, a NEON step gains (#1640)](1640-band-aarch64.md) | #1640 | adopted. The aarch64 band uses the NEON step. |  |
+| [M40 P: the band in the parallel cascade (#1641)](1641-cascade-band.md) | #1641 | adopted. The banded cascade passed the corrective read on top of E and S. | adopted, on by default, 2026-12-06, at the corrective iteration (§7). |
+| [M40 E: keeping the cascade's rows at a promotion (#1649)](1649-keep-cascade.md) | #1649 | adopted. The cascade keeps its results when no promoted pivot survives. | adopted by the gate, 2026-12-06. |
+| [Symbolic preprocessing's rounds on the team (#1652, M40 package S, steps 2 and 3)](1652-parallel-symbolic.md) | #1652 | adopted. Team symbolic preprocessing passed after moving row allocation to the calling thread. | adopted 2026-12-06. |
+| [A monomial table many workers read and one thread writes (#1653)](1653-round-table.md) | #1653 | adopted. Deferred round lookups qualified for the team symbolic build, with the shipped lookup path at one worker. | built and tested 2026-12-05. |
+| [M40 P: the band census of the parallel cascade (#1654)](1654-cascade-band-census.md) | #1654 | reference. The cascade census passed package P's build gate. | counted 2026-12-05. |
 | [Smaller blocks leave the final interreduction storage peak nearly unchanged (#1692)](1692-interreduction-memory.md) | #1692 | rejected. |  |
-| [M35-E2: a delayed-reduction lane for 31-bit primes (#1183)](31-bit-lane.md) | #1183 |  | the kernel, the overflow proof and the bit-identical tests are in (laptop stage, 2026-11-27). |
-| [A 128-bit delayed-reduction lane for 64-bit primes (#1408)](64-bit-lane.md) | #1408 |  | the lane, its carry proof as tests and its wiring into the signature engine are in (laptop stage, 2026-12-01). |
-| [A/A width criterion: preregistered amendment (#1180)](aa-width-criterion-preregistration.md) | #1180 |  | DRAFT for owner sign-off. |
-| [Quotient-algebra features for adaptive order conversion (#1017, laptop stage)](adaptive-conversion-features.md) | #1017 |  | Laptop stage. |
-| [`Adaptive` against conventional F4: equality corpus, limit behaviour and routing audit (#1656)](adaptive-equality-corpus.md) | #1656 |  | done, 2026-12-05. |
-| [Adaptive selection: task contracts, eligibility and the initial portfolio](adaptive-selection-contracts.md) | #1004 |  |  |
-| [Adjacent-round reuse of unreduced reducer rows (#1075)](adjacent-round-reuse-census.md) | #1075 |  |  |
-| [The AO-field panel against grobx: a laptop development read (#1189, item 1)](ao-field-panel.md) | #1189 |  |  |
-| [Batch inversion: what Montgomery's trick is worth, and where it does not apply](batch-inversion.md) | #10 |  |  |
-| [A batch limit by matrix rows or fill, counted (#1458)](batch-row-limit.md) | #1458 |  | Counted. |
-| [Smaller batches as a performance policy: grobx's two rules, counted (#1420)](batch-size-policy.md) | #1420 |  | Counted. |
-| [Batched-step inversion for the 254/255-bit fields (#1366)](batched-inverse.md) | #1366 |  |  |
-| [Bench isolation audit: what a CCD reservation fences (#1104)](bench-isolation-audit.md) | #1104 |  |  |
-| [The benchmark schema, as implemented: two schemas and one set of conventions](benchmark-schema.md) | #73 |  |  |
-| [Bilinear and multigraded Gröbner feasibility (#1034)](bilinear-feasibility.md) | #1034 |  | decision recorded: go under the pre-declared count criteria (§6), and the bounded prototype filed as #1224. |
-| [Batched and block Krylov conversion over the scalar Wiedemann baseline](block-krylov-conversion.md) |  |  |  |
-| [Blocked dense elimination on F4's dense residual (#1193, laptop stage)](blocked-dense-elimination.md) | #1193 |  | laptop stage complete, 2026-11-27. |
-| [Eco's rows dominated at birth, reduced past their blocked lead (#1292)](blocked-lead-census.md) | #1292 |  |  |
-| [Boolean solving readiness: what works in characteristic two, and what the blocker actually was](boolean-solving.md) | #218 |  |  |
-| [Proposal: a ZDD equivalence checker over structured Boolean circuits (#1211)](boolean-zdd-equivalence-proposal.md) | #1211 |  | proposal, 2026-11-27. |
-| [Bounded ZDD normal forms for structured Boolean systems (#1168)](boolean-zdd-normal-forms.md) | #1168 |  | prototype complete, 2026-11-27. |
-| [Bounded R1CS adapter decision (#725)](bounded-r1cs.md) | #725 |  |  |
-| [Build time: where a release build of the milestone harness goes (#1462)](build-time.md) | #1462 |  |  |
-| [Candidate-only production F4 backward reduction (#749)](candidate-only-f4.md) | #749 |  |  |
-| [Certifying a derogatory last operator after one Wiedemann projection (#1264)](certified-noncyclic-projection.md) | #1264 |  | Implemented (step 2 of #1264). |
-| [Certified scalar Wiedemann order conversion](certified-wiedemann.md) | #806 |  |  |
-| [Characteristic-two linear algebra: bit-packed GF(2) elimination and Four Russians](characteristic-two-linear-algebra.md) | #777 |  |  |
-| [Classical benchmarks: the invariants are externally anchored, the timings are not](classical-benchmarks.md) | #10 |  |  |
-| [Classify before direct lex elimination (#417)](classify-before-lex.md) | #417 |  |  |
-| [External worker scaling and the target for parallel F4 (#739)](comparand-scaling.md) | #739 |  |  |
-| [The first competitive baseline: where Zeebra leads, lags, and cannot be compared](competitive-baseline.md) | #10 |  |  |
-| [Complete reduction of new pivots in the forward pass, counted against msolve (#1558)](complete-forward-reduction.md) | #1558 |  |  |
-| [Exact decomposition into disjoint variable components (#1036, Stage 1)](component-decomposition.md) | #1036 |  | Stage 1 (laptop implementation) is done: an opt-in wrapper, its correctness argument, tests, and the symbolic-state evidence below. |
-| [Concurrent-benchmark calibration: preregistered protocol (#1106)](concurrent-benchmark-calibration-protocol.md) | #1106 |  | preregistration, written before any deciding measurement. |
-| [Concurrent-benchmark calibration: results (#1107)](concurrent-benchmark-calibration.md) | #1107 |  | final. |
-| [Concurrent F4 pivot discovery (#728)](concurrent-pivots.md) | #728 |  |  |
-| [Constraint-system interchange formats (#1368, item 1)](constraint-formats.md) | #1368 |  |  |
-| [Run-persistent column identities for conventional F4: the reducer-row reuse census (#1419)](conventional-reducer-row-reuse.md) | #1419 |  | count and design note done. |
-| [Corpus identity, lineage and generalization splits](corpus-lineage.md) | #1005 |  |  |
-| [CPU performance review: SIMD, layout, locality and parallel execution (#1406)](cpu-performance-review.md) | #1406 |  | review and three bounded experiments, 2026-12-01. |
-| [The cross-library corpus: the same ideal in every engine, and the two ways that silently fails](cross-library-corpus.md) | #10 |  |  |
-| [A run test that crosses reducer signatures: counted, and rejected (#1319)](cross-reducer-run-test.md) | #1319 |  | M36 package C, the count. |
+| [Dense MQ at one worker on the laptop (#1736, M41 Q)](1736-dense-mq-census.md) | #1736 | pending. The laptop screen points to final-interreduction throughput and the existing lane switch. The workstation census and adoption gate remain open. | laptop census complete, 2026-12-08. |
+| [M35-E2: a delayed-reduction lane for 31-bit primes (#1183)](31-bit-lane.md) | #1183 | adopted. Signature F4 uses the lane by default under its reuse rule. Conventional F4 keeps it opt-in. | the kernel, the overflow proof and the bit-identical tests are in (laptop stage, 2026-11-27). |
+| [A 128-bit delayed-reduction lane for 64-bit primes (#1408)](64-bit-lane.md) | #1408 | superseded by the pinned lane read. The 128-bit lane stays opt-in. | the lane, its carry proof as tests and its wiring into the signature engine are in (laptop stage, 2026-12-01). |
+| [A/A width criterion: preregistered amendment (#1180)](aa-width-criterion-preregistration.md) | #1180 | pending. The amended A/A width criterion awaits sign-off and deciding sessions. | DRAFT for owner sign-off. |
+| [Quotient-algebra features for adaptive order conversion (#1017, laptop stage)](adaptive-conversion-features.md) | #1017 | pending. Routing calibration awaits a bench-host read. The noncyclic certificate landed separately. | Laptop stage. |
+| [`Adaptive` against conventional F4: equality corpus, limit behaviour and routing audit (#1656)](adaptive-equality-corpus.md) | #1656 | reference. The equality corpus and limit audit support the default-engine decision. | done, 2026-12-05. |
+| [Adaptive selection: task contracts, eligibility and the initial portfolio](adaptive-selection-contracts.md) | #1004 | reference. Task contracts and the comparand capability matrix. |  |
+| [Adjacent-round reuse of unreduced reducer rows (#1075)](adjacent-round-reuse-census.md) | #1075 | superseded by the pinned flat-buffer read for default adoption. The hit-rate gate remains a development experiment. |  |
+| [The AO-field panel against grobx: a laptop development read (#1189, item 1)](ao-field-panel.md) | #1189 | reference. Laptop AO-field comparisons and capability checks. |  |
+| [Batch inversion: what Montgomery's trick is worth, and where it does not apply](batch-inversion.md) | #10 | adopted. The two FFT call sites use batch inversion. |  |
+| [A batch limit by matrix rows or fill, counted (#1458)](batch-row-limit.md) | #1458 | pending. The count gate warrants timing the tight limits before considering a library option. | Counted. |
+| [Smaller batches as a performance policy: grobx's two rules, counted (#1420)](batch-size-policy.md) | #1420 | rejected. Neither of the tested grobx batching rules met the product-count gate. | Counted. |
+| [Batched-step inversion for the 254/255-bit fields (#1366)](batched-inverse.md) | #1366 | adopted. The supported wide moduli use batched-step inversion. |  |
+| [Bench isolation audit: what a CCD reservation fences (#1104)](bench-isolation-audit.md) | #1104 | reference. The isolation audit identifies reservation escapes and measures harness overhead. |  |
+| [The benchmark schema, as implemented: two schemas and one set of conventions](benchmark-schema.md) | #73 | reference. The implemented benchmark schemas and their measurement conventions. |  |
+| [Bilinear and multigraded Gröbner feasibility (#1034)](bilinear-feasibility.md) | #1034 | pending. The count gate cleared for a bounded bilinear prototype. Solver performance remains open. | decision recorded: go under the pre-declared count criteria (§6), and the bounded prototype filed as #1224. |
+| [Batched and block Krylov conversion over the scalar Wiedemann baseline](block-krylov-conversion.md) |  | rejected. The block Wiedemann prototype failed its economic gate. Batched retries were deferred. |  |
+| [Blocked dense elimination on F4's dense residual (#1193, laptop stage)](blocked-dense-elimination.md) | #1193 | pending. A matrix-level bench-host read remains open. The laptop evidence rejects wiring this into F4 as the dense-MQ fix. | laptop stage complete, 2026-11-27. |
+| [Eco's rows dominated at birth, reduced past their blocked lead (#1292)](blocked-lead-census.md) | #1292 | rejected. Reducing past the blocked lead does not expose enough zeros to justify this zero-test route. |  |
+| [Boolean solving readiness: what works in characteristic two, and what the blocker actually was](boolean-solving.md) | #218 | reference. Characteristic-two solver readiness, verified backends and resolved gaps. |  |
+| [Proposal: a ZDD equivalence checker over structured Boolean circuits (#1211)](boolean-zdd-equivalence-proposal.md) | #1211 | pending. The ZDD equivalence proposal awaits acceptance. | proposal, 2026-11-27. |
+| [Bounded ZDD normal forms for structured Boolean systems (#1168)](boolean-zdd-normal-forms.md) | #1168 | pending. The ZDD representation cleared the feasibility gate on two families. A separate consumer proposal awaits acceptance. | prototype complete, 2026-11-27. |
+| [Bounded R1CS adapter decision (#725)](bounded-r1cs.md) | #725 | adopted. The narrow checked R1CS importer was integrated. |  |
+| [Build time: where a release build of the milestone harness goes (#1462)](build-time.md) | #1462 | adopted. The milestone harness builds a narrower set of shapes. |  |
+| [Candidate-only production F4 backward reduction (#749)](candidate-only-f4.md) | #749 | adopted. Production F4 fully reduces only new-leading pivot rows in the backward pass. |  |
+| [Certifying a derogatory last operator after one Wiedemann projection (#1264)](certified-noncyclic-projection.md) | #1264 | adopted. A certified noncyclic projection can stop Wiedemann retries. The early recurrence stop followed separately. | Implemented (step 2 of #1264). |
+| [Certified scalar Wiedemann order conversion](certified-wiedemann.md) | #806 | adopted. Certified scalar Wiedemann and its reconstruction improvements are implemented. |  |
+| [Characteristic-two linear algebra: bit-packed GF(2) elimination and Four Russians](characteristic-two-linear-algebra.md) | #777 | adopted. F4 defaults to packed elimination for eligible dense GF(2) batches. |  |
+| [Classical benchmarks: the invariants are externally anchored, the timings are not](classical-benchmarks.md) | #10 | reference. Externally checked classical invariants and limits on timing comparisons. |  |
+| [Classify before direct lex elimination (#417)](classify-before-lex.md) | #417 | adopted. Classify-then-direct-lex remains an explicit solver policy. |  |
+| [External worker scaling and the target for parallel F4 (#739)](comparand-scaling.md) | #739 | reference. Worker-scaling cohorts and performance targets at matched task boundaries. |  |
+| [The first competitive baseline: where Zeebra leads, lags, and cannot be compared](competitive-baseline.md) | #10 | reference. The historical competitive baseline and the research priorities it informed. |  |
+| [Complete reduction of new pivots in the forward pass, counted against msolve (#1558)](complete-forward-reduction.md) | #1558 | rejected. Complete forward reduction failed to clear the FL-order control. |  |
+| [Exact decomposition into disjoint variable components (#1036, Stage 1)](component-decomposition.md) | #1036 | pending. The opt-in decomposition prototype landed, but its expected reject signal leaves a narrow workstation question about matrix width. | Stage 1 (laptop implementation) is done: an opt-in wrapper, its correctness argument, tests, and the symbolic-state evidence below. |
+| [Concurrent-benchmark calibration: preregistered protocol (#1106)](concurrent-benchmark-calibration-protocol.md) | #1106 | reference. The preregistered protocol for the concurrent benchmark calibration. | preregistration, written before any deciding measurement. |
+| [Concurrent-benchmark calibration: results (#1107)](concurrent-benchmark-calibration.md) | #1107 | rejected. No loaded workload cleared the preregistered development A/B gate. | final. |
+| [Concurrent F4 pivot discovery (#728)](concurrent-pivots.md) | #728 | rejected. Unconditional parallel forward reduction failed the controls. The opt-in prototype was retained. |  |
+| [Constraint-system interchange formats (#1368, item 1)](constraint-formats.md) | #1368 | adopted. The ACIR, Plonky3 and halo2 interchange adapters were integrated. |  |
+| [Run-persistent column identities for conventional F4: the reducer-row reuse census (#1419)](conventional-reducer-row-reuse.md) | #1419 | superseded by the pinned handover read for the gated prototype. The count of reusable rows still stands. | count and design note done. |
+| [Corpus identity, lineage and generalization splits](corpus-lineage.md) | #1005 | reference. Corpus admission, identity and split policy. |  |
+| [CPU performance review: SIMD, layout, locality and parallel execution (#1406)](cpu-performance-review.md) | #1406 | reference. CPU profiles and bounded experiments that informed subsequent kernel work. | review and three bounded experiments, 2026-12-01. |
+| [The cross-library corpus: the same ideal in every engine, and the two ways that silently fails](cross-library-corpus.md) | #10 | reference. Cross-library corpus identities, equivalence checks and admission rules. |  |
+| [A run test that crosses reducer signatures: counted, and rejected (#1319)](cross-reducer-run-test.md) | #1319 | rejected. Cross-reducer run counting failed the prototype gate. | M36 package C, the count. |
 | [The public cryptographic corpus for M41: families, fields and the frontier rule (#1731)](crypto-corpus-families.md) | #1731 | reference | done, 2026-12-07. |
 | [The cryptographic-field read against grobx 0.202.1 (#1705)](crypto-field-read.md) | #1705 | reference | done, 2026-12-07. |
-| [One default engine: the opt-ins and what blocks each (#1354, item 1)](default-engine-inventory.md) | #1354 |  | inventory. |
-| [F4 degree by degree: the M22 baseline](degree-profiles.md) | #10 |  |  |
-| [The `DegreeSpread` refusal against the current signature engine (#1249, #1151)](degree-spread-dispatch.md) | #1249, #1151 |  | complete. |
-| [M34-D: dense small-prime elimination against pinned grobx (#1033, Gate D-0)](dense-small-prime-rebaseline.md) | #1033 |  | complete, 2026-11-23. |
-| [The signature-basis elements Eco's reduced basis drops: a census (#1292)](dropped-element-census.md) | #1292 |  |  |
-| [Public univariate-eliminant comparisons (#456, #482)](eliminant-comparison.md) | #456, #482 |  |  |
-| [Where the 64-bit pivot loop lands in a build (#1488)](eliminate-code-placement.md) | #1488 |  | fixed for the two pivot kernels. |
-| [Elimination beyond Gröbner bases: a feasibility assessment](elimination-beyond-grobner.md) | #10 |  |  |
-| [Elimination kernels: sparse prefixes and bounded specialization](elimination-kernels.md) |  |  |  |
-| [Promotion in the exact structured pass (#1423)](exact-pass-promotion.md) | #1423 |  | Step 1 answered, census taken, gate met on two families, prototype added behind `F4Options::promote_first` (off at every preset). |
-| [External comparands: what is installed, how to invoke it, and what each one means by "degrevlex"](external-comparands.md) | #10 |  |  |
-| [The external comparison protocol: what a cross-library measurement must record, and what it may claim](external-comparison-protocol.md) | #10 |  |  |
-| [External provenance and licensing: what may be read, what may be reused, and how to cite it](external-provenance-policy.md) | #274 |  |  |
-| [Bounded F4 construction retry study](f4-batch-splitting.md) | #685 |  |  |
-| [Checkpoint and resume for F4, the Wiedemann conversion and the resultant route (#1228)](f4-checkpoint-resume.md) | #1228 |  |  |
-| [A per-batch rule for conventional F4's lane pass (#1308)](f4-lane-rule.md) | #1308 |  | the laptop stage: the counter, the rule, its tests and a laptop control table. |
-| [F4 live budgets after reduced batch rows (#659, #490)](f4-live-budget.md) | #659, #490 |  |  |
-| [The F4 matrix corpus: real Macaulay matrices, pinned, and whether they predict](f4-matrix-corpus.md) | #640 |  |  |
-| [F4 resource scaling: what a larger live-entry budget buys, and what it does not](f4-resource-scaling.md) | #10 |  |  |
-| [Learn/apply tracing for conventional F4: does a trace transfer? (#1190, laptop stage)](f4-tracing.md) | #1190 |  | traces transfer. |
-| [Randomized zero tests in a signature engine: error bounds and the failure model (#1309)](false-zero-bound.md) | #1309 |  | theorems with proofs, one fault-injection experiment, a prior-art pass. |
-| [Fast univariate algorithms: the wide-field root of unity, and what each stage costs](fast-univariate.md) | #10 |  |  |
-| [Field arithmetic specialization: which reduction per width (H14, #270)](field-arithmetic-specialization.md) | #270 |  |  |
-| [Field operations, transforms and polynomials against arkworks: a laptop development read (#1364)](field-ops-vs-arkworks.md) | #1364 |  |  |
-| [The concurrent forward kernel at one CPU: the same arithmetic as the serial kernel (#894)](forward-kernel-one-cpu.md) | #894 |  |  |
-| [GF(2) point solving by enumeration: the bounded crossbred prototype (#1156)](gf2-point-solving.md) | #1156 |  | implemented and tested, 2026-11-25. |
-| [Packing only the residual columns over GF(2) (#1077)](gf2-residual-packing.md) | #1077 |  |  |
-| [Giac modular basis adapter and acceptance cohort (#740)](giac-comparand.md) | #740 |  |  |
-| [GPU F4: the Type V record, and whether Zeebra's matrices give a dense kernel anything to do](gpu-f4.md) | #225 |  |  |
-| [GPU suitability of Zeebra's kernels: runtime share and arithmetic intensity, per field width (#86)](gpu-kernel-classification.md) | #86 |  |  |
-| [Graeffe root finding: the published algorithm, the degree it consumes, and whether Zeebra's NTT is access-bound](graeffe-root-finding.md) | #10 |  |  |
-| [Griffin and the Algebraic FreeLunch: what a free Gröbner basis costs Zeebra](griffin-freelunch.md) | #10 |  |  |
-| [grobx 0.202.1 against 0.155.1, and against Zeebra with threads on both sides (#1549)](grobx-0202-read.md) | #1549 |  |  |
-| [The pinned grobx comparand (#683)](grobx-comparand.md) | #683 |  |  |
-| [Grobx randomization attribution and exact-acceptance cost (#714)](grobx-randomization.md) | #714 |  |  |
-| [Grobx and Zeebra trajectory attribution (#713)](grobx-trajectory.md) | #713 |  |  |
-| [The 348x against Groebner.jl, decomposed: three factors, and only one of them is §6's](groebner-jl-gap.md) | #10 |  |  |
-| [Groebner.jl 0.10.11: monomial encodings, the hashtable, and learn/apply traces](groebner-jl-implementation.md) | #265 |  |  |
-| [A pinned sdiehl/groebner F4 comparand (#678)](groebner-rs-comparand.md) | #678 |  |  |
-| [A heap multiply route: ordered output, measured against the caller's sort (#443)](heap-multiply.md) | #443 |  |  |
-| [Hilbert-count acceptance of randomized zero tests: soundness (#1038)](hilbert-count-acceptance.md) | #1038 |  | proof note and harness complete, 2026-11-22. |
-| [A Hilbert-driven cap, against a cap chosen without one](hilbert-driven.md) | #10 |  |  |
-| [The semiregular Hilbert model against the measurement](hilbert-functions.md) | #74 |  |  |
-| [Structural input features: incidence, the linear part, supports and leading monomials (#1009)](input-features.md) | #1009 |  | definitions (§1–§7), the measured extraction-cost table (§8), the coverage summary of the pilot panel (§9) and the stop-condition verdicts (§10). |
-| [Inside final interreduction: which half, and what the reductions actually cost](interreduction-cost.md) | #10 |  |  |
-| [A dense tail store over irreducible monomials: counted, and not prototyped (#1198)](irreducible-tail-store.md) | #1198 |  | Steps 1 and 2 complete. |
-| [Lazy, signature-safe updates for a tail-reduced reductor store (#1197)](lazy-reductor-updates.md) | #1197 |  | done. |
-| [Lex and point-solving route selection against grobx's faster lex route (#1188, laptop stage)](lex-route-selection.md) | #1188 |  | Laptop stage only. |
-| [Linear algebra against FFLAS-FFPACK, SpaSM, M4RI and FLINT (#1209, laptop stage)](linear-algebra-comparands.md) | #1209 |  | laptop development stage, 2026-11-28. |
-| [Inputs with many linear generators: common in reaction networks, with no gain on a large one (#1431)](linear-generator-inputs.md) | #1431 |  |  |
-| [M27-D: defer an additional solver prototype](m27-algorithm-decision.md) | #457 |  |  |
-| [The M27 baseline: what is on record, at which commit, and what it may be divided by](m27-baseline.md) | #451 |  |  |
-| [M28 current whole-route baseline (#751)](m28-current-baseline.md) | #751 |  | current cohort at `2ec9d3af` retained: pilot 6/6 and a complete native window 4 at 75/75 (five repetitions of every cell, #788). |
-| [M29 frozen baseline and 16-worker F4 cost model (#834)](m29-baseline-cost-model.md) | #834 |  |  |
-| [M29-C1: where the grobx gap is on Eco-12 and MQ11 at current code (#835)](m29-grobx-attribution.md) | #835 |  |  |
-| [The one-worker drift between the M30 freeze and final `main` (#890)](m30-one-worker-drift.md) | #890 |  |  |
-| [M30-P2: deterministic parallel monomial interning and dispatch (#860), integrated by #861](m30-parallel-interning.md) | #860, #861 |  |  |
-| [M30 competitive measurement protocol (#855)](m30-protocol.md) | #855 |  |  |
-| [M30-S3: bounded signature-F4 prototype — results (#857)](m30-sigf4-prototype.md) | #857 |  | complete, 2026-11-17. |
-| [M30-S1: grobx signature F4 on, off and without handover (#716)](m30-signature-attribution.md) | #716 |  |  |
-| [M30-P1: post-M29 symbolic preprocessing cost model and Amdahl ceiling (#859)](m30-symbolic-cost-model.md) | #859 |  |  |
-| [Symbolic preprocessing after #861: what is left (#888)](m30-symbolic-remainder.md) | #861, #888 |  |  |
-| [M31-0: baseline, protocol and signature-F4 performance model (#901)](m31-baseline.md) | #901 |  | complete, 2026-11-18. |
-| [M31-S1: signature-safe parallel elimination of the cross-target cascade (#902)](m31-parallel-signature-elimination.md) | #902 |  | complete, 2026-11-18. |
-| [M31-S4: pre-solve dispatch and opt-in qualification of signature F4 (#905)](m31-sigf4-dispatch.md) | #905 |  | complete, 2026-11-18. |
-| [M31-S2: parallel signature cascade, prereduce + claim (#904)](m31-sigf4-parallel.md) | #904 |  | complete, 2026-11-18. |
-| [M31-S3: signature-F4 serial overhead — results (#903)](m31-sigf4-serial.md) | #903 |  | measured, 2026-11-18. |
-| [M32-S2: adaptive algorithm and worker-count selection (#927)](m32-adaptive-dispatch.md) | #927 |  | complete, 2026-11-19. |
-| [M32-0: baseline, corpus pin and signature-F4 performance model (#939)](m32-baseline.md) | #939 |  | complete, 2026-11-19 (#939 deliverables 1–6; #934 and #935 within it). |
-| [M32-S1a: parallel signature-aware symbolic preprocessing — design, correctness and ceiling (#933)](m32-parallel-symbolic.md) | #933 |  | design selected and argued (§2, §3) before any implementation, 2026-11-19. |
-| [M32-Q: qualification of the adaptive graded path (#941)](m32-qualification.md) | #941 |  | complete, 2026-11-20. |
-| [M32-S3: signature-basis growth and bookkeeping (#936)](m32-signature-basis-growth.md) | #936 |  | complete, 2026-11-19. |
-| [M33-0: F0 baseline cohort, competitive scoreboard and cost model (#966)](m33-baseline.md) | #966 |  | complete, 2026-11-21 (#966 deliverables 6–9). |
-| [M33-G1: where the one-worker gap to grobx lives on wide primes (#970)](m33-grobx-attribution.md) | #970 |  | complete, 2026-11-21. |
-| [M33-M1: where the equal-worker gap to msolve lives (#972)](m33-msolve-attribution.md) | #972 |  | complete, 2026-11-21. |
-| [M33-Q: qualifying F2 against F0](m33-qualification.md) | #998 |  |  |
-| [M33-M2: bounded small-prime experiments (#973)](m33-small-prime-experiments.md) | #973 |  |  |
-| [M33-G2: bounded wide-field one-worker experiments (#971)](m33-wide-experiments.md) | #971 |  | candidate 1 measured at Gate B and Gate C, 2026-11-21; Gate C fails on one cell (§6). |
-| [M34 Gate H: portfolio complementarity and selection headroom (#1012)](m34-gate-h.md) | #1012 |  |  |
-| [M34 candidate qualification (G2)](m34-qualification.md) | #1011 |  |  |
-| [M34 adaptive-selection findings and next-stage recommendation (#1015)](m34-selection-findings.md) | #1015 |  | complete, 2026-11-25. |
-| [M35-A: Z0, the M35 panel and the one-worker gap to grobx (#1162)](m35-baseline.md) | #1162 |  |  |
-| [M35's remaining gap to grobx: Eco, Chandrasekhar-H 14 and resident memory (#1272)](m35-gap-profile.md) | #1272 |  |  |
-| [M35-H: signature pair bookkeeping, laptop stage (#1185)](m35-pair-bookkeeping.md) | #1185 |  |  |
-| [Signature prefix, then Monte Carlo F4: the handover is rejected (#1324)](m36-handover.md) | #1324 |  | M36 package D. |
-| [The M36 panel (#1333)](m36-panel.md) | #1333 |  |  |
-| [Randomized point solving: an option, not the default (#1327)](m36-point-solving.md) | #1327 |  | M36 package H, laptop stage. |
-| [Cheaper Monte Carlo screening: census, promotion and block policy (#1322)](m36-screening-census.md) | #1322 |  | M36 package B, laptop stage complete. |
-| [M36 at Z0: the five scores on the development rows (#1321)](m36-z0-scores.md) | #1321 |  | M36 package A. |
-| [Conventional F4's accumulator share, and the 64-bit lane (#1409)](m37-f4-accumulator-profile.md) | #1409 |  | the laptop stage. |
-| [The handover on dense MQ at 64-bit primes: the count earns a pinned read, and the read rejects it (#1417)](m37-handover-64-bit.md) | #1417 |  | M37 package E. |
-| [Id-backed signature-basis terms: the default decision (#1240)](m37-id-terms-default.md) | #1240 |  | M37 package D. |
-| [M37 B1, step 1: what the 31-bit lane converts and what stays off it (#1414)](m37-lane-conversion-count.md) | #1414 |  | count done, 2026-12-01. |
-| [Linear generators across the corpora: a count, and what substituting them does (#1421)](m37-linear-generator-count.md) | #1421 |  |  |
-| [Noon-9 against Noon-10: where the reversal comes from (#1416)](m37-noon-9-attribution.md) | #1416 |  | M37 package C. |
-| [The reduced basis as rows over shared columns, and the library's peak (#1342)](m37-output-type.md) | #1342 |  | M37 package D. |
-| [The reducer search's lead index (#1434)](m37-reducer-index.md) | #1434 |  | M37 package C. |
-| [Reducer rows that share their element's coefficients (#1415, steps 2 and 3)](m37-reducer-row-coefficients.md) | #1415 |  | M37 package D. |
-| [Row coefficients that duplicate a basis element's, and what holds the library's peak (#1415, step 1)](m37-row-coefficient-count.md) | #1415 |  | M37 package D, the count before the prototype. |
-| [A per-row sketch zero test in the signature engine: counted, and the go rule is met (#1184 item 2)](m37-row-zero-test-count.md) | #1184 |  | M37 package E, the count, 2026-12-02. |
-| [The sketch zero test in the signature engine: prototype and development read (#1184 item 2)](m37-row-zero-test.md) | #1184 |  | M37 package E, the prototype, 2026-12-02. |
-| [A lane-form sketch, a gate Eco passes, and the windowed test (#1496, laptop stage)](m37-sketch-lane-kernel.md) | #1496 |  | M37 package E, the laptop stage of #1496, 2026-12-02. |
-| [M37 B, corrective iteration, step 1: the 31-bit lane's sparse arm in consecutive runs (#1438)](m37-sparse-arm-runs.md) | #1438 |  | census done, 2026-12-01. |
-| [M37 at Z0: the scores, the memory baseline and the row targets (#1424)](m37-z0-scores.md) | #1424 |  | M37 package A. |
-| [M38 A, laptop stage: the 31-bit call counted against grobx, and grobx's 31-bit row update (#1567)](m38-31bit-counts.md) | #1567 |  | counts and source read done, 2026-12-03. |
-| [Eco-13's peak after shared coefficients: two-byte reducer columns (#1542)](m38-eco13-peak.md) | #1542 |  | laptop stage done, 2026-12-03. |
-| [M38 package G: grobx at 4 and 8 threads, its bounded checker, and a GF(65521) column (#1566)](m38-g-reads.md) | #1566 |  |  |
-| [M38 R, step 1: runs of 4 to 7 and the per-run overhead of a segmented pivot (#1584)](m38-lane-run-overhead.md) | #1584 |  | count done, 2026-12-03. |
-| [M38 N, laptop stage: pair and syzygy bookkeeping at 31 bits (#1570)](m38-n-bookkeeping.md) | #1570 |  | laptop stage done, 2026-12-03. |
-| [M38 N, laptop stage: final interreduction on lane words at 31 bits (#1571)](m38-n-interreduction.md) | #1571 |  | laptop stage done, 2026-12-03. |
-| [M38 N: symbolic preprocessing at 31 bits, and packed monomial keys (#1569)](m38-n-symbolic.md) | #1569 |  | done, 2026-12-04. |
-| [The sketch zero test on `main`, one worker only (#1496, laptop stage)](m38-sketch-one-worker.md) | #1496 |  | M38 nice-to-have (#1565), the laptop stage of #1496 after the owner's decision of 2026-12-02, 2026-12-03. |
-| [M38 S, step 1: a standalone screen of the 31-bit sparse arm's step (#1572)](m38-sparse-arm-screen.md) | #1572 |  | read on the bench host, 2026-12-04 (§7). |
-| [M38 A, bench host: Z0, and the 31-bit call attributed by stage against grobx (#1568)](m38-stage-attribution.md) | #1568 |  | done, 2026-12-03. |
-| [M39 A: Z0, its scores, and X31's baseline (#1605, #1599)](m39-a-z0.md) | #1605, #1599 |  | done, 2026-12-05. |
-| [M39 B: the four-row band (#1607)](m39-b-band.md) | #1607 |  | re-read 2026-12-05 with every arm built without incremental compilation. |
-| [M39 C: the band census (#1606)](m39-band-census.md) | #1606 |  | counted 2026-12-04. |
-| [M39 T: the worker-scaling deficit against grobx, by stage (#1609)](m39-t-scaling-attribution.md) | #1609 |  | done, 2026-12-05. |
-| [M39 U: the flat row-reuse buffer at 2³¹ − 1, with and without packed keys (#1608)](m39-u-flat-reuse.md) | #1608 |  | closed, 2026-12-05. |
-| [M40 A: Z0, its scores, the X31 and X64 grids, and the stage table (#1651)](m40-a-z0.md) | #1651 |  | done, 2026-12-05. |
-| [M40 D: one default engine, the deciding read (#1354)](m40-d-default-engine.md) | #1354 |  | done, 2026-12-06. |
-| [M40 N: final interreduction on the team (#1655)](m40-n-interreduction-team.md) | #1655 |  | read 2026-12-06; adopted under plan §6. |
+| [One default engine: the opt-ins and what blocks each (#1354, item 1)](default-engine-inventory.md) | #1354 | superseded by the default-engine decision for shipping defaults. The inventory records the pre-adoption tree. | inventory. |
+| [F4 degree by degree: the M22 baseline](degree-profiles.md) | #10 | reference. The M22 work census and its per-degree baseline. |  |
+| [The `DegreeSpread` refusal against the current signature engine (#1249, #1151)](degree-spread-dispatch.md) | #1249, #1151 | rejected. Neither candidate change to DegreeSpread passed the held-out reads. | complete. |
+| [M34-D: dense small-prime elimination against pinned grobx (#1033, Gate D-0)](dense-small-prime-rebaseline.md) | #1033 | adopted. The rebaseline opened the full #945 kernel investigation. | complete, 2026-11-23. |
+| [The signature-basis elements Eco's reduced basis drops: a census (#1292)](dropped-element-census.md) | #1292 | reference. Eco's dropped-element census, with the blocked-lead question resolved in the follow-up. |  |
+| [Public univariate-eliminant comparisons (#456, #482)](eliminant-comparison.md) | #456, #482 | reference. Public eliminant comparison records and verification boundaries. |  |
+| [Where the 64-bit pivot loop lands in a build (#1488)](eliminate-code-placement.md) | #1488 | adopted. Both 64-bit field kernels start on cache-line boundaries. | fixed for the two pivot kernels. |
+| [Elimination beyond Gröbner bases: a feasibility assessment](elimination-beyond-grobner.md) | #10 | reference. Historical feasibility and arithmetic gap assessment. |  |
+| [Elimination kernels: sparse prefixes and bounded specialization](elimination-kernels.md) |  | adopted. Sparse prefix-only back substitution was retained. The note also records rejected kernel candidates. |  |
+| [Promotion in the exact structured pass (#1423)](exact-pass-promotion.md) | #1423 | pending. The opt-in prototype met its work-count gate, and a pinned read is needed for default adoption. | Step 1 answered, census taken, gate met on two families, prototype added behind `F4Options::promote_first` (off at every preset). |
+| [External comparands: what is installed, how to invoke it, and what each one means by "degrevlex"](external-comparands.md) | #10 | reference. Operational provisioning, invocation and capability record. |  |
+| [The external comparison protocol: what a cross-library measurement must record, and what it may claim](external-comparison-protocol.md) | #10 | reference. Defines the cross-library measurement and publication protocol. |  |
+| [External provenance and licensing: what may be read, what may be reused, and how to cite it](external-provenance-policy.md) | #274 | reference. Documents the provenance and reuse policy and its source audit. |  |
+| [Bounded F4 construction retry study](f4-batch-splitting.md) | #685 | rejected for production adoption of this scheduler. The bounded recovery results warrant a separate design proposal. |  |
+| [Checkpoint and resume for F4, the Wiedemann conversion and the resultant route (#1228)](f4-checkpoint-resume.md) | #1228 | pending. The conventional F4, conversion and resultant implementations are recorded. Overhead and signature-engine coverage remain open. |  |
+| [A per-batch rule for conventional F4's lane pass (#1308)](f4-lane-rule.md) | #1308 | pending. The laptop passed the controls for the per-batch rule. Default adoption awaits the pinned read. | the laptop stage: the counter, the rule, its tests and a laptop control table. |
+| [F4 live budgets after reduced batch rows (#659, #490)](f4-live-budget.md) | #659, #490 | adopted. The live-budget defaults were raised again in #1186 after a confirmation sweep. |  |
+| [The F4 matrix corpus: real Macaulay matrices, pinned, and whether they predict](f4-matrix-corpus.md) | #640 | adopted. The generator and pinned fingerprints serve as reusable F4 kernel fixtures. |  |
+| [Monomial tables and divisibility masks in F4 (#1717)](f4-monomial-tables.md) | #1717 | adopted shared tagged lookup and divmask logic. Each engine keeps its table layout and symbolic routes. |  |
+| [F4 resource scaling: what a larger live-entry budget buys, and what it does not](f4-resource-scaling.md) | #10 | superseded by f4-live-budget.md for the default live allowance. Earlier measurements describe their historical configurations. |  |
+| [Learn/apply tracing for conventional F4: does a trace transfer? (#1190, laptop stage)](f4-tracing.md) | #1190 | pending. Trace replay transferred on the tested same-shaped systems. The end-to-end repeated-solve comparison remains open. | traces transfer. |
+| [Randomized zero tests in a signature engine: error bounds and the failure model (#1309)](false-zero-bound.md) | #1309 | reference. Error bounds and fault-injection evidence for randomized zero tests. | theorems with proofs, one fault-injection experiment, a prior-art pass. |
+| [Fast univariate algorithms: the wide-field root of unity, and what each stage costs](fast-univariate.md) | #10 | adopted. The note records the measured production crossovers and preserves the individual rejected alternatives. |  |
+| [Field arithmetic specialization: which reduction per width (H14, #270)](field-arithmetic-specialization.md) | #270 | adopted. Canonical residues for the selected word-size fields and prepared-factor Shoup scatter for eligible 62-bit fields passed their gates. |  |
+| [Field operations, transforms and polynomials against arkworks: a laptop development read (#1364)](field-ops-vs-arkworks.md) | #1364 | pending. The development comparison awaits the pinned bench-host read. |  |
+| [The concurrent forward kernel at one CPU: the same arithmetic as the serial kernel (#894)](forward-kernel-one-cpu.md) | #894 | rejected. The concurrent algorithm does the same work at one worker, so the worker clamp stands. |  |
+| [GF(2) point solving by enumeration: the bounded crossbred prototype (#1156)](gf2-point-solving.md) | #1156 | pending the optional performance gate. The merged prototype stays opt-in and the gate is unscheduled. | implemented and tested, 2026-11-25. |
+| [Packing only the residual columns over GF(2) (#1077)](gf2-residual-packing.md) | #1077 | adopted with eager tails. Lazy tail construction was rejected. |  |
+| [Giac modular basis adapter and acceptance cohort (#740)](giac-comparand.md) | #740 | adopted for the bounded modular grevlex task. MQ and Cyclic answers verified, while Katsura-11 hit the time cap. |  |
+| [GPU F4: the Type V record, and whether Zeebra's matrices give a dense kernel anything to do](gpu-f4.md) | #225 | rejected for GPU rental on the tested inputs. The residual timing did not clear the CPU-side gate. |  |
+| [GPU suitability of Zeebra's kernels: runtime share and arithmetic intensity, per field width (#86)](gpu-kernel-classification.md) | #86 | rejected for GPU offload on the measured public workloads. No kernel met both E4 filters. |  |
+| [Graeffe root finding: the published algorithm, the degree it consumes, and whether Zeebra's NTT is access-bound](graeffe-root-finding.md) | #10 | reference. Records the Graeffe derivation, access-cost measurements and root-finding evidence. |  |
+| [Griffin and the Algebraic FreeLunch: what a free Gröbner basis costs Zeebra](griffin-freelunch.md) | #10 | adopted for weighted monomial order support. The measured fixture and the corrected tie-break are recorded in §10. |  |
+| [grobx 0.202.1 against 0.155.1, and against Zeebra with threads on both sides (#1549)](grobx-0202-read.md) | #1549 | adopted. Pin 0.202.1 and use its native exact-reduction arm for exact comparisons. |  |
+| [The pinned grobx comparand (#683)](grobx-comparand.md) | #683 | superseded by grobx-0202-read.md for the current engine pin, native exact arm and threading capability. |  |
+| [Grobx randomization attribution and exact-acceptance cost (#714)](grobx-randomization.md) | #714 | rejected for the tested residual-audit integration. Exact production integration remains deferred. |  |
+| [Grobx and Zeebra trajectory attribution (#713)](grobx-trajectory.md) | #713 | reference. The trajectory measurements distinguish work volume and layout hypotheses and define follow-up experiments. |  |
+| [The 348x against Groebner.jl, decomposed: three factors, and only one of them is §6's](groebner-jl-gap.md) | #10 | reference. Measures the stage and work split and corrects the earlier source-study ranking. |  |
+| [Groebner.jl 0.10.11: monomial encodings, the hashtable, and learn/apply traces](groebner-jl-implementation.md) | #265 | superseded by groebner-jl-gap.md for the optimization priority ranking in §7. |  |
+| [A pinned sdiehl/groebner F4 comparand (#678)](groebner-rs-comparand.md) | #678 | adopted as a pinned subprocess comparand on the verified public controls. |  |
+| [A heap multiply route: ordered output, measured against the caller's sort (#443)](heap-multiply.md) | #443 | rejected for automatic dispatch. The ordered heap route is available explicitly. |  |
+| [Hilbert-count acceptance of randomized zero tests: soundness (#1038)](hilbert-count-acceptance.md) | #1038 | adopted as an opt-in conventional F4 route for the certified cases proved here. | proof note and harness complete, 2026-11-22. |
+| [A Hilbert-driven cap, against a cap chosen without one](hilbert-driven.md) | #10 | rejected as a default. Limiting saved memory but failed to beat the fixed cap, and deferral regressed structured inputs. |  |
+| [The semiregular Hilbert model against the measurement](hilbert-functions.md) | #74 | reference. Derives and validates the series computations and measures prediction errors. |  |
+| [Structural input features: incidence, the linear part, supports and leading monomials (#1009)](input-features.md) | #1009 | reference. The extraction census applies the cost stop rule and moves four of seven feature extractors to follow-up research. | definitions (§1–§7), the measured extraction-cost table (§8), the coverage summary of the pilot panel (§9) and the stop-condition verdicts (§10). |
+| [Inside final interreduction: which half, and what the reductions actually cost](interreduction-cost.md) | #10 | adopted in parts. The later cohort moved both defaults in §3h.4, with the other route decisions scoped in their sections. |  |
+| [A dense tail store over irreducible monomials: counted, and not prototyped (#1198)](irreducible-tail-store.md) | #1198 | rejected. The measured reuse failed the prototype gate. | Steps 1 and 2 complete. |
+| [Lazy, signature-safe updates for a tail-reduced reductor store (#1197)](lazy-reductor-updates.md) | #1197 | rejected for adopting the store on these shapes. Lazy upkeep reduces update volume but leaves the net verdict negative. | done. |
+| [Lex and point-solving route selection against grobx's faster lex route (#1188, laptop stage)](lex-route-selection.md) | #1188 | pending. The candidate rule and task contract await the pinned read. | Laptop stage only. |
+| [Linear algebra against FFLAS-FFPACK, SpaSM, M4RI and FLINT (#1209, laptop stage)](linear-algebra-comparands.md) | #1209 | pending. The harness and verification are ready for the pinned comparison. | laptop development stage, 2026-11-28. |
+| [Inputs with many linear generators: common in reaction networks, with no gain on a large one (#1431)](linear-generator-inputs.md) | #1431 | rejected for a substitution stage on the measured evidence. The larger solves offered no useful saving under the shipping dispatch. |  |
+| [M27-D: defer an additional solver prototype](m27-algorithm-decision.md) | #457 | rejected for a further algorithmic prototype on the retained evidence. |  |
+| [The M27 baseline: what is on record, at which commit, and what it may be divided by](m27-baseline.md) | #451 | reference. Frozen denominator and provenance for M27 comparisons. |  |
+| [M28 current whole-route baseline (#751)](m28-current-baseline.md) | #751 | reference. The current cohort and the historical windows support separate comparisons. | current cohort at `2ec9d3af` retained: pilot 6/6 and a complete native window 4 at 75/75 (five repetitions of every cell, #788). |
+| [M29 frozen baseline and 16-worker F4 cost model (#834)](m29-baseline-cost-model.md) | #834 | reference. The quiet campaign supplies the frozen cost model and replaces the first pass within this note. |  |
+| [M29-C1: where the grobx gap is on Eco-12 and MQ11 at current code (#835)](m29-grobx-attribution.md) | #835 | reference. Work attribution and ceilings for M29, including the rejection of the tested Hilbert C2 route. |  |
+| [The one-worker drift between the M30 freeze and final `main` (#890)](m30-one-worker-drift.md) | #890 | rejected for changing the closure. The confirmed Eco regression stayed within the one-worker guard. |  |
+| [M30-P2: deterministic parallel monomial interning and dispatch (#860), integrated by #861](m30-parallel-interning.md) | #860, #861 | adopted. Parallel symbolic interning shipped as the conventional F4 default after the RSS gate. |  |
+| [M30 competitive measurement protocol (#855)](m30-protocol.md) | #855 | reference. Defines the M30 comparison identities, timing and budget rules. |  |
+| [M30-S3: bounded signature-F4 prototype — results (#857)](m30-sigf4-prototype.md) | #857 | rejected under M30's entry gate. Both bounded designs agreed algebraically and neither met that milestone's speed threshold. | complete, 2026-11-17. |
+| [M30-S1: grobx signature F4 on, off and without handover (#716)](m30-signature-attribution.md) | #716 | reference. The narrow A1 pass on Eco-12 justified a design study under a separate gate. |  |
+| [M30-P1: post-M29 symbolic preprocessing cost model and Amdahl ceiling (#859)](m30-symbolic-cost-model.md) | #859 | reference. The measured ceilings and bottleneck attribution informed the parallel interning experiment. |  |
+| [Symbolic preprocessing after #861: what is left (#888)](m30-symbolic-remainder.md) | #861, #888 | rejected. Neither remaining serial stage met the threshold for another implementation. |  |
+| [M31-0: baseline, protocol and signature-F4 performance model (#901)](m31-baseline.md) | #901 | reference. Frozen baseline, replay inputs and stage data for the M31 gates. | complete, 2026-11-18. |
+| [M31-S1: signature-safe parallel elimination of the cross-target cascade (#902)](m31-parallel-signature-elimination.md) | #902 | adopted. The prereduce-and-claim schedule passed the follow-up gate recorded in m31-sigf4-parallel.md. | complete, 2026-11-18. |
+| [M31-S4: pre-solve dispatch and opt-in qualification of signature F4 (#905)](m31-sigf4-dispatch.md) | #905 | superseded by m40-d-default-engine.md for the decision to leave signature dispatch opt-in only. | complete, 2026-11-18. |
+| [M31-S2: parallel signature cascade, prereduce + claim (#904)](m31-sigf4-parallel.md) | #904 | adopted behind the experimental switch after Gate B passed. | complete, 2026-11-18. |
+| [M31-S3: signature-F4 serial overhead — results (#903)](m31-sigf4-serial.md) | #903 | adopted. Interreduction, bookkeeping and symbolic changes passed and merged in order. | measured, 2026-11-18. |
+| [M32-S2: adaptive algorithm and worker-count selection (#927)](m32-adaptive-dispatch.md) | #927 | adopted with revisions. The original crossover was replaced by the later term-count rule documented in the addendum. | complete, 2026-11-19. |
+| [M32-0: baseline, corpus pin and signature-F4 performance model (#939)](m32-baseline.md) | #939 | reference. Frozen F0 comparison, held-out admission and stage split for M32. | complete, 2026-11-19 (#939 deliverables 1–6; #934 and #935 within it). |
+| [M32-S1a: parallel signature-aware symbolic preprocessing — design, correctness and ceiling (#933)](m32-parallel-symbolic.md) | #933 | rejected at Gate S. The retained M32 implementation still missed Noon-7 after the fix pass. | design selected and argued (§2, §3) before any implementation, 2026-11-19. |
+| [M32-Q: qualification of the adaptive graded path (#941)](m32-qualification.md) | #941 | superseded by m40-d-default-engine.md for the default-engine decision. The M32 Gate Q failure remains a historical result. | complete, 2026-11-20. |
+| [M32-S3: signature-basis growth and bookkeeping (#936)](m32-signature-basis-growth.md) | #936 | rejected. The safe bookkeeping options missed Gate G. | complete, 2026-11-19. |
+| [M33-0: F0 baseline cohort, competitive scoreboard and cost model (#966)](m33-baseline.md) | #966 | reference. Frozen M33 baseline, comparand identities and timed-region data. | complete, 2026-11-21 (#966 deliverables 6–9). |
+| [M33-G1: where the one-worker gap to grobx lives on wide primes (#970)](m33-grobx-attribution.md) | #970 | reference. Attributes the grobx gap and ranks candidates for Gate A. | complete, 2026-11-21. |
+| [M33-M1: where the equal-worker gap to msolve lives (#972)](m33-msolve-attribution.md) | #972 | reference. Attributes the msolve gap to both work and per-product cost and records the FL sweep. | complete, 2026-11-21. |
+| [M33-Q: qualifying F2 against F0](m33-qualification.md) | #998 | superseded by the M33 integration record for the final qualification decision. |  |
+| [M33-M2: bounded small-prime experiments (#973)](m33-small-prime-experiments.md) | #973 | rejected. Parallel final interreduction stopped at the M33 go rule on Katsura-11. The other candidate was deferred. |  |
+| [M33-G2: bounded wide-field one-worker experiments (#971)](m33-wide-experiments.md) | #971 | adopted. M33 took both wide-field changes, with the run-wide table's MQ11 miss recorded. | candidate 1 measured at Gate B and Gate C, 2026-11-21; Gate C fails on one cell (§6). |
+| [M34 Gate H: portfolio complementarity and selection headroom (#1012)](m34-gate-h.md) | #1012 | rejected. No tested configuration passed the general-selector gate. |  |
+| [M34 candidate qualification (G2)](m34-qualification.md) | #1011 | reference. Records candidate admissions and the separate rejection of the fewest-terms/FL candidate. |  |
+| [M34 adaptive-selection findings and next-stage recommendation (#1015)](m34-selection-findings.md) | #1015 | rejected. The measured portfolio does not justify building a general selector. | complete, 2026-11-25. |
+| [M35-A: Z0, the M35 panel and the one-worker gap to grobx (#1162)](m35-baseline.md) | #1162 | reference. Records the M35 baseline, declared panel and candidate bounds. |  |
+| [M35's remaining gap to grobx: Eco, Chandrasekhar-H 14 and resident memory (#1272)](m35-gap-profile.md) | #1272 | reference. Counts the M35 work and memory gap and bounds candidate gains. |  |
+| [M35-H: signature pair bookkeeping, laptop stage (#1185)](m35-pair-bookkeeping.md) | #1185 | adopted. Ratio ranks and query-first Koszul insertion landed. Base divisors and the triangle variants stayed out. |  |
+| [Signature prefix, then Monte Carlo F4: the handover is rejected (#1324)](m36-handover.md) | #1324 | rejected. The handover failed the development count at every tested boundary. | M36 package D. |
+| [The M36 panel (#1333)](m36-panel.md) | #1333 | reference. Records the M36 panel and its selection rules. |  |
+| [Randomized point solving: an option, not the default (#1327)](m36-point-solving.md) | #1327 | rejected. The randomized point pipeline misses the default-adoption gate. The opt-in path remains. | M36 package H, laptop stage. |
+| [Cheaper Monte Carlo screening: census, promotion and block policy (#1322)](m36-screening-census.md) | #1322 | adopted. Leading-row promotion and the blocking policy landed. The M36 baseline separately closes the work package's timing gate. | M36 package B, laptop stage complete. |
+| [M36 at Z0: the five scores on the development rows (#1321)](m36-z0-scores.md) | #1321 | rejected. The M36 baseline fails the go rule for more screening work and the parallel probabilistic gate. | M36 package A. |
+| [Conventional F4's accumulator share, and the 64-bit lane (#1409)](m37-f4-accumulator-profile.md) | #1409 | pending. The conventional F4 64-bit lane is opt-in pending a pinned read and memory bound. | the laptop stage. |
+| [The handover on dense MQ at 64-bit primes: the count earns a pinned read, and the read rejects it (#1417)](m37-handover-64-bit.md) | #1417 | rejected. The pinned read favors exact signature F4 over every tested handover at 64 bits. | M37 package E. |
+| [Id-backed signature-basis terms: the default decision (#1240)](m37-id-terms-default.md) | #1240 | adopted. Id-backed terms are on by default. | M37 package D. |
+| [M37 B1, step 1: what the 31-bit lane converts and what stays off it (#1414)](m37-lane-conversion-count.md) | #1414 | rejected. The conversion and off-lane shares miss the threshold for per-call coefficient work. | count done, 2026-12-01. |
+| [Linear generators across the corpora: a count, and what substituting them does (#1421)](m37-linear-generator-count.md) | #1421 | rejected. Linear substitution did not earn a stage within M37. Broader cohorts were studied separately. |  |
+| [Noon-9 against Noon-10: where the reversal comes from (#1416)](m37-noon-9-attribution.md) | #1416 | reference. Attributes Noon-9 to symbolic preprocessing and motivates the reducer-search follow-up. | M37 package C. |
+| [The reduced basis as rows over shared columns, and the library's peak (#1342)](m37-output-type.md) | #1342 | adopted. ColumnBasis ships as an additive output type. | M37 package D. |
+| [The reducer search's lead index (#1434)](m37-reducer-index.md) | #1434 | adopted. The lead index for reducer search is on by default. | M37 package C. |
+| [Reducer rows that share their element's coefficients (#1415, steps 2 and 3)](m37-reducer-row-coefficients.md) | #1415 | adopted. Shared reducer-row coefficients are on by default after the re-count and pinned read. | M37 package D. |
+| [Row coefficients that duplicate a basis element's, and what holds the library's peak (#1415, step 1)](m37-row-coefficient-count.md) | #1415 | superseded by the reducer-row coefficient re-count and adoption. | M37 package D, the count before the prototype. |
+| [A per-row sketch zero test in the signature engine: counted, and the go rule is met (#1184 item 2)](m37-row-zero-test-count.md) | #1184 | superseded by the row zero-test prototype's timing decision for the original build. The count still supports the lane follow-up. | M37 package E, the count, 2026-12-02. |
+| [The sketch zero test in the signature engine: prototype and development read (#1184 item 2)](m37-row-zero-test.md) | #1184 | rejected. The tested prototype misses the 31-bit timing gate and loses at 16 workers. | M37 package E, the prototype, 2026-12-02. |
+| [A lane-form sketch, a gate Eco passes, and the windowed test (#1496, laptop stage)](m37-sketch-lane-kernel.md) | #1496 | superseded by the one-worker sketch port, which records the revised scope and gate. | M37 package E, the laptop stage of #1496, 2026-12-02. |
+| [M37 B, corrective iteration, step 1: the 31-bit lane's sparse arm in consecutive runs (#1438)](m37-sparse-arm-runs.md) | #1438 | rejected. The sparse-arm run bound supports a gain on at most one family, short of the two-family adoption rule. | census done, 2026-12-01. |
+| [M37 at Z0: the scores, the memory baseline and the row targets (#1424)](m37-z0-scores.md) | #1424 | reference. Records the M37 score and memory baselines. | M37 package A. |
+| [M38 A, laptop stage: the 31-bit call counted against grobx, and grobx's 31-bit row update (#1567)](m38-31bit-counts.md) | #1567 | reference. Counts work at matched primes and provides inputs to the bench-host attribution. | counts and source read done, 2026-12-03. |
+| [Eco-13's peak after shared coefficients: two-byte reducer columns (#1542)](m38-eco13-peak.md) | #1542 | pending. The two-byte column switch is opt-in. The 64-bit heap result needs pinned validation and the 31-bit design misses its cut. | laptop stage done, 2026-12-03. |
+| [M38 package G: grobx at 4 and 8 threads, its bounded checker, and a GF(65521) column (#1566)](m38-g-reads.md) | #1566 | reference. Records the grobx scaling and small-prime comparisons. The bounded-checker session was void. |  |
+| [M38 R, step 1: runs of 4 to 7 and the per-run overhead of a segmented pivot (#1584)](m38-lane-run-overhead.md) | #1584 | rejected. Short runs cannot amortize the per-run overhead under the go rule. | count done, 2026-12-03. |
+| [M38 N, laptop stage: pair and syzygy bookkeeping at 31 bits (#1570)](m38-n-bookkeeping.md) | #1570 | rejected. The bitset bookkeeping switch stays off after the M38 stage-share go rule failed. | laptop stage done, 2026-12-03. |
+| [M38 N, laptop stage: final interreduction on lane words at 31 bits (#1571)](m38-n-interreduction.md) | #1571 | rejected. The 31-bit interreduction lane stays off after only dense MQ met the M38 go rule. | laptop stage done, 2026-12-03. |
+| [M38 N: symbolic preprocessing at 31 bits, and packed monomial keys (#1569)](m38-n-symbolic.md) | #1569 | rejected. Packed symbolic keys missed the pinned adoption bar. | done, 2026-12-04. |
+| [The sketch zero test on `main`, one worker only (#1496, laptop stage)](m38-sketch-one-worker.md) | #1496 | pending. The one-worker sketch port is opt-in pending the pinned timing gate. | M38 nice-to-have (#1565), the laptop stage of #1496 after the owner's decision of 2026-12-02, 2026-12-03. |
+| [M38 S, step 1: a standalone screen of the 31-bit sparse arm's step (#1572)](m38-sparse-arm-screen.md) | #1572 | rejected. No sparse-arm variant earned an engine build on the bench-host screen. | read on the bench host, 2026-12-04 (§7). |
+| [M38 A, bench host: Z0, and the 31-bit call attributed by stage against grobx (#1568)](m38-stage-attribution.md) | #1568 | reference. Records the M38 baseline and the stage attribution used to screen the candidates. | done, 2026-12-03. |
+| [M39 A: Z0, its scores, and X31's baseline (#1605, #1599)](m39-a-z0.md) | #1605, #1599 | reference. Records the M39 baseline and its development scores. | done, 2026-12-05. |
+| [M39 B: the four-row band (#1607)](m39-b-band.md) | #1607 | adopted. The clean build re-read passed the gate for the four-row band. | re-read 2026-12-05 with every arm built without incremental compilation. |
+| [M39 C: the band census (#1606)](m39-band-census.md) | #1606 | reference. Counts shared reducer reads and supplies the basis for the band build's go rule. | counted 2026-12-04. |
+| [M39 T: the worker-scaling deficit against grobx, by stage (#1609)](m39-t-scaling-attribution.md) | #1609 | reference. Attributes the M39 scaling gap across serial and team stages. | done, 2026-12-05. |
+| [M39 U: the flat row-reuse buffer at 2³¹ − 1, with and without packed keys (#1608)](m39-u-flat-reuse.md) | #1608 | rejected. The flat-row reuse switch cleared the off-arm check but missed the speed gate. | closed, 2026-12-05. |
+| [M40 A: Z0, its scores, the X31 and X64 grids, and the stage table (#1651)](m40-a-z0.md) | #1651 | reference. Records the M40 baseline and stage table with the band enabled. | done, 2026-12-05. |
+| [M40 D: one default engine, the deciding read (#1354)](m40-d-default-engine.md) | #1354 | adopted. Signature F4 became the default graded engine. | done, 2026-12-06. |
+| [M40 N: final interreduction on the team (#1655)](m40-n-interreduction-team.md) | #1655 | adopted. Final interreduction runs on the existing worker team. | read 2026-12-06; adopted under plan §6. |
 | [M41 A: Z0 at workstation scale, the first frontier table and the scores (#1732)](m41-a-z0.md) | #1732 | reference. Z0 is `8acc419b`. | done, 2026-12-08. |
 | [M41 C: the stage table at 32 and 64 workers (#1733)](m41-c-stage-table.md) | #1733 | reference. Package B's go rule is not met; package M's is met on three rows by a | done, 2026-12-09. |
 | [M41 R8, a coupled Poseidon2 AIR witness relation (#1746)](m41-coupled-air.md) | #1746 | reference. |  |
 | [M41 laptop controls for square MQ, planted MQ, bilinear and Katsura conversion (#1443, #1449, #1450, #1452)](m41-laptop-controls.md) | #1443, #1449, #1450, #1452 | reference. |  |
-| [M4GB/M5GB reference comparison on dense overdetermined MQ (#1030)](m4gb-m5gb-reference.md) | #1030 |  | decided, reject (§8). |
-| [M5GB, the authors' implementation, on ordinary prime-field ideals (#1165)](m5gb-paper-reference.md) | #1165 |  | laptop stage done. |
-| [The register tile in `Matrix`'s `Mul`: every shape that was swept, and what each one measured](matmul-register-tiling.md) | #496 |  |  |
-| [Exact ideal-membership witness feasibility](membership-witnesses.md) |  |  |  |
-| [Mid-run interreduction when a degree-1 element joins (#1422)](midrun-interreduction-degree-one.md) | #1422 |  | Counted. |
-| [The gamba MinRank fixtures: parameter convention and admission](minrank-fixtures.md) | #1451 |  |  |
-| [Modular composition and the Frobenius step of univariate factoring (#271)](modular-composition.md) | #271 |  |  |
-| [Cached monomial degrees: the stage gate rejects adoption](monomial-degree.md) | #317 |  |  |
-| [Fixed small powers in monomial evaluation (#632)](monomial-evaluation.md) | #632 |  |  |
-| [Monomial order width in F4 column sorting](monomial-order-width.md) | #306 |  |  |
-| [Monomial-table probes re-taken on M38's `main`: counts, prefetch behind a switch (#1410)](monomial-table-probes-m38.md) | #1410 |  | laptop stage, 2026-12-03. |
-| [Monomial-table lookups: probe study and a batched-probe prototype (#1410)](monomial-table-probes.md) | #1410 |  | study and two prototypes, 2026-12-01. |
-| [Monte Carlo zero skipping in conventional F4: bound, contract, development counts (#1184)](monte-carlo-zero-skipping.md) | #1184 |  | laptop-dev stage, 2026-11-27. |
-| [Dedicated Montgomery squaring for the 4-limb fields (#1365)](montgomery-squaring.md) | #1365 |  |  |
-| [MQ solver comparison methodology, and the F4 baseline column](mq-comparison-methodology.md) | #668 |  |  |
-| [Current-default MQ10 profile (#709)](mq10-current-profile.md) | #709 |  |  |
-| [The msolve gap on `mq-random-10`, decomposed by work counts (#737)](msolve-gap.md) | #737 |  |  |
-| [msolve 0.11.0: what it actually does, and which of it Zeebra may reimplement](msolve-implementation.md) | #505 |  |  |
-| [msolve `-l 42` at 2³¹ − 1 returns a smaller ideal's basis where `rand()` is Park–Miller (#1593)](msolve-l42-mersenne31.md) | #1593 |  |  |
-| [The work gap to msolve at small primes, by degree (#1352, item 1)](msolve-small-prime-work.md) | #1352 |  |  |
-| [Multicore NTT: caller and crossover gate (#732)](multicore-ntt.md) | #732 |  |  |
-| [Multirow sparse pivot reuse, separated from SIMD (#715)](multirow-reuse.md) | #715 |  |  |
-| [The multivariate GCD routes, measured: each is the fastest somewhere, and the default is the one that always answers](multivariate-gcd.md) | #505 |  |  |
-| [Mutants: measured, and why no mechanism follows](mutants.md) | #74 |  |  |
-| [A narrow shape set for development builds of the harness (#1574)](narrow-shape-set.md) | #1574 |  |  |
-| [Order conversion: eight alternatives, and a no-go narrowed rather than reversed](order-conversion.md) | #368 |  |  |
-| [Critical-pair order, and batch size, measured apart](pair-scheduling.md) | #74 |  |  |
-| [Adaptive parallel F4 forward elimination (#752)](parallel-forward.md) | #752 |  |  |
-| [The retained M32 parallel symbolic stage: port cost against current `sigf4` (#1040, step 1)](parallel-symbolic-port-cost.md) | #1040 |  |  |
-| [Point-solving feasibility screen: hybrid, crossbred, XL + block Wiedemann (#1041)](point-solving-screen.md) | #1041 |  | complete, 2026-11-25. |
-| [Change of order through a polynomial matrix: no-go for the Hermite route, and the operators Zeebra builds without needing them (#1191)](polymatrix-change-of-order.md) | #1191 |  | Complete. |
-| [Probabilistic mechanisms in Gröbner engines beyond block combinations: survey and M36 dispositions (#1288)](probabilistic-mechanisms-survey.md) | #1288 |  | reading, 2026-11-29. |
-| [Public polynomial corpus: selection and verification](public-polynomial-corpus.md) |  |  |  |
-| [Bounded quotient spectra](quotient-spectra.md) | #686 |  |  |
-| [Exact acceptance for randomized zero skipping: the final check and the batch check (#955)](randomized-zero-acceptance.md) | #955 |  | laptop stage, 2026-11-28. |
-| [Moving measurement records to a separate repository: inventory and design (#1301)](records-repository.md) | #1301 |  |  |
-| [Reduced-multiple reuse census on the current routes (#1031)](reduced-multiple-reuse-census.md) | #1031 |  |  |
-| [A column scan in the signature engine's field reducer (#1407)](reducer-column-scan.md) | #1407 |  | shipped, on by default (`SigF4Options::column_scan`). |
-| [Typed-refusal fallback from conventional F4 to signature F4 (#1134)](refusal-fallback.md) | #1134 |  | complete, 2026-11-25. |
-| [Release profiles: build time against runtime (#1171)](release-profile.md) | #1171 |  |  |
-| [Residual backward parallelism after candidate selection (#730)](residual-backward.md) | #730 |  |  |
-| [The residual split: where an F4 batch's time goes, and a reordering that halves it](residual-split.md) |  |  |  |
-| [Elimination that is not a Gröbner basis: a resultant on the registered CICO slices](resultant-elimination.md) | #10 |  |  |
-| [Run-test census: what a signature zero test would skip in Zeebra's engine (#1296)](run-test-census.md) | #1296 |  | counted 2026-11-29. |
-| [Sagebrush at `86d9f1c7`: what the engine is, how mature it is, and what reuse would cost](sagebrush-implementation.md) | #266 |  |  |
-| [Sagebrush at the matched ISA floor (#520)](sagebrush-matched-isa.md) | #520 |  |  |
-| [SAT and algebra: baseline yes, backend won't-do, one hybrid deferred](sat-and-algebra.md) | #220 |  |  |
-| [Serial stages in the 16-worker arm, and the price of symbolic preprocessing (#827)](serial-stage-slowdown.md) | #827 |  |  |
-| [Can the signature engine stop once the polynomial basis is complete? (#946)](sigf4-early-stop-census.md) | #946 |  | complete, 2026-12-02. |
-| [Why the signature engine is 400× slower than F4 on `sd-hairer-2` (#1136)](sigf4-hairer2-attribution.md) | #1136 |  |  |
-| [Signature-basis terms as monomial-table ids (#1240), laptop stage](sigf4-id-terms.md) | #1240 |  |  |
-| [Newest-element rewriting on the signature route: panel count read (#1248)](sigf4-newest-rewrite-panel.md) | #1248 |  |  |
-| [Signature-based criteria: a ~2× ceiling, measured, and a won't-do](signature-based.md) | #223 |  |  |
-| [M30-S2: signature-compatible F4 — invariants, architecture and implementation RFC (#856)](signature-f4-rfc.md) | #856 |  | RFC, 2026-11-17. |
-| [Signature variants counted against the current engine (#1194)](signature-variants.md) | #1194 |  |  |
-| [Probabilistic zero tests in a signature engine: grobx's run test, the literature, Zeebra's failure model (#1287)](signature-zero-tests.md) | #1287 |  | reading and design, 2026-11-29. |
-| [Faugère's `Simplify` (reduced-row reuse across F4 batches): deferred](simplify-reducer-reuse.md) | #835 |  |  |
-| [Reading Singular's engine: six things it does that Zeebra does not](singular-engine-notes.md) | #10 |  |  |
-| [The scored small-prime panel against msolve and Singular: declaration (#1351)](small-prime-panel.md) | #1351 |  |  |
-| [One sort per element type: the harness's sort copies (#1546)](sort-copies.md) | #1546 |  |  |
-| [Sparse matvec throughput per field: the CPU baseline](sparse-matvec-throughput.md) |  |  |  |
-| [Sparse (toric) Gröbner bases: feasibility on Zeebra's inputs (#1035)](sparse-toric-feasibility.md) | #1035 |  | complete, 2026-11-25. |
-| [Specialized Gröbner engines: what gb, GBLA, OpenF4, MathicGB, Macaulay2, CoCoALib and Giac add](specialized-gb-engines.md) | #267 |  |  |
-| [The symbolic-split instrument's own overhead, and which notes it touched (#1576)](split-instrument-per-row-vector.md) | #1576 |  |  |
-| [Strategy selection: what the planner optimizes, measured (#273)](strategy-selection.md) | #273 |  |  |
-| [Controlled cryptanalytic experiments: dimension, variable order, affine elimination](structure-experiments.md) | #74 |  |  |
-| [Structured Sylvester computation: five axes, and the one with an exponent in it](structured-sylvester.md) | #10 |  |  |
-| [The pinned sylvester F4 comparand (#684)](sylvester-comparand.md) | #684 |  |  |
-| [Why MQ10 symbolic preprocessing is larger than msolve's (#742)](symbolic-attribution.md) | #742 |  |  |
-| [Live symbolic ordering and exact pair-multiple deduplication (#753)](symbolic-live-policy.md) | #753 |  |  |
-| [Univariate primitives against FLINT and NTL, one primitive at a time](univariate-primitives-comparison.md) | #1206 |  |  |
-| [Waiting-row scheduler feasibility (#729)](waiting-row-scheduler.md) | #729 |  |  |
-| [Weight vectors: inputs that already are a basis, and weighted grading (#1192, laptop stage)](weight-vector-detector.md) | #1192 |  | laptop stage complete, 2026-11-27. |
-| [Stopping the Wiedemann sequence early on a stable short recurrence (#1274)](wiedemann-early-stop.md) | #1274 |  | Implemented (step 3 of #1264). |
-| [Wiedemann and Krylov methods: won't-do for F4, superseded deferral for FGLM](wiedemann-krylov.md) | #368 |  |  |
-| [The Wiedemann route builds only the last operator (#1233, laptop stage)](wiedemann-last-operator.md) | #1233 |  |  |
-| [M34 WP E: the certified-Wiedemann lex pipeline against pinned grobx's lex route (#1039, M-5)](wiedemann-pipeline-vs-grobx.md) | #1039 |  | Complete. |
-| [Persistent workers: dispatch is cheaper, small border batches still bind (#592)](worker-pool.md) | #592 |  |  |
-| [Splitting the crate into a workspace: design note (#1302)](workspace-split.md) | #1302 |  |  |
-| [XL and block Wiedemann: a differently-posed problem, priced from construction](xl-block-wiedemann.md) | #668 |  |  |
+| [M4GB/M5GB reference comparison on dense overdetermined MQ (#1030)](m4gb-m5gb-reference.md) | #1030 | rejected. The held-out read and mechanism attribution did not support a Zeebra M4GB build. | decided, reject (§8). |
+| [M5GB, the authors' implementation, on ordinary prime-field ideals (#1165)](m5gb-paper-reference.md) | #1165 | pending. The authors' M5GB is conditionally eligible as a comparand and awaits bench-host qualification. | laptop stage done. |
+| [The register tile in `Matrix`'s `Mul`: every shape that was swept, and what each one measured](matmul-register-tiling.md) | #496 | rejected. Larger register tiles missed the gate, so the 2×8 kernel stays shipped. |  |
+| [Exact ideal-membership witness feasibility](membership-witnesses.md) |  | adopted. The bounded exact membership-witness verifier ships. |  |
+| [Mid-run interreduction when a degree-1 element joins (#1422)](midrun-interreduction-degree-one.md) | #1422 | rejected. No tested row met the count gate for midrun interreduction at degree one. | Counted. |
+| [The gamba MinRank fixtures: parameter convention and admission](minrank-fixtures.md) | #1451 | adopted. The published GF(32003) MinRank fixtures are admitted with their lineage and exposure recorded. |  |
+| [Modular composition and the Frobenius step of univariate factoring (#271)](modular-composition.md) | #271 | adopted. Modular composition ships and the measured Frobenius routes are used by factorization and irreducibility. |  |
+| [Cached monomial degrees: the stage gate rejects adoption](monomial-degree.md) | #317 | rejected. The public cached-degree monomial missed the end-to-end gain threshold. |  |
+| [Fixed small powers in monomial evaluation (#632)](monomial-evaluation.md) | #632 | adopted. Monomial evaluation uses explicit addition chains through exponent five. |  |
+| [Monomial order width in F4 column sorting](monomial-order-width.md) | #306 | reference. Measures enum-width cost at one column-sort call site. |  |
+| [Monomial-table probes re-taken on M38's `main`: counts, prefetch behind a switch (#1410)](monomial-table-probes-m38.md) | #1410 | pending. The rolling prefetch arms still need the issue's 16-worker pinned test. | laptop stage, 2026-12-03. |
+| [Monomial-table lookups: probe study and a batched-probe prototype (#1410)](monomial-table-probes.md) | #1410 | superseded by the M38 monomial-table probe study for the current representation and rolling-prefetch gate. | study and two prototypes, 2026-12-01. |
+| [Monte Carlo zero skipping in conventional F4: bound, contract, development counts (#1184)](monte-carlo-zero-skipping.md) | #1184 | superseded by the shipped false-zero bound and the revised screening census for the original bound and screening timings. | laptop-dev stage, 2026-11-27. |
+| [Dedicated Montgomery squaring for the 4-limb fields (#1365)](montgomery-squaring.md) | #1365 | adopted. Montgomery squaring uses the dedicated eight-limb square. |  |
+| [MQ solver comparison methodology, and the F4 baseline column](mq-comparison-methodology.md) | #668 | reference. Records the comparison protocol for unlike MQ solver outputs. |  |
+| [Current-default MQ10 profile (#709)](mq10-current-profile.md) | #709 | reference — historical F4 elimination profile |  |
+| [The msolve gap on `mq-random-10`, decomposed by work counts (#737)](msolve-gap.md) | #737 | superseded by msolve-small-prime-work.md for work counts and stage priorities |  |
+| [msolve 0.11.0: what it actually does, and which of it Zeebra may reimplement](msolve-implementation.md) | #505 | reference — implementation survey and historical F4 experiments |  |
+| [msolve `-l 42` at 2³¹ − 1 returns a smaller ideal's basis where `rand()` is Park–Miller (#1593)](msolve-l42-mersenne31.md) | #1593 | adopted — the panel refuses the affected arm on Park–Miller hosts |  |
+| [The work gap to msolve at small primes, by degree (#1352, item 1)](msolve-small-prime-work.md) | #1352 | reference — per-degree work attribution |  |
+| [Multicore NTT: caller and crossover gate (#732)](multicore-ntt.md) | #732 | pending — keep serial dispatch until caller and scheduling costs justify a prototype |  |
+| [Multirow sparse pivot reuse, separated from SIMD (#715)](multirow-reuse.md) | #715 | rejected — four-row scalar reuse missed the gain threshold |  |
+| [The multivariate GCD routes, measured: each is the fastest somewhere, and the default is the one that always answers](multivariate-gcd.md) | #505 | rejected — no solver-driven multivariate dispatcher for the audited call graph |  |
+| [Mutants: measured, and why no mechanism follows](mutants.md) | #74 | rejected — existing selection already prioritizes the useful pairs |  |
+| [A narrow shape set for development builds of the harness (#1574)](narrow-shape-set.md) | #1574 | adopted — opt-in narrow development build |  |
+| [Order conversion: eight alternatives, and a no-go narrowed rather than reversed](order-conversion.md) | #368 | superseded by certified-wiedemann.md for certified scalar conversion |  |
+| [Critical-pair order, and batch size, measured apart](pair-scheduling.md) | #74 | rejected — no default change to pair or reducer ordering |  |
+| [Adaptive parallel F4 forward elimination (#752)](parallel-forward.md) | #752 | adopted — gated forward parallelism in recommended F4 |  |
+| [The retained M32 parallel symbolic stage: port cost against current `sigf4` (#1040, step 1)](parallel-symbolic-port-cost.md) | #1040 | pending — a parallel closure redesign needs a current stage read |  |
+| [Point-solving feasibility screen: hybrid, crossbred, XL + block Wiedemann (#1041)](point-solving-screen.md) | #1041 | superseded by gf2-point-solving.md for the GF(2) prototype and gate | complete, 2026-11-25. |
+| [Change of order through a polynomial matrix: no-go for the Hermite route, and the operators Zeebra builds without needing them (#1191)](polymatrix-change-of-order.md) | #1191 | rejected — no Hermite prototype at the measured frontier | Complete. |
+| [Probabilistic mechanisms in Gröbner engines beyond block combinations: survey and M36 dispositions (#1288)](probabilistic-mechanisms-survey.md) | #1288 | superseded by run-test-census.md for the signature run-test recommendation | reading, 2026-11-29. |
+| [Public polynomial corpus: selection and verification](public-polynomial-corpus.md) |  | adopted — six opt-in instances independently verified |  |
+| [Bounded quotient spectra](quotient-spectra.md) | #686 | adopted — bounded quotient-operator polynomials |  |
+| [Exact acceptance for randomized zero skipping: the final check and the batch check (#955)](randomized-zero-acceptance.md) | #955 | rejected — exact final and batch checks cost too much on the measured rows | laptop stage, 2026-11-28. |
+| [Moving measurement records to a separate repository: inventory and design (#1301)](records-repository.md) | #1301 | pending — migration awaits an owner decision |  |
+| [Reduced-multiple reuse census on the current routes (#1031)](reduced-multiple-reuse-census.md) | #1031 | rejected — the counterfactual does not support the prototype |  |
+| [A column scan in the signature engine's field reducer (#1407)](reducer-column-scan.md) | #1407 | adopted — default signature field-reducer column scan | shipped, on by default (`SigF4Options::column_scan`). |
+| [Typed-refusal fallback from conventional F4 to signature F4 (#1134)](refusal-fallback.md) | #1134 | rejected — no out-of-sample support for qualification | complete, 2026-11-25. |
+| [Release profiles: build time against runtime (#1171)](release-profile.md) | #1171 | adopted — thin LTO and 16 codegen units for the release profile |  |
+| [Residual backward parallelism after candidate selection (#730)](residual-backward.md) | #730 | rejected — no full-RREF scheduler for ordinary F4 |  |
+| [The residual split: where an F4 batch's time goes, and a reordering that halves it](residual-split.md) |  | adopted — opt-in Faugère–Lachartre ordering after correction |  |
+| [Elimination that is not a Gröbner basis: a resultant on the registered CICO slices](resultant-elimination.md) | #10 | reference — historical resultant experiments and their corrections |  |
+| [Run-test census: what a signature zero test would skip in Zeebra's engine (#1296)](run-test-census.md) | #1296 | rejected — signature run test missed its two-family gate | counted 2026-11-29. |
+| [Sagebrush at `86d9f1c7`: what the engine is, how mature it is, and what reuse would cost](sagebrush-implementation.md) | #266 | reference — source, maturity and licensing survey |  |
+| [Sagebrush at the matched ISA floor (#520)](sagebrush-matched-isa.md) | #520 | reference — matched-ISA cohort |  |
+| [SAT and algebra: baseline yes, backend won't-do, one hybrid deferred](sat-and-algebra.md) | #220 | rejected — in-process SAT backend; external SAT retained as an oracle |  |
+| [Serial stages in the 16-worker arm, and the price of symbolic preprocessing (#827)](serial-stage-slowdown.md) | #827 | reference — stage attribution and development comparisons |  |
+| [Can the signature engine stop once the polynomial basis is complete? (#946)](sigf4-early-stop-census.md) | #946 | rejected — general early stop missed the gate; coprime leads tracked separately | complete, 2026-12-02. |
+| [Why the signature engine is 400× slower than F4 on `sd-hairer-2` (#1136)](sigf4-hairer2-attribution.md) | #1136 | reference — scoped signature-engine work attribution |  |
+| [Signature-basis terms as monomial-table ids (#1240), laptop stage](sigf4-id-terms.md) | #1240 | superseded by m37-id-terms-default.md |  |
+| [Newest-element rewriting on the signature route: panel count read (#1248)](sigf4-newest-rewrite-panel.md) | #1248 | rejected — newest-element rewriting missed the stop rule |  |
+| [Signature-based criteria: a ~2× ceiling, measured, and a won't-do](signature-based.md) | #223 | superseded by signature-f4-rfc.md for the signature-engine go/no-go |  |
+| [M30-S2: signature-compatible F4 — invariants, architecture and implementation RFC (#856)](signature-f4-rfc.md) | #856 | adopted — isolated signature-compatible F4 prototype | RFC, 2026-11-17. |
+| [Signature variants counted against the current engine (#1194)](signature-variants.md) | #1194 | superseded by sigf4-newest-rewrite-panel.md for newest-element rewriting |  |
+| [Probabilistic zero tests in a signature engine: grobx's run test, the literature, Zeebra's failure model (#1287)](signature-zero-tests.md) | #1287 | superseded by run-test-census.md for the signature Monte Carlo gate | reading and design, 2026-11-29. |
+| [Faugère's `Simplify` (reduced-row reuse across F4 batches): deferred](simplify-reducer-reuse.md) | #835 | superseded by reduced-multiple-reuse-census.md for the prototype gate |  |
+| [Reading Singular's engine: six things it does that Zeebra does not](singular-engine-notes.md) | #10 | reference — source survey with corrections and follow-ups |  |
+| [The scored small-prime panel against msolve and Singular: declaration (#1351)](small-prime-panel.md) | #1351 | reference — declared panel, scoring protocol and plumbing smoke |  |
+| [One sort per element type: the harness's sort copies (#1546)](sort-copies.md) | #1546 | adopted — share the harness sort by element type |  |
+| [Sparse matvec throughput per field: the CPU baseline](sparse-matvec-throughput.md) |  | reference — CPU and field throughput baseline |  |
+| [Sparse (toric) Gröbner bases: feasibility on Zeebra's inputs (#1035)](sparse-toric-feasibility.md) | #1035 | rejected — missed the public-panel feasibility rule | complete, 2026-11-25. |
+| [Specialized Gröbner engines: what gb, GBLA, OpenF4, MathicGB, Macaulay2, CoCoALib and Giac add](specialized-gb-engines.md) | #267 | reference — engine source and technique survey |  |
+| [The symbolic-split instrument's own overhead, and which notes it touched (#1576)](split-instrument-per-row-vector.md) | #1576 | adopted — remove temporary row construction from the profiling instrument |  |
+| [Strategy selection: what the planner optimizes, measured (#273)](strategy-selection.md) | #273 | adopted — explicit time, memory and completion objectives |  |
+| [Controlled cryptanalytic experiments: dimension, variable order, affine elimination](structure-experiments.md) | #74 | reference — historical structure experiments and benchmark controls |  |
+| [Structured Sylvester computation: five axes, and the one with an exponent in it](structured-sylvester.md) | #10 | adopted — Euclidean resultant route |  |
+| [The pinned sylvester F4 comparand (#684)](sylvester-comparand.md) | #684 | reference — bounded external comparand and verification protocol |  |
+| [Why MQ10 symbolic preprocessing is larger than msolve's (#742)](symbolic-attribution.md) | #742 | reference — frozen-batch reducer and input-order attribution |  |
+| [Live symbolic ordering and exact pair-multiple deduplication (#753)](symbolic-live-policy.md) | #753 | pending — retain the research policy and defer production adoption |  |
+| [Univariate primitives against FLINT and NTL, one primitive at a time](univariate-primitives-comparison.md) | #1206 | reference — per-primitive comparison and follow-up candidates |  |
+| [Waiting-row scheduler feasibility (#729)](waiting-row-scheduler.md) | #729 | pending — current evidence does not justify a second scheduler |  |
+| [Weight vectors: inputs that already are a basis, and weighted grading (#1192, laptop stage)](weight-vector-detector.md) | #1192 | rejected — default routing; the detector stays opt-in | laptop stage complete, 2026-11-27. |
+| [Stopping the Wiedemann sequence early on a stable short recurrence (#1274)](wiedemann-early-stop.md) | #1274 | adopted — budgeted early stop enabled by default | Implemented (step 3 of #1264). |
+| [Wiedemann and Krylov methods: won't-do for F4, superseded deferral for FGLM](wiedemann-krylov.md) | #368 | superseded by certified-wiedemann.md for FGLM conversion |  |
+| [The Wiedemann route builds only the last operator (#1233, laptop stage)](wiedemann-last-operator.md) | #1233 | adopted — build the remaining operators only on classical fallback |  |
+| [M34 WP E: the certified-Wiedemann lex pipeline against pinned grobx's lex route (#1039, M-5)](wiedemann-pipeline-vs-grobx.md) | #1039 | reference — narrow chain-family pipeline comparison | Complete. |
+| [Persistent workers: dispatch is cheaper, small border batches still bind (#592)](worker-pool.md) | #592 | pending — warm dispatch premise confirmed; production integration deferred |  |
+| [Splitting the crate into a workspace: design note (#1302)](workspace-split.md) | #1302 | pending — measure the harness split before further changes |  |
+| [XL and block Wiedemann: a differently-posed problem, priced from construction](xl-block-wiedemann.md) | #668 | rejected — no build at the measured frontier |  |

@@ -1,5 +1,7 @@
 # Symbolic preprocessing in the signature engine: what could run beside itself (#1636)
 
+**Verdict:** reference. The census bounds work available within symbolic rounds.
+
 **Status:** counted 2026-12-05. A count, not a build, and no go rule: that belongs to the next
 milestone's plan. The order of the stage's work does not hold it to one thread. Its dependency
 chain is 2 to 8 rounds long on four rows and up to 19 on Noon-9, every round is wide, and 0.02–0.05%

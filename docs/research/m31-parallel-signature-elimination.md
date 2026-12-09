@@ -1,5 +1,7 @@
 # M31-S1: signature-safe parallel elimination of the cross-target cascade (#902)
 
+**Verdict:** adopted. The prereduce-and-claim schedule passed the follow-up gate recorded in [m31-sigf4-parallel.md](m31-sigf4-parallel.md).
+
 **Status:** complete, 2026-11-18. Recommends one exact schedule; Gate A items 1–2 pass, item 3
 waits on #901's re-derived §6.3 table and on #903 (§11).
 **Measured at:** `0e75b3b6`, tag `measured/902-cascade-replay` (replay records in [`research/m31-cascade/`](../../research/m31-cascade/);

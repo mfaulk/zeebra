@@ -1,5 +1,7 @@
 # M34 adaptive-selection findings and next-stage recommendation (#1015)
 
+**Verdict:** rejected. The measured portfolio does not justify building a general selector.
+
 **Measured at:** `36fd4137` (tag `measured/1012-matrix`; the Gate H records, built from harness
 `6c77117a` = tag `measured/1012-harness`, `src/` identical to Z0 `28df047f` = tag `measured/1011-z0`).
 No new measurement: every figure is quoted from a tagged source named where it is used, or re-read

@@ -1,5 +1,7 @@
 # Classical benchmarks: the invariants are externally anchored, the timings are not
 
+**Verdict:** reference. Externally checked classical invariants and limits on timing comparisons.
+
 **Measured at:** publication bound `f94b3df0` for Zeebra's own figures in §5; every external timing
 is quoted from its source — §2.1 and §2.2 from Steel's 2004 page, §2.3 from Magma's V2.27 topic page,
 and §2.4 from Steel's dense-F4 page. **§2.4 was checked at `ea05f8e9` on 2026-11-11; its

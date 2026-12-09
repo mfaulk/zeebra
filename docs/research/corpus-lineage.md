@@ -1,5 +1,7 @@
 # Corpus identity, lineage and generalization splits
 
+**Verdict:** reference. Corpus admission, identity and split policy.
+
 Issue #1005; task vocabulary from [the contract matrix](adaptive-selection-contracts.md).
 This is an admission and splitting contract, with no solver timings. It does not change
 `InstanceManifest::SCHEMA` or any retained instance or measurement digest. Actual M34 development

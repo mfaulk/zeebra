@@ -1,5 +1,7 @@
 # M29 frozen baseline and 16-worker F4 cost model (#834)
 
+**Verdict:** reference. The quiet campaign supplies the frozen cost model and replaces the first pass within this note.
+
 **Measured at:** `7251e775` (the quiet campaign, every figure in §1–§7 unless marked), and
 `6e2b93ea` (PR #843's head, the §6a cross-check, with this branch's `examples/m29_cost_model.rs`
 overlaid). `7251e775`'s production source (`src/`, `Cargo.lock`) is byte-identical to `main` at

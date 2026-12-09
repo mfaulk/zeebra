@@ -1,5 +1,7 @@
 # The semiregular Hilbert model against the measurement
 
+**Verdict:** reference. Derives and validates the series computations and measures prediction errors.
+
 Reference for M22-B (#74, #81). Every figure comes from
 
 ```sh

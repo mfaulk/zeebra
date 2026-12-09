@@ -1,5 +1,7 @@
 # Structural input features: incidence, the linear part, supports and leading monomials (#1009)
 
+**Verdict:** reference. The extraction census applies the cost stop rule and moves four of seven feature extractors to follow-up research.
+
 **Measured at:** `6d46e583` (tag `measured/1009-feature-costs`), on the #1006 public pilot panel.
 Dev mode, CCDs 1–2 reserved, CPUs 8–23. Data: [`research/1009-feature-costs/`](../../research/1009-feature-costs/README.md).
 

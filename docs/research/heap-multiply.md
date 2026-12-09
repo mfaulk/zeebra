@@ -1,5 +1,7 @@
 # A heap multiply route: ordered output, measured against the caller's sort (#443)
 
+**Verdict:** rejected for automatic dispatch. The ordered heap route is available explicitly.
+
 **Measured at:** `b1f016ab` (base `f0013087`), the commit that introduced `MultiplyRoute::Heap`;
 the commit after it changes only doc comments in the measured file. The §1 census was taken at
 `f0013087` plus a throwaway instrumentation patch that is not committed (described in §1 so it can

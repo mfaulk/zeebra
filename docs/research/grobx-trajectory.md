@@ -1,5 +1,7 @@
 # Grobx and Zeebra trajectory attribution (#713)
 
+**Verdict:** reference. The trajectory measurements distinguish work volume and layout hypotheses and define follow-up experiments.
+
 **Measured at:** `b108c2be` — frozen campaign runner; stock Zeebra Rust source `ff65d2b4`, observed Rust source `6d951ea4`. The counter contract below was committed before the native campaign. Binary/source/config fingerprints are retained in `research/grobx-trajectory/builds.json`; `evidence/provenance.json` and its SHA-256-checked base patch reconstruct the frozen source even after squash/branch deletion.
 
 This study compares complete reduced grevlex bases on the two public `mq-random-10`

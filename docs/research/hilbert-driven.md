@@ -1,5 +1,7 @@
 # A Hilbert-driven cap, against a cap chosen without one
 
+**Verdict:** rejected as a default. Limiting saved memory but failed to beat the fixed cap, and deferral regressed structured inputs.
+
 **Measured at:** publication bound `c98f8f7b` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 

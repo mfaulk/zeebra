@@ -1,5 +1,7 @@
 # The pinned grobx comparand (#683)
 
+**Verdict:** superseded by [grobx-0202-read.md](grobx-0202-read.md) for the current engine pin, native exact arm and threading capability.
+
 **Measured at:** `da827a92`, 2026-11-11. The production Rust source is unchanged from
 `db17bb51`; the intervening commit adds the absent-executable test only. Later commits package
 proof artifacts losslessly and add the follow-up described below; they do not relabel this run.

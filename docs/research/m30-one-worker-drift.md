@@ -1,5 +1,7 @@
 # The one-worker drift between the M30 freeze and final `main` (#890)
 
+**Verdict:** rejected for changing the closure. The confirmed Eco regression stayed within the one-worker guard.
+
 **Measured at:** each of `4f5784c5` (the M30 freeze), `f4d4ae8e`, `53af1dde`, `833bb6bb`, `a3524d66`,
 `a5089c5c`, `5452ae13`, `28e4e063`, `d6aa0526` and `e4826153` (final `main`): every commit between
 the freeze and final `main` that touches `src/`, all on `main`. Each library is a `git archive` of its

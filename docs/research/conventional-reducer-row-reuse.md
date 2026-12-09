@@ -1,5 +1,7 @@
 # Run-persistent column identities for conventional F4: the reducer-row reuse census (#1419)
 
+**Verdict:** superseded by [the pinned handover read](m37-handover-64-bit.md) for the gated prototype. The count of reusable rows still stands.
+
 **Status:** count and design note done. The count half of the prototype gate is met on all four
 families. The prototype is **deferred, not built**: the issue's other condition, #1417, is still
 open, and even a free symbolic stage would not make the conventional leg competitive on these rows (§5).

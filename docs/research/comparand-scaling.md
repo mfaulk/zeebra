@@ -1,5 +1,7 @@
 # External worker scaling and the target for parallel F4 (#739)
 
+**Verdict:** reference. Worker-scaling cohorts and performance targets at matched task boundaries.
+
 **Measured at:** comparands as below; the #820 Zeebra cohort at `cda4ef80` (see its section).
 **Measurement sources:** native prefix controller `d7d2bc8f043eead4add57e03d6d6b835c2646a4c`,
 controller-only continuation `2f661626` (full identities in the retained metadata),

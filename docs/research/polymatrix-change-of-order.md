@@ -1,5 +1,7 @@
 # Change of order through a polynomial matrix: no-go for the Hermite route, and the operators Zeebra builds without needing them (#1191)
 
+**Verdict:** rejected — no Hermite prototype at the measured frontier
+
 **Status:** Complete. No prototype. One follow-up filed (#1233).
 **Measured at:** not measured here — every timing is quoted. Zeebra's stage medians are
 [`wiedemann-pipeline-vs-grobx.md`](wiedemann-pipeline-vs-grobx.md)'s publication read (`5cce19f0`,

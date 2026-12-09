@@ -1,5 +1,7 @@
 # Mid-run interreduction when a degree-1 element joins (#1422)
 
+**Verdict:** rejected. No tested row met the count gate for midrun interreduction at degree one.
+
 **Status:** Counted. **No-go**: the gate is not met on any of the four rows, so there is no
 prototype and no library change.
 **Measured at:** `4921c60a`, `cargo build --release --features external-runners --example

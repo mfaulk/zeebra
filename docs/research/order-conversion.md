@@ -1,5 +1,7 @@
 # Order conversion: eight alternatives, and a no-go narrowed rather than reversed
 
+**Verdict:** superseded by [certified-wiedemann.md](certified-wiedemann.md) for certified scalar conversion
+
 **Implementation update (#368):** the library now provides certified scalar Wiedemann conversion
 with explicit adaptive selection and classical fallback. See
 [`certified-wiedemann.md`](certified-wiedemann.md) for the algorithm, public paired measurements

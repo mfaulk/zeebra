@@ -1,5 +1,7 @@
 # The M36 panel (#1333)
 
+**Verdict:** reference. Records the M36 panel and its selection rules.
+
 **Measured at:** `a99610ad` (`m34_matrix`, reference digests and band times) and `9dbe9a7c`
 (`sig_f4_study`, counts; the library differs only by #1337's opt-in fault injection). grobx is
 0.155.1 at `8005a2a`. One worker, macOS aarch64, development rows only.

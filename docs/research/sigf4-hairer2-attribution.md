@@ -1,5 +1,7 @@
 # Why the signature engine is 400× slower than F4 on `sd-hairer-2` (#1136)
 
+**Verdict:** reference — scoped signature-engine work attribution
+
 **Measured at:** branch `research/1136-hairer2-attribution` from `main` `a63c5568`. Apple M-series
 laptop (macOS), release build, 1 worker, unpinned. **Status:** attribution complete, 2026-11-25.
 **Parent:** #1003. **Found by:** #1015.

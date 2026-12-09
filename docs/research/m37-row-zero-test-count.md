@@ -1,5 +1,7 @@
 # A per-row sketch zero test in the signature engine: counted, and the go rule is met (#1184 item 2)
 
+**Verdict:** superseded by [the row zero-test prototype's timing decision](m37-row-zero-test.md) for the original build. The count still supports the lane follow-up.
+
 **Status:** M37 package E, the count, 2026-12-02. **Go, on counts: the rule is met on four of five
 families at both primes.** A sketch kept in the annihilator of each row's own pivot set rules every
 zero row for 2–9% of the call's elimination products. The net is 33–74% of those products on Eco,

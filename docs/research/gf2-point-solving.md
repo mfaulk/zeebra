@@ -1,5 +1,7 @@
 # GF(2) point solving by enumeration: the bounded crossbred prototype (#1156)
 
+**Verdict:** pending the optional performance gate. The merged prototype stays opt-in and the gate is unscheduled.
+
 **Measured at:** `ade8d741` (branch `feat/1156-gf2-crossbred`). Apple M-series laptop (48 GiB),
 release build, unpinned, one fresh process per solve, with other sessions running (load average
 about 3). This is a development measurement, not the gate. **The deciding measurement has not been

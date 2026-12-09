@@ -1,5 +1,7 @@
 # Promotion in the exact structured pass (#1423)
 
+**Verdict:** pending. The opt-in prototype met its work-count gate, and a pinned read is needed for default adoption.
+
 **Status:** Step 1 answered, census taken, gate met on two families, prototype added behind
 `F4Options::promote_first` (off at every preset). The deciding wall read is the bench host's.
 **Measured at:** `8e9c31e4`, `cargo build --release --features external-runners --example

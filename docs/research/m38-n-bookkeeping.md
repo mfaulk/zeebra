@@ -1,5 +1,7 @@
 # M38 N, laptop stage: pair and syzygy bookkeeping at 31 bits (#1570)
 
+**Verdict:** rejected. The bitset bookkeeping switch stays off after the M38 stage-share go rule failed.
+
 **Status:** laptop stage done, 2026-12-03. The go-rule check and any pinned read are the bench
 host's (§6).
 **Measured at:** `333a9026` (`fbbe1a79`, the switch on `a70aa22a`, merged with `main` at

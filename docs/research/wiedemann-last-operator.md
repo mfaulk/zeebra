@@ -1,5 +1,7 @@
 # The Wiedemann route builds only the last operator (#1233, laptop stage)
 
+**Verdict:** adopted — build the remaining operators only on classical fallback
+
 **Measured at:** after arm `ff3d1d7d` (branch `perf/1233-wiedemann-last-operator`, tag
 `measured/1233-wiedemann-last-operator`), before arm `ffe8787e` (`main` at the branch point). Two
 binaries of `examples/lex_pipeline.rs`, built from two trees.

@@ -1,5 +1,7 @@
 # Structured Sylvester computation: five axes, and the one with an exponent in it
 
+**Verdict:** adopted — Euclidean resultant route
+
 **Measured at:** publication bound `5ebb5165`…`c19e8c12` for everything but §5.6.2 and §5.7 — the
 commits that published those figures, recovered from git rather than recorded at the time
 ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).

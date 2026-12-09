@@ -1,5 +1,7 @@
 # Smaller batches as a performance policy: grobx's two rules, counted (#1420)
 
+**Verdict:** rejected. Neither of the tested grobx batching rules met the product-count gate.
+
 **Status:** Counted. The gate (either rule cuts products by at least 15% on two families) is not
 met, so there is no prototype and no timed read. Both rules are rejected at grobx's thresholds.
 **Measured at:** `1b10766a`, `cargo build --release --example batch_policy_census` with thin LTO

@@ -1,5 +1,7 @@
 # Groebner.jl 0.10.11: monomial encodings, the hashtable, and learn/apply traces
 
+**Verdict:** superseded by [groebner-jl-gap.md](groebner-jl-gap.md) for the optimization priority ranking in §7.
+
 Source study for #265, read at the version Zeebra measures against: **Groebner.jl 0.10.11** on
 **Julia 1.11.7** with **AbstractAlgebra 0.50.5**, installed by `tools/external/provision.sh` into
 `$ZEEBRA_EXT_PREFIX/julia-depot`. Every `path:line` below is relative to the package root

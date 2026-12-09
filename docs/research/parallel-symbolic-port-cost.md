@@ -1,5 +1,7 @@
 # The retained M32 parallel symbolic stage: port cost against current `sigf4` (#1040, step 1)
 
+**Verdict:** pending — a parallel closure redesign needs a current stage read
+
 **Measured at:** not a measurement. Line and commit counts of `origin/feat/940-parallel-symbolic`
 (`aa10467e`, which holds `measured/940-gate-s` and `measured/940-gate-s2`) against `main` at
 `5e7e464b`, 2026-12-04. Nothing was built or timed.

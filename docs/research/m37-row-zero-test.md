@@ -1,5 +1,7 @@
 # The sketch zero test in the signature engine: prototype and development read (#1184 item 2)
 
+**Verdict:** rejected. The tested prototype misses the 31-bit timing gate and loses at 16 workers.
+
 **Status:** M37 package E, the prototype, 2026-12-02. **Reject against the gate.** The mode passes
 at the 64-bit prime (1.43x and 1.57x on two families, Noon-9 level) and fails at the 31-bit prime
 (1.18x on one family, none at 1.20x). Every digest is equal. At 16 workers it loses on three of

@@ -1,5 +1,7 @@
 # M4GB/M5GB reference comparison on dense overdetermined MQ (#1030)
 
+**Verdict:** rejected. The held-out read and mechanism attribution did not support a Zeebra M4GB build.
+
 **Status:** decided, **reject** (§8). On the held-out cells (m/n = 1.8, GF(31) and GF(65521),
 bench host, pinned), M4GB is 16.0× and 5.8× faster than Zeebra's best qualified configuration,
 well past the 1.5× gate. But pinned grobx is faster than M4GB on every cell, at 0.59× and 0.19×

@@ -1,5 +1,7 @@
 # M39 B: the four-row band (#1607)
 
+**Verdict:** adopted. The clean build re-read passed the gate for the four-row band.
+
 **Status:** re-read 2026-12-05 with every arm built without incremental compilation.
 **Adopt**: the off-arm rule passes and every clause of the adoption gate is met (§5). The band is
 merged behind `SigF4Options::band`, off by default (PR #1625, `284caa23`); the default is not

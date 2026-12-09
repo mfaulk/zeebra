@@ -1,5 +1,7 @@
 # Run-test census: what a signature zero test would skip in Zeebra's engine (#1296)
 
+**Verdict:** rejected — signature run test missed its two-family gate
+
 **Status:** counted 2026-11-29. Decision: **defer** the signature Monte Carlo mode (§5).
 **Measured at:** `a4efbfb6` (deterministic counts only, no timing or memory figure; macOS arm64,
 thin-LTO release build, one worker).

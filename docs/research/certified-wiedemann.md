@@ -1,5 +1,7 @@
 # Certified scalar Wiedemann order conversion
 
+**Verdict:** adopted. Certified scalar Wiedemann and its reconstruction improvements are implemented.
+
 **Measured at:** base `4bcf3923` plus implementation patch
 `621e87a0747fa855372cfc7c68accc4b8e76a7df`, 2026-11-11. Kernel blob `ee053e08b460`
 (`src/grobner/fglm/wiedemann.rs`), certificate blob `3fa6c40ac97d`

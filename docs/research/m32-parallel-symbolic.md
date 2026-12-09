@@ -1,5 +1,7 @@
 # M32-S1a: parallel signature-aware symbolic preprocessing — design, correctness and ceiling (#933)
 
+**Verdict:** rejected at Gate S. The retained M32 implementation still missed Noon-7 after the fix pass.
+
 **Status:** design selected and argued (§2, §3) before any implementation, 2026-11-19. Replay
 ceiling (§4): Eco-12 symbolic 2.95× at 16 workers, projected wall 0.79× the M31 reference.
 **Gate P passes** (§6). #940 built this design and **Gate S failed** on both its reads: T1 and T2

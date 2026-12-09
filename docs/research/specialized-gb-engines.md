@@ -1,5 +1,7 @@
 # Specialized Gröbner engines: what gb, GBLA, OpenF4, MathicGB, Macaulay2, CoCoALib and Giac add
 
+**Verdict:** reference — engine source and technique survey
+
 **Measured at:** not measured here — every figure is quoted from a cited source (upstream code, a
 paper's table, or an earlier Zeebra document at the commit it names). Source reading only; nothing
 was built or run except a header read of one data file (§1.5).

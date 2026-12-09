@@ -1,5 +1,7 @@
 # Eco's abandoned batches: what the parallel cascade wastes at a promotion (#1637)
 
+**Verdict:** reference. The census traces Eco's discarded products to restarts.
+
 **Status:** counted 2026-12-05. A count, not a build. Eco's deficit is a restart policy and is
 not forced by signature order. On Eco-12 and Eco-13 the cascade finishes every batch it then
 abandons, the abandoned work is 73% and 81% of the run's counted products, and the serial redo

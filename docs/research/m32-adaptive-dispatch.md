@@ -1,5 +1,7 @@
 # M32-S2: adaptive algorithm and worker-count selection (#927)
 
+**Verdict:** adopted with revisions. The original crossover was replaced by the later term-count rule documented in the addendum.
+
 **Status:** complete, 2026-11-19. **Gate R: the first read fails** (katsura-9 at 8 workers, T9);
 **after revision 1 every criterion passes.** H4 is falsified on its leave-one-family-out clause: the
 MQ10 crossover is fitted to MQ10 alone (§2).

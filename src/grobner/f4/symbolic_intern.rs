@@ -54,7 +54,10 @@ use super::{
         SymbolicCounts,
     },
 };
-use crate::{grobner::pairs::CriticalPair, FiniteField, Monomial};
+use crate::{
+    grobner::{monomial_probe::probe, pairs::CriticalPair},
+    FiniteField, Monomial,
+};
 
 /// How a step's new monomials receive their handles.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -325,19 +328,11 @@ impl LocalIndex {
             return Err(());
         }
         let tag = hash >> 32;
-        let mut mask = self.slots.len() - 1;
-        let mut i = hash as usize & mask;
-        loop {
-            let slot = self.slots[i];
-            if slot == 0 {
-                break;
-            }
-            let id = (slot as u32) - 1;
-            if slot >> 32 == tag && is(id) {
-                return Ok(Some(id));
-            }
-            i = (i + 1) & mask;
-        }
+        let home = hash as usize & (self.slots.len() - 1);
+        let slot = match probe(&self.slots, home, tag as u32, is) {
+            Ok(id) => return Ok(Some(id)),
+            Err(slot) => slot,
+        };
         if 2 * (len + 1) > self.slots.len() {
             let doubled = 2 * self.slots.len();
             if doubled > self.slots.capacity() {
@@ -345,13 +340,13 @@ impl LocalIndex {
             }
             self.slots.clear();
             self.slots.resize(doubled, 0);
-            mask = doubled - 1;
+            let mask = doubled - 1;
             for id in 0..len {
                 self.place(hash_of(id), id, mask);
             }
             self.place(hash, len, mask);
         } else {
-            self.slots[i] = tag << 32 | (len as u64 + 1);
+            self.slots[slot] = tag << 32 | (len as u64 + 1);
         }
         self.len += 1;
         Ok(None)
@@ -362,19 +357,8 @@ impl LocalIndex {
         if self.slots.is_empty() {
             return None;
         }
-        let (tag, mask) = (hash >> 32, self.slots.len() - 1);
-        let mut i = hash as usize & mask;
-        loop {
-            let slot = self.slots[i];
-            if slot == 0 {
-                return None;
-            }
-            let id = (slot as u32) - 1;
-            if slot >> 32 == tag && is(id) {
-                return Some(id);
-            }
-            i = (i + 1) & mask;
-        }
+        let home = hash as usize & (self.slots.len() - 1);
+        probe(&self.slots, home, (hash >> 32) as u32, is).ok()
     }
 
     /// [`Self::find_or_insert`], growing the capacity when it must: for the caller's own table.

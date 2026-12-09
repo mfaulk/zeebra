@@ -1,5 +1,7 @@
 # Adaptive selection: task contracts, eligibility and the initial portfolio
 
+**Verdict:** reference. Task contracts and the comparand capability matrix.
+
 **Issue:** #1004 (M34 WP A, gate G0). **Inspected at:** `main` `45e9b625`. **Plan:**
 [`docs/MILESTONE-GENERALIZABLE-SELECTION.md`](../MILESTONE-GENERALIZABLE-SELECTION.md) §7.1 and §8.1.
 

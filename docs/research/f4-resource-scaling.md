@@ -1,5 +1,7 @@
 # F4 resource scaling: what a larger live-entry budget buys, and what it does not
 
+**Verdict:** superseded by [f4-live-budget.md](f4-live-budget.md) for the default live allowance. Earlier measurements describe their historical configurations.
+
 **Measured at:** §§1-10, publication bound `9d05baa2`…`cede98ac` — the commits that published those
 figures, recovered from git rather than recorded at the time
 ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)). **§14** is

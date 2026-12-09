@@ -1,5 +1,7 @@
 # Modular composition and the Frobenius step of univariate factoring (#271)
 
+**Verdict:** adopted. Modular composition ships and the measured Frobenius routes are used by factorization and irreducibility.
+
 **Measured at:** `f5c10079` for §2 (the composition kernel; `src/poly/univariate/compose_mod.rs`
 is unchanged from there to the merge), `5c817106` for §3 (whole `factorize`, with the `Auto`
 route as shipped), `abf6dd0d` for §6 (the same-machine FLINT comparison), and `8b5608a3` for §7

@@ -1,5 +1,7 @@
 # Point-solving feasibility screen: hybrid, crossbred, XL + block Wiedemann (#1041)
 
+**Verdict:** superseded by [gf2-point-solving.md](gf2-point-solving.md) for the GF(2) prototype and gate
+
 **Measured at:** branch `research/1041-point-solving` from `main` `04d949ff`. Apple M-series laptop
 (48 GiB), release build, one worker, unpinned, one fresh process per solve. This is a development
 screen, not a bench-host claim. The decision rule was posted on #1041 before any measurement

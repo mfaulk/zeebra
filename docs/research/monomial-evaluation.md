@@ -1,5 +1,7 @@
 # Fixed small powers in monomial evaluation (#632)
 
+**Verdict:** adopted. Monomial evaluation uses explicit addition chains through exponent five.
+
 **Measured at:** `467a20f8` before, and that base plus the retained
 [`implementation.patch`](../../research/monomial-eval/implementation.patch) after.
 The benchmark source is unchanged on both sides. Compiler, lockfile, patch and executable

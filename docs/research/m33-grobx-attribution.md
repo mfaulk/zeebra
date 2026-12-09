@@ -1,5 +1,7 @@
 # M33-G1: where the one-worker gap to grobx lives on wide primes (#970)
 
+**Verdict:** reference. Attributes the grobx gap and ranks candidates for Gate A.
+
 **Status:** complete, 2026-11-21. **Plan:** [`MILESTONE-COMPETITIVE-BENCHMARKING.md`](../MILESTONE-COMPETITIVE-BENCHMARKING.md)
 §§3.1, 4.1, 6 (HG1–HG3), 9.5, 13.
 **Measured at:** study builds `a13983d6` (tag `measured/970-g1-build`; `src/` differs from F0

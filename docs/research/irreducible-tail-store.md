@@ -1,5 +1,7 @@
 # A dense tail store over irreducible monomials: counted, and not prototyped (#1198)
 
+**Verdict:** rejected. The measured reuse failed the prototype gate.
+
 **Status:** Steps 1 and 2 complete. Step 3's gate fails, so no prototype. One follow-up filed
 (#1240).
 **Measured at:** `74065694` (tag `measured/1198-tail-store-count`), `examples/reuse_census.rs` in

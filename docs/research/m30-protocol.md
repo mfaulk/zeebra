@@ -1,5 +1,7 @@
 # M30 competitive measurement protocol (#855)
 
+**Verdict:** reference. Defines the M30 comparison identities, timing and budget rules.
+
 **Measured at:** `4f5784c5`. This document fixes method. Its one figure is the §7 budget stop.
 Every baseline figure is in [`research/m30-baseline/`](../../research/m30-baseline/README.md),
 measured at the same commit.

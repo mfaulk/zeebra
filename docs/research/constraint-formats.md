@@ -1,5 +1,7 @@
 # Constraint-system interchange formats (#1368, item 1)
 
+**Verdict:** adopted. The ACIR, Plonky3 and halo2 interchange adapters were integrated.
+
 **Measured at:** not measured here. A reading of upstream sources on 2026-12-02; no timing.
 
 Which formats exist on disk for Plonkish, AIR, ACIR and CCS constraint systems, and which are worth

@@ -1,5 +1,7 @@
 # M34 Gate H: portfolio complementarity and selection headroom (#1012)
 
+**Verdict:** rejected. No tested configuration passed the general-selector gate.
+
 **Measured at:** harness `6c77117a` (tag `measured/1012-harness`, `src/` identical to Z0 `28df047f`),
 `m34_matrix` SHA-256 `ee381510e63c0037d90fce74f9a2ff026d84f048dd7029980ca3eeb62c9a7683`; feature
 costs with `feature_costs` at `3d21098c` (SHA-256 `2ecf48a1…`); S0 at `2db433b2` (tag

@@ -1,5 +1,7 @@
 # A monomial table many workers read and one thread writes (#1653)
 
+**Verdict:** adopted. Deferred round lookups qualified for the [team symbolic build](1652-parallel-symbolic.md), with the shipped lookup path at one worker.
+
 **Status:** built and tested 2026-12-05. **The gate was read twice. It FAILED as first built
 (§8) and PASSES after the one corrective iteration plan §8 allows (§9), and the two reads do not
 measure the same thing in the reader clause.** First read: the 8-worker replay is 2.9× to 4.7×

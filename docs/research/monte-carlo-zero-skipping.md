@@ -1,5 +1,7 @@
 # Monte Carlo zero skipping in conventional F4: bound, contract, development counts (#1184)
 
+**Verdict:** superseded by [the shipped false-zero bound](false-zero-bound.md) and [the revised screening census](m36-screening-census.md) for the original bound and screening timings.
+
 **Status:** laptop-dev stage, 2026-11-27. Opt-in implementation on conventional F4, its error bound,
 differential and fault-injection tests, and deterministic screening counts. The deciding
 one-worker walls against the exact route and grobx default are the bench host's (§7).

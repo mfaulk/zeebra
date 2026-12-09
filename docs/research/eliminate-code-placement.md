@@ -1,5 +1,7 @@
 # Where the 64-bit pivot loop lands in a build (#1488)
 
+**Verdict:** adopted. Both 64-bit field kernels start on cache-line boundaries.
+
 **Status:** fixed for the two pivot kernels. Each now starts on a 64-byte line, so its position no
 longer depends on code elsewhere in the crate. Three trees
 that differ outside the kernels now agree within 0.4% on Katsura-12, dense MQ-12 and Eco-13 at

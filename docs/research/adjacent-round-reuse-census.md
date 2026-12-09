@@ -1,5 +1,7 @@
 # Adjacent-round reuse of unreduced reducer rows (#1075)
 
+**Verdict:** superseded by [the pinned flat-buffer read](m39-u-flat-reuse.md) for default adoption. The hit-rate gate remains a development experiment.
+
 **Measured at:** `9cf271a7` (§1–§5: `--features research-adjacent`, `examples/reuse_census.rs`,
 binary sha256 prefix `c34be87888ab77af`), 2026-11-24; and `206d2bf8` (§6, the flat buffer: binary
 sha256 prefix `7b1f65b4450abdd0`), 2026-11-27; and `bfb5fbc3` (§7, the hit-rate gate: binary sha256

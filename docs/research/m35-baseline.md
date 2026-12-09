@@ -1,5 +1,7 @@
 # M35-A: Z0, the M35 panel and the one-worker gap to grobx (#1162)
 
+**Verdict:** reference. Records the M35 baseline, declared panel and candidate bounds.
+
 **Measured at:** `184b5555` (tag `measured/1162-harness`; `src/` identical to Z0 `125658bb` = tag
 `measured/1162-z0`). grobx 0.155.1 at `8005a2a1` (installed `grobx-driver`, sha256 `e2572de9e89a2be2…`).
 Every figure below is a **development-mode** probe (§1): it places rows in time bands and

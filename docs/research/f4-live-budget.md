@@ -1,5 +1,7 @@
 # F4 live budgets after reduced batch rows (#659, #490)
 
+**Verdict:** adopted. The live-budget defaults were raised again in #1186 after a confirmation sweep.
+
 **Measured at:** `577a1678` for the original explicit-cap sweep, `ebb040da` for the new-default
 sweep, and `3bf5c35b` for the supervised unbounded probe. Raw records retain the base and patch id
 for each normal sweep row. The policy change preserves F4's algebra and the definition of a live

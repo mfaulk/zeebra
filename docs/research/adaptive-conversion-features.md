@@ -1,5 +1,7 @@
 # Quotient-algebra features for adaptive order conversion (#1017, laptop stage)
 
+**Verdict:** pending. Routing calibration awaits a bench-host read. The [noncyclic certificate](certified-noncyclic-projection.md) landed separately.
+
 **Status:** Laptop stage. It gives the eligibility matrix, the qualified candidates, the comparison
 protocol and a bounded experiment. Nothing here changes a default or a public API. The routing
 rule is restated as a cost model, and its calibration is left for the bench host (§8).

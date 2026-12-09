@@ -1,5 +1,7 @@
 # Cheaper Monte Carlo screening: census, promotion and block policy (#1322)
 
+**Verdict:** adopted. Leading-row promotion and the blocking policy landed. The M36 baseline separately closes the work package's timing gate.
+
 **Status:** M36 package B, laptop stage complete. One change adopted (promotion), one policy
 changed (blocks), one of the issue's items rejected on counts (pre-reduced rows), one deferred (the
 31-bit lane). The deciding read against grobx plain-only (plan §6, B's go rule) is the bench

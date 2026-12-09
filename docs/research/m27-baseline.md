@@ -1,5 +1,7 @@
 # The M27 baseline: what is on record, at which commit, and what it may be divided by
 
+**Verdict:** reference. Frozen denominator and provenance for M27 comparisons.
+
 **Issue:** #451 (M27-0). **Frozen at:** `1985504`, re-verified at `53fbf50`, 2026-11-07.
 **Purpose:** M27 quotes ratios. This document is the thing they are quoted against, so that a later
 agent cites a figure instead of re-deriving one — and so that no ratio is formed by dividing two

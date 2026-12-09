@@ -1,5 +1,7 @@
 # The external comparison protocol: what a cross-library measurement must record, and what it may claim
 
+**Verdict:** reference. Defines the cross-library measurement and publication protocol.
+
 **Measured at:** publication bound `2e722797` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](#10-the-commit-and-what-a-publication-bound-is)).
 

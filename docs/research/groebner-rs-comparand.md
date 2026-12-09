@@ -1,5 +1,7 @@
 # A pinned sdiehl/groebner F4 comparand (#678)
 
+**Verdict:** adopted as a pinned subprocess comparand on the verified public controls.
+
 **Measured at:** `4a3c5b67` for the corrected cohort; initial diagnostic cohort at `5b3e6061`.
 Both are on base `6e7bc27f`. The corrected source patch id is
 `e7508c5d982a5f57214486193f21ca55c2e6a665`; every record also carries its own source/base/patch id.

@@ -1,5 +1,7 @@
 # Multirow sparse pivot reuse, separated from SIMD (#715)
 
+**Verdict:** rejected — four-row scalar reuse missed the gain threshold
+
 **Measured at:** binaries built from `c45bf1eb` (`mq10_profile` stock SHA-256 `df065c48…`, `research-multirow`
 SHA-256 `1a1e57e1…`); native campaign controller `ebebd9dc`, declared extension and MQ14 probe
 controller `65a616b5`. Those controller commits change only `tools/`, CI and `research/`, never

@@ -1,5 +1,7 @@
 # M35-H: signature pair bookkeeping, laptop stage (#1185)
 
+**Verdict:** adopted. Ratio ranks and query-first Koszul insertion landed. Base divisors and the triangle variants stayed out.
+
 **Measured at:** `2f84b2db` (candidate, on `7b95cbdd`) against `dca8a943` with the same counters
 applied and the pair loop unchanged (the "Z0" arm; it is `2f84b2db`'s first half, never committed
 alone). Both builds: release, `lto=thin`, `codegen-units=16`, on a macOS M4 Pro laptop,

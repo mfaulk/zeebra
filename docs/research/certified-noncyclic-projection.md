@@ -1,5 +1,7 @@
 # Certifying a derogatory last operator after one Wiedemann projection (#1264)
 
+**Verdict:** adopted. A certified noncyclic projection can stop Wiedemann retries. The [early recurrence stop](wiedemann-early-stop.md) followed separately.
+
 **Status:** Implemented (step 2 of #1264). The early Berlekamp–Massey stop (step 3) followed in
 #1274: [`wiedemann-early-stop.md`](wiedemann-early-stop.md).
 **Measured at:** `53897406` (this change) against `740097a1` (`main` before it), with

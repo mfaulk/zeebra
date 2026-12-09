@@ -1,5 +1,7 @@
 # M39 T: the worker-scaling deficit against grobx, by stage (#1609)
 
+**Verdict:** reference. Attributes the M39 scaling gap across serial and team stages.
+
 **Status:** done, 2026-12-05. A read, not a build. **B4 holds:** on Eco and dense MQ two stages
 hold 62–68% and 83–85% of the 8-worker call's serial seconds. The deficit is not in the team's
 passes. At 8 workers 62–83% of Zeebra's call runs on one thread, and those serial seconds alone

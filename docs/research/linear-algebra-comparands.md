@@ -1,5 +1,7 @@
 # Linear algebra against FFLAS-FFPACK, SpaSM, M4RI and FLINT (#1209, laptop stage)
 
+**Verdict:** pending. The harness and verification are ready for the pinned comparison.
+
 **Status:** laptop development stage, 2026-11-28. The harness, the provisioning and the
 verification are done. The pinned 1- and 16-worker read is left for the bench host (§7).
 **Measured at:** `05006dd8`. The Zeebra binary (`examples/linalg_comparands`) and all four drivers

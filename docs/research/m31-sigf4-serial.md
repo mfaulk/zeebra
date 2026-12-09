@@ -1,5 +1,7 @@
 # M31-S3: signature-F4 serial overhead — results (#903)
 
+**Verdict:** adopted. Interreduction, bookkeeping and symbolic changes passed and merged in order.
+
 **Status:** measured, 2026-11-18. All three changes pass §7.4's bar and merge in order (#911, #913,
 #914); on Eco-12 the stack takes design 1 from 3,594 to 2,481 ms (0.693×) with identical algebra on
 every row. Re-measured on #901's merged parent (§5.1): 0.675×. The authorized fourth change

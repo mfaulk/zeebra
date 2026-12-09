@@ -1,5 +1,7 @@
 # Stopping the Wiedemann sequence early on a stable short recurrence (#1274)
 
+**Verdict:** adopted — budgeted early stop enabled by default
+
 **Status:** Implemented (step 3 of #1264). Default on; it changes no returned basis.
 **Measured at:** `db54f3ce` (this change) against `44e869d7` (`main` before it, which has #1264),
 with `examples/lex_pipeline.rs`, arms `adaptive` and `wiedemann`, `--budget lifted`. The first,

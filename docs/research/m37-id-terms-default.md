@@ -1,5 +1,7 @@
 # Id-backed signature-basis terms: the default decision (#1240)
 
+**Verdict:** adopted. Id-backed terms are on by default.
+
 **Status:** M37 package D. **Adopted: `SigF4Options::id_terms` is on by default.** The gate is met
 on every count.
 **Measured at:** `561fc39b` (tag `measured/1240-id-terms-default`): `origin/main` at `811e4d67`

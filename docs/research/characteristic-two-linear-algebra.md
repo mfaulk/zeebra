@@ -1,5 +1,7 @@
 # Characteristic-two linear algebra: bit-packed GF(2) elimination and Four Russians
 
+**Verdict:** adopted. F4 defaults to packed elimination for eligible dense GF(2) batches.
+
 **Measured at:** `30f24f6f` for §1–§4 (release, `RUSTC_WRAPPER=""`, `CARGO_INCREMENTAL=0`), one core
 (`taskset -c 37`), serialized through `tools/benchlock.sh` (tag `272`; 1-minute load 4.2–4.4 at
 START and END of both runs on this 128-core machine). Each cell is the minimum of 5 repetitions,

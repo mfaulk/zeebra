@@ -1,5 +1,7 @@
 # Reading Singular's engine: six things it does that Zeebra does not
 
+**Verdict:** reference — source survey with corrections and follow-ups
+
 **Measured at:** not measured here — every timing is quoted from the document cited beside it, which
 carries the era
 ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)). §0.3's
