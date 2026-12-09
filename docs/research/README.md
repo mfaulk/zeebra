@@ -41,7 +41,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (266)
+## Notes (268)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -232,6 +232,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [M41 C: the stage table at 32 and 64 workers (#1733)](m41-c-stage-table.md) | #1733 | reference. Package B's go rule is not met; package M's is met on three rows by a | done, 2026-12-09. |
 | [M41 R8, a coupled Poseidon2 AIR witness relation (#1746)](m41-coupled-air.md) | #1746 | reference. |  |
 | [M41 laptop controls for square MQ, planted MQ, bilinear and Katsura conversion (#1443, #1449, #1450, #1452)](m41-laptop-controls.md) | #1443, #1449, #1450, #1452 | reference. |  |
+| [M41 M: per-worker memory at 64 workers (#1735)](m41-m-per-worker-memory.md) | #1735 | rejected. Per-worker state is 1–4% of peak RSS at 64 workers, under the 15% go | done, 2026-12-08. |
 | [M4GB/M5GB reference comparison on dense overdetermined MQ (#1030)](m4gb-m5gb-reference.md) | #1030 | rejected. The held-out read and mechanism attribution did not support a Zeebra M4GB build. | decided, reject (§8). |
 | [M5GB, the authors' implementation, on ordinary prime-field ideals (#1165)](m5gb-paper-reference.md) | #1165 | pending. The authors' M5GB is conditionally eligible as a comparand and awaits bench-host qualification. | laptop stage done. |
 | [The register tile in `Matrix`'s `Mul`: every shape that was swept, and what each one measured](matmul-register-tiling.md) | #496 | rejected. Larger register tiles missed the gate, so the 2×8 kernel stays shipped. |  |
