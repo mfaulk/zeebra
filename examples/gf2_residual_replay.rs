@@ -81,17 +81,16 @@ fn arm(name: &str) -> F4Options {
         "auto-eager" => Gf2Elimination::Auto,
         other => panic!("unknown arm {other}"),
     };
-    F4Options {
-        diagnostics: F4Diagnostics {
+    (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        reduction: F4Reduction {
+        };
+        options.reduction = F4Reduction {
             gf2_elimination,
             ..F4Reduction::conventional()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 /// The process's peak resident set, in KiB.
@@ -117,13 +116,12 @@ fn one<const N: usize>(label: &str, system: &[MultivariatePolynomial<N, Zp2>], t
     } else {
         ParallelForward::Serial
     };
-    let options = F4Options {
-        parallel: F4Parallel {
+    let options = (arm(&target.arm)).configured(|options| {
+        options.parallel = F4Parallel {
             forward: parallel_forward,
             ..arm(&target.arm).parallel
-        },
-        ..arm(&target.arm)
-    };
+        };
+    });
     let start = Instant::now();
     let (basis, statistics) = f4_with_options(system, ORDER, &options).expect("instance solves");
     let elapsed = start.elapsed();

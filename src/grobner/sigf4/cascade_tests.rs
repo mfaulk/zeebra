@@ -49,8 +49,11 @@ fn solve<const N: usize, F: FiniteField>(
     // Every system here is small, so graded-lex runs despite #961 (#1049).
     // #1140's stop is timed, so it may end design 1 and the cascade at different batches.
     let options = SigF4Options {
-        allow_graded_lex: true,
-        lead_ideal_stop: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            allow_graded_lex: true,
+            lead_ideal_stop: false,
+            ..(options.clone()).tuning
+        },
         ..options.clone()
     };
     let (result, statistics) = sig_f4_reported(system, order, &options);
@@ -165,7 +168,10 @@ fn test_adverse_schedules_keep_design_1_rows() {
         ];
         for adversary in adversaries {
             let options = SigF4Options {
-                adversary: Some(adversary),
+                research: crate::grobner::sigf4::SignatureResearch {
+                    adversary: Some(adversary),
+                    ..(claim(workers)).research
+                },
                 ..claim(workers)
             };
             let run = solve(&system, GREVLEX, &options);
@@ -209,10 +215,13 @@ fn test_mid_batch_cancellation_inserts_only_complete_batches() {
     let system = katsura::<6, Goldilocks>();
     for (workers, after) in [(1, 100), (4, 300), (16, 600), (3, 450)] {
         let options = SigF4Options {
-            adversary: Some(Adversary {
-                cancel_after: Some(after),
-                ..Adversary::default()
-            }),
+            research: crate::grobner::sigf4::SignatureResearch {
+                adversary: Some(Adversary {
+                    cancel_after: Some(after),
+                    ..Adversary::default()
+                }),
+                ..(claim(workers)).research
+            },
             ..claim(workers)
         };
         let (result, s) = sig_f4_reported(&system, GREVLEX, &options);

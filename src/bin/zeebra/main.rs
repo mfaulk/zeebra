@@ -252,21 +252,20 @@ EXIT STATUS
 /// The basis and conversion options the command line asks for. Without `--memory-ceiling` the
 /// limits are the library's defaults.
 fn engine_options(arguments: &Arguments) -> (F4Options, FglmOptions) {
-    let f4 = F4Options {
-        limits: F4Limits {
+    let f4 = F4Options::default().configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: arguments.time_limit,
             ..F4Limits::default()
-        },
-        verification: F4Verification {
+        };
+        options.verification = F4Verification {
             monte_carlo: arguments.monte_carlo,
             ..F4Verification::default()
-        },
-        reduction: F4Reduction {
+        };
+        options.reduction = F4Reduction {
             graded_engine: arguments.engine,
             ..F4Reduction::default()
-        },
-        ..F4Options::default()
-    };
+        };
+    });
     let fglm = FglmOptions {
         conversion_strategy: arguments.conversion,
         ..FglmOptions::default()

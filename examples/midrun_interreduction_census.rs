@@ -431,13 +431,12 @@ fn share(part: u64, whole: u64) -> Json {
 }
 
 fn run<const N: usize, F: FiniteField>(target: &str, system: &[MultivariatePolynomial<N, F>]) {
-    let options = F4Options {
-        parallel: F4Parallel {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel {
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let mut census = Census::default();
     let (basis, statistics) = f4_observed(system, ORDER, &options, &mut census).expect("exact F4");
     assert_eq!(

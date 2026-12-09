@@ -268,12 +268,12 @@ fn parse_f4(args: &[String]) -> Result<Args, String> {
 }
 
 fn options(workers: usize) -> F4Options {
-    F4Options {
-        diagnostics: F4Diagnostics {
+    (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: if workers == 1 {
                 ParallelForward::Serial
             } else {
@@ -288,9 +288,8 @@ fn options(workers: usize) -> F4Options {
                     max_workers: workers,
                 }
             },
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 /// `random_mq_instance`'s generator (seed `n`, `4n` terms), as the matrix corpus builds it.

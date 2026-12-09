@@ -71,28 +71,27 @@ fn configurations() -> Vec<(String, Option<usize>, HilbertSelection)> {
 
 /// The resource policy, stated once.
 fn options(cap: Option<usize>, hilbert: HilbertSelection, certify: bool) -> F4Options {
-    F4Options {
-        pairs: F4Pairs {
+    (F4Options::conventional()).configured(|options| {
+        options.pairs = F4Pairs {
             max_pairs_per_batch: cap,
             hilbert,
             ..F4Pairs::default()
-        },
-        verification: F4Verification {
+        };
+        options.verification = F4Verification {
             certify,
             ..F4Verification::default()
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             profile_degrees: true,
             ..F4Diagnostics::default()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_matrix_columns: 60_000,
             max_live_bytes: 400_000_000,
             max_batches: Some(20_000),
             ..F4Limits::default()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 /// One measured configuration.

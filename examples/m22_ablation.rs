@@ -44,92 +44,86 @@ const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 ///
 /// Named as §11.1 names them, with the two departures the module docs explain.
 fn configurations() -> Vec<(&'static str, F4Options)> {
-    let base = || F4Options {
-        diagnostics: F4Diagnostics {
-            profile_degrees: true,
-            ..F4Diagnostics::default()
-        },
-        limits: F4Limits {
-            max_matrix_columns: 60_000,
-            max_live_bytes: 400_000_000,
-            max_batches: Some(20_000),
-            ..F4Limits::default()
-        },
-        ..F4Options::conventional()
+    let base = || {
+        (F4Options::conventional()).configured(|options| {
+            options.diagnostics = F4Diagnostics {
+                profile_degrees: true,
+                ..F4Diagnostics::default()
+            };
+            options.limits = F4Limits {
+                max_matrix_columns: 60_000,
+                max_live_bytes: 400_000_000,
+                max_batches: Some(20_000),
+                ..F4Limits::default()
+            };
+        })
     };
     vec![
         ("Baseline", base()),
         (
             "A  small-mult monomial",
-            F4Options {
-                pairs: F4Pairs {
+            (base()).configured(|options| {
+                options.pairs = F4Pairs {
                     schedule: PairSchedule::SmallMultiplierMonomial,
                     ..base().pairs
-                },
-                ..base()
-            },
+                };
+            }),
         ),
         (
             "A' small-mult degree",
-            F4Options {
-                pairs: F4Pairs {
+            (base()).configured(|options| {
+                options.pairs = F4Pairs {
                     schedule: PairSchedule::SmallMultiplierDegree,
                     ..base().pairs
-                },
-                ..base()
-            },
+                };
+            }),
         ),
         (
             "B  hilbert observe",
-            F4Options {
-                pairs: F4Pairs {
+            (base()).configured(|options| {
+                options.pairs = F4Pairs {
                     hilbert: HilbertSelection::Observe,
                     ..base().pairs
-                },
-                ..base()
-            },
+                };
+            }),
         ),
         (
             "C  A + hilbert+16",
-            F4Options {
-                pairs: F4Pairs {
+            (base()).configured(|options| {
+                options.pairs = F4Pairs {
                     schedule: PairSchedule::SmallMultiplierMonomial,
                     hilbert: HilbertSelection::CertifiedLimited { slack: 16 },
                     ..base().pairs
-                },
-                ..base()
-            },
+                };
+            }),
         ),
         (
             "Cap  fixed cap 64",
-            F4Options {
-                pairs: F4Pairs {
+            (base()).configured(|options| {
+                options.pairs = F4Pairs {
                     max_pairs_per_batch: Some(64),
                     ..base().pairs
-                },
-                ..base()
-            },
+                };
+            }),
         ),
         (
             "A+Cap",
-            F4Options {
-                pairs: F4Pairs {
+            (base()).configured(|options| {
+                options.pairs = F4Pairs {
                     schedule: PairSchedule::SmallMultiplierMonomial,
                     max_pairs_per_batch: Some(64),
                     ..base().pairs
-                },
-                ..base()
-            },
+                };
+            }),
         ),
         (
             "D  = A (no mutant mode)",
-            F4Options {
-                pairs: F4Pairs {
+            (base()).configured(|options| {
+                options.pairs = F4Pairs {
                     schedule: PairSchedule::SmallMultiplierMonomial,
                     ..base().pairs
-                },
-                ..base()
-            },
+                };
+            }),
         ),
     ]
 }

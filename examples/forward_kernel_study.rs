@@ -268,13 +268,12 @@ fn run<const N: usize, F: FiniteField>(problem: &str, modulus: u64, mut study: S
         .iter()
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
-    let options = F4Options {
-        parallel: F4Parallel {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel {
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let (basis, _) = f4_observed_reported(&system, order, &options, &mut study);
     basis.expect("F4 completes");
     let t = &study.totals;

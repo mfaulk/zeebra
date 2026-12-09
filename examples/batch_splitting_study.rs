@@ -728,13 +728,12 @@ mod tests {
         let input = cyclic::<3, F>();
         let (basis, queue, leads) = initial(&input, &F4Options::conventional());
         let before = queue.footprint();
-        let options = F4Options {
-            limits: F4Limits {
+        let options = F4Options::default().configured(|options| {
+            options.limits = F4Limits {
                 max_matrix_rows: 0,
                 ..Default::default()
-            },
-            ..Default::default()
-        };
+            };
+        });
         assert!(trial(&basis, &queue, &leads, None, &options).is_err());
         assert_eq!(queue.footprint(), before);
     }
@@ -836,13 +835,12 @@ mod tests {
         };
         let expected = sequence(&queue);
         queue.promote_deferred();
-        let options = F4Options {
-            limits: F4Limits {
+        let options = F4Options::default().configured(|options| {
+            options.limits = F4Limits {
                 max_matrix_rows: 0,
                 ..Default::default()
-            },
-            ..Default::default()
-        };
+            };
+        });
         assert!(trial(&basis, &queue, &leads, Some(1), &options).is_err());
         assert_eq!(sequence(&queue), expected);
         assert_eq!(queue.footprint().handled, before.handled);
@@ -872,17 +870,16 @@ mod tests {
     fn failed_trial_preserves_chain_obligations() {
         let parse = |s| MultivariatePolynomial::<3, F>::parse(s, ["x", "y", "z"]).unwrap();
         let input = [parse("x"), parse("y"), parse("x*y")];
-        let mut options = F4Options {
-            pairs: F4Pairs {
+        let mut options = F4Options::default().configured(|options| {
+            options.pairs = F4Pairs {
                 criteria: zeebra::grobner::pairs::PairCriteria {
                     product: false,
                     chain: true,
                     gebauer_moller: false,
                 },
                 ..Default::default()
-            },
-            ..Default::default()
-        };
+            };
+        });
         let (basis, queue, leads) = initial(&input, &options);
         let before = queue.clone().select_batch(None);
         options.limits.max_matrix_rows = 0;

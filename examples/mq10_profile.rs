@@ -380,16 +380,16 @@ fn run<const N: usize, F: KnownOrder + Send + Sync>(
         .iter()
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
-    let options = F4Options {
-        diagnostics: F4Diagnostics {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: measured,
             ..F4Diagnostics::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: forward_policy(forward_workers),
             symbolic: symbolic_policy(forward_workers),
-        },
-        pairs: F4Pairs {
+        };
+        options.pairs = F4Pairs {
             // #831: `original` and `order` are the pre-dedup arm; no flag is the shipping default.
             pair_multiples: match symbolic {
                 Some("original" | "order") => zeebra::grobner::PairMultiples::Every,
@@ -397,9 +397,8 @@ fn run<const N: usize, F: KnownOrder + Send + Sync>(
                 None => F4Options::conventional().pairs.pair_multiples,
             },
             ..F4Pairs::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let forward_report = forward_workers.map(Json::size).unwrap_or(Json::Null);
     if let Some(route) = whole_route {
         println!(

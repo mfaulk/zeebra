@@ -40,19 +40,18 @@ type P = PrimeFieldElement64<2_147_483_647>;
 /// than what a research mode does. The column budget is explicit so that a failure is reproducible:
 /// F4 has no cooperative time check, and "it took too long on this machine" is not a result.
 fn options() -> F4Options {
-    F4Options {
-        diagnostics: F4Diagnostics {
+    (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             profile_degrees: true,
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_matrix_columns: 60_000,
             max_live_bytes: 400_000_000,
             ..F4Limits::default()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 /// What one run of F4 established, whether or not it finished.

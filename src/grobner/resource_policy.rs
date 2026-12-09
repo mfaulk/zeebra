@@ -1012,7 +1012,10 @@ mod tests {
             ..SigF4Options::default()
         };
         let refused = SigF4Options {
-            interreduction_live_entries: Some(0),
+            research: crate::grobner::sigf4::SignatureResearch {
+                interreduction_live_entries: Some(0),
+                ..(in_columns.clone()).research
+            },
             ..in_columns.clone()
         };
         for (options, columns) in [(in_columns, true), (refused, false)] {

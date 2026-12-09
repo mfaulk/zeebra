@@ -137,14 +137,13 @@ fn the_gf2_solver_finds_exactly_the_enumerated_points() {
 #[test]
 fn a_missing_field_equation_is_diagnosed_on_both_routes() {
     let (_plant, system) = boolean_system::<8>(9, 6);
-    let f4_options = F4Options {
-        limits: F4Limits {
+    let f4_options = F4Options::default().configured(|options| {
+        options.limits = F4Limits {
             max_matrix_rows: 10_000,
             max_matrix_columns: 10_000,
             ..Default::default()
-        },
-        ..Default::default()
-    };
+        };
+    });
 
     for strategy in [SolveStrategy::GrevlexF4ThenFglm, SolveStrategy::DirectLexF4] {
         let mut rng = StdRng::seed_from_u64(5);
@@ -190,13 +189,12 @@ fn one_missing_field_equation_is_still_a_resource_failure() {
     // limit moves to `max_batches`, which leaves the subject untouched — the assertion below is
     // about the error's *class*, that a budget stop on a zero-dimensional ideal stays a resource
     // failure rather than being misdiagnosed, and not about which budget stopped it.
-    let f4_options = F4Options {
-        limits: F4Limits {
+    let f4_options = F4Options::default().configured(|options| {
+        options.limits = F4Limits {
             max_batches: Some(10),
             ..Default::default()
-        },
-        ..Default::default()
-    };
+        };
+    });
 
     // The premise: the diagnosis gets a complete grevlex basis, and it is zero-dimensional.
     let (source, _) = f4_with_options(&incomplete, GREVLEX, &f4_options).expect("grevlex fits");

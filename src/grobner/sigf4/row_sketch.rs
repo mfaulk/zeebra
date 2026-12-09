@@ -533,7 +533,10 @@ mod tests {
         system: &[MultivariatePolynomial<N, K>],
     ) -> (Vec<MultivariatePolynomial<N, K>>, SigF4Statistics) {
         let options = SigF4Options {
-            row_sketch: true,
+            research: crate::grobner::sigf4::SignatureResearch {
+                row_sketch: true,
+                ..(SigF4Options::default()).research
+            },
             ..SigF4Options::default()
         };
         let (basis, stats) = sig_f4_reported(system, GREVLEX, &options);

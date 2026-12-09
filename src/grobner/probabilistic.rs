@@ -635,7 +635,10 @@ mod tests {
         let mut wrong = 0;
         for k in 0..rows {
             let options = SigF4Options {
-                false_zero: Some(k),
+                research: crate::grobner::sigf4::SignatureResearch {
+                    false_zero: Some(k),
+                    ..(SigF4Options::default()).research
+                },
                 ..SigF4Options::default()
             };
             let output = sig_f4_reported(&system, GREVLEX, &options).0.unwrap();

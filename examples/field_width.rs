@@ -558,17 +558,16 @@ fn f4_row<const N: usize>(
     narrow: &[MultivariatePolynomial<N, Mersenne31>],
 ) {
     for (backend_name, elimination) in BACKENDS {
-        let options = F4Options {
-            diagnostics: F4Diagnostics {
+        let options = F4Options::default().configured(|options| {
+            options.diagnostics = F4Diagnostics {
                 measure_stages: true,
                 ..Default::default()
-            },
-            reduction: F4Reduction {
+            };
+            options.reduction = F4Reduction {
                 elimination,
                 ..Default::default()
-            },
-            ..Default::default()
-        };
+            };
+        });
 
         let wide_result = f4_with_options(wide, order, &options);
         let narrow_result = f4_with_options(narrow, order, &options);

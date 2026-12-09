@@ -32,7 +32,10 @@ const GRADED: [MonomialOrder; 2] = [
 /// does not apply.
 fn checked_any_graded() -> SigF4Options {
     SigF4Options {
-        allow_graded_lex: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            allow_graded_lex: true,
+            ..(SigF4Options::checked()).tuning
+        },
         ..SigF4Options::checked()
     }
 }
@@ -300,7 +303,10 @@ fn test_graded_lex_requires_opt_in() {
     let (result, _) = sig_f4_reported(&system, grlex, &SigF4Options::default());
     assert!(matches!(result, Err(SigF4Error::Unsupported { .. })));
     let opted_in = SigF4Options {
-        allow_graded_lex: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            allow_graded_lex: true,
+            ..(SigF4Options::checked()).tuning
+        },
         ..SigF4Options::checked()
     };
     let (result, _) = sig_f4_reported(&system, grlex, &opted_in);
@@ -561,7 +567,10 @@ fn test_column_interreduction_takes_the_runs_limits() {
         usize::MAX
     );
     let forced = SigF4Options {
-        interreduction_live_entries: Some(10),
+        research: crate::grobner::sigf4::SignatureResearch {
+            interreduction_live_entries: Some(10),
+            ..(raised).research
+        },
         ..raised
     };
     assert_eq!(
@@ -575,7 +584,10 @@ fn test_column_interreduction_takes_the_runs_limits() {
 fn test_refused_column_interreduction_falls_back_to_polynomials() {
     let system = katsura::<6, Goldilocks>();
     let options = SigF4Options {
-        interreduction_live_entries: Some(10),
+        research: crate::grobner::sigf4::SignatureResearch {
+            interreduction_live_entries: Some(10),
+            ..(SigF4Options::default()).research
+        },
         ..SigF4Options::default()
     };
     let (fallback, s) = sig_f4_reported(&system, GREVLEX, &options);
@@ -589,7 +601,10 @@ fn test_refused_column_interreduction_falls_back_to_polynomials() {
 fn test_raised_column_interreduction_budget_keeps_the_basis() {
     let system = katsura::<6, Goldilocks>();
     let options = SigF4Options {
-        interreduction_live_entries: Some(usize::MAX),
+        research: crate::grobner::sigf4::SignatureResearch {
+            interreduction_live_entries: Some(usize::MAX),
+            ..(SigF4Options::default()).research
+        },
         ..SigF4Options::default()
     };
     let (raised, s) = sig_f4_reported(&system, GREVLEX, &options);
@@ -602,7 +617,10 @@ fn test_raised_column_interreduction_budget_keeps_the_basis() {
 #[test]
 fn test_element_hashing_is_clocked_inside_bookkeeping() {
     let full = SigF4Options {
-        id_terms: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            id_terms: false,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let (result, s) = sig_f4_reported(&katsura::<6, Zp32003>(), GREVLEX, &full);
@@ -732,7 +750,10 @@ fn test_symbolic_split_counts_do_not_depend_on_the_term_representation() {
     let system = katsura::<6, Goldilocks>();
     let read = |id_terms| {
         let options = SigF4Options {
-            id_terms,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                id_terms,
+                ..(SigF4Options::checked()).tuning
+            },
             ..SigF4Options::checked()
         };
         let (basis, s) = sig_f4_reported(&system, GREVLEX, &options);
@@ -810,7 +831,13 @@ fn test_split_batches_carry_band_rows_and_the_reducer_blocks_storage() {
     let system = katsura::<7, Zp2147483647>();
     let on = SigF4Options::default();
     assert!(on.band);
-    let off = SigF4Options { band: false, ..on };
+    let off = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            band: false,
+            ..(on).tuning
+        },
+        ..on
+    };
     let (_, s) = sig_f4_reported(&system, GREVLEX, &on);
     let (_, plain) = sig_f4_reported(&system, GREVLEX, &off);
     let log = &s.split.batches;
@@ -903,9 +930,12 @@ type Wide = PrimeFieldElement64<18446744073709551263>;
 fn test_batch_traces_are_pinned_across_families() {
     // The pins are the full signature runs; #1140's stop would end the graded-lex rows early.
     let checked = SigF4Options {
-        check_signatures: true,
-        allow_graded_lex: true,
-        lead_ideal_stop: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            check_signatures: true,
+            allow_graded_lex: true,
+            lead_ideal_stop: false,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let cascade = SigF4Options {
@@ -996,10 +1026,13 @@ fn lane_agrees<const N: usize, F: FiniteField>(seed: u64) {
     let system = dense_quadratics::<N, F>(seed);
     for (workers, parallel_cascade) in [(1, false), (3, false), (4, true)] {
         let options = |small_prime_lane| SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                check_signatures: true,
+                ..(SigF4Options::default()).tuning
+            },
             workers,
             parallel_cascade,
             small_prime_lane,
-            check_signatures: true,
             ..SigF4Options::default()
         };
         let (field, field_stats) = sig_f4_reported(&system, GREVLEX, &options(false));
@@ -1051,11 +1084,14 @@ fn prime31_lane_agrees<const N: usize, F: FiniteField>(
     let mut bytes = Vec::new();
     for (workers, parallel_cascade) in [(1, false), (3, false), (4, true)] {
         let options = |prime31_lane| SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane,
+                prime31_lane_min_reuse: 0,
+                check_signatures: true,
+                ..(SigF4Options::default()).tuning
+            },
             workers,
             parallel_cascade,
-            prime31_lane,
-            prime31_lane_min_reuse: 0,
-            check_signatures: true,
             ..SigF4Options::default()
         };
         let (field, field_stats) = sig_f4_reported(system, GREVLEX, &options(false));
@@ -1126,7 +1162,10 @@ fn test_default_solve_over_babybear_takes_the_lane_and_keeps_the_basis() {
     use crate::fields::BabyBear;
     let system = katsura::<7, BabyBear>();
     let off = SigF4Options {
-        prime31_lane: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane: false,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let (basis, statistics) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
@@ -1152,8 +1191,11 @@ fn prime31_lane_batches_at<const N: usize, F: FiniteField>(
     workers: usize,
 ) -> (usize, usize) {
     let options = |prime31_lane| SigF4Options {
-        prime31_lane,
-        prime31_lane_min_reuse: min_reuse,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane,
+            prime31_lane_min_reuse: min_reuse,
+            ..(SigF4Options::default()).tuning
+        },
         workers,
         parallel_cascade: workers > 1,
         ..SigF4Options::default()
@@ -1200,12 +1242,15 @@ type Above32 = PrimeFieldElement64<4_294_967_311>;
 fn prime64_lane_agrees<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
     for (workers, parallel_cascade) in [(1, false), (3, false), (4, true)] {
         let options = |prime64_lane| SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane: false,
+                prime64_lane,
+                prime64_lane_min_reuse: 0,
+                check_signatures: true,
+                ..(SigF4Options::default()).tuning
+            },
             workers,
             parallel_cascade,
-            prime31_lane: false,
-            prime64_lane,
-            prime64_lane_min_reuse: 0,
-            check_signatures: true,
             ..SigF4Options::default()
         };
         let (field, field_stats) = sig_f4_reported(system, GREVLEX, &options(false));
@@ -1261,8 +1306,11 @@ fn prime64_lane_batches<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
 ) -> (usize, usize) {
     let options = |prime64_lane| SigF4Options {
-        prime64_lane,
-        prime64_lane_min_reuse: 4,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime64_lane,
+            prime64_lane_min_reuse: 4,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let (field, _) = sig_f4_reported(system, GREVLEX, &options(false));
@@ -1290,7 +1338,10 @@ fn column_scan_run<const N: usize, F: FiniteField>(
     workers: usize,
 ) -> (Vec<MultivariatePolynomial<N, F>>, (usize, usize, usize)) {
     let options = SigF4Options {
-        column_scan,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            column_scan,
+            ..(SigF4Options::default()).tuning
+        },
         workers,
         parallel_cascade: workers > 1,
         ..SigF4Options::default()
@@ -1352,7 +1403,10 @@ fn lead_index_agrees<const N: usize, F: FiniteField>(
         ..SigF4Options::default()
     };
     let scanning = SigF4Options {
-        lead_index: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            lead_index: false,
+            ..(indexed.clone()).tuning
+        },
         ..indexed.clone()
     };
     let (expected, before) = sig_f4_reported(system, GREVLEX, &scanning);
@@ -1429,11 +1483,17 @@ fn id_terms_agree<const N: usize, F: FiniteField>(
     options: &SigF4Options,
 ) -> (usize, usize) {
     let ids = SigF4Options {
-        id_terms: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            id_terms: true,
+            ..(options.clone()).tuning
+        },
         ..options.clone()
     };
     let full = SigF4Options {
-        id_terms: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            id_terms: false,
+            ..(options.clone()).tuning
+        },
         ..options.clone()
     };
     let (expected, before) = sig_f4_reported(system, order, &full);
@@ -1472,7 +1532,10 @@ fn id_terms_agree<const N: usize, F: FiniteField>(
 fn test_id_terms_keep_the_batches_and_basis() {
     use crate::fields::{Mersenne31, Zp31};
     let checked = SigF4Options {
-        check_signatures: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            check_signatures: true,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let design2 = SigF4Options {
@@ -1486,16 +1549,25 @@ fn test_id_terms_keep_the_batches_and_basis() {
     };
     let grlex = MonomialOrder::GradedLexicographic;
     let lex = SigF4Options {
-        allow_graded_lex: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            allow_graded_lex: true,
+            ..(checked.clone()).tuning
+        },
         ..checked.clone()
     };
     let lanes = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane: true,
+            ..(checked.clone()).tuning
+        },
         small_prime_lane: true,
-        prime31_lane: true,
         ..checked.clone()
     };
     let fallback = SigF4Options {
-        interreduction_live_entries: Some(10),
+        research: crate::grobner::sigf4::SignatureResearch {
+            interreduction_live_entries: Some(10),
+            ..(checked.clone()).research
+        },
         ..checked.clone()
     };
     id_terms_agree(&eco::<7, Goldilocks>(), GREVLEX, &checked);
@@ -1518,7 +1590,10 @@ fn test_id_terms_keep_the_batches_and_basis() {
         super::adjacent::AdjacentMode::FlatGated,
     ] {
         let options = SigF4Options {
-            adjacent,
+            research: crate::grobner::sigf4::SignatureResearch {
+                adjacent,
+                ..Default::default()
+            },
             ..checked.clone()
         };
         id_terms_agree(&katsura::<6, Zp32003>(), GREVLEX, &options);
@@ -1553,8 +1628,11 @@ fn shared_coefficients_agree<const N: usize, F: FiniteField>(
 ) {
     let run = |shared_coefficients| {
         let options = SigF4Options {
-            shared_coefficients,
-            check_signatures: true,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                shared_coefficients,
+                check_signatures: true,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         sig_f4_reported(system, GREVLEX, &options)
@@ -1614,22 +1692,34 @@ fn test_shared_coefficients_keep_the_batches_counters_and_basis() {
         shared_coefficients_agree(&eco::<8, Prime64>(), options);
         shared_coefficients_agree(&noon::<5, Goldilocks>(), options);
         let every_batch_in_the_lane = SigF4Options {
-            prime31_lane_min_reuse: 0,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane_min_reuse: 0,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         shared_coefficients_agree(&katsura::<7, Mersenne31>(), &every_batch_in_the_lane);
         let no_lane = SigF4Options {
-            prime31_lane: false,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane: false,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         shared_coefficients_agree(&katsura::<7, Mersenne31>(), &no_lane);
         let touched = SigF4Options {
-            column_scan: false,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                column_scan: false,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         shared_coefficients_agree(&katsura::<7, Prime64>(), &touched);
         let full_terms = SigF4Options {
-            id_terms: false,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                id_terms: false,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         shared_coefficients_agree(&katsura::<6, Prime64>(), &full_terms);
@@ -1645,8 +1735,11 @@ fn narrow_columns_agree<const N: usize, F: FiniteField>(
 ) -> (Vec<super::HeldBytes>, Vec<super::HeldBytes>) {
     let run = |narrow_columns| {
         let options = SigF4Options {
-            narrow_columns,
-            check_signatures: true,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                narrow_columns,
+                check_signatures: true,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         sig_f4_reported(system, GREVLEX, &options)
@@ -1707,27 +1800,42 @@ fn test_narrow_columns_keep_the_batches_counters_and_basis() {
         narrow_columns_agree(&eco::<8, Prime64>(), options);
         narrow_columns_agree(&noon::<5, Goldilocks>(), options);
         let every_batch_in_the_lane = SigF4Options {
-            prime31_lane_min_reuse: 0,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane_min_reuse: 0,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         narrow_columns_agree(&katsura::<7, Mersenne31>(), &every_batch_in_the_lane);
         let no_lane = SigF4Options {
-            prime31_lane: false,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane: false,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         narrow_columns_agree(&katsura::<7, Mersenne31>(), &no_lane);
         let touched = SigF4Options {
-            column_scan: false,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                column_scan: false,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         narrow_columns_agree(&katsura::<7, Prime64>(), &touched);
         let copied = SigF4Options {
-            shared_coefficients: false,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                shared_coefficients: false,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         narrow_columns_agree(&katsura::<6, Prime64>(), &copied);
         let full_terms = SigF4Options {
-            id_terms: false,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                id_terms: false,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         narrow_columns_agree(&katsura::<6, Prime64>(), &full_terms);
@@ -1754,7 +1862,10 @@ fn test_narrow_columns_halve_the_shared_rows_indices() {
         assert_eq!(rest(n), rest(w));
     }
     let copied = SigF4Options {
-        shared_coefficients: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            shared_coefficients: false,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let (wide, narrow) = narrow_columns_agree(&eco::<8, Prime64>(), &copied);
@@ -1773,8 +1884,11 @@ fn packed_keys_agree<const N: usize, F: FiniteField>(
 ) -> bool {
     let run = |packed_keys| {
         let options = SigF4Options {
-            packed_keys,
-            check_signatures: true,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                packed_keys,
+                check_signatures: true,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         super::table::PACKED_BITS.with(|b| b.set(bits));
@@ -1858,7 +1972,10 @@ fn test_packed_keys_keep_the_batches_counters_and_basis() {
         ));
     }
     let no_lane = SigF4Options {
-        prime31_lane: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane: false,
+            ..(serial.clone()).tuning
+        },
         ..serial.clone()
     };
     assert!(packed_keys_agree(
@@ -1867,7 +1984,10 @@ fn test_packed_keys_keep_the_batches_counters_and_basis() {
         None
     ));
     let full_terms = SigF4Options {
-        id_terms: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            id_terms: false,
+            ..(serial.clone()).tuning
+        },
         ..serial.clone()
     };
     assert!(packed_keys_agree(
@@ -1904,8 +2024,11 @@ fn band_agrees<const N: usize, F: FiniteField>(
 ) -> usize {
     let run = |band| {
         let options = SigF4Options {
-            band,
-            check_signatures: true,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                band,
+                check_signatures: true,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         sig_f4_reported(system, GREVLEX, &options)
@@ -1952,7 +2075,10 @@ fn test_the_band_is_on_by_default() {
     assert!(checked_any_graded().band);
     let system = katsura::<7, BabyBear>();
     let off = SigF4Options {
-        band: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            band: false,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let (basis, statistics) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
@@ -1976,9 +2102,12 @@ fn test_the_band_keeps_the_batches_counters_and_basis() {
     };
     // Every batch in the lane, and every lane batch swept however dense its reducers.
     let forced = SigF4Options {
-        prime31_lane_min_reuse: 0,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane_min_reuse: 0,
+            band_min_sparse_percent: 0,
+            ..(serial.clone()).tuning
+        },
         lane_min_entries: 0,
-        band_min_sparse_percent: 0,
         ..serial.clone()
     };
     let forced_team = SigF4Options {
@@ -2014,10 +2143,13 @@ fn test_the_band_stays_out_of_what_it_does_not_cover() {
     use crate::fields::Zp31;
     type Prime64 = PrimeFieldElement64<18446744073709551557>;
     let forced = SigF4Options {
-        prime31_lane_min_reuse: 0,
-        prime64_lane_min_reuse: 0,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane_min_reuse: 0,
+            prime64_lane_min_reuse: 0,
+            band_min_sparse_percent: 0,
+            ..(SigF4Options::default()).tuning
+        },
         lane_min_entries: 0,
-        band_min_sparse_percent: 0,
         ..SigF4Options::default()
     };
     for workers in [1, 4] {
@@ -2034,15 +2166,21 @@ fn test_the_band_stays_out_of_what_it_does_not_cover() {
         };
         assert_eq!(band_agrees(&katsura::<6, Zp31>(), &small), 0);
         let no_lane = SigF4Options {
-            prime31_lane: false,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane: false,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         assert_eq!(band_agrees(&katsura::<7, Mersenne31>(), &no_lane), 0);
     }
     let cascade = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            band_cascade: false,
+            ..(forced.clone()).tuning
+        },
         workers: 4,
         parallel_cascade: true,
-        band_cascade: false,
         ..forced.clone()
     };
     assert_eq!(band_agrees(&eco::<8, Mersenne31>(), &cascade), 0);
@@ -2083,12 +2221,15 @@ fn cascade_band_agrees<const N: usize, F: FiniteField>(
 ) -> (usize, usize) {
     let run = |workers, band_cascade| {
         let options = SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                band_cascade,
+                check_signatures: true,
+                // #1140's stop is timed, so it may end the serial pass and the cascade apart.
+                lead_ideal_stop: false,
+                ..(options.clone()).tuning
+            },
             workers,
             parallel_cascade: workers > 1,
-            band_cascade,
-            check_signatures: true,
-            // #1140's stop is timed, so it may end the serial pass and the cascade apart.
-            lead_ideal_stop: false,
             ..options.clone()
         };
         sig_f4_reported(system, GREVLEX, &options)
@@ -2188,10 +2329,13 @@ fn test_the_cascade_band_keeps_the_batches_counters_and_basis() {
     }
     // Every batch in the lane, and every lane batch swept however dense its reducers.
     let forced = SigF4Options {
-        prime31_lane_min_reuse: 0,
-        prime64_lane_min_reuse: 0,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane_min_reuse: 0,
+            prime64_lane_min_reuse: 0,
+            band_min_sparse_percent: 0,
+            ..(SigF4Options::default()).tuning
+        },
         lane_min_entries: 0,
-        band_min_sparse_percent: 0,
         ..SigF4Options::default()
     };
     let (swept, abandoned) = family::<Mersenne31>(&forced);
@@ -2205,7 +2349,10 @@ fn test_the_cascade_band_keeps_the_batches_counters_and_basis() {
     assert_eq!(family::<Prime64>(&forced).0, 0);
     // The switch needs the band it carries.
     let no_band = SigF4Options {
-        band: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            band: false,
+            ..(forced.clone()).tuning
+        },
         ..forced.clone()
     };
     assert_eq!(family::<Mersenne31>(&no_band).0, 0);
@@ -2222,11 +2369,14 @@ fn test_the_cascade_band_is_on_by_default() {
     assert!(SigF4Options::default().band_cascade);
     assert!(SigF4Options::checked().band_cascade);
     let cascade = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane_min_reuse: 0,
+            band_min_sparse_percent: 0,
+            ..(SigF4Options::default()).tuning
+        },
         workers: 4,
         parallel_cascade: true,
-        prime31_lane_min_reuse: 0,
         lane_min_entries: 0,
-        band_min_sparse_percent: 0,
         ..SigF4Options::default()
     };
     let (_, statistics) = sig_f4_reported(&katsura::<7, Mersenne31>(), GREVLEX, &cascade);
@@ -2246,12 +2396,15 @@ fn kept_cascade_agrees<const N: usize, F: FiniteField>(
 ) -> (usize, usize) {
     let run = |workers, keep_cascade| {
         let options = SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                keep_cascade,
+                check_signatures: true,
+                // #1140's stop is timed, so it may end the serial pass and the cascade apart.
+                lead_ideal_stop: false,
+                ..(options.clone()).tuning
+            },
             workers,
             parallel_cascade: workers > 1,
-            keep_cascade,
-            check_signatures: true,
-            // #1140's stop is timed, so it may end the serial pass and the cascade apart.
-            lead_ideal_stop: false,
             ..options.clone()
         };
         sig_f4_reported(system, GREVLEX, &options)
@@ -2360,15 +2513,21 @@ fn test_the_kept_cascade_keeps_the_batches_counters_and_basis() {
         (kept, abandoned)
     }
     let forced = SigF4Options {
-        prime31_lane_min_reuse: 0,
-        prime64_lane_min_reuse: 0,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane_min_reuse: 0,
+            prime64_lane_min_reuse: 0,
+            band_min_sparse_percent: 0,
+            ..(SigF4Options::default()).tuning
+        },
         lane_min_entries: 0,
-        band_min_sparse_percent: 0,
         ..SigF4Options::default()
     };
     for band_cascade in [false, true] {
         let forced = SigF4Options {
-            band_cascade,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                band_cascade,
+                ..(forced.clone()).tuning
+            },
             ..forced.clone()
         };
         let (kept, abandoned) = family::<Mersenne31>(&forced);
@@ -2380,14 +2539,20 @@ fn test_the_kept_cascade_keeps_the_batches_counters_and_basis() {
         assert!(family::<KoalaBear>(&forced).0 > 0);
         assert!(family::<Prime64>(&forced).0 > 0);
         let default = SigF4Options {
-            band_cascade,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                band_cascade,
+                ..(SigF4Options::default()).tuning
+            },
             ..SigF4Options::default()
         };
         assert!(family::<Mersenne31>(&default).0 > 0);
     }
     // Field rows: no lane at all.
     let field = SigF4Options {
-        prime31_lane: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane: false,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     assert!(family::<Mersenne31>(&field).0 > 0);
@@ -2400,9 +2565,12 @@ fn test_the_kept_cascade_keeps_the_batches_counters_and_basis() {
 fn test_the_kept_cascade_discards_only_what_it_abandons() {
     let run = |keep_cascade| {
         let options = SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                keep_cascade,
+                ..(SigF4Options::default()).tuning
+            },
             workers: 4,
             parallel_cascade: true,
-            keep_cascade,
             ..SigF4Options::default()
         };
         sig_f4_reported(&eco::<8, Mersenne31>(), GREVLEX, &options).1
@@ -2445,8 +2613,11 @@ fn table_prefetch_agrees<const N: usize, F: FiniteField>(
 ) {
     let run = |table_prefetch| {
         let options = SigF4Options {
-            table_prefetch,
-            check_signatures: true,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                table_prefetch,
+                check_signatures: true,
+                ..(options.clone()).tuning
+            },
             ..options.clone()
         };
         sig_f4_reported(system, GREVLEX, &options)
@@ -2503,7 +2674,10 @@ fn test_table_prefetch_keeps_the_batches_counters_and_basis() {
         ..serial.clone()
     };
     let full_terms = SigF4Options {
-        id_terms: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            id_terms: false,
+            ..(serial.clone()).tuning
+        },
         ..serial.clone()
     };
     let arms = [
@@ -2533,7 +2707,7 @@ fn test_shared_coefficients_are_on_by_default() {
         crate::grobner::F4Options::conventional(),
         crate::grobner::F4Options::baseline(),
     ] {
-        assert!(options.reduction.signature_shared_coefficients);
+        assert!(options.signature.shared_coefficients);
         assert!(super::dispatch::signature_options::<Zp32003>(&options, 1).shared_coefficients);
     }
 }
@@ -2548,7 +2722,7 @@ fn test_id_terms_are_on_by_default() {
         crate::grobner::F4Options::conventional(),
         crate::grobner::F4Options::baseline(),
     ] {
-        assert!(options.reduction.signature_id_terms);
+        assert!(options.signature.id_terms);
         assert!(super::dispatch::signature_options::<Zp32003>(&options, 1).id_terms);
     }
 }
@@ -2595,11 +2769,17 @@ fn test_graded_lex_hands_off_once_the_leads_stop_changing() {
     ) {
         let grlex = MonomialOrder::GradedLexicographic;
         let stop = SigF4Options {
-            allow_graded_lex: true,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                allow_graded_lex: true,
+                ..(SigF4Options::default()).tuning
+            },
             ..SigF4Options::default()
         };
         let full = SigF4Options {
-            lead_ideal_stop: false,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                lead_ideal_stop: false,
+                ..(stop.clone()).tuning
+            },
             ..stop.clone()
         };
         let expected = f4(system, grlex).unwrap();
@@ -2636,7 +2816,10 @@ fn test_graded_lex_finishes_itself_when_little_is_pending() {
     let system = eco::<9, Zp32003>();
     let grlex = MonomialOrder::GradedLexicographic;
     let options = SigF4Options {
-        allow_graded_lex: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            allow_graded_lex: true,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let (result, s) = sig_f4_reported(&system, grlex, &options);
@@ -2663,7 +2846,7 @@ fn test_lead_ideal_handoff_under_checked_options() {
     assert!(s.lead_ideal_stop && s.lead_ideal_complete);
 }
 
-/// #1185: the pair bookkeeping against its pre-#1185 form (`SigF4Options::reference_pairs`). The
+/// #1185: the pair bookkeeping against its pre-#1185 form (`SignatureResearch::reference_pairs`). The
 /// same pending entries are queued in the same order, every criterion rejects the same count, the
 /// batches and bases are identical, and the syzygy store keeps and drops the same entries; only
 /// the Koszul inserts that were no-ops are gone.
@@ -2673,7 +2856,10 @@ fn assert_pairs_match_reference<const N: usize, F: FiniteField>(
     options: &SigF4Options,
 ) {
     let reference = SigF4Options {
-        reference_pairs: true,
+        research: crate::grobner::sigf4::SignatureResearch {
+            reference_pairs: true,
+            ..(options.clone()).research
+        },
         ..options.clone()
     };
     let (expected, before) = sig_f4_reported(system, order, &reference);
@@ -2720,12 +2906,18 @@ fn assert_pairs_match_reference<const N: usize, F: FiniteField>(
 #[test]
 fn test_pair_bookkeeping_matches_the_reference_across_families() {
     let checked = SigF4Options {
-        check_signatures: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            check_signatures: true,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let lex = SigF4Options {
-        allow_graded_lex: true,
-        lead_ideal_stop: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            allow_graded_lex: true,
+            lead_ideal_stop: false,
+            ..(checked.clone()).tuning
+        },
         ..checked.clone()
     };
     let grlex = MonomialOrder::GradedLexicographic;
@@ -2932,7 +3124,7 @@ fn test_syzygy_level_index_answers_after_a_rebuild() {
     }
 }
 
-/// #1570: with [`SigF4Options::syzygy_levels`] every run is the plain store's: the bases, the
+/// #1570: with [`super::SignatureTuning::syzygy_levels`] every run is the plain store's: the bases, the
 /// queued pairs in order, the batches, every count by criterion and the store's answers, kept and
 /// dropped entries. Only the masks and divisibility tests of the covering scans differ.
 fn assert_syzygy_levels_change_nothing<const N: usize, F: FiniteField>(
@@ -2941,7 +3133,10 @@ fn assert_syzygy_levels_change_nothing<const N: usize, F: FiniteField>(
     options: &SigF4Options,
 ) {
     let indexed = SigF4Options {
-        syzygy_levels: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            syzygy_levels: true,
+            ..(options.clone()).tuning
+        },
         ..options.clone()
     };
     let (expected, before) = sig_f4_reported(system, order, options);
@@ -3013,12 +3208,18 @@ fn assert_syzygy_levels_change_nothing<const N: usize, F: FiniteField>(
 #[test]
 fn test_syzygy_levels_change_nothing_across_families() {
     let checked = SigF4Options {
-        check_signatures: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            check_signatures: true,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let lex = SigF4Options {
-        allow_graded_lex: true,
-        lead_ideal_stop: false,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            allow_graded_lex: true,
+            lead_ideal_stop: false,
+            ..(checked.clone()).tuning
+        },
         ..checked.clone()
     };
     let grlex = MonomialOrder::GradedLexicographic;
@@ -3045,7 +3246,10 @@ fn test_syzygy_levels_change_nothing_across_families() {
 #[test]
 fn test_rejection_counts_by_mechanism_are_pinned_with_syzygy_levels() {
     let options = SigF4Options {
-        syzygy_levels: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            syzygy_levels: true,
+            ..(SigF4Options::default()).tuning
+        },
         ..SigF4Options::default()
     };
     let counts = |s: &super::SigF4Statistics| {
@@ -3079,7 +3283,10 @@ fn test_tail_store_census_observes_without_changing_the_run() {
     let system = katsura::<5, Zp32003>();
     let plain = SigF4Options::default();
     let counted = SigF4Options {
-        tail_store_census: true,
+        research: crate::grobner::sigf4::SignatureResearch {
+            tail_store_census: true,
+            ..(SigF4Options::default()).research
+        },
         ..SigF4Options::default()
     };
     let (expected, base) = sig_f4_reported(&system, GREVLEX, &plain);
@@ -3119,10 +3326,13 @@ fn test_carried_runs_return_the_shipping_basis() {
         let expected = f4(system, GREVLEX).expect("shipping F4 finishes");
         for mode in [CarryMode::Restart, CarryMode::Continue] {
             let options = SigF4Options {
-                carry: Some(Carry {
-                    boundary: Boundary::Degree(degree),
-                    mode,
-                }),
+                research: crate::grobner::sigf4::SignatureResearch {
+                    carry: Some(Carry {
+                        boundary: Boundary::Degree(degree),
+                        mode,
+                    }),
+                    ..(SigF4Options::default()).research
+                },
                 ..SigF4Options::default()
             };
             let (result, statistics) = sig_f4_reported(system, GREVLEX, &options);
@@ -3205,10 +3415,13 @@ fn test_carry_boundary_past_the_run_is_inert() {
     use super::carry::{Boundary, Carry, CarryMode};
     let system = katsura::<4, Zp32003>();
     let options = SigF4Options {
-        carry: Some(Carry {
-            boundary: Boundary::Degree(1_000),
-            mode: CarryMode::Continue,
-        }),
+        research: crate::grobner::sigf4::SignatureResearch {
+            carry: Some(Carry {
+                boundary: Boundary::Degree(1_000),
+                mode: CarryMode::Continue,
+            }),
+            ..(SigF4Options::default()).research
+        },
         ..SigF4Options::default()
     };
     let (result, statistics) = sig_f4_reported(&system, GREVLEX, &options);
@@ -3223,10 +3436,13 @@ fn test_carry_boundary_past_the_run_is_inert() {
 fn test_lead_fall_boundary_fires_on_cyclic_and_not_on_katsura() {
     use super::carry::{Boundary, Carry, CarryMode};
     let options = SigF4Options {
-        carry: Some(Carry {
-            boundary: Boundary::LeadFall,
-            mode: CarryMode::Continue,
-        }),
+        research: crate::grobner::sigf4::SignatureResearch {
+            carry: Some(Carry {
+                boundary: Boundary::LeadFall,
+                mode: CarryMode::Continue,
+            }),
+            ..(SigF4Options::default()).research
+        },
         ..SigF4Options::default()
     };
     let cyclic = cyclic::<7, Zp32003>();
@@ -3273,7 +3489,10 @@ fn test_lane_threshold_binds_the_31_bit_lane() {
     use crate::fields::Mersenne31;
     let system = katsura::<5, Mersenne31>();
     let options = SigF4Options {
-        prime31_lane: true,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane: true,
+            ..(SigF4Options::default()).tuning
+        },
         lane_min_entries: usize::MAX,
         ..SigF4Options::default()
     };
@@ -3293,7 +3512,10 @@ fn test_a_false_zero_past_the_last_row_is_the_exact_run() {
     assert!(plain.nonzero_rows > 0);
     assert_eq!(plain.false_zero, None);
     let options = SigF4Options {
-        false_zero: Some(plain.nonzero_rows),
+        research: crate::grobner::sigf4::SignatureResearch {
+            false_zero: Some(plain.nonzero_rows),
+            ..(SigF4Options::default()).research
+        },
         ..SigF4Options::default()
     };
     let (result, statistics) = sig_f4_reported(&system, GREVLEX, &options);
@@ -3314,7 +3536,10 @@ fn test_a_false_zero_stays_in_the_ideal_and_can_lose_the_basis() {
     let mut wrong = 0;
     for k in 0..rows {
         let options = SigF4Options {
-            false_zero: Some(k),
+            research: crate::grobner::sigf4::SignatureResearch {
+                false_zero: Some(k),
+                ..(SigF4Options::default()).research
+            },
             ..SigF4Options::default()
         };
         let (result, statistics) = sig_f4_reported(&system, GREVLEX, &options);
@@ -3335,7 +3560,10 @@ fn test_a_false_zero_stays_in_the_ideal_and_can_lose_the_basis() {
 #[test]
 fn test_a_false_zero_is_refused_under_the_parallel_cascade() {
     let options = SigF4Options {
-        false_zero: Some(0),
+        research: crate::grobner::sigf4::SignatureResearch {
+            false_zero: Some(0),
+            ..(SigF4Options::default()).research
+        },
         parallel_cascade: true,
         ..SigF4Options::default()
     };
@@ -3377,9 +3605,12 @@ fn test_column_basis_is_the_polynomial_basis() {
     for workers in [1, 4] {
         for id_terms in [false, true] {
             let options = SigF4Options {
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    id_terms,
+                    ..(SigF4Options::default()).tuning
+                },
                 workers,
                 parallel_cascade: workers > 1,
-                id_terms,
                 ..SigF4Options::default()
             };
             columns_agree(&katsura::<7, Zp2147483647>(), GREVLEX, &options, true);
@@ -3396,7 +3627,10 @@ fn test_column_basis_is_the_polynomial_basis() {
 #[test]
 fn test_column_basis_survives_the_polynomial_routes() {
     let refused = SigF4Options {
-        interreduction_live_entries: Some(10),
+        research: crate::grobner::sigf4::SignatureResearch {
+            interreduction_live_entries: Some(10),
+            ..(SigF4Options::default()).research
+        },
         ..SigF4Options::default()
     };
     columns_agree(&katsura::<6, Goldilocks>(), GREVLEX, &refused, false);

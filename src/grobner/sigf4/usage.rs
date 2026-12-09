@@ -97,9 +97,9 @@ pub struct UsageReport {
     pub minimal_selection: Duration,
     pub minimal_elements: usize,
     pub replay: StoreReplay,
-    /// #946's census, when [`super::SigF4Options::early_stop`] asked for it.
+    /// #946's census, when [`super::SignatureResearch::early_stop`] asked for it.
     pub early_stop: Option<EarlyStop>,
-    /// #1292's census, when [`super::SigF4Options::past_lead`] asked for it.
+    /// #1292's census, when [`super::SignatureResearch::past_lead`] asked for it.
     pub past_lead: Option<Vec<PastLead>>,
     /// The smaller halves of the batch's kept pairs, in target order, until their targets are
     /// counted.
@@ -388,7 +388,10 @@ mod tests {
                 &cyclic::<5, Zp32003>(),
                 MonomialOrder::GradedReverseLexicographic,
                 &SigF4Options {
-                    reference_pairs,
+                    research: crate::grobner::sigf4::SignatureResearch {
+                        reference_pairs,
+                        ..Default::default()
+                    },
                     ..SigF4Options::default()
                 },
             )

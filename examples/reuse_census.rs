@@ -432,20 +432,20 @@ fn dense<const N: usize, F: FiniteField>(shape: &Dense, characteristic: u64) -> 
 }
 
 fn f4_options(args: &Args) -> F4Options {
-    F4Options {
-        diagnostics: F4Diagnostics {
+    (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: args.stages,
             ..F4Diagnostics::default()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_wall_time: Some(args.wall),
             ..F4Limits::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
-        },
-        reduction: F4Reduction {
+        };
+        options.reduction = F4Reduction {
             #[cfg(feature = "research-reuse")]
             reducer_cache: if args.census {
                 zeebra::grobner::CacheMode::Count
@@ -453,32 +453,39 @@ fn f4_options(args: &Args) -> F4Options {
                 zeebra::grobner::CacheMode::Off
             },
             ..F4Reduction::conventional()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 fn sig_options(args: &Args) -> SigF4Options {
-    SigF4Options {
-        max_wall_time: Some(args.wall),
-        small_prime_lane: args.lane,
-        prime31_lane: args.lane,
-        prime31_lane_min_reuse: 0,
+    (SigF4Options::default()).configured(|options| {
+        options.tuning = zeebra::grobner::SignatureTuning {
+            prime31_lane: args.lane,
+            prime31_lane_min_reuse: 0,
+            ..(SigF4Options::default()).tuning
+        };
+        options.max_wall_time = Some(args.wall);
+        options.small_prime_lane = args.lane;
         #[cfg(feature = "research-reuse")]
-        reuse_census: args.census,
+        {
+            options.research.reuse_census = args.census;
+        }
         #[cfg(feature = "research-reuse")]
-        tail_store_census: args.tail_store,
+        {
+            options.research.tail_store_census = args.tail_store;
+        }
         #[cfg(feature = "research-adjacent")]
-        adjacent: match args.adjacent {
-            Adjacent::Off => zeebra::grobner::sigf4::adjacent::AdjacentMode::Off,
-            Adjacent::Count => zeebra::grobner::sigf4::adjacent::AdjacentMode::Count,
-            Adjacent::Reuse => zeebra::grobner::sigf4::adjacent::AdjacentMode::Reuse,
-            Adjacent::Flat => zeebra::grobner::sigf4::adjacent::AdjacentMode::Flat,
-            Adjacent::FlatCount => zeebra::grobner::sigf4::adjacent::AdjacentMode::FlatCount,
-            Adjacent::FlatGated => zeebra::grobner::sigf4::adjacent::AdjacentMode::FlatGated,
-        },
-        ..SigF4Options::default()
-    }
+        {
+            options.research.adjacent = match args.adjacent {
+                Adjacent::Off => zeebra::grobner::sigf4::adjacent::AdjacentMode::Off,
+                Adjacent::Count => zeebra::grobner::sigf4::adjacent::AdjacentMode::Count,
+                Adjacent::Reuse => zeebra::grobner::sigf4::adjacent::AdjacentMode::Reuse,
+                Adjacent::Flat => zeebra::grobner::sigf4::adjacent::AdjacentMode::Flat,
+                Adjacent::FlatCount => zeebra::grobner::sigf4::adjacent::AdjacentMode::FlatCount,
+                Adjacent::FlatGated => zeebra::grobner::sigf4::adjacent::AdjacentMode::FlatGated,
+            };
+        }
+    })
 }
 
 #[cfg(feature = "research-reuse")]

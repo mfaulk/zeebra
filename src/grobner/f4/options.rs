@@ -37,15 +37,15 @@ use crate::{linalg::echelon::Backend, FiniteField};
 /// ```
 /// use zeebra::grobner::{F4Options, F4Pairs};
 ///
-/// let options = F4Options {
-///     pairs: F4Pairs { max_pairs_per_batch: Some(16), ..F4Pairs::default() },
-///     ..F4Options::default()
-/// };
+/// let options = F4Options::default().configured(|options| {
+///     options.pairs = F4Pairs { max_pairs_per_batch: Some(16), ..F4Pairs::default() };
+/// });
 /// assert_eq!(options.pairs.max_pairs_per_batch, Some(16));
 /// // Everything else is the recommended configuration, which is what `default()` is.
 /// assert_eq!(options.reduction, F4Options::recommended().reduction);
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub struct F4Options {
     /// The budgets an F4 computation is refused at. See [`F4Limits`].
     pub limits: F4Limits,
@@ -63,6 +63,9 @@ pub struct F4Options {
     /// [`F4Lanes`].
     pub lanes: F4Lanes,
 
+    /// Tuning for the signature engine under adaptive dispatch.
+    pub signature: crate::grobner::sigf4::SignatureTuning,
+
     /// The independent check of the result, and the opt-in Monte Carlo mode. See
     /// [`F4Verification`].
     pub verification: F4Verification,
@@ -72,6 +75,13 @@ pub struct F4Options {
 }
 
 impl F4Options {
+    /// Customize this preset with a closure, preserving the other settings.
+    #[must_use]
+    pub fn configured(mut self, configure: impl FnOnce(&mut Self)) -> Self {
+        configure(&mut self);
+        self
+    }
+
     /// The configuration the preceding milestone measured: every optimization off.
     ///
     /// Named permanently, and separately from [`F4Options::default`], so that a comparison against
@@ -84,6 +94,14 @@ impl F4Options {
             reduction: F4Reduction::baseline(),
             parallel: F4Parallel::baseline(),
             lanes: F4Lanes::baseline(),
+            signature: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane: false,
+                band: false,
+                band_cascade: false,
+                interreduction_team: false,
+                parallel_symbolic: false,
+                ..crate::grobner::sigf4::SignatureTuning::default()
+            },
             verification: F4Verification::baseline(),
             diagnostics: F4Diagnostics::baseline(),
         }
@@ -153,6 +171,7 @@ impl F4Options {
             reduction: F4Reduction::recommended(),
             parallel: F4Parallel::recommended(),
             lanes: F4Lanes::recommended(),
+            signature: crate::grobner::sigf4::SignatureTuning::default(),
             verification: F4Verification::recommended(),
             diagnostics: F4Diagnostics::recommended(),
         }

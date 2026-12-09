@@ -97,12 +97,12 @@ fn fglm_options(budget: Budget, strategy: ConversionStrategy) -> FglmOptions {
 }
 
 fn f4_options(workers: usize, wall: Duration) -> F4Options {
-    F4Options {
-        limits: F4Limits {
+    (F4Options::default()).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(wall),
             ..F4Limits::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: if workers == 1 {
                 ParallelForward::Serial
             } else {
@@ -117,9 +117,8 @@ fn f4_options(workers: usize, wall: Duration) -> F4Options {
                     max_workers: workers,
                 }
             },
-        },
-        ..F4Options::default()
-    }
+        };
+    })
 }
 
 /// A request in the grobx driver's vocabulary.

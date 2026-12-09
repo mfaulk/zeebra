@@ -672,7 +672,10 @@ mod tests {
         detail: Detail,
     ) -> (LaneCensus, u64, u64, u64) {
         let options = SigF4Options {
-            prime31_lane_min_reuse: min_reuse,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane_min_reuse: min_reuse,
+                ..(SigF4Options::default()).tuning
+            },
             ..SigF4Options::default()
         };
         start(detail);
@@ -901,7 +904,10 @@ mod tests {
         let system = eco::<7, Zp2147483647>();
         let order = MonomialOrder::GradedReverseLexicographic;
         let options = SigF4Options {
-            prime31_lane_min_reuse: 0,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane_min_reuse: 0,
+                ..(SigF4Options::default()).tuning
+            },
             ..SigF4Options::default()
         };
         let (plain, ..) = counted(&system, 0, Detail::Batches);

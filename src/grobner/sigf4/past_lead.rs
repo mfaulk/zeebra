@@ -288,7 +288,10 @@ mod tests {
 
     fn check<const N: usize>(system: &[MultivariatePolynomial<N, Zp32003>]) -> usize {
         let options = SigF4Options {
-            past_lead: Some(u64::MAX),
+            research: crate::grobner::sigf4::SignatureResearch {
+                past_lead: Some(u64::MAX),
+                ..(SigF4Options::default()).research
+            },
             ..SigF4Options::default()
         };
         let (result, stats) = sig_f4_reported(system, ORDER, &options);

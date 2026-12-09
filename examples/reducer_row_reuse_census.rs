@@ -415,21 +415,20 @@ fn median_share(batches: &[Batch], part: fn(&Batch) -> u64, whole: fn(&Batch) ->
 
 fn run<const N: usize, F: FiniteField>(record: &Record, model: bool, per_batch: bool) {
     let system: Vec<MultivariatePolynomial<N, F>> = polynomials(record);
-    let options = F4Options {
-        parallel: F4Parallel {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel {
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
-        },
-        reduction: F4Reduction {
+        };
+        options.reduction = F4Reduction {
             reducer_cache: CacheMode::Count,
             ..F4Reduction::conventional()
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let mut census = Census::<N> {
         model: model.then(Model::default),
         ..Census::default()

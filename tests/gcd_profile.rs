@@ -185,13 +185,12 @@ fn solver_census_anemoi_prefix() {
         .filter(|equation| !equation.is_empty())
         .map(|equation| MultivariatePolynomial::parse(equation, variables).unwrap())
         .collect();
-    let options = F4Options {
-        limits: F4Limits {
+    let options = (F4Options::default()).configured(|options| {
+        options.limits = F4Limits {
             max_batches: Some(1),
             ..F4Limits::default()
-        },
-        ..F4Options::default()
-    };
+        };
+    });
     let ((result, statistics), profile) = gcd_profile::measure(|| {
         f4_reported(&system, MonomialOrder::GradedReverseLexicographic, &options)
     });

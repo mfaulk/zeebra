@@ -554,9 +554,12 @@ mod tests {
     fn lane_agrees<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
         for (workers, parallel_cascade) in [(1, false), (3, true)] {
             let options = |interreduction_lane| SigF4Options {
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    interreduction_lane,
+                    ..(SigF4Options::default()).tuning
+                },
                 workers,
                 parallel_cascade,
-                interreduction_lane,
                 ..SigF4Options::default()
             };
             let (field, field_stats) = sig_f4_reported(system, GREVLEX, &options(false));
@@ -605,10 +608,13 @@ mod tests {
     /// lane; the team is used above one worker, and only there.
     fn team_agrees<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
         let options = |workers, interreduction_team, interreduction_lane| SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                interreduction_team,
+                interreduction_lane,
+                ..(SigF4Options::default()).tuning
+            },
             workers,
             parallel_cascade: workers > 1,
-            interreduction_team,
-            interreduction_lane,
             ..SigF4Options::default()
         };
         for lane in [false, true] {
@@ -698,10 +704,16 @@ mod tests {
             full_stats.interreduction_peak_nonzeros - 1,
         ] {
             let options = |workers, interreduction_team| SigF4Options {
+                research: crate::grobner::sigf4::SignatureResearch {
+                    interreduction_live_entries: Some(budget),
+                    ..(SigF4Options::default()).research
+                },
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    interreduction_team,
+                    ..(SigF4Options::default()).tuning
+                },
                 workers,
                 parallel_cascade: workers > 1,
-                interreduction_team,
-                interreduction_live_entries: Some(budget),
                 ..SigF4Options::default()
             };
             let (off, off_stats) = sig_f4_reported(&system, GREVLEX, &options(4, false));

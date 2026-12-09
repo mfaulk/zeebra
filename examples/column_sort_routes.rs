@@ -38,22 +38,21 @@ const REPETITIONS: usize = 9;
 /// `configuration("recommended")` from `examples/f4_profile.rs`, mirrored so the batches replayed
 /// here are the batches §8.5 and #582's tables were taken over. Keep the two in step.
 fn recommended() -> F4Options {
-    F4Options {
-        reduction: F4Reduction {
+    (F4Options::baseline()).configured(|options| {
+        options.reduction = F4Reduction {
             strategy: ReductionStrategy::Structured,
             elimination: Backend::Adaptive,
             ..F4Reduction::baseline()
-        },
-        pairs: F4Pairs {
+        };
+        options.pairs = F4Pairs {
             criteria: PairCriteria::ALL,
             ..F4Pairs::baseline()
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::baseline()
-        },
-        ..F4Options::baseline()
-    }
+        };
+    })
 }
 
 fn main() {

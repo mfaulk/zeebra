@@ -130,13 +130,13 @@ impl CheckpointIdentity {
 /// Every other [`F4Statistics`] field covers the resumed segment only.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CarriedCounters {
-    /// [`F4Statistics::batches`].
+    /// [`F4Work::batches`](crate::grobner::F4Work::batches).
     pub batches: usize,
     /// [`F4Statistics::pairs_considered`].
     pub pairs_considered: usize,
     /// [`F4Statistics::pairs_reduced`].
     pub pairs_reduced: usize,
-    /// [`F4Statistics::elements_added`].
+    /// [`F4Work::elements_added`](crate::grobner::F4Work::elements_added).
     pub elements_added: usize,
     /// [`F4Statistics::criteria`].
     pub criteria: CriterionCounts,
@@ -150,9 +150,9 @@ pub struct CarriedCounters {
     pub zero_rows: usize,
     /// [`F4Statistics::reducer_rows`].
     pub reducer_rows: usize,
-    /// [`F4Statistics::max_matrix_rows`].
+    /// [`F4Work::max_matrix_rows`](crate::grobner::F4Work::max_matrix_rows).
     pub max_matrix_rows: usize,
-    /// [`F4Statistics::max_matrix_columns`].
+    /// [`F4Work::max_matrix_columns`](crate::grobner::F4Work::max_matrix_columns).
     pub max_matrix_columns: usize,
     /// [`F4Statistics::step_degrees`].
     pub step_degrees: Vec<u64>,
@@ -765,10 +765,9 @@ pub(crate) fn checkpointed_observed<
 ///     ["x^2 + y*z - 1", "y^2 + x*z - 2", "z^2 + x*y - 3"]
 ///         .iter().map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect();
 /// let order = MonomialOrder::GradedReverseLexicographic;
-/// let short = F4Options {
-///     limits: F4Limits { max_batches: Some(1), ..F4Limits::default() },
-///     ..F4Options::default()
-/// };
+/// let short = F4Options::default().configured(|options| {
+///     options.limits = F4Limits { max_batches: Some(1), ..F4Limits::default() };
+/// });
 /// let Err(ResumableError::Stopped { checkpoint, .. }) = f4_resumable(&system, order, &short, None).0
 /// else { panic!("one batch does not finish this system") };
 /// let resumed = f4_resumable(&system, order, &F4Options::default(), Some(&checkpoint)).0;
@@ -886,7 +885,7 @@ pub(crate) struct Session<'a, const N: usize, F: FiniteField> {
 /// Where a scheduled run is in its schedule.
 struct Periodic<'a> {
     schedule: &'a CheckpointSchedule,
-    /// [`F4Statistics::batches`] at the last write, or at the start of the call.
+    /// [`F4Work::batches`](crate::grobner::F4Work::batches) at the last write, or at the start of the call.
     batches: usize,
     /// When the last write finished, or when the call began.
     at: Instant,

@@ -72,17 +72,16 @@ fn random_mq<const N: usize>(
 }
 
 fn options(gf2_elimination: Gf2Elimination) -> F4Options {
-    F4Options {
-        reduction: F4Reduction {
+    (F4Options::conventional()).configured(|options| {
+        options.reduction = F4Reduction {
             gf2_elimination,
             ..F4Reduction::conventional()
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 fn micros(duration: Duration) -> f64 {

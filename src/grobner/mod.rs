@@ -60,7 +60,7 @@ pub use f4::{
     CheckpointSchedule, ConstructionTimings, CountDisabled, CountRefusal, CountRoute,
     DegreeProfile, DegreeStatistics, DivmaskCalibration, F4Checkpoint, F4Diagnostics, F4Error,
     F4Lanes, F4Limits, F4Options, F4Pairs, F4Parallel, F4Reduction, F4Statistics, F4Verification,
-    Gf2Elimination, GradedEngine, HilbertCounts, HilbertSelection, InterreductionRoute,
+    F4Work, Gf2Elimination, GradedEngine, HilbertCounts, HilbertSelection, InterreductionRoute,
     LearnedWork, MatrixInterreduction, MatrixRefusal, MembershipLimits, MembershipStatus,
     MonteCarloStatistics, MonteCarloZeros, PairMultiples, ParallelForward, ParallelSymbolic,
     Provenance, ReducerSelection, ReductionStrategy, ReplayCheck, ReplayFallback, ReplayOutcome,
@@ -117,7 +117,7 @@ pub use sigf4::{
     },
     sig_f4_monte_carlo,
     sketch::{SketchState, SketchStatistics, SketchZeros},
-    SigF4Error, SigF4Options, SigF4Statistics,
+    SigF4Error, SigF4Options, SigF4Statistics, SignatureTuning,
 };
 pub use solve::solve;
 pub use solve_zero_dimensional::{

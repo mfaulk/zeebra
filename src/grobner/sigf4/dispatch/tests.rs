@@ -1036,15 +1036,18 @@ fn test_signature_matrix_limits_scale_with_the_callers() {
     );
 }
 
-/// #1183, #1273: `F4Lanes::signature_prime31_lane` alone decides the lane of the signature
+/// #1183, #1273: `crate::grobner::sigf4::SignatureTuning::prime31_lane` alone decides the lane of the signature
 /// engine Adaptive dispatches to: on by default, and conventional F4's `prime31_lane` does not
 /// set it.
 #[test]
 fn test_signature_prime31_lane_reaches_the_dispatched_signature_engine() {
     assert!(signature_options::<Zp32003>(&F4Options::conventional(), 1).prime31_lane);
     let off = F4Options {
+        signature: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane: false,
+            ..(F4Options::conventional()).signature
+        },
         lanes: F4Lanes {
-            signature_prime31_lane: false,
             prime31_lane: true,
             ..F4Lanes::default()
         },
@@ -1053,16 +1056,19 @@ fn test_signature_prime31_lane_reaches_the_dispatched_signature_engine() {
     assert!(!signature_options::<Zp32003>(&off, 1).prime31_lane);
 }
 
-/// #1607: `F4Lanes::signature_band` alone decides the band of the signature engine Adaptive
+/// #1607: `crate::grobner::sigf4::SignatureTuning::band` alone decides the band of the signature engine Adaptive
 /// dispatches to, and it is on by default (#1610).
 #[test]
 fn test_signature_band_reaches_the_dispatched_signature_engine() {
-    assert!(F4Options::conventional().lanes.signature_band);
+    assert!(F4Options::conventional().signature.band);
     assert!(signature_options::<Zp32003>(&F4Options::conventional(), 1).band);
     for on in [false, true] {
         let options = F4Options {
+            signature: crate::grobner::sigf4::SignatureTuning {
+                band: on,
+                ..(F4Options::conventional()).signature
+            },
             lanes: F4Lanes {
-                signature_band: on,
                 ..F4Lanes::default()
             },
             ..F4Options::conventional()
@@ -1071,16 +1077,19 @@ fn test_signature_band_reaches_the_dispatched_signature_engine() {
     }
 }
 
-/// #1641: `F4Lanes::signature_band_cascade` alone decides the cascade band of the signature
+/// #1641: `crate::grobner::sigf4::SignatureTuning::band_cascade` alone decides the cascade band of the signature
 /// engine Adaptive dispatches to, and it is off at every preset.
 #[test]
 fn test_signature_band_cascade_reaches_the_dispatched_signature_engine() {
-    assert!(F4Options::default().lanes.signature_band_cascade);
-    assert!(!F4Options::baseline().lanes.signature_band_cascade);
+    assert!(F4Options::default().signature.band_cascade);
+    assert!(!F4Options::baseline().signature.band_cascade);
     for on in [false, true] {
         let options = F4Options {
+            signature: crate::grobner::sigf4::SignatureTuning {
+                band_cascade: on,
+                ..(F4Options::default()).signature
+            },
             lanes: F4Lanes {
-                signature_band_cascade: on,
                 ..F4Lanes::default()
             },
             ..F4Options::default()
@@ -1089,17 +1098,20 @@ fn test_signature_band_cascade_reaches_the_dispatched_signature_engine() {
     }
 }
 
-/// #1655: `F4Lanes::signature_interreduction_team` alone decides whether the signature engine
+/// #1655: `crate::grobner::sigf4::SignatureTuning::interreduction_team` alone decides whether the signature engine
 /// Adaptive dispatches to sweeps its final interreduction on the team; it is on by default and
 /// off at the baseline.
 #[test]
 fn test_signature_interreduction_team_reaches_the_dispatched_signature_engine() {
-    assert!(F4Options::default().lanes.signature_interreduction_team);
-    assert!(!F4Options::baseline().lanes.signature_interreduction_team);
+    assert!(F4Options::default().signature.interreduction_team);
+    assert!(!F4Options::baseline().signature.interreduction_team);
     for on in [false, true] {
         let options = F4Options {
+            signature: crate::grobner::sigf4::SignatureTuning {
+                interreduction_team: on,
+                ..(F4Options::conventional()).signature
+            },
             lanes: F4Lanes {
-                signature_interreduction_team: on,
                 ..F4Lanes::default()
             },
             ..F4Options::conventional()
@@ -1111,14 +1123,17 @@ fn test_signature_interreduction_team_reaches_the_dispatched_signature_engine() 
     }
 }
 
-/// #1408: `F4Lanes::signature_prime64_lane` alone decides the 64-bit lane of the signature
+/// #1408: `crate::grobner::sigf4::SignatureTuning::prime64_lane` alone decides the 64-bit lane of the signature
 /// engine Adaptive dispatches to.
 #[test]
 fn test_signature_prime64_lane_reaches_the_dispatched_signature_engine() {
     for on in [false, true] {
         let options = F4Options {
+            signature: crate::grobner::sigf4::SignatureTuning {
+                prime64_lane: on,
+                ..(F4Options::conventional()).signature
+            },
             lanes: F4Lanes {
-                signature_prime64_lane: on,
                 ..F4Lanes::default()
             },
             ..F4Options::conventional()
@@ -1127,7 +1142,7 @@ fn test_signature_prime64_lane_reaches_the_dispatched_signature_engine() {
     }
 }
 
-/// #1240: `F4Reduction::signature_id_terms` alone decides the term layout of the signature engine
+/// #1240: `crate::grobner::sigf4::SignatureTuning::id_terms` alone decides the term layout of the signature engine
 /// Adaptive dispatches to, and the basis is the same either way.
 #[test]
 fn test_signature_id_terms_reach_the_dispatched_signature_engine() {
@@ -1135,8 +1150,11 @@ fn test_signature_id_terms_reach_the_dispatched_signature_engine() {
     let mut bases = Vec::new();
     for on in [false, true] {
         let options = F4Options {
+            signature: crate::grobner::sigf4::SignatureTuning {
+                id_terms: on,
+                ..(workers(1)).signature
+            },
             reduction: F4Reduction {
-                signature_id_terms: on,
                 ..workers(1).reduction
             },
             ..workers(1)
@@ -1149,16 +1167,19 @@ fn test_signature_id_terms_reach_the_dispatched_signature_engine() {
     assert_eq!(bases[0], bases[1]);
 }
 
-/// #1649: `F4Reduction::signature_keep_cascade` alone decides whether the signature engine
+/// #1649: `crate::grobner::sigf4::SignatureTuning::keep_cascade` alone decides whether the signature engine
 /// Adaptive dispatches to keeps a cascade's rows at a promotion, and it is on at every preset.
 #[test]
 fn test_signature_keep_cascade_reaches_the_dispatched_signature_engine() {
-    assert!(F4Options::default().reduction.signature_keep_cascade);
-    assert!(F4Options::baseline().reduction.signature_keep_cascade);
+    assert!(F4Options::default().signature.keep_cascade);
+    assert!(F4Options::baseline().signature.keep_cascade);
     for on in [false, true] {
         let options = F4Options {
+            signature: crate::grobner::sigf4::SignatureTuning {
+                keep_cascade: on,
+                ..(F4Options::default()).signature
+            },
             reduction: F4Reduction {
-                signature_keep_cascade: on,
                 ..F4Reduction::default()
             },
             ..F4Options::default()
@@ -1167,7 +1188,7 @@ fn test_signature_keep_cascade_reaches_the_dispatched_signature_engine() {
     }
 }
 
-/// #1415: `F4Reduction::signature_shared_coefficients` alone decides whether the signature engine
+/// #1415: `crate::grobner::sigf4::SignatureTuning::shared_coefficients` alone decides whether the signature engine
 /// Adaptive dispatches to shares its reducer rows' coefficients, and the basis is the same.
 #[test]
 fn test_signature_shared_coefficients_reach_the_dispatched_signature_engine() {
@@ -1175,8 +1196,11 @@ fn test_signature_shared_coefficients_reach_the_dispatched_signature_engine() {
     let mut bases = Vec::new();
     for on in [false, true] {
         let options = F4Options {
+            signature: crate::grobner::sigf4::SignatureTuning {
+                shared_coefficients: on,
+                ..(workers(1)).signature
+            },
             reduction: F4Reduction {
-                signature_shared_coefficients: on,
                 ..workers(1).reduction
             },
             ..workers(1)
@@ -1199,10 +1223,11 @@ fn test_default_adaptive_solve_over_babybear_keeps_the_basis_with_the_lane() {
     use crate::fields::BabyBear;
     let system = katsura::<7, BabyBear>();
     let off = F4Options {
-        lanes: F4Lanes {
-            signature_prime31_lane: false,
-            ..workers(1).lanes
+        signature: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane: false,
+            ..(workers(1)).signature
         },
+        lanes: F4Lanes { ..workers(1).lanes },
         ..workers(1)
     };
     let (basis, report) = f4_signature_reported(&system, GREVLEX, &workers(1));
@@ -1218,12 +1243,15 @@ fn test_adaptive_solve_reports_the_rows_its_band_swept() {
     use crate::grobner::{f4::f4_reported, GradedEngine};
     let system = katsura::<7, Zp2147483647>();
     let adaptive = |count: usize, band: bool| F4Options {
+        signature: crate::grobner::sigf4::SignatureTuning {
+            band,
+            ..(workers(count)).signature
+        },
         reduction: F4Reduction {
             graded_engine: GradedEngine::Adaptive,
             ..workers(count).reduction
         },
         lanes: F4Lanes {
-            signature_band: band,
             ..workers(count).lanes
         },
         ..workers(count)

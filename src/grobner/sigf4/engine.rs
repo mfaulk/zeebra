@@ -116,10 +116,10 @@ struct Element<const N: usize, F> {
 }
 
 /// An element's terms: by default each monomial with its coefficient and additive hash; under
-/// [`SigF4Options::id_terms`] (#1240) each monomial's run-wide table id beside its coefficient,
+/// [`super::SignatureTuning::id_terms`] (#1240) each monomial's run-wide table id beside its coefficient,
 /// the monomial and hash read back from the table. Every term is a batch column, so already
 /// interned. The coefficients are counted so that a batch's reducer rows can read them in place
-/// ([`SigF4Options::shared_coefficients`], #1415); nothing writes them after the element is made.
+/// ([`super::SignatureTuning::shared_coefficients`], #1415); nothing writes them after the element is made.
 enum Terms<const N: usize, F> {
     Full {
         terms: Vec<(Monomial<N>, F)>,
@@ -638,7 +638,7 @@ pub(super) fn refuse_sketch(options: &SigF4Options) -> Result<(), SigF4Error> {
 /// seed for a conventional leg the caller runs.
 pub(super) type Exported<const N: usize, F> = (u64, usize, Vec<MultivariatePolynomial<N, F>>);
 
-/// As [`run`]. With `exported` given, a run that reaches [`SigF4Options::carry`]'s boundary fills
+/// As [`run`]. With `exported` given, a run that reaches `research.carry`'s boundary fills
 #[cfg_attr(not(feature = "research-sigf4"), allow(unused_variables))]
 pub(super) fn run_to<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
@@ -688,21 +688,21 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         });
     }
     #[cfg(any(test, feature = "research-sigf4"))]
-    if options.false_zero.is_some() && options.parallel_cascade {
+    if options.research.false_zero.is_some() && options.parallel_cascade {
         return Err(SigF4Error::Unsupported {
             reason: "a #1309 false zero is injected in the serial pass only",
         });
     }
     #[cfg(feature = "research-sigf4-variants")]
     let _variant = {
-        if options.variant != Default::default()
+        if options.research.variant != Default::default()
             && (options.workers > 1 || options.parallel_cascade)
         {
             return Err(SigF4Error::Unsupported {
                 reason: "a #1194 variant runs on one worker",
             });
         }
-        super::variants::Scope::new(options.variant)
+        super::variants::Scope::new(options.research.variant)
     };
 
     let mut engine = Engine {
@@ -738,12 +738,15 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         usage: Default::default(),
         // Design 1 only: design 2's parallel pass and the claim cascade count products otherwise.
         #[cfg(feature = "research-reuse")]
-        reuse: (options.reuse_census && options.workers <= 1 && !options.parallel_cascade)
+        reuse: (options.research.reuse_census && options.workers <= 1 && !options.parallel_cascade)
             .then(Default::default),
         #[cfg(feature = "research-reuse")]
-        tail_store: options.tail_store_census.then(Default::default),
+        tail_store: options.research.tail_store_census.then(Default::default),
         #[cfg(feature = "research-adjacent")]
-        adjacent: super::adjacent::Adjacent::new(options.adjacent, options.adjacent_budget),
+        adjacent: super::adjacent::Adjacent::new(
+            options.research.adjacent,
+            options.research.adjacent_budget,
+        ),
         #[cfg(feature = "research-stage-census")]
         stage_round: None,
         #[cfg(feature = "research-abandon-census")]
@@ -769,7 +772,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     #[cfg(feature = "research-sigf4")]
     let mut carried: Option<(u64, Vec<MultivariatePolynomial<N, F>>)> = None;
     #[cfg(feature = "research-sigf4")]
-    let mut carry_stop = options.carry.map(super::carry::CarryStop::new);
+    let mut carry_stop = options.research.carry.map(super::carry::CarryStop::new);
     if cancel.is_some_and(|stop| stop()) {
         return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
     }
@@ -938,7 +941,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
             best = best.min(clock.elapsed());
         }
         let mut usage = std::mem::take(&mut engine.usage);
-        if let Some(limit) = options.early_stop.filter(|_| !inconsistent) {
+        if let Some(limit) = options.research.early_stop.filter(|_| !inconsistent) {
             let inputs: Vec<_> = engine
                 .inputs
                 .iter()
@@ -946,7 +949,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
                 .collect();
             usage.census_early_stop(&basis, &inputs, order, limit);
         }
-        if let Some(limit) = options.past_lead.filter(|_| !inconsistent) {
+        if let Some(limit) = options.research.past_lead.filter(|_| !inconsistent) {
             usage.census_past_lead(&basis, order, limit);
         }
         engine.stats.usage = usage.finish(engine.inputs.len());
@@ -1092,7 +1095,7 @@ pub(super) fn interreduction_limits<F: FiniteField>(options: &SigF4Options) -> c
         bytes / F4Options::bytes_per_entry::<F>()
     });
     #[cfg(any(test, feature = "research-sigf4"))]
-    if let Some(live) = options.interreduction_live_entries {
+    if let Some(live) = options.research.interreduction_live_entries {
         live_entries = live;
     }
     columns::Limits {
@@ -1258,7 +1261,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// `ratio_cmp(a, b)` from the ranks; by cross-multiplication under the test-only reference.
     fn newer_ratio_cmp(&self, a: u32, b: u32) -> Ordering {
         #[cfg(any(test, feature = "research-sigf4"))]
-        if self.options.reference_pairs {
+        if self.options.research.reference_pairs {
             return ratio_cmp(&self.basis, self.order, a, b);
         }
         self.ratio_rank[a as usize].cmp(&self.ratio_rank[b as usize])
@@ -2105,7 +2108,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             return false;
         }
         #[cfg(feature = "research-run-test")]
-        if self.options.run_test.is_some() || self.options.row_sketch {
+        if self.options.research.run_test.is_some() || self.options.research.row_sketch {
             return false;
         }
         self.options.shared_coefficients && self.options.id_terms
@@ -2242,7 +2245,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .map_or(0, |lane| lane.cell_bytes());
         // #1296's census reduces its combinations against field rows.
         #[cfg(feature = "research-run-test")]
-        let lane = lane.filter(|_| self.options.run_test.is_none() && !self.options.row_sketch);
+        let lane = lane.filter(|_| {
+            self.options.research.run_test.is_none() && !self.options.research.row_sketch
+        });
         self.stats.lane_batches += usize::from(lane.is_some());
         // #1407. The density trace of `research-work` reads the touched path's counters.
         let scan = lane.is_none()
@@ -2423,33 +2428,43 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         #[cfg(feature = "research-reuse")]
         let mut reduced_rows: Vec<(Signature<N>, Vec<(u32, F)>)> = Vec::new();
         #[cfg(feature = "research-run-test")]
-        let mut run_census = self.options.run_test.filter(|_| !phase_a).map(|s| {
-            let sigs: Vec<Signature<N>> = targets.iter().map(|t| t.0).collect();
-            super::run_test::RunCensus::<F>::new(
-                s,
-                self.stats.batches,
-                &sigs,
-                &reducer_sigs,
-                order,
-                ncols,
-                false,
-            )
-        });
+        let mut run_census = self
+            .options
+            .research
+            .run_test
+            .filter(|_| !phase_a)
+            .map(|s| {
+                let sigs: Vec<Signature<N>> = targets.iter().map(|t| t.0).collect();
+                super::run_test::RunCensus::<F>::new(
+                    s,
+                    self.stats.batches,
+                    &sigs,
+                    &reducer_sigs,
+                    order,
+                    ncols,
+                    false,
+                )
+            });
         #[cfg(feature = "research-run-test")]
-        let mut cross_census = self.options.run_test.filter(|_| !phase_a).map(|s| {
-            let sigs: Vec<Signature<N>> = targets.iter().map(|t| t.0).collect();
-            super::run_test::RunCensus::<F>::new(
-                s,
-                self.stats.batches,
-                &sigs,
-                &reducer_sigs,
-                order,
-                ncols,
-                true,
-            )
-        });
+        let mut cross_census = self
+            .options
+            .research
+            .run_test
+            .filter(|_| !phase_a)
+            .map(|s| {
+                let sigs: Vec<Signature<N>> = targets.iter().map(|t| t.0).collect();
+                super::run_test::RunCensus::<F>::new(
+                    s,
+                    self.stats.batches,
+                    &sigs,
+                    &reducer_sigs,
+                    order,
+                    ncols,
+                    true,
+                )
+            });
         #[cfg(feature = "research-run-test")]
-        let mut sketch = (self.options.row_sketch && !phase_a).then(|| {
+        let mut sketch = (self.options.research.row_sketch && !phase_a).then(|| {
             super::row_sketch::RowSketch::<N, F>::new(
                 self.stats.batches,
                 block.rows,
@@ -2964,7 +2979,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
     /// #1607: whether the serial pass and design 2's pass reduce this batch's targets four to a
     /// sweep. Off under the parallel cascade, whose batches reduce elsewhere
-    /// ([`SigF4Options::band_cascade`]) and whose redone batches keep its products.
+    /// ([`super::SignatureTuning::band_cascade`]) and whose redone batches keep its products.
     fn bands(&self, block: &ReducerBlock<'_, N, F>) -> bool {
         !self.options.parallel_cascade && self.sweeps(block)
     }
@@ -2983,7 +2998,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             return false;
         }
         #[cfg(any(test, feature = "research-sigf4"))]
-        if self.options.false_zero.is_some() {
+        if self.options.research.false_zero.is_some() {
             return false;
         }
         #[cfg(feature = "research-reuse")]
@@ -3004,7 +3019,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     }
 
     /// The bytes a batch holds from its first row operation to its last, on either cascade:
-    /// [`batch_fixed_bytes`] and, under [`SigF4Options::row_reuse`], the buffer of its row
+    /// [`batch_fixed_bytes`] and, under [`super::SignatureTuning::row_reuse`], the buffer of its row
     /// handles (#1634).
     fn fixed_bytes(&self, block: &ReducerBlock<'_, N, F>, entries: usize) -> usize {
         let held = self.row_reuse.as_ref().map_or(0, RowReuse::held_bytes);
@@ -3059,7 +3074,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             fixed_bytes: rows_bytes,
             band: self.options.band_cascade && self.sweeps(block),
             #[cfg(test)]
-            adversary: self.options.adversary,
+            adversary: self.options.research.adversary,
         };
         if job.band {
             self.stats.band_rows += targets.len();
@@ -3180,7 +3195,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// would settle a row otherwise than by reducing it, or an instrument reads its redo.
     fn keeps(&self) -> bool {
         #[cfg(any(test, feature = "research-sigf4"))]
-        if self.options.false_zero.is_some() {
+        if self.options.research.false_zero.is_some() {
             return false;
         }
         #[cfg(feature = "research-reuse")]
@@ -3267,12 +3282,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     }
 
     /// #1309: count a nonzero row of the serial pass, and return it as a zero row if it is the
-    /// one [`SigF4Options::false_zero`] names.
+    /// one [`super::SignatureResearch::false_zero`] names.
     #[cfg(any(test, feature = "research-sigf4"))]
     fn inject_false_zero(&mut self, t: &Signature<N>, kind: Kind) -> Kind {
         let k = self.stats.nonzero_rows;
         self.stats.nonzero_rows += 1;
-        if self.options.false_zero != Some(k) {
+        if self.options.research.false_zero != Some(k) {
             return kind;
         }
         self.stats.false_zero = Some(super::FalseZero {
@@ -3357,7 +3372,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             Instant::now()
         };
         #[cfg(any(test, feature = "research-sigf4"))]
-        let covered = if self.options.reference_pairs {
+        let covered = if self.options.research.reference_pairs {
             self.pairs_reference(sig, lead, lead_mask)
         } else {
             self.pairs(sig, lead, lead_mask)
@@ -3690,7 +3705,7 @@ pub(super) struct SharedRow<F> {
 }
 
 /// A shared reducer row's columns: the symbolic step's handles, or under
-/// [`SigF4Options::narrow_columns`] the same in two bytes each (#1542).
+/// [`super::SignatureTuning::narrow_columns`] the same in two bytes each (#1542).
 pub(super) enum RowColumns {
     Wide(Vec<u32>),
     Narrow(Vec<u16>),
@@ -3748,7 +3763,7 @@ pub(super) struct ReducerBlock<'a, const N: usize, F> {
     pub(super) order: MonomialOrder,
     pub(super) rows: &'a [Vec<(u32, F)>],
     /// #1415: the same rows sharing their elements' coefficients, when the batch reduces in the
-    /// field under [`SigF4Options::shared_coefficients`]; `rows` is then empty.
+    /// field under [`super::SignatureTuning::shared_coefficients`]; `rows` is then empty.
     pub(super) shared: &'a [SharedRow<F>],
     pub(super) sigs: &'a [Signature<N>],
     pub(super) at: &'a [u32],
@@ -4411,7 +4426,7 @@ struct PhaseA<'a, const N: usize, F> {
     block: &'a ReducerBlock<'a, N, F>,
     targets: &'a [(Signature<N>, Vec<(u32, F)>)],
     workers: usize,
-    /// #1607: reduce the targets four to a sweep ([`SigF4Options::band`]).
+    /// #1607: reduce the targets four to a sweep ([`super::SignatureTuning::band`]).
     band: bool,
 }
 

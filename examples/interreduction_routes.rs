@@ -115,38 +115,36 @@ fn run_both<const N: usize>(
     // A per-route wall budget, because this example sweeps rungs with no board row and therefore
     // no evidence that they finish. Both routes get the same budget, so a rung that stops stops
     // for both and the pair stays an A/B rather than becoming a comparison of two budgets.
-    let division = F4Options {
-        diagnostics: F4Diagnostics {
+    let division = (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        reduction: F4Reduction {
+        };
+        options.reduction = F4Reduction {
             interreduction: InterreductionRoute::Division,
             reduce_batch_rows,
             ..F4Reduction::conventional()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_wall_time: Some(wall),
             ..F4Limits::default()
-        },
-        ..F4Options::conventional()
-    };
-    let matrix = F4Options {
-        diagnostics: F4Diagnostics {
+        };
+    });
+    let matrix = (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        reduction: F4Reduction {
+        };
+        options.reduction = F4Reduction {
             interreduction: InterreductionRoute::Matrix,
             reduce_batch_rows,
             ..F4Reduction::conventional()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_wall_time: Some(wall),
             ..F4Limits::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
 
     let (division_basis, division_statistics) = f4_reported(system, order, &division);
     let (matrix_basis, matrix_statistics) = f4_reported(system, order, &matrix);

@@ -75,13 +75,12 @@ fn measure<const N: usize>(
     std::fs::create_dir_all(&directory).expect("a scratch directory");
     for quarter in 1..=3 {
         let stop = full.batches * quarter / 4;
-        let short = F4Options {
-            limits: F4Limits {
+        let short = (options.clone()).configured(|options| {
+            options.limits = F4Limits {
                 max_batches: Some(stop),
                 ..options.limits
-            },
-            ..options.clone()
-        };
+            };
+        });
         let Err(ResumableError::Stopped { checkpoint, .. }) =
             f4_resumable(system, order, &short, None).0
         else {

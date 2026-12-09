@@ -69,14 +69,13 @@ fn check<F: FiniteField>() {
                                 .map(move |right| CriticalPair::new(system, left, right, order))
                         })
                         .collect();
-                    let options = F4Options {
-                        reduction: F4Reduction {
+                    let options = F4Options::default().configured(|options| {
+                        options.reduction = F4Reduction {
                             elimination: backend,
                             strategy: reduction,
                             ..Default::default()
-                        },
-                        ..Default::default()
-                    };
+                        };
+                    });
                     let actual = reduce_batch(&basis, &pairs, order, &options).unwrap();
                     let mut full = build_batch_matrix(
                         &basis,

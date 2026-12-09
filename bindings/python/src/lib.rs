@@ -241,10 +241,9 @@ fn solve(
             .map(|generator| input::reduce_coefficients(generator, &p))
             .collect();
         let mut solver = ZeebraSolver::new()
-            .with_f4_options(F4Options {
-                limits,
-                ..F4Options::default()
-            })
+            .with_f4_options((F4Options::default()).configured(|options| {
+                options.limits = limits;
+            }))
             .serving_solution_tasks();
         let problem = wide::Problem {
             variables: &variables,

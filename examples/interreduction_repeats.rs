@@ -70,16 +70,15 @@ impl Arm {
     /// The options the *trace* runs under. Only `reduce_batch_rows` differs, because only it
     /// changes the basis the stage is handed.
     fn options(self) -> F4Options {
-        F4Options {
-            reduction: F4Reduction {
+        (F4Options::conventional()).configured(|options| {
+            options.reduction = F4Reduction {
                 reduce_batch_rows: self == Self::Reduced,
                 // The route is irrelevant to the trace — the batches are the same either way — but
                 // naming it keeps this from depending on whatever the default becomes next.
                 interreduction: InterreductionRoute::Division,
                 ..F4Reduction::conventional()
-            },
-            ..F4Options::conventional()
-        }
+            };
+        })
     }
 }
 

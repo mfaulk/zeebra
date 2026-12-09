@@ -154,12 +154,11 @@ const ENGINES: [&str; 6] = ["entry", "f4", "cap16", "adaptive", "fewest-fl", "si
 /// more than one worker, and every other budget keeps the engine's default.
 #[cfg(feature = "research-sigf4")]
 fn sig_options(args: &Args) -> zeebra::grobner::sigf4::SigF4Options {
-    zeebra::grobner::sigf4::SigF4Options {
-        max_wall_time: Some(args.wall),
-        workers: args.workers,
-        parallel_cascade: args.workers > 1,
-        ..zeebra::grobner::sigf4::SigF4Options::default()
-    }
+    (zeebra::grobner::sigf4::SigF4Options::default()).configured(|options| {
+        options.max_wall_time = Some(args.wall);
+        options.workers = args.workers;
+        options.parallel_cascade = args.workers > 1;
+    })
 }
 
 struct Input {
@@ -466,28 +465,25 @@ fn sampled<T>(on: bool, body: impl FnOnce() -> T) -> (T, Option<ThreadPeaks>) {
 fn options(args: &Args) -> F4Options {
     let shared = shared_options(args);
     match args.engine.as_str() {
-        "cap16" => F4Options {
-            pairs: F4Pairs {
+        "cap16" => shared.configured(|options| {
+            options.pairs = F4Pairs {
                 max_pairs_per_batch: Some(16),
-                ..shared.pairs
-            },
-            ..shared
-        },
-        "adaptive" => F4Options {
-            reduction: F4Reduction {
+                ..options.pairs
+            };
+        }),
+        "adaptive" => shared.configured(|options| {
+            options.reduction = F4Reduction {
                 graded_engine: GradedEngine::Adaptive,
-                ..shared.reduction
-            },
-            ..shared
-        },
-        "fewest-fl" => F4Options {
-            reduction: F4Reduction {
+                ..options.reduction
+            };
+        }),
+        "fewest-fl" => shared.configured(|options| {
+            options.reduction = F4Reduction {
                 batch_order: BatchOrder::FaugereLachartre,
                 reducer_selection: ReducerSelection::FewestTerms,
-                ..shared.reduction
-            },
-            ..shared
-        },
+                ..options.reduction
+            };
+        }),
         _ => shared,
     }
 }
@@ -495,12 +491,12 @@ fn options(args: &Args) -> F4Options {
 /// The options every engine starts from: the wall budget and `workers` as both teams' cap.
 fn shared_options(args: &Args) -> F4Options {
     let w = args.workers;
-    F4Options {
-        limits: F4Limits {
+    (F4Options::conventional()).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(args.wall),
             ..F4Limits::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: if w == 1 {
                 ParallelForward::Serial
             } else {
@@ -511,13 +507,12 @@ fn shared_options(args: &Args) -> F4Options {
             } else {
                 ParallelSymbolic::Auto { max_workers: w }
             },
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             measure_stages: args.measure_stages,
             ..F4Diagnostics::default()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 fn run<const N: usize, F: FiniteField>(input: &Input, args: &Args) -> Vec<(&'static str, Json)> {
@@ -924,34 +919,31 @@ mod tests {
         );
         assert_eq!(
             options(&args("cap16").unwrap()),
-            F4Options {
-                pairs: F4Pairs {
+            (base.clone()).configured(|options| {
+                options.pairs = F4Pairs {
                     max_pairs_per_batch: Some(16),
                     ..base.pairs
-                },
-                ..base.clone()
-            }
+                };
+            })
         );
         assert_eq!(
             options(&args("adaptive").unwrap()),
-            F4Options {
-                reduction: F4Reduction {
+            (base.clone()).configured(|options| {
+                options.reduction = F4Reduction {
                     graded_engine: GradedEngine::Adaptive,
                     ..base.reduction
-                },
-                ..base.clone()
-            }
+                };
+            })
         );
         assert_eq!(
             options(&args("fewest-fl").unwrap()),
-            F4Options {
-                reduction: F4Reduction {
+            (base.clone()).configured(|options| {
+                options.reduction = F4Reduction {
                     batch_order: BatchOrder::FaugereLachartre,
                     reducer_selection: ReducerSelection::FewestTerms,
                     ..base.reduction
-                },
-                ..base.clone()
-            }
+                };
+            })
         );
         assert_eq!(
             args("sig").is_ok(),

@@ -514,7 +514,10 @@ mod tests {
         let order = MonomialOrder::GradedReverseLexicographic;
         // The replay reads full terms off its own threads.
         let options = SigF4Options {
-            id_terms: false,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                id_terms: false,
+                ..(SigF4Options::default()).tuning
+            },
             ..SigF4Options::default()
         };
         let (plain, _) = sig_f4_reported(&system, order, &options);

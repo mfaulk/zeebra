@@ -158,13 +158,12 @@ fn f4_instance<const N: usize>(
     reps: usize,
 ) {
     let system = with_field_equations(system).expect("GF(2) has an order");
-    let options = F4Options {
-        diagnostics: F4Diagnostics {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             measure_stages: true,
             ..F4Diagnostics::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let mut collect = Collect(Vec::new());
     let (basis, statistics) =
         f4_observed(&system, ORDER, &options, &mut collect).expect("instance solves");

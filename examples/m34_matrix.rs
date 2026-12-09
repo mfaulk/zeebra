@@ -23,10 +23,10 @@
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
 //! `basis_sha256` is the default route's. Only the `gb` task. `--id-terms` (#1240) sets
-//! `F4Reduction::signature_id_terms` and `SigF4Options::id_terms`, so it reaches `adaptive`'s
+//! `crate::grobner::sigf4::SignatureTuning::id_terms` and `SigF4Options::id_terms`, so it reaches `adaptive`'s
 //! signature route and the `sig` arm; `--no-id-terms` clears both, and with neither flag each
 //! keeps its library default. `--shared-coefficients` and `--no-shared-coefficients` (#1415) do
-//! the same for `F4Reduction::signature_shared_coefficients` and
+//! the same for `crate::grobner::sigf4::SignatureTuning::shared_coefficients` and
 //! `SigF4Options::shared_coefficients`. `--packed-keys` (#1569, the `sig` arm only) sets
 //! `SigF4Options::packed_keys`, the symbolic stage's packed monomial keys; the basis is unchanged.
 //! `--require-pinned` (#1729) fails the launch unless the process's affinity mask holds exactly
@@ -36,7 +36,7 @@
 //! `--row-reuse` (#1608; the `sig` arm) sets `SigF4Options::row_reuse` to its default budget and
 //! adds a `row_reuse` object of the buffer's counts to the reply; the basis is unchanged.
 //! `--adjacent-flat` (#1608; the `sig` arm, one worker, `--features research-adjacent`) sets
-//! `SigF4Options::adjacent` to #1075's flat row buffer at its default budget and adds `adjacent`,
+//! `SignatureResearch::adjacent` to #1075's flat row buffer at its default budget and adds `adjacent`,
 //! the buffer's totals; the basis is unchanged.
 //!
 //! `--lane-census` (#1414; needs `--features research-lane-census`) adds `lane_census`: what the
@@ -111,20 +111,20 @@
 //! capability rows: Zeebra completes or does not, and grobx cannot run.
 //!
 //! `--reference-pairs` (#1185) runs the `sig` arm's pre-#1185 pair loop
-//! (`SigF4Options::reference_pairs`), the control arm of #1185's read. It changes the time,
+//! (`SignatureResearch::reference_pairs`), the control arm of #1185's read. It changes the time,
 //! not the basis or the per-criterion rejection counts.
 //!
 //! `--lane16` (#945, #1123) sets `F4Lanes::small_prime_lane` and `SigF4Options::small_prime_lane`, the
 //! `u32` lane for primes at most 46,337, which Adaptive reaches through its signature route.
 //! `--lane-min-entries N` keeps either lane off any batch with fewer than `N` entries (#1123's rule).
 //!
-//! `--lane31` (#1183) sets `F4Lanes::prime31_lane`, `F4Lanes::signature_prime31_lane` and
+//! `--lane31` (#1183) sets `F4Lanes::prime31_lane`, `crate::grobner::sigf4::SignatureTuning::prime31_lane` and
 //! `SigF4Options::prime31_lane`: the 31-bit lane on F4's serial forward pass and in the signature
 //! engine's reduction, for primes between 46,337 and 2^31. `--no-lane31` clears all three, and
 //! with neither flag each keeps its library default (#1273: on in the signature engine, off on
 //! F4's pass). `--lane-min-reuse N` sets `SigF4Options::prime31_lane_min_reuse` on the `sig` arm;
 //! 0 forces the lane on every batch. `sig` reports `lane_batches` beside `batches`.
-//! `--lane64` (#1408) sets `F4Lanes::signature_prime64_lane` and `SigF4Options::prime64_lane`:
+//! `--lane64` (#1408) sets `crate::grobner::sigf4::SignatureTuning::prime64_lane` and `SigF4Options::prime64_lane`:
 //! the 64-bit lane (`u128` cells) in the signature engine's reduction, for the 64-bit primes from
 //! 2^32 up. `--no-lane64` clears both; with neither flag each keeps its library default (off).
 //! `--lane-min-reuse N` sets `SigF4Options::prime64_lane_min_reuse` too: a field has one lane.
@@ -136,32 +136,32 @@
 //! `--narrow-columns` (#1542) sets `SigF4Options::narrow_columns` on the `sig` arm: shared reducer
 //! rows hold two-byte columns in a batch of at most 2^16 columns (not the `m34-narrow-shapes`
 //! build feature).
-//! `--band` (#1607) sets `SigF4Options::band` on the `sig` arm and `F4Lanes::signature_band` on
+//! `--band` (#1607) sets `SigF4Options::band` on the `sig` arm and `crate::grobner::sigf4::SignatureTuning::band` on
 //! `adaptive`'s signature engine: targets four to a sweep in the 31-bit lane, the basis and the
 //! counters unchanged. `--no-band` clears both; with neither the library default (on, #1610)
 //! stands. `--band-min-sparse P` (the `sig` arm) sets
 //! `SigF4Options::band_min_sparse_percent`. `sig` and the F4 arms report `band_rows`.
 //! `--keep-cascade` (#1649) sets `SigF4Options::keep_cascade` on the `sig` arm and
-//! `F4Reduction::signature_keep_cascade` on `adaptive`'s signature engine: above one worker a
+//! `crate::grobner::sigf4::SignatureTuning::keep_cascade` on `adaptive`'s signature engine: above one worker a
 //! batch in which a reducer row is promoted keeps the parallel cascade's rows when no promoted
 //! row ends as an element. `--no-keep-cascade` clears both; with neither the library default
 //! (on) stands. `sig --stages` reports `claim_promotion_kept`, `claim_discarded_products` and
 //! `claim_promoted_ns`.
 //!
 //! `--band-cascade` (#1641) sets `SigF4Options::band_cascade` on the `sig` arm and
-//! `F4Lanes::signature_band_cascade` on `adaptive`'s signature engine: above one worker the
+//! `crate::grobner::sigf4::SignatureTuning::band_cascade` on `adaptive`'s signature engine: above one worker the
 //! parallel cascade claims four adjacent targets and sweeps them together. `--no-band-cascade`
 //! clears both; with neither the library default (off) stands. It needs the band, so `--no-band`
 //! turns it off too.
 //! `--parallel-symbolic` (#1652) sets `SigF4Options::parallel_symbolic` on the `sig` arm and
-//! `F4Reduction::signature_parallel_symbolic` on `adaptive`'s signature engine: above one worker,
+//! `crate::grobner::sigf4::SignatureTuning::parallel_symbolic` on `adaptive`'s signature engine: above one worker,
 //! symbolic preprocessing's rounds on the team, the basis and the counters unchanged.
 //! `--no-parallel-symbolic` clears both; with neither the library default (on, #1652) stands.
 //! `sig` reports `symbolic_pieces`, the pieces the team read.
 //! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
 //! final interreduction sweeps in the 31-bit lane.
 //! `--interreduction-team` (#1655) sets `SigF4Options::interreduction_team` on the `sig` arm and
-//! `F4Lanes::signature_interreduction_team` on `adaptive`'s signature engine: the final
+//! `crate::grobner::sigf4::SignatureTuning::interreduction_team` on `adaptive`'s signature engine: the final
 //! interreduction sweeps its minimal elements on the call's workers. `--no-interreduction-team`
 //! clears both; with neither the library default (on) stands.
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
@@ -202,7 +202,7 @@
 //! and `point` convert under: `FglmOptions::max_quotient_dimension`, which caps the classical walk,
 //! and `N` MB (10^6 bytes) each for the operators and the span, with the entry caps lifted.
 //!
-//! `--carry` (#1076, M35 plan §7.3 arms 4 and 5) sets `SigF4Options::carry` on the `sig` arm: once
+//! `--carry` (#1076, M35 plan §7.3 arms 4 and 5) sets `SignatureResearch::carry` on the `sig` arm: once
 //! signature degree `D` is finished, the run stops and conventional F4 finishes it on the same
 //! workers, from the original inputs (`restart`) or from the elements at minimal leads plus the
 //! inputs (`continue`). `@fall` instead hands off after the first finished degree at which the
@@ -268,16 +268,16 @@ struct Args {
     narrow_columns: bool,
     interreduction_lane: bool,
     /// `--interreduction-team` or `--no-interreduction-team`: `SigF4Options::interreduction_team`
-    /// and `F4Lanes::signature_interreduction_team`; `None` keeps the library default.
+    /// and `crate::grobner::sigf4::SignatureTuning::interreduction_team`; `None` keeps the library default.
     interreduction_team: Option<bool>,
-    /// `--band` or `--no-band`: `SigF4Options::band` and `F4Lanes::signature_band`; `None` keeps
+    /// `--band` or `--no-band`: `SigF4Options::band` and `crate::grobner::sigf4::SignatureTuning::band`; `None` keeps
     /// the library defaults.
     band: Option<bool>,
     /// `--band-cascade` or `--no-band-cascade`: `SigF4Options::band_cascade` and
-    /// `F4Lanes::signature_band_cascade`; `None` keeps the library default.
+    /// `crate::grobner::sigf4::SignatureTuning::band_cascade`; `None` keeps the library default.
     band_cascade: Option<bool>,
     /// `--keep-cascade` or `--no-keep-cascade`: `SigF4Options::keep_cascade` and
-    /// `F4Reduction::signature_keep_cascade`; `None` keeps the library default.
+    /// `crate::grobner::sigf4::SignatureTuning::keep_cascade`; `None` keeps the library default.
     keep_cascade: Option<bool>,
     /// `--band-min-sparse`: `SigF4Options::band_min_sparse_percent` on the `sig` arm.
     band_min_sparse: Option<u32>,
@@ -1083,8 +1083,34 @@ fn options(args: &Args) -> F4Options {
         Some(bytes) => F4Options::conventional().with_memory_ceiling(bytes),
         None => F4Options::conventional(),
     };
-    let shared = F4Options {
-        limits: F4Limits {
+    let shared = (F4Options::conventional()).configured(|options| {
+        options.signature = zeebra::grobner::SignatureTuning {
+            prime31_lane: args
+                .lane31
+                .unwrap_or(F4Options::conventional().signature.prime31_lane),
+            prime64_lane: args
+                .lane64
+                .unwrap_or(F4Options::conventional().signature.prime64_lane),
+            band: args
+                .band
+                .unwrap_or(F4Options::conventional().signature.band),
+            band_cascade: args
+                .band_cascade
+                .unwrap_or(F4Options::conventional().signature.band_cascade),
+            interreduction_team: args
+                .interreduction_team
+                .unwrap_or(F4Options::conventional().signature.interreduction_team),
+            id_terms: args.id_terms.unwrap_or(default.signature.id_terms),
+            shared_coefficients: args
+                .shared_coefficients
+                .unwrap_or(default.signature.shared_coefficients),
+            keep_cascade: args.keep_cascade.unwrap_or(default.signature.keep_cascade),
+            parallel_symbolic: args
+                .parallel_symbolic
+                .unwrap_or(default.signature.parallel_symbolic),
+            ..(F4Options::conventional()).signature
+        };
+        options.limits = F4Limits {
             max_wall_time: Some(args.wall),
             max_matrix_rows: args.matrix_side.unwrap_or(default.limits.max_matrix_rows),
             max_matrix_columns: args
@@ -1095,54 +1121,25 @@ fn options(args: &Args) -> F4Options {
                 .live_budget
                 .map_or(default.limits.max_live_nonzeros, |_| usize::MAX),
             ..default.limits
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             measure_stages: args.stages,
             ..F4Diagnostics::default()
-        },
-        lanes: F4Lanes {
+        };
+        options.lanes = F4Lanes {
             prime31_lane: args.lane31 == Some(true),
-            signature_prime31_lane: args
-                .lane31
-                .unwrap_or(F4Options::conventional().lanes.signature_prime31_lane),
-            signature_prime64_lane: args
-                .lane64
-                .unwrap_or(F4Options::conventional().lanes.signature_prime64_lane),
             small_prime_lane: args.lane16,
             min_entries: args.lane_min_entries,
-            signature_band: args
-                .band
-                .unwrap_or(F4Options::conventional().lanes.signature_band),
-            signature_band_cascade: args
-                .band_cascade
-                .unwrap_or(F4Options::conventional().lanes.signature_band_cascade),
-            signature_interreduction_team: args.interreduction_team.unwrap_or(
-                F4Options::conventional()
-                    .lanes
-                    .signature_interreduction_team,
-            ),
             ..F4Lanes::default()
-        },
-        reduction: F4Reduction {
-            signature_id_terms: args
-                .id_terms
-                .unwrap_or(default.reduction.signature_id_terms),
-            signature_shared_coefficients: args
-                .shared_coefficients
-                .unwrap_or(default.reduction.signature_shared_coefficients),
-            signature_keep_cascade: args
-                .keep_cascade
-                .unwrap_or(default.reduction.signature_keep_cascade),
-            signature_parallel_symbolic: args
-                .parallel_symbolic
-                .unwrap_or(default.reduction.signature_parallel_symbolic),
+        };
+        options.reduction = F4Reduction {
             ..F4Reduction::conventional()
-        },
-        pairs: F4Pairs {
+        };
+        options.pairs = F4Pairs {
             hilbert: args.hilbert,
             ..F4Pairs::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: if w == 1 {
                 ParallelForward::Serial
             } else {
@@ -1153,24 +1150,21 @@ fn options(args: &Args) -> F4Options {
             } else {
                 ParallelSymbolic::Auto { max_workers: w }
             },
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     match args.engine.as_str() {
-        "cap16" => F4Options {
-            pairs: F4Pairs {
+        "cap16" => shared.configured(|options| {
+            options.pairs = F4Pairs {
                 max_pairs_per_batch: Some(16),
-                ..shared.pairs
-            },
-            ..shared
-        },
-        "adaptive" | "fallback" => F4Options {
-            reduction: F4Reduction {
+                ..options.pairs
+            };
+        }),
+        "adaptive" | "fallback" => shared.configured(|options| {
+            options.reduction = F4Reduction {
                 graded_engine: GradedEngine::Adaptive,
-                ..shared.reduction
-            },
-            ..shared
-        },
+                ..options.reduction
+            };
+        }),
         _ => shared,
     }
 }
@@ -1266,46 +1260,57 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         .memory_ceiling
         .map(zeebra::grobner::ResourcePolicy::from_memory_ceiling)
     {
-        Some(policy) => zeebra::grobner::sigf4::SigF4Options {
-            max_matrix_rows: policy.signature_matrix_rows(),
-            max_matrix_columns: policy.signature_matrix_columns(),
-            max_live_bytes: Some(policy.live_bytes()),
-            memory_ceiling: Some(policy.memory_ceiling()),
-            ..constants
-        },
+        Some(policy) => (constants).configured(|options| {
+            options.max_matrix_rows = policy.signature_matrix_rows();
+            options.max_matrix_columns = policy.signature_matrix_columns();
+            options.max_live_bytes = Some(policy.live_bytes());
+            options.memory_ceiling = Some(policy.memory_ceiling());
+        }),
         None => constants,
     };
-    let shipping = zeebra::grobner::sigf4::SigF4Options {
-        max_wall_time: Some(wall),
-        memory_ceiling: default.memory_ceiling,
-        workers: args.workers,
-        parallel_cascade: args.workers > 1,
-        prime31_lane: args.lane31.unwrap_or(default.prime31_lane),
-        prime31_lane_min_reuse: args
-            .lane_min_reuse
-            .unwrap_or(default.prime31_lane_min_reuse),
-        prime64_lane: args.lane64.unwrap_or(default.prime64_lane),
-        prime64_lane_min_reuse: args
-            .lane_min_reuse
-            .unwrap_or(default.prime64_lane_min_reuse),
-        small_prime_lane: args.lane16,
-        column_scan: !args.no_column_scan,
-        lead_index: !args.no_lead_index,
-        syzygy_levels: args.syzygy_levels,
-        narrow_columns: args.narrow_columns,
-        interreduction_lane: args.interreduction_lane,
-        interreduction_team: args
-            .interreduction_team
-            .unwrap_or(default.interreduction_team),
-        band: args.band.unwrap_or(default.band),
-        band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
-        keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
-        parallel_symbolic: args.parallel_symbolic.unwrap_or(default.parallel_symbolic),
-        band_min_sparse_percent: args
-            .band_min_sparse
-            .unwrap_or(default.band_min_sparse_percent),
-        lane_min_entries: args.lane_min_entries,
-        carry: args.carry.map(|(proceed, degree)| {
+    let shipping = (zeebra::grobner::sigf4::SigF4Options::default()).configured(|options| {
+        options.tuning = zeebra::grobner::SignatureTuning {
+            prime31_lane: args.lane31.unwrap_or(default.prime31_lane),
+            prime31_lane_min_reuse: args
+                .lane_min_reuse
+                .unwrap_or(default.prime31_lane_min_reuse),
+            prime64_lane: args.lane64.unwrap_or(default.prime64_lane),
+            prime64_lane_min_reuse: args
+                .lane_min_reuse
+                .unwrap_or(default.prime64_lane_min_reuse),
+            column_scan: !args.no_column_scan,
+            lead_index: !args.no_lead_index,
+            syzygy_levels: args.syzygy_levels,
+            narrow_columns: args.narrow_columns,
+            interreduction_lane: args.interreduction_lane,
+            interreduction_team: args
+                .interreduction_team
+                .unwrap_or(default.interreduction_team),
+            band: args.band.unwrap_or(default.band),
+            band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
+            keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
+            parallel_symbolic: args.parallel_symbolic.unwrap_or(default.parallel_symbolic),
+            band_min_sparse_percent: args
+                .band_min_sparse
+                .unwrap_or(default.band_min_sparse_percent),
+            id_terms: args.id_terms.unwrap_or(default.id_terms),
+            shared_coefficients: args
+                .shared_coefficients
+                .unwrap_or(default.shared_coefficients),
+            packed_keys: args.packed_keys,
+            row_reuse: args
+                .row_reuse
+                .then_some(zeebra::grobner::sigf4::row_reuse::DEFAULT_BUDGET),
+            table_prefetch: table_prefetch(&args.table_prefetch).expect("checked when parsed"),
+            ..(zeebra::grobner::sigf4::SigF4Options::default()).tuning
+        };
+        options.max_wall_time = Some(wall);
+        options.memory_ceiling = default.memory_ceiling;
+        options.workers = args.workers;
+        options.parallel_cascade = args.workers > 1;
+        options.small_prime_lane = args.lane16;
+        options.lane_min_entries = args.lane_min_entries;
+        options.research.carry = args.carry.map(|(proceed, degree)| {
             use zeebra::grobner::sigf4::carry::{Boundary, Carry, CarryMode};
             Carry {
                 boundary: degree.map_or(Boundary::LeadFall, Boundary::Degree),
@@ -1315,37 +1320,28 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
                     CarryMode::Restart
                 },
             }
-        }),
-        reference_pairs: args.reference_pairs,
-        id_terms: args.id_terms.unwrap_or(default.id_terms),
-        shared_coefficients: args
-            .shared_coefficients
-            .unwrap_or(default.shared_coefficients),
-        packed_keys: args.packed_keys,
-        row_reuse: args
-            .row_reuse
-            .then_some(zeebra::grobner::sigf4::row_reuse::DEFAULT_BUDGET),
+        });
+        options.research.reference_pairs = args.reference_pairs;
         #[cfg(feature = "research-adjacent")]
-        adjacent: if args.adjacent_flat {
-            zeebra::grobner::sigf4::adjacent::AdjacentMode::Flat
-        } else {
-            zeebra::grobner::sigf4::adjacent::AdjacentMode::Off
-        },
-        table_prefetch: table_prefetch(&args.table_prefetch).expect("checked when parsed"),
-        max_live_bytes: args.live_budget.map_or(default.max_live_bytes, Some),
-        max_matrix_rows: args.matrix_side.unwrap_or(default.max_matrix_rows),
-        max_matrix_columns: args.matrix_side.unwrap_or(default.max_matrix_columns),
-        ..zeebra::grobner::sigf4::SigF4Options::default()
-    };
+        {
+            options.research.adjacent = if args.adjacent_flat {
+                zeebra::grobner::sigf4::adjacent::AdjacentMode::Flat
+            } else {
+                zeebra::grobner::sigf4::adjacent::AdjacentMode::Off
+            };
+        }
+        options.max_live_bytes = args.live_budget.map_or(default.max_live_bytes, Some);
+        options.max_matrix_rows = args.matrix_side.unwrap_or(default.max_matrix_rows);
+        options.max_matrix_columns = args.matrix_side.unwrap_or(default.max_matrix_columns);
+    });
     if !args.research_envelope {
         return shipping;
     }
-    zeebra::grobner::sigf4::SigF4Options {
-        max_matrix_rows: args.matrix_side.unwrap_or(RESEARCH_MATRIX_SIDE),
-        max_matrix_columns: args.matrix_side.unwrap_or(RESEARCH_MATRIX_SIDE),
-        max_live_bytes: Some(args.live_budget.unwrap_or(RESEARCH_LIVE_BYTES)),
-        ..shipping
-    }
+    (shipping).configured(|options| {
+        options.max_matrix_rows = args.matrix_side.unwrap_or(RESEARCH_MATRIX_SIDE);
+        options.max_matrix_columns = args.matrix_side.unwrap_or(RESEARCH_MATRIX_SIDE);
+        options.max_live_bytes = Some(args.live_budget.unwrap_or(RESEARCH_LIVE_BYTES));
+    })
 }
 
 /// The research envelope's signature-engine limits (`--research-envelope`).
@@ -1492,16 +1488,15 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             let zeros = args
                 .seed
                 .map_or_else(SketchZeros::from_entropy, SketchZeros::new);
-            let options = zeebra::grobner::sigf4::SigF4Options {
-                parallel_cascade: false,
-                sketch_zeros: Some(SketchZeros {
+            let options = (sig_options(args, args.wall)).configured(|options| {
+                options.parallel_cascade = false;
+                options.sketch_zeros = Some(SketchZeros {
                     sketches: args.sketches,
                     min_reuse: args.sketch_min_reuse.unwrap_or(zeros.min_reuse),
                     sample: args.sketch_sample.unwrap_or(zeros.sample),
                     ..zeros
-                }),
-                ..sig_options(args, args.wall)
-            };
+                });
+            });
             match sig_f4_monte_carlo(&system, ORDER, &options) {
                 Ok(run) => {
                     let (g, statistics) = (run.guarantee, &run.statistics);
@@ -1629,16 +1624,15 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             None,
         ),
         "mc" => {
-            let screened = F4Options {
-                verification: F4Verification {
+            let screened = (options(args)).configured(|options| {
+                options.verification = F4Verification {
                     monte_carlo: Some(
                         args.seed
                             .map_or_else(MonteCarloZeros::from_entropy, MonteCarloZeros::new),
                     ),
-                    ..options(args).verification
-                },
-                ..options(args)
-            };
+                    ..options.verification
+                };
+            });
             match f4_monte_carlo(&system, ORDER, &screened) {
                 Ok(run) => {
                     let g = run.guarantee;
@@ -2504,8 +2498,8 @@ mod tests {
         let off = args(&["--engine", "adaptive", "--no-shared-coefficients"]).unwrap();
         assert_eq!(on.shared_coefficients, Some(true));
         assert_eq!(off.shared_coefficients, Some(false));
-        assert!(options(&on).reduction.signature_shared_coefficients);
-        assert!(!options(&off).reduction.signature_shared_coefficients);
+        assert!(options(&on).signature.shared_coefficients);
+        assert!(!options(&off).signature.shared_coefficients);
         #[cfg(feature = "research-sigf4")]
         {
             assert!(sig_options(&on, on.wall).shared_coefficients);
@@ -2635,30 +2629,29 @@ mod tests {
         // Cyclic-4's degrees spread 1..4, so the dispatch keeps it on conventional F4.
         let system = zeebra::grobner::benchmark_systems::cyclic::<4, Zp2147483647>();
         let wall = Duration::from_secs(10);
-        let sig = |remaining| zeebra::grobner::sigf4::SigF4Options {
-            max_wall_time: Some(remaining),
-            ..Default::default()
+        let sig = |remaining| {
+            F4Options::default().configured(|options| {
+                options.max_wall_time = Some(remaining);
+            })
         };
-        let adaptive = F4Options {
-            limits: F4Limits {
+        let adaptive = (F4Options::conventional()).configured(|options| {
+            options.limits = F4Limits {
                 max_wall_time: Some(wall),
                 ..F4Limits::default()
-            },
-            reduction: F4Reduction {
+            };
+            options.reduction = F4Reduction {
                 graded_engine: GradedEngine::Adaptive,
                 ..F4Reduction::conventional()
-            },
-            ..F4Options::conventional()
-        };
+            };
+        });
         let (plain, quiet) = fallback(&system, &adaptive, sig);
         assert!(quiet.first.is_none(), "a completion never falls back");
-        let tight = F4Options {
-            limits: F4Limits {
+        let tight = (adaptive).configured(|options| {
+            options.limits = F4Limits {
                 max_matrix_columns: 1,
                 ..adaptive.limits
-            },
-            ..adaptive
-        };
+            };
+        });
         let (rescued, fired) = fallback(&system, &tight, sig);
         let first = fired.first.expect("the size refusal falls back");
         assert!(first.0.contains("TooManyColumns"), "{}", first.0);
@@ -3135,9 +3128,9 @@ mod tests {
         let default = args(&["--engine", "adaptive"]).unwrap();
         let off = args(&["--engine", "adaptive", "--no-interreduction-team"]).unwrap();
         let on = args(&["--engine", "adaptive", "--interreduction-team"]).unwrap();
-        assert!(options(&default).lanes.signature_interreduction_team);
-        assert!(!options(&off).lanes.signature_interreduction_team);
-        assert!(options(&on).lanes.signature_interreduction_team);
+        assert!(options(&default).signature.interreduction_team);
+        assert!(!options(&off).signature.interreduction_team);
+        assert!(options(&on).signature.interreduction_team);
         #[cfg(feature = "research-sigf4")]
         {
             assert!(sig_options(&default, Duration::from_secs(9)).interreduction_team);
@@ -3157,9 +3150,9 @@ mod tests {
             (None, Some(false), Some(true))
         );
         assert_eq!((off.band_min_sparse, on.band_min_sparse), (None, Some(0)));
-        assert!(options(&default).lanes.signature_band);
-        assert!(!options(&off).lanes.signature_band);
-        assert!(options(&on).lanes.signature_band);
+        assert!(options(&default).signature.band);
+        assert!(!options(&off).signature.band);
+        assert!(options(&on).signature.band);
         assert!(args(&["--band-min-sparse", "half"]).is_err());
         #[cfg(feature = "research-sigf4")]
         {
@@ -3194,9 +3187,9 @@ mod tests {
             (default.keep_cascade, off.keep_cascade, on.keep_cascade),
             (None, Some(false), Some(true))
         );
-        assert!(options(&default).reduction.signature_keep_cascade);
-        assert!(!options(&off).reduction.signature_keep_cascade);
-        assert!(options(&on).reduction.signature_keep_cascade);
+        assert!(options(&default).signature.keep_cascade);
+        assert!(!options(&off).signature.keep_cascade);
+        assert!(options(&on).signature.keep_cascade);
         #[cfg(feature = "research-sigf4")]
         {
             assert!(sig_options(&on, Duration::from_secs(9)).keep_cascade);
@@ -3232,9 +3225,9 @@ mod tests {
             (default.band_cascade, off.band_cascade, on.band_cascade),
             (None, Some(false), Some(true))
         );
-        assert!(options(&default).lanes.signature_band_cascade);
-        assert!(!options(&off).lanes.signature_band_cascade);
-        assert!(options(&on).lanes.signature_band_cascade);
+        assert!(options(&default).signature.band_cascade);
+        assert!(!options(&off).signature.band_cascade);
+        assert!(options(&on).signature.band_cascade);
         #[cfg(feature = "research-sigf4")]
         {
             assert!(sig_options(&on, Duration::from_secs(9)).band_cascade);
@@ -3271,9 +3264,9 @@ mod tests {
             ),
             (None, Some(false), Some(true))
         );
-        assert!(options(&default).reduction.signature_parallel_symbolic);
-        assert!(!options(&off).reduction.signature_parallel_symbolic);
-        assert!(options(&on).reduction.signature_parallel_symbolic);
+        assert!(options(&default).signature.parallel_symbolic);
+        assert!(!options(&off).signature.parallel_symbolic);
+        assert!(options(&on).signature.parallel_symbolic);
         #[cfg(feature = "research-sigf4")]
         {
             assert!(sig_options(&default, Duration::from_secs(9)).parallel_symbolic);

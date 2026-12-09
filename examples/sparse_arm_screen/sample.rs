@@ -179,11 +179,10 @@ pub fn capture(family: &str, every: u64, window: u64, max_products: u64) -> Opti
     ) -> (Sample, u64) {
         start(Detail::Batches);
         sample(sampling);
-        let options = SigF4Options {
-            workers: 1,
-            parallel_cascade: false,
-            ..SigF4Options::default()
-        };
+        let options = (SigF4Options::default()).configured(|options| {
+            options.workers = 1;
+            options.parallel_cascade = false;
+        });
         let (result, _) =
             sig_f4_reported(system, MonomialOrder::GradedReverseLexicographic, &options);
         let (census, sample) = finish_sampled();

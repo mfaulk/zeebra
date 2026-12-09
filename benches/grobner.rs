@@ -154,13 +154,12 @@ fn bench_adaptive<const N: usize>(
 ) {
     for &order in &GRADED {
         for engine in [GradedEngine::Conventional, GradedEngine::Adaptive] {
-            let options = F4Options {
-                reduction: F4Reduction {
+            let options = (F4Options::conventional()).configured(|options| {
+                options.reduction = F4Reduction {
                     graded_engine: engine,
                     ..F4Reduction::conventional()
-                },
-                ..F4Options::conventional()
-            };
+                };
+            });
             group.bench_with_input(
                 BenchmarkId::new(format!("{engine:?}/{label}/{}", order.name()), N),
                 &system,

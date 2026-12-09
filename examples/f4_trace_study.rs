@@ -229,10 +229,9 @@ fn median<T: Copy + PartialOrd + Default>(values: &mut [T]) -> T {
 
 /// The default, serial: `work::measure` sees one thread only, and the issue asks for one worker.
 fn one_worker() -> F4Options {
-    F4Options {
-        parallel: F4Parallel::baseline(),
-        ..F4Options::conventional()
-    }
+    (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel::baseline();
+    })
 }
 
 /// The engine's own forward and backward coefficient products on one instance.

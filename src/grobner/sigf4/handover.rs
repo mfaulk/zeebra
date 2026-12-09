@@ -78,10 +78,13 @@ pub fn f4_handover<const N: usize, F: KnownOrder>(
 ) -> Result<ProbabilisticBasis<N, F, HandoverStatistics>, SigF4Error> {
     let started = Instant::now();
     let signature = SigF4Options {
-        carry: Some(Carry {
-            boundary: options.boundary,
-            mode: CarryMode::Continue,
-        }),
+        research: crate::grobner::sigf4::SignatureResearch {
+            carry: Some(Carry {
+                boundary: options.boundary,
+                mode: CarryMode::Continue,
+            }),
+            ..(options.signature.clone()).research
+        },
         ..options.signature.clone()
     };
     engine::refuse_sketch(&signature)?;

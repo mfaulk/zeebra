@@ -96,18 +96,17 @@ fn row<const N: usize>(
         // it.
         let mut reference: Option<Vec<MultivariatePolynomial<N, F>>> = None;
         for (label, selection, cache) in configurations() {
-            let options = F4Options {
-                reduction: F4Reduction {
+            let options = (F4Options::baseline()).configured(|options| {
+                options.reduction = F4Reduction {
                     reducer_selection: selection,
                     reducer_cache: cache,
                     ..F4Reduction::baseline()
-                },
-                diagnostics: F4Diagnostics {
+                };
+                options.diagnostics = F4Diagnostics {
                     measure_stages: true,
                     ..F4Diagnostics::baseline()
-                },
-                ..F4Options::baseline()
-            };
+                };
+            });
             let (basis, s): (Vec<_>, F4Statistics) = match f4_with_options(system, order, &options)
             {
                 Ok(result) => result,

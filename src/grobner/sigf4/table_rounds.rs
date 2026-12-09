@@ -1514,7 +1514,10 @@ mod recorded {
         let (_, none) = record(|| ());
         assert!(none.is_empty());
         let packed = SigF4Options {
-            packed_keys: true,
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                packed_keys: true,
+                ..(SigF4Options::default()).tuning
+            },
             ..SigF4Options::default()
         };
         let (_, traces) = record(|| sig_f4_reported(&system, ORDER, &packed));

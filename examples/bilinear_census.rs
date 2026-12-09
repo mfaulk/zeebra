@@ -100,13 +100,12 @@ fn census<const N: usize, F: FiniteField>(
 ) -> (Outcome<(CensusSummary, usize)>, Duration) {
     let system = bilinear::<N, F>(spec).generators;
     let split = BlockSplit::two_blocks(N, spec.x_variables).expect("valid split");
-    let mut options = F4Options {
-        limits: F4Limits {
+    let mut options = (F4Options::conventional()).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(cap),
             ..F4Limits::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     if let Some(entries) = std::env::var("ZB_ENTRIES")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -144,10 +143,9 @@ fn signature<const N: usize, F: FiniteField>(
     cap: Duration,
 ) -> Outcome<(usize, usize)> {
     let system = bilinear::<N, F>(spec).generators;
-    let options = SigF4Options {
-        max_wall_time: Some(cap),
-        ..SigF4Options::default()
-    };
+    let options = (SigF4Options::default()).configured(|options| {
+        options.max_wall_time = Some(cap);
+    });
     let (result, statistics) = sig_f4_reported(&system, GREVLEX, &options);
     match result {
         Ok(_) => Outcome::Done((statistics.max_matrix_rows, statistics.max_matrix_columns)),

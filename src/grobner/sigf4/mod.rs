@@ -91,7 +91,7 @@ use crate::{
 use crate::{grobner::column_basis::ColumnBasis, FiniteField};
 
 /// #1410: software prefetch in the symbolic stage's monomial-table lookups
-/// ([`SigF4Options::table_prefetch`]). A hint never changes a lookup's answer.
+/// ([`SignatureTuning::table_prefetch`]). A hint never changes a lookup's answer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TablePrefetch {
     /// No hints.
@@ -105,51 +105,12 @@ pub enum TablePrefetch {
     Batched,
 }
 
-/// Budgets and checks. Not [`crate::grobner::F4Options`]: that struct is not `#[non_exhaustive]`,
-/// so this engine takes its own (RFC §6).
-#[derive(Clone, Debug)]
-pub struct SigF4Options {
-    /// Cooperative wall budget, checked between batches and inside interreduction.
-    pub max_wall_time: Option<Duration>,
-    /// Limit on the signature basis, which may outgrow the reduced basis (RS §B.4).
-    pub max_basis_elements: Option<usize>,
-    /// Rows per batch matrix, targets plus reducers.
-    pub max_matrix_rows: usize,
-    /// Columns per batch matrix.
-    pub max_matrix_columns: usize,
-    /// [`crate::grobner::F4Limits::memory_ceiling`]: the resident size is read before each batch
-    /// and at the stop points of final interreduction.
-    pub memory_ceiling: Option<usize>,
-    /// Run [`crate::grobner::f4::certify_f4_output`] on the result, on `workers` threads, and
-    /// refuse a failure.
-    pub certify: bool,
-    /// The certificate's own wall budget, as [`crate::grobner::F4Verification::max_certify_time`]:
-    /// a stop is [`F4Error::CertificationTimeBudgetExceeded`], never a rejection.
-    pub max_certify_time: Option<Duration>,
+/// Signature-engine tuning independent of budgets and worker selection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SignatureTuning {
     /// Assert the signature discipline on every row operation and re-verify each new element's
     /// signature invariants. Expensive; for tests.
     pub check_signatures: bool,
-    /// Threads for design 2's parallel pre-reduction against each batch's reducer block (RFC
-    /// §6.1 item 1). `1` is design 1, fully serial. A field that is not `Send + Sync` runs the
-    /// same pass serially.
-    pub workers: usize,
-    /// Finish each batch's cascade on `workers` threads under #902's "prereduce + claim" schedule
-    /// (M31-S2, #904) instead of design 2's serial pass. Every result row equals design 1's.
-    pub parallel_cascade: bool,
-    /// Bytes one batch's elimination may hold as one worker's serial cascade holds them: its
-    /// sparse rows, the pivot maps, one workspace and each final row.
-    /// Crossing it abandons the batch with [`F4Error::TooManyLiveBytes`]. `None` is unbounded.
-    ///
-    /// The charge is the same at every `workers` and on either cascade (#1271), so a refusal does
-    /// not depend on the team. Rows are charged in field form, and the workspace at the cells of
-    /// the lane the field and options allow, whether or not a batch reduces in it (#1384): the
-    /// 31-bit and 64-bit lanes' reuse rules are per worker. A schedule's own bytes are not charged and are reported as
-    /// [`SigF4Statistics::claim_peak_scratch_bytes`]; this does not bound the process's memory.
-    ///
-    /// The final interreduction's matrix answers to it too (#1291): it holds at most the entries
-    /// these bytes pay for over the field, and is refused, falling back to the polynomial route,
-    /// past that.
-    pub max_live_bytes: Option<usize>,
     /// Accept `GradedLexicographic`. Off by default: on non-trivial systems the engine there
     /// exhausts memory past every budget but wall time, or runs far slower than conventional F4
     /// (#961), and the dispatcher never routes it there. A refusal is
@@ -159,11 +120,6 @@ pub struct SigF4Options {
     /// conventional F4 over the elements at minimal leads and the inputs, instead of completing
     /// the signature basis. The basis is the same. On by default.
     pub lead_ideal_stop: bool,
-    /// #945 prototype: reduce each batch in `u32` delayed-reduction lanes
-    /// ([`crate::linalg::lane`]) when the field is a prime below
-    /// [`crate::linalg::lane::MAX_LANE_PRIME`]; ignored otherwise. Every row is unchanged.
-    /// Off by default.
-    pub small_prime_lane: bool,
     /// #1183: reduce each batch in the 31-bit lane (`u32` values, `u64` cells; see
     /// [`crate::linalg::lane`]) when the field is a prime above
     /// [`crate::linalg::lane::MAX_LANE_PRIME`] and below 2^31; ignored otherwise. Every row is
@@ -230,8 +186,8 @@ pub struct SigF4Options {
     /// serve a row that batch builds again by one table read a term in place of a product and a
     /// probe ([`row_reuse`]). The value is the bytes of handles a batch may keep; a row past it,
     /// or with a column past the first 2^16 of its batch, is built and not kept. Every batch,
-    /// counter and basis is unchanged, at any [`workers`](Self::workers). The buffer's bytes are
-    /// charged to [`max_live_bytes`](Self::max_live_bytes) with each batch's (#1634), the same on
+    /// counter and basis is unchanged, at any [`workers`](SigF4Options::workers). The buffer's bytes are
+    /// charged to [`max_live_bytes`](SigF4Options::max_live_bytes) with each batch's (#1634), the same on
     /// either cascade, and under a limit its handles are at most a sixteenth of it. `None`, the
     /// default, is off (`docs/research/m39-u-flat-reuse.md`).
     pub row_reuse: Option<usize>,
@@ -240,16 +196,13 @@ pub struct SigF4Options {
     /// table holds packed keys. Off by default: an M38 candidate
     /// (`docs/research/monomial-table-probes-m38.md`).
     pub table_prefetch: TablePrefetch,
-    /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
-    /// together, known before any row is converted. `0`, the default, admits every batch.
-    pub lane_min_entries: usize,
     /// #1571: run the column-space final interreduction's sweep in the 31-bit lane (`u32` values,
     /// `u64` cells) when the field offers it, a prime above
     /// [`crate::linalg::lane::MAX_LANE_PRIME`] and below 2^31; ignored otherwise. The reduced
     /// basis and every counter are unchanged. Off by default.
     pub interreduction_lane: bool,
     /// #1655: sweep the column-space final interreduction's minimal elements on
-    /// [`workers`](Self::workers) threads, and build each reduced element there. No element's
+    /// [`workers`](SigF4Options::workers) threads, and build each reduced element there. No element's
     /// sweep reads another's result, so the reduced basis and every counter are unchanged; the
     /// matrix is freed between blocks of elements, not after each. Ignored at one worker and for
     /// a field that cannot cross threads. On by default (`docs/research/m40-n-interreduction-team.md`).
@@ -260,7 +213,7 @@ pub struct SigF4Options {
     /// entries are in rows stored sparse. Each target takes the row operations it takes
     /// alone, so every batch, counter and basis is unchanged: at one worker the serial pass is
     /// swept, and with more, design 2's pass against the reducer block. Ignored under
-    /// [`parallel_cascade`](Self::parallel_cascade) and [`sketch_zeros`](Self::sketch_zeros).
+    /// [`parallel_cascade`](SigF4Options::parallel_cascade) and [`sketch_zeros`](SigF4Options::sketch_zeros).
     /// On by default since #1610 (`docs/research/m39-b-band.md`).
     pub band: bool,
     /// #1607: the share of a reducer block's entries, in percent, that must be in rows stored
@@ -268,14 +221,14 @@ pub struct SigF4Options {
     /// many vector steps a product as it costs one row, so a dense block has nothing to share.
     /// `0` sweeps every lane batch.
     pub band_min_sparse_percent: u32,
-    /// #1641: carry [`band`](Self::band) into [`parallel_cascade`](Self::parallel_cascade). A
+    /// #1641: carry [`band`](Self::band) into [`parallel_cascade`](SigF4Options::parallel_cascade). A
     /// worker's claim is then four adjacent targets, swept together in both of the cascade's
     /// passes, on the batches `band` would sweep. Each target takes the row operations it takes
     /// alone, so every batch, counter and basis is unchanged. Needs `band`; a batch the cascade
     /// abandons at a promotion is redone as without it. On by default
     /// (`docs/research/1641-cascade-band.md`).
     pub band_cascade: bool,
-    /// #1649: under [`parallel_cascade`](Self::parallel_cascade), at a batch in which the serial
+    /// #1649: under [`parallel_cascade`](SigF4Options::parallel_cascade), at a batch in which the serial
     /// pass promotes a reducer row (#961), reduce the promoted rows against the cascade's rows,
     /// in signature order, before giving the batch up. When none of them ends as an element the
     /// cascade's rows are the serial pass's and are kept; otherwise the batch is abandoned and
@@ -291,6 +244,43 @@ pub struct SigF4Options {
     /// [`id_terms`](Self::id_terms), the stage is the serial one. On by default
     /// (`docs/research/1652-parallel-symbolic.md`).
     pub parallel_symbolic: bool,
+}
+
+impl Default for SignatureTuning {
+    fn default() -> Self {
+        Self {
+            allow_graded_lex: false,
+            band: true,
+            band_cascade: true,
+            band_min_sparse_percent: 50,
+            check_signatures: false,
+            column_scan: true,
+            id_terms: true,
+            interreduction_lane: false,
+            interreduction_team: true,
+            keep_cascade: true,
+            lead_ideal_stop: true,
+            lead_index: true,
+            narrow_columns: false,
+            packed_keys: false,
+            parallel_symbolic: true,
+            prime31_lane: true,
+            prime31_lane_min_reuse: 4,
+            prime64_lane: false,
+            prime64_lane_min_reuse: 4,
+            row_reuse: None,
+            shared_coefficients: true,
+            syzygy_levels: false,
+            table_prefetch: TablePrefetch::Off,
+        }
+    }
+}
+
+/// Feature-gated controls for research runs and tests.
+#[cfg(any(test, feature = "research-sigf4"))]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(feature = "research-adjacent"), derive(Default))]
+pub struct SignatureResearch {
     /// #1076: end the run at a fixed signature degree and finish with conventional F4
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
     #[cfg(feature = "research-sigf4")]
@@ -335,71 +325,30 @@ pub struct SigF4Options {
     #[cfg(test)]
     pub(crate) adversary: Option<claim::Adversary>,
     /// The column-space interreduction's live-entry budget in place of the one
-    /// [`max_live_bytes`](Self::max_live_bytes) pays for (#1291): tests lower it to force the
+    /// [`max_live_bytes`](SigF4Options::max_live_bytes) pays for (#1291): tests lower it to force the
     /// fallback, and #1272's diagnostic raised it (`sig_f4_study --interreduction-live-gib`).
     /// Public under `research-sigf4` as `reference_pairs` is.
     #[cfg(any(test, feature = "research-sigf4"))]
     #[doc(hidden)]
     pub interreduction_live_entries: Option<usize>,
     /// Create pairs and compare ratios as before #1185: the oracle the engine's pair bookkeeping is
-    /// checked against, and the control arm of #1185's read (`m34_matrix --reference-pairs`). Public
-    /// under `research-sigf4` so that struct-update syntax still works outside the crate.
+    /// checked against, and the control arm of #1185's read (`m34_matrix --reference-pairs`).
     #[cfg(any(test, feature = "research-sigf4"))]
     #[doc(hidden)]
     pub reference_pairs: bool,
     /// #1309's fault injection: settle the `k`-th nonzero row of the serial pass (0-based, counted
     /// over the run in settlement order) as a zero row, as a false pass of a randomized zero test
     /// would. The row is dropped before any later target of its batch can use it as a pivot.
-    /// Refused with [`parallel_cascade`](Self::parallel_cascade), whose batches settle elsewhere.
+    /// Refused with [`parallel_cascade`](SigF4Options::parallel_cascade), whose batches settle elsewhere.
     #[cfg(any(test, feature = "research-sigf4"))]
     #[doc(hidden)]
     pub false_zero: Option<usize>,
-    /// #1184: rule zero rows by a randomized sketch test in the serial cascade instead of
-    /// reducing them ([`sketch::SketchZeros`]). `None` by default. Only [`sig_f4_monte_carlo`]
-    /// accepts `Some`; the exact entry points refuse it, because the result is then a basis with
-    /// a stated probability and not an exact one. Refused with
-    /// [`parallel_cascade`](Self::parallel_cascade).
-    pub sketch_zeros: Option<sketch::SketchZeros>,
 }
 
-impl Default for SigF4Options {
+#[cfg(feature = "research-adjacent")]
+impl Default for SignatureResearch {
     fn default() -> Self {
         Self {
-            max_wall_time: None,
-            max_basis_elements: None,
-            max_matrix_rows: 2_000_000,
-            max_matrix_columns: 2_000_000,
-            memory_ceiling: None,
-            certify: false,
-            max_certify_time: None,
-            check_signatures: false,
-            workers: 1,
-            parallel_cascade: false,
-            max_live_bytes: Some(crate::grobner::F4Options::default().limits.max_live_bytes),
-            allow_graded_lex: false,
-            lead_ideal_stop: true,
-            small_prime_lane: false,
-            prime31_lane: true,
-            prime31_lane_min_reuse: 4,
-            prime64_lane: false,
-            prime64_lane_min_reuse: 4,
-            column_scan: true,
-            lead_index: true,
-            syzygy_levels: false,
-            id_terms: true,
-            shared_coefficients: true,
-            narrow_columns: false,
-            packed_keys: false,
-            row_reuse: None,
-            table_prefetch: TablePrefetch::Off,
-            lane_min_entries: 0,
-            interreduction_lane: false,
-            interreduction_team: true,
-            band: true,
-            band_min_sparse_percent: 50,
-            band_cascade: true,
-            keep_cascade: true,
-            parallel_symbolic: true,
             #[cfg(feature = "research-sigf4")]
             carry: None,
             #[cfg(feature = "research-reuse")]
@@ -428,17 +377,112 @@ impl Default for SigF4Options {
             reference_pairs: false,
             #[cfg(any(test, feature = "research-sigf4"))]
             false_zero: None,
+        }
+    }
+}
+
+/// Budgets and checks for a direct call to the signature engine (RFC §6).
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct SigF4Options {
+    /// Tuning shared with adaptive F4 dispatch.
+    pub tuning: SignatureTuning,
+    /// Cooperative wall budget, checked between batches and inside interreduction.
+    pub max_wall_time: Option<Duration>,
+    /// Limit on the signature basis, which may outgrow the reduced basis (RS §B.4).
+    pub max_basis_elements: Option<usize>,
+    /// Rows per batch matrix, targets plus reducers.
+    pub max_matrix_rows: usize,
+    /// Columns per batch matrix.
+    pub max_matrix_columns: usize,
+    /// [`crate::grobner::F4Limits::memory_ceiling`]: the resident size is read before each batch
+    /// and at the stop points of final interreduction.
+    pub memory_ceiling: Option<usize>,
+    /// Run [`crate::grobner::f4::certify_f4_output`] on the result, on `workers` threads, and
+    /// refuse a failure.
+    pub certify: bool,
+    /// The certificate's own wall budget, as [`crate::grobner::F4Verification::max_certify_time`]:
+    /// a stop is [`F4Error::CertificationTimeBudgetExceeded`], never a rejection.
+    pub max_certify_time: Option<Duration>,
+    /// Threads for design 2's parallel pre-reduction against each batch's reducer block (RFC
+    /// §6.1 item 1). `1` is design 1, fully serial. A field that is not `Send + Sync` runs the
+    /// same pass serially.
+    pub workers: usize,
+    /// Finish each batch's cascade on `workers` threads under #902's "prereduce + claim" schedule
+    /// (M31-S2, #904) instead of design 2's serial pass. Every result row equals design 1's.
+    pub parallel_cascade: bool,
+    /// Bytes one batch's elimination may hold as one worker's serial cascade holds them: its
+    /// sparse rows, the pivot maps, one workspace and each final row.
+    /// Crossing it abandons the batch with [`F4Error::TooManyLiveBytes`]. `None` is unbounded.
+    ///
+    /// The charge is the same at every `workers` and on either cascade (#1271), so a refusal does
+    /// not depend on the team. Rows are charged in field form, and the workspace at the cells of
+    /// the lane the field and options allow, whether or not a batch reduces in it (#1384): the
+    /// 31-bit and 64-bit lanes' reuse rules are per worker. A schedule's own bytes are not charged and are reported as
+    /// [`SigF4Statistics::claim_peak_scratch_bytes`]; this does not bound the process's memory.
+    ///
+    /// The final interreduction's matrix answers to it too (#1291): it holds at most the entries
+    /// these bytes pay for over the field, and is refused, falling back to the polynomial route,
+    /// past that.
+    pub max_live_bytes: Option<usize>,
+    /// #945 prototype: reduce each batch in `u32` delayed-reduction lanes
+    /// ([`crate::linalg::lane`]) when the field is a prime below
+    /// [`crate::linalg::lane::MAX_LANE_PRIME`]; ignored otherwise. Every row is unchanged.
+    /// Off by default.
+    pub small_prime_lane: bool,
+    /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
+    /// together, known before any row is converted. `0`, the default, admits every batch.
+    pub lane_min_entries: usize,
+    /// Opt-in controls for experimental algorithms and diagnostics.
+    #[cfg(any(test, feature = "research-sigf4"))]
+    pub research: SignatureResearch,
+    /// #1184: rule zero rows by a randomized sketch test in the serial cascade instead of
+    /// reducing them ([`sketch::SketchZeros`]). `None` by default. Only [`sig_f4_monte_carlo`]
+    /// accepts `Some`; the exact entry points refuse it, because the result is then a basis with
+    /// a stated probability and not an exact one. Refused with
+    /// [`parallel_cascade`](Self::parallel_cascade).
+    pub sketch_zeros: Option<sketch::SketchZeros>,
+}
+
+impl Default for SigF4Options {
+    fn default() -> Self {
+        Self {
+            tuning: SignatureTuning::default(),
+            max_wall_time: None,
+            max_basis_elements: None,
+            max_matrix_rows: 2_000_000,
+            max_matrix_columns: 2_000_000,
+            memory_ceiling: None,
+            certify: false,
+            max_certify_time: None,
+            workers: 1,
+            parallel_cascade: false,
+            max_live_bytes: Some(crate::grobner::F4Options::default().limits.max_live_bytes),
+            small_prime_lane: false,
+            lane_min_entries: 0,
+            #[cfg(any(test, feature = "research-sigf4"))]
+            research: SignatureResearch::default(),
             sketch_zeros: None,
         }
     }
 }
 
 impl SigF4Options {
+    /// Customize this preset with a closure, preserving the other settings.
+    #[must_use]
+    pub fn configured(mut self, configure: impl FnOnce(&mut Self)) -> Self {
+        configure(&mut self);
+        self
+    }
+
     /// Defaults plus certification and the exhaustive signature checks.
     pub fn checked() -> Self {
         Self {
             certify: true,
-            check_signatures: true,
+            tuning: SignatureTuning {
+                check_signatures: true,
+                ..SignatureTuning::default()
+            },
             ..Self::default()
         }
     }
@@ -472,7 +516,8 @@ impl std::error::Error for SigF4Error {}
 /// The plan §2.2 quantities, labelled as RFC §10.1 reports them, plus bookkeeping cost.
 #[derive(Clone, Debug, Default)]
 pub struct SigF4Statistics {
-    pub batches: usize,
+    /// Counts with the same meaning in both exact F4 engines.
+    pub common: crate::grobner::F4Work,
     /// Pending signatures generated from basis-element pairs (inputs excluded).
     pub pairs_created: usize,
     /// Pairs whose two multiples have equal signature: not regular, never queued.
@@ -496,7 +541,7 @@ pub struct SigF4Statistics {
     pub claim_promotion_fallbacks: usize,
     /// #1649: claim-cascade batches in which design 1 promotes a reducer row and whose rows were
     /// kept all the same, no promoted row having ended as an element
-    /// ([`SigF4Options::keep_cascade`]). Disjoint from `claim_promotion_fallbacks`.
+    /// ([`SignatureTuning::keep_cascade`]). Disjoint from `claim_promotion_fallbacks`.
     pub claim_promotion_kept: usize,
     /// #1649: multiply-accumulates the parallel cascade spent on batches it then abandoned at a
     /// promotion, and on promoted rows reduced before such a batch was given up. None of them is
@@ -515,25 +560,22 @@ pub struct SigF4Statistics {
     pub coefficient_products: u64,
     pub products_on_zero_rows: u64,
     pub products_on_singular_rows: u64,
-    pub max_matrix_rows: usize,
-    pub max_matrix_columns: usize,
     /// #1123: batches whose reducer block ran in a lane.
     pub lane_batches: usize,
-    /// #1607: target rows reduced in a band sweep ([`SigF4Options::band`]).
+    /// #1607: target rows reduced in a band sweep ([`SignatureTuning::band`]).
     pub band_rows: usize,
-    /// #1652: pieces of symbolic rounds the team read ([`SigF4Options::parallel_symbolic`]).
+    /// #1652: pieces of symbolic rounds the team read ([`SignatureTuning::parallel_symbolic`]).
     /// Zero with the switch off; it says which route ran and counts no work.
     pub symbolic_pieces: usize,
     /// #1407: batches reduced in the field by scanning columns
-    /// ([`SigF4Options::column_scan`]). Disjoint from `lane_batches`.
+    /// ([`SignatureTuning::column_scan`]). Disjoint from `lane_batches`.
     pub scan_batches: usize,
-    pub elements_added: usize,
     /// #1140: the run handed its elements at minimal leads to conventional F4 once a signature
     /// degree added no new lead, whether F4 kept exactly those leads, and the handoff's wall.
     pub lead_ideal_stop: bool,
     pub lead_ideal_complete: bool,
     pub lead_ideal_handoff: Duration,
-    /// #1076: the handoff [`SigF4Options::carry`] made, if its boundary was reached.
+    /// #1076: the handoff [`SignatureResearch::carry`] made, if its boundary was reached.
     #[cfg(feature = "research-sigf4")]
     pub carry: Option<carry::CarryReport>,
     pub signature_basis_elements: usize,
@@ -552,7 +594,7 @@ pub struct SigF4Statistics {
     pub interreduction_rows: usize,
     pub interreduction_products: u64,
     /// #1655: the threads the final interreduction's sweep ran on
-    /// ([`SigF4Options::interreduction_team`]); 0 when it ran on the calling thread alone.
+    /// ([`SignatureTuning::interreduction_team`]); 0 when it ran on the calling thread alone.
     pub interreduction_team: usize,
     /// Minimal syzygy signatures held at the end.
     pub syzygy_signatures: usize,
@@ -561,13 +603,13 @@ pub struct SigF4Statistics {
     pub signature_metadata_bytes: usize,
     /// Terms the signature basis holds at the end, and the heap bytes holding them: monomials,
     /// coefficients and hashes by default, table ids and coefficients under
-    /// [`SigF4Options::id_terms`] (#1240).
+    /// [`SignatureTuning::id_terms`] (#1240).
     pub signature_basis_terms: usize,
     pub signature_basis_term_bytes: usize,
     /// Pair generation, the queue and every criterion: the bookkeeping RFC §5 leaves unpriced.
     pub bookkeeping: Duration,
     /// The part of `bookkeeping` spent hashing new elements' terms for the monomial table. Zero
-    /// under [`SigF4Options::id_terms`], which keeps no hashes.
+    /// under [`SignatureTuning::id_terms`], which keeps no hashes.
     pub element_hashing: Duration,
     /// The part of `bookkeeping` spent selecting each batch's targets from the pending pairs;
     /// the rest is inserting new elements and creating their pairs.
@@ -606,7 +648,7 @@ pub struct SigF4Statistics {
     pub claim_phase_a: Duration,
     pub claim_cascade: Duration,
     /// #1649: wall of reducing promoted rows against the cascade's rows
-    /// ([`SigF4Options::keep_cascade`]), summed over batches, kept or not.
+    /// ([`SignatureTuning::keep_cascade`]), summed over batches, kept or not.
     pub claim_promoted: Duration,
     /// Per completed batch, each target's outcome and exact row in signature order: the oracle
     /// Theorem 1 of #902 makes per-batch.
@@ -640,18 +682,18 @@ pub struct SigF4Statistics {
     /// `research-sigf4-usage`.
     #[cfg(feature = "research-sigf4-usage")]
     pub usage: usage::UsageReport,
-    /// #1031's census as `(summary, batches)`, when [`SigF4Options::reuse_census`] asked for it.
+    /// #1031's census as `(summary, batches)`, when [`SignatureResearch::reuse_census`] asked for it.
     #[cfg(feature = "research-reuse")]
     pub reuse: Option<(crate::util::Json, crate::util::Json)>,
-    /// #1198's per-batch count, when [`SigF4Options::tail_store_census`] asked for it.
+    /// #1198's per-batch count, when [`SignatureResearch::tail_store_census`] asked for it.
     #[cfg(feature = "research-reuse")]
     pub tail_store: Vec<tail_store::TailBatch>,
-    /// What [`SigF4Options::row_reuse`]'s buffer built, served and held; zero with it off.
+    /// What [`SignatureTuning::row_reuse`]'s buffer built, served and held; zero with it off.
     pub row_reuse: row_reuse::RowReuseStatistics,
-    /// #1075's per-batch adjacent-round census, when [`SigF4Options::adjacent`] asked for it.
+    /// #1075's per-batch adjacent-round census, when [`SignatureResearch::adjacent`] asked for it.
     #[cfg(feature = "research-adjacent")]
     pub adjacent: Vec<adjacent::AdjacentBatch>,
-    /// #1296's per-batch run-test census, when [`SigF4Options::run_test`] asked for it.
+    /// #1296's per-batch run-test census, when [`SignatureResearch::run_test`] asked for it.
     #[cfg(feature = "research-run-test")]
     pub run_test: Vec<run_test::RunTestBatch>,
     /// #1319: the same census under the cross-reducer policy, one run a batch.
@@ -659,10 +701,10 @@ pub struct SigF4Statistics {
     pub run_test_cross: Vec<run_test::RunTestBatch>,
     /// #1184: what the Monte Carlo zero test did; zero throughout on the exact route.
     pub sketch: sketch::SketchStatistics,
-    /// #1184 item 2's per-batch count, when [`SigF4Options::row_sketch`] asked for it.
+    /// #1184 item 2's per-batch count, when [`SignatureResearch::row_sketch`] asked for it.
     #[cfg(feature = "research-run-test")]
     pub row_sketch: Vec<row_sketch::RowSketchBatch>,
-    /// #1309: nonzero rows the serial pass settled, and the row [`SigF4Options::false_zero`]
+    /// #1309: nonzero rows the serial pass settled, and the row [`SignatureResearch::false_zero`]
     /// turned into a zero row, if the run reached it.
     #[cfg(any(test, feature = "research-sigf4"))]
     pub nonzero_rows: usize,
@@ -837,7 +879,7 @@ pub struct SplitLog {
 ///
 /// # Errors
 /// [`SigF4Error::Unsupported`] for a non-graded order, or for `GradedLexicographic` without
-/// [`SigF4Options::allow_graded_lex`] (#961); [`SigF4Error::Budget`] for a crossed budget.
+/// [`SignatureTuning::allow_graded_lex`] (#961); [`SigF4Error::Budget`] for a crossed budget.
 #[cfg(any(test, feature = "research-sigf4"))]
 pub fn sig_f4<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
@@ -946,12 +988,12 @@ pub fn sig_f4_monte_carlo<const N: usize, F: KnownOrder>(
         if randomized_output_check(generators, &basis, order, seed, repetitions).accepted {
             output_check = OutputCheckOutcome::Accepted { repetitions };
         } else {
-            let exact = SigF4Options {
-                sketch_zeros: None,
-                #[cfg(any(test, feature = "research-sigf4"))]
-                false_zero: None,
-                ..options.clone()
-            };
+            let mut exact = options.clone();
+            exact.sketch_zeros = None;
+            #[cfg(any(test, feature = "research-sigf4"))]
+            {
+                exact.research.false_zero = None;
+            }
             statistics = SigF4Statistics::default();
             basis = engine::run(generators, order, &exact, &mut statistics)?;
             output_check = OutputCheckOutcome::RejectedThenExact { repetitions };
@@ -1006,5 +1048,33 @@ fn conventional_options(options: &SigF4Options, wall: Option<Duration>) -> F4Opt
             },
         },
         ..F4Options::default()
+    }
+}
+
+impl std::ops::Deref for SigF4Options {
+    type Target = SignatureTuning;
+
+    fn deref(&self) -> &Self::Target {
+        &self.tuning
+    }
+}
+
+impl std::ops::DerefMut for SigF4Options {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.tuning
+    }
+}
+
+impl std::ops::Deref for SigF4Statistics {
+    type Target = crate::grobner::F4Work;
+
+    fn deref(&self) -> &Self::Target {
+        &self.common
+    }
+}
+
+impl std::ops::DerefMut for SigF4Statistics {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.common
     }
 }

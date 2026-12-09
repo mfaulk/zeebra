@@ -755,7 +755,10 @@ mod tests {
             };
             let wide = sig_f4_monte_carlo(system, GREVLEX, &options(all, 1)).unwrap();
             let narrow = SigF4Options {
-                narrow_columns: true,
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    narrow_columns: true,
+                    ..(options(all, 1)).tuning
+                },
                 ..options(all, 1)
             };
             let run = sig_f4_monte_carlo(system, GREVLEX, &narrow).unwrap();
@@ -881,7 +884,10 @@ mod tests {
             .1
             .nonzero_rows;
         let faulty = |k: usize, output_check: u32, certify: bool| SigF4Options {
-            false_zero: Some(k),
+            research: crate::grobner::sigf4::SignatureResearch {
+                false_zero: Some(k),
+                ..(SigF4Options::default()).research
+            },
             certify,
             sketch_zeros: Some(SketchZeros {
                 output_check,

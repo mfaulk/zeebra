@@ -697,8 +697,11 @@ mod tests {
 
     fn options(workers: usize) -> SigF4Options {
         SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane_min_reuse: 0,
+                ..(SigF4Options::default()).tuning
+            },
             workers,
-            prime31_lane_min_reuse: 0,
             ..SigF4Options::default()
         }
     }

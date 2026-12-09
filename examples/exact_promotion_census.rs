@@ -396,23 +396,21 @@ fn parse<const N: usize, F: FiniteField>(
 }
 
 fn run<const N: usize, F: FiniteField>(target: &str, system: &[MultivariatePolynomial<N, F>]) {
-    let options = F4Options {
-        parallel: F4Parallel {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.parallel = F4Parallel {
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let mut census = Census::default();
     let (basis, statistics) = f4_observed(system, ORDER, &options, &mut census).expect("exact F4");
     // The library's own `promote_first` must be the *first* arm: same basis, same row operations.
-    let promoted_options = F4Options {
-        reduction: F4Reduction {
+    let promoted_options = (options.clone()).configured(|options| {
+        options.reduction = F4Reduction {
             promote_first: true,
             ..options.reduction
-        },
-        ..options.clone()
-    };
+        };
+    });
     let (promoted_basis, promoted_statistics) = f4_reported(system, ORDER, &promoted_options);
     assert!(
         promoted_basis.expect("exact F4") == basis,

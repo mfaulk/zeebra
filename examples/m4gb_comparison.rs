@@ -80,13 +80,12 @@ fn main() {
     let report = match engine.as_str() {
         "zeebra" => zeebra().measuring_one_row().run(&instance, task, &limits),
         "zeebra-adaptive" => zeebra()
-            .with_f4_options(F4Options {
-                reduction: F4Reduction {
+            .with_f4_options((F4Options::default()).configured(|options| {
+                options.reduction = F4Reduction {
                     graded_engine: GradedEngine::Adaptive,
                     ..F4Reduction::default()
-                },
-                ..F4Options::default()
-            })
+                };
+            }))
             .measuring_one_row()
             .run(&instance, task, &limits),
         "zeebra-adaptive-lane" => zeebra()
@@ -214,17 +213,16 @@ fn main() {
 /// `zeebra-adaptive` with #945's small-prime lane on the signature engine the dispatcher runs.
 fn adaptive_small_prime_lane() -> F4Options {
     let options = F4Options::default();
-    F4Options {
-        reduction: F4Reduction {
+    (options).configured(|options| {
+        options.reduction = F4Reduction {
             graded_engine: GradedEngine::Adaptive,
             ..options.reduction
-        },
-        lanes: F4Lanes {
+        };
+        options.lanes = F4Lanes {
             small_prime_lane: true,
             ..options.lanes
-        },
-        ..options
-    }
+        };
+    })
 }
 
 #[cfg(test)]

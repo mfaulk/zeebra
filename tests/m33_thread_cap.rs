@@ -127,21 +127,20 @@ fn settled_excess(before: usize) -> usize {
 }
 
 fn capped(workers: usize) -> F4Options {
-    F4Options {
-        limits: F4Limits {
+    (F4Options::default()).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(Duration::from_secs(3)),
             ..F4Limits::default()
-        },
-        parallel: F4Parallel {
+        };
+        options.parallel = F4Parallel {
             forward: ParallelForward::Auto {
                 max_workers: workers,
             },
             symbolic: ParallelSymbolic::Auto {
                 max_workers: workers,
             },
-        },
-        ..F4Options::default()
-    }
+        };
+    })
 }
 
 /// Fails unless a parallel phase was sampled, its samples were [`within_cap`], and no worker

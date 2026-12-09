@@ -775,9 +775,24 @@ impl BatchStatistics {
     }
 }
 
+/// Counts with the same meaning in conventional and signature F4.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct F4Work {
+    /// Batches reduced.
+    pub batches: usize,
+    /// Elements added to the working basis.
+    pub elements_added: usize,
+    /// Largest batch row count.
+    pub max_matrix_rows: usize,
+    /// Largest batch column count.
+    pub max_matrix_columns: usize,
+}
+
 /// What a whole F4 computation cost.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct F4Statistics {
+    /// Counts with the same meaning in both exact F4 engines.
+    pub common: crate::grobner::F4Work,
     /// Aggregate #1184 Monte Carlo screening; zero on the exact route.
     pub monte_carlo: super::monte_carlo::MonteCarloStatistics,
 
@@ -787,9 +802,9 @@ pub struct F4Statistics {
     pub graded_route: Option<crate::grobner::SignatureDispatch>,
 
     /// Targets the signature engine reduced four to a sweep, under
-    /// [`F4Lanes::signature_band`](super::F4Lanes::signature_band); zero off the signature
+    /// [`crate::grobner::sigf4::SignatureTuning::band`]; zero off the signature
     /// route, with the switch off, and above one worker unless
-    /// [`F4Lanes::signature_band_cascade`](super::F4Lanes::signature_band_cascade) is on.
+    /// [`crate::grobner::sigf4::SignatureTuning::band_cascade`] is on.
     pub signature_band_rows: usize,
 
     /// Aggregate selected-target work and temporary reservations; mathematical peaks stay separate.
@@ -817,14 +832,8 @@ pub struct F4Statistics {
     /// Pairs that reached a matrix.
     pub pairs_reduced: usize,
 
-    /// Batches reduced. A batch with every pair eliminated by the criterion is not counted.
-    pub batches: usize,
-
     /// The largest batch, in pairs.
     pub max_pairs_per_batch: usize,
-
-    /// Basis elements appended during the computation, before interreduction.
-    pub elements_added: usize,
 
     /// Batches that produced no new basis element at all.
     ///
@@ -857,12 +866,6 @@ pub struct F4Statistics {
     /// unmeasurable beside a matrix construction — so unlike `degrees` it is not gated on an
     /// option a measurement has to remember to set.
     pub step_degrees: Vec<u64>,
-
-    /// The largest number of rows in any matrix.
-    pub max_matrix_rows: usize,
-
-    /// The largest number of columns in any matrix.
-    pub max_matrix_columns: usize,
 
     /// The largest number of nonzero entries live in any elimination.
     ///
@@ -991,7 +994,7 @@ pub struct F4Statistics {
 
     /// Elements in the minimized basis that final interreduction reduced.
     ///
-    /// Not [`Self::elements_added`]: minimization runs first and drops the subsumed ones, so this
+    /// Not [`F4Work::elements_added`]: minimization runs first and drops the subsumed ones, so this
     /// is the loop's actual trip count and the denominator for a per-element cost.
     pub interreduction_elements: usize,
 
@@ -1396,6 +1399,20 @@ impl F4Statistics {
         } else {
             self.dependent_candidate_rows as f64 / built as f64
         }
+    }
+}
+
+impl std::ops::Deref for F4Statistics {
+    type Target = crate::grobner::F4Work;
+
+    fn deref(&self) -> &Self::Target {
+        &self.common
+    }
+}
+
+impl std::ops::DerefMut for F4Statistics {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.common
     }
 }
 

@@ -53,24 +53,23 @@ const CAPS: [Option<usize>; 4] = [None, Some(64), Some(16), Some(4)];
 /// rather than being killed by whoever is watching. F4 has no cooperative time check, so a batch
 /// count is the bound that can be enforced from inside.
 fn options(schedule: PairSchedule, cap: Option<usize>) -> F4Options {
-    F4Options {
-        pairs: F4Pairs {
+    (F4Options::conventional()).configured(|options| {
+        options.pairs = F4Pairs {
             schedule,
             max_pairs_per_batch: cap,
             ..F4Pairs::default()
-        },
-        diagnostics: F4Diagnostics {
+        };
+        options.diagnostics = F4Diagnostics {
             profile_degrees: true,
             ..F4Diagnostics::default()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_matrix_columns: 60_000,
             max_live_bytes: 400_000_000,
             max_batches: Some(20_000),
             ..F4Limits::default()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 /// One measured run.

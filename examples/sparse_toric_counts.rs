@@ -172,13 +172,12 @@ fn solve<const N: usize>(shape: &Shape, wall: Duration) -> Vec<(&'static str, Js
             MultivariatePolynomial::new(&t)
         })
         .collect();
-    let options = F4Options {
-        limits: F4Limits {
+    let options = (F4Options::conventional()).configured(|options| {
+        options.limits = F4Limits {
             max_wall_time: Some(wall),
             ..F4Limits::default()
-        },
-        ..F4Options::conventional()
-    };
+        };
+    });
     let clock = Instant::now();
     let (result, statistics) = f4_reported(&system, ORDER, &options);
     let call = clock.elapsed();

@@ -328,13 +328,12 @@ fn run_one(
     // Zeebra, with the wall limit pushed into F4's own cooperative budget so that a stop
     // *returns* and carries its statistics, rather than being abandoned.
     if wanted("zeebra") {
-        let mut options = F4Options {
-            limits: F4Limits {
+        let mut options = (F4Options::default()).configured(|options| {
+            options.limits = F4Limits {
                 max_wall_time: Some(limits.wall),
                 ..F4Limits::default()
-            },
-            ..F4Options::default()
-        };
+            };
+        });
         if let Some(route) = interreduction {
             options.reduction.interreduction = route;
         }

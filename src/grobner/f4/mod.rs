@@ -81,7 +81,7 @@ pub use replay::{
     LearnedWork, ReplayCheck, ReplayFallback, ReplayOutcome, ReplayStatistics, ReplayTrace,
 };
 pub use statistics::{
-    BatchStatistics, CandidateReductionStatistics, ConstructionTimings, F4Statistics,
+    BatchStatistics, CandidateReductionStatistics, ConstructionTimings, F4Statistics, F4Work,
     HilbertCounts, MatrixInterreduction, MatrixRefusal, PackedGf2Statistics,
     ParallelForwardStatistics, StageClock, StageTimings,
 };
@@ -192,10 +192,9 @@ fn graded_engine<const N: usize, F: FiniteField>(
 /// use zeebra::{fields::Zp13, grobner::{f4_reported, F4Limits, F4Options}, MonomialOrder, MultivariatePolynomial};
 ///
 /// let system = vec![MultivariatePolynomial::<2, Zp13>::parse("x^2 - y", ["x", "y"]).unwrap()];
-/// let budget = F4Options {
-///     limits: F4Limits { max_live_bytes: 16, ..F4Limits::default() },
-///     ..F4Options::default()
-/// };
+/// let budget = F4Options::default().configured(|options| {
+///     options.limits = F4Limits { max_live_bytes: 16, ..F4Limits::default() };
+/// });
 /// let (result, statistics) = f4_reported(&system, MonomialOrder::Lexicographic, &budget);
 /// // The field's entry size is known even when nothing was built.
 /// assert_eq!(statistics.bytes_per_entry, 16);
@@ -374,13 +373,12 @@ fn f4_into<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 ///     ["x^2 + y*z - 1", "y^2 + x*z - 2", "z^2 + x*y - 3"]
 ///         .iter().map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect();
 /// let order = MonomialOrder::GradedReverseLexicographic;
-/// let options = F4Options {
-///     verification: F4Verification {
+/// let options = F4Options::default().configured(|options| {
+///     options.verification = F4Verification {
 ///         monte_carlo: Some(MonteCarloZeros::from_entropy()),
 ///         ..F4Verification::default()
-///     },
-///     ..F4Options::default()
-/// };
+///     };
+/// });
 /// let result = f4_monte_carlo(&system, order, &options).unwrap();
 /// assert!(result.guarantee.wrong_output_bound() <= 0.5_f64.powi(32));
 /// assert_eq!(result.basis, f4(&system, order).unwrap());

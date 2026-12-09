@@ -53,18 +53,17 @@ const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 const UP_TO: u64 = 12;
 
 fn options() -> F4Options {
-    F4Options {
-        diagnostics: F4Diagnostics {
+    (F4Options::conventional()).configured(|options| {
+        options.diagnostics = F4Diagnostics {
             profile_degrees: true,
             ..F4Diagnostics::default()
-        },
-        limits: F4Limits {
+        };
+        options.limits = F4Limits {
             max_matrix_columns: 60_000,
             max_live_bytes: 400_000_000,
             ..F4Limits::default()
-        },
-        ..F4Options::conventional()
-    }
+        };
+    })
 }
 
 /// Every monomial of exactly `degree` in `N` variables, for a random homogeneous form.

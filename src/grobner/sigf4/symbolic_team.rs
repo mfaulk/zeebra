@@ -761,8 +761,11 @@ mod tests {
     ) -> usize {
         let run = |parallel_symbolic| {
             let options = SigF4Options {
-                parallel_symbolic,
-                check_signatures: true,
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    parallel_symbolic,
+                    check_signatures: true,
+                    ..(options.clone()).tuning
+                },
                 ..options.clone()
             };
             sig_f4_reported(system, GREVLEX, &options)
@@ -894,8 +897,8 @@ mod tests {
     fn test_the_team_is_on_by_default() {
         assert!(SigF4Options::default().parallel_symbolic);
         let f4 = crate::grobner::F4Options::default();
-        assert!(f4.reduction.signature_parallel_symbolic);
+        assert!(f4.signature.parallel_symbolic);
         let baseline = crate::grobner::F4Options::baseline();
-        assert!(!baseline.reduction.signature_parallel_symbolic);
+        assert!(!baseline.signature.parallel_symbolic);
     }
 }
