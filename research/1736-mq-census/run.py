@@ -30,6 +30,7 @@ def main():
     parser.add_argument('--field', action='append', choices=('m31', 'babybear'))
     parser.add_argument('--variables', action='append', type=int)
     parser.add_argument('--lane-check', action='store_true', help='exercise the existing #1571 switch')
+    parser.add_argument('--revision', help='the commit the binaries were built from, when not HEAD')
     parser.add_argument('--wall-s', type=int, default=600)
     parser.add_argument('--rss-gib', type=int, default=24)
     args = parser.parse_args()
@@ -37,7 +38,8 @@ def main():
         parser.error('wall time and memory ceiling must be positive')
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    revision = args.revision or subprocess.check_output(
+        ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     record_set = {
         'zeebra_revision': revision,
         'platform': platform.platform(),
