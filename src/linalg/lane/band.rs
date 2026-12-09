@@ -566,6 +566,7 @@ fn apply_lane(
 #[cfg(test)]
 mod tests {
     use super::{apply_band, BandCell, BandLead, Kernel, LaneBand, BAND_ROWS, FORCE_PORTABLE};
+    use crate::linalg::dispatch::LaneOptions;
     use crate::{
         fields::{BabyBear, KoalaBear, Mersenne31, Zp18446744069414584321, Zp2147483647, Zp31},
         linalg::lane::{Lane, LaneKernel, LaneRow, LaneWorkspace, Pivot},
@@ -594,7 +595,9 @@ mod tests {
     impl<F: FiniteField> Batch<F> {
         fn new(seed: u64, dense_percent: u32, targets: usize, refusals: bool) -> Self {
             let mut rng = StdRng::seed_from_u64(seed);
-            let lane = F::prime31_lane().expect("a 31-bit lane prime");
+            let lane = LaneOptions::PRIME31
+                .select::<F>()
+                .expect("a 31-bit lane prime");
             let columns = 140;
             let nonzero = |rng: &mut StdRng| F::new(rng.gen_range(1..u64::MAX));
             let (mut reducers, mut at, mut ranks) = (Vec::new(), vec![NONE; columns], Vec::new());
@@ -863,7 +866,7 @@ mod tests {
             forced.set(true);
             std::thread::scope(|scope| {
                 let worker = crate::util::team::spawn(scope, || {
-                    let lane = Mersenne31::prime31_lane().unwrap();
+                    let lane = LaneOptions::PRIME31.select::<Mersenne31>().unwrap();
                     let band = LaneBand::new(lane, 8).unwrap();
                     (FORCE_PORTABLE.with(std::cell::Cell::get), band.kernel)
                 });
@@ -887,7 +890,9 @@ mod tests {
     /// land on the bound itself.
     #[test]
     fn test_the_detected_step_equals_the_portable_step_cell_for_cell() {
-        let lane = Mersenne31::prime31_lane().expect("a 31-bit lane prime");
+        let lane = LaneOptions::PRIME31
+            .select::<Mersenne31>()
+            .expect("a 31-bit lane prime");
         let (bound, p) = (lane.bound, lane.modulus as u32);
         let mut rng = StdRng::seed_from_u64(1640);
         let edge = |rng: &mut StdRng, top: u64| match rng.gen_range(0..4) {
@@ -929,7 +934,9 @@ mod tests {
     /// A zero row, an empty band and a row with no pivot on offer come back as given.
     #[test]
     fn test_rows_with_nothing_to_take_come_back_as_given() {
-        let lane = Mersenne31::prime31_lane().expect("a 31-bit lane prime");
+        let lane = LaneOptions::PRIME31
+            .select::<Mersenne31>()
+            .expect("a 31-bit lane prime");
         let mut band = LaneBand::<Mersenne31>::new(lane, 16).expect("a 31-bit lane");
         let keep = |_, _| BandLead {
             pivot: false,
@@ -947,8 +954,14 @@ mod tests {
     /// Only the 31-bit lane has a band: the small lane and the 64-bit lane have none.
     #[test]
     fn test_only_the_31_bit_lane_has_a_band() {
-        assert!(LaneBand::new(Mersenne31::prime31_lane().unwrap(), 8).is_some());
-        assert!(LaneBand::new(Zp31::small_prime_lane().unwrap(), 8).is_none());
-        assert!(LaneBand::new(Zp18446744069414584321::prime64_lane().unwrap(), 8).is_none());
+        assert!(LaneBand::new(LaneOptions::PRIME31.select::<Mersenne31>().unwrap(), 8).is_some());
+        assert!(LaneBand::new(LaneOptions::SMALL.select::<Zp31>().unwrap(), 8).is_none());
+        assert!(LaneBand::new(
+            LaneOptions::PRIME64
+                .select::<Zp18446744069414584321>()
+                .unwrap(),
+            8
+        )
+        .is_none());
     }
 }

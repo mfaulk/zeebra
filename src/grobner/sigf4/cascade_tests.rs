@@ -498,7 +498,9 @@ impl<F: FiniteField + Send + Sync> Synthetic<F> {
         adversary: Option<Adversary>,
         band: bool,
     ) -> Result<LaneOutcomes<F>, Stop> {
-        let lane = F::prime31_lane().expect("a 31-bit lane prime");
+        let lane = crate::linalg::dispatch::LaneOptions::PRIME31
+            .select::<F>()
+            .expect("a 31-bit lane prime");
         let lane_rows: Vec<LaneRow<F>> = self
             .reducer_rows
             .iter()

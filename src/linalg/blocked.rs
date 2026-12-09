@@ -1094,6 +1094,7 @@ pub fn residual_reduced_echelon<F: FiniteField>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::linalg::dispatch::LaneOptions;
     use crate::{
         fields::{Zp31, Zp32003, Zp65537},
         linalg::{
@@ -1386,7 +1387,7 @@ mod tests {
     }
 
     fn agrees_with_the_shipped_routes<F: FiniteField>(p: u32) {
-        let lane = F::small_prime_lane().or_else(F::prime31_lane).unwrap();
+        let lane = LaneOptions::new(true, true, false).select::<F>().unwrap();
         let mut rng = StdRng::seed_from_u64(u64::from(p));
         for (rows, columns, cells) in cases(&mut rng, p) {
             let matrix = sparse_of::<F>(rows, columns, &cells);
@@ -1429,7 +1430,7 @@ mod tests {
 
     #[test]
     fn test_restricted_columns_keep_their_indices() {
-        let lane = Zp31::small_prime_lane().unwrap();
+        let lane = LaneOptions::SMALL.select::<Zp31>().unwrap();
         let rows = vec![
             SparseRow::new(&[(2, Zp31::new(3)), (7, Zp31::new(5))]),
             SparseRow::new(&[(2, Zp31::new(6)), (5, Zp31::new(1)), (7, Zp31::new(10))]),
@@ -1535,7 +1536,7 @@ mod tests {
     }
 
     fn sweeps_and_residuals_agree<F: FiniteField>(p: u32) {
-        let lane = F::small_prime_lane().or_else(F::prime31_lane).unwrap();
+        let lane = LaneOptions::new(true, true, false).select::<F>().unwrap();
         let mut rng = StdRng::seed_from_u64(u64::from(p) + 1);
         let depths = [Modulus::new(p).unwrap().depth(), 1, 2];
         for (columns, reducers, lower) in [(40, 15, 30), (120, 70, 90), (90, 5, 140), (60, 59, 20)]

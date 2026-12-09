@@ -26,7 +26,7 @@ pub use reduction::{
 };
 pub use verification::F4Verification;
 
-use crate::{linalg::echelon::Backend, FiniteField};
+use crate::FiniteField;
 
 /// The configuration of an F4 computation, grouped by concern (#1304).
 ///
@@ -107,25 +107,22 @@ impl F4Options {
         }
     }
 
-    /// The lane a structured batch's serial forward pass runs in, if
-    /// [`prime31_lane`](F4Lanes::prime31_lane) or [`prime64_lane`](F4Lanes::prime64_lane) asks for
-    /// one, the field and backend admit it, and `previous`, the last batch's row operations and
-    /// matrix rows, meets [`forward_lane_min_reuse`](F4Lanes::forward_lane_min_reuse).
-    pub(crate) fn forward_lane<F: FiniteField>(
+    /// Permit the configured forward lanes if the preceding batch met the reuse threshold.
+    pub(crate) fn forward_lanes(
         &self,
         previous: Option<(usize, usize)>,
-    ) -> Option<crate::linalg::lane::Lane<F>> {
+    ) -> crate::linalg::dispatch::LaneOptions {
         let reused = match previous {
             None => self.lanes.forward_lane_min_reuse == 0,
             Some((operations, rows)) => {
                 operations >= self.lanes.forward_lane_min_reuse.saturating_mul(rows)
             }
         };
-        if self.reduction.elimination != Backend::Adaptive || !reused {
-            return None;
-        }
-        let narrow = self.lanes.prime31_lane.then(F::prime31_lane).flatten();
-        narrow.or_else(|| self.lanes.prime64_lane.then(F::prime64_lane).flatten())
+        crate::linalg::dispatch::LaneOptions::new(
+            false,
+            reused && self.lanes.prime31_lane,
+            reused && self.lanes.prime64_lane,
+        )
     }
 
     /// Every strategy the milestone's measurements justified.

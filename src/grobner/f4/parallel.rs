@@ -10,6 +10,7 @@ use super::{
 use crate::{
     linalg::{
         concurrent,
+        dispatch::{select, Kernel, Request},
         sparse::{EliminationStatistics, SparseMatrix},
         Backend,
     },
@@ -279,11 +280,19 @@ pub(crate) fn gate<F: FiniteField>(
     if setting == ParallelForward::Serial || backend != Backend::Adaptive {
         return None;
     }
-    let dispatch = F::concurrent_elimination()?;
     let workers = setting.workers(lower_rows, lower_nonzeros);
     if workers <= 1 && !matches!(setting, ParallelForward::Forced { .. }) {
         return None;
     }
+    let Kernel::Concurrent(dispatch) = select::<F>(
+        backend,
+        Request {
+            concurrent: true,
+            ..Request::default()
+        },
+    ) else {
+        return None;
+    };
     Some((
         dispatch,
         concurrent::Config {
@@ -437,7 +446,7 @@ mod tests {
     // A field that provides no concurrent handle is computed serially under any setting.
     #[test]
     fn a_field_without_a_handle_stays_serial() {
-        assert!(Gf13Pow4::concurrent_elimination().is_none());
+        assert!(crate::linalg::concurrent::Dispatch::<Gf13Pow4>::for_field().is_none());
         let statistics = agree(
             &katsura::<4, Gf13Pow4>(),
             MonomialOrder::GradedReverseLexicographic,

@@ -1,4 +1,4 @@
-//! Experimental pivots remain immutable until scoped readers join; failures leave the input untouched.
+//! Scoped worker passes for forward elimination and reduction against immutable pivots.
 
 use crate::{
     linalg::{
@@ -235,7 +235,7 @@ pub fn continue_serially<F: FiniteField>(
 /// [`reduce`], callable from code generic over [`FiniteField`] alone.
 ///
 /// The `Send + Sync` bound is proved where a handle is made — by a concrete field, through
-/// [`FiniteField::concurrent_elimination`] — so generic callers such as F4 need not carry it and
+/// [`FiniteField::run_concurrent`] — so generic callers such as F4 need not carry it and
 /// a field that cannot provide it gets the serial path rather than a compile error.
 pub struct Dispatch<F: FiniteField> {
     reduce: ReduceFn<F>,
@@ -271,6 +271,24 @@ impl<F: FiniteField + Send + Sync> Default for Dispatch<F> {
 }
 
 impl<F: FiniteField> Dispatch<F> {
+    /// Access the worker kernels when the field opts into concurrent jobs.
+    pub fn for_field() -> Option<Self> {
+        struct MakeDispatch;
+
+        impl<F: FiniteField> crate::fields::ConcurrentJob<F> for MakeDispatch {
+            type Output = Dispatch<F>;
+
+            fn run(self) -> Self::Output
+            where
+                F: Send + Sync,
+            {
+                Dispatch::new()
+            }
+        }
+
+        F::run_concurrent(MakeDispatch).ok()
+    }
+
     /// As [`reduce`].
     ///
     /// # Errors

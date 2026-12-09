@@ -97,6 +97,10 @@ differential-tool = []
 # Standing: the work counters F4, linalg and GCD share; `tools/ci-research.sh` runs a set on it.
 research-work = []
 
+# Owner: #1193
+# Kept: replay of the blocked dense comparison and the external linalg comparands.
+research-blocked = []
+
 # Research-only multirow (band) sparse pivot reuse for #715. Compiled out by default; with the
 # feature on, the production single-row path stays selected unless a caller opts in per thread.
 # Owner: #715
@@ -647,3 +651,7 @@ test = true
 [[test]]
 name = "cli"
 required-features = ["external-runners"]
+
+[[example]]
+name = "blocked_dense_study"
+required-features = ["research-blocked"]

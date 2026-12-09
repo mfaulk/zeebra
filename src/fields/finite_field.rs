@@ -167,39 +167,14 @@ where
     /// A uniformly random field element.
     fn random<R: RngCore + CryptoRng>(rng: &mut R) -> Self;
 
-    /// A handle to multithreaded elimination over this field, or `None` for serial only.
-    ///
-    /// The trait does not require `Send + Sync`; a field that has them proves it by returning
-    /// `Some(Dispatch::new())`, which is where the bound is checked. Generic code such as F4 then
-    /// dispatches to worker threads without carrying the bound on its own signature.
-    fn concurrent_elimination() -> Option<crate::linalg::concurrent::Dispatch<Self>> {
-        None
-    }
-
-    /// This field as a `u32` delayed-reduction lane (#945), or `None` if it is not a prime field
-    /// small enough for one. See [`crate::linalg::lane`].
-    fn small_prime_lane() -> Option<crate::linalg::lane::Lane<Self>> {
-        None
-    }
-
-    /// This field as a 31-bit lane (#1183), or `None` unless it is a prime field with
-    /// [`crate::linalg::lane::MAX_LANE_PRIME`] < p < 2^31. Disjoint from
-    /// [`Self::small_prime_lane`]. See [`crate::linalg::lane`].
-    fn prime31_lane() -> Option<crate::linalg::lane::Lane<Self>> {
-        None
-    }
-
-    /// This field as a 64-bit lane (#1408: `u64` values, `u128` cells), or `None` unless it is a
-    /// prime field with [`crate::linalg::lane::MIN_LANE64_PRIME`] <= p < 2^64. Disjoint from the
-    /// other two. See [`crate::linalg::lane`].
-    fn prime64_lane() -> Option<crate::linalg::lane::Lane<Self>> {
+    /// Word representation suitable for delayed arithmetic, if this field provides one.
+    fn word_representation() -> Option<super::WordRepresentation<Self>> {
         None
     }
 
     /// Runs `job` with `Self: Send + Sync` in scope, or hands it back for a field without them.
     ///
-    /// [`Self::concurrent_elimination`]'s proof, for work whose types carry more parameters than
-    /// a field — a const `N`, a lifetime — and so cannot be a stored function pointer. A field
+    /// This also supports jobs that carry lifetimes or const parameters. A field
     /// that is `Send + Sync` overrides this with `Ok(job.run())`.
     ///
     /// # Errors
@@ -837,17 +812,15 @@ mod tests {
         }
     }
 
-    // A field runs concurrent jobs exactly when it offers concurrent elimination, and runs them right.
+    // A supported job runs on a scoped thread; an unsupported job comes back untouched.
     for_each_field!(
-        fn run_concurrent_agrees_with_concurrent_elimination<F>() {
+        fn run_concurrent_executes_or_returns_the_job<F>() {
             let values = vec![F::one(), F::one(), F::zero()];
             match F::run_concurrent(ThreadedSum(values.clone())) {
                 Ok(sum) => {
-                    assert!(F::concurrent_elimination().is_some());
                     assert_eq!(sum, F::one() + F::one());
                 }
                 Err(job) => {
-                    assert!(F::concurrent_elimination().is_none());
                     assert_eq!(job.0, values);
                 }
             }

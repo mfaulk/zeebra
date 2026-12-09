@@ -10,21 +10,24 @@
 //! | Reduce rows against existing pivots | `echelon` | `reduce_rows_against_pivots_with` |
 //! | Sparse rows and the sparse elimination F4 was built on | `sparse` | `SparseMatrix`, `SparseRow` |
 //! | Dense rows, and a dense scratch row over sparse pivots | `dense` | `DenseRows`, `DenseAccumulator` |
-//! | Word-lane elimination with delayed reduction, prime fields | `lane` | reached through a field's lane hook |
-//! | Bit-packed elimination over GF(2) | `gf2` | chosen by F4's density dispatch |
+//! | Word-lane elimination with delayed reduction, prime fields | `lane` | `dispatch::LaneOptions` |
+//! | Bit-packed elimination over GF(2) | `gf2` | GF(2) row kernels |
 //! | Elimination on several workers | `concurrent` | used by F4's parallel reduction |
 //! | Textbook LU and Gauss-Jordan on a dense `Matrix` | `crout`, `gauss_jordan` | `crout_lu`, `gauss_jordan_elimination` |
 //!
-//! `Backend` chooses among sparse, dense and adaptive only. Which lane, the GF(2) path and the
-//! worker count are chosen by the engines in `grobner::f4` and `grobner::sigf4`, not here.
+//! `dispatch` chooses packed, worker, lane or field kernels. The Gröbner engines supply their
+//! batch-specific thresholds and keep their row ordering, budgets, and fallback handling.
+//! `echelon::Backend` chooses among the field kernels.
 //!
-//! Not production: `blocked` is a prototype no engine calls, and `selective`, `work` and `multirow`
-//! are research instruments behind their features.
+//! The blocked prototype is available with `research-blocked`. The `selective`, `work` and
+//! `multirow` modules also require research features.
 
+#[cfg(feature = "research-blocked")]
 pub mod blocked;
 pub mod concurrent;
 mod crout;
 pub mod dense;
+pub mod dispatch;
 pub mod echelon;
 #[cfg(feature = "research-multirow")]
 pub mod multirow {

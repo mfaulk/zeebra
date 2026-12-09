@@ -19,6 +19,7 @@ mod runtime_prime;
 mod sqrt;
 pub mod two_adic;
 mod wide_prime_field;
+mod word_representation;
 
 pub use batch_inverse::{batch_inverse, batch_invert};
 pub use binary_field::BinaryFieldElement;
@@ -52,6 +53,7 @@ pub use prime_field_384::{
 pub use prime_field_64::PrimeFieldElement64;
 pub use runtime_prime::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
 pub use sqrt::legendre_symbol;
+pub use word_representation::WordRepresentation;
 
 // === non-prime fields ===
 //

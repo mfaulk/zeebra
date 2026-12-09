@@ -285,35 +285,19 @@ impl<const P: u32> FiniteField for PrimeFieldElement32<P> {
         self.pow_limbs(&Self::FERMAT_EXPONENT_LIMBS)
     }
 
-    fn concurrent_elimination() -> Option<crate::linalg::concurrent::Dispatch<Self>> {
-        Some(crate::linalg::concurrent::Dispatch::new())
-    }
-
     fn run_concurrent<J: crate::fields::ConcurrentJob<Self>>(job: J) -> Result<J::Output, J> {
         Ok(job.run())
     }
 
-    fn small_prime_lane() -> Option<crate::linalg::lane::Lane<Self>> {
-        // The lane works on the stored representative. Montgomery form is linear, so a raw cell
-        // times a canonical multiplier is the raw form of the product.
-        crate::linalg::lane::Lane::new(
-            P,
-            |element| element.value,
-            |raw| Self { value: raw },
-            Self::value,
-        )
-    }
-
-    fn prime31_lane() -> Option<crate::linalg::lane::Lane<Self>> {
-        if P <= crate::linalg::lane::MAX_LANE_PRIME {
-            return None;
-        }
-        crate::linalg::lane::Lane::new_31(
-            P,
-            |element| element.value,
-            |raw| Self { value: raw },
-            Self::value,
-        )
+    fn word_representation() -> Option<super::WordRepresentation<Self>> {
+        // Montgomery representatives are linear under multiplication by a canonical scalar.
+        Some(super::WordRepresentation::U32 {
+            modulus: P,
+            small: true,
+            raw: |element| element.value,
+            element: |raw| Self { value: raw },
+            canonical: Self::value,
+        })
     }
 }
 

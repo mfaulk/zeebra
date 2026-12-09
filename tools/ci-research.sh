@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-SETS=(default delayed-reduction comparand-replay research-work research-multirow research-sigf4
+SETS=(default delayed-reduction comparand-replay research-work research-blocked research-multirow research-sigf4
     research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-lane-census research-band-census research-symbolic-census research-abandon-census research-table-rounds research-table-trace research-stage-census research-cascade-census research-zdd seed-agreement)
 
 usage() {
@@ -131,6 +131,10 @@ case "$1" in
         cargo test --features research-work --lib linalg::concurrent
         cargo test --features research-work --lib linalg::selective
         cargo test --features research-work --example mq10_profile
+        ;;
+    research-blocked)
+        cargo test --features research-blocked --lib linalg::blocked
+        cargo test --features research-blocked --example blocked_dense_study --example linalg_comparands
         ;;
     research-multirow)
         cargo test --features research-multirow --lib linalg::dense::band
