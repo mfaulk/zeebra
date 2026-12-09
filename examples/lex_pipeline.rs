@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use rand::{rngs::StdRng, SeedableRng};
 use zeebra::{
-    fields::{Zp2147483647, Zp32003, Zp65537},
+    fields::{PrimeFieldElement32, Zp2147483647, Zp32003, Zp65537},
     grobner::{
         benchmark_systems::{cyclic, katsura},
         differential::polynomial_to_string,
@@ -497,6 +497,9 @@ fn pipeline<const N: usize, F: KnownOrder>(
         Arm::Probe => QuotientAlgebra::new(&source, GREVLEX, &budget_options)
             .map(|algebra| {
                 let last = algebra.operator(N - 1);
+                let stored_entries = algebra.operator_entries();
+                let standard_columns: usize =
+                    (0..N).map(|i| algebra.operator(i).standard_columns()).sum();
                 let leading: Vec<_> = source
                     .iter()
                     .filter(|p| !p.is_zero())
@@ -520,11 +523,15 @@ fn pipeline<const N: usize, F: KnownOrder>(
                         Json::size(census.max_column_degree() as usize),
                     ),
                     ("dimension", Json::size(algebra.dimension())),
-                    ("operator_entries", Json::size(algebra.operator_entries())),
+                    ("operator_entries", Json::size(stored_entries)),
                     ("dense_columns", Json::size(algebra.dense_columns())),
                     ("last_stored_entries", Json::size(last.stored_entries())),
                     ("last_stored_cells", Json::size(last.stored_cells())),
                     ("last_standard_columns", Json::size(last.standard_columns())),
+                    (
+                        "operator_nonzeros",
+                        Json::size(stored_entries + standard_columns),
+                    ),
                     ("last_dense_columns", Json::size(last.dense_columns())),
                     ("last_stored_bytes", Json::size(last.stored_bytes())),
                 ];
@@ -833,9 +840,22 @@ fn main() {
             }
         };
     }
-    fields.extend(dispatch!(
-        2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
-    ));
+    if request.modulus == 1_073_741_827 {
+        type F = PrimeFieldElement32<1_073_741_827>;
+        macro_rules! small_prime_panel {
+            ($($n:literal),*) => {
+                match request.variables.len() {
+                    $($n => report::<$n, F>(&request, arm, workers, wall, budget),)*
+                    n => panic!("no small-prime panel instantiation with {n} variables"),
+                }
+            };
+        }
+        fields.extend(small_prime_panel!(3, 4, 7, 8, 9, 11, 12, 13));
+    } else {
+        fields.extend(dispatch!(
+            2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
+        ));
+    }
     fields.push((
         "peak_rss_bytes",
         peak_resident_bytes().map(Json::int).unwrap_or(Json::Null),
@@ -1067,6 +1087,7 @@ mod tests {
         };
         assert_eq!(get("dimension"), Some(Json::size(216)));
         assert!(get("last_stored_entries").is_some());
+        assert_eq!(get("operator_nonzeros"), Some(Json::size(691)));
         // The chain's box staircase: rank D / d, and not stable.
         assert_eq!(get("module_rank"), Some(Json::size(36)));
         assert_eq!(get("max_column_degree"), Some(Json::size(6)));
