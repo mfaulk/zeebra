@@ -162,7 +162,7 @@ impl ZeebraSolver {
             order,
             task,
             &self.f4_options_within(limits),
-            &self.fglm_options,
+            &self.fglm_options_within(limits),
         ))
     }
 
@@ -237,6 +237,17 @@ impl ZeebraSolver {
     pub fn with_fglm_options(mut self, options: FglmOptions) -> Self {
         self.fglm_options = options;
         self
+    }
+
+    /// The FGLM options a run under `limits` uses: neither the border batches nor the Wiedemann
+    /// sequence's product takes more threads than [`Limits::workers`], for the same reason as
+    /// [`f4_options_within`](Self::f4_options_within). Both default to 16 threads (#1779).
+    fn fglm_options_within(&self, limits: &Limits) -> FglmOptions {
+        let workers = limits.workers.max(1);
+        let mut options = self.fglm_options;
+        options.border_batch.workers = options.border_batch.workers.min(workers);
+        options.wiedemann_workers = options.wiedemann_workers.min(workers);
+        options
     }
 
     /// Declare that this process runs **one row and nothing else**, so its peak RSS is that row's.
@@ -779,6 +790,7 @@ impl ZeebraSolver {
         instance: &Instance,
         task: Task,
         f4: &F4Options,
+        fglm: &FglmOptions,
     ) -> Result<Solved, RunFailure> {
         if let Some(entry) = self
             .instantiations
@@ -791,47 +803,20 @@ impl ZeebraSolver {
                 instance.order,
                 task,
                 f4,
-                &self.fglm_options,
+                fglm,
             );
         }
         match instance.field.characteristic {
-            BINARY_CHARACTERISTIC => dispatch!(
-                Zp2,
-                instance,
-                task,
-                f4,
-                &self.fglm_options,
-                4,
-                5,
-                6,
-                7,
-                8,
-                9,
-                10
-            ),
-            SMALL_PRIME_CHARACTERISTIC => dispatch!(
-                Zp32003,
-                instance,
-                task,
-                f4,
-                &self.fglm_options,
-                3,
-                4,
-                5,
-                6,
-                7,
-                8,
-                9,
-                10,
-                11,
-                14
-            ),
+            BINARY_CHARACTERISTIC => dispatch!(Zp2, instance, task, f4, fglm, 4, 5, 6, 7, 8, 9, 10),
+            SMALL_PRIME_CHARACTERISTIC => {
+                dispatch!(Zp32003, instance, task, f4, fglm, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14)
+            }
             ALTERNATE_CHARACTERISTIC => dispatch!(
                 PrimeFieldElement64<ALTERNATE_CHARACTERISTIC>,
                 instance,
                 task,
                 f4,
-                &self.fglm_options,
+                fglm,
                 4,
                 5,
                 6,
@@ -847,7 +832,7 @@ impl ZeebraSolver {
                 instance,
                 task,
                 f4,
-                &self.fglm_options,
+                fglm,
                 4,
                 5,
                 6,
@@ -863,7 +848,7 @@ impl ZeebraSolver {
                 instance,
                 task,
                 f4,
-                &self.fglm_options,
+                fglm,
                 5,
                 7,
                 9
@@ -873,7 +858,7 @@ impl ZeebraSolver {
                 instance,
                 task,
                 f4,
-                &self.fglm_options,
+                fglm,
                 2
             ),
             WIDE_64_CHARACTERISTIC => dispatch!(
@@ -881,7 +866,7 @@ impl ZeebraSolver {
                 instance,
                 task,
                 f4,
-                &self.fglm_options,
+                fglm,
                 2,
                 4,
                 6,
@@ -1033,8 +1018,12 @@ impl ExternalSolver for ZeebraSolver {
             return finish(RunStatus::Unsupported(reason), Measurement::unmeasured());
         }
 
-        let (status, measurement) =
-            self.finished(self.dispatch(instance, task, &self.f4_options_within(limits)));
+        let (status, measurement) = self.finished(self.dispatch(
+            instance,
+            task,
+            &self.f4_options_within(limits),
+            &self.fglm_options_within(limits),
+        ));
         finish(status, measurement)
     }
 }
@@ -1076,6 +1065,22 @@ mod tests {
         let solver = ZeebraSolver::new();
         let options = solver.f4_options_within(&limits().with_workers(1));
         assert_eq!(options.parallel.forward, ParallelForward::Serial);
+    }
+
+    // The conversion's two teams obey the worker budget too: the defaults ask for 16 (#1779).
+    #[test]
+    fn test_worker_limit_caps_the_conversion_teams() {
+        let solver = ZeebraSolver::new();
+        assert!(solver.fglm_options.wiedemann_workers > 1);
+        assert!(solver.fglm_options.border_batch.workers > 1);
+        let one = solver.fglm_options_within(&limits().with_workers(1));
+        assert_eq!(one.wiedemann_workers, 1);
+        assert_eq!(one.border_batch.workers, 1);
+        let four = solver.fglm_options_within(&limits().with_workers(4));
+        assert_eq!(four.wiedemann_workers, 4);
+        assert_eq!(four.border_batch.workers, 4);
+        let wide = solver.fglm_options_within(&limits().with_workers(1024));
+        assert_eq!(wide, solver.fglm_options);
     }
 
     // A worker budget caps the adaptive dispatch rather than being ignored or exceeded.
