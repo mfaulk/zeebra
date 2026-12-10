@@ -2114,8 +2114,10 @@ external-runners`, runs one `corpus::dense_mq_shaped` row with one engine (`zeeb
 carries M4GB's iteration counters (`counters`: rounds, peak basis, pairs, store and dense width)
 and its update, matrix and selection totals (`stages`), read from its `--loglevel 3` log. `tools/external/m4gb-cohort.py` alternates
 engine order across repetitions, warms each binary's first exec, and refuses the held-out `m/n` = 1.8
-and GF(65521). `--summarize FILE` prints the table. M4GB serves grevlex and odd primes up to 65,521
-only. The [report](../research/m4gb-m5gb-reference.md) has the development results, the
+and GF(65521). `--summarize FILE` prints the table. M4GB serves grevlex, odd primes up to 65,521,
+and GF(16) and GF(256) at the moduli in
+[`external-engines.md`](external-engines.md#gf16-and-gf256-in-the-singular-and-m4gb-adapters-1849).
+The [report](../research/m4gb-m5gb-reference.md) has the development results, the
 deciding run (§8) and the counters (§9). Checks:
 
 ```sh

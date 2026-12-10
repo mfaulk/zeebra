@@ -544,7 +544,7 @@ mod tests {
                 BinaryFieldElement,
             },
             finite_field::fermat_inverse_via_recursive_pow,
-            irreducible_polynomials::{X5_X2_1, X63_X_1, X8_X4_X3_X2_1, X8_X4_X3_X_1},
+            irreducible_polynomials::{X4_X_1, X5_X2_1, X63_X_1, X8_X4_X3_X2_1, X8_X4_X3_X_1},
         },
         FiniteField, KnownOrder, ParseFieldElementError,
     };
@@ -1537,6 +1537,7 @@ mod tests {
     /// merely give wrong answers — it would not terminate.
     #[test]
     fn test_declared_moduli_are_irreducible() {
+        assert!(is_irreducible_over_gf2(X4_X_1));
         assert!(is_irreducible_over_gf2(X5_X2_1));
         assert!(is_irreducible_over_gf2(X8_X4_X3_X_1));
         assert!(is_irreducible_over_gf2(X8_X4_X3_X2_1));

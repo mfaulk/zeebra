@@ -112,7 +112,8 @@ them:
   product, O(N) instead of O(N^2), under a compile-time overflow bound; the per-multiplication heap
   allocation is gone.
 
-Both are public now. `Gf32`, `Gf256`, `Gf13Pow4` and `Gf256Mq` are the declared instantiations.
+Both are public now. `Gf16`, `Gf32`, `Gf256`, `Gf13Pow4` and `Gf256Mq` are the declared
+instantiations. `Gf16` reduces modulo `x^4 + x + 1`, as Singular's `(2^4,a)` and M4GB do.
 
 **`Gf256` and `Gf256Mq` are both GF(2^8) and are not interchangeable.** `Gf256` reduces modulo
 `x^8 + x^4 + x^3 + x + 1` (`0x11B`, the AES polynomial); `Gf256Mq` modulo

@@ -15,6 +15,13 @@
 // Certified by `binary_field::tests::test_declared_moduli_are_irreducible`, which runs Rabin's
 // test; trial division is infeasible at degree 63.
 
+// Bit pattern for x^4 + x + 1, irreducible over GF(2). 0x13.
+//
+// The modulus Singular's `(2^4,a)` and M4GB's `FIELDSIZE=16` build reduce by (#1791), so a bit
+// pattern over `Gf16` is the same element on all three sides.
+#[allow(unused)]
+pub const X4_X_1: u64 = (1 << 4) + (1 << 1) + 1;
+
 // Bit pattern for x^5 + x^2 + 1, irreducible over GF(2)
 #[allow(unused)]
 pub const X5_X2_1: u64 = (1 << 5) + (1 << 2) + 1;

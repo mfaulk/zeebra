@@ -5,6 +5,8 @@
 //! `docs/research/external-comparison-protocol.md` and `external-provenance-policy.md`.
 
 #[cfg(feature = "external-runners")]
+mod binary;
+#[cfg(feature = "external-runners")]
 pub mod board;
 #[cfg(feature = "external-runners")]
 pub mod contract;
