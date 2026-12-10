@@ -1,0 +1,10 @@
+{"kernel":"axpy","field":"gf16","ns_per_product":63.988}
+{"kernel":"axpy","field":"gf256","ns_per_product":88.941}
+{"kernel":"axpy","field":"gf256aes","ns_per_product":92.324}
+{"kernel":"axpy","field":"gf31","ns_per_product":0.531}
+{"kernel":"axpy","field":"gf32003","ns_per_product":0.565}
+{"kernel":"axpy","field":"m31","ns_per_product":0.536}
+{"kernel":"table-row","field":"gf16","ns_per_product":0.465}
+{"kernel":"pmull-barrett","field":"gf16","ns_per_product":1.377}
+{"kernel":"table-row","field":"gf256","ns_per_product":0.521}
+{"kernel":"pmull-barrett","field":"gf256","ns_per_product":1.404}
