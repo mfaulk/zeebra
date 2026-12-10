@@ -64,8 +64,7 @@ JOBS = {
                                    ('grobx', [8], ('pt-feistel-mimc-r8@w59',)))),
     'point-long': ('point', 1, (('grobx', [16], ('poseidon2-air-chain-1@babybear',
                                                  'pt-poseidon2-rf2-rp3-s0@goldilocks')),
-                                ('zeebra', [32], ('poseidon2-air-chain-1@babybear',
-                                                  'pt-poseidon2-rf2-rp3-s0@goldilocks')))),
+                                ('zeebra', [32], ('poseidon2-air-chain-1@babybear',)))),
     'panel': ('gb', 3, (('zeebra', [8, 16, 32], PANEL),)),
     'panel-w1': ('gb', 1, (('zeebra', [1], PANEL),)),
     'panel-deep': ('gb', 1, (('zeebra', [16, 32], ('poseidon2-rf2-rp3-s0@goldilocks',)),)),
@@ -191,7 +190,7 @@ def guards(a, limits):
         item['inputs'] = dict(record=dict(path=str(kept), sha256=record['sha256']))
     arm = dict(base, name='zeebra-guard', commit=a.commit, binary=a.zeebra, sha256=sha(a.zeebra),
                workers=[1, 8], build=zeebra_build(a))
-    run = dict(job['run'], workers=[1, 8], cpus=CPUS, placement='whole-ccd', repetitions=3)
+    run = dict(job['run'], workers=[1, 8], cpus=CPUS, placement='whole-ccd', repetitions=a.repetitions or 3)
     run['limits'] = dict(job['run']['limits'], aggregate_wall_seconds=limits['aggregate_wall_seconds'])
     return [arm], job['instances'], run
 
@@ -212,7 +211,7 @@ def main():
     p.add_argument('--tier', default='discovery')
     p.add_argument('--arms', default='zeebra,grobx', help='point-probe: the arms')
     p.add_argument('--label', default='')
-    p.add_argument('--repetitions', type=int, help='point-probe: repetitions (default 1)')
+    p.add_argument('--repetitions', type=int, help='point-probe (default 1) and guards (default 3)')
     a = p.parse_args()
     a.m = json.loads(campaign.MANIFEST.read_text())
     a.tiers = a.m['tiers']
