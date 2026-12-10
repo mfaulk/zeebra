@@ -2056,11 +2056,10 @@ mod tests {
         }
     }
 
-    /// The workspace against the field reference on all-maximum rows (every entry `p - 1`) and on
-    /// rows of length 0 and 1, against pivots that are all `p - 1` or a lead alone.
-    fn edge_rows_agree<F: FiniteField>() {
-        let lane = F::prime64_lane().unwrap();
-        let columns = 40;
+    /// The workspace in `lane` over `columns` columns against the field reference on all-maximum
+    /// rows (every entry `p - 1`) and on rows of length 0 and 1, against pivots that are all
+    /// `p - 1` or a lead alone.
+    fn edge_rows_agree<F: FiniteField>(lane: Lane<F>, columns: usize) {
         let minus_one = -F::one();
         let pivots: Vec<Option<Vec<(u32, F)>>> = (0..columns)
             .map(|c| {
@@ -2104,9 +2103,30 @@ mod tests {
 
     #[test]
     fn test_64_bit_workspace_is_exact_on_maximal_and_short_rows() {
-        edge_rows_agree::<Goldilocks>();
-        edge_rows_agree::<Gf59>();
-        edge_rows_agree::<Above32>();
+        edge_rows_agree(Goldilocks::prime64_lane().unwrap(), 40);
+        edge_rows_agree(Gf59::prime64_lane().unwrap(), 40);
+        edge_rows_agree(Above32::prime64_lane().unwrap(), 40);
+    }
+
+    /// #1840: the small lane's workspace, which the final interreduction sweeps in, on the same
+    /// rows. At GF(7681) the conditional subtract is compiled out up to 72 columns and in from
+    /// 73; GF(13) and GF(31) never need it here, and GF(32003) and the largest lane prime always do.
+    #[test]
+    fn test_small_workspace_is_exact_on_maximal_and_short_rows() {
+        type F7681 = PrimeFieldElement32<7681>;
+        type FMax = PrimeFieldElement32<MAX_LANE_PRIME>;
+        assert!(!F7681::small_prime_lane().unwrap().needs_correction(72));
+        assert!(F7681::small_prime_lane().unwrap().needs_correction(73));
+        for columns in [40, 72, 73, 200] {
+            edge_rows_agree(
+                PrimeFieldElement32::<13>::small_prime_lane().unwrap(),
+                columns,
+            );
+            edge_rows_agree(Zp31::small_prime_lane().unwrap(), columns);
+            edge_rows_agree(F7681::small_prime_lane().unwrap(), columns);
+            edge_rows_agree(Zp32003::small_prime_lane().unwrap(), columns);
+            edge_rows_agree(FMax::small_prime_lane().unwrap(), columns);
+        }
     }
 
     /// A 64-bit lane row stores `u64` values and converts back; its working cells are `u128`.

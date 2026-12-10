@@ -206,9 +206,11 @@ pub struct SignatureTuning {
     /// table holds packed keys. Off by default: an M38 candidate
     /// (`docs/research/monomial-table-probes-m38.md`).
     pub table_prefetch: TablePrefetch,
-    /// #1571: run the column-space final interreduction's sweep in the 31-bit lane (`u32` values,
-    /// `u64` cells) when the field offers it, a prime above
-    /// [`crate::linalg::lane::MAX_LANE_PRIME`] and below 2^31; ignored otherwise. The reduced
+    /// #1571, #1840: run the column-space final interreduction's sweep in a narrow lane when the
+    /// field offers one: the small lane (`u16` values, `u32` cells) at a prime up to
+    /// [`crate::linalg::lane::MAX_LANE_PRIME`], the 31-bit lane (`u32` values, `u64` cells) above
+    /// it and below 2^31; ignored otherwise. Independent of
+    /// [`small_prime_lane`](SigF4Options::small_prime_lane), which is the batches'. The reduced
     /// basis and every counter are unchanged. Off by default.
     pub interreduction_lane: bool,
     /// #1655: sweep the column-space final interreduction's minimal elements on

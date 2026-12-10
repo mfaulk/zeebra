@@ -172,8 +172,10 @@
 //! `crate::grobner::sigf4::SignatureTuning`, each off by default; the first and the last also
 //! reach the `sig` arm, which reports `matrix_entries`.
 //! `sig` reports `symbolic_pieces`, the pieces the team read.
-//! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
-//! final interreduction sweeps in the 31-bit lane.
+//! `--interreduction-lane` (#1571, #1840) sets `SigF4Options::interreduction_lane` on the `sig`
+//! arm and `crate::grobner::sigf4::SignatureTuning::interreduction_lane` on `adaptive`'s signature
+//! engine: the final interreduction sweeps in the small lane up to 46,337 and the 31-bit lane
+//! above it.
 //! `--interreduction-team` (#1655) sets `SigF4Options::interreduction_team` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::interreduction_team` on `adaptive`'s signature engine: the final
 //! interreduction sweeps its minimal elements on the call's workers. `--no-interreduction-team`
@@ -1232,6 +1234,7 @@ fn options(args: &Args) -> F4Options {
             interreduction_team: args
                 .interreduction_team
                 .unwrap_or(F4Options::conventional().signature.interreduction_team),
+            interreduction_lane: args.interreduction_lane,
             id_terms: args.id_terms.unwrap_or(default.signature.id_terms),
             shared_coefficients: args
                 .shared_coefficients
@@ -3369,6 +3372,30 @@ mod tests {
             assert!(sig_options(&default, Duration::from_secs(9)).interreduction_team);
             assert!(!sig_options(&off, Duration::from_secs(9)).interreduction_team);
         }
+    }
+
+    /// #1840: `--interreduction-lane` reaches the adaptive route as well as the `sig` arm, is off
+    /// without it, and keeps the basis at GF(31).
+    #[test]
+    fn interreduction_lane_reaches_both_arms_and_keeps_the_basis() {
+        let default = args(&["--engine", "adaptive"]).unwrap();
+        let on = args(&["--engine", "adaptive", "--interreduction-lane"]).unwrap();
+        assert!(!options(&default).signature.interreduction_lane);
+        assert!(options(&on).signature.interreduction_lane);
+        #[cfg(feature = "research-sigf4")]
+        {
+            assert!(!sig_options(&default, Duration::from_secs(9)).interreduction_lane);
+            assert!(sig_options(&on, Duration::from_secs(9)).interreduction_lane);
+        }
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let digest = |extra: &[&str]| {
+            let out = solve(&record, &args(extra).unwrap()).unwrap();
+            field_of(&out, "basis_sha256").unwrap().to_json()
+        };
+        assert_eq!(
+            digest(&["--engine", "adaptive", "--interreduction-lane"]),
+            digest(&["--engine", "adaptive"])
+        );
     }
 
     /// #1607, #1610: `--band`, `--no-band` and `--band-min-sparse` parse to the switch, reach the
