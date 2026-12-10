@@ -4,6 +4,9 @@
     tools/campaign_manifest.py check
     tools/campaign_manifest.py catalog --bin DIR [--gamba DIR] [--air DIR] [--row ID ...] > catalog.json
     tools/campaign_manifest.py flags --tier discovery --engine adaptive
+    tools/campaign_manifest.py arms --row ID ... --matrix BIN --commit C --inputs DIR --agent ID
+        --issue N --budget-s S [--tier discovery] [--workers 1,8,16,32 [--workers-reason TEXT]]
+        [--bin DIR] [--gamba DIR] [--air DIR] [--stages] [--conversion-team] > manifest.json
 
 `check` validates the manifest and rebuilds the Chandrasekhar-H and permutation rows, which need
 no binary. A permutation row (#1731) is refused when the frontier rule excludes it.
@@ -12,6 +15,10 @@ whose identity is not the frozen one, and writes the `m34_matrix --catalog` file
 are GPL-3.0 and are read from `--gamba DIR`; the catalog then holds them, so do not commit it.
 `catalog --freeze` writes the identities into the manifest instead: for new rows only.
 `flags` prints a tier's `m34_matrix` flags and the limits of its `bench-job` manifest.
+`arms` (#1803, M42 package 0) writes a `bench-job` manifest that reads every row on every route the
+dispatcher could have taken (`route_arms`), at each count of the tier's preset (`preset`: 1, 8, 16
+and 32 workers; more only with `--workers-reason`). `--matrix` is `m34_matrix` built with
+`--release --features research-sigf4` at `--commit`.
 
 `selected-384` (#1729) is not a row's tier: it is one re-attempt of a rung that stopped on
 `selected`'s 256 GiB ceiling alone, and its records are labelled with its own name.
@@ -28,6 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import air_chain_corpus  # noqa: E402
+import bench_placement  # noqa: E402
 import campaign_record  # noqa: E402
 import corpus_lineage  # noqa: E402
 import m34_public_corpus as public  # noqa: E402
@@ -49,6 +57,20 @@ SELF_BUILT = ('chandrasekhar-h', 'permutation')
 # M41 plan, section 5: a row's side, declared before any run. Rows from before M41 name none.
 SPLITS = ('development', 'confirmation')
 ADMISSION = ('live_budget_mb', 'matrix_side', 'conversion_mb', 'conversion_dimension')
+# M42 plan §5 (#1803): a tier's preset reads 1, 8, 16 and 32 workers, each on whole CCDs with SMT
+# siblings idle. No scored read is whole-box, so a count above the cap needs a stated reason.
+TEAM_SIZES = (1, 8, 16, 32)
+MAX_WORKERS = bench_placement.WORKER_CAP
+# The routes a forced arm pins, as `m34_matrix` flags (#1803). `adaptive` is the dispatcher
+# (`GradedEngine::Adaptive`); `sig` and `f4` are the two routes it picks between
+# (`SignatureRoute::Signature`, and `Shipping`, conventional F4 with the caller's options).
+GRADED_ROUTES = {'dispatcher': 'adaptive', 'signature': 'sig', 'conventional': 'f4'}
+# `ConversionStrategy`: `adaptive` is the conversion's own dispatcher, the default; these force a route.
+CONVERSION_ROUTES = ('classical', 'wiedemann')
+# The contracts `m34_matrix --task` computes. T-PTALL has no runner task.
+RUNNER_TASKS = {'T-GB': 'gb', 'T-GB-conv': 'lex', 'T-PT1': 'point'}
+# The bench host's CCDs 1 to 4: 32 workers on whole CCDs, CCD 0 left to the system.
+FORCED_CPUS = '8-39'
 
 
 def field_equation(equation, p):
@@ -198,6 +220,110 @@ def job_limits(m, tier):
                 memory_max_bytes=t['rss_bytes'] + t['rss_bytes'] // 16)
 
 
+def preset(m, tier, workers=TEAM_SIZES, reason=None):
+    """`run` keys of a tier's preset: its worker counts and its job limits. A count above
+    `MAX_WORKERS` is refused unless `reason` says why, and the reason is then carried as
+    `workers_reason`, which `bench-job submit` asks for (M42 plan §5)."""
+    counts = sorted(set(workers))
+    if not counts or counts[0] < 1:
+        raise ValueError(f'worker counts must be positive, not {counts}')
+    out = dict(workers=counts, limits=job_limits(m, tier))
+    if counts[-1] > MAX_WORKERS:
+        if not (isinstance(reason, str) and reason.strip()):
+            raise ValueError(f'{counts[-1]} workers is above {MAX_WORKERS} workers: no scored read is whole-box '
+                             '(M42 plan §5); state why with a workers reason')
+        out['workers_reason'] = reason
+    return out
+
+
+def route_arms(task):
+    """`[(name, flags)]` of the forced arms that read a `task` row, the dispatcher's first: each
+    graded route, and on a converting task each conversion route behind the dispatcher's graded
+    route. The two stages are forced apart because the conversion starts from the same reduced
+    basis whichever graded route made it, so the fastest pair is the fastest of each."""
+    if task not in RUNNER_TASKS:
+        raise ValueError(f'{task} has no m34_matrix task; forced arms read {", ".join(RUNNER_TASKS)}')
+    arms = [('dispatcher' if route == 'dispatcher' else f'graded-{route}', ['--engine', engine])
+            for route, engine in GRADED_ROUTES.items()]
+    if task != 'T-GB':
+        arms += [(f'conversion-{route}', ['--engine', 'adaptive', '--conversion', route])
+                 for route in CONVERSION_ROUTES]
+    return arms
+
+
+def name(row):
+    """An instance's name: `field/base` of the row id."""
+    base, _, field = row['id'].partition('@')
+    return f"{field or row['source']['kind']}/{base}"
+
+
+def _sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def instance(row, record, inputs):
+    """A `bench-job` instance holding `record`, written under `inputs`."""
+    out = Path(inputs) / name(row)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / 'record.json').write_text(json.dumps([record]))
+    return dict(name=name(row), params=dict(id=row['id']),
+                inputs=dict(record=dict(path=str(out / 'record.json'), sha256=_sha(out / 'record.json'))))
+
+
+NEEDS = {'gamba': '--gamba', 'air-chain': '--air and --bin'}
+
+
+def forced_job(m, rows, matrix, commit, inputs, agent, issue, budget_s, tier='discovery',
+               workers=TEAM_SIZES, workers_reason=None, binaries=None, gamba=None, air=None,
+               stages=False, conversion_team=False, cpus=FORCED_CPUS):
+    """A `bench-job` manifest reading `rows` on every forced arm (#1803). Every arm states the
+    tier's limits (plan §5). `stages` adds the stage clocks, which cost 4-12%, so a staged job
+    attributes time and is not a timing record. `conversion_team` gives the Wiedemann sequence
+    the attempt's workers (`--wiedemann-workers`, #1779) on the converting tasks."""
+    by_id = {r['id']: r for r in m['rows']}
+    unknown = [r for r in rows if r not in by_id]
+    if unknown:
+        raise ValueError(f'no row {", ".join(unknown)}')
+    run = preset(m, tier, workers, workers_reason)
+    instances, by_task = [], {}
+    for rid in rows:
+        row = by_id[rid]
+        route_arms(row['task'])
+        record = build(row, binaries, gamba, air)
+        if record is None:
+            raise ValueError(f'{rid} needs {NEEDS.get(row["source"]["kind"], "--bin")}')
+        check_identity(row, record)
+        instances.append(instance(row, record, inputs))
+        by_task.setdefault(row['task'], []).append(name(row))
+    recipe = (f'git archive {commit} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release '
+              '--locked --features research-sigf4 --example m34_matrix')
+    arms = []
+    for task, names in sorted(by_task.items()):
+        for route, route_flags in route_arms(task):
+            argv = (['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}',
+                     '--task', RUNNER_TASKS[task]] + (['--stages'] if stages else [])
+                    + flags(m, tier, route_flags[1]) + route_flags[2:])
+            if conversion_team and task != 'T-GB':
+                argv += ['--wiedemann-workers', '{workers}']
+            arms.append(dict(name=f'zeebra-{RUNNER_TASKS[task]}-{route}', commit=commit, binary=str(matrix),
+                             sha256=_sha(matrix), contract=task, instances=names, workers=run['workers'],
+                             library='zeebra', configuration=route,
+                             build=dict(profile='release', flags='thin LTO, codegen-units 16 (Cargo.toml)',
+                                        recipe=recipe),
+                             argv=argv))
+    limits = dict(run.pop('limits'), kill_after_seconds=60, live_bytes=None,
+                  aggregate_wall_seconds=budget_s, output_bytes=1 << 30)
+    run.update(cpus=cpus, placement='whole-ccd', repetitions=1, interleave='rotate', seeds=[0], retries=0,
+               limits=limits)
+    return dict(schema='bench-job-manifest-v1', mode='dev',
+                context=dict(issue=issue, agent=agent, job=f'forced-routes-{tier}'),
+                arms=arms, instances=instances, run=run)
+
+
+def _counts(text):
+    return [int(w) for w in text.split(',') if w]
+
+
 def main():
     parser = argparse.ArgumentParser(description='The challenge campaign manifest (#1442).')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -213,7 +339,34 @@ def main():
     show = sub.add_parser('flags', help="a tier's runner flags and job limits")
     show.add_argument('--tier', choices=TIERS, required=True)
     show.add_argument('--engine', default='adaptive')
+    arms = sub.add_parser('arms', help="a bench-job manifest of every row's forced-route arms (#1803)")
+    arms.add_argument('--row', action='append', required=True, help='a row id; repeat for more')
+    for flag in ('--matrix', '--commit', '--inputs', '--agent'):
+        arms.add_argument(flag, required=True)
+    arms.add_argument('--issue', type=int, required=True)
+    arms.add_argument('--budget-s', type=int, required=True, help="the job's aggregate wall")
+    arms.add_argument('--tier', choices=TIERS, default='discovery')
+    arms.add_argument('--workers', type=_counts, default=list(TEAM_SIZES))
+    arms.add_argument('--workers-reason', help=f'why the job needs more than {MAX_WORKERS} workers')
+    arms.add_argument('--cpus', default=FORCED_CPUS)
+    arms.add_argument('--bin', help='directory holding the built generator examples')
+    arms.add_argument('--gamba', help='directory holding the gamba fixtures')
+    arms.add_argument('--air', help='directory holding the pinned Poseidon2 chain AIR export')
+    arms.add_argument('--stages', action='store_true', help='add the stage clocks: not a timing record')
+    arms.add_argument('--conversion-team', action='store_true',
+                      help='give the Wiedemann sequence the workers (--wiedemann-workers, #1779)')
     args = parser.parse_args()
+    if args.command == 'arms':
+        try:
+            job = forced_job(json.loads(MANIFEST.read_text()), args.row, Path(args.matrix).resolve(),
+                             args.commit, Path(args.inputs).resolve(), args.agent, args.issue, args.budget_s,
+                             args.tier, args.workers, args.workers_reason, args.bin, args.gamba, args.air,
+                             args.stages, args.conversion_team, args.cpus)
+        except (ValueError, OSError) as e:
+            print(f'campaign_manifest arms: {e}', file=sys.stderr)
+            return 2
+        print(json.dumps(job, indent=1))
+        return 0
     if args.command in ('check', 'catalog') and args.air and args.bin is None:
         parser.error('--air requires --bin')
     m = json.loads(MANIFEST.read_text())
@@ -262,4 +415,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

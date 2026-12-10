@@ -4,8 +4,10 @@ import copy
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -113,6 +115,110 @@ class CampaignManifest(unittest.TestCase):
         self.assertTrue(cm.field_equation([term([0, 3], 1), term([0, 1], 2)], 3))
         self.assertFalse(cm.field_equation([term([3, 0], 1), term([0, 1], 2)], 3))
         self.assertFalse(cm.field_equation([term([0, 3], 1), term([0, 1], 1)], 3))
+
+
+# #1803 (M42 package 0, items 3 and 4): every panel row is read on every route the dispatcher could
+# have taken, at every team size up to 32, and no preset is whole-box unless the manifest says why.
+class ForcedRouteArms(unittest.TestCase):
+    ROWS = ('chandrasekhar-h-6@wide64', 'feistel-mimc-r4@w59', 'pt-feistel-mimc-r3@w59')
+
+    def setUp(self):
+        self.m = json.loads(cm.MANIFEST.read_text())
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.matrix = self.tmp / 'm34_matrix'
+        self.matrix.write_text('#!/bin/sh\n')
+
+    def test_every_route_is_an_arm_and_the_dispatcher_comes_first(self):
+        graded = [('dispatcher', ['--engine', 'adaptive']),
+                  ('graded-signature', ['--engine', 'sig']),
+                  ('graded-conventional', ['--engine', 'f4'])]
+        self.assertEqual(cm.route_arms('T-GB'), graded)
+        conversion = [('conversion-classical', ['--engine', 'adaptive', '--conversion', 'classical']),
+                      ('conversion-wiedemann', ['--engine', 'adaptive', '--conversion', 'wiedemann'])]
+        for task in ('T-GB-conv', 'T-PT1'):
+            self.assertEqual(cm.route_arms(task), graded + conversion, task)
+        # The graded routes are every one the dispatcher picks between, and nothing it does not.
+        self.assertEqual(set(cm.GRADED_ROUTES.values()) - {'adaptive'}, {'sig', 'f4'})
+        self.assertEqual(set(cm.CONVERSION_ROUTES), {'classical', 'wiedemann'})
+        with self.assertRaisesRegex(ValueError, 'T-PTALL'):
+            cm.route_arms('T-PTALL')
+
+    def test_presets_are_capped_at_32_workers_unless_the_manifest_says_why(self):
+        self.assertEqual(cm.TEAM_SIZES, (1, 8, 16, 32))
+        self.assertEqual(cm.MAX_WORKERS, 32)
+        for tier in cm.TIERS:
+            self.assertEqual(cm.preset(self.m, tier), dict(workers=[1, 8, 16, 32], limits=cm.job_limits(self.m, tier)))
+        self.assertEqual(cm.preset(self.m, 'discovery', [8, 1])['workers'], [1, 8])
+        for workers, reason in (([1, 64], None), ([33], ''), ([64], '   ')):
+            with self.assertRaisesRegex(ValueError, 'above 32 workers'):
+                cm.preset(self.m, 'discovery', workers, reason)
+        wide = cm.preset(self.m, 'discovery', [32, 56], '#1795: the 56-worker arm on seven CCDs')
+        self.assertEqual((wide['workers'], wide['workers_reason']), ([32, 56], '#1795: the 56-worker arm on seven CCDs'))
+        with self.assertRaisesRegex(ValueError, 'positive'):
+            cm.preset(self.m, 'discovery', [0, 8])
+
+    def job(self, **kw):
+        args = dict(rows=self.ROWS, matrix=self.matrix, commit='abc1234', inputs=self.tmp / 'inputs',
+                    agent='wt@branch', issue=1803, budget_s=3600, tier='discovery')
+        args.update(kw)
+        return cm.forced_job(self.m, **args)
+
+    def test_a_job_holds_every_forced_arm_of_every_row(self):
+        job = self.job()
+        self.assertEqual((job['schema'], job['mode'], job['context']['issue']), ('bench-job-manifest-v1', 'dev', 1803))
+        arms = {a['name']: a for a in job['arms']}
+        self.assertEqual(sorted(arms), sorted(
+            [f'zeebra-gb-{r}' for r in ('dispatcher', 'graded-signature', 'graded-conventional')]
+            + [f'zeebra-{t}-{r}' for t in ('lex', 'point') for r in (
+                'dispatcher', 'graded-signature', 'graded-conventional', 'conversion-classical',
+                'conversion-wiedemann')]))
+        names = {i['name']: i for i in job['instances']}
+        self.assertEqual(sorted(names), ['w59/feistel-mimc-r4', 'w59/pt-feistel-mimc-r3', 'wide64/chandrasekhar-h-6'])
+        self.assertEqual(arms['zeebra-gb-dispatcher']['instances'], ['wide64/chandrasekhar-h-6'])
+        self.assertEqual(arms['zeebra-point-conversion-wiedemann']['instances'], ['w59/pt-feistel-mimc-r3'])
+        for name, arm in arms.items():
+            argv, task = arm['argv'], name.split('-')[1]
+            self.assertEqual(arm['workers'], [1, 8, 16, 32], name)
+            self.assertEqual(argv[:8], ['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}',
+                                        '--task', task], name)
+            self.assertEqual(argv.count('--engine'), 1, name)
+            engine = argv[argv.index('--engine') + 1]
+            self.assertEqual(engine, {'graded-signature': 'sig', 'graded-conventional': 'f4'}.get(
+                name.split('-', 2)[2], 'adaptive'), name)
+            conversion = argv[argv.index('--conversion') + 1] if '--conversion' in argv else None
+            self.assertEqual(conversion, name.rsplit('-', 1)[1] if 'conversion-' in name else None, name)
+            # The tier's limits are explicit on every arm (plan §5), and the attempt is a timing record.
+            self.assertEqual(argv[argv.index('--wall-s') + 1], '1740', name)
+            self.assertIn('--live-budget-mb', argv, name)
+            self.assertNotIn('--stages', argv, name)
+            self.assertIn('--features research-sigf4', arm['build']['recipe'])
+            self.assertIn('git archive abc1234', arm['build']['recipe'])
+        run = job['run']
+        self.assertEqual((run['workers'], run['placement'], run['cpus']), ([1, 8, 16, 32], 'whole-ccd', '8-39'))
+        self.assertNotIn('session', run)
+        self.assertEqual(run['limits']['wall_seconds'], 1800)
+        self.assertEqual(run['limits']['aggregate_wall_seconds'], 3600)
+        for inst in job['instances']:
+            record = Path(inst['inputs']['record']['path'])
+            self.assertEqual(json.loads(record.read_text())[0]['id'], inst['params']['id'])
+
+    def test_job_options_and_refusals(self):
+        job = self.job(rows=('pt-feistel-mimc-r3@w59',), stages=True, conversion_team=True, workers=[8])
+        for arm in job['arms']:
+            self.assertIn('--stages', arm['argv'])
+            self.assertEqual(arm['argv'][-2:], ['--wiedemann-workers', '{workers}'])
+            self.assertEqual(arm['workers'], [8])
+        gb = self.job(rows=('chandrasekhar-h-6@wide64',), conversion_team=True)
+        self.assertTrue(all('--wiedemann-workers' not in a['argv'] for a in gb['arms']))
+        with self.assertRaisesRegex(ValueError, 'above 32 workers'):
+            self.job(workers=[64])
+        self.assertEqual(self.job(workers=[64], workers_reason='a stated read', cpus='0-63')['run']['workers_reason'],
+                         'a stated read')
+        with self.assertRaisesRegex(ValueError, 'no row'):
+            self.job(rows=('nope',))
+        with self.assertRaisesRegex(ValueError, 'needs'):
+            self.job(rows=('mq-full-14-s0@babybear',))
 
 
 if __name__ == '__main__':

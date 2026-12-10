@@ -11,6 +11,7 @@ a new script: most needs already have one.
 | Bound a run's memory | `rss-guard.sh`. Never find the measured process with `pgrep -f` (#328) |
 | Bound an attempt and all its children | `attempt_cgroup.py`: one capped cgroup for the solver, its children and the verifier |
 | Describe the CPU a run saw | `cpu-context.sh`, `bench-clock.sh`, `bench-isolation-audit.sh` |
+| Read the dispatcher beside every forced route at 1-32 workers | `campaign_manifest.py arms` (more than 32 workers needs `run.workers_reason`) |
 | Statistics over attempts; campaign manifests and records | `bench_stats.py`, `campaign_manifest.py`, `campaign_record.py`, `bench_campaign.py` |
 | A reduced-round permutation model: equations, or checking a point | `permutation_corpus.py` (it refuses a rung past the recorded published attack), `permutation_models.py verify` |
 | A planted MinRank pencil: Kipnis–Shamir, minors or support-minors equations, or checking a point | `minrank_corpus.py` (catalog, msolve input, planted assignment), `minrank_pencil.py verify` |

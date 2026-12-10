@@ -1508,12 +1508,27 @@ class WholeBoxTest(unittest.TestCase):
         self.assertIn('memory ceiling', self.submit(m).stderr)
         self.assertIn('run.session', self.submit(self.whole_box(session='half-box')).stderr)
         self.assertIn('smt_workers', self.submit(self.whole_box(smt_workers=[128])).stderr)
-        self.assertEqual(self.submit(self.whole_box(workers=(1, 64, 128), smt_workers=[128])).returncode, 0)
+        self.assertEqual(self.submit(self.whole_box(workers=(1, 64, 128), smt_workers=[128],
+                                                    workers_reason='a test of the session keys')).returncode, 0)
         # 16 workers on one CCD's 16 threads pair every worker with another on its core.
         paired = self.whole_box(workers=(16,), cpus='0-7,64-71')
         r = self.submit(paired)
         self.assertEqual(r.returncode, 64)
         self.assertIn('SMT siblings must stay idle', r.stderr)
+
+    # #1803 (M42 plan §5): no scored read is whole-box. A count above 32 workers is refused at submit
+    # unless the manifest states why, in run.workers_reason; at or below 32 no reason is asked.
+    def test_more_than_32_workers_needs_a_stated_reason(self):
+        self.assertEqual(bj.WORKER_CAP, 32)
+        for reason in (None, '', '  ', 7):
+            m = self.whole_box(workers=(8, 64))
+            if reason is not None:
+                m['run']['workers_reason'] = reason
+            r = self.submit(m)
+            self.assertEqual(r.returncode, 64, reason)
+            self.assertIn('above the 32-worker cap', r.stderr)
+        self.assertEqual(self.submit(self.whole_box(workers=(8, 64), workers_reason='#1795: seven CCDs')).returncode, 0)
+        self.assertEqual(self.submit(self.whole_box(workers=(1, 32))).returncode, 0)
 
     # Outside a declared window nothing starts: not `run`, not the queue, and nothing is reserved or announced.
     def test_no_start_outside_a_window(self):
@@ -1609,7 +1624,7 @@ class WholeBoxTest(unittest.TestCase):
     # A 64-worker launch confined to two CCDs fails placement validation and runs nothing.
     def test_a_confined_launch_fails_placement(self):
         m = self.manifest(instances=(('i1', ['ok']),), reps=1)
-        m['run'].update(placement='whole-ccd', cpus='0-63', workers=[64])
+        m['run'].update(placement='whole-ccd', cpus='0-63', workers=[64], workers_reason='a confined launch')
         job = self.job(m)
         self.env['ZEEBRA_BENCH_PLACEMENT_ALLOWED'] = '8-23,72-87'
         r = self.cli('run', job, check=3)

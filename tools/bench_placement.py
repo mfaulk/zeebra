@@ -22,6 +22,11 @@ import re
 import sys
 from pathlib import Path
 
+# M42 plan §5 (#1803): no scored read is whole-box. Thirty-two workers take four of the bench host's
+# eight CCDs and leave four to other agents; a manifest asking for more states why
+# (`run.workers_reason`, checked by `bench-job submit`).
+WORKER_CAP = 32
+
 
 class TopologyError(Exception):
     pass

@@ -28,7 +28,8 @@ its own, so killing it loses nothing.
 A manifest with `run.session: "whole-box"` (#1729) takes every CCD, so it runs only inside the
 window declared with `window declare`: `run`, `run --next`, `resume` and `drain` all refuse outside
 one. The session announces its start and end on the window's tracker, reserves the whole box, and
-releases it however the runner ends.
+releases it however the runner ends. A count in `run.workers` above 32 is refused at submit
+unless `run.workers_reason` states why (#1803).
 """
 import argparse
 import datetime
@@ -82,6 +83,7 @@ campaign = _module('bench_campaign', TOOLS / 'bench_campaign.py')
 bc = _module('bench_contamination', TOOLS / 'bench_contamination.py')
 bs = _module('bench_stats', TOOLS / 'bench_stats.py')
 bp = _module('bench_placement', TOOLS / 'bench_placement.py')
+WORKER_CAP = bp.WORKER_CAP
 ac = campaign.attempt_cgroup
 
 
@@ -330,6 +332,10 @@ def validate(m):
     workers = run.get('workers')
     _require(isinstance(workers, list) and workers and all(isinstance(w, int) and 0 < w <= len(cpus) for w in workers),
              'run.workers must be positive and fit in run.cpus')
+    reason = run.get('workers_reason')
+    _require(max(workers) <= WORKER_CAP or (isinstance(reason, str) and reason.strip()),
+             f'run.workers asks for {max(workers)}, above the {WORKER_CAP}-worker cap (M42 plan §5, #1803): '
+             'state why in run.workers_reason')
     for arm in arms:
         _require(arm.get('workers') is None or (isinstance(arm['workers'], list) and arm['workers']
                                                 and set(arm['workers']) <= set(workers)),
