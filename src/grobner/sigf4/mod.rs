@@ -152,6 +152,13 @@ pub struct SignatureTuning {
     /// [`prime31_lane_min_reuse`](Self::prime31_lane_min_reuse) is. `0` forces the lane on every
     /// batch. 4 by default.
     pub prime64_lane_min_reuse: u32,
+    /// #1843: the small-prime lane's per-batch rule ([`SigF4Options::small_prime_lane`]), read as
+    /// [`prime31_lane_min_reuse`](Self::prime31_lane_min_reuse) is: a batch takes the lane only
+    /// when the batch before it predicts at least this many coefficient products per matrix entry
+    /// and per worker, so a run's first batch never does. `0`, the default, admits every batch the
+    /// lane's other gate (`SigF4Options::lane_min_entries`) admits. Read only when the small-prime
+    /// lane is on, which it is not at any preset.
+    pub small_prime_lane_min_reuse: u32,
     /// #1407: on a batch that reduces in the field (no lane), find each row's nonzero columns by
     /// scanning its cells and not by marking a touched word per coefficient product. Every row is
     /// unchanged. A batch scans when the batch before it spent at least one product per four
@@ -312,6 +319,7 @@ impl Default for SignatureTuning {
             prime64_lane: false,
             prime64_lane_min_reuse: 4,
             resident_live_share: false,
+            small_prime_lane_min_reuse: 0,
             row_reuse: None,
             shared_coefficients: true,
             sparse_high_degree: false,

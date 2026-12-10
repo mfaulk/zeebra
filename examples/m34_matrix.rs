@@ -8,7 +8,7 @@
 //!     [--require-pinned]
 //!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
 //!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
-//!     [--lane-min-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
+//!     [--lane-min-entries N] [--lane16-min-reuse N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--no-column-scan] [--syzygy-levels] [--narrow-columns]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
@@ -127,6 +127,9 @@
 //! `--lane16` (#945, #1123) sets `F4Lanes::small_prime_lane` and `SigF4Options::small_prime_lane`, the
 //! `u32` lane for primes at most 46,337, which Adaptive reaches through its signature route.
 //! `--lane-min-entries N` keeps either lane off any batch with fewer than `N` entries (#1123's rule).
+//! `--lane16-min-reuse N` (#1843) sets `crate::grobner::sigf4::SignatureTuning::small_prime_lane_min_reuse`
+//! on `adaptive`'s signature engine and the `sig` arm: the small lane's reuse rule, read as
+//! `--lane-min-reuse` is; without the flag, the library default (0, every batch).
 //!
 //! `--lane31` (#1183) sets `F4Lanes::prime31_lane`, `crate::grobner::sigf4::SignatureTuning::prime31_lane` and
 //! `SigF4Options::prime31_lane`: the 31-bit lane on F4's serial forward pass and in the signature
@@ -323,6 +326,8 @@ struct Args {
     reference_pairs: bool,
     lane16: bool,
     lane_min_entries: usize,
+    /// `--lane16-min-reuse`; `None` keeps the library default.
+    lane16_min_reuse: Option<u32>,
     hilbert: HilbertSelection,
     research_envelope: bool,
     /// `--live-budget-mb`, in bytes; `None` keeps the library default.
@@ -683,6 +688,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         reference_pairs: false,
         lane16: false,
         lane_min_entries: 0,
+        lane16_min_reuse: None,
         hilbert: HilbertSelection::Off,
         research_envelope: false,
         live_budget: None,
@@ -771,6 +777,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--lane16" => a.lane16 = true,
             "--lane-min-entries" => {
                 a.lane_min_entries = value()?.parse().map_err(|_| "--lane-min-entries")?
+            }
+            "--lane16-min-reuse" => {
+                a.lane16_min_reuse = Some(value()?.parse().map_err(|_| "--lane16-min-reuse")?)
             }
             "--hilbert" => a.hilbert = hilbert_selection(&value()?)?,
             "--research-envelope" => a.research_envelope = true,
@@ -1244,6 +1253,9 @@ fn options(args: &Args) -> F4Options {
             narrow_by_terms: args.narrow_by_terms,
             sparse_high_degree: args.sparse_high_degree,
             resident_live_share: args.resident_live_share,
+            small_prime_lane_min_reuse: args
+                .lane16_min_reuse
+                .unwrap_or(default.signature.small_prime_lane_min_reuse),
             ..(F4Options::conventional()).signature
         };
         options.limits = F4Limits {
@@ -1414,6 +1426,9 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             prime64_lane_min_reuse: args
                 .lane_min_reuse
                 .unwrap_or(default.prime64_lane_min_reuse),
+            small_prime_lane_min_reuse: args
+                .lane16_min_reuse
+                .unwrap_or(default.small_prime_lane_min_reuse),
             column_scan: !args.no_column_scan,
             lead_index: !args.no_lead_index,
             syzygy_levels: args.syzygy_levels,
@@ -4185,6 +4200,7 @@ mod tests {
                     reference_pairs: false,
                     lane16: false,
                     lane_min_entries: 0,
+                    lane16_min_reuse: None,
                     hilbert: HilbertSelection::Off,
                     research_envelope: false,
                     live_budget: None,
