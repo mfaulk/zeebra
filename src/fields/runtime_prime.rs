@@ -14,6 +14,7 @@
 
 use std::{
     fmt::{Display, Formatter},
+    hint::select_unpredictable,
     ops,
     sync::{
         atomic::{AtomicPtr, Ordering},
@@ -66,6 +67,13 @@ struct Parameters {
 /// atomics every add and multiply re-read the modulus, and F4 on Katsura-9 ran 1.8x slower than
 /// over the const-generic fields (#1315). Plain reads put it level with them. The price is that
 /// [`RuntimePrimeField::set_modulus`] is `unsafe`; see its contract.
+///
+/// Because the modulus is a load and not a constant, LLVM's x86 back end turns each
+/// `if x >= p { x - p } else { x }` into a branch, where with a constant it emits `cmov`. On
+/// random residues that branch mispredicts about half the time: Cyclic-7's eliminations ran 2.5
+/// times slower than over the const-generic fields on x86-64 and not at all slower on AArch64
+/// (#1742). The corrections below are therefore [`select_unpredictable`], which keeps them
+/// branch-free on every target.
 static mut PARAMETERS: Parameters = Parameters {
     modulus: 0,
     reciprocal: 0,
@@ -272,7 +280,7 @@ impl RuntimePrimeField {
         let p = u64::from(modulus);
         let q = ((t as u128 * m as u128) >> 64) as u64;
         let r = t - q * p;
-        (if r >= p { r - p } else { r }) as u32
+        select_unpredictable(r >= p, r.wrapping_sub(p), r) as u32
     }
 }
 
@@ -389,7 +397,7 @@ impl ops::Add<&RuntimePrimeField> for &RuntimePrimeField {
         let p = parameters().modulus;
         let sum = self.value + rhs.value;
         RuntimePrimeField {
-            value: if sum >= p { sum - p } else { sum },
+            value: select_unpredictable(sum >= p, sum.wrapping_sub(p), sum),
         }
     }
 }
@@ -416,11 +424,11 @@ impl ops::Sub for &RuntimePrimeField {
     fn sub(self, rhs: Self) -> Self::Output {
         let (difference, borrow) = self.value.overflowing_sub(rhs.value);
         RuntimePrimeField {
-            value: if borrow {
-                difference.wrapping_add(parameters().modulus)
-            } else {
-                difference
-            },
+            value: select_unpredictable(
+                borrow,
+                difference.wrapping_add(parameters().modulus),
+                difference,
+            ),
         }
     }
 }
