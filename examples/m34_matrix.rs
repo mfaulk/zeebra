@@ -2302,12 +2302,13 @@ macro_rules! full_shapes {
     ($callback:ident) => {
         $callback! {
             "2" => Zp2: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            // 23 is #1789's planted MinRank support-minors rows (research/1789-minrank/smoke.jsonl).
             "31" => Zp31: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-                           18, 20, 22, 24, 26],
+                           18, 20, 22, 23, 24, 26],
             "7681" => PrimeFieldElement32<7681>: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
-            "32003" => Zp32003: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            "32003" => Zp32003: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 23],
             "2147483647" => Zp2147483647: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-                                           18, 20, 21, 22, 24, 25, 34],
+                                           18, 20, 21, 22, 23, 24, 25, 34],
             "2013265921" => BabyBear: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 314, 612, 1208],
             // 18 to 22 are #1731's Poseidon2 rows at t = 16: 18 + R_P unknowns.
             "2130706433" => KoalaBear: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
@@ -4292,12 +4293,16 @@ mod tests {
             assert!(instantiated("2130706433", n), "{n}");
         }
         assert!(!instantiated("2130706433", 19));
+        // #1789: the planted MinRank support-minors rows have 23 unknowns.
+        for p in ["31", "32003", "2147483647"] {
+            assert!(instantiated(p, 23), "{p}");
+        }
         let built = PRIMES
             .iter()
             .flat_map(|p| (0..64).map(move |n| instantiated(p, n)))
             .filter(|&b| b)
             .count();
-        assert_eq!(built, 12 * 15 + 2 * 7 + 5 + 2 + 4);
+        assert_eq!(built, 12 * 15 + 2 * 7 + 5 + 2 + 4 + 3);
         assert!(!instantiated("65537", 4));
     }
 
