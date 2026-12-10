@@ -3483,6 +3483,45 @@ fn test_lane_threshold_selects_batches_and_keeps_the_basis() {
     );
 }
 
+/// #1843: the small lane's reuse rule keeps it off every Noon-6 batch, whose reducers are used
+/// about once, and on some of Katsura-7's; it is off by default, and every setting returns the
+/// field route's basis at one and at two workers.
+#[test]
+fn test_small_prime_lane_reuse_rule_keeps_the_basis() {
+    assert_eq!(SigF4Options::default().small_prime_lane_min_reuse, 0);
+    fn lane_batches<const N: usize>(
+        system: &[MultivariatePolynomial<N, Zp32003>],
+        min_reuse: u32,
+        workers: usize,
+    ) -> (usize, usize) {
+        let options = |small_prime_lane| SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                small_prime_lane_min_reuse: min_reuse,
+                ..(SigF4Options::default()).tuning
+            },
+            small_prime_lane,
+            workers,
+            parallel_cascade: workers > 1,
+            ..SigF4Options::default()
+        };
+        let (field, _) = sig_f4_reported(system, GREVLEX, &options(false));
+        let (lane, statistics) = sig_f4_reported(system, GREVLEX, &options(true));
+        assert_eq!(lane.unwrap(), field.unwrap(), "min_reuse {min_reuse}");
+        (statistics.lane_batches, statistics.batches)
+    }
+    for workers in [1, 2] {
+        let (all, batches) = lane_batches(&katsura::<7, Zp32003>(), 0, workers);
+        assert_eq!(all, batches);
+        let (some, _) = lane_batches(&katsura::<7, Zp32003>(), 4, workers);
+        assert!(0 < some && some < batches, "{some} of {batches} batches");
+        assert_eq!(lane_batches(&noon::<6, Zp32003>(), 4, workers).0, 0);
+        assert_eq!(
+            lane_batches(&katsura::<7, Zp32003>(), u32::MAX, workers).0,
+            0
+        );
+    }
+}
+
 /// #1123: the threshold binds the 31-bit lane too, so a batch below it stays on the field route.
 #[test]
 fn test_lane_threshold_binds_the_31_bit_lane() {
