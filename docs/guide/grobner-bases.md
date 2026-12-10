@@ -846,6 +846,14 @@ sequence, the lex basis and every counter are the serial path's at every count. 
 50,000 of the operator's cells, so an operator under 100,000 stays on the calling thread, as does
 a field that does not prove `Send + Sync` through `FiniteField::run_concurrent` (#1779).
 
+`FglmOptions::dependence_workers` (1, off, in every preset) does the same for the classical
+walk's dependence stage. A candidate's operator application, and the update of its residue and
+combination once the reduction's multiples are known, are split into contiguous blocks of their
+entries; the multiples are a forward substitution and stay on the calling thread. The lex basis
+and every counter are the serial walk's at every count, and the 50,000-cell rule above applies to
+each product. The count behind it and the reads are in
+[`m42-s-dependence-stage.md`](../research/m42-s-dependence-stage.md) (#1779).
+
 `FglmOptions::dense_operator_rule` selects the test by which `Adaptive` declines a dense last
 operator. `DenseOperatorRule::QuarterDense`, the default in every preset, is the quarter above.
 `DenseOperatorRule::OperationCount` (#1233) compares the two routes' counted operations instead.

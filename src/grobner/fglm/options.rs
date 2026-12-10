@@ -263,6 +263,20 @@ pub struct FglmOptions {
     /// [`FiniteField::run_concurrent`](crate::FiniteField::run_concurrent) stays serial.
     pub wiedemann_workers: usize,
 
+    /// Threads the classical walk's dependence stage shares each candidate's two dense products
+    /// across, capped at the process's available parallelism. Zero and one both mean the calling
+    /// thread alone, which is every preset (#1779).
+    ///
+    /// A candidate costs one operator application and one reduction against the echelon rows
+    /// accepted so far. The reduction's multiples are a forward substitution and stay on the
+    /// calling thread; the application, and the update of the residue and of its combination
+    /// once the multiples are known, are split into contiguous blocks of their entries. Each
+    /// entry accumulates the terms the serial walk accumulates, in its order, so the lex basis
+    /// and every counter are the same at every count. A product too small to pay for the threads
+    /// stays on the calling thread, by [`Self::wiedemann_workers`]'s rule of 50,000 cells a
+    /// thread, as does a field that cannot prove `Send + Sync`.
+    pub dependence_workers: usize,
+
     /// How [`ConversionStrategy::Adaptive`] decides that the last operator is too dense for the
     /// Wiedemann route. [`DenseOperatorRule::QuarterDense`] in every preset.
     pub dense_operator_rule: DenseOperatorRule,
@@ -401,6 +415,7 @@ impl FglmOptions {
             operator_storage: OperatorStorage::Adaptive,
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 1,
+            dependence_workers: 1,
             dense_operator_rule: DenseOperatorRule::QuarterDense,
             memory_ceiling: None,
         }
@@ -429,6 +444,7 @@ impl FglmOptions {
             operator_storage: OperatorStorage::Sparse,
             border_batch: BorderBatch::unbounded(),
             wiedemann_workers: 1,
+            dependence_workers: 1,
             dense_operator_rule: DenseOperatorRule::QuarterDense,
             memory_ceiling: None,
         }
@@ -457,6 +473,7 @@ impl FglmOptions {
             operator_storage: OperatorStorage::Sparse,
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 1,
+            dependence_workers: 1,
             dense_operator_rule: DenseOperatorRule::QuarterDense,
             memory_ceiling: None,
         }
@@ -487,6 +504,15 @@ impl FglmOptions {
     /// are kept.
     pub fn with_memory_ceiling(self, bytes: usize) -> Self {
         crate::grobner::ResourcePolicy::from_memory_ceiling(bytes).fglm_options(self)
+    }
+
+    /// These options with a different dependence-stage worker count. See
+    /// [`dependence_workers`](Self::dependence_workers).
+    pub fn with_dependence_workers(self, dependence_workers: usize) -> Self {
+        Self {
+            dependence_workers,
+            ..self
+        }
     }
 
     /// These options with a different Wiedemann worker count. See
