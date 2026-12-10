@@ -100,6 +100,33 @@ class CampaignManifest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 cm.validate(m)
 
+    # #1827: a T-PT1 seed with no base-field point stays and enters no P figure; its replacement
+    # is a later seed of the same shape on the same split, never the confirmation seed s1.
+    def test_an_empty_point_seed_is_replaced_by_a_later_seed(self):
+        ids = {r['id'] for r in cm.point_rows(self.m)}
+        self.assertNotIn('pt-poseidon2-rf2-rp2-s0@koalabear', ids)
+        self.assertIn('pt-poseidon2-rf2-rp2-s6@koalabear', ids)
+        self.assertIn('pt-poseidon2-rf2-rp2-s1@koalabear', ids)
+        new = next(i for i, r in enumerate(self.m['rows']) if 'replaces' in r)
+        old = next(i for i, r in enumerate(self.m['rows']) if r['id'] == self.m['rows'][new]['replaces'])
+
+        def renamed(m, name):
+            m['rows'][new]['source']['name'] = name
+        for change, message in [
+                (lambda m: m['rows'][old].pop('base_field_point'), 'not marked'),
+                (lambda m: m['rows'][old].update(base_field_point=True), 'only as false'),
+                (lambda m: m['rows'][0].update(base_field_point=False), 'only a T-PT1 row'),
+                (lambda m: m['rows'][new].update(replaces='nowhere'), 'not marked'),
+                (lambda m: m['rows'][new].update(split='confirmation'), 'same split'),
+                (lambda m: m['rows'][new].update(base_field_point=False), 'only a T-PT1 row|with a point'),
+                (lambda m: renamed(m, 'poseidon2-rf2-rp2-s1'), 'never s1'),
+                (lambda m: renamed(m, 'poseidon2-rf2-rp1-s6'), 'same shape'),
+                (lambda m: renamed(m, 'poseidon2-rf2-rp2-s0'), 'later seed')]:
+            m = copy.deepcopy(self.m)
+            change(m)
+            with self.assertRaisesRegex(ValueError, message):
+                cm.validate(m)
+
     # The H rows are the M34 panel's construction: at the panel's field the digests agree.
     def test_chandrasekhar_rows_follow_the_panel(self):
         catalog = json.loads((ROOT / 'research/m34-public-corpus/catalog.json').read_text())

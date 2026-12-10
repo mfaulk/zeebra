@@ -24,6 +24,15 @@ manifest and tiers*, has the commands.
 - **The permutation rows** (`"kind": "permutation"`) are reduced-round Poseidon2 and Feistel-MiMC
   CICO systems written by `tools/permutation_corpus.py`. Each is below the best published attack on
   its model; `docs/research/crypto-corpus-families.md` names the attack and its source.
+- **A `T-PT1` permutation row may have no base-field point** (#1827). The rows are CICO slices,
+  not planted, so a seed's variety can have no point over its field (probability about 1/e).
+  Such a row stays here under its id, marked `"base_field_point": false`, and is scored
+  `no-base-field-point`, the time to decide; it enters no point-time figure. The P row of that
+  shape is then the next seed with a point, s2, then s3, …, never s1, which is the confirmation
+  seed, and it names the row it `"replaces"`. The choice reads existence only
+  (`docs/MILESTONE-SOLVING-AT-SCALE.md` §5); `check` enforces the shape of the rule.
+  `pt-poseidon2-rf2-rp2-s0@koalabear` has none and s6 replaces it
+  (`docs/research/koalabear-point-seeds.md`).
 - **The MinRank rows** are public gamba fixtures under GPL-3.0. The manifest holds their revision,
   SHA-256 and digest, not their equations. Their parameters are the file name's;
   `docs/research/minrank-fixtures.md` says what they mean (#1451).
