@@ -1113,6 +1113,123 @@ mod tests {
         }
     }
 
+    // #1828's count: the certificate's forward product against the sequence's transpose product
+    // on the same operator, and the two ways to split the forward product over a team, per call
+    // at each team size. `summed` is `apply_on`, each member scattering its column block into its
+    // own buffer; `row-major` is a copy of the operator held by rows, whose transpose product is
+    // the forward product, split as the sequence's is. Operators shaped like Katsura-13 and -14's
+    // at 2^64 - 353 (29% of the columns dense, the rest unit vectors) and Poseidon2 R_P = 2's at
+    // Goldilocks. Release only; prints a table.
+    //
+    // cargo test --release --lib -- --ignored --nocapture forward_team_timing
+    #[test]
+    #[ignore = "measurement; run in release"]
+    fn forward_team_timing() {
+        use crate::fields::{Zp18446744069414584321, Zp18446744073709551263};
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+
+        fn time(reps: usize, mut f: impl FnMut()) -> f64 {
+            let mut samples: Vec<f64> = (0..5)
+                .map(|_| {
+                    let clock = std::time::Instant::now();
+                    for _ in 0..reps {
+                        f();
+                    }
+                    clock.elapsed().as_nanos() as f64 / reps as f64
+                })
+                .collect();
+            samples.sort_by(f64::total_cmp);
+            samples[2]
+        }
+
+        fn read<G: FiniteField>(name: &str, op: &MultiplicationOperator<G>, rng: &mut StdRng) {
+            let dimension = op.dimension();
+            let mut rows: Vec<Vec<(usize, G)>> = vec![Vec::new(); dimension];
+            for j in 0..dimension {
+                for (k, value) in op.column_entries(j) {
+                    rows[k].push((j, value));
+                }
+            }
+            let mut builder = OperatorBuilder::<G>::new(dimension, OperatorStorage::Adaptive);
+            for row in rows {
+                builder.push_reduced(row);
+            }
+            let by_rows = builder.finish();
+            let cells = op.stored_cells() + op.standard_columns();
+            let v: Vec<G> = (0..dimension).map(|_| G::random(&mut *rng)).collect();
+            assert_eq!(by_rows.apply_transpose(&v), op.apply(&v));
+            let reps = (300_000_000 / cells).clamp(10, 2_000);
+            let transpose = time(reps, || drop(std::hint::black_box(op.apply_transpose(&v))));
+            let forward = time(reps, || drop(std::hint::black_box(op.apply(&v))));
+            println!(
+                "{name},{dimension},{cells},{},{},1,{:.3},{:.3},,",
+                op.stored_bytes(),
+                by_rows.stored_bytes(),
+                transpose / cells as f64,
+                forward / cells as f64,
+            );
+            for workers in [2, 4, 8, 10, 14] {
+                let blocks = op.transpose_blocks(workers);
+                let row_blocks = by_rows.transpose_blocks(workers);
+                assert_eq!(op.apply_on(&v, &blocks), op.apply(&v));
+                let summed = time(reps, || {
+                    drop(std::hint::black_box(op.apply_on(&v, &blocks)))
+                });
+                let row_major = time(reps, || {
+                    drop(std::hint::black_box(
+                        by_rows.apply_transpose_on(&v, &row_blocks),
+                    ))
+                });
+                println!(
+                    "{name},{dimension},{cells},,,{workers},,,{:.2},{:.2}",
+                    forward / summed,
+                    forward / row_major,
+                );
+            }
+        }
+
+        fn dense_like<G: FiniteField>(
+            dimension: usize,
+            rng: &mut StdRng,
+        ) -> MultiplicationOperator<G> {
+            let mut builder = OperatorBuilder::<G>::new(dimension, OperatorStorage::Adaptive);
+            for j in 0..dimension {
+                if rng.gen_range(0..100) < 29 {
+                    builder
+                        .push_reduced((0..dimension).map(|k| (k, G::random(&mut *rng))).collect());
+                } else {
+                    builder.push_standard(rng.gen_range(0..dimension));
+                }
+                let _ = j;
+            }
+            builder.finish()
+        }
+
+        let mut rng = StdRng::seed_from_u64(1828);
+        println!("row,dimension,cells,bytes,row_major_bytes,workers,transpose_ns_per_cell,forward_ns_per_cell,summed_speedup,row_major_speedup");
+        let k13 = dense_like::<Zp18446744073709551263>(4_096, &mut rng);
+        read("katsura-13-like", &k13, &mut rng);
+        let k14 = dense_like::<Zp18446744073709551263>(8_192, &mut rng);
+        read("katsura-14-like", &k14, &mut rng);
+        let mut builder =
+            OperatorBuilder::<Zp18446744069414584321>::new(2_401, OperatorStorage::Adaptive);
+        for j in 0..2_401 {
+            if j % 4 == 0 {
+                builder.push_standard(rng.gen_range(0..2_401));
+            } else {
+                let mut rows: Vec<usize> = (0..316).map(|_| rng.gen_range(0..2_401)).collect();
+                rows.sort_unstable();
+                rows.dedup();
+                builder.push_reduced(
+                    rows.into_iter()
+                        .map(|k| (k, Zp18446744069414584321::random(&mut rng)))
+                        .collect(),
+                );
+            }
+        }
+        read("poseidon2-rp2-like", &builder.finish(), &mut rng);
+    }
+
     // Transposed application rejects a coordinate vector from a different space.
     #[test]
     #[should_panic(expected = "coordinate vector")]
