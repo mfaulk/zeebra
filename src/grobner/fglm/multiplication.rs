@@ -1036,7 +1036,6 @@ mod tests {
                 forward / cells as f64,
             );
             for workers in [2, 4, 8, 10, 14] {
-                let blocks = op.transpose_blocks(workers);
                 let row_blocks = by_rows.transpose_blocks(workers);
                 assert_eq!(op.apply_on(&v, workers), op.apply(&v));
                 let summed = time(reps, || {
