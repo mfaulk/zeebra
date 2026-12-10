@@ -27,6 +27,29 @@ fn poly_strategy<const N: usize, F: FiniteField + Arbitrary>(
         })
 }
 
+/// The orders a random reduction at `N` variables is drawn under, chosen so its cost is bounded.
+///
+/// Under a graded order a reduction never raises the degree, so the work is bounded by the
+/// monomials below the dividend's degree. Under lex it is bounded only at one or two variables:
+/// at three or more a reducer can trade one unit of `x_1` for a power of `x_2` that is itself
+/// reduced into a higher power of `x_3`, and so on. With `Monomial`'s 0..=16 exponents, the
+/// divisors of one 4-variable draw take the single monomial `x_1^15 x_2^5 x_3 x_4` to a remainder
+/// of 196,214 terms of total degree 8,558, a minute of release-build time on a laptop (#1749).
+/// The reduction terminates; it is the order, not a bug. Capping the exponents does not help: it
+/// makes leading monomials divide more often, which makes the swell more common.
+fn random_reduction_orders(variables: usize) -> &'static [MonomialOrder] {
+    const ALL: [MonomialOrder; 3] = [
+        MonomialOrder::Lexicographic,
+        MonomialOrder::GradedLexicographic,
+        MonomialOrder::GradedReverseLexicographic,
+    ];
+    if variables <= 2 {
+        &ALL
+    } else {
+        &ALL[1..]
+    }
+}
+
 // TODO: Proptest that Zero is the additive identity.
 
 // TODO: test Neg
@@ -433,10 +456,14 @@ proptest! {
 /// `partition_point`. An off-by-one there would drop or duplicate exactly one term, and
 /// `multi_div_rem` — which reduces by rebuilding polynomials and never calls
 /// `subtract_shifted` — is the independent oracle that would catch it.
+///
+/// The draws are deterministic, and lex is drawn only at one and two variables
+/// (`random_reduction_orders`): with a fresh seed on every run and lex at every arity, one run
+/// spent more than 14 minutes on a single draw and the draw could not be replayed (#1749).
 #[test]
 fn test_normal_form_agrees_with_multi_div_rem_on_random_input() {
     fn case<const N: usize, F: FiniteField + Arbitrary>() {
-        let mut runner = TestRunner::default();
+        let mut runner = TestRunner::deterministic();
         runner
             .run(
                 &(
@@ -448,14 +475,12 @@ fn test_normal_form_agrees_with_multi_div_rem_on_random_input() {
                     if divisors.is_empty() {
                         return Ok(());
                     }
-                    for order in [
-                        MonomialOrder::Lexicographic,
-                        MonomialOrder::GradedLexicographic,
-                        MonomialOrder::GradedReverseLexicographic,
-                    ] {
+                    for &order in random_reduction_orders(N) {
                         prop_assert_eq!(
                             dividend.normal_form(&divisors, order),
-                            dividend.multi_div_rem(&divisors, order).1
+                            dividend.multi_div_rem(&divisors, order).1,
+                            "{}",
+                            order.name()
                         );
                     }
                     Ok(())
@@ -927,7 +952,7 @@ for_each_field!(
 #[test]
 fn test_counting_does_not_change_the_normal_form() {
     fn case<const N: usize, F: FiniteField + Arbitrary>() {
-        let mut runner = TestRunner::default();
+        let mut runner = TestRunner::deterministic();
         runner
             .run(
                 &(
@@ -939,11 +964,7 @@ fn test_counting_does_not_change_the_normal_form() {
                     if divisors.is_empty() {
                         return Ok(());
                     }
-                    for order in [
-                        MonomialOrder::Lexicographic,
-                        MonomialOrder::GradedLexicographic,
-                        MonomialOrder::GradedReverseLexicographic,
-                    ] {
+                    for &order in random_reduction_orders(N) {
                         let plain = dividend.normal_form(&divisors, order);
                         let (counted, _) = dividend.normal_form_counted(&divisors, order);
                         prop_assert_eq!(&plain, &counted);
@@ -1015,7 +1036,7 @@ fn test_the_counters_separate_swell_from_scan_length() {
 #[test]
 fn test_the_merge_regions_partition_the_rewritten_terms() {
     fn case<const N: usize, F: FiniteField + Arbitrary>() {
-        let mut runner = TestRunner::default();
+        let mut runner = TestRunner::deterministic();
         runner
             .run(
                 &(
@@ -1027,7 +1048,7 @@ fn test_the_merge_regions_partition_the_rewritten_terms() {
                     if divisors.is_empty() {
                         return Ok(());
                     }
-                    for order in ALL_ORDERS {
+                    for &order in random_reduction_orders(N) {
                         let (_, c) = dividend.normal_form_counted(&divisors, order);
                         prop_assert_eq!(
                             c.terms_below_window + c.terms_in_merge_span + c.terms_above_window,

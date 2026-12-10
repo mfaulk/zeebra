@@ -108,7 +108,10 @@ CI runs the tests under [cargo-nextest](https://nexte.st) rather than the built-
 gives a process per test instead of a thread per test: a test that aborts or segfaults is reported
 as that one test failing instead of taking the whole binary's results down with it. `--profile ci`
 comes from `.config/nextest.toml` and turns off fail-fast, so a run reports every failure rather
-than stopping at the first. `cargo test` remains fine for local use; to match CI exactly:
+than stopping at the first. It also kills a test at 20 minutes and fails it by name, as the `pr`
+and `nightly` profiles do, so a hang ends the run instead of holding it (#1749); a hand run of a
+longer `#[ignore]`d study goes through `cargo test`. `cargo test` remains fine for local use; to
+match CI exactly:
 
 ```sh
 cargo install cargo-nextest --locked
