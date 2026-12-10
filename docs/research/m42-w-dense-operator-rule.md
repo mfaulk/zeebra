@@ -44,7 +44,7 @@ Both routes are counted in operations of length `D` (a row operation of the clas
 | `pquad-10-1` | 65537 | 16 | 0.13 | 0.61 | 0.11 | 0.035 |
 | `pquad-11-1` | 65537 | 16 | 0.80 | 4.88 | 0.083 | 0.035 |
 
-The 1- and 4-worker rows of Katsura-13 and the Katsura-14 row are M41 F's (`m41-f-conversion-ladder.md` §3). The credit is `(N − 1) · c / (4 · b)` for `b` border workers: a quarter of the last operator's cells for each other operator. It is 0.15–0.88 of what each of the nine rows paid, so it never credits the classical route with a saving it did not have.
+The 1- and 4-worker rows of Katsura-13 and the Katsura-14 row are M41 F's (`m41-f-conversion-ladder.md` §3). The credit is `(N − 1) · c / (4 · b)` for `b` border workers: a quarter of the last operator's cells for each other operator. It is 0.15–0.88 of what each of the nine rows paid, so on these rows it never charges the classical route for more than it spent.
 
 ## 3. The rule
 
@@ -80,7 +80,7 @@ With no credit the cuts are 1/6, 1/3 and 0.40 at teams of 1, 8 and 16, and 1/2 i
 | `katsura-11`, 65537 | 1.16 | 0.73 | 1.14 |
 | Poseidon2 R_P = 2, KoalaBear | 1.22 | 0.41 | 0.50 |
 
-At 65537 the rates agree and the count predicts the times. At 2⁶⁴ − 353 a product cell costs about half a walk element, so the count understates the Wiedemann route there; at KoalaBear it overstates it. The rule carries no rate term: one would be a constant per field and machine, and the team's margin makes it unnecessary on the conversion rows.
+At 65537 the rates agree and the count predicts the times. At 2⁶⁴ − 353 a product cell costs about half a walk element, so the count overcharges the Wiedemann route there; at KoalaBear a cell costs twice an element, and it undercharges it. The rule carries no rate term: one would be a constant per field and machine, and the team's margin makes it unnecessary on the conversion rows.
 
 ## 4. What the rule decides, against the faster route
 
@@ -98,7 +98,7 @@ Conversion seconds (`fglm_ns`), the faster forced route in bold.
 | `katsura-12`, 65537 | 2,048 | 0.297 | 1 | 16 | classical | classical | 8.755 | **8.682** | 1.01 |
 | `pquad-10-1`, 65537 | 1,024 | 0.246 | 1 | 16 | Wiedemann | classical | **0.787** | 0.898 | 1.00 |
 | `pquad-11-1`, 65537 | 2,048 | 0.226 | 1 | 16 | Wiedemann | classical | **5.801** | 5.961 | 1.00 |
-| Poseidon2 R_P = 2, KoalaBear | 729 | 0.226 | 2 | 8 | Wiedemann | classical | **0.254** | 0.254 | 1.06 |
+| Poseidon2 R_P = 2, KoalaBear | 729 | 0.226 | 2 | 8 | Wiedemann | classical | **0.2535** | 0.2542 | 1.06 |
 | Poseidon2 R_P = 2, Goldilocks | 2,401 | 0.107 | 8 | 8 | Wiedemann | Wiedemann | 10.94 | **3.33** | 0.97 |
 | Feistel-MiMC 9 rounds, 2⁶⁴ − 59 | 19,683 | 0.0001 | 1 | 8 | Wiedemann | Wiedemann | not run | **7.30** | 1.05 |
 
@@ -129,7 +129,7 @@ Conversion seconds (`fglm_ns`), the faster forced route in bold.
 
 ## 6. Both routes forced on the conversion rows
 
-`m34_matrix --task lex --stages` under the discovery tier (30 minutes, 64 GiB). Arms: **default** is the library as shipped (quarter rule, sequence on one thread); **classical** and **Wiedemann** force the route; **count** is `adaptive` under the operation count. Wiedemann and count run the sequence on a team of the cell's workers; **serial** leaves it on one thread. Seconds; peak RSS in GiB.
+`m34_matrix --task lex --stages` under the discovery tier (30 minutes, 64 GiB). Arms: **default** is the library as shipped (quarter rule, sequence on one thread); **classical** and **Wiedemann** force the route; **count** is `adaptive` under the operation count. Wiedemann and count run the sequence on a team of the cell's workers; **serial** leaves it on one thread. Seconds; peak RSS in GiB. Katsura-13's default cells carried the team flag, which the quarter rule declines before reading (the records' README).
 
 | Row | Workers | Arm | Route | Call | Basis | Conversion | Operators | Sequence | Certificate | Walk | Peak RSS |
 |---|--:|---|---|--:|--:|--:|--:|--:|--:|--:|--:|
