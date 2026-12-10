@@ -352,6 +352,10 @@ assert_eq!((a * a).value(), 1);
   the type while the first call runs. Setting it at program start satisfies that.
 - **Canonical residues**, so `ZERO` and `ONE` are constants under every modulus, including 2.
   Multiplication reduces by Barrett, with a reciprocal computed when the modulus is set.
+- **Branch-free corrections.** With the modulus a load, not a constant, LLVM's x86 back end
+  compiled each `x >= p` correction to a branch that mispredicts on random residues: Cyclic-7 ran
+  2.5x slower than over the const-generic fields on x86-64, though level on AArch64 (#1742). The
+  corrections use `std::hint::select_unpredictable`, which keeps them as `cmov`.
 - **Both elimination lanes** take their modulus at run time, so F4's dense kernels serve it as
   they serve `PrimeFieldElement32<P>`.
 
