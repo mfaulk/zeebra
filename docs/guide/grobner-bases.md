@@ -846,6 +846,15 @@ sequence, the lex basis and every counter are the serial path's at every count. 
 50,000 of the operator's cells, so an operator under 100,000 stays on the calling thread, as does
 a field that does not prove `Send + Sync` through `FiniteField::run_concurrent` (#1779).
 
+`FglmOptions::dense_operator_rule` selects the test by which `Adaptive` declines a dense last
+operator. `DenseOperatorRule::QuarterDense`, the default in every preset, is the quarter above.
+`DenseOperatorRule::OperationCount` (#1233) compares the two routes' counted operations instead.
+With `c` the operator's stored cells plus unit columns, Wiedemann costs `c · (1 + 4 / team)` rows
+of length `D` on a `wiedemann_workers` team of two or more and `3c` on one thread; the classical
+walk costs `D² / 2`, plus `(N − 1) · c / 4` shared over the border batch's workers for the
+operators only it builds. The route changes and the lex basis does not. The derivation and the
+reads are in [`m42-w-dense-operator-rule.md`](../research/m42-w-dense-operator-rule.md).
+
 Both routes enforce `max_span_entries` and `max_span_bytes` before allocating their dependence
 workspace. Wiedemann checks a conservative linear allowance, recorded as
 `memory.krylov_workspace_cells` and `memory.krylov_workspace_bytes`; classical fallback checks the

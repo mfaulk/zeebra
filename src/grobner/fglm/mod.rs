@@ -48,8 +48,9 @@ pub use incremental_span::{Dependence, IncrementalSpan};
 pub use module_census::{module_census, ModuleCensus};
 pub use multiplication::MultiplicationOperator;
 pub use options::{
-    largest_quotient_dimension_within, ConversionStrategy, FglmOptions, OperatorConstruction,
-    OperatorStorage, RECOMMENDED_MAX_QUOTIENT_DIMENSION, RECOMMENDED_MAX_SPAN_ENTRIES,
+    largest_quotient_dimension_within, ConversionStrategy, DenseOperatorRule, FglmOptions,
+    OperatorConstruction, OperatorStorage, RECOMMENDED_MAX_QUOTIENT_DIMENSION,
+    RECOMMENDED_MAX_SPAN_ENTRIES,
 };
 pub use quotient_algebra::{QuotientAlgebra, QuotientStatistics};
 pub use quotient_basis::{classify_ideal, krull_dimension, IdealClass, QuotientBasis};

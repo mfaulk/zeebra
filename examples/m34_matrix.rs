@@ -217,6 +217,12 @@
 //! `--border-ceiling SIZE` (#1778, opt-in) then replaces the border batch's limits with those
 //! `ResourcePolicy::border_batch` derives from `SIZE`: a quarter of it for the closures live at
 //! once, each closure's caps, and closures built as `ClosureRows::Multipliers`.
+//! `--conversion classical|adaptive|wiedemann` (#1233, M42 package W) sets
+//! `FglmOptions::conversion_strategy`, which forces a conversion route; `--dense-operator-rule
+//! quarter|operations` sets `FglmOptions::dense_operator_rule`, the test `adaptive` declines a
+//! dense last operator by. Without them the library default stands. `--stages` reports
+//! `span_row_operations`, `normal_form_calls` and `operator_cells`, the counts that rule is
+//! derived from.
 //!
 //! `--carry` (#1076, M35 plan §7.3 arms 4 and 5) sets `SignatureResearch::carry` on the `sig` arm: once
 //! signature degree `D` is finished, the run stops and conventional F4 finishes it on the same
@@ -249,10 +255,10 @@ use zeebra::{
     },
     grobner::{
         f4_columns_reported, f4_monte_carlo, f4_reported, fglm_to_lex_with_control,
-        solve_from_lex_basis, ColumnBasis, F4Diagnostics, F4Lanes, F4Limits, F4Options, F4Pairs,
-        F4Parallel, F4Reduction, F4Statistics, F4Verification, FglmControl, FglmOptions,
-        GradedEngine, HilbertSelection, MonteCarloZeros, ParallelForward, ParallelSymbolic,
-        SolveOptions, SolveOutcome, SolveStages,
+        solve_from_lex_basis, ColumnBasis, ConversionStrategy, DenseOperatorRule, F4Diagnostics,
+        F4Lanes, F4Limits, F4Options, F4Pairs, F4Parallel, F4Reduction, F4Statistics,
+        F4Verification, FglmControl, FglmOptions, GradedEngine, HilbertSelection, MonteCarloZeros,
+        ParallelForward, ParallelSymbolic, SolveOptions, SolveOutcome, SolveStages,
     },
     util::{peak_resident_bytes, Json, Sha256},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -319,6 +325,10 @@ struct Args {
     wiedemann_workers: usize,
     /// `--border-ceiling`, in bytes; `None` keeps the border batch as the flags above leave it.
     border_ceiling: Option<usize>,
+    /// `--conversion`; `None` keeps the library default.
+    conversion: Option<ConversionStrategy>,
+    /// `--dense-operator-rule`; `None` keeps the library default.
+    dense_operator_rule: Option<DenseOperatorRule>,
     /// `--carry`: continue (true) or restart, and the boundary degree (`None` for `@fall`).
     carry: Option<(bool, Option<u64>)>,
     task: Task,
@@ -662,6 +672,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         conversion_bytes: None,
         wiedemann_workers: 1,
         border_ceiling: None,
+        conversion: None,
+        dense_operator_rule: None,
         carry: None,
         task: Task::GrevlexBasis,
         seed: None,
@@ -750,6 +762,21 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--wiedemann-workers" => {
                 a.wiedemann_workers = value()?.parse().map_err(|_| "--wiedemann-workers")?
+            }
+            "--conversion" => {
+                a.conversion = Some(match value()?.as_str() {
+                    "classical" => ConversionStrategy::Classical,
+                    "adaptive" => ConversionStrategy::Adaptive,
+                    "wiedemann" => ConversionStrategy::Wiedemann,
+                    _ => return Err("--conversion".into()),
+                })
+            }
+            "--dense-operator-rule" => {
+                a.dense_operator_rule = Some(match value()?.as_str() {
+                    "quarter" => DenseOperatorRule::QuarterDense,
+                    "operations" => DenseOperatorRule::OperationCount,
+                    _ => return Err("--dense-operator-rule".into()),
+                })
             }
             "--conversion-mb" => {
                 let mb: usize = value()?.parse().map_err(|_| "--conversion-mb")?;
@@ -1956,6 +1983,12 @@ fn fglm_options(args: &Args) -> FglmOptions {
     if let Some(dimension) = args.conversion_dimension {
         options.max_quotient_dimension = dimension;
     }
+    if let Some(strategy) = args.conversion {
+        options.conversion_strategy = strategy;
+    }
+    if let Some(rule) = args.dense_operator_rule {
+        options.dense_operator_rule = rule;
+    }
     if let Some(bytes) = args.conversion_bytes {
         options.max_operator_bytes = bytes;
         options.max_span_bytes = bytes;
@@ -2021,6 +2054,12 @@ fn finish_task<const N: usize, F: KnownOrder>(
                 ),
                 ("unit_columns", Json::size(stats.border.standard_columns)),
                 ("operator_bytes", Json::size(stats.memory.operator_bytes)),
+                ("operator_cells", Json::size(stats.memory.operator_cells)),
+                (
+                    "normal_form_calls",
+                    Json::size(stats.border.normal_form_calls),
+                ),
+                ("span_row_operations", Json::size(stats.span_row_operations)),
                 ("wiedemann_attempts", Json::size(stats.wiedemann_attempts)),
                 ("wiedemann_products", Json::size(stats.wiedemann_products)),
                 (
@@ -3815,6 +3854,31 @@ mod tests {
         );
     }
 
+    /// #1233: `--conversion` and `--dense-operator-rule` set the conversion strategy and the
+    /// dense-operator rule, and without them the library default stands.
+    #[test]
+    fn conversion_route_flags_set_the_strategy_and_the_rule() {
+        for (flag, strategy) in [
+            ("classical", ConversionStrategy::Classical),
+            ("adaptive", ConversionStrategy::Adaptive),
+            ("wiedemann", ConversionStrategy::Wiedemann),
+        ] {
+            let set = fglm_options(&args(&["--conversion", flag]).unwrap());
+            assert_eq!(set.conversion_strategy, strategy);
+            assert_eq!(set.dense_operator_rule, DenseOperatorRule::QuarterDense);
+        }
+        let set = fglm_options(&args(&["--dense-operator-rule", "operations"]).unwrap());
+        assert_eq!(set.dense_operator_rule, DenseOperatorRule::OperationCount);
+        assert_eq!(
+            set.with_dense_operator_rule(DenseOperatorRule::QuarterDense),
+            FglmOptions::default()
+        );
+        let quarter = fglm_options(&args(&["--dense-operator-rule", "quarter"]).unwrap());
+        assert_eq!(quarter, FglmOptions::default());
+        assert!(args(&["--conversion", "fast"]).is_err());
+        assert!(args(&["--dense-operator-rule", "half"]).is_err());
+    }
+
     /// #1200: BabyBear and KoalaBear records solve, not refuse.
     #[test]
     fn thirty_one_bit_ao_primes_are_instantiated() {
@@ -4036,6 +4100,8 @@ mod tests {
                     conversion_bytes: None,
                     wiedemann_workers: 1,
                     border_ceiling: None,
+                    conversion: None,
+                    dense_operator_rule: None,
                     carry: None,
                     task: Task::GrevlexBasis,
                     seed: None,
