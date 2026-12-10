@@ -196,11 +196,19 @@ fn add<const N: usize, F: FiniteField>(
 mod tests {
     use super::*;
     use crate::{
-        fields::{Zp31, Zp32003},
+        fields::Zp32003,
+        grobner::{
+            f4::F4Options,
+            sigf4::{dispatch::signature_options, SigF4Options},
+        },
+    };
+    // The engine runs read the planted generator, which `external-runners` compiles.
+    #[cfg(feature = "external-runners")]
+    use crate::{
+        fields::Zp31,
         grobner::{
             benchmark_systems::{eco, katsura},
-            f4::F4Options,
-            sigf4::{dispatch::signature_options, sig_f4_reported, SigF4Options, SigF4Statistics},
+            sigf4::{sig_f4_reported, SigF4Statistics},
         },
         KnownOrder, MultivariatePolynomial,
     };
@@ -208,6 +216,7 @@ mod tests {
     const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
     /// The engine with the switch on, against the same engine with it off.
+    #[cfg(feature = "external-runners")]
     fn both<const N: usize, F: KnownOrder>(
         system: &[MultivariatePolynomial<N, F>],
     ) -> (SigF4Statistics, SigF4Statistics) {
