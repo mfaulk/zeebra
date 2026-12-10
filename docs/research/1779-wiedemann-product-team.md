@@ -1,6 +1,6 @@
 # The Wiedemann scalar sequence's product on a team (#1779)
 
-**Verdict:** adopted. Each transpose product of the scalar sequence is split into contiguous column blocks of about equal work, one per team member, at 50,000 operator cells a member; the sequence, the lex basis and every counter are the serial path's.
+**Verdict:** pending: built behind a switch, off by default; adoption waits for M42's frozen baseline (plan §6, S's adoption). Each transpose product of the scalar sequence is split into contiguous column blocks of about equal work, one per team member, at 50,000 operator cells a member; the sequence, the lex basis and every counter are the serial path's.
 
 **Status:** laptop stage done, 2026-12-09. Poseidon2 R_F = 2, R_P = 2 at Goldilocks: the sequence goes from 3.8 s on one worker to 0.84–1.2 s on 4–14, lex digest and product count unchanged. The R_P = 3 read on the bench host (the issue's done-when) is not taken here.
 
@@ -8,7 +8,7 @@
 
 ## What changed
 
-`MultiplicationOperator::apply_transpose` computes each output entry as one column's dot product with the input, so its entries are independent. `transpose_blocks(workers)` cuts the columns once per sequence into at most `workers` contiguous ranges of about equal cost (a column costs its stored cells, and at least one), and `apply_transpose_on` runs each range on one member of `util::team::run`, the calling thread included, and concatenates. Every entry is the arithmetic of the serial path, so the result is bit-identical at every count. `FglmOptions::wiedemann_workers` (16 recommended, 1 in `unbounded` and `baseline`) asks for the team; `product_workers` caps it at the available parallelism and at one member per `CELLS_PER_WORKER` = 50,000 operator cells.
+`MultiplicationOperator::apply_transpose` computes each output entry as one column's dot product with the input, so its entries are independent. `transpose_blocks(workers)` cuts the columns once per sequence into at most `workers` contiguous ranges of about equal cost (a column costs its stored cells, and at least one), and `apply_transpose_on` runs each range on one member of `util::team::run`, the calling thread included, and concatenates. Every entry is the arithmetic of the serial path, so the result is bit-identical at every count. `FglmOptions::wiedemann_workers` (1, off, in every preset until M42's adoption read) asks for the team; `product_workers` caps it at the available parallelism and at one member per `CELLS_PER_WORKER` = 50,000 operator cells.
 
 ## The gate
 
@@ -27,7 +27,7 @@ A member is a thread spawned per product, tens of microseconds. More members tha
 
 ## End to end
 
-`m34_matrix --task point --stages --engine adaptive` on `pt-poseidon2-rf2-rp2-s0@goldilocks` (D = 2,401, 566,436 operator entries), with `--workers` now also setting `wiedemann_workers`:
+`m34_matrix --task point --stages --engine adaptive` on `pt-poseidon2-rf2-rp2-s0@goldilocks` (D = 2,401, 566,436 operator entries), with `wiedemann_workers` equal to `--workers` (at the measured commit `--workers` set both; the merged harness takes `--wiedemann-workers N`):
 
 | Workers | Sequence (s) | Conversion (s) | Products | Lex basis SHA-256 | Point |
 |--:|--:|--:|--:|---|---|

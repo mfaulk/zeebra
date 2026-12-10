@@ -830,8 +830,8 @@ basis. Lower-degree recurrences, failed certification or insufficient workspace 
 classical walk; `conversion_route`, `wiedemann_attempts`, and `wiedemann_fallback` report the choice.
 A projection failure does not prove that the variable is nonseparating.
 
-`FglmOptions::wiedemann_workers` (16 in `recommended()`, 1 in `unbounded()` and `baseline()`)
-shares each of the scalar sequence's operator–vector products across a team, capped at the
+`FglmOptions::wiedemann_workers` (1, off, in every preset until M42's baseline is frozen and
+the read is taken against it) shares each of the scalar sequence's operator–vector products across a team, capped at the
 available parallelism. Each member computes a contiguous block of the product's entries, so the
 sequence, the lex basis and every counter are the serial path's at every count. A member needs
 50,000 of the operator's cells, so an operator under 100,000 stays on the calling thread, as does

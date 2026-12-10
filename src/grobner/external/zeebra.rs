@@ -1067,11 +1067,13 @@ mod tests {
         assert_eq!(options.parallel.forward, ParallelForward::Serial);
     }
 
-    // The conversion's two teams obey the worker budget too: the defaults ask for 16 (#1779).
+    // The conversion's two teams obey the worker budget too: the border batches' default asks
+    // for 16, and so may a caller's Wiedemann team (#1779).
     #[test]
     fn test_worker_limit_caps_the_conversion_teams() {
-        let solver = ZeebraSolver::new();
-        assert!(solver.fglm_options.wiedemann_workers > 1);
+        let solver = ZeebraSolver::new().with_fglm_options(
+            crate::grobner::fglm::FglmOptions::default().with_wiedemann_workers(16),
+        );
         assert!(solver.fglm_options.border_batch.workers > 1);
         let one = solver.fglm_options_within(&limits().with_workers(1));
         assert_eq!(one.wiedemann_workers, 1);

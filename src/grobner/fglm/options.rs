@@ -378,7 +378,7 @@ impl FglmOptions {
             operator_construction: OperatorConstruction::BatchedBorder,
             operator_storage: OperatorStorage::Adaptive,
             border_batch: BorderBatch::recommended(),
-            wiedemann_workers: 16,
+            wiedemann_workers: 1,
             memory_ceiling: None,
         }
     }

@@ -12,7 +12,7 @@
 //!     [--no-column-scan] [--syzygy-levels] [--narrow-columns]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
-//!     [--conversion-dimension N] [--conversion-mb N]
+//!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
@@ -202,6 +202,8 @@
 //! and `point` convert under: `FglmOptions::max_quotient_dimension`, which caps the classical walk,
 //! and `N` MB (10^6 bytes) each for the operators and the span, with the entry caps lifted. The
 //! border batch's closure takes the same bytes at 16 an entry, in place of its fixed counts.
+//! `--wiedemann-workers N` (#1779, M42 package S) sets `FglmOptions::wiedemann_workers`, the
+//! team the Wiedemann route's scalar sequence shares each product across; default 1, off.
 //!
 //! `--carry` (#1076, M35 plan §7.3 arms 4 and 5) sets `SignatureResearch::carry` on the `sig` arm: once
 //! signature degree `D` is finished, the run stops and conventional F4 finishes it on the same
@@ -300,6 +302,8 @@ struct Args {
     conversion_dimension: Option<usize>,
     /// `--conversion-mb`, in bytes; `None` keeps the library default.
     conversion_bytes: Option<usize>,
+    /// `--wiedemann-workers`; 1 keeps the scalar sequence on the calling thread.
+    wiedemann_workers: usize,
     /// `--carry`: continue (true) or restart, and the boundary degree (`None` for `@fall`).
     carry: Option<(bool, Option<u64>)>,
     task: Task,
@@ -606,6 +610,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         memory_ceiling: None,
         conversion_dimension: None,
         conversion_bytes: None,
+        wiedemann_workers: 1,
         carry: None,
         task: Task::GrevlexBasis,
         seed: None,
@@ -690,6 +695,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--conversion-dimension" => {
                 a.conversion_dimension =
                     Some(value()?.parse().map_err(|_| "--conversion-dimension")?)
+            }
+            "--wiedemann-workers" => {
+                a.wiedemann_workers = value()?.parse().map_err(|_| "--wiedemann-workers")?
             }
             "--conversion-mb" => {
                 let mb: usize = value()?.parse().map_err(|_| "--conversion-mb")?;
@@ -1866,10 +1874,9 @@ fn process_cpu() -> Option<Duration> {
 
 /// FGLM's options under `--conversion-dimension` and `--conversion-mb`.
 fn fglm_options(args: &Args) -> FglmOptions {
-    // The scalar sequence's products take the call's `--workers` (#1779).
     let mut options = FglmOptions {
         measure_stages: args.stages,
-        wiedemann_workers: args.workers,
+        wiedemann_workers: args.wiedemann_workers,
         ..FglmOptions::default()
     };
     if let Some(bytes) = args.memory_ceiling {
