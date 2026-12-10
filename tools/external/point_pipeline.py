@@ -30,6 +30,7 @@ stages, so every arm's figure is the same whole route. An arm that cannot run a 
 """
 import argparse
 import ast
+import gzip
 import json
 import math
 import os
@@ -737,7 +738,8 @@ def main(argv=None):
                   f'| {row["mode"] or row["reason"]} |')
         return 0
     if a.command == 'table':
-        records = [json.loads(line) for path in a.records for line in Path(path).read_text().splitlines()
+        records = [json.loads(line) for path in a.records
+                   for line in (gzip.open(path, 'rt') if path.endswith('.gz') else open(path)).read().splitlines()
                    if line.strip()]
         print(table(records))
         return 0
