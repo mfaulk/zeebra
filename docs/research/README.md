@@ -42,7 +42,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (292)
+## Notes (293)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -253,6 +253,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [M41 laptop controls for square MQ, planted MQ, bilinear and Katsura conversion (#1443, #1449, #1450, #1452)](m41-laptop-controls.md) | #1443, #1449, #1450, #1452 | reference. |  |
 | [M41 M: per-worker memory at 64 workers (#1735)](m41-m-per-worker-memory.md) | #1735 | rejected. Per-worker state is 1–4% of peak RSS at 64 workers, under the 15% go | done, 2026-12-08. |
 | [M42 A: Z0, the baseline for point solving and the selected-tier rungs (#1804)](m42-a-z0.md) | #1804 | reference. Z0 is `610eb940`. The frozen baseline for P is grobx's exact lex pipeline at 8 workers on the four Poseidon2 rows of D ≈ 2,200–2,400 and on the GF(31) control, and Zeebra's own route (a gain, not a standing) on the control at 2³¹ − 1 and 2⁶⁴ − 59. No pipeline returns a point inside the discovery tier at D = 16,807 or on the AIR chain, and Feistel-MiMC has no base-field point. | baseline frozen, 2026-12-10. |
+| [M42 R: the pinned adoption read of the row-sized rules (#1805)](m42-r-adoption.md) | #1805 | adopted: `sparse_high_degree`, `narrow_by_terms` and `resident_live_share` on by default (#1846). On all seven panel rows at 1, 8, 16 and 32 workers the dispatcher is within 1.08× of the fastest forced route, against the gate's 1.10; no guard row is slower than 1.02× of Z0; every digest is Z0's; Poseidon2 R_P = 3 takes 119.7 s at 32 workers where Z0 took 538.3 s. | read done, 2026-12-10. |
 | [M42 R: dispatcher rules sized to the row (#1805)](m42-r-row-sized-rules.md) | #1805 | pending. Three rules are supported by development reads and wait for the pinned | development reads done, 2026-12-10; nothing is a default. |
 | [M42 S: the classical walk's dependence stage, counted and split (#1779)](m42-s-dependence-stage.md) | #1779 | pending: the go rule passes and the build is in behind a switch, off by default. 77–82% of the stage is two matrix-vector products whose output cells are independent. `FglmOptions::dependence_workers` runs them on a team; on development reads the stage takes 0.26–0.37 of its one-thread time at 8 and 16 workers on Katsura-12 and -13, with the lex basis and every counter unchanged. No pinned read was taken. | count, build and development reads done, 2026-12-10. |
 | [M42 T: the idle-time instrument (#1798)](m42-t-idle-time-instrument.md) | #1798 | reference. The instrument for package T's count; the count on the workstation rows | done, 2026-12-10. |
