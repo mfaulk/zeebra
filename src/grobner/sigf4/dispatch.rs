@@ -110,6 +110,16 @@ pub const SIGNATURE_SPARSE_MIN_DEGREE: u64 = 5;
 /// wins 5–10×, hold 100%.
 pub const SIGNATURE_SPARSE_DENSITY: u64 = 100;
 
+/// #1850: under [`SignatureTuning::bilinear_conventional`](super::SignatureTuning::bilinear_conventional)
+/// a bilinear input whose generators hold under this share of the variables on average
+/// (numerator, denominator) goes to the shipping F4
+/// ([`DispatchFeatures::partial_bilinear`]). Between the rows it was fitted on: the
+/// overdetermined Kipnis-Shamir rows hold 0.43-0.60 and conventional F4 won them 5-370x; the seeded
+/// bilinear family holds nearly all its variables per generator and the signature engine won
+/// it up to 11x, and two square Kipnis-Shamir rows hold 0.70-0.75 and the signature engine won
+/// them by up to 1.7x (`docs/research/1850-minrank-dispatch.md`).
+pub const SIGNATURE_BILINEAR_SHARE: (u64, u64) = (2, 3);
+
 /// Which engine the entry point ran, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -153,7 +163,7 @@ pub enum ShippingReason {
     /// the signature engine's attempt on this shape was slower than the shipping F4 on every
     /// measured row and abandoned on the largest.
     SparseHighDegree,
-    /// [`DispatchFeatures::bilinear`] under
+    /// [`DispatchFeatures::partial_bilinear`] under
     /// [`SignatureTuning::bilinear_conventional`](super::SignatureTuning::bilinear_conventional)
     /// (#1850).
     Bilinear,
@@ -204,6 +214,9 @@ pub struct DispatchFeatures {
     /// system is of this shape, and so are the Kipnis-Shamir and support-minors modellings of
     /// MinRank.
     pub bilinear: bool,
+    /// The variables each nonzero generator holds, summed over the generators (#1850). Over
+    /// `generators * variables` it is the share of the variables a generator holds on average.
+    pub generator_variables: usize,
 }
 
 impl DispatchFeatures {
@@ -221,6 +234,20 @@ impl DispatchFeatures {
     pub fn sparse_high_degree(&self) -> bool {
         self.min_nonlinear_degree >= SIGNATURE_SPARSE_MIN_DEGREE
             && (self.terms as u64).saturating_mul(SIGNATURE_SPARSE_DENSITY) < self.monomials
+    }
+
+    /// [`bilinear`](Self::bilinear), and a generator holds under
+    /// [`SIGNATURE_BILINEAR_SHARE`] of the variables on average
+    /// ([`generator_variables`](Self::generator_variables)). The Kipnis-Shamir modelling of an
+    /// overdetermined pencil is the shape: each equation holds the pencil's variables and one
+    /// column of the kernel block.
+    pub fn partial_bilinear(&self) -> bool {
+        let (numerator, denominator) = SIGNATURE_BILINEAR_SHARE;
+        self.bilinear
+            && (self.generator_variables as u64).saturating_mul(denominator)
+                < (self.generators as u64)
+                    .saturating_mul(self.variables as u64)
+                    .saturating_mul(numerator)
     }
 }
 
@@ -274,6 +301,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
             covered = [true; N];
         }
         unit = unit && p.terms().values().all(|c| *c == F::ONE);
+        let mut holds = [false; N];
         for m in p.terms().keys() {
             let mut support = m.exponents().iter().enumerate().filter(|(_, &e)| e > 0);
             match (support.next(), support.next()) {
@@ -284,9 +312,13 @@ pub fn signature_route<const N: usize, F: FiniteField>(
                 (Some((a, &1)), Some((b, &1))) if support.next().is_none() => blocks.apart(a, b),
                 _ => {}
             }
-            for (seen, &e) in used.iter_mut().zip(m.exponents()) {
+            for (seen, &e) in holds.iter_mut().zip(m.exponents()) {
                 *seen |= e > 0;
             }
+        }
+        features.generator_variables += holds.iter().filter(|&&h| h).count();
+        for (seen, held) in used.iter_mut().zip(holds) {
+            *seen |= held;
         }
         degrees.push(degree);
         features.max_degree = features.max_degree.max(degree);
@@ -326,7 +358,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Shipping(ShippingReason::WorkerCrossover)
     } else if options.signature.sparse_high_degree && features.sparse_high_degree() {
         SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
-    } else if options.signature.bilinear_conventional && features.bilinear {
+    } else if options.signature.bilinear_conventional && features.partial_bilinear() {
         SignatureRoute::Shipping(ShippingReason::Bilinear)
     } else {
         SignatureRoute::Signature

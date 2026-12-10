@@ -111,7 +111,8 @@ pub use shape_certificate::{shape_position_hypotheses, HypothesisGap, PurePower,
 pub use sigf4::{
     dispatch::{
         f4_signature, f4_signature_reported, signature_route, Cascade, DispatchFeatures,
-        ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_TERMS,
+        ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_BILINEAR_SHARE,
+        SIGNATURE_CROSSOVER_TERMS,
         SIGNATURE_CROSSOVER_VARIABLES, SIGNATURE_CROSSOVER_WIDE_WORKERS,
         SIGNATURE_CROSSOVER_WORKERS, SIGNATURE_MAX_DEGREE_SPREAD, SIGNATURE_MIN_VARIABLES,
         SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_TERMS, SIGNATURE_SMALL_TEAM_VARIABLES,
