@@ -23,6 +23,10 @@
 //!   product in it, so the lane's ratio splits into what delaying the reduction buys and what
 //!   the loop's shape buys. The three timed arms rotate their order every repetition.
 //!
+//! The batches are conventional F4's, the route the count's evidence was taken on. The default
+//! graded route is the signature engine, which reduces far fewer rows: the report carries that
+//! route's call time at one worker (`default_route_call_ns`) so the two are not confused.
+//!
 //! The lane arithmetic is [`wide`]: a 9-limb cell, unreduced 8-limb products, and one 5-round
 //! Montgomery reduction per read. Its bound is in `docs/research/bn254-reduction-count.md`.
 //! Public API only: the instrument adds nothing to the library.
@@ -37,7 +41,7 @@ use zeebra::{
     grobner::{
         benchmark_systems::katsura,
         f4::{f4_observed, BatchObserver, MacaulayMatrix, MonicBasis},
-        CriticalPair, F4Options, F4Parallel, ParallelForward, ParallelSymbolic,
+        f4_reported, CriticalPair, F4Options, F4Parallel, ParallelForward, ParallelSymbolic,
     },
     linalg::{
         reduce_rows_against_pivots_with,
@@ -163,12 +167,12 @@ mod wide {
         }
 
         /// The Montgomery form of a canonical residue.
-        pub fn to_montgomery(&self, canonical: &Limbs) -> Limbs {
+        pub fn montgomery(&self, canonical: &Limbs) -> Limbs {
             self.mul(canonical, &self.r_squared)
         }
 
         /// The canonical residue of a Montgomery form.
-        pub fn to_canonical(&self, montgomery: &Limbs) -> Limbs {
+        pub fn canonical(&self, montgomery: &Limbs) -> Limbs {
             self.mul(montgomery, &[1, 0, 0, 0])
         }
 
@@ -462,7 +466,7 @@ impl LanePivot {
             columns: entries.iter().map(|(c, _)| *c as u32).collect(),
             values: entries
                 .iter()
-                .map(|(_, v)| modulus.to_montgomery(&v.limbs()))
+                .map(|(_, v)| modulus.montgomery(&v.limbs()))
                 .collect(),
         }
     }
@@ -598,11 +602,11 @@ fn lane_forward<F: Wide>(
         .map(|row| {
             row.entries()
                 .iter()
-                .map(|(c, v)| (*c, modulus.to_montgomery(&v.limbs())))
+                .map(|(c, v)| (*c, modulus.montgomery(&v.limbs())))
                 .collect()
         })
         .collect();
-    let one = modulus.to_montgomery(&[1, 0, 0, 0]);
+    let one = modulus.montgomery(&[1, 0, 0, 0]);
     let mut convert = started.elapsed();
 
     let started = Instant::now();
@@ -646,8 +650,8 @@ fn lane_forward<F: Wide>(
             continue;
         };
         let scale = (residue != one).then(|| {
-            let inverse = F::from_limbs(modulus.to_canonical(&residue)).inverse();
-            modulus.to_montgomery(&inverse.limbs())
+            let inverse = F::from_limbs(modulus.canonical(&residue)).inverse();
+            modulus.montgomery(&inverse.limbs())
         });
         let mut pivot = LanePivot::default();
         for (later, cell) in cells.iter_mut().enumerate().take(tail).skip(column + 1) {
@@ -683,7 +687,7 @@ fn lane_forward<F: Wide>(
                     .columns
                     .iter()
                     .zip(&pivot.values)
-                    .map(|(c, v)| (*c as usize, F::from_limbs(modulus.to_canonical(v)))),
+                    .map(|(c, v)| (*c as usize, F::from_limbs(modulus.canonical(v)))),
             );
             SparseRow::from_sorted(entries).expect("columns ascend and no entry is zero")
         })
@@ -736,9 +740,9 @@ fn unit_costs<F: Wide>(reps: usize) -> UnitCosts {
 
     let raw: Vec<Limbs> = values
         .iter()
-        .map(|value| modulus.to_montgomery(&value.limbs()))
+        .map(|value| modulus.montgomery(&value.limbs()))
         .collect();
-    let multiplier = modulus.multiplier(&modulus.to_montgomery(&factor.limbs()));
+    let multiplier = modulus.multiplier(&modulus.montgomery(&factor.limbs()));
     let mut lane_cells: Vec<Cell> = raw.iter().map(wide::load).collect();
     let madd = unit_cost(reps, || {
         for (cell, value) in lane_cells.iter_mut().zip(black_box(&raw)) {
@@ -838,7 +842,11 @@ impl<const N: usize, F: Wide> BatchObserver<N, F> for Census {
 }
 
 fn options() -> F4Options {
-    F4Options::conventional().configured(|options| {
+    serial(F4Options::conventional())
+}
+
+fn serial(options: F4Options) -> F4Options {
+    options.configured(|options| {
         options.parallel = F4Parallel {
             forward: ParallelForward::Serial,
             symbolic: ParallelSymbolic::Serial,
@@ -871,6 +879,11 @@ fn run<const N: usize, F: Wide>(
     let costs = unit_costs::<F>(reps);
     let mut census = Census::new::<F>(reps);
     let (basis, _) = f4_observed(&system, ORDER, &options(), &mut census).expect("F4 completes");
+    let started = Instant::now();
+    let (default_basis, default_route) =
+        f4_reported(&system, ORDER, &serial(F4Options::recommended()));
+    let default_call = started.elapsed();
+    assert_eq!(default_basis.expect("the default route completes"), basis);
     let count = &census.count;
     let shipped = census.shipped.as_secs_f64();
     let products = count.products as f64;
@@ -921,6 +934,17 @@ fn run<const N: usize, F: Wide>(
             fl(1.0 - products * costs.field / shipped),
         ),
         ("ceiling", fl(ceiling(count, &costs, shipped))),
+        (
+            "default_route",
+            Json::string(
+                default_route
+                    .graded_route
+                    .map_or("none".to_string(), |dispatch| {
+                        format!("{:?}", dispatch.route)
+                    }),
+            ),
+        ),
+        ("default_route_call_ns", Json::nanos(default_call)),
         ("shape_control_ns", Json::nanos(census.shape)),
         ("lane_kernel_ns", Json::nanos(census.lane.kernel)),
         ("lane_convert_ns", Json::nanos(census.lane.convert)),
@@ -998,10 +1022,10 @@ mod tests {
         ]);
         for (a, b) in cases {
             let product = modulus.mul(
-                &modulus.to_montgomery(&a.limbs()),
-                &modulus.to_montgomery(&b.limbs()),
+                &modulus.montgomery(&a.limbs()),
+                &modulus.montgomery(&b.limbs()),
             );
-            assert_eq!(F::from_limbs(modulus.to_canonical(&product)), a * b);
+            assert_eq!(F::from_limbs(modulus.canonical(&product)), a * b);
         }
     }
 
@@ -1015,7 +1039,7 @@ mod tests {
     /// `start - sum(value * factor)` through one lane cell, against the field.
     fn lane_cell<F: Wide>(start: Option<F>, steps: &[(F, F)]) {
         let modulus = F::modulus();
-        let raw = |x: &F| modulus.to_montgomery(&x.limbs());
+        let raw = |x: &F| modulus.montgomery(&x.limbs());
         let mut cell = start.map_or([0; 9], |x| wide::load(&raw(&x)));
         let mut expected = start.unwrap_or(F::zero());
         for (value, factor) in steps {
@@ -1023,7 +1047,7 @@ mod tests {
             expected -= *value * *factor;
         }
         let read = modulus.read(&cell);
-        assert_eq!(F::from_limbs(modulus.to_canonical(&read)), expected);
+        assert_eq!(F::from_limbs(modulus.canonical(&read)), expected);
     }
 
     fn lane_cells<F: Wide>() {
@@ -1040,8 +1064,8 @@ mod tests {
         }
         // The largest product, `(p - 1) * (p - 1)` with the multiplier's residue at its largest
         // for factor one, into the largest load: the carry limb fills fastest.
-        lane_cell(Some(top::<F>()), &vec![(top(), F::ONE); 5_000]);
-        lane_cell(Some(top::<F>()), &vec![(top(), top()); 5_000]);
+        lane_cell(Some(top::<F>()), &[(top(), F::ONE); 5_000]);
+        lane_cell(Some(top::<F>()), &[(top(), top()); 5_000]);
     }
 
     // A lane cell read after any run of unreduced products holds the field's value, including
@@ -1059,7 +1083,7 @@ mod tests {
         let (value, factor): (Bn254Fr, Bn254Fr) = (mix.element(), mix.element());
         lane_cell(Some(value * factor), &[(value, factor)]);
         let modulus = Bn254Fr::modulus();
-        let raw = |x: &Bn254Fr| modulus.to_montgomery(&x.limbs());
+        let raw = |x: &Bn254Fr| modulus.montgomery(&x.limbs());
         let mut cell = wide::load(&raw(&(value * factor)));
         wide::madd(&mut cell, &raw(&value), &modulus.multiplier(&raw(&factor)));
         assert_eq!(modulus.read(&cell), [0; 4]);
