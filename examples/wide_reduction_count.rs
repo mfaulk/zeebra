@@ -14,7 +14,11 @@
 //!   accumulated before the cell is read. Untimed, and its rows are compared with the shipped
 //!   kernel's entry for entry;
 //! - **unit costs**: the shipped step, the lane's multiply-add and the lane's read, each over 256
-//!   cache-resident cells.
+//!   cache-resident cells;
+//! - **lane**: the prototype, [`lane_forward`], timed against the shipped kernel with the arms'
+//!   order alternating, and held to the shipped rows entry for entry. Its conversions between
+//!   field elements and Montgomery limbs are clocked apart: the public API reaches limbs only
+//!   through canonical residues, which a kernel inside the library would not pay.
 //!
 //! The lane arithmetic is [`wide`]: a 9-limb cell, unreduced 8-limb products, and one 5-round
 //! Montgomery reduction per read. Its bound is in `docs/research/bn254-reduction-count.md`.
@@ -441,6 +445,156 @@ fn count_forward<F: FiniteField>(
     lower
 }
 
+/// A pivot's entries right of its lead, in Montgomery limbs.
+#[derive(Default)]
+struct LanePivot {
+    columns: Vec<u32>,
+    values: Vec<Limbs>,
+}
+
+impl LanePivot {
+    fn of<F: Wide>(modulus: &Modulus, row: &SparseRow<F>) -> Self {
+        let entries = &row.entries()[1..];
+        Self {
+            columns: entries.iter().map(|(c, _)| *c as u32).collect(),
+            values: entries
+                .iter()
+                .map(|(_, v)| modulus.to_montgomery(&v.limbs()))
+                .collect(),
+        }
+    }
+
+    fn tail(&self) -> usize {
+        self.columns.last().map_or(0, |c| *c as usize + 1)
+    }
+}
+
+/// What the prototype spent, the conversions apart from the elimination.
+#[derive(Clone, Copy, Debug, Default)]
+struct LaneTimes {
+    convert: Duration,
+    kernel: Duration,
+}
+
+/// The forward pass of [`count_forward`] on 9-limb cells: a product is an unreduced multiply-add
+/// and a cell is reduced once, when the walk reaches it. Returns the rewritten rows.
+fn lane_forward<F: Wide>(
+    modulus: &Modulus,
+    matrix: &SparseMatrix<F>,
+    split: usize,
+) -> (Vec<SparseRow<F>>, LaneTimes) {
+    const NONE: u32 = u32::MAX;
+    const EMPTY: Cell = [0; 9];
+    let width = matrix.num_columns();
+    // A row applies a pivot at most once, so no cell takes more products than there are columns.
+    assert!((width as u64) < wide::MAX_PRODUCTS.min(u64::from(NONE)));
+
+    let started = Instant::now();
+    let mut pivot_at = vec![NONE; width];
+    let mut pivots: Vec<LanePivot> = Vec::with_capacity(matrix.num_rows());
+    for row in &matrix.rows()[..split] {
+        pivot_at[row.leading_column().expect("a nonzero reducer")] = pivots.len() as u32;
+        pivots.push(LanePivot::of(modulus, row));
+    }
+    let targets: Vec<Vec<(usize, Limbs)>> = matrix.rows()[split..]
+        .iter()
+        .map(|row| {
+            row.entries()
+                .iter()
+                .map(|(c, v)| (*c, modulus.to_montgomery(&v.limbs())))
+                .collect()
+        })
+        .collect();
+    let one = modulus.to_montgomery(&[1, 0, 0, 0]);
+    let mut convert = started.elapsed();
+
+    let started = Instant::now();
+    let mut cells = vec![EMPTY; width];
+    // The lead and pivot slot of each target that became a pivot.
+    let mut finished: Vec<Option<(usize, usize)>> = Vec::with_capacity(targets.len());
+    for row in &targets {
+        let (Some(&(first, _)), Some(&(last, _))) = (row.first(), row.last()) else {
+            finished.push(None);
+            continue;
+        };
+        for (column, value) in row {
+            cells[*column] = wide::load(value);
+        }
+        let (mut column, mut tail) = (first, last + 1);
+        let mut lead = None;
+        while column < tail {
+            // Products are positive integers and the bound keeps their sum inside the cell, so
+            // a cell is all zeros exactly when nothing was loaded or added.
+            let cell = std::mem::replace(&mut cells[column], EMPTY);
+            if cell != EMPTY {
+                let residue = modulus.read(&cell);
+                if residue != [0; 4] {
+                    let slot = pivot_at[column];
+                    if slot == NONE {
+                        lead = Some(residue);
+                        break;
+                    }
+                    let pivot = &pivots[slot as usize];
+                    let multiplier = modulus.multiplier(&residue);
+                    for (target, value) in pivot.columns.iter().zip(&pivot.values) {
+                        wide::madd(&mut cells[*target as usize], value, &multiplier);
+                    }
+                    tail = tail.max(pivot.tail());
+                }
+            }
+            column += 1;
+        }
+        let Some(residue) = lead else {
+            finished.push(None);
+            continue;
+        };
+        let scale = (residue != one).then(|| {
+            let inverse = F::from_limbs(modulus.to_canonical(&residue)).inverse();
+            modulus.to_montgomery(&inverse.limbs())
+        });
+        let mut pivot = LanePivot::default();
+        for (later, cell) in cells.iter_mut().enumerate().take(tail).skip(column + 1) {
+            let cell = std::mem::replace(cell, EMPTY);
+            if cell != EMPTY {
+                let value = modulus.read(&cell);
+                if value != [0; 4] {
+                    pivot.columns.push(later as u32);
+                    pivot
+                        .values
+                        .push(scale.map_or(value, |scale| modulus.mul(&value, &scale)));
+                }
+            }
+        }
+        pivot_at[column] = pivots.len() as u32;
+        finished.push(Some((column, pivots.len())));
+        pivots.push(pivot);
+    }
+    let kernel = started.elapsed();
+
+    let started = Instant::now();
+    let lower = finished
+        .into_iter()
+        .map(|row| {
+            let Some((lead, slot)) = row else {
+                return SparseRow::default();
+            };
+            let pivot = &pivots[slot];
+            let mut entries = Vec::with_capacity(pivot.columns.len() + 1);
+            entries.push((lead, F::ONE));
+            entries.extend(
+                pivot
+                    .columns
+                    .iter()
+                    .zip(&pivot.values)
+                    .map(|(c, v)| (*c as usize, F::from_limbs(modulus.to_canonical(v)))),
+            );
+            SparseRow::from_sorted(entries).expect("columns ascend and no entry is zero")
+        })
+        .collect();
+    convert += started.elapsed();
+    (lower, LaneTimes { convert, kernel })
+}
+
 /// Seconds per step, the best of `reps`, of `steps` calls to `step` over 256 cells.
 fn unit_cost(reps: usize, mut pass: impl FnMut()) -> f64 {
     const PASSES: usize = 4_000;
@@ -507,32 +661,71 @@ fn unit_costs<F: Wide>(reps: usize) -> UnitCosts {
 /// Counts and times every batch it is handed.
 struct Census {
     reps: usize,
+    modulus: Modulus,
     count: Count,
     shipped: Duration,
+    lane: LaneTimes,
 }
 
-impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Census {
+impl Census {
+    fn new<F: Wide>(reps: usize) -> Self {
+        Self {
+            reps,
+            modulus: F::modulus(),
+            count: Count::default(),
+            shipped: Duration::ZERO,
+            lane: LaneTimes::default(),
+        }
+    }
+}
+
+impl<const N: usize, F: Wide> BatchObserver<N, F> for Census {
     fn batch(&mut self, _basis: &MonicBasis<N, F>, _pairs: &[CriticalPair<N>]) {}
 
     fn matrix(&mut self, matrix: &MacaulayMatrix<N, F>) {
         let mut matrix = matrix.clone();
         let split = matrix.partition_reducers_first();
+        let applications = self.count.applications;
         let lower = count_forward(matrix.matrix(), split, &mut self.count);
+        let applications = self.count.applications - applications;
         let mut best = Duration::MAX;
-        for _ in 0..self.reps {
-            let mut shipped = matrix.matrix().clone();
-            let started = Instant::now();
-            let statistics =
-                reduce_rows_against_pivots_with(Backend::Adaptive, &mut shipped, split, usize::MAX)
+        let mut lane = LaneTimes {
+            convert: Duration::MAX,
+            kernel: Duration::MAX,
+        };
+        for rep in 0..self.reps {
+            // Alternating order, so neither arm always runs on the other's warm cache.
+            for arm in [rep % 2, (rep + 1) % 2] {
+                if arm == 0 {
+                    let mut shipped = matrix.matrix().clone();
+                    let started = Instant::now();
+                    let statistics = reduce_rows_against_pivots_with(
+                        Backend::Adaptive,
+                        &mut shipped,
+                        split,
+                        usize::MAX,
+                    )
                     .expect("no budget");
-            best = best.min(started.elapsed());
-            assert!(
-                shipped.rows()[split..] == lower[..],
-                "the counting replica left the shipped kernel's rows"
-            );
-            black_box(statistics);
+                    best = best.min(started.elapsed());
+                    assert!(
+                        shipped.rows()[split..] == lower[..],
+                        "the counting replica left the shipped kernel's rows"
+                    );
+                    assert_eq!(statistics.row_operations as u64, applications);
+                } else {
+                    let (rows, times) = lane_forward(&self.modulus, matrix.matrix(), split);
+                    assert!(
+                        rows[..] == lower[..],
+                        "the lane left the shipped kernel's rows"
+                    );
+                    lane.convert = lane.convert.min(times.convert);
+                    lane.kernel = lane.kernel.min(times.kernel);
+                }
+            }
         }
         self.shipped += best;
+        self.lane.convert += lane.convert;
+        self.lane.kernel += lane.kernel;
     }
 }
 
@@ -568,11 +761,7 @@ fn run<const N: usize, F: Wide>(
     reps: usize,
 ) -> Json {
     let costs = unit_costs::<F>(reps);
-    let mut census = Census {
-        reps,
-        count: Count::default(),
-        shipped: Duration::ZERO,
-    };
+    let mut census = Census::new::<F>(reps);
     let (basis, _) = f4_observed(&system, ORDER, &options(), &mut census).expect("F4 completes");
     let count = &census.count;
     let shipped = census.shipped.as_secs_f64();
@@ -624,6 +813,16 @@ fn run<const N: usize, F: Wide>(
             fl(1.0 - products * costs.field / shipped),
         ),
         ("ceiling", fl(ceiling(count, &costs, shipped))),
+        ("lane_kernel_ns", Json::nanos(census.lane.kernel)),
+        ("lane_convert_ns", Json::nanos(census.lane.convert)),
+        (
+            "ratio_lane_kernel",
+            fl(shipped / census.lane.kernel.as_secs_f64()),
+        ),
+        (
+            "ratio_lane_with_conversions",
+            fl(shipped / (census.lane.kernel + census.lane.convert).as_secs_f64()),
+        ),
     ])
 }
 
@@ -766,16 +965,12 @@ mod tests {
         }
     }
 
-    // On a small system the replica matches the shipped rows (asserted per batch) and its
-    // counters are consistent: every product lands in a read cell, and every loaded entry is read.
+    // On a small system the replica and the lane match the shipped rows (asserted per batch) and the
+    // counters are consistent: every product lands in a read cell, and every multiplier is a read.
     #[test]
     fn test_the_census_counters_are_consistent() {
         for system in ["katsura-4", "mq-dense-4"] {
-            let mut census = Census {
-                reps: 1,
-                count: Count::default(),
-                shipped: Duration::ZERO,
-            };
+            let mut census = Census::new::<Bn254Fr>(2);
             match system {
                 "katsura-4" => {
                     f4_observed(&katsura::<5, Bn254Fr>(), ORDER, &options(), &mut census).unwrap();
@@ -800,6 +995,17 @@ mod tests {
             assert!(count.reads >= count.loaded.min(count.reads), "{system}");
             assert!(count.reads >= count.applications, "{system}");
         }
+    }
+
+    // Over the second field, whose modulus leaves the cell the least room, the lane and the
+    // replica both reproduce the shipped rows: the observer asserts it on every batch.
+    #[test]
+    fn test_the_lane_matches_the_shipped_rows_over_bls12_381() {
+        let mut census = Census::new::<Bls12_381Fr>(1);
+        f4_observed(&katsura::<5, Bls12_381Fr>(), ORDER, &options(), &mut census).unwrap();
+        f4_observed(&dense_mq::<5, Bls12_381Fr>(5), ORDER, &options(), &mut census).unwrap();
+        assert!(census.count.applications > 0);
+        assert!(census.lane.kernel > Duration::ZERO);
     }
 
     // The ceiling is the declared formula: no saving is a ceiling of one.
