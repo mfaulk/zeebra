@@ -880,7 +880,7 @@ mod tests {
     }
 
     // #1233: on Katsura-8 (D = 128) the quarter rule declines the last operator and the operation
-    // count beside one border worker keeps it, every preset ships the quarter rule, and both
+    // count beside one border worker keeps it, `recommended()` ships the count, and both
     // rules and both forced routes return one lex basis.
     #[test]
     fn the_dense_operator_rule_changes_the_route_and_not_the_basis() {
@@ -889,12 +889,15 @@ mod tests {
             fglm_to_lex_with_options, BorderBatch, ConversionRoute, DenseOperatorRule,
         };
         type W = crate::fields::Zp2147483647;
-        for preset in [
-            FglmOptions::recommended(),
-            FglmOptions::unbounded(),
-            FglmOptions::baseline(),
-        ] {
-            assert_eq!(preset.dense_operator_rule, DenseOperatorRule::QuarterDense);
+        assert_eq!(
+            FglmOptions::recommended().dense_operator_rule,
+            DenseOperatorRule::OperationCount
+        );
+        for classical in [FglmOptions::unbounded(), FglmOptions::baseline()] {
+            assert_eq!(
+                classical.dense_operator_rule,
+                DenseOperatorRule::QuarterDense
+            );
         }
         let order = MonomialOrder::GradedReverseLexicographic;
         let source = f4(&katsura::<8, W>(), order).unwrap();

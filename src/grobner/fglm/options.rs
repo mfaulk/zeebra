@@ -279,7 +279,8 @@ pub struct FglmOptions {
     pub dependence_workers: usize,
 
     /// How [`ConversionStrategy::Adaptive`] decides that the last operator is too dense for the
-    /// Wiedemann route. [`DenseOperatorRule::QuarterDense`] in every preset.
+    /// Wiedemann route. [`DenseOperatorRule::OperationCount`] in [`Self::recommended`];
+    /// [`DenseOperatorRule::QuarterDense`] in the two classical presets, which never read it.
     pub dense_operator_rule: DenseOperatorRule,
 
     /// The resident size the process may reach, in bytes, or `None` for no ceiling (#1744).
@@ -417,7 +418,7 @@ impl FglmOptions {
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 1,
             dependence_workers: 1,
-            dense_operator_rule: DenseOperatorRule::QuarterDense,
+            dense_operator_rule: DenseOperatorRule::OperationCount,
             memory_ceiling: None,
         }
     }

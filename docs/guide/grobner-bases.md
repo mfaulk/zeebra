@@ -814,7 +814,8 @@ held densely.
 
 `FglmOptions::conversion_strategy` selects `Classical`, `Adaptive` (recommended default), or `Wiedemann` (force an
 attempt). Adaptive selection tries quotients of dimension at least 128 when the last variable's
-operator scans at most one quarter of the cells of a dense matrix. Three reproducibly seeded
+operator passes the dense-operator rule below (until #1233: when it scans at most one quarter of
+the cells of a dense matrix). Three reproducibly seeded
 projections bound the work before classical fallback. This heuristic does not assert shape position.
 
 ```rust
@@ -859,8 +860,8 @@ each product. The count behind it and the reads are in
 [`m42-s-dependence-stage.md`](../research/m42-s-dependence-stage.md) (#1779).
 
 `FglmOptions::dense_operator_rule` selects the test by which `Adaptive` declines a dense last
-operator. `DenseOperatorRule::QuarterDense`, the default in every preset, is the quarter above.
-`DenseOperatorRule::OperationCount` (#1233) compares the two routes' counted operations instead.
+operator. `DenseOperatorRule::QuarterDense` is the quarter above, the rule until #1233.
+`DenseOperatorRule::OperationCount`, the default, compares the two routes' counted operations.
 With `c` the operator's stored cells plus unit columns, Wiedemann costs `c · (1 + 4 / team)` rows
 of length `D` on a `wiedemann_workers` team of two or more and `3c` on one thread; the classical
 walk costs `D² / 2`, plus `(N − 1) · c / 4` shared over the border batch's workers for the
