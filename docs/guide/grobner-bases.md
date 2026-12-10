@@ -840,16 +840,20 @@ classical walk; `conversion_route`, `wiedemann_attempts`, and `wiedemann_fallbac
 A projection failure does not prove that the variable is nonseparating.
 
 `FglmOptions::wiedemann_workers` (1, off, in every preset until M42's baseline is frozen and
-the read is taken against it) shares each of the scalar sequence's operator–vector products across a team, capped at the
-available parallelism. Each member computes a contiguous block of the product's entries, so the
-sequence, the lex basis and every counter are the serial path's at every count. A member needs
-50,000 of the operator's cells, so an operator under 100,000 stays on the calling thread, as does
-a field that does not prove `Send + Sync` through `FiniteField::run_concurrent` (#1779).
+the read is taken against it) shares each of the route's operator–vector products across a team,
+capped at the available parallelism. Each member takes a contiguous block of the operator's
+columns: for the scalar sequence it computes those entries of the transpose product (#1779), and
+for the certificate and the closure test it scatters those columns into its own buffer, which the
+calling thread sums (#1828). The sequence, the verdict, the lex basis and every counter are the
+serial path's at every count. A member needs 50,000 of the operator's cells, so an operator under
+100,000 stays on the calling thread, as does a field that does not prove `Send + Sync` through
+`FiniteField::run_concurrent`.
 
 `FglmOptions::dependence_workers` (1, off, in every preset) does the same for the classical
-walk's dependence stage. A candidate's operator application, and the update of its residue and
-combination once the reduction's multiples are known, are split into contiguous blocks of their
-entries; the multiples are a forward substitution and stay on the calling thread. The lex basis
+walk's dependence stage. A candidate's operator application takes the certificate's split above
+(#1828), and the update of its residue and combination once the reduction's multiples are known
+is split into contiguous blocks of their entries; the multiples are a forward substitution and
+stay on the calling thread. The lex basis
 and every counter are the serial walk's at every count, and the 50,000-cell rule above applies to
 each product. The count behind it and the reads are in
 [`m42-s-dependence-stage.md`](../research/m42-s-dependence-stage.md) (#1779).
