@@ -4235,11 +4235,18 @@ mod tests {
         ] {
             for task in ["lex", "point"] {
                 let a = args(&["--task", task, "--conversion", flag]).unwrap();
-                assert_eq!(fglm_options(&a).conversion_strategy, strategy, "{flag} {task}");
+                assert_eq!(
+                    fglm_options(&a).conversion_strategy,
+                    strategy,
+                    "{flag} {task}"
+                );
             }
         }
         assert!(args(&["--task", "lex", "--conversion", "dense"]).is_err());
-        assert!(args(&["--conversion", "classical"]).is_err(), "gb converts nothing");
+        assert!(
+            args(&["--conversion", "classical"]).is_err(),
+            "gb converts nothing"
+        );
         let record = find_record(CATALOG, "x@p31").unwrap();
         let read = |conversion: &str| {
             let a = args(&["--task", "lex", "--stages", "--conversion", conversion]).unwrap();
@@ -4256,8 +4263,14 @@ mod tests {
         assert_eq!(adaptive.1, "\"SmallQuotient\"");
         assert_eq!((classical.1.as_str(), classical.2.as_str()), ("null", "0"));
         assert_ne!(wiedemann.2, "0", "the forced route attempts Wiedemann");
-        assert_eq!(adaptive.0, classical.0, "every route returns the same lex basis");
-        assert_eq!(adaptive.0, wiedemann.0, "every route returns the same lex basis");
+        assert_eq!(
+            adaptive.0, classical.0,
+            "every route returns the same lex basis"
+        );
+        assert_eq!(
+            adaptive.0, wiedemann.0,
+            "every route returns the same lex basis"
+        );
     }
 
     /// #1189: the point task returns a point of the system. Over 2^31 - 1, 3 x1^2 + x2 = 0 and
