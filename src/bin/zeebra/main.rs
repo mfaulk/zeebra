@@ -17,7 +17,7 @@ mod wide;
 use std::{
     io::{Read, Write},
     process::ExitCode,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use zeebra::fields::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
@@ -493,11 +493,65 @@ fn read_input(path: &str) -> Result<String, Exit> {
     Ok(text)
 }
 
+/// The command's own stage clocks (#1800): consecutive laps that cover the process from `main`
+/// to the written answer, with the solver's stages nested under its call.
+struct Clocks {
+    started: Instant,
+    at: Instant,
+    laps: Vec<(&'static str, Duration)>,
+    call: Vec<(String, Duration)>,
+}
+
+impl Clocks {
+    fn new() -> Self {
+        let now = Instant::now();
+        Self {
+            started: now,
+            at: now,
+            laps: Vec::new(),
+            call: Vec::new(),
+        }
+    }
+
+    /// Close the lap that ends now under `name`.
+    fn lap(&mut self, name: &'static str) -> Duration {
+        let now = Instant::now();
+        let elapsed = now - self.at;
+        self.laps.push((name, elapsed));
+        self.at = now;
+        elapsed
+    }
+
+    /// `-v`'s `[zeebra] cli ...` lines. Named apart from the solver's own `[zeebra] <stage>` and
+    /// `[zeebra] total` lines, which the panel scripts read as the engine clock.
+    fn report(&self) {
+        let ms = |elapsed: &Duration| elapsed.as_secs_f64() * 1e3;
+        for (name, elapsed) in &self.laps {
+            eprintln!("[zeebra] cli {}: {:.3} ms", name, ms(elapsed));
+            if *name == "call" {
+                let mut inside = Duration::ZERO;
+                for (stage, elapsed) in &self.call {
+                    eprintln!("[zeebra] cli call/{}: {:.3} ms", stage, ms(elapsed));
+                    inside += *elapsed;
+                }
+                let rest = elapsed.saturating_sub(inside);
+                eprintln!("[zeebra] cli call/unstaged: {:.3} ms", ms(&rest));
+            }
+        }
+        eprintln!(
+            "[zeebra] cli process: {:.3} ms",
+            ms(&self.started.elapsed())
+        );
+    }
+}
+
 /// Solve, returning the text to write.
-fn run(arguments: &Arguments) -> Result<String, Exit> {
+fn run(arguments: &Arguments, clocks: &mut Clocks) -> Result<String, Exit> {
     let text = read_input(&arguments.file)?;
+    clocks.lap("read");
     let parsed = input::parse(&text)
         .map_err(|error| Exit::new(EXIT_BAD_INPUT, format!("{}: {}", arguments.file, error)))?;
+    clocks.lap("parse input");
     // The modulus in decimal names every field; the `u64` exists only below 2^64.
     let (modulus, small) = match parsed.field {
         Field::Prime(p) => (p.to_string(), Some(p)),
@@ -569,6 +623,7 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
         .time_limit
         .unwrap_or(Duration::from_secs(100 * 365 * 24 * 3600));
     let limits = Limits::wall(wall).with_workers(arguments.threads);
+    clocks.lap("set up");
     let problem = wide::Problem {
         variables: &run_variables,
         system: &system,
@@ -606,6 +661,8 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
             ))
         }
     };
+    clocks.lap("call");
+    clocks.call = measurement.stages.clone();
 
     if arguments.verbose {
         for (stage, elapsed) in &measurement.stages {
@@ -673,6 +730,7 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
                 &variables[..k],
                 characteristic,
                 guarantee.as_ref(),
+                arguments.threads,
             )
             .map_err(render_failed);
         }
@@ -684,8 +742,15 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
                 }
             }
             let by = arguments.saturate_by.as_deref().unwrap_or_default();
-            return output::saturation(&kept, &variables, by, characteristic, guarantee.as_ref())
-                .map_err(render_failed);
+            return output::saturation(
+                &kept,
+                &variables,
+                by,
+                characteristic,
+                guarantee.as_ref(),
+                arguments.threads,
+            )
+            .map_err(render_failed);
         }
         Some(Derived::Dimension) => {
             let leading = answer
@@ -709,6 +774,7 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
             characteristic,
             MonomialOrder::GradedReverseLexicographic,
             guarantee.as_ref(),
+            arguments.threads,
         ),
         Task::LexBasisByConversion => output::basis(
             &answer.basis.ok_or_else(|| missing("basis"))?,
@@ -716,6 +782,7 @@ fn run(arguments: &Arguments) -> Result<String, Exit> {
             characteristic,
             MonomialOrder::Lexicographic,
             guarantee.as_ref(),
+            arguments.threads,
         ),
         Task::UnivariateEliminant => output::eliminant(
             &answer.eliminant.ok_or_else(|| missing("eliminant"))?,
@@ -836,11 +903,19 @@ fn main() -> ExitCode {
     let outcome = parse_arguments(&arguments).and_then(|parsed| match parsed {
         None => Ok(()),
         Some(parsed) => {
-            let text = run(&parsed)?;
+            let mut clocks = Clocks::new();
+            let text = run(&parsed, &mut clocks)?;
+            clocks.lap("render");
             let written = match &parsed.output {
                 Some(path) => std::fs::write(path, &text),
                 None => std::io::stdout().lock().write_all(text.as_bytes()),
             };
+            clocks.lap("write");
+            drop(text);
+            clocks.lap("release");
+            if parsed.verbose {
+                clocks.report();
+            }
             written.map_err(|error| {
                 Exit::new(
                     EXIT_BAD_INPUT,
