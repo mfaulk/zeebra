@@ -42,7 +42,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (281)
+## Notes (282)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -67,6 +67,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [The Wiedemann scalar sequence's product on a team (#1779)](1779-wiedemann-product-team.md) | #1779 | pending: built behind a switch, off by default; adoption waits for M42's frozen baseline (plan §6, S's adoption). Each transpose product of the scalar sequence is split into contiguous column blocks of about equal work, one per team member, at 50,000 operator cells a member; the sequence, the lex basis and every counter are the serial path's. | laptop stage done, 2026-12-09. |
 | [The small-field gap to grobx: work, throughput or scaling (#1787)](1787-small-field-gap.md) | #1787 | reference — the gap is elimination throughput, not work or scaling. The default path leaves GF(31) and GF(32003) out of every lane. Forcing the existing small lane (`--lane16`) takes MinRank to parity with grobx and planted MQ-20 at GF(31) from 5.9× to 1.8×. | laptop stage done, 2026-12-10. |
 | [The command line's time outside the engine: where it went and what was cut (#1800)](1800-cli-outside-engine.md) | #1800 | adopted. Printing the answer twice was the time outside the engine; both passes are | counted and fixed 2026-12-09 on the laptop. |
+| [The Wiedemann certificate's products on the sequence's team (#1828)](1828-certificate-team.md) | #1828 | pending: built behind `FglmOptions::wiedemann_workers`, the switch the sequence's team already uses, off (1) in every preset until M42's baseline is frozen. Each forward product of the certificate and of the closure test is split into the sequence's column blocks, every member scattering its columns into its own buffer and the calling thread summing them. On laptop development reads the certificate takes 3.4 s at 8 workers against 21.3–22.2 s on one thread at D = 4,096 (6.3×), and 51.7 s against 195.5 s at D = 8,192 (3.8×), with every lex digest and counter unchanged. | laptop stage done, 2026-12-10. |
 | [M35-E2: a delayed-reduction lane for 31-bit primes (#1183)](31-bit-lane.md) | #1183 | adopted. Signature F4 uses the lane by default under its reuse rule. Conventional F4 keeps it opt-in. | the kernel, the overflow proof and the bit-identical tests are in (laptop stage, 2026-11-27). |
 | [A 128-bit delayed-reduction lane for 64-bit primes (#1408)](64-bit-lane.md) | #1408 | superseded by the pinned lane read. The 128-bit lane stays opt-in. | the lane, its carry proof as tests and its wiring into the signature engine are in (laptop stage, 2026-12-01). |
 | [A/A width criterion: preregistered amendment (#1180)](aa-width-criterion-preregistration.md) | #1180 | pending. The amended A/A width criterion awaits sign-off and deciding sessions. | DRAFT for owner sign-off. |
