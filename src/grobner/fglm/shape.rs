@@ -289,19 +289,12 @@ pub(super) fn shape_relations_vanish<const N: usize, F: FiniteField>(
     t: usize,
 ) -> bool {
     let unlimited = super::FglmControl::unlimited();
-    shape_relations_vanish_controlled(
-        algebra,
-        polynomials,
-        t,
-        &unlimited,
-        FglmStage::Wiedemann,
-        &[],
-    )
-    .expect("an unlimited control never stops")
+    shape_relations_vanish_controlled(algebra, polynomials, t, &unlimited, FglmStage::Wiedemann, 1)
+        .expect("an unlimited control never stops")
 }
 
-/// As [`shape_relations_vanish`], with each power's product split over `blocks` (one block or
-/// none is the calling thread; #1828), polling `control` in `stage` every
+/// As [`shape_relations_vanish`], with each power's product on a team of up to `workers` (one is
+/// the calling thread; #1828), polling `control` in `stage` every
 /// [`SAFE_POINT_STRIDE`](super::SAFE_POINT_STRIDE) powers of `t`.
 pub(super) fn shape_relations_vanish_controlled<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
@@ -309,7 +302,7 @@ pub(super) fn shape_relations_vanish_controlled<const N: usize, F: FiniteField>(
     t: usize,
     control: &super::FglmControl<'_>,
     stage: FglmStage,
-    blocks: &[std::ops::Range<usize>],
+    workers: usize,
 ) -> Result<bool, super::FglmError> {
     let operator = algebra.operator(t);
     let mut totals = vec![vec![F::zero(); algebra.dimension()]; polynomials.len()];
@@ -358,7 +351,7 @@ pub(super) fn shape_relations_vanish_controlled<const N: usize, F: FiniteField>(
             }
         }
         if k < highest {
-            power = operator.apply_summed_on(&power, blocks);
+            power = operator.apply_on(&power, workers);
         }
     }
     Ok(totals.iter().flatten().all(|value| value.is_zero()))
