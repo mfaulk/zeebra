@@ -255,7 +255,8 @@ def m41_cells(path):
 
 
 def gb_tables(records, out, m41):
-    cells = samples([r for r in records if 'guard' not in (r['label'] or '')], 'T-GB')
+    cells = samples([r for r in records
+                     if 'guard' not in (r['label'] or '') and '-sel' not in (r['label'] or '')], 'T-GB')
     out.append('\n## 2. `T-GB`: M41\'s panel at Z0\n')
     out.append('Median library call in seconds, Zeebra\'s dispatcher under the tier\'s explicit limits.\n')
     out.append('| Row | 1 | 8 | 16 | 32 | 32 ÷ 8 | Peak GiB | Team at 32 |')
@@ -363,6 +364,25 @@ def guard_tables(records, out):
                    f'{len(one or [])}, {len(eight or [])} |')
 
 
+def selected_tables(records, out):
+    mine = [r for r in records if '-sel' in (r['label'] or '')]
+    if not mine:
+        return
+    out.append('\n## 5. Selected-tier attempts\n')
+    out.append('One attempt a rung under the selected tier (4 hours, 256 GiB, explicit limits), in the '
+               'order entered. The call is the library clock and the wall is the process\'s.\n')
+    out.append('| Rung | Workers | Job | Mode | Outcome | Call s | Wall s | Peak GiB | Flagged |')
+    out.append('|---|--:|---|---|---|--:|--:|--:|---|')
+    for r in mine:
+        call = f'{r["clock_ns"] / 1e9:,.0f}' if r.get('clock_ns') else '–'
+        wall = f'{r["process_wall_ns"] / 1e9:,.0f}' if r.get('process_wall_ns') else '–'
+        peak = f'{r["peak_bytes"] / 2 ** 30:.1f}' if r.get('peak_bytes') else '–'
+        result = r['status'] or ('timeout at the tier\'s wall' if r.get('exit') == 124 else f'exit {r.get("exit")}')
+        result += f' ({r["stop"]})' if r.get('stop') else ''
+        out.append(f'| `{r["instance"]}` | {r["workers"]} | `{r["job"]}` | {r["mode"]} | {result} | '
+                   f'{call} | {wall} | {peak} | {"yes" if r["flagged"] else "no"} |')
+
+
 def tables(a):
     records = load(a.records)
     out = ['# M42 package A: Z0 tables (#1804)\n',
@@ -381,6 +401,7 @@ def tables(a):
     conv_tables(records, out)
     fglm_tables(records, out)
     guard_tables(records, out)
+    selected_tables(records, out)
     print('\n'.join(out))
 
 
