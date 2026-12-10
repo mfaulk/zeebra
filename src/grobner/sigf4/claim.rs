@@ -26,7 +26,7 @@ use std::{
             AtomicBool, AtomicU32, AtomicU64, AtomicU8, AtomicUsize,
             Ordering::{Acquire, Relaxed, Release, SeqCst},
         },
-        Barrier, Mutex, OnceLock,
+        Arc, Barrier, Mutex, OnceLock,
     },
     time::{Duration, Instant},
 };
@@ -37,6 +37,7 @@ use super::{
 };
 use crate::{
     fields::ConcurrentJob,
+    grobner::resource_policy::{ResidentOver, ResidentWatch},
     linalg::lane::{LaneBand, BAND_ROWS},
     FiniteField,
 };
@@ -73,7 +74,12 @@ impl<F> Outcome<F> {
 #[derive(Debug)]
 pub(super) enum Stop {
     Wall,
-    LiveBytes { bytes: usize, limit: usize },
+    LiveBytes {
+        bytes: usize,
+        limit: usize,
+    },
+    /// #1759: the live share was spent and the process passed the watched resident limit.
+    Resident(ResidentOver),
 }
 
 pub(super) struct Report<F> {
@@ -96,6 +102,8 @@ pub(super) struct Claim<'a, const N: usize, F> {
     pub(super) check: bool,
     pub(super) deadline: Option<Instant>,
     pub(super) live_limit: Option<usize>,
+    /// #1759: past `live_limit` this resident watch decides the stop, not the limit.
+    pub(super) watch: Option<Arc<ResidentWatch>>,
     /// What the batch holds before any target is finished, as the serial cascade charges it.
     pub(super) fixed_bytes: usize,
     /// #1641: a claim is [`BAND_ROWS`] adjacent targets, swept in one band in each pass
@@ -108,6 +116,7 @@ pub(super) struct Claim<'a, const N: usize, F> {
 const RUNNING: u8 = 0;
 const WALL: u8 = 1;
 const LIVE: u8 = 2;
+const RESIDENT: u8 = 3;
 /// Safe points between deadline reads.
 const POLL: u32 = 1024;
 
@@ -130,6 +139,7 @@ struct Shared<F> {
     live: AtomicUsize,
     peak: AtomicUsize,
     scratch: AtomicUsize,
+    watch: Option<Arc<ResidentWatch>>,
     announcement_waits: AtomicU64,
     final_waits: AtomicU64,
     barrier_passed: OnceLock<Instant>,
@@ -152,8 +162,17 @@ impl<F> Shared<F> {
         let now = self.live.fetch_add(bytes, Relaxed) + bytes;
         self.peak.fetch_max(now, Relaxed);
         if limit.is_some_and(|limit| now > limit) {
-            self.stop_bytes.fetch_max(now, Relaxed);
-            self.halt(LIVE);
+            match &self.watch {
+                Some(watch) => {
+                    if watch.over().is_some() {
+                        self.halt(RESIDENT);
+                    }
+                }
+                None => {
+                    self.stop_bytes.fetch_max(now, Relaxed);
+                    self.halt(LIVE);
+                }
+            }
         }
     }
 
@@ -210,6 +229,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             live: AtomicUsize::new(0),
             peak: AtomicUsize::new(0),
             scratch: AtomicUsize::new(0),
+            watch: self.watch.clone(),
             announcement_waits: AtomicU64::new(0),
             final_waits: AtomicU64::new(0),
             barrier_passed: OnceLock::new(),
@@ -246,6 +266,12 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         match shared.stop.load(SeqCst) {
             RUNNING => {}
             WALL => return Err(Stop::Wall),
+            RESIDENT => {
+                let over = shared.watch.as_deref().and_then(ResidentWatch::stopped);
+                return Err(Stop::Resident(
+                    over.expect("a resident halt latches its read"),
+                ));
+            }
             _ => {
                 return Err(Stop::LiveBytes {
                     bytes: shared.stop_bytes.load(SeqCst),

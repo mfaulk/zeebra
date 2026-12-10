@@ -37,6 +37,7 @@ use crate::{
             },
             F4Error, F4Options,
         },
+        resource_policy::ResidentWatch,
     },
     linalg::lane::{
         annihilator::RowRef, BandLead, BandRow, Lane, LaneBand, LaneRow, LaneWorkspace,
@@ -600,6 +601,11 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     #[cfg(feature = "research-abandon-census")]
     abandoned: Option<Vec<super::abandon_census::Outcome<F>>>,
     row_reuse: Option<RowReuse>,
+    live_watch: Option<Arc<ResidentWatch>>,
+    /// The workers this batch runs on: [`team_for`] of the work before it.
+    team: usize,
+    /// Matrix entries built by the batches so far.
+    work: u64,
 }
 
 #[cfg(feature = "research-sigf4-variants")]
@@ -753,6 +759,9 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         #[cfg(feature = "research-abandon-census")]
         abandoned: None,
         row_reuse: RowReuse::new(options.row_reuse, options.max_live_bytes),
+        live_watch: live_watch(options),
+        team: team_for(options, 0),
+        work: 0,
     };
     #[cfg(feature = "research-sigf4-split")]
     {
@@ -789,7 +798,12 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
                 }));
             }
         }
-        if let Some(stop) = crate::grobner::ResourcePolicy::resident_stop(options.memory_ceiling) {
+        let resident_stop = if engine.live_watch.is_some() {
+            crate::grobner::ResourcePolicy::watched_batch_stop(options.memory_ceiling)
+        } else {
+            crate::grobner::ResourcePolicy::resident_stop(options.memory_ceiling)
+        };
+        if let Some(stop) = resident_stop {
             return Err(SigF4Error::Budget(stop));
         }
         // #1505: a pair multiplies a signature by at most a lead, and both have degree at most the
@@ -807,6 +821,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
             .expect("the first batch is queued");
         engine.pending -= entries.len();
         stop.observe(degree, engine.new_leads);
+        engine.team = team_for(options, engine.work);
         let unit = engine.batch(entries)?;
         if cancel.is_some_and(|stop| stop()) {
             return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
@@ -877,8 +892,13 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     engine.stats.signature_basis_terms = engine.basis.iter().map(|e| e.terms.len()).sum();
     engine.stats.signature_basis_term_bytes = engine.basis.iter().map(|e| e.terms.bytes()).sum();
     let interreduction = Instant::now();
+    engine.team = team_for(options, engine.work);
     // #1744: the resident size at the stage's stop points, only under a ceiling.
-    let resident = crate::grobner::resource_policy::ResidentWatch::new(options.memory_ceiling);
+    let resident = if options.tuning.resident_live_share {
+        ResidentWatch::elimination(options.memory_ceiling)
+    } else {
+        ResidentWatch::new(options.memory_ceiling)
+    };
     let direct = if inconsistent || early.is_some() {
         None
     } else {
@@ -1087,6 +1107,26 @@ fn certified<const N: usize, F: FiniteField>(
     Ok(reduced)
 }
 
+/// #1805: under [`super::SignatureTuning::team_by_work`] a run's batches use at most
+/// [`SIGNATURE_SMALL_TEAM`](super::dispatch::SIGNATURE_SMALL_TEAM) workers until it has built that
+/// many matrix entries, and the caller's count from there. The count of entries is the same at
+/// every team, so the team of each batch is a function of the input alone.
+fn team_for(options: &SigF4Options, work: u64) -> usize {
+    match options.tuning.team_by_work {
+        Some(entries) if work < entries => {
+            options.workers.min(super::dispatch::SIGNATURE_SMALL_TEAM)
+        }
+        _ => options.workers,
+    }
+}
+
+/// #1759: under [`super::SignatureTuning::resident_live_share`] and a stated ceiling, the watch
+/// that decides a batch's stop once its live share is spent.
+fn live_watch(options: &SigF4Options) -> Option<Arc<ResidentWatch>> {
+    (options.tuning.resident_live_share && options.memory_ceiling.is_some())
+        .then(|| Arc::new(ResidentWatch::elimination(options.memory_ceiling)))
+}
+
 /// The column-space interreduction's limits (#1291): the run's own. Its matrix sides are the
 /// batch limits, and its live entries are what [`SigF4Options::max_live_bytes`] pays for over `F`,
 /// so a caller who raises the run's budget raises this stage's with it.
@@ -1095,6 +1135,10 @@ pub(super) fn interreduction_limits<F: FiniteField>(options: &SigF4Options) -> c
     let mut live_entries = options.max_live_bytes.map_or(usize::MAX, |bytes| {
         bytes / F4Options::bytes_per_entry::<F>()
     });
+    // #1759: the stage's own resident watch is the stop.
+    if options.tuning.resident_live_share && options.memory_ceiling.is_some() {
+        live_entries = usize::MAX;
+    }
     #[cfg(any(test, feature = "research-sigf4"))]
     if let Some(live) = options.research.interreduction_live_entries {
         live_entries = live;
@@ -1932,7 +1976,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             symbolic_replay::active(),
         ];
         self.options.parallel_symbolic
-            && self.options.workers > 1
+            && self.team > 1
             && self.row_reuse.is_none()
             && self.table.readable()
             && !instrumented.contains(&true)
@@ -1954,7 +1998,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let clock = Instant::now();
         self.table.begin_batch();
         let shape = symbolic_team::shape();
-        let team = symbolic_team::Team::<N>::new(self.options.workers);
+        let team = symbolic_team::Team::<N>::new(self.team);
         let mut work: Vec<u32> = Vec::new();
         let mut rows: Vec<Row<N>> = Vec::with_capacity(targets.len());
         let mut handles: Vec<Vec<u32>> = Vec::with_capacity(targets.len());
@@ -2067,7 +2111,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         for (k, &id) in by_position.iter().enumerate() {
             position[id as usize] = k as u32;
         }
-        symbolic_team::renumber(&mut handles, &position, self.options.workers);
+        symbolic_team::renumber(&mut handles, &position, self.team);
         let columns: Vec<Monomial<N>> = by_position.iter().map(|&id| monos[id as usize]).collect();
         self.column_ids.clear();
         if self.options.id_terms {
@@ -2203,6 +2247,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let entries: usize = reducer_rows.iter().map(Vec::len).sum::<usize>()
             + reducer_columns.iter().map(RowColumns::len).sum::<usize>()
             + targets.iter().map(|t| t.1.len()).sum::<usize>();
+        self.work = self.work.saturating_add(entries as u64);
+        self.stats.matrix_entries = self.work;
         let small = || {
             self.options
                 .small_prime_lane
@@ -2210,7 +2256,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .flatten()
         };
         // #1273, per worker: the pass into lane form is serial, the products are the team's.
-        let workers = self.options.workers.max(1) as u64;
+        let workers = self.team.max(1) as u64;
         let admits = |on: bool, min_reuse: u32| {
             on && self
                 .lane_reuse
@@ -2360,7 +2406,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         // Charged as the parallel cascade charges (#962): the batch's fixed bytes up front, then
         // each final row as it is made. A crossing abandons the batch before any of it is settled.
-        let mut live = LiveBudget::new(self.options.max_live_bytes);
+        let mut live = LiveBudget::new(self.options.max_live_bytes, self.live_watch.clone());
         // A claim batch redone here (#961) keeps the cascade's phase A, even at one worker, so
         // its products stay the cascade's.
         // #1606: the census runs the block pass at one worker, on this thread.
@@ -2368,12 +2414,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let counted = super::band_census::block_first();
         #[cfg(not(feature = "research-band-census"))]
         let counted = false;
-        let phase_a = self.options.workers > 1 || self.options.parallel_cascade || counted;
-        let phase_a_workers = if phase_a {
-            self.options.workers.max(1)
-        } else {
-            0
-        };
+        let phase_a = self.team > 1 || self.options.parallel_cascade || counted;
+        let phase_a_workers = if phase_a { self.team.max(1) } else { 0 };
         if let Err(stop) = live.charge(self.fixed_bytes(&block, entries)) {
             return Err(self.abandon(&live, clock, stop));
         }
@@ -3079,10 +3121,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let job = Claim {
             block,
             targets,
-            workers: self.options.workers.max(1),
+            workers: self.team.max(1),
             check: self.options.check_signatures,
             deadline: self.wall.map(|(start, budget)| start + budget),
             live_limit: self.options.max_live_bytes,
+            watch: self.live_watch.clone(),
             fixed_bytes: rows_bytes,
             band: self.options.band_cascade && self.sweeps(block),
             #[cfg(test)]
@@ -3110,6 +3153,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                         }
                     }
                     Stop::LiveBytes { bytes, limit } => F4Error::TooManyLiveBytes { bytes, limit },
+                    Stop::Resident(over) => over.into(),
                 }));
             }
         };
@@ -3641,27 +3685,34 @@ struct LiveBudget {
     live: usize,
     peak: usize,
     limit: Option<usize>,
+    /// #1759: past the limit this resident watch decides the stop, not the limit.
+    watch: Option<Arc<ResidentWatch>>,
 }
 
 impl LiveBudget {
-    fn new(limit: Option<usize>) -> Self {
+    fn new(limit: Option<usize>, watch: Option<Arc<ResidentWatch>>) -> Self {
         Self {
             live: 0,
             peak: 0,
             limit,
+            watch,
         }
     }
 
     fn charge(&mut self, bytes: usize) -> Result<(), SigF4Error> {
         self.live = self.live.saturating_add(bytes);
         self.peak = self.peak.max(self.live);
-        match self.limit {
-            Some(limit) if self.live > limit => {
+        match (self.limit, &self.watch) {
+            (Some(limit), None) if self.live > limit => {
                 Err(SigF4Error::Budget(F4Error::TooManyLiveBytes {
                     bytes: self.live,
                     limit,
                 }))
             }
+            (Some(limit), Some(watch)) if self.live > limit => match watch.over() {
+                Some(over) => Err(SigF4Error::Budget(over.into())),
+                None => Ok(()),
+            },
             _ => Ok(()),
         }
     }
