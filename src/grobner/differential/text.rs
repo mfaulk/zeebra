@@ -120,6 +120,7 @@ pub fn polynomial_to_string<const N: usize, F: FiniteField>(
 ///
 /// The `zeebra` command line's layout, written straight from the polynomial so that the command
 /// does not parse [`polynomial_to_string`]'s text back (#1824).
+#[cfg(any(test, feature = "external-runners"))]
 pub(crate) fn polynomial_to_msolve_string<const N: usize, F: FiniteField>(
     polynomial: &MultivariatePolynomial<N, F>,
     variables: &[&str],
