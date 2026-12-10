@@ -1114,10 +1114,11 @@ mod tests {
     }
 
     // #1828's count: the certificate's forward product against the sequence's transpose product
-    // on the same operator, and the two ways to split the forward product over a team, per call
-    // at each team size. `summed` is `apply_on`, each member scattering its column block into its
-    // own buffer; `row-major` is a copy of the operator held by rows, whose transpose product is
-    // the forward product, split as the sequence's is. Operators shaped like Katsura-13 and -14's
+    // on the same operator, and three ways to split the forward product over a team, per call at
+    // each team size. `summed` is `apply_summed_on`, each member scattering its column block into
+    // its own buffer; `row-major` is a copy of the operator held by rows, whose transpose product
+    // is the forward product, split as the sequence's is; `row blocks` is #1779's `apply_on`, each
+    // member walking every column for its own block of output rows. Operators shaped like Katsura-13 and -14's
     // at 2^64 - 353 (29% of the columns dense, the rest unit vectors) and Poseidon2 R_P = 2's at
     // Goldilocks. Release only; prints a table.
     //
@@ -1162,7 +1163,7 @@ mod tests {
             let transpose = time(reps, || drop(std::hint::black_box(op.apply_transpose(&v))));
             let forward = time(reps, || drop(std::hint::black_box(op.apply(&v))));
             println!(
-                "{name},{dimension},{cells},{},{},1,{:.3},{:.3},,",
+                "{name},{dimension},{cells},{},{},1,{:.3},{:.3},,,",
                 op.stored_bytes(),
                 by_rows.stored_bytes(),
                 transpose / cells as f64,
@@ -1171,9 +1172,13 @@ mod tests {
             for workers in [2, 4, 8, 10, 14] {
                 let blocks = op.transpose_blocks(workers);
                 let row_blocks = by_rows.transpose_blocks(workers);
-                assert_eq!(op.apply_on(&v, &blocks), op.apply(&v));
+                assert_eq!(op.apply_summed_on(&v, &blocks), op.apply(&v));
+                assert_eq!(op.apply_on(&v, workers), op.apply(&v));
                 let summed = time(reps, || {
-                    drop(std::hint::black_box(op.apply_on(&v, &blocks)))
+                    drop(std::hint::black_box(op.apply_summed_on(&v, &blocks)))
+                });
+                let row_blocks_split = time(reps, || {
+                    drop(std::hint::black_box(op.apply_on(&v, workers)))
                 });
                 let row_major = time(reps, || {
                     drop(std::hint::black_box(
@@ -1181,9 +1186,10 @@ mod tests {
                     ))
                 });
                 println!(
-                    "{name},{dimension},{cells},,,{workers},,,{:.2},{:.2}",
+                    "{name},{dimension},{cells},,,{workers},,,{:.2},{:.2},{:.2}",
                     forward / summed,
                     forward / row_major,
+                    forward / row_blocks_split,
                 );
             }
         }
@@ -1206,7 +1212,7 @@ mod tests {
         }
 
         let mut rng = StdRng::seed_from_u64(1828);
-        println!("row,dimension,cells,bytes,row_major_bytes,workers,transpose_ns_per_cell,forward_ns_per_cell,summed_speedup,row_major_speedup");
+        println!("row,dimension,cells,bytes,row_major_bytes,workers,transpose_ns_per_cell,forward_ns_per_cell,summed_speedup,row_major_speedup,row_blocks_speedup");
         let k13 = dense_like::<Zp18446744073709551263>(4_096, &mut rng);
         read("katsura-13-like", &k13, &mut rng);
         let k14 = dense_like::<Zp18446744073709551263>(8_192, &mut rng);
