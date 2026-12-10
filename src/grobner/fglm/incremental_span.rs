@@ -146,8 +146,14 @@ impl<F: FiniteField> IncrementalSpan<F> {
     /// in the same row order as the forward pass, so the registers, the verdict and
     /// [`Self::row_operations`] are the same at every team size.
     ///
-    /// The multiples are extra work the forward pass does not do: about a third of it again on
-    /// one thread. A reduction whose rows hold fewer than 100,000 cells keeps the forward pass.
+    /// The multiples are extra work the forward pass does not do, about a third of it again,
+    /// and on one thread they are what bounds the stage. So the substitution is cut into panels
+    /// of consecutive rows ([`panel_count`]): a panel's own triangle is solved on the calling
+    /// thread, and its rows are then subtracted from every later multiple at once, which is
+    /// again a product with independent output cells and goes to the team. With `k` panels the
+    /// calling thread keeps `1 / k` of the substitution, at `k - 1` more teams a reduction.
+    ///
+    /// A reduction whose rows hold fewer than 100,000 cells keeps the forward pass.
     pub(crate) fn on_team(dimension: usize, workers: usize) -> Self {
         Self {
             rows: Vec::new(),
@@ -276,23 +282,44 @@ impl<F: FiniteField> IncrementalSpan<F> {
             ..
         } = self;
 
+        let rank = rows.len();
         multiples.clear();
         multiples.extend(pivots.iter().map(|&pivot| v[pivot]));
-        for j in 0..rows.len() {
-            let multiple = multiples[j];
-            if multiple.is_zero() {
-                continue;
-            }
-            let pivot = pivots[j];
-            let row = &rows[j].coordinates;
-            // A later row leading below this one's pivot is zero there, as this row is zero
-            // below its own, so only the later pivots above it are touched.
-            for (slot, &later) in multiples[j + 1..].iter_mut().zip(&pivots[j + 1..]) {
-                if later > pivot {
-                    *slot -= multiple * row[later - pivot];
+        let panels = panel_count(rank);
+        for panel in 0..panels {
+            let (start, end) = (panel * rank / panels, (panel + 1) * rank / panels);
+            for j in start..end {
+                let multiple = multiples[j];
+                if multiple.is_zero() {
+                    continue;
                 }
+                subtract_row(
+                    multiple,
+                    pivots[j],
+                    &rows[j].coordinates,
+                    &mut multiples[j + 1..end],
+                    &pivots[j + 1..end],
+                );
+                *row_operations += 1;
             }
-            *row_operations += 1;
+            if end == rank {
+                break;
+            }
+            // The panel's multiples are final, so the later ones can take all of its rows now.
+            let (solved, trailing) = multiples.split_at_mut(end);
+            let job = TrailingJob {
+                rows: &rows[start..end],
+                multiples: &solved[start..],
+                trailing: &*trailing,
+                pivots: &pivots[end..],
+                members: product_workers(members, (end - start) * (rank - end)),
+            };
+            let parts = F::run_concurrent(job).unwrap_or_else(|job| vec![job.block(0, 1)]);
+            let mut next = 0;
+            for part in parts {
+                trailing[next..next + part.len()].copy_from_slice(&part);
+                next += part.len();
+            }
         }
 
         let blocks = update_blocks(pivots, *dimension, members);
@@ -431,6 +458,81 @@ impl<F: FiniteField> IncrementalSpan<F> {
     /// product would be no budget at all.
     pub fn cells_at_full_rank(dimension: usize) -> Option<usize> {
         dimension.checked_mul(dimension.checked_add(1)?)
+    }
+}
+
+/// Panels the forward substitution over `rank` rows is cut into: one per 2.5 threads' worth of
+/// cells in a panel's own triangle, at most eight. That is one at a rank under about 700, four at
+/// 2,048 and eight from 4,096 on. A panel costs a team, so more of them is not free: at 2,048 the
+/// whole substitution is about 7 ms on one thread and a team of sixteen about half a millisecond.
+fn panel_count(rank: usize) -> usize {
+    let per_panel = 5 * crate::grobner::fglm::wiedemann::CellsPerWorker::get().max(1);
+    (rank * rank / per_panel).isqrt().clamp(1, 8)
+}
+
+/// `targets[k] -= multiple * row[pivots[k] - pivot]` wherever row `pivot` reaches `pivots[k]`.
+///
+/// A row leading above a later pivot is zero there, as it is zero below its own, so only the
+/// later pivots above it are touched.
+fn subtract_row<F: FiniteField>(
+    multiple: F,
+    pivot: usize,
+    row: &[F],
+    targets: &mut [F],
+    pivots: &[usize],
+) {
+    for (slot, &later) in targets.iter_mut().zip(pivots) {
+        if later > pivot {
+            *slot -= multiple * row[later - pivot];
+        }
+    }
+}
+
+/// One panel's rows subtracted from every later multiple, shared out by
+/// [`IncrementalSpan::reduce_on_team`].
+struct TrailingJob<'a, F: FiniteField> {
+    /// The panel's rows and their final multiples.
+    rows: &'a [SpanRow<F>],
+    multiples: &'a [F],
+    /// The later rows' multiples so far, and those rows' pivots.
+    trailing: &'a [F],
+    pivots: &'a [usize],
+    members: usize,
+}
+
+impl<F: FiniteField> TrailingJob<'_, F> {
+    /// Block `index` of `blocks` of the later multiples, with the panel's rows subtracted.
+    fn block(&self, index: usize, blocks: usize) -> Vec<F> {
+        let cells = self.trailing.len();
+        let range = index * cells / blocks..(index + 1) * cells / blocks;
+        let mut targets = self.trailing[range.clone()].to_vec();
+        for (row, multiple) in self.rows.iter().zip(self.multiples) {
+            if !multiple.is_zero() {
+                subtract_row(
+                    *multiple,
+                    row.pivot,
+                    &row.coordinates,
+                    &mut targets,
+                    &self.pivots[range.clone()],
+                );
+            }
+        }
+        targets
+    }
+}
+
+impl<F: FiniteField> ConcurrentJob<F> for TrailingJob<'_, F> {
+    type Output = Vec<Vec<F>>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        let blocks = self.members.clamp(1, self.trailing.len().max(1));
+        crate::util::team::run(blocks, |index| self.block(index, blocks))
+            .into_iter()
+            .map(|part| part.unwrap_or_else(|payload| std::panic::resume_unwind(payload)))
+            .collect()
     }
 }
 
@@ -715,6 +817,23 @@ mod tests {
                 assert!(census.spawned() > 0, "{workers} workers spawned nothing");
             }
         }
+    }
+
+    // #1779: the forward substitution is cut into one panel at a small rank, four at 2,048 and
+    // eight from 4,096 on, and by the same rule under a lowered gate.
+    #[test]
+    fn test_the_multiples_are_panelled_by_rank() {
+        use super::panel_count;
+        assert_eq!(panel_count(0), 1);
+        assert_eq!(panel_count(500), 1);
+        assert_eq!(panel_count(1_024), 2);
+        assert_eq!(panel_count(2_048), 4);
+        assert_eq!(panel_count(4_096), 8);
+        assert_eq!(panel_count(16_384), 8);
+        let _gate = crate::grobner::fglm::wiedemann::CellsPerWorker::set(1);
+        assert_eq!(panel_count(3), 1);
+        assert_eq!(panel_count(5), 2);
+        assert_eq!(panel_count(40), 8);
     }
 
     // #1779: at the shipped gate a span this small keeps its update on the calling thread.
