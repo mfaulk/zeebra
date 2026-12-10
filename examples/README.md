@@ -190,6 +190,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `fglm_shape` | Which systems are in shape position, and what the shape route saves. |
 | `fglm_border` | What deduplicating the border's normal forms is worth. |
 | `fglm_parallel` | Whether the batched border reduction is worth parallelizing. |
+| `dependence_stage_count` | What share of the classical walk's dependence stage a team could split (#1779). |
 | `fglm_operators` | How sparse the multiplication operators are, and what they cost to store. |
 | `fglm_operator_probe` | Operator construction at one border-worker count against another. |
 | `fglm_border_memory` | What operator construction holds against what it returns, by border-worker count (#1778). |

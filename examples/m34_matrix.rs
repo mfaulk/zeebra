@@ -13,6 +13,7 @@
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
 //!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N]
+//!     [--dependence-workers N]
 //!     [--border-ceiling SIZE] [--conversion adaptive|classical|wiedemann]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
@@ -218,6 +219,8 @@
 //! border batch's closure takes the same bytes at 16 an entry, in place of its fixed counts.
 //! `--wiedemann-workers N` (#1779, M42 package S) sets `FglmOptions::wiedemann_workers`, the
 //! team the Wiedemann route's scalar sequence shares each product across; default 1, off.
+//! `--dependence-workers N` sets `FglmOptions::dependence_workers`, the same for the classical
+//! walk's dependence stage; default 1, off.
 //! `--border-ceiling SIZE` (#1778, opt-in) then replaces the border batch's limits with those
 //! `ResourcePolicy::border_batch` derives from `SIZE`: a quarter of it for the closures live at
 //! once, each closure's caps, and closures built as `ClosureRows::Multipliers`.
@@ -334,6 +337,8 @@ struct Args {
     conversion_bytes: Option<usize>,
     /// `--wiedemann-workers`; 1 keeps the scalar sequence on the calling thread.
     wiedemann_workers: usize,
+    /// `--dependence-workers`; 1 keeps the dependence stage on the calling thread.
+    dependence_workers: usize,
     /// `--border-ceiling`, in bytes; `None` keeps the border batch as the flags above leave it.
     border_ceiling: Option<usize>,
     /// `--conversion`; `None` keeps the library default.
@@ -686,6 +691,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         conversion_dimension: None,
         conversion_bytes: None,
         wiedemann_workers: 1,
+        dependence_workers: 1,
         border_ceiling: None,
         conversion: None,
         dense_operator_rule: None,
@@ -780,6 +786,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--conversion-dimension" => {
                 a.conversion_dimension =
                     Some(value()?.parse().map_err(|_| "--conversion-dimension")?)
+            }
+            "--dependence-workers" => {
+                a.dependence_workers = value()?.parse().map_err(|_| "--dependence-workers")?
             }
             "--wiedemann-workers" => {
                 a.wiedemann_workers = value()?.parse().map_err(|_| "--wiedemann-workers")?
@@ -2006,6 +2015,7 @@ fn fglm_options(args: &Args) -> FglmOptions {
     let mut options = FglmOptions {
         measure_stages: args.stages,
         wiedemann_workers: args.wiedemann_workers,
+        dependence_workers: args.dependence_workers,
         ..FglmOptions::default()
     };
     if let Some(bytes) = args.memory_ceiling {
@@ -4183,6 +4193,7 @@ mod tests {
                     conversion_dimension: None,
                     conversion_bytes: None,
                     wiedemann_workers: 1,
+                    dependence_workers: 1,
                     border_ceiling: None,
                     conversion: None,
                     dense_operator_rule: None,
