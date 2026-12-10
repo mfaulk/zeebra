@@ -5,12 +5,16 @@
         --roots BIN --work DIR --agent ID --budget-s N [--mode dev|publication] [--gamba DIR] \
         [--air DIR] [--guard-job DIR] [--row ID --workers N --tier selected]
 
+`--budget-s` is the journal's budget of child wall: a job stops before an attempt whose cap, the
+tier's wall, would pass it, so it is the wall the job may spend plus one attempt's cap.
 `--src` is the `git archive` of the commit, which holds the point driver the `T-PT1` arms run;
 `--bin` its generator examples; `--zeebra` its `m34_matrix`. Every read states the tier's
 explicit limits (plan §5) on CPUs 8-39, whole CCDs, an attempt taking the first w of them.
 
-- `point-short`, `point-w1`, `point-long`: the P rows through `tools/external/point_pipeline.py`, one clock
-  for Zeebra, grobx and msolve. `point-probe`: one attempt a declared seed, for existence.
+- `point-short` (cancelled), `point-perm`, `point-mq`, `point-w1`, `point-feistel`, `point-long`:
+  the P rows through `tools/external/point_pipeline.py`, one clock
+  for Zeebra, grobx and msolve. `point-probe`: named rows (`--row`), counts and arms, which
+  finished the repetitions two stopped jobs left.
 - `panel`, `panel-w1`, `panel-deep`: M41's seven `T-GB` rows, Zeebra alone.
 - `conv`, `conv-sparse`, `conv-14`: `T-GB-conv`, Zeebra's default conversion and grobx's lex route.
 - `guards`: M40's guard rows from one of M41 package A's guard jobs (`--guard-job`), Zeebra alone.
@@ -42,25 +46,33 @@ P_SHORT = ('pt-poseidon2-rf2-rp2-s0@goldilocks', 'pt-poseidon2-rf2-rp2-s2@goldil
            'pt-poseidon2-rf2-rp3-s0@koalabear', 'pt-poseidon2-rf2-rp3-s2@koalabear',
            'pt-feistel-mimc-r8@w59',
            'mq-dense-18-s18@m31', 'mq-dense-18-s18@w59', 'mq-dense-18-s18@gf31')
+P_PERM, P_MQ = P_SHORT[:4], P_SHORT[5:]
 PANEL = ('bilinear-4x12-s1@babybear', 'mq-full-14-s0@babybear', 'mq-dense-20-s20@m31',
          'mq-full-13-s0@goldilocks', 'mq-dense-20-s20@gf31', 'gamba-minrank_d_3_p_2_q_8_r_2-15')
 # job: (kind, repetitions, ((arm, workers, row ids), ...))
 JOBS = {
     'point-short': ('point', 3, (('zeebra', [8, 16, 32], P_SHORT), ('grobx', [8, 16, 32], P_SHORT),
                                  ('msolve', [8, 16, 32], ('mq-dense-18-s18@gf31',)))),
-    'point-w1': ('point', 1, (('zeebra', [1], P_SHORT), ('grobx', [1], P_SHORT),
+    # `point-short` was cancelled in its first repetition, on grobx's Feistel-MiMC cell; the three
+    # jobs below finish its rows and `point-feistel` reads that row once.
+    'point-perm': ('point', 2, (('zeebra', [8, 16, 32], P_PERM), ('grobx', [8, 16, 32], P_PERM))),
+    'point-mq': ('point', 3, (('zeebra', [8, 16, 32], P_MQ), ('grobx', [8, 16, 32], P_MQ),
+                              ('msolve', [8, 16, 32], ('mq-dense-18-s18@gf31',)))),
+    'point-w1': ('point', 1, (('zeebra', [1], P_PERM + P_MQ), ('grobx', [1], P_PERM + P_MQ),
                               ('msolve', [1], ('mq-dense-18-s18@gf31',)))),
+    'point-feistel': ('point', 1, (('zeebra', [8], ('pt-feistel-mimc-r8@w59',)),
+                                   ('grobx', [8], ('pt-feistel-mimc-r8@w59',)))),
     'point-long': ('point', 1, (('grobx', [16], ('poseidon2-air-chain-1@babybear',
                                                  'pt-poseidon2-rf2-rp3-s0@goldilocks')),
                                 ('zeebra', [32], ('poseidon2-air-chain-1@babybear',
                                                   'pt-poseidon2-rf2-rp3-s0@goldilocks')))),
     'panel': ('gb', 3, (('zeebra', [8, 16, 32], PANEL),)),
     'panel-w1': ('gb', 1, (('zeebra', [1], PANEL),)),
-    'panel-deep': ('gb', 1, (('zeebra', [8, 16, 32], ('poseidon2-rf2-rp3-s0@goldilocks',)),)),
+    'panel-deep': ('gb', 1, (('zeebra', [16, 32], ('poseidon2-rf2-rp3-s0@goldilocks',)),)),
     'conv': ('conv', 1, (('zeebra', COUNTS, ('conv-katsura-13@wide64',)),
-                         ('grobx', [8, 16], ('conv-katsura-13@wide64',)))),
-    'conv-sparse': ('conv', 3, (('zeebra', COUNTS, ('feistel-mimc-r9@w59',)),
-                                ('grobx', COUNTS, ('feistel-mimc-r9@w59',)))),
+                         ('grobx', [8], ('conv-katsura-13@wide64',)))),
+    'conv-sparse': ('conv', 3, (('zeebra', COUNTS, ('feistel-mimc-r9@w59',)),)),
+    'conv-sparse-grobx': ('conv', 1, (('grobx', [8], ('feistel-mimc-r9@w59',)),)),
     'conv-14': ('conv', 1, (('zeebra', [8], ('conv-katsura-14@wide64',)),
                             ('grobx', [16], ('conv-katsura-14@wide64',)))),
 }
@@ -119,9 +131,11 @@ def point_wrapper(a):
     driver = pathlib.Path(a.src) / 'tools' / 'external' / 'point_pipeline.py'
     if not driver.is_file():
         raise SystemExit(f'{driver}: not the archive of {a.commit}')
-    path.write_text(f'#!/bin/sh\n# One arm of point_pipeline.py at {a.commit} (#1804).\n'
-                    f'exec python3 {driver} run "$@"\n')
-    path.chmod(0o555)
+    text = (f'#!/bin/sh\n# One arm of point_pipeline.py at {a.commit} (#1804).\n'
+            f'exec python3 {driver} run "$@"\n')
+    if not path.is_file() or path.read_text() != text:  # every job shares one wrapper and one hash
+        path.write_text(text)
+        path.chmod(0o555)
     return path
 
 
@@ -148,6 +162,8 @@ def zeebra_arm(contract, workers, names, a, tier, label='zeebra'):
             '--task', TASKS[contract]] + campaign.flags(a.m, tier, 'adaptive')
     if contract == 'T-GB':
         argv += ['--memory-ceiling', '{rss_bytes}']
+    else:  # as M41 F read conversion: the reply then carries the FGLM stages and operator bytes
+        argv += ['--stages']
     return dict(name=f'{label}-{TASKS[contract]}', commit=a.commit, binary=a.zeebra, sha256=sha(a.zeebra),
                 contract=contract, instances=names, workers=workers, library='zeebra',
                 build=zeebra_build(a), argv=argv)
@@ -196,6 +212,7 @@ def main():
     p.add_argument('--tier', default='discovery')
     p.add_argument('--arms', default='zeebra,grobx', help='point-probe: the arms')
     p.add_argument('--label', default='')
+    p.add_argument('--repetitions', type=int, help='point-probe: repetitions (default 1)')
     a = p.parse_args()
     a.m = json.loads(campaign.MANIFEST.read_text())
     a.tiers = a.m['tiers']
@@ -214,7 +231,7 @@ def main():
             kind, repetitions = ('gb' if task == {'T-GB'} else 'conv'), 1
             groups = (('zeebra', counts, tuple(a.row)),)
         elif a.job == 'point-probe':
-            kind, repetitions = 'point', 1
+            kind, repetitions = 'point', a.repetitions or 1
             groups = tuple((arm, counts, tuple(a.row)) for arm in a.arms.split(','))
         else:
             kind, repetitions, groups = JOBS[a.job]

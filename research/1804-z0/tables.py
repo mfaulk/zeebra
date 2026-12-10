@@ -26,7 +26,7 @@ import bench_stats as bs  # noqa: E402
 
 COUNTS = (1, 8, 16, 32)
 POINT_KEEP = ('outcome', 'reason', 'total_ns', 'stages', 'quotient_dimension', 'accepted', 'candidates',
-              'mutations_rejected', 'verifier', 'answer', 'mode', 'version', 'characteristic')
+              'mutations_rejected', 'verifier', 'answer', 'version', 'characteristic')
 PUBLICATION_LOAD = 4
 
 
@@ -73,6 +73,7 @@ def attempt(job_dir, label, kinds, line):
     if out['kind'] == 'T-PT1':
         out.update({k: reply.get(k) for k in POINT_KEEP})
         out['engine_peak_rss_bytes'] = reply.get('peak_rss_bytes')
+        out['pipeline_mode'] = reply.get('mode')
         out['reply'] = reply.get('reply') and {k: v for k, v in reply['reply'].items() if k != 'point'}
         out.update(clock_ns=reply.get('total_ns'), status=reply.get('outcome') or 'no-record')
         out['complete'] = out['status'] == 'verified-point'
@@ -81,8 +82,8 @@ def attempt(job_dir, label, kinds, line):
                    digest=reply.get('lex_sha256') or reply.get('basis_sha256'),
                    route=reply.get('route'), team=reply.get('team'),
                    basis_ns=reply.get('grevlex_ns'), conversion_ns=reply.get('fglm_ns'),
-                   conversion=reply.get('conversion') or (reply.get('fglm') or {}).get('strategy'),
-                   quotient_dimension=(reply.get('fglm') or {}).get('quotient_dimension'))
+                   quotient_dimension=(reply.get('fglm') or {}).get('quotient_dimension'),
+                   fglm=reply.get('fglm'))
         out['complete'] = out['status'] == 'complete' and out['clock_ns'] is not None
     else:
         out.update(clock_ns=reply.get('solve_ns'), digest=reply.get('basis_reduced_v1'),
@@ -148,8 +149,8 @@ def gib(cell):
 
 def paired(num, den, seed):
     """Median of the per-repetition ratios with its paired 95% interval, or None under two pairs."""
-    a = {r['rep']: r['clock_ns'] for r in num}
-    b = {r['rep']: r['clock_ns'] for r in den}
+    a = {f"{r['job']}:{r['rep']}": r['clock_ns'] for r in num}
+    b = {f"{r['job']}:{r['rep']}": r['clock_ns'] for r in den}
     reps = sorted(set(a) & set(b))
     if len(reps) < 2:
         return None
@@ -191,31 +192,38 @@ def point_tables(records, out):
                                                if r.get('quotient_dimension')), None)
             out.append(f'| `{instance}` | {arm} | ' + ' | '.join(row) + f' | {gib(peak)} | {dimension or "–"} |')
     out.append('\n### The baseline for P\n')
-    out.append('The eligible pipeline with the smallest median at its own fastest count, and Zeebra at '
-               'Z0 beside it. The ratio is Zeebra ÷ baseline, each at its fastest count; the paired '
-               'figure is the median of per-repetition ratios at those counts, with its 95% interval.\n')
-    out.append('| Row | Baseline | at | s | Zeebra at Z0 | at | s | Zeebra ÷ baseline | Paired (n) |')
-    out.append('|---|---|--:|--:|---|--:|--:|--:|---|')
+    out.append('Each pipeline at its own fastest count. The frozen baseline is the faster of the best '
+               'comparand pipeline and Zeebra\'s route at Z0; where it is Zeebra\'s own, P is a gain '
+               'and not a standing. The paired figure is the median of the per-repetition ratios '
+               'Zeebra ÷ comparand at those counts, with its 95% interval and the number of pairs.\n')
+    out.append('| Row | Best comparand | at | s | Zeebra at Z0 | s | Zeebra ÷ comparand | Paired (n) | '
+               'Frozen baseline | s | P at Z0 |')
+    out.append('|---|---|--:|--:|--:|--:|--:|---|---|--:|--:|')
     for instance in instances(records, 'T-PT1'):
         comparands = [(fastest(cells, instance, arm), arm) for arm in arms(records, 'T-PT1', instance)
                       if not arm.startswith('zeebra')]
         comparands = sorted((best, arm) for best, arm in comparands if best)
         own = fastest(cells, instance, 'zeebra-point')
+        if not comparands and not own:
+            out.append(f'| `{instance}` | no arm returned a point | – | – | – | – | – | – | – | – | – |')
+            continue
         if not comparands:
-            text = f'{own[0]:.2f}' if own else '–'
-            at = own[1] if own else '–'
-            out.append(f'| `{instance}` | Zeebra at Z0 (no comparand point) | {at} | {text} | zeebra-point '
-                       f'| {at} | {text} | 1.00 by definition | – |')
+            out.append(f'| `{instance}` | none returned a point | – | – | {own[1]} | {own[0]:.2f} | – | – | '
+                       f'Zeebra at Z0 (gain) | {own[0]:.2f} | 1.00 |')
             continue
         (seconds, count), arm = comparands[0]
+        name = arm.split('-')[0]
         if not own:
-            out.append(f'| `{instance}` | {arm} | {count} | {seconds:.2f} | no point | – | – | – | – |')
+            out.append(f'| `{instance}` | {name} | {count} | {seconds:.2f} | – | no point | – | – | '
+                       f'{name} at {count} | {seconds:.2f} | no point at Z0 |')
             continue
         pair = paired(cells[(instance, 'zeebra-point', own[1])], cells[(instance, arm, count)],
                       f'{instance} P {arm}')
-        text = '–' if not pair else f'{pair[0].median:.3f} [{pair[0].lower:.3f}, {pair[0].upper:.3f}] ({pair[1]})'
-        out.append(f'| `{instance}` | {arm} | {count} | {seconds:.2f} | zeebra-point | {own[1]} | '
-                   f'{own[0]:.2f} | {own[0] / seconds:.3f} | {text} |')
+        text = '–' if not pair else f'{pair[0].median:.3f} [{pair[0].lo:.3f}, {pair[0].hi:.3f}] ({pair[1]})'
+        frozen = (f'{name} at {count}', seconds) if seconds <= own[0] else ('Zeebra at Z0 (gain)', own[0])
+        out.append(f'| `{instance}` | {name} | {count} | {seconds:.2f} | {own[1]} | {own[0]:.2f} | '
+                   f'{own[0] / seconds:.3f} | {text} | {frozen[0]} | {frozen[1]:.2f} | '
+                   f'{own[0] / frozen[1]:.2f} |')
     out.append('\n### Stages at each arm\'s fastest count\n')
     names = ('construction', 'basis', 'conversion', 'operators', 'sequence', 'dependence', 'extraction',
              'reconstruction', 'check', 'solve')
@@ -229,7 +237,10 @@ def point_tables(records, out):
             cell = cells[(instance, arm, best[1])]
             row = []
             for key in names:
-                values = [r['stages'][key] for r in cell if r.get('stages') and r['stages'].get(key) is not None]
+                # Zeebra's reply splits the point task itself (`<stage>_ns`, #1680); that split is
+                # preferred to the FGLM object's, whose dependence clock spans the whole conversion.
+                values = [r['stages'].get(key + '_ns', r['stages'].get(key)) for r in cell if r.get('stages')]
+                values = [v for v in values if v is not None]
                 row.append(f'{statistics.median(values) / 1e9:.2f}' if values else '–')
             out.append(f'| `{instance}` | {arm} | {best[1]} | ' + ' | '.join(row) + ' |')
 
@@ -314,6 +325,29 @@ def conv_tables(records, out):
                            f' | {gib(peak)} | {dimension or "–"} |')
 
 
+def fglm_tables(records, out):
+    """Zeebra's conversion stages and its operators' bytes beside the attempt's peak."""
+    cells = samples(records, 'T-GB-conv')
+    rows = [(k, v) for k, v in cells.items() if k[1] == 'zeebra-lex' and any(r.get('fglm') for r in v)]
+    if not rows:
+        return
+    out.append('\n### Zeebra\'s conversion stages\n')
+    out.append('Median seconds a stage; the route is the conversion route the reply names. Peak ÷ '
+               'operators is the attempt\'s peak memory over the bytes of the operators it built.\n')
+    out.append('| Row | Workers | Route | Operators | Sequence | Dependence | Operator GiB | Peak GiB | '
+               'Peak ÷ operators |')
+    out.append('|---|--:|---|--:|--:|--:|--:|--:|--:|')
+    for (instance, _, w), cell in sorted(rows, key=lambda kv: (kv[0][0], kv[0][2])):
+        stage = lambda key: statistics.median((r['fglm'] or {}).get(key) or 0 for r in cell) / 1e9
+        operator = statistics.median((r['fglm'] or {}).get('operator_bytes') or 0 for r in cell)
+        peak = max(r.get('peak_bytes') or r.get('solver_peak_rss_bytes') or 0 for r in cell)
+        route = sorted({str((r['fglm'] or {}).get('route')) for r in cell})
+        ratio = f'{peak / operator:.1f}' if operator else '–'
+        out.append(f'| `{instance}` | {w} | {", ".join(route)} | {stage("operator_construction_ns"):.1f} | '
+                   f'{stage("scalar_sequence_ns"):.1f} | {stage("dependence_ns"):.1f} | '
+                   f'{operator / 2**30:.2f} | {peak / 2**30:.1f} | {ratio} |')
+
+
 def guard_tables(records, out):
     cells = samples([r for r in records if 'guard' in (r['label'] or '')], 'T-GB')
     if not cells:
@@ -345,6 +379,7 @@ def tables(a):
     point_tables(records, out)
     gb_tables(records, out, m41_cells(a.m41) if a.m41 else None)
     conv_tables(records, out)
+    fglm_tables(records, out)
     guard_tables(records, out)
     print('\n'.join(out))
 
