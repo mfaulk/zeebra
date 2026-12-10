@@ -428,6 +428,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
                 RowForm::Echelon,
                 options.reduction.elimination,
                 options.forward_lane::<F>(cache.lane_reuse).as_ref(),
+                options.reduction.uncounted_forward,
                 matrix,
                 allowance,
             )

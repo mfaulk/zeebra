@@ -227,12 +227,83 @@ impl<F: FiniteField> DenseAccumulator<F> {
         debug_assert_eq!(self.cells[self.lead], F::ONE);
         true
     }
+
+    /// `self -= factor * pivot` for a monic `pivot` that leads in the row's own lead column, whose
+    /// cell holds `factor`: the lead's product is known to cancel, so the lead is cleared rather
+    /// than computed.
+    ///
+    /// With `COUNTED`, the nonzero count stays exact at two zero tests a product. Without, it is
+    /// left stale, for a caller that has shown it does not need it, and [`Self::recount`] restores
+    /// it (#1818).
+    fn clear_lead<const COUNTED: bool>(&mut self, pivot: &SparseRow<F>, factor: F) {
+        let Some((&(column, one), rest)) = pivot.entries().split_first() else {
+            return;
+        };
+        debug_assert_eq!(
+            column, self.lead,
+            "the pivot leads in the row's lead column"
+        );
+        debug_assert!(one == F::ONE, "a monic pivot");
+        debug_assert!(self.cells[column] == factor && !factor.is_zero());
+        self.cells[column] = F::zero();
+        let factor = factor.prepare_factor();
+        if COUNTED {
+            self.nonzeros -= 1;
+            for (column, coefficient) in rest {
+                let before = self.cells[*column];
+                let after = before - coefficient.mul_prepared(&factor);
+                self.cells[*column] = after;
+                self.nonzeros += usize::from(before.is_zero());
+                self.nonzeros -= usize::from(after.is_zero());
+            }
+        } else {
+            for (column, coefficient) in rest {
+                self.cells[*column] -= coefficient.mul_prepared(&factor);
+            }
+        }
+        if let Some(&(column, _)) = rest.last() {
+            self.tail = self.tail.max(column + 1);
+        }
+    }
+
+    /// Restore the nonzero count from the cells, after a [`Self::clear_lead`] that left it stale.
+    fn recount(&mut self) {
+        self.nonzeros = if self.lead < self.tail {
+            self.cells[self.lead..self.tail]
+                .iter()
+                .filter(|cell| !cell.is_zero())
+                .count()
+        } else {
+            0
+        };
+    }
+
+    /// [`Self::leading_column`] without the nonzero count: the scan stops at the tail instead.
+    fn leading_column_before_tail(&mut self) -> Option<usize> {
+        let mut column = self.lead;
+        while column < self.tail && self.cells[column].is_zero() {
+            column += 1;
+        }
+        self.lead = column;
+        (column < self.tail).then_some(column)
+    }
+}
+
+/// Whether [`eliminate_rows`] may take [`eliminate_from_uncounted`] when asked (#1818). Off under
+/// `research-work`, whose density trace reads the count on every application.
+const UNCOUNTED_APPLICATIONS: bool = !cfg!(feature = "research-work");
+
+#[cfg(test)]
+thread_local! {
+    /// Applications run uncounted and recounts paid, so the oracle tests can show they ran both.
+    static GATE: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
 }
 
 /// [`crate::linalg::row_echelon_with`] with sparse pivots and a dense working row.
 pub(crate) fn accumulated_row_echelon<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
     max_nonzeros: usize,
+    uncounted: bool,
 ) -> Result<EliminationStatistics, usize> {
     let initial_nonzeros = matrix.nonzeros();
     let mut statistics = EliminationStatistics {
@@ -260,7 +331,7 @@ pub(crate) fn accumulated_row_echelon<F: FiniteField>(
         return Ok(statistics);
     }
     let mut accumulator = DenseAccumulator::new(matrix.num_columns());
-    eliminate_from(
+    eliminate_rows(
         matrix,
         0,
         &mut pivot_of_column,
@@ -268,6 +339,7 @@ pub(crate) fn accumulated_row_echelon<F: FiniteField>(
         &mut resident,
         &mut accumulator,
         max_nonzeros,
+        uncounted,
     )?;
 
     statistics.final_nonzeros = resident;
@@ -284,6 +356,7 @@ pub(crate) fn accumulated_reduce_rows_against_pivots<F: FiniteField>(
     pivot_of_column: &mut PivotIndex,
     statistics: &mut EliminationStatistics,
     max_nonzeros: usize,
+    uncounted: bool,
 ) -> Result<(), usize> {
     let mut resident = statistics.initial_nonzeros;
     #[cfg(feature = "research-multirow")]
@@ -300,7 +373,7 @@ pub(crate) fn accumulated_reduce_rows_against_pivots<F: FiniteField>(
         return Ok(());
     }
     let mut accumulator = DenseAccumulator::new(matrix.num_columns());
-    eliminate_from(
+    eliminate_rows(
         matrix,
         split,
         pivot_of_column,
@@ -308,6 +381,7 @@ pub(crate) fn accumulated_reduce_rows_against_pivots<F: FiniteField>(
         &mut resident,
         &mut accumulator,
         max_nonzeros,
+        uncounted,
     )?;
     statistics.final_nonzeros = resident;
     Ok(())
@@ -359,6 +433,42 @@ pub(crate) fn accumulated_sweep_rows_against_pivots<F: FiniteField>(
     }
     statistics.final_nonzeros = resident;
     Ok(())
+}
+
+/// Rows `[first..]` through [`eliminate_from`], or with `uncounted` through
+/// [`eliminate_from_uncounted`] (#1818, off at every preset).
+#[allow(clippy::too_many_arguments)]
+fn eliminate_rows<F: FiniteField>(
+    matrix: &mut SparseMatrix<F>,
+    first: usize,
+    pivot_of_column: &mut PivotIndex,
+    statistics: &mut EliminationStatistics,
+    resident: &mut usize,
+    accumulator: &mut DenseAccumulator<F>,
+    max_nonzeros: usize,
+    uncounted: bool,
+) -> Result<(), usize> {
+    if uncounted && UNCOUNTED_APPLICATIONS {
+        eliminate_from_uncounted(
+            matrix,
+            first,
+            pivot_of_column,
+            statistics,
+            resident,
+            accumulator,
+            max_nonzeros,
+        )
+    } else {
+        eliminate_from(
+            matrix,
+            first,
+            pivot_of_column,
+            statistics,
+            resident,
+            accumulator,
+            max_nonzeros,
+        )
+    }
 }
 
 /// Rows `[first..]` reduced through `accumulator` against `pivot_of_column`.
@@ -449,6 +559,109 @@ fn eliminate_from<F: FiniteField>(
             );
             allocated = allocated.saturating_sub(original_capacity) + row.capacity();
         }
+        if row.is_zero() {
+            statistics.zero_rows += 1;
+        }
+        *resident += row.nonzeros();
+        statistics.peak_nonzeros = statistics.peak_nonzeros.max(*resident);
+        matrix.rows_mut()[index] = row;
+    }
+    Ok(())
+}
+
+/// [`eliminate_from`] with #1818's uncounted applications: an application whose bound shows the
+/// live count cannot pass the peak runs with no zero tests, and the row is recounted when the
+/// bound stops showing it. Rows, statistics and the budget's error are [`eliminate_from`]'s; the
+/// oracle tests hold it to them. Never reached under `research-work`, whose density trace reads
+/// the count on every application.
+fn eliminate_from_uncounted<F: FiniteField>(
+    matrix: &mut SparseMatrix<F>,
+    first: usize,
+    pivot_of_column: &mut PivotIndex,
+    statistics: &mut EliminationStatistics,
+    resident: &mut usize,
+    accumulator: &mut DenseAccumulator<F>,
+    max_nonzeros: usize,
+) -> Result<(), usize> {
+    // Every caller has checked the input against the budget, and every later peak passed the
+    // check, so an application that cannot pass the peak cannot pass the budget either.
+    debug_assert!(statistics.peak_nonzeros <= max_nonzeros);
+    for index in first..matrix.num_rows() {
+        // Taken out so the pivot rows, which are still in the matrix, can be read while this one
+        // is rewritten. A pivot's index is always one already processed, so never this one.
+        let row = std::mem::take(&mut matrix.rows_mut()[index]);
+        *resident -= row.nonzeros();
+        accumulator.load(&row);
+        // The row's nonzeros: exact while `counted`, otherwise an upper bound (#1818).
+        let mut bound = accumulator.nonzeros;
+        let mut counted = true;
+
+        loop {
+            let found = if counted {
+                accumulator.leading_column()
+            } else {
+                accumulator.leading_column_before_tail()
+            };
+            let Some(column) = found else {
+                break;
+            };
+            match pivot_of_column.pivot_of(column) {
+                Some(pivot_index) => {
+                    // Every pivot's leading coefficient is one, so the factor that clears this
+                    // column is this row's own leading coefficient.
+                    let pivot = matrix.row(pivot_index);
+                    let factor = accumulator.cells[column];
+                    statistics.row_operations += 1;
+                    // Cleared, the lead leaves the row, and the pivot adds at most its other
+                    // entries, all right of the lead and left of the new tail.
+                    let tail = accumulator
+                        .tail
+                        .max(pivot.trailing_column().map_or(0, |last| last + 1));
+                    bound = (bound + pivot.nonzeros() - 2).min(tail - column - 1);
+                    if *resident + bound <= statistics.peak_nonzeros {
+                        // The live count cannot pass the peak, so neither the peak nor the
+                        // budget, which the peak never exceeds, can move: skip the count.
+                        accumulator.clear_lead::<false>(pivot, factor);
+                        counted = false;
+                        #[cfg(test)]
+                        GATE.with(|gate| gate.set((gate.get().0 + 1, gate.get().1)));
+                        continue;
+                    }
+                    if counted {
+                        accumulator.clear_lead::<true>(pivot, factor);
+                    } else {
+                        accumulator.clear_lead::<false>(pivot, factor);
+                        accumulator.recount();
+                        counted = true;
+                        #[cfg(test)]
+                        GATE.with(|gate| gate.set((gate.get().0, gate.get().1 + 1)));
+                    }
+                    bound = accumulator.nonzeros();
+                    let live = *resident + bound;
+                    statistics.peak_nonzeros = statistics.peak_nonzeros.max(live);
+                    if live > max_nonzeros {
+                        return Err(live);
+                    }
+                }
+                None => {
+                    if !counted {
+                        accumulator.recount();
+                        counted = true;
+                    }
+                    if accumulator.normalize() {
+                        statistics.pivot_inversions += 1;
+                    }
+                    pivot_of_column.insert(column, index);
+                    statistics.rank += 1;
+                    break;
+                }
+            }
+        }
+        if !counted {
+            accumulator.recount();
+        }
+
+        let row = accumulator.take();
         if row.is_zero() {
             statistics.zero_rows += 1;
         }
@@ -627,5 +840,238 @@ mod tests {
         accumulator.load(&SparseRow::zero());
         assert_eq!(accumulator.leading_column(), None);
         assert_eq!(accumulator.take(), SparseRow::zero());
+    }
+
+    /// The forward loop as it stood before #1818, on the accumulator's public steps: every
+    /// application counted, the lead multiplied, the span scaled. The oracle the tests below hold
+    /// [`super::eliminate_from`] to.
+    fn reference_eliminate_from<G: FiniteField>(
+        matrix: &mut crate::linalg::sparse::SparseMatrix<G>,
+        first: usize,
+        pivot_of_column: &mut crate::linalg::PivotIndex,
+        statistics: &mut crate::linalg::sparse::EliminationStatistics,
+        resident: &mut usize,
+        max_nonzeros: usize,
+    ) -> Result<(), usize> {
+        let mut accumulator = DenseAccumulator::new(matrix.num_columns());
+        for index in first..matrix.num_rows() {
+            let row = std::mem::take(&mut matrix.rows_mut()[index]);
+            *resident -= row.nonzeros();
+            accumulator.load(&row);
+            while let Some(column) = accumulator.leading_column() {
+                match pivot_of_column.pivot_of(column) {
+                    Some(pivot_index) => {
+                        let factor = accumulator.leading_coefficient().unwrap();
+                        accumulator.subtract_scaled(matrix.row(pivot_index), factor);
+                        statistics.row_operations += 1;
+                        let live = *resident + accumulator.nonzeros();
+                        statistics.peak_nonzeros = statistics.peak_nonzeros.max(live);
+                        if live > max_nonzeros {
+                            return Err(live);
+                        }
+                    }
+                    None => {
+                        if accumulator.normalize() {
+                            statistics.pivot_inversions += 1;
+                        }
+                        pivot_of_column.insert(column, index);
+                        statistics.rank += 1;
+                        break;
+                    }
+                }
+            }
+            let row = accumulator.take();
+            if row.is_zero() {
+                statistics.zero_rows += 1;
+            }
+            *resident += row.nonzeros();
+            statistics.peak_nonzeros = statistics.peak_nonzeros.max(*resident);
+            matrix.rows_mut()[index] = row;
+        }
+        Ok(())
+    }
+
+    type Outcome<G> = (
+        Result<(), usize>,
+        crate::linalg::sparse::SparseMatrix<G>,
+        crate::linalg::sparse::EliminationStatistics,
+    );
+
+    /// One forward pass over rows `[split..]` from the state the public entry points set up:
+    /// through [`super::eliminate_rows`] with the switch given, or with `None` the reference.
+    fn forward<G: FiniteField>(
+        uncounted: Option<bool>,
+        matrix: &crate::linalg::sparse::SparseMatrix<G>,
+        split: usize,
+        max_nonzeros: usize,
+    ) -> Outcome<G> {
+        let mut matrix = matrix.clone();
+        let initial_nonzeros = matrix.nonzeros();
+        let mut statistics = crate::linalg::sparse::EliminationStatistics {
+            initial_nonzeros,
+            peak_nonzeros: initial_nonzeros,
+            ..Default::default()
+        };
+        let mut pivots = crate::linalg::PivotIndex::new(matrix.num_columns(), matrix.num_rows());
+        for index in 0..split {
+            let column = matrix.row(index).leading_column().unwrap();
+            pivots.insert(column, index);
+            statistics.rank += 1;
+        }
+        let mut resident = initial_nonzeros;
+        let result = if let Some(uncounted) = uncounted {
+            let mut accumulator = DenseAccumulator::new(matrix.num_columns());
+            super::eliminate_rows(
+                &mut matrix,
+                split,
+                &mut pivots,
+                &mut statistics,
+                &mut resident,
+                &mut accumulator,
+                max_nonzeros,
+                uncounted,
+            )
+        } else {
+            reference_eliminate_from(
+                &mut matrix,
+                split,
+                &mut pivots,
+                &mut statistics,
+                &mut resident,
+                max_nonzeros,
+            )
+        };
+        statistics.final_nonzeros = resident;
+        (result, matrix, statistics)
+    }
+
+    /// A matrix whose upper `split` rows are monic pivots with distinct leads and whose lower rows
+    /// are sparse noise plus combinations of one another, so rows cancel, fill in and vanish.
+    fn oracle_matrix<G: FiniteField>(
+        rng: &mut rand::rngs::StdRng,
+        width: usize,
+        split: usize,
+        lower: usize,
+        density: f64,
+    ) -> crate::linalg::sparse::SparseMatrix<G> {
+        use rand::{seq::SliceRandom, Rng};
+        let element = |rng: &mut rand::rngs::StdRng| loop {
+            let value = G::new(rng.gen::<u64>());
+            if !value.is_zero() {
+                return value;
+            }
+        };
+        let mut leads: Vec<usize> = (0..width).collect();
+        leads.shuffle(rng);
+        let mut rows = Vec::new();
+        for &lead in &leads[..split] {
+            let mut entries = vec![(lead, G::ONE)];
+            for column in lead + 1..width {
+                if rng.gen_bool(density) {
+                    entries.push((column, element(rng)));
+                }
+            }
+            rows.push(SparseRow::new(&entries));
+        }
+        let mut noise: Vec<SparseRow<G>> = Vec::new();
+        for _ in 0..lower {
+            let mut entries = Vec::new();
+            for column in 0..width {
+                if rng.gen_bool(density) {
+                    entries.push((column, element(rng)));
+                }
+            }
+            let mut row = SparseRow::new(&entries);
+            // A third of the rows are a combination of two earlier ones: rank defects and zeros.
+            if noise.len() >= 2 && rng.gen_bool(0.33) {
+                let a = &noise[rng.gen_range(0..noise.len())];
+                let b = &noise[rng.gen_range(0..noise.len())];
+                let mut accumulator = DenseAccumulator::new(width);
+                accumulator.load(a);
+                accumulator.subtract_scaled(b, element(rng));
+                row = accumulator.take();
+            }
+            noise.push(row);
+        }
+        rows.extend(noise);
+        crate::linalg::sparse::SparseMatrix::new(width, rows)
+    }
+
+    /// #1818's oracle: the forward pass, with the switch as given, reproduces the pre-#1818 loop's
+    /// rows, their capacities, every statistic, and the budget's error at every budget from the
+    /// input to the peak.
+    fn forward_matches_the_reference<G: FiniteField>(seed: u64, uncounted_switch: bool) {
+        use rand::{Rng, SeedableRng};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+        super::GATE.with(|gate| gate.set((0, 0)));
+        for case in 0..40 {
+            let width = rng.gen_range(1..60);
+            let split = rng.gen_range(0..=width / 2);
+            let lower = rng.gen_range(0..40);
+            let density = [0.03, 0.1, 0.3, 0.7][case % 4];
+            let matrix = oracle_matrix::<G>(&mut rng, width, split, lower, density);
+            let (result, expected, statistics) = forward(None, &matrix, split, usize::MAX);
+            assert_eq!(result, Ok(()));
+            let (got, rows, got_statistics) =
+                forward(Some(uncounted_switch), &matrix, split, usize::MAX);
+            assert_eq!(got, Ok(()), "case {case}");
+            assert_eq!(got_statistics, statistics, "case {case}");
+            assert!(rows.rows() == expected.rows(), "case {case}");
+            for (row, expected) in rows.rows().iter().zip(expected.rows()) {
+                assert_eq!(row.capacity(), expected.capacity(), "case {case}");
+            }
+            for budget in matrix.nonzeros()..=statistics.peak_nonzeros {
+                let reference = forward(None, &matrix, split, budget);
+                let shipped = forward(Some(uncounted_switch), &matrix, split, budget);
+                assert_eq!(shipped.0, reference.0, "case {case}, budget {budget}");
+                assert_eq!(shipped.2, reference.2, "case {case}, budget {budget}");
+                assert!(shipped.1.rows() == reference.1.rows());
+            }
+        }
+        let (uncounted, recounts) = super::GATE.with(std::cell::Cell::get);
+        if !(uncounted_switch && super::UNCOUNTED_APPLICATIONS) {
+            assert_eq!(
+                (uncounted, recounts),
+                (0, 0),
+                "the switch is off: the old loop ran"
+            );
+        } else {
+            assert!(uncounted > 0, "no application ran uncounted");
+            assert!(
+                recounts > 0,
+                "no application left the uncounted state mid-row"
+            );
+        }
+    }
+
+    #[test]
+    fn test_forward_matches_the_reference_over_a_31_bit_prime() {
+        forward_matches_the_reference::<crate::fields::Mersenne31>(1818, true);
+    }
+
+    #[test]
+    fn test_forward_matches_the_reference_over_goldilocks() {
+        forward_matches_the_reference::<crate::fields::Zp18446744069414584321>(1819, true);
+    }
+
+    #[test]
+    fn test_forward_matches_the_reference_over_bn254() {
+        forward_matches_the_reference::<crate::fields::Bn254Fr>(1820, true);
+    }
+
+    /// A tiny field cancels by chance on nearly every application, the count's hardest case.
+    #[test]
+    fn test_forward_matches_the_reference_over_a_tiny_field() {
+        forward_matches_the_reference::<F>(1821, true);
+    }
+
+    /// With the switch off, every field's forward pass is the pre-#1818 loop: the reference's rows,
+    /// capacities, statistics and budget errors, and the uncounted path never entered.
+    #[test]
+    fn test_the_switch_off_path_is_the_old_loop() {
+        forward_matches_the_reference::<crate::fields::Mersenne31>(1822, false);
+        forward_matches_the_reference::<crate::fields::Zp18446744069414584321>(1823, false);
+        forward_matches_the_reference::<crate::fields::Bn254Fr>(1824, false);
+        forward_matches_the_reference::<F>(1825, false);
     }
 }
