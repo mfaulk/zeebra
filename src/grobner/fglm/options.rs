@@ -252,7 +252,10 @@ pub struct FglmOptions {
 
     /// Threads the Wiedemann route shares each operator–vector product across, capped at the
     /// process's available parallelism: the scalar sequence's (#1779) and the certificate's and
-    /// closure test's (#1828). Zero and one both mean the calling thread alone.
+    /// closure test's (#1828). Zero and one both mean the calling thread alone. Sixteen in
+    /// [`Self::recommended`], the faster of 8 and 16 on the adoption read
+    /// (`docs/research/m42-s-adoption.md`); one in the two classical presets, which never take
+    /// the route.
     ///
     /// Each thread takes a contiguous block of the operator's columns: a sequence product's
     /// entries for them, or their share of a certificate product, summed afterwards. The
@@ -415,7 +418,7 @@ impl FglmOptions {
             operator_construction: OperatorConstruction::BatchedBorder,
             operator_storage: OperatorStorage::Adaptive,
             border_batch: BorderBatch::recommended(),
-            wiedemann_workers: 1,
+            wiedemann_workers: 16,
             dependence_workers: 1,
             dense_operator_rule: DenseOperatorRule::QuarterDense,
             memory_ceiling: None,
@@ -593,6 +596,14 @@ mod tests {
         assert_eq!(recommended.operator_storage, OperatorStorage::Adaptive);
         assert_eq!(recommended.border_batch.size, BorderBatchSize::Fixed(64));
         assert_eq!(recommended.border_batch.workers, 16);
+    }
+
+    /// The recommended options share the Wiedemann route's products across sixteen threads (#1779), and the two classical presets, which never take that route, keep one.
+    #[test]
+    fn test_the_recommended_options_put_the_wiedemann_products_on_a_team_of_sixteen() {
+        assert_eq!(FglmOptions::recommended().wiedemann_workers, 16);
+        assert_eq!(FglmOptions::unbounded().wiedemann_workers, 1);
+        assert_eq!(FglmOptions::baseline().wiedemann_workers, 1);
     }
 
     /// The baseline still names M17's strategies, so a figure quoted against it keeps its meaning.

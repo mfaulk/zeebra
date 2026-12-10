@@ -839,9 +839,8 @@ basis. Lower-degree recurrences, failed certification or insufficient workspace 
 classical walk; `conversion_route`, `wiedemann_attempts`, and `wiedemann_fallback` report the choice.
 A projection failure does not prove that the variable is nonseparating.
 
-`FglmOptions::wiedemann_workers` (1, off, in every preset until M42's baseline is frozen and
-the read is taken against it) shares each of the route's operator–vector products across a team,
-capped at the available parallelism. Each member takes a contiguous block of the operator's
+`FglmOptions::wiedemann_workers` (16 in `recommended()`, 1 in the two classical presets) shares
+each of the route's operator–vector products across a team, capped at the available parallelism. Each member takes a contiguous block of the operator's
 columns: for the scalar sequence it computes those entries of the transpose product (#1779), and
 for the certificate and the closure test it scatters those columns into its own buffer, which the
 calling thread sums (#1828). The sequence, the verdict, the lex basis and every counter are the
