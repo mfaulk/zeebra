@@ -124,11 +124,15 @@ pub const SIGNATURE_BILINEAR_SHARE: (u64, u64) = (2, 3);
 /// a bilinear input whose generators' degree-two parts hold under this share of the variables on
 /// average (numerator, denominator), with at least [`SIGNATURE_SPARSE_BILINEAR_EQUATIONS`]
 /// generators a variable, goes to the shipping F4 ([`DispatchFeatures::sparse_bilinear`]).
-/// PLACEHOLDER: fitted below.
-pub const SIGNATURE_SPARSE_BILINEAR_SHARE: (u64, u64) = (2, 3);
+/// Fitted on the seeded bilinear family at 12 variables, supports 5-30%: the overdetermined rows
+/// hold 0.25-0.90 and conventional F4 won most of them, up to 33x; at full support every
+/// generator holds every variable (1.00) and the signature engine won the overdetermined rows
+/// #1850 read (`docs/research/1858-sparse-bilinear-dispatch.md`).
+pub const SIGNATURE_SPARSE_BILINEAR_SHARE: (u64, u64) = (9, 10);
 
 /// #1858: the generators per variable (numerator, denominator) at and above which
-/// [`DispatchFeatures::sparse_bilinear`] holds. PLACEHOLDER: fitted below.
+/// [`DispatchFeatures::sparse_bilinear`] holds. Square rows (1.00), which the signature engine
+/// won at every support, stay on it; 1.25 is the least overdetermined ratio fitted.
 pub const SIGNATURE_SPARSE_BILINEAR_EQUATIONS: (u64, u64) = (5, 4);
 
 /// Which engine the entry point ran, and why.
