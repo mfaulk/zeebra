@@ -159,6 +159,97 @@ struct Tally {
     normalized_span: u64,
     /// Cells a sparse normalize scales: each new pivot's nonzeros.
     normalized_nonzeros: u64,
+    /// Applications, and their products, that the library's gate proves cannot move the peak and
+    /// so runs uncounted.
+    uncounted_applications: u64,
+    uncounted_products: u64,
+    /// The gate's recounts, and the cells they scan.
+    recounts: u64,
+    recount_cells: u64,
+}
+
+/// Replays the library's gate (`eliminate_from` in `src/linalg/dense/accumulator.rs`) on the
+/// shipped loop with an exact count, tallying what it runs uncounted and what it rescans.
+/// Returns the peak, which must be the library's.
+fn gate_tally<F: FiniteField>(matrix: &SparseMatrix<F>, split: usize, tally: &mut Tally) -> usize {
+    let width = matrix.num_columns();
+    let mut pivot_of = vec![usize::MAX; width];
+    for (index, row) in matrix.rows()[..split].iter().enumerate() {
+        pivot_of[row.leading_column().expect("a nonzero reducer")] = index;
+    }
+    let mut lower: Vec<SparseRow<F>> = Vec::new();
+    let mut cells = vec![F::zero(); width];
+    let mut resident = matrix.nonzeros();
+    let mut peak = resident;
+    for index in split..matrix.num_rows() {
+        let row = matrix.row(index);
+        resident -= row.nonzeros();
+        for (column, value) in row.entries() {
+            cells[*column] = *value;
+        }
+        let mut nonzeros = row.nonzeros();
+        let mut column = row.leading_column().unwrap_or(0);
+        let mut tail = row.trailing_column().map_or(0, |c| c + 1);
+        let (mut bound, mut counted) = (nonzeros, true);
+        let mut lead = None;
+        while nonzeros > 0 {
+            while cells[column].is_zero() {
+                column += 1;
+            }
+            let Some(slot) = Some(pivot_of[column]).filter(|s| *s != usize::MAX) else {
+                lead = Some(cells[column]);
+                break;
+            };
+            let pivot = if slot < split {
+                matrix.row(slot)
+            } else {
+                &lower[slot - split]
+            };
+            let factor = cells[column].prepare_factor();
+            for (target, coefficient) in pivot.entries() {
+                let before = cells[*target];
+                let after = before - coefficient.mul_prepared(&factor);
+                cells[*target] = after;
+                nonzeros += usize::from(before.is_zero());
+                nonzeros -= usize::from(after.is_zero());
+            }
+            tail = tail.max(pivot.trailing_column().expect("a nonzero pivot") + 1);
+            bound = (bound + pivot.nonzeros() - 2).min(tail - column - 1);
+            if resident + bound <= peak {
+                assert!(resident + nonzeros <= peak, "the gate's bound failed");
+                tally.uncounted_applications += 1;
+                tally.uncounted_products += pivot.nonzeros() as u64 - 1;
+                counted = false;
+                continue;
+            }
+            if !counted {
+                tally.recounts += 1;
+                tally.recount_cells += (tail - column) as u64;
+                counted = true;
+            }
+            bound = nonzeros;
+            peak = peak.max(resident + nonzeros);
+        }
+        if !counted {
+            tally.recounts += 1;
+            tally.recount_cells += tail.saturating_sub(column) as u64;
+        }
+        let scale = lead.map(|value: F| value.inverse());
+        let mut entries = Vec::new();
+        for (at, cell) in cells.iter_mut().enumerate().take(tail).skip(column) {
+            let cell = std::mem::replace(cell, F::zero());
+            if !cell.is_zero() {
+                entries.push((at, scale.map_or(cell, |scale| cell * scale)));
+            }
+        }
+        if lead.is_some() {
+            pivot_of[column] = index;
+        }
+        resident += entries.len();
+        peak = peak.max(resident);
+        lower.push(SparseRow::from_sorted(entries).expect("columns ascend, no zero"));
+    }
+    peak
 }
 
 /// What one arm left: the rewritten rows, the statistics it can keep, and its time.
@@ -440,6 +531,11 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Census {
         let expected = &reference.rows()[split..];
         let tallied = arm(15, matrix, split, Some(&mut self.tally));
         assert!(tallied.rows[..] == expected[..], "the tally left the rows");
+        let peak = gate_tally(matrix, split, &mut self.tally);
+        assert_eq!(
+            peak, statistics.peak_nonzeros,
+            "the gate's replay left the peak"
+        );
 
         let mut library = Duration::MAX;
         let mut best = [Duration::MAX; ARMS.len()];
@@ -530,6 +626,13 @@ fn run<const N: usize, F: FiniteField>(
         ("products_with_lead", Json::int(tally.products)),
         ("normalized_span", Json::int(tally.normalized_span)),
         ("normalized_nonzeros", Json::int(tally.normalized_nonzeros)),
+        (
+            "uncounted_applications",
+            Json::int(tally.uncounted_applications),
+        ),
+        ("uncounted_products", Json::int(tally.uncounted_products)),
+        ("recounts", Json::int(tally.recounts)),
+        ("recount_cells", Json::int(tally.recount_cells)),
         ("library_ns", Json::nanos(census.library)),
         (
             "library_over_replica",
@@ -603,6 +706,8 @@ mod tests {
                     usize::MAX,
                 )
                 .expect("no budget");
+                let peak = gate_tally(matrix, split, &mut Tally::default());
+                assert_eq!(peak, statistics.peak_nonzeros, "the gate's replay");
                 for mask in 0..16 {
                     let pass = arm(mask, matrix, split, None);
                     assert!(pass.rows[..] == reference.rows()[split..], "mask {mask}");
