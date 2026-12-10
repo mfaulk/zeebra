@@ -280,7 +280,8 @@ fn reconstruct<const N: usize, F: FiniteField>(
         })
         .collect();
     let cells = operator.stored_cells() + operator.standard_columns();
-    let blocks = operator.transpose_blocks(product_workers(workers, cells));
+    let members = product_workers(workers, cells);
+    let blocks = operator.transpose_blocks(members);
     let mut checkpoint = FIRST_CHECKPOINT;
     let checkpoint_limit = checkpoint_limit(d, cells);
     // A resumed sequence has passed every early-stop checkpoint up to its length.
@@ -322,7 +323,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
             stats.timings.scalar_sequence += clock.lap();
             let candidate = stable_prefix_recurrence(&krylov.sequence, d, &krylov.tested, stats);
             let closed = match &candidate {
-                Some(p) => annihilates_one(algebra, p, &blocks, control, stats)?,
+                Some(p) => annihilates_one(algebra, p, members, control, stats)?,
                 None => false,
             };
             stats.timings.scalar_reconstruction += clock.lap();
@@ -355,7 +356,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
         // The recurrence of u·T^k·1 divides the minimal polynomial of 1 under T. If it
         // annihilates 1, then dim K[T]·1 = deg p < D and no projection can do better.
         let closed = if p.len() <= d {
-            annihilates_one(algebra, &p, &blocks, control, stats)
+            annihilates_one(algebra, &p, members, control, stats)
         } else {
             Ok(false)
         };
@@ -391,7 +392,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
         Err(reason) => return Ok(Err(reason.into())),
     };
     control.poll(FglmStage::Wiedemann)?;
-    let certified = certify(algebra, &result, control, &blocks);
+    let certified = certify(algebra, &result, control, members);
     stats.timings.scalar_certificate += clock.lap();
     if !certified? {
         return Ok(Err(WiedemannFallback::VerificationFailed.into()));
@@ -491,11 +492,11 @@ fn stable_prefix_recurrence<F: FiniteField>(
 /// Whether `p(T)·1 = 0` for the last operator `T`, by Horner's rule in `deg p` products.
 ///
 /// The zero projection's recurrence `p = 1` is never closed, since `1 ≠ 0` in a nonzero quotient.
-/// The products run on `blocks`' team (#1828).
+/// The products run on a team of up to `workers` (#1828).
 fn annihilates_one<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
     p: &[F],
-    blocks: &[std::ops::Range<usize>],
+    workers: usize,
     control: &FglmControl<'_>,
     stats: &mut FglmStatistics,
 ) -> Result<bool, FglmError> {
@@ -509,7 +510,7 @@ fn annihilates_one<const N: usize, F: FiniteField>(
         if i.is_multiple_of(SAFE_POINT_STRIDE) {
             control.poll(FglmStage::Wiedemann)?;
         }
-        w = operator.apply_summed_on(&w, blocks);
+        w = operator.apply_on(&w, workers);
         stats.wiedemann_products += 1;
         if !c.is_zero() {
             for (slot, x) in w.iter_mut().zip(&one) {
@@ -565,12 +566,12 @@ fn shape_relation<const N: usize, F: FiniteField>(
 }
 
 /// Membership plus these leading monomials gives the source quotient dimension, proving a basis.
-/// The membership test's products run on `blocks`' team, as the sequence's do (#1828).
+/// The membership test's products run on a team of up to `workers`, as the sequence's do (#1828).
 fn certify<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
     basis: &[MultivariatePolynomial<N, F>],
     control: &FglmControl<'_>,
-    blocks: &[std::ops::Range<usize>],
+    workers: usize,
 ) -> Result<bool, FglmError> {
     let last = N - 1;
     let shaped = basis.len() == N
@@ -587,7 +588,7 @@ fn certify<const N: usize, F: FiniteField>(
     if !shaped {
         return Ok(false);
     }
-    shape_relations_vanish_controlled(algebra, basis, last, control, FglmStage::Wiedemann, blocks)
+    shape_relations_vanish_controlled(algebra, basis, last, control, FglmStage::Wiedemann, workers)
 }
 
 #[cfg(test)]
@@ -704,13 +705,13 @@ mod tests {
                 v
             },
             &unlimited,
-            &[]
+            1
         )
         .unwrap());
         let constant = MultivariatePolynomial::parse("1", ["x", "y"]).unwrap();
         result[0] = &result[0] + &constant;
         result.reverse();
-        assert!(!certify(&algebra, &result, &unlimited, &[]).unwrap());
+        assert!(!certify(&algebra, &result, &unlimited, 1).unwrap());
         assert!(reconstruct(
             &algebra,
             0,
@@ -1052,8 +1053,8 @@ mod tests {
         for workers in [1, 2, 4, 8] {
             let blocks = operator.transpose_blocks(workers);
             let census = Census::arm(std::time::Duration::ZERO);
-            assert!(certify(&algebra, &basis, &unlimited, &blocks).unwrap());
-            assert!(!certify(&algebra, &tampered, &unlimited, &blocks).unwrap());
+            assert!(certify(&algebra, &basis, &unlimited, workers).unwrap());
+            assert!(!certify(&algebra, &tampered, &unlimited, workers).unwrap());
             assert_eq!(census.spawned(), 2 * 150 * (blocks.len() - 1), "{workers}");
         }
     }

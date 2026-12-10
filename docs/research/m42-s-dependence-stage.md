@@ -50,7 +50,7 @@ cargo run --release --example dependence_stage_count -- --workers 8 13
 
 `FglmOptions::dependence_workers`, 1 in every preset. At 1 the walk runs the code it ran before.
 
-- **The product.** `MultiplicationOperator::apply_on` splits the result's entries into contiguous blocks, one per member of `util::team::run`. Each entry accumulates the columns' terms in the serial order.
+- **The product.** `MultiplicationOperator::apply_on` splits the result's entries into contiguous blocks, one per member of `util::team::run`. Each entry accumulates the columns' terms in the serial order. (Since #1828 it splits the columns instead and sums one buffer a member, 1.1–2x faster on the shapes counted there; the figures here were read with the row split.)
 - **The update.** `IncrementalSpan::on_team` computes the multiples first, then splits the residue's and the combination's cells into contiguous blocks of about equal work (a residue column costs the rows leading at or before it, a combination column the rows after it). Each cell accumulates the rows' terms in row order.
 - **The gate.** A product goes to the team by the rule the scalar sequence uses: 50,000 cells a member, at least two members. Below it the walk keeps the forward pass, so a small quotient pays nothing.
 - **No new block.** The multiples are read out of the rows by pivot, so the span's `D (D + 1)` cells and the memory budgets are unchanged. Two `O(D)` registers are added.

@@ -850,9 +850,10 @@ serial path's at every count. A member needs 50,000 of the operator's cells, so 
 `FiniteField::run_concurrent`.
 
 `FglmOptions::dependence_workers` (1, off, in every preset) does the same for the classical
-walk's dependence stage. A candidate's operator application, and the update of its residue and
-combination once the reduction's multiples are known, are split into contiguous blocks of their
-entries; the multiples are a forward substitution and stay on the calling thread. The lex basis
+walk's dependence stage. A candidate's operator application takes the certificate's split above
+(#1828), and the update of its residue and combination once the reduction's multiples are known
+is split into contiguous blocks of their entries; the multiples are a forward substitution and
+stay on the calling thread. The lex basis
 and every counter are the serial walk's at every count, and the 50,000-cell rule above applies to
 each product. The count behind it and the reads are in
 [`m42-s-dependence-stage.md`](../research/m42-s-dependence-stage.md) (#1779).
