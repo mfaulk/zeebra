@@ -148,6 +148,17 @@ lane; the probabilistic quadrants; lex route selection (#1188); a second convers
 - **`T-PT1` families, scored for P:** R7 permutation models (Poseidon2 at Goldilocks and
   KoalaBear, Feistel-MiMC at 2⁶⁴ − 59) and R8 the coupled AIR chain, with planted MQ as the
   dense control. Package A declares which rungs are development and which confirmation.
+- **A seed with no base-field point is not a P row (#1827).** A permutation row is a CICO
+  slice, not a planted system: with as many constraints as free inputs its variety has about
+  one point over the base field on average, and none with probability about 1/e. Before a P
+  row's first timed read, each arm that runs it reads existence. If they agree that it has no
+  point over its field, the row is kept and reported as the time to decide (outcome
+  `no-base-field-point`, as M41's records already carry it), enters no P figure, and the next
+  seed of the same shape that has a point takes its place: s2, then s3, …, skipping s1, the
+  confirmation seed. The choice reads existence only, never a time. A model with no seed
+  (Feistel-MiMC) has no replacement, and its rung is reported the same way.
+  `pt-poseidon2-rf2-rp2-s0@koalabear` is such a row: Zeebra, grobx and Singular agree that
+  none of its 729 points lies in KoalaBear.
 - **Conversion rows, reported for C:** Katsura-13 to -15 at 2⁶⁴ − 353 (dense) and Feistel-MiMC
   9 rounds (sparse), as M41 F read them.
 - **`T-GB` rows, held and guarded:** M41's seven panel rows and M40's 24 guard rows.
