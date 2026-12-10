@@ -1,16 +1,19 @@
-# The `ci` profile exists for one behavioral difference from the default: `fail-fast = false`.
-# A run that stops at the first failure hides how many tests a change actually broke, which is
-# the thing worth knowing when a Gröbner engine regresses and takes a dozen differential
-# fixtures with it.
+# The `ci` profile differs from the default in two ways. `fail-fast = false`: a run that stops at
+# the first failure hides how many tests a change actually broke, which is the thing worth
+# knowing when a Gröbner engine regresses and takes a dozen differential fixtures with it. And a
+# test that runs 20 minutes is killed.
 
 [profile.ci]
 fail-fast = false
 
-# Report-only: with no `terminate-after`, crossing the period logs a SLOW line and nothing else.
-# The threshold has to clear the two `#[ignore]`d engine-agreement tests, which are the slowest
-# thing CI runs by two orders of magnitude: ~108s locally under `ci-release`, and more on a
-# shared runner. 300s leaves room for that without a passing run reporting SLOW every time.
-slow-timeout = "300s"
+# Crossing the period logs a SLOW line; the fourth crossing, at 20 minutes, kills the test and
+# fails it by name, so a hang does not hold the run until someone stops it or the job times out
+# (#1749). The period has to clear the two `#[ignore]`d engine-agreement tests, which are the
+# slowest thing CI runs by two orders of magnitude: ~108s locally under `ci-release` and 106s on
+# the nightly runner, so 300s leaves room for that without a passing run reporting SLOW every
+# time. A hand run of a longer `#[ignore]`d study belongs under `cargo test` or the default
+# profile, which set no limit.
+slow-timeout = { period = "300s", terminate-after = 4 }
 
 [profile.ci.junit]
 path = "junit.xml"
@@ -28,7 +31,7 @@ path = "junit.xml"
 # hides nothing. Re-derive the list from a run's PASS lines when the job creeps back up.
 [profile.pr]
 fail-fast = false
-slow-timeout = "300s"
+slow-timeout = { period = "300s", terminate-after = 4 }
 default-filter = """
 not (
     (binary(=m33_thread_cap) & test(=test_thread_high_water_stays_within_the_worker_cap))
@@ -85,5 +88,5 @@ not (
 # had passed. It is a local measurement, so no GitHub run includes it.
 [profile.nightly]
 fail-fast = false
-slow-timeout = "300s"
+slow-timeout = { period = "300s", terminate-after = 4 }
 default-filter = "not (binary(=m33_thread_cap) & test(=test_thread_high_water_stays_within_the_worker_cap))"
