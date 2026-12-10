@@ -202,7 +202,8 @@ tools/bench-job window clear
 ```
 
 - **The manifest asks for it.** `run.session: "whole-box"` makes the job a whole-box job. It must
-  state a memory ceiling (`run.limits.rss_bytes` or `memory_max_bytes`).
+  state a memory ceiling (`run.limits.rss_bytes` or `memory_max_bytes`), and a count above 32
+  workers needs `run.workers_reason` (#1803, *Forced-route arms*).
   `bench_placement.py plan` prints `cpus`, `workers`, `smt_workers`, `placement` and `session` for
   the host's topology, with the mask of each worker count. On the bench host `run.cpus` is
   `0-127`: an attempt takes its first *w* CPUs, so 32 workers are CPUs 0-31 (CCDs 0-3) and 64 are
@@ -864,6 +865,44 @@ Singular.
   a tier states them.
 - **These are budgets, not authorization.** A `selected` attempt needs the exclusive lock, `TMPDIR`
   off tmpfs and the owner's go-ahead for each run (#1441).
+
+### Forced-route arms and the 32-worker presets (#1803, M42)
+
+M42 reads the dispatcher against its own alternatives: on every panel row and at every count, the
+dispatcher's call beside the fastest forced route (the plan's regret rule, packages R and W).
+`arms` writes the `bench-job` manifest that holds every one of those arms for the rows named.
+
+```sh
+tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-mimc-r3@w59 \
+  --matrix /path/m34_matrix --commit SHA --inputs DIR --agent "$(scripts/agent/zb-claim.sh id)" \
+  --issue 1803 --budget-s 3600 > manifest.json        # rc 0 written, 2 refused or unreadable
+```
+
+| Arm | `m34_matrix` flags | Rows |
+|---|---|---|
+| `dispatcher` | `--engine adaptive` | every task |
+| `graded-signature` | `--engine sig` | every task |
+| `graded-conventional` | `--engine f4` | every task |
+| `conversion-classical` | `--engine adaptive --conversion classical` | `T-GB-conv`, `T-PT1` |
+| `conversion-wiedemann` | `--engine adaptive --conversion wiedemann` | `T-GB-conv`, `T-PT1` |
+
+- **The graded routes are the two the dispatcher picks between.** `sig` is the signature engine and
+  `f4` is conventional F4 with the caller's options, the dispatcher's `Shipping` route.
+- **The conversion is forced separately from the graded route.** It starts from the same reduced
+  basis whichever route made it, so the fastest pair is the fastest graded route plus the fastest
+  conversion route. `--conversion adaptive|classical|wiedemann` sets
+  `FglmOptions::conversion_strategy`; `adaptive`, the default, is the conversion's own choice, and
+  it is refused on the `gb` task. `--conversion-team` adds `--wiedemann-workers {workers}` (#1779),
+  so a binary without that flag cannot run it.
+- **Every arm states the tier's limits** (`--tier`, default `discovery`) and runs at every count of
+  the preset. The binary is `m34_matrix` built with `--features research-sigf4`, which `sig` needs.
+  `--stages` adds the stage clocks, so the job then attributes time and is not a timing record.
+- **The preset is 1, 8, 16 and 32 workers** on whole CCDs with SMT siblings idle (`run.placement:
+  "whole-ccd"`, `run.cpus` `8-39`, CCDs 1-4). No scored M42 read is whole-box: 32 workers take four
+  CCDs and leave four to other agents.
+- **More than 32 workers needs a reason.** `bench-job submit` refuses a manifest with a count in
+  `run.workers` above 32 unless `run.workers_reason` states why; `arms --workers-reason TEXT`
+  writes it. A whole-box session (above) still needs its window as well.
 
 ## Submitting a benchmark job
 
