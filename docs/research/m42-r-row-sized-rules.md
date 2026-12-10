@@ -1,7 +1,7 @@
 # M42 R: dispatcher rules sized to the row (#1805)
 
-**Verdict:** pending. Three rules are supported by development reads and wait for the pinned
-read; the fourth, a team sized by the work done, is rejected.
+**Verdict:** adopted: three rules are on by default after the pinned read
+([M42 R adoption](m42-r-adoption.md)); the fourth, a team sized by the work done, is rejected.
 **Status:** development reads done, 2026-12-10; nothing is a default. The count puts the
 dispatcher beside each forced route on 17 of M40's guard rows, two of M41's seven panel rows
 and 14 smaller rungs. It finds three misroutes and no row where a different team would have

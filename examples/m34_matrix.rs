@@ -325,6 +325,8 @@ struct Args {
     narrow_by_terms: bool,
     sparse_high_degree: bool,
     resident_live_share: bool,
+    /// `--variable-count-rules`: clear the three row-sized rules the library turns on.
+    variable_count_rules: bool,
     reference_pairs: bool,
     lane16: bool,
     lane_min_entries: usize,
@@ -687,6 +689,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         narrow_by_terms: false,
         sparse_high_degree: false,
         resident_live_share: false,
+        variable_count_rules: false,
         reference_pairs: false,
         lane16: false,
         lane_min_entries: 0,
@@ -769,6 +772,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--team-by-work" => {
                 a.team_by_work = Some(value()?.parse().map_err(|_| "--team-by-work")?)
             }
+            "--variable-count-rules" => a.variable_count_rules = true,
             "--narrow-by-terms" => a.narrow_by_terms = true,
             "--sparse-high-degree" => a.sparse_high_degree = true,
             "--resident-live-share" => a.resident_live_share = true,
@@ -1253,9 +1257,21 @@ fn options(args: &Args) -> F4Options {
                 .parallel_symbolic
                 .unwrap_or(default.signature.parallel_symbolic),
             team_by_work: args.team_by_work,
-            narrow_by_terms: args.narrow_by_terms,
-            sparse_high_degree: args.sparse_high_degree,
-            resident_live_share: args.resident_live_share,
+            narrow_by_terms: row_sized(
+                args,
+                args.narrow_by_terms,
+                default.signature.narrow_by_terms,
+            ),
+            sparse_high_degree: row_sized(
+                args,
+                args.sparse_high_degree,
+                default.signature.sparse_high_degree,
+            ),
+            resident_live_share: row_sized(
+                args,
+                args.resident_live_share,
+                default.signature.resident_live_share,
+            ),
             small_prime_lane_min_reuse: args
                 .lane16_min_reuse
                 .unwrap_or(default.signature.small_prime_lane_min_reuse),
@@ -1444,7 +1460,11 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
             keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
             parallel_symbolic: args.parallel_symbolic.unwrap_or(default.parallel_symbolic),
-            resident_live_share: args.resident_live_share,
+            resident_live_share: row_sized(
+                args,
+                args.resident_live_share,
+                default.resident_live_share,
+            ),
             team_by_work: args.team_by_work,
             band_min_sparse_percent: args
                 .band_min_sparse
@@ -2214,6 +2234,12 @@ fn hilbert_counts(s: &F4Statistics) -> Json {
         ("batches", Json::size(s.batches)),
         ("zero_rows", Json::size(s.zero_rows)),
     ])
+}
+
+/// A row-sized rule's setting (#1805): on when its flag asks or the library's default is on,
+/// unless `--variable-count-rules` clears it.
+fn row_sized(args: &Args, flag: bool, library: bool) -> bool {
+    !args.variable_count_rules && (flag || library)
 }
 
 /// Conventional F4's always-on counters; none of them needs `measure_stages`.
@@ -3573,12 +3599,26 @@ mod tests {
             "--sparse-high-degree",
             "--resident-live-share",
         ];
+        // Without a flag the library's defaults stand; `--variable-count-rules` clears them.
+        let library = F4Options::default().signature;
         let default = options(&args(&["--engine", "adaptive"]).unwrap()).signature;
+        assert_eq!(default.team_by_work, None);
+        assert_eq!(
+            (
+                default.narrow_by_terms,
+                default.sparse_high_degree,
+                default.resident_live_share
+            ),
+            (
+                library.narrow_by_terms,
+                library.sparse_high_degree,
+                library.resident_live_share
+            )
+        );
+        let cleared =
+            options(&args(&["--engine", "adaptive", "--variable-count-rules"]).unwrap()).signature;
         assert!(
-            !(default.team_by_work.is_some()
-                || default.narrow_by_terms
-                || default.sparse_high_degree
-                || default.resident_live_share)
+            !(cleared.narrow_by_terms || cleared.sparse_high_degree || cleared.resident_live_share)
         );
         let on = options(&args(&[&["--engine", "adaptive"], &rules[..]].concat()).unwrap());
         let on = on.signature;
@@ -4265,6 +4305,7 @@ mod tests {
                     narrow_by_terms: false,
                     sparse_high_degree: false,
                     resident_live_share: false,
+                    variable_count_rules: false,
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();
