@@ -2660,9 +2660,9 @@ mod tests {
         let system = zeebra::grobner::benchmark_systems::cyclic::<4, Zp2147483647>();
         let wall = Duration::from_secs(10);
         let sig = |remaining| {
-            F4Options::default().configured(|options| {
-                options.max_wall_time = Some(remaining);
-            })
+            let mut options = zeebra::grobner::sigf4::SigF4Options::default();
+            options.max_wall_time = Some(remaining);
+            options
         };
         let adaptive = (F4Options::conventional()).configured(|options| {
             options.limits = F4Limits {
@@ -2676,11 +2676,8 @@ mod tests {
         });
         let (plain, quiet) = fallback(&system, &adaptive, sig);
         assert!(quiet.first.is_none(), "a completion never falls back");
-        let tight = (adaptive).configured(|options| {
-            options.limits = F4Limits {
-                max_matrix_columns: 1,
-                ..adaptive.limits
-            };
+        let tight = adaptive.clone().configured(|options| {
+            options.limits.max_matrix_columns = 1;
         });
         let (rescued, fired) = fallback(&system, &tight, sig);
         let first = fired.first.expect("the size refusal falls back");
@@ -3477,7 +3474,7 @@ mod tests {
         let wall = Duration::from_secs(9);
         let a = args(&["--engine", "sig", "--carry", "continue@4"]).unwrap();
         assert_eq!(
-            sig_options(&a, wall).carry,
+            sig_options(&a, wall).research.carry,
             Some(Carry {
                 boundary: Boundary::Degree(4),
                 mode: CarryMode::Continue
@@ -3485,16 +3482,18 @@ mod tests {
         );
         let a = args(&["--engine", "sig", "--carry", "continue@fall"]).unwrap();
         assert_eq!(
-            sig_options(&a, wall).carry.unwrap().boundary,
+            sig_options(&a, wall).research.carry.unwrap().boundary,
             Boundary::LeadFall
         );
         let a = args(&["--engine", "sig", "--carry", "restart@7"]).unwrap();
         assert_eq!(
-            sig_options(&a, wall).carry.unwrap().mode,
+            sig_options(&a, wall).research.carry.unwrap().mode,
             CarryMode::Restart
         );
         assert_eq!(
-            sig_options(&args(&["--engine", "sig"]).unwrap(), wall).carry,
+            sig_options(&args(&["--engine", "sig"]).unwrap(), wall)
+                .research
+                .carry,
             None
         );
         for bad in ["continue", "carry@3", "restart@x"] {
@@ -3912,6 +3911,8 @@ mod tests {
                     memory_ceiling: None,
                     conversion_dimension: None,
                     conversion_bytes: None,
+                    wiedemann_workers: 1,
+                    border_ceiling: None,
                     carry: None,
                     task: Task::GrevlexBasis,
                     seed: None,
