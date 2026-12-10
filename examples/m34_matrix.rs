@@ -223,7 +223,7 @@
 //! and `N` MB (10^6 bytes) each for the operators and the span, with the entry caps lifted. The
 //! border batch's closure takes the same bytes at 16 an entry, in place of its fixed counts.
 //! `--wiedemann-workers N` (#1779, M42 package S) sets `FglmOptions::wiedemann_workers`, the
-//! team the Wiedemann route's scalar sequence shares each product across; default 1, off.
+//! team the Wiedemann route's products are shared across; the library's default (16) without it.
 //! `--dependence-workers N` sets `FglmOptions::dependence_workers`, the same for the classical
 //! walk's dependence stage; default 1, off.
 //! `--border-ceiling SIZE` (#1778, opt-in) then replaces the border batch's limits with those
@@ -701,7 +701,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         memory_ceiling: None,
         conversion_dimension: None,
         conversion_bytes: None,
-        wiedemann_workers: 1,
+        wiedemann_workers: FglmOptions::default().wiedemann_workers,
         dependence_workers: 1,
         border_ceiling: None,
         conversion: None,
@@ -4275,7 +4275,7 @@ mod tests {
                     memory_ceiling: None,
                     conversion_dimension: None,
                     conversion_bytes: None,
-                    wiedemann_workers: 1,
+                    wiedemann_workers: FglmOptions::default().wiedemann_workers,
                     dependence_workers: 1,
                     border_ceiling: None,
                     conversion: None,
