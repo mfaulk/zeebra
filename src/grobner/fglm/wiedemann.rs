@@ -181,7 +181,8 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
 /// Both routes are counted in operations of length `d`, at one rate:
 ///
 /// - Wiedemann applies the operator `2d` times for the sequence, shared over `team` members, and
-///   `d` times on one thread to certify. A member is taken as half a thread (the sequence ran
+///   `d` times to certify, counted on one thread though it has run on the team since #1828, so
+///   the count overstates Wiedemann. A member is taken as half a thread (the sequence ran
 ///   6.3–7.3x faster on 8 and 5.2–7.9x on 16 at `d` = 4,096 and 8,192). So it costs
 ///   `cells · (1 + 4 / team)`, and `3 · cells` on one thread.
 /// - The classical walk does `d^2 / 2` row operations (0.503–0.527 `d^2` on every dense row
@@ -321,7 +322,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
             stats.timings.scalar_sequence += clock.lap();
             let candidate = stable_prefix_recurrence(&krylov.sequence, d, &krylov.tested, stats);
             let closed = match &candidate {
-                Some(p) => annihilates_one(algebra, p, control, stats)?,
+                Some(p) => annihilates_one(algebra, p, &blocks, control, stats)?,
                 None => false,
             };
             stats.timings.scalar_reconstruction += clock.lap();
@@ -354,7 +355,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
         // The recurrence of u·T^k·1 divides the minimal polynomial of 1 under T. If it
         // annihilates 1, then dim K[T]·1 = deg p < D and no projection can do better.
         let closed = if p.len() <= d {
-            annihilates_one(algebra, &p, control, stats)
+            annihilates_one(algebra, &p, &blocks, control, stats)
         } else {
             Ok(false)
         };
@@ -390,7 +391,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
         Err(reason) => return Ok(Err(reason.into())),
     };
     control.poll(FglmStage::Wiedemann)?;
-    let certified = certify(algebra, &result, control);
+    let certified = certify(algebra, &result, control, &blocks);
     stats.timings.scalar_certificate += clock.lap();
     if !certified? {
         return Ok(Err(WiedemannFallback::VerificationFailed.into()));
@@ -489,9 +490,11 @@ fn stable_prefix_recurrence<F: FiniteField>(
 /// Whether `p(T)·1 = 0` for the last operator `T`, by Horner's rule in `deg p` products.
 ///
 /// The zero projection's recurrence `p = 1` is never closed, since `1 ≠ 0` in a nonzero quotient.
+/// The products run on `blocks`' team (#1828).
 fn annihilates_one<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
     p: &[F],
+    blocks: &[std::ops::Range<usize>],
     control: &FglmControl<'_>,
     stats: &mut FglmStatistics,
 ) -> Result<bool, FglmError> {
@@ -505,7 +508,7 @@ fn annihilates_one<const N: usize, F: FiniteField>(
         if i.is_multiple_of(SAFE_POINT_STRIDE) {
             control.poll(FglmStage::Wiedemann)?;
         }
-        w = operator.apply(&w);
+        w = operator.apply_on(&w, blocks);
         stats.wiedemann_products += 1;
         if !c.is_zero() {
             for (slot, x) in w.iter_mut().zip(&one) {
@@ -561,10 +564,12 @@ fn shape_relation<const N: usize, F: FiniteField>(
 }
 
 /// Membership plus these leading monomials gives the source quotient dimension, proving a basis.
+/// The membership test's products run on `blocks`' team, as the sequence's do (#1828).
 fn certify<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
     basis: &[MultivariatePolynomial<N, F>],
     control: &FglmControl<'_>,
+    blocks: &[std::ops::Range<usize>],
 ) -> Result<bool, FglmError> {
     let last = N - 1;
     let shaped = basis.len() == N
@@ -581,7 +586,7 @@ fn certify<const N: usize, F: FiniteField>(
     if !shaped {
         return Ok(false);
     }
-    shape_relations_vanish_controlled(algebra, basis, last, control, FglmStage::Wiedemann)
+    shape_relations_vanish_controlled(algebra, basis, last, control, FglmStage::Wiedemann, blocks)
 }
 
 #[cfg(test)]
@@ -697,13 +702,14 @@ mod tests {
                 v.reverse();
                 v
             },
-            &unlimited
+            &unlimited,
+            &[]
         )
         .unwrap());
         let constant = MultivariatePolynomial::parse("1", ["x", "y"]).unwrap();
         result[0] = &result[0] + &constant;
         result.reverse();
-        assert!(!certify(&algebra, &result, &unlimited).unwrap());
+        assert!(!certify(&algebra, &result, &unlimited, &[]).unwrap());
         assert!(reconstruct(
             &algebra,
             0,
@@ -973,6 +979,82 @@ mod tests {
         }
         let (lex, stats, spawned) = run(16, super::CELLS_PER_WORKER);
         assert_eq!((lex, stats, spawned), (serial, serial_stats, 0));
+    }
+
+    // #1828: the certificate's forward products run on the sequence's team. The lex basis, every
+    // counter and the route are one worker's at 1, 2, 4 and 8, on a shape row and on a row not in
+    // shape position, and a tampered relation fails the certificate at every count.
+    #[test]
+    fn the_certificate_on_a_team_is_the_serial_certificate() {
+        use crate::grobner::f4::options::available_parallelism;
+        use crate::grobner::fglm::{fglm_to_lex_with_options, BorderBatch, ConversionRoute};
+        use crate::util::team::census::Census;
+        type W = crate::fields::Zp2147483647;
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let parse = |system: &[&str]| -> Vec<MultivariatePolynomial<3, W>> {
+            let system: Vec<_> = system
+                .iter()
+                .map(|s| MultivariatePolynomial::parse(s, ["x", "z", "y"]).unwrap())
+                .collect();
+            f4(&system, order).unwrap()
+        };
+        let shape = parse(&["x - y^2 + z", "z - y^3 - 2", "y^150 - y - 1"]);
+        // y^2 = 1 on a 200-dimensional quotient: y does not separate, so no shape basis.
+        let derogatory = parse(&["x^100 - 1", "z - x", "y^2 - 1"]);
+        let options = FglmOptions {
+            conversion_strategy: ConversionStrategy::Wiedemann,
+            border_batch: BorderBatch::recommended().with_workers(1),
+            ..FglmOptions::recommended()
+        };
+        let run = |source: &[MultivariatePolynomial<3, W>], workers: usize| {
+            let _gate = super::CellsPerWorker::set(1);
+            let census = Census::arm(std::time::Duration::ZERO);
+            let (lex, stats) =
+                fglm_to_lex_with_options(source, order, &options.with_wiedemann_workers(workers))
+                    .unwrap();
+            (lex, stats, census.spawned())
+        };
+        for (source, route) in [
+            (&shape, ConversionRoute::Wiedemann),
+            (&derogatory, ConversionRoute::Classical),
+        ] {
+            let (serial, serial_stats, spawned) = run(source, 1);
+            assert_eq!(serial_stats.conversion_route, route);
+            assert_eq!(spawned, 0);
+            for workers in [2, 4, 8] {
+                let (lex, stats, spawned) = run(source, workers);
+                assert_eq!(lex, serial, "{route:?}, {workers} workers");
+                assert_eq!(stats, serial_stats, "{route:?}, {workers} workers");
+                if route == ConversionRoute::Wiedemann && available_parallelism() > 1 {
+                    // The sequence's products and the certificate's D each spawn a member.
+                    let products = stats.wiedemann_products + stats.quotient_dimension;
+                    assert!(
+                        spawned >= products,
+                        "{workers} workers: {spawned} threads for {products} products"
+                    );
+                }
+            }
+        }
+
+        // The certificate alone: the verdict on the shape basis and on a tampered one.
+        let algebra = QuotientAlgebra::new(&shape, order, &FglmOptions::recommended()).unwrap();
+        // Descending lex is x, z, y; the certificate takes y's relation first, then x's and z's.
+        let (mut basis, _) = fglm_to_lex_with_options(&shape, order, &options).unwrap();
+        basis.rotate_right(1);
+        let operator = algebra.operator(2);
+        let unlimited = FglmControl::unlimited();
+        let tampered = {
+            let mut v = basis.clone();
+            v[1] = &v[1] + &MultivariatePolynomial::parse("y^7", ["x", "z", "y"]).unwrap();
+            v
+        };
+        for workers in [1, 2, 4, 8] {
+            let blocks = operator.transpose_blocks(workers);
+            let census = Census::arm(std::time::Duration::ZERO);
+            assert!(certify(&algebra, &basis, &unlimited, &blocks).unwrap());
+            assert!(!certify(&algebra, &tampered, &unlimited, &blocks).unwrap());
+            assert_eq!(census.spawned(), 2 * 150 * (blocks.len() - 1), "{workers}");
+        }
     }
 
     // A projection orthogonal to part of a cyclic Krylov space gives a short recurrence that does
