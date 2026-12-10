@@ -104,7 +104,10 @@ them:
 - `BinaryFieldElement<P>` multiplies with `PCLMULQDQ` and reduces by Barrett rather than by a
   bit-at-a-time loop and long division — **212.70 to 2.02 ns** per multiply over GF(2^63). The
   instruction is probed at run time, since it is not implied by the `x86-64-v3` floor, and the
-  scalar fallback is kept and tested.
+  scalar fallback is kept and tested. On aarch64 the same product is `PMULL` (`vmull_p64`, the
+  `aes` extension), probed with `is_aarch64_feature_detected!("aes")`, which is a compile-time
+  `true` on `aarch64-apple-darwin` (#1847): GF(16) multiply-subtract on an M4 Pro went from 64 to
+  1.2 ns ([`research/1847-pmull/`](../../research/1847-pmull/README.md)).
 - `ExtensionFieldElement<P, N, M>` reduces once per output coefficient instead of once per partial
   product, O(N) instead of O(N^2), under a compile-time overflow bound; the per-multiplication heap
   allocation is gone.
