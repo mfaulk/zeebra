@@ -88,8 +88,10 @@ fn order<const N: usize>(label: &str) -> MonomialOrder {
     }
 }
 
-fn options(engine: GradedEngine, workers: usize, limits: F4Limits) -> F4Options {
-    F4Options {
+/// `rules` turns on #1805's three row-sized rules, under a ceiling nothing reaches so that the
+/// derived-share rule is live.
+fn options(engine: GradedEngine, workers: usize, limits: F4Limits, rules: bool) -> F4Options {
+    let options = F4Options {
         reduction: F4Reduction {
             graded_engine: engine,
             ..F4Reduction::conventional()
@@ -106,7 +108,17 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits) -> F4Options 
         },
         limits,
         ..F4Options::conventional()
+    };
+    if !rules {
+        return options;
     }
+    let mut options = options.with_memory_ceiling(1 << 40);
+    options.limits.max_wall_time = limits.max_wall_time;
+    options.signature.team_by_work = Some(super::dispatch::SIGNATURE_TEAM_WORK);
+    options.signature.narrow_by_terms = true;
+    options.signature.sparse_high_degree = true;
+    options.signature.resident_live_share = true;
+    options
 }
 
 fn field_label<F: KnownOrder>() -> String {
@@ -281,15 +293,16 @@ fn compare<const N: usize, F: KnownOrder>(
     label: &'static str,
     workers: usize,
     limits: F4Limits,
+    rules: bool,
 ) -> Row {
     let order = order::<N>(label);
     let started = std::time::Instant::now();
     let conventional = f4_reported(
         system,
         order,
-        &options(GradedEngine::Conventional, workers, limits),
+        &options(GradedEngine::Conventional, workers, limits, rules),
     );
-    let adaptive_options = options(GradedEngine::Adaptive, workers, limits);
+    let adaptive_options = options(GradedEngine::Adaptive, workers, limits, rules);
     let adaptive = f4_reported(system, order, &adaptive_options);
     assert_eq!(conventional.1.graded_route, None, "{instance} {label}");
     let route = match (&adaptive.1.graded_route, GRADED.contains(&label)) {
@@ -338,7 +351,7 @@ fn routes<const N: usize, F: KnownOrder>(
         let decided: Vec<_> = ROUTE_WORKERS
             .iter()
             .map(|&workers| {
-                let options = options(GradedEngine::Adaptive, workers, F4Limits::default());
+                let options = options(GradedEngine::Adaptive, workers, F4Limits::default(), false);
                 signature_route(system, order::<N>(label), &options).expect("graded")
             })
             .collect();
@@ -363,7 +376,7 @@ fn routes<const N: usize, F: KnownOrder>(
     lines
 }
 
-type Solve = Box<dyn Fn(&'static str, usize, F4Limits) -> Row + Send + Sync>;
+type Solve = Box<dyn Fn(&'static str, usize, F4Limits, bool) -> Row + Send + Sync>;
 
 struct Case {
     graded: Tier,
@@ -383,8 +396,8 @@ fn case<const N: usize, F: KnownOrder + 'static>(
     Case {
         graded,
         non_graded,
-        solve: Box::new(move |label, workers, limits| {
-            compare(&name, &build(), label, workers, limits)
+        solve: Box::new(move |label, workers, limits, rules| {
+            compare(&name, &build(), label, workers, limits, rules)
         }),
         routes: Box::new(move || routes(&routed, &build())),
     }
@@ -617,7 +630,7 @@ fn in_parallel<T: Send>(units: Vec<Box<dyn FnOnce() -> T + Send + '_>>) -> Vec<T
 }
 
 /// Every row of the cases whose tier is at most `tier`.
-fn sweep(tier: Tier, wall: Option<Duration>) -> Vec<Row> {
+fn sweep(tier: Tier, wall: Option<Duration>, rules: bool) -> Vec<Row> {
     let cases = corpus();
     let limits = F4Limits {
         max_wall_time: wall,
@@ -631,7 +644,9 @@ fn sweep(tier: Tier, wall: Option<Duration>) -> Vec<Row> {
             .chain(NON_GRADED.iter().filter(|_| case.non_graded <= tier));
         for &label in orders {
             for workers in WORKERS {
-                units.push(Box::new(move || (case.solve)(label, workers, limits)));
+                units.push(Box::new(move || {
+                    (case.solve)(label, workers, limits, rules)
+                }));
             }
         }
     }
@@ -714,12 +729,26 @@ fn limit_ladder<const N: usize, F: KnownOrder>(
     workers: usize,
     factor: usize,
 ) -> Vec<LimitCell> {
-    let reference = compare(instance, system, "grevlex", workers, F4Limits::default());
+    let reference = compare(
+        instance,
+        system,
+        "grevlex",
+        workers,
+        F4Limits::default(),
+        false,
+    );
     assert_eq!(reference.verdict(), Verdict::Equal, "{instance} unlimited");
     let mut cells = Vec::new();
     let (mut value, mut complete) = (1usize, 0);
     while complete < 2 && value < 1 << 40 {
-        let row = compare(instance, system, "grevlex", workers, cap.limits(value));
+        let row = compare(
+            instance,
+            system,
+            "grevlex",
+            workers,
+            cap.limits(value),
+            false,
+        );
         for outcome in [&row.conventional, &row.adaptive] {
             if matches!(outcome, Outcome::Basis { .. }) {
                 assert_eq!(
@@ -805,12 +834,17 @@ fn route_work<const N: usize, F: KnownOrder>(
     system: &[MultivariatePolynomial<N, F>],
     workers: usize,
 ) -> Vec<String> {
-    let adaptive = options(GradedEngine::Adaptive, workers, F4Limits::default());
+    let adaptive = options(GradedEngine::Adaptive, workers, F4Limits::default(), false);
     let decided = signature_route(system, GREVLEX, &adaptive).expect("graded");
     let (basis, f4) = f4_reported(
         system,
         GREVLEX,
-        &options(GradedEngine::Conventional, workers, F4Limits::default()),
+        &options(
+            GradedEngine::Conventional,
+            workers,
+            F4Limits::default(),
+            false,
+        ),
     );
     let basis = basis.expect("conventional F4 completes");
     let team = signature_team(&decided.features);
@@ -852,7 +886,7 @@ fn route_work<const N: usize, F: KnownOrder>(
 /// 1 and 4 workers, and reports the route the dispatch decides.
 #[test]
 fn test_adaptive_equals_conventional_on_the_quick_corpus() {
-    let rows = sweep(Quick, None);
+    let rows = sweep(Quick, None, false);
     assert!(rows.len() >= 80, "{} rows", rows.len());
     for row in &rows {
         assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
@@ -868,6 +902,26 @@ fn test_adaptive_equals_conventional_on_the_quick_corpus() {
         "-",
     ] {
         assert!(routed.contains(&route), "no {route} row");
+    }
+}
+
+/// #1805: with the three row-sized rules on, the quick tier still returns conventional F4's basis
+/// on every row, so no digest moves with the switches.
+#[test]
+fn test_the_row_sized_rules_keep_every_basis_on_the_quick_corpus() {
+    let rows = sweep(Quick, None, true);
+    assert!(rows.len() >= 80, "{} rows", rows.len());
+    for row in &rows {
+        assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
+    }
+}
+
+/// #1805: the same on the nightly tier.
+#[test]
+#[ignore = "about a minute optimized; the nightly release job runs it"]
+fn test_the_row_sized_rules_keep_every_basis_on_the_nightly_corpus() {
+    for row in &sweep(Nightly, None, true) {
+        assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
     }
 }
 
@@ -895,7 +949,7 @@ fn test_a_tightened_limit_is_a_stop_or_the_same_basis() {
 #[test]
 #[ignore = "about a minute optimized; the nightly release job runs it"]
 fn test_adaptive_equals_conventional_on_the_nightly_corpus() {
-    let rows = sweep(Nightly, None);
+    let rows = sweep(Nightly, None, false);
     for row in &rows {
         assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
     }
@@ -941,7 +995,7 @@ fn test_the_laptop_sweep_finds_no_difference() {
         &route_lines,
     );
 
-    let rows = sweep(Laptop, Some(Duration::from_secs(wall)));
+    let rows = sweep(Laptop, Some(Duration::from_secs(wall)), false);
     write_out(
         "rows.tsv",
         "instance\tfield\torder\tworkers\tverdict\troute\tconventional\tadaptive\tf4_batches\tadaptive_batches",

@@ -167,6 +167,10 @@
 //! `crate::grobner::sigf4::SignatureTuning::parallel_symbolic` on `adaptive`'s signature engine: above one worker,
 //! symbolic preprocessing's rounds on the team, the basis and the counters unchanged.
 //! `--no-parallel-symbolic` clears both; with neither the library default (on, #1652) stands.
+//! `--team-by-work ENTRIES`, `--narrow-by-terms`, `--sparse-high-degree` and
+//! `--resident-live-share` (#1805) set the dispatcher's row-sized rules of the same names on
+//! `crate::grobner::sigf4::SignatureTuning`, each off by default; the first and the last also
+//! reach the `sig` arm, which reports `matrix_entries`.
 //! `sig` reports `symbolic_pieces`, the pieces the team read.
 //! `--interreduction-lane` (#1571) sets `SigF4Options::interreduction_lane` on the `sig` arm: the
 //! final interreduction sweeps in the 31-bit lane.
@@ -311,6 +315,11 @@ struct Args {
     /// `--parallel-symbolic` or `--no-parallel-symbolic`: `SigF4Options::parallel_symbolic` and
     /// its `F4Reduction` mirror; `None` keeps the library defaults.
     parallel_symbolic: Option<bool>,
+    /// `--team-by-work ENTRIES`, `--sparse-high-degree`, `--resident-live-share`: #1805's rules.
+    team_by_work: Option<u64>,
+    narrow_by_terms: bool,
+    sparse_high_degree: bool,
+    resident_live_share: bool,
     reference_pairs: bool,
     lane16: bool,
     lane_min_entries: usize,
@@ -667,6 +676,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         keep_cascade: None,
         band_min_sparse: None,
         parallel_symbolic: None,
+        team_by_work: None,
+        narrow_by_terms: false,
+        sparse_high_degree: false,
+        resident_live_share: false,
         reference_pairs: false,
         lane16: false,
         lane_min_entries: 0,
@@ -745,6 +758,12 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-keep-cascade" => a.keep_cascade = Some(false),
             "--parallel-symbolic" => a.parallel_symbolic = Some(true),
             "--no-parallel-symbolic" => a.parallel_symbolic = Some(false),
+            "--team-by-work" => {
+                a.team_by_work = Some(value()?.parse().map_err(|_| "--team-by-work")?)
+            }
+            "--narrow-by-terms" => a.narrow_by_terms = true,
+            "--sparse-high-degree" => a.sparse_high_degree = true,
+            "--resident-live-share" => a.resident_live_share = true,
             "--band-min-sparse" => {
                 a.band_min_sparse = Some(value()?.parse().map_err(|_| "--band-min-sparse")?)
             }
@@ -1221,6 +1240,10 @@ fn options(args: &Args) -> F4Options {
             parallel_symbolic: args
                 .parallel_symbolic
                 .unwrap_or(default.signature.parallel_symbolic),
+            team_by_work: args.team_by_work,
+            narrow_by_terms: args.narrow_by_terms,
+            sparse_high_degree: args.sparse_high_degree,
+            resident_live_share: args.resident_live_share,
             ..(F4Options::conventional()).signature
         };
         options.limits = F4Limits {
@@ -1403,6 +1426,8 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
             keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
             parallel_symbolic: args.parallel_symbolic.unwrap_or(default.parallel_symbolic),
+            resident_live_share: args.resident_live_share,
+            team_by_work: args.team_by_work,
             band_min_sparse_percent: args
                 .band_min_sparse
                 .unwrap_or(default.band_min_sparse_percent),
@@ -2212,6 +2237,8 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
         ("reductions_to_zero", Json::size(s.reductions_to_zero)),
         ("zero_rows", Json::size(s.zero_rows)),
         ("coefficient_products", Json::int(s.coefficient_products)),
+        ("matrix_entries", Json::int(s.matrix_entries)),
+        ("small_team_batches", Json::size(s.small_team_batches)),
         ("products_on_zero_rows", Json::int(s.products_on_zero_rows)),
         ("max_matrix_rows", Json::size(s.max_matrix_rows)),
         ("max_matrix_columns", Json::size(s.max_matrix_columns)),
@@ -3493,6 +3520,56 @@ mod tests {
         }
     }
 
+    /// #1805: the three row-sized rule flags parse to their switches, are off without them, and
+    /// keep the digest at one and at four workers.
+    #[test]
+    fn the_row_sized_rule_flags_reach_the_dispatcher_and_keep_the_digest() {
+        let rules = [
+            "--team-by-work",
+            "4096",
+            "--narrow-by-terms",
+            "--sparse-high-degree",
+            "--resident-live-share",
+        ];
+        let default = options(&args(&["--engine", "adaptive"]).unwrap()).signature;
+        assert!(
+            !(default.team_by_work.is_some()
+                || default.narrow_by_terms
+                || default.sparse_high_degree
+                || default.resident_live_share)
+        );
+        let on = options(&args(&[&["--engine", "adaptive"], &rules[..]].concat()).unwrap());
+        let on = on.signature;
+        assert_eq!(on.team_by_work, Some(4096));
+        assert!(on.narrow_by_terms && on.sparse_high_degree && on.resident_live_share);
+        #[cfg(feature = "research-sigf4")]
+        {
+            let on = args(&["--engine", "sig", "--resident-live-share"]).unwrap();
+            assert!(
+                sig_options(&on, Duration::from_secs(9))
+                    .tuning
+                    .resident_live_share
+            );
+        }
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let digest = |extra: &[&str]| {
+            let out = solve(&record, &args(extra).unwrap()).unwrap();
+            field_of(&out, "basis_sha256").unwrap().to_json()
+        };
+        let off = digest(&["--engine", "adaptive"]);
+        for workers in ["1", "4"] {
+            let team = [
+                "--engine",
+                "adaptive",
+                "--workers",
+                workers,
+                "--memory-ceiling",
+                "1G",
+            ];
+            assert_eq!(digest(&[&team[..], &rules[..]].concat()), off, "{workers}");
+        }
+    }
+
     /// #1321: the probabilistic engine returns the exact route's digest, states a bound within the
     /// plan's target, and records its seed; a fixed seed is reported as fixed.
     #[test]
@@ -4141,6 +4218,10 @@ mod tests {
                     row_reuse: false,
                     adjacent_flat: false,
                     table_prefetch: "off".to_string(),
+                    team_by_work: None,
+                    narrow_by_terms: false,
+                    sparse_high_degree: false,
+                    resident_live_share: false,
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();

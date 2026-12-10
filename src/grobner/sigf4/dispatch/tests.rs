@@ -5,7 +5,8 @@ use super::{
     ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_TERMS,
     SIGNATURE_CROSSOVER_VARIABLES, SIGNATURE_CROSSOVER_WIDE_WORKERS, SIGNATURE_CROSSOVER_WORKERS,
     SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_TERMS,
-    SIGNATURE_SMALL_TEAM_VARIABLES,
+    SIGNATURE_SMALL_TEAM_VARIABLES, SIGNATURE_SPARSE_DENSITY, SIGNATURE_SPARSE_MIN_DEGREE,
+    SIGNATURE_TEAM_WORK,
 };
 use crate::{
     fields::{Gf256, PrimeFieldElement64, Zp2, Zp2147483647, Zp32003},
@@ -980,6 +981,193 @@ fn test_a_long_small_variable_input_keeps_the_callers_team() {
         assert_eq!(decide(&katsura::<9, Goldilocks>(), count).workers, small);
         assert_eq!(decide(&noon::<7, Zp32003>(), count).workers, small);
     }
+}
+
+/// `N` generators `x_i^degree + x_{i+1} + i + 1`: one pure power and two lower terms each, the
+/// sparse high-degree shape of a permutation model's round equations.
+fn sparse_powers<const N: usize, F: FiniteField>(degree: u32) -> Vec<MultivariatePolynomial<N, F>> {
+    (0..N)
+        .map(|i| {
+            let (mut power, mut next) = ([0; N], [0; N]);
+            power[i] = degree;
+            next[(i + 1) % N] = 1;
+            MultivariatePolynomial::new(&[
+                (crate::Monomial::new(&power), F::one()),
+                (crate::Monomial::new(&next), F::one()),
+                (crate::Monomial::new(&[0; N]), F::new(i as u64 + 1)),
+            ])
+        })
+        .collect()
+}
+
+/// The dispatch decision at `count` workers with #1769's switch set.
+fn decide_sparse<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+) -> SignatureDispatch {
+    let mut options = workers(count);
+    options.signature.sparse_high_degree = true;
+    signature_route(system, GREVLEX, &options).expect("graded")
+}
+
+/// #1769: with the switch set a sparse input of degree at least `SIGNATURE_SPARSE_MIN_DEGREE`
+/// goes to the shipping F4 at every count, on the caller's workers; without it the route is the
+/// signature engine's, as before.
+#[test]
+fn test_a_sparse_high_degree_input_is_not_started_on_the_signature_engine() {
+    assert_eq!(
+        (SIGNATURE_SPARSE_MIN_DEGREE, SIGNATURE_SPARSE_DENSITY),
+        (5, 100)
+    );
+    let shipped = SignatureRoute::Shipping(ShippingReason::SparseHighDegree);
+    for count in [1, 8, 32] {
+        for degree in [5, 7] {
+            let system = sparse_powers::<9, Goldilocks>(degree);
+            assert_eq!(decide(&system, count).route, SignatureRoute::Signature);
+            let decided = decide_sparse(&system, count);
+            assert!(decided.features.sparse_high_degree());
+            assert_eq!(decided.route, shipped, "degree {degree}, {count} workers");
+            assert_eq!((decided.cascade, decided.workers), (None, count));
+        }
+    }
+}
+
+/// #1769: the switch moves no input outside the shape. Sparse cubics and quartics, dense sextics
+/// (MinRank's shape), Katsura, Noon and dense quadratics keep the route they have without it.
+#[test]
+fn test_the_sparse_high_degree_rule_leaves_other_shapes_alone() {
+    fn unmoved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 32] {
+            let (off, on) = (decide(system, count), decide_sparse(system, count));
+            assert!(!on.features.sparse_high_degree());
+            assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
+        }
+    }
+    unmoved(&sparse_powers::<9, Goldilocks>(3));
+    unmoved(&sparse_powers::<9, Goldilocks>(4));
+    unmoved(&dense::<7, Zp32003>(28, 6, 1784));
+    unmoved(&katsura::<9, Goldilocks>());
+    unmoved(&noon::<9, Zp32003>());
+    unmoved(&dense_quadratic::<11, Zp32003>(11));
+    unmoved(&cyclic::<7, Goldilocks>());
+}
+
+/// #1769: on the sparse high-degree route the entry point returns the shipping F4's basis, with
+/// the switch on and off.
+#[test]
+fn test_entry_point_equals_shipping_f4_on_the_sparse_high_degree_route() {
+    let system = sparse_powers::<6, Zp32003>(5);
+    let mut options = workers(2);
+    let expected = f4_with_options(&system, GREVLEX, &F4Options::conventional())
+        .expect("completes")
+        .0;
+    assert_eq!(
+        f4_signature(&system, GREVLEX, &options).as_ref(),
+        Ok(&expected)
+    );
+    options.signature.sparse_high_degree = true;
+    let (basis, report) = f4_signature_reported(&system, GREVLEX, &options);
+    assert_eq!(
+        report.route,
+        SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
+    );
+    assert_eq!(basis, Ok(expected));
+}
+
+/// The dispatch decision at `count` workers with #1805's work-sized team set.
+fn decide_by_work<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+) -> SignatureDispatch {
+    let mut options = workers(count);
+    options.signature.team_by_work = Some(SIGNATURE_TEAM_WORK);
+    signature_route(system, GREVLEX, &options).expect("graded")
+}
+
+/// #1805: with the work-sized team set the dispatcher caps no signature team by the input's
+/// variable count, since the engine sizes its own batches; the shipping route keeps the options.
+#[test]
+fn test_the_work_sized_team_leaves_the_callers_count_to_the_engine() {
+    for count in [1, 8, 16, 32] {
+        let small = count.min(SIGNATURE_SMALL_TEAM);
+        assert_eq!(decide(&katsura::<9, Goldilocks>(), count).workers, small);
+        assert_eq!(
+            decide_by_work(&katsura::<9, Goldilocks>(), count).workers,
+            count
+        );
+        assert_eq!(decide_by_work(&noon::<7, Zp32003>(), count).workers, count);
+        assert_eq!(
+            decide_by_work(&eco::<12, Goldilocks>(), count).workers,
+            count
+        );
+        let shipped = decide_by_work(&cyclic::<7, Goldilocks>(), count);
+        assert_eq!((shipped.cascade, shipped.workers), (None, count));
+    }
+}
+
+/// #1805: narrow is not small. gamba's MinRank d = 3, q = 6 (five variables, 15 dense sextics,
+/// 6,930 terms) took the shipping F4 as `Small` and ran 4.9-6.2 times slower there than on the
+/// signature engine. Under `narrow_by_terms` it takes the signature route on the caller's count;
+/// Katsura-4 and Katsura-5, the rows `Small` was set on, stay on the shipping F4, and the
+/// work-sized team alone moves no route.
+#[test]
+fn test_a_narrow_dense_input_is_not_small_under_the_term_rule() {
+    let minrank = dense::<5, Zp32003>(15, 6, 1805);
+    let small = SignatureRoute::Shipping(ShippingReason::Small);
+    let decide_by_terms = |system: &[MultivariatePolynomial<5, Zp32003>], count| {
+        let mut options = workers(count);
+        options.signature.narrow_by_terms = true;
+        signature_route(system, GREVLEX, &options).expect("graded")
+    };
+    for count in [1, 8, 32] {
+        let off = decide(&minrank, count);
+        assert_eq!((off.features.variables, off.features.terms), (5, 6_930));
+        assert_eq!(off.route, small);
+        assert_eq!(decide_by_work(&minrank, count).route, small);
+        let on = decide_by_terms(&minrank, count);
+        assert_eq!((on.route, on.workers), (SignatureRoute::Signature, count));
+        assert_eq!(
+            decide_by_terms(&katsura::<5, Zp32003>(), count).route,
+            small
+        );
+        assert_eq!(decide_by_terms(&noon::<5, Zp32003>(), count).route, small);
+    }
+}
+
+/// #1805: the engine holds its batches to `SIGNATURE_SMALL_TEAM` workers until the run has built
+/// the stated matrix entries and uses the caller's count from there. The entries counted and the
+/// basis are the same at every setting.
+#[test]
+fn test_the_engine_grows_its_team_with_the_entries_it_has_built() {
+    let system = katsura::<8, Zp32003>();
+    let solve = |team_by_work: Option<u64>| {
+        let mut options = SigF4Options {
+            workers: 16,
+            parallel_cascade: true,
+            ..SigF4Options::default()
+        };
+        options.tuning.team_by_work = team_by_work;
+        let (basis, statistics) =
+            crate::grobner::sigf4::sig_f4_reported(&system, GREVLEX, &options);
+        (basis.expect("completes"), statistics)
+    };
+    let (basis, plain) = solve(None);
+    assert!(plain.matrix_entries > 0);
+    assert_eq!(plain.interreduction_team, 16);
+    // A threshold the run never reaches keeps every stage on the small team.
+    let (never, small) = solve(Some(u64::MAX));
+    assert_eq!(small.interreduction_team, SIGNATURE_SMALL_TEAM);
+    // One it passes before its last batch ends on the caller's count.
+    let (passed, grown) = solve(Some(plain.matrix_entries / 2));
+    assert_eq!(grown.interreduction_team, 16);
+    assert_eq!((&never, &passed), (&basis, &basis));
+    assert_eq!(small.matrix_entries, plain.matrix_entries);
+    assert_eq!(grown.matrix_entries, plain.matrix_entries);
+    assert_eq!(plain.small_team_batches, 0);
+    assert_eq!(small.small_team_batches, small.batches);
+    // The batch that reaches the threshold eliminates on the caller's count.
+    let (_, last) = solve(Some(plain.matrix_entries));
+    assert_eq!(last.small_team_batches, last.batches - 1);
 }
 
 /// On the crossover route the entry point returns the shipping F4's basis, which certifies.

@@ -89,6 +89,27 @@ pub const SIGNATURE_SMALL_TEAM_TERMS: usize = 1_000;
 /// slower on four workers than on eight (#927's first Gate R read).
 pub const SIGNATURE_SMALL_TEAM: usize = 8;
 
+/// #1805: the matrix entries a run builds on [`SIGNATURE_SMALL_TEAM`] workers before its batches
+/// take the caller's count, the measured value for
+/// [`SignatureTuning::team_by_work`](super::SignatureTuning::team_by_work). Calibrated on M40's
+/// guard rows and MinRank's rungs (`docs/research/m42-r-row-sized-rules.md`).
+pub const SIGNATURE_TEAM_WORK: u64 = 1 << 24;
+
+/// #1769: with [`SignatureTuning::sparse_high_degree`](super::SignatureTuning::sparse_high_degree)
+/// set, an input whose nonlinear generators all have at least this degree, and which is sparse by
+/// [`SIGNATURE_SPARSE_DENSITY`], goes to the shipping F4. Fitted to the Poseidon2 models
+/// (`docs/research/m42-r-row-sized-rules.md`): at Goldilocks (degree 7) the shipping F4 was 3–21×
+/// faster on every rung measured and the signature engine stopped on live bytes at R_P = 3. The
+/// densest sparse row the signature engine won is cubic, so the threshold sits between; no sparse
+/// input of degree 4 has been measured.
+pub const SIGNATURE_SPARSE_MIN_DEGREE: u64 = 5;
+
+/// An input is sparse for [`SIGNATURE_SPARSE_MIN_DEGREE`]'s rule when it holds fewer than one in
+/// this many of the terms a dense input of its degrees would ([`DispatchFeatures::density`] under
+/// 1%). The Poseidon2 models hold 0.02–0.08%; MinRank's dense sextics, which the signature engine
+/// wins 5–10×, hold 100%.
+pub const SIGNATURE_SPARSE_DENSITY: u64 = 100;
+
 /// Which engine the entry point ran, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -103,7 +124,9 @@ pub enum SignatureRoute {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ShippingReason {
-    /// Fewer than [`SIGNATURE_MIN_VARIABLES`] variables appear.
+    /// Fewer than [`SIGNATURE_MIN_VARIABLES`] variables appear; under
+    /// [`SignatureTuning::narrow_by_terms`](super::SignatureTuning::narrow_by_terms), in fewer
+    /// than [`SIGNATURE_SMALL_TEAM_TERMS`] terms as well.
     Small,
     /// No generator is nonlinear: there is no signature work to save.
     Linear,
@@ -125,6 +148,11 @@ pub enum ShippingReason {
     /// and fewer than [`SIGNATURE_CROSSOVER_TERMS`] terms, where the shipping F4's parallel
     /// elimination outruns the signature engine's serial symbolic stage.
     WorkerCrossover,
+    /// [`DispatchFeatures::sparse_high_degree`] under
+    /// [`SignatureTuning::sparse_high_degree`](super::SignatureTuning::sparse_high_degree) (#1769):
+    /// the signature engine's attempt on this shape was slower than the shipping F4 on every
+    /// measured row and abandoned on the largest.
+    SparseHighDegree,
     /// The signature engine crossed one of its own size limits, which its signature basis and
     /// matrices can reach before the shipping F4's would, and the shipping F4 was run instead with
     /// the wall budget that remained.
@@ -176,6 +204,13 @@ impl DispatchFeatures {
         } else {
             self.terms as f64 / self.monomials as f64
         }
+    }
+
+    /// Every nonlinear generator has degree at least [`SIGNATURE_SPARSE_MIN_DEGREE`], and the
+    /// input holds fewer than one in [`SIGNATURE_SPARSE_DENSITY`] of [`monomials`](Self::monomials).
+    pub fn sparse_high_degree(&self) -> bool {
+        self.min_nonlinear_degree >= SIGNATURE_SPARSE_MIN_DEGREE
+            && (self.terms as u64).saturating_mul(SIGNATURE_SPARSE_DENSITY) < self.monomials
     }
 }
 
@@ -254,7 +289,9 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         .fold(0, u64::saturating_add);
     let route = if features.min_nonlinear_degree == 0 {
         SignatureRoute::Shipping(ShippingReason::Linear)
-    } else if features.variables < SIGNATURE_MIN_VARIABLES {
+    } else if features.variables < SIGNATURE_MIN_VARIABLES
+        && (!options.signature.narrow_by_terms || features.terms < SIGNATURE_SMALL_TEAM_TERMS)
+    {
         SignatureRoute::Shipping(ShippingReason::Small)
     } else if features.max_degree - features.min_nonlinear_degree > SIGNATURE_MAX_DEGREE_SPREAD {
         SignatureRoute::Shipping(ShippingReason::DegreeSpread)
@@ -270,11 +307,18 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         && features.infinity_witness.is_some()
     {
         SignatureRoute::Shipping(ShippingReason::WorkerCrossover)
+    } else if options.signature.sparse_high_degree && features.sparse_high_degree() {
+        SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
     } else {
         SignatureRoute::Signature
     };
     let (cascade, workers) = if route == SignatureRoute::Signature {
-        let team = signature_team(&features);
+        // #1805: under the work-sized team the engine holds its own early batches to the small
+        // team, so the dispatcher caps nothing.
+        let team = match options.signature.team_by_work {
+            Some(_) => features.workers,
+            None => signature_team(&features),
+        };
         let cascade = if team > 1 {
             Cascade::Parallel
         } else {
@@ -417,7 +461,10 @@ fn dispatched<const N: usize, F: FiniteField>(
         cancel,
     );
     match result {
-        Err(SigF4Error::Budget(limit)) if is_signature_size_limit(&limit) => {
+        Err(SigF4Error::Budget(limit))
+            if is_signature_size_limit(&limit)
+                || (options.signature.resident_live_share && is_watched_resident_stop(&limit)) =>
+        {
             let remaining = options
                 .limits
                 .max_wall_time
@@ -538,6 +585,14 @@ fn is_signature_size_limit(error: &F4Error) -> bool {
             | F4Error::TooManyLiveBytes { .. }
             | F4Error::DegreeTooLarge { .. }
     )
+}
+
+/// #1759: under [`super::SignatureTuning::resident_live_share`] the resident size stops a batch
+/// where the live share did, so the dispatcher leaves the signature route from it as well. The
+/// conventional leg reads the resident size before its first batch.
+fn is_watched_resident_stop(error: &F4Error) -> bool {
+    matches!(error, F4Error::MemoryCeilingExceeded { limit, ceiling, .. }
+        if *limit != crate::grobner::ResourcePolicy::from_memory_ceiling(*ceiling).resident_limit())
 }
 
 /// Conventional F4 with the graded-engine option cleared, so a shipping route never dispatches
