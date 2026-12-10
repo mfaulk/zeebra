@@ -617,7 +617,11 @@ fn run(arguments: &Arguments, clocks: &mut Clocks) -> Result<String, Exit> {
     let mut solver = ZeebraSolver::new()
         .with_f4_options(f4_options)
         .with_fglm_options(fglm_options)
-        .serving_solution_tasks();
+        .serving_solution_tasks()
+        // #1824: the basis written in the layout printed here, on the run's workers, and not
+        // the quotient dimension, which nothing here prints.
+        .answering_in_msolve_layout()
+        .skipping_the_quotient_dimension();
     // Without --time-limit nothing stops the run on the clock; the contract still needs a value.
     let wall = arguments
         .time_limit
@@ -724,15 +728,13 @@ fn run(arguments: &Arguments, clocks: &mut Clocks) -> Result<String, Exit> {
                     kept.push(element);
                 }
             }
-            return output::elimination(
+            return Ok(output::elimination(
                 &kept,
                 &variables[k..],
                 &variables[..k],
                 characteristic,
                 guarantee.as_ref(),
-                arguments.threads,
-            )
-            .map_err(render_failed);
+            ));
         }
         Some(Derived::Saturate) => {
             let mut kept = Vec::new();
@@ -742,15 +744,13 @@ fn run(arguments: &Arguments, clocks: &mut Clocks) -> Result<String, Exit> {
                 }
             }
             let by = arguments.saturate_by.as_deref().unwrap_or_default();
-            return output::saturation(
+            return Ok(output::saturation(
                 &kept,
                 &variables,
                 by,
                 characteristic,
                 guarantee.as_ref(),
-                arguments.threads,
-            )
-            .map_err(render_failed);
+            ));
         }
         Some(Derived::Dimension) => {
             let leading = answer
@@ -768,22 +768,20 @@ fn run(arguments: &Arguments, clocks: &mut Clocks) -> Result<String, Exit> {
         None => {}
     }
     let rendered = match arguments.task {
-        Task::ReducedGrobnerBasis => output::basis(
+        Task::ReducedGrobnerBasis => Ok(output::basis(
             &answer.basis.ok_or_else(|| missing("basis"))?,
             &variables,
             characteristic,
             MonomialOrder::GradedReverseLexicographic,
             guarantee.as_ref(),
-            arguments.threads,
-        ),
-        Task::LexBasisByConversion => output::basis(
+        )),
+        Task::LexBasisByConversion => Ok(output::basis(
             &answer.basis.ok_or_else(|| missing("basis"))?,
             &variables,
             characteristic,
             MonomialOrder::Lexicographic,
             guarantee.as_ref(),
-            arguments.threads,
-        ),
+        )),
         Task::UnivariateEliminant => output::eliminant(
             &answer.eliminant.ok_or_else(|| missing("eliminant"))?,
             &variables,

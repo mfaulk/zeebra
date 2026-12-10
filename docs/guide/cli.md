@@ -126,7 +126,7 @@ is its degree, the number of points over the algebraic closure counted with mult
 | `-f`, `--file <path>` | Input file, or `-` for standard input. Required |
 | `-o`, `--output <path>` | Write the answer here instead of standard output |
 | `--task <task>` | One of the tasks above |
-| `-t`, `--threads <n>` | Worker threads, for the engine and for printing a basis past 1 MB. Default: every available core |
+| `-t`, `--threads <n>` | Worker threads, for the engine and for writing the basis. Default: every available core |
 | `--time-limit <s>` | Stop after this many seconds, with exit status 3 |
 | `--memory-ceiling <size>` | The resident memory the run may reach: bytes, or a number with `K`, `M`, `G` or `T` (binary), such as `64G`. Every memory limit is derived from it. Default: the library's fixed limits |
 | `--conversion <s>` | FGLM route: `adaptive` (default), `classical` or `wiedemann` |
@@ -176,11 +176,14 @@ with status 1: it has no screened route.
 from the parsed command line to the written answer: `cli read`, `cli parse input`, `cli set up`,
 `cli call` (with the solver's stages under it as `cli call/<stage>`, and `cli call/unstaged` for the
 rest of the call), `cli render`, `cli write`, `cli release`, then `cli process`, their sum. Inside
-the call, `parse` builds the polynomials and `text` writes the answer as text; neither is part of
-`basis`, the engine clock that `[zeebra] total` reports. The lines are named apart from the
+the call, `parse` builds the polynomials and `text` writes the basis in msolve's layout, on the
+`--threads` workers (#1824); neither is part of `basis`, the engine clock that `[zeebra] total`
+reports. `cli render` is then the header and the joining of the elements, and under `--eliminate`
+or `--saturate` the reading of which elements to keep. The lines are named apart from the
 solver's, so scripts that read `[zeebra] total` or `[zeebra] basis` see the same lines as before.
 The count and what it found are in
-[`1800-cli-outside-engine.md`](../research/1800-cli-outside-engine.md).
+[`1800-cli-outside-engine.md`](../research/1800-cli-outside-engine.md) and
+[`1824-cli-adapter-text.md`](../research/1824-cli-adapter-text.md).
 
 ## Fields and variable counts
 
