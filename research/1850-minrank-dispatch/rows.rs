@@ -7,7 +7,8 @@
 //! Rows: `ks-m<m>-n<n>-k<K>-r<r>-s<seed>` (the Kipnis-Shamir generator of #1791's `rows.rs`,
 //! copied unchanged), `mq-n<n>-m<m>-s<seed>` (#1791's planted dense MQ), `bilinear-<x>x<y>-s<seed>`
 //! and `bilinear-<x>x<y>-s<seed>-p<k>` (`benchmark_systems::bilinear`, affine, full support,
-//! planted, m = x + y, the M41 panel's spec; `-p<k>` adds k same-block products per generator),
+//! planted, m = x + y, the M41 panel's spec; `-p<k>` adds k same-block products per generator,
+//! `-m<m>` states the equation count and `-d<per mille>` the support),
 //! `katsura-<n>`, `eco-<n>`, and `--file` (msolve's input format: variables, characteristic,
 //! generators; `tools/minrank_corpus.py ms` and the gamba fixtures).
 //!
@@ -278,19 +279,21 @@ fn build<const N: usize, F: FiniteField + KnownOrder>(name: &str, file: Option<&
     if let Some(rest) = name.strip_prefix("bilinear-") {
         let mut parts = rest.split('-');
         let x: usize = parts.next().unwrap().split('x').next().unwrap().parse().unwrap();
-        let (mut seed, mut perturbation) = (1, 0);
+        let (mut seed, mut perturbation, mut equations, mut support) = (1, 0, N, 1000);
         for part in parts {
             match part.split_at(1) {
                 ("s", v) => seed = v.parse().unwrap(),
                 ("p", v) => perturbation = v.parse().unwrap(),
+                ("m", v) => equations = v.parse().unwrap(),
+                ("d", v) => support = v.parse().unwrap(),
                 _ => panic!("unknown part {part}"),
             }
         }
         let spec = BilinearSpec {
             x_variables: x,
-            equations: N,
+            equations,
             affine: true,
-            support_per_mille: 1000,
+            support_per_mille: support,
             perturbation,
             planted: true,
             seed,
