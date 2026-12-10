@@ -5,7 +5,10 @@
 //! provided, because the conversion never performs one: it starts from the class of 1 and reaches
 //! every candidate monomial by applying one variable at a time.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Condvar, Mutex,
+};
 
 use crate::{
     fields::ConcurrentJob,
@@ -831,7 +834,9 @@ fn batched_border<const N: usize, F: FiniteField>(
         if let Ok(outcomes) = F::run_concurrent(job) {
             statistics.timings.border_symbolic += clock.lap();
             // Every worker has been joined; a stop any of them observed is latched and returned.
-            precomputed = Some(outcomes?);
+            let (outcomes, live) = outcomes?;
+            statistics.batches.peak_live_closures = statistics.batches.peak_live_closures.max(live);
+            precomputed = Some(outcomes);
         }
     }
     let mut precomputed = precomputed.map(Vec::into_iter);
@@ -913,9 +918,100 @@ struct BorderJob<'a, const N: usize, F: FiniteField> {
     control: &'a FglmControl<'a>,
 }
 
+/// Which batches may hold a closure at once, under [`BorderBatch::max_live_bytes`] (#1778).
+///
+/// A batch is priced at the largest closure finished so far, and before any has finished at the
+/// whole budget, so the first runs alone and the rest are admitted on what the border has been
+/// seen to need. One batch is admitted whatever its price, so the stage always progresses.
+struct Admission {
+    budget: usize,
+    state: Mutex<AdmissionState>,
+    released: Condvar,
+}
+
+#[derive(Default)]
+struct AdmissionState {
+    /// Batches holding a closure.
+    live: usize,
+    /// What the live batches were admitted at, between them.
+    reserved: usize,
+    /// The largest closure finished so far, `None` before the first.
+    largest: Option<usize>,
+    /// The most batches live at once.
+    peak_live: usize,
+}
+
+impl Admission {
+    fn new(budget: usize) -> Self {
+        Self {
+            budget,
+            state: Mutex::new(AdmissionState::default()),
+            released: Condvar::new(),
+        }
+    }
+
+    /// Wait until a batch fits, and return its place, which gives the room back when dropped.
+    fn admit(&self) -> Admitted<'_> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            let price = if self.budget == usize::MAX {
+                0
+            } else {
+                state.largest.unwrap_or(self.budget)
+            };
+            if state.live == 0 || state.reserved.saturating_add(price) <= self.budget {
+                state.live += 1;
+                state.reserved = state.reserved.saturating_add(price);
+                state.peak_live = state.peak_live.max(state.live);
+                return Admitted {
+                    admission: self,
+                    price,
+                    bytes: None,
+                };
+            }
+            state = self.released.wait(state).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    /// A batch admitted at `price` is done, its closure `bytes` large if it built one.
+    fn release(&self, price: usize, bytes: Option<usize>) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.live -= 1;
+        state.reserved -= price;
+        if let Some(bytes) = bytes {
+            state.largest = Some(state.largest.map_or(bytes, |largest| largest.max(bytes)));
+        }
+        drop(state);
+        self.released.notify_all();
+    }
+
+    fn peak_live(&self) -> usize {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .peak_live
+    }
+}
+
+/// One admitted batch. Dropping it gives its room back, on a panic too, so no waiting worker is
+/// left waiting for a batch that will never finish.
+struct Admitted<'a> {
+    admission: &'a Admission,
+    price: usize,
+    /// The closure's bytes, once it is built.
+    bytes: Option<usize>,
+}
+
+impl Drop for Admitted<'_> {
+    fn drop(&mut self) {
+        self.admission.release(self.price, self.bytes);
+    }
+}
+
 impl<const N: usize, F: FiniteField> ConcurrentJob<F> for BorderJob<'_, N, F> {
-    /// One outcome per batch, in batch order, or the stop a worker observed.
-    type Output = Result<Vec<BatchOutcome<F>>, FglmError>;
+    /// One outcome per batch, in batch order, and the most closures live at once; or the stop a
+    /// worker observed.
+    type Output = Result<(Vec<BatchOutcome<F>>, usize), FglmError>;
 
     fn run(self) -> Self::Output
     where
@@ -924,16 +1020,25 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for BorderJob<'_, N, F> {
         // Claimed one at a time from a shared counter: closures differ in size across the border,
         // so static blocks would leave the worker with the largest ones finishing alone.
         let next = AtomicUsize::new(0);
+        let admission = Admission::new(self.limits.max_live_bytes);
         let mut claimed: Vec<(usize, BatchOutcome<F>)> = std::thread::scope(|scope| {
             let handles: Vec<_> = (0..self.workers)
                 .map(|_| {
                     let next = &next;
                     let job = &self;
+                    let admission = &admission;
                     crate::util::team::spawn(scope, move || {
                         let mut done = Vec::new();
                         loop {
                             // Safe point before each claim. A stopping worker returns what it has;
                             // the others observe the latched stop at their next claim.
+                            if job.control.poll(FglmStage::OperatorConstruction).is_err() {
+                                return done;
+                            }
+                            // Admitted before claiming, so a batch waiting for room holds no
+                            // index and the batches still start in border order. A stop latched
+                            // while it waited is observed before it builds anything.
+                            let mut admitted = admission.admit();
                             if job.control.poll(FglmStage::OperatorConstruction).is_err() {
                                 return done;
                             }
@@ -957,6 +1062,11 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for BorderJob<'_, N, F> {
                                     .collect();
                                 (columns, batch_statistics)
                             });
+                            admitted.bytes = outcome
+                                .as_ref()
+                                .ok()
+                                .map(|(_, statistics)| statistics.peak_closure_bytes);
+                            drop(admitted);
                             done.push((index, outcome));
                         }
                     })
@@ -975,7 +1085,10 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for BorderJob<'_, N, F> {
         }
         crate::sorting::sort_entries(&mut claimed);
         debug_assert_eq!(claimed.len(), self.groups.len());
-        Ok(claimed.into_iter().map(|(_, outcome)| outcome).collect())
+        Ok((
+            claimed.into_iter().map(|(_, outcome)| outcome).collect(),
+            admission.peak_live(),
+        ))
     }
 }
 
@@ -1068,7 +1181,7 @@ mod tests {
             benchmark_systems::{cyclic, katsura, planted},
             f4,
             fglm::{
-                BatchOverflow, BorderBatch, BorderBatchSize, FglmError, FglmOptions,
+                BatchOverflow, BorderBatch, BorderBatchSize, ClosureRows, FglmError, FglmOptions,
                 OperatorConstruction, OperatorStorage,
             },
         },
@@ -1669,6 +1782,76 @@ mod tests {
             .map(|v| F::new(*v))
             .collect();
         check("planted-6", &planted::<6, F>(&point));
+    }
+
+    /// The closures live at once respect `max_live_bytes` (#1778): under a budget below one closure
+    /// the batches run one at a time on any worker count, and no budget, worker count or closure
+    /// build moves an operator or a deterministic counter.
+    #[test]
+    fn test_the_live_closure_budget_bounds_the_batches_in_flight() {
+        fn check<const N: usize>(name: &str, system: &[MultivariatePolynomial<N, F>]) {
+            let order = MonomialOrder::GradedReverseLexicographic;
+            let basis = f4(system, order).expect("within limits");
+            let serial = FglmOptions::recommended().with_border_batch(
+                BorderBatch::recommended()
+                    .with_size(BorderBatchSize::Fixed(2))
+                    .with_workers(1),
+            );
+            let (reference, expected) =
+                QuotientAlgebra::new_with_statistics(&basis, order, &serial).expect("finite");
+            let expected = expected.batches;
+            assert_eq!(expected.peak_live_closures, 1, "{name}");
+            assert!(expected.peak_closure_bytes > 0, "{name}");
+
+            let largest = expected.peak_closure_bytes;
+            let builds = [ClosureRows::Terms, ClosureRows::Multipliers];
+            for (budget, workers, build) in [1, largest, 3 * largest, usize::MAX]
+                .into_iter()
+                .flat_map(|b| [1, 2, 4, 8].into_iter().map(move |w| (b, w)))
+                .flat_map(|(b, w)| builds.into_iter().map(move |c| (b, w, c)))
+            {
+                {
+                    let options = serial.with_border_batch(
+                        serial
+                            .border_batch
+                            .with_workers(workers)
+                            .with_max_live_bytes(budget)
+                            .with_closure(build),
+                    );
+                    let (algebra, statistics) =
+                        QuotientAlgebra::new_with_statistics(&basis, order, &options)
+                            .expect("finite");
+                    let at = format!("{name}: {workers} workers, {budget} bytes, {build:?}");
+                    assert_eq!(reference, algebra, "{at}");
+                    let b = statistics.batches;
+                    assert_eq!(
+                        (
+                            b.batches,
+                            b.reducer_rows,
+                            b.columns,
+                            b.reducer_entries,
+                            b.peak_closure_bytes
+                        ),
+                        (
+                            expected.batches,
+                            expected.reducer_rows,
+                            expected.columns,
+                            expected.reducer_entries,
+                            expected.peak_closure_bytes
+                        ),
+                        "{at}"
+                    );
+                    assert!(b.peak_live_closures >= 1, "{at}");
+                    assert!(b.peak_live_closures <= workers, "{at}");
+                    if budget < largest {
+                        assert_eq!(b.peak_live_closures, 1, "{at}");
+                    }
+                }
+            }
+        }
+
+        check("katsura-5", &katsura::<5, F>());
+        check("cyclic-5", &cyclic::<5, F>());
     }
 
     /// A batch over its limits fails, or falls back to scalar, the same way on workers as serially.

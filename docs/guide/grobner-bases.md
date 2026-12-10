@@ -763,7 +763,14 @@ scoped threads. Each batch builds its own closure from the same basis, so the cl
 reduction both parallelize, and the operators, the counters and the error a `Fail` batch returns are
 the serial path's exactly. A border of fewer than four batches stays on the calling thread, and so
 does any field that does not prove `Send + Sync` through `FiniteField::run_concurrent` (the
-extension fields). Up to `workers` closures are live at once. On MQ10 this took operator
+extension fields). Up to `workers` closures are live at once, fewer when
+`BorderBatch::max_live_bytes` (unbounded by default; `FglmOptions::with_border_ceiling` derives it)
+has no room for another: a batch is priced at the largest closure finished so far, and the first
+runs alone. The answers do not depend on it, and `BorderBatchStatistics::peak_live_closures`
+reports how many ran together (#1778). `BorderBatch::closure` chooses how a closure holds its rows
+while it is built: `ClosureRows::Terms`, the default, keeps each multiple's terms by monomial as
+well as its row by column; `Multipliers` keeps the basis element and multiplier and regenerates the
+row, a quarter of the bytes an entry. On MQ10 this took operator
 construction from 38–40% of the whole route to about 20% (#826); see
 [`docs/research/m28-current-baseline.md`](../research/m28-current-baseline.md).
 
