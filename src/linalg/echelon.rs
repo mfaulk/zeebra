@@ -61,10 +61,22 @@ pub fn row_echelon_with<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
     max_nonzeros: usize,
 ) -> Result<EliminationStatistics, usize> {
+    row_echelon_tuned(backend, false, matrix, max_nonzeros)
+}
+
+/// [`row_echelon_with`], with `uncounted` asking [`Backend::Adaptive`] to skip the nonzero count
+/// on an application that cannot move the peak (#1818). The result and every statistic are the
+/// same either way; only F4's `F4Reduction::uncounted_forward` sets it.
+pub(crate) fn row_echelon_tuned<F: FiniteField>(
+    backend: Backend,
+    uncounted: bool,
+    matrix: &mut SparseMatrix<F>,
+    max_nonzeros: usize,
+) -> Result<EliminationStatistics, usize> {
     match backend {
         Backend::Sparse => row_echelon_within(matrix, max_nonzeros),
         Backend::Dense => dense_row_echelon(matrix, max_nonzeros),
-        Backend::Adaptive => accumulated_row_echelon(matrix, max_nonzeros),
+        Backend::Adaptive => accumulated_row_echelon(matrix, max_nonzeros, uncounted),
     }
 }
 
@@ -91,6 +103,17 @@ pub fn row_echelon_with<F: FiniteField>(
 /// As [`row_echelon_with`].
 pub fn reduce_rows_against_pivots_with<F: FiniteField>(
     backend: Backend,
+    matrix: &mut SparseMatrix<F>,
+    split: usize,
+    max_nonzeros: usize,
+) -> Result<EliminationStatistics, usize> {
+    reduce_rows_against_pivots_tuned(backend, false, matrix, split, max_nonzeros)
+}
+
+/// [`reduce_rows_against_pivots_with`], with `uncounted` as in [`row_echelon_tuned`] (#1818).
+pub(crate) fn reduce_rows_against_pivots_tuned<F: FiniteField>(
+    backend: Backend,
+    uncounted: bool,
     matrix: &mut SparseMatrix<F>,
     split: usize,
     max_nonzeros: usize,
@@ -137,6 +160,7 @@ pub fn reduce_rows_against_pivots_with<F: FiniteField>(
             &mut pivot_of_column,
             &mut statistics,
             max_nonzeros,
+            uncounted,
         )?,
     }
 

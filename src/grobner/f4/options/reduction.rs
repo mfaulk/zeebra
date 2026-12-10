@@ -569,6 +569,16 @@ pub struct F4Reduction {
     /// [`GradedEngine::Adaptive`] at [`recommended`](Self::recommended), [`GradedEngine::Conventional`]
     /// at [`baseline`](Self::baseline) and [`conventional`](Self::conventional).
     pub graded_engine: GradedEngine,
+
+    /// #1818: under [`Backend::Adaptive`], a serial forward pass skips the working row's nonzero
+    /// count on a pivot application that a bound shows cannot move the live-entry peak, and
+    /// recounts the row when the bound stops showing it. Rows, every elimination statistic and
+    /// the budget's error are the same either way; only the time differs (1.06 to 1.19x on the
+    /// forward pass on a laptop, unpinned; `docs/research/1818-accumulator-bookkeeping.md`).
+    ///
+    /// Off at every preset until a pinned read against M42's frozen baseline (#1804). No effect on
+    /// worker passes, lanes, the other backends, or under the `research-work` feature.
+    pub uncounted_forward: bool,
 }
 
 impl F4Reduction {
@@ -596,6 +606,7 @@ impl F4Reduction {
             batch_order: BatchOrder::Forward,
             promote_first: false,
             graded_engine: GradedEngine::Conventional,
+            uncounted_forward: false,
         }
     }
 

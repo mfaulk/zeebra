@@ -762,3 +762,50 @@ fn test_promoting_first_returns_the_same_candidates_batch_by_batch() {
          reached a batch it reorders"
     );
 }
+
+/// #1818: `uncounted_forward` leaves every batch's candidates and elimination statistics, and the
+/// basis, exactly as they are with the switch off, at a 31-bit, a 64-bit and a 4-limb prime.
+#[test]
+fn test_uncounted_forward_changes_no_batch_and_no_statistic() {
+    use crate::{
+        fields::{Bn254Fr, Mersenne31, Zp18446744069414584321},
+        grobner::{benchmark_systems::cyclic, f4::reduce_batch, trace_batches, ParallelForward},
+    };
+
+    fn check<const N: usize, G: FiniteField>(generators: &[MultivariatePolynomial<N, G>]) {
+        let off = F4Options {
+            parallel: F4Parallel {
+                forward: ParallelForward::Serial,
+                ..F4Parallel::default()
+            },
+            ..F4Options::conventional()
+        };
+        assert!(!off.reduction.uncounted_forward, "off at the preset");
+        let on = F4Options {
+            reduction: F4Reduction {
+                uncounted_forward: true,
+                ..off.reduction
+            },
+            ..off.clone()
+        };
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let (expected, _) = f4_with_options(generators, order, &off).expect("within limits");
+        let (actual, _) = f4_with_options(generators, order, &on).expect("within limits");
+        assert_eq!(actual, expected);
+        let (_, _, trace) = trace_batches(generators, order, &off).expect("within limits");
+        for (index, batch) in trace.batches().iter().enumerate() {
+            let left = reduce_batch(&batch.basis, &batch.pairs, order, &off).expect("in limits");
+            let right = reduce_batch(&batch.basis, &batch.pairs, order, &on).expect("in limits");
+            assert_eq!(right.candidates, left.candidates, "batch {index}");
+            assert_eq!(
+                right.statistics.elimination, left.statistics.elimination,
+                "batch {index}"
+            );
+        }
+    }
+
+    check(&katsura::<5, Mersenne31>());
+    check(&cyclic::<5, Mersenne31>());
+    check(&katsura::<5, Zp18446744069414584321>());
+    check(&katsura::<4, Bn254Fr>());
+}

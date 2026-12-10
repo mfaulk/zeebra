@@ -1,10 +1,12 @@
 # The accumulator kernel's per-product bookkeeping: the nonzero count carries it (#1818)
 
-**Verdict:** pending. The nonzero count is most of #1801's shape ratio at every field. Gating it on a bound keeps every statistic and is 1.15 to 1.19× at 31 and 64 bits and 1.06 to 1.08× at 4 limbs on the laptop. The go rule's pinned read is not taken.
+**Verdict:** pending. The nonzero count is most of #1801's shape ratio at every field. Gating it on a bound keeps every statistic and is 1.15 to 1.19× at 31 and 64 bits and 1.06 to 1.08× at 4 limbs on the laptop. It ships off by default until the pinned read against M42's frozen baseline (#1804).
 
 **Status:** attribution and the change done on the laptop, 2026-12-10. The change is in
-`src/linalg/dense/accumulator.rs`, on by default. It leaves every row, row capacity and
-`EliminationStatistics` field unchanged, so it is not behind a switch.
+`src/linalg/dense/accumulator.rs` behind `F4Reduction::uncounted_forward`, **off at every preset**
+(§4a). It leaves every row, row capacity and `EliminationStatistics` field unchanged. It still
+changes the timing of the conventional route's forward pass, and M42 package A (#1804) has not
+frozen its baseline, so it is not a default until the pinned read is taken against that baseline.
 
 **Measured at:** `cc1fb5dc` (the attribution, and the "before" binary) and `b0a9cd30` (the "after"
 binary), tagged `measured/1818-attribution` and `measured/1818-gate`. Apple M4 Pro laptop, rustc
@@ -107,6 +109,31 @@ input's size to the peak. Each test asserts that both the uncounted path and a m
 ran. The instrument also asserts, on every batch, that the gate's bound held and its peak is the
 library's.
 
+## 4a. The switch
+
+`F4Reduction::uncounted_forward`, off at `baseline()`, `recommended()` and `conventional()`. It
+lives in `F4Reduction` because that group already chooses the forward pass's kernel
+(`elimination: Backend`) and holds the other exact, work-only research switches of the same pass
+(`promote_first`, `tail_only_interreduction`). `F4Lanes` was the other candidate, but it chooses
+lanes, a separate kernel with its own pivot layout, which this is not. Only the serial
+structured forward pass reads it: `eliminate_to_in` passes it to the crate-internal
+`reduce_rows_against_pivots_tuned` and `row_echelon_tuned`. The public `reduce_rows_against_pivots_with`
+and `row_echelon_with`, the worker passes, the lanes and the other accumulator callers all run
+with it off.
+
+With the switch off, `eliminate_from` is main's loop verbatim. The new loop is a separate
+function, `eliminate_from_uncounted`, reached only through the switch.
+`test_the_switch_off_path_is_the_old_loop` holds the off path to the reference and asserts that
+the uncounted path never ran. The oracle tests of §4 run with the switch on, and
+`test_uncounted_forward_changes_no_batch_and_no_statistic` holds complete F4 with it on to F4
+with it off, batch by batch: candidates, `EliminationStatistics` and the basis, over 2^31 − 1,
+Goldilocks and BN254 Fr.
+
+The figures of §5 were taken at `b0a9cd30`, where the gate ran unconditionally in the library's
+forward pass. Since the switch, the instrument's library arm calls `reduce_rows_against_pivots_with`,
+which runs with the switch off. A read of the switch is now complete F4 (or one batch through
+`reduce_batch`) with `uncounted_forward` on against off.
+
 ## 5. Before and after
 
 The library's forward pass (`reduce_rows_against_pivots_with(Backend::Adaptive, ..)`) summed over
@@ -132,7 +159,8 @@ the load.
   library-against-replica gap of §3, not bookkeeping.
 - **Against the go rule** (1.05× at matrix level on two families, pinned, statistics unchanged):
   every row clears 1.05 on the laptop, with the statistics unchanged by construction and by test,
-  but the read is unpinned. The pinned read on the bench host is what remains.
+  but the read is unpinned. What remains is the pinned bench-host read, taken against #1804's
+  frozen Z0 with the switch on and off, and only then a change of default.
 
 ## 6. What this does not show
 
