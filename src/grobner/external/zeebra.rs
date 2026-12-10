@@ -436,7 +436,7 @@ fn solve_points<const N: usize, F: KnownOrder>(
     fglm_options: &FglmOptions,
 ) -> Solved {
     use crate::grobner::{
-        solve_one_with_outcome, solve_zero_dimensional_with_options, SolveError, SolveOptions,
+        solve_one_reported, solve_zero_dimensional_with_options, SolveError, SolveOptions,
         SolveStrategy,
     };
     // #1336: a screened basis serves only the one-point solve, which checks its point by
@@ -451,15 +451,22 @@ fn solve_points<const N: usize, F: KnownOrder>(
         },
         fglm: *fglm_options,
         monte_carlo: f4_options.verification.monte_carlo,
+        // #1803: the reply's stage clocks. The cost is the conversion's clock read per operator
+        // column, against a conversion of seconds on the rows it is read on.
+        measure_stages: true,
         ..SolveOptions::with_strategy(SolveStrategy::GrevlexF4ThenFglm)
     };
     let mut rng = rand::rngs::OsRng;
     let started = Instant::now();
-    let found = if task == Task::OneFiniteFieldSolution {
-        solve_one_with_outcome(generators, &mut rng, &options)
-            .map(|(outcome, _)| outcome.point().into_iter().collect::<Vec<_>>())
+    let (found, stages) = if task == Task::OneFiniteFieldSolution {
+        let (outcome, statistics) = solve_one_reported(generators, &mut rng, &options);
+        let found = outcome.map(|outcome| outcome.point().into_iter().collect::<Vec<_>>());
+        (found, statistics.stages)
     } else {
-        solve_zero_dimensional_with_options(generators, &mut rng, &options).map(|(all, _)| all)
+        match solve_zero_dimensional_with_options(generators, &mut rng, &options) {
+            Ok((all, statistics)) => (Ok(all), statistics.stages),
+            Err(error) => (Err(error), None),
+        }
     };
     let wall = started.elapsed();
     let status = match found {
@@ -483,10 +490,26 @@ fn solve_points<const N: usize, F: KnownOrder>(
             detail: limit.to_string(),
         }),
     };
+    // The parts are labelled inside `solve`, as the conversion row's are inside `conversion`, so
+    // the board's selectors, which match whole labels, keep reading the total.
+    let mut reported = vec![("solve".to_string(), wall)];
+    if let Some(s) = stages {
+        reported.extend(
+            [
+                ("basis", s.basis),
+                ("operators", s.operators),
+                ("sequence", s.sequence),
+                ("dependence", s.dependence),
+                ("extraction", s.extraction),
+                ("check", s.check),
+            ]
+            .map(|(name, elapsed)| (format!("solve: {name}"), elapsed)),
+        );
+    }
     Solved {
         status,
         wall,
-        stages: vec![("solve".to_string(), wall)],
+        stages: reported,
     }
 }
 
@@ -1555,6 +1578,28 @@ mod tests {
         );
 
         let report = solver.run(&input, Task::OneFiniteFieldSolution, &limits());
+        // #1803: the point task's reply carries its stages inside the `solve` total.
+        let names: Vec<&str> = report
+            .measurement
+            .stages
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "solve",
+                "solve: basis",
+                "solve: operators",
+                "solve: sequence",
+                "solve: dependence",
+                "solve: extraction",
+                "solve: check"
+            ]
+        );
+        let stage = |name: &str| report.measurement.stages.iter().find(|(n, _)| n == name);
+        assert!(stage("solve: basis").unwrap().1 > Duration::ZERO);
+        assert!(stage("solve: check").unwrap().1 > Duration::ZERO);
         let RunStatus::Complete(answer) = report.status else {
             panic!("{:?}", report.status)
         };

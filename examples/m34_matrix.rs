@@ -167,8 +167,9 @@
 //! Elsewhere the flags change nothing. BabyBear and KoalaBear records are instantiated with the
 //! library's `BabyBear` and `KoalaBear` (`u32`-backed); 2^31 - 1 stays `Zp2147483647`.
 //!
-//! `--stages` (#1162) sets `F4Diagnostics::measure_stages` and adds the conventional engine's stage
-//! clocks (`stages`) and always-on counters (`counters`); `sig` adds its always-on
+//! `--stages` (#1162) sets `F4Diagnostics::measure_stages` and adds the stage clocks (`stages`) and
+//! always-on counters (`counters`) of the engine that ran, `adaptive`'s signature route in
+//! conventional F4's terms (#1680); the point task adds `point_stages` (#1803); `sig` adds its always-on
 //! `SigF4Statistics` as `counters`. The stage clocks cost 4–12% (`F4Diagnostics::measure_stages`), so a
 //! staged attempt attributes time and is never a timing record.
 //!
@@ -237,7 +238,7 @@ use zeebra::{
         solve_from_lex_basis, ColumnBasis, F4Diagnostics, F4Lanes, F4Limits, F4Options, F4Pairs,
         F4Parallel, F4Reduction, F4Statistics, F4Verification, FglmControl, FglmOptions,
         GradedEngine, HilbertSelection, MonteCarloZeros, ParallelForward, ParallelSymbolic,
-        SolveOptions, SolveOutcome,
+        SolveOptions, SolveOutcome, SolveStages,
     },
     util::{peak_resident_bytes, Json, Sha256},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -1960,9 +1961,32 @@ fn finish_task<const N: usize, F: KnownOrder>(
     if task == Task::OnePoint {
         let clock = Instant::now();
         let mut rng = StdRng::seed_from_u64(1189);
-        let found = solve_from_lex_basis(&lex, system, &SolveOptions::default(), &mut rng);
+        let search = SolveOptions {
+            measure_stages: args.stages,
+            ..SolveOptions::default()
+        };
+        let found = solve_from_lex_basis(&lex, system, &search, &mut rng);
         staged.push(("search_ns", Json::nanos(clock.elapsed())));
-        let (outcome, _) = found.map_err(|e| format!("{e:?}"))?;
+        let (outcome, statistics) = found.map_err(|e| format!("{e:?}"))?;
+        if let Some(searched) = statistics.stages {
+            // #1803: the point task's six stages; `spent` is the grevlex basis call.
+            let s = SolveStages {
+                basis: spent,
+                ..searched
+            }
+            .with_conversion(&stats.timings);
+            staged.push((
+                "point_stages",
+                Json::object([
+                    ("basis_ns", Json::nanos(s.basis)),
+                    ("operators_ns", Json::nanos(s.operators)),
+                    ("sequence_ns", Json::nanos(s.sequence)),
+                    ("dependence_ns", Json::nanos(s.dependence)),
+                    ("extraction_ns", Json::nanos(s.extraction)),
+                    ("check_ns", Json::nanos(s.check)),
+                ]),
+            ));
+        }
         let (name, coordinates) = match outcome {
             SolveOutcome::Point(point) => (
                 "found",
@@ -4004,6 +4028,26 @@ mod tests {
             (3 * coordinates[0] * coordinates[0] + coordinates[1]) % p,
             0
         );
+    }
+
+    /// #1803: under `--stages` the point task's reply carries its six stages.
+    #[test]
+    fn point_task_reports_its_stages_under_stages() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let out = solve(&record, &args(&["--task", "point", "--stages"]).unwrap()).unwrap();
+        let stages = field_of(&out, "point_stages").unwrap();
+        for name in [
+            "basis_ns",
+            "operators_ns",
+            "sequence_ns",
+            "dependence_ns",
+            "extraction_ns",
+            "check_ns",
+        ] {
+            assert!(stages.get(name).is_some(), "{name}");
+        }
+        let unstaged = solve(&record, &args(&["--task", "point"]).unwrap()).unwrap();
+        assert!(field_of(&unstaged, "point_stages").is_none());
     }
 
     const PRIMES: [&str; 12] = [

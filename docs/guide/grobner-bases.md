@@ -101,9 +101,11 @@ It can complete where conventional F4 would stop.
 | `certify`, `max_certify_time` | Unchanged |
 
 **Statistics.** On the signature route `F4Statistics` carries the batches, the largest matrix,
-the elements added and `max_live_nonzeros`, the peak charge against the live budget in entries.
-The stage clocks and work counters describe conventional F4 and stay zero, so a measurement of
-conventional F4's stages should name `F4Options::conventional()`.
+the elements added, `max_live_nonzeros` (the peak charge against the live budget in entries), the
+reducer and zero rows, the working basis's peak, and under `F4Diagnostics::measure_stages` the
+signature engine's symbolic, elimination and interreduction clocks and `total` (#1680). Fields with
+no counterpart stay zero; [`f4.md`](f4.md) lists each. A measurement of conventional F4's stages
+should still name `F4Options::conventional()`.
 
 **Cancellation.** `f4_decomposed` checks the cancel flag at batch boundaries on both engines,
 including fallback runs, and between components. A set flag stops the solve with

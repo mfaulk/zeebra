@@ -143,6 +143,16 @@ figure is an estimate of the *representation* — on katsura-7 under lex it is 3
 measured 1,303 MB of process RSS, so use `util::peak_resident_bytes` when the question is about the
 process.
 
+**Stage clocks (#1803).** `SolveOptions::measure_stages` fills `SolveStatistics::stages` with a
+`SolveStages`: `basis`, `operators` (the quotient basis and multiplication operators), `sequence`
+(Wiedemann's scalar sequence, zero on the classical walk), `dependence` (the rest of the
+conversion: the classical walk, or reconstruction and certificate), `extraction` (the search) and
+`check` (substituting each point into the generators). It is `None` unless asked for. It sets
+`FglmOptions::measure_stages`, whose operator loop reads a clock per column; the basis's own split
+is `F4Diagnostics::measure_stages`, set separately. A solve that stops keeps the stages it ran. The
+`zeebra` adapter's point tasks always measure and report them as `solve: basis` … `solve: check`
+inside `solve`; `m34_matrix --task point --stages` prints them as `point_stages`.
+
 ### Extracting candidate roots lazily (opt-in)
 
 Each level of the search tries the base-field roots of the constraints univariate in its variable.

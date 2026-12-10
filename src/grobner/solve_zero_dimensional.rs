@@ -3,14 +3,20 @@
 //! search step; no variable requires field enumeration. This invariant depends on classifying
 //! a complete Gröbner basis before search (Cox–Little–O'Shea, Ch. 2 §2.2 and Ch. 5).
 
-use std::fmt::{Display, Formatter};
+use std::{
+    fmt::{Display, Formatter},
+    time::{Duration, Instant},
+};
 
 use rand::{CryptoRng, RngCore};
 
 use crate::{
     grobner::{
         f4_monte_carlo, f4_reported,
-        fglm::{classify_ideal, fglm_to_lex_with_options, FglmError, FglmOptions, FglmStatistics},
+        fglm::{
+            classify_ideal, fglm_to_lex_with_options, FglmError, FglmOptions, FglmStageTimings,
+            FglmStatistics,
+        },
         solve::{is_nonzero_constant, univariate_constraints},
         F4Error, F4Options, F4Statistics, F4Verification, MonteCarloZeros, StopKind,
     },
@@ -84,6 +90,14 @@ pub struct SolveOptions {
     /// the basis faster than the screened conventional one
     /// (`docs/research/m36-point-solving.md`).
     pub monte_carlo: Option<MonteCarloZeros>,
+
+    /// Clock the solve's stages into [`SolveStatistics::stages`] (#1803). Off by default.
+    ///
+    /// Sets [`FglmOptions::measure_stages`] for the conversion, whose operator loop reads a clock
+    /// per column, and adds a few clock reads at each stage boundary. The basis computation's own
+    /// split is [`F4Diagnostics::measure_stages`](crate::grobner::F4Diagnostics::measure_stages),
+    /// which this does not set.
+    pub measure_stages: bool,
 }
 
 /// How a search level turns the constraints univariate in its variable into candidate values.
@@ -186,6 +200,100 @@ pub struct SolveStatistics {
     /// [`RootExtraction::GcdFirst`]. All zero under [`RootExtraction::Eager`], which does not
     /// count.
     pub roots: RootStreamCounters,
+
+    /// Where the solve's time went, or `None` unless [`SolveOptions::measure_stages`] was set.
+    ///
+    /// Filled as each stage completes, so a solve that stops reports the stages it ran.
+    pub stages: Option<SolveStages>,
+}
+
+/// Where a solve's time went, stage by stage (#1803).
+///
+/// The stages run one after another and do not overlap. What they leave out is classifying the
+/// basis and the conversion's bookkeeping between its stages, so [`Self::sum`] is slightly below
+/// the call's wall. Under a Monte Carlo basis that produced the point, the stages are that
+/// attempt's; when the attempt was discarded they are the exact pipeline's, like every other
+/// field of [`SolveStatistics`].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SolveStages {
+    /// The Gröbner basis computation: grevlex under [`SolveStrategy::GrevlexF4ThenFglm`], lex
+    /// under [`SolveStrategy::DirectLexF4`]. A direct-lex attempt's grevlex diagnosis is not in
+    /// it.
+    pub basis: Duration,
+
+    /// The conversion's quotient basis and multiplication operators:
+    /// [`FglmStageTimings::quotient_basis`] plus
+    /// [`FglmStageTimings::operator_construction`]. Zero without a conversion.
+    pub operators: Duration,
+
+    /// The Wiedemann route's scalar Krylov sequence, across its attempts
+    /// ([`FglmStageTimings::scalar_sequence`]). Zero on the classical walk.
+    pub sequence: Duration,
+
+    /// The rest of the conversion's dependence stage: the classical walk, or the Wiedemann route's
+    /// reconstruction and certificate. `sequence + dependence` is
+    /// [`FglmStageTimings::dependence`].
+    pub dependence: Duration,
+
+    /// The search: each level's univariate constraints, root extraction and back-substitution.
+    pub extraction: Duration,
+
+    /// Substituting each returned point into the original generators.
+    pub check: Duration,
+}
+
+impl SolveStages {
+    /// Every stage added together.
+    pub fn sum(&self) -> Duration {
+        self.basis + self.operators + self.sequence + self.dependence + self.extraction + self.check
+    }
+
+    /// These stages with the conversion's three taken from `timings`, which a conversion fills
+    /// under [`FglmOptions::measure_stages`]. For a caller that runs the pipeline's stages itself.
+    pub fn with_conversion(self, timings: &FglmStageTimings) -> Self {
+        Self {
+            operators: timings.quotient_basis + timings.operator_construction(),
+            sequence: timings.scalar_sequence,
+            dependence: timings.dependence.saturating_sub(timings.scalar_sequence),
+            ..self
+        }
+    }
+}
+
+/// A stage clock that reads the time only when the solve measures.
+struct StageClock(Option<Instant>);
+
+impl StageClock {
+    fn start(options: &SolveOptions) -> Self {
+        Self(options.measure_stages.then(Instant::now))
+    }
+
+    /// Add the time since the start to the stage `field` selects.
+    fn charge(
+        self,
+        statistics: &mut SolveStatistics,
+        field: impl FnOnce(&mut SolveStages) -> &mut Duration,
+    ) {
+        if let Some(started) = self.0 {
+            *field(statistics.stages.get_or_insert_with(SolveStages::default)) += started.elapsed();
+        }
+    }
+}
+
+/// The conversion's options under `options`: its clocks are read when the solve measures.
+fn conversion_options(options: &SolveOptions) -> FglmOptions {
+    FglmOptions {
+        measure_stages: options.fglm.measure_stages || options.measure_stages,
+        ..options.fglm
+    }
+}
+
+/// Record a completed conversion's stages, when the solve measures.
+fn charge_conversion(options: &SolveOptions, statistics: &mut SolveStatistics) {
+    if let (true, Some(fglm)) = (options.measure_stages, &statistics.fglm) {
+        let stages = statistics.stages.unwrap_or_default();
+        statistics.stages = Some(stages.with_conversion(&fglm.timings));
+    }
 }
 
 impl SolveStatistics {
@@ -512,7 +620,9 @@ fn randomized_point<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         },
         ..options.f4.clone()
     };
+    let clock = StageClock::start(options);
     let run = f4_monte_carlo(system, order, &screened).ok()?;
+    clock.charge(statistics, |s| &mut s.basis);
     statistics.f4 = Some(run.statistics);
     if !classify_ideal(&run.basis, order).is_finite_dimensional() {
         return None;
@@ -520,8 +630,11 @@ fn randomized_point<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     let lex = match options.strategy {
         SolveStrategy::DirectLexF4 => run.basis,
         SolveStrategy::GrevlexF4ThenFglm => {
-            let (lex, fglm) = fglm_to_lex_with_options(&run.basis, order, &options.fglm).ok()?;
+            let converted =
+                fglm_to_lex_with_options(&run.basis, order, &conversion_options(options));
+            let (lex, fglm) = converted.ok()?;
             statistics.fglm = Some(fglm);
+            charge_conversion(options, statistics);
             lex
         }
     };
@@ -635,7 +748,9 @@ fn lex_basis<const N: usize, F: FiniteField>(
 
     // `f4_reported` rather than `f4_with_options`, so that a crossed F4 budget still says how many
     // batches it managed and how large the matrices became.
+    let clock = StageClock::start(options);
     let (basis, f4) = f4_reported(system, order, &options.f4);
+    clock.charge(statistics, |s| &mut s.basis);
     statistics.f4 = Some(f4);
     let basis = match basis {
         Ok(basis) => basis,
@@ -663,8 +778,10 @@ fn lex_basis<const N: usize, F: FiniteField>(
     match options.strategy {
         SolveStrategy::DirectLexF4 => Ok(basis),
         SolveStrategy::GrevlexF4ThenFglm => {
-            let (lex, fglm) = fglm_to_lex_with_options(&basis, order, &options.fglm)?;
+            let (lex, fglm) =
+                fglm_to_lex_with_options(&basis, order, &conversion_options(options))?;
             statistics.fglm = Some(fglm);
+            charge_conversion(options, statistics);
             Ok(lex)
         }
     }
@@ -881,7 +998,8 @@ fn search<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     let mut solutions = Vec::new();
     let mut assignment = [F::zero(); N];
 
-    extend(
+    let clock = StageClock::start(options);
+    let extended = extend(
         basis,
         N,
         &mut assignment,
@@ -889,8 +1007,11 @@ fn search<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         stop,
         &mut budget,
         rng,
-    )?;
+    );
+    clock.charge(statistics, |s| &mut s.extraction);
+    extended?;
 
+    let clock = StageClock::start(options);
     // Every returned point is checked against the polynomials the caller passed, not against the
     // basis derived from them. A basis is only as good as the computation that produced it.
     for point in &solutions {
@@ -904,6 +1025,7 @@ fn search<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         }
     }
 
+    clock.charge(statistics, |s| &mut s.check);
     statistics.branches = budget.branches;
     statistics.roots = budget.roots;
     statistics.solutions = solutions.len();
@@ -1011,3 +1133,6 @@ mod outcome_tests;
 
 #[cfg(test)]
 mod root_extraction_tests;
+
+#[cfg(test)]
+mod stage_tests;
