@@ -253,10 +253,10 @@ to large and unmeasured, measures at 2.7× on the kernel. Its "9-limb cells, car
    reading stored Montgomery limbs, behind an off-by-default switch with the instrument's
    equality tests; first a count on the signature engine's batches, then its field reducer.
 2. **The pinned matrix-level read** on the bench host, which the complete-solve rule waits on,
-   and the complete-solve read after it.
+   and the complete-solve read after it (#1817, item 4).
 3. **The accumulator kernel's bookkeeping** (#1818), which is independent of the lane.
 
-The instrument stays while #1801 is open: `examples/wide_reduction_count.rs`, `# Owner: #1801`
-above its entry in `Cargo.toml`. It is an example on the public API with no `research-*` feature,
-no `cfg` site in the library and no nightly set, as `linear_generator_count` and `band_screen`
-are.
+The instrument stays for #1817, which builds the kernel from its prototype and holds it to its
+tests: `examples/wide_reduction_count.rs`, `# Owner: #1801, #1817` above its entry in
+`Cargo.toml`. It is an example on the public API with no `research-*` feature, no `cfg` site in
+the library and no nightly set, as `linear_generator_count` and `band_screen` are.

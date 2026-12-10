@@ -630,8 +630,9 @@ required-features = ["research-table-rounds"]
 test = true
 
 # #1801's count: what a delayed-reduction lane would keep of forward elimination's reductions over
-# a 4-limb prime, on the batches of a live run. Public API only, so it needs no feature.
-# Owner: #1801
+# a 4-limb prime, on the batches of a live run, and the lane's matrix-level prototype, which #1817
+# builds from. Public API only, so it needs no feature.
+# Owner: #1801, #1817
 [[example]]
 name = "wide_reduction_count"
 test = true
