@@ -22,8 +22,7 @@ use std::{
 
 use super::{
     dispatch::{
-        signature_options, signature_route, ShippingReason, SignatureRoute, SIGNATURE_SMALL_TEAM,
-        SIGNATURE_SMALL_TEAM_VARIABLES,
+        signature_options, signature_route, signature_team, ShippingReason, SignatureRoute,
     },
     sig_f4_reported,
 };
@@ -814,11 +813,7 @@ fn route_work<const N: usize, F: KnownOrder>(
         &options(GradedEngine::Conventional, workers, F4Limits::default()),
     );
     let basis = basis.expect("conventional F4 completes");
-    let team = if decided.features.variables < SIGNATURE_SMALL_TEAM_VARIABLES {
-        workers.min(SIGNATURE_SMALL_TEAM)
-    } else {
-        workers
-    };
+    let team = signature_team(&decided.features);
     let (forced, sig) = sig_f4_reported(system, GREVLEX, &signature_options::<F>(&adaptive, team));
     let head = format!(
         "{instance}\t{}\t{workers}\t{}",
