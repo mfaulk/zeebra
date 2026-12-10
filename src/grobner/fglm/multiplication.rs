@@ -17,9 +17,9 @@
 //!
 //! See §7 of `docs/MILESTONE-FGLM-SCALABILITY.md`.
 
-use std::mem::size_of;
+use std::{mem::size_of, ops::Range};
 
-use crate::{grobner::fglm::options::OperatorStorage, FiniteField};
+use crate::{fields::ConcurrentJob, grobner::fglm::options::OperatorStorage, FiniteField};
 
 /// Column `j` of an operator: where multiplication sends the `j`-th standard monomial.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -190,7 +190,13 @@ impl<F: FiniteField> MultiplicationOperator<F> {
             self.dimension(),
             "coordinate vector has wrong dimension"
         );
-        self.columns
+        self.transpose_range(v, 0..self.dimension())
+    }
+
+    /// Entries `range` of the transpose applied to `v`. Each is one column's dot product with `v`,
+    /// independent of the others, which is what lets [`Self::apply_transpose_on`] split them.
+    fn transpose_range(&self, v: &[F], range: Range<usize>) -> Vec<F> {
+        self.columns[range]
             .iter()
             .map(|column| match column {
                 Column::Standard(k) => v[*k],
@@ -205,6 +211,52 @@ impl<F: FiniteField> MultiplicationOperator<F> {
                     .fold(F::zero(), |a, b| a + b),
             })
             .collect()
+    }
+
+    /// At most `workers` contiguous, non-empty column ranges covering the operator, of about equal
+    /// transpose-product work: a column costs its stored cells, and at least one.
+    ///
+    /// Computed once per sequence, not per product (#1779).
+    pub(super) fn transpose_blocks(&self, workers: usize) -> Vec<Range<usize>> {
+        let cost = |column: &Column<F>| column.cells().max(1);
+        let total: usize = self.columns.iter().map(cost).sum();
+        let blocks = workers.clamp(1, self.dimension().max(1));
+        let mut ranges = Vec::with_capacity(blocks);
+        let (mut start, mut done) = (0, 0);
+        for (j, column) in self.columns.iter().enumerate() {
+            done += cost(column);
+            // Close block `b` once the work up to here reaches its share `(b + 1) / blocks`.
+            if done * blocks >= (ranges.len() + 1) * total {
+                ranges.push(start..j + 1);
+                start = j + 1;
+            }
+        }
+        debug_assert_eq!(start, self.dimension());
+        ranges
+    }
+
+    /// [`Self::apply_transpose`] with each of `blocks` on its own member of one team, the calling
+    /// thread included. Every entry is the same dot product the serial path takes, so the result
+    /// is bit-identical at every block count. One block, or a field that cannot prove
+    /// `Send + Sync`, runs on the calling thread.
+    ///
+    /// # Panics
+    /// If `v` is not of length [`Self::dimension`], or `blocks` do not cover the columns in order.
+    pub(super) fn apply_transpose_on(&self, v: &[F], blocks: &[Range<usize>]) -> Vec<F> {
+        assert_eq!(
+            v.len(),
+            self.dimension(),
+            "coordinate vector has wrong dimension"
+        );
+        if blocks.len() <= 1 {
+            return self.apply_transpose(v);
+        }
+        let job = TransposeJob {
+            operator: self,
+            v,
+            blocks,
+        };
+        F::run_concurrent(job).unwrap_or_else(|_| self.apply_transpose(v))
     }
 
     /// Column `j` as a dense coordinate vector: the matrix view.
@@ -308,6 +360,37 @@ impl<F: FiniteField> MultiplicationOperator<F> {
             .iter()
             .filter(|column| matches!(column, Column::Dense(_)))
             .count()
+    }
+}
+
+/// One transpose product's column blocks, shared out by [`MultiplicationOperator::apply_transpose_on`].
+struct TransposeJob<'a, F: FiniteField> {
+    operator: &'a MultiplicationOperator<F>,
+    v: &'a [F],
+    blocks: &'a [Range<usize>],
+}
+
+impl<F: FiniteField> ConcurrentJob<F> for TransposeJob<'_, F> {
+    type Output = Vec<F>;
+
+    fn run(self) -> Vec<F>
+    where
+        F: Send + Sync,
+    {
+        let parts = crate::util::team::run(self.blocks.len(), |index| {
+            self.operator
+                .transpose_range(self.v, self.blocks[index].clone())
+        });
+        let mut product = Vec::with_capacity(self.operator.dimension());
+        for part in parts {
+            product.extend(part.unwrap_or_else(|payload| std::panic::resume_unwind(payload)));
+        }
+        assert_eq!(
+            product.len(),
+            self.operator.dimension(),
+            "blocks cover the columns"
+        );
+        product
     }
 }
 
@@ -644,6 +727,119 @@ mod tests {
                     .map(|(a, b)| *a * b)
                     .fold(F::zero(), |a, b| a + b);
                 assert_eq!(op.apply_transpose(&u)[j], expected);
+            }
+        }
+    }
+
+    // #1779: the transpose product split into column blocks on a team is the serial product,
+    // bit for bit, at every block count, and a team of `b` blocks spawns `b - 1` threads.
+    #[test]
+    fn test_transpose_on_a_team_is_the_serial_product() {
+        use crate::util::team::census::Census;
+        let dimension = 37;
+        // Every column shape, with uneven costs so the blocks are not equal column counts.
+        let columns: Vec<Option<Vec<(usize, F)>>> = (0..dimension)
+            .map(|j| match j % 4 {
+                0 => None,
+                1 => Some(Vec::new()),
+                2 => Some(vec![((j * 5) % dimension, F::new(j as u64 + 1))]),
+                _ => Some(
+                    (0..dimension)
+                        .map(|k| (k, F::new((j * k) as u64 + 3)))
+                        .collect(),
+                ),
+            })
+            .collect();
+        let u: Vec<F> = (0..dimension).map(|k| F::new(k as u64 * 11 + 2)).collect();
+        for storage in STORAGES {
+            let op = operator(dimension, &columns, storage);
+            let serial = op.apply_transpose(&u);
+            for workers in [1, 2, 3, 7, dimension, 2 * dimension] {
+                let blocks = op.transpose_blocks(workers);
+                assert!(blocks.len() <= workers.min(dimension));
+                assert_eq!(blocks.first().map(|b| b.start), Some(0));
+                assert_eq!(blocks.last().map(|b| b.end), Some(dimension));
+                assert!(blocks.windows(2).all(|w| w[0].end == w[1].start));
+                assert!(blocks.iter().all(|b| !b.is_empty()));
+                let census = Census::arm(std::time::Duration::ZERO);
+                assert_eq!(
+                    op.apply_transpose_on(&u, &blocks),
+                    serial,
+                    "{storage:?}, {workers} workers"
+                );
+                assert_eq!(census.spawned(), blocks.len() - 1);
+            }
+        }
+        let empty = operator(0, &[], OperatorStorage::Adaptive);
+        assert!(empty.transpose_blocks(4).is_empty());
+        assert!(empty
+            .apply_transpose_on(&[], &empty.transpose_blocks(4))
+            .is_empty());
+    }
+
+    // #1779's gate measurement: the transpose product's time per call at each team size, on
+    // random Goldilocks operators shaped like the Poseidon2 R_F = 2 rows (R_P = 2: D = 2,401,
+    // 0.57 million entries; R_P = 3: D = 16,807, 24.4 million). Release only; prints a table.
+    //
+    // cargo test --release --lib -- --ignored --nocapture transpose_team_timing
+    #[test]
+    #[ignore = "measurement; run in release"]
+    fn transpose_team_timing() {
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+        type G = crate::fields::Zp18446744069414584321;
+        let mut rng = StdRng::seed_from_u64(1779);
+        // (D, entries per reduced column); a quarter of the columns are unit vectors.
+        let shapes = [
+            (2_401, 60),
+            (2_401, 316),
+            (4_096, 488),
+            (8_192, 488),
+            (8_192, 977),
+            (16_807, 1_936),
+        ];
+        let teams = [1, 2, 4, 8, 10, 14];
+        println!("dimension,cells,workers,ns_per_product,speedup");
+        for (dimension, per_column) in shapes {
+            let mut builder = OperatorBuilder::<G>::new(dimension, OperatorStorage::Adaptive);
+            for j in 0..dimension {
+                if j % 4 == 0 {
+                    builder.push_standard(rng.gen_range(0..dimension));
+                } else {
+                    let mut rows: Vec<usize> = (0..per_column)
+                        .map(|_| rng.gen_range(0..dimension))
+                        .collect();
+                    rows.sort_unstable();
+                    rows.dedup();
+                    builder
+                        .push_reduced(rows.into_iter().map(|k| (k, G::random(&mut rng))).collect());
+                }
+            }
+            let op = builder.finish();
+            let cells = op.stored_cells() + op.standard_columns();
+            let mut u: Vec<G> = (0..dimension).map(|_| G::random(&mut rng)).collect();
+            let mut serial = 0.0;
+            for workers in teams {
+                let blocks = op.transpose_blocks(workers);
+                assert_eq!(op.apply_transpose_on(&u, &blocks), op.apply_transpose(&u));
+                let reps = (400_000_000 / cells).clamp(20, 2_000);
+                let mut samples = Vec::with_capacity(5);
+                for _ in 0..5 {
+                    let clock = std::time::Instant::now();
+                    for _ in 0..reps {
+                        u = op.apply_transpose_on(&u, &blocks);
+                    }
+                    samples.push(clock.elapsed().as_nanos() as f64 / reps as f64);
+                }
+                samples.sort_by(f64::total_cmp);
+                let median = samples[2];
+                if workers == 1 {
+                    serial = median;
+                }
+                println!(
+                    "{dimension},{cells},{},{median:.0},{:.2}",
+                    blocks.len(),
+                    serial / median
+                );
             }
         }
     }
