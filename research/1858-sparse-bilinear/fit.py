@@ -3,7 +3,9 @@
 
 A candidate moves a row to conventional F4 when its degree-two share is under `share` and its
 generators per variable at least `ratio`. Per candidate: the cells (row, worker count) whose
-regret is within 1.10, the geometric mean regret, and the worst, at one worker and at eight.
+regret is within 1.10 (the
+route's median, the `adaptive` arm on the signature route, over the faster of `f4` and `sig`;
+`f4` alone where every `sig` attempt stopped), the geometric mean regret, and the worst, at one worker and at eight.
 """
 import argparse
 import gzip
@@ -42,12 +44,13 @@ def main():
         for w in (1, 8):
             regrets = []
             for row, cw in cells:
-                if cw != w or (row, w, 'f4') not in med or (row, w, 'sig') not in med:
+                if cw != w or (row, w, 'f4') not in med or (row, w, 'adaptive') not in med:
                     continue
                 share, ratio = shape[row]
                 moved = s is not None and share < s and ratio >= r
-                f4, sig = med[(row, w, 'f4')], med[(row, w, 'sig')]
-                regrets.append((f4 if moved else sig) / min(f4, sig))
+                f4, ada = med[(row, w, 'f4')], med[(row, w, 'adaptive')]
+                best = min(f4, med.get((row, w, 'sig'), f4))
+                regrets.append((f4 if moved else ada) / best)
             good = sum(x <= 1.10 for x in regrets)
             geo = math.exp(sum(map(math.log, regrets)) / len(regrets))
             label = ('off', '') if s is None else (f'{float(s):.2f}', f'{float(r):.2f}')

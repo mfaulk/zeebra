@@ -1750,3 +1750,155 @@ fn test_entry_point_equals_shipping_f4_on_the_bilinear_route() {
     );
     assert_eq!(basis, Ok(expected));
 }
+
+/// The seeded bilinear family affine and planted, with `equations` generators and the given
+/// support per mille.
+fn sparse_seeded<const N: usize, F: FiniteField>(
+    x: usize,
+    equations: usize,
+    support_per_mille: u32,
+    seed: u64,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    use crate::grobner::benchmark_systems::{bilinear, BilinearSpec};
+    let spec = BilinearSpec {
+        x_variables: x,
+        equations,
+        affine: true,
+        support_per_mille,
+        perturbation: 0,
+        planted: true,
+        seed,
+    };
+    bilinear::<N, F>(&spec).generators
+}
+
+/// The dispatch decision at `count` workers with #1858's switch set, and #1850's when `both`.
+fn decide_sparse_bilinear<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+    both: bool,
+) -> SignatureDispatch {
+    let mut options = workers(count);
+    options.signature.sparse_bilinear_conventional = true;
+    options.signature.bilinear_conventional = both;
+    signature_route(system, GREVLEX, &options).expect("graded")
+}
+
+/// #1858: the top share counts the degree-two part alone. The seeded family's affine part holds
+/// every variable, so its full share is 1.00 at any support; its top share falls with the
+/// support. On a Kipnis-Shamir row every variable an equation holds is in a product, so the two
+/// agree.
+#[test]
+fn test_the_top_share_reads_the_degree_two_part() {
+    use crate::fields::BabyBear;
+    let sparse = decide(&sparse_seeded::<12, BabyBear>(6, 18, 100, 2), 1).features;
+    assert_eq!(sparse.generator_variables, 18 * 12);
+    assert!(sparse.top_variables < 18 * 12 * 2 / 3, "{sparse:?}");
+    assert!(sparse.bilinear && !sparse.partial_bilinear() && sparse.sparse_bilinear());
+    let full = decide(&seeded_bilinear::<12, BabyBear>(6, 0), 1).features;
+    assert_eq!(full.top_variables, 12 * 12);
+    assert!(!full.sparse_bilinear());
+    let ks = decide(&kipnis_shamir::<14, Zp32003>(6, 6, 5, 3, 1), 1).features;
+    assert_eq!(ks.top_variables, ks.generator_variables);
+    // A linear generator's top form is its linear part; the constant holds no variable.
+    let linear: Vec<MultivariatePolynomial<2, Zp32003>> = vec![MultivariatePolynomial::new(&[
+        (crate::Monomial::new(&[1, 0]), Zp32003::new(1)),
+        (crate::Monomial::new(&[0, 1]), Zp32003::new(1)),
+        (crate::Monomial::new(&[0, 0]), Zp32003::new(1)),
+    ])];
+    assert_eq!(decide(&linear, 1).features.top_variables, 2);
+    for f in [
+        decide(&katsura::<10, Zp32003>(), 1).features,
+        decide(&dense_quadratic::<11, Zp32003>(11), 1).features,
+        decide(&seeded_bilinear::<12, BabyBear>(6, 1), 1).features,
+    ] {
+        assert!(!f.sparse_bilinear(), "{f:?}");
+    }
+}
+
+/// #1858: with the switch set, the seeded family sparse and overdetermined goes to the shipping
+/// F4 on the caller's count at every count, #1850's miss (`bilinear-6x6-s2-m18-d100`, where
+/// conventional F4 ran 9-19x faster) among them. Without it they take the signature route.
+#[test]
+fn test_the_sparse_bilinear_rule_sends_the_sparse_overdetermined_family_to_the_shipping_f4() {
+    use crate::fields::BabyBear;
+    for system in [
+        sparse_seeded::<12, BabyBear>(6, 18, 100, 2),
+        sparse_seeded::<12, BabyBear>(6, 15, 50, 1),
+        sparse_seeded::<12, BabyBear>(6, 24, 200, 1),
+    ] {
+        for count in [1, 8, 32] {
+            assert_eq!(decide(&system, count).route, SignatureRoute::Signature);
+            for both in [false, true] {
+                let on = decide_sparse_bilinear(&system, count, both);
+                assert_eq!(
+                    on.route,
+                    SignatureRoute::Shipping(ShippingReason::SparseBilinear),
+                    "{count}"
+                );
+                assert_eq!((on.cascade, on.workers), (None, count));
+            }
+        }
+    }
+}
+
+/// #1858: the switch leaves the square sparse rows (`bilinear-6x6-s2-d100`, which the signature
+/// engine won 5x at one worker), the full-support family square and overdetermined, and the
+/// controls on the route and team they have without it. With #1850's switch also set, #1850's
+/// Kipnis-Shamir rows keep #1850's decision.
+#[test]
+fn test_the_sparse_bilinear_rule_leaves_other_shapes_alone() {
+    use crate::fields::BabyBear;
+    fn unmoved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 32] {
+            let (off, on) = (
+                decide(system, count),
+                decide_sparse_bilinear(system, count, false),
+            );
+            assert!(!on.features.sparse_bilinear());
+            assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
+        }
+    }
+    unmoved(&sparse_seeded::<12, BabyBear>(6, 12, 100, 2));
+    unmoved(&sparse_seeded::<12, BabyBear>(6, 12, 50, 1));
+    unmoved(&sparse_seeded::<12, BabyBear>(6, 18, 1000, 1));
+    unmoved(&sparse_seeded::<14, BabyBear>(7, 21, 1000, 1));
+    unmoved(&seeded_bilinear::<12, BabyBear>(6, 0));
+    unmoved(&seeded_bilinear::<16, BabyBear>(4, 0));
+    unmoved(&seeded_bilinear::<12, BabyBear>(6, 1));
+    unmoved(&kipnis_shamir::<10, Zp32003>(5, 5, 4, 3, 1));
+    unmoved(&dense_quadratic::<11, Zp32003>(11));
+    unmoved(&katsura::<10, Zp32003>());
+    unmoved(&eco::<11, Zp32003>());
+    unmoved(&noon::<9, Zp32003>());
+    unmoved(&cyclic::<7, Goldilocks>());
+    unmoved(&dense::<7, Zp32003>(28, 6, 1784));
+    for count in [1, 8] {
+        for system in [
+            kipnis_shamir::<14, Zp32003>(6, 6, 5, 3, 1),
+            kipnis_shamir::<14, Zp32003>(8, 6, 5, 3, 1),
+        ] {
+            assert_eq!(
+                decide_sparse_bilinear(&system, count, true).route,
+                decide_bilinear(&system, count).route
+            );
+        }
+    }
+}
+
+/// #1858: on the sparse-bilinear route the entry point returns the shipping F4's basis.
+#[test]
+fn test_entry_point_equals_shipping_f4_on_the_sparse_bilinear_route() {
+    let system = sparse_seeded::<8, Zp32003>(4, 12, 100, 3);
+    let mut options = workers(2);
+    let expected = f4_with_options(&system, GREVLEX, &F4Options::conventional())
+        .expect("completes")
+        .0;
+    options.signature.sparse_bilinear_conventional = true;
+    let (basis, report) = f4_signature_reported(&system, GREVLEX, &options);
+    assert_eq!(
+        report.route,
+        SignatureRoute::Shipping(ShippingReason::SparseBilinear)
+    );
+    assert_eq!(basis, Ok(expected));
+}

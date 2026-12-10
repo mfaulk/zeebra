@@ -129,7 +129,10 @@ pub struct SignatureTuning {
     /// variables ([`DispatchFeatures::sparse_bilinear`](dispatch::DispatchFeatures::sparse_bilinear))
     /// to the shipping F4
     /// ([`ShippingReason::SparseBilinear`](dispatch::ShippingReason::SparseBilinear)).
-    /// PLACEHOLDER. The basis is unchanged. Off by default (M42 freezes the defaults).
+    /// On the seeded bilinear family at 5-30% support and 1.25-2 generators a variable,
+    /// conventional F4 ran up to 220 times faster than the signature engine; the rule lost up to
+    /// 2.2 times on some sub-0.13 s rows at one worker. The basis is unchanged. Off by default
+    /// (M42 freezes the defaults).
     pub sparse_bilinear_conventional: bool,
     /// #1140, graded-lex only: once a signature degree adds no new minimal lead, finish with
     /// conventional F4 over the elements at minimal leads and the inputs, instead of completing
