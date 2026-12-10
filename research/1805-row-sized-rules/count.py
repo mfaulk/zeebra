@@ -28,8 +28,43 @@ from pathlib import Path
 FORCED = ('sig', 'f4')
 
 
-def attempt(binary, row, arm, engine, workers, extra, first_cpu, wall=None):
-    pin = [] if first_cpu is None else ['taskset', '-c', f'{first_cpu}-{first_cpu + workers - 1}']
+def cpu_set(text):
+    cpus = set()
+    for part in text.split(','):
+        low, _, high = part.partition('-')
+        cpus.update(range(int(low), int(high or low) + 1))
+    return cpus
+
+
+def allowed_cpus():
+    for line in Path('/proc/self/status').read_text().splitlines():
+        if line.startswith('Cpus_allowed_list:'):
+            return line.split(':', 1)[1].strip()
+    return ''
+
+
+def pinning(workers, first_cpu, cpu_list):
+    """The CPU list a cell of `workers` is held to: the first `workers` CPUs of `--cpu-list`, or
+    `--first-cpu` and the next `workers - 1`. None when neither is given."""
+    if cpu_list:
+        cpus = sorted(cpu_set(cpu_list))
+        if len(cpus) < workers:
+            sys.exit(f'count: --cpu-list names {len(cpus)} CPUs, fewer than {workers} workers')
+        return ','.join(str(c) for c in cpus[:workers])
+    if first_cpu is not None:
+        return f'{first_cpu}-{first_cpu + workers - 1}'
+    return None
+
+
+def attempt(binary, row, arm, engine, workers, extra, cpus, wall=None):
+    allowed = allowed_cpus()
+    # A reservation (`tools/bench-reserve.sh`) can take CPUs out of this session's cpuset mid-run;
+    # `taskset` then pins to what is left, and the cell is read on fewer cores than its team.
+    if cpus is not None and not cpu_set(cpus) <= cpu_set(allowed):
+        print(f'count: CPUs {cpus} are not all in this session\'s cpuset ({allowed}); stopping',
+              file=sys.stderr)
+        sys.exit(2)
+    pin = [] if cpus is None else ['taskset', '-c', cpus]
     flags = list(row['flags'])
     at = flags.index('--wall-s') + 1
     if wall is not None:
@@ -52,7 +87,8 @@ def attempt(binary, row, arm, engine, workers, extra, first_cpu, wall=None):
             reply = json.loads(line)
             reply['seconds'] = reply['call_ns'] / 1e9 if reply.get('call_ns') else None
     return dict(set=row['set'], row=row['name'], id=row['id'], arm=arm, engine=engine,
-                workers=workers, extra=extra, cpus=pin[-1] if pin else None, process_seconds=round(time.time() - started, 3),
+                workers=workers, extra=extra, cpus=cpus, allowed=allowed, started=round(started),
+                process_seconds=round(time.time() - started, 3),
                 load1=os.getloadavg()[0], returncode=process.returncode, killed=killed,
                 reply=reply, stderr=err[-400:] if reply is None else '')
 
@@ -80,7 +116,8 @@ def run(a):
                     repeats = 1
                     done = 0
                     while done < repeats:
-                        record = attempt(a.binary, row, arm, engine, workers, extra, a.first_cpu, wall)
+                        record = attempt(a.binary, row, arm, engine, workers, extra,
+                                         pinning(workers, a.first_cpu, a.cpu_list), wall)
                         out.write(json.dumps(record) + '\n')
                         out.flush()
                         done += 1
@@ -148,7 +185,7 @@ def tables(a):
         print(f'## Dispatcher arm `{dispatcher}`: call seconds, route and team, beside the forced arms\n')
         print('| Set | Row | Count | Dispatcher | Route | Team | sig | f4 | Fastest forced | Regret |')
         print('|---|---|--:|--:|---|--:|--:|--:|---|--:|')
-        worst = {}
+        worst, over, counted = {}, [], 0
         for (group, name), row in sorted(table.items()):
             for count in counts:
                 if (dispatcher, count) not in row:
@@ -158,12 +195,19 @@ def tables(a):
                 best = fastest_forced(row, count)
                 forced = [fmt(seconds(row[(arm, count)])) if (arm, count) in row else '–' for arm in FORCED]
                 regret = mine / best[0] if mine and best else None
-                if regret:
+                # A forced call under the floor is a timer reading, not a route.
+                timed = regret is not None and best[0] >= a.floor
+                if timed:
+                    counted += 1
                     worst[count] = max(worst.get(count, 0), regret)
+                    if regret > a.gate:
+                        over.append(f'{name} at {count} ({fmt(regret)})')
                 best_text = f'{best[1]} at {best[2]}: {fmt(best[0])}' if best else '–'
                 print(f'| {group} | {name} | {count} | {fmt(mine)} | {where} | {team if team is not None else "–"} '
-                      f'| {forced[0]} | {forced[1]} | {best_text} | {fmt(regret)} |')
-        print('\nWorst regret by count: ' + ', '.join(f'{c}: {fmt(r)}' for c, r in sorted(worst.items())) + '\n')
+                      f'| {forced[0]} | {forced[1]} | {best_text} | {fmt(regret) if timed or regret is None else "(" + fmt(regret) + ")"} |')
+        print(f'\nWorst regret by count, over the cells whose fastest forced call is at least {a.floor} s: '
+              + ', '.join(f'{c}: {fmt(r)}' for c, r in sorted(worst.items())))
+        print(f'\n{len(over)} of {counted} such cells are over {a.gate}: ' + ('; '.join(over) or 'none') + '\n')
     for dispatcher in dispatchers:
         print(f'## Team: `{dispatcher}` at each count over its own fastest call at that count or fewer\n')
         print('| Set | Row | ' + ' | '.join(str(c) for c in counts) + ' | Worst | At |')
@@ -213,9 +257,12 @@ def main():
     r.add_argument('--repeat-under', type=float, default=20.0)
     r.add_argument('--forced-factor', type=float, default=4.0)
     r.add_argument('--first-cpu', type=int, help='taskset each cell to this CPU and the next W - 1')
+    r.add_argument('--cpu-list', help='taskset each cell to the first W CPUs of this list instead')
     r.set_defaults(run=run)
     t = sub.add_parser('tables')
     t.add_argument('records', nargs='+')
+    t.add_argument('--floor', type=float, default=0.05, help='forced seconds under which a regret is not counted')
+    t.add_argument('--gate', type=float, default=1.10)
     t.set_defaults(run=tables)
     a = p.parse_args()
     a.run(a)
