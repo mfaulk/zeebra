@@ -718,6 +718,14 @@ worker count. Every reply also carries `call_cpu_ns`, the process's CPU time ove
 `call_ns` clocks (`/proc/self/stat` on Linux, 10 ms ticks; `getrusage` on macOS; `null` on any
 other target), so `call_cpu_ns ÷ call_ns` is the team's mean occupancy. The clocks are always on: two `Instant` reads a batch.
 
+**Under `adaptive` and on the point task (#1680, #1803).** With `--stages`, an `adaptive` attempt
+that took the signature route fills `stages` from the signature engine: `symbolic_ns`,
+`elimination_ns` (row construction inside it), `interreduction_ns` and `total_ns`; the other
+clocks there are conventional F4's and stay zero ([`f4.md`](f4.md) lists every field). A
+`--task point` attempt adds `point_stages`: `basis_ns` (the grevlex call), `operators_ns`,
+`sequence_ns`, `dependence_ns` (the conversion less its sequence), `extraction_ns` (the search)
+and `check_ns` (the point substituted into the system).
+
 The tool reads the rows that `--input-only` prints, and writes a catalog that carries the
 generator call, the commit, the seed and the lineage. It refuses a row whose generator text does
 not match the row's contract digest. Its records give the same `normalized_input_digest` as

@@ -472,13 +472,9 @@ pub(crate) fn adaptive_f4<const N: usize, F: FiniteField>(
     };
     let mut statistics = match work {
         Work::Shipping(statistics) => *statistics,
-        Work::Signature(work) => F4Statistics {
-            common: work.common,
-            signature_band_rows: work.band_rows,
-            max_live_nonzeros: work.claim_peak_live_bytes / F4Options::bytes_per_entry::<F>(),
-            bytes_per_entry: F4Options::bytes_per_entry::<F>(),
-            ..F4Statistics::default()
-        },
+        Work::Signature(work) => {
+            statistics::conventional_terms::<F>(&work, options.diagnostics.measure_stages)
+        }
         Work::Refused => return None,
     };
     statistics.graded_route = Some(report);
@@ -566,5 +562,6 @@ fn shipping<const N: usize, F: FiniteField>(
     )
 }
 
+mod statistics;
 #[cfg(test)]
 mod tests;
