@@ -13,7 +13,7 @@
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
 //!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N]
-//!     [--border-ceiling SIZE]
+//!     [--border-ceiling SIZE] [--conversion adaptive|classical|wiedemann]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
@@ -227,6 +227,8 @@
 //! dense last operator by. Without them the library default stands. `--stages` reports
 //! `span_row_operations`, `normal_form_calls` and `operator_cells`, the counts that rule is
 //! derived from.
+//! `--conversion` is refused on the `gb` task; the forced-route arms (#1803,
+//! `tools/campaign_manifest.py arms`) read the dispatcher against its alternatives with it.
 //!
 //! `--carry` (#1076, M35 plan §7.3 arms 4 and 5) sets `SignatureResearch::carry` on the `sig` arm: once
 //! signature degree `D` is finished, the run stops and conventional F4 finishes it on the same
@@ -883,6 +885,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     }
     if a.workers == 0 {
         return Err("--workers must be positive".into());
+    }
+    if a.conversion.is_some() && a.task == Task::GrevlexBasis {
+        return Err("--conversion is for the lex and point tasks".into());
     }
     if a.row_reuse && a.engine != "sig" {
         return Err("--row-reuse is for the sig arm".into());
@@ -1995,7 +2000,8 @@ fn process_cpu() -> Option<Duration> {
     Some(time(usage.user) + time(usage.system))
 }
 
-/// FGLM's options under `--conversion-dimension`, `--conversion-mb` and `--border-ceiling`.
+/// FGLM's options under `--conversion`, `--conversion-dimension`, `--conversion-mb` and
+/// `--border-ceiling`.
 fn fglm_options(args: &Args) -> FglmOptions {
     let mut options = FglmOptions {
         measure_stages: args.stages,
@@ -2005,11 +2011,11 @@ fn fglm_options(args: &Args) -> FglmOptions {
     if let Some(bytes) = args.memory_ceiling {
         options = options.with_memory_ceiling(bytes);
     }
-    if let Some(dimension) = args.conversion_dimension {
-        options.max_quotient_dimension = dimension;
-    }
     if let Some(strategy) = args.conversion {
         options.conversion_strategy = strategy;
+    }
+    if let Some(dimension) = args.conversion_dimension {
+        options.max_quotient_dimension = dimension;
     }
     if let Some(rule) = args.dense_operator_rule {
         options.dense_operator_rule = rule;
@@ -3941,7 +3947,7 @@ mod tests {
             ("adaptive", ConversionStrategy::Adaptive),
             ("wiedemann", ConversionStrategy::Wiedemann),
         ] {
-            let set = fglm_options(&args(&["--conversion", flag]).unwrap());
+            let set = fglm_options(&args(&["--task", "lex", "--conversion", flag]).unwrap());
             assert_eq!(set.conversion_strategy, strategy);
             assert_eq!(set.dense_operator_rule, DenseOperatorRule::QuarterDense);
         }
@@ -4290,6 +4296,62 @@ mod tests {
         assert_eq!(report.get("quotient_dimension").unwrap().to_json(), "4");
         assert_eq!(report.get("route").unwrap().to_json(), "\"Classical\"");
         assert_eq!(report.get("stopped_at").unwrap().to_json(), "null");
+    }
+
+    /// #1803: `--conversion` forces FGLM's conversion route, so the dispatcher's choice can be read
+    /// against both alternatives. At D = 4 the adaptive strategy declines Wiedemann as a small
+    /// quotient, `classical` never considers it, and `wiedemann` attempts it whatever the size.
+    #[test]
+    fn conversion_flag_forces_the_conversion_route() {
+        use zeebra::grobner::fglm::ConversionStrategy;
+        assert_eq!(args(&[]).unwrap().conversion, None);
+        assert_eq!(
+            fglm_options(&args(&["--task", "lex"]).unwrap()).conversion_strategy,
+            ConversionStrategy::Adaptive
+        );
+        for (flag, strategy) in [
+            ("adaptive", ConversionStrategy::Adaptive),
+            ("classical", ConversionStrategy::Classical),
+            ("wiedemann", ConversionStrategy::Wiedemann),
+        ] {
+            for task in ["lex", "point"] {
+                let a = args(&["--task", task, "--conversion", flag]).unwrap();
+                assert_eq!(
+                    fglm_options(&a).conversion_strategy,
+                    strategy,
+                    "{flag} {task}"
+                );
+            }
+        }
+        assert!(args(&["--task", "lex", "--conversion", "dense"]).is_err());
+        assert!(
+            args(&["--conversion", "classical"]).is_err(),
+            "gb converts nothing"
+        );
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let read = |conversion: &str| {
+            let a = args(&["--task", "lex", "--stages", "--conversion", conversion]).unwrap();
+            let out = solve(&record, &a).unwrap();
+            let report = field_of(&out, "fglm").unwrap();
+            (
+                field_of(&out, "basis_sha256").unwrap().to_json(),
+                report.get("wiedemann_fallback").unwrap().to_json(),
+                report.get("wiedemann_attempts").unwrap().to_json(),
+            )
+        };
+        let (adaptive, classical, wiedemann) =
+            (read("adaptive"), read("classical"), read("wiedemann"));
+        assert_eq!(adaptive.1, "\"SmallQuotient\"");
+        assert_eq!((classical.1.as_str(), classical.2.as_str()), ("null", "0"));
+        assert_ne!(wiedemann.2, "0", "the forced route attempts Wiedemann");
+        assert_eq!(
+            adaptive.0, classical.0,
+            "every route returns the same lex basis"
+        );
+        assert_eq!(
+            adaptive.0, wiedemann.0,
+            "every route returns the same lex basis"
+        );
     }
 
     /// #1189: the point task returns a point of the system. Over 2^31 - 1, 3 x1^2 + x2 = 0 and
