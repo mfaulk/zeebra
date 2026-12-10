@@ -22,3 +22,8 @@
 | before | poseidon2-rf2-rp2-s0 | 8 | complete | Wiedemann | 2401 | 619458 | 24.2 | 2.2 | 1.0 | 0.0 | 1.1 | 51% | 4801 | 5.35 | 16 | c0479e569253 |
 | after | poseidon2-rf2-rp2-s0 | 8 | complete | Wiedemann | 2401 | 619458 | 15.3 | 1.3 | 0.8 | 0.0 | 0.4 | 28% | 4801 | 4.95 | 18 | c0479e569253 |
 | after | poseidon2-rf2-rp2-s0 | 1 | complete | Wiedemann | 2401 | 619458 | 59.4 | 5.2 | 4.0 | 0.1 | 1.1 | 21% | 4801 | 4.98 | 16 | c0479e569253 |
+| final | katsura-13 | 8 | complete | Wiedemann | 4096 | 4887884 | 1.9 | 11.5 | 7.5 | 0.1 | 3.5 | 30% | 8191 | 1.53 | 9 | 0db8cc0c4398 |
+| before | katsura-13 | 8 | complete | Wiedemann | 4096 | 4887884 | 2.0 | 30.3 | 8.0 | 0.1 | 21.7 | 72% | 8191 | 1.53 | 9 | 0db8cc0c4398 |
+| final | katsura-13 | 8 | complete | Wiedemann | 4096 | 4887884 | 2.1 | 13.0 | 8.5 | 0.1 | 4.0 | 31% | 8191 | 1.53 | 8 | 0db8cc0c4398 |
+| final | poseidon2-rf2-rp2-s0 | 8 | complete | Wiedemann | 2401 | 619458 | 16.1 | 1.5 | 1.0 | 0.0 | 0.4 | 25% | 4801 | 4.97 | 8 | c0479e569253 |
+| final | katsura-14 | 8 | complete | Wiedemann | 8192 | 19305851 | 16.2 | 96.2 | 66.5 | 0.3 | 27.9 | 29% | 16383 | 5.72 | 9 | ae892d2f132f |

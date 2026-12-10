@@ -195,9 +195,9 @@ impl<F: FiniteField> MultiplicationOperator<F> {
     /// `D` and the calling thread sums the buffers in block order (#1828). Field addition is exact,
     /// so the result is the serial product at every team size. The summing is `blocks · D`
     /// additions against the operator's cells. It replaces #1779's split of the result into row
-    /// blocks, in which every member walked every column: 1.1–1.3x slower on Katsura-shaped
-    /// operators and 2x on Poseidon2's (`docs/research/1828-certificate-team.md`). One block, or a
-    /// field that cannot prove `Send + Sync`, runs on the calling thread.
+    /// blocks, in which every member walked every column: at 8 members that was 1.2–1.3x slower on
+    /// Katsura-shaped operators and 2x on Poseidon2's (`docs/research/1828-certificate-team.md`).
+    /// One block, or a field that cannot prove `Send + Sync`, runs on the calling thread.
     ///
     /// # Panics
     /// If `v` is not of length [`Self::dimension`].
