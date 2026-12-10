@@ -340,12 +340,26 @@ impl<const P: u64> Arbitrary for BinaryFieldElement<P> {
 /// generation and is not part of any of the microarchitecture levels. So the choice is made at run
 /// time, from a cached feature probe, and [`multiply_polynomials_scalar`] remains for everything
 /// else.
+///
+/// On aarch64 the same instruction is `PMULL`, part of the `aes` extension (FEAT_PMULL). The probe
+/// is `is_aarch64_feature_detected!("aes")`, which expands to `cfg!(target_feature = "aes") || ..`:
+/// where the build target already guarantees `aes`, as `aarch64-apple-darwin` does, it folds to
+/// `true` at compile time and costs nothing per call; elsewhere it is the same cached atomic load
+/// as the x86-64 probe. A bare `cfg(target_feature = "aes")` would be free too, but would leave a
+/// generic `aarch64-unknown-linux-gnu` build on the scalar loop on hardware that has `PMULL`.
 fn multiply_polynomials(a: u64, b: u64) -> u128 {
     #[cfg(target_arch = "x86_64")]
     {
         if std::arch::is_x86_feature_detected!("pclmulqdq") {
             // SAFETY: guarded by the feature probe immediately above.
             return unsafe { multiply_polynomials_pclmulqdq(a, b) };
+        }
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        if std::arch::is_aarch64_feature_detected!("aes") {
+            // SAFETY: guarded by the feature probe immediately above.
+            return unsafe { multiply_polynomials_pmull(a, b) };
         }
     }
     multiply_polynomials_scalar(a, b)
@@ -372,9 +386,20 @@ unsafe fn multiply_polynomials_pclmulqdq(a: u64, b: u64) -> u128 {
     ((halves[1] as u128) << 64) | halves[0] as u128
 }
 
+/// One `PMULL` (`vmull_p64`) in place of the bit-at-a-time loop.
+///
+/// # Safety
+/// The caller must have established that the target supports `aes`, which carries `PMULL`.
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "aes")]
+unsafe fn multiply_polynomials_pmull(a: u64, b: u64) -> u128 {
+    // `p128` is an alias of `u128`: the 128-bit polynomial product, low bit the constant term.
+    std::arch::aarch64::vmull_p64(a, b)
+}
+
 /// Carry-less multiplication, one bit of `a` at a time.
 ///
-/// The fallback for targets without `pclmulqdq`, and the oracle the accelerated path is tested
+/// The fallback for targets without `pclmulqdq` or `aes`, and the oracle the accelerated path is tested
 /// against.
 fn multiply_polynomials_scalar(a: u64, b: u64) -> u128 {
     let b = b as u128;
@@ -628,9 +653,9 @@ mod tests {
     /// The accelerated carry-less multiply agrees with the bit-at-a-time fallback.
     ///
     /// Both paths are exercised here whatever the host supports: `multiply_polynomials` takes the
-    /// accelerated route when the CPU has `pclmulqdq`, and `multiply_polynomials_scalar` is called
-    /// directly, so a machine with the instruction still tests the fallback it would otherwise
-    /// never run.
+    /// accelerated route when the CPU has `pclmulqdq` (x86-64) or `aes` (aarch64, `PMULL`), and
+    /// `multiply_polynomials_scalar` is called directly, so a machine with the instruction still
+    /// tests the fallback it would otherwise never run.
     #[test]
     fn test_carry_less_multiplication_agrees_with_the_scalar_fallback() {
         // The top bits matter most: a carry-less implementation fails differently from a loop, and
@@ -662,6 +687,92 @@ mod tests {
                 "{a:#x} * {b:#x}"
             );
         }
+    }
+
+    /// `PMULL` itself, called directly, agrees with the scalar loop.
+    ///
+    /// `multiply_polynomials` could pass the test above by never taking the hardware branch; this
+    /// one fails if the probe reports `aes` and the instruction's result differs. Operands are the
+    /// same edge set and a fresh random stream, so the full 128-bit product is covered.
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    fn test_pmull_agrees_with_the_scalar_fallback() {
+        use super::multiply_polynomials_pmull;
+
+        if !std::arch::is_aarch64_feature_detected!("aes") {
+            return;
+        }
+        let edges: [u64; 10] = [
+            0,
+            1,
+            2,
+            0b1_0011,
+            0x8000_0000,
+            u64::MAX,
+            1 << 63,
+            (1 << 63) | 1,
+            0xFFFF_FFFF,
+            0x5555_5555_5555_5555,
+        ];
+        let random = operand_pairs(64, 4096, 0x1847);
+        let pairs = edges
+            .iter()
+            .flat_map(|&a| edges.iter().map(move |&b| (a, b)))
+            .chain(random);
+        for (a, b) in pairs {
+            // SAFETY: `aes` was detected at the top of this test.
+            let hardware = unsafe { multiply_polynomials_pmull(a, b) };
+            assert_eq!(
+                hardware,
+                multiply_polynomials_scalar(a, b),
+                "{a:#x} * {b:#x}"
+            );
+        }
+    }
+
+    /// A field product through the accelerated carry-less multiply equals the scalar product
+    /// reduced by long division, at GF(16), both GF(256) moduli, GF(2^5) and GF(2^63).
+    ///
+    /// The product and both Barrett multiplications go through `multiply_polynomials`, so this is
+    /// the end-to-end check that the hardware path changes no field product. The oracle uses
+    /// neither the hardware path nor Barrett.
+    #[test]
+    fn test_field_multiplication_agrees_with_the_scalar_oracle() {
+        fn check<const P: u64>(seed: u64) {
+            let m = modulus_degree(P);
+            let top = 1u64 << (m - 1);
+            let all = if m >= 64 { u64::MAX } else { (1u64 << m) - 1 };
+            let edges = [0, 1, 2, top, top | 1, all];
+            let pairs = edges
+                .iter()
+                .flat_map(|&a| edges.iter().map(move |&b| (a, b)))
+                .chain(operand_pairs(m, 2048, seed));
+            for (a, b) in pairs {
+                let (_quotient, expected) = long_divide(multiply_polynomials_scalar(a, b), P);
+                let product = BinaryFieldElement::<P>::new(a) * BinaryFieldElement::<P>::new(b);
+                assert_eq!(
+                    product.coefficients(),
+                    expected,
+                    "modulus {P:#x}: {a:#x} * {b:#x}"
+                );
+            }
+        }
+
+        // GF(16) modulo x^4 + x + 1, exhaustively as well.
+        const X4_X_1: u64 = 0b1_0011;
+        check::<X4_X_1>(16);
+        for a in 0..16u64 {
+            for b in 0..16u64 {
+                let (_quotient, expected) = long_divide(multiply_polynomials_scalar(a, b), X4_X_1);
+                let product =
+                    BinaryFieldElement::<X4_X_1>::new(a) * BinaryFieldElement::<X4_X_1>::new(b);
+                assert_eq!(product.coefficients(), expected, "{a} * {b}");
+            }
+        }
+        check::<X5_X2_1>(32);
+        check::<X8_X4_X3_X_1>(256);
+        check::<X8_X4_X3_X2_1>(0x11D);
+        check::<X63_X_1>(63);
     }
 
     /// The Barrett constant is the quotient long division gives for `x^(2m) / P`.
