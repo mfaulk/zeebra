@@ -2244,18 +2244,21 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let entries: usize = reducer_rows.iter().map(Vec::len).sum::<usize>()
             + reducer_columns.iter().map(RowColumns::len).sum::<usize>()
             + targets.iter().map(|t| t.1.len()).sum::<usize>();
-        let small = || {
-            self.options
-                .small_prime_lane
-                .then(F::small_prime_lane)
-                .flatten()
-        };
         // #1273, per worker: the pass into lane form is serial, the products are the team's.
         let workers = self.options.workers.max(1) as u64;
         let admits = |on: bool, min_reuse: u32| {
             on && self
                 .lane_reuse
                 .admits(target_count, u64::from(min_reuse) * workers)
+        };
+        // #1843: the small lane answers to the same reuse rule, at its own threshold.
+        let small = || {
+            admits(
+                self.options.small_prime_lane,
+                self.options.small_prime_lane_min_reuse,
+            )
+            .then(F::small_prime_lane)
+            .flatten()
         };
         let wide = || {
             admits(
@@ -2279,7 +2282,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // allow, whether or not the reuse rule, which is per worker, admits this batch to it.
         let charged_cell = sized
             .then(|| {
-                small()
+                (self.options.small_prime_lane.then(F::small_prime_lane).flatten())
                     .or_else(|| self.options.prime31_lane.then(F::prime31_lane).flatten())
                     .or_else(|| self.options.prime64_lane.then(F::prime64_lane).flatten())
             })
