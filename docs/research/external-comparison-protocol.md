@@ -578,7 +578,7 @@ stages that constitute that library's own engine time for the task:
 
 | library | reduced basis | lex basis by conversion | excluded, and why |
 |---|---|---|---|
-| `zeebra` | `basis` | `basis` + `conversion` | the `conversion:` sub-stages, which are inside `conversion`; and `quotient-dimension (for the invariant)`, which is work done to *report* an invariant |
+| `zeebra` | `basis` | `basis` + `conversion` | the `conversion:` sub-stages, which are inside `conversion`; `quotient-dimension (for the invariant)`, which is work done to *report* an invariant; and `parse` and `text` (#1800), the polynomials built from the input text and the answer written as text |
 | `singular` | `solve` | `source-basis` + `solve` | — |
 | `groebner.jl` | `solve` | n/a — no FGLM | `process-wall` and `process-cpu`: Julia's compiler is exactly what this statistic excludes |
 | `sagebrush` | `solve` | `solve` | — |

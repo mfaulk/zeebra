@@ -673,7 +673,8 @@ at its default options, so the two agree on every basis
 the library call. A `zeebra-cli` row times what a command-line user gets: process start, parsing,
 the same computation, and writing the answer, with RSS accounting identical to msolve's. The gap
 between the two rows is the command line's overhead, and a `zeebra-cli` row against an `msolve` row
-compares like with like. Only the basis task under grevlex is served, at any prime up to
+compares like with like. `zeebra -v` attributes that overhead stage by stage ([cli.md](cli.md),
+#1800), and the adapter reports its own `parse` and `text` stages beside `basis`. Only the basis task under grevlex is served, at any prime up to
 `2^31 - 1` with 1 to 14 variables, and above that at the built-in pairs. The binary's exit status
 3 is a limit stop, 2 is `Unsupported`, and 1 or 4 is a failure.
 
