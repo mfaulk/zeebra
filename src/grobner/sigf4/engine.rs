@@ -1109,8 +1109,9 @@ fn certified<const N: usize, F: FiniteField>(
 
 /// #1805: under [`super::SignatureTuning::team_by_work`] a run's batches use at most
 /// [`SIGNATURE_SMALL_TEAM`](super::dispatch::SIGNATURE_SMALL_TEAM) workers until it has built that
-/// many matrix entries, and the caller's count from there. The count of entries is the same at
-/// every team, so the team of each batch is a function of the input alone.
+/// many matrix entries, and the caller's count from there: the batch that passes the threshold
+/// eliminates on the caller's count. The count of entries is the same at every team, so the team
+/// of each stage is a function of the input alone.
 fn team_for(options: &SigF4Options, work: u64) -> usize {
     match options.tuning.team_by_work {
         Some(entries) if work < entries => {
@@ -2249,6 +2250,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             + targets.iter().map(|t| t.1.len()).sum::<usize>();
         self.work = self.work.saturating_add(entries as u64);
         self.stats.matrix_entries = self.work;
+        // The batch that takes the run past the threshold eliminates on the caller's count; only
+        // its symbolic stage, already done, ran on the small team.
+        self.team = team_for(self.options, self.work);
+        if self.team < self.options.workers {
+            self.stats.small_team_batches += 1;
+        }
         let small = || {
             self.options
                 .small_prime_lane

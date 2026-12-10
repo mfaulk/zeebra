@@ -2081,6 +2081,7 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
         ("zero_rows", Json::size(s.zero_rows)),
         ("coefficient_products", Json::int(s.coefficient_products)),
         ("matrix_entries", Json::int(s.matrix_entries)),
+        ("small_team_batches", Json::size(s.small_team_batches)),
         ("products_on_zero_rows", Json::int(s.products_on_zero_rows)),
         ("max_matrix_rows", Json::size(s.max_matrix_rows)),
         ("max_matrix_columns", Json::size(s.max_matrix_columns)),
@@ -3976,6 +3977,10 @@ mod tests {
                     row_reuse: false,
                     adjacent_flat: false,
                     table_prefetch: "off".to_string(),
+                    wiedemann_workers: 1,
+                    team_by_work: None,
+                    sparse_high_degree: false,
+                    resident_live_share: false,
                 };
                 let out = solve(&record, &a).unwrap();
                 let get = |k| out.iter().find(|(key, _)| *key == k).unwrap().1.to_json();

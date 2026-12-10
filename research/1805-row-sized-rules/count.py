@@ -62,7 +62,8 @@ def run(a):
     arms = [(name, name, []) for name in a.arms.split(',') if name]
     for spec in a.extra:
         name, flags = spec.split('=', 1)
-        arms.append((name, 'adaptive', shlex.split(flags)))
+        name, _, engine = name.partition(':')
+        arms.append((name, engine or 'adaptive', shlex.split(flags)))
     counts = [int(w) for w in a.workers.split(',')]
     with open(a.out, 'a') as out:
         for row in rows:

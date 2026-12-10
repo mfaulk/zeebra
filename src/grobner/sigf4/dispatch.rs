@@ -93,7 +93,7 @@ pub const SIGNATURE_SMALL_TEAM: usize = 8;
 /// take the caller's count, the measured value for
 /// [`SignatureTuning::team_by_work`](super::SignatureTuning::team_by_work). Calibrated on M40's
 /// guard rows and MinRank's rungs (`docs/research/m42-r-row-sized-rules.md`).
-pub const SIGNATURE_TEAM_WORK: u64 = 1 << 26;
+pub const SIGNATURE_TEAM_WORK: u64 = 1 << 24;
 
 /// #1769: with [`SignatureTuning::sparse_high_degree`](super::SignatureTuning::sparse_high_degree)
 /// set, an input whose nonlinear generators all have at least this degree, and which is sparse by
