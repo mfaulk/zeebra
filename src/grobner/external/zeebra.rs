@@ -1593,7 +1593,8 @@ mod tests {
         );
 
         let report = solver.run(&input, Task::OneFiniteFieldSolution, &limits());
-        // #1803: the point task's reply carries its stages inside the `solve` total.
+        // #1803: the point task's reply carries its stages inside the `solve` total, after the
+        // adapter's own `parse` (#1800).
         let names: Vec<&str> = report
             .measurement
             .stages
@@ -1603,6 +1604,7 @@ mod tests {
         assert_eq!(
             names,
             [
+                "parse",
                 "solve",
                 "solve: basis",
                 "solve: operators",
