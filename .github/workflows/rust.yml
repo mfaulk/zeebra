@@ -118,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [default, delayed-reduction, comparand-replay, research-work, research-multirow, research-sigf4, research-sigf4-replay, research-sigf4-split, research-sigf4-usage, research-sigf4-variants, research-reuse, research-adjacent, research-run-test, research-lane-census, research-band-census, research-symbolic-census, research-abandon-census, research-table-rounds, research-table-trace, research-stage-census, research-cascade-census, research-zdd, seed-agreement]
+        set: [default, delayed-reduction, comparand-replay, research-work, research-multirow, research-sigf4, research-sigf4-replay, research-sigf4-split, research-sigf4-usage, research-sigf4-variants, research-reuse, research-adjacent, research-run-test, research-lane-census, research-band-census, research-symbolic-census, research-abandon-census, research-table-rounds, research-table-trace, research-stage-census, research-cascade-census, research-team-idle, research-zdd, seed-agreement]
     env:
       # The replay builds nothing and runs only when its inputs change (tools/ci-scope.sh).
       ACTIVE: ${{ matrix.set != 'comparand-replay' || needs.changes.outputs.comparand == 'true' }}

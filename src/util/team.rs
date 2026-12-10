@@ -28,11 +28,16 @@ where
             f()
         }
     };
+    #[cfg(feature = "research-team-idle")]
+    let f = crate::grobner::sigf4::team_idle::enlist(f);
     scope.spawn(f)
 }
 
 /// Wait for `handle`'s thread to exit and return its value, resuming its panic if it had one.
 pub(crate) fn join<T>(handle: ScopedJoinHandle<'_, T>) -> T {
+    #[cfg(feature = "research-team-idle")]
+    let _wait =
+        crate::grobner::sigf4::team_idle::wait(crate::grobner::sigf4::team_idle::Wait::Join);
     handle
         .join()
         .unwrap_or_else(|payload| std::panic::resume_unwind(payload))
@@ -60,6 +65,9 @@ pub(crate) fn run<T: Send>(
         outcomes.push(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
             || work(0),
         )));
+        #[cfg(feature = "research-team-idle")]
+        let _wait =
+            crate::grobner::sigf4::team_idle::wait(crate::grobner::sigf4::team_idle::Wait::Join);
         outcomes.extend(members.into_iter().map(ScopedJoinHandle::join));
         outcomes
     })
