@@ -134,8 +134,10 @@ git fetch --prune
 
 `orient` lists open issues that are unclaimed and unblocked, ranked `High → Medium → Low → unset`.
 Take the highest-priority one. Skip anything labeled `agent:claimed` unless its lease is stale
-(§5), anything labeled `blocked`, and anything a human assigned to someone else. Respect
-dependencies named in an issue's body. Before claiming, check the work has not already landed:
+(§5) and anything a human assigned to someone else. An issue with an open blocker is not listed:
+blocked means GitHub's native *blocked by* relationship, and there is no `blocked` label (#1810).
+A prerequisite named only in an issue's body or under *Related* blocks nothing, so record it (§7).
+Before claiming, check the work has not already landed:
 `git log --grep='#N'` and `gh pr list --state all --search "#N in:title,body"`. A pagination walk
 `orient` cannot finish is status 2; raise `ZB_ORIENT_MAX_PAGES` (default 20), do not read it as a
 short queue.
@@ -225,6 +227,19 @@ commit that carried it. Keeping one needs a `# Kept: <reason>` line
 File issues for follow-ups, bugs and scope creep you discover; add them to the board, set
 Priority, and link parent ↔ sub-issue both ways.
 
+**Record every hard prerequisite as a native relationship**, and keep the sentence that explains
+it in the body:
+
+```bash
+gh issue edit 1806 --add-blocked-by 1804      # #1806 cannot start until #1804 is done
+gh issue edit 1808 --add-sub-issue 1806       # #1806 is part of #1808
+gh issue view 1806 --json blockedBy,blocking
+```
+
+Sub-issues say what a piece of work consists of; *blocked by* says what order it runs in. The
+indicator clears when the last blocker closes, and `orient` lists the issue again. A gate that is
+an owner decision is an `owner-action` issue that blocks, not a label.
+
 ## Research-paper retrieval (IACR ePrint)
 
 `eprint.iacr.org/*.pdf` returns 403 to agents. Run `scripts/fetch-eprint <YYYY/N or ePrint URL>`,
@@ -243,7 +258,8 @@ tosc/tches.iacr.org, HAL, an author's page) and install it with
 | Views | Open, Bugs, Polynomial System Solving, Blocked, Owner Actions, Opportunities, Research |
 | Status | `Todo` / `In Progress` / `Done` |
 | Priority | `High` / `Medium` / `Low` — a board field, not a label |
-| Coordination labels | `agent:claimed`, `blocked`, `owner-action`, `opportunity`, `research` |
+| Coordination labels | `agent:claimed`, `owner-action`, `opportunity`, `research` |
+| Blocked | a native *blocked by* relationship; the Blocked view filters on `is:blocked` |
 
 Label an issue `research` when its output is a finding and not a code change. A view's group-by
 is not settable through the GitHub API: set it by hand (View → Group by → Priority → Save view).
