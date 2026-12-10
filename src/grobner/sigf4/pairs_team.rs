@@ -23,11 +23,13 @@ use crate::{
     FiniteField, Monomial,
 };
 
-/// Pairs a block holds before it is settled, so the first step's records stay small and the
-/// store it read stays close to the live one. Small under test so that a batch spans blocks.
-const BLOCK_PAIRS: usize = if cfg!(test) { 48 } else { 1 << 17 };
+/// Elements a block holds before it is settled. The second step scans the block's own entries
+/// for every pair the first left open, so its cost grows with the square of the block: at fifty
+/// elements a block it was three quarters of the serial loop on dense MQ-20
+/// (`docs/research/m42-t-team-idle-count.md` §5). Small under test so that a batch spans blocks.
+const BLOCK_ELEMENTS: usize = if cfg!(test) { 3 } else { 16 };
 /// Pairs below which a block's first step runs on the calling thread: a team costs its spawns.
-const TEAM_PAIRS: usize = if cfg!(test) { 1 } else { 1 << 16 };
+const TEAM_PAIRS: usize = if cfg!(test) { 1 } else { 1 << 14 };
 
 /// A pair the store as the block began did not settle.
 struct Open<const N: usize> {
@@ -172,12 +174,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let workers = self.options.workers;
         let mut start = new.start;
         while start < new.end {
-            let (mut end, mut pairs) = (start, 0);
-            // Two elements a worker at least, then up to the block's pairs.
-            while end < new.end && (end - start < 2 * workers || pairs + end <= BLOCK_PAIRS) {
-                pairs += end;
-                end += 1;
-            }
+            let end = new.end.min(start + BLOCK_ELEMENTS);
+            let pairs: usize = (start..end).sum();
             let team = if pairs < TEAM_PAIRS {
                 1
             } else {
