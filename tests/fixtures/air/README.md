@@ -34,7 +34,9 @@ contains four consecutive permutations of the public input `0, 1, ..., 15`. Heig
 use prefixes of that trace. A transition equates each output coordinate to the corresponding
 input coordinate on the next row. Only the first row reads the public values.
 
-The optional AIR tests check that a valid chain passes, that a changed public value fails and
+For the single permutation, the test fixes the 16 input words and derives all 282 remaining trace
+cells from the lowered equations. For the chain, the optional tests check that a valid chain passes,
+that a changed public value fails and
 that individually valid rows fail when spliced together across a mismatched boundary. To
 lower a bound rung into the same sparse input format used by msolve:
 

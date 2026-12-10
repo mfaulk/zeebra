@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 use rand::{rngs::StdRng, SeedableRng};
 use zeebra::{
     fields::{Gf256, PallasFq, Zp7},
-    grobner::{F4Options, SolveOptions},
+    grobner::{
+        transform::{eliminate_affine, Specialization},
+        F4Options, SolveOptions,
+    },
     halo2::{Cell, Column, Halo2, Halo2Error, Source},
     r1cs::ImportLimits,
     uniqueness::{unique_at, Uniqueness},
@@ -168,6 +171,22 @@ fn test_the_poseidon_gadget_accepts_its_witness_only() {
         cells.insert(cell, PallasFq::from_str(value).unwrap());
     }
     assert_eq!(failing(&circuit, &cells), []);
+    let expansion = circuit.ccs().expand_within::<141>(&limits).unwrap();
+    let variable = |cell| circuit.column_of(cell).unwrap() - 1;
+    let message = [advice(0, 0), advice(1, 0)].map(|cell| (variable(cell), cells[&cell]));
+    let input = Specialization::new(&message).unwrap();
+    let (_, elimination) = eliminate_affine(&input.apply(&expansion.polynomials));
+    let digest = instance(0, 0);
+    let output = elimination
+        .steps()
+        .iter()
+        .find(|step| step.variable == variable(digest))
+        .expect("the two message words force the digest");
+    assert_eq!(output.expression.degree(), 0);
+    assert_eq!(
+        output.expression.eval(&[PallasFq::zero(); 141]),
+        cells[&digest]
+    );
     // One state word in the middle of the permutation.
     *cells.get_mut(&advice(1, 20)).unwrap() += PallasFq::one();
     assert!(!failing(&circuit, &cells).is_empty());

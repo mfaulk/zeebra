@@ -111,9 +111,10 @@ only to regenerate the pinned fixture and research evidence. See the
 
 ## Customizable constraint systems
 
-`zeebra::ccs::Ccs` (#1368) is the form R1CS, Plonkish and AIR all lower to (Setty, Thaler and
-Wahby, *Customizable constraint systems for succinct arguments*, ePrint 2023/552). A system has
-sparse `m × n` matrices `M_1..M_t` and terms `(c_i, S_i)`, where each `S_i` is a multiset of matrix
+`zeebra::ccs::Ccs` (#1368) is the form R1CS, Plonkish and AIR all lower to.
+[Setty, Thaler and Wahby, Definition 2.2](https://eprint.iacr.org/2023/552.pdf#page=4)
+
+A system has sparse `m × n` matrices `M_1..M_t` and terms `(c_i, S_i)`, where each `S_i` is a multiset of matrix
 indices. An assignment `z` satisfies the system when `Σ_i c_i · ∘_{j ∈ S_i} M_j z = 0`, with `∘`
 the entrywise product. A repeated index in `S_i` is a repeated factor, and an empty `S_i` is the
 constant `c_i` in every row. The system's degree is the largest multiset.
