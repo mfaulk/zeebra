@@ -78,6 +78,9 @@ impl<const N: usize> PartialOrd for ByTarget<N> {
     }
 }
 
+/// A frontier entry: the monomial, and the variable and accepted vector it is the product of.
+type Candidate<const N: usize> = (Reverse<ByTarget<N>>, Option<(usize, usize)>);
+
 /// The echelon rows of the two-phase reduction: `IncrementalSpan`'s two triangles and a third.
 struct TwoPhase {
     pivots: Vec<usize>,
@@ -331,8 +334,7 @@ fn count<const N: usize>(workers: usize) {
     let mut accepted_vectors: Vec<Vec<F>> = Vec::new();
     let mut relations: Vec<MultivariatePolynomial<N, F>> = Vec::new();
     let mut leading: Vec<Monomial<N>> = Vec::new();
-    let mut frontier: BinaryHeap<(Reverse<ByTarget<N>>, Option<(usize, usize)>)> =
-        BinaryHeap::new();
+    let mut frontier: BinaryHeap<Candidate<N>> = BinaryHeap::new();
     let mut seen: MonomialSet<N> = MonomialSet::from_iter([Monomial::one()]);
     frontier.push((Reverse(ByTarget(Monomial::one())), None));
     let (mut considered, mut pruned, mut dependent, mut independent) = (0usize, 0, 0, 0);

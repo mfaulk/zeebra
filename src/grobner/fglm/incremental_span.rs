@@ -462,7 +462,7 @@ impl<F: FiniteField> IncrementalSpan<F> {
 }
 
 /// Panels the forward substitution over `rank` rows is cut into: one per 2.5 threads' worth of
-/// cells in a panel's own triangle, at most eight. That is one at a rank under about 700, four at
+/// cells in a panel's own triangle, at most eight. That is one at a rank under 1,000, four at
 /// 2,048 and eight from 4,096 on. A panel costs a team, so more of them is not free: at 2,048 the
 /// whole substitution is about 7 ms on one thread and a team of sixteen about half a millisecond.
 fn panel_count(rank: usize) -> usize {
