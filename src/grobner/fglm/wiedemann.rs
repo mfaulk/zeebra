@@ -5,8 +5,8 @@ use rand::{rngs::StdRng, SeedableRng};
 use super::{
     checkpoint::{Krylov, Session},
     shape::shape_relations_vanish_controlled,
-    ConversionStrategy, FglmControl, FglmError, FglmOptions, FglmStage, FglmStatistics,
-    QuotientAlgebra, SAFE_POINT_STRIDE,
+    ConversionStrategy, DenseOperatorRule, FglmControl, FglmError, FglmOptions, FglmStage,
+    FglmStatistics, OperatorConstruction, QuotientAlgebra, SAFE_POINT_STRIDE,
 };
 use crate::{
     berlekamp_massey, poly::PreparedDivisor, xgcd, FiniteField, Monomial, MonomialOrder,
@@ -98,7 +98,17 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
         let cost = operator
             .stored_cells()
             .saturating_add(operator.standard_columns());
-        if cost > d.saturating_mul(d) / 4 {
+        let declined = match options.dense_operator_rule {
+            DenseOperatorRule::QuarterDense => cost > d.saturating_mul(d) / 4,
+            DenseOperatorRule::OperationCount => operation_count_declines(
+                d,
+                N,
+                cost,
+                product_workers(options.wiedemann_workers, cost),
+                border_workers(options),
+            ),
+        };
+        if declined {
             stats.wiedemann_fallback = Some(WiedemannFallback::DenseOperator);
             return Ok(None);
         }
@@ -163,6 +173,56 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
         }
     }
     Ok(None)
+}
+
+/// Whether [`DenseOperatorRule::OperationCount`] declines a last operator of `cells` stored cells
+/// and unit columns on a quotient of dimension `d` in `variables` variables (#1233).
+///
+/// Both routes are counted in operations of length `d`, at one rate:
+///
+/// - Wiedemann applies the operator `2d` times for the sequence, shared over `team` members, and
+///   `d` times on one thread to certify. A member is worth half a thread: 4.05x on 8 and 8.5x on
+///   16 at `d` = 4,096. So it costs `cells · (1 + 4 / team)`, and `3 · cells` on one thread.
+/// - The classical walk does `d^2 / 2` row operations (0.505–0.527 `d^2` on every dense row
+///   measured) after building the other `variables - 1` operators. Those are credited at a
+///   quarter of the last operator's cells each, shared over `border_workers`; every row measured
+///   paid more than that.
+///
+/// `docs/research/m42-w-dense-operator-rule.md` has the counts.
+fn operation_count_declines(
+    d: usize,
+    variables: usize,
+    cells: usize,
+    team: usize,
+    border_workers: usize,
+) -> bool {
+    let wide = |x: usize| u128::try_from(x).unwrap_or(u128::MAX);
+    let (d, cells, team) = (wide(d), wide(cells), wide(team.max(1)));
+    let border = wide(border_workers.max(1));
+    let others = wide(variables.saturating_sub(1));
+    let (passes, per) = if team < 2 { (3, 1) } else { (team + 4, team) };
+    // Each side times `4 · border · per`, which is exact.
+    let wiedemann = cells
+        .saturating_mul(passes)
+        .saturating_mul(border.saturating_mul(4));
+    let walk = d
+        .saturating_mul(d)
+        .saturating_mul(border.saturating_mul(2))
+        .saturating_mul(per);
+    let other_operators = others.saturating_mul(cells).saturating_mul(per);
+    wiedemann > walk.saturating_add(other_operators)
+}
+
+/// The team the classical route would build the other operators on.
+fn border_workers(options: &FglmOptions) -> usize {
+    if options.operator_construction == OperatorConstruction::BatchedBorder {
+        options
+            .border_batch
+            .workers
+            .clamp(1, crate::grobner::f4::options::available_parallelism())
+    } else {
+        1
+    }
 }
 
 /// Scalar projections tried before the classical walk.
@@ -769,6 +829,100 @@ mod tests {
         assert_eq!(stats.wiedemann_products, 2 * 200 - 1);
         // About 400 operator cells budget prefix runs up to k = 69: only the 64-term checkpoint.
         assert_eq!(stats.wiedemann_prefix_recurrences, 1);
+    }
+
+    // #1233: the operation count keeps a chain operator, declines Katsura's and the planted
+    // quadratic's on one thread beside sixteen border workers, and keeps Katsura's on a team or
+    // beside one border worker.
+    #[test]
+    fn the_operation_count_weighs_the_team_and_the_other_operators() {
+        use super::operation_count_declines as declines;
+        // (D, N, c): Katsura-11 and -12 from #1017's counts, Katsura-13 as #1233 measured it.
+        for (d, n, c) in [
+            (1_024, 11, 315_755),
+            (2_048, 12, 1_245_117),
+            (4_096, 13, 4_887_884),
+        ] {
+            assert!(d * d / 4 < c, "the quarter rule declines D = {d}");
+            assert!(declines(d, n, c, 1, 16), "D = {d}, one thread");
+            assert!(!declines(d, n, c, 8, 16), "D = {d}, a team of 8");
+            assert!(!declines(d, n, c, 16, 16), "D = {d}, a team of 16");
+            assert!(!declines(d, n, c, 1, 1), "D = {d}, one border worker");
+        }
+        // `pquad-10-1`, which the quarter rule sends to Wiedemann at a regret of 1.39 (#1017).
+        assert!(258_789 < 1_024 * 1_024 / 4);
+        assert!(declines(1_024, 10, 258_789, 1, 16));
+        // A chain: one cell a column.
+        assert!(!declines(4_096, 4, 4_096, 1, 16));
+        // A larger team, fewer border workers or a sparser operator never turns a kept operator
+        // into a declined one.
+        for c in (0..=16).map(|i| i * 1_024 * 64) {
+            for (team, border) in [(1, 16), (2, 16), (4, 8), (8, 8), (16, 1)] {
+                if !declines(1_024, 11, c, team, border) {
+                    assert!(!declines(1_024, 11, c, team * 2, border));
+                    assert!(!declines(1_024, 11, c, team, (border / 2).max(1)));
+                    assert!(!declines(1_024, 11, c / 2, team, border));
+                }
+            }
+        }
+        // A dense operator at D = 2^21 is declined, and counts at the top of `usize` saturate.
+        assert!(declines(1 << 21, 2, 1 << 42, 1, 16));
+        let _ = declines(usize::MAX, usize::MAX, usize::MAX, usize::MAX, usize::MAX);
+    }
+
+    // #1233: on Katsura-8 (D = 128) the quarter rule declines the last operator and the operation
+    // count beside one border worker keeps it, every preset ships the quarter rule, and both
+    // rules and both forced routes return one lex basis.
+    #[test]
+    fn the_dense_operator_rule_changes_the_route_and_not_the_basis() {
+        use crate::grobner::benchmark_systems::katsura;
+        use crate::grobner::fglm::{
+            fglm_to_lex_with_options, BorderBatch, ConversionRoute, DenseOperatorRule,
+        };
+        type W = crate::fields::Zp2147483647;
+        for preset in [
+            FglmOptions::recommended(),
+            FglmOptions::unbounded(),
+            FglmOptions::baseline(),
+        ] {
+            assert_eq!(preset.dense_operator_rule, DenseOperatorRule::QuarterDense);
+        }
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let source = f4(&katsura::<8, W>(), order).unwrap();
+        let run = |strategy, rule| {
+            let options = FglmOptions {
+                conversion_strategy: strategy,
+                border_batch: BorderBatch::recommended().with_workers(1),
+                ..FglmOptions::recommended()
+            }
+            .with_dense_operator_rule(rule);
+            fglm_to_lex_with_options(&source, order, &options).unwrap()
+        };
+        let quarter = DenseOperatorRule::QuarterDense;
+        let counted = DenseOperatorRule::OperationCount;
+        let (shipped, stats) = run(ConversionStrategy::Adaptive, quarter);
+        assert_eq!(stats.quotient_dimension, 128);
+        assert_eq!(stats.conversion_route, ConversionRoute::Classical);
+        assert_eq!(
+            stats.wiedemann_fallback,
+            Some(WiedemannFallback::DenseOperator)
+        );
+        assert_eq!(stats.operators_built, 8);
+        let (kept, stats) = run(ConversionStrategy::Adaptive, counted);
+        assert_eq!(stats.conversion_route, ConversionRoute::Wiedemann);
+        assert_eq!(stats.wiedemann_fallback, None);
+        assert_eq!(stats.operators_built, 1);
+        assert_eq!(kept, shipped);
+        for (strategy, route) in [
+            (ConversionStrategy::Classical, ConversionRoute::Classical),
+            (ConversionStrategy::Wiedemann, ConversionRoute::Wiedemann),
+        ] {
+            for rule in [quarter, counted] {
+                let (forced, stats) = run(strategy, rule);
+                assert_eq!(stats.conversion_route, route);
+                assert_eq!(forced, shipped, "{strategy:?} under {rule:?}");
+            }
+        }
     }
 
     // #1779: with the gate lowered so every product runs on the team, the lex basis and every
