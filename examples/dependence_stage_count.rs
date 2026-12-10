@@ -1,0 +1,466 @@
+//! What share of the classical FGLM walk's dependence stage is work a team could split (#1779).
+//!
+//! The stage is one loop: take the next candidate monomial, form its quotient vector with one
+//! operator application, reduce the vector against the echelon rows accepted so far, and either
+//! emit a relation or accept the vector as a new row. This replays that loop through the public
+//! API with a clock on each part, beside a **two-phase** form of the reduction that separates
+//! what must run in order from what need not:
+//!
+//! 1. **The multiples.** Row `j`'s multiple is the residue's entry at row `j`'s pivot after rows
+//!    `0..j` have been subtracted, so the multiples are a forward substitution over the pivot
+//!    columns alone: `r (r - 1) / 2` cells at rank `r`, each depending on the one before.
+//! 2. **The update.** With the multiples known, `residue -= sum_j m_j row_j` and
+//!    `combination += sum_j m_j combination_j` are two matrix-vector products whose output
+//!    cells are independent of one another, so any split of the columns is a valid team.
+//!
+//! The operator application is also a matrix-vector product with independent output cells. The
+//! multiples, the insertion, the relation and the frontier are counted as sequential.
+//!
+//! Every candidate's two-phase result is asserted equal to `IncrementalSpan::reduce`'s, the
+//! replayed lex basis is asserted equal to `fglm_to_lex_with_options`'s, and the replay's
+//! candidate counts are asserted equal to the shipped walk's, so the clocks are on the loop the
+//! library runs.
+//!
+//! ```text
+//! cargo run --release --example dependence_stage_count -- 11 12
+//! cargo run --release --example dependence_stage_count -- --workers 16 13
+//! ```
+//!
+//! A row is named by its variable count, as `docs/research/m41-f-conversion-ladder.md` names it:
+//! `13` is Katsura in 13 variables, `D = 4,096`. `--workers` sets the team that builds the
+//! operators, which is not the stage under count.
+
+use std::{
+    cmp::{Ordering, Reverse},
+    collections::BinaryHeap,
+    time::{Duration, Instant},
+};
+
+use zeebra::{
+    fields::Zp18446744073709551263,
+    grobner::{
+        benchmark_systems::katsura,
+        f4_with_options,
+        fglm::{
+            fglm_to_lex_with_options, BorderBatch, ConversionStrategy, Dependence, FglmOptions,
+            IncrementalSpan, QuotientAlgebra,
+        },
+        F4Options,
+    },
+    FiniteField, Monomial, MonomialOrder, MonomialSet, MultivariatePolynomial, One, Zero,
+};
+
+type F = Zp18446744073709551263;
+
+const SOURCE: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+const TARGET: MonomialOrder = MonomialOrder::Lexicographic;
+
+/// The F4 live budget for the source basis, above the default so the 13-variable row completes.
+const BASIS_BYTES: usize = 32 << 30;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct ByTarget<const N: usize>(Monomial<N>);
+
+impl<const N: usize> Ord for ByTarget<N> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        TARGET.cmp(&self.0, &other.0)
+    }
+}
+
+impl<const N: usize> PartialOrd for ByTarget<N> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// The echelon rows of the two-phase reduction: `IncrementalSpan`'s two triangles and a third.
+struct TwoPhase {
+    pivots: Vec<usize>,
+    /// Row `j` from its pivot on.
+    coordinates: Vec<Vec<F>>,
+    /// Row `j` over the `j + 1` vectors accepted up to it.
+    combinations: Vec<Vec<F>>,
+    /// `tails[j][k - j - 1]` is row `j`'s entry at row `k`'s pivot column, for each later row `k`.
+    /// The multiples are a forward substitution over this block and read nothing else.
+    tails: Vec<Vec<F>>,
+    multiples: Vec<F>,
+    residue: Vec<F>,
+    combination: Vec<F>,
+}
+
+#[derive(Default)]
+struct Clocks {
+    product: Duration,
+    shipped_reduce: Duration,
+    shipped_insert: Duration,
+    multiples: Duration,
+    update_coordinates: Duration,
+    update_combination: Duration,
+    insert: Duration,
+    relation: Duration,
+    multiple_cells: u64,
+    coordinate_cells: u64,
+    combination_cells: u64,
+    vector_nonzeros: u64,
+    reductions: u64,
+}
+
+impl TwoPhase {
+    fn new() -> Self {
+        Self {
+            pivots: Vec::new(),
+            coordinates: Vec::new(),
+            combinations: Vec::new(),
+            tails: Vec::new(),
+            multiples: Vec::new(),
+            residue: Vec::new(),
+            combination: Vec::new(),
+        }
+    }
+
+    /// Reduces `v` into the registers; `true` if it lies in the span.
+    fn reduce(&mut self, v: &[F], clocks: &mut Clocks) -> bool {
+        let rank = self.pivots.len();
+
+        let start = Instant::now();
+        self.multiples.clear();
+        self.multiples.extend(self.pivots.iter().map(|&p| v[p]));
+        for j in 0..rank {
+            let multiple = self.multiples[j];
+            if multiple.is_zero() {
+                continue;
+            }
+            for (slot, value) in self.multiples[j + 1..].iter_mut().zip(&self.tails[j]) {
+                *slot -= multiple * *value;
+            }
+            clocks.multiple_cells += (rank - j - 1) as u64;
+        }
+        clocks.multiples += start.elapsed();
+
+        let start = Instant::now();
+        self.residue.clear();
+        self.residue.extend_from_slice(v);
+        for j in 0..rank {
+            let multiple = self.multiples[j];
+            if multiple.is_zero() {
+                continue;
+            }
+            let row = &self.coordinates[j];
+            for (slot, value) in self.residue[self.pivots[j]..].iter_mut().zip(row) {
+                *slot -= multiple * *value;
+            }
+            clocks.coordinate_cells += row.len() as u64;
+        }
+        clocks.update_coordinates += start.elapsed();
+
+        let start = Instant::now();
+        self.combination.clear();
+        self.combination.resize(rank, F::zero());
+        for j in 0..rank {
+            let multiple = self.multiples[j];
+            if multiple.is_zero() {
+                continue;
+            }
+            let row = &self.combinations[j];
+            for (slot, value) in self.combination.iter_mut().zip(row) {
+                *slot += multiple * *value;
+            }
+            clocks.combination_cells += row.len() as u64;
+        }
+        clocks.update_combination += start.elapsed();
+
+        self.residue.iter().all(|value| value.is_zero())
+    }
+
+    /// Accepts the vector the last `reduce` found independent.
+    fn insert(&mut self) {
+        let pivot = self
+            .residue
+            .iter()
+            .position(|value| !value.is_zero())
+            .expect("an independent vector has a nonzero entry");
+        let scale = self.residue[pivot].inverse();
+        let coordinates: Vec<F> = self.residue[pivot..].iter().map(|v| *v * scale).collect();
+        let mut combination: Vec<F> = self
+            .combination
+            .iter()
+            .map(|value| (F::zero() - *value) * scale)
+            .collect();
+        combination.push(scale);
+        for (j, tail) in self.tails.iter_mut().enumerate() {
+            let earlier = self.pivots[j];
+            tail.push(if pivot > earlier {
+                self.coordinates[j][pivot - earlier]
+            } else {
+                F::zero()
+            });
+        }
+        self.pivots.push(pivot);
+        self.coordinates.push(coordinates);
+        self.combinations.push(combination);
+        self.tails.push(Vec::new());
+    }
+}
+
+fn relation<const N: usize>(
+    monomial: Monomial<N>,
+    coefficients: &[F],
+    accepted: &[Monomial<N>],
+) -> MultivariatePolynomial<N, F> {
+    let mut terms: Vec<(Monomial<N>, F)> = Vec::with_capacity(accepted.len() + 1);
+    terms.push((monomial, F::one()));
+    for (accepted_monomial, coefficient) in accepted.iter().zip(coefficients) {
+        if !coefficient.is_zero() {
+            terms.push((*accepted_monomial, F::zero() - *coefficient));
+        }
+    }
+    MultivariatePolynomial::new(&terms)
+}
+
+fn seconds(d: Duration) -> f64 {
+    d.as_secs_f64()
+}
+
+fn count<const N: usize>(workers: usize) {
+    let system = katsura::<N, F>();
+    let start = Instant::now();
+    let f4_options = F4Options::default().with_live_budget::<F>(BASIS_BYTES);
+    let (source, _) =
+        f4_with_options(&system, SOURCE, &f4_options).expect("the grevlex basis completes");
+    let basis_time = start.elapsed();
+
+    // The recommended construction and storage, which are what the ladder's rows ran, with the
+    // budgets lifted: the presets stop at D = 4,096 and at 20 million reducer entries.
+    let mut options = FglmOptions {
+        conversion_strategy: ConversionStrategy::Classical,
+        max_quotient_dimension: usize::MAX,
+        max_operator_entries: usize::MAX,
+        max_operator_bytes: usize::MAX,
+        max_span_entries: usize::MAX,
+        max_span_bytes: usize::MAX,
+        measure_stages: true,
+        ..FglmOptions::recommended()
+    };
+    options.border_batch = BorderBatch {
+        max_nonzeros: usize::MAX,
+        max_reducer_rows: usize::MAX,
+        max_columns: usize::MAX,
+        ..BorderBatch::recommended()
+    }
+    .with_workers(workers);
+
+    let start = Instant::now();
+    let (shipped_basis, shipped) =
+        fglm_to_lex_with_options(&source, SOURCE, &options).expect("the conversion completes");
+    let shipped_call = start.elapsed();
+
+    let start = Instant::now();
+    let algebra = QuotientAlgebra::new(&source, SOURCE, &options).expect("the operators build");
+    let operators_time = start.elapsed();
+    let dimension = algebra.dimension();
+
+    let mut clocks = Clocks::default();
+    let mut span = IncrementalSpan::new(dimension);
+    let mut two_phase = TwoPhase::new();
+    let mut accepted_monomials: Vec<Monomial<N>> = Vec::new();
+    let mut accepted_vectors: Vec<Vec<F>> = Vec::new();
+    let mut relations: Vec<MultivariatePolynomial<N, F>> = Vec::new();
+    let mut leading: Vec<Monomial<N>> = Vec::new();
+    let mut frontier: BinaryHeap<(Reverse<ByTarget<N>>, Option<(usize, usize)>)> =
+        BinaryHeap::new();
+    let mut seen: MonomialSet<N> = MonomialSet::from_iter([Monomial::one()]);
+    frontier.push((Reverse(ByTarget(Monomial::one())), None));
+    let (mut considered, mut pruned, mut dependent, mut independent) = (0usize, 0, 0, 0);
+
+    let walk = Instant::now();
+    while let Some((Reverse(ByTarget(monomial)), origin)) = frontier.pop() {
+        considered += 1;
+        if leading.iter().any(|lm| monomial.checked_div(lm).is_some()) {
+            pruned += 1;
+            continue;
+        }
+
+        let start = Instant::now();
+        let vector = match origin {
+            None => algebra.one(),
+            Some((variable, accepted)) => {
+                algebra.multiply_by_variable(variable, &accepted_vectors[accepted])
+            }
+        };
+        clocks.product += start.elapsed();
+        clocks.vector_nonzeros += vector.iter().filter(|value| !value.is_zero()).count() as u64;
+        clocks.reductions += 1;
+
+        let start = Instant::now();
+        let outcome = span.reduce(&vector);
+        clocks.shipped_reduce += start.elapsed();
+
+        let in_span = two_phase.reduce(&vector, &mut clocks);
+
+        match outcome {
+            Dependence::Dependent { coefficients } => {
+                assert!(in_span, "the two-phase reduction missed a dependence");
+                assert_eq!(coefficients, two_phase.combination, "coefficients differ");
+                dependent += 1;
+                let start = Instant::now();
+                relations.push(relation(monomial, &coefficients, &accepted_monomials));
+                clocks.relation += start.elapsed();
+                leading.push(monomial);
+            }
+            Dependence::Independent {
+                residue,
+                combination,
+            } => {
+                assert!(!in_span, "the two-phase reduction found a false dependence");
+                assert_eq!(residue, two_phase.residue, "residues differ");
+                assert_eq!(combination, two_phase.combination, "combinations differ");
+                independent += 1;
+                let start = Instant::now();
+                span.insert(residue, combination);
+                clocks.shipped_insert += start.elapsed();
+                let start = Instant::now();
+                two_phase.insert();
+                clocks.insert += start.elapsed();
+
+                let accepted = accepted_monomials.len();
+                accepted_monomials.push(monomial);
+                accepted_vectors.push(vector);
+                for variable in 0..N {
+                    let child = monomial * Monomial::univariate(variable, 1);
+                    if seen.insert(child) {
+                        frontier.push((Reverse(ByTarget(child)), Some((variable, accepted))));
+                    }
+                }
+            }
+        }
+    }
+    let replay = walk.elapsed();
+
+    relations.sort_by(|a, b| TARGET.cmp(&b.leading_monomial(TARGET), &a.leading_monomial(TARGET)));
+    assert_eq!(relations, shipped_basis, "the replay's lex basis differs");
+    assert_eq!(considered, shipped.candidates_considered);
+    assert_eq!(pruned, shipped.candidates_pruned);
+    assert_eq!(dependent, shipped.candidates_dependent);
+    assert_eq!(independent, shipped.candidates_independent);
+    assert_eq!(span.row_operations(), shipped.span_row_operations);
+
+    let update = clocks.update_coordinates + clocks.update_combination;
+    let two_phase_reduce = clocks.multiples + update;
+    let measured = clocks.product
+        + clocks.shipped_reduce
+        + clocks.shipped_insert
+        + two_phase_reduce
+        + clocks.insert
+        + clocks.relation;
+    // What the replay spent outside every clock: the frontier, the pruning test, and the
+    // agreement assertions, which are the replay's own and not the stage's.
+    let other = replay.saturating_sub(measured);
+
+    // The stage as shipped, by the replay's clocks, and the same stage with the two-phase
+    // reduction in place of the shipped one.
+    let shipped_stage =
+        clocks.product + clocks.shipped_reduce + clocks.shipped_insert + clocks.relation;
+    let split_stage = clocks.product + two_phase_reduce + clocks.insert + clocks.relation;
+    let splittable = clocks.product + update;
+    let sequential = split_stage - splittable;
+    let share = seconds(splittable) / seconds(split_stage);
+    let reduce_share = seconds(update) / seconds(two_phase_reduce);
+
+    println!("row=katsura-{N} D={dimension} field=2^64-353 operator-workers={workers}");
+    println!(
+        "basis_s={:.3} shipped_call_s={:.3} operators_again_s={:.3} replay_s={:.3}",
+        seconds(basis_time),
+        seconds(shipped_call),
+        seconds(operators_time),
+        seconds(replay),
+    );
+    println!(
+        "candidates considered={considered} pruned={pruned} dependent={dependent} \
+         independent={independent} row_operations={}",
+        span.row_operations()
+    );
+    println!(
+        "shipped_dependence_clock_s={:.3}  (FglmStageTimings::dependence of the library's own call)",
+        seconds(shipped.timings.dependence)
+    );
+    println!(
+        "replay shipped form:   product_s={:.3} reduce_s={:.3} insert_s={:.3} relation_s={:.3} sum_s={:.3}",
+        seconds(clocks.product),
+        seconds(clocks.shipped_reduce),
+        seconds(clocks.shipped_insert),
+        seconds(clocks.relation),
+        seconds(shipped_stage),
+    );
+    println!(
+        "replay two-phase form: multiples_s={:.3} update_coordinates_s={:.3} \
+         update_combination_s={:.3} insert_s={:.3}",
+        seconds(clocks.multiples),
+        seconds(clocks.update_coordinates),
+        seconds(clocks.update_combination),
+        seconds(clocks.insert),
+    );
+    println!(
+        "cells: multiples={} coordinates={} combination={} mean_vector_nonzeros={:.1} unclocked_s={:.3}",
+        clocks.multiple_cells,
+        clocks.coordinate_cells,
+        clocks.combination_cells,
+        clocks.vector_nonzeros as f64 / clocks.reductions as f64,
+        seconds(other),
+    );
+    println!(
+        "two-phase stage_s={:.3} splittable_s={:.3} sequential_s={:.3} \
+         splittable_share={:.3} reduce_only_share={:.3} product_share={:.3}",
+        seconds(split_stage),
+        seconds(splittable),
+        seconds(sequential),
+        share,
+        reduce_share,
+        seconds(clocks.product) / seconds(split_stage),
+    );
+    for team in [8usize, 16] {
+        let bound = seconds(sequential) + seconds(splittable) / team as f64;
+        println!(
+            "ideal bound at {team} members: stage_s={:.3}, {:.2}x the shipped form's {:.3} s",
+            bound,
+            seconds(shipped_stage) / bound,
+            seconds(shipped_stage),
+        );
+    }
+    println!(
+        "go rule (at least 0.60 of the stage splittable): {}",
+        if share >= 0.60 { "PASS" } else { "FAIL" }
+    );
+    println!();
+}
+
+fn main() {
+    let mut workers = 8usize;
+    let mut rows: Vec<usize> = Vec::new();
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--workers" {
+            workers = args
+                .next()
+                .and_then(|value| value.parse().ok())
+                .expect("--workers takes a count");
+        } else {
+            rows.push(arg.parse().expect("a row is a Katsura variable count"));
+        }
+    }
+    if rows.is_empty() {
+        rows = vec![8, 9];
+    }
+    for row in rows {
+        match row {
+            6 => count::<6>(workers),
+            7 => count::<7>(workers),
+            8 => count::<8>(workers),
+            9 => count::<9>(workers),
+            10 => count::<10>(workers),
+            11 => count::<11>(workers),
+            12 => count::<12>(workers),
+            13 => count::<13>(workers),
+            other => panic!("no Katsura row in {other} variables: 6 to 13 are compiled in"),
+        }
+    }
+}
