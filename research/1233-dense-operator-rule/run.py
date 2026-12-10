@@ -8,10 +8,11 @@ A CELL is `ROW:ARM:WORKERS`, run one at a time in the order given. ROW is a camp
 (each forced with `--conversion`) or `operations` (`adaptive` under
 `--dense-operator-rule operations`). WORKERS goes to `--workers` and `--wiedemann-workers`, and
 the process is confined with `taskset` to that many cores from CPU 8, so the border batch's team
-is that size too. An ARM ending in `-serial` leaves `--wiedemann-workers` at 1, the shipped
-default. No CCD is reserved: these are development figures.
+is that size too. `default` and an ARM ending in `-serial` leave `--wiedemann-workers` at 1,
+the shipped default; `default+team` is `default` with the team. No CCD is reserved: these are
+development figures.
 
-Every cell runs `m34_matrix --task lex --stages` under the discovery tier's flags, is killed by
+Every cell runs `m34_matrix --stages` on the row's task (`lex`, or `point` for a `T-PT1` row) under the discovery tier's flags, is killed by
 `tools/rss-guard.sh` at the tier's resident ceiling and by a timeout at its wall, and appends one
 line to FILE: the cell, the exit status, the guard's status, the wall, the load average before
 it, and the reply.
@@ -29,6 +30,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import campaign_manifest as campaign  # noqa: E402
 
 TIER = 'discovery'
+TASKS = {'T-GB-conv': 'lex', 'T-PT1': 'point'}
 ARMS = {
     'default': [],
     'classical': ['--conversion', 'classical'],
@@ -51,12 +53,12 @@ def record_path(row, a):
 def run(cell, a, m, rows):
     rid, arm, workers = cell.rsplit(':', 2)
     workers = int(workers)
-    base = arm.removesuffix('-serial')
-    team = 1 if arm.endswith('-serial') else workers
+    base = arm.removesuffix('-serial').removesuffix('+team')
+    team = 1 if arm == 'default' or arm.endswith('-serial') else workers
     limits = campaign.job_limits(m, TIER)
     argv = ['taskset', '-c', f'8-{7 + workers}', str(a.matrix), '--catalog',
             str(record_path(rows[rid], a)), '--id', rid, '--workers', str(workers),
-            '--wiedemann-workers', str(team), '--task', 'lex', '--stages']
+            '--wiedemann-workers', str(team), '--task', TASKS[rows[rid]['task']], '--stages']
     argv += campaign.flags(m, TIER, 'adaptive') + ARMS[base]
     load = os.getloadavg()[0]
     started = time.monotonic()

@@ -181,12 +181,13 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
 /// Both routes are counted in operations of length `d`, at one rate:
 ///
 /// - Wiedemann applies the operator `2d` times for the sequence, shared over `team` members, and
-///   `d` times on one thread to certify. A member is worth half a thread: 4.05x on 8 and 8.5x on
-///   16 at `d` = 4,096. So it costs `cells · (1 + 4 / team)`, and `3 · cells` on one thread.
-/// - The classical walk does `d^2 / 2` row operations (0.505–0.527 `d^2` on every dense row
+///   `d` times on one thread to certify. A member is taken as half a thread (the sequence ran
+///   6.3–7.3x faster on 8 and 5.2–7.9x on 16 at `d` = 4,096 and 8,192). So it costs
+///   `cells · (1 + 4 / team)`, and `3 · cells` on one thread.
+/// - The classical walk does `d^2 / 2` row operations (0.503–0.527 `d^2` on every dense row
 ///   measured) after building the other `variables - 1` operators. Those are credited at a
-///   quarter of the last operator's cells each, shared over `border_workers`; every row measured
-///   paid more than that.
+///   quarter of the last operator's cells each, shared over `border_workers`; the nine rows
+///   measured paid 1.1 to 7 times that.
 ///
 /// `docs/research/m42-w-dense-operator-rule.md` has the counts.
 fn operation_count_declines(
