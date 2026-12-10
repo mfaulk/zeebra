@@ -80,7 +80,7 @@ pub(crate) fn positions_descending_packed<const N: usize>(
         }
     };
     let mut keyed: Vec<(u128, u32)> = monomials.iter().map(key).zip(0..).collect();
-    keyed.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    keyed.sort_unstable_by_key(|&(key, _)| std::cmp::Reverse(key));
     keyed.into_iter().map(|(_, position)| position).collect()
 }
 

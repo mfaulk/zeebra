@@ -110,6 +110,8 @@ the adapter's `text`, still serial, is the largest term at 279 ms.
 
 ## 4. Not done here
 
+The first two are #1824.
+
 - **The adapter's `text` on workers, and the invariant.** Both are in
   `src/grobner/external/zeebra.rs`, the adapter the comparison board shares, and were left as they
   are: the text is one serial pass, and the quotient dimension (0.13 s here) is computed only to
