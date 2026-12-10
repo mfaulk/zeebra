@@ -257,7 +257,7 @@ impl GiacSolver {
         let oracle = SingularSolver::with_binary(binary, &directory, limits.wall)?;
         let input = directory.join("basis.sing");
         let output = directory.join("basis.out");
-        std::fs::write(&input, oracle.script(instance, Task::ReducedGrobnerBasis))?;
+        std::fs::write(&input, oracle.script(instance, Task::ReducedGrobnerBasis)?)?;
         let invocation = Invocation::new(binary, &directory, &output)
             .arg("-q")
             .arg("--no-warn")

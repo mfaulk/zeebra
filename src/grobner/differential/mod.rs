@@ -68,7 +68,7 @@ pub use comparison::{
     verify_case, verify_case_with, Agreement, Check, DifferentialCase, Disagreement, SOURCE_ORDER,
     TARGET_ORDER,
 };
-pub use field::{CaseField, FieldTextError};
+pub use field::{CaseField, FieldTextError, EXTENSION_PARAMETER};
 pub use fixture::{
     emit_failure, emit_fixture, emit_fixture_module, emit_named_fixture_module, DifferentialFixture,
 };

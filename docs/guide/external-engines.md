@@ -444,6 +444,55 @@ Registered reports leave `command_line` unset because the stock `competitive_swe
 does not contain the caller's registration. Reproduce custom rows using that caller's harness
 and record its build and invocation (for example with `RunReport::with_command_line`).
 
+`with_binary_instantiation::<N, P>()` registers GF(2)[t] / (`P`) at `N` variables, for example
+`X4_X_1` (`Gf16`) or `X8_X4_X3_X2_1` (`Gf256Mq`). It serves an instance whose `FieldSpec` is the
+extension of degree `deg P` with that defining polynomial, in any indeterminate name. Coefficients
+are bit patterns in decimal, as `BinaryFieldElement` prints them. The next section uses it.
+
+### GF(16) and GF(256) in the Singular and M4GB adapters (#1849)
+
+Two binary extension fields are admitted by the Singular and M4GB adapters, at the moduli #1791
+verified on Singular 4.4.1 and M4GB `01860a52`
+([`1791-binary-extension-fields.md`](../research/1791-binary-extension-fields.md) §3):
+
+| `FieldSpec` | Zeebra type | Singular | M4GB |
+|---|---|---|---|
+| `FieldSpec::extension(2, 4, "t^4+t+1")` | `Gf16` | `ring r = (2^4,a),…` | `m4gb_n<n>_gf16` |
+| `FieldSpec::extension(2, 8, "t^8+t^4+t^3+t^2+1")` | `Gf256Mq` (`0x11D`) | `ring r = (2^8,a),…` | `m4gb_n<n>_gf256` |
+
+Every other defining polynomial is refused by name with `Unsupported::Representation`. That
+includes AES's `t^8+t^4+t^3+t+1` (`0x11B`, `Gf256`): a basis compared across two moduli disagrees
+for no mathematical reason. Other extensions stay `Unsupported::ExtensionField`. msolve keeps
+refusing every extension, since given `16` it computes over ℤ/16 without a warning.
+
+An instance writes each coefficient as the decimal of its bit pattern. M4GB reads that format,
+so its input passes through unchanged. Singular gets each coefficient as a polynomial in `a`
+(`11` becomes `(a^3+a+1)`), and its Zech-log output `a^k` is read back as a bit pattern. Each
+Singular script also prints whether the ring's `a` is a root of the instance's defining polynomial,
+and a run whose answer is not `1` is a failure, not a basis. A variable named `a` is refused over
+these fields. The M4GB adapter verifies a basis against Zeebra coefficient by coefficient, in the
+field's arithmetic, so its reference must be registered at the row's width:
+
+```rust
+use zeebra::fields::X4_X_1;
+use zeebra::grobner::external::{M4gbSolver, ZeebraSolver};
+
+let reference = ZeebraSolver::new().with_binary_instantiation::<8, X4_X_1>().unwrap();
+let work_dir = std::env::temp_dir().join("m4gb-gf16");
+let m4gb = M4gbSolver::from_env(&work_dir).unwrap().with_reference(reference);
+# let _ = (m4gb, std::fs::remove_dir_all(work_dir));
+```
+
+Binaries come from `tools/external/provision-m4gb.sh "8" "16 256"`. The live tests run a planted
+dense MQ row (n = 8, m = 16) at both fields through each adapter. They skip with `NOT CHECKED`
+when the engine or the binary is absent, and `ZEEBRA_REQUIRE_M4GB=1` turns a missing M4GB binary
+into a failure:
+
+```sh
+cargo test --lib grobner::external::singular::tests::test_real_planted_binary_rows_are_the_planted_point
+cargo test --lib grobner::external::m4gb::tests::test_real_planted_binary_rows_verify
+```
+
 `GroebnerJlSolver` and `SagebrushSolver` are built the same way, and both read what
 `tools/external/env.sh` exports: `GroebnerJlSolver::from_env(work_dir)` and
 `SagebrushSolver::from_env(work_dir)`. Two things about them are worth knowing before reading

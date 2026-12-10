@@ -233,6 +233,22 @@ impl CaseField {
         }
     }
 
+    /// `text`, as Singular printed it over its own `(2^m,a)` Galois field, in Zeebra's syntax.
+    ///
+    /// That ring keeps elements as Zech logarithms and prints each as one power `a^k` with
+    /// `k < 2^m - 1`, so a power at or above the degree is reduced here by this field's modulus
+    /// rather than refused as [`Self::from_singular`] refuses it. Only sound when Singular's table
+    /// polynomial is this modulus, which a caller must check in the same run.
+    ///
+    /// # Errors
+    /// As [`Self::to_singular`].
+    pub fn from_singular_galois(&self, text: &str) -> Result<String, FieldTextError> {
+        match self {
+            Self::Prime { .. } => Ok(text.to_string()),
+            Self::Binary { .. } => self.rewrite(text, Direction::FromGaloisField),
+        }
+    }
+
     /// A bare polynomial in the extension parameter as a bit pattern, with no degree bound.
     ///
     /// For reading Singular's `minpoly` back, which has degree `m` exactly and so is *not* an
@@ -297,7 +313,7 @@ impl CaseField {
                     }
                     after_caret = false;
                 }
-                b'(' if direction == Direction::FromSingular => {
+                b'(' if direction != Direction::ToSingular => {
                     let close = text[index..].find(')').ok_or_else(|| {
                         malformed("a coefficient opens a parenthesis it never closes".to_string())
                     })? + index;
@@ -327,18 +343,21 @@ impl CaseField {
                     // A bare parameter, which Singular prints unparenthesized for `minpoly` and
                     // which a hand-written case may use. A variable called `a` would be
                     // indistinguishable, which is why the harness reserves the name.
-                    if direction == Direction::FromSingular && name == EXTENSION_PARAMETER {
+                    if direction != Direction::ToSingular && name == EXTENSION_PARAMETER {
                         let exponent = read_exponent(text, &mut index);
                         let shift = exponent.ok_or_else(|| {
                             malformed(format!("{} has an unreadable exponent", name))
                         })?;
-                        if shift >= self.degree() {
+                        if direction == Direction::FromGaloisField {
+                            out.push_str(&self.power_of_generator(shift).to_string());
+                        } else if shift >= self.degree() {
                             return Err(FieldTextError::OutOfRange {
                                 coefficient: format!("{}^{}", name, shift),
                                 field: *self,
                             });
+                        } else {
+                            out.push_str(&(1u64 << shift).to_string());
                         }
-                        out.push_str(&(1u64 << shift).to_string());
                     } else {
                         out.push_str(name);
                     }
@@ -369,8 +388,26 @@ impl CaseField {
         Ok(match direction {
             // A bare decimal in Singular's dialect is in GF(2), so only 0 and 1 may stay bare.
             Direction::ToSingular => render_binary(value, true),
-            Direction::FromSingular => value.to_string(),
+            Direction::FromSingular | Direction::FromGaloisField => value.to_string(),
         })
+    }
+
+    /// The bit pattern of `x^exponent` modulo this field's modulus; `1` over a prime field.
+    fn power_of_generator(&self, exponent: u32) -> u64 {
+        let Self::Binary { modulus } = *self else {
+            return 1;
+        };
+        let degree = self.degree();
+        // x is a unit, so x^(q-1) = 1 and the loop is bounded by the field's order.
+        let exponent = u128::from(exponent) % (self.order() - 1);
+        let mut power = 1u64;
+        for _ in 0..exponent {
+            power <<= 1;
+            if power >> degree & 1 == 1 {
+                power ^= modulus;
+            }
+        }
+        power
     }
 }
 
@@ -379,6 +416,8 @@ impl CaseField {
 enum Direction {
     ToSingular,
     FromSingular,
+    /// From Singular's `(2^m,a)` Galois field, whose powers of `a` run past the degree.
+    FromGaloisField,
 }
 
 /// A bit pattern as a polynomial in the extension parameter.
@@ -706,6 +745,29 @@ mod tests {
     fn test_a_bare_parameter_reads_as_its_bit_pattern() {
         assert_eq!(GF256.from_singular("(a)*x1").as_deref(), Ok("2*x1"));
         assert_eq!(GF256.from_singular("(a^7)*x1").as_deref(), Ok("128*x1"));
+    }
+
+    /// Singular's `(2^m,a)` prints Zech powers past the degree; those reduce by the modulus, and
+    /// only in that reader.
+    #[test]
+    fn test_a_galois_field_power_reduces_by_the_modulus() {
+        let gf16 = CaseField::binary(0b1_0011);
+        // a^4 = a+1, a^7 = a^3+a+1, a^14 = a^3+1, and a^15 = 1.
+        assert_eq!(
+            gf16.from_singular_galois("x1^2+a^7*x2+a^14*x3+a^4+a^15*x4+a")
+                .as_deref(),
+            Ok("x1^2+11*x2+9*x3+3+1*x4+2")
+        );
+        // 0x11D: a^8 = a^4+a^3+a^2+1.
+        assert_eq!(
+            GF256_MQ.from_singular_galois("a^8*x1").as_deref(),
+            Ok("29*x1")
+        );
+        assert!(gf16.from_singular("a^7*x2").is_err());
+        assert_eq!(
+            CaseField::prime(7).from_singular_galois("3*x1").as_deref(),
+            Ok("3*x1")
+        );
     }
 
     /// Over a prime field both rewrites are the identity, so the recorded prime corpus is untouched.

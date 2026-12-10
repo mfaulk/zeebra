@@ -23,7 +23,7 @@ use super::{
 const INVARIANT_DIMENSION_CEILING: usize = 1 << 20;
 
 use crate::{
-    fields::{KnownOrder, PrimeFieldElement64, Zp2, Zp32003},
+    fields::{BinaryFieldElement, KnownOrder, PrimeFieldElement64, Zp2, Zp32003},
     grobner::{
         differential::polynomial_to_string,
         f4_monte_carlo, f4_reported,
@@ -58,12 +58,27 @@ type SolveParsed = fn(
 struct Instantiation {
     characteristic: u64,
     width: usize,
+    /// The defining polynomial's bit pattern over a binary extension; `None` over a prime field.
+    modulus: Option<u64>,
     solve: SolveParsed,
 }
 
 impl Instantiation {
     fn matches(&self, instance: &Instance) -> bool {
-        self.characteristic == instance.field.characteristic
+        let field = &instance.field;
+        let same_field = match self.modulus {
+            None => field.is_prime_field(),
+            Some(modulus) => {
+                field.extension_degree == 63 - modulus.leading_zeros()
+                    && field
+                        .defining_polynomial
+                        .as_deref()
+                        .and_then(super::binary::defining_bits)
+                        == Some(modulus)
+            }
+        };
+        same_field
+            && self.characteristic == field.characteristic
             && self.width == instance.variables.len()
     }
 }
@@ -107,12 +122,67 @@ impl ZeebraSolver {
                 message: "registration requires a nonzero variable count and a prime field".into(),
             });
         }
-        self.instantiations
-            .retain(|entry| entry.characteristic != characteristic || entry.width != N);
+        self.instantiations.retain(|entry| {
+            entry.characteristic != characteristic || entry.width != N || entry.modulus.is_some()
+        });
         self.instantiations.push(Instantiation {
             characteristic,
             width: N,
+            modulus: None,
             solve: solve_parsed::<N, F>,
+        });
+        Ok(self)
+    }
+
+    /// Compile a binary extension field GF(2)\[t\] / (`P`) at `N` variables (#1849).
+    ///
+    /// Serves an [`Instance`] whose [`FieldSpec`](super::FieldSpec) is the extension of degree
+    /// `deg P` whose defining polynomial is `P`, in any variable name: `t^4+t+1` is
+    /// [`Gf16`](crate::fields::Gf16)'s `P = 0b10011`. Coefficients are bit patterns in decimal, as
+    /// [`BinaryFieldElement`]'s `Display` writes them. This is how the M4GB adapter verifies a
+    /// GF(16) or GF(256) basis: hand it a reference registered here through
+    /// [`M4gbSolver::with_reference`](super::M4gbSolver::with_reference).
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// use zeebra::fields::X4_X_1;
+    /// use zeebra::grobner::external::{
+    ///     ExternalSolver, FieldSpec, Instance, Limits, Task, ZeebraSolver,
+    /// };
+    /// use zeebra::MonomialOrder;
+    ///
+    /// let mut zeebra = ZeebraSolver::new().with_binary_instantiation::<2, X4_X_1>().unwrap();
+    /// let instance = Instance::new(
+    ///     "gf16-pair",
+    ///     "example",
+    ///     FieldSpec::extension(2, 4, "t^4+t+1"),
+    ///     vec!["x".into(), "y".into()],
+    ///     vec!["x+2*y".into(), "y^2+3".into()],
+    ///     MonomialOrder::GradedReverseLexicographic,
+    /// );
+    /// let report = zeebra.run(&instance, Task::ReducedGrobnerBasis, &Limits::wall(Duration::from_secs(60)));
+    /// assert!(report.status.answer().is_some(), "{:?}", report.status);
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`RunFailure::Reported`] for `N == 0` or a `P` of degree below 2.
+    pub fn with_binary_instantiation<const N: usize, const P: u64>(
+        mut self,
+    ) -> Result<Self, RunFailure> {
+        if N == 0 || P < 4 {
+            return Err(RunFailure::Reported {
+                message: "registration requires a nonzero variable count and a modulus of \
+                          degree at least 2"
+                    .into(),
+            });
+        }
+        self.instantiations
+            .retain(|entry| entry.width != N || entry.modulus != Some(P));
+        self.instantiations.push(Instantiation {
+            characteristic: 2,
+            width: N,
+            modulus: Some(P),
+            solve: solve_parsed::<N, BinaryFieldElement<P>>,
         });
         Ok(self)
     }
@@ -838,6 +908,13 @@ impl ZeebraSolver {
                 fglm,
             );
         }
+        if !instance.field.is_prime_field() {
+            // The built-in table is prime fields only: GF(2^k) must not reach `Zp2`.
+            return Err(RunFailure::Incomplete {
+                detail: "no registered extension field, which `supports` should have refused"
+                    .into(),
+            });
+        }
         match instance.field.characteristic {
             BINARY_CHARACTERISTIC => dispatch!(Zp2, instance, task, f4, fglm, 4, 5, 6, 7, 8, 9, 10),
             SMALL_PRIME_CHARACTERISTIC => {
@@ -994,6 +1071,14 @@ impl ExternalSolver for ZeebraSolver {
             });
         }
         if !instance.field.is_prime_field() {
+            // Only a registered binary instantiation serves an extension, and only at its modulus.
+            if self
+                .instantiations
+                .iter()
+                .any(|entry| entry.matches(instance))
+            {
+                return Support::Yes;
+            }
             return Support::No(Unsupported::ExtensionField {
                 characteristic: instance.field.characteristic,
                 extension_degree: instance.field.extension_degree,

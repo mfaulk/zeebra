@@ -6,7 +6,7 @@
 //! at [`PINNED_REVISION`].
 //!
 //! The variable count and the field are compile-time constants upstream, so there is one binary per
-//! `(n, p)`, named by [`binary_name`]. Each carries a `.build` sidecar written by the provisioner,
+//! `(n, q)`, named by [`binary_name`]. Each carries a `.build` sidecar written by the provisioner,
 //! which is how a run checks the revision it measured.
 //!
 //! Capabilities, all refused rather than approximated:
@@ -14,6 +14,11 @@
 //! - odd primes up to [`MAX_CHARACTERISTIC`]: the field keeps log tables of `2p` entries, so a
 //!   31-bit prime is out of reach. `GF(2)` is refused because upstream adds the field equations,
 //!   which changes the ideal.
+//! - GF(16) modulo t^4 + t + 1 and GF(256) modulo t^8 + t^4 + t^3 + t^2 + 1 (`Gf256Mq`), the
+//!   `gf_2n_poly` an even `FIELDSIZE` builds (#1791, #1849). Any other defining polynomial,
+//!   AES's included, is refused by name. A coefficient is the decimal of its bit pattern on both
+//!   sides, so the text passes through unchanged. Verifying such a basis needs a reference
+//!   registered with [`ZeebraSolver::with_binary_instantiation`] at the instance's width.
 //!
 //! M4GB reports the unit ideal by throwing and exiting 1, which this adapter reads as the basis
 //! `{1}` and verifies like any other. It does not always get there: on some small unit ideals the
@@ -21,10 +26,11 @@
 //! §3). Such a run ends at the wall limit, and that stop is the defect, not a lower bound on M4GB's
 //! time.
 use super::{
+    binary::{self, BinaryField},
     contract::generators_agree,
     process::{Invocation, Supervisor},
-    Answer, ExternalSolver, Instance, LimitStop, Limits, Measurement, RunFailure, RunReport,
-    RunStatus, Support, Task, ToolVersion, Unsupported, Verification, ZeebraSolver,
+    Answer, ExternalSolver, FieldSpec, Instance, LimitStop, Limits, Measurement, RunFailure,
+    RunReport, RunStatus, Support, Task, ToolVersion, Unsupported, Verification, ZeebraSolver,
 };
 use crate::MonomialOrder;
 use std::{
@@ -38,9 +44,17 @@ pub const PINNED_REVISION: &str = "01860a52dacb111d6e1533bc7547b2dc8f034073";
 /// The largest characteristic admitted: the 16-bit field-element regime upstream targets.
 pub const MAX_CHARACTERISTIC: u64 = 65_521;
 
-/// The binary the provisioner builds for `n` variables over `GF(p)`.
-pub fn binary_name(n: usize, p: u64) -> String {
-    format!("m4gb_n{n}_gf{p}")
+/// The binary the provisioner builds for `n` variables over the field of `q` elements.
+pub fn binary_name(n: usize, q: u64) -> String {
+    format!("m4gb_n{n}_gf{q}")
+}
+
+/// Upstream's `FIELDSIZE` for an admitted instance: the prime, or `2^k` over GF(2^k).
+fn field_size(instance: &Instance) -> u64 {
+    match BinaryField::admitted(&instance.field) {
+        Ok(Some(field)) => field.order(),
+        _ => instance.field.characteristic,
+    }
 }
 
 fn invalid(detail: impl Into<String>) -> RunFailure {
@@ -53,7 +67,7 @@ fn invalid(detail: impl Into<String>) -> RunFailure {
 fn input_text(instance: &Instance) -> String {
     let mut text = format!(
         "$fieldsize {}\n$vars {}\n",
-        instance.field.characteristic,
+        field_size(instance),
         instance.variables.join(" ")
     );
     for generator in &instance.system {
@@ -189,14 +203,17 @@ fn sidecar_identity(text: &str) -> Result<String, RunFailure> {
 fn verify_basis(
     basis: Vec<String>,
     trusted: &Answer,
-    modulus: u64,
+    field: &FieldSpec,
 ) -> Result<RunStatus, RunFailure> {
     let reference = trusted
         .basis
         .as_ref()
         .ok_or_else(|| invalid("missing trusted basis for verification"))?;
-    generators_agree(reference, &basis, modulus)
-        .map_err(|_| invalid("full reduced basis disagrees with independent Zeebra computation"))?;
+    match BinaryField::admitted(field) {
+        Ok(Some(binary)) => binary::generators_agree(reference, &basis, binary.modulus()),
+        _ => generators_agree(reference, &basis, field.characteristic),
+    }
+    .map_err(|_| invalid("full reduced basis disagrees with independent Zeebra computation"))?;
     let answer = Answer::from_invariants(trusted.invariants.clone()).with_basis(basis);
     let verification = Verification::of("zeebra", &answer.invariants, &trusted.invariants)
         .map_err(|_| invalid("invariants disagree with the trusted basis"))?
@@ -261,10 +278,8 @@ impl M4gbSolver {
     }
 
     fn binary(&self, instance: &Instance) -> PathBuf {
-        self.directory.join(binary_name(
-            instance.variables.len(),
-            instance.field.characteristic,
-        ))
+        self.directory
+            .join(binary_name(instance.variables.len(), field_size(instance)))
     }
 
     /// The pinned build identity of the binary serving `instance`.
@@ -322,12 +337,10 @@ impl ExternalSolver for M4gbSolver {
     }
 
     fn supports(&self, instance: &Instance, task: Task) -> Support {
-        if instance.field.extension_degree != 1 {
-            return Support::No(Unsupported::ExtensionField {
-                characteristic: instance.field.characteristic,
-                extension_degree: instance.field.extension_degree,
-            });
-        }
+        let binary = match BinaryField::admitted(&instance.field) {
+            Ok(binary) => binary,
+            Err(reason) => return Support::No(reason),
+        };
         if task != Task::ReducedGrobnerBasis {
             return Support::No(Unsupported::Task { task });
         }
@@ -337,7 +350,7 @@ impl ExternalSolver for M4gbSolver {
             });
         }
         let p = instance.field.characteristic;
-        if !(3..=MAX_CHARACTERISTIC).contains(&p) {
+        if binary.is_none() && !(3..=MAX_CHARACTERISTIC).contains(&p) {
             return Support::No(Unsupported::Representation {
                 detail: format!(
                     "M4GB serves odd primes up to {MAX_CHARACTERISTIC} (2p-entry log tables; GF(2) adds field equations)"
@@ -417,7 +430,7 @@ impl ExternalSolver for M4gbSolver {
                 },
             );
             let status = match trusted.status.answer() {
-                Some(reference) => verify_basis(basis, reference, instance.field.characteristic),
+                Some(reference) => verify_basis(basis, reference, &instance.field),
                 None => Err(RunFailure::Incomplete {
                     detail: format!("independent verification unavailable: {:?}", trusted.status),
                 }),
@@ -610,9 +623,9 @@ Total CPU time : 0.313676 s
         )
         .with_basis(vec!["x1+20*x2".into(), "x2^2+22".into()]);
         let good = parse_basis("x1 + 20*x2\nx2^2 + 22\n").unwrap();
-        assert!(verify_basis(good, &trusted, 31).is_ok());
+        assert!(verify_basis(good, &trusted, &FieldSpec::prime(31)).is_ok());
         let wrong = parse_basis("x1 + 21*x2\nx2^2 + 22\n").unwrap();
-        assert!(verify_basis(wrong, &trusted, 31).is_err());
+        assert!(verify_basis(wrong, &trusted, &FieldSpec::prime(31)).is_err());
         assert!(parse_basis("\n").is_err());
     }
 
@@ -634,6 +647,136 @@ Total CPU time : 0.313676 s
             "{:?}",
             report.status
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn gf16() -> FieldSpec {
+        FieldSpec::extension(2, 4, "t^4+t+1")
+    }
+
+    fn gf256_mq() -> FieldSpec {
+        FieldSpec::extension(2, 8, "t^8+t^4+t^3+t^2+1")
+    }
+
+    fn over(field: FieldSpec) -> Instance {
+        let mut instance = instance(31, MonomialOrder::GradedReverseLexicographic);
+        instance.field = field;
+        instance.system = vec!["x1^2+13".into(), "x2^2+9*x1".into(), "x1*x2+7".into()];
+        instance
+    }
+
+    // GF(16) and GF(256) at #1791's moduli are admitted, read from `m4gb_n<n>_gf<q>`, and their
+    // bit-pattern coefficients pass through unchanged.
+    #[test]
+    fn test_the_two_verified_binary_fields_are_admitted() {
+        let solver = M4gbSolver::new("/m4gb", std::env::temp_dir()).unwrap();
+        for (field, q) in [(gf16(), 16), (gf256_mq(), 256)] {
+            let instance = over(field);
+            assert_eq!(
+                solver.supports(&instance, Task::ReducedGrobnerBasis),
+                Support::Yes
+            );
+            assert_eq!(
+                solver.binary(&instance),
+                PathBuf::from(format!("/m4gb/m4gb_n2_gf{q}"))
+            );
+            assert_eq!(
+                input_text(&instance),
+                format!("$fieldsize {q}\n$vars x1 x2\nx1^2+13\nx2^2+9*x1\nx1*x2+7\n")
+            );
+        }
+    }
+
+    // AES's modulus is refused by name, as is any other degree-4 or degree-8 polynomial and any
+    // other extension; msolve's ℤ/16 hazard is not M4GB's, but a wrong ring is still a wrong ring.
+    #[test]
+    fn test_every_other_extension_is_refused() {
+        let solver = M4gbSolver::new("/missing", std::env::temp_dir()).unwrap();
+        match solver.supports(
+            &over(FieldSpec::extension(2, 8, "t^8+t^4+t^3+t+1")),
+            Task::ReducedGrobnerBasis,
+        ) {
+            Support::No(Unsupported::Representation { detail }) => {
+                assert!(detail.contains("AES"), "{detail}")
+            }
+            other => panic!("expected a named refusal, got {other:?}"),
+        }
+        for field in [
+            FieldSpec::extension(2, 4, "t^4+t^3+1"),
+            FieldSpec::extension(2, 5, "t^5+t^2+1"),
+            FieldSpec::extension(13, 2, "t^2+2"),
+        ] {
+            assert!(
+                matches!(
+                    solver.supports(&over(field.clone()), Task::ReducedGrobnerBasis),
+                    Support::No(_)
+                ),
+                "{field:?}"
+            );
+        }
+    }
+
+    // Over GF(16) a basis is compared by field arithmetic: 2*9 = 1, and 21 is not an element.
+    #[test]
+    fn test_a_binary_basis_is_compared_in_the_field() {
+        let trusted = Answer::from_invariants(
+            Invariants::none().with_leading_monomials(vec!["x1".into(), "x2^2".into()]),
+        )
+        .with_basis(vec!["x1+x2".into(), "x2^2+3".into()]);
+        let good = parse_basis("x1 + 2*9*x2\nx2^2 + 3\n").unwrap();
+        assert!(verify_basis(good, &trusted, &gf16()).is_ok());
+        let wrong = parse_basis("x1 + 2*x2\nx2^2 + 3\n").unwrap();
+        assert!(verify_basis(wrong, &trusted, &gf16()).is_err());
+    }
+
+    /// A planted dense MQ row at GF(16) and GF(256) through the pinned binaries, verified
+    /// coefficient for coefficient against Zeebra over `Gf16` and `Gf256Mq`.
+    ///
+    /// Skipped when the `m4gb_n8_gf16` and `m4gb_n8_gf256` binaries are absent (CI has none);
+    /// `ZEEBRA_REQUIRE_M4GB` makes their absence a failure.
+    #[test]
+    fn test_real_planted_binary_rows_verify() {
+        use crate::fields::{Gf16, Gf256Mq, X4_X_1, X8_X4_X3_X2_1};
+        let dir = std::env::temp_dir().join(format!("m4gb-binary-{}", std::process::id()));
+        let reference = ZeebraSolver::new()
+            .with_binary_instantiation::<8, X4_X_1>()
+            .unwrap()
+            .with_binary_instantiation::<8, X8_X4_X3_X2_1>()
+            .unwrap();
+        let mut solver = M4gbSolver::from_env(&dir)
+            .unwrap()
+            .with_reference(reference);
+        let rows = [
+            binary::planted_dense_mq::<8, Gf16>(1849, gf16()).0,
+            binary::planted_dense_mq::<8, Gf256Mq>(1849, gf256_mq()).0,
+        ];
+        for row in rows {
+            if solver.version_for(&row).is_err() {
+                assert!(
+                    std::env::var_os("ZEEBRA_REQUIRE_M4GB").is_none(),
+                    "M4GB coverage is required"
+                );
+                eprintln!("NOT CHECKED: no pinned M4GB binary for {}", row.field.name);
+                continue;
+            }
+            let report = solver.run(
+                &row,
+                Task::ReducedGrobnerBasis,
+                &Limits::wall(Duration::from_secs(120)).with_workers(1),
+            );
+            assert!(
+                report.status.is_verified(),
+                "{}: {:?}",
+                row.field.name,
+                report.status
+            );
+            let answer = report.status.answer().unwrap();
+            assert_eq!(
+                answer.invariants.quotient_dimension,
+                Some(1),
+                "the planted point"
+            );
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -33,7 +33,7 @@ pub use finite_field::{
     trim_limbs, ConcurrentJob, FiniteField, KnownOrder, ParseFieldElementError, PreparedFactor,
     RootOfUnityError,
 };
-pub use irreducible_polynomials::{Modulus13Pow4, X5_X2_1, X8_X4_X3_X2_1, X8_X4_X3_X_1};
+pub use irreducible_polynomials::{Modulus13Pow4, X4_X_1, X5_X2_1, X8_X4_X3_X2_1, X8_X4_X3_X_1};
 pub use prime_field_256::{
     Bls12_377Fr, Bls12_377FrModulus, Bls12_381Fr, Bls12_381FrModulus, Bn254Fq, Bn254FqModulus,
     Bn254Fr, Bn254FrModulus, Curve25519Fq, Curve25519FqModulus, Curve25519Fr, Curve25519FrModulus,
@@ -67,6 +67,9 @@ pub type Gf256 = BinaryFieldElement<X8_X4_X3_X_1>;
 /// polynomials, so the same pair of bytes has two different products. A type alias rather than a
 /// comment because the distinction has to be stated at the point where an instance names its field.
 pub type Gf256Mq = BinaryFieldElement<X8_X4_X3_X2_1>;
+
+/// GF(2^4) = GF(2)\[x\] / (x^4 + x + 1), the modulus Singular's `(2^4,a)` and M4GB use (#1791).
+pub type Gf16 = BinaryFieldElement<X4_X_1>;
 
 /// GF(2^5) = GF(2)\[x\] / (x^5 + x^2 + 1).
 pub type Gf32 = BinaryFieldElement<X5_X2_1>;

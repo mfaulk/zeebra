@@ -1,8 +1,14 @@
 //! Singular can exit zero after script errors; completion requires markers and error checks.
+//!
+//! Over GF(16) and GF(256) the ring is Singular's own `(2^k,a)` Galois field, whose table
+//! polynomials #1791 verified to be t^4 + t + 1 and t^8 + t^4 + t^3 + t^2 + 1 (`Gf256Mq`). Every
+//! run re-checks that in the script, a coefficient goes out as a polynomial in `a` and comes back
+//! from Singular's `a^k` as a bit pattern, and every other defining polynomial is refused by name.
 
 use std::time::Duration;
 
 use super::{
+    binary::BinaryField,
     contract::{
         order_is_unsupported_externally, Answer, ExternalSolver, Instance, Invariants, LimitStop,
         Limits, Measurement, RunFailure, RunReport, RunStatus, Support, Task, ToolVersion,
@@ -13,7 +19,7 @@ use super::{
 use crate::{
     grobner::differential::{
         singular::{collect, marker, markers},
-        OracleError, SingularOracle, MAX_CHARACTERISTIC,
+        OracleError, SingularOracle, EXTENSION_PARAMETER, MAX_CHARACTERISTIC,
     },
     MonomialOrder,
 };
@@ -86,11 +92,31 @@ impl SingularSolver {
     /// of a second, which would quantize every fast instance to zero. The tool-reported figure is
     /// recorded as a *stage*, never as the run's wall time: it excludes parsing and startup, and a
     /// board's wall column must be the whole cost of asking.
-    pub(super) fn script(&self, instance: &Instance, task: Task) -> String {
+    ///
+    /// # Errors
+    /// [`RunFailure::Reported`] if a generator holds a coefficient outside the instance's binary
+    /// extension field, or is not a polynomial in the shared syntax.
+    pub(super) fn script(&self, instance: &Instance, task: Task) -> Result<String, RunFailure> {
         let order = singular_order(instance.order);
         let variables = instance.variables.join(",");
-        let generators = instance.system.join(",");
-        let p = instance.field.characteristic;
+        let binary = BinaryField::admitted(&instance.field).ok().flatten();
+        let generators = match binary {
+            None => instance.system.join(","),
+            Some(field) => instance
+                .system
+                .iter()
+                .map(|generator| field.case_field().to_singular(generator))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| RunFailure::Reported {
+                    message: error.to_string(),
+                })?
+                .join(","),
+        };
+        // `(2^k,a)`: Singular's Galois field, Zech-log arithmetic, the table polynomial checked below.
+        let p = match binary {
+            None => instance.field.characteristic.to_string(),
+            Some(field) => format!("(2^{},{})", field.degree(), EXTENSION_PARAMETER),
+        };
 
         let mut script = String::new();
         script.push_str("option(redSB);\n");
@@ -98,6 +124,18 @@ impl SingularSolver {
         script.push_str("int t0;\nint vd;\nint k;\n");
         script.push_str(&format!("ring Rsrc = {},({}),{};\n", p, variables, order));
         script.push_str("short = 0;\n");
+        if let Some(field) = binary {
+            // The convention #1791 verified, asserted again on the build that runs: `1` iff the
+            // ring's generator is a root of the instance's defining polynomial.
+            let minpoly = field
+                .case_field()
+                .singular_minpoly()
+                .expect("a binary field has a modulus");
+            script.push_str(&format!(
+                "printf(\"@modulus_vanishes %s\", ({}) == 0);\n",
+                minpoly
+            ));
+        }
         script.push_str(&format!("ideal I = {};\n", generators));
         // Echoed before anything is computed from it: a tool that read the system differently has
         // not disagreed about mathematics, and nothing it says afterwards means anything.
@@ -146,11 +184,60 @@ impl SingularSolver {
         }
 
         script.push_str("printf(\"@done\");\nexit;\n");
-        script
+        Ok(script)
     }
 
-    /// Parse a completed run's output into an answer.
+    /// Parse a completed run's output over a prime field into an answer.
     pub(super) fn answer(&self, output: &str, task: Task) -> Result<Answer, RunFailure> {
+        self.answer_over(output, task, None)
+    }
+
+    /// Parse a completed run's output into an answer, with every polynomial over `binary`
+    /// rewritten from Singular's `a^k` into the bit-pattern syntax.
+    ///
+    /// Over a binary field the run must also have confirmed its table polynomial; a ring that
+    /// reduces by another one is not the instance's field, whatever it computed.
+    pub(super) fn answer_over(
+        &self,
+        output: &str,
+        task: Task,
+        binary: Option<BinaryField>,
+    ) -> Result<Answer, RunFailure> {
+        if let Some(field) = binary {
+            match marker(output, "@modulus_vanishes") {
+                Some("1") => {}
+                Some(_) => {
+                    return Err(RunFailure::Reported {
+                        message: format!(
+                            "Singular's (2^{},a) does not reduce by {}, so it is not the \
+                             instance's field",
+                            field.degree(),
+                            field.case_field().singular_minpoly().unwrap_or_default()
+                        ),
+                    })
+                }
+                None => {
+                    return Err(RunFailure::MissingMarker {
+                        marker: "@modulus_vanishes".to_string(),
+                    })
+                }
+            }
+        }
+        let translate = |text: String| -> Result<String, RunFailure> {
+            match binary {
+                None => Ok(text),
+                Some(field) => field
+                    .case_field()
+                    .from_singular_galois(&text)
+                    .map_err(|error| RunFailure::Unparsable {
+                        marker: "@gb".to_string(),
+                        value: error.to_string(),
+                    }),
+            }
+        };
+        let translate_all = |list: Vec<String>| -> Result<Vec<String>, RunFailure> {
+            list.into_iter().map(translate).collect()
+        };
         let integer = |name: &'static str| -> Result<i64, RunFailure> {
             let value = marker(output, name).ok_or(RunFailure::MissingMarker {
                 marker: name.to_string(),
@@ -167,10 +254,14 @@ impl SingularSolver {
             });
         }
 
-        let basis = collect(output, "@gb", integer("@gbsize")?, "@gb")
-            .map_err(failure_from_oracle_error)?;
-        let leading = collect(output, "@lead", integer("@gbsize")?, "@lead")
-            .map_err(failure_from_oracle_error)?;
+        let basis = translate_all(
+            collect(output, "@gb", integer("@gbsize")?, "@gb")
+                .map_err(failure_from_oracle_error)?,
+        )?;
+        let leading = translate_all(
+            collect(output, "@lead", integer("@gbsize")?, "@lead")
+                .map_err(failure_from_oracle_error)?,
+        )?;
 
         let mut invariants = Invariants::none().with_leading_monomials(leading);
         // `vdim` is `-1` for a positive-dimensional ideal, which is a meaningful answer and not a
@@ -189,7 +280,7 @@ impl SingularSolver {
                     value: degree.to_string(),
                 })?);
             if let Some(eliminant) = marker(output, "@eliminant") {
-                answer = answer.with_eliminant(eliminant);
+                answer = answer.with_eliminant(translate(eliminant.to_string())?);
             }
         }
         Ok(answer)
@@ -325,11 +416,16 @@ impl ExternalSolver for SingularSolver {
             }
         }
 
-        if !instance.field.is_prime_field() {
-            return Support::No(Unsupported::ExtensionField {
-                characteristic: instance.field.characteristic,
-                extension_degree: instance.field.extension_degree,
-            });
+        match BinaryField::admitted(&instance.field) {
+            Err(reason) => return Support::No(reason),
+            Ok(Some(_)) if instance.variables.iter().any(|v| v == EXTENSION_PARAMETER) => {
+                return Support::No(Unsupported::Representation {
+                    detail: format!(
+                        "a variable named `{EXTENSION_PARAMETER}` would be the ring's parameter"
+                    ),
+                });
+            }
+            Ok(_) => {}
         }
         if instance.field.characteristic >= MAX_CHARACTERISTIC {
             return Support::No(Unsupported::Characteristic {
@@ -359,7 +455,10 @@ impl ExternalSolver for SingularSolver {
             return finish(RunStatus::Unsupported(reason), Measurement::unmeasured());
         }
 
-        let script = self.script(instance, task);
+        let script = match self.script(instance, task) {
+            Ok(script) => script,
+            Err(failure) => return finish(RunStatus::Failed(failure), Measurement::unmeasured()),
+        };
         let (output, process) = match self.oracle.run_measured(&script) {
             Ok(result) => result,
             Err(OracleError::Timeout { limit }) => {
@@ -410,7 +509,8 @@ impl ExternalSolver for SingularSolver {
         let mut measurement = Measurement::of_process(&process);
         measurement.stages = Self::stages(&output);
 
-        match self.answer(&output, task) {
+        let binary = BinaryField::admitted(&instance.field).ok().flatten();
+        match self.answer_over(&output, task, binary) {
             // `Complete` and not `Verified`: Singular answered, and nothing independent has
             // checked it yet. Promoting this to `Verified` is the harness's job, against another
             // tool's `Invariants`, and it is deliberately not something an adapter can do for
@@ -423,7 +523,10 @@ impl ExternalSolver for SingularSolver {
 
 #[cfg(test)]
 mod tests {
-    use super::{basis_report, failure_from_oracle_error, indent, singular_order, SingularSolver};
+    use super::{
+        basis_report, failure_from_oracle_error, indent, singular_order, BinaryField,
+        SingularSolver,
+    };
     use crate::{
         grobner::{
             differential::{OracleError, SingularOracle, MAX_CHARACTERISTIC},
@@ -559,16 +662,193 @@ mod tests {
         assert!(report.measurement.is_unmeasured());
     }
 
-    /// An extension field is unsupported, because the defining polynomial convention is unverified.
-    #[test]
-    fn test_an_extension_field_is_unsupported() {
-        let solver = solver("Singular", "ext");
+    fn over(field: FieldSpec) -> Instance {
         let mut extension = instance(2, MonomialOrder::GradedReverseLexicographic);
-        extension.field = FieldSpec::extension(2, 8, "t^8+t^4+t^3+t+1");
+        extension.field = field;
+        extension.system = vec!["11*x1^2+x2".to_string(), "x2^2+4*x1+2".to_string()];
+        extension
+    }
+
+    fn gf16() -> FieldSpec {
+        FieldSpec::extension(2, 4, "t^4+t+1")
+    }
+
+    fn gf256_mq() -> FieldSpec {
+        FieldSpec::extension(2, 8, "t^8+t^4+t^3+t^2+1")
+    }
+
+    /// AES's GF(256) is refused by name, since Singular's `(2^8,a)` reduces by 0x11D; so is every
+    /// other extension #1791 did not verify.
+    #[test]
+    fn test_an_unverified_extension_field_is_unsupported() {
+        let solver = solver("Singular", "ext");
+        match solver.supports(
+            &over(FieldSpec::extension(2, 8, "t^8+t^4+t^3+t+1")),
+            Task::ReducedGrobnerBasis,
+        ) {
+            Support::No(Unsupported::Representation { detail }) => {
+                assert!(detail.contains("AES"), "{detail}")
+            }
+            other => panic!("expected a named refusal, got {other:?}"),
+        }
+        for field in [
+            FieldSpec::extension(2, 4, "t^4+t^3+1"),
+            FieldSpec::extension(2, 5, "t^5+t^2+1"),
+            FieldSpec::extension(13, 2, "t^2+2"),
+        ] {
+            assert!(
+                matches!(
+                    solver.supports(&over(field.clone()), Task::ReducedGrobnerBasis),
+                    Support::No(_)
+                ),
+                "{field:?}"
+            );
+        }
+    }
+
+    /// GF(16) and GF(256) at #1791's moduli are admitted, except with a variable named `a`.
+    #[test]
+    fn test_the_two_verified_binary_fields_are_admitted() {
+        let solver = solver("Singular", "binary-admitted");
+        for field in [gf16(), gf256_mq()] {
+            for task in [
+                Task::ReducedGrobnerBasis,
+                Task::LexBasisByConversion,
+                Task::UnivariateEliminant,
+            ] {
+                assert_eq!(solver.supports(&over(field.clone()), task), Support::Yes);
+            }
+            let mut clash = over(field);
+            clash.variables = vec!["a".to_string(), "x2".to_string()];
+            assert!(matches!(
+                solver.supports(&clash, Task::ReducedGrobnerBasis),
+                Support::No(Unsupported::Representation { .. })
+            ));
+        }
+    }
+
+    /// The script declares Singular's Galois field, checks its table polynomial, and writes each
+    /// bit-pattern coefficient as a polynomial in `a`.
+    #[test]
+    fn test_the_binary_script_renders_coefficients_in_a() {
+        let solver = solver("Singular", "binary-script");
+        let script = solver
+            .script(&over(gf16()), Task::LexBasisByConversion)
+            .unwrap();
+        assert!(
+            script.contains("ring Rsrc = (2^4,a),(x1,x2),dp;"),
+            "{script}"
+        );
+        assert!(
+            script.contains("ring Rlex = (2^4,a),(x1,x2),lp;"),
+            "{script}"
+        );
+        assert!(
+            script.contains("printf(\"@modulus_vanishes %s\", (a^4+a+1) == 0);"),
+            "{script}"
+        );
+        assert!(
+            script.contains("ideal I = (a^3+a+1)*x1^2+x2,x2^2+(a^2)*x1+(a);"),
+            "{script}"
+        );
+        let script = solver
+            .script(&over(gf256_mq()), Task::ReducedGrobnerBasis)
+            .unwrap();
+        assert!(script.contains("(2^8,a)"), "{script}");
+        assert!(script.contains("(a^8+a^4+a^3+a^2+1) == 0"), "{script}");
+        let mut outside = over(gf16());
+        outside.system = vec!["16*x1".to_string()];
         assert!(matches!(
-            solver.supports(&extension, Task::ReducedGrobnerBasis),
-            Support::No(Unsupported::ExtensionField { .. })
+            solver.script(&outside, Task::ReducedGrobnerBasis),
+            Err(RunFailure::Reported { .. })
         ));
+    }
+
+    /// Singular's Zech-log `a^k` comes back as the bit pattern, powers past the degree included,
+    /// and a run whose ring failed the table-polynomial check is no answer.
+    #[test]
+    fn test_singulars_powers_of_a_parse_back_as_bit_patterns() {
+        let solver = solver("Singular", "binary-parse");
+        // Recorded from Singular 4.4.1 over (2^4,a): a^7 = a^3+a+1 = 11 and a^14 = a^3+1 = 9.
+        let output = "@modulus_vanishes 1\n@gbsize 2\n@gb x1^2+a^7*x2*x3+a^5\n@lead x1^2\n\
+                      @gb x2^3+a^14*x1+a\n@lead x2^3\n@vdim 6\n@done\n";
+        let answer = solver
+            .answer_over(output, Task::ReducedGrobnerBasis, Some(BinaryField::Gf16))
+            .unwrap();
+        assert_eq!(
+            answer.basis.as_deref(),
+            Some(&["x1^2+11*x2*x3+6".to_string(), "x2^3+9*x1+2".to_string()][..])
+        );
+        // Over GF(256) modulo 0x11D: a^8 = a^4+a^3+a^2+1 = 29.
+        let output = "@modulus_vanishes 1\n@gbsize 1\n@gb x1+a^8\n@lead x1\n@vdim 1\n@done\n";
+        let answer = solver
+            .answer_over(
+                output,
+                Task::ReducedGrobnerBasis,
+                Some(BinaryField::Gf256Mq),
+            )
+            .unwrap();
+        assert_eq!(answer.basis.as_deref(), Some(&["x1+29".to_string()][..]));
+        for broken in [
+            output.replace("@modulus_vanishes 1", "@modulus_vanishes 0"),
+            output.replace("@modulus_vanishes 1\n", ""),
+        ] {
+            assert!(solver
+                .answer_over(
+                    &broken,
+                    Task::ReducedGrobnerBasis,
+                    Some(BinaryField::Gf256Mq)
+                )
+                .is_err());
+        }
+    }
+
+    /// A planted dense MQ row at GF(16) and at GF(256) through a live Singular: the reduced basis
+    /// is the planted point, read back in bit patterns. Skipped when Singular is absent.
+    #[test]
+    fn test_real_planted_binary_rows_are_the_planted_point() {
+        use crate::fields::{Gf16, Gf256Mq};
+        use crate::grobner::external::binary::planted_dense_mq;
+        let mut solver = solver_with_timeout("Singular", "binary-live", Duration::from_secs(120));
+        if solver.probe_version().is_err() {
+            eprintln!("NOT CHECKED: Singular is unavailable");
+            return;
+        }
+        let (gf16_row, gf16_point) = planted_dense_mq::<8, Gf16>(1849, gf16());
+        let (gf256_row, gf256_point) = planted_dense_mq::<8, Gf256Mq>(1849, gf256_mq());
+        let expected = |point: Vec<String>| -> Vec<String> {
+            point
+                .iter()
+                .enumerate()
+                .map(|(i, value)| format!("x{}+{}", i + 1, value))
+                .collect()
+        };
+        for (row, point) in [
+            (
+                gf16_row,
+                expected(gf16_point.iter().map(ToString::to_string).collect()),
+            ),
+            (
+                gf256_row,
+                expected(gf256_point.iter().map(ToString::to_string).collect()),
+            ),
+        ] {
+            let report = solver.run(
+                &row,
+                Task::ReducedGrobnerBasis,
+                &Limits::wall(Duration::from_secs(120)),
+            );
+            let answer = report
+                .status
+                .answer()
+                .unwrap_or_else(|| panic!("{}: {:?}", row.field.name, report.status));
+            assert_eq!(answer.invariants.quotient_dimension, Some(1));
+            let mut basis = answer.basis.clone().unwrap();
+            basis.sort();
+            let mut point = point;
+            point.sort();
+            assert_eq!(basis, point, "{}", row.field.name);
+        }
     }
 
     /// Solution enumeration and witness tasks are declared unsupported rather than approximated.
@@ -651,10 +931,12 @@ mod tests {
     #[test]
     fn test_the_script_declares_the_instances_order_and_variables() {
         let solver = solver("Singular", "script");
-        let script = solver.script(
-            &instance(65521, MonomialOrder::GradedReverseLexicographic),
-            Task::ReducedGrobnerBasis,
-        );
+        let script = solver
+            .script(
+                &instance(65521, MonomialOrder::GradedReverseLexicographic),
+                Task::ReducedGrobnerBasis,
+            )
+            .unwrap();
         assert!(
             script.contains("ring Rsrc = 65521,(x1,x2),dp;"),
             "{}",
@@ -672,10 +954,12 @@ mod tests {
     #[test]
     fn test_the_conversion_script_converts_rather_than_recomputing() {
         let solver = solver("Singular", "fglm");
-        let script = solver.script(
-            &instance(65521, MonomialOrder::GradedReverseLexicographic),
-            Task::LexBasisByConversion,
-        );
+        let script = solver
+            .script(
+                &instance(65521, MonomialOrder::GradedReverseLexicographic),
+                Task::LexBasisByConversion,
+            )
+            .unwrap();
         assert!(script.contains("fglm(Rsrc, G)"), "{}", script);
         assert!(script.contains("ring Rlex = 65521,(x1,x2),lp;"));
         assert!(script.contains("if (vd >= 0)"), "guarded on zero dimension");
