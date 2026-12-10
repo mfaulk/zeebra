@@ -122,14 +122,14 @@ The arms are within 2.2% of each other at 8 workers and 0.6% at 32, and not in t
 instrument's cost would put them; the attempts of one arm spread 6–12% (39% for `compiled` at 8
 workers, which has one attempt at 12.1 s). So the cost is not resolved by an unpinned read: it
 is under 3% on this row, which is small against every share the tables report. The reply is
-still a count and never a timing record; a call time for the go rule's denominator comes from
-a build without the feature.
+still a count and never a timing record: its shares are ratios inside one attempt, and a call
+time quoted for a row comes from a build without the feature.
 
 ## 4. The small-rung read
 
 Three rungs below the workstation rows, the signature route forced
 (`--engine sig`) under the discovery tier's flags, two attempts a cell; the tables read the
-attempt with the median call. Every table is `table.py table` on the records
+lower-median attempt, here the faster of the two. Every table is `table.py table` on the records
 ([`tables.md`](../../research/1798-team-idle/tables.md) has all nine stage tables).
 
 | Rung | Stands below |
@@ -229,8 +229,8 @@ What the read shows about the instrument, not about the workstation rows:
 - **It separates the three cases the issue names.** A one-thread stage reads a busy share of
   1/w with every other seat empty (`insert`, `setup`, `settle`, `serial_pass`). Workers waiting
   on each other read as `final` and `announcement` seconds: the bilinear rung's cascade is 16%
-  of its call at a busy share of 0.07, a chain of targets each waiting for the one before. An
-  uneven end reads as `barrier` seconds in phase A (70% of that stage's idle seconds on MQ-13).
+  of its call at a busy share of 0.07, its targets waiting on earlier targets' rows. An uneven
+  end reads as `barrier` seconds in phase A (70% of that stage's idle seconds on MQ-13).
 - **It splits the symbolic clock.** On MQ-13 at 32 workers the stage is 0.48 s, of which the
   team's scan is 0.25 s at a busy share of 0.64 and the rest runs on the calling thread while
   31 helpers wait for work.
@@ -281,14 +281,14 @@ feature names both issues as its owner until then.
   not one thread across a call; the split the issue asks for (one thread working, workers
   waiting on each other, an uneven end) is carried by the causes instead.
 - **Lock waits.** A thread blocked on a mutex counts as busy. The teams' mutexes are one a
-  chunk or a slot and are taken by one thread at a time by construction; a contended one would
-  show as a busy share the CPU clock does not confirm.
+  chunk or a slot and are meant to be uncontended; a contended one parks its waiter, and would
+  show as the last column of §4's first table rising above 1.
 - **Descheduled threads.** Busy is wall-clock. On a box with other load, or with more threads
   than cores, a thread that is runnable and not running still counts as busy; the last column
   of §4's first table is the check.
-- **Other teams.** Only threads spawned through `util::team` take a seat. The conversion and
-  the Wiedemann route go through it too and would be seated, but none of their stages is
-  marked: their time is in `other`.
+- **Other teams.** Only threads spawned through `util::team` take a seat. Code outside the
+  signature engine that spawns through it is seated too, but none of its stages is marked: its
+  time is in `other`.
 - **Nested teams.** A team spawned from a team member is seated beside its parent's team, and
   a stage can then hold more than `w` threads; its empty seats read negative. No signature
   stage does this today.
