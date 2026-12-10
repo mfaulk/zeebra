@@ -149,7 +149,15 @@ impl<F: FiniteField> MultiplicationOperator<F> {
         );
 
         let mut result = vec![F::zero(); self.columns.len()];
-        for (j, coefficient) in v.iter().enumerate() {
+        self.scatter_range(v, 0..self.columns.len(), &mut result);
+        result
+    }
+
+    /// Columns `range`, each weighted by `v`'s entry at it, added into `result`: those columns'
+    /// share of the forward product. The shares of disjoint ranges are independent and sum to the
+    /// product, which is what lets [`Self::apply_summed_on`] give each range its own buffer.
+    fn scatter_range(&self, v: &[F], range: Range<usize>, result: &mut [F]) {
+        for (j, coefficient) in range.clone().zip(&v[range]) {
             // Skipped rather than multiplied: a quotient vector is often sparse, and for a
             // `Standard` column the whole contribution is one addition.
             if coefficient.is_zero() {
@@ -180,7 +188,32 @@ impl<F: FiniteField> MultiplicationOperator<F> {
                 }
             }
         }
-        result
+    }
+
+    /// [`Self::apply`] with each of `blocks` scattered into its own buffer by one member of a
+    /// team, the calling thread included, and the buffers summed in block order on the calling
+    /// thread (#1828). Field addition is exact, so the result is the serial product at every
+    /// block count. The summing is `blocks · D` additions against the operator's cells; a
+    /// row-major copy of the operator would avoid it at the cost of a second operator's bytes.
+    /// One block, or a field that cannot prove `Send + Sync`, runs on the calling thread.
+    ///
+    /// # Panics
+    /// If `v` is not of length [`Self::dimension`], or `blocks` do not cover the columns.
+    pub(super) fn apply_summed_on(&self, v: &[F], blocks: &[Range<usize>]) -> Vec<F> {
+        assert_eq!(
+            v.len(),
+            self.dimension(),
+            "coordinate vector has wrong dimension"
+        );
+        if blocks.len() <= 1 {
+            return self.apply(v);
+        }
+        let job = ForwardJob {
+            operator: self,
+            v,
+            blocks,
+        };
+        F::run_concurrent(job).unwrap_or_else(|_| self.apply(v))
     }
 
     /// Entries `rows` of [`Self::apply`]'s result. Each is `v`'s dot product with one row of the
@@ -269,7 +302,8 @@ impl<F: FiniteField> MultiplicationOperator<F> {
     /// At most `workers` contiguous, non-empty column ranges covering the operator, of about equal
     /// transpose-product work: a column costs its stored cells, and at least one.
     ///
-    /// Computed once per sequence, not per product (#1779).
+    /// Computed once per sequence, not per product (#1779). A column costs the forward product the
+    /// same cells, so [`Self::apply_summed_on`] takes the same blocks (#1828).
     pub(super) fn transpose_blocks(&self, workers: usize) -> Vec<Range<usize>> {
         let cost = |column: &Column<F>| column.cells().max(1);
         let total: usize = self.columns.iter().map(cost).sum();
@@ -469,6 +503,40 @@ impl<F: FiniteField> ConcurrentJob<F> for ApplyJob<'_, F> {
         let mut product = Vec::with_capacity(dimension);
         for part in parts {
             product.extend(part.unwrap_or_else(|payload| std::panic::resume_unwind(payload)));
+        }
+        product
+    }
+}
+
+/// One forward product's column blocks, shared out by [`MultiplicationOperator::apply_summed_on`].
+struct ForwardJob<'a, F: FiniteField> {
+    operator: &'a MultiplicationOperator<F>,
+    v: &'a [F],
+    blocks: &'a [Range<usize>],
+}
+
+impl<F: FiniteField> ConcurrentJob<F> for ForwardJob<'_, F> {
+    type Output = Vec<F>;
+
+    fn run(self) -> Vec<F>
+    where
+        F: Send + Sync,
+    {
+        let dimension = self.operator.dimension();
+        let parts = crate::util::team::run(self.blocks.len(), |index| {
+            let mut part = vec![F::zero(); dimension];
+            self.operator
+                .scatter_range(self.v, self.blocks[index].clone(), &mut part);
+            part
+        });
+        let mut parts = parts
+            .into_iter()
+            .map(|part| part.unwrap_or_else(|payload| std::panic::resume_unwind(payload)));
+        let mut product = parts.next().expect("two or more blocks");
+        for part in parts {
+            for (slot, value) in product.iter_mut().zip(part) {
+                *slot += value;
+            }
         }
         product
     }
@@ -896,6 +964,87 @@ mod tests {
         let empty = operator(0, &[], OperatorStorage::Adaptive);
         assert!(empty.apply_on(&[], 4).is_empty());
     }
+
+    // #1828: the forward product split into column blocks, each block scattered into its own
+    // buffer and the buffers summed, is the serial product at every block count, and a team of
+    // `b` blocks spawns `b - 1` threads. The probes include zeros, which the scatter skips.
+    #[test]
+    fn test_forward_on_a_team_is_the_serial_product() {
+        use crate::util::team::census::Census;
+        let dimension = 37;
+        let columns: Vec<Option<Vec<(usize, F)>>> = (0..dimension)
+            .map(|j| match j % 4 {
+                0 => None,
+                1 => Some(Vec::new()),
+                2 => Some(vec![((j * 5) % dimension, F::new(j as u64 + 1))]),
+                _ => Some(
+                    (0..dimension)
+                        .map(|k| (k, F::new((j * k) as u64 + 3)))
+                        .collect(),
+                ),
+            })
+            .collect();
+        let probes: [Vec<F>; 3] = [
+            (0..dimension).map(|k| F::new(k as u64 * 11 + 2)).collect(),
+            (0..dimension)
+                .map(|k| {
+                    if k % 3 == 0 {
+                        F::zero()
+                    } else {
+                        F::new(k as u64)
+                    }
+                })
+                .collect(),
+            vec![F::zero(); dimension],
+        ];
+        for storage in STORAGES {
+            let op = operator(dimension, &columns, storage);
+            for v in &probes {
+                let serial = op.apply(v);
+                for workers in [1, 2, 3, 7, dimension, 2 * dimension] {
+                    let blocks = op.transpose_blocks(workers);
+                    let census = Census::arm(std::time::Duration::ZERO);
+                    assert_eq!(
+                        op.apply_summed_on(v, &blocks),
+                        serial,
+                        "{storage:?}, {workers} workers"
+                    );
+                    assert_eq!(census.spawned(), blocks.len() - 1);
+                }
+            }
+        }
+        let empty = operator(0, &[], OperatorStorage::Adaptive);
+        assert!(empty
+            .apply_summed_on(&[], &empty.transpose_blocks(4))
+            .is_empty());
+    }
+
+    // #1828: the summed forward product is the serial one in every field, wide and extension
+    // fields included, so no field's representation depends on the order of the additions.
+    crate::for_each_field!(
+        fn forward_on_a_team_in_every_field<K>() {
+            use rand::{rngs::StdRng, Rng, SeedableRng};
+            let mut rng = StdRng::seed_from_u64(1828);
+            let dimension = 29;
+            let mut builder = OperatorBuilder::<K>::new(dimension, OperatorStorage::Adaptive);
+            for j in 0..dimension {
+                if j % 3 == 0 {
+                    builder.push_standard(rng.gen_range(0..dimension));
+                } else {
+                    let rows = (0..dimension).filter(|k| (k + j) % (j % 4 + 1) == 0);
+                    builder.push_reduced(rows.map(|k| (k, K::random(&mut rng))).collect());
+                }
+            }
+            let op = builder.finish();
+            let v: Vec<K> = (0..dimension).map(|_| K::random(&mut rng)).collect();
+            for workers in [2, 5, dimension] {
+                assert_eq!(
+                    op.apply_summed_on(&v, &op.transpose_blocks(workers)),
+                    op.apply(&v)
+                );
+            }
+        }
+    );
 
     // #1779's gate measurement: the transpose product's time per call at each team size, on
     // random Goldilocks operators shaped like the Poseidon2 R_F = 2 rows (R_P = 2: D = 2,401,

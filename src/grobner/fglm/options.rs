@@ -103,9 +103,9 @@ pub enum DenseOperatorRule {
     /// Decline when the Wiedemann route's counted operations exceed the classical route's (#1233).
     ///
     /// With `c` the operator's stored cells plus unit columns: Wiedemann applies it `2D` times
-    /// for the sequence, on a team of [`FglmOptions::wiedemann_workers`], and `D` times on one
-    /// thread to certify; the classical walk does about `D^2 / 2` row operations of length `D`
-    /// and first builds the other `N - 1` operators.
+    /// for the sequence, on a team of [`FglmOptions::wiedemann_workers`], and `D` times to
+    /// certify, counted as one thread's work whatever the team; the classical walk does about
+    /// `D^2 / 2` row operations of length `D` and first builds the other `N - 1` operators.
     OperationCount,
 }
 
@@ -250,12 +250,13 @@ pub struct FglmOptions {
     /// Ignored by every other strategy. See [`BorderBatch`].
     pub border_batch: BorderBatch,
 
-    /// Threads the Wiedemann route's scalar sequence shares each operator–vector product across,
-    /// capped at the process's available parallelism. Zero and one both mean the calling thread
-    /// alone (#1779).
+    /// Threads the Wiedemann route shares each operator–vector product across, capped at the
+    /// process's available parallelism: the scalar sequence's (#1779) and the certificate's and
+    /// closure test's (#1828). Zero and one both mean the calling thread alone.
     ///
-    /// Each thread computes a contiguous block of the product's entries, so the sequence, the
-    /// lex basis and every counter are the same at every count. An operator too small to pay for
+    /// Each thread takes a contiguous block of the operator's columns: a sequence product's
+    /// entries for them, or their share of a certificate product, summed afterwards. The
+    /// sequence, the verdict, the lex basis and every counter are the same at every count. An operator too small to pay for
     /// the threads keeps the product on the calling thread whatever this says: each thread needs
     /// 50,000 of the operator's cells, so the Poseidon2 R_F = 2, R_P = 2 operator at Goldilocks
     /// (about 570,000 entries) takes eleven and one under 100,000 cells takes none. A field that
