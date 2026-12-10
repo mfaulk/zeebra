@@ -42,7 +42,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (285)
+## Notes (286)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -246,6 +246,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [M41 F: order conversion and one point at quotient dimension 4,096–19,683 (#1452)](m41-f-conversion-ladder.md) | #1452 | reference. Dense conversion stops at D = 8,192 in operator construction, on memory; the point task stops at D = 16,807 in the Wiedemann scalar sequence, on one thread. | done, 2026-12-09. |
 | [M41 laptop controls for square MQ, planted MQ, bilinear and Katsura conversion (#1443, #1449, #1450, #1452)](m41-laptop-controls.md) | #1443, #1449, #1450, #1452 | reference. |  |
 | [M41 M: per-worker memory at 64 workers (#1735)](m41-m-per-worker-memory.md) | #1735 | rejected. Per-worker state is 1–4% of peak RSS at 64 workers, under the 15% go | done, 2026-12-08. |
+| [M42 A: Z0, the baseline for point solving and the selected-tier rungs (#1804)](m42-a-z0.md) | #1804 | pending. This revision is the declaration of §1, committed before any timing. | in progress, 2026-12-10. |
 | [M42 R: dispatcher rules sized to the row (#1805)](m42-r-row-sized-rules.md) | #1805 | pending. Three rules are supported by development reads and wait for the pinned | development reads done, 2026-12-10; nothing is a default. |
 | [M42 S: the classical walk's dependence stage, counted and split (#1779)](m42-s-dependence-stage.md) | #1779 | pending: the go rule passes and the build is in behind a switch, off by default. 77–82% of the stage is two matrix-vector products whose output cells are independent. `FglmOptions::dependence_workers` runs them on a team; on development reads the stage takes 0.26–0.37 of its one-thread time at 8 and 16 workers on Katsura-12 and -13, with the lex basis and every counter unchanged. No pinned read was taken. | count, build and development reads done, 2026-12-10. |
 | [M42 T: the idle-time instrument (#1798)](m42-t-idle-time-instrument.md) | #1798 | reference. The instrument for package T's count; the count on the workstation rows | done, 2026-12-10. |
