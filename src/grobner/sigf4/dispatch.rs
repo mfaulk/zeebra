@@ -72,9 +72,18 @@ pub const SIGNATURE_CROSSOVER_WIDE_WORKERS: usize = 16;
 /// in their top forms; MQ10's sparse ladder row lacks `x1²`, so its top forms are not regular.
 pub const SIGNATURE_CROSSOVER_VARIABLES: RangeInclusive<usize> = 10..=10;
 
-/// Signature inputs in fewer variables than this run on at most [`SIGNATURE_SMALL_TEAM`] workers:
-/// noon-7, noon-8 and katsura-9 ran 2–13% slower at 16 workers than at eight.
+/// Signature inputs in fewer variables than this, and with fewer than
+/// [`SIGNATURE_SMALL_TEAM_TERMS`] terms, run on at most [`SIGNATURE_SMALL_TEAM`] workers: noon-7,
+/// noon-8 and katsura-9 ran 2–13% slower at 16 workers than at eight.
 pub const SIGNATURE_SMALL_TEAM_VARIABLES: usize = 10;
+
+/// The cap is for short calls, not narrow inputs (#1784). The rows it was set on are tens of
+/// milliseconds and carry 56–90 terms; gamba's MinRank d = 3, q = 8 has seven variables but 28 dense
+/// sextics, 48,048 terms, ran 443 s at one worker, and on a team of eight took 63 s where the forced
+/// signature route took 19 s at 32 workers. An input with this many terms or more keeps the
+/// caller's count. The threshold sits an order of magnitude above the capped rows; nothing between
+/// them and MinRank has been measured.
+pub const SIGNATURE_SMALL_TEAM_TERMS: usize = 1_000;
 
 /// The team a small signature input runs on. Eight, not four: katsura-9's warm calls ran 2.9%
 /// slower on four workers than on eight (#927's first Gate R read).
@@ -265,11 +274,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Signature
     };
     let (cascade, workers) = if route == SignatureRoute::Signature {
-        let team = if features.variables < SIGNATURE_SMALL_TEAM_VARIABLES {
-            features.workers.min(SIGNATURE_SMALL_TEAM)
-        } else {
-            features.workers
-        };
+        let team = signature_team(&features);
         let cascade = if team > 1 {
             Cascade::Parallel
         } else {
@@ -286,6 +291,19 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         features,
         dispatch: started.elapsed(),
     })
+}
+
+/// The signature engine's team for an input with these features: the caller's count, held to
+/// [`SIGNATURE_SMALL_TEAM`] on a short input, one in fewer than [`SIGNATURE_SMALL_TEAM_VARIABLES`]
+/// variables and [`SIGNATURE_SMALL_TEAM_TERMS`] terms.
+pub(crate) fn signature_team(features: &DispatchFeatures) -> usize {
+    if features.variables < SIGNATURE_SMALL_TEAM_VARIABLES
+        && features.terms < SIGNATURE_SMALL_TEAM_TERMS
+    {
+        features.workers.min(SIGNATURE_SMALL_TEAM)
+    } else {
+        features.workers
+    }
 }
 
 /// The reduced Gröbner basis under a graded `order`, by the signature engine where the pre-solve

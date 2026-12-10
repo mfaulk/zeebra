@@ -233,7 +233,8 @@ the point by substitution, not by equality.
   baseline-derived arm is serial whatever its label says.
 - **The signature team is capped.** Below `SIGNATURE_SMALL_TEAM_VARIABLES = 10` variables, the team
   is capped at `SIGNATURE_SMALL_TEAM = 8`, so a dispatch arm labelled w = 16 runs eight workers
-  there. `SignatureDispatch.workers` records the team size actually used.
+  there. `SignatureDispatch.workers` records the team size actually used. Since #1784 the cap
+  also needs fewer than `SIGNATURE_SMALL_TEAM_TERMS = 1,000` terms.
 - **GF(2) elimination.** `Gf2Elimination::Auto` bit-packs characteristic-two batches in
   conventional F4. This affects cost only.
 

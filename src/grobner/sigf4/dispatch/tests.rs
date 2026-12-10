@@ -4,7 +4,8 @@ use super::{
     f4_signature, f4_signature_reported, signature_options, signature_route, Cascade,
     ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_TERMS,
     SIGNATURE_CROSSOVER_VARIABLES, SIGNATURE_CROSSOVER_WIDE_WORKERS, SIGNATURE_CROSSOVER_WORKERS,
-    SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_VARIABLES,
+    SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_TERMS,
+    SIGNATURE_SMALL_TEAM_VARIABLES,
 };
 use crate::{
     fields::{Gf256, PrimeFieldElement64, Zp2, Zp2147483647, Zp32003},
@@ -60,6 +61,46 @@ fn dense_quadratic<const N: usize, F: FiniteField>(seed: u64) -> Vec<Multivariat
         }
     }
     (0..N)
+        .map(|_| {
+            let terms: Vec<_> = monomials
+                .iter()
+                .map(|e| {
+                    state = state
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    (crate::Monomial::new(e), F::new(1 + (state >> 33) % 30000))
+                })
+                .collect();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect()
+}
+
+/// `count` generators in `N` variables, each with every monomial of degree at most `degree` and a
+/// nonzero pseudorandom coefficient: the shape of gamba's MinRank minors (all of one degree, dense).
+fn dense<const N: usize, F: FiniteField>(
+    count: usize,
+    degree: u32,
+    seed: u64,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    let mut monomials = vec![[0u32; N]];
+    for _ in 0..degree {
+        let mut next = monomials.clone();
+        for e in &monomials {
+            for i in 0..N {
+                let mut f = *e;
+                f[i] += 1;
+                if f.iter().sum::<u32>() <= degree {
+                    next.push(f);
+                }
+            }
+        }
+        next.sort_unstable();
+        next.dedup();
+        monomials = next;
+    }
+    let mut state = seed;
+    (0..count)
         .map(|_| {
             let terms: Vec<_> = monomials
                 .iter()
@@ -899,13 +940,18 @@ fn test_team_never_exceeds_max_workers() {
     check(&dense_quadratic::<10, Zp32003>(10));
 }
 
-/// Signature inputs in fewer than `SIGNATURE_SMALL_TEAM_VARIABLES` variables run on at most
-/// `SIGNATURE_SMALL_TEAM` workers; larger ones and the shipping route keep the caller's cap.
+/// Signature inputs in fewer than `SIGNATURE_SMALL_TEAM_VARIABLES` variables and
+/// `SIGNATURE_SMALL_TEAM_TERMS` terms run on at most `SIGNATURE_SMALL_TEAM` workers; larger ones
+/// and the shipping route keep the caller's cap.
 #[test]
 fn test_small_signature_inputs_cap_the_team() {
     assert_eq!(
-        (SIGNATURE_SMALL_TEAM_VARIABLES, SIGNATURE_SMALL_TEAM),
-        (10, 8)
+        (
+            SIGNATURE_SMALL_TEAM_VARIABLES,
+            SIGNATURE_SMALL_TEAM_TERMS,
+            SIGNATURE_SMALL_TEAM
+        ),
+        (10, 1_000, 8)
     );
     for count in [1, 2, 4, 8, 16] {
         let small = count.min(SIGNATURE_SMALL_TEAM);
@@ -914,6 +960,25 @@ fn test_small_signature_inputs_cap_the_team() {
         assert_eq!(decide(&katsura::<11, Zp32003>(), count).workers, count);
         assert_eq!(decide(&eco::<12, Goldilocks>(), count).workers, count);
         assert_eq!(decide(&cyclic::<7, Goldilocks>(), count).workers, count);
+    }
+}
+
+/// #1784: the cap is for short calls, not narrow inputs. gamba's MinRank d = 3, q = 8 (seven
+/// variables, 28 dense sextics) ran 443 s at one worker, and its team of eight held it at 63 s where
+/// the forced signature route took 19 s at 32. An input of that shape keeps the caller's count;
+/// Katsura-9 and Noon-7, the rows the cap was set on, stay capped.
+#[test]
+fn test_a_long_small_variable_input_keeps_the_callers_team() {
+    let minrank = dense::<7, Zp32003>(28, 6, 1784);
+    for count in [1, 2, 4, 8, 16, 32, 64] {
+        let decided = decide(&minrank, count);
+        assert_eq!(decided.route, SignatureRoute::Signature);
+        assert_eq!(decided.features.variables, 7);
+        assert_eq!(decided.features.terms, 48_048);
+        assert_eq!(decided.workers, count, "{count} workers");
+        let small = count.min(SIGNATURE_SMALL_TEAM);
+        assert_eq!(decide(&katsura::<9, Goldilocks>(), count).workers, small);
+        assert_eq!(decide(&noon::<7, Zp32003>(), count).workers, small);
     }
 }
 
