@@ -179,6 +179,10 @@
 //! arm and `crate::grobner::sigf4::SignatureTuning::interreduction_lane` on `adaptive`'s signature
 //! engine: the final interreduction sweeps in the small lane up to 46,337 and the 31-bit lane
 //! above it.
+//! `--pairs-team` (#1806) sets `SignatureTuning::pairs_team` on the `sig` arm and on `adaptive`'s
+//! signature engine: each new element's pair loop reads the syzygy store on the call's workers.
+//! Off without it; the reply's `pairs_team_blocks` counts the blocks that ran on a team.
+//!
 //! `--interreduction-team` (#1655) sets `SigF4Options::interreduction_team` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::interreduction_team` on `adaptive`'s signature engine: the final
 //! interreduction sweeps its minimal elements on the call's workers. `--no-interreduction-team`
@@ -306,6 +310,8 @@ struct Args {
     /// `--interreduction-team` or `--no-interreduction-team`: `SigF4Options::interreduction_team`
     /// and `crate::grobner::sigf4::SignatureTuning::interreduction_team`; `None` keeps the library default.
     interreduction_team: Option<bool>,
+    /// `--pairs-team` (#1806): `SignatureTuning::pairs_team` on both arms.
+    pairs_team: bool,
     /// `--band` or `--no-band`: `SigF4Options::band` and `crate::grobner::sigf4::SignatureTuning::band`; `None` keeps
     /// the library defaults.
     band: Option<bool>,
@@ -680,6 +686,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         narrow_columns: false,
         interreduction_lane: false,
         interreduction_team: None,
+        pairs_team: false,
         band: None,
         band_cascade: None,
         keep_cascade: None,
@@ -761,6 +768,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--interreduction-lane" => a.interreduction_lane = true,
             "--interreduction-team" => a.interreduction_team = Some(true),
             "--no-interreduction-team" => a.interreduction_team = Some(false),
+            "--pairs-team" => a.pairs_team = true,
             "--band" => a.band = Some(true),
             "--no-band" => a.band = Some(false),
             "--band-cascade" => a.band_cascade = Some(true),
@@ -1247,6 +1255,7 @@ fn options(args: &Args) -> F4Options {
             interreduction_team: args
                 .interreduction_team
                 .unwrap_or(F4Options::conventional().signature.interreduction_team),
+            pairs_team: args.pairs_team,
             interreduction_lane: args.interreduction_lane,
             id_terms: args.id_terms.unwrap_or(default.signature.id_terms),
             shared_coefficients: args
@@ -1456,6 +1465,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             interreduction_team: args
                 .interreduction_team
                 .unwrap_or(default.interreduction_team),
+            pairs_team: args.pairs_team,
             band: args.band.unwrap_or(default.band),
             band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
             keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
@@ -2327,6 +2337,7 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
         ),
         ("interreduction_rows", Json::size(s.interreduction_rows)),
         ("interreduction_team", Json::size(s.interreduction_team)),
+        ("pairs_team_blocks", Json::size(s.pairs_team_blocks)),
         (
             "interreduction_columns",
             Json::size(s.interreduction_columns),
@@ -3398,6 +3409,20 @@ mod tests {
         );
     }
 
+    /// #1806: `--pairs-team` reaches both arms' options and is off without it.
+    #[test]
+    fn pairs_team_reaches_both_arms() {
+        let default = args(&["--engine", "adaptive"]).unwrap();
+        let on = args(&["--engine", "adaptive", "--pairs-team"]).unwrap();
+        assert!(!options(&default).signature.pairs_team);
+        assert!(options(&on).signature.pairs_team);
+        #[cfg(feature = "research-sigf4")]
+        {
+            assert!(!sig_options(&default, Duration::from_secs(9)).pairs_team);
+            assert!(sig_options(&on, Duration::from_secs(9)).pairs_team);
+        }
+    }
+
     /// #1655: `--interreduction-team` and `--no-interreduction-team` parse to the switch, reach
     /// the adaptive route and the `sig` arm, and default to the library's (on).
     #[test]
@@ -4259,6 +4284,7 @@ mod tests {
                     narrow_columns: false,
                     interreduction_lane: false,
                     interreduction_team: None,
+                    pairs_team: false,
                     band: None,
                     band_cascade: None,
                     keep_cascade: None,

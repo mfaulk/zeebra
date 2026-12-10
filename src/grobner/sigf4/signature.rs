@@ -69,6 +69,8 @@ struct Bucket<const N: usize> {
     /// #1570: each entry's position in `levels`, when the store keeps one.
     slots: Vec<u32>,
     levels: Option<LevelIndex>,
+    /// #1806: the entries before this one were stored when the round under way began.
+    old: usize,
 }
 
 impl<const N: usize> Bucket<N> {
@@ -370,23 +372,100 @@ impl<const N: usize> SyzygyStore<N> {
         if self.covering_masked(&s, m, &mut work.covering).is_some() {
             return false;
         }
+        self.admit(s, m, source, 0, work);
+        true
+    }
+
+    /// #1806: opens a round. The entries stored now are the ones [`Self::covering_in_round`]
+    /// and [`Self::insert_in_round`] do not read.
+    pub fn begin_round(&mut self) {
+        for bucket in &mut self.buckets {
+            bucket.old = bucket.masks.len();
+        }
+    }
+
+    /// Whether an entry inserted since [`Self::begin_round`] divides `t`. For a `t` nothing
+    /// covered as the round began this is the whole query: an entry stored then is only ever
+    /// dropped, and what [`Self::covering`] answered then stays covered, by the entry that
+    /// dropped its cover.
+    pub fn covering_in_round(&self, t: &Signature<N>, work: &mut ScanWork) -> bool {
+        let bucket = &self.buckets[t.index as usize];
+        let m = mask(&t.mono);
+        first_hit(
+            &bucket.masks[bucket.old..],
+            |e| !rejects(e, m),
+            |k| divides(&bucket.monos[bucket.old + k], &t.mono),
+            work,
+        )
+        .is_some()
+    }
+
+    /// Whether `s` divides a stored signature, which its insert would drop.
+    pub fn divides_stored(&self, s: &Signature<N>, work: &mut ScanWork) -> bool {
+        let bucket = &self.buckets[s.index as usize];
+        let m = mask(&s.mono);
+        first_hit(
+            &bucket.masks,
+            |e| !rejects(m, e),
+            |k| divides(&s.mono, &bucket.monos[k]),
+            work,
+        )
+        .is_some()
+    }
+
+    /// [`Self::insert_counted`] for an `s` nothing covered as the round began: the covering check
+    /// reads the round's entries only. With `divides_none`, `s` divided no entry then either
+    /// ([`Self::divides_stored`]), and the sweep for entries to drop reads the round's alone.
+    pub fn insert_in_round(
+        &mut self,
+        s: Signature<N>,
+        source: SyzygySource,
+        divides_none: bool,
+        work: &mut InsertWork,
+    ) -> bool {
+        work.calls += 1;
+        if self.covering_in_round(&s, &mut work.covering) {
+            return false;
+        }
+        let from = if divides_none {
+            self.buckets[s.index as usize].old
+        } else {
+            0
+        };
+        self.admit(s, mask(&s.mono), source, from, work);
+        true
+    }
+
+    /// Stores an uncovered `s`, whose mask is `m`, dropping the entries it divides, none of which
+    /// is before `from`.
+    fn admit(
+        &mut self,
+        s: Signature<N>,
+        m: u64,
+        source: SyzygySource,
+        from: usize,
+        work: &mut InsertWork,
+    ) {
         let bucket = &mut self.buckets[s.index as usize];
         let before = bucket.masks.len();
         let dropped = |bucket: &Bucket<N>, k: usize| {
             !rejects(m, bucket.masks[k]) && divides(&s.mono, &bucket.monos[k])
         };
         let first = first_hit(
-            &bucket.masks,
+            &bucket.masks[from..],
             |e| !rejects(m, e),
-            |k| divides(&s.mono, &bucket.monos[k]),
+            |k| divides(&s.mono, &bucket.monos[from + k]),
             &mut work.sweep,
         );
-        if let Some(first) = first {
+        if let Some(first) = first.map(|k| from + k) {
             work.sweep.masks += (before - first - 1) as u64;
             let indexed = bucket.levels.is_some();
             let mut kept = first;
+            let mut old_dropped = usize::from(first < bucket.old);
             for k in first + 1..before {
-                if !dropped(bucket, k) {
+                if dropped(bucket, k) {
+                    old_dropped += usize::from(k < bucket.old);
+                } else {
                     bucket.masks.swap(kept, k);
                     bucket.monos.swap(kept, k);
                     bucket.sources.swap(kept, k);
@@ -406,6 +485,7 @@ impl<const N: usize> SyzygyStore<N> {
                 bucket.slots.truncate(kept);
                 bucket.compact_levels();
             }
+            bucket.old -= old_dropped;
             self.len -= before - kept;
             work.dropped += (before - kept) as u64;
         }
@@ -417,6 +497,5 @@ impl<const N: usize> SyzygyStore<N> {
             bucket.slots.push(levels.push(&s.mono, source));
         }
         self.len += 1;
-        true
     }
 }

@@ -242,6 +242,13 @@ pub struct SignatureTuning {
     /// matrix is freed between blocks of elements, not after each. Ignored at one worker and for
     /// a field that cannot cross threads. On by default (`docs/research/m40-n-interreduction-team.md`).
     pub interreduction_team: bool,
+    /// #1806: run each new element's pair loop on [`workers`](SigF4Options::workers) threads
+    /// against the syzygy store as a block of elements began, then settle on the calling thread,
+    /// in order, the pairs that store did not answer. The queue, the store, every batch and the
+    /// basis are the serial loop's, and so is every count but the lengths of the store's scans and
+    /// the split of creation-time rejections between Koszul and zero-row entries (their sum is
+    /// kept). Ignored at one worker. Off by default (`docs/research/m42-t-team-idle-count.md`).
+    pub pairs_team: bool,
     /// #1607: reduce a batch's targets four to a sweep against each pivot read, where the
     /// batch reduces in the 31-bit lane ([`prime31_lane`](Self::prime31_lane)) and at least
     /// [`band_min_sparse_percent`](Self::band_min_sparse_percent) of its reducer block's
@@ -330,6 +337,7 @@ impl Default for SignatureTuning {
             id_terms: true,
             interreduction_lane: false,
             interreduction_team: true,
+            pairs_team: false,
             keep_cascade: true,
             lead_ideal_stop: true,
             lead_index: true,
@@ -687,6 +695,9 @@ pub struct SigF4Statistics {
     /// #1655: the threads the final interreduction's sweep ran on
     /// ([`SignatureTuning::interreduction_team`]); 0 when it ran on the calling thread alone.
     pub interreduction_team: usize,
+    /// #1806: blocks of new elements whose pair loops ran on more than one thread
+    /// ([`SignatureTuning::pairs_team`]).
+    pub pairs_team_blocks: usize,
     /// Minimal syzygy signatures held at the end.
     pub syzygy_signatures: usize,
     pub peak_pending: usize,
