@@ -293,14 +293,16 @@ pub struct SignatureTuning {
     /// [`SIGNATURE_MIN_VARIABLES`](dispatch::SIGNATURE_MIN_VARIABLES) variables goes to the
     /// shipping F4 as [`ShippingReason::Small`](dispatch::ShippingReason::Small) only under
     /// [`SIGNATURE_SMALL_TEAM_TERMS`](dispatch::SIGNATURE_SMALL_TEAM_TERMS) terms. Every basis is
-    /// unchanged. Off by default until its pinned read.
+    /// unchanged. On by default
+    /// (`docs/research/m42-r-row-sized-rules.md`).
     pub narrow_by_terms: bool,
     /// #1769, the dispatcher's rule for an attempt that is abandoned or lost: do not start the
     /// signature engine on a sparse input of high degree
     /// ([`DispatchFeatures::sparse_high_degree`](dispatch::DispatchFeatures::sparse_high_degree)),
     /// and run conventional F4 from the start
     /// ([`ShippingReason::SparseHighDegree`](dispatch::ShippingReason::SparseHighDegree)). The
-    /// basis is unchanged. Off by default until its pinned read.
+    /// basis is unchanged. On by default
+    /// (`docs/research/m42-r-row-sized-rules.md`).
     pub sparse_high_degree: bool,
     /// #1759: with a memory ceiling stated, a spent live share does not stop a signature batch.
     /// From there the batch reads the process's resident size as it runs and stops on
@@ -308,7 +310,8 @@ pub struct SignatureTuning {
     /// and a batch may start up to
     /// [`watched_batch_limit`](crate::grobner::ResourcePolicy::watched_batch_limit). The
     /// dispatcher falls back from that stop as it does from a spent share. Without a ceiling it
-    /// changes nothing. Off by default until its pinned read.
+    /// changes nothing. On by default
+    /// (`docs/research/m42-r-row-sized-rules.md`).
     pub resident_live_share: bool,
 }
 
@@ -338,15 +341,15 @@ impl Default for SignatureTuning {
             prime31_lane_min_reuse: 4,
             prime64_lane: false,
             prime64_lane_min_reuse: 4,
-            resident_live_share: false,
+            resident_live_share: true,
             small_prime_lane_min_reuse: 0,
             row_reuse: None,
             shared_coefficients: true,
-            sparse_high_degree: false,
+            sparse_high_degree: true,
             syzygy_levels: false,
             table_prefetch: TablePrefetch::Off,
             team_by_work: None,
-            narrow_by_terms: false,
+            narrow_by_terms: true,
         }
     }
 }
