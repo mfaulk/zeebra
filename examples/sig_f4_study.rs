@@ -102,6 +102,8 @@
 //! capped at LIMIT products. It runs after the solve and changes nothing in it. With
 //! `research-sigf4-split` too, `--past-lead LIMIT` adds #1292's `statistics.past_lead`: what plain
 //! reduction makes of each element dominated at birth, by batch degree, each capped at LIMIT products.
+//! `--coprime-stop` (sigf4) turns on #1538's `SignatureTuning::coprime_stop`, which ends the run
+//! once its minimal leads are pairwise coprime and the inputs reduce to zero by them.
 //!
 //! `--basis` prints the reduced basis's SHA-256 (sorted rendered text), which is how two engines'
 //! outputs are compared coefficient for coefficient without holding both in one process. With
@@ -215,6 +217,7 @@ struct Args {
     tail_store: bool,
     early_stop: Option<u64>,
     past_lead: Option<u64>,
+    coprime_stop: bool,
 }
 
 /// The engines that compute a basis independently of Zeebra's F4 and signature engines (#941).
@@ -264,6 +267,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         tail_store: false,
         early_stop: None,
         past_lead: None,
+        coprime_stop: false,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -310,6 +314,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--run-test" => parsed.run_test = true,
             "--row-sketch" => parsed.row_sketch = true,
             "--tail-store" => parsed.tail_store = true,
+            "--coprime-stop" => parsed.coprime_stop = true,
             "--early-stop" => {
                 parsed.early_stop = Some(
                     value()?
@@ -1006,6 +1011,9 @@ fn sig_statistics(s: &SigF4Statistics) -> Json {
         ("max_matrix_columns", size(s.max_matrix_columns)),
         ("elements_added", size(s.elements_added)),
         ("lead_ideal_stop", Json::Bool(s.lead_ideal_stop)),
+        ("coprime_stop", Json::Bool(s.coprime_stop)),
+        ("coprime_stop_checks", size(s.coprime_stop_checks)),
+        ("coprime_stop_products", Json::int(s.coprime_stop_products)),
         ("lead_ideal_complete", Json::Bool(s.lead_ideal_complete)),
         (
             "lead_ideal_handoff_ms",
@@ -2178,6 +2186,7 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                     prime31_lane: args.lane,
                     prime31_lane_min_reuse: args.lane_min_reuse.map_or(0, |n| n as u32),
                     id_terms: args.id_terms,
+                    coprime_stop: args.coprime_stop,
                     syzygy_levels: args.syzygy_levels,
                     interreduction_lane: args.interreduction_lane,
                     ..(SigF4Options::default()).tuning

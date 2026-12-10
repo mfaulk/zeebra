@@ -122,6 +122,12 @@ pub struct SignatureTuning {
     /// conventional F4 over the elements at minimal leads and the inputs, instead of completing
     /// the signature basis. The basis is the same. On by default.
     pub lead_ideal_stop: bool,
+    /// #1538: after a finished signature degree with work left, if the elements at minimal leads
+    /// have pairwise coprime leads, reduce the inputs by them and stop once every input reduces to
+    /// zero. Those elements are then a Gröbner basis of the input ideal, so the basis is the same.
+    /// Checked only when a new minimal lead has arrived; the check's products are counted in
+    /// [`SigF4Statistics::coprime_stop_products`]. Off by default (M42 freezes the defaults).
+    pub coprime_stop: bool,
     /// #1183: reduce each batch in the 31-bit lane (`u32` values, `u64` cells; see
     /// [`crate::linalg::lane`]) when the field is a prime above
     /// [`crate::linalg::lane::MAX_LANE_PRIME`] and below 2^31; ignored otherwise. Every row is
@@ -259,6 +265,7 @@ impl Default for SignatureTuning {
             band_min_sparse_percent: 50,
             check_signatures: false,
             column_scan: true,
+            coprime_stop: false,
             id_terms: true,
             interreduction_lane: false,
             interreduction_team: true,
@@ -580,6 +587,13 @@ pub struct SigF4Statistics {
     pub lead_ideal_stop: bool,
     pub lead_ideal_complete: bool,
     pub lead_ideal_handoff: Duration,
+    /// #1538 ([`SignatureTuning::coprime_stop`]): the run stopped with work queued, its minimal
+    /// leads pairwise coprime and every input reduced to zero by the elements at them; the checks
+    /// that reached the reduction, and the reducer products they spent, none of which is in
+    /// `coefficient_products`.
+    pub coprime_stop: bool,
+    pub coprime_stop_checks: usize,
+    pub coprime_stop_products: u64,
     /// #1076: the handoff [`SignatureResearch::carry`] made, if its boundary was reached.
     #[cfg(feature = "research-sigf4")]
     pub carry: Option<carry::CarryReport>,
