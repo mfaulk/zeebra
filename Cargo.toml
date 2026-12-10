@@ -643,6 +643,13 @@ test = true
 name = "wide_reduction_count"
 test = true
 
+# #1818's attribution of #1801's shape ratio to the accumulator kernel's four per-product costs,
+# at a 4-limb, a 64-bit and a 31-bit prime. Public API only, so it needs no feature.
+# Owner: #1818
+[[example]]
+name = "accumulator_bookkeeping"
+test = true
+
 [[test]]
 name = "cli"
 required-features = ["external-runners"]
