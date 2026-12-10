@@ -9,7 +9,8 @@ public API. Nothing in `src/` changed and no default moved. The ratios are devel
 read at `edd9bf68`, before the prototype existed. Threadripper PRO 5995WX, rustc 1.99.1, the
 crate's `release` profile, `CARGO_INCREMENTAL=0`. **Unpinned, with other sessions building
 (load 9 to 30): every duration is a development figure.** The counts are exact. Records:
-[`research/1801-wide-reduction/`](../../research/1801-wide-reduction/README.md).
+[`research/1801-wide-reduction/`](../../research/1801-wide-reduction/README.md). The commits
+named here are tagged `measured/1801-go-rule`, `-count`, `-control` and `-lane`.
 
 ## 1. The go rule, declared before the count
 
