@@ -629,6 +629,13 @@ name = "table_screen"
 required-features = ["research-table-rounds"]
 test = true
 
+# #1801's count: what a delayed-reduction lane would keep of forward elimination's reductions over
+# a 4-limb prime, on the batches of a live run. Public API only, so it needs no feature.
+# Owner: #1801
+[[example]]
+name = "wide_reduction_count"
+test = true
+
 [[test]]
 name = "cli"
 required-features = ["external-runners"]
