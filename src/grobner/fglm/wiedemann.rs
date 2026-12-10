@@ -425,7 +425,7 @@ pub(super) struct CellsPerWorker;
 
 #[cfg(not(test))]
 impl CellsPerWorker {
-    fn get() -> usize {
+    pub(super) fn get() -> usize {
         CELLS_PER_WORKER
     }
 }
@@ -437,7 +437,7 @@ thread_local! {
 
 #[cfg(test)]
 impl CellsPerWorker {
-    fn get() -> usize {
+    pub(super) fn get() -> usize {
         CELLS_PER_WORKER_OVERRIDE.get()
     }
 
