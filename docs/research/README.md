@@ -42,7 +42,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (272)
+## Notes (273)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -93,6 +93,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Characteristic-two linear algebra: bit-packed GF(2) elimination and Four Russians](characteristic-two-linear-algebra.md) | #777 | adopted. F4 defaults to packed elimination for eligible dense GF(2) batches. |  |
 | [Classical benchmarks: the invariants are externally anchored, the timings are not](classical-benchmarks.md) | #10 | reference. Externally checked classical invariants and limits on timing comparisons. |  |
 | [Classify before direct lex elimination (#417)](classify-before-lex.md) | #417 | adopted. Classify-then-direct-lex remains an explicit solver policy. |  |
+| [Comparand pipelines to one verified point: what msolve and grobx return on the `T-PT1` rows (#1799)](comparand-point-drivers.md) | #1799 | reference. grobx's lex basis reaches a verified point on every `T-PT1` row's field; msolve's parametrization reaches one only on planted MQ at GF(31). The baseline itself is frozen on the bench host (#1764 item 1, #1804). | laptop stage done, 2026-12-09. |
 | [External worker scaling and the target for parallel F4 (#739)](comparand-scaling.md) | #739 | reference. Worker-scaling cohorts and performance targets at matched task boundaries. |  |
 | [The first competitive baseline: where Zeebra leads, lags, and cannot be compared](competitive-baseline.md) | #10 | reference. The historical competitive baseline and the research priorities it informed. |  |
 | [Complete reduction of new pivots in the forward pass, counted against msolve (#1558)](complete-forward-reduction.md) | #1558 | rejected. Complete forward reduction failed to clear the FL-order control. |  |

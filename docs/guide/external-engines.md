@@ -611,6 +611,54 @@ independent: with batches left reduced the autoreduce matrix is 252 x 606 rather
 nothing — #536's budget refuses its pass and it falls back — while the pair is **8.10x**. So
 neither flag could have been decided without the other.
 
+## A comparand's whole route to a verified point (`T-PT1`)
+
+`tools/external/point_pipeline.py` (#1799) runs msolve, grobx or Zeebra from a campaign row to the
+first base-field point the row's verifier accepts, on M41 §1's clock, and writes one
+`point-pipeline-v1` record per attempt. Neither comparand returns a point over GF(p):
+
+| Arm | Returns | Runs at | Mode |
+|---|---|---|---|
+| msolve 0.11.0 | a rational parametrization, x_i = −v_i(t)/d(t) over an eliminant w(t) | p < 1,515,531,529 (its basis alone runs below 2³¹) | default output, `-l 2 -t W -v 2` |
+| grobx 0.202.1 | the reduced lex basis | p < 2⁶⁴ | `order: lex`, `mode: raw`, `exact_reduction: true`: grevlex F4, then FGLM up to D = 65,535 and F4 in lex above |
+| Zeebra | one point | every prime | `m34_matrix --task point --stages` with the tier's admission flags |
+
+The driver does the rest of each comparand's route, timed as stages: the eliminant's roots by
+FLINT's `*_roots` (`flint-primitives-driver`, built by `provision-univariate-primitives.sh`), the
+other coordinates by the parametrization or by back-substitution in the lex basis, the mapping of a
+model's point to the statement's, and the verifier (`tools/permutation_models.py` on a permutation
+row, the original equations otherwise). A row outside an arm's fields is recorded
+`unsupported-field`, not skipped. Every record carries one outcome: `verified-point`,
+`no-base-field-point`, `unsupported-field`, `timeout`, `memory-stop`, or, apart from those,
+`positive-dimensional`, `rejected-point` (a wrong answer; exit 1) and `failure` (exit 2).
+
+```sh
+. tools/external/env.sh
+P=tools/external/point_pipeline.py
+python3 $P capabilities                    # the table above, per T-PT1 family and field
+python3 $P run --arm grobx --row pt-feistel-mimc-r3@w59 --workers 1 --wall-s 1800 \
+  --grobx "$(command -v grobx-driver)" --roots "$(command -v flint-primitives-driver)" >> points.jsonl
+python3 $P run --arm msolve --row ROW --catalog catalog.json --msolve "$(command -v msolve)" \
+  --roots "$(command -v flint-primitives-driver)" >> points.jsonl
+python3 $P run --arm zeebra --row pt-feistel-mimc-r3@w59 --bin "$CARGO_TARGET_DIR/release/examples" \
+  --tier discovery --workers 8 >> points.jsonl
+python3 $P table points.jsonl              # one stage table for every arm
+```
+
+A permutation row is built from its name; a row an example generates (planted MQ, the AIR chain)
+needs `--bin`, `--gamba` or `--air` as `tools/campaign_manifest.py` does, or a `--catalog`. The
+stages are `construction`, `basis`, `conversion` (with `operators`, `sequence` and `dependence`
+where the arm reports them: msolve's `-v 2` FGLM steps, Zeebra's `--stages` FGLM object),
+`extraction`, `reconstruction` and `check`, beside `solve`, the arm's process wall. Zeebra extracts
+inside its call (`search_ns`); its signature route's clocks come with #1680, and a reply's
+`point_stages` object is copied as it stands. Without `--roots` the driver finds roots in Python,
+which is for the tests only. Under `tools/bench-job` the attempt's cgroup bounds memory as well;
+the driver's own wall and RSS poll make the same classes outside it. The tests are
+`tools/test/point-pipeline-test.py`; `ZEEBRA_REQUIRE_POINT_DRIVERS=1` with `ZEEBRA_GROBX_DRIVER`,
+`ZEEBRA_EXAMPLES` and the provisioned msolve and FLINT driver makes their live half mandatory. The
+per-row table and the laptop smoke are
+[`comparand-point-drivers.md`](../research/comparand-point-drivers.md).
+
 ## Zeebra as a subprocess: `zeebra-cli`
 
 `ZeebraCliSolver` (#1316) drives the `zeebra` binary the way `MsolveSolver` drives msolve. It
