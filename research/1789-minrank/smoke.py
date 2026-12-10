@@ -8,7 +8,9 @@ GF(31), GF(32003) and 2^31 - 1, each in the three modellings): the reduced grevl
 (`reduced-basis-v1`) from `m34_matrix --task gb`, from msolve (`-g 2`) and from Singular (`std`),
 which also gives the dimension and quotient dimension; then `m34_matrix --task point`, whose x
 coordinates `tools/minrank_pencil.py` must accept, and must reject with any one coordinate moved.
-A row is ok when every reference that finished agrees with Zeebra and the point checks.
+A row is ok when every reference that finished agrees with Zeebra, Singular's quotient dimension
+is the predicted one, and the point checks. Its `outcome` is `agree`, `harness-shape` (the
+`m34_matrix` build has no instantiation for its variable count) or `fail`; exit 1 on any `fail`.
 No time is recorded: the reads are development runs.
 """
 import argparse
@@ -125,7 +127,10 @@ def main():
         ok = (out['digests_agree'] and out['point'].get('mutations_rejected') is True
               and out['vdim_as_predicted'] is not False)
         out['ok'] = bool(ok)
-        failures += not ok
+        # The harness compiles fixed variable counts per field; a row past them is not a disagreement.
+        out['outcome'] = ('agree' if ok else 'harness-shape' if 'no instantiation' in out['zeebra'].get('error', '')
+                          else 'fail')
+        failures += out['outcome'] == 'fail'
         print(json.dumps(out), flush=True)
     return 1 if failures else 0
 
