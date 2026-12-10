@@ -183,6 +183,19 @@ impl ResourcePolicy {
         self.memory_ceiling - self.live_bytes() - 2 * self.matrix_side_bytes()
     }
 
+    /// Under [`SignatureTuning::resident_live_share`](super::sigf4::SignatureTuning): the
+    /// resident size at which the signature engine's elimination stops, read while the batch
+    /// runs. A sixteenth of the ceiling is left for what is allocated between two reads.
+    pub const fn watched_resident_limit(&self) -> usize {
+        self.memory_ceiling - self.memory_ceiling / 16
+    }
+
+    /// Under the same switch, the resident size a signature batch may start at: the watched
+    /// limit less both matrix sides, which symbolic preprocessing fills between reads.
+    pub const fn watched_batch_limit(&self) -> usize {
+        self.watched_resident_limit() - 2 * self.matrix_side_bytes()
+    }
+
     /// [`FglmOptions::max_operator_bytes`]: an eighth of the ceiling.
     pub const fn operator_bytes(&self) -> usize {
         self.memory_ceiling / 8
@@ -322,9 +335,21 @@ impl ResourcePolicy {
         Some(over.into())
     }
 
+    /// As [`resident_stop`](Self::resident_stop) for a signature batch under
+    /// [`SignatureTuning::resident_live_share`](super::sigf4::SignatureTuning), against
+    /// [`watched_batch_limit`](Self::watched_batch_limit).
+    pub(crate) fn watched_batch_stop(memory_ceiling: Option<usize>) -> Option<F4Error> {
+        let policy = Self::from_memory_ceiling(memory_ceiling?);
+        let over = policy.over_limit(batch_resident_bytes()?, policy.watched_batch_limit())?;
+        Some(over.into())
+    }
+
     /// `resident_bytes` against [`resident_limit`](Self::resident_limit).
     fn over(&self, resident_bytes: usize) -> Option<ResidentOver> {
-        let limit = self.resident_limit();
+        self.over_limit(resident_bytes, self.resident_limit())
+    }
+
+    fn over_limit(&self, resident_bytes: usize, limit: usize) -> Option<ResidentOver> {
         (resident_bytes > limit).then_some(ResidentOver {
             resident_bytes,
             limit,
@@ -368,6 +393,8 @@ const RESIDENT_READ_INTERVAL: Duration = Duration::from_millis(100);
 pub(crate) struct ResidentWatch {
     armed: AtomicBool,
     ceiling: AtomicUsize,
+    /// Reads are held to [`ResourcePolicy::watched_resident_limit`], not the resident limit.
+    elimination: bool,
     /// The first resident size read over the limit; zero until then.
     latched: AtomicUsize,
     clock: OnceLock<Instant>,
@@ -383,6 +410,16 @@ pub(crate) struct ResidentWatch {
 impl ResidentWatch {
     pub(crate) fn new(memory_ceiling: Option<usize>) -> Self {
         let watch = Self::default();
+        watch.arm(memory_ceiling);
+        watch
+    }
+
+    /// The watch a signature batch's elimination reads once its live share is spent (#1759).
+    pub(crate) fn elimination(memory_ceiling: Option<usize>) -> Self {
+        let watch = Self {
+            elimination: true,
+            ..Self::default()
+        };
         watch.arm(memory_ceiling);
         watch
     }
@@ -417,7 +454,16 @@ impl ResidentWatch {
         if !self.armed.load(Ordering::Relaxed) || resident_bytes == 0 {
             return None;
         }
-        self.policy().over(resident_bytes)
+        self.against(resident_bytes)
+    }
+
+    fn against(&self, resident_bytes: usize) -> Option<ResidentOver> {
+        let policy = self.policy();
+        if self.elimination {
+            policy.over_limit(resident_bytes, policy.watched_resident_limit())
+        } else {
+            policy.over(resident_bytes)
+        }
     }
 
     fn policy(&self) -> ResourcePolicy {
@@ -432,7 +478,7 @@ impl ResidentWatch {
         if !self.due() {
             return None;
         }
-        let over = self.policy().over(self.resident_bytes()?)?;
+        let over = self.against(self.resident_bytes()?)?;
         self.latched.store(over.resident_bytes, Ordering::Relaxed);
         Some(over)
     }
@@ -624,7 +670,7 @@ mod tests {
         fglm_to_lex_with_control, fglm_to_lex_with_options, ConversionStrategy, FglmControl,
         FglmError, FglmStage, RECOMMENDED_MAX_QUOTIENT_DIMENSION,
     };
-    use crate::grobner::sigf4::sig_f4_reported;
+    use crate::grobner::sigf4::{sig_f4_reported, SigF4Options};
     use crate::grobner::{
         f4_reported, f4_signature_reported, solve_zero_dimensional_with_options,
         InterreductionRoute, ShippingReason, SigF4Error, SignatureRoute, SolveError, SolveOptions,
@@ -954,6 +1000,119 @@ mod tests {
         assert!(matches!(stop, Err(SigF4Error::Budget(error)) if error == expected));
         let adaptive = with_resident(limit + 1, || f4_reported(&system, GREVLEX, &options).0);
         assert_eq!(adaptive, Err(expected));
+    }
+
+    /// The signature route under a ceiling whose live share its batches pass, with the row and
+    /// column caps lifted so that only the share binds.
+    fn share_bound(ceiling: usize, resident_live_share: bool) -> F4Options {
+        let mut options = F4Options::default().with_memory_ceiling(ceiling);
+        options.limits.max_matrix_rows = usize::MAX;
+        options.limits.max_matrix_columns = usize::MAX;
+        options.signature.resident_live_share = resident_live_share;
+        options
+    }
+
+    /// #1759: with the switch off a spent live share leaves the signature route; with it on the
+    /// same input completes there while the resident size is under the watched limit.
+    #[test]
+    fn test_a_spent_live_share_does_not_stop_a_batch_under_the_watched_limit() {
+        let ceiling = 64 << 10;
+        let system = katsura::<6, Zp32003>();
+        let basis = f4_reported(&system, GREVLEX, &F4Options::default())
+            .0
+            .expect("completes");
+        let (_, off) = with_resident(0, || {
+            f4_signature_reported(&system, GREVLEX, &share_bound(ceiling, false))
+        });
+        assert!(
+            matches!(
+                off.route,
+                SignatureRoute::Shipping(ShippingReason::Fallback(F4Error::TooManyLiveBytes { limit, .. }))
+                    if limit == ceiling / 8
+            ),
+            "{:?}",
+            off.route
+        );
+        for workers in [1, 4] {
+            let mut options = share_bound(ceiling, true);
+            options.parallel.forward = crate::grobner::ParallelForward::Forced { workers };
+            let (on, report) =
+                with_resident(0, || f4_signature_reported(&system, GREVLEX, &options));
+            assert_eq!(report.route, SignatureRoute::Signature, "{workers}");
+            assert_eq!(on.expect("completes"), basis, "{workers}");
+        }
+    }
+
+    /// #1759: with the switch on, a batch past its live share stops on the watched resident
+    /// limit with a memory stop, and the dispatcher leaves the signature route from it.
+    #[test]
+    fn test_a_spent_live_share_stops_on_the_watched_resident_limit() {
+        let ceiling = 64 << 10;
+        let policy = ResourcePolicy::from_memory_ceiling(ceiling);
+        let expected = F4Error::MemoryCeilingExceeded {
+            resident_bytes: OVER,
+            limit: policy.watched_resident_limit(),
+            ceiling,
+        };
+        let system = katsura::<6, Zp32003>();
+        for workers in [1, 4] {
+            let mut options = share_bound(ceiling, true);
+            options.parallel.forward = crate::grobner::ParallelForward::Forced { workers };
+            let (_, report) = stage_over(0, || f4_signature_reported(&system, GREVLEX, &options));
+            assert_eq!(
+                report.route,
+                SignatureRoute::Shipping(ShippingReason::Fallback(expected)),
+                "{workers}"
+            );
+            let direct = SigF4Options {
+                workers,
+                parallel_cascade: workers > 1,
+                memory_ceiling: Some(ceiling),
+                max_live_bytes: Some(policy.live_bytes()),
+                tuning: options.signature,
+                ..SigF4Options::default()
+            };
+            let stop = stage_over(0, || sig_f4_reported(&system, GREVLEX, &direct).0);
+            assert!(
+                matches!(stop, Err(SigF4Error::Budget(error)) if error == expected),
+                "{workers}"
+            );
+        }
+    }
+
+    /// #1759: with the switch on a signature batch may start between the resident limit and the
+    /// watched batch limit, and not above it; with it off the resident limit stands.
+    #[test]
+    fn test_the_watched_batch_limit_replaces_the_resident_limit_under_the_switch() {
+        let ceiling = 1 << 30;
+        let policy = ResourcePolicy::from_memory_ceiling(ceiling);
+        assert!(policy.resident_limit() < policy.watched_batch_limit());
+        assert!(policy.watched_batch_limit() < policy.watched_resident_limit());
+        assert!(policy.watched_resident_limit() < ceiling);
+        let system = katsura::<6, Zp32003>();
+        let between = policy.resident_limit() + 1;
+        let solve = |switch: bool, resident: usize| {
+            let mut options = F4Options::default().with_memory_ceiling(ceiling);
+            options.signature.resident_live_share = switch;
+            with_resident(resident, || {
+                f4_signature_reported(&system, GREVLEX, &options)
+            })
+        };
+        assert!(solve(false, between).0.is_err());
+        assert!(solve(true, between).0.is_ok());
+        // Over the watched batch limit the signature route stops before its first batch, and the
+        // conventional leg the dispatcher hands to stops on its own first read.
+        let over = policy.watched_batch_limit() + 1;
+        let stop = |limit| F4Error::MemoryCeilingExceeded {
+            resident_bytes: over,
+            limit,
+            ceiling,
+        };
+        let (result, report) = solve(true, over);
+        let handed = ShippingReason::Fallback(stop(policy.watched_batch_limit()));
+        assert_eq!(report.route, SignatureRoute::Shipping(handed));
+        let conventional = stop(policy.resident_limit());
+        assert!(matches!(result, Err(SigF4Error::Budget(error)) if error == conventional));
     }
 
     /// The signature engine is held to its own derived row cap, not to ten times conventional

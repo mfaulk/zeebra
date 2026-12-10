@@ -8,7 +8,8 @@
 `rows.json` lists rows as `{"set", "name", "record", "id", "flags", "workers"?}`. One cell is one
 `m34_matrix --catalog RECORD --id ID --workers W --engine ARM` process. With `--first-cpu` it is
 held to W adjacent CPUs by `taskset`, with no reservation: these are development reads. A cell under `--repeat-under` seconds is read three times and its median kept.
-`--extra rules="--row-sized-team ..."` adds a dispatcher arm named `rules` with those flags.
+A forced arm is given a wall of `--forced-factor` times the dispatcher's call at the same count
+(at least 60 s): past that it cannot be the fastest forced arm. `--extra rules="--row-sized-team ..."` adds a dispatcher arm named `rules` with those flags.
 
 The regret of a count is the dispatcher's call over the fastest forced arm at a team of at most
 that count.
@@ -27,11 +28,15 @@ from pathlib import Path
 FORCED = ('sig', 'f4')
 
 
-def attempt(binary, row, arm, engine, workers, extra, first_cpu):
+def attempt(binary, row, arm, engine, workers, extra, first_cpu, wall=None):
     pin = [] if first_cpu is None else ['taskset', '-c', f'{first_cpu}-{first_cpu + workers - 1}']
+    flags = list(row['flags'])
+    at = flags.index('--wall-s') + 1
+    if wall is not None:
+        flags[at] = str(min(int(flags[at]), wall))
+    wall = int(flags[at])
     argv = pin + [binary, '--catalog', row['record'], '--id', row['id'], '--workers', str(workers),
-            '--engine', engine] + row['flags'] + extra
-    wall = next((int(row['flags'][i + 1]) for i, f in enumerate(row['flags']) if f == '--wall-s'), 300)
+                  '--engine', engine] + flags + extra
     started = time.time()
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
@@ -62,19 +67,27 @@ def run(a):
     with open(a.out, 'a') as out:
         for row in rows:
             for workers in [w for w in counts if w in row.get('workers', counts)]:
+                dispatched = None
                 for arm, engine, extra in arms:
                     if arm in row.get('skip', {}).get(str(workers), []):
                         continue
+                    # A forced arm slower than `--forced-factor` times the dispatcher's call at this
+                    # count is not the fastest forced arm, and is stopped there.
+                    wall = None
+                    if arm in FORCED and dispatched is not None:
+                        wall = max(60, int(a.forced_factor * dispatched) + 1)
                     repeats = 1
                     done = 0
                     while done < repeats:
-                        record = attempt(a.binary, row, arm, engine, workers, extra, a.first_cpu)
+                        record = attempt(a.binary, row, arm, engine, workers, extra, a.first_cpu, wall)
                         out.write(json.dumps(record) + '\n')
                         out.flush()
                         done += 1
                         seconds = (record['reply'] or {}).get('seconds')
                         if done == 1 and seconds is not None and seconds < a.repeat_under:
                             repeats = 3
+                        if arm == 'adaptive' and (record['reply'] or {}).get('status') == 'complete':
+                            dispatched = seconds
                     print(row['name'], workers, arm, seconds, file=sys.stderr, flush=True)
 
 
@@ -150,6 +163,19 @@ def tables(a):
                 print(f'| {group} | {name} | {count} | {fmt(mine)} | {where} | {team if team is not None else "–"} '
                       f'| {forced[0]} | {forced[1]} | {best_text} | {fmt(regret)} |')
         print('\nWorst regret by count: ' + ', '.join(f'{c}: {fmt(r)}' for c, r in sorted(worst.items())) + '\n')
+    for dispatcher in dispatchers:
+        print(f'## Team: `{dispatcher}` at each count over its own fastest call at that count or fewer\n')
+        print('| Set | Row | ' + ' | '.join(str(c) for c in counts) + ' | Worst | At |')
+        print('|---|---|' + '--:|' * (len(counts) + 2))
+        for (group, name), row in sorted(table.items()):
+            calls = [seconds(row[(dispatcher, c)]) if (dispatcher, c) in row else None for c in counts]
+            worst, at = None, None
+            for i, call in enumerate(calls):
+                earlier = [x for x in calls[:i + 1] if x is not None]
+                if call is not None and earlier and (worst is None or call / min(earlier) > worst):
+                    worst, at = call / min(earlier), counts[i]
+            print(f'| {group} | {name} | ' + ' | '.join(fmt(c) for c in calls) + f' | {fmt(worst)} | {at} |')
+        print()
     if len(dispatchers) > 1:
         print('## Rows whose route or team differs between dispatcher arms\n')
         print('| Set | Row | Count | ' + ' | '.join(dispatchers) + ' |')
@@ -184,6 +210,7 @@ def main():
     r.add_argument('--workers', default='1,8,16,32')
     r.add_argument('--extra', action='append', default=[])
     r.add_argument('--repeat-under', type=float, default=20.0)
+    r.add_argument('--forced-factor', type=float, default=4.0)
     r.add_argument('--first-cpu', type=int, help='taskset each cell to this CPU and the next W - 1')
     r.set_defaults(run=run)
     t = sub.add_parser('tables')

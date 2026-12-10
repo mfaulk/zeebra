@@ -254,6 +254,34 @@ pub struct SignatureTuning {
     /// [`id_terms`](Self::id_terms), the stage is the serial one. On by default
     /// (`docs/research/1652-parallel-symbolic.md`).
     pub parallel_symbolic: bool,
+    /// #1805, the team sized by the work done and not by the input's variable count. With
+    /// `Some(entries)` the dispatcher gives the signature engine the caller's count on every
+    /// input, and the engine holds its batches to
+    /// [`SIGNATURE_SMALL_TEAM`](dispatch::SIGNATURE_SMALL_TEAM) workers until the run has built
+    /// `entries` matrix entries ([`SigF4Statistics::matrix_entries`]), so a call that stays short
+    /// stays on the small team and a long one leaves it. An input in fewer than
+    /// [`SIGNATURE_MIN_VARIABLES`](dispatch::SIGNATURE_MIN_VARIABLES) variables then goes to the
+    /// shipping F4 only under
+    /// [`SIGNATURE_SMALL_TEAM_TERMS`](dispatch::SIGNATURE_SMALL_TEAM_TERMS) terms. Every basis is
+    /// unchanged. [`SIGNATURE_TEAM_WORK`](dispatch::SIGNATURE_TEAM_WORK) is the measured value.
+    /// `None`, the default until its pinned read (`docs/research/m42-r-row-sized-rules.md`),
+    /// keeps the variable-count rules.
+    pub team_by_work: Option<u64>,
+    /// #1769, the dispatcher's rule for an attempt that is abandoned or lost: do not start the
+    /// signature engine on a sparse input of high degree
+    /// ([`DispatchFeatures::sparse_high_degree`](dispatch::DispatchFeatures::sparse_high_degree)),
+    /// and run conventional F4 from the start
+    /// ([`ShippingReason::SparseHighDegree`](dispatch::ShippingReason::SparseHighDegree)). The
+    /// basis is unchanged. Off by default until its pinned read.
+    pub sparse_high_degree: bool,
+    /// #1759: with a memory ceiling stated, a spent live share does not stop a signature batch.
+    /// From there the batch reads the process's resident size as it runs and stops on
+    /// [`ResourcePolicy::watched_resident_limit`](crate::grobner::ResourcePolicy::watched_resident_limit),
+    /// and a batch may start up to
+    /// [`watched_batch_limit`](crate::grobner::ResourcePolicy::watched_batch_limit). The
+    /// dispatcher falls back from that stop as it does from a spent share. Without a ceiling it
+    /// changes nothing. Off by default until its pinned read.
+    pub resident_live_share: bool,
 }
 
 impl Default for SignatureTuning {
@@ -280,10 +308,13 @@ impl Default for SignatureTuning {
             prime31_lane_min_reuse: 4,
             prime64_lane: false,
             prime64_lane_min_reuse: 4,
+            resident_live_share: false,
             row_reuse: None,
             shared_coefficients: true,
+            sparse_high_degree: false,
             syzygy_levels: false,
             table_prefetch: TablePrefetch::Off,
+            team_by_work: None,
         }
     }
 }
@@ -560,6 +591,9 @@ pub struct SigF4Statistics {
     /// in `coefficient_products`, which counts the redo.
     pub claim_discarded_products: u64,
     /// Reducer multiples built by symbolic preprocessing.
+    /// Matrix entries built over the run's batches: reducer rows, their column lists and the
+    /// targets. The same at every team; [`SignatureTuning::team_by_work`] reads it.
+    pub matrix_entries: u64,
     pub reducer_rows: usize,
     /// Targets that reduced to zero. Only targets are reduced, so this equals `zero_rows`.
     pub reductions_to_zero: usize,

@@ -29,20 +29,37 @@ GUARD = {
 }
 # M40's guard command line: a 300 s wall and the default limits.
 GUARD_FLAGS = ['--wall-s', '300']
-# M41's panel (`m41-a-z0.md`), under the discovery tier's explicit limits. Poseidon2 R_P = 3 has
-# no one-worker read at M41 and is not given one here.
+# M41's panel (`m41-a-z0.md`), under the discovery tier's explicit limits. The two named rows come
+# first. Poseidon2 R_P = 3 has no one-worker read at M41 and is not given one here, and the other
+# five rows are read from 8 workers, where a forced arm fits the session.
+WIDE = [8, 16, 32]
 PANEL = (
-    ('babybear', 'bilinear-4x12-s1', None), ('babybear', 'mq-full-14-s0', None),
-    ('m31', 'mq-dense-20-s20', None), ('goldilocks', 'mq-full-13-s0', None),
-    ('gf31', 'mq-dense-20-s20', None), ('gamba', 'gamba-minrank_d_3_p_2_q_8_r_2-15', None),
+    ('gamba', 'gamba-minrank_d_3_p_2_q_8_r_2-15', None),
     ('goldilocks', 'poseidon2-rf2-rp3-s0', [8, 16, 32]),
+    ('goldilocks', 'mq-full-13-s0', WIDE), ('m31', 'mq-dense-20-s20', WIDE),
+    ('babybear', 'bilinear-4x12-s1', WIDE), ('babybear', 'mq-full-14-s0', WIDE),
+    ('gf31', 'mq-dense-20-s20', WIDE),
 )
+# The forced signature arm stops Poseidon2 R_P = 3 on the tier's live bytes after 420-560 s
+# (`m41-c-stage-table.md`, section 8); the dispatcher's own attempt is that arm, so it is not run
+# twice.
+SKIP = {'goldilocks/poseidon2-rf2-rp3-s0': {str(w): ['sig'] for w in (8, 16, 32)}}
 # Smaller rungs of the two named rows' families, and dense MQ below the panel's.
 RUNGS = (
     ('gamba', 'gamba-minrank_d_3_p_2_q_6_r_2-15'), ('gamba', 'gamba-minrank_d_3_p_2_q_7_r_2-15'),
     ('goldilocks', 'poseidon2-rf2-rp0-s0'), ('goldilocks', 'poseidon2-rf2-rp1-s0'),
     ('goldilocks', 'poseidon2-rf2-rp2-s0'), ('goldilocks', 'mq-full-8-s0'),
     ('goldilocks', 'bilinear-3x3-s1'), ('w59', 'feistel-mimc-r6'), ('w59', 'feistel-mimc-r7'),
+)
+
+
+# Permutation models beside the Poseidon2 ladder at Goldilocks: the second seed, the degree-5 model
+# at 2^31 - 1, the degree-3 model at KoalaBear and Feistel-MiMC, for the sparse high-degree rule.
+PERMUTATION = (
+    ('goldilocks', 'poseidon2-rf2-rp2-s1'), ('m31', 'poseidon2-rf2-rp0-s0'),
+    ('m31', 'poseidon2-rf2-rp2-s0'), ('koalabear', 'poseidon2-rf2-rp0-s0'),
+    ('koalabear', 'poseidon2-rf2-rp2-s0'), ('koalabear', 'poseidon2-rf2-rp3-s0'),
+    ('w59', 'feistel-mimc-r8'), ('w59', 'feistel-mimc-r9'),
 )
 
 
@@ -74,13 +91,16 @@ def main():
                 path.write_text(json.dumps([dict(guard_record(a.bin, field, name), id=row, task='T-GB')]))
             rows.append(dict(set='guard', name=f'{field}/{name}', record=str(path), id=row,
                              flags=GUARD_FLAGS))
-    for group, listed in (('panel', PANEL), ('rung', [(f, n, None) for f, n in RUNGS])):
+    for group, listed in (('panel', PANEL), ('rung', [(f, n, None) for f, n in RUNGS]),
+                          ('permutation', [(f, n, None) for f, n in PERMUTATION])):
         for field, name, workers in listed:
             path = a.campaign / field / name / 'record.json'
             row = dict(set=group, name=f'{field}/{name}', record=str(path),
                        id=json.loads(path.read_text())[0]['id'], flags=tier)
             if workers:
                 row['workers'] = workers
+            if row['name'] in SKIP:
+                row['skip'] = SKIP[row['name']]
             rows.append(row)
     print(json.dumps(rows, indent=1))
 

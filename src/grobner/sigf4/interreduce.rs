@@ -387,7 +387,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // #1655: the stage census clocks each seed on this thread.
         let workers =
             if self.options.interreduction_team && !cfg!(feature = "research-stage-census") {
-                self.options.workers.min(elements)
+                self.team.min(elements)
             } else {
                 1
             };
