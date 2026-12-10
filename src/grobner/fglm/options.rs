@@ -473,6 +473,21 @@ impl FglmOptions {
         }
     }
 
+    /// [`Self::with_memory_ceiling`], with the border batch's closure limits and live-closure
+    /// budget derived from the same ceiling too
+    /// ([`ResourcePolicy::border_batch`](crate::grobner::ResourcePolicy::border_batch), #1778).
+    ///
+    /// Opt-in while M42's baseline is taken; `with_memory_ceiling` alone leaves the border batch
+    /// as it is.
+    pub fn with_border_ceiling(self, bytes: usize) -> Self {
+        let policy = crate::grobner::ResourcePolicy::from_memory_ceiling(bytes);
+        let options = policy.fglm_options(self);
+        Self {
+            border_batch: policy.border_batch(options.border_batch),
+            ..options
+        }
+    }
+
     /// These options with different border-batch limits.
     pub fn with_border_batch(self, border_batch: BorderBatch) -> Self {
         Self {
