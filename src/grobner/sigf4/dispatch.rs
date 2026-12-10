@@ -110,6 +110,16 @@ pub const SIGNATURE_SPARSE_MIN_DEGREE: u64 = 5;
 /// wins 5–10×, hold 100%.
 pub const SIGNATURE_SPARSE_DENSITY: u64 = 100;
 
+/// #1850: under [`SignatureTuning::bilinear_conventional`](super::SignatureTuning::bilinear_conventional)
+/// a bilinear input whose generators hold under this share of the variables on average
+/// (numerator, denominator) goes to the shipping F4
+/// ([`DispatchFeatures::partial_bilinear`]). Between the rows it was fitted on: the
+/// overdetermined Kipnis-Shamir rows hold 0.43-0.60 and conventional F4 won them 5-370x; the seeded
+/// bilinear family holds nearly all its variables per generator and the signature engine won
+/// it up to 11x, and two square Kipnis-Shamir rows hold 0.70-0.75 and the signature engine won
+/// them by up to 1.7x (`docs/research/1850-minrank-dispatch.md`).
+pub const SIGNATURE_BILINEAR_SHARE: (u64, u64) = (2, 3);
+
 /// Which engine the entry point ran, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -153,6 +163,10 @@ pub enum ShippingReason {
     /// the signature engine's attempt on this shape was slower than the shipping F4 on every
     /// measured row and abandoned on the largest.
     SparseHighDegree,
+    /// [`DispatchFeatures::partial_bilinear`] under
+    /// [`SignatureTuning::bilinear_conventional`](super::SignatureTuning::bilinear_conventional)
+    /// (#1850).
+    Bilinear,
     /// The signature engine crossed one of its own size limits, which its signature basis and
     /// matrices can reach before the shipping F4's would, and the shipping F4 was run instead with
     /// the wall budget that remained.
@@ -194,6 +208,15 @@ pub struct DispatchFeatures {
     /// The field has characteristic two and every coefficient of every generator is one. All
     /// arithmetic then stays in GF(2), so every matrix either engine builds has unit entries.
     pub unit_characteristic_two: bool,
+    /// Every nonlinear generator is quadratic, and the appearing variables split into two blocks
+    /// so that every degree-two term is a product of one variable from each block: no square and
+    /// no product inside a block (#1850). Linear and constant terms are free. An affine bilinear
+    /// system is of this shape, and so are the Kipnis-Shamir and support-minors modellings of
+    /// MinRank.
+    pub bilinear: bool,
+    /// The variables each nonzero generator holds, summed over the generators (#1850). Over
+    /// `generators * variables` it is the share of the variables a generator holds on average.
+    pub generator_variables: usize,
 }
 
 impl DispatchFeatures {
@@ -211,6 +234,20 @@ impl DispatchFeatures {
     pub fn sparse_high_degree(&self) -> bool {
         self.min_nonlinear_degree >= SIGNATURE_SPARSE_MIN_DEGREE
             && (self.terms as u64).saturating_mul(SIGNATURE_SPARSE_DENSITY) < self.monomials
+    }
+
+    /// [`bilinear`](Self::bilinear), and a generator holds under
+    /// [`SIGNATURE_BILINEAR_SHARE`] of the variables on average
+    /// ([`generator_variables`](Self::generator_variables)). The Kipnis-Shamir modelling of an
+    /// overdetermined pencil is the shape: each equation holds the pencil's variables and one
+    /// column of the kernel block.
+    pub fn partial_bilinear(&self) -> bool {
+        let (numerator, denominator) = SIGNATURE_BILINEAR_SHARE;
+        self.bilinear
+            && (self.generator_variables as u64).saturating_mul(denominator)
+                < (self.generators as u64)
+                    .saturating_mul(self.variables as u64)
+                    .saturating_mul(numerator)
     }
 }
 
@@ -250,6 +287,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
     let mut covered = [false; N];
     let mut degrees = Vec::with_capacity(generators.len());
     let mut unit = (F::ONE + F::ONE).is_zero();
+    let mut blocks = Blocks::<N>::new();
     let mut features = DispatchFeatures {
         workers,
         field_bits: u32::try_from(8 * std::mem::size_of::<F>()).unwrap_or(u32::MAX),
@@ -263,14 +301,24 @@ pub fn signature_route<const N: usize, F: FiniteField>(
             covered = [true; N];
         }
         unit = unit && p.terms().values().all(|c| *c == F::ONE);
+        let mut holds = [false; N];
         for m in p.terms().keys() {
             let mut support = m.exponents().iter().enumerate().filter(|(_, &e)| e > 0);
-            if let (Some((k, &e)), None) = (support.next(), support.next()) {
-                covered[k] |= u64::from(e) == degree;
+            match (support.next(), support.next()) {
+                (Some((k, &e)), None) => {
+                    covered[k] |= u64::from(e) == degree;
+                    blocks.split &= e != 2;
+                }
+                (Some((a, &1)), Some((b, &1))) if support.next().is_none() => blocks.apart(a, b),
+                _ => {}
             }
-            for (seen, &e) in used.iter_mut().zip(m.exponents()) {
+            for (seen, &e) in holds.iter_mut().zip(m.exponents()) {
                 *seen |= e > 0;
             }
+        }
+        features.generator_variables += holds.iter().filter(|&&h| h).count();
+        for (seen, held) in used.iter_mut().zip(holds) {
+            *seen |= held;
         }
         degrees.push(degree);
         features.max_degree = features.max_degree.max(degree);
@@ -283,6 +331,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
     features.variables = used.iter().filter(|&&u| u).count();
     features.infinity_witness = (0..N).find(|&k| used[k] && !covered[k]);
     features.unit_characteristic_two = unit && features.generators > 0;
+    features.bilinear = blocks.split && features.max_degree == 2;
     features.monomials = degrees
         .iter()
         .map(|&d| monomials_up_to_degree(features.variables, d))
@@ -309,6 +358,8 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Shipping(ShippingReason::WorkerCrossover)
     } else if options.signature.sparse_high_degree && features.sparse_high_degree() {
         SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
+    } else if options.signature.bilinear_conventional && features.partial_bilinear() {
+        SignatureRoute::Shipping(ShippingReason::Bilinear)
     } else {
         SignatureRoute::Signature
     };
@@ -615,6 +666,52 @@ fn shipping<const N: usize, F: FiniteField>(
         result.map(Output::Polynomials).map_err(SigF4Error::Budget),
         Work::Shipping(Box::new(statistics)),
     )
+}
+
+/// #1850: a two-colouring of the variables, built one degree-two term at a time. A union-find
+/// that keeps each variable's parity against its root; `split` turns false at a square or at a
+/// product whose two variables are already in one block.
+struct Blocks<const N: usize> {
+    parent: [usize; N],
+    parity: [bool; N],
+    split: bool,
+}
+
+impl<const N: usize> Blocks<N> {
+    fn new() -> Self {
+        Self {
+            parent: std::array::from_fn(|v| v),
+            parity: [false; N],
+            split: true,
+        }
+    }
+
+    /// The root of `v` and `v`'s parity against it, compressing the path.
+    fn find(&mut self, v: usize) -> (usize, bool) {
+        let (mut root, mut parity) = (v, false);
+        while self.parent[root] != root {
+            parity ^= self.parity[root];
+            root = self.parent[root];
+        }
+        let (mut at, mut along) = (v, parity);
+        while at != root {
+            let (next, step) = (self.parent[at], self.parity[at]);
+            (self.parent[at], self.parity[at]) = (root, along);
+            along ^= step;
+            at = next;
+        }
+        (root, parity)
+    }
+
+    /// `a` and `b` belong to different blocks.
+    fn apart(&mut self, a: usize, b: usize) {
+        let ((ra, pa), (rb, pb)) = (self.find(a), self.find(b));
+        if ra == rb {
+            self.split &= pa != pb;
+        } else {
+            (self.parent[ra], self.parity[ra]) = (rb, pa == pb);
+        }
+    }
 }
 
 mod statistics;
