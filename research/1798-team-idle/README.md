@@ -3,9 +3,9 @@
 The note is
 [`docs/research/m42-t-idle-time-instrument.md`](../../docs/research/m42-t-idle-time-instrument.md).
 
-**Measured at:** Zeebra `9b5317b0`; see the note's header. An unpinned development read beside
-other sessions' builds: it shows that the instrument reads sensibly, and none of its figures is
-a timing record. The count on the workstation rows is #1806's and is not here.
+**Measured at:** Zeebra `9b5317b0` (tag `measured/1798-team-idle`); see the note's header. An
+unpinned development read beside other sessions' builds: it shows that the instrument reads
+sensibly, and none of its figures is a timing record. The count on the workstation rows is #1806's and is not here.
 
 | File | What |
 |---|---|

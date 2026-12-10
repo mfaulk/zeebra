@@ -9,8 +9,9 @@ plus the waits that spin are 0.98–1.01 of the process CPU clock. Each rung ret
 digest in all of its attempts, 54 in all, with and without the recording. Recording moves the
 call by less than this read resolves: −0.3% to +1.3% against a build without the feature,
 inside a 6–12% spread between attempts.
-**Measured at:** Zeebra `9b5317b0`, `m34_matrix` built `--release --locked --features
-research-team-idle` in an empty target directory with `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`;
+**Measured at:** Zeebra `9b5317b0` (tag `measured/1798-team-idle`), `m34_matrix` built
+`--release --locked --features research-team-idle` in an empty target directory with
+`RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`;
 the cost read's `off` arm is the same tree built with `--features research-sigf4`. Threadripper
 PRO 5995WX (64 cores, 8 CCDs, 502 GB), 2026-12-10. **A development read**: unpinned, no
 reservation, beside other sessions' builds (load 9–37, the read's own workers included). Its
