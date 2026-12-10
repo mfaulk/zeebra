@@ -4100,6 +4100,8 @@ mod tests {
                     conversion_bytes: None,
                     wiedemann_workers: 1,
                     border_ceiling: None,
+                    conversion: None,
+                    dense_operator_rule: None,
                     carry: None,
                     task: Task::GrevlexBasis,
                     seed: None,

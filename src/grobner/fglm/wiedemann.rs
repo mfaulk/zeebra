@@ -849,8 +849,8 @@ mod tests {
             assert!(!declines(d, n, c, 16, 16), "D = {d}, a team of 16");
             assert!(!declines(d, n, c, 1, 1), "D = {d}, one border worker");
         }
-        // `pquad-10-1`, which the quarter rule sends to Wiedemann at a regret of 1.39 (#1017).
-        assert!(258_789 < 1_024 * 1_024 / 4);
+        // `pquad-10-1` (c / D^2 = 0.247), which the quarter rule sends to Wiedemann at a regret of
+        // 1.39 (#1017).
         assert!(declines(1_024, 10, 258_789, 1, 16));
         // A chain: one cell a column.
         assert!(!declines(4_096, 4, 4_096, 1, 16));
