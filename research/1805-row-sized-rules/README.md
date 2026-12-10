@@ -25,8 +25,9 @@ figure; the pinned read is #1805's remaining work.
 At 07:08:52Z another session reserved CPUs 8–39. Records that overlapped it are not here (seven
 w59 guard rows of `runs-count`, one panel cell), and `runs-rules-32`, `runs-on` and the
 32-worker cells of `runs-count`'s panel rows were read afterwards on CPUs 0–7 and 40–63, which
-every other session then shared. Compare an arm only with the arms of its own file, except for
-the forced arms of `runs-count`, which the regret tables use throughout.
+every other session then shared. Compare an arm only with the arms of its own file. The
+regret tables set every dispatcher arm beside the forced arms of `runs-count`, so a regret in
+a later file also carries the difference between the sessions.
 
 | File | What |
 |---|---|
@@ -47,6 +48,7 @@ the forced arms of `runs-count`, which the regret tables use throughout.
 | `live` | `--resident-live-share` | the live-share switch alone, under `--memory-ceiling 64G` and no other limit |
 | `on` | `--narrow-by-terms --sparse-high-degree --resident-live-share` | the three switches proposed |
 | `off` | `--engine adaptive` | the dispatcher, interleaved with `rules` or `on` in the same file |
+| `sig-same-session` | `--engine sig` | the forced signature arm interleaved with `on`; named apart so that the tables do not pool it with `sig` |
 
 Guard rows run under M40's command line (a 300 s wall, default limits). Panel rows and rungs run
 under the discovery tier's explicit limits (`tools/campaign_manifest.py flags --tier discovery`).

@@ -4201,7 +4201,6 @@ mod tests {
                     row_reuse: false,
                     adjacent_flat: false,
                     table_prefetch: "off".to_string(),
-                    wiedemann_workers: 1,
                     team_by_work: None,
                     narrow_by_terms: false,
                     sparse_high_degree: false,

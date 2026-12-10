@@ -42,7 +42,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (279)
+## Notes (280)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -242,6 +242,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [M41 F: order conversion and one point at quotient dimension 4,096–19,683 (#1452)](m41-f-conversion-ladder.md) | #1452 | reference. Dense conversion stops at D = 8,192 in operator construction, on memory; the point task stops at D = 16,807 in the Wiedemann scalar sequence, on one thread. | done, 2026-12-09. |
 | [M41 laptop controls for square MQ, planted MQ, bilinear and Katsura conversion (#1443, #1449, #1450, #1452)](m41-laptop-controls.md) | #1443, #1449, #1450, #1452 | reference. |  |
 | [M41 M: per-worker memory at 64 workers (#1735)](m41-m-per-worker-memory.md) | #1735 | rejected. Per-worker state is 1–4% of peak RSS at 64 workers, under the 15% go | done, 2026-12-08. |
+| [M42 R: dispatcher rules sized to the row (#1805)](m42-r-row-sized-rules.md) | #1805 | pending. Three rules are supported by development reads and wait for the pinned | development reads done, 2026-12-10; nothing is a default. |
 | [M42 T: the idle-time instrument (#1798)](m42-t-idle-time-instrument.md) | #1798 | reference. The instrument for package T's count; the count on the workstation rows | done, 2026-12-10. |
 | [M42 W: the Wiedemann route's routing rule, from operation counts (#1233)](m42-w-dense-operator-rule.md) | #1233 | pending: `DenseOperatorRule::OperationCount` is built behind a switch, off by default. On development reads it meets W's adoption gate on every conversion row when the sequence runs on a team, and misses it on Katsura-13 when the team is off. The shipped rule misses it on Katsura-13 by 2.6–3.2× and on Katsura-14 by not completing. | rule and development reads done, 2026-12-10. |
 | [M4GB/M5GB reference comparison on dense overdetermined MQ (#1030)](m4gb-m5gb-reference.md) | #1030 | rejected. The held-out read and mechanism attribution did not support a Zeebra M4GB build. | decided, reject (§8). |
