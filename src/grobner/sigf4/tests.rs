@@ -3515,7 +3515,10 @@ fn test_small_prime_lane_reuse_rule_keeps_the_basis() {
         let (some, _) = lane_batches(&katsura::<7, Zp32003>(), 4, workers);
         assert!(0 < some && some < batches, "{some} of {batches} batches");
         assert_eq!(lane_batches(&noon::<6, Zp32003>(), 4, workers).0, 0);
-        assert_eq!(lane_batches(&katsura::<7, Zp32003>(), u32::MAX, workers).0, 0);
+        assert_eq!(
+            lane_batches(&katsura::<7, Zp32003>(), u32::MAX, workers).0,
+            0
+        );
     }
 }
 

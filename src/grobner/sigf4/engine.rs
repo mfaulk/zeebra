@@ -2335,9 +2335,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // allow, whether or not the reuse rule, which is per worker, admits this batch to it.
         let charged_cell = sized
             .then(|| {
-                (self.options.small_prime_lane.then(F::small_prime_lane).flatten())
-                    .or_else(|| self.options.prime31_lane.then(F::prime31_lane).flatten())
-                    .or_else(|| self.options.prime64_lane.then(F::prime64_lane).flatten())
+                (self
+                    .options
+                    .small_prime_lane
+                    .then(F::small_prime_lane)
+                    .flatten())
+                .or_else(|| self.options.prime31_lane.then(F::prime31_lane).flatten())
+                .or_else(|| self.options.prime64_lane.then(F::prime64_lane).flatten())
             })
             .flatten()
             .map_or(0, |lane| lane.cell_bytes());

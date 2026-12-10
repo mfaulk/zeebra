@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """#1843: the small-prime lane under #1123's entry rule and under the reuse rule, on the laptop.
 
-    run.py inputs STUDY OUTPUT [--gamba DIR] [--set NAME ...]
+    run.py inputs STUDY OUTPUT [--gamba DIR] [--qualify BIN] [--set NAME ...]
     run.py time MATRIX OUTPUT RECORDS --set NAME [--arm A ...] [--workers 1] [--repetitions 3]
-        [--stages] [--row ID ...]
+        [--stages] [--engine adaptive|sig] [--row ID ...]
 
 `inputs` writes one `corpus-instance-v1` catalog per row under OUTPUT/inputs/, from
 `sig_f4_study --generate` (STUDY, built with `research-sigf4`) or, for the two MinRank rows, the
@@ -14,7 +14,9 @@ features) on each row of a set, once per arm and repetition, the arm order rotat
 and appends one JSON line per attempt to RECORDS. Every attempt of a row must return one basis
 digest. `--stages` adds the signature engine's counters (products, targets, batches, lane
 batches) to the reply and its stage clocks cost time, so such a file is a count, not a timing.
-Peak RSS is `/usr/bin/time -l`'s. Laptop clocks are development figures.
+Peak RSS is `/usr/bin/time -l`'s. Laptop clocks are development figures. `--engine sig` with a
+MATRIX built with `research-sigf4-split` is the count pass: the forced signature route, whose
+reply carries `lane_batches`, the work counters and the per-batch split log (entries, products).
 
 Arms:
 - `field`: the default (no small lane);
@@ -52,8 +54,13 @@ REPRO = ([f'mq-dense-15-s15@{f}' for f in ('gf31', 'gf32003')]
                                  'mq-random-9-s9', 'mq-random-11-s11') for f in ('gf32003', 'gf7681')])
 # Held out from the rule: the M35 small-prime panel's families at GF(32003), the panel's
 # development field (`research/1351-small-prime-panel/panel.json`), and #1787's rows.
-PANEL = ['katsura-10@gf32003', 'katsura-11@gf32003', 'eco-10@gf32003', 'eco-11@gf32003',
-         'eco-12@gf32003', 'cyclic-8@gf32003', 'noon-9@gf32003', 'mq-random-12-s12@gf32003']
+# The panel's own rungs are Katsura-11/12, Eco-12/13, Cyclic-7/8, Noon-8/9 and mq-full-11/12-s0
+# (Cyclic-7 and Noon-8 are in REPRO); Chandrasekhar-H has no generator here. The rungs below them
+# are added as unseen scales. `mq-full` rows come from `m33_qualify --input-only` (`--qualify`).
+PANEL = ['katsura-10@gf32003', 'katsura-11@gf32003', 'katsura-12@gf32003', 'eco-10@gf32003',
+         'eco-11@gf32003', 'eco-12@gf32003', 'eco-13@gf32003', 'cyclic-8@gf32003', 'noon-9@gf32003',
+         'mq-random-12-s12@gf32003', 'mq-full-11-s0@gf32003', 'mq-full-12-s0@gf32003']
+QUALIFY = ('mq-full-',)
 GAP = ['mq-dense-18-s18@gf31', 'mq-dense-20-s20@gf31',
        'gamba-minrank_d_3_p_2_q_7_r_2@gf32003', 'gamba-minrank_d_3_p_2_q_8_r_2@gf32003']
 SETS = {'repro': REPRO, 'panel': PANEL, 'gap': GAP}
@@ -92,11 +99,16 @@ def write_inputs(a):
                     raise ValueError(f'{path}: not the admitted fixture')
                 record = campaign_record.gamba_record(path.read_bytes(), fixture, GAMBA_REVISION)
             else:
-                argv = [a.study, '--generate', '--engine', 'f4', '--field', field, '--name', stem,
-                        '--input-only']
+                qualify = stem.startswith(QUALIFY)
+                if qualify and a.qualify is None:
+                    raise SystemExit(f'{row}: needs --qualify BIN')
+                argv = ([a.qualify, '--field', field, '--name', stem, '--input-only'] if qualify else
+                        [a.study, '--generate', '--engine', 'f4', '--field', field, '--name', stem,
+                         '--input-only'])
                 lines = subprocess.run([str(x) for x in argv], cwd=ROOT, check=True, capture_output=True,
                                        text=True, timeout=600).stdout.splitlines()
-                record = campaign_record.record(json.loads(lines[-1]), 'sig_f4_study', revision)
+                record = campaign_record.record(json.loads(lines[-1]),
+                                                'm33_qualify' if qualify else 'sig_f4_study', revision)
             (d / 'catalog.json').write_text(json.dumps([record]) + '\n')
             print(row, record['id'], len(record['variables']), len(record['equations']), flush=True)
 
@@ -113,7 +125,7 @@ def time_rows(a):
     a.records.parent.mkdir(parents=True, exist_ok=True)
     out = a.records.open('a')
     out.write(json.dumps(dict(header=True, zeebra_revision=revision, platform=platform.platform(),
-                              stages=a.stages, matrix_sha256=sha256_file(a.matrix))) + '\n')
+                              stages=a.stages, engine=a.engine, matrix_sha256=sha256_file(a.matrix))) + '\n')
     arms = a.arm or ['field', 'lane', 'entries', 'reuse4']
     rows = a.row or [r for name in a.set for r in SETS[name]]
     digests = {}
@@ -125,7 +137,7 @@ def time_rows(a):
                 record_id = json.loads(catalog.read_text())[0]['id']
                 for arm in order:
                     argv = [a.matrix.resolve(), '--catalog', catalog, '--id', record_id,
-                            '--engine', 'adaptive', '--workers', str(workers),
+                            '--engine', a.engine, '--workers', str(workers),
                             '--wall-s', str(a.wall_s), '--memory-ceiling', '24G', *flags(arm)]
                     if a.stages:
                         argv.append('--stages')
@@ -149,6 +161,7 @@ def main():
     i.add_argument('study', type=Path)
     i.add_argument('output', type=Path)
     i.add_argument('--gamba', type=Path)
+    i.add_argument('--qualify', type=Path, help='m33_qualify, for the mq-full rows')
     i.add_argument('--set', action='append', choices=sorted(SETS))
     t = sub.add_parser('time')
     t.add_argument('matrix', type=Path)
@@ -160,6 +173,7 @@ def main():
     t.add_argument('--workers', default='1')
     t.add_argument('--repetitions', type=int, default=3)
     t.add_argument('--stages', action='store_true')
+    t.add_argument('--engine', default='adaptive', choices=('adaptive', 'sig'))
     t.add_argument('--wall-s', type=int, default=1200)
     a = p.parse_args()
     {'inputs': write_inputs, 'time': time_rows}[a.cmd](a)
