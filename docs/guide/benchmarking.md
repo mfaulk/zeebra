@@ -815,6 +815,28 @@ at or past the best published attack recorded for its model
 `tools/permutation_models.py verify --model MODEL --point X1,X2,...`, which exits 0 for a point
 of the statement, 1 for any other and 2 for a request it cannot read.
 
+### Planted MinRank pencils (#1789)
+
+`tools/minrank_pencil.py` plants a linear-pencil MinRank instance from its name,
+`m<m>-n<n>-k<K>-r<r>-s<seed>@<gf31|gf32003|m31>`: M(x) = M0 + x1 M1 + … + xK MK of size m × n
+with rank M(x\*) = r at a recorded x\*. m and n stay below 15, under every MinRank-based
+signature's matrix side. `tools/minrank_corpus.py` writes each pencil in three modellings as
+`corpus-instance-v1` records, the row `minrank-<ks|minors|sm>-<pencil>`: Kipnis–Shamir, the
+(r + 1)-minors, and support minors. Each states its convention in its record and in the tool's
+docstring, and every modelling names x1..xK first.
+
+```sh
+tools/minrank_corpus.py catalog minrank-sm-m5-n5-k4-r2-s1@gf31 > catalog.json   # m34_matrix --catalog
+tools/minrank_corpus.py ms minrank-sm-m5-n5-k4-r2-s1@gf31 > in.ms               # msolve input
+tools/minrank_corpus.py planted minrank-sm-m5-n5-k4-r2-s1@gf31                  # the planted assignment
+tools/minrank_pencil.py verify --pencil m5-n5-k4-r2-s1@gf31 --point X1,...,XK
+```
+
+`verify` checks rank M(x) ≤ r by elimination on the matrices, sharing no code with the equations;
+it exits 0, 1 or 2 as the permutation verifier does. A point of any modelling is checked by its
+first K coordinates. `research/1789-minrank/smoke.py` runs the small rungs against msolve and
+Singular.
+
 | Tier | Wall | RSS ceiling | Solver admission |
 |---|---:|---:|---|
 | `default` | 30 min | 64 GiB | the library's own limits |
