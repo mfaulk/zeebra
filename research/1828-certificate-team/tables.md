@@ -1,0 +1,24 @@
+| build | row | workers | outcome | route | D | cells | basis_s | conversion_s | sequence_s | reconstruction_s | certificate_s | certificate_share | products | peak_gib | load | basis_sha256 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| before | poseidon2-rf2-rp2-s0 | 1 | complete | Wiedemann | 2401 | 619458 | 40.6 | 5.1 | 3.9 | 0.1 | 1.1 | 22% | 4801 | 4.86 | 12 | c0479e569253 |
+| after | poseidon2-rf2-rp2-s0 | 1 | complete | Wiedemann | 2401 | 619458 | 45.8 | 7.8 | 5.9 | 0.1 | 1.8 | 23% | 4801 | 4.83 | 11 | c0479e569253 |
+| before | poseidon2-rf2-rp2-s0 | 8 | complete | Wiedemann | 2401 | 619458 | 31.3 | 5.9 | 4.3 | 0.1 | 1.5 | 25% | 4801 | 5.03 | 19 | c0479e569253 |
+| after | poseidon2-rf2-rp2-s0 | 2 | complete | Wiedemann | 2401 | 619458 | 39.4 | 2.9 | 2.1 | 0.0 | 0.7 | 23% | 4801 | 4.86 | 27 | c0479e569253 |
+| after | poseidon2-rf2-rp2-s0 | 4 | complete | Wiedemann | 2401 | 619458 | 18.2 | 1.7 | 1.2 | 0.0 | 0.4 | 24% | 4801 | 4.98 | 23 | c0479e569253 |
+| after | poseidon2-rf2-rp2-s0 | 8 | complete | Wiedemann | 2401 | 619458 | 15.1 | 1.4 | 0.9 | 0.0 | 0.4 | 27% | 4801 | 5.09 | 18 | c0479e569253 |
+| after | poseidon2-rf2-rp2-s0 | 10 | complete | Wiedemann | 2401 | 619458 | 15.3 | 1.5 | 1.0 | 0.0 | 0.4 | 28% | 4801 | 5.08 | 16 | c0479e569253 |
+| before | katsura-13 | 8 | complete | Wiedemann | 4096 | 4887884 | 2.0 | 53.9 | 32.0 | 0.1 | 21.4 | 40% | 8191 | 1.53 | 15 | 0db8cc0c4398 |
+| after | katsura-13 | 8 | complete | Wiedemann | 4096 | 4887884 | 1.9 | 11.3 | 7.5 | 0.1 | 3.4 | 30% | 8191 | 1.54 | 16 | 0db8cc0c4398 |
+| after | katsura-13 | 4 | complete | Wiedemann | 4096 | 4887884 | 3.3 | 20.0 | 13.7 | 0.1 | 5.9 | 29% | 8191 | 1.54 | 16 | 0db8cc0c4398 |
+| after | katsura-13 | 2 | complete | Wiedemann | 4096 | 4887884 | 6.1 | 38.1 | 26.5 | 0.1 | 11.1 | 29% | 8191 | 1.60 | 13 | 0db8cc0c4398 |
+| after | katsura-13 | 10 | complete | Wiedemann | 4096 | 4887884 | 1.8 | 14.7 | 9.6 | 0.1 | 4.6 | 31% | 8191 | 1.58 | 10 | 0db8cc0c4398 |
+| after | katsura-13 | 1 | complete | Wiedemann | 4096 | 4887884 | 11.8 | 73.1 | 51.3 | 0.1 | 21.3 | 29% | 8191 | 1.53 | 10 | 0db8cc0c4398 |
+| before | katsura-13 | 8 | complete | Wiedemann | 4096 | 4887884 | 1.9 | 30.2 | 7.5 | 0.1 | 22.2 | 73% | 8191 | 1.53 | 7 | 0db8cc0c4398 |
+| before | katsura-14 | 8 | complete | Wiedemann | 8192 | 19305851 | 16.3 | 293.7 | 95.2 | 0.3 | 195.5 | 67% | 16383 | 5.67 | 8 | ae892d2f132f |
+| after | katsura-14 | 8 | complete | Wiedemann | 8192 | 19305851 | 21.9 | 203.3 | 149.6 | 0.4 | 51.7 | 25% | 16383 | 5.65 | 14 | ae892d2f132f |
+| after | katsura-14 | 10 | complete | Wiedemann | 8192 | 19305851 | 14.8 | 133.9 | 74.3 | 0.3 | 57.8 | 43% | 16383 | 5.72 | 20 | ae892d2f132f |
+| before | poseidon2-rf2-rp2-s0 | 8 | complete | Wiedemann | 2401 | 619458 | 15.4 | 2.0 | 0.8 | 0.0 | 1.1 | 54% | 4801 | 5.32 | 16 | c0479e569253 |
+| after | poseidon2-rf2-rp2-s0 | 8 | complete | Wiedemann | 2401 | 619458 | 22.8 | 5.5 | 3.8 | 0.1 | 1.6 | 29% | 4801 | 5.26 | 14 | c0479e569253 |
+| before | poseidon2-rf2-rp2-s0 | 8 | complete | Wiedemann | 2401 | 619458 | 24.2 | 2.2 | 1.0 | 0.0 | 1.1 | 51% | 4801 | 5.35 | 16 | c0479e569253 |
+| after | poseidon2-rf2-rp2-s0 | 8 | complete | Wiedemann | 2401 | 619458 | 15.3 | 1.3 | 0.8 | 0.0 | 0.4 | 28% | 4801 | 4.95 | 18 | c0479e569253 |
+| after | poseidon2-rf2-rp2-s0 | 1 | complete | Wiedemann | 2401 | 619458 | 59.4 | 5.2 | 4.0 | 0.1 | 1.1 | 21% | 4801 | 4.98 | 16 | c0479e569253 |
