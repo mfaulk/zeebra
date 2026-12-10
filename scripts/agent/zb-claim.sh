@@ -354,7 +354,13 @@ zb_merge_issue_pages() {
       | [ unique_by(.number)[]
           | . as $i
           | ($i.labels.nodes | map(.name)) as $L
-          | select(($L | index($cl)) == null and ($L | index("blocked")) == null)
+          | select(($L | index($cl)) == null)
+          # Blocked is the native blocked-by relationship, not a label (#1810): the summary counts
+          # open blockers only, so an issue returns to the queue when its last blocker closes.
+          # A node without the count is an unreadable page, never an unblocked issue.
+          | ($i.issueDependenciesSummary.blockedBy
+             | if type == "number" then . else error("no dependency summary on an issue node") end) as $open_blockers
+          | select($open_blockers == 0)
           # An open linked PR is a LIVE claim by §4 whether or not the label is
           # still on. §6 tells the finishing agent to drop the label and leave the
           # issue for the PR to close, so keying on the label alone put finished
@@ -412,6 +418,7 @@ zb_orient() {
               number title
               labels(first: 20) { nodes { name } }
               closedByPullRequestsReferences(first: 10) { nodes { state } }
+              issueDependenciesSummary { blockedBy }
               projectItems(first: 5) { nodes {
                 project { number }
                 fieldValueByName(name: \"Priority\") { ... on ProjectV2ItemFieldSingleSelectValue { name } }

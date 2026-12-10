@@ -125,10 +125,19 @@ more than `ZB_ORIENT_MAX_PAGES` pages (default 20), raise it rather than reading
 the failure as an empty tail.
 
 Selection rule: take the highest-priority unclaimed, unblocked issue. Skip
-anything labeled `agent:claimed` unless its lease is stale (§5), anything
-labeled `blocked`, and anything a human has assigned to someone else. Respect
-stated dependencies — several issues name a prerequisite in their body (for
-instance #124 depends on #119, which depends on #122).
+anything labeled `agent:claimed` unless its lease is stale (§5) and anything a
+human has assigned to someone else.
+
+**Blocked is a relationship, not a label (#1810).** `orient` reads GitHub's
+native *blocked by* relationship and leaves out an issue while it has an open
+blocker. The repository used a `blocked` label until 2026-12. The label could
+not say which issue was the prerequisite and did not clear when it closed: of
+the 20 open issues that carried it when it was retired, one had only a closed
+blocker and six had none recorded. The relationship names the blocker, shows a
+*Blocked* indicator on the issue and on its board card, and stops counting a
+blocker once it is closed, so the issue returns to the queue with no one
+touching it. A prerequisite named only in prose, or listed under *Related*,
+blocks nothing: `orient` will offer the issue.
 
 ### 3. Claim it, before writing any code
 
@@ -284,3 +293,19 @@ integrates, unless there is a strong reason not to; the steps are in `docs/guide
 The next agent's orientation is only as good as the state you leave behind. File
 issues for follow-ups, bugs, and scope creep you discover, add them to the board
 explicitly, set Priority, and link parent ↔ sub-issue both ways.
+
+Record every hard prerequisite as a native relationship when you file dependent
+work, and keep the explanatory sentence in the issue body so the two agree:
+
+```bash
+gh issue edit 1806 --add-blocked-by 1804      # #1806 cannot start until #1804 is done
+gh issue edit 1806 --remove-blocked-by 1804
+gh issue view 1806 --json blockedBy,blocking
+```
+
+Sub-issues express the breakdown of a piece of work; *blocked by* expresses the
+order it runs in. A tracker is blocked by nothing merely for having parts. When
+the gate is an owner decision and not an issue, file an `owner-action` issue that
+states the decision and mark the held issues blocked by it: closing it releases
+them. The board's *Blocked* view filters on `is:blocked -status:Done`, and
+`is:blocking` lists the issues holding others up.
