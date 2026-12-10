@@ -144,6 +144,7 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
             start,
             krylov,
             options.measure_stages,
+            options.wiedemann_workers,
             control,
             stats,
             session.as_deref_mut(),
@@ -190,11 +191,14 @@ type Attempt<const N: usize, F> =
     Result<Result<Vec<MultivariatePolynomial<N, F>>, Rejection>, FglmError>;
 
 /// The attempt from Krylov step `start`, where `krylov` holds the sequence's first `start` terms.
+/// Its products run on a team of up to `workers` (#1779).
+#[allow(clippy::too_many_arguments)]
 fn reconstruct<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
     start: usize,
     mut krylov: Krylov<F>,
     measured: bool,
+    workers: usize,
     control: &FglmControl<'_>,
     stats: &mut FglmStatistics,
     mut session: Option<&mut Session<'_, N, F>>,
@@ -213,9 +217,10 @@ fn reconstruct<const N: usize, F: FiniteField>(
                 .collect()
         })
         .collect();
+    let cells = operator.stored_cells() + operator.standard_columns();
+    let blocks = operator.transpose_blocks(product_workers(workers, cells));
     let mut checkpoint = FIRST_CHECKPOINT;
-    let checkpoint_limit =
-        checkpoint_limit(d, operator.stored_cells() + operator.standard_columns());
+    let checkpoint_limit = checkpoint_limit(d, cells);
     // A resumed sequence has passed every early-stop checkpoint up to its length.
     while checkpoint <= start && checkpoint <= checkpoint_limit && checkpoint < 2 * d {
         checkpoint *= 2;
@@ -270,7 +275,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
             }
         }
         if k + 1 < 2 * d {
-            krylov.projection = operator.apply_transpose(&krylov.projection);
+            krylov.projection = operator.apply_transpose_on(&krylov.projection, &blocks);
             stats.wiedemann_products += 1;
         }
     }
@@ -332,6 +337,58 @@ fn reconstruct<const N: usize, F: FiniteField>(
     let lex = MonomialOrder::Lexicographic;
     crate::sorting::sort_by_monomial_descending(&mut result, lex, |p| p.leading_monomial(lex));
     Ok(Ok(result))
+}
+
+/// Operator cells each member of the product's team must have before another member is added:
+/// below twice this, the transpose product stays on the calling thread (#1779).
+///
+/// A member is a thread spawned per product, tens of microseconds, against about 1.5 ns a cell.
+/// Measured on an M-series laptop under load with `transpose_team_timing` (a development figure,
+/// not a bench-host one): 107 thousand cells ran 2.0x faster on 4 members, 534 thousand (the
+/// Poseidon2 R_P = 2 operator's size) 3.9x on 8, and 1.4 million 5.4x on 14; more members than
+/// one per 25–50 thousand cells gave the gain back.
+const CELLS_PER_WORKER: usize = 50_000;
+
+/// The team one transpose product of an operator of `cells` runs on, for `requested` workers.
+fn product_workers(requested: usize, cells: usize) -> usize {
+    requested
+        .min(crate::grobner::f4::options::available_parallelism())
+        .min(cells / CellsPerWorker::get().max(1))
+        .max(1)
+}
+
+/// [`CELLS_PER_WORKER`], which a test may lower on its own thread to put a small operator's
+/// products on a team.
+struct CellsPerWorker;
+
+#[cfg(not(test))]
+impl CellsPerWorker {
+    fn get() -> usize {
+        CELLS_PER_WORKER
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static CELLS_PER_WORKER_OVERRIDE: std::cell::Cell<usize> = const { std::cell::Cell::new(CELLS_PER_WORKER) };
+}
+
+#[cfg(test)]
+impl CellsPerWorker {
+    fn get() -> usize {
+        CELLS_PER_WORKER_OVERRIDE.get()
+    }
+
+    /// Sets the figure on this thread until the guard drops.
+    fn set(cells: usize) -> impl Drop {
+        struct Restore(usize);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                CELLS_PER_WORKER_OVERRIDE.set(self.0);
+            }
+        }
+        Restore(CELLS_PER_WORKER_OVERRIDE.replace(cells))
+    }
 }
 
 /// Sequence length of the first early-stop checkpoint; later ones double it (#1274).
@@ -564,6 +621,7 @@ mod tests {
             0,
             Krylov::new::<2>(vec![F::one(), F::new(2), F::new(3)]),
             false,
+            1,
             &FglmControl::unlimited(),
             &mut FglmStatistics::default(),
             None,
@@ -590,6 +648,7 @@ mod tests {
             0,
             Krylov::new::<2>(vec![F::zero(); 3]),
             false,
+            1,
             &unlimited,
             &mut FglmStatistics::default(),
             None,
@@ -619,6 +678,7 @@ mod tests {
             0,
             Krylov::new::<2>(vec![F::one(), F::new(2), F::new(3), F::new(5)]),
             false,
+            1,
             &FglmControl::unlimited(),
             &mut stats,
             None,
@@ -664,6 +724,7 @@ mod tests {
             0,
             Krylov::new::<2>(projection),
             false,
+            1,
             &FglmControl::unlimited(),
             &mut stats,
             None,
@@ -710,6 +771,55 @@ mod tests {
         assert_eq!(stats.wiedemann_prefix_recurrences, 1);
     }
 
+    // #1779: with the gate lowered so every product runs on the team, the lex basis and every
+    // counter are those of one worker; at the shipped gate this small operator spawns nothing.
+    #[test]
+    fn the_sequence_on_a_team_is_the_serial_sequence() {
+        use crate::grobner::f4::options::available_parallelism;
+        use crate::grobner::fglm::{fglm_to_lex_with_options, BorderBatch, ConversionRoute};
+        use crate::util::team::census::Census;
+        type W = crate::fields::Zp2147483647;
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let source: Vec<MultivariatePolynomial<3, W>> =
+            ["x - y^2 + z", "z - y^3 - 2", "y^150 - y - 1"]
+                .iter()
+                .map(|s| MultivariatePolynomial::parse(s, ["x", "z", "y"]).unwrap())
+                .collect();
+        let source = f4(&source, order).unwrap();
+        // One border-batch worker, so the census counts only the sequence's teams.
+        let options = FglmOptions {
+            conversion_strategy: ConversionStrategy::Wiedemann,
+            border_batch: BorderBatch::recommended().with_workers(1),
+            ..FglmOptions::recommended()
+        };
+        let run = |workers: usize, cells_per_worker: usize| {
+            let _gate = super::CellsPerWorker::set(cells_per_worker);
+            let census = Census::arm(std::time::Duration::ZERO);
+            let (lex, stats) =
+                fglm_to_lex_with_options(&source, order, &options.with_wiedemann_workers(workers))
+                    .unwrap();
+            (lex, stats, census.spawned())
+        };
+        let (serial, serial_stats, spawned) = run(1, 1);
+        assert_eq!(serial_stats.conversion_route, ConversionRoute::Wiedemann);
+        assert_eq!(serial_stats.quotient_dimension, 150);
+        assert_eq!(spawned, 0);
+        for workers in [2, 3, 16] {
+            let (lex, stats, spawned) = run(workers, 1);
+            assert_eq!(lex, serial, "{workers} workers");
+            assert_eq!(stats, serial_stats, "{workers} workers");
+            if available_parallelism() > 1 {
+                assert!(
+                    spawned >= stats.wiedemann_products,
+                    "{workers} workers: {spawned} threads for {} products",
+                    stats.wiedemann_products
+                );
+            }
+        }
+        let (lex, stats, spawned) = run(16, super::CELLS_PER_WORKER);
+        assert_eq!((lex, stats, spawned), (serial, serial_stats, 0));
+    }
+
     // A projection orthogonal to part of a cyclic Krylov space gives a short recurrence that does
     // not annihilate 1: the projection was unlucky, and the route retries.
     #[test]
@@ -724,6 +834,7 @@ mod tests {
             0,
             Krylov::new::<2>(vec![F::one(); 3]),
             false,
+            1,
             &FglmControl::unlimited(),
             &mut stats,
             None,
@@ -739,6 +850,7 @@ mod tests {
             0,
             Krylov::new::<2>(vec![F::zero(); 3]),
             false,
+            1,
             &FglmControl::unlimited(),
             &mut FglmStatistics::default(),
             None,
