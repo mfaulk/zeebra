@@ -15,10 +15,13 @@
 //!   kernel's entry for entry;
 //! - **unit costs**: the shipped step, the lane's multiply-add and the lane's read, each over 256
 //!   cache-resident cells;
-//! - **lane**: the prototype, [`lane_forward`], timed against the shipped kernel with the arms'
-//!   order alternating, and held to the shipped rows entry for entry. Its conversions between
-//!   field elements and Montgomery limbs are clocked apart: the public API reaches limbs only
-//!   through canonical residues, which a kernel inside the library would not pay.
+//! - **lane**: the prototype, [`lane_forward`], held to the shipped rows entry for entry. Its
+//!   conversions between field elements and Montgomery limbs are clocked apart: the public API
+//!   reaches limbs only through canonical residues, which a kernel inside the library would not
+//!   pay;
+//! - **shape**: the control, [`shape_forward`]. The lane's loop with the field's own reduced
+//!   product in it, so the lane's ratio splits into what delaying the reduction buys and what
+//!   the loop's shape buys. The three timed arms rotate their order every repetition.
 //!
 //! The lane arithmetic is [`wide`]: a 9-limb cell, unreduced 8-limb products, and one 5-round
 //! Montgomery reduction per read. Its bound is in `docs/research/bn254-reduction-count.md`.
@@ -469,6 +472,100 @@ impl LanePivot {
     }
 }
 
+/// The control for [`lane_forward`]: the same walk, pivot layout and bookkeeping, with field
+/// cells and the field's reduced product. Returns the rewritten rows and the time spent.
+fn shape_forward<F: FiniteField>(
+    matrix: &SparseMatrix<F>,
+    split: usize,
+) -> (Vec<SparseRow<F>>, Duration) {
+    const NONE: u32 = u32::MAX;
+    struct Pivot<F> {
+        columns: Vec<u32>,
+        values: Vec<F>,
+    }
+    let width = matrix.num_columns();
+    let started = Instant::now();
+    let mut pivot_at = vec![NONE; width];
+    let mut pivots: Vec<Pivot<F>> = Vec::with_capacity(matrix.num_rows());
+    for row in &matrix.rows()[..split] {
+        pivot_at[row.leading_column().expect("a nonzero reducer")] = pivots.len() as u32;
+        let entries = &row.entries()[1..];
+        pivots.push(Pivot {
+            columns: entries.iter().map(|(c, _)| *c as u32).collect(),
+            values: entries.iter().map(|(_, v)| *v).collect(),
+        });
+    }
+    let mut cells = vec![F::zero(); width];
+    let mut finished: Vec<Option<(usize, usize)>> = Vec::new();
+    for row in &matrix.rows()[split..] {
+        let (Some(first), Some(last)) = (row.leading_column(), row.trailing_column()) else {
+            finished.push(None);
+            continue;
+        };
+        for (column, value) in row.entries() {
+            cells[*column] = *value;
+        }
+        let (mut column, mut tail) = (first, last + 1);
+        let mut lead = None;
+        while column < tail {
+            let value = std::mem::replace(&mut cells[column], F::zero());
+            if !value.is_zero() {
+                let slot = pivot_at[column];
+                if slot == NONE {
+                    lead = Some(value);
+                    break;
+                }
+                let pivot = &pivots[slot as usize];
+                let factor = value.prepare_factor();
+                for (target, coefficient) in pivot.columns.iter().zip(&pivot.values) {
+                    cells[*target as usize] -= coefficient.mul_prepared(&factor);
+                }
+                tail = tail.max(pivot.columns.last().map_or(0, |c| *c as usize + 1));
+            }
+            column += 1;
+        }
+        let Some(value) = lead else {
+            finished.push(None);
+            continue;
+        };
+        let scale = (value != F::ONE).then(|| value.inverse());
+        let mut pivot = Pivot {
+            columns: Vec::new(),
+            values: Vec::new(),
+        };
+        for (later, cell) in cells.iter_mut().enumerate().take(tail).skip(column + 1) {
+            let cell = std::mem::replace(cell, F::zero());
+            if !cell.is_zero() {
+                pivot.columns.push(later as u32);
+                pivot.values.push(scale.map_or(cell, |scale| cell * scale));
+            }
+        }
+        pivot_at[column] = pivots.len() as u32;
+        finished.push(Some((column, pivots.len())));
+        pivots.push(pivot);
+    }
+    let lower = finished
+        .into_iter()
+        .map(|row| {
+            let Some((lead, slot)) = row else {
+                return SparseRow::default();
+            };
+            let pivot = &pivots[slot];
+            let mut entries = Vec::with_capacity(pivot.columns.len() + 1);
+            entries.push((lead, F::ONE));
+            entries.extend(
+                pivot
+                    .columns
+                    .iter()
+                    .zip(&pivot.values)
+                    .map(|(c, v)| (*c as usize, *v)),
+            );
+            SparseRow::from_sorted(entries).expect("columns ascend and no entry is zero")
+        })
+        .collect();
+    (lower, started.elapsed())
+}
+
 /// What the prototype spent, the conversions apart from the elimination.
 #[derive(Clone, Copy, Debug, Default)]
 struct LaneTimes {
@@ -664,6 +761,7 @@ struct Census {
     modulus: Modulus,
     count: Count,
     shipped: Duration,
+    shape: Duration,
     lane: LaneTimes,
 }
 
@@ -674,6 +772,7 @@ impl Census {
             modulus: F::modulus(),
             count: Count::default(),
             shipped: Duration::ZERO,
+            shape: Duration::ZERO,
             lane: LaneTimes::default(),
         }
     }
@@ -689,14 +788,22 @@ impl<const N: usize, F: Wide> BatchObserver<N, F> for Census {
         let lower = count_forward(matrix.matrix(), split, &mut self.count);
         let applications = self.count.applications - applications;
         let mut best = Duration::MAX;
+        let mut shape = Duration::MAX;
         let mut lane = LaneTimes {
             convert: Duration::MAX,
             kernel: Duration::MAX,
         };
         for rep in 0..self.reps {
-            // Alternating order, so neither arm always runs on the other's warm cache.
-            for arm in [rep % 2, (rep + 1) % 2] {
-                if arm == 0 {
+            // Rotating order, so no arm always runs on another's warm cache.
+            for arm in [rep % 3, (rep + 1) % 3, (rep + 2) % 3] {
+                if arm == 1 {
+                    let (rows, time) = shape_forward(matrix.matrix(), split);
+                    assert!(
+                        rows[..] == lower[..],
+                        "the control left the shipped kernel's rows"
+                    );
+                    shape = shape.min(time);
+                } else if arm == 0 {
                     let mut shipped = matrix.matrix().clone();
                     let started = Instant::now();
                     let statistics = reduce_rows_against_pivots_with(
@@ -724,6 +831,7 @@ impl<const N: usize, F: Wide> BatchObserver<N, F> for Census {
             }
         }
         self.shipped += best;
+        self.shape += shape;
         self.lane.convert += lane.convert;
         self.lane.kernel += lane.kernel;
     }
@@ -813,8 +921,17 @@ fn run<const N: usize, F: Wide>(
             fl(1.0 - products * costs.field / shipped),
         ),
         ("ceiling", fl(ceiling(count, &costs, shipped))),
+        ("shape_control_ns", Json::nanos(census.shape)),
         ("lane_kernel_ns", Json::nanos(census.lane.kernel)),
         ("lane_convert_ns", Json::nanos(census.lane.convert)),
+        (
+            "ratio_shape_alone",
+            fl(shipped / census.shape.as_secs_f64()),
+        ),
+        (
+            "ratio_delay_alone",
+            fl(census.shape.as_secs_f64() / census.lane.kernel.as_secs_f64()),
+        ),
         (
             "ratio_lane_kernel",
             fl(shipped / census.lane.kernel.as_secs_f64()),
@@ -965,12 +1082,13 @@ mod tests {
         }
     }
 
-    // On a small system the replica and the lane match the shipped rows (asserted per batch) and the
+    // On a small system the replica, the control and the lane match the shipped rows (asserted per
+    // batch in every arm order) and the
     // counters are consistent: every product lands in a read cell, and every multiplier is a read.
     #[test]
     fn test_the_census_counters_are_consistent() {
         for system in ["katsura-4", "mq-dense-4"] {
-            let mut census = Census::new::<Bn254Fr>(2);
+            let mut census = Census::new::<Bn254Fr>(3);
             match system {
                 "katsura-4" => {
                     f4_observed(&katsura::<5, Bn254Fr>(), ORDER, &options(), &mut census).unwrap();
@@ -1003,9 +1121,15 @@ mod tests {
     fn test_the_lane_matches_the_shipped_rows_over_bls12_381() {
         let mut census = Census::new::<Bls12_381Fr>(1);
         f4_observed(&katsura::<5, Bls12_381Fr>(), ORDER, &options(), &mut census).unwrap();
-        f4_observed(&dense_mq::<5, Bls12_381Fr>(5), ORDER, &options(), &mut census).unwrap();
+        f4_observed(
+            &dense_mq::<5, Bls12_381Fr>(5),
+            ORDER,
+            &options(),
+            &mut census,
+        )
+        .unwrap();
         assert!(census.count.applications > 0);
-        assert!(census.lane.kernel > Duration::ZERO);
+        assert!(census.lane.kernel > Duration::ZERO && census.shape > Duration::ZERO);
     }
 
     // The ceiling is the declared formula: no saving is a ceiling of one.
