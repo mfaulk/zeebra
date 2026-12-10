@@ -110,6 +110,10 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, rules: bool) 
         ..F4Options::conventional()
     };
     if !rules {
+        let mut options = options;
+        options.signature.narrow_by_terms = false;
+        options.signature.sparse_high_degree = false;
+        options.signature.resident_live_share = false;
         return options;
     }
     let mut options = options.with_memory_ceiling(1 << 40);

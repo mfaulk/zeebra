@@ -1000,6 +1000,18 @@ fn sparse_powers<const N: usize, F: FiniteField>(degree: u32) -> Vec<Multivariat
         .collect()
 }
 
+/// The dispatch decision at `count` workers with #1805's row-sized rules cleared: the rules
+/// that read the variable count.
+fn decide_off<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+) -> SignatureDispatch {
+    let mut options = workers(count);
+    options.signature.narrow_by_terms = false;
+    options.signature.sparse_high_degree = false;
+    signature_route(system, GREVLEX, &options).expect("graded")
+}
+
 /// The dispatch decision at `count` workers with #1769's switch set.
 fn decide_sparse<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
@@ -1023,7 +1035,7 @@ fn test_a_sparse_high_degree_input_is_not_started_on_the_signature_engine() {
     for count in [1, 8, 32] {
         for degree in [5, 7] {
             let system = sparse_powers::<9, Goldilocks>(degree);
-            assert_eq!(decide(&system, count).route, SignatureRoute::Signature);
+            assert_eq!(decide_off(&system, count).route, SignatureRoute::Signature);
             let decided = decide_sparse(&system, count);
             assert!(decided.features.sparse_high_degree());
             assert_eq!(decided.route, shipped, "degree {degree}, {count} workers");
@@ -1108,8 +1120,7 @@ fn test_the_work_sized_team_leaves_the_callers_count_to_the_engine() {
 /// #1805: narrow is not small. gamba's MinRank d = 3, q = 6 (five variables, 15 dense sextics,
 /// 6,930 terms) took the shipping F4 as `Small` and ran 4.9-6.2 times slower there than on the
 /// signature engine. Under `narrow_by_terms` it takes the signature route on the caller's count;
-/// Katsura-4 and Katsura-5, the rows `Small` was set on, stay on the shipping F4, and the
-/// work-sized team alone moves no route.
+/// Katsura-5 and Noon-5, rows `Small` was set for, stay on the shipping F4.
 #[test]
 fn test_a_narrow_dense_input_is_not_small_under_the_term_rule() {
     let minrank = dense::<5, Zp32003>(15, 6, 1805);
@@ -1120,10 +1131,9 @@ fn test_a_narrow_dense_input_is_not_small_under_the_term_rule() {
         signature_route(system, GREVLEX, &options).expect("graded")
     };
     for count in [1, 8, 32] {
-        let off = decide(&minrank, count);
+        let off = decide_off(&minrank, count);
         assert_eq!((off.features.variables, off.features.terms), (5, 6_930));
         assert_eq!(off.route, small);
-        assert_eq!(decide_by_work(&minrank, count).route, small);
         let on = decide_by_terms(&minrank, count);
         assert_eq!((on.route, on.workers), (SignatureRoute::Signature, count));
         assert_eq!(

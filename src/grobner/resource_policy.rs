@@ -972,6 +972,7 @@ mod tests {
 
     /// Both engines stop before a batch when the process is over the resident limit, the stop is
     /// a memory stop that names the resident size, and the signature route does not fall back.
+    /// The live share is a limit here, not a threshold: `resident_live_share` is cleared.
     #[test]
     fn test_both_engines_stop_on_the_resident_limit() {
         let ceiling = 1 << 30;
@@ -988,7 +989,8 @@ mod tests {
         assert_eq!(expected.stop_kind(), StopKind::Memory);
         assert_eq!(expected.limit_name(), "memory_ceiling");
 
-        let options = F4Options::default().with_memory_ceiling(ceiling);
+        let mut options = F4Options::default().with_memory_ceiling(ceiling);
+        options.signature.resident_live_share = false;
         let (stop, report) = with_resident(limit + 1, || {
             f4_signature_reported(&system, GREVLEX, &options)
         });
@@ -1312,7 +1314,8 @@ mod tests {
 
     /// The signature engine stops at every stop point of final interreduction, in its column
     /// space and in the polynomial fallback a refused column space takes, and the adaptive route
-    /// returns the same stop without falling back.
+    /// returns the same stop without falling back. `resident_live_share` is cleared, so the
+    /// stage stops on the resident limit and not on the watched one.
     #[test]
     fn test_the_signature_engine_stops_in_final_interreduction() {
         let ceiling = 1 << 30;
@@ -1320,6 +1323,10 @@ mod tests {
         let system = katsura::<6, Zp32003>();
         let in_columns = SigF4Options {
             memory_ceiling: Some(ceiling),
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                resident_live_share: false,
+                ..Default::default()
+            },
             ..SigF4Options::default()
         };
         let refused = SigF4Options {
@@ -1339,7 +1346,8 @@ mod tests {
             assert!(stops.iter().all(|stop| *stop == budget), "{:?}", stops);
         }
 
-        let options = F4Options::default().with_memory_ceiling(ceiling);
+        let mut options = F4Options::default().with_memory_ceiling(ceiling);
+        options.signature.resident_live_share = false;
         let (stop, report) = stage_over(0, || f4_signature_reported(&system, GREVLEX, &options));
         assert_eq!(stop, Err(budget));
         assert_eq!(report.route, SignatureRoute::Signature);
