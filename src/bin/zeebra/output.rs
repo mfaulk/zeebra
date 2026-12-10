@@ -1,78 +1,268 @@
 //! Answers in msolve's `-g 2` layout, with every coefficient and exponent written out.
 
-use std::cmp::Ordering;
+use std::{cmp::Ordering, ops::Range};
 
 use zeebra::grobner::{ProbabilisticGuarantee, SeedSource};
 use zeebra::MonomialOrder;
 
-/// One term of a polynomial printed by Zeebra: its coefficient and exponent vector.
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct Term {
-    coefficient: String,
+/// Terms of polynomials printed by Zeebra: coefficients borrowed from the text, and every
+/// exponent vector in one flat vector, `width` to a term, with its total degree beside it.
+///
+/// A basis can run to millions of terms, so nothing here allocates per term or per factor
+/// (#1800).
+struct Terms<'a> {
+    width: usize,
+    variables: &'a [String],
+    /// Each variable's [`name_key`].
+    keys: Vec<Option<u128>>,
+    coefficients: Vec<&'a str>,
     exponents: Vec<u64>,
+    degrees: Vec<u64>,
 }
 
-/// The terms of `text`, as `polynomial_to_string` prints it: `+`-joined `c*x^e*y`, `x*y` or `c`.
-fn terms(text: &str, variables: &[String]) -> Result<Vec<Term>, String> {
-    text.split('+')
-        .map(|term| {
-            let mut coefficient = "1".to_string();
-            let mut exponents = vec![0; variables.len()];
-            for factor in term.trim().split('*') {
-                if factor.chars().all(|c| c.is_ascii_digit()) && !factor.is_empty() {
-                    coefficient = factor.to_string();
+/// A name of at most 15 bytes as one integer, its length in the top byte, so two names are
+/// equal exactly when their keys are. `None` for a longer name, which compares as text.
+fn name_key(name: &[u8]) -> Option<u128> {
+    (name.len() < 16).then(|| {
+        name.iter().fold(0u128, |key, &b| key << 8 | u128::from(b)) | (name.len() as u128) << 120
+    })
+}
+
+/// The decimal number `text` is, if it is one: ASCII digits only, at least one, below `2^64`.
+fn decimal(text: &[u8]) -> Option<u64> {
+    if text.is_empty() {
+        return None;
+    }
+    text.iter().try_fold(0u64, |value, &b| {
+        b.is_ascii_digit()
+            .then(|| value.checked_mul(10)?.checked_add(u64::from(b - b'0')))
+            .flatten()
+    })
+}
+
+impl<'a> Terms<'a> {
+    fn new(variables: &'a [String]) -> Self {
+        Self {
+            width: variables.len(),
+            variables,
+            keys: variables.iter().map(|v| name_key(v.as_bytes())).collect(),
+            coefficients: Vec::new(),
+            exponents: Vec::new(),
+            degrees: Vec::new(),
+        }
+    }
+
+    fn exponents(&self, term: usize) -> &[u64] {
+        &self.exponents[term * self.width..(term + 1) * self.width]
+    }
+
+    /// The index of the variable `name`, looked for from `next` on: factors come in variable
+    /// order, so the next name is usually the next variable.
+    fn variable(&self, name: &str, next: usize) -> Option<usize> {
+        let key = name_key(name.as_bytes());
+        (next..self.width)
+            .chain(0..next)
+            .find(|&at| match (key, self.keys[at]) {
+                (Some(key), Some(theirs)) => key == theirs,
+                _ => self.variables[at] == name,
+            })
+    }
+
+    /// Append the terms of `text`, as `polynomial_to_string` prints it: `+`-joined `c*x^e*y`,
+    /// `x*y` or `c`. Returns the range of the new terms.
+    fn push(&mut self, text: &'a str) -> Result<Range<usize>, String> {
+        let first = self.coefficients.len();
+        for term in text.split('+') {
+            let term = term.trim();
+            let mut coefficient = "1";
+            let base = self.exponents.len();
+            self.exponents.resize(base + self.width, 0);
+            let mut next = 0;
+            // The `*`-separated factors, as `split('*')` gives them, empty ones included.
+            // One pass over each: where it ends, whether it is all digits, and its first `^`.
+            let bytes = term.as_bytes();
+            let mut start = 0;
+            while start <= bytes.len() {
+                let (mut end, mut digits, mut caret) = (start, true, None);
+                while end < bytes.len() && bytes[end] != b'*' {
+                    digits &= bytes[end].is_ascii_digit();
+                    if bytes[end] == b'^' && caret.is_none() {
+                        caret = Some(end);
+                    }
+                    end += 1;
+                }
+                let factor = &term[start..end];
+                if digits && end > start {
+                    coefficient = factor;
+                    start = end + 1;
                     continue;
                 }
-                let (name, exponent) = factor.split_once('^').unwrap_or((factor, "1"));
-                let at = variables
-                    .iter()
-                    .position(|variable| variable == name)
+                let (name, exponent) = match caret {
+                    Some(at) => (&term[start..at], &term[at + 1..end]),
+                    None => (factor, "1"),
+                };
+                start = end + 1;
+                let at = self
+                    .variable(name, next)
                     .ok_or_else(|| format!("unknown variable {:?} in {:?}", name, text))?;
-                exponents[at] += exponent
-                    .parse::<u64>()
-                    .map_err(|_| format!("bad exponent in {:?}", text))?;
+                next = at + 1;
+                self.exponents[base + at] += decimal(exponent.as_bytes())
+                    .ok_or_else(|| format!("bad exponent in {:?}", text))?;
             }
-            Ok(Term {
-                coefficient,
-                exponents,
-            })
-        })
-        .collect()
-}
+            self.coefficients.push(coefficient);
+            self.degrees.push(self.exponents[base..].iter().sum());
+        }
+        Ok(first..self.coefficients.len())
+    }
 
-/// `a` against `b` under `order`.
-fn compare(a: &[u64], b: &[u64], order: MonomialOrder) -> Ordering {
-    match order {
-        MonomialOrder::Lexicographic => a.cmp(b),
-        // Degree first, then the smaller exponent in the last variable that differs is larger.
-        _ => {
-            let degree = |e: &[u64]| e.iter().sum::<u64>();
-            degree(a).cmp(&degree(b)).then_with(|| {
-                a.iter()
-                    .zip(b)
-                    .rev()
-                    .find(|(x, y)| x != y)
-                    .map_or(Ordering::Equal, |(x, y)| y.cmp(x))
-            })
+    /// Term `a` against term `b` under `order`: lex, or degree first and then the smaller
+    /// exponent in the last variable that differs is larger.
+    fn compare(&self, a: usize, b: usize, order: MonomialOrder) -> Ordering {
+        compare_monomials(
+            (self.exponents(a), self.degrees[a]),
+            (self.exponents(b), self.degrees[b]),
+            order,
+        )
+    }
+
+    /// `range`'s term indices, descending under `order`. Zeebra's text is usually in that order
+    /// already, and then nothing is sorted.
+    fn descending(&self, range: Range<usize>, order: MonomialOrder) -> Vec<usize> {
+        let mut indices: Vec<usize> = range.collect();
+        let sorted = indices
+            .windows(2)
+            .all(|pair| self.compare(pair[1], pair[0], order) != Ordering::Greater);
+        if !sorted {
+            indices.sort_by(|&a, &b| self.compare(b, a, order));
+        }
+        indices
+    }
+
+    /// Append the polynomial of these terms as msolve prints it: `1*x^1*y^2+3*y^1+5`.
+    fn render(&self, text: &mut String, terms: &[usize]) {
+        for (at, &term) in terms.iter().enumerate() {
+            if at > 0 {
+                text.push('+');
+            }
+            text.push_str(self.coefficients[term]);
+            for (name, &exponent) in self.variables.iter().zip(self.exponents(term)) {
+                if exponent > 0 {
+                    text.push('*');
+                    text.push_str(name);
+                    text.push('^');
+                    push_decimal(text, exponent);
+                }
+            }
         }
     }
 }
 
-/// One polynomial as msolve prints it: `1*x^1*y^2+3*y^1+5`.
-fn render(terms: &[Term], variables: &[String]) -> String {
-    terms
-        .iter()
-        .map(|term| {
-            let mut text = term.coefficient.clone();
-            for (name, &exponent) in variables.iter().zip(&term.exponents) {
-                if exponent > 0 {
-                    text.push_str(&format!("*{}^{}", name, exponent));
-                }
-            }
-            text
+/// The grevlex tie-break between equal degrees: the smaller exponent in the last variable that
+/// differs is the larger monomial.
+fn reverse_tie(a: &[u64], b: &[u64]) -> Ordering {
+    a.iter()
+        .zip(b)
+        .rev()
+        .find(|(x, y)| x != y)
+        .map_or(Ordering::Equal, |(x, y)| y.cmp(x))
+}
+
+/// Monomial `a` against `b` under `order`, each an exponent vector with its total degree.
+fn compare_monomials(a: (&[u64], u64), b: (&[u64], u64), order: MonomialOrder) -> Ordering {
+    match order {
+        MonomialOrder::Lexicographic => a.0.cmp(b.0),
+        _ => a.1.cmp(&b.1).then_with(|| reverse_tie(a.0, b.0)),
+    }
+}
+
+/// `a` against `b` under `order`.
+#[cfg(test)]
+fn compare(a: &[u64], b: &[u64], order: MonomialOrder) -> Ordering {
+    let degree = |e: &[u64]| e.iter().sum::<u64>();
+    compare_monomials((a, degree(a)), (b, degree(b)), order)
+}
+
+/// One basis element as msolve prints it, with its leading monomial to sort the basis by.
+struct Element {
+    text: String,
+    leading: Vec<u64>,
+    degree: u64,
+}
+
+impl Element {
+    /// Parse `text`, put its terms in descending order and render them.
+    fn render(text: &str, variables: &[String], order: MonomialOrder) -> Result<Self, String> {
+        let mut terms = Terms::new(variables);
+        let range = terms.push(text)?;
+        let sorted = terms.descending(range, order);
+        let mut rendered = String::with_capacity(2 * text.len() + 2);
+        terms.render(&mut rendered, &sorted);
+        let leading = sorted[0];
+        Ok(Self {
+            text: rendered,
+            leading: terms.exponents(leading).to_vec(),
+            degree: terms.degrees[leading],
         })
-        .collect::<Vec<_>>()
-        .join("+")
+    }
+}
+
+/// Below this many bytes of basis text a single thread renders it: a worker costs more to start.
+const PARALLEL_RENDER_BYTES: usize = 1 << 20;
+
+/// [`Element::render`] on every element, on up to `threads` workers (#1800): elements render
+/// independently, and each worker takes the next unclaimed one.
+fn render_elements(
+    elements: &[String],
+    variables: &[String],
+    order: MonomialOrder,
+    threads: usize,
+) -> Result<Vec<Element>, String> {
+    let bytes: usize = elements.iter().map(String::len).sum();
+    let workers = threads.min(elements.len());
+    if workers <= 1 || bytes < PARALLEL_RENDER_BYTES {
+        return elements
+            .iter()
+            .map(|element| Element::render(element, variables, order))
+            .collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut done: Vec<(usize, Result<Element, String>)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(element) = elements.get(at) else {
+                            return mine;
+                        };
+                        mine.push((at, Element::render(element, variables, order)));
+                    }
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().expect("a render worker panicked"))
+            .collect()
+    });
+    done.sort_unstable_by_key(|(at, _)| *at);
+    done.into_iter().map(|(_, element)| element).collect()
+}
+
+/// Append `value` in decimal, without the formatting machinery.
+fn push_decimal(text: &mut String, mut value: u64) {
+    let mut digits = [0u8; 20];
+    let mut at = digits.len();
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    text.push_str(std::str::from_utf8(&digits[at..]).expect("ASCII digits"));
 }
 
 /// A bracketed list, one element per line, closed by `]:`.
@@ -127,6 +317,7 @@ pub fn basis(
     characteristic: &str,
     order: MonomialOrder,
     guarantee: Option<&ProbabilisticGuarantee>,
+    threads: usize,
 ) -> Result<String, String> {
     basis_with(
         elements,
@@ -135,6 +326,7 @@ pub fn basis(
         order,
         Vec::new(),
         guarantee,
+        threads,
     )
 }
 
@@ -146,6 +338,7 @@ pub fn elimination(
     eliminated: &[String],
     characteristic: &str,
     guarantee: Option<&ProbabilisticGuarantee>,
+    threads: usize,
 ) -> Result<String, String> {
     basis_with(
         elements,
@@ -154,6 +347,7 @@ pub fn elimination(
         MonomialOrder::GradedReverseLexicographic,
         vec![("eliminated variables", eliminated.join(", "))],
         guarantee,
+        threads,
     )
 }
 
@@ -165,6 +359,7 @@ pub fn saturation(
     by: &str,
     characteristic: &str,
     guarantee: Option<&ProbabilisticGuarantee>,
+    threads: usize,
 ) -> Result<String, String> {
     basis_with(
         elements,
@@ -173,20 +368,24 @@ pub fn saturation(
         MonomialOrder::GradedReverseLexicographic,
         vec![("saturated by", by.trim().to_string())],
         guarantee,
+        threads,
     )
 }
 
 /// Whether no term of `element` involves any of the first `count` variables.
 pub fn free_of_first(element: &str, variables: &[String], count: usize) -> Result<bool, String> {
-    Ok(terms(element, variables)?
-        .iter()
-        .all(|term| term.exponents[..count].iter().all(|&e| e == 0)))
+    let mut terms = Terms::new(variables);
+    let range = terms.push(element)?;
+    Ok(range
+        .into_iter()
+        .all(|term| terms.exponents(term)[..count].iter().all(|&e| e == 0)))
 }
 
 /// The exponent vector of a monomial as `monomial_to_string` prints it, such as `x^2*y` or `1`.
 pub fn exponents(monomial: &str, variables: &[String]) -> Result<Vec<u64>, String> {
-    match terms(monomial, variables)?.as_slice() {
-        [term] => Ok(term.exponents.clone()),
+    let mut terms = Terms::new(variables);
+    match terms.push(monomial)?.len() {
+        1 => Ok(terms.exponents(0).to_vec()),
         _ => Err(format!("{:?} is not a monomial", monomial)),
     }
 }
@@ -285,16 +484,10 @@ fn basis_with(
     order: MonomialOrder,
     extra: Vec<(&'static str, String)>,
     guarantee: Option<&ProbabilisticGuarantee>,
+    threads: usize,
 ) -> Result<String, String> {
-    let mut parsed = elements
-        .iter()
-        .map(|element| {
-            let mut terms = terms(element, variables)?;
-            terms.sort_by(|a, b| compare(&b.exponents, &a.exponents, order));
-            Ok(terms)
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    parsed.sort_by(|a, b| compare(&a[0].exponents, &b[0].exponents, order));
+    let mut parsed = render_elements(elements, variables, order, threads)?;
+    parsed.sort_by(|a, b| compare_monomials((&a.leading, a.degree), (&b.leading, b.degree), order));
 
     let (title, order_name) = match order {
         MonomialOrder::Lexicographic => (
@@ -311,7 +504,6 @@ fn basis_with(
         1 => "1 element".to_string(),
         n => format!("{} elements sorted by increasing leading monomials", n),
     };
-    let rendered: Vec<String> = parsed.iter().map(|t| render(t, variables)).collect();
     let mut fields = vec![
         ("field characteristic", characteristic.to_string()),
         ("variable order", variables.join(", ")),
@@ -320,7 +512,18 @@ fn basis_with(
     fields.extend(extra);
     fields.push(("length of basis", length));
     fields.extend(guarantee_fields(guarantee));
-    Ok(header(title, &fields) + &list(&rendered))
+    // `list`'s layout, written straight into the answer: one buffer for the whole basis.
+    let mut text = header(title, &fields);
+    text.reserve(parsed.iter().map(|e| e.text.len() + 2).sum::<usize>() + 4);
+    text.push('[');
+    for (at, element) in parsed.iter().enumerate() {
+        if at > 0 {
+            text.push_str(",\n");
+        }
+        text.push_str(&element.text);
+    }
+    text.push_str("]:\n");
+    Ok(text)
 }
 
 /// The univariate eliminant in the last variable.
@@ -330,16 +533,19 @@ pub fn eliminant(
     characteristic: &str,
     guarantee: Option<&ProbabilisticGuarantee>,
 ) -> Result<String, String> {
-    let mut terms = terms(element, variables)?;
-    terms.sort_by(|a, b| b.exponents.cmp(&a.exponents));
-    let degree = terms.first().map_or(0, |t| t.exponents.iter().sum::<u64>());
+    let mut terms = Terms::new(variables);
+    let range = terms.push(element)?;
+    let sorted = terms.descending(range, MonomialOrder::Lexicographic);
+    let degree = sorted.first().map_or(0, |&t| terms.degrees[t]);
+    let mut rendered = String::new();
+    terms.render(&mut rendered, &sorted);
     let mut fields = vec![
         ("field characteristic", characteristic.to_string()),
         ("variable", variables.last().cloned().unwrap_or_default()),
         ("degree", degree.to_string()),
     ];
     fields.extend(guarantee_fields(guarantee));
-    Ok(header("Univariate eliminant data", &fields) + &list(&[render(&terms, variables)]))
+    Ok(header("Univariate eliminant data", &fields) + &list(&[rendered]))
 }
 
 /// Points over the base field, each in the declared variable order.
@@ -376,6 +582,7 @@ mod tests {
             "7",
             MonomialOrder::GradedReverseLexicographic,
             None,
+            1,
         )
         .unwrap();
         assert_eq!(
@@ -416,6 +623,7 @@ mod tests {
             "5",
             MonomialOrder::Lexicographic,
             None,
+            1,
         )
         .unwrap();
         assert!(out.contains("#length of basis:      1 element\n"));
@@ -458,6 +666,64 @@ mod tests {
         assert!(!unit.contains("quotient dimension"));
     }
 
+    // #1800: a basis past the parallel threshold prints the same bytes on one worker or four,
+    // its terms given out of order and its elements out of leading-monomial order.
+    #[test]
+    fn test_parallel_rendering_prints_the_serial_bytes() {
+        let variables = names(&["x", "y", "z"]);
+        let elements: Vec<String> = (0..300u64)
+            .rev()
+            .map(|k| {
+                let mut terms = vec![format!("x^{}", 40 + k)];
+                for at in 0..300u64 {
+                    let (a, b, c) = ((at * 7 + k) % 13, (at * 5) % 11, at % 17);
+                    terms.push(format!("{}*x^{}*y^{}*z^{}", 1 + (at * k) % 97, a, b, c));
+                }
+                terms.reverse();
+                terms.join("+")
+            })
+            .collect();
+        assert!(elements.iter().map(String::len).sum::<usize>() > PARALLEL_RENDER_BYTES);
+        for order in [
+            MonomialOrder::GradedReverseLexicographic,
+            MonomialOrder::Lexicographic,
+        ] {
+            let serial = basis(&elements, &variables, "101", order, None, 1).unwrap();
+            let parallel = basis(&elements, &variables, "101", order, None, 4).unwrap();
+            assert!(serial == parallel, "{:?}", order);
+        }
+    }
+
+    // #1800: the one-pass parser reads what `split` did: names that prefix one another, factors
+    // out of variable order, a repeated variable, and the two errors.
+    #[test]
+    fn test_terms_parse_every_factor_shape() {
+        let variables = names(&["x1", "x10", "x11", "y"]);
+        let mut terms = Terms::new(&variables);
+        let range = terms.push("7*x10^12*x1+x11*y^3*x1+x10*x10+5").unwrap();
+        let read: Vec<(&str, &[u64])> = range
+            .map(|t| (terms.coefficients[t], terms.exponents(t)))
+            .collect();
+        assert_eq!(
+            read,
+            vec![
+                ("7", &[1, 12, 0, 0][..]),
+                ("1", &[1, 0, 1, 3][..]),
+                ("1", &[0, 2, 0, 0][..]),
+                ("5", &[0, 0, 0, 0][..]),
+            ]
+        );
+        assert_eq!(terms.degrees, vec![13, 5, 2, 0]);
+        let long = names(&["a_very_long_variable_name", "b"]);
+        assert_eq!(
+            exponents("b*a_very_long_variable_name^2", &long).unwrap(),
+            vec![2, 1]
+        );
+        for bad in ["z", "x1^", "x1^a", "x1*", "x1^99999999999999999999"] {
+            assert!(Terms::new(&variables).push(bad).is_err(), "{:?}", bad);
+        }
+    }
+
     #[test]
     fn test_elimination_names_what_it_eliminated() {
         let out = elimination(
@@ -466,6 +732,7 @@ mod tests {
             &names(&["x"]),
             "32003",
             None,
+            1,
         )
         .unwrap();
         assert!(out.contains("#variable order:       y, z\n"), "{}", out);

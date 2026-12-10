@@ -42,6 +42,48 @@ pub(crate) fn positions_descending<const N: usize>(
     positions
 }
 
+/// As [`positions_descending`], with each monomial's place in a lex, graded lex or grevlex order
+/// packed into one `u128` when its exponents fit, so a comparison is one integer comparison: the
+/// sort that prints a basis of millions of terms (#1800). Any other order, or exponents too wide
+/// to pack, sorts as [`positions_descending`] does. The monomials must be distinct.
+pub(crate) fn positions_descending_packed<const N: usize>(
+    monomials: &[Monomial<N>],
+    order: MonomialOrder,
+) -> Vec<u32> {
+    let graded = match order {
+        MonomialOrder::Lexicographic => false,
+        MonomialOrder::GradedLexicographic | MonomialOrder::GradedReverseLexicographic => true,
+        _ => return positions_descending(monomials, order),
+    };
+    let width = |largest: u64| (u64::BITS - largest.leading_zeros()).max(1);
+    let largest = monomials.iter().flat_map(|m| m.exponents()).max();
+    let bits = width(largest.map_or(0, |&e| u64::from(e)));
+    let degree_bits = if graded {
+        width(monomials.iter().map(Monomial::degree).max().unwrap_or(0))
+    } else {
+        0
+    };
+    if (N as u64) * u64::from(bits) + u64::from(degree_bits) > 128 {
+        return positions_descending(monomials, order);
+    }
+    let top = (1u128 << bits) - 1;
+    let key = |monomial: &Monomial<N>| -> u128 {
+        let exponents = monomial.exponents().iter().map(|&e| u128::from(e));
+        let degree = u128::from(monomial.degree());
+        match order {
+            MonomialOrder::Lexicographic => exponents.fold(0, |key, e| key << bits | e),
+            MonomialOrder::GradedLexicographic => exponents.fold(degree, |key, e| key << bits | e),
+            // Equal degrees: the smaller exponent in the last variable that differs is larger.
+            _ => exponents
+                .rev()
+                .fold(degree, |key, e| key << bits | (top - e)),
+        }
+    };
+    let mut keyed: Vec<(u128, u32)> = monomials.iter().map(key).zip(0..).collect();
+    keyed.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    keyed.into_iter().map(|(_, position)| position).collect()
+}
+
 /// Sorts a polynomial's terms descending by monomial.
 pub(crate) fn sort_terms_descending<const N: usize, F>(
     terms: &mut [(Monomial<N>, F)],
@@ -182,6 +224,7 @@ mod tests {
                 let positions = positions_descending(&monomials, order);
                 let got: Vec<_> = positions.iter().map(|&p| monomials[p as usize]).collect();
                 assert_eq!(got, expected);
+                assert_eq!(positions_descending_packed(&monomials, order), positions);
 
                 let carried: Vec<_> = positions
                     .iter()
@@ -212,5 +255,33 @@ mod tests {
             [3, 1, 4, 0, 2]
         );
         assert!(positions_by_key(&[]).is_empty());
+    }
+
+    /// #1800: the packed keys order as the order does, at the widest exponents that still pack,
+    /// past them (the fallback), and at fourteen variables.
+    #[test]
+    fn test_packed_positions_match_the_order_at_every_width() {
+        let mut rng = StdRng::seed_from_u64(1800);
+        for order in ORDERS {
+            for largest in [1u32, 2, 255, 256, 65_535, 1 << 20, u32::MAX] {
+                let mut monomials: Vec<Monomial<14>> = (0..200)
+                    .map(|_| {
+                        Monomial::new(&[0; 14].map(|_: u32| match rng.gen_range(0..4) {
+                            0 => largest,
+                            1 => 0,
+                            _ => rng.gen_range(0..=largest.min(3)),
+                        }))
+                    })
+                    .collect();
+                let mut seen = std::collections::HashSet::new();
+                monomials.retain(|m| seen.insert(*m));
+                assert_eq!(
+                    positions_descending_packed(&monomials, order),
+                    positions_descending(&monomials, order),
+                    "{} with exponents to {largest}",
+                    order.name()
+                );
+            }
+        }
     }
 }

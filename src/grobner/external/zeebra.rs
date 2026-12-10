@@ -575,6 +575,8 @@ fn solve<const N: usize, F: KnownOrder>(
 
     // The invariants a cross-library check compares, extracted from the basis Zeebra returned.
     // Leading monomials are the initial ideal, which is what two correct reduced bases share.
+    // #1800: the text the contract answers in is its own stage, outside `basis`.
+    let at = Instant::now();
     let leading: Vec<String> = basis
         .iter()
         .map(|polynomial| polynomial.leading_monomial(order))
@@ -586,6 +588,7 @@ fn solve<const N: usize, F: KnownOrder>(
         .iter()
         .map(|polynomial| polynomial_to_string(polynomial, names, order))
         .collect();
+    stages.push(("text".to_string(), at.elapsed()));
 
     match task {
         Task::ReducedGrobnerBasis | Task::LexBasis => {
@@ -780,6 +783,7 @@ fn solve_parsed<const N: usize, F: KnownOrder>(
     let compiled: [&str; N] = names.try_into().map_err(|_| RunFailure::Incomplete {
         detail: "no compiled dimension, which `supports` should have refused".into(),
     })?;
+    let at = Instant::now();
     let generators = system
         .iter()
         .map(|text| {
@@ -789,7 +793,11 @@ fn solve_parsed<const N: usize, F: KnownOrder>(
             })
         })
         .collect::<Result<Vec<MultivariatePolynomial<N, F>>, _>>()?;
-    Ok(solve(&generators, &compiled, task, order, f4, fglm))
+    let parse = at.elapsed();
+    let mut solved = solve(&generators, &compiled, task, order, f4, fglm);
+    // #1800: building the ring's polynomials from the text, outside every engine stage.
+    solved.stages.insert(0, ("parse".to_string(), parse));
+    Ok(solved)
 }
 
 // Const-generic widths require one match arm per built-in instantiation.

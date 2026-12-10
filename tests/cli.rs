@@ -747,3 +747,104 @@ fn test_wide_field_points_budgets_and_refusals() {
     assert_eq!(stopped.status.code(), Some(3), "{:?}", stopped);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Chandrasekhar-H 6 at GF(65521), a prime served at run time, as #1351's panel writes it.
+const CHANDRASEKHAR_H_6: &str = "H1,H2,H3,H4,H5,H6
+65521
+47042+18479*H1+64501*H1*H6+64331*H1*H5+64093*H1*H4+63736*H1*H3+63141*H1*H2+61951*H1^2,
+47042+18479*H2+63736*H2*H6+63481*H2*H5+63141*H2*H4+62665*H2*H3+61951*H2^2+60761*H1*H2,
+28563+36958*H3+60761*H3*H6+60166*H3*H5+59401*H3*H4+58381*H3^2+56953*H2*H3+54811*H1*H3,
+5042+60479*H4+61237*H4*H6+60761*H4*H5+60166*H4^2+59401*H3*H4+58381*H2*H4+56953*H1*H4,
+5057+60464*H5+22681*H5*H6+18397*H5^2+13161*H4*H5+6616*H3*H5+63722*H2*H5+52502*H1*H5,
+58815+6706*H6+26251*H6^2+22681*H5*H6+18397*H4*H6+13161*H3*H6+6616*H2*H6+63722*H1*H6
+";
+
+/// Eleven variables whose names prefix one another (`x1`, `x10`, `x11`).
+fn prefixed_names() -> String {
+    let names: Vec<String> = (1..=11).map(|i| format!("x{}", i)).collect();
+    let mut system: Vec<String> = (1..=10)
+        .map(|i| format!("x{}-{}*x{}*x11-{}", i, i + 1, i + 1, i))
+        .collect();
+    system.push("x11^3+x10*x11+3".to_string());
+    format!("{}\n32003\n{}\n", names.join(","), system.join(",\n"))
+}
+
+// #1800: the bytes the command line prints, pinned before its rendering was rewritten: every task
+// that renders a basis, at a built-in prime, a prime served at run time and a wide field, with
+// names that prefix one another and a probabilistic header. A changed digest is a changed output.
+#[test]
+fn test_the_printed_answers_are_pinned_byte_for_byte() {
+    use zeebra::fields::BN254_FR_MODULUS_DECIMAL as BN254;
+    let corpus = |name: &str, p: u64| input_file(&instance(name, p, GREVLEX).expect("corpus"));
+    let k6 = corpus("katsura-6", REFERENCE_CHARACTERISTIC);
+    let k5 = corpus("katsura-5", REFERENCE_CHARACTERISTIC);
+    let h6 = CHANDRASEKHAR_H_6.to_string();
+    let lex: &[&str] = &["--task", "lex"];
+    let cases: [(&str, String, &[&str]); 14] = [
+        ("katsura-6 gb", k6.clone(), &[]),
+        ("katsura-6 lex", k6.clone(), lex),
+        ("katsura-6 eliminant", k6, &["--task", "eliminant"]),
+        (
+            "cyclic-5 gb",
+            corpus("cyclic-5", REFERENCE_CHARACTERISTIC),
+            &[],
+        ),
+        (
+            "mq-random-6 gb",
+            corpus("mq-random-6", SMALL_PRIME_CHARACTERISTIC),
+            &[],
+        ),
+        ("chandrasekhar-h-6 gb", h6.clone(), &[]),
+        ("chandrasekhar-h-6 lex", h6, lex),
+        ("x1..x11 gb", prefixed_names(), &[]),
+        ("x1..x11 lex", prefixed_names(), lex),
+        (
+            "katsura-5 eliminate",
+            k5.clone(),
+            &["--task", "eliminate", "--eliminate", "2"],
+        ),
+        (
+            "katsura-5 saturate",
+            k5.clone(),
+            &["--task", "saturate", "--by", "x1*x2-1"],
+        ),
+        (
+            "katsura-5 probabilistic",
+            k5,
+            &["--probabilistic", "--seed", "7"],
+        ),
+        ("bn254 gb", wide_quadrics(BN254), &[]),
+        ("bn254 lex", wide_quadrics(BN254), lex),
+    ];
+    // The SHA-256 of each case's standard output, printed by `main` at `1cff7272`.
+    let pinned = [
+        "926b991d6f07d032087989698d63487265f341aab1fc9a706e0d9758f2b223bc",
+        "15957ffdc1936815d254397aef22a8c23f7de7b8f38346c2ae293719f3c7d968",
+        "9fb07fce9ed412a3ecb771670c9ca596b969ce2c5aa3ca828edb3790dde2489a",
+        "69d9f7b99b53772a6ffe14a5c52bbc69bc0a7633f0084a5a9d7812445894893a",
+        "54f3224fbdc79f51a3d7474fdfee618663fda94a2548ae935cdfa10177ff3547",
+        "280047687bae346cee0fa4c6c423ced16c17b18515095209732ddeb33a79c9f8",
+        "f04533986de7998cc6681a9028ae00548b76b7d1d0be6ccb09d7eaaae9addf08",
+        "3e425e574afcfbeba4c921c44dd6fcea6736317b7944264fcf10c8888ad4b08a",
+        "38f084173fc3cd0b917824f52b43ab84d1198f9cbb243e50f00f1f667112fafa",
+        "1f80c6bfb73bb3ba878659eec3f9cecf341bf1d8d1bad3a9049e5aa1fa484311",
+        "762d7c374139af969e78a307b5fa62cb9f7a87d803fa8b9b82207445d70f197c",
+        "c897b8658979708437808c065324ec56c7325d8669b3a2ec9725610eb11aa84c",
+        "78c64946648b57634813ff434731b57a384eb4ecb07a731c4ded96e7d4b3a4f5",
+        "7fbc1f1afd624c03a26b2e646a7a60c69a73c991a2a74ded9869bda1a78564f1",
+    ];
+    let dir = scratch("pinned");
+    let mut differ = Vec::new();
+    for (at, ((label, text, extra), expected)) in cases.iter().zip(pinned).enumerate() {
+        let path = dir.join(format!("{}.ms", at));
+        std::fs::write(&path, text).expect("input file");
+        let mut arguments = vec!["-t", "1", "-f", path.to_str().unwrap()];
+        arguments.extend_from_slice(extra);
+        let digest = zeebra::util::sha256_hex(stdout(&zeebra(&arguments)).as_bytes());
+        if digest != expected {
+            differ.push(format!("{} ({}): {}", label, path.display(), digest));
+        }
+    }
+    assert!(differ.is_empty(), "{:#?}", differ);
+    let _ = std::fs::remove_dir_all(dir);
+}
