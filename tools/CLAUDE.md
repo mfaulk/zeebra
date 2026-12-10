@@ -13,6 +13,7 @@ a new script: most needs already have one.
 | Describe the CPU a run saw | `cpu-context.sh`, `bench-clock.sh`, `bench-isolation-audit.sh` |
 | Statistics over attempts; campaign manifests and records | `bench_stats.py`, `campaign_manifest.py`, `campaign_record.py`, `bench_campaign.py` |
 | A reduced-round permutation model: equations, or checking a point | `permutation_corpus.py` (it refuses a rung past the recorded published attack), `permutation_models.py verify` |
+| A planted MinRank pencil: Kipnis–Shamir, minors or support-minors equations, or checking a point | `minrank_corpus.py` (catalog, msolve input, planted assignment), `minrank_pencil.py verify` |
 | Install or drive another engine | `external/provision*.sh`, `external/env.sh`, the `external/*-driver` crates |
 | What a diff makes CI run | `ci-scope.sh`; research feature sets are in `ci-research.sh` |
 | Repository checks | `check-agent-authorship.sh`, `check-measurement-provenance.sh`, `check-driver-profiles.py`, `check-research-features.py`, `changelog.py check`, `research-index.py --check` |
