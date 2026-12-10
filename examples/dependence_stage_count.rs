@@ -24,7 +24,12 @@
 //! ```text
 //! cargo run --release --example dependence_stage_count -- 11 12
 //! cargo run --release --example dependence_stage_count -- --workers 16 13
+//! cargo run --release --example dependence_stage_count -- --read 1,8,16 12 13
 //! ```
+//!
+//! `--read` is the build's development read instead of the count: one conversion per listed
+//! `FglmOptions::dependence_workers`, each asserted to return the first one's lex basis and
+//! counters, with the stage's clock.
 //!
 //! A row is named by its variable count, as `docs/research/m41-f-conversion-ladder.md` names it:
 //! `13` is Katsura in 13 variables, `D = 4,096`. `--workers` sets the team that builds the
@@ -221,16 +226,19 @@ fn seconds(d: Duration) -> f64 {
     d.as_secs_f64()
 }
 
-fn count<const N: usize>(workers: usize) {
+/// The row's grevlex basis and the seconds it took.
+fn source<const N: usize>() -> (Vec<MultivariatePolynomial<N, F>>, Duration) {
     let system = katsura::<N, F>();
     let start = Instant::now();
     let f4_options = F4Options::default().with_live_budget::<F>(BASIS_BYTES);
     let (source, _) =
         f4_with_options(&system, SOURCE, &f4_options).expect("the grevlex basis completes");
-    let basis_time = start.elapsed();
+    (source, start.elapsed())
+}
 
-    // The recommended construction and storage, which are what the ladder's rows ran, with the
-    // budgets lifted: the presets stop at D = 4,096 and at 20 million reducer entries.
+/// The recommended construction and storage, which are what the ladder's rows ran, with the
+/// budgets lifted: the presets stop at D = 4,096 and at 20 million reducer entries.
+fn options(workers: usize) -> FglmOptions {
     let mut options = FglmOptions {
         conversion_strategy: ConversionStrategy::Classical,
         max_quotient_dimension: usize::MAX,
@@ -248,6 +256,63 @@ fn count<const N: usize>(workers: usize) {
         ..BorderBatch::recommended()
     }
     .with_workers(workers);
+    options
+}
+
+/// The build's read: the conversion at each dependence team size, against the first.
+fn read<const N: usize>(workers: usize, teams: &[usize]) {
+    let (source, basis_time) = source::<N>();
+    println!(
+        "row=katsura-{N} field=2^64-353 operator-workers={workers} basis_s={:.3}",
+        seconds(basis_time)
+    );
+    let mut reference = None;
+    for &team in teams {
+        let options = options(workers).with_dependence_workers(team);
+        let start = Instant::now();
+        let (lex, statistics) =
+            fglm_to_lex_with_options(&source, SOURCE, &options).expect("the conversion completes");
+        let call = start.elapsed();
+        let counters = (
+            statistics.quotient_dimension,
+            statistics.candidates_considered,
+            statistics.candidates_pruned,
+            statistics.candidates_dependent,
+            statistics.candidates_independent,
+            statistics.span_row_operations,
+            statistics.target_basis_elements,
+        );
+        let dependence = seconds(statistics.timings.dependence);
+        let (first, ratio) = match &reference {
+            None => {
+                reference = Some((lex, counters, dependence));
+                (dependence, 1.0)
+            }
+            Some((reference_lex, reference_counters, first)) => {
+                assert_eq!(
+                    &lex, reference_lex,
+                    "the lex basis differs at {team} workers"
+                );
+                assert_eq!(
+                    &counters, reference_counters,
+                    "counters differ at {team} workers"
+                );
+                (*first, dependence / first)
+            }
+        };
+        println!(
+            "D={} dependence_workers={team} call_s={:.3} dependence_s={dependence:.3} \
+             ratio_to_first={ratio:.3} first_s={first:.3} lex_and_counters=equal",
+            counters.0,
+            seconds(call),
+        );
+    }
+    println!();
+}
+
+fn count<const N: usize>(workers: usize) {
+    let (source, basis_time) = source::<N>();
+    let options = options(workers);
 
     let start = Instant::now();
     let (shipped_basis, shipped) =
@@ -435,6 +500,7 @@ fn count<const N: usize>(workers: usize) {
 
 fn main() {
     let mut workers = 8usize;
+    let mut teams: Option<Vec<usize>> = None;
     let mut rows: Vec<usize> = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -443,6 +509,13 @@ fn main() {
                 .next()
                 .and_then(|value| value.parse().ok())
                 .expect("--workers takes a count");
+        } else if arg == "--read" {
+            let list = args.next().expect("--read takes worker counts");
+            teams = Some(
+                list.split(',')
+                    .map(|team| team.parse().expect("--read takes worker counts"))
+                    .collect(),
+            );
         } else {
             rows.push(arg.parse().expect("a row is a Katsura variable count"));
         }
@@ -450,16 +523,24 @@ fn main() {
     if rows.is_empty() {
         rows = vec![8, 9];
     }
+    macro_rules! row {
+        ($n:literal) => {
+            match &teams {
+                Some(teams) => read::<$n>(workers, teams),
+                None => count::<$n>(workers),
+            }
+        };
+    }
     for row in rows {
         match row {
-            6 => count::<6>(workers),
-            7 => count::<7>(workers),
-            8 => count::<8>(workers),
-            9 => count::<9>(workers),
-            10 => count::<10>(workers),
-            11 => count::<11>(workers),
-            12 => count::<12>(workers),
-            13 => count::<13>(workers),
+            6 => row!(6),
+            7 => row!(7),
+            8 => row!(8),
+            9 => row!(9),
+            10 => row!(10),
+            11 => row!(11),
+            12 => row!(12),
+            13 => row!(13),
             other => panic!("no Katsura row in {other} variables: 6 to 13 are compiled in"),
         }
     }

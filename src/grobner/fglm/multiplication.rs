@@ -183,6 +183,59 @@ impl<F: FiniteField> MultiplicationOperator<F> {
         result
     }
 
+    /// Entries `rows` of [`Self::apply`]'s result. Each is `v`'s dot product with one row of the
+    /// matrix, independent of the others, which is what lets [`Self::apply_on`] split them.
+    fn apply_rows(&self, v: &[F], rows: Range<usize>) -> Vec<F> {
+        let mut result = vec![F::zero(); rows.len()];
+        for (coefficient, column) in v.iter().zip(&self.columns) {
+            if coefficient.is_zero() {
+                continue;
+            }
+            match column {
+                Column::Standard(k) => {
+                    if rows.contains(k) {
+                        result[*k - rows.start] += *coefficient;
+                    }
+                }
+                // Ascending by index, so the block's entries are one contiguous run.
+                Column::Sparse(entries) => {
+                    let from = entries.partition_point(|(k, _)| *k < rows.start);
+                    for (k, value) in entries[from..].iter().take_while(|(k, _)| *k < rows.end) {
+                        result[*k - rows.start] += *coefficient * *value;
+                    }
+                }
+                Column::Dense(values) => {
+                    for (slot, value) in result.iter_mut().zip(&values[rows.clone()]) {
+                        *slot += *coefficient * *value;
+                    }
+                }
+            }
+        }
+        result
+    }
+
+    /// [`Self::apply`] with the result's entries in `workers` contiguous blocks, each on its own
+    /// member of one team, the calling thread included (#1779). Every entry accumulates the same
+    /// terms in the same order as the serial product, so the result is the same at every team
+    /// size. One worker, or a field that cannot prove `Send + Sync`, runs on the calling thread.
+    ///
+    /// # Panics
+    /// If `v` is not of length [`Self::dimension`].
+    pub(super) fn apply_on(&self, v: &[F], workers: usize) -> Vec<F> {
+        let dimension = self.dimension();
+        let blocks = workers.clamp(1, dimension.max(1));
+        if blocks == 1 {
+            return self.apply(v);
+        }
+        assert_eq!(v.len(), dimension, "coordinate vector has wrong dimension");
+        let job = ApplyJob {
+            operator: self,
+            v,
+            blocks,
+        };
+        F::run_concurrent(job).unwrap_or_else(|_| self.apply(v))
+    }
+
     /// Apply the transpose without materializing a dense matrix.
     pub(super) fn apply_transpose(&self, v: &[F]) -> Vec<F> {
         assert_eq!(
@@ -390,6 +443,33 @@ impl<F: FiniteField> ConcurrentJob<F> for TransposeJob<'_, F> {
             self.operator.dimension(),
             "blocks cover the columns"
         );
+        product
+    }
+}
+
+/// One forward product's row blocks, shared out by [`MultiplicationOperator::apply_on`].
+struct ApplyJob<'a, F: FiniteField> {
+    operator: &'a MultiplicationOperator<F>,
+    v: &'a [F],
+    blocks: usize,
+}
+
+impl<F: FiniteField> ConcurrentJob<F> for ApplyJob<'_, F> {
+    type Output = Vec<F>;
+
+    fn run(self) -> Vec<F>
+    where
+        F: Send + Sync,
+    {
+        let dimension = self.operator.dimension();
+        let parts = crate::util::team::run(self.blocks, |index| {
+            let rows = index * dimension / self.blocks..(index + 1) * dimension / self.blocks;
+            self.operator.apply_rows(self.v, rows)
+        });
+        let mut product = Vec::with_capacity(dimension);
+        for part in parts {
+            product.extend(part.unwrap_or_else(|payload| std::panic::resume_unwind(payload)));
+        }
         product
     }
 }
@@ -775,6 +855,46 @@ mod tests {
         assert!(empty
             .apply_transpose_on(&[], &empty.transpose_blocks(4))
             .is_empty());
+    }
+
+    // #1779: the forward product split into row blocks on a team is the serial product at every
+    // team size, and a team of `b` blocks spawns `b - 1` threads.
+    #[test]
+    fn test_apply_on_a_team_is_the_serial_product() {
+        use crate::util::team::census::Census;
+        let dimension = 37;
+        let columns: Vec<Option<Vec<(usize, F)>>> = (0..dimension)
+            .map(|j| match j % 4 {
+                0 => None,
+                1 => Some(Vec::new()),
+                2 => Some(vec![((j * 5) % dimension, F::new(j as u64 + 1))]),
+                _ => Some(
+                    (0..dimension)
+                        .filter(|k| (j + k) % 3 != 0)
+                        .map(|k| (k, F::new((j * k) as u64 + 3)))
+                        .collect(),
+                ),
+            })
+            .collect();
+        // Zeros among the coefficients, which the product skips.
+        let v: Vec<F> = (0..dimension)
+            .map(|k| F::new(if k % 5 == 0 { 0 } else { k as u64 * 11 + 2 }))
+            .collect();
+        for storage in STORAGES {
+            let op = operator(dimension, &columns, storage);
+            let serial = op.apply(&v);
+            for workers in [0, 1, 2, 3, 7, dimension, 2 * dimension] {
+                let census = Census::arm(std::time::Duration::ZERO);
+                assert_eq!(
+                    op.apply_on(&v, workers),
+                    serial,
+                    "{storage:?}, {workers} workers"
+                );
+                assert_eq!(census.spawned(), workers.clamp(1, dimension) - 1);
+            }
+        }
+        let empty = operator(0, &[], OperatorStorage::Adaptive);
+        assert!(empty.apply_on(&[], 4).is_empty());
     }
 
     // #1779's gate measurement: the transpose product's time per call at each team size, on

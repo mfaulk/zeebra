@@ -28,6 +28,7 @@ use crate::{
             checkpoint::Session,
             incremental_span::IncrementalSpan,
             statistics::{FglmMemory, FglmStatistics},
+            wiedemann::product_workers,
             ConversionStrategy, FglmControl, FglmError, FglmOptions, FglmStage, QuotientAlgebra,
             QuotientStatistics, SAFE_POINT_STRIDE,
         },
@@ -330,7 +331,7 @@ fn convert<const N: usize, F: FiniteField>(
         return Err(stop);
     }
 
-    let mut span = IncrementalSpan::new(dimension);
+    let mut span = IncrementalSpan::on_team(dimension, options.dependence_workers);
     let mut accepted_monomials: Vec<Monomial<N>> = Vec::new();
     let mut accepted_vectors: Vec<Vec<F>> = Vec::new();
     let mut relations: Vec<MultivariatePolynomial<N, F>> = Vec::new();
@@ -361,6 +362,12 @@ fn convert<const N: usize, F: FiniteField>(
 
         let vector = match origin {
             Origin::Identity => algebra.one(),
+            Origin::Multiple { variable, accepted } if options.dependence_workers > 1 => {
+                let operator = algebra.operator(variable);
+                let cells = operator.stored_cells() + operator.standard_columns();
+                let members = product_workers(options.dependence_workers, cells);
+                operator.apply_on(&accepted_vectors[accepted], members)
+            }
             Origin::Multiple { variable, accepted } => {
                 algebra.multiply_by_variable(variable, &accepted_vectors[accepted])
             }
@@ -1557,6 +1564,71 @@ mod tests {
 
         assert_eq!(statistics.quotient_dimension, 4);
         assert_eq!(converted, f4(&generators, TARGET).expect("within limits"));
+    }
+
+    // #1779: with the dependence stage on a team, the lex basis and every counter are the serial
+    // walk's at each team size; at the shipped gate these small quotients spawn nothing.
+    #[test]
+    fn test_the_dependence_stage_on_a_team_is_the_serial_walk() {
+        use crate::grobner::{
+            f4::options::available_parallelism,
+            fglm::{
+                wiedemann::{CellsPerWorker, CELLS_PER_WORKER},
+                BorderBatch,
+            },
+        };
+        use crate::util::team::census::Census;
+
+        fn check<const N: usize>(name: &str, generators: &[MultivariatePolynomial<N, F>]) {
+            let order = MonomialOrder::GradedReverseLexicographic;
+            let source = f4(generators, order).expect("within limits");
+            // One border-batch worker, so the census counts only the dependence stage's teams.
+            let options = FglmOptions {
+                conversion_strategy: ConversionStrategy::Classical,
+                border_batch: BorderBatch::recommended().with_workers(1),
+                ..FglmOptions::recommended()
+            };
+            let run = |workers: usize, cells_per_worker: usize| {
+                let _gate = CellsPerWorker::set(cells_per_worker);
+                let census = Census::arm(Duration::ZERO);
+                let (lex, statistics) = fglm_to_lex_with_options(
+                    &source,
+                    order,
+                    &options.with_dependence_workers(workers),
+                )
+                .expect("convertible");
+                (lex, statistics, census.spawned())
+            };
+            let (serial, serial_statistics, spawned) = run(1, 1);
+            assert_eq!(spawned, 0, "{name}");
+            assert_eq!(
+                serial,
+                f4(generators, TARGET).expect("within limits"),
+                "{name}"
+            );
+            for workers in [2, 3, 16] {
+                let (lex, statistics, spawned) = run(workers, 1);
+                assert_eq!(lex, serial, "{name}, {workers} workers");
+                assert_eq!(statistics, serial_statistics, "{name}, {workers} workers");
+                if available_parallelism() > 1 {
+                    assert!(spawned > 0, "{name}, {workers} workers spawned nothing");
+                }
+            }
+            let (lex, statistics, spawned) = run(16, CELLS_PER_WORKER);
+            assert_eq!(
+                (lex, statistics, spawned),
+                (serial, serial_statistics, 0),
+                "{name}"
+            );
+        }
+
+        check("katsura-5", &katsura::<5, F>());
+        check("cyclic-5", &cyclic::<5, F>());
+        // Not in shape position, so the walk emits relations in more than the last variable.
+        check(
+            "not-shape",
+            &parse(&["x^2 - 1", "y^2 - 1", "z - 1"], ["x", "y", "z"]),
+        );
     }
 }
 
