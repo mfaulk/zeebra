@@ -40,6 +40,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -371,26 +372,34 @@ def supervise(argv, wall_s, rss_bytes, stdout, stderr, poll_s=0.25):
     start = time.monotonic_ns()
     with open(stdout, 'wb') as out, open(stderr, 'wb') as err:
         child = subprocess.Popen(argv, stdout=out, stderr=err, start_new_session=True)
-    peak, stop, status, usage = 0, None, None, None
-    while True:
-        pid, status, usage = os.wait4(child.pid, os.WNOHANG)
-        if pid:
-            break
-        peak = max(peak, rss_of(child.pid))
-        elapsed = (time.monotonic_ns() - start) / 1e9
-        if stop is None and rss_bytes and peak > rss_bytes:
-            stop = 'memory-stop'
-        elif stop is None and elapsed > wall_s:
-            stop = 'timeout'
-        if stop:
-            os.killpg(child.pid, signal.SIGKILL)
-            _, status, usage = os.wait4(child.pid, 0)
-            break
-        time.sleep(min(poll_s, max(0.001, wall_s - elapsed)) if elapsed < 1 else poll_s)
-    child.returncode = os.waitstatus_to_exitcode(status)
+    state = dict(peak=0, stop=None)
+    done = threading.Event()
+
+    def watch():
+        # The watcher samples and stops; the caller blocks in wait4, so the wall is not rounded
+        # to the sampling period.
+        while not done.wait(poll_s):
+            state['peak'] = max(state['peak'], rss_of(child.pid))
+            if rss_bytes and state['peak'] > rss_bytes:
+                state['stop'] = 'memory-stop'
+            elif (time.monotonic_ns() - start) / 1e9 > wall_s:
+                state['stop'] = 'timeout'
+            if state['stop']:
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                return
+
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    _, status, usage = os.wait4(child.pid, 0)
     wall = time.monotonic_ns() - start
+    done.set()
+    watcher.join()
+    child.returncode = os.waitstatus_to_exitcode(status)
     scale = 1 if platform.system() == 'Darwin' else 1024
-    return stop, child.returncode, wall, max(peak, usage.ru_maxrss * scale)
+    return state['stop'], child.returncode, wall, max(state['peak'], usage.ru_maxrss * scale)
 
 
 # --- Arms -----------------------------------------------------------------------------------
