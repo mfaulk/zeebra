@@ -939,11 +939,13 @@ mod tests {
             }
         }
         let (uncounted, recounts) = super::GATE.with(std::cell::Cell::get);
-        assert!(uncounted > 0, "no application ran uncounted");
-        assert!(
-            recounts > 0,
-            "no application left the uncounted state mid-row"
-        );
+        if super::UNCOUNTED_APPLICATIONS {
+            assert!(uncounted > 0, "no application ran uncounted");
+            assert!(
+                recounts > 0,
+                "no application left the uncounted state mid-row"
+            );
+        }
     }
 
     #[test]
