@@ -755,6 +755,45 @@ independent ones. At the commit above, all 32 classical fixtures tried match `m3
 Reimer 5–9, Cyclic 7–10, Eco 10, 12, 13 and 15, and Katsura 10, 12 and 15, each at 32003 and
 2³¹ − 1. The corpus is GPL-3.0, so do not commit its fixtures, or catalogs made from them, here.
 
+#### Idle thread-seconds by stage (#1798)
+
+`call_cpu_ns ÷ call_ns` (*Stage clocks above one worker*, above) is one occupancy figure a call. A build with
+`--features research-team-idle` takes `--team-idle` on the `sig` and `adaptive` arms and adds `team_idle`
+(`sigf4::team_idle`): for each stage the calling thread passed through, its wall, the
+seat-seconds of the threads spawned beside it, and the seconds every thread spent in each wait.
+
+```sh
+cargo build --release --features research-team-idle --example m34_matrix
+m34_matrix --catalog catalog.json --id ID --engine sig --workers 32 --team-idle > reply.json
+python3 research/1798-team-idle/table.py collect reply.json > records.jsonl
+python3 research/1798-team-idle/table.py table records.jsonl
+```
+
+| field of a stage | what |
+|---|---|
+| `wall_ns` | the calling thread's time in the stage; the stages' walls sum to `team_idle.wall_ns` |
+| `seated_ns` | thread-time of the threads `util::team` spawned, for the part that fell in the stage |
+| `work_wait_ns` | a symbolic helper with no phase to run: the calling thread is working alone |
+| `barrier_wait_ns` | a claim worker that finished phase A before the slowest did |
+| `announcement_wait_ns`, `final_wait_ns` | a cascade target waiting on an earlier target; these spin |
+| `helpers_wait_ns` | the calling thread waiting for the symbolic helpers to finish a phase; it spins |
+| `join_wait_ns` | a thread joining the ones it spawned, with no work of its own left |
+| `busy_ns`, `idle_ns` | `wall + seated − waits`, and the rest of `wall × workers` |
+| `one_thread_ns` | (the empty seats + `work_wait_ns`) ÷ (workers − 1): the wall for which the other seats had nothing to do |
+
+- The stages split the four clocks further: bookkeeping into `select` and `insert`; the symbolic
+  stage into the team's `symbolic_scan`, the one-thread `symbolic_merge`, `symbolic_fix`,
+  `symbolic_search` and `symbolic_order`, and `symbolic_rest`; elimination into `setup`,
+  `phase_a`, `cascade`, `promoted`, `prereduce`, `serial_pass` and `settle`; final
+  interreduction into `interreduction_sweep` and `interreduction_rest`.
+- Busy is wall-clock, not CPU: a descheduled thread still counts as busy and a mutex wait is not
+  separated from work. `(busy_ns + spinning_ns) ÷ call_cpu_ns` is the check against the CPU
+  clock; on a box with other load it rises above 1.
+- A wait that spans a stage change is charged to each stage for the part that fell in it.
+- The marks cost a clock read a wait and a lock a stage change, so a `--team-idle` reply is a
+  count and never a timing record. The measured cost and the tables' columns are in
+  [`m42-t-idle-time-instrument.md`](../research/m42-t-idle-time-instrument.md).
+
 ### The challenge campaign's manifest and tiers (#1441, #1442)
 
 `research/1442-campaign/manifest.json` names the campaign's rows and its tiers.

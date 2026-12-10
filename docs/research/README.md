@@ -42,7 +42,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (274)
+## Notes (275)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -240,6 +240,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [M41 F: order conversion and one point at quotient dimension 4,096–19,683 (#1452)](m41-f-conversion-ladder.md) | #1452 | reference. Dense conversion stops at D = 8,192 in operator construction, on memory; the point task stops at D = 16,807 in the Wiedemann scalar sequence, on one thread. | done, 2026-12-09. |
 | [M41 laptop controls for square MQ, planted MQ, bilinear and Katsura conversion (#1443, #1449, #1450, #1452)](m41-laptop-controls.md) | #1443, #1449, #1450, #1452 | reference. |  |
 | [M41 M: per-worker memory at 64 workers (#1735)](m41-m-per-worker-memory.md) | #1735 | rejected. Per-worker state is 1–4% of peak RSS at 64 workers, under the 15% go | done, 2026-12-08. |
+| [M42 T: the idle-time instrument (#1798)](m42-t-idle-time-instrument.md) | #1798 | reference. The instrument for package T's count; the count on the workstation rows | done, 2026-12-10. |
 | [M4GB/M5GB reference comparison on dense overdetermined MQ (#1030)](m4gb-m5gb-reference.md) | #1030 | rejected. The held-out read and mechanism attribution did not support a Zeebra M4GB build. | decided, reject (§8). |
 | [M5GB, the authors' implementation, on ordinary prime-field ideals (#1165)](m5gb-paper-reference.md) | #1165 | pending. The authors' M5GB is conditionally eligible as a comparand and awaits bench-host qualification. | laptop stage done. |
 | [The register tile in `Matrix`'s `Mul`: every shape that was swept, and what each one measured](matmul-register-tiling.md) | #496 | rejected. Larger register tiles missed the gate, so the 2×8 kernel stays shipped. |  |

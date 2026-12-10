@@ -66,6 +66,8 @@ pub mod table_rounds;
 pub mod table_trace;
 #[cfg(feature = "research-reuse")]
 pub mod tail_store;
+#[cfg(feature = "research-team-idle")]
+pub mod team_idle;
 #[cfg(feature = "research-sigf4-replay")]
 pub use engine::symbolic_replay;
 #[cfg(test)]
