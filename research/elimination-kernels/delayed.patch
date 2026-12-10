@@ -180,7 +180,7 @@ index cf74238e..d3e71c5d 100644
 +    #[allow(deprecated)]
 +    fn h13_pilot_selection_is_explicit() {
 +        use crate::fields::{
-+            Bn254Fr, Gf13Pow4, Gf256, Mersenne31, Zp18446744073709551557, Zp221360928884514619393,
++            Bn254Fr, Gf13Pow4, Gf256, Mersenne31, Zp18446744073709551557, Proth68Fr,
 +            Zp32003,
 +        };
 +        assert_eq!(Zp32003::h13_modulus(), Some(32003));
@@ -190,7 +190,7 @@ index cf74238e..d3e71c5d 100644
 +        assert_eq!(Gf256::h13_modulus(), None);
 +        assert_eq!(Gf13Pow4::h13_modulus(), None);
 +        assert_eq!(Zp18446744073709551557::h13_modulus(), None);
-+        assert_eq!(Zp221360928884514619393::h13_modulus(), None);
++        assert_eq!(Proth68Fr::h13_modulus(), None);
 +    }
      type F = Zp13;
  
