@@ -1153,6 +1153,11 @@ fn test_the_engine_grows_its_team_with_the_entries_it_has_built() {
     assert_eq!((&never, &passed), (&basis, &basis));
     assert_eq!(small.matrix_entries, plain.matrix_entries);
     assert_eq!(grown.matrix_entries, plain.matrix_entries);
+    assert_eq!(plain.small_team_batches, 0);
+    assert_eq!(small.small_team_batches, small.batches);
+    // The batch that reaches the threshold eliminates on the caller's count.
+    let (_, last) = solve(Some(plain.matrix_entries));
+    assert_eq!(last.small_team_batches, last.batches - 1);
 }
 
 /// On the crossover route the entry point returns the shipping F4's basis, which certifies.

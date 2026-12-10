@@ -594,6 +594,9 @@ pub struct SigF4Statistics {
     /// Matrix entries built over the run's batches: reducer rows, their column lists and the
     /// targets. The same at every team; [`SignatureTuning::team_by_work`] reads it.
     pub matrix_entries: u64,
+    /// Batches [`SignatureTuning::team_by_work`] eliminated on fewer workers than the caller's
+    /// count.
+    pub small_team_batches: usize,
     pub reducer_rows: usize,
     /// Targets that reduced to zero. Only targets are reduced, so this equals `zero_rows`.
     pub reductions_to_zero: usize,
