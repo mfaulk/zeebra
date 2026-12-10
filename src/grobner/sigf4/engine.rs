@@ -63,6 +63,9 @@ mod lead_ideal;
 #[path = "lead_index.rs"]
 mod lead_index;
 
+#[path = "pairs_team.rs"]
+mod pairs_team;
+
 pub(super) const NONE: u32 = u32::MAX;
 
 /// The reducer search scans at most this many elements added since a column's cached search
@@ -574,6 +577,9 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     ratio_rank: Vec<u32>,
     /// The elements in ascending ratio order, to place the next one.
     by_ratio: Vec<u32>,
+    /// #1806: each element's signature and lead apart from its terms, for the team's pair loops;
+    /// filled only under [`SignatureTuning::pairs_team`](super::SignatureTuning::pairs_team).
+    pair_keys: Vec<(Signature<N>, Monomial<N>)>,
     syzygies: SyzygyStore<N>,
     queue: BTreeMap<QueueKey, Vec<Pending<N>>>,
     pending: usize,
@@ -720,6 +726,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         options,
         by_index: vec![Vec::new(); inputs.len()],
         ratio_rank: Vec::new(),
+        pair_keys: Vec::new(),
         by_ratio: Vec::new(),
         syzygies: if options.syzygy_levels {
             SyzygyStore::with_levels(inputs.len())
@@ -1682,6 +1689,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             elimination: self.stats.elimination - before.1,
             ..Default::default()
         };
+        if self.pairs_on_team() {
+            let whole_ring = self.insert_on_team(new);
+            self.stats.bookkeeping += clock.elapsed();
+            return whole_ring;
+        }
         for (sig, terms) in new {
             if terms.view().mono(&self.table, 0).is_one() {
                 self.stats.bookkeeping += clock.elapsed();
@@ -3483,7 +3495,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     fn insert(&mut self, sig: Signature<N>, terms: Terms<N, F>) -> Result<(), SigF4Error> {
         let lead = terms.view().mono(&self.table, 0);
         let lead_mask = mask(&lead);
-        let id = self.basis.len() as u32;
         #[cfg(feature = "research-stage-census")]
         let census_clock = Instant::now();
         self.rank(&sig, &lead);
@@ -3507,6 +3518,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             log.pair_loop += census_clock.elapsed();
         }
         self.new_leads += usize::from(!covered);
+        self.enroll(sig, lead, lead_mask, terms)
+    }
+
+    /// Adds a ranked element to the basis and its indexes, without its pairs.
+    fn enroll(
+        &mut self,
+        sig: Signature<N>,
+        lead: Monomial<N>,
+        lead_mask: u64,
+        terms: Terms<N, F>,
+    ) -> Result<(), SigF4Error> {
+        let id = self.basis.len() as u32;
         self.by_index[sig.index as usize].push((mask(&sig.mono), id));
         self.lead_masks.push(lead_mask);
         if self.options.lead_index {
