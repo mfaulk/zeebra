@@ -53,6 +53,9 @@ pub mod symbolic_replay;
 #[path = "interreduce.rs"]
 mod columns;
 
+#[path = "coprime_stop.rs"]
+mod coprime_stop;
+
 #[path = "lead_ideal.rs"]
 mod lead_ideal;
 
@@ -770,6 +773,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     let mut inconsistent = false;
     let mut stop = lead_ideal::LeadIdealStop::new(order, options.lead_ideal_stop);
     let mut early = None;
+    let mut coprime = coprime_stop::CoprimeStop::new(options.coprime_stop);
     #[cfg(feature = "research-sigf4")]
     let mut carried: Option<(u64, Vec<MultivariatePolynomial<N, F>>)> = None;
     #[cfg(feature = "research-sigf4")]
@@ -818,6 +822,11 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         let next = engine.queue.keys().next().copied().map(queue_degree);
         if stop.due(engine.new_leads, next, engine.pending) {
             early = Some(engine.hand_off(generators, wall, cancel)?);
+            break;
+        }
+        // #1538: the basis is complete; interreduction below returns the same reduced basis.
+        if coprime.due(degree, next, engine.new_leads) && engine.coprime_complete() {
+            engine.stats.coprime_stop = true;
             break;
         }
         #[cfg(feature = "research-sigf4")]

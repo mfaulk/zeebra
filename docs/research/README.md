@@ -42,12 +42,13 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (277)
+## Notes (278)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
 | [#1135: a size-gated worker count for `GradedEngine::Adaptive` (laptop stage)](1135-size-gated-workers.md) | #1135 | rejected. The Bézout worker gate failed on the laptop panel. | laptop stage. |
 | [Noonburg scaling to 12 variables, laptop preparation (#1446)](1446-noon-ladder-laptop.md) | #1446 | pending. The larger-rung admission and counter reads are still open. | laptop stage complete, 2026-12-08. |
+| [Stopping once the minimal leads are pairwise coprime (#1538)](1538-coprime-stop.md) | #1538 | pending — exact and as large as #946 counted; a pinned bench-host read decides the default | laptop prototype, 2026-12-09. |
 | [`main` against Z0 on Noon: an incremental build, not a merge (#1626)](1626-main-vs-z0.md) | #1626 | reference. The slowdown reproduced with incremental builds. See the placement study for the later inlining candidate. |  |
 | [Why the inlining candidate lost Noon-9, and two placements that do not (#1630)](1630-noon9-placement.md) | #1630 | adopted. The inlining passed the off-arm rule and entered M40 Z0 (M40 disposition). |  |
 | [Symbolic preprocessing in the signature engine: what could run beside itself (#1636)](1636-symbolic-census.md) | #1636 | reference. The census bounds work available within symbolic rounds. | counted 2026-12-05. |
