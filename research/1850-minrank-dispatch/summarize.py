@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tables.md from #1850's records: summarize.py runs.jsonl [more.jsonl ...] > tables.md
+"""tables.md from #1850's records: summarize.py runs.jsonl.gz [more.jsonl ...] > tables.md
 
 Per row and worker count: the features the dispatcher read, the median wall time of each arm,
 the dispatcher's route with the switch off and on, and the regret of each (the chosen arm's
@@ -7,6 +7,7 @@ median over the faster of conventional F4 and the forced signature engine). A la
 `features` line replaces an earlier one's for the same row, count and arm, so a features-only
 pass at a later commit restates the decisions over earlier timings.
 """
+import gzip
 import json
 import statistics
 import sys
@@ -24,7 +25,7 @@ def short(route):
 def main():
     features, times, bad, order = {}, defaultdict(list), [], []
     for path in sys.argv[1:]:
-        for line in open(path):
+        for line in (gzip.open(path, 'rt') if path.endswith('.gz') else open(path)):
             r = json.loads(line)
             row = (r['field'], r['row'], r['workers'])
             if r['kind'] == 'features':

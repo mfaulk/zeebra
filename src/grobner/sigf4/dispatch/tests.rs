@@ -1540,3 +1540,213 @@ fn test_small_prime_lane_and_threshold_reach_the_dispatched_signature_engine() {
     assert!(options.small_prime_lane);
     assert_eq!(options.lane_min_entries, 5_000);
 }
+
+/// A Kipnis-Shamir system in `N = k + r (n - r)` variables: M(x) [I; Y] = 0 for an `m x n`
+/// pencil M(x) = M0 + x_1 M1 + ... + x_k Mk with pseudorandom entries and Y unknown,
+/// `r x (n - r)`. Planted at x = 0 and a pseudorandom Y*: M0's first n - r columns are
+/// -C Y* for C its last r columns. Equation (i, l) holds x and column l of Y.
+fn kipnis_shamir<const N: usize, F: FiniteField>(
+    m: usize,
+    n: usize,
+    k: usize,
+    r: usize,
+    seed: u64,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    assert_eq!(N, k + r * (n - r));
+    let mut state = seed;
+    let mut entry = || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        F::new(1 + (state >> 33) % 30000)
+    };
+    let pencil: Vec<Vec<Vec<F>>> = (0..k)
+        .map(|_| (0..m).map(|_| (0..n).map(|_| entry()).collect()).collect())
+        .collect();
+    let c: Vec<Vec<F>> = (0..m).map(|_| (0..r).map(|_| entry()).collect()).collect();
+    let planted: Vec<Vec<F>> = (0..r)
+        .map(|_| (0..n - r).map(|_| entry()).collect())
+        .collect();
+    let monomial = |vars: &[usize]| {
+        let mut e = [0; N];
+        vars.iter().for_each(|&v| e[v] += 1);
+        crate::Monomial::new(&e)
+    };
+    let mut system = Vec::new();
+    for i in 0..m {
+        for l in 0..n - r {
+            // M(x)[i][l] + sum_t M(x)[i][n - r + t] Y[t][l].
+            let constant = (0..r).fold(F::zero(), |sum, t| sum - c[i][t] * planted[t][l]);
+            let mut terms = vec![(monomial(&[]), constant)];
+            terms.extend((0..k).map(|s| (monomial(&[s]), pencil[s][i][l])));
+            for t in 0..r {
+                let y = k + t * (n - r) + l;
+                terms.push((monomial(&[y]), c[i][t]));
+                terms.extend((0..k).map(|s| (monomial(&[s, y]), pencil[s][i][n - r + t])));
+            }
+            system.push(MultivariatePolynomial::new(&terms));
+        }
+    }
+    system
+}
+
+/// The seeded bilinear family as the M41 panel states it (affine, full support, planted, as many
+/// equations as variables), with `perturbation` same-block products per generator.
+fn seeded_bilinear<const N: usize, F: FiniteField>(
+    x: usize,
+    perturbation: usize,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    use crate::grobner::benchmark_systems::{bilinear, BilinearSpec};
+    let spec = BilinearSpec {
+        x_variables: x,
+        equations: N,
+        affine: true,
+        support_per_mille: 1000,
+        perturbation,
+        planted: true,
+        seed: 1,
+    };
+    bilinear::<N, F>(&spec).generators
+}
+
+/// The dispatch decision at `count` workers with #1850's switch set.
+fn decide_bilinear<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+) -> SignatureDispatch {
+    let mut options = workers(count);
+    options.signature.bilinear_conventional = true;
+    signature_route(system, GREVLEX, &options).expect("graded")
+}
+
+/// #1850: the feature holds on Kipnis-Shamir rows and the seeded bilinear family, and not on a
+/// square, a same-block product, an odd cycle of products, a cubic or the dense controls.
+#[test]
+fn test_the_bilinear_feature_reads_the_block_split() {
+    use crate::fields::BabyBear;
+    let features = |system: &[MultivariatePolynomial<14, Zp32003>]| decide(system, 1).features;
+    assert!(features(&kipnis_shamir::<14, _>(6, 6, 5, 3, 1)).bilinear);
+    assert!(
+        decide(&kipnis_shamir::<16, Zp32003>(7, 7, 4, 4, 1), 1)
+            .features
+            .bilinear
+    );
+    assert!(features(&seeded_bilinear::<14, _>(7, 0)).bilinear);
+    assert!(
+        decide(&seeded_bilinear::<16, BabyBear>(4, 0), 1)
+            .features
+            .bilinear
+    );
+    assert!(!features(&seeded_bilinear::<14, _>(7, 1)).bilinear);
+    // The share: an overdetermined Kipnis-Shamir row holds k + r of its variables per equation,
+    // the seeded family every variable, and the square Kipnis-Shamir rung (5, 5, 4, 3) 7 of 10.
+    let ks = features(&kipnis_shamir::<14, _>(6, 6, 5, 3, 1));
+    assert_eq!(
+        (ks.generators, ks.variables, ks.generator_variables),
+        (18, 14, 18 * 8)
+    );
+    assert!(ks.partial_bilinear());
+    let seeded = features(&seeded_bilinear::<14, _>(7, 0));
+    assert_eq!(seeded.generator_variables, 14 * 14);
+    assert!(!seeded.partial_bilinear());
+    let square = decide(&kipnis_shamir::<10, Zp32003>(5, 5, 4, 3, 1), 1).features;
+    assert_eq!(square.generator_variables, 10 * 7);
+    assert!(square.bilinear && !square.partial_bilinear());
+    // x0 x1 and x1 x2 split as {x1}, {x0, x2}; an odd cycle of products does not split, and a
+    // square or a cubic is not bilinear.
+    let read = |terms: &[&[usize]]| {
+        let system: Vec<MultivariatePolynomial<3, Zp32003>> = terms
+            .iter()
+            .map(|vars| {
+                let mut e = [0; 3];
+                vars.iter().for_each(|&v| e[v] += 1);
+                MultivariatePolynomial::new(&[
+                    (crate::Monomial::new(&e), Zp32003::new(1)),
+                    (crate::Monomial::new(&[0; 3]), Zp32003::new(1)),
+                ])
+            })
+            .collect();
+        decide(&system, 1).features.bilinear
+    };
+    assert!(read(&[&[0, 1], &[1, 2], &[0], &[2]]));
+    assert!(!read(&[&[0, 1], &[1, 2], &[2, 0]]));
+    assert!(!read(&[&[0, 1], &[1, 1], &[2]]));
+    assert!(!read(&[&[0, 1], &[1, 2], &[0, 1, 2]]));
+    for f in [
+        decide(&katsura::<10, Zp32003>(), 1).features,
+        decide(&eco::<10, Zp32003>(), 1).features,
+        decide(&noon::<9, Zp32003>(), 1).features,
+        decide(&cyclic::<7, Zp32003>(), 1).features,
+        decide(&dense_quadratic::<11, Zp32003>(11), 1).features,
+        decide(&dense::<7, Zp32003>(28, 6, 1784), 1).features,
+    ] {
+        assert!(!f.bilinear && !f.partial_bilinear(), "{f:?}");
+    }
+}
+
+/// #1850: with the switch set, the Kipnis-Shamir shapes of #1791's rows (14 and 16 variables,
+/// where the signature engine ran 7-37 times slower than conventional F4) go to the shipping F4
+/// on the caller's count at every count; without it they take the signature route, as before.
+#[test]
+fn test_the_bilinear_rule_sends_a_bilinear_input_to_the_shipping_f4() {
+    fn moved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 32] {
+            assert_eq!(decide(system, count).route, SignatureRoute::Signature);
+            let on = decide_bilinear(system, count);
+            assert_eq!(
+                on.route,
+                SignatureRoute::Shipping(ShippingReason::Bilinear),
+                "{count}"
+            );
+            assert_eq!((on.cascade, on.workers), (None, count));
+        }
+    }
+    moved(&kipnis_shamir::<14, Zp32003>(6, 6, 5, 3, 1));
+    moved(&kipnis_shamir::<16, Zp32003>(7, 7, 4, 4, 1));
+}
+
+/// #1850: the switch moves no input outside the shape. The seeded bilinear family (the M41 panel's
+/// row among them), a square Kipnis-Shamir rung, a perturbed bilinear system, dense MQ, Katsura,
+/// Eco, Noon, Cyclic and MinRank's dense sextics keep the route and team they have without it.
+#[test]
+fn test_the_bilinear_rule_leaves_other_shapes_alone() {
+    fn unmoved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 32] {
+            let (off, on) = (decide(system, count), decide_bilinear(system, count));
+            assert!(!on.features.partial_bilinear());
+            assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
+        }
+    }
+    unmoved(&seeded_bilinear::<16, crate::fields::BabyBear>(4, 0));
+    unmoved(&seeded_bilinear::<12, crate::fields::BabyBear>(6, 0));
+    unmoved(&kipnis_shamir::<10, Zp32003>(5, 5, 4, 3, 1));
+    unmoved(&seeded_bilinear::<12, crate::fields::BabyBear>(6, 1));
+    unmoved(&dense_quadratic::<11, Zp32003>(11));
+    unmoved(&katsura::<10, Zp32003>());
+    unmoved(&eco::<11, Zp32003>());
+    unmoved(&noon::<9, Zp32003>());
+    unmoved(&cyclic::<7, Goldilocks>());
+    unmoved(&dense::<7, Zp32003>(28, 6, 1784));
+}
+
+/// #1850: on the bilinear route the entry point returns the shipping F4's basis, with the switch
+/// on and off.
+#[test]
+fn test_entry_point_equals_shipping_f4_on_the_bilinear_route() {
+    let system = kipnis_shamir::<10, Zp32003>(5, 5, 4, 2, 7);
+    let mut options = workers(2);
+    let expected = f4_with_options(&system, GREVLEX, &F4Options::conventional())
+        .expect("completes")
+        .0;
+    let (basis, report) = f4_signature_reported(&system, GREVLEX, &options);
+    assert_eq!(report.route, SignatureRoute::Signature);
+    assert_eq!(basis.as_ref(), Ok(&expected));
+    assert!(expected.len() > 1, "a planted system's basis is not {{1}}");
+    options.signature.bilinear_conventional = true;
+    let (basis, report) = f4_signature_reported(&system, GREVLEX, &options);
+    assert_eq!(
+        report.route,
+        SignatureRoute::Shipping(ShippingReason::Bilinear)
+    );
+    assert_eq!(basis, Ok(expected));
+}
