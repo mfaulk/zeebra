@@ -100,6 +100,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `elimination_kernel_study` | Elimination backends, including delayed subtraction, on captured matrices. |
 | `accumulator_span` | Whether the shipped backend has a contiguous, vectorizable inner loop. |
 | `lane_matrix_gate` | One serial forward pass over a captured matrix, per field. |
+| `wide_reduction_count` | Reads and products per cell of forward elimination over BN254 Fr and BLS12-381 Fr, and a 9-limb delayed-reduction lane against the shipped kernel and a shape control (#1801). |
 | `shoup_scatter_gate` | Full-solve gate for the Shoup scatter kernel over a 62-bit prime. |
 | `forward_kernel_study` | Serial and concurrent forward kernels on the same batch matrices. |
 | `parallel_forward_calibration` | Per-batch serial against concurrent forward elimination. |
