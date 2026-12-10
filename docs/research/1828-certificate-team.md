@@ -4,7 +4,7 @@
 
 **Status:** laptop stage done, 2026-12-10. The issue's done-when (the certificate at its fastest count at most half its one-thread time on a row with D ≥ 4,096) is met on Katsura-13 and Katsura-14 on development reads. The pinned bench-host read and Poseidon2 R_P = 3 (about 34 GiB for its basis) are not taken here.
 
-**Measured at:** Zeebra `1c899ba7` (before) and `019a9d88` (after; its library is `90861116`'s), the three-way count at `1af47d9d` (the last commit carrying #1779's row split, on `62303c0f`), and the post-rebase check at `7bb27415`; development figures: Apple M-series laptop (10 performance and 4 efficiency cores, 48 GB), macOS arm64, `--release` with `CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16` and `research-sigf4`, unpinned, with other agents building and measuring on the machine (load average 7–27 before a cell). One attempt a cell. Not bench-host figures.
+**Measured at:** Zeebra `1c899ba7` (before) and `019a9d88` (after; tag `measured/1828-certificate-team-prerebase`, its library is `90861116`'s, both from before the rebase onto #1837), the three-way count at `1af47d9d` (the last commit carrying #1779's row split, on `62303c0f`), and the post-rebase check at `7bb27415`; development figures: Apple M-series laptop (10 performance and 4 efficiency cores, 48 GB), macOS arm64, `--release` with `CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16` and `research-sigf4`, unpinned, with other agents building and measuring on the machine (load average 7–27 before a cell). One attempt a cell. Not bench-host figures.
 Records: [`research/1828-certificate-team/`](../../research/1828-certificate-team/).
 
 ## 1. The question

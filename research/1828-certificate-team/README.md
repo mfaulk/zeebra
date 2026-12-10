@@ -4,7 +4,8 @@ The finding is
 [`docs/research/1828-certificate-team.md`](../../docs/research/1828-certificate-team.md).
 
 **Measured at:** Zeebra `1c899ba7` (`before`), `019a9d88` (`after`; its library is
-`90861116`'s, the commit after it adds only the ignored timing test) and `7bb27415` (`final`, after
+`90861116`'s, the commit after it adds only the ignored timing test; tag
+`measured/1828-certificate-team-prerebase`, from before the rebase onto #1837) and `7bb27415` (`final`, after
 the rebase onto #1837's `62303c0f`; built from its tree with one doc comment rewrapped). `examples/m34_matrix` was
 built from each tree with
 `CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release --locked --features research-sigf4 --example m34_matrix`
