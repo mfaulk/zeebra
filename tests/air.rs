@@ -7,7 +7,7 @@ use zeebra::{
     grobner::{F4Options, SolveOptions},
     r1cs::ImportLimits,
     uniqueness::{unique_at, unique_everywhere, Uniqueness},
-    FiniteField, KnownOrder, One, Zero,
+    FiniteField, KnownOrder, Monomial, MultivariatePolynomial, One, Zero,
 };
 
 const MONTGOMERY: ConstantForm = ConstantForm::Montgomery32;
@@ -177,6 +177,58 @@ fn test_the_poseidon2_air_accepts_its_trace_only() {
     let system = air.lower(&shape(1, trace.len(), 0), &limits).unwrap();
     assert_eq!(system.ccs().degree(), 3);
     assert!(failing(&system, &trace).is_empty());
+    // Pin the input words, then solve only equations with one remaining linear term.
+    // Every substitution is a constant, so polynomial sizes cannot grow.
+    const WIDTH: usize = 298;
+    const INPUTS: usize = 16;
+    let mut polynomials = system
+        .ccs()
+        .expand_within::<WIDTH>(&limits)
+        .unwrap()
+        .polynomials;
+    let substitute =
+        |polynomials: &mut [MultivariatePolynomial<WIDTH, BabyBear>], variable, value| {
+            for polynomial in polynomials {
+                if polynomial.degree_in(variable) != 0 {
+                    *polynomial = polynomial.substitute(variable, value);
+                }
+            }
+        };
+    for (variable, &value) in trace[..INPUTS].iter().enumerate() {
+        substitute(&mut polynomials, variable, BabyBear::new(value));
+    }
+    for _ in INPUTS..WIDTH {
+        let (variable, value) = polynomials
+            .iter()
+            .find_map(|polynomial| {
+                if polynomial.degree() != 1 {
+                    return None;
+                }
+                let mut linear_terms = polynomial
+                    .terms()
+                    .iter()
+                    .filter(|(term, _)| term.degree() == 1);
+                let (term, coefficient) = linear_terms.next()?;
+                if linear_terms.next().is_some() {
+                    return None;
+                }
+                let variable = term
+                    .exponents()
+                    .iter()
+                    .position(|&power| power == 1)
+                    .unwrap();
+                let constant = polynomial
+                    .terms()
+                    .get(&Monomial::one())
+                    .copied()
+                    .unwrap_or_default();
+                Some((variable, -constant * coefficient.inverse()))
+            })
+            .expect("an affine equation forces the next trace cell");
+        assert_eq!(value, BabyBear::new(trace[variable]));
+        substitute(&mut polynomials, variable, value);
+    }
+    assert!(polynomials.iter().all(|polynomial| polynomial.is_zero()));
     for cell in (0..trace.len()).step_by(10) {
         trace[cell] += 1;
         assert!(!failing(&system, &trace).is_empty(), "cell {cell}");

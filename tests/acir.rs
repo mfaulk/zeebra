@@ -4,9 +4,10 @@ use rand::{rngs::StdRng, SeedableRng};
 use zeebra::{
     acir::{Acir, AcirError, Column},
     fields::{Bn254Fr, Gf256, Zp32003, Zp7},
-    grobner::solve_zero_dimensional,
+    grobner::{solve_zero_dimensional, SolveOptions},
     r1cs::ImportLimits,
-    KnownOrder, MultivariatePolynomial, One, Zero,
+    uniqueness::{unique_at, Uniqueness},
+    FiniteField, KnownOrder, MultivariatePolynomial, One, Zero,
 };
 
 fn parse<F: KnownOrder>(text: &str) -> Result<Acir<F>, AcirError> {
@@ -53,6 +54,18 @@ fn test_a_compiled_circuit_keeps_its_interface_and_lines() {
     // x = 3: x² = 9, x³ + x + 5 = 35.
     assert!(satisfied(&circuit, &[3, 35, 9]));
     assert!(!satisfied(&circuit, &[3, 36, 9]));
+    let wire = |w| circuit.column_of(w).unwrap() as u32;
+    assert_eq!(
+        unique_at::<3, 4, _, _>(
+            &circuit.ccs().expand().unwrap(),
+            &[wire(0)],
+            wire(1),
+            &[3, 35, 9].map(Bn254Fr::new),
+            &SolveOptions::default(),
+            &mut StdRng::seed_from_u64(1368),
+        ),
+        Ok(Uniqueness::Forced)
+    );
     assert_eq!(
         circuit.assignment(|w| (w != 2).then(Bn254Fr::one)),
         Err(AcirError::MissingWitness(2))
