@@ -91,6 +91,24 @@ pub enum ConversionStrategy {
     Wiedemann,
 }
 
+/// The test by which [`ConversionStrategy::Adaptive`] declines a last operator as too dense for
+/// the Wiedemann route ([`WiedemannFallback::DenseOperator`](super::WiedemannFallback)).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum DenseOperatorRule {
+    /// Decline when the operator's stored cells plus unit columns exceed `D^2 / 4`.
+    ///
+    /// Calibrated when both routes built all `N` operators (#1039).
+    #[default]
+    QuarterDense,
+    /// Decline when the Wiedemann route's counted operations exceed the classical route's (#1233).
+    ///
+    /// With `c` the operator's stored cells plus unit columns: Wiedemann applies it `2D` times
+    /// for the sequence, on a team of [`FglmOptions::wiedemann_workers`], and `D` times on one
+    /// thread to certify; the classical walk does about `D^2 / 2` row operations of length `D`
+    /// and first builds the other `N - 1` operators.
+    OperationCount,
+}
+
 /// Limits on what an FGLM computation may build, and which strategies to use.
 ///
 /// Separate from [`F4Options`](crate::grobner::F4Options) rather than merged into it: the source
@@ -245,6 +263,10 @@ pub struct FglmOptions {
     /// [`FiniteField::run_concurrent`](crate::FiniteField::run_concurrent) stays serial.
     pub wiedemann_workers: usize,
 
+    /// How [`ConversionStrategy::Adaptive`] decides that the last operator is too dense for the
+    /// Wiedemann route. [`DenseOperatorRule::QuarterDense`] in every preset.
+    pub dense_operator_rule: DenseOperatorRule,
+
     /// The resident size the process may reach, in bytes, or `None` for no ceiling (#1744).
     ///
     /// Set by [`with_memory_ceiling`](Self::with_memory_ceiling), which derives the budgets above
@@ -379,6 +401,7 @@ impl FglmOptions {
             operator_storage: OperatorStorage::Adaptive,
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 1,
+            dense_operator_rule: DenseOperatorRule::QuarterDense,
             memory_ceiling: None,
         }
     }
@@ -406,6 +429,7 @@ impl FglmOptions {
             operator_storage: OperatorStorage::Sparse,
             border_batch: BorderBatch::unbounded(),
             wiedemann_workers: 1,
+            dense_operator_rule: DenseOperatorRule::QuarterDense,
             memory_ceiling: None,
         }
     }
@@ -433,6 +457,7 @@ impl FglmOptions {
             operator_storage: OperatorStorage::Sparse,
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 1,
+            dense_operator_rule: DenseOperatorRule::QuarterDense,
             memory_ceiling: None,
         }
     }
@@ -485,6 +510,15 @@ impl FglmOptions {
         Self {
             border_batch: policy.border_batch(options.border_batch),
             ..options
+        }
+    }
+
+    /// These options with a different dense-operator rule. See
+    /// [`dense_operator_rule`](Self::dense_operator_rule).
+    pub fn with_dense_operator_rule(self, dense_operator_rule: DenseOperatorRule) -> Self {
+        Self {
+            dense_operator_rule,
+            ..self
         }
     }
 
