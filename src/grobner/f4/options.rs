@@ -453,9 +453,10 @@ pub enum F4Error {
     /// which is the whole point of a cooperative stop over an abandoned thread: the counters
     /// survive because the function returns.
     ///
-    /// `elapsed_millis` is at least `budget_millis`, and may exceed it by a whole batch: the check
-    /// is between batches, so a batch already in progress runs to completion. Both are reported so
-    /// the overshoot is visible rather than inferred.
+    /// `elapsed_millis` is at least `budget_millis`, and may exceed it by most of a batch: the
+    /// check is between batches and inside the passes on workers (#872, #1867), so a batch's
+    /// serial stages run to completion. Both are reported so the overshoot is visible rather than
+    /// inferred.
     ///
     /// [`f4_observed_reported`]: crate::grobner::f4_observed_reported
     /// [`f4_reported`]: crate::grobner::f4_reported

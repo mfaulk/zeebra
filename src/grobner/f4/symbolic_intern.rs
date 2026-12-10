@@ -1610,10 +1610,16 @@ thread_local! {
 
 /// Called by the F4 batch loop where it checks [`F4Limits::max_wall_time`]: `Some` once a batch
 /// has been reduced, which is when the loop's own check starts to apply, so the parallel closure
-/// honors the budget under the same rule; `None` before that.
+/// honors the budget under the same rule; `None` before that. The parallel forward pass reads it
+/// too ([`armed_deadline`], #1867).
 ///
 pub(crate) fn arm_deadline(armed: Option<(Instant, Duration)>) {
     DEADLINE.set(armed);
+}
+
+/// The wall clock and budget [`arm_deadline`] armed on this thread, if any.
+pub(crate) fn armed_deadline() -> Option<(Instant, Duration)> {
+    DEADLINE.get()
 }
 
 /// The configuration `options` asks for, or `None` for the serial closure (#861).
