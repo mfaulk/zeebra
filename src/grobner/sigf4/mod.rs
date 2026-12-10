@@ -118,11 +118,12 @@ pub struct SignatureTuning {
     /// (#961), and the dispatcher never routes it there. A refusal is
     /// [`SigF4Error::Unsupported`]. Set it only to study #961 or on systems known to be small.
     pub allow_graded_lex: bool,
-    /// #1850: send a bilinear input
-    /// ([`DispatchFeatures::bilinear`](dispatch::DispatchFeatures::bilinear)) to the shipping F4
-    /// ([`ShippingReason::Bilinear`](dispatch::ShippingReason::Bilinear)). On planted
-    /// Kipnis-Shamir MinRank the signature engine ran several times slower than conventional F4.
-    /// The basis is unchanged. Off by default (M42 freezes the defaults).
+    /// #1850: send a bilinear input whose generators each hold a part of the variables
+    /// ([`DispatchFeatures::partial_bilinear`](dispatch::DispatchFeatures::partial_bilinear)) to
+    /// the shipping F4 ([`ShippingReason::Bilinear`](dispatch::ShippingReason::Bilinear)). On
+    /// overdetermined Kipnis-Shamir MinRank the signature engine ran 5-370 times slower than
+    /// conventional F4; on the seeded bilinear family, which the rule leaves alone, it ran up to
+    /// 11 times faster. The basis is unchanged. Off by default (M42 freezes the defaults).
     pub bilinear_conventional: bool,
     /// #1140, graded-lex only: once a signature degree adds no new minimal lead, finish with
     /// conventional F4 over the elements at minimal leads and the inputs, instead of completing

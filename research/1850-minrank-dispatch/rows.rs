@@ -401,7 +401,8 @@ fn row<const N: usize, F: FiniteField + KnownOrder>(
                 "{{{head},\"kind\":\"features\",\"arm\":{arm:?},\"workers\":{workers},\"route\":\"{:?}\",\
                  \"team\":{},\"variables\":{},\"generators\":{},\"min_nonlinear_degree\":{},\
                  \"max_degree\":{},\"terms\":{},\"monomials\":{},\"density\":{:.4},\
-                 \"infinity_witness\":{},\"bilinear\":{}}}",
+                 \"infinity_witness\":{},\"bilinear\":{},\"generator_variables\":{},\
+                 \"partial_bilinear\":{}}}",
                 d.route,
                 d.workers,
                 f.variables,
@@ -412,7 +413,9 @@ fn row<const N: usize, F: FiniteField + KnownOrder>(
                 f.monomials,
                 f.density(),
                 f.infinity_witness.is_some(),
-                f.bilinear
+                f.bilinear,
+                f.generator_variables,
+                f.partial_bilinear()
             );
         }
     }
