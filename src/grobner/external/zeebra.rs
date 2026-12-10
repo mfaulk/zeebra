@@ -380,9 +380,8 @@ impl ZeebraSolver {
     /// threads. The univariate eliminant and the invariants are written as before.
     ///
     /// For the `zeebra` command line, which prints that layout and so no longer parses the
-    /// answer back. The comparison board keeps the default, the text
-    /// [`polynomial_to_string`](crate::grobner::differential::polynomial_to_string) writes, which
-    /// its cross-checks read. The layout is written after the basis, outside the measured wall.
+    /// answer back. The comparison board keeps the default, the text [`polynomial_to_string`]
+    /// writes, which its cross-checks read. The layout is written after the basis, outside the measured wall.
     pub fn answering_in_msolve_layout(mut self) -> Self {
         self.msolve_layout = true;
         self
