@@ -1107,20 +1107,30 @@ fn test_the_work_sized_team_leaves_the_callers_count_to_the_engine() {
 
 /// #1805: narrow is not small. gamba's MinRank d = 3, q = 6 (five variables, 15 dense sextics,
 /// 6,930 terms) took the shipping F4 as `Small` and ran 4.9-6.2 times slower there than on the
-/// signature engine. Under the work-sized team it takes the signature route; Katsura-4 and
-/// Katsura-5, the rows `Small` was set on, stay on the shipping F4.
+/// signature engine. Under `narrow_by_terms` it takes the signature route on the caller's count;
+/// Katsura-4 and Katsura-5, the rows `Small` was set on, stay on the shipping F4, and the
+/// work-sized team alone moves no route.
 #[test]
-fn test_a_narrow_dense_input_is_not_small_under_the_work_sized_team() {
+fn test_a_narrow_dense_input_is_not_small_under_the_term_rule() {
     let minrank = dense::<5, Zp32003>(15, 6, 1805);
     let small = SignatureRoute::Shipping(ShippingReason::Small);
+    let decide_by_terms = |system: &[MultivariatePolynomial<5, Zp32003>], count| {
+        let mut options = workers(count);
+        options.signature.narrow_by_terms = true;
+        signature_route(system, GREVLEX, &options).expect("graded")
+    };
     for count in [1, 8, 32] {
         let off = decide(&minrank, count);
         assert_eq!((off.features.variables, off.features.terms), (5, 6_930));
         assert_eq!(off.route, small);
-        let on = decide_by_work(&minrank, count);
+        assert_eq!(decide_by_work(&minrank, count).route, small);
+        let on = decide_by_terms(&minrank, count);
         assert_eq!((on.route, on.workers), (SignatureRoute::Signature, count));
-        assert_eq!(decide_by_work(&katsura::<4, Zp32003>(), count).route, small);
-        assert_eq!(decide_by_work(&katsura::<5, Zp32003>(), count).route, small);
+        assert_eq!(
+            decide_by_terms(&katsura::<5, Zp32003>(), count).route,
+            small
+        );
+        assert_eq!(decide_by_terms(&noon::<5, Zp32003>(), count).route, small);
     }
 }
 

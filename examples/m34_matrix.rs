@@ -166,8 +166,8 @@
 //! `crate::grobner::sigf4::SignatureTuning::parallel_symbolic` on `adaptive`'s signature engine: above one worker,
 //! symbolic preprocessing's rounds on the team, the basis and the counters unchanged.
 //! `--no-parallel-symbolic` clears both; with neither the library default (on, #1652) stands.
-//! `--team-by-work ENTRIES`, `--sparse-high-degree` and `--resident-live-share` (#1805) set the
-//! dispatcher's row-sized rules of the same names on
+//! `--team-by-work ENTRIES`, `--narrow-by-terms`, `--sparse-high-degree` and
+//! `--resident-live-share` (#1805) set the dispatcher's row-sized rules of the same names on
 //! `crate::grobner::sigf4::SignatureTuning`, each off by default; the first and the last also
 //! reach the `sig` arm, which reports `matrix_entries`.
 //! `sig` reports `symbolic_pieces`, the pieces the team read.
@@ -312,6 +312,7 @@ struct Args {
     parallel_symbolic: Option<bool>,
     /// `--team-by-work ENTRIES`, `--sparse-high-degree`, `--resident-live-share`: #1805's rules.
     team_by_work: Option<u64>,
+    narrow_by_terms: bool,
     sparse_high_degree: bool,
     resident_live_share: bool,
     reference_pairs: bool,
@@ -669,6 +670,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         band_min_sparse: None,
         parallel_symbolic: None,
         team_by_work: None,
+        narrow_by_terms: false,
         sparse_high_degree: false,
         resident_live_share: false,
         reference_pairs: false,
@@ -751,6 +753,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--team-by-work" => {
                 a.team_by_work = Some(value()?.parse().map_err(|_| "--team-by-work")?)
             }
+            "--narrow-by-terms" => a.narrow_by_terms = true,
             "--sparse-high-degree" => a.sparse_high_degree = true,
             "--resident-live-share" => a.resident_live_share = true,
             "--band-min-sparse" => {
@@ -1224,6 +1227,7 @@ fn options(args: &Args) -> F4Options {
                 .parallel_symbolic
                 .unwrap_or(default.signature.parallel_symbolic),
             team_by_work: args.team_by_work,
+            narrow_by_terms: args.narrow_by_terms,
             sparse_high_degree: args.sparse_high_degree,
             resident_live_share: args.resident_live_share,
             ..(F4Options::conventional()).signature
@@ -3507,19 +3511,21 @@ mod tests {
         let rules = [
             "--team-by-work",
             "4096",
+            "--narrow-by-terms",
             "--sparse-high-degree",
             "--resident-live-share",
         ];
         let default = options(&args(&["--engine", "adaptive"]).unwrap()).signature;
         assert!(
             !(default.team_by_work.is_some()
+                || default.narrow_by_terms
                 || default.sparse_high_degree
                 || default.resident_live_share)
         );
         let on = options(&args(&[&["--engine", "adaptive"], &rules[..]].concat()).unwrap());
         let on = on.signature;
         assert_eq!(on.team_by_work, Some(4096));
-        assert!(on.sparse_high_degree && on.resident_live_share);
+        assert!(on.narrow_by_terms && on.sparse_high_degree && on.resident_live_share);
         #[cfg(feature = "research-sigf4")]
         {
             let on = args(&["--engine", "sig", "--resident-live-share"]).unwrap();
@@ -4197,6 +4203,7 @@ mod tests {
                     table_prefetch: "off".to_string(),
                     wiedemann_workers: 1,
                     team_by_work: None,
+                    narrow_by_terms: false,
                     sparse_high_degree: false,
                     resident_live_share: false,
                 };

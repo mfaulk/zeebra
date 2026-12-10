@@ -125,8 +125,8 @@ pub enum SignatureRoute {
 #[non_exhaustive]
 pub enum ShippingReason {
     /// Fewer than [`SIGNATURE_MIN_VARIABLES`] variables appear; under
-    /// [`SignatureTuning::team_by_work`](super::SignatureTuning::team_by_work), in fewer than
-    /// [`SIGNATURE_SMALL_TEAM_TERMS`] terms as well.
+    /// [`SignatureTuning::narrow_by_terms`](super::SignatureTuning::narrow_by_terms), in fewer
+    /// than [`SIGNATURE_SMALL_TEAM_TERMS`] terms as well.
     Small,
     /// No generator is nonlinear: there is no signature work to save.
     Linear,
@@ -290,7 +290,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
     let route = if features.min_nonlinear_degree == 0 {
         SignatureRoute::Shipping(ShippingReason::Linear)
     } else if features.variables < SIGNATURE_MIN_VARIABLES
-        && (options.signature.team_by_work.is_none() || features.terms < SIGNATURE_SMALL_TEAM_TERMS)
+        && (!options.signature.narrow_by_terms || features.terms < SIGNATURE_SMALL_TEAM_TERMS)
     {
         SignatureRoute::Shipping(ShippingReason::Small)
     } else if features.max_degree - features.min_nonlinear_degree > SIGNATURE_MAX_DEGREE_SPREAD {

@@ -259,14 +259,17 @@ pub struct SignatureTuning {
     /// input, and the engine holds its batches to
     /// [`SIGNATURE_SMALL_TEAM`](dispatch::SIGNATURE_SMALL_TEAM) workers until the run has built
     /// `entries` matrix entries ([`SigF4Statistics::matrix_entries`]), so a call that stays short
-    /// stays on the small team and a long one leaves it. An input in fewer than
-    /// [`SIGNATURE_MIN_VARIABLES`](dispatch::SIGNATURE_MIN_VARIABLES) variables then goes to the
-    /// shipping F4 only under
-    /// [`SIGNATURE_SMALL_TEAM_TERMS`](dispatch::SIGNATURE_SMALL_TEAM_TERMS) terms. Every basis is
-    /// unchanged. [`SIGNATURE_TEAM_WORK`](dispatch::SIGNATURE_TEAM_WORK) is the measured value.
-    /// `None`, the default until its pinned read (`docs/research/m42-r-row-sized-rules.md`),
-    /// keeps the variable-count rules.
+    /// stays on the small team and a long one leaves it. Every basis is unchanged.
+    /// [`SIGNATURE_TEAM_WORK`](dispatch::SIGNATURE_TEAM_WORK) is the value measured, and at it
+    /// the rule lost to the variable-count cap on M40's guard rows at 32 workers
+    /// (`docs/research/m42-r-row-sized-rules.md`), so `None`, the default, keeps that cap.
     pub team_by_work: Option<u64>,
+    /// #1805, narrow is not small: an input in fewer than
+    /// [`SIGNATURE_MIN_VARIABLES`](dispatch::SIGNATURE_MIN_VARIABLES) variables goes to the
+    /// shipping F4 as [`ShippingReason::Small`](dispatch::ShippingReason::Small) only under
+    /// [`SIGNATURE_SMALL_TEAM_TERMS`](dispatch::SIGNATURE_SMALL_TEAM_TERMS) terms. Every basis is
+    /// unchanged. Off by default until its pinned read.
+    pub narrow_by_terms: bool,
     /// #1769, the dispatcher's rule for an attempt that is abandoned or lost: do not start the
     /// signature engine on a sparse input of high degree
     /// ([`DispatchFeatures::sparse_high_degree`](dispatch::DispatchFeatures::sparse_high_degree)),
@@ -315,6 +318,7 @@ impl Default for SignatureTuning {
             syzygy_levels: false,
             table_prefetch: TablePrefetch::Off,
             team_by_work: None,
+            narrow_by_terms: false,
         }
     }
 }
