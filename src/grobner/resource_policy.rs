@@ -15,7 +15,7 @@ use std::{
 };
 
 use super::f4::{F4Error, F4Limits, F4Options};
-use super::fglm::{largest_quotient_dimension_within, FglmOptions};
+use super::fglm::{largest_quotient_dimension_within, BorderBatch, ClosureRows, FglmOptions};
 use super::sigf4::SigF4Options;
 
 /// Bytes of a monomial the derivation prices: 32 `u32` exponents. A system over more variables
@@ -41,6 +41,12 @@ const SIGNATURE_COLUMN_BYTES: usize = 2 * MONOMIAL_BYTES + 16 + 4;
 
 /// The smallest live matrix entry, `(usize, F)` over a field of at most eight bytes.
 const ENTRY_BYTES: usize = 16;
+
+/// A border batch's closure column outside its reducer entries (#1778): the build map's monomial
+/// and reducer multiple, the column vector's monomial, the monomial-to-column map, a row header
+/// and a reduction-buffer cell, with each map priced at twice its entries. The figure
+/// `fglm::batch::closure_bytes` computes for 32 variables.
+const CLOSURE_COLUMN_BYTES: usize = 7 * MONOMIAL_BYTES + 84;
 
 /// The resource a typed stop names.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -104,7 +110,9 @@ impl std::fmt::Display for ExhaustedResource {
 /// One eighth of the ceiling is the live budget, one sixteenth each the per-row and per-column
 /// bookkeeping of a batch matrix, and the remaining three quarters are left to what no cap
 /// bounds; [`resident_limit`](Self::resident_limit) is that remainder. Conversion runs after
-/// the basis, so its operators and dense blocks take an eighth each of the same ceiling.
+/// the basis, so its operators and dense blocks take an eighth each of the same ceiling; asked
+/// for with [`border_batch`](Self::border_batch), the border batches' closures, live while the
+/// operators are built, take a quarter.
 ///
 /// ```
 /// use zeebra::grobner::{F4Options, ResourcePolicy};
@@ -195,6 +203,27 @@ impl ResourcePolicy {
         self.span_bytes() / 8
     }
 
+    /// [`BorderBatch::max_live_bytes`](super::fglm::BorderBatch::max_live_bytes) under
+    /// [`Self::border_batch`]: a quarter of the ceiling, for the closures the border batches hold
+    /// at once while the operators are built.
+    pub const fn border_bytes(&self) -> usize {
+        self.memory_ceiling / 4
+    }
+
+    /// [`BorderBatch::max_nonzeros`](super::fglm::BorderBatch::max_nonzeros): half the border
+    /// bytes over a 16-byte entry, so one closure at both this and the column cap fits them.
+    pub const fn border_entries(&self) -> usize {
+        self.border_bytes() / 2 / ENTRY_BYTES
+    }
+
+    /// [`BorderBatch::max_columns`](super::fglm::BorderBatch::max_columns) and
+    /// [`BorderBatch::max_reducer_rows`](super::fglm::BorderBatch::max_reducer_rows), since a
+    /// closure has at most one reducer row a column: the other half of the border bytes over a
+    /// closure column's cost.
+    pub const fn border_columns(&self) -> usize {
+        self.border_bytes() / 2 / CLOSURE_COLUMN_BYTES
+    }
+
     /// [`FglmOptions::max_quotient_dimension`]: the next power of two at or above the largest
     /// dimension whose dense blocks fit [`span_entries`](Self::span_entries), as
     /// [`RECOMMENDED_MAX_QUOTIENT_DIMENSION`](super::fglm::RECOMMENDED_MAX_QUOTIENT_DIMENSION)
@@ -218,8 +247,26 @@ impl ResourcePolicy {
         }
     }
 
+    /// `batch` with its closure limits and the live-closure budget derived, and the closures
+    /// built as [`ClosureRows::Multipliers`], the build the derivation prices (#1778). The batch
+    /// size, the workers, the overflow policy and the target loop are kept.
+    ///
+    /// Opt-in while M42's baseline is taken: [`Self::fglm_options`] leaves the border batch as it
+    /// is, and [`FglmOptions::with_border_ceiling`] is the call that applies both.
+    pub fn border_batch(&self, batch: BorderBatch) -> BorderBatch {
+        BorderBatch {
+            max_reducer_rows: self.border_columns(),
+            max_columns: self.border_columns(),
+            max_nonzeros: self.border_entries(),
+            max_live_bytes: self.border_bytes(),
+            closure: ClosureRows::Multipliers,
+            ..batch
+        }
+    }
+
     /// `options` with the quotient-dimension cap and the operator and span budgets derived, and
-    /// the ceiling recorded. The strategies and the border-batch limits are kept.
+    /// the ceiling recorded. The strategies and the border-batch limits are kept; see
+    /// [`Self::border_batch`] for those.
     pub fn fglm_options(&self, options: FglmOptions) -> FglmOptions {
         FglmOptions {
             max_quotient_dimension: self.quotient_dimension(),
@@ -605,6 +652,21 @@ mod tests {
         assert_eq!(policy.span_entries(), 4 * GIB / 8);
         assert_eq!(policy.quotient_dimension(), 16_384);
         assert_eq!(policy.resident_limit(), 24 * GIB);
+        assert_eq!(policy.border_bytes(), 8 * GIB);
+        assert_eq!(policy.border_entries(), 4 * GIB / 16);
+        assert_eq!(policy.border_columns(), 4 * GIB / 980);
+    }
+
+    /// The closure column the derivation prices is the one the border batch models, at the 32
+    /// variables [`MONOMIAL_BYTES`] assumes and an eight-byte field.
+    #[test]
+    fn test_the_closure_column_is_the_modelled_one() {
+        type F = crate::fields::Zp18446744073709551263;
+        let model = crate::grobner::fglm::closure_bytes::<32, F>;
+        assert_eq!(model(1, 0), CLOSURE_COLUMN_BYTES);
+        assert_eq!(model(0, 1), ENTRY_BYTES);
+        // Fewer variables cost less a column, so the derived caps hold more than they admit.
+        assert!(crate::grobner::fglm::closure_bytes::<13, F>(1, 0) < CLOSURE_COLUMN_BYTES);
     }
 
     /// What one batch's caps admit plus the resident limit never passes the ceiling, the
@@ -633,6 +695,15 @@ mod tests {
             assert!(policy.live_entries() * ENTRY_BYTES <= policy.live_bytes());
             assert!(policy.operator_entries() * ENTRY_BYTES <= policy.operator_bytes());
             assert!(policy.operator_bytes() + policy.span_bytes() <= ceiling);
+            // One closure at every border cap, then the operators beside a budget of them.
+            let closure = policy.border_entries() * ENTRY_BYTES
+                + policy.border_columns() * CLOSURE_COLUMN_BYTES;
+            assert!(closure <= policy.border_bytes(), "{}", ceiling);
+            assert!(
+                policy.operator_bytes() + policy.border_bytes() <= policy.resident_limit(),
+                "{}",
+                ceiling
+            );
             let dense = largest_quotient_dimension_within(policy.span_entries());
             assert!(dense <= policy.quotient_dimension());
         }
@@ -667,6 +738,31 @@ mod tests {
         let recommended = FglmOptions::recommended();
         assert_eq!(fglm.conversion_strategy, recommended.conversion_strategy);
         assert_eq!(fglm.border_batch, recommended.border_batch);
+        let border = policy.border_batch(recommended.border_batch);
+        assert_eq!(border.closure, ClosureRows::Multipliers);
+        assert_eq!(
+            (
+                border.max_nonzeros,
+                border.max_columns,
+                border.max_reducer_rows
+            ),
+            (
+                policy.border_entries(),
+                policy.border_columns(),
+                policy.border_columns()
+            )
+        );
+        assert_eq!(border.max_live_bytes, GIB / 4);
+        let kept = recommended.border_batch;
+        assert_eq!(
+            (
+                border.size,
+                border.workers,
+                border.on_overflow,
+                border.reduction
+            ),
+            (kept.size, kept.workers, kept.on_overflow, kept.reduction)
+        );
     }
 
     /// With no ceiling the options are the constants: 200,000 and 2,000,000 rows and columns, 3 GB
@@ -937,6 +1033,62 @@ mod tests {
             operators.exhausted_resource(),
             Some(ExhaustedResource::OperatorStorage)
         );
+    }
+
+    /// The derived border caps stop a batched conversion whose closures they cannot hold, as a
+    /// border-batch stop, before anything else the ceiling sets (#1778).
+    #[test]
+    fn test_conversion_stops_on_the_derived_border_caps() {
+        let system = katsura::<5, Zp32003>();
+        let basis = f4_reported(&system, GREVLEX, &F4Options::default())
+            .0
+            .expect("completes");
+        // Without the opt-in the ceiling leaves the border batch's fixed counts alone.
+        let kept = FglmOptions::recommended().with_memory_ceiling(64 << 10);
+        assert_eq!(kept.border_batch, BorderBatch::recommended());
+        let derived = FglmOptions::recommended().with_border_ceiling(64 << 10);
+        let lifted = FglmOptions {
+            max_quotient_dimension: usize::MAX,
+            max_operator_entries: usize::MAX,
+            max_operator_bytes: usize::MAX,
+            max_span_entries: usize::MAX,
+            max_span_bytes: usize::MAX,
+            ..derived
+        };
+        let stop = converted(&basis, &lifted).expect_err("a 64 KiB ceiling");
+        assert!(
+            matches!(stop, FglmError::BorderBatchExceeded { .. }),
+            "{:?}",
+            stop
+        );
+        assert_eq!(
+            stop.exhausted_resource(),
+            Some(ExhaustedResource::BorderBatch)
+        );
+    }
+
+    /// A conversion under a derived border budget returns the lex basis the library defaults return, at
+    /// every border-worker count and under a live-closure budget that admits one batch at a time.
+    #[test]
+    fn test_a_derived_conversion_returns_the_same_lex_basis() {
+        use crate::grobner::fglm::BorderBatchSize;
+        let system = katsura::<6, Zp32003>();
+        let basis = f4_reported(&system, GREVLEX, &F4Options::default())
+            .0
+            .expect("completes");
+        let reference = converted(&basis, &FglmOptions::recommended()).expect("converts");
+        for workers in [1, 4] {
+            for budget in [None, Some(1)] {
+                let mut options = FglmOptions::recommended().with_border_ceiling(GIB);
+                options.border_batch.size = BorderBatchSize::Fixed(4);
+                options.border_batch.workers = workers;
+                if let Some(budget) = budget {
+                    options.border_batch.max_live_bytes = budget;
+                }
+                let lex = converted(&basis, &options).expect("converts");
+                assert_eq!(lex, reference, "{workers} workers, budget {budget:?}");
+            }
+        }
     }
 
     const OVER: usize = usize::MAX;

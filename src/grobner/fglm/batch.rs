@@ -107,10 +107,45 @@ pub struct BorderBatch {
     ///
     /// Batches are independent — each builds its own closure from the same basis — so this
     /// parallelizes the closure and the reduction alike and changes no answer and no counter. It
-    /// does multiply the live closures: up to this many batches' reducer entries are held at once.
-    /// A field that cannot prove `Send + Sync` through
+    /// does multiply the live closures: up to this many batches' closures are held at once, which
+    /// [`Self::max_live_bytes`] bounds. A field that cannot prove `Send + Sync` through
     /// [`FiniteField::run_concurrent`](crate::FiniteField::run_concurrent) stays serial.
     pub workers: usize,
+
+    /// Bytes the closures live at once may hold between them, priced by
+    /// [`BorderBatchStatistics::peak_closure_bytes`]'s model (#1778).
+    ///
+    /// A worker starts a batch only if it fits beside the batches already running, each priced at
+    /// the largest closure finished so far, and the first is priced at the whole budget, so it
+    /// runs alone. One batch may always run, so a budget below one closure means one batch at a
+    /// time and never a refusal: what one closure may hold is the per-batch limits' question.
+    /// The answers and every counter but [`BorderBatchStatistics::peak_live_closures`] are those
+    /// of any other budget. `usize::MAX` admits as many as [`Self::workers`];
+    /// [`ResourcePolicy::border_batch`](crate::grobner::ResourcePolicy::border_batch) derives it
+    /// from a memory ceiling when asked to; nothing does by default.
+    pub max_live_bytes: usize,
+
+    /// How a closure holds its reducer rows while it is built. See [`ClosureRows`].
+    pub closure: ClosureRows,
+}
+
+/// How a batch's closure holds its reducer rows while it is built (#1778).
+///
+/// The two give the same closure, the same answers and the same counters; they differ in the
+/// closure's peak bytes and its time. A switch while M42's baseline is taken: the default is the
+/// build every earlier measurement ran.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ClosureRows {
+    /// Each reducer multiple's terms keyed by monomial, then its row by column, both live when the
+    /// columns are numbered: about 80 bytes an entry at 13 variables over an 8-byte field.
+    #[default]
+    Terms,
+
+    /// Each reducer multiple as its basis element and multiplier, its terms regenerated once the
+    /// columns are numbered, so only the row by column is held: 16 bytes an entry. Katsura-13's
+    /// construction at 4 workers held 2.96 GiB of heap against 10.18 under [`Self::Terms`]
+    /// (`docs/research/1778-border-closure-memory.md`).
+    Multipliers,
 }
 
 /// How a batch's target loop is decomposed.
@@ -185,6 +220,8 @@ impl BorderBatch {
             on_overflow: BatchOverflow::Fail,
             reduction: BorderReduction::Sequential,
             workers: 16,
+            max_live_bytes: usize::MAX,
+            closure: ClosureRows::Terms,
         }
     }
 
@@ -198,12 +235,28 @@ impl BorderBatch {
             on_overflow: BatchOverflow::Fail,
             reduction: BorderReduction::Sequential,
             workers: 1,
+            max_live_bytes: usize::MAX,
+            closure: ClosureRows::Terms,
         }
     }
 
     /// These limits with a different worker count. See [`Self::workers`].
     pub fn with_workers(self, workers: usize) -> Self {
         Self { workers, ..self }
+    }
+
+    /// These limits with a different budget for the closures live at once. See
+    /// [`Self::max_live_bytes`].
+    pub fn with_max_live_bytes(self, max_live_bytes: usize) -> Self {
+        Self {
+            max_live_bytes,
+            ..self
+        }
+    }
+
+    /// These limits with a different closure build. See [`ClosureRows`].
+    pub fn with_closure(self, closure: ClosureRows) -> Self {
+        Self { closure, ..self }
     }
 
     /// These limits with a different batch size.
@@ -251,6 +304,16 @@ pub struct BorderBatchStatistics {
     /// The largest single batch's reducer entries, which is what bounds the live storage.
     pub peak_reducer_entries: usize,
 
+    /// The largest single batch's closure in bytes, as modelled for
+    /// [`BorderBatch::max_live_bytes`]: its columns, both monomial maps, its reducer rows and the
+    /// reduction buffer, at the closure's peak (#1778). A model, not an allocator reading.
+    pub peak_closure_bytes: usize,
+
+    /// The most closures live at once. One on the calling thread; on workers it is the one figure
+    /// here that depends on how the batches were scheduled, bounded by [`BorderBatch::workers`]
+    /// and by [`BorderBatch::max_live_bytes`].
+    pub peak_live_closures: usize,
+
     /// Field-element cells the reduction buffers had zeroed, by allocation or by a clear.
     ///
     /// The `dirty_from` carry stated in the one unit the decompositions can be compared in. A
@@ -293,6 +356,8 @@ impl BorderBatchStatistics {
         self.columns += other.columns;
         self.reducer_entries += other.reducer_entries;
         self.peak_reducer_entries = self.peak_reducer_entries.max(other.peak_reducer_entries);
+        self.peak_closure_bytes = self.peak_closure_bytes.max(other.peak_closure_bytes);
+        self.peak_live_closures = self.peak_live_closures.max(other.peak_live_closures);
         self.buffer_cells_zeroed += other.buffer_cells_zeroed;
         self.closure_time += other.closure_time;
         self.reduction_time += other.reduction_time;
@@ -343,6 +408,11 @@ impl<const N: usize, F: FiniteField> Closure<N, F> {
             .sum()
     }
 
+    /// Bytes the closure held at its peak. See [`closure_bytes`].
+    pub(super) fn bytes(&self) -> usize {
+        closure_bytes::<N, F>(self.columns(), self.reducer_entries())
+    }
+
     /// Whether the column for `monomial` has a reducer row, i.e. whether `monomial` is reducible.
     ///
     /// `None` if the monomial is not in the closure at all. Test-only: the closure's consumers read
@@ -363,11 +433,50 @@ impl<const N: usize, F: FiniteField> Closure<N, F> {
     }
 }
 
-/// The symbolic closure of `targets` under reduction by `basis`.
+/// The bytes a closure of `columns` columns and `entries` reducer entries holds at its peak.
+///
+/// Priced for [`ClosureRows::Multipliers`]; [`ClosureRows::Terms`] holds each entry's monomial
+/// as well while the columns are numbered. The peak is where [`closure`] numbers the columns: the build map (a monomial and a reducer's
+/// basis index and multiplier), the column vector, the monomial-to-column map, a row header per
+/// column and the entries are live together, and the reduction buffer follows. A hash map is
+/// priced at twice its entries, the most its power-of-two table holds over the load it keeps.
+pub(crate) fn closure_bytes<const N: usize, F: FiniteField>(
+    columns: usize,
+    entries: usize,
+) -> usize {
+    use std::mem::size_of;
+    let build = size_of::<(Monomial<N>, Option<(usize, Monomial<N>)>)>() + 1;
+    let index = size_of::<(Monomial<N>, usize)>() + 1;
+    let column = 2 * build
+        + size_of::<Monomial<N>>()
+        + 2 * index
+        + size_of::<Option<Vec<(usize, F)>>>()
+        + size_of::<F>();
+    columns
+        .saturating_mul(column)
+        .saturating_add(entries.saturating_mul(size_of::<(usize, F)>()))
+}
+
+/// The symbolic closure of `targets` under reduction by `basis`, built as
+/// [`BorderBatch::closure`] says. Both builds give the same closure.
 ///
 /// # Errors
 /// [`FglmError::BorderBatchExceeded`] if the closure crosses one of `limits`, checked as it grows.
 pub(super) fn closure<const N: usize, F: FiniteField>(
+    targets: &[Monomial<N>],
+    basis: &MonicBasis<N, F>,
+    order: MonomialOrder,
+    limits: &BorderBatch,
+) -> Result<Closure<N, F>, FglmError> {
+    match limits.closure {
+        ClosureRows::Terms => closure_by_terms(targets, basis, order, limits),
+        ClosureRows::Multipliers => closure_by_multipliers(targets, basis, order, limits),
+    }
+}
+
+/// [`ClosureRows::Terms`]: each reducer multiple's terms, keyed by monomial, until the columns are
+/// numbered.
+fn closure_by_terms<const N: usize, F: FiniteField>(
     targets: &[Monomial<N>],
     basis: &MonicBasis<N, F>,
     order: MonomialOrder,
@@ -454,6 +563,109 @@ pub(super) fn closure<const N: usize, F: FiniteField>(
                 let mut row: Vec<(usize, F)> = terms
                     .iter()
                     .map(|(support, coefficient)| (column_of[support], *coefficient))
+                    .collect();
+                crate::sorting::sort_entries(&mut row);
+                row
+            })
+        })
+        .collect();
+
+    Ok(Closure {
+        columns,
+        column_of,
+        reducer_of_column,
+    })
+}
+
+/// [`ClosureRows::Multipliers`]: each reducer multiple as its basis element and multiplier, its
+/// terms regenerated when the columns are numbered.
+fn closure_by_multipliers<const N: usize, F: FiniteField>(
+    targets: &[Monomial<N>],
+    basis: &MonicBasis<N, F>,
+    order: MonomialOrder,
+    limits: &BorderBatch,
+) -> Result<Closure<N, F>, FglmError> {
+    // Monomial -> the reducer multiple leading at it, before columns are numbered: the basis
+    // element and the multiplier, not the multiple's terms. A row is regenerated from those two
+    // when its columns are numbered, so the closure never holds its entries twice, once keyed by
+    // monomial and once by column; at 64 bytes an entry beside the row's 16 the first copy was
+    // most of a batch's peak (#1778). A monomial with no entry here is standard; a monomial absent
+    // from the map entirely has not been seen.
+    let mut reducer_of: MonomialMap<N, Option<(usize, Monomial<N>)>> = MonomialMap::default();
+    let mut pending: Vec<Monomial<N>> = targets.to_vec();
+    let mut rows = 0usize;
+    let mut entries = 0usize;
+
+    while let Some(monomial) = pending.pop() {
+        if reducer_of.contains_key(&monomial) {
+            continue;
+        }
+        if reducer_of.len() >= limits.max_columns {
+            return Err(FglmError::BorderBatchExceeded {
+                reason: "columns",
+                limit: limits.max_columns,
+            });
+        }
+
+        match basis.find_divisor(&monomial) {
+            None => {
+                reducer_of.insert(monomial, None);
+            }
+            Some((index, multiplier)) => {
+                rows += 1;
+                if rows > limits.max_reducer_rows {
+                    return Err(FglmError::BorderBatchExceeded {
+                        reason: "reducer rows",
+                        limit: limits.max_reducer_rows,
+                    });
+                }
+                let mut length = 0usize;
+                // Every monomial of the multiple joins the closure, which is what makes the
+                // invariant in §6.4 hold: nothing reducible is left without a row.
+                for (support, _) in basis.shifted_terms(index, &multiplier) {
+                    debug_assert!(
+                        length > 0 || support == monomial,
+                        "a shifted reducer must lead with the monomial it reduces"
+                    );
+                    length += 1;
+                    if !reducer_of.contains_key(&support) {
+                        pending.push(support);
+                    }
+                }
+                entries = entries
+                    .checked_add(length)
+                    .ok_or(FglmError::BorderBatchExceeded {
+                        reason: "reducer entries",
+                        limit: limits.max_nonzeros,
+                    })?;
+                if entries > limits.max_nonzeros {
+                    return Err(FglmError::BorderBatchExceeded {
+                        reason: "reducer entries",
+                        limit: limits.max_nonzeros,
+                    });
+                }
+                reducer_of.insert(monomial, Some((index, multiplier)));
+            }
+        }
+    }
+
+    // Columns descending by the order, so a column index below another means a larger monomial and
+    // a single forward pass suffices.
+    let mut columns: Vec<Monomial<N>> = reducer_of.keys().copied().collect();
+    crate::sorting::sort_monomials_descending(&mut columns, order);
+    let column_of: MonomialMap<N, usize> = columns
+        .iter()
+        .enumerate()
+        .map(|(index, monomial)| (*monomial, index))
+        .collect();
+
+    let reducer_of_column: Vec<Option<Vec<(usize, F)>>> = columns
+        .iter()
+        .map(|monomial| {
+            reducer_of[monomial].as_ref().map(|(index, multiplier)| {
+                let mut row: Vec<(usize, F)> = basis
+                    .shifted_terms(*index, multiplier)
+                    .map(|(support, coefficient)| (column_of[&support], coefficient))
                     .collect();
                 crate::sorting::sort_entries(&mut row);
                 row
@@ -685,6 +897,8 @@ pub(super) fn reduce_batch<const N: usize, F: FiniteField>(
         columns: closure.columns(),
         reducer_entries: closure.reducer_entries(),
         peak_reducer_entries: closure.reducer_entries(),
+        peak_closure_bytes: closure.bytes(),
+        peak_live_closures: 1,
         buffer_cells_zeroed,
         closure_time,
         reduction_time,
@@ -748,6 +962,8 @@ pub fn measure_border_reduction<const N: usize, F: FiniteField + Send + Sync>(
             columns: closed.columns(),
             reducer_entries: closed.reducer_entries(),
             peak_reducer_entries: closed.reducer_entries(),
+            peak_closure_bytes: closed.bytes(),
+            peak_live_closures: 1,
             buffer_cells_zeroed,
             closure_time,
             reduction_time,
@@ -880,6 +1096,8 @@ pub fn measure_border_reduction_with<const N: usize, F: FiniteField + Send + Syn
             reducer_rows,
             reducer_entries,
             peak_reducer_entries: reducer_entries,
+            peak_closure_bytes: closure_bytes::<N, F>(columns, reducer_entries),
+            peak_live_closures: 1,
             buffer_cells_zeroed: zeroed,
             closure_time,
             reduction_time,

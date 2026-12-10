@@ -12,7 +12,7 @@
 //!     [--no-column-scan] [--syzygy-levels] [--narrow-columns]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
-//!     [--conversion-dimension N] [--conversion-mb N]
+//!     [--conversion-dimension N] [--conversion-mb N] [--border-ceiling SIZE]
 //!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
@@ -202,6 +202,9 @@
 //! and `point` convert under: `FglmOptions::max_quotient_dimension`, which caps the classical walk,
 //! and `N` MB (10^6 bytes) each for the operators and the span, with the entry caps lifted. The
 //! border batch's closure takes the same bytes at 16 an entry, in place of its fixed counts.
+//! `--border-ceiling SIZE` (#1778, opt-in) then replaces the border batch's limits with those
+//! `ResourcePolicy::border_batch` derives from `SIZE`: a quarter of it for the closures live at
+//! once, each closure's caps, and closures built as `ClosureRows::Multipliers`.
 //!
 //! `--carry` (#1076, M35 plan §7.3 arms 4 and 5) sets `SignatureResearch::carry` on the `sig` arm: once
 //! signature degree `D` is finished, the run stops and conventional F4 finishes it on the same
@@ -300,6 +303,8 @@ struct Args {
     conversion_dimension: Option<usize>,
     /// `--conversion-mb`, in bytes; `None` keeps the library default.
     conversion_bytes: Option<usize>,
+    /// `--border-ceiling`, in bytes; `None` keeps the border batch as the flags above leave it.
+    border_ceiling: Option<usize>,
     /// `--carry`: continue (true) or restart, and the boundary degree (`None` for `@fall`).
     carry: Option<(bool, Option<u64>)>,
     task: Task,
@@ -606,6 +611,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         memory_ceiling: None,
         conversion_dimension: None,
         conversion_bytes: None,
+        border_ceiling: None,
         carry: None,
         task: Task::GrevlexBasis,
         seed: None,
@@ -694,6 +700,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--conversion-mb" => {
                 let mb: usize = value()?.parse().map_err(|_| "--conversion-mb")?;
                 a.conversion_bytes = Some(mb.saturating_mul(1_000_000));
+            }
+            "--border-ceiling" => {
+                a.border_ceiling =
+                    Some(zeebra::grobner::parse_memory_size(&value()?).ok_or("--border-ceiling")?)
             }
             "--carry" => a.carry = Some(carry(&value()?)?),
             "--column-basis" => a.column_basis = true,
@@ -1864,7 +1874,7 @@ fn process_cpu() -> Option<Duration> {
     Some(time(usage.user) + time(usage.system))
 }
 
-/// FGLM's options under `--conversion-dimension` and `--conversion-mb`.
+/// FGLM's options under `--conversion-dimension`, `--conversion-mb` and `--border-ceiling`.
 fn fglm_options(args: &Args) -> FglmOptions {
     let mut options = FglmOptions {
         measure_stages: args.stages,
@@ -1886,6 +1896,10 @@ fn fglm_options(args: &Args) -> FglmOptions {
         options.border_batch.max_nonzeros = bytes / 16;
         options.border_batch.max_reducer_rows = usize::MAX;
         options.border_batch.max_columns = usize::MAX;
+    }
+    if let Some(bytes) = args.border_ceiling {
+        options.border_batch = zeebra::grobner::ResourcePolicy::from_memory_ceiling(bytes)
+            .border_batch(options.border_batch);
     }
     options
 }
@@ -3631,6 +3645,17 @@ mod tests {
             FglmOptions::default().border_batch.size
         );
         assert!(args(&["--conversion-mb", "x"]).is_err());
+        // #1778: `--border-ceiling` is opt-in and replaces the border batch's limits with the
+        // derived ones; the stated ceiling alone leaves them as they are.
+        let policy = zeebra::grobner::ResourcePolicy::from_memory_ceiling(64 << 30);
+        let bounded = fglm_options(&args(&["--border-ceiling", "64G"]).unwrap());
+        assert_eq!(
+            bounded.border_batch,
+            policy.border_batch(FglmOptions::default().border_batch)
+        );
+        let kept = fglm_options(&args(&["--memory-ceiling", "64G"]).unwrap());
+        assert_eq!(kept.border_batch, FglmOptions::default().border_batch);
+        assert!(args(&["--border-ceiling", "64GB"]).is_err());
         // A limit that binds is a typed stop, and a raised one leaves the basis alone.
         let record = record_at("2147483647");
         let run = |flags: &[&str]| {

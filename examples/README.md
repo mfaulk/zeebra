@@ -191,6 +191,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `fglm_parallel` | Whether the batched border reduction is worth parallelizing. |
 | `fglm_operators` | How sparse the multiplication operators are, and what they cost to store. |
 | `fglm_operator_probe` | Operator construction at one border-worker count against another. |
+| `fglm_border_memory` | What operator construction holds against what it returns, by border-worker count (#1778). |
 | `fglm_storage` | Each operator representation's cost to store and to apply. |
 | `fglm_control_probe` | What `FglmControl` costs when idle, and how far a deadline overruns. |
 | `wiedemann_conversion` | Wiedemann (sparse) FGLM conversion. |
