@@ -17,6 +17,10 @@ PRO 5995WX (64 cores, 8 CCDs, 502 GB), 2026-12-10. **A development read**: unpin
 reservation, beside other sessions' builds (load 9–37, the read's own workers included). Its
 figures show that the instrument reads sensibly and are not timing records.
 **Records:** [`research/1798-team-idle/`](../../research/1798-team-idle/README.md).
+**Retired** with #1806's count ([`m42-t-team-idle-count.md`](m42-t-team-idle-count.md)): the
+module, its marks, the feature, `--team-idle` and the nightly set are gone from `main`. The last
+commit that carries them is `d3a2bfdb` (tag `measured/1806-pairs-team`); on `main`, the parent of
+#1873's merge. `research/1798-team-idle/table.py` stays, to read the committed records.
 
 ## 1. What it measures
 
@@ -84,7 +88,8 @@ python3 research/1798-team-idle/table.py table records.jsonl
 `--team-idle` is accepted on the `sig` and `adaptive` arms. Only the signature engine is
 marked: under `adaptive` the time of a conventional F4 leg is in `other`, and so is everything
 of an attempt the dispatcher abandons that the signature engine does not mark. The reply's
-`team_idle` object is described in [the guide](../guide/benchmarking.md#idle-thread-seconds-by-stage-1798);
+`team_idle` object was described in the guide's *Idle thread-seconds by stage* section of
+`docs/guide/benchmarking.md`, which left with the instrument (read it at the tag above);
 `table.py table` prints the four tables of §4.
 
 The feature compiles nothing when it is off: every mark is a `cfg` line. With it on and no
@@ -273,8 +278,8 @@ the abandoned attempt, and a count before it would measure both.
 - **Check each cell** against the first table's last column before reading its shares: a value
   far from 1 means the box was loaded or a wait is unmarked.
 
-The last commit that carries the instrument is recorded here when #1806's note retires it; the
-feature names both issues as its owner until then.
+The count was taken and the instrument retired: the header names the last commit that carries
+it.
 
 ## 6. What it does not measure
 

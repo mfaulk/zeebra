@@ -68,14 +68,6 @@
 //! and one line a batch of bookkeeping (`sigf4::stage_census`), whose `round_fields` names the
 //! integers. The build replays every round's syzygy-store calls, so its call time is not a timing.
 //!
-//! `--team-idle` (#1798; needs `--features research-team-idle` and the `sig` or `adaptive` arm) adds
-//! `team_idle` (`sigf4::team_idle`): the grevlex call's thread-seconds by stage. Each stage
-//! carries its wall on the calling thread, the seat-seconds of the threads spawned beside it, the
-//! seconds in each wait, and from those `busy_ns`, `idle_ns` (the two sum to the wall times the
-//! workers) and `one_thread_ns`, the wall for which the other seats had nothing to do. Only the
-//! signature engine is marked: under `adaptive` whatever conventional F4 runs is in `other`. The
-//! marks take a clock read a wait and a lock a stage change, so the reply is not a timing record.
-//!
 //! `--cascade-census N` (#1654; needs `--features research-cascade-census`, the `sig` arm, more
 //! than one worker) adds `cascade_census` (`sigf4::cascade_census`): the parallel cascade's pivot
 //! applications by pass, source and arm, in the batches the engine kept and in those it abandoned,
@@ -179,6 +171,10 @@
 //! arm and `crate::grobner::sigf4::SignatureTuning::interreduction_lane` on `adaptive`'s signature
 //! engine: the final interreduction sweeps in the small lane up to 46,337 and the 31-bit lane
 //! above it.
+//! `--pairs-team` (#1806) sets `SignatureTuning::pairs_team` on the `sig` arm and on `adaptive`'s
+//! signature engine: each new element's pair loop reads the syzygy store on the call's workers.
+//! Off without it; the reply's `pairs_team_blocks` counts the blocks that ran on a team.
+//!
 //! `--interreduction-team` (#1655) sets `SigF4Options::interreduction_team` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::interreduction_team` on `adaptive`'s signature engine: the final
 //! interreduction sweeps its minimal elements on the call's workers. `--no-interreduction-team`
@@ -306,6 +302,8 @@ struct Args {
     /// `--interreduction-team` or `--no-interreduction-team`: `SigF4Options::interreduction_team`
     /// and `crate::grobner::sigf4::SignatureTuning::interreduction_team`; `None` keeps the library default.
     interreduction_team: Option<bool>,
+    /// `--pairs-team` (#1806): `SignatureTuning::pairs_team` on both arms.
+    pairs_team: bool,
     /// `--band` or `--no-band`: `SigF4Options::band` and `crate::grobner::sigf4::SignatureTuning::band`; `None` keeps
     /// the library defaults.
     band: Option<bool>,
@@ -370,8 +368,6 @@ struct Args {
     band_census: Option<BandPass>,
     /// `--cascade-census`: the adjacent targets a claim of the parallel cascade takes.
     cascade_census: Option<usize>,
-    /// `--team-idle`: the call's thread-seconds by stage.
-    team_idle: bool,
     /// `--band-trace` and its sampling: the file, then every, window and the product cap.
     band_trace: Option<String>,
     band_sampling: (u64, u64, u64),
@@ -404,39 +400,6 @@ enum CensusDetail {
     Batches,
     Arms,
     Runs,
-}
-
-/// #1798's `team_idle`: one object a stage, in nanoseconds of wall or of thread time.
-#[cfg(feature = "research-team-idle")]
-fn team_idle_json(report: &zeebra::grobner::sigf4::team_idle::Report) -> Json {
-    use zeebra::grobner::sigf4::team_idle::Wait;
-    let workers = report.workers;
-    let stages = report.stages.iter().map(|s| {
-        let mut fields = vec![
-            ("stage".to_string(), Json::string(s.stage.name())),
-            ("wall_ns".to_string(), Json::nanos(s.wall)),
-            ("seated_ns".to_string(), Json::nanos(s.seated)),
-        ];
-        for wait in Wait::ALL {
-            fields.push((
-                format!("{}_wait_ns", wait.name()),
-                Json::nanos(s.wait(wait)),
-            ));
-        }
-        fields.push(("busy_ns".to_string(), Json::int(s.busy_ns())));
-        fields.push(("idle_ns".to_string(), Json::int(s.idle_ns(workers))));
-        let alone = s.one_thread(workers);
-        fields.push(("one_thread_ns".to_string(), Json::nanos(alone)));
-        Json::object(fields)
-    });
-    Json::object([
-        ("workers", Json::size(workers)),
-        ("wall_ns", Json::nanos(report.wall)),
-        ("busy_ns", Json::int(report.busy_ns())),
-        ("idle_ns", Json::int(report.idle_ns())),
-        ("spinning_ns", Json::nanos(report.spinning())),
-        ("stages", Json::Array(stages.collect())),
-    ])
 }
 
 /// #1638's `stage_census`: interreduction as an object, bookkeeping as one array of integers a
@@ -680,6 +643,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         narrow_columns: false,
         interreduction_lane: false,
         interreduction_team: None,
+        pairs_team: false,
         band: None,
         band_cascade: None,
         keep_cascade: None,
@@ -716,7 +680,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         lane_census: None,
         band_census: None,
         cascade_census: None,
-        team_idle: false,
         band_trace: None,
         band_sampling: (1, 1, u64::MAX),
         symbolic_census: false,
@@ -761,6 +724,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--interreduction-lane" => a.interreduction_lane = true,
             "--interreduction-team" => a.interreduction_team = Some(true),
             "--no-interreduction-team" => a.interreduction_team = Some(false),
+            "--pairs-team" => a.pairs_team = true,
             "--band" => a.band = Some(true),
             "--no-band" => a.band = Some(false),
             "--band-cascade" => a.band_cascade = Some(true),
@@ -871,7 +835,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--band-trace" => a.band_trace = Some(value()?),
             "--symbolic-census" => a.symbolic_census = true,
-            "--team-idle" => a.team_idle = true,
             "--cascade-census" => {
                 a.cascade_census = Some(
                     value()?
@@ -947,12 +910,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
              under research-cascade-census"
                 .into(),
         );
-    }
-    if a.team_idle
-        && (!["sig", "adaptive"].contains(&a.engine.as_str())
-            || !cfg!(feature = "research-team-idle"))
-    {
-        return Err("--team-idle reads the sig and adaptive arms, under research-team-idle".into());
     }
     if a.band_trace.is_some() && a.band_census.is_none() {
         return Err("--band-trace needs --band-census".into());
@@ -1247,6 +1204,7 @@ fn options(args: &Args) -> F4Options {
             interreduction_team: args
                 .interreduction_team
                 .unwrap_or(F4Options::conventional().signature.interreduction_team),
+            pairs_team: args.pairs_team,
             interreduction_lane: args.interreduction_lane,
             id_terms: args.id_terms.unwrap_or(default.signature.id_terms),
             shared_coefficients: args
@@ -1456,6 +1414,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             interreduction_team: args
                 .interreduction_team
                 .unwrap_or(default.interreduction_team),
+            pairs_team: args.pairs_team,
             band: args.band.unwrap_or(default.band),
             band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
             keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
@@ -1568,10 +1527,6 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
     let mut fallback_from = Json::Null;
     let mut staged: Vec<(&'static str, Json)> = Vec::new();
-    #[cfg(feature = "research-team-idle")]
-    if args.team_idle {
-        zeebra::grobner::sigf4::team_idle::start(args.workers);
-    }
     let (result, route) = match args.engine.as_str() {
         #[cfg(feature = "research-sigf4")]
         "sig" => {
@@ -1879,10 +1834,6 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         }
     };
     let grevlex = clock.elapsed();
-    #[cfg(feature = "research-team-idle")]
-    if let Some(report) = zeebra::grobner::sigf4::team_idle::finish() {
-        staged.push(("team_idle", team_idle_json(&report)));
-    }
     #[cfg(feature = "research-lane-census")]
     if let Some(started) = census_start {
         use zeebra::grobner::sigf4::lane_census::{finish, ticks};
@@ -2327,6 +2278,7 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
         ),
         ("interreduction_rows", Json::size(s.interreduction_rows)),
         ("interreduction_team", Json::size(s.interreduction_team)),
+        ("pairs_team_blocks", Json::size(s.pairs_team_blocks)),
         (
             "interreduction_columns",
             Json::size(s.interreduction_columns),
@@ -3053,46 +3005,6 @@ mod tests {
         assert_eq!(calls, column("queries") + column("inserts"));
     }
 
-    /// `--team-idle` is accepted on the `sig` and `adaptive` arms under its feature, and refused elsewhere.
-    #[test]
-    fn team_idle_flag_is_parsed() {
-        assert!(!args(&[]).unwrap().team_idle);
-        assert!(args(&["--engine", "f4", "--team-idle"]).is_err());
-        for engine in ["sig", "adaptive"] {
-            let parsed = args(&["--engine", engine, "--team-idle"]);
-            assert_eq!(parsed.is_ok(), cfg!(feature = "research-team-idle"));
-        }
-    }
-
-    /// Under `research-team-idle` a `sig` attempt's stages account for every thread-second of the
-    /// recording, and the digest is the one the same attempt has without the flag.
-    #[cfg(feature = "research-team-idle")]
-    #[test]
-    fn team_idle_accounts_for_the_call_and_keeps_the_digest() {
-        let record = find_record(CATALOG, "x@p31").unwrap();
-        let plain = ["--engine", "sig", "--workers", "3"];
-        let read = [&plain[..], &["--team-idle"]].concat();
-        let without = solve(&record, &args(&plain).unwrap()).unwrap();
-        let out = solve(&record, &args(&read).unwrap()).unwrap();
-        assert!(field_of(&without, "team_idle").is_none());
-        let digest = |fields: &[(&'static str, Json)]| field_of(fields, "basis_sha256").cloned();
-        assert!(digest(&out).is_some());
-        assert_eq!(digest(&out), digest(&without));
-
-        let idle = field_of(&out, "team_idle").expect("team_idle");
-        let int = |json: &Json, k: &str| json.get(k).and_then(Json::as_int).expect(k);
-        let stages = idle.get("stages").expect("stages").items();
-        assert!(stages.iter().any(|s| int(s, "seated_ns") > 0));
-        let sum = |k: &str| stages.iter().map(|s| int(s, k)).sum::<i128>();
-        assert_eq!(sum("wall_ns"), int(idle, "wall_ns"));
-        assert_eq!(sum("busy_ns") + sum("idle_ns"), 3 * int(idle, "wall_ns"));
-        assert_eq!(sum("busy_ns"), int(idle, "busy_ns"));
-        let call = field_of(&out, "call_ns")
-            .and_then(Json::as_int)
-            .expect("call_ns");
-        assert!(int(idle, "wall_ns") <= call);
-    }
-
     /// `--cascade-census` takes a claim width on the `sig` arm above one worker, under its feature.
     #[test]
     fn cascade_census_flag_is_parsed() {
@@ -3396,6 +3308,20 @@ mod tests {
             digest(&["--engine", "adaptive", "--lane16"]),
             digest(&["--engine", "adaptive"])
         );
+    }
+
+    /// #1806: `--pairs-team` reaches both arms' options and is off without it.
+    #[test]
+    fn pairs_team_reaches_both_arms() {
+        let default = args(&["--engine", "adaptive"]).unwrap();
+        let on = args(&["--engine", "adaptive", "--pairs-team"]).unwrap();
+        assert!(!options(&default).signature.pairs_team);
+        assert!(options(&on).signature.pairs_team);
+        #[cfg(feature = "research-sigf4")]
+        {
+            assert!(!sig_options(&default, Duration::from_secs(9)).pairs_team);
+            assert!(sig_options(&on, Duration::from_secs(9)).pairs_team);
+        }
     }
 
     /// #1655: `--interreduction-team` and `--no-interreduction-team` parse to the switch, reach
@@ -4259,6 +4185,7 @@ mod tests {
                     narrow_columns: false,
                     interreduction_lane: false,
                     interreduction_team: None,
+                    pairs_team: false,
                     band: None,
                     band_cascade: None,
                     keep_cascade: None,
@@ -4290,7 +4217,6 @@ mod tests {
                     lane_census: None,
                     band_census: None,
                     cascade_census: None,
-                    team_idle: false,
                     band_trace: None,
                     band_sampling: (1, 1, u64::MAX),
                     symbolic_census: false,

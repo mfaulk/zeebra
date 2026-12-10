@@ -201,12 +201,6 @@ research-table-trace = ["research-table-rounds"]
 # Owner: #1654
 research-cascade-census = ["research-lane-census"]
 
-# #1798's instrument (`sigf4::team_idle`): a call's thread-seconds by stage, as available, used
-# and idle by cause (empty seats, and each wait), from marks on the calling thread and on every
-# `util::team` thread. A clock read a wait and a lock a stage change; never in a timed binary.
-# Owner: #1798, #1806
-research-team-idle = ["research-sigf4"]
-
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 # Owner: #1168

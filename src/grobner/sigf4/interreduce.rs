@@ -383,10 +383,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // A row reduces only columns right of its own lead, so once the sweep reaches a lead every
         // row whose lead is left of it is dead: the matrix is freed as the output is built (#1342).
         let mut swept = 0;
-        #[cfg(feature = "research-team-idle")]
-        let stage = crate::grobner::sigf4::team_idle::stage(
-            crate::grobner::sigf4::team_idle::Stage::InterreductionSweep,
-        );
         // #1655: the stage census clocks each seed on this thread.
         let workers =
             if self.options.interreduction_team && !cfg!(feature = "research-stage-census") {
@@ -506,8 +502,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 census.build += census_clock.elapsed();
             }
         }
-        #[cfg(feature = "research-team-idle")]
-        drop(stage);
         #[cfg(feature = "research-stage-census")]
         {
             self.stats.stage_census.interreduction = Some(census);

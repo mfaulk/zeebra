@@ -98,6 +98,45 @@ fn test_syzygy_store_is_minimal_and_attributes_sources() {
     assert_eq!(store.covering(&Signature::new(monomial([4, 4]), 1)), None);
 }
 
+/// #1806: within a round the store answers from the round's entries alone what the whole store
+/// answers for a signature nothing covered as the round began, with and without the level index.
+#[test]
+fn test_syzygy_store_round_reads_only_the_entries_since_it_began() {
+    use super::signature::{InsertWork, ScanWork};
+    for mut store in [SyzygyStore::<3>::new(2), SyzygyStore::<3>::with_levels(2)] {
+        let sig = |e, index| Signature::new(monomial(e), index);
+        assert!(store.insert(sig([5, 0, 0], 0), SyzygySource::ZeroRow));
+        assert!(store.insert(sig([0, 3, 0], 0), SyzygySource::Koszul));
+        store.begin_round();
+        let mut scan = ScanWork::default();
+        assert!(!store.covering_in_round(&sig([5, 3, 0], 0), &mut scan));
+        let mut work = InsertWork::default();
+        // Drops the first old entry and joins the round.
+        let dropping = sig([4, 0, 0], 0);
+        assert!(store.divides_stored(&dropping, &mut scan));
+        assert!(store.insert_in_round(dropping, SyzygySource::Koszul, false, &mut work));
+        assert_eq!((work.calls, work.kept, work.dropped), (1, 1, 1));
+        assert!(store.covering_in_round(&sig([4, 0, 1], 0), &mut scan));
+        assert!(!store.covering_in_round(&sig([0, 3, 1], 0), &mut scan));
+        assert!(!store.covering_in_round(&sig([4, 0, 1], 1), &mut scan));
+        // Covered by the round's entry, so refused; a divisor of it replaces it.
+        let refused = sig([4, 1, 0], 0);
+        assert!(!store.insert_in_round(refused, SyzygySource::Koszul, true, &mut work));
+        // It divided nothing stored as the round began, so only the round's entries are swept.
+        let divisor = sig([2, 0, 0], 0);
+        assert!(store.insert_in_round(divisor, SyzygySource::Koszul, true, &mut work));
+        assert_eq!((work.calls, work.kept, work.dropped), (3, 2, 2));
+        assert_eq!(store.len(), 2);
+        assert!(store.covering_in_round(&sig([2, 0, 0], 0), &mut scan));
+        assert_eq!(
+            store.covering(&sig([0, 3, 0], 0)),
+            Some(SyzygySource::Koszul)
+        );
+        store.begin_round();
+        assert!(!store.covering_in_round(&sig([2, 0, 0], 0), &mut scan));
+    }
+}
+
 /// When two stored signatures cover a query, the earlier-inserted one names the source, also after
 /// a removal compacts the bucket.
 #[test]
@@ -2941,6 +2980,111 @@ fn test_pair_bookkeeping_matches_the_reference_under_the_parallel_cascade() {
         ..SigF4Options::default()
     };
     assert_pairs_match_reference(&katsura::<6, Goldilocks>(), GREVLEX, &cascade);
+}
+
+/// #1806: under `pairs_team` the same pending entries are queued in the same order, the batches
+/// and bases are identical, the syzygy store keeps and drops the same entries, and every count
+/// that is not a scan's length is the serial pair loop's. The split of creation-time rejections
+/// between Koszul and zero-row entries is read from the store as a block began, so their sum is
+/// what is compared.
+fn assert_pairs_team_matches_serial<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+) {
+    let team = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            pairs_team: true,
+            ..(options.clone()).tuning
+        },
+        ..options.clone()
+    };
+    let (expected, before) = sig_f4_reported(system, order, options);
+    let (actual, after) = sig_f4_reported(system, order, &team);
+    assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
+    assert_eq!(before.pairs_team_blocks, 0);
+    assert!(after.pairs_team_blocks > 0, "no block ran on the team");
+    assert_eq!(after.pair_trace, before.pair_trace, "queued pairs differ");
+    assert_eq!(after.batch_trace, before.batch_trace, "batches differ");
+    let counts = |s: &super::SigF4Statistics| {
+        [
+            s.pairs_created,
+            s.pairs_singular,
+            s.rejected_product,
+            s.rejected_koszul + s.rejected_zero_row,
+            s.rejected_rewrite,
+            s.rejected_duplicate,
+            s.targets,
+            s.reducer_rows,
+            s.reductions_to_zero,
+            s.signature_basis_elements,
+            s.syzygy_signatures,
+            s.peak_pending,
+        ]
+    };
+    assert_eq!(counts(&after), counts(&before));
+    let (w, r) = (&after.pair_work, &before.pair_work);
+    let answered = |s: &super::signature::ScanWork| (s.calls, s.hits);
+    assert_eq!(answered(&w.creation_queries), answered(&r.creation_queries));
+    assert_eq!(answered(&w.koszul.covering), answered(&r.koszul.covering));
+    assert_eq!(answered(&w.koszul.sweep), answered(&r.koszul.sweep));
+    assert_eq!(w.selection_queries, r.selection_queries);
+    assert_eq!(w.zero_row, r.zero_row);
+    assert_eq!(
+        (w.visited, w.pushed, w.koszul_skipped, w.rewriter_calls),
+        (r.visited, r.pushed, r.koszul_skipped, r.rewriter_calls)
+    );
+    assert_eq!(
+        (w.koszul.calls, w.koszul.kept, w.koszul.dropped),
+        (r.koszul.calls, r.koszul.kept, r.koszul.dropped)
+    );
+}
+
+/// #1806: the team pair loop matches the serial one across families, orders, fields and worker
+/// counts, with the signature checks on.
+#[test]
+fn test_pairs_team_matches_the_serial_pair_loop_across_families() {
+    let at = |workers| SigF4Options {
+        workers,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            check_signatures: true,
+            ..(SigF4Options::default()).tuning
+        },
+        ..SigF4Options::default()
+    };
+    let lex = |workers| SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            allow_graded_lex: true,
+            lead_ideal_stop: false,
+            ..at(workers).tuning
+        },
+        ..at(workers)
+    };
+    let grlex = MonomialOrder::GradedLexicographic;
+    assert_pairs_team_matches_serial(&eco::<7, Goldilocks>(), GREVLEX, &at(2));
+    assert_pairs_team_matches_serial(&eco::<8, Wide>(), GREVLEX, &at(5));
+    assert_pairs_team_matches_serial(&katsura::<7, Goldilocks>(), GREVLEX, &at(3));
+    assert_pairs_team_matches_serial(&katsura::<5, Zp32003>(), grlex, &lex(4));
+    assert_pairs_team_matches_serial(&cyclic::<5, Zp32003>(), GREVLEX, &at(3));
+    assert_pairs_team_matches_serial(&noon::<5, Wide>(), GREVLEX, &at(8));
+    assert_pairs_team_matches_serial(&reimer::<4, Zp32003>(), GREVLEX, &at(2));
+    assert_pairs_team_matches_serial(&dense_quadratics::<6, Zp32003>(7), GREVLEX, &at(4));
+}
+
+/// #1806: the switch is off by default and does nothing at one worker.
+#[test]
+fn test_pairs_team_is_off_by_default_and_ignored_at_one_worker() {
+    assert!(!SigF4Options::default().pairs_team);
+    let on = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            pairs_team: true,
+            ..(SigF4Options::default()).tuning
+        },
+        ..SigF4Options::default()
+    };
+    let (result, s) = sig_f4_reported(&katsura::<6, Zp32003>(), GREVLEX, &on);
+    result.unwrap();
+    assert_eq!(s.pairs_team_blocks, 0);
 }
 
 /// #1185's counters add up: every created pair is rejected by the product criterion or queried,
