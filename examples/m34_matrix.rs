@@ -1866,8 +1866,10 @@ fn process_cpu() -> Option<Duration> {
 
 /// FGLM's options under `--conversion-dimension` and `--conversion-mb`.
 fn fglm_options(args: &Args) -> FglmOptions {
+    // The scalar sequence's products take the call's `--workers` (#1779).
     let mut options = FglmOptions {
         measure_stages: args.stages,
+        wiedemann_workers: args.workers,
         ..FglmOptions::default()
     };
     if let Some(bytes) = args.memory_ceiling {
