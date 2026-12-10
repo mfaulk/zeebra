@@ -110,7 +110,8 @@ the adapter's `text`, still serial, is the largest term at 279 ms.
 
 ## 4. Not done here
 
-The first two are #1824.
+The first two are #1824, done in
+[`1824-cli-adapter-text.md`](1824-cli-adapter-text.md) together with the third.
 
 - **The adapter's `text` on workers, and the invariant.** Both are in
   `src/grobner/external/zeebra.rs`, the adapter the comparison board shares, and were left as they

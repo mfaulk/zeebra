@@ -114,9 +114,58 @@ pub fn polynomial_to_string<const N: usize, F: FiniteField>(
     text
 }
 
+/// A polynomial as msolve's `-g 2` output writes it, terms descending under `order`: every
+/// coefficient written, `1` included, and every factor with its exponent, as in
+/// `1*x^1*y^2+3*y^1+5`.
+///
+/// The `zeebra` command line's layout, written straight from the polynomial so that the command
+/// does not parse [`polynomial_to_string`]'s text back (#1824).
+#[cfg(any(test, feature = "external-runners"))]
+pub(crate) fn polynomial_to_msolve_string<const N: usize, F: FiniteField>(
+    polynomial: &MultivariatePolynomial<N, F>,
+    variables: &[&str],
+    order: MonomialOrder,
+) -> String {
+    if polynomial.is_zero() {
+        return "0".to_string();
+    }
+    assert_names::<N>(variables);
+    let (monomials, coefficients): (Vec<Monomial<N>>, Vec<&F>) = polynomial
+        .terms()
+        .iter()
+        .map(|(monomial, coefficient)| (*monomial, coefficient))
+        .unzip();
+    let positions = crate::sorting::positions_descending_packed(&monomials, order);
+
+    let mut text = String::with_capacity(monomials.len() * (8 + 6 * N));
+    for (at, &position) in positions.iter().enumerate() {
+        let (monomial, coefficient) = (
+            &monomials[position as usize],
+            coefficients[position as usize],
+        );
+        if at > 0 {
+            text.push('+');
+        }
+        if coefficient.is_one() {
+            text.push('1');
+        } else {
+            write!(text, "{}", coefficient).expect("writing to a String");
+        }
+        for (name, &exponent) in variables.iter().zip(monomial.exponents()) {
+            if exponent > 0 {
+                text.push('*');
+                text.push_str(name);
+                text.push('^');
+                push_decimal(&mut text, u64::from(exponent));
+            }
+        }
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{monomial_to_string, polynomial_to_string};
+    use super::{monomial_to_string, polynomial_to_msolve_string, polynomial_to_string};
     use crate::{fields::Zp13, FiniteField, Monomial, MonomialOrder, MultivariatePolynomial, One};
 
     type F = Zp13;
@@ -247,6 +296,81 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// msolve's layout of a term list given in descending order, as the `zeebra` command line
+    /// rendered it from [`polynomial_to_string`]'s text before #1824.
+    fn msolve_reference(
+        polynomial: &MultivariatePolynomial<3, F>,
+        variables: &[&str],
+        order: MonomialOrder,
+    ) -> String {
+        if polynomial.is_zero() {
+            return "0".to_string();
+        }
+        let mut terms: Vec<(&Monomial<3>, &F)> = polynomial.terms().iter().collect();
+        terms.sort_by(|(a, _), (b, _)| order.cmp(b, a));
+        terms
+            .iter()
+            .map(|(monomial, coefficient)| {
+                let mut term = if coefficient.is_one() {
+                    "1".to_string()
+                } else {
+                    coefficient.to_string()
+                };
+                for (name, e) in variables.iter().zip(monomial.exponents()) {
+                    if *e > 0 {
+                        term.push_str(&format!("*{}^{}", name, e));
+                    }
+                }
+                term
+            })
+            .collect::<Vec<_>>()
+            .join("+")
+    }
+
+    proptest::proptest! {
+        /// #1824: msolve's layout written from the polynomial is the layout the command line
+        /// rendered from the text, under every order it prints in.
+        #[test]
+        fn test_the_msolve_layout_is_the_commands(
+            terms in proptest::collection::vec(
+                (proptest::array::uniform3(0u32..12), 0u64..13),
+                0..40,
+            ),
+        ) {
+            let terms: Vec<(Monomial<3>, F)> = terms
+                .iter()
+                .map(|(exponents, c)| (Monomial::new(exponents), F::new(*c)))
+                .collect();
+            let polynomial: MultivariatePolynomial<3, F> = MultivariatePolynomial::new(&terms);
+            for order in [
+                MonomialOrder::GradedReverseLexicographic,
+                MonomialOrder::Lexicographic,
+            ] {
+                proptest::prop_assert_eq!(
+                    polynomial_to_msolve_string(&polynomial, &VARIABLES, order),
+                    msolve_reference(&polynomial, &VARIABLES, order)
+                );
+            }
+        }
+    }
+
+    /// msolve writes every coefficient and every exponent, a constant as itself.
+    #[test]
+    fn test_the_msolve_layout_writes_everything_out() {
+        let polynomial: MultivariatePolynomial<3, F> = MultivariatePolynomial::new(&[
+            (Monomial::new(&[0, 0, 1]), F::new(3)),
+            (Monomial::new(&[1, 2, 0]), F::new(1)),
+            (Monomial::one(), F::new(5)),
+        ]);
+        let order = MonomialOrder::GradedReverseLexicographic;
+        assert_eq!(
+            polynomial_to_msolve_string(&polynomial, &VARIABLES, order),
+            "1*x1^1*x2^2+3*x3^1+5"
+        );
+        let zero: MultivariatePolynomial<3, F> = MultivariatePolynomial::zero();
+        assert_eq!(polynomial_to_msolve_string(&zero, &VARIABLES, order), "0");
     }
 
     /// The zero polynomial renders as `0`.

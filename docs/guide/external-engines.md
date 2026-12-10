@@ -718,7 +718,10 @@ msolve's `-g 2` layout byte for byte. Its id is `zeebra-cli`, and `probe_version
 
 **How its rows relate to the in-process `zeebra` rows.** The binary computes with `ZeebraSolver`
 at its default options, so the two agree on every basis
-(`tests/cli.rs::test_the_subprocess_adapter_agrees_with_the_in_process_one`). A `zeebra` row times
+(`tests/cli.rs::test_the_subprocess_adapter_agrees_with_the_in_process_one`). It also asks for the
+basis already in msolve's layout and for no quotient dimension (`answering_in_msolve_layout`,
+`skipping_the_quotient_dimension`, #1824), which changes how the answer is written and not what is
+computed; the board's `zeebra` rows keep the default text and the invariant. A `zeebra` row times
 the library call. A `zeebra-cli` row times what a command-line user gets: process start, parsing,
 the same computation, and writing the answer, with RSS accounting identical to msolve's. The gap
 between the two rows is the command line's overhead, and a `zeebra-cli` row against an `msolve` row

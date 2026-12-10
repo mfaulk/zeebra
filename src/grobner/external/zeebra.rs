@@ -1,6 +1,9 @@
 //! Field/width instantiations are local to each adapter; unregistered pairs are adapter limits.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::atomic::{AtomicUsize, Ordering as AtomicOrdering},
+    time::{Duration, Instant},
+};
 
 use super::{
     contract::{
@@ -23,9 +26,9 @@ use super::{
 const INVARIANT_DIMENSION_CEILING: usize = 1 << 20;
 
 use crate::{
-    fields::{BinaryFieldElement, KnownOrder, PrimeFieldElement64, Zp2, Zp32003},
+    fields::{BinaryFieldElement, ConcurrentJob, KnownOrder, PrimeFieldElement64, Zp2, Zp32003},
     grobner::{
-        differential::polynomial_to_string,
+        differential::{polynomial_to_string, text::polynomial_to_msolve_string},
         f4_monte_carlo, f4_reported,
         fglm::{classify_ideal, fglm_to_lex_with_options, FglmOptions, QuotientBasis},
         F4Error, F4Options, F4Parallel, F4Verification, IdealClass, InterreductionRoute,
@@ -42,7 +45,20 @@ pub struct ZeebraSolver {
     fglm_options: FglmOptions,
     measuring_one_row: bool,
     serving_solutions: bool,
+    msolve_layout: bool,
+    skipping_quotient_dimension: bool,
     instantiations: Vec<Instantiation>,
+}
+
+/// How a solve writes its answer: what only the `zeebra` command line changes (#1824).
+#[derive(Clone, Copy, Debug)]
+struct Answering {
+    /// The basis in msolve's layout, in msolve's element order, written on `workers` threads.
+    msolve_layout: bool,
+    /// No quotient dimension on a basis task's invariants.
+    skipping_quotient_dimension: bool,
+    /// The threads the msolve layout is written on.
+    workers: usize,
 }
 
 type SolveParsed = fn(
@@ -52,6 +68,7 @@ type SolveParsed = fn(
     Task,
     &F4Options,
     &FglmOptions,
+    Answering,
 ) -> Result<Solved, RunFailure>;
 
 #[derive(Clone, Debug)]
@@ -97,6 +114,8 @@ impl ZeebraSolver {
             fglm_options: FglmOptions::default(),
             measuring_one_row: false,
             serving_solutions: false,
+            msolve_layout: false,
+            skipping_quotient_dimension: false,
             instantiations: Vec::new(),
         }
     }
@@ -233,7 +252,18 @@ impl ZeebraSolver {
             task,
             &self.f4_options_within(limits),
             &self.fglm_options_within(limits),
+            self.answering_within(limits),
         ))
+    }
+
+    /// The answer's layout under `limits`: the msolve layout takes at most [`Limits::workers`]
+    /// threads, as the engine does.
+    fn answering_within(&self, limits: &Limits) -> Answering {
+        Answering {
+            msolve_layout: self.msolve_layout,
+            skipping_quotient_dimension: self.skipping_quotient_dimension,
+            workers: limits.workers.max(1),
+        }
     }
 
     /// The status and measurement of a solve, or of a failure before there was one.
@@ -341,6 +371,30 @@ impl ZeebraSolver {
     /// solution row would be a one-operand column timing a root-finding strategy choice.
     pub fn serving_solution_tasks(mut self) -> Self {
         self.serving_solutions = true;
+        self
+    }
+
+    /// Write [`Answer::basis`] as msolve's `-g 2` output writes a basis (#1824): elements in
+    /// increasing order of leading monomial, each with its terms descending, every coefficient
+    /// and every exponent written out (`1*x^1*y^2+3*y^1+5`), on up to [`Limits::workers`]
+    /// threads. The univariate eliminant and the invariants are written as before.
+    ///
+    /// For the `zeebra` command line, which prints that layout and so no longer parses the
+    /// answer back. The comparison board keeps the default, the text [`polynomial_to_string`]
+    /// writes, which its cross-checks read. The layout is written after the basis, outside the measured wall.
+    pub fn answering_in_msolve_layout(mut self) -> Self {
+        self.msolve_layout = true;
+        self
+    }
+
+    /// Leave the quotient dimension off a basis task's invariants (#1824).
+    ///
+    /// For the `zeebra` command line, which never prints it: the standard monomials are
+    /// enumerated only to report that invariant, after the basis and outside the measured wall.
+    /// The comparison board keeps it, since a cross-check compares it. A conversion still
+    /// reports the dimension it found.
+    pub fn skipping_the_quotient_dimension(mut self) -> Self {
+        self.skipping_quotient_dimension = true;
         self
     }
 
@@ -607,6 +661,7 @@ fn solve<const N: usize, F: KnownOrder>(
     order: MonomialOrder,
     f4_options: &F4Options,
     fglm_options: &FglmOptions,
+    answering: Answering,
 ) -> Solved {
     if matches!(
         task,
@@ -655,10 +710,7 @@ fn solve<const N: usize, F: KnownOrder>(
         .collect();
     let mut invariants = Invariants::none().with_leading_monomials(leading);
 
-    let basis_text: Vec<String> = basis
-        .iter()
-        .map(|polynomial| polynomial_to_string(polynomial, names, order))
-        .collect();
+    let written = basis_text(&basis, names, order, answering);
     stages.push(("text".to_string(), at.elapsed()));
 
     match task {
@@ -666,7 +718,9 @@ fn solve<const N: usize, F: KnownOrder>(
             // The quotient dimension is an invariant worth reporting whenever it is finite, and
             // `classify_ideal` is what says whether it is. A positive-dimensional ideal reports
             // none rather than zero.
-            if classify_ideal(&basis, order) == IdealClass::ZeroDimensional {
+            if !answering.skipping_quotient_dimension
+                && classify_ideal(&basis, order) == IdealClass::ZeroDimensional
+            {
                 let at = Instant::now();
                 // `QuotientBasis::new` and **not** a full conversion. Enumerating the standard
                 // monomials is all a dimension needs; running `fglm_to_lex` for it meant a
@@ -704,7 +758,7 @@ fn solve<const N: usize, F: KnownOrder>(
             Solved {
                 status: RunStatus::Complete(
                     Answer::from_invariants(invariants)
-                        .with_basis(basis_text)
+                        .with_basis(written)
                         .with_probabilistic(guarantee),
                 ),
                 // Excludes the invariant stage above, so the published figure is the task's cost.
@@ -793,14 +847,9 @@ fn solve<const N: usize, F: KnownOrder>(
                         }
                     }
 
+                    let lex_text = basis_text(&lex, names, MonomialOrder::Lexicographic, answering);
                     let mut answer = Answer::from_invariants(invariants)
-                        .with_basis(
-                            lex.iter()
-                                .map(|p| {
-                                    polynomial_to_string(p, names, MonomialOrder::Lexicographic)
-                                })
-                                .collect(),
-                        )
+                        .with_basis(lex_text)
                         .with_probabilistic(guarantee);
                     if let Some(eliminant) = answer_eliminant {
                         answer = answer.with_eliminant(eliminant);
@@ -842,6 +891,83 @@ fn solve<const N: usize, F: KnownOrder>(
     }
 }
 
+/// A basis as [`Answer::basis`] carries it: [`polynomial_to_string`] per element, or under
+/// [`ZeebraSolver::answering_in_msolve_layout`] msolve's layout in msolve's element order, the
+/// elements shared out on `answering.workers` threads (#1824).
+fn basis_text<const N: usize, F: FiniteField>(
+    basis: &[MultivariatePolynomial<N, F>],
+    names: &[&str],
+    order: MonomialOrder,
+    answering: Answering,
+) -> Vec<String> {
+    if !answering.msolve_layout {
+        return basis
+            .iter()
+            .map(|polynomial| polynomial_to_string(polynomial, names, order))
+            .collect();
+    }
+    let mut elements: Vec<&MultivariatePolynomial<N, F>> = basis.iter().collect();
+    crate::sorting::sort_by_monomial_ascending(&mut elements, order, |polynomial| {
+        polynomial.leading_monomial(order)
+    });
+    let job = MsolveText {
+        elements: &elements,
+        names,
+        order,
+        workers: answering.workers.min(elements.len()),
+    };
+    if job.workers <= 1 {
+        return job.serial();
+    }
+    F::run_concurrent(job).unwrap_or_else(|job| job.serial())
+}
+
+/// msolve's layout of each of `elements`, in their order, on `workers` threads.
+struct MsolveText<'a, const N: usize, F: FiniteField> {
+    elements: &'a [&'a MultivariatePolynomial<N, F>],
+    names: &'a [&'a str],
+    order: MonomialOrder,
+    workers: usize,
+}
+
+impl<const N: usize, F: FiniteField> MsolveText<'_, N, F> {
+    fn write(&self, polynomial: &MultivariatePolynomial<N, F>) -> String {
+        polynomial_to_msolve_string(polynomial, self.names, self.order)
+    }
+
+    fn serial(&self) -> Vec<String> {
+        self.elements.iter().map(|p| self.write(p)).collect()
+    }
+}
+
+impl<const N: usize, F: FiniteField> ConcurrentJob<F> for MsolveText<'_, N, F> {
+    type Output = Vec<String>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        // Elements vary in size by orders of magnitude, so each worker takes the next unwritten
+        // one rather than a fixed share.
+        let next = AtomicUsize::new(0);
+        let mut written: Vec<(usize, String)> = Vec::with_capacity(self.elements.len());
+        for member in crate::util::team::run(self.workers, |_| {
+            let mut mine = Vec::new();
+            loop {
+                let at = next.fetch_add(1, AtomicOrdering::Relaxed);
+                let Some(polynomial) = self.elements.get(at) else {
+                    return mine;
+                };
+                mine.push((at, self.write(polynomial)));
+            }
+        }) {
+            written.extend(member.unwrap_or_else(|payload| std::panic::resume_unwind(payload)));
+        }
+        crate::sorting::sort_entries(&mut written);
+        written.into_iter().map(|(_, text)| text).collect()
+    }
+}
+
 fn solve_parsed<const N: usize, F: KnownOrder>(
     variables: &[String],
     system: &[String],
@@ -849,6 +975,7 @@ fn solve_parsed<const N: usize, F: KnownOrder>(
     task: Task,
     f4: &F4Options,
     fglm: &FglmOptions,
+    answering: Answering,
 ) -> Result<Solved, RunFailure> {
     let names: Vec<&str> = variables.iter().map(String::as_str).collect();
     let compiled: [&str; N] = names.try_into().map_err(|_| RunFailure::Incomplete {
@@ -865,7 +992,7 @@ fn solve_parsed<const N: usize, F: KnownOrder>(
         })
         .collect::<Result<Vec<MultivariatePolynomial<N, F>>, _>>()?;
     let parse = at.elapsed();
-    let mut solved = solve(&generators, &compiled, task, order, f4, fglm);
+    let mut solved = solve(&generators, &compiled, task, order, f4, fglm, answering);
     // #1800: building the ring's polynomials from the text, outside every engine stage.
     solved.stages.insert(0, ("parse".to_string(), parse));
     Ok(solved)
@@ -873,10 +1000,12 @@ fn solve_parsed<const N: usize, F: KnownOrder>(
 
 // Const-generic widths require one match arm per built-in instantiation.
 macro_rules! dispatch {
-    ($field:ty, $instance:expr, $task:expr, $f4:expr, $fglm:expr, $($n:literal),+ $(,)?) => {{
+    ($field:ty, $instance:expr, $task:expr, $f4:expr, $fglm:expr, $answering:expr,
+     $($n:literal),+ $(,)?) => {{
         match $instance.variables.len() {
             $( $n => solve_parsed::<$n, $field>(
                 &$instance.variables, &$instance.system, $instance.order, $task, $f4, $fglm,
+                $answering,
             ), )+
             _ => Err(RunFailure::Incomplete {
                 detail: "no compiled dimension, which `supports` should have refused".into(),
@@ -893,6 +1022,7 @@ impl ZeebraSolver {
         task: Task,
         f4: &F4Options,
         fglm: &FglmOptions,
+        answering: Answering,
     ) -> Result<Solved, RunFailure> {
         if let Some(entry) = self
             .instantiations
@@ -906,6 +1036,7 @@ impl ZeebraSolver {
                 task,
                 f4,
                 fglm,
+                answering,
             );
         }
         if !instance.field.is_prime_field() {
@@ -916,9 +1047,13 @@ impl ZeebraSolver {
             });
         }
         match instance.field.characteristic {
-            BINARY_CHARACTERISTIC => dispatch!(Zp2, instance, task, f4, fglm, 4, 5, 6, 7, 8, 9, 10),
+            BINARY_CHARACTERISTIC => {
+                dispatch!(Zp2, instance, task, f4, fglm, answering, 4, 5, 6, 7, 8, 9, 10)
+            }
             SMALL_PRIME_CHARACTERISTIC => {
-                dispatch!(Zp32003, instance, task, f4, fglm, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14)
+                dispatch!(
+                    Zp32003, instance, task, f4, fglm, answering, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14
+                )
             }
             ALTERNATE_CHARACTERISTIC => dispatch!(
                 PrimeFieldElement64<ALTERNATE_CHARACTERISTIC>,
@@ -926,6 +1061,7 @@ impl ZeebraSolver {
                 task,
                 f4,
                 fglm,
+                answering,
                 4,
                 5,
                 6,
@@ -942,6 +1078,7 @@ impl ZeebraSolver {
                 task,
                 f4,
                 fglm,
+                answering,
                 4,
                 5,
                 6,
@@ -958,6 +1095,7 @@ impl ZeebraSolver {
                 task,
                 f4,
                 fglm,
+                answering,
                 5,
                 7,
                 9
@@ -968,6 +1106,7 @@ impl ZeebraSolver {
                 task,
                 f4,
                 fglm,
+                answering,
                 2
             ),
             WIDE_64_CHARACTERISTIC => dispatch!(
@@ -976,6 +1115,7 @@ impl ZeebraSolver {
                 task,
                 f4,
                 fglm,
+                answering,
                 2,
                 4,
                 6,
@@ -1140,6 +1280,7 @@ impl ExternalSolver for ZeebraSolver {
             task,
             &self.f4_options_within(limits),
             &self.fglm_options_within(limits),
+            self.answering_within(limits),
         ));
         finish(status, measurement)
     }
@@ -1489,6 +1630,71 @@ mod tests {
         );
         assert!(report.status.is_timing_evidence());
         assert_eq!(report.solver, "zeebra");
+    }
+
+    /// #1824: the command line's answer is the board's basis, in msolve's layout and msolve's
+    /// element order, the same on one worker or four; the invariant is left off only when asked.
+    #[test]
+    fn test_the_msolve_layout_is_the_same_basis_in_msolves_order() {
+        use crate::{fields::PrimeFieldElement64, MultivariatePolynomial};
+        type F = PrimeFieldElement64<REFERENCE_CHARACTERISTIC>;
+        let answer = |solver: ZeebraSolver, task: Task, order, workers: usize| {
+            let rung = instance("katsura-5", REFERENCE_CHARACTERISTIC, order).expect("builds");
+            let report = solver
+                .clone()
+                .run(&rung, task, &limits().with_workers(workers));
+            match report.status {
+                RunStatus::Complete(answer) => answer,
+                other => panic!("expected Complete, got {:?}", other),
+            }
+        };
+        let names = ["x1", "x2", "x3", "x4", "x5"];
+        let parse = |text: &String| -> MultivariatePolynomial<5, F> {
+            MultivariatePolynomial::parse(text, names).expect("parses")
+        };
+        let lex = MonomialOrder::Lexicographic;
+        for (task, order, printed) in [
+            (Task::ReducedGrobnerBasis, GREVLEX, GREVLEX),
+            (Task::LexBasisByConversion, GREVLEX, lex),
+        ] {
+            let board = answer(ZeebraSolver::new(), task, order, 1);
+            let command = ZeebraSolver::new()
+                .answering_in_msolve_layout()
+                .skipping_the_quotient_dimension();
+            let serial = answer(command.clone(), task, order, 1);
+            let parallel = answer(command, task, order, 4);
+            let (serial_basis, board_basis) = (serial.basis.unwrap(), board.basis.unwrap());
+            assert_eq!(Some(&serial_basis), parallel.basis.as_ref(), "{:?}", task);
+            assert_eq!(
+                serial.invariants.leading_monomials,
+                board.invariants.leading_monomials
+            );
+            assert!(board.invariants.quotient_dimension.is_some());
+            let expected_dimension = match task {
+                Task::ReducedGrobnerBasis => None,
+                _ => board.invariants.quotient_dimension,
+            };
+            assert_eq!(serial.invariants.quotient_dimension, expected_dimension);
+
+            let mut written: Vec<_> = serial_basis.iter().map(parse).collect();
+            let leading: Vec<_> = written
+                .iter()
+                .map(|p| p.leading_monomial(printed))
+                .collect();
+            assert!(leading
+                .windows(2)
+                .all(|w| printed.cmp(&w[0], &w[1]).is_lt()));
+            for (text, polynomial) in serial_basis.iter().zip(&written) {
+                assert!(text.starts_with("1*"), "{}", text);
+                let again = super::polynomial_to_msolve_string(polynomial, &names, printed);
+                assert_eq!(&again, text);
+            }
+            let mut contract: Vec<_> = board_basis.iter().map(parse).collect();
+            let key = |p: &MultivariatePolynomial<5, F>| p.leading_monomial(printed);
+            written.sort_by(|a, b| printed.cmp(&key(a), &key(b)));
+            contract.sort_by(|a, b| printed.cmp(&key(a), &key(b)));
+            assert_eq!(written, contract, "{:?}", task);
+        }
     }
 
     /// The eliminant task is served, as the projection of a lex basis it is.

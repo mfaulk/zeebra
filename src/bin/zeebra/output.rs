@@ -68,8 +68,8 @@ impl<'a> Terms<'a> {
             })
     }
 
-    /// Append the terms of `text`, as `polynomial_to_string` prints it: `+`-joined `c*x^e*y`,
-    /// `x*y` or `c`. Returns the range of the new terms.
+    /// Append the terms of `text`, as `polynomial_to_string` prints it (`+`-joined `c*x^e*y`,
+    /// `x*y` or `c`) or as msolve does (`1*x^1*y^2`). Returns the range of the new terms.
     fn push(&mut self, text: &'a str) -> Result<Range<usize>, String> {
         let first = self.coefficients.len();
         for term in text.split('+') {
@@ -182,74 +182,6 @@ fn compare(a: &[u64], b: &[u64], order: MonomialOrder) -> Ordering {
     compare_monomials((a, degree(a)), (b, degree(b)), order)
 }
 
-/// One basis element as msolve prints it, with its leading monomial to sort the basis by.
-struct Element {
-    text: String,
-    leading: Vec<u64>,
-    degree: u64,
-}
-
-impl Element {
-    /// Parse `text`, put its terms in descending order and render them.
-    fn render(text: &str, variables: &[String], order: MonomialOrder) -> Result<Self, String> {
-        let mut terms = Terms::new(variables);
-        let range = terms.push(text)?;
-        let sorted = terms.descending(range, order);
-        let mut rendered = String::with_capacity(2 * text.len() + 2);
-        terms.render(&mut rendered, &sorted);
-        let leading = sorted[0];
-        Ok(Self {
-            text: rendered,
-            leading: terms.exponents(leading).to_vec(),
-            degree: terms.degrees[leading],
-        })
-    }
-}
-
-/// Below this many bytes of basis text a single thread renders it: a worker costs more to start.
-const PARALLEL_RENDER_BYTES: usize = 1 << 20;
-
-/// [`Element::render`] on every element, on up to `threads` workers (#1800): elements render
-/// independently, and each worker takes the next unclaimed one.
-fn render_elements(
-    elements: &[String],
-    variables: &[String],
-    order: MonomialOrder,
-    threads: usize,
-) -> Result<Vec<Element>, String> {
-    let bytes: usize = elements.iter().map(String::len).sum();
-    let workers = threads.min(elements.len());
-    if workers <= 1 || bytes < PARALLEL_RENDER_BYTES {
-        return elements
-            .iter()
-            .map(|element| Element::render(element, variables, order))
-            .collect();
-    }
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut done: Vec<(usize, Result<Element, String>)> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut mine = Vec::new();
-                    loop {
-                        let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some(element) = elements.get(at) else {
-                            return mine;
-                        };
-                        mine.push((at, Element::render(element, variables, order)));
-                    }
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|handle| handle.join().expect("a render worker panicked"))
-            .collect()
-    });
-    done.sort_unstable_by_key(|(at, _)| *at);
-    done.into_iter().map(|(_, element)| element).collect()
-}
-
 /// Append `value` in decimal, without the formatting machinery.
 fn push_decimal(text: &mut String, mut value: u64) {
     let mut digits = [0u8; 20];
@@ -307,7 +239,9 @@ fn guarantee_fields(guarantee: Option<&ProbabilisticGuarantee>) -> Vec<(&'static
     ]
 }
 
-/// A basis under `order`, sorted by increasing leading monomial as msolve sorts it.
+/// A basis under `order`, its `elements` as the solver writes them under
+/// `ZeebraSolver::answering_in_msolve_layout`: msolve's term layout, sorted by increasing leading
+/// monomial as msolve sorts them (#1824).
 ///
 /// `title` and `order_name` are msolve's for grevlex. msolve has no lex-basis output, so the lex
 /// basis uses the same layout with `lexicographical` in the order line.
@@ -317,8 +251,7 @@ pub fn basis(
     characteristic: &str,
     order: MonomialOrder,
     guarantee: Option<&ProbabilisticGuarantee>,
-    threads: usize,
-) -> Result<String, String> {
+) -> String {
     basis_with(
         elements,
         variables,
@@ -326,20 +259,21 @@ pub fn basis(
         order,
         Vec::new(),
         guarantee,
-        threads,
     )
 }
 
 /// The elimination ideal `I ∩ k[retained]` (#1357): its reduced grevlex basis in the retained
 /// variables, in the `gb` layout with an `#eliminated variables` line.
+///
+/// `elements` are as [`basis`] takes them, computed under the block order that eliminates the
+/// first block: on polynomials free of that block it is grevlex in the retained variables.
 pub fn elimination(
     elements: &[String],
     retained: &[String],
     eliminated: &[String],
     characteristic: &str,
     guarantee: Option<&ProbabilisticGuarantee>,
-    threads: usize,
-) -> Result<String, String> {
+) -> String {
     basis_with(
         elements,
         retained,
@@ -347,20 +281,18 @@ pub fn elimination(
         MonomialOrder::GradedReverseLexicographic,
         vec![("eliminated variables", eliminated.join(", "))],
         guarantee,
-        threads,
     )
 }
 
 /// The saturation `I : g^∞` (#1357): its reduced grevlex basis, in the `gb` layout with a
-/// `#saturated by` line.
+/// `#saturated by` line. `elements` are as [`elimination`] takes them.
 pub fn saturation(
     elements: &[String],
     variables: &[String],
     by: &str,
     characteristic: &str,
     guarantee: Option<&ProbabilisticGuarantee>,
-    threads: usize,
-) -> Result<String, String> {
+) -> String {
     basis_with(
         elements,
         variables,
@@ -368,7 +300,6 @@ pub fn saturation(
         MonomialOrder::GradedReverseLexicographic,
         vec![("saturated by", by.trim().to_string())],
         guarantee,
-        threads,
     )
 }
 
@@ -484,11 +415,7 @@ fn basis_with(
     order: MonomialOrder,
     extra: Vec<(&'static str, String)>,
     guarantee: Option<&ProbabilisticGuarantee>,
-    threads: usize,
-) -> Result<String, String> {
-    let mut parsed = render_elements(elements, variables, order, threads)?;
-    parsed.sort_by(|a, b| compare_monomials((&a.leading, a.degree), (&b.leading, b.degree), order));
-
+) -> String {
     let (title, order_name) = match order {
         MonomialOrder::Lexicographic => (
             "Reduced lexicographical Groebner basis data",
@@ -499,7 +426,7 @@ fn basis_with(
             "graded reverse lexicographical",
         ),
     };
-    let length = match parsed.len() {
+    let length = match elements.len() {
         0 => "0 elements".to_string(),
         1 => "1 element".to_string(),
         n => format!("{} elements sorted by increasing leading monomials", n),
@@ -514,16 +441,16 @@ fn basis_with(
     fields.extend(guarantee_fields(guarantee));
     // `list`'s layout, written straight into the answer: one buffer for the whole basis.
     let mut text = header(title, &fields);
-    text.reserve(parsed.iter().map(|e| e.text.len() + 2).sum::<usize>() + 4);
+    text.reserve(elements.iter().map(|e| e.len() + 2).sum::<usize>() + 4);
     text.push('[');
-    for (at, element) in parsed.iter().enumerate() {
+    for (at, element) in elements.iter().enumerate() {
         if at > 0 {
             text.push_str(",\n");
         }
-        text.push_str(&element.text);
+        text.push_str(element);
     }
     text.push_str("]:\n");
-    Ok(text)
+    text
 }
 
 /// The univariate eliminant in the last variable.
@@ -572,19 +499,21 @@ mod tests {
         list.iter().map(|s| s.to_string()).collect()
     }
 
-    // The layout and rendering of msolve's own `-g 2` output, sorted as msolve sorts it.
+    // The layout of msolve's own `-g 2` output around elements the solver wrote in it (#1824).
     #[test]
     fn test_basis_matches_msolves_layout() {
         let variables = names(&["x", "y"]);
         let out = basis(
-            &["y^3+6".into(), "x*y+2*y".into(), "x^2+6*y+1".into()],
+            &[
+                "1*x^1*y^1+2*y^1".into(),
+                "1*x^2+6*y^1+1".into(),
+                "1*y^3+6".into(),
+            ],
             &variables,
             "7",
             MonomialOrder::GradedReverseLexicographic,
             None,
-            1,
-        )
-        .unwrap();
+        );
         assert_eq!(
             out,
             "\
@@ -623,9 +552,7 @@ mod tests {
             "5",
             MonomialOrder::Lexicographic,
             None,
-            1,
-        )
-        .unwrap();
+        );
         assert!(out.contains("#length of basis:      1 element\n"));
         assert!(out.contains("#monomial order:       lexicographical\n"));
         assert!(out.ends_with("[1]:\n"));
@@ -666,34 +593,6 @@ mod tests {
         assert!(!unit.contains("quotient dimension"));
     }
 
-    // #1800: a basis past the parallel threshold prints the same bytes on one worker or four,
-    // its terms given out of order and its elements out of leading-monomial order.
-    #[test]
-    fn test_parallel_rendering_prints_the_serial_bytes() {
-        let variables = names(&["x", "y", "z"]);
-        let elements: Vec<String> = (0..300u64)
-            .rev()
-            .map(|k| {
-                let mut terms = vec![format!("x^{}", 40 + k)];
-                for at in 0..300u64 {
-                    let (a, b, c) = ((at * 7 + k) % 13, (at * 5) % 11, at % 17);
-                    terms.push(format!("{}*x^{}*y^{}*z^{}", 1 + (at * k) % 97, a, b, c));
-                }
-                terms.reverse();
-                terms.join("+")
-            })
-            .collect();
-        assert!(elements.iter().map(String::len).sum::<usize>() > PARALLEL_RENDER_BYTES);
-        for order in [
-            MonomialOrder::GradedReverseLexicographic,
-            MonomialOrder::Lexicographic,
-        ] {
-            let serial = basis(&elements, &variables, "101", order, None, 1).unwrap();
-            let parallel = basis(&elements, &variables, "101", order, None, 4).unwrap();
-            assert!(serial == parallel, "{:?}", order);
-        }
-    }
-
     // #1800: the one-pass parser reads what `split` did: names that prefix one another, factors
     // out of variable order, a repeated variable, and the two errors.
     #[test]
@@ -727,19 +626,19 @@ mod tests {
     #[test]
     fn test_elimination_names_what_it_eliminated() {
         let out = elimination(
-            &["y^2*z+32002".into()],
+            &["1*y^2*z^1+32002".into()],
             &names(&["y", "z"]),
             &names(&["x"]),
             "32003",
             None,
-            1,
-        )
-        .unwrap();
+        );
         assert!(out.contains("#variable order:       y, z\n"), "{}", out);
         assert!(out.contains("#eliminated variables: x\n"), "{}", out);
         assert!(out.ends_with("[1*y^2*z^1+32002]:\n"), "{}", out);
         let variables = names(&["x", "y", "z"]);
         assert!(free_of_first("y^2*z+32002", &variables, 1).unwrap());
+        assert!(free_of_first("1*y^2*z^1+32002", &variables, 1).unwrap());
+        assert!(!free_of_first("1*x^1*z^1+1", &variables, 1).unwrap());
         assert!(!free_of_first("x*z+1", &variables, 1).unwrap());
         assert_eq!(exponents("x^2*z", &variables).unwrap(), vec![2, 0, 1]);
         assert_eq!(exponents("1", &variables).unwrap(), vec![0, 0, 0]);
