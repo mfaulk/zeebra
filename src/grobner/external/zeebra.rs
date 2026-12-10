@@ -247,6 +247,7 @@ impl ZeebraSolver {
         let mut options = self.fglm_options;
         options.border_batch.workers = options.border_batch.workers.min(workers);
         options.wiedemann_workers = options.wiedemann_workers.min(workers);
+        options.dependence_workers = options.dependence_workers.min(workers);
         options
     }
 

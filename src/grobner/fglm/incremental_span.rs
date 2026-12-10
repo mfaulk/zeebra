@@ -47,7 +47,9 @@
 //! win: the systems where this block dominates are mostly not in shape position, so the scalar
 //! route cannot convert them. Read `docs/research/wiedemann-krylov.md` §2 and issue #368 first.
 
-use crate::FiniteField;
+use std::ops::Range;
+
+use crate::{fields::ConcurrentJob, grobner::fglm::wiedemann::product_workers, FiniteField};
 
 /// One echelon row, with its expression in terms of the accepted vectors.
 #[derive(Clone, Debug)]
@@ -110,17 +112,53 @@ pub struct IncrementalSpan<F: FiniteField> {
     /// Resized to the accepted count on each reduction, which after the first call of a given rank
     /// writes `r` zeros and allocates nothing.
     combination: Vec<F>,
+
+    /// Threads a reduction's update may be shared across; one keeps the single forward pass.
+    workers: usize,
+
+    /// Each row's pivot, in row order, so the team form's forward substitution reads one array.
+    pivots: Vec<usize>,
+
+    /// The team form's third register: the multiple of each row a reduction subtracts.
+    multiples: Vec<F>,
+
+    /// [`Self::stored_cells`], kept current: what one reduction's update can touch at most.
+    cells: usize,
 }
 
 impl<F: FiniteField> IncrementalSpan<F> {
     /// An empty span over `dimension`-dimensional vectors.
     pub fn new(dimension: usize) -> Self {
+        Self::on_team(dimension, 1)
+    }
+
+    /// As [`Self::new`], with each reduction's update on up to `workers` threads (#1779).
+    ///
+    /// # The two-phase reduction
+    /// The single forward pass interleaves two things. Row `j`'s multiple is the residue's entry
+    /// at row `j`'s pivot once rows `0..j` have been subtracted, so the multiples are a forward
+    /// substitution over the pivot columns: `r (r - 1) / 2` cells at rank `r`, each depending on
+    /// the one before. Everything else is `residue -= sum_j m_j row_j` and
+    /// `combination += sum_j m_j combination_j`, two matrix-vector products whose output cells
+    /// do not depend on one another. So the team form computes the multiples on the calling
+    /// thread, reading the rows at the later pivots only, and then splits the cells of the two
+    /// products into contiguous blocks of about equal work. Each cell accumulates the same terms
+    /// in the same row order as the forward pass, so the registers, the verdict and
+    /// [`Self::row_operations`] are the same at every team size.
+    ///
+    /// The multiples are extra work the forward pass does not do: about a third of it again on
+    /// one thread. A reduction whose rows hold fewer than 100,000 cells keeps the forward pass.
+    pub(crate) fn on_team(dimension: usize, workers: usize) -> Self {
         Self {
             rows: Vec::new(),
             dimension,
             row_operations: 0,
             residue: vec![F::zero(); dimension],
             combination: Vec::with_capacity(dimension),
+            workers,
+            pivots: Vec::new(),
+            multiples: Vec::new(),
+            cells: 0,
         }
     }
 
@@ -181,6 +219,13 @@ impl<F: FiniteField> IncrementalSpan<F> {
             self.dimension
         );
 
+        if self.workers > 1 {
+            let members = product_workers(self.workers, self.cells);
+            if members > 1 {
+                return self.reduce_on_team(v, members);
+            }
+        }
+
         // Disjoint borrows of the fields, so the rows can be read while the registers are written.
         let Self {
             rows,
@@ -212,6 +257,61 @@ impl<F: FiniteField> IncrementalSpan<F> {
                 *slot += multiple * *value;
             }
             *row_operations += 1;
+        }
+
+        residue.iter().all(|value| value.is_zero())
+    }
+
+    /// [`Self::reduce_in_place`] in its two-phase form, the update on `members` threads. See
+    /// [`Self::on_team`].
+    fn reduce_on_team(&mut self, v: &[F], members: usize) -> bool {
+        let Self {
+            rows,
+            dimension,
+            row_operations,
+            residue,
+            combination,
+            pivots,
+            multiples,
+            ..
+        } = self;
+
+        multiples.clear();
+        multiples.extend(pivots.iter().map(|&pivot| v[pivot]));
+        for j in 0..rows.len() {
+            let multiple = multiples[j];
+            if multiple.is_zero() {
+                continue;
+            }
+            let pivot = pivots[j];
+            let row = &rows[j].coordinates;
+            // A later row leading below this one's pivot is zero there, as this row is zero
+            // below its own, so only the later pivots above it are touched.
+            for (slot, &later) in multiples[j + 1..].iter_mut().zip(&pivots[j + 1..]) {
+                if later > pivot {
+                    *slot -= multiple * row[later - pivot];
+                }
+            }
+            *row_operations += 1;
+        }
+
+        let blocks = update_blocks(pivots, *dimension, members);
+        let job = UpdateJob {
+            rows,
+            multiples,
+            v,
+            blocks: &blocks,
+        };
+        let parts = F::run_concurrent(job).unwrap_or_else(|job| {
+            (0..job.blocks.len())
+                .map(|index| job.block(index))
+                .collect()
+        });
+        residue.clear();
+        combination.clear();
+        for (residue_block, combination_block) in parts {
+            residue.extend(residue_block);
+            combination.extend(combination_block);
         }
 
         residue.iter().all(|value| value.is_zero())
@@ -301,6 +401,8 @@ impl<F: FiniteField> IncrementalSpan<F> {
         );
         row_combination.push(scale);
 
+        self.cells += coordinates.len() + row_combination.len();
+        self.pivots.push(pivot);
         self.rows.push(SpanRow {
             coordinates,
             combination: row_combination,
@@ -329,6 +431,114 @@ impl<F: FiniteField> IncrementalSpan<F> {
     /// product would be no budget at all.
     pub fn cells_at_full_rank(dimension: usize) -> Option<usize> {
         dimension.checked_mul(dimension.checked_add(1)?)
+    }
+}
+
+/// At most `members` contiguous blocks of one update's output cells, of about equal work: a
+/// residue range and a combination range each, covering `0..dimension` and `0..pivots.len()` in
+/// order. Residue column `c` costs the rows leading at or before it, and combination column `c`
+/// the rows after it.
+fn update_blocks(
+    pivots: &[usize],
+    dimension: usize,
+    members: usize,
+) -> Vec<(Range<usize>, Range<usize>)> {
+    let rank = pivots.len();
+    let mut cost = vec![0usize; dimension + rank];
+    for &pivot in pivots {
+        cost[pivot] += 1;
+    }
+    let mut covering = 0;
+    for slot in &mut cost[..dimension] {
+        covering += *slot;
+        *slot = covering.max(1);
+    }
+    for (column, slot) in cost[dimension..].iter_mut().enumerate() {
+        *slot = rank - column;
+    }
+    let total: usize = cost.iter().sum();
+
+    let mut blocks = Vec::with_capacity(members);
+    let (mut start, mut done) = (0, 0);
+    for (cell, cost) in cost.iter().enumerate() {
+        done += cost;
+        // Close block `b` once the work up to here reaches its share `(b + 1) / members`.
+        if done * members >= (blocks.len() + 1) * total {
+            let end = cell + 1;
+            blocks.push((
+                start.min(dimension)..end.min(dimension),
+                start.max(dimension) - dimension..end.max(dimension) - dimension,
+            ));
+            start = end;
+        }
+    }
+    debug_assert_eq!(start, dimension + rank);
+    blocks
+}
+
+/// One reduction's update, shared out by [`IncrementalSpan::reduce_on_team`].
+struct UpdateJob<'a, F: FiniteField> {
+    rows: &'a [SpanRow<F>],
+    multiples: &'a [F],
+    v: &'a [F],
+    blocks: &'a [(Range<usize>, Range<usize>)],
+}
+
+impl<F: FiniteField> UpdateJob<'_, F> {
+    /// Block `index` of the residue and of the combination.
+    fn block(&self, index: usize) -> (Vec<F>, Vec<F>) {
+        let (columns, coefficients) = self.blocks[index].clone();
+
+        let mut residue = self.v[columns.clone()].to_vec();
+        if !columns.is_empty() {
+            for (row, multiple) in self.rows.iter().zip(self.multiples) {
+                if multiple.is_zero() || row.pivot >= columns.end {
+                    continue;
+                }
+                let from = row.pivot.max(columns.start);
+                let source = &row.coordinates[from - row.pivot..columns.end - row.pivot];
+                for (slot, value) in residue[from - columns.start..].iter_mut().zip(source) {
+                    *slot -= *multiple * *value;
+                }
+            }
+        }
+
+        let mut combination = vec![F::zero(); coefficients.len()];
+        if !coefficients.is_empty() {
+            // Row `j` holds `j + 1` coefficients, so the rows before the block's start hold none
+            // of its cells.
+            for (row, multiple) in self
+                .rows
+                .iter()
+                .zip(self.multiples)
+                .skip(coefficients.start)
+            {
+                if multiple.is_zero() {
+                    continue;
+                }
+                let end = coefficients.end.min(row.combination.len());
+                let source = &row.combination[coefficients.start..end];
+                for (slot, value) in combination.iter_mut().zip(source) {
+                    *slot += *multiple * *value;
+                }
+            }
+        }
+
+        (residue, combination)
+    }
+}
+
+impl<F: FiniteField> ConcurrentJob<F> for UpdateJob<'_, F> {
+    type Output = Vec<(Vec<F>, Vec<F>)>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        crate::util::team::run(self.blocks.len(), |index| self.block(index))
+            .into_iter()
+            .map(|part| part.unwrap_or_else(|payload| std::panic::resume_unwind(payload)))
+            .collect()
     }
 }
 
@@ -441,6 +651,89 @@ mod tests {
             assert_eq!(span.accepted(), accepted.len());
         }
         accepted
+    }
+
+    // #1779: a span whose update runs on a team reports what the serial span reports, vector by
+    // vector and counter by counter, with pivots out of order, zero multiples and dependences.
+    #[test]
+    fn test_the_update_on_a_team_is_the_serial_reduction() {
+        use crate::{
+            grobner::{f4::options::available_parallelism, fglm::wiedemann::CellsPerWorker},
+            util::team::census::Census,
+        };
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+        const D: usize = 41;
+        let mut rng = StdRng::seed_from_u64(1779);
+        let mut vectors: Vec<Vec<F>> = Vec::new();
+        for i in 0..70 {
+            let mut v: Vec<F> = (0..D).map(|_| F::random(&mut rng)).collect();
+            match i % 4 {
+                // A late pivot before earlier ones.
+                0 => v[..(i * 7) % 23].fill(F::zero()),
+                // Sparse, so some multiples are zero.
+                1 => (0..D)
+                    .filter(|k| k % 3 != i % 3)
+                    .for_each(|k| v[k] = F::zero()),
+                // A combination of what came before: dependent once the rank allows.
+                2 if i > 8 => {
+                    let (a, b) = (rng.gen_range(0..i), rng.gen_range(0..i));
+                    v = combine(
+                        &[vectors[a].clone(), vectors[b].clone()],
+                        &[F::new(3), F::new(5)],
+                    );
+                }
+                _ => {}
+            }
+            vectors.push(v);
+        }
+
+        let _gate = CellsPerWorker::set(1);
+        for workers in [2, 3, 16] {
+            let census = Census::arm(std::time::Duration::ZERO);
+            let mut serial = IncrementalSpan::new(D);
+            let mut team = IncrementalSpan::on_team(D, workers);
+            let mut dependences = 0;
+            for v in &vectors {
+                let expected = serial.reduce(v);
+                assert_eq!(team.reduce(v), expected, "{workers} workers");
+                match expected {
+                    Dependence::Independent {
+                        residue,
+                        combination,
+                    } => {
+                        serial.insert(residue.clone(), combination.clone());
+                        team.insert(residue, combination);
+                    }
+                    Dependence::Dependent { .. } => dependences += 1,
+                }
+            }
+            assert_eq!(serial.accepted(), D);
+            assert!(dependences > 0);
+            assert_eq!(team.row_operations(), serial.row_operations());
+            assert_eq!(team.stored_cells(), serial.stored_cells());
+            if available_parallelism() > 1 {
+                assert!(census.spawned() > 0, "{workers} workers spawned nothing");
+            }
+        }
+    }
+
+    // #1779: at the shipped gate a span this small keeps its update on the calling thread.
+    #[test]
+    fn test_a_small_span_spawns_no_team() {
+        use crate::util::team::census::Census;
+        let census = Census::arm(std::time::Duration::ZERO);
+        let mut span = IncrementalSpan::on_team(3, 16);
+        for v in [field(&[1, 2, 3]), field(&[0, 1, 4]), field(&[1, 3, 7])] {
+            if let Dependence::Independent {
+                residue,
+                combination,
+            } = span.reduce(&v)
+            {
+                span.insert(residue, combination);
+            }
+        }
+        assert_eq!(span.accepted(), 2);
+        assert_eq!(census.spawned(), 0);
     }
 
     /// Unit vectors are independent, and each one is accepted.

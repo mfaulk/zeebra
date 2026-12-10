@@ -408,10 +408,11 @@ fn reconstruct<const N: usize, F: FiniteField>(
 /// not a bench-host one): 107 thousand cells ran 2.0x faster on 4 members, 534 thousand (the
 /// Poseidon2 R_P = 2 operator's size) 3.9x on 8, and 1.4 million 5.4x on 14; more members than
 /// one per 25–50 thousand cells gave the gain back.
-const CELLS_PER_WORKER: usize = 50_000;
+pub(super) const CELLS_PER_WORKER: usize = 50_000;
 
-/// The team one transpose product of an operator of `cells` runs on, for `requested` workers.
-fn product_workers(requested: usize, cells: usize) -> usize {
+/// The team one product over `cells` runs on, for `requested` workers. The classical walk's
+/// dependence stage sizes its two teams by the same rule.
+pub(super) fn product_workers(requested: usize, cells: usize) -> usize {
     requested
         .min(crate::grobner::f4::options::available_parallelism())
         .min(cells / CellsPerWorker::get().max(1))
@@ -420,7 +421,7 @@ fn product_workers(requested: usize, cells: usize) -> usize {
 
 /// [`CELLS_PER_WORKER`], which a test may lower on its own thread to put a small operator's
 /// products on a team.
-struct CellsPerWorker;
+pub(super) struct CellsPerWorker;
 
 #[cfg(not(test))]
 impl CellsPerWorker {
@@ -441,7 +442,7 @@ impl CellsPerWorker {
     }
 
     /// Sets the figure on this thread until the guard drops.
-    fn set(cells: usize) -> impl Drop {
+    pub(super) fn set(cells: usize) -> impl Drop {
         struct Restore(usize);
         impl Drop for Restore {
             fn drop(&mut self) {
