@@ -146,6 +146,13 @@ fn team_block(seeds: usize, workers: usize) -> usize {
     seeds.div_ceil(16).max(16 * workers)
 }
 
+/// The lane the sweep runs in under `interreduction_lane`: the small lane at primes up to
+/// [`crate::linalg::lane::MAX_LANE_PRIME`] (#1840), the 31-bit lane above it and below 2^31
+/// (#1571). A field offers at most one of the two.
+fn sweep_lane<F: FiniteField>() -> Option<Lane<F>> {
+    F::small_prime_lane().or_else(F::prime31_lane)
+}
+
 /// The minimal elements: one per minimal generator of the lead ideal, the earliest inserted on a
 /// tied lead, in ascending lead order.
 pub(super) fn minimal<const N: usize>(leads: &[Monomial<N>], order: MonomialOrder) -> Vec<u32> {
@@ -338,13 +345,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             census.order = census_clock.elapsed();
             std::time::Instant::now()
         };
-        // #1571: every row in the 31-bit lane, when the switch and the field allow it. A seed keeps
-        // its field row too, as the sweep's input; a reducer's field row is dropped here.
-        let lane = self
-            .options
-            .interreduction_lane
-            .then(F::prime31_lane)
-            .flatten();
+        // #1571, #1840: every row in a narrow lane, when the switch and the field allow it. A seed
+        // keeps its field row too, as the sweep's input; a reducer's field row is dropped here.
+        let lane = self.options.interreduction_lane.then(sweep_lane).flatten();
         let mut lanes: Vec<Option<LaneRow<F>>> = Vec::new();
         if let Some(lane) = &lane {
             lanes.reserve_exact(rows.len());
@@ -528,18 +531,25 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
 #[cfg(test)]
 mod tests {
-    use super::minimal;
+    use super::{minimal, sweep_lane};
     use crate::{
-        fields::{BabyBear, KoalaBear, Mersenne31, PrimeFieldElement64, Zp2147483647, Zp32003},
+        fields::{
+            BabyBear, KoalaBear, Mersenne31, PrimeFieldElement32, PrimeFieldElement64,
+            Zp2147483647, Zp31, Zp32003,
+        },
         grobner::{
             benchmark_systems::{cyclic, dense_blocks, eco, katsura, noon, reimer},
             sigf4::{sig_f4_columns_reported, sig_f4_reported, SigF4Options, SigF4Statistics},
         },
+        linalg::lane::{Lane, MAX_LANE_PRIME},
         poly::MonomialOrder,
         FiniteField, Monomial, MultivariatePolynomial,
     };
 
     const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+    type F7681 = PrimeFieldElement32<7681>;
+    type FMax = PrimeFieldElement32<MAX_LANE_PRIME>;
+    type F7 = PrimeFieldElement32<7>;
 
     /// The interreduction's counters, which the lane must leave as the field sweep has them.
     fn counters(s: &SigF4Statistics) -> [usize; 8] {
@@ -602,11 +612,51 @@ mod tests {
         }
     }
 
-    /// #1571: fields without the 31-bit lane ignore the switch.
+    /// #1571, #1840: fields with neither narrow lane, the 64-bit primes, ignore the switch.
     #[test]
     fn test_interreduction_lane_is_ignored_outside_its_range() {
+        type Goldilocks = PrimeFieldElement64<18446744069414584321>;
+        assert!(sweep_lane::<Goldilocks>().is_none());
+        lane_agrees(&katsura::<6, Goldilocks>());
+    }
+
+    /// #1840: the sweep takes the small lane at primes up to `MAX_LANE_PRIME` (`u32` cells, 4
+    /// bytes) and the 31-bit lane (`u64` cells) above it.
+    #[test]
+    fn test_interreduction_lane_takes_the_small_lane_at_small_primes() {
+        fn small<F: FiniteField>() -> Option<(u64, usize)> {
+            sweep_lane::<F>().map(|lane: Lane<F>| (lane.modulus(), lane.cell_bytes()))
+        }
+        assert_eq!(small::<Zp31>(), Some((31, 4)));
+        assert_eq!(small::<F7681>(), Some((7681, 4)));
+        assert_eq!(small::<Zp32003>(), Some((32003, 4)));
+        assert_eq!(small::<FMax>(), Some((u64::from(MAX_LANE_PRIME), 4)));
+        assert_eq!(small::<F7>(), Some((7, 4)));
+        assert_eq!(small::<Mersenne31>(), Some(((1 << 31) - 1, 8)));
+        assert_eq!(small::<Zp2147483647>(), Some(((1 << 31) - 1, 8)));
+    }
+
+    /// #1840: the small lane keeps every basis and counter at GF(7), GF(31), GF(7681), GF(32003)
+    /// and the largest lane prime, at one worker and on the team. GF(7) and GF(31) never need
+    /// the lane's conditional subtract; GF(7681) needs it from 73 columns; GF(32003) and the
+    /// largest prime always do. The dense blocks fill every cell of their rows.
+    #[test]
+    fn test_interreduction_small_lane_keeps_the_basis_and_counters() {
+        lane_agrees(&katsura::<6, Zp31>());
         lane_agrees(&katsura::<6, Zp32003>());
-        lane_agrees(&katsura::<6, PrimeFieldElement64<18446744069414584321>>());
+        lane_agrees(&katsura::<6, F7681>());
+        lane_agrees(&katsura::<5, F7>());
+        lane_agrees(&eco::<7, Zp32003>());
+        lane_agrees(&eco::<7, FMax>());
+        lane_agrees(&cyclic::<5, Zp32003>());
+        lane_agrees(&noon::<5, Zp31>());
+        lane_agrees(&reimer::<4, F7681>());
+        for seed in 0..3 {
+            lane_agrees(&dense_blocks::<6, Zp31>(&[6], seed));
+            lane_agrees(&dense_blocks::<7, Zp32003>(&[7], seed));
+            lane_agrees(&dense_blocks::<6, F7681>(&[6], seed));
+            lane_agrees(&dense_blocks::<6, FMax>(&[4, 2], seed));
+        }
     }
 
     /// #1655: `system`'s basis and every work counter with the sweep on the team equal the serial
@@ -668,7 +718,12 @@ mod tests {
         team_agrees(&noon::<5, BabyBear>());
         team_agrees(&noon::<4, KoalaBear>());
         team_agrees(&noon::<4, P64>());
+        // #1840: the small lane.
+        team_agrees(&katsura::<6, Zp32003>());
+        team_agrees(&eco::<7, Zp31>());
+        team_agrees(&noon::<4, F7681>());
         for seed in 0..2 {
+            team_agrees(&dense_blocks::<7, Zp32003>(&[7], seed));
             team_agrees(&dense_blocks::<7, Zp2147483647>(&[7], seed));
             team_agrees(&dense_blocks::<7, BabyBear>(&[7], seed));
             team_agrees(&dense_blocks::<6, KoalaBear>(&[6], seed));
