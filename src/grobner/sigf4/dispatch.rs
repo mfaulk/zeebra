@@ -120,6 +120,17 @@ pub const SIGNATURE_SPARSE_DENSITY: u64 = 100;
 /// them by up to 1.7x (`docs/research/1850-minrank-dispatch.md`).
 pub const SIGNATURE_BILINEAR_SHARE: (u64, u64) = (2, 3);
 
+/// #1858: under [`SignatureTuning::sparse_bilinear_conventional`](super::SignatureTuning::sparse_bilinear_conventional)
+/// a bilinear input whose generators' degree-two parts hold under this share of the variables on
+/// average (numerator, denominator), with at least [`SIGNATURE_SPARSE_BILINEAR_EQUATIONS`]
+/// generators a variable, goes to the shipping F4 ([`DispatchFeatures::sparse_bilinear`]).
+/// PLACEHOLDER: fitted below.
+pub const SIGNATURE_SPARSE_BILINEAR_SHARE: (u64, u64) = (2, 3);
+
+/// #1858: the generators per variable (numerator, denominator) at and above which
+/// [`DispatchFeatures::sparse_bilinear`] holds. PLACEHOLDER: fitted below.
+pub const SIGNATURE_SPARSE_BILINEAR_EQUATIONS: (u64, u64) = (5, 4);
+
 /// Which engine the entry point ran, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -167,6 +178,10 @@ pub enum ShippingReason {
     /// [`SignatureTuning::bilinear_conventional`](super::SignatureTuning::bilinear_conventional)
     /// (#1850).
     Bilinear,
+    /// [`DispatchFeatures::sparse_bilinear`] under
+    /// [`SignatureTuning::sparse_bilinear_conventional`](super::SignatureTuning::sparse_bilinear_conventional)
+    /// (#1858).
+    SparseBilinear,
     /// The signature engine crossed one of its own size limits, which its signature basis and
     /// matrices can reach before the shipping F4's would, and the shipping F4 was run instead with
     /// the wall budget that remained.
@@ -217,6 +232,10 @@ pub struct DispatchFeatures {
     /// The variables each nonzero generator holds, summed over the generators (#1850). Over
     /// `generators * variables` it is the share of the variables a generator holds on average.
     pub generator_variables: usize,
+    /// The variables each nonzero generator's top-degree form holds, summed (#1858). On a
+    /// bilinear input it counts the variables of each generator's degree-two part, which an
+    /// affine part does not widen.
+    pub top_variables: usize,
 }
 
 impl DispatchFeatures {
@@ -248,6 +267,25 @@ impl DispatchFeatures {
                 < (self.generators as u64)
                     .saturating_mul(self.variables as u64)
                     .saturating_mul(numerator)
+    }
+
+    /// [`bilinear`](Self::bilinear), the generators' top-degree forms hold under
+    /// [`SIGNATURE_SPARSE_BILINEAR_SHARE`] of the variables on average
+    /// ([`top_variables`](Self::top_variables)), and there are at least
+    /// [`SIGNATURE_SPARSE_BILINEAR_EQUATIONS`] generators a variable. The seeded bilinear family
+    /// with a sparse bilinear part and more equations than variables is the shape: its affine
+    /// part holds every variable, so [`partial_bilinear`](Self::partial_bilinear) does not see it.
+    pub fn sparse_bilinear(&self) -> bool {
+        let (share_numerator, share_denominator) = SIGNATURE_SPARSE_BILINEAR_SHARE;
+        let (equations_numerator, equations_denominator) = SIGNATURE_SPARSE_BILINEAR_EQUATIONS;
+        let (generators, variables) = (self.generators as u64, self.variables as u64);
+        self.bilinear
+            && (self.top_variables as u64).saturating_mul(share_denominator)
+                < generators
+                    .saturating_mul(variables)
+                    .saturating_mul(share_numerator)
+            && generators.saturating_mul(equations_denominator)
+                >= variables.saturating_mul(equations_numerator)
     }
 }
 
@@ -302,6 +340,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         }
         unit = unit && p.terms().values().all(|c| *c == F::ONE);
         let mut holds = [false; N];
+        let mut top = [false; N];
         for m in p.terms().keys() {
             let mut support = m.exponents().iter().enumerate().filter(|(_, &e)| e > 0);
             match (support.next(), support.next()) {
@@ -312,11 +351,14 @@ pub fn signature_route<const N: usize, F: FiniteField>(
                 (Some((a, &1)), Some((b, &1))) if support.next().is_none() => blocks.apart(a, b),
                 _ => {}
             }
-            for (seen, &e) in holds.iter_mut().zip(m.exponents()) {
+            let at_top = m.exponents().iter().map(|&e| u64::from(e)).sum::<u64>() == degree;
+            for ((seen, in_top), &e) in holds.iter_mut().zip(top.iter_mut()).zip(m.exponents()) {
                 *seen |= e > 0;
+                *in_top |= at_top && e > 0;
             }
         }
         features.generator_variables += holds.iter().filter(|&&h| h).count();
+        features.top_variables += top.iter().filter(|&&h| h).count();
         for (seen, held) in used.iter_mut().zip(holds) {
             *seen |= held;
         }
@@ -360,6 +402,8 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
     } else if options.signature.bilinear_conventional && features.partial_bilinear() {
         SignatureRoute::Shipping(ShippingReason::Bilinear)
+    } else if options.signature.sparse_bilinear_conventional && features.sparse_bilinear() {
+        SignatureRoute::Shipping(ShippingReason::SparseBilinear)
     } else {
         SignatureRoute::Signature
     };
