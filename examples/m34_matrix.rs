@@ -3870,7 +3870,7 @@ mod tests {
             ("adaptive", ConversionStrategy::Adaptive),
             ("wiedemann", ConversionStrategy::Wiedemann),
         ] {
-            let set = fglm_options(&args(&["--conversion", flag]).unwrap());
+            let set = fglm_options(&args(&["--task", "lex", "--conversion", flag]).unwrap());
             assert_eq!(set.conversion_strategy, strategy);
             assert_eq!(set.dense_operator_rule, DenseOperatorRule::QuarterDense);
         }
