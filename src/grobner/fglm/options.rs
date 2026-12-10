@@ -232,6 +232,19 @@ pub struct FglmOptions {
     /// Ignored by every other strategy. See [`BorderBatch`].
     pub border_batch: BorderBatch,
 
+    /// Threads the Wiedemann route's scalar sequence shares each operator–vector product across,
+    /// capped at the process's available parallelism. Zero and one both mean the calling thread
+    /// alone (#1779).
+    ///
+    /// Each thread computes a contiguous block of the product's entries, so the sequence, the
+    /// lex basis and every counter are the same at every count. An operator too small to pay for
+    /// the threads keeps the product on the calling thread whatever this says: each thread needs
+    /// 50,000 of the operator's cells, so the Poseidon2 R_F = 2, R_P = 2 operator at Goldilocks
+    /// (about 570,000 entries) takes eleven and one under 100,000 cells takes none. A field that
+    /// cannot prove `Send + Sync` through
+    /// [`FiniteField::run_concurrent`](crate::FiniteField::run_concurrent) stays serial.
+    pub wiedemann_workers: usize,
+
     /// The resident size the process may reach, in bytes, or `None` for no ceiling (#1744).
     ///
     /// Set by [`with_memory_ceiling`](Self::with_memory_ceiling), which derives the budgets above
@@ -365,6 +378,7 @@ impl FglmOptions {
             operator_construction: OperatorConstruction::BatchedBorder,
             operator_storage: OperatorStorage::Adaptive,
             border_batch: BorderBatch::recommended(),
+            wiedemann_workers: 1,
             memory_ceiling: None,
         }
     }
@@ -391,6 +405,7 @@ impl FglmOptions {
             operator_construction: OperatorConstruction::PerColumn,
             operator_storage: OperatorStorage::Sparse,
             border_batch: BorderBatch::unbounded(),
+            wiedemann_workers: 1,
             memory_ceiling: None,
         }
     }
@@ -417,6 +432,7 @@ impl FglmOptions {
             operator_construction: OperatorConstruction::PerColumn,
             operator_storage: OperatorStorage::Sparse,
             border_batch: BorderBatch::recommended(),
+            wiedemann_workers: 1,
             memory_ceiling: None,
         }
     }
@@ -446,6 +462,30 @@ impl FglmOptions {
     /// are kept.
     pub fn with_memory_ceiling(self, bytes: usize) -> Self {
         crate::grobner::ResourcePolicy::from_memory_ceiling(bytes).fglm_options(self)
+    }
+
+    /// These options with a different Wiedemann worker count. See
+    /// [`wiedemann_workers`](Self::wiedemann_workers).
+    pub fn with_wiedemann_workers(self, wiedemann_workers: usize) -> Self {
+        Self {
+            wiedemann_workers,
+            ..self
+        }
+    }
+
+    /// [`Self::with_memory_ceiling`], with the border batch's closure limits and live-closure
+    /// budget derived from the same ceiling too
+    /// ([`ResourcePolicy::border_batch`](crate::grobner::ResourcePolicy::border_batch), #1778).
+    ///
+    /// Opt-in while M42's baseline is taken; `with_memory_ceiling` alone leaves the border batch
+    /// as it is.
+    pub fn with_border_ceiling(self, bytes: usize) -> Self {
+        let policy = crate::grobner::ResourcePolicy::from_memory_ceiling(bytes);
+        let options = policy.fglm_options(self);
+        Self {
+            border_batch: policy.border_batch(options.border_batch),
+            ..options
+        }
     }
 
     /// These options with different border-batch limits.

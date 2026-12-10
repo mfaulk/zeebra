@@ -372,6 +372,7 @@ issue_node() { # <number> <title> <priority|-> <status|-> [label...]
     { number: $n, title: $t,
       labels: {nodes: ($ARGS.positional | map({name: .}))},
       closedByPullRequestsReferences: {nodes: []},
+      issueDependenciesSummary: {blockedBy: 0},
       projectItems: {nodes: [
         { project: {number: $pn},
           fieldValueByName: (if $p == "-" then null else {name: $p} end),
@@ -381,6 +382,11 @@ issue_node() { # <number> <title> <priority|-> <status|-> [label...]
 # The same node with a linked pull request in the given state.
 with_linked_pr() { # <node-json> <OPEN|MERGED|CLOSED>
   printf '%s' "$1" | jq -c --arg s "$2" '.closedByPullRequestsReferences.nodes = [{state: $s}]'
+}
+
+# The same node with the given number of open blockers (GitHub's native blocked-by relationship).
+with_open_blockers() { # <node-json> <count>
+  printf '%s' "$1" | jq -c --argjson k "$2" '.issueDependenciesSummary.blockedBy = $k'
 }
 
 # One page of the paginated read: a compact JSON array of nodes on one line.
@@ -403,13 +409,29 @@ check "merge: one page alone ranks correctly" \
   "$(printf 'Medium\t#58\tmedium one\nLow\t#100\tlow one')" \
   "$(printf '%s\n' "$p1" | zb_merge_issue_pages)"
 
-# The label filter spans pages: a claimed or blocked issue on any page is out.
+# The filter spans pages: a claimed, blocked or Done issue on any page is out.
 filtered="$(page_of \
   "$(issue_node 200 'claimed' High Todo agent:claimed)" \
-  "$(issue_node 201 'blocked' High Todo blocked)" \
+  "$(with_open_blockers "$(issue_node 201 'blocked' High Todo)" 2)" \
   "$(issue_node 202 'done' High Done)")"
 printf '%s\n' "$filtered" | zb_merge_issue_pages >/dev/null 2>&1
 check_rc "merge: claimed, blocked and Done issues leave nothing (1)" 1 $?
+
+# Blocked means an open native blocker (#1810). The count is of open blockers only, so an issue
+# whose blockers have all closed reads 0 and is listed again.
+check "merge: an issue with no open blocker is listed" \
+  "$(printf 'High\t#210\tblockers all closed')" \
+  "$(page_of "$(with_open_blockers "$(issue_node 210 'blockers all closed' High Todo)" 0)" | zb_merge_issue_pages)"
+
+# The retired `blocked` label blocks nothing: it cannot name a prerequisite or clear itself.
+check "merge: the blocked label alone does not hide an issue" \
+  "$(printf 'High\t#211\tlabel only')" \
+  "$(page_of "$(issue_node 211 'label only' High Todo blocked)" | zb_merge_issue_pages)"
+
+# A page whose nodes lack the dependency summary is unreadable, not a page of unblocked issues.
+page_of "$(issue_node 212 'no summary' High Todo | jq -c 'del(.issueDependenciesSummary)')" \
+  | zb_merge_issue_pages >/dev/null 2>&1
+check_rc "merge: a node without its dependency summary is 2" 2 $?
 
 # Pages that are structurally fine but contain no issues are genuinely empty.
 printf '[]\n[]\n' | zb_merge_issue_pages >/dev/null 2>&1

@@ -32,7 +32,7 @@ mod reference_bases;
 
 pub use batch::{
     measure_border_reduction, BatchOverflow, BorderBatch, BorderBatchSize, BorderBatchStatistics,
-    BorderReduction,
+    BorderReduction, ClosureRows,
 };
 pub use border::{BorderIndex, ColumnTarget};
 pub use checkpoint::{
@@ -57,6 +57,8 @@ pub use shape::{separating_variables, shape_lex_basis, shape_report, ShapeError,
 pub use spectra::{SpectralError, SpectralOptions, SpectralStatistics};
 pub use statistics::{BorderStatistics, FglmMemory, FglmStageTimings, FglmStatistics};
 
+#[cfg(test)]
+pub(crate) use batch::closure_bytes;
 pub(crate) use wiedemann::dimension_ceiling;
 pub use wiedemann::{ConversionRoute, WiedemannFallback};
 

@@ -765,7 +765,14 @@ scoped threads. Each batch builds its own closure from the same basis, so the cl
 reduction both parallelize, and the operators, the counters and the error a `Fail` batch returns are
 the serial path's exactly. A border of fewer than four batches stays on the calling thread, and so
 does any field that does not prove `Send + Sync` through `FiniteField::run_concurrent` (the
-extension fields). Up to `workers` closures are live at once. On MQ10 this took operator
+extension fields). Up to `workers` closures are live at once, fewer when
+`BorderBatch::max_live_bytes` (unbounded by default; `FglmOptions::with_border_ceiling` derives it)
+has no room for another: a batch is priced at the largest closure finished so far, and the first
+runs alone. The answers do not depend on it, and `BorderBatchStatistics::peak_live_closures`
+reports how many ran together (#1778). `BorderBatch::closure` chooses how a closure holds its rows
+while it is built: `ClosureRows::Terms`, the default, keeps each multiple's terms by monomial as
+well as its row by column; `Multipliers` keeps the basis element and multiplier and regenerates the
+row, a quarter of the bytes an entry. On MQ10 this took operator
 construction from 38–40% of the whole route to about 20% (#826); see
 [`docs/research/m28-current-baseline.md`](../research/m28-current-baseline.md).
 
@@ -831,6 +838,13 @@ returns it. Membership and the shape leading monomials prove that the result is 
 basis. Lower-degree recurrences, failed certification or insufficient workspace select the
 classical walk; `conversion_route`, `wiedemann_attempts`, and `wiedemann_fallback` report the choice.
 A projection failure does not prove that the variable is nonseparating.
+
+`FglmOptions::wiedemann_workers` (1, off, in every preset until M42's baseline is frozen and
+the read is taken against it) shares each of the scalar sequence's operator–vector products across a team, capped at the
+available parallelism. Each member computes a contiguous block of the product's entries, so the
+sequence, the lex basis and every counter are the serial path's at every count. A member needs
+50,000 of the operator's cells, so an operator under 100,000 stays on the calling thread, as does
+a field that does not prove `Send + Sync` through `FiniteField::run_concurrent` (#1779).
 
 Both routes enforce `max_span_entries` and `max_span_bytes` before allocating their dependence
 workspace. Wiedemann checks a conservative linear allowance, recorded as
