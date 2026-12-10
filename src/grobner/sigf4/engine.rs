@@ -908,8 +908,6 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     engine.stats.signature_basis_terms = engine.basis.iter().map(|e| e.terms.len()).sum();
     engine.stats.signature_basis_term_bytes = engine.basis.iter().map(|e| e.terms.bytes()).sum();
     let interreduction = Instant::now();
-    #[cfg(feature = "research-team-idle")]
-    let stage = super::team_idle::stage(super::team_idle::Stage::Interreduction);
     engine.team = team_for(options, engine.work);
     // #1744: the resident size at the stage's stop points, only under a ceiling.
     let resident = if options.tuning.resident_live_share {
@@ -950,8 +948,6 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         }
     };
     let mut interreduction_time = interreduction.elapsed();
-    #[cfg(feature = "research-team-idle")]
-    drop(stage);
     let materialized = (direct.is_none() && early.is_none())
         || cfg!(any(
             feature = "research-sigf4-split",
@@ -1055,8 +1051,6 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         (None, Some(done)) => done,
         (None, None) => {
             let clock = Instant::now();
-            #[cfg(feature = "research-team-idle")]
-            let _stage = super::team_idle::stage(super::team_idle::Stage::Interreduction);
             let (reduced, matrix) = interreduce(basis, order, wall, &resident)?;
             interreduction_time += clock.elapsed();
             (Output::Polynomials(reduced), matrix)
@@ -1495,8 +1489,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// True if the ideal turned out to be the whole ring.
     fn batch(&mut self, mut entries: Vec<Pending<N>>) -> Result<bool, SigF4Error> {
         let clock = Instant::now();
-        #[cfg(feature = "research-team-idle")]
-        let stage = super::team_idle::stage(super::team_idle::Stage::Select);
         #[cfg(feature = "research-sigf4-usage")]
         let before = (self.stats.symbolic, self.stats.elimination);
         let order = self.order;
@@ -1576,8 +1568,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         let select = clock.elapsed();
-        #[cfg(feature = "research-team-idle")]
-        drop(stage);
         self.stats.bookkeeping += select;
         self.stats.bookkeeping_select += select;
         #[cfg(feature = "research-stage-census")]
@@ -1671,8 +1661,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             census.pairs = self.stats.pair_work.visited;
         }
         let clock = Instant::now();
-        #[cfg(feature = "research-team-idle")]
-        let stage = super::team_idle::stage(super::team_idle::Stage::Insert);
         if self.options.check_signatures {
             for (sig, terms) in &new {
                 self.check_new_element(sig, &terms.view().mono(&self.table, 0));
@@ -1714,8 +1702,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         self.stats.bookkeeping += clock.elapsed();
-        #[cfg(feature = "research-team-idle")]
-        drop(stage);
         #[cfg(feature = "research-stage-census")]
         {
             let insertion = clock.elapsed();
@@ -1760,8 +1746,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             (split, Vec::new())
         };
         let clock = Instant::now();
-        #[cfg(feature = "research-team-idle")]
-        let stage = super::team_idle::stage(super::team_idle::Stage::Symbolic);
         self.table.begin_batch();
         #[cfg(feature = "research-symbolic-census")]
         if super::symbolic_census::active() {
@@ -1969,8 +1953,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.max_matrix_rows = self.stats.max_matrix_rows.max(rows.len());
         self.stats.max_matrix_columns = self.stats.max_matrix_columns.max(columns.len());
         self.stats.symbolic += clock.elapsed();
-        #[cfg(feature = "research-team-idle")]
-        drop(stage);
         #[cfg(feature = "research-sigf4-split")]
         {
             split.total = clock.elapsed();
@@ -2036,8 +2018,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         targets: &[Row<N>],
     ) -> Result<(Vec<Monomial<N>>, Vec<Row<N>>, Vec<Vec<u32>>, usize), SigF4Error> {
         let clock = Instant::now();
-        #[cfg(feature = "research-team-idle")]
-        let stage = super::team_idle::stage(super::team_idle::Stage::Symbolic);
         self.table.begin_batch();
         let shape = symbolic_team::shape();
         let team = symbolic_team::Team::<N>::new(self.team);
@@ -2113,8 +2093,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }
                 round.clear();
                 let end = work.len();
-                #[cfg(feature = "research-team-idle")]
-                let _stage = super::team_idle::stage(super::team_idle::Stage::SymbolicSearch);
                 for next in searched..end {
                     let column = work[next];
                     let id = self.reducer(column);
@@ -2148,8 +2126,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             drop(finish);
             crate::util::team::join_all(helpers);
         });
-        #[cfg(feature = "research-team-idle")]
-        super::team_idle::enter(super::team_idle::Stage::SymbolicOrder);
         let ids = work;
         let monos: Vec<Monomial<N>> = ids.iter().map(|&id| *self.table.mono(id)).collect();
         let by_position = crate::sorting::positions_descending(&monos, self.order);
@@ -2169,8 +2145,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.max_matrix_columns = self.stats.max_matrix_columns.max(columns.len());
         self.stats.symbolic_pieces += pieces;
         self.stats.symbolic += clock.elapsed();
-        #[cfg(feature = "research-team-idle")]
-        drop(stage);
         if rows.len() > self.options.max_matrix_rows {
             return Err(SigF4Error::Budget(F4Error::TooManyRows {
                 limit: self.options.max_matrix_rows,
@@ -2238,12 +2212,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         target_count: usize,
     ) -> Result<Vec<(Signature<N>, Terms<N, F>)>, SigF4Error> {
         let clock = Instant::now();
-        // Whatever of the elimination no mark below covers is the serial pass, as it is in the
-        // statistics.
-        #[cfg(feature = "research-team-idle")]
-        let _stage = super::team_idle::stage(super::team_idle::Stage::SerialPass);
-        #[cfg(feature = "research-team-idle")]
-        let setup = super::team_idle::stage(super::team_idle::Stage::Setup);
         let order = self.order;
         if self.options.check_signatures {
             for (row, handles) in rows.iter().zip(&handles) {
@@ -2448,8 +2416,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             charged_cell,
         };
         self.stats.elimination_setup += clock.elapsed();
-        #[cfg(feature = "research-team-idle")]
-        drop(setup);
         if self.options.parallel_cascade {
             if let Some(done) = self.claim(&block, &targets, columns, clock, entries)? {
                 return Ok(done);
@@ -2492,8 +2458,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let pass_clock = Instant::now();
         let prereduced: Vec<Reduced<F>> = if phase_a {
             let prereducing = Instant::now();
-            #[cfg(feature = "research-team-idle")]
-            let _stage = super::team_idle::stage(super::team_idle::Stage::Prereduce);
             let job = PhaseA {
                 block: &block,
                 targets: &targets,
@@ -2977,8 +2941,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         self.stats.claim_peak_live_bytes = self.stats.claim_peak_live_bytes.max(live.peak);
         let settling = Instant::now();
-        #[cfg(feature = "research-team-idle")]
-        let _settling = super::team_idle::stage(super::team_idle::Stage::Settle);
         let mut results = Vec::new();
         for ((t, kind, row, products), lane_row) in finals.into_iter().zip(final_lanes) {
             let row = block.field_row(row, lane_row);
@@ -3255,11 +3217,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let mut promotes = promotes;
         if promotes && self.options.keep_cascade && self.keeps() {
             let reducing = Instant::now();
-            #[cfg(feature = "research-team-idle")]
-            let stage = super::team_idle::stage(super::team_idle::Stage::Promoted);
             let (rows, products) = self.reduce_promoted(block, targets, &report.outcomes);
-            #[cfg(feature = "research-team-idle")]
-            drop(stage);
             self.stats.claim_promoted += reducing.elapsed();
             let bytes: usize = rows
                 .iter()
@@ -3304,8 +3262,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             return Ok(None);
         }
         let settling = Instant::now();
-        #[cfg(feature = "research-team-idle")]
-        let _settling = super::team_idle::stage(super::team_idle::Stage::Settle);
         let mut results = Vec::new();
         let mut kept = kept.into_iter().peekable();
         for (k, ((t, _), outcome)) in targets.iter().zip(report.outcomes).enumerate() {

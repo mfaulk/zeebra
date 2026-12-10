@@ -11,7 +11,7 @@ sensibly, and none of its figures is a timing record. The count on the workstati
 |---|---|
 | `table.py` | `collect` keeps the fields of `m34_matrix` replies that the tables read; `table` prints `tables.md`; `cost` prints `cost.md`. Tested by `tools/test/team-idle-table-test.py` |
 | `records.jsonl` | One line per attempt, 18 in all: three small rungs at 8, 16 and 32 workers, twice each, `--engine sig --team-idle` |
-| `tables.md` | What `table.py table records.jsonl` prints; CI's `research-team-idle` set holds the two together |
+| `tables.md` | What `table.py table records.jsonl` prints; CI's `research-team-idle` set held the two together until the instrument was retired with #1806 |
 | `cost.jsonl` | The instrument's own cost, 36 attempts: dense MQ-13 at 8 and 32 workers, six attempts of each of three arms, interleaved with the arm order rotated. `off` is a build without the feature, `compiled` the feature built and not recording, `recording` with `--team-idle` |
 | `cost.md` | What `table.py cost cost.jsonl` prints |
 

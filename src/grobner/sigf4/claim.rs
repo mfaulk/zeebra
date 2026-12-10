@@ -257,12 +257,8 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             shared.halt(WALL);
         }
         let barrier = Barrier::new(workers);
-        #[cfg(feature = "research-team-idle")]
-        let stage = super::team_idle::stage(super::team_idle::Stage::PhaseA);
         let started = Instant::now();
         spawn(&shared, &barrier);
-        #[cfg(feature = "research-team-idle")]
-        drop(stage);
         #[cfg(feature = "research-cascade-census")]
         super::cascade_census::collect(&shared.census);
         let ended = Instant::now();
@@ -344,15 +340,8 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 .fetch_add(Self::entry_bytes(&done.0), Relaxed);
             *shared.pre[k].lock().expect("never poisoned") = Some(done);
         }
-        #[cfg(feature = "research-team-idle")]
-        let waiting = super::team_idle::wait(super::team_idle::Wait::Barrier);
         if barrier.wait().is_leader() {
             let _ = shared.barrier_passed.set(Instant::now());
-        }
-        #[cfg(feature = "research-team-idle")]
-        {
-            drop(waiting);
-            super::team_idle::enter(super::team_idle::Stage::Cascade);
         }
         loop {
             #[cfg(not(feature = "research-cascade-census"))]
@@ -439,8 +428,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 // later target cannot fill the slot first: it announces only after `k` does.
                 let mut round = 0;
                 let mut waited = false;
-                #[cfg(feature = "research-team-idle")]
-                let mut waiting = None;
                 loop {
                     if shared.counter.load(Acquire) >= k {
                         known = true;
@@ -454,18 +441,11 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                     if !waited {
                         waited = true;
                         shared.announcement_waits.fetch_add(1, Relaxed);
-                        #[cfg(feature = "research-team-idle")]
-                        {
-                            waiting =
-                                Some(super::team_idle::wait(super::team_idle::Wait::Announcement));
-                        }
                     }
                     if !backoff(shared, &mut round, self.deadline) {
                         return None;
                     }
                 }
-                #[cfg(feature = "research-team-idle")]
-                drop(waiting);
             }
             if j != NONE && (j as usize) < k {
                 let j = j as usize;
@@ -473,9 +453,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 if shared.finals[j].0.get().is_none() {
                     shared.final_waits.fetch_add(1, Relaxed);
                 }
-                #[cfg(feature = "research-team-idle")]
-                let _waiting = (shared.finals[j].0.get().is_none())
-                    .then(|| super::team_idle::wait(super::team_idle::Wait::Final));
                 let pivot = loop {
                     if let Some(done) = shared.finals[j].0.get() {
                         break done;
