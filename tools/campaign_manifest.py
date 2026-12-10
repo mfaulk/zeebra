@@ -56,6 +56,8 @@ GENERATORS = ('sig_f4_study', 'm33_qualify')
 SELF_BUILT = ('chandrasekhar-h', 'permutation')
 # M41 plan, section 5: a row's side, declared before any run. Rows from before M41 name none.
 SPLITS = ('development', 'confirmation')
+# A permutation shape's confirmation seed; a replacement for an empty seed never takes it (#1827).
+CONFIRMATION_SEED = 1
 ADMISSION = ('live_budget_mb', 'matrix_side', 'conversion_mb', 'conversion_dimension')
 # M42 plan §5 (#1803): a tier's preset reads 1, 8, 16 and 32 workers, each on whole CCDs with SMT
 # siblings idle. No scored read is whole-box, so a count above the cap needs a stated reason.
@@ -190,9 +192,47 @@ def validate(m):
         _require(re.fullmatch('[0-9a-f]{64}', i.get('normalized_input_digest', '')),
                  f'{name}: no frozen identity')
         _require(sum(i['degrees'].values()) == i['equations'], f'{name}: degree profile and equation count differ')
+        _validate_point_seed(r, m['rows'])
     for issue in FAMILY_ISSUES:
         roles = {r['role'] for r in m['rows'] if r['issue'] == issue}
         _require('initial' in roles, f'#{issue} has no initial rung')
+
+
+def _validate_point_seed(r, rows):
+    """#1827: a `T-PT1` row shown to have no base-field point keeps its id and says so; the row
+    that takes its place in P is a later seed of the same shape, never the confirmation seed."""
+    name = r['id']
+    if 'base_field_point' in r:
+        _require(r['task'] == 'T-PT1' and r['base_field_point'] is False,
+                 f'{name}: only a T-PT1 row records base_field_point, and only as false')
+    if 'replaces' not in r:
+        return
+    old = next((o for o in rows if o['id'] == r['replaces']), None)
+    _require(old is not None and old.get('base_field_point') is False,
+             f'{name}: replaces a row that is not marked base_field_point false')
+    _require(r.get('base_field_point', True) and r['task'] == 'T-PT1'
+             and r.get('split') == old.get('split'),
+             f'{name}: a replacement is a T-PT1 row on the same split, with a point')
+    new_shape, old_shape = seed_shape(r), seed_shape(old)
+    _require(new_shape is not None and old_shape is not None and new_shape[0] == old_shape[0]
+             and new_shape[1] > old_shape[1] and new_shape[1] != CONFIRMATION_SEED,
+             f'{name}: a replacement is a later seed of the same shape, never s{CONFIRMATION_SEED}')
+
+
+def seed_shape(row):
+    """A seeded permutation row as ((field, r_f, r_p), seed), or `None` for any other row."""
+    source = row['source']
+    if source['kind'] != 'permutation':
+        return None
+    primitive, parameters = permutation_corpus.parse(source['name'], source['field'])
+    if 'seed' not in parameters:
+        return None
+    return (source['field'], parameters['r_f'], parameters['r_p']), parameters['seed']
+
+
+def point_rows(m):
+    """The `T-PT1` rows a P figure reads: every one but those with no base-field point (#1827)."""
+    return [r for r in m['rows'] if r['task'] == 'T-PT1' and r.get('base_field_point', True)]
 
 
 def check_identity(row, record):
