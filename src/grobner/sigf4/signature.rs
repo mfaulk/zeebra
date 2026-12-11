@@ -474,17 +474,34 @@ impl<const N: usize> SyzygyStore<N> {
     pub fn dividing_positions(&self, s: &Signature<N>, work: &mut ScanWork, out: &mut Vec<u32>) {
         let bucket = &self.buckets[s.index as usize];
         let m = mask(&s.mono);
+        // As `first_hit` filters: eight masks at a time into a hit word, which vectorizes.
+        const LANES: usize = 8;
         work.calls += 1;
-        for (k, &e) in bucket.masks.iter().enumerate() {
-            if !rejects(m, e) {
-                work.divisibility += 1;
-                if divides(&s.mono, &bucket.monos[k]) {
-                    work.hits += 1;
-                    out.push(k as u32);
-                }
+        work.masks += bucket.masks.len() as u64;
+        let mut confirm = |k: usize| {
+            work.divisibility += 1;
+            if divides(&s.mono, &bucket.monos[k]) {
+                work.hits += 1;
+                out.push(k as u32);
+            }
+        };
+        let (chunks, remainder) = bucket.masks.as_chunks::<LANES>();
+        for (c, chunk) in chunks.iter().enumerate() {
+            let mut hits = 0u32;
+            for (j, &e) in chunk.iter().enumerate() {
+                hits |= u32::from(!rejects(m, e)) << j;
+            }
+            while hits != 0 {
+                confirm(c * LANES + hits.trailing_zeros() as usize);
+                hits &= hits - 1;
             }
         }
-        work.masks += bucket.masks.len() as u64;
+        let base = chunks.len() * LANES;
+        for (j, &e) in remainder.iter().enumerate() {
+            if !rejects(m, e) {
+                confirm(base + j);
+            }
+        }
     }
 
     /// [`Self::insert_counted`] for an `s` nothing covered as the round began: the covering check
