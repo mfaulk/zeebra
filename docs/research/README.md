@@ -14,7 +14,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 
 | | Document | Status |
 |---|---|---|
-| M42 | [Solving at Scale: Conversion, Routing Rules and the Frontier Not Yet Attempted](../MILESTONE-SOLVING-AT-SCALE.md) | accepted 2026-12-09 with the default in each of §11's decisions. |
+| M42 | [Solving at Scale: Conversion, Routing Rules and the Frontier Not Yet Attempted](../MILESTONE-SOLVING-AT-SCALE.md) | reported 2026-12-11 (§13), scored *rules*: R's three rules and S's team of sixteen adopted, W, O and T deferred behind switches, *P met* missed with… |
 | M41 | [Workstation Scale: Cryptographic Rows, 64 Cores, and the Limits That Stop Them](../MILESTONE-WORKSTATION-SCALE.md) | accepted 2026-12-07 with the default in each of §11's decisions; amended the same day (§11a): solving is reported on a defined clock, and the tiers… |
 | M40 | [The Serial Stages: Parallel Symbolic Preprocessing, a Banded Cascade, and One Default](../MILESTONE-SERIAL-STAGES.md) | reported 2026-12-06 as *X31 narrowed*: S, P, E, N and D adopted, workers pay and X31 narrowed met, X31 met missed (§13). |
 | M39 | [The 31-bit Engine: Bands, Row Reuse, and Where the Workers Stall](../MILESTONE-BAND-ELIMINATION.md) | reported 2026-12-05 as *band*: research delivered and the four-row band adopted (§13). |
