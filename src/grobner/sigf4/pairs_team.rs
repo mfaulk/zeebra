@@ -64,15 +64,16 @@ struct Open<const N: usize> {
     drops: Vec<u32>,
 }
 
-/// One pair's step of the second step, in the serial loop's order.
-enum Step<const N: usize> {
-    /// The pair's signature `t` was covered as the block began, by the entry at `position`.
-    Covered {
-        t: Signature<N>,
-        position: u32,
-        source: SyzygySource,
-    },
-    Open(Open<N>),
+/// A pair whose signature the store covered as the block began, by the entry at `position` of
+/// bucket `index`. Counted by that entry's source unless an insert before its turn dropped the
+/// entry; its signature is rebuilt only then.
+struct Covered {
+    /// The element's open pairs that come before it in the serial loop.
+    opens_before: u32,
+    partner: u32,
+    index: u32,
+    position: u32,
+    source: SyzygySource,
 }
 
 /// One new element's pairs, read against the store as its block began.
@@ -82,12 +83,34 @@ struct Read<const N: usize> {
     singular: usize,
     created: usize,
     product: usize,
+    rejected_koszul: usize,
+    rejected_zero_row: usize,
     /// Product-rejected pairs whose Koszul signature the store already covered.
     refused: u64,
     queries: ScanWork,
     koszul_scans: ScanWork,
     sweep_scans: ScanWork,
-    steps: Vec<Step<N>>,
+    open: Vec<Open<N>>,
+    by_store: Vec<Covered>,
+}
+
+/// The signature of the pair of `id` and `g`, the larger half's.
+fn pair_signature<const N: usize>(
+    keys: &[(Signature<N>, Monomial<N>)],
+    ranks: &[u32],
+    id: usize,
+    g: usize,
+) -> Signature<N> {
+    let ((sig, lead), (g_sig, g_lead)) = (keys[id], keys[g]);
+    let (winner, w_lead, o_lead) = if ranks[id] > ranks[g] {
+        (sig, lead, g_lead)
+    } else {
+        (g_sig, g_lead, lead)
+    };
+    Signature::new(
+        winner.mono * quotient_by_gcd(&o_lead, &w_lead),
+        winner.index,
+    )
 }
 
 /// The serial loop's arithmetic for element `id` against every older one, with the store read
@@ -127,8 +150,14 @@ fn read<const N: usize>(
             );
             match store.covering_position(&t, &mut out.queries) {
                 Some((position, source)) => {
-                    out.steps.push(Step::Covered {
-                        t,
+                    match source {
+                        SyzygySource::Koszul => out.rejected_koszul += 1,
+                        SyzygySource::ZeroRow => out.rejected_zero_row += 1,
+                    }
+                    out.by_store.push(Covered {
+                        opens_before: out.open.len() as u32,
+                        partner: g as u32,
+                        index: t.index,
                         position,
                         source,
                     });
@@ -147,12 +176,12 @@ fn read<const N: usize>(
             if !refused {
                 store.dividing_positions(&koszul, &mut out.sweep_scans, &mut drops);
             }
-            out.steps.push(Step::Open(Open {
+            out.open.push(Open {
                 koszul,
                 pair,
                 refused,
                 drops,
-            }));
+            });
         }
     }
     out
@@ -255,8 +284,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.pairs_singular += found.singular;
         self.stats.pairs_created += found.created;
         self.stats.rejected_product += found.product;
+        self.stats.rejected_koszul += found.rejected_koszul;
+        self.stats.rejected_zero_row += found.rejected_zero_row;
         let work = &mut self.stats.pair_work;
         work.visited += id as u64;
+        work.koszul_skipped += (found.rejected_koszul + found.rejected_zero_row) as u64;
         work.creation_queries.calls += found.queries.calls;
         work.creation_queries.masks += found.queries.masks;
         work.creation_queries.divisibility += found.queries.divisibility;
@@ -268,32 +300,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         work.koszul.covering.divisibility += found.koszul_scans.divisibility;
         work.koszul.sweep.masks += found.sweep_scans.masks;
         work.koszul.sweep.divisibility += found.sweep_scans.divisibility;
-        for step in found.steps {
-            let open = match step {
-                Step::Covered {
-                    t,
-                    position,
-                    source,
-                } => {
-                    let source = if self.syzygies.dropped_in_round(t.index, position) {
-                        let mut scan = ScanWork::default();
-                        let live = self.syzygies.covering_live(&t, &mut scan);
-                        let work = &mut self.stats.pair_work.creation_queries;
-                        work.masks += scan.masks;
-                        work.divisibility += scan.divisibility;
-                        live.expect("what the store covered stays covered")
-                    } else {
-                        source
-                    };
-                    match source {
-                        SyzygySource::Koszul => self.stats.rejected_koszul += 1,
-                        SyzygySource::ZeroRow => self.stats.rejected_zero_row += 1,
-                    }
-                    self.stats.pair_work.koszul_skipped += 1;
-                    continue;
-                }
-                Step::Open(open) => open,
-            };
+        let mut by_store = found.by_store.iter().peekable();
+        for (j, open) in found.open.into_iter().enumerate() {
+            while let Some(c) = by_store.next_if(|c| c.opens_before as usize <= j) {
+                self.attribute(id, c);
+            }
             if let Some((t, _, _)) = &open.pair {
                 let mut scan = ScanWork::default();
                 let hit = self.syzygies.covering_in_round(t, &mut scan);
@@ -323,6 +334,38 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     source: Source::Pair { element, other },
                 });
             }
+        }
+        for c in by_store {
+            self.attribute(id, c);
+        }
+    }
+
+    /// A covered pair at its turn: if an insert since its block began dropped the entry that
+    /// covered it, the live store names the source, as the serial loop's query would.
+    fn attribute(&mut self, id: usize, c: &Covered) {
+        if !self.syzygies.dropped_in_round(c.index, c.position) {
+            return;
+        }
+        let t = pair_signature(&self.pair_keys, &self.ratio_rank, id, c.partner as usize);
+        let mut scan = ScanWork::default();
+        let live = self
+            .syzygies
+            .covering_live(&t, &mut scan)
+            .expect("what the store covered stays covered");
+        let work = &mut self.stats.pair_work.creation_queries;
+        work.masks += scan.masks;
+        work.divisibility += scan.divisibility;
+        let stats = &mut self.stats;
+        match (c.source, live) {
+            (SyzygySource::ZeroRow, SyzygySource::Koszul) => {
+                stats.rejected_zero_row -= 1;
+                stats.rejected_koszul += 1;
+            }
+            (SyzygySource::Koszul, SyzygySource::ZeroRow) => {
+                stats.rejected_koszul -= 1;
+                stats.rejected_zero_row += 1;
+            }
+            _ => {}
         }
     }
 }
