@@ -132,6 +132,14 @@ pub struct SignatureTuning {
     /// 2.2 times on some sub-0.13 s rows at one worker. The basis is unchanged. Off by default
     /// (M42 freezes the defaults).
     pub sparse_bilinear_conventional: bool,
+    /// #1878: hold [`sparse_high_degree`](Self::sparse_high_degree)'s rule from degree 3
+    /// ([`DispatchFeatures::sparse_cubic`](dispatch::DispatchFeatures::sparse_cubic)), sending a
+    /// sparse cubic input to the shipping F4 from two workers
+    /// ([`ShippingReason::SparseCubic`](dispatch::ShippingReason::SparseCubic)). On Poseidon2 at
+    /// KoalaBear, whose S-box is cubic, conventional F4 took the basis three times faster than
+    /// the signature engine at eight workers and 1.6 times slower at one. The basis is
+    /// unchanged. Off by default (M42 freezes the defaults).
+    pub sparse_cubic: bool,
     /// #1140, graded-lex only: once a signature degree adds no new minimal lead, finish with
     /// conventional F4 over the elements at minimal leads and the inputs, instead of completing
     /// the signature basis. The basis is the same. On by default.
@@ -353,6 +361,7 @@ impl Default for SignatureTuning {
             row_reuse: None,
             shared_coefficients: true,
             sparse_high_degree: true,
+            sparse_cubic: false,
             syzygy_levels: false,
             table_prefetch: TablePrefetch::Off,
             team_by_work: None,

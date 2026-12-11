@@ -88,8 +88,8 @@ fn order<const N: usize>(label: &str) -> MonomialOrder {
     }
 }
 
-/// `rules` turns on #1805's three row-sized rules, under a ceiling nothing reaches so that the
-/// derived-share rule is live.
+/// `rules` turns on #1805's three row-sized rules and #1878's sparse cubic rule, under a ceiling
+/// nothing reaches so that the derived-share rule is live.
 fn options(engine: GradedEngine, workers: usize, limits: F4Limits, rules: bool) -> F4Options {
     let options = F4Options {
         reduction: F4Reduction {
@@ -122,6 +122,8 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, rules: bool) 
     options.signature.narrow_by_terms = true;
     options.signature.sparse_high_degree = true;
     options.signature.resident_live_share = true;
+    // #1878's switch is off by default; the rules arm reads it too.
+    options.signature.sparse_cubic = true;
     options
 }
 

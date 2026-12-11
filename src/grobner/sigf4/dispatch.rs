@@ -110,6 +110,20 @@ pub const SIGNATURE_SPARSE_MIN_DEGREE: u64 = 5;
 /// wins 5–10×, hold 100%.
 pub const SIGNATURE_SPARSE_DENSITY: u64 = 100;
 
+/// #1878: with [`SignatureTuning::sparse_cubic`](super::SignatureTuning::sparse_cubic) set,
+/// [`SIGNATURE_SPARSE_MIN_DEGREE`]'s rule holds from this degree, at the same density, from
+/// [`SIGNATURE_SPARSE_CUBIC_WORKERS`] workers. Poseidon2 at KoalaBear has a cubic S-box and holds
+/// 0.6-0.8% of a dense input's terms (`docs/research/1878-poseidon2-koalabear-dispatch.md`). The
+/// cubic rows the signature engine wins, Noon (4.5%) and Feistel-MiMC (2.6-6.7%), are denser. No
+/// sparse quartic has been measured.
+pub const SIGNATURE_SPARSE_CUBIC_MIN_DEGREE: u64 = 3;
+
+/// #1878: the fewest workers at which [`DispatchFeatures::sparse_cubic`] sends an input to the
+/// shipping F4. On Poseidon2 R_P = 3 at KoalaBear conventional F4 took the basis 1.6 times longer
+/// than the signature engine at one worker and was faster from two, three times so at eight: the
+/// signature engine's basis gained 1.2 times from one worker to eight, conventional F4's six.
+pub const SIGNATURE_SPARSE_CUBIC_WORKERS: usize = 2;
+
 /// #1850: under [`SignatureTuning::bilinear_conventional`](super::SignatureTuning::bilinear_conventional)
 /// a bilinear input whose generators hold under this share of the variables on average
 /// (numerator, denominator) goes to the shipping F4
@@ -178,6 +192,10 @@ pub enum ShippingReason {
     /// the signature engine's attempt on this shape was slower than the shipping F4 on every
     /// measured row and abandoned on the largest.
     SparseHighDegree,
+    /// [`DispatchFeatures::sparse_cubic`] under
+    /// [`SignatureTuning::sparse_cubic`](super::SignatureTuning::sparse_cubic) (#1878), on an
+    /// input [`SparseHighDegree`](Self::SparseHighDegree) did not already take.
+    SparseCubic,
     /// [`DispatchFeatures::partial_bilinear`] under
     /// [`SignatureTuning::bilinear_conventional`](super::SignatureTuning::bilinear_conventional)
     /// (#1850).
@@ -255,8 +273,21 @@ impl DispatchFeatures {
     /// Every nonlinear generator has degree at least [`SIGNATURE_SPARSE_MIN_DEGREE`], and the
     /// input holds fewer than one in [`SIGNATURE_SPARSE_DENSITY`] of [`monomials`](Self::monomials).
     pub fn sparse_high_degree(&self) -> bool {
-        self.min_nonlinear_degree >= SIGNATURE_SPARSE_MIN_DEGREE
-            && (self.terms as u64).saturating_mul(SIGNATURE_SPARSE_DENSITY) < self.monomials
+        self.min_nonlinear_degree >= SIGNATURE_SPARSE_MIN_DEGREE && self.sparse()
+    }
+
+    /// As [`sparse_high_degree`](Self::sparse_high_degree), from degree
+    /// [`SIGNATURE_SPARSE_CUBIC_MIN_DEGREE`] and at least [`SIGNATURE_SPARSE_CUBIC_WORKERS`]
+    /// [`workers`](Self::workers): every nonlinear generator has degree at least 3.
+    pub fn sparse_cubic(&self) -> bool {
+        self.min_nonlinear_degree >= SIGNATURE_SPARSE_CUBIC_MIN_DEGREE
+            && self.workers >= SIGNATURE_SPARSE_CUBIC_WORKERS
+            && self.sparse()
+    }
+
+    /// Fewer than one in [`SIGNATURE_SPARSE_DENSITY`] of [`monomials`](Self::monomials).
+    fn sparse(&self) -> bool {
+        (self.terms as u64).saturating_mul(SIGNATURE_SPARSE_DENSITY) < self.monomials
     }
 
     /// [`bilinear`](Self::bilinear), and a generator holds under
@@ -404,6 +435,8 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Shipping(ShippingReason::WorkerCrossover)
     } else if options.signature.sparse_high_degree && features.sparse_high_degree() {
         SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
+    } else if options.signature.sparse_cubic && features.sparse_cubic() {
+        SignatureRoute::Shipping(ShippingReason::SparseCubic)
     } else if options.signature.bilinear_conventional && features.partial_bilinear() {
         SignatureRoute::Shipping(ShippingReason::Bilinear)
     } else if options.signature.sparse_bilinear_conventional && features.sparse_bilinear() {
