@@ -544,9 +544,9 @@ impl<const N: usize> SyzygyStore<N> {
                 continue;
             }
             let before = bucket.masks.len();
-            let word = bucket.dead.iter().position(|&w| w != 0).unwrap_or(0);
-            let mut kept = word * 64;
-            for k in kept..before {
+            let first = 64 * bucket.dead.iter().position(|&w| w != 0).unwrap_or(0);
+            let mut kept = first;
+            for k in first..before {
                 if bucket.is_dead(k) {
                     if let Some(levels) = &mut bucket.levels {
                         levels.kill(bucket.slots[k]);

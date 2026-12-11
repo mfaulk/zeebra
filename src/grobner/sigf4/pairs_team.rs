@@ -31,11 +31,13 @@ use crate::{
     FiniteField, Monomial,
 };
 
-/// Elements a block holds before it is settled. The second step scans the block's own entries
-/// for every pair the first left open, so its cost grows with the square of the block: at fifty
-/// elements a block it was three quarters of the serial loop on dense MQ-20
-/// (`docs/research/m42-t-team-idle-count.md` §5). Small under test so that a batch spans blocks.
-const BLOCK_ELEMENTS: usize = if cfg!(test) { 3 } else { 16 };
+/// Elements a block holds before it is settled, and so the most threads its first step can use.
+/// The second step scans the block's own entries for every pair the first left open, so that
+/// cost grows with the square of the block; once the store's drops waited for the block's end it
+/// was not what bounded the stage, and 64 read as well as 16 or 32 on dense MQ-20 and bilinear
+/// 4×12 at 8 workers with fewer teams spawned (`docs/research/1874-pairs-team-marks.md` §4).
+/// Small under test so that a batch spans blocks.
+const BLOCK_ELEMENTS: usize = if cfg!(test) { 3 } else { 64 };
 
 /// [`BLOCK_ELEMENTS`], or under `research-sigf4` the positive `ZEEBRA_PAIRS_BLOCK` (#1874's read).
 fn block_elements() -> usize {
