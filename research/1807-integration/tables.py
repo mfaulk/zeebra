@@ -170,7 +170,9 @@ def pair_tables(records, out, kind, title, clock, guards):
                 text = f'{value:.3f}¹'
             worst[instance.split('/')[0], w].append((value, instance))
             digests = {r.get('digest') for r in old + new}
-            routes = sorted({f"{r.get('route')}, {r.get('team')}" for r in new})
+            routes = sorted({f"{r.get('route')}, {r.get('team')}"
+                             + (f", {r['fglm'].get('route')} conversion" if r.get('fglm') else '')
+                             for r in new})
             out.append(f'| `{instance}` | {w} | {z0t.show(old, clock, 2)} | {z0t.show(new, clock, 2)} | {text} | '
                        f'{z0t.gib(old)} / {z0t.gib(new)} | {"equal" if len(digests) == 1 else "DIFFERENT"} | '
                        f'{"; ".join(routes)} |')

@@ -18,7 +18,7 @@ The candidate is `main` with #1846: `sparse_high_degree`, `narrow_by_terms` and 
 
 Three pairs a cell is a confirmation read. No cell here has the nine pairs the speed-claim rule asks for, so no ratio below is a speed claim: each is read only against the gate's bound.
 
-**Two merges landed during the read.** #1852 (the small-prime interreduction lane, on by default, primes under 46,337) and #1857 (a bilinear feature and an off-by-default rule) merged after the first candidate was built. #1857 moves no default: `SignatureTuning::bilinear_conventional` is `false`, and every route below is the one read before it. What the two can reach was read again on the rebased candidate `91b9929f` (§5): the MinRank and bilinear rows (the feature scan runs on every call), the GF(31) row (#1852's lane) and the guards. Every other cell predates both merges.
+**Two merges landed during the read.** #1852 (the interreduction lane's small-prime case, primes up to 46,337; the lane itself stays off by default, so this sentence's earlier "on by default" was wrong, corrected in #1807) and #1857 (a bilinear feature and an off-by-default rule) merged after the first candidate was built. #1857 moves no default: `SignatureTuning::bilinear_conventional` is `false`, and every route below is the one read before it. What the two can reach was read again on the rebased candidate `91b9929f` (§5): the MinRank and bilinear rows (the feature scan runs on every call), the GF(31) row (#1852's lane) and the guards. Every other cell predates both merges.
 
 ## 2. The regret rule
 

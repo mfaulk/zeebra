@@ -1,6 +1,9 @@
 # M42 — Solving at Scale: Conversion, Routing Rules and the Frontier Not Yet Attempted
 
-**Status:** accepted 2026-12-09 with the default in each of §11's decisions.
+**Status:** reported 2026-12-11 (§13), scored *rules*: R's three rules and S's team of sixteen
+adopted, W, O and T deferred behind switches, *P met* missed with one family of two. Accepted
+2026-12-09 with the default in each of §11's decisions. §13's own figures are measured at
+`73c40399` beside `610eb940`.
 **Tracking issue:** #1808.
 **Predecessor:** M41 — Workstation Scale
 ([`MILESTONE-WORKSTATION-SCALE.md`](MILESTONE-WORKSTATION-SCALE.md); tracker #1738, report §13):
@@ -296,3 +299,460 @@ taken.
 
 Written by I as §13 of this file, in M41 §13's form, with two additions: the P table against
 the frozen baseline, and a selected-tier column in the frontier table.
+
+## 13. Integration report (#1807)
+
+**Two packages changed a default, and on one family they turn a deficit into a lead.** On
+Poseidon2 at Goldilocks the default route returns a verified point in 4.2 s where grobx's exact
+pipeline takes 29.0 s: 0.146 [0.145, 0.146] of the frozen baseline on a held-out seed, nine
+pairs, from 1.03–1.06 at Z0. R's rule removed an abandoned attempt from the basis and S's team
+took the scalar sequence off one thread. The same row at quotient dimension 16,807 now returns
+a point in 5.4 minutes, inside the discovery tier, where no pipeline did at Z0.
+**P is not met.** The tier asks for two families at 0.67. Poseidon2 at KoalaBear is 1.45 of the
+baseline on its held-out seed, the dense control is 0.99–1.01 of Z0 where the baseline is
+Zeebra's own, and 2.21 behind grobx at GF(31).
+**Three packages stopped one clause short of a default.** W's routing rule, O's memory bound and
+T's team for the pair loop are on `main` behind switches, so Katsura-13 and -14, and bilinear
+at 32 workers, read at F as they did at Z0. One conversion row is slower than at Z0: the sparse
+row converts at 1.10 of Z0's time at every count (#1864).
+
+### 13.0 Header
+
+- **F:** `origin/main` at `73c40399` (tag `measured/1807-f`), the merge of package T's pull
+  request. The scored arms are package A's command lines: `point_pipeline.py run --arm zeebra`
+  (`m34_matrix --task point --stages --engine adaptive` with the discovery tier's flags) for
+  `T-PT1`, and the tier's explicit limits with the ceiling stated for `T-GB` and `T-GB-conv`.
+  Built as plan §8 has it: a `git archive` of F, an empty target directory,
+  `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release --locked` (SHA-256 `c3d3977b…`).
+- **Z0:** `610eb940` (tag `measured/1804-z0`), rebuilt from the tag the same way; its SHA-256
+  is package A's, `772262ed…`. Read in the same jobs as F with arm order rotated.
+- **Between Z0 and F, three merges changed what a default caller runs:** R's three rules
+  (#1846), S's team of sixteen for the Wiedemann route (#1865), and the certificate's products
+  on that team (#1838, merged with the team at 1). Two more changed the command line only
+  (#1820, #1861). Everything else in `src/` is behind a switch that is off in every preset:
+  W's rule, O's border ceiling, S's dependence team, T's pair-loop team, the interreduction
+  lane's small-prime case (#1852), two dispatcher rules for bilinear shapes (#1857, #1866), a
+  coprime stop (#1831) and an accumulator pass (#1862).
+- **After F:** #1879 (#1874, a follow-up to T's team) and #1876 merged while this read ran.
+  #1879 leaves `pairs_team` off, so it changes no default; neither is in any figure here.
+- **Comparands.** P's baseline, grobx's exact lex pipeline at 8 workers, was run again in the
+  same jobs as the Zeebra arms, so every P ratio is paired. W's comparands were **not** re-run:
+  §13.4 divides this session's Zeebra medians by M41 package A's grobx and msolve medians of
+  2026-12-08, as package A's W table did.
+- **Host and mode:** the bench host (Threadripper PRO 5995WX, 64 cores, 502 GB), 2026-12-11
+  00:07–03:57 UTC, through `tools/bench-job` on reserved CCDs 1–4 (CPUs 8–39), whole CCDs, SMT
+  siblings idle. At most 32 workers; no whole-box session. **Dev mode** for every job above 8
+  workers, **publication mode** for the guards (§13.9 says why). 661 attempts, none flagged;
+  no other session was building or measuring, and all 661 also met publication mode's two
+  extra rules.
+- **Repetitions:** nine on the held-out P rows; three elsewhere; one on Katsura-13 and at
+  D = 16,807. Eleven panel cells have two pairs (§13.9). An interval over three pairs
+  understates the spread.
+- **Measured at:** `73c40399` beside `610eb940` (§13.3–§13.6). Every other figure is quoted
+  from the note named beside it and keeps that note's commit and mode.
+- **Evidence:** [`research/1807-integration/`](../research/1807-integration/README.md); every
+  figure of §13.3–§13.6 is in its generated `tables.md`.
+
+### 13.1 Status
+
+| Tier (§7) | Status | Evidence |
+|---|---|---|
+| **Research delivered** | **met** | 0, A and I complete; P has a frozen baseline (`m42-a-z0.md` §3.1); every package has an adopt or a defer (§13.2); the frontier table has its selected-tier column (§13.7) |
+| **Rules** (R adopted; MinRank d=3 q=8 and Poseidon2 R_P = 3 meet the regret rule at 32 workers) | **met**, on R's read | 1.019 and 1.009 of the fastest forced route at 32 workers, three pairs each, at `8d7c24db` (`m42-r-adoption.md` §2). At F MinRank reads 18.8 s at 32 workers, 1.003 of Z0 (§13.4); the Poseidon2 panel row was not read at F |
+| **Frontier moved** (three families a rung up; no first uncompleted rung *held* or *selected*) | **missed** | Two families complete a rung: bilinear 8×8 and MinRank q = 9. Eleven ladders still end on a rung nobody attempted (§13.7) |
+| **Conversion fits** (Katsura-14 converts inside the discovery tier) | **missed at the default; met behind either switch** | At Z0's and F's default the classical walk is stopped at 64 GiB. With `--border-ceiling` it completes in 1,570.9 s (O); under W's rule in 121.3 s at a 5.2 GiB peak. One attempt each, neither at F |
+| **A point at 16,807** (Poseidon2 R_P = 3 at Goldilocks, verified, discovery tier, default route) | **met, on the development seed, single reads** | 326.5 s at 32 workers and 388.1 s at 16, 7.6 GiB (§13.3). The confirmation seed has no base-field point |
+| **P met** (0.67 of the frozen baseline on held-out rows of two families, one R7 or R8) | **missed: one family of two** | Poseidon2 at Goldilocks 0.146 [0.145, 0.146], nine pairs. Poseidon2 at KoalaBear 1.451; the dense control 0.99–1.01 of Z0 and 2.21 at GF(31) (§13.3). R8 has no row in reach |
+| **Workers pay at 32** (0.60 of the 8-worker time on every workstation row) | **missed** | 0.30–0.50 on five of six rows; bilinear 4×12 is 0.79, as at Z0 (§13.4). T's build is off |
+| **W held** (W31 and W64 at the fastest counts no worse than at Z0; one worker and 8 beside them) | **met at the fastest counts on the six rows read** | F is 0.989–1.003 of Z0 at 32 workers, paired (§13.4). The 8-worker reading is beside it; the one-worker reading is R's, at `8d7c24db`, not F's |
+| **Katsura-15 converts** (stretch) | **not attempted** | – |
+| **Guards** (§6), F against Z0 | **hold on 25 of 26 cells read; half the rows not read** | BabyBear: 0.978–1.022 of Z0. One cell is over 1.02: MQ-11 at 8 workers, 1.022 [1.015, 1.024] on three pairs of a 0.24 s call. The eleven rows at 2⁶⁴ − 59 were not read at F (§13.5) |
+| **Memory gate** (1.10× of Z0's peak) | **holds where read** | F's peak is within 3% of Z0's in every panel, conversion and guard cell (§13.4–§13.6) |
+
+**M42 is scored _rules_.** *Research delivered*, *rules* and *a point at 16,807* are met, the
+last on single reads of a development seed. *P met* is missed with one family far inside its
+bar and the other outside it, package A proposed recording it as out of reach, on arithmetic that counted the
+conversion and not R's rule on the basis. *Frontier moved*, *conversion fits* and *workers pay at 32* are missed.
+
+### 13.2 Package dispositions
+
+| Package | Disposition | Gate figures, and what changed along the way | PR |
+|---|---|---|---|
+| 0 #1803; #1799, #1680 | **done** | Drivers that run msolve's and grobx's whole pipeline to a verified point on one clock; stage clocks in the point task's reply; forced-route arms and 32-worker presets. msolve runs no prime of 2³¹ or more and its parametrization none above 1,515,531,529, so only the GF(31) control has three pipelines. #1803 is still open | #1819, #1821, #1823 |
+| A #1804 | **done**: Z0 frozen at `610eb940` | The P baseline on seven development rows (§13.3); the three bars proposed unchanged, with P recorded as out of W's, O's and S's reach. Four selected-tier attempts of the six allowed: two complete, two run to the 4-hour wall, dense MQ-16 not reached (§13.7). 13.1 hours of 14 | #1834, #1863 |
+| R #1805 | **adopt**: `sparse_high_degree`, `narrow_by_terms` and `resident_live_share` on by default | Regret rule: the dispatcher is within 1.076 of the fastest forced route on all seven panel rows at 1 to 32 workers (bound 1.10; three pairs a cell at most). Guards: no M40 row over 1.02 of Z0 (largest cell median 1.017 on 248 pairs, 1.015 on 187 after a rebase). Ceiling only: 7 of 7 panel rows complete. The fourth rule, a team sized by the work done, was rejected on its count. Measured at `8d7c24db` and `91b9929f` | #1815, #1868, #1846 (`d97b87a6`) |
+| W #1233 | **defer**: `DenseOperatorRule::OperationCount` stays off; #1835 stays open | Regret clause met where read: the rule's default is 1.00 of the faster forced route on Katsura-13 and -14 and on the sparse row. The Z0 clause is **not met**: Feistel-MiMC 9 rounds converts at 1.076 [0.998, 1.090] of Z0 at 8 workers (nine pairs) against 1.02. The miss is the certificate's one-thread path since #1828 (#1864), with and without the rule. Read on a team of 8, before S set 16; one worker and 32 workers not read. Measured at `49757a2a` | #1816, #1869; #1835 open |
+| O #1778 | **defer**: `--border-ceiling` stays opt-in | Go rule met (the closure's monomial-keyed rows hold the peak). Adoption: Katsura-13 peak 5.91× its operators (Z0 19.90×) with construction at 0.954; Katsura-14 completes in the discovery tier in 1,570.9 s where the default is stopped at 64 GiB, at **6.24×** against the gate's 6×, one attempt. Both arms are the Z0 binary. The read at a ceiling near 6× the operators was not taken | #1813, #1869 |
+| S #1779 | **adopt**: `wiedemann_workers = 16` in the recommended preset. **Defer**: `dependence_workers` stays 1 (#1845) | Gate: the scalar sequence at 8 members is 0.141 of one thread and at 16 is 0.093, on the held-out row at D = 16,807 (bound 0.50; one pair each). Sixteen is 0.68–0.70 of eight. The dependence build's go rule passed (77–82% of the stage can be split) and it reads 0.515 and 0.365 of Z0's conversion on Katsura-13 at 8 and 16 workers, the only row read. Measured at `49757a2a`. The 32-member cell was never read | #1802, #1837, #1838, #1865 (`02383882`) |
+| T #1806; #1798 | **defer**: `SignatureTuning::pairs_team` merged off by default; next build #1874 | Go rule **met on a six-row reading**: bookkeeping holds 31%, 29% and 46% of the 32-worker call on bilinear 4×12 and the two planted MQ-20 rows. On the issue's four rows it holds on bilinear alone and the rule fails, as at M41; the two rows were added before any read. Adoption (1.10× at 32 workers on those rows, nine pairs): 1.33×, 1.15× and **1.09×**; guards not read; one rejection count kept only in sum. Measured at `9b409cbc` and `d3a2bfdb`. The idle-time instrument is retired | #1814, #1873 (`73c40399`) |
+| I #1807 | **done**: this report | §13.3–§13.6 | this PR |
+
+T used its one experiment and its one corrective iteration (plan §8). W's and O's misses are
+one clause each: 1.076 against 1.02, and 6.24 against 6.
+
+### 13.3 P: time to one verified point against the frozen baseline
+
+One clock for every arm, `point_pipeline.py`'s `total_ns`, from the frozen record to the first
+point the row's independent verifier accepts. The Zeebra arm is F's default route at its fastest
+count of those read; the baseline is the pipeline package A froze, run again in the same job, so
+each ratio is paired by repetition. Seconds are medians; the interval is the paired bootstrap's
+95%; `n` is the number of clean pairs. Dev mode on the reserved CCDs, no attempt flagged.
+
+**Held-out rows** (package A's confirmation split, not timed before this read; nine pairs):
+
+| Row | Family | Frozen baseline | s | F at | s | P at F | Paired (n) | F ÷ Z0 at 32 (n) |
+|---|---|---|--:|--:|--:|--:|---|---|
+| `pt-poseidon2-rf2-rp2-s1@goldilocks` (D = 2,401) | R7 | grobx at 8 | 28.96 | 8 | 4.22 | **0.15** | 0.146 [0.145, 0.146] (9) | 0.140 [0.140, 0.141] (9) |
+| `pt-poseidon2-rf2-rp3-s3@koalabear` (D = 2,187) | R7 | grobx at 8 | 13.87 | 8 | 20.11 | **1.45** | 1.451 [1.444, 1.455] (9) | 0.899 [0.899, 0.900] (9) |
+| `mq-dense-16-s16@babybear` | planted MQ | Zeebra at Z0, 32 (gain) | 0.33 | 32 | 0.33 | 1.01 | 1.014 [0.995, 1.023] (9) | the same figure |
+| `mq-dense-18-s18@goldilocks` | planted MQ | Zeebra at Z0, 32 (gain) | 2.66 | 32 | 2.64 | 0.99 | 0.992 [0.980, 1.017] (9) | the same figure |
+| `mq-dense-20-s1020@gf31` | planted MQ | grobx at 8 | 8.76 | 32 | 19.33 | **2.21** | 2.210 [2.196, 2.220] (9) | 1.001 [0.996, 1.004] (9) |
+
+**Development rows** (three pairs, a confirmation of package A's table and not a speed claim):
+
+| Row | Frozen baseline | s | F at | s | P at F | Paired (n) | P at Z0 (A) | F ÷ Z0 at 32 (n) |
+|---|---|--:|--:|--:|--:|---|--:|---|
+| `pt-poseidon2-rf2-rp2-s0@goldilocks` | grobx at 8 | 28.96 | 8 | 4.22 | 0.15 | 0.146 [0.146, 0.146] (3) | 1.06 | 0.141 [0.140, 0.141] (3) |
+| `pt-poseidon2-rf2-rp2-s2@goldilocks` | grobx at 8 | 28.97 | 8 | 4.22 | 0.15 | 0.146 [0.145, 0.146] (3) | 1.03 | 0.140 [0.140, 0.141] (3) |
+| `pt-poseidon2-rf2-rp3-s0@koalabear` | grobx at 8 | 13.88 | 8 | 20.15 | 1.45 | 1.452 [1.442, 1.455] (3) | 1.73 | 0.898 [0.897, 0.900] (3) |
+| `pt-poseidon2-rf2-rp3-s2@koalabear` | grobx at 8 | 13.87 | 8 | 20.15 | 1.45 | 1.453 [1.439, 1.459] (3) | 1.77 | 0.900 [0.899, 0.901] (3) |
+| `mq-dense-18-s18@m31` | Zeebra at Z0, 32 (gain) | 1.57 | 32 | 1.58 | 1.00 | 0.997 [0.985, 1.012] (3) | 1.00 | the same figure |
+| `mq-dense-18-s18@w59` | Zeebra at Z0, 32 (gain) | 2.73 | 32 | 2.70 | 0.99 | 0.987 [0.986, 1.017] (3) | 1.00 | the same figure |
+| `mq-dense-18-s18@gf31` | grobx at 8 | 1.21 | 32 | 2.16 | 1.79 | 1.792 [1.791, 1.822] (3) | 1.63 | 1.002 [0.990, 1.005] (3) |
+
+- **Poseidon2 at Goldilocks is 0.15 of grobx's pipeline, from 1.03–1.06 at Z0.** The basis is
+  1.7 s where Z0's was 25.3 s: R's `sparse_high_degree` rule no longer starts the signature
+  attempt the dispatcher abandoned. The conversion is 2.2 s against 6.4 s: S's team takes the
+  scalar sequence from 4.6 s to 1.4 s. grobx's pipeline is 4.3 s of basis and 24.5 s of
+  conversion. The held-out seed reads as the two development seeds do, to three places.
+- **Poseidon2 at KoalaBear is 1.45, from 1.73–1.77 at Z0, and still behind.** The gain is S's
+  alone (conversion 5.9 s to 2.2 s). The basis is 17.5 s against grobx's 7.1 s and did not
+  move from Z0's 17.3 s: `sparse_high_degree` asks for generators of degree 5 or more, and
+  KoalaBear's S-box has degree 3 (#1878). Eight workers are the
+  fastest count; one worker reads 24.3–24.5 s and 16 and 32 read 22.9 s.
+- **The dense control did not move**, as package A predicted: it is a basis alone, and no
+  package that changes a basis kernel was adopted (T is deferred). F is 0.99–1.01 of Z0 on all
+  five control rows. At GF(31) grobx's pipeline leads by 1.79 and 2.21.
+- **P at GF(31) reads 1.79 here and 1.63 in package A's table on the same row.** F is 1.002 of
+  Z0 in this job, so Zeebra's side did not change; grobx's pipeline reads 1.21 s here and
+  1.38 s in A's session beside other agents. The paired figure of this session is the one to
+  keep.
+- **Which pipeline is frozen on a held-out control row** is read off the development row of
+  the same width: Zeebra's own route at Z0 at 31 and 64 bits (a gain, not a standing), grobx
+  at GF(31). At Goldilocks grobx's pipeline takes 15.9 s on the held-out control, 6.0× F's.
+
+**D = 16,807** (single reads, F's default route, discovery tier, dev mode):
+
+| Row | Workers | Outcome | Total (s) | Basis (s) | Conversion (s) | of which sequence (s) | Peak |
+|---|--:|---|--:|--:|--:|--:|--:|
+| `pt-poseidon2-rf2-rp3-s0@goldilocks` | 16 | verified point | 388.1 | 171.6 | 212.9 | 136.3 | 7.6 GiB |
+| | 32 | verified point | 326.5 | 112.3 | 210.7 | 135.5 | 7.6 GiB |
+
+- **A verified point at D = 16,807 inside the discovery tier**, in 5.4 minutes at 32 workers
+  against the tier's 30. There is no P ratio: the frozen grobx pipeline ran to its 1,740 s
+  deadline on this row at 16 workers (`m42-a-z0.md` §3.2) and was not run again, and the Zeebra
+  arm was not read at Z0. At `8548a407` it stopped in the scalar sequence at 25,024 of about
+  33,600 products (M41 §13.6).
+- **It is the development seed.** The declared confirmation seed, s1, has no base-field point:
+  package S's read of it converted in full and returned `point: none`
+  (`m42-s-adoption.md` §1). By plan §5 the next seed with a point that no development row uses
+  would take its place; none was looked for, since each existence read at this size is five
+  minutes of 32 workers.
+- **The conversion does not gain from 16 to 32 workers** (212.9 s and 210.7 s): the sequence's
+  team is 16 at both. The 32-member cell that package S left open was not read.
+
+### 13.4 The panel at F, and W
+
+Median library call in seconds at F, dev mode; the pairs of F ÷ Z0 are in the last columns.
+Eleven of the eighteen cells have two pairs (§13.9).
+
+| Row | 8 | 16 | 32 | 32 ÷ 8 | Peak at 32 (GiB) | F ÷ Z0 at 8 / 16 / 32 |
+|---|--:|--:|--:|--:|--:|---|
+| bilinear 4×12, BabyBear | 36.0 | 30.5 | 28.6 | 0.79 | 1.3 | 0.997 / 0.997 / 0.989 |
+| MQ-14, BabyBear | 46.8 | 27.1 | 18.8 | 0.40 | 10.1 | 1.003 / 1.004 / 0.998 |
+| planted MQ-20, 2³¹ − 1 | 24.5 | 16.2 | 12.4 | 0.50 | 1.5 | 1.002 / 1.002 / 0.990 |
+| MQ-13, Goldilocks | 17.9 | 9.6 | 5.8 | 0.32 | 2.8 | 0.999 / 1.004 / 0.995 |
+| planted MQ-20, GF(31) | 56.2 | 31.3 | 19.3 | 0.34 | 0.9 | 1.000 / 1.002 / 1.001 |
+| MinRank d=3 q=8, GF(32003) | 62.7 | 32.8 | 18.8 | 0.30 | 4.7 | 0.998 / 0.999 / 1.003 |
+
+- **On these six rows F is Z0**: 0.989–1.004 in every cell, one basis digest a cell from both
+  trees, the signature route on the caller's team at every count, and the same peak. R's rules
+  change the route of none of them, and the team cap's condition (#1796) was already in Z0.
+- **The seventh panel row, Poseidon2 R_P = 3 at Goldilocks, was not read at F.** It is the row
+  R's rule moves: 119.7 s at 32 workers at `8d7c24db` against 538.3 s at Z0, three pairs and a
+  single read, dev mode (`m42-r-adoption.md` §2). The point task on the same system at F
+  spends 112.3 s in its basis at 32 workers (§13.3), which agrees with it.
+- **One worker was not read at F.** R's single reads of the dispatcher at one worker, at
+  `8d7c24db`, are 77.8, 277.4, 131.3, 134.4, 414.5 and 488.6 s in the table's order.
+
+**W**, this session's Zeebra median over M41 package A's comparand median of 2026-12-08
+(cross-session; below 1 Zeebra is faster), F with Z0 beside it where it differs:
+
+| Row | grobx: 8 workers | grobx: fastest ÷ fastest | msolve: 8 | msolve: fastest ÷ fastest |
+|---|--:|--:|--:|--:|
+| bilinear 4×12, BabyBear | 0.18 | 0.14 | 1.36 | 1.56 (Z0 1.58) |
+| MQ-14, BabyBear | 1.64 (Z0 1.63) | 0.66 (Z0 0.65) | 0.04 | 0.04 |
+| planted MQ-20, 2³¹ − 1 | 1.67 | 1.01 (Z0 1.02) | 0.82 | 0.60 |
+| MQ-13, Goldilocks | 0.41 | 0.17 | unsupported | unsupported |
+| planted MQ-20, GF(31) | 6.56 | 2.25 | 2.62 | 1.69 (Z0 1.68) |
+| MinRank d=3 q=8, GF(32003) | 4.17 (Z0 4.18) | 1.25 | 0.27 | 0.17 |
+
+Zeebra's fastest count is 32 on every row; grobx's is 8 or 16 and msolve's 16 or 32. W31 on
+M41's three rows (bilinear, MQ-14, planted MQ-20) is a geometric mean of 0.45 fastest against
+fastest, M41's figure, and 1.64 and 1.67 on two of the three at 8 workers. Package A's own Z0
+table (`m42-a-z0.md` §5) reads the same cells 1–18% slower (bilinear at 32 workers: 34.1 s there, 29.0 s here); it
+was taken beside three other packages' builds.
+
+### 13.5 Guards on M40's rows
+
+F beside Z0, three pairs a cell, **publication mode**, 156 of 156 attempts clean, one digest a
+row. F ÷ Z0 on the library call, so above 1 F is slower:
+
+| Guard | Rows | 1 worker | 8 workers |
+|---|--:|---|---|
+| BabyBear (E31, X31 rows) | 13 | 0.987–1.017, median 0.996 | 0.978–1.022, median 1.004 |
+| 2⁶⁴ − 59 (E64 rows) | 11 | not read | not read |
+
+- **One cell is over the 1.02 bound:** MQ-11 at BabyBear and 8 workers, 1.022 [1.015, 1.024],
+  a 0.24 s call; the same row reads 1.017 at one worker. Package R met this pattern on short
+  rows: cells that read 1.027–1.044 on one or three pairs read 1.003–1.009 on six to twelve
+  (`m42-r-adoption.md` §5). This cell was not read again, so the guard is **not shown to hold
+  on it**, and three pairs do not show that it fails.
+- **The eleven 2⁶⁴ − 59 rows were not read at F.** R's read of all 48 cells on `91b9929f`, 187
+  pairs, has no cell median over 1.02 (largest 1.015). Nothing that reaches a `T-GB` call at
+  its defaults merged between that tree and F.
+
+### 13.6 C: order conversion at F
+
+Conversion clock in seconds, F's default beside Z0, dev mode.
+
+| Row | D | Workers | Z0 | F | F ÷ Z0 (pairs) | Route at F | Peak at F (GiB) |
+|---|--:|--:|--:|--:|---|---|--:|
+| Katsura-13, 2⁶⁴ − 353 | 4,096 | 8 | 150.1 | 147.4 | 0.982 (1) | classical walk | 21.0 |
+| | | 16 | 128.0 | 125.2 | 0.978 (1) | classical walk | 36.6 |
+| | | 32 | 127.0 | 124.8 | 0.983 (1) | classical walk | 36.7 |
+| Feistel-MiMC 9 rounds, 2⁶⁴ − 59 | 19,683 | 1 | 6.92 | 7.64 | **1.102** [1.102, 1.105] (3) | Wiedemann | under 0.1 |
+| | | 8 | 6.92 | 7.64 | **1.105** [1.095, 1.106] (3) | Wiedemann | under 0.1 |
+| | | 16 | 6.91 | 7.63 | **1.103** [1.101, 1.106] (3) | Wiedemann | under 0.1 |
+| | | 32 | 6.93 | 7.64 | **1.102** [1.102, 1.107] (3) | Wiedemann | under 0.1 |
+
+- **Dense conversion at the default is where Z0 left it.** Katsura-13 still takes the
+  classical walk, declined by the Wiedemann route as `DenseOperator`, with a dependence stage
+  of 99 s on one thread and a peak of 21–37 GiB. W's rule converts it in 18.1 s at 8 workers
+  and S's dependence team takes the walk to 79.7 s (`m42-s-adoption.md` §2); both are off.
+- **The sparse row is 1.10 of Z0 at every count**, with the same lex digest. This is a
+  regression on `main` that no gate admitted. Package W read it as 1.076 on its candidate and
+  traced it to the certificate's one-thread path since #1838 (#1864); F's figure is added
+  there. The team of sixteen does not reach the row: its operator is under the team's gate.
+- **Where S's team is reached, conversion fell by 2.7–2.9×** between Z0 and F inside the point
+  task: 6.4 s to 2.2 s at D = 2,401, 5.9 s to 2.2 s at D = 2,187 (§13.3's stage clocks).
+- **Not read:** Katsura-14 and -15 at F, any comparand's conversion, and a 32-member team for
+  the sequence. grobx's conversion on the Poseidon2 point rows is in §13.3's pipeline: 24.5 s
+  at Goldilocks and 6.5 s at KoalaBear against Zeebra's 2.2 s on both.
+
+### 13.7 The frontier, with the selected tier
+
+M41's table (M41 §13.6: package A's discovery ladders at `8acc419b`, one dev-mode attempt a rung,
+8 workers) with the column plan §12 asks for. The selected-tier column is package A's, at Z0
+`610eb940`: single attempts under 4 hours and 256 GiB with explicit limits
+(`m42-a-z0.md` §9). **Nothing in this table was read at F.** A family package A did not enter
+keeps its M41 class.
+
+| Family, field | Largest rung in the discovery tier (M41) | First rung not completed, class | Selected tier at Z0 (single attempts) |
+|---|---|---|---|
+| R3 dense MQ, 2³¹ − 1 | 15 variables | 16, held | 16: not reached |
+| R3 dense MQ, BabyBear | 15 | 16, held | not entered |
+| R3 dense MQ, Goldilocks | 15 | 16, held | 16: not reached |
+| R3 dense MQ, 2⁶⁴ − 59 | 15 | 16, held | not entered |
+| R3 planted MQ, 2³¹ − 1 | 20 | 22, selected | not entered |
+| R3 planted MQ, 64-bit | 18 | 20, selected | not entered |
+| R3 planted MQ, GF(31) | 22 | 24, held | not entered |
+| R3 MQ, GF(2) | 16 | ends | – |
+| R6 bilinear, 31-bit | 7×7, 4×12 | 8×8, timeout | **8×8 completes** at BabyBear: 2,856 s at 32 workers, 27.8 GiB (publication mode) |
+| R6 bilinear, 64-bit | 7×7, 4×12 | 8×8, timeout | not entered |
+| R5 MinRank d=3, GF(32003) | q = 8 | q = 9, held | **q = 9 completes**: 640 s at 32 workers, 52.2 GiB |
+| R5 MinRank d=2, GF(32003) | q = 10 | q = 11, selected | not entered |
+| R5 MinRank d=2, 2³¹ − 1 | q = 10 | q = 11, selected | not entered |
+| R7 Poseidon2 R_F=2, Goldilocks | R_P = 3 | R_P = 4, selected | R_P = 4: **timeout** at 4 hours, 32 workers, 78.0 GiB |
+| R7 Poseidon2 R_F=2, KoalaBear | R_P = 3 | R_P = 4, selected | not entered |
+| R7 Poseidon2 R_F=2, 2³¹ − 1 | R_P = 0 | R_P = 2, timeout | not entered |
+| R7 Feistel-MiMC, 2⁶⁴ − 59 | 9 rounds | 10 rounds, selected | not entered |
+| R8 Poseidon2 AIR chain, BabyBear | height 1 | height 2, held | height 2: **timeout** at 4 hours, 16 workers, 135.1 GiB |
+
+- **Two families complete a rung above M41's**: bilinear 8×8 at BabyBear and MinRank d = 3 at
+  q = 9. The tier *frontier moved* asks for three.
+- **Two attempts are real stops, both on the wall.** Poseidon2 R_P = 4 at Goldilocks held
+  76–78 GiB on one thread from the 33rd minute to the cap, so the stop is a serial stage and
+  not memory. The AIR chain at height 2 reached 135.1 GiB, four times height 1's peak. Neither
+  record has a stage split: both processes were killed at the cap and returned no reply.
+- **Eleven of seventeen ladders still end on a rung classed held or selected that nobody
+  has attempted**: dense MQ-16 at four fields, two of them on A's list and not reached
+  inside its 10 hours (two attempts took 8.0 of them), and seven families that were not on
+  plan §11.9's list. The two families that moved have a next rung (9×9, q = 10) with no
+  class yet.
+- **Both Z0 attempts on Poseidon2 predate R's rule.** At Z0 the dispatcher started and
+  abandoned a signature attempt on this family; R_P = 4 was not run again with the rule on,
+  so the timeout is Z0's and may not be F's.
+- The comparand column exists on no selected-tier rung: no comparand was run under that tier.
+  No permutation rung at or past a published attack was run (R_P = 4 at Goldilocks is 6 rounds
+  against the 16 of the best attack carried out).
+
+### 13.8 Remaining gap
+
+| Gap | Size | Where the evidence is |
+|---|---|---|
+| Poseidon2 at KoalaBear, to a point | 1.45 of grobx's pipeline; the basis is 17.5 s against 7.1 s and no rule reaches a degree-3 S-box | §13.3; #1878 |
+| Small fields | the GF(31) control is 1.79 and 2.21 of grobx's pipeline; planted MQ-20 at GF(31) is 2.25 fastest against fastest and 6.56 at 8 workers; MinRank 1.25 and 4.17 | §13.3, §13.4; #1793 |
+| Dense and planted MQ at equal counts, 31 bits | 1.64 and 1.67 of grobx at 8 workers | §13.4 |
+| Bilinear at 32 workers | 32 ÷ 8 is 0.79; a serial pass is 42% and bookkeeping 31% of the call; msolve leads by 1.56 | §13.4; `m42-t-team-idle-count.md` §2; #1874, #1224 |
+| Dense conversion at the default | Katsura-13 125–147 s and 21–37 GiB on the classical walk; Katsura-14 stopped at 64 GiB. W's rule: 18 s and 121 s | §13.6; #1835, #1864 |
+| The sparse conversion row | 1.10 of Z0 | §13.6; #1864 |
+| The point task at D = 16,807 | 210 s of a 326 s call is conversion, flat from 16 to 32 workers; the sequence is 135 s on a team of 16 | §13.3; #1845 |
+| The frontier | Poseidon2 R_P = 4 and the AIR chain at height 2 run to 4 hours; eleven ladders not attempted | §13.7; #1764 |
+| R8 | no pipeline returns a point at height 1 in the discovery tier; grobx's driver refuses the row | `m42-a-z0.md` §3.2; #1855 |
+| Above 32 workers | no clean arm | #1795, #1762 |
+
+### 13.9 Deviations, caveats, negative results and follow-ups
+
+**Deviations from the plan.**
+
+- **A default changed before its adoption read.** #1838 (#1828) put the Wiedemann certificate's
+  products on the sequence's team and merged after Z0 with the team at 1 in every preset. Its
+  one-thread path reads 1.26× of Z0 on an operator under the team gate (#1864), which is what
+  holds W's Z0 clause at 1.076. No gate of §6 was read for it. It is on `main` and in F.
+- **The interreduction lane is still off (§11.6); #1852 does not conflict with it.** #1852
+  (#1840) widened `SignatureTuning::interreduction_lane` to primes up to 46,337 and left the
+  switch `false` in every preset (`src/grobner/sigf4/mod.rs`; a test asserts it). Package R's
+  note described it as "on by default", which it is not; the sentence is corrected in this
+  pull request. R read the three rows it could reach on the rebased candidate at 0.979–1.004
+  of the forced route, and F is 1.00 of Z0 on both GF(31) rows here, so no M42 ratio moves
+  with it. Building on the lane is outside the milestone (§4) and was done as a laptop read.
+- **The confirmation seed at D = 16,807 has no base-field point**, so the tier *a point at
+  16,807* is read on the development seed (§13.3).
+- **T's go rule is met on six rows and not on the issue's four** (§13.2). The plan's wording,
+  *two workstation rows*, admits the six; a reader who holds T to the issue's row set reads a
+  reject on the go rule, with the same code on `main` either way since the switch is off.
+- **Package A read no confirmation row and I read no comparand on the panel.** W's ratios
+  divide this session's Zeebra medians by M41 package A's comparand medians of 2026-12-08, as
+  A's did. P's ratios are paired in one job.
+- **56 workers were not read.** #1795 is open with no pull request, so no clean arm qualified;
+  no read above 32 workers and no whole-box session was taken anywhere in M42.
+- **Cut from this read**, to stay inside the bench cap: M40's eleven guard rows at 2⁶⁴ − 59,
+  the Poseidon2 panel row, every one-worker panel cell, the 22 panel attempts the budget rule
+  cut, and the 32-member team for the scalar sequence. Issue #1807 asks for the first three.
+- **Not read at F:** the regret table (quoted from R at `8d7c24db` and `91b9929f`; no default
+  that reaches a `T-GB` route merged after them), the stage table, the frontier, Katsura-14
+  and the equality corpus (R's read, and PR CI on each merge since).
+
+**Caveats on the figures.**
+
+- **Dev mode.** Every job of this read above 8 workers ran in dev mode on reserved CCDs 1–4.
+  Publication mode's start rule reads the machine-wide one-minute load, which a 16- or
+  32-worker attempt of the job itself holds above 4, so the first job waited on its own
+  attempts and was cancelled after three (`c620ca9cd45a`; #1856 item 2). No other session was
+  measuring or building, and all 661 attempts also met publication mode's two
+  extra rules; the figures are still labelled dev mode.
+- **Pair counts.** Nine pairs on the five held-out P rows; three on the development rows, the
+  sparse conversion row and the guards; one on Katsura-13 and both D = 16,807 cells. The
+  panel job was stopped by the journal's budget rule at 86 of 108 attempts (#1856 item 1), so
+  seven of its cells have three pairs and eleven have two. Only the held-out P rows meet the
+  speed-claim rule.
+- **The adoption reads of R, S, W and O are dev mode beside other sessions**, three pairs a
+  cell at most (nine on W's sparse row and on T's three rows). S's gate is one pair, cleared
+  by 3.5×. O's Katsura-14 figure is one attempt.
+- **P's baseline is one comparand on one configuration**: grobx's exact lex pipeline at 8
+  workers with FLINT's roots. msolve's pipeline runs GF(31) alone.
+- **W, O and T leave their gains behind switches.** Katsura-13 converts in 18 s and Katsura-14
+  in 121 s under W's rule, bilinear 4×12 gains 1.33× under T's team; none is what a default
+  caller gets at F.
+
+**Negative results.**
+
+- **P is not met on two families.** KoalaBear's Poseidon2 basis is 2.5× grobx's and no rule
+  reaches it; the dense control is a basis alone.
+- **Workers pay at 32 is missed again**, on bilinear, where T's deferred build is the gain.
+- **Poseidon2 R_P = 4 and the AIR chain at height 2 do not complete in 4 hours** at Z0.
+- **The dependence stage, O's bound and T's team each stopped one clause short of a default.**
+
+**Complements** (plan §4, `laptop-dev`, counted toward no score; none was started here):
+
+| Issue | State | What exists |
+|---|---|---|
+| #1787 small-field attribution | open | the attribution note merged (#1842); the reuse rule for the small-prime lane is opt-in (#1844) |
+| #1789 MinRank modelling generator | open | planted pencils in three modellings merged (#1830, #1836) |
+| #1791 GF(16) and GF(256) readiness | closed | #1851, #1859 |
+| #1224, #1034 multidegree F4 on bilinear | open | nothing merged in M42; T's count hands bilinear's serial pass to #1224 |
+| #1795 56-worker arm | open | not started; the 56-worker read was not taken |
+| #1800 the command line's time outside the engine | closed | #1820, #1861 |
+| #1801 reductions per product at BN254 | closed | #1825; an off-by-default forward pass followed (#1862) |
+| #1747 references for Anemoi and the BabyBear and BN254 models | open | an owner decision, not taken |
+
+**Follow-ups.**
+
+| Follow-up | Where |
+|---|---|
+| The certificate's one-thread path, 1.26× of Z0; then W's rule read again on a team of 16, and #1835 | #1864, #1835 |
+| `dependence_workers`: the pinned read on every conversion row, a team that outlives a reduction | #1845 |
+| O: Katsura-14 at a ceiling near 6× its operators | #1778 |
+| T: the guards on the team, then the default. #1879 merged the marks and the exact rejection split after F | #1874 |
+| Poseidon2 at KoalaBear: a basis 2.5× grobx's at degree 3, which `sparse_high_degree` does not reach | #1878 |
+| Poseidon2 R_P = 4 at Goldilocks with R's rule on; dense MQ-16; the eleven ladders not entered | #1764 |
+| Feistel-MiMC has no point row above 3 rounds | #1854 |
+| grobx-driver refuses the 314-variable AIR row | #1855 |
+| bench-job's budget rule, publication mode beside 16- and 32-worker attempts, the index's count line | #1856 |
+| Forced conventional F4 runs past `--wall-s` | #1870 |
+| A Singular test fails under `ZEEBRA_REQUIRE_MSOLVE=1` | #1871 |
+| A clean arm above 32 workers | #1795, #1762 |
+| Small fields: 1.79–2.21 behind grobx's pipeline at GF(31) | #1793 |
+
+**Release.** Prepared as 0.8.0 from this report's commit in its own `chore(release)` pull
+request, left open: the fragments in `changelog.d/` include route changes and struct fields
+(#1805, #1779), so the version is a new `y`. Publishing is the owner's decision.
+
+### 13.10 Budget
+
+Bench hours against §8 (40, none whole-box). A's, T's and I's figures are session hours from
+their notes; R's, S's, W's and O's notes state none, so theirs are the child wall summed over
+their committed records, which is a lower bound on a session. R, S, W, O and T ran on CCDs
+beside package A's reservation, so the rows overlap in time.
+
+| Package | Spent | Budget | What |
+|---|--:|--:|---|
+| 0 | 0 | 1 | smoke only, unpinned |
+| A | 13.1 | 14 | 4.0 for the baseline, the panel and the guards; 9.07 of 10 on four selected attempts |
+| R | 6.5 | 4 | 993 attempts: the panel beside two forced routes, the guards on two candidates and their re-reads |
+| W | 0.3 | 2 | 55 attempts; its Katsura-13 cells are in S's records |
+| O | 0.7 | 3 | 8 attempts, two of them Katsura-14 |
+| S | 2.3 | 4 | 47 attempts, one of them the 40-minute one-thread sequence |
+| T | 1.8 | 4 | 192 attempts |
+| I | 3.8 | 6 | 00:07–03:57 UTC under one reservation; 661 attempts, 3.5 hours of child wall |
+| **Total** | **about 28.5** | **40** | |
+
+R's records hold 2.5 hours more than its allotment; its guards were read on two candidates and
+re-read on the cells near the bound. The integration
+read was cut at 3.8 of its 6 hours, with the cells of §13.9 not read. No
+reservation was left standing: this session's was released at 03:57 with no job queued.
+
+### 13.11 What the next plan stands on
+
+- **A rule and a team moved one family from behind to 6.9× ahead on a point task, with no
+  kernel change.** Bet B1 holds on Poseidon2 at Goldilocks. It does not transfer by itself:
+  the same family at KoalaBear has a degree-3 S-box, the rule does not fire, and the basis
+  there is 2.5× grobx's.
+- **Three gains are built and off.** W's rule (Katsura-13 at 0.12 of Z0, Katsura-14 inside the
+  tier) waits on a 10% regression in the certificate (#1864); O's bound on one more read; T's
+  team on #1874 and the guards. Each is a default flip with a pinned read, not a new build.
+- **P needs a basis gain, not a conversion gain, on every row where it is still missed.** At
+  KoalaBear the conversion is already a third of grobx's; on the dense control there is no
+  conversion.
+- **Conversion at D = 16,807 is now the larger half of the call** and does not gain past 16
+  workers. The sequence's team and the dependence team (#1845) are where that row moves next.
+- **The frontier's first real stops are named**: a one-thread stage at 76 GiB on Poseidon2
+  R_P = 4, and memory growth of 4× a rung on the AIR chain. The first was read before R's rule
+  and should be read again before anything is built on it.
+- **Bookkeeping holds 29–46% of the 32-worker call on three rows**, and the team for it gains
+  1.09–1.33×. *Workers pay at 32* turns on bilinear alone, whose serial pass (#1224) is larger
+  than its bookkeeping.
+- **The small fields are still the weakest standing** and still have no package (#1793).
+- **Measurement.** Publication mode cannot run a 16- or 32-worker job as written (#1856), and
+  the journal's budget rule cut one job here and two of package A's. Both cost hours in M42.

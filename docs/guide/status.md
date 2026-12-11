@@ -26,6 +26,28 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M42**, [solving at scale](../MILESTONE-SOLVING-AT-SCALE.md#13-integration-report-1807),
+  reported as *rules*: three routing rules and a team of sixteen for the Wiedemann route adopted
+  (measured at `73c40399` beside the milestone's frozen baseline `610eb940`, bench host,
+  `--release`, dev mode on reserved cores; grobx 0.202.1's exact lex pipeline at 8 workers run
+  in the same jobs; nine pairs on the held-out rows, three or fewer elsewhere):
+  - Poseidon2 at Goldilocks, quotient dimension 2,401: a verified point in 4.2 s against
+    grobx's 29.0 s, 0.146 [0.145, 0.146] of it on a held-out seed, from 1.03–1.06 at the
+    baseline. At dimension 16,807 the default route returns a verified point in 326.5 s at 32
+    workers (one read, a development seed), where no pipeline did before.
+  - The milestone's bar, 0.67 on held-out rows of two families, is **not met**. Poseidon2 at
+    KoalaBear is 1.45 of grobx's pipeline (#1878), and planted MQ at GF(31) 2.21.
+  - Three more changes are merged and off by default: a routing rule for dense conversion
+    (Katsura-13 in 18 s against 150 s, Katsura-14 in 121 s where the default stops at 64 GiB), a
+    memory bound for the classical walk, and a team for the signature pair loop (1.09–1.33× at
+    32 workers on three rows).
+  - One row is slower than at the baseline: sparse conversion of Feistel-MiMC at nine rounds,
+    1.10 at every count (#1864).
+  - Bilinear 8×8 at BabyBear and MinRank d=3 at q=9 complete for the first time, under a 4-hour,
+    256 GiB tier at the baseline tree. Poseidon2 R_P=4 and the AIR chain at height 2 do not.
+  - On six workstation rows the final tree is 0.989–1.004 of the baseline with the same bases;
+    32 workers take 0.30–0.50 of the 8-worker time on five and 0.79 on bilinear. On 13 BabyBear
+    guard rows it is 0.978–1.022; the 2⁶⁴ − 59 guard rows were not read at the final tree.
 - **M41**, [workstation scale](../MILESTONE-WORKSTATION-SCALE.md#13-integration-report-1737),
   reported as *research delivered*: no engine change adopted (measured at `ec045bdb` beside the
   milestone's frozen baseline `8acc419b`, bench host, `--release`; grobx 0.202.1 and msolve
