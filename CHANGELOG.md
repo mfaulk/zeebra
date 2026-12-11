@@ -10,6 +10,105 @@ the release folds them in below.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-11
+
+### Added
+
+- `SignatureTuning::sparse_bilinear_conventional` (#1858), off by default: send a sparse,
+  overdetermined bilinear input (`DispatchFeatures::sparse_bilinear()`) to conventional F4.
+  Breaking: a `SignatureTuning` or `DispatchFeatures` literal without `..` needs the new fields.
+- `SignatureTuning::bilinear_conventional` (#1850), off by default: send a partial bilinear input
+  (`DispatchFeatures::partial_bilinear()`) to conventional F4. Breaking: a `SignatureTuning` or
+  `DispatchFeatures` literal without `..` needs the new fields.
+- Singular and M4GB adapters (#1849) admit GF(16) modulo `t^4+t+1` and GF(256) modulo
+  `t^8+t^4+t^3+t^2+1` and refuse every other defining polynomial by name, AES's included.
+  `ZeebraSolver::with_binary_instantiation` registers a reference over such a field, and
+  `fields::Gf16` / `fields::X4_X_1` name GF(16). Breaking: none.
+- `SignatureTuning::small_prime_lane_min_reuse` (#1843): the small-prime lane's per-batch reuse
+  rule, read as `prime31_lane_min_reuse` is. `0`, the default, keeps today's behaviour, and the
+  lane itself stays off at every preset. Breaking: only a struct literal that names every field.
+- `ZeebraSolver::answering_in_msolve_layout` and `skipping_the_quotient_dimension` (#1824): the
+  basis in msolve's `-g 2` layout, written on the run's workers, and no quotient-dimension
+  invariant. The `zeebra` command line uses both, so it no longer parses its own answer back;
+  its output is byte for byte the same. The defaults are unchanged. Breaking: none.
+- `F4Reduction::uncounted_forward` (#1818), off at every preset: under `Backend::Adaptive` the
+  serial forward pass skips the nonzero count on applications that cannot move the peak. Rows,
+  statistics and budget errors are unchanged. Breaking: a literal naming every field.
+- `SignatureTuning::pairs_team` (#1806, M42 package T), off by default: the signature engine's
+  pair loop reads the syzygy store on the call's workers. `SigF4Statistics::pairs_team_blocks`
+  counts the blocks that did. Breaking: a struct literal of either type without `..`.
+- `SignatureTuning::narrow_by_terms`, `sparse_high_degree`, `resident_live_share` and
+  `team_by_work` (#1805, #1769, #1759): four dispatcher rules sized to the row, each off by
+  default, so no route, team or limit changes. Breaking: a `SignatureTuning` literal without
+  `..` needs the new fields.
+- `ShippingReason::SparseHighDegree`, `DispatchFeatures::sparse_high_degree`,
+  `SigF4Statistics::matrix_entries` and `small_team_batches`, `ResourcePolicy::watched_*`, and the
+  constants `SIGNATURE_TEAM_WORK`, `SIGNATURE_SPARSE_MIN_DEGREE` and `SIGNATURE_SPARSE_DENSITY`
+  for those rules. Breaking: a `SigF4Statistics` literal without `..` needs the new fields.
+- `FglmOptions::dependence_workers` and `with_dependence_workers` (#1779): a team for the classical
+  walk's dependence stage, with the lex basis and every counter unchanged at every count. Off (1)
+  in every preset; `m34_matrix --dependence-workers N` sets it. Breaking: only a struct literal
+  that names every field.
+- `FglmOptions::wiedemann_workers` and `with_wiedemann_workers` (#1779): a team for the Wiedemann
+  route's operator–vector products, with the answer and every counter unchanged at every count.
+  Off (1) in every preset until M42's adoption read; `m34_matrix --wiedemann-workers N` sets it.
+  Breaking: only a struct literal that names every field.
+- Opt-in border-batch memory bounds (#1778, M42 package O): `BorderBatch::max_live_bytes`,
+  `BorderBatch::closure` (`ClosureRows`), `ResourcePolicy::border_batch`,
+  `FglmOptions::with_border_ceiling`. Defaults are unchanged. Breaking: a struct literal of
+  `BorderBatch` or `BorderBatchStatistics` (`peak_closure_bytes`, `peak_live_closures`).
+- `SolveOptions::measure_stages` and `SolveStatistics::stages` (#1803): a solve's basis, operators,
+  sequence, dependence, extraction and check clocks, as `SolveStages`. Breaking: an exhaustive
+  `SolveOptions` or `SolveStatistics` literal; `..Default::default()` is unaffected.
+- `SignatureTuning::coprime_stop` (#1538), off by default: the signature engine stops once its
+  minimal leads are pairwise coprime and every input reduces to zero by them, with the same basis.
+  `SigF4Statistics::coprime_stop`, `coprime_stop_checks`, `coprime_stop_products`. Breaking: a
+  struct literal of `SignatureTuning` or `SigF4Statistics`.
+- `FglmOptions::dense_operator_rule`, `DenseOperatorRule` and `with_dense_operator_rule` (#1233):
+  `OperationCount` routes a dense last operator by the two conversion routes' counted work.
+  `QuarterDense`, the rule so far, stays the default in every preset.
+  Breaking: only a struct literal that names every field.
+
+### Changed
+
+- `SignatureTuning::pairs_team` (#1874), still off by default: a block's syzygy-store drops are
+  marks compacted once a block, blocks hold 64 elements, and `rejected_koszul` and
+  `rejected_zero_row` now each equal the serial loop's, not only their sum. Breaking: none.
+- `SignatureTuning::interreduction_lane` (#1840) now also takes primes up to 46,337: the final
+  interreduction sweeps in the small lane (`u16` values, `u32` cells), as `small_prime_lane`'s
+  batches do. Still off by default; the reduced basis and every counter are unchanged. Breaking:
+  none.
+- `FglmOptions::wiedemann_workers` (#1828) now also puts the Wiedemann certificate's and closure
+  test's forward products on its team; the verdict, the lex basis and every counter are unchanged.
+  Still off (1) in every preset. Breaking: none.
+- `FglmOptions::dependence_workers`' operator products split the operator's columns and sum one
+  buffer a member, in place of blocks of output rows (#1828); the answer is unchanged.
+  Breaking: none.
+- `SignatureTuning::narrow_by_terms`, `sparse_high_degree` and `resident_live_share` are on by
+  default (#1805): a sparse input of degree five or more goes to conventional F4, a narrow input
+  of 1,000 terms or more to the signature engine, and under a memory ceiling the signature
+  route stops on resident memory and not on its live share. Breaking: no API; routes change.
+- The `zeebra` command line prints a basis in about a third of the time it took outside the engine
+  (#1800), byte for byte the same output; `-t` also spreads printing a large basis over the workers,
+  and `-v` adds `[zeebra] cli …` stage clocks. `polynomial_to_string` is faster. Breaking: none.
+- `GradedEngine::Adaptive` holds a signature input to `SIGNATURE_SMALL_TEAM` workers only when it
+  also has fewer than the new `SIGNATURE_SMALL_TEAM_TERMS` (1,000) terms (#1784): a long input in
+  few variables, such as MinRank d = 3, q = 8, now keeps the caller's worker count. Breaking: none.
+- `FglmOptions::recommended()` sets `wiedemann_workers` to 16 (#1779): the Wiedemann route shares
+  its operator–vector products across up to sixteen threads. The lex basis and every counter are
+  unchanged; `with_wiedemann_workers(1)` restores one thread.
+
+### Fixed
+
+- The `zeebra` solver adapter (and its command line) caps the conversion's border-batch and
+  Wiedemann teams at the run's worker limit, as it already capped F4's; a one-worker row could
+  use up to 16 threads building the conversion's operators (#1779).
+- `RuntimePrimeField` arithmetic no longer branches on its modular corrections on x86-64 (#1742),
+  so the `zeebra` command line at a prime it does not build in, BabyBear among them, runs level
+  with the built-in primes there: Cyclic-7 had run 2.5x slower. Breaking: none.
+- Under `GradedEngine::Adaptive` a signature-route run's `F4Statistics` now carries the stage
+  clocks (under `measure_stages`), reducer and zero rows and the basis peak (#1680). Breaking: none.
+
 ## [0.7.0] - 2026-12-09
 
 ### Added
@@ -672,6 +771,7 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.8.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.8.0
 [0.7.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.7.0
 [0.6.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.6.0
 [0.5.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.5.0
