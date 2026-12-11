@@ -5,7 +5,8 @@ use super::{
     ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_TERMS,
     SIGNATURE_CROSSOVER_VARIABLES, SIGNATURE_CROSSOVER_WIDE_WORKERS, SIGNATURE_CROSSOVER_WORKERS,
     SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_TERMS,
-    SIGNATURE_SMALL_TEAM_VARIABLES, SIGNATURE_SPARSE_DENSITY, SIGNATURE_SPARSE_MIN_DEGREE,
+    SIGNATURE_SMALL_TEAM_VARIABLES, SIGNATURE_SPARSE_CUBIC_MIN_DEGREE,
+    SIGNATURE_SPARSE_CUBIC_WORKERS, SIGNATURE_SPARSE_DENSITY, SIGNATURE_SPARSE_MIN_DEGREE,
     SIGNATURE_TEAM_WORK,
 };
 use crate::{
@@ -1082,6 +1083,98 @@ fn test_entry_point_equals_shipping_f4_on_the_sparse_high_degree_route() {
     assert_eq!(
         report.route,
         SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
+    );
+    assert_eq!(basis, Ok(expected));
+}
+
+/// The dispatch decision at `count` workers with #1878's switch set.
+fn decide_cubic<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+) -> SignatureDispatch {
+    let mut options = workers(count);
+    options.signature.sparse_cubic = true;
+    signature_route(system, GREVLEX, &options).expect("graded")
+}
+
+/// #1878: with the switch set a sparse cubic input goes to the shipping F4 from two workers, on
+/// the caller's workers, and stays on the signature engine at one; without the switch the route
+/// is the signature engine's. In 12 variables `sparse_powers` holds 36 of 5,460 dense terms
+/// (0.66%); in 9 it holds 1.4% and stays.
+#[test]
+fn test_a_sparse_cubic_input_is_not_started_on_the_signature_engine() {
+    assert_eq!(
+        (
+            SIGNATURE_SPARSE_CUBIC_MIN_DEGREE,
+            SIGNATURE_SPARSE_CUBIC_WORKERS
+        ),
+        (3, 2)
+    );
+    let system = sparse_powers::<12, Zp2147483647>(3);
+    let serial = decide_cubic(&system, 1);
+    assert!(!serial.features.sparse_cubic());
+    assert_eq!(serial.route, SignatureRoute::Signature);
+    for count in [2, 8, 32] {
+        let off = decide(&system, count);
+        assert_eq!(off.route, SignatureRoute::Signature, "{count} workers");
+        let decided = decide_cubic(&system, count);
+        assert!(decided.features.sparse_cubic() && !decided.features.sparse_high_degree());
+        assert_eq!(
+            decided.route,
+            SignatureRoute::Shipping(ShippingReason::SparseCubic),
+            "{count} workers"
+        );
+        assert_eq!((decided.cascade, decided.workers), (None, count));
+    }
+}
+
+/// #1878: the switch moves no input outside the shape, and leaves #1805's sparse high-degree
+/// rows to their own reason. Denser cubics (`sparse_powers` in 9 variables at 1.4%, Noon),
+/// quadratics (Katsura, dense MQ), Cyclic's degree spread and dense sextics keep their route.
+#[test]
+fn test_the_sparse_cubic_rule_leaves_other_shapes_alone() {
+    fn unmoved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 32] {
+            let (off, on) = (decide(system, count), decide_cubic(system, count));
+            assert!(!on.features.sparse_cubic());
+            assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
+        }
+    }
+    unmoved(&sparse_powers::<9, Zp2147483647>(3));
+    unmoved(&dense::<7, Zp32003>(28, 6, 1784));
+    unmoved(&katsura::<9, Goldilocks>());
+    unmoved(&noon::<9, Zp32003>());
+    // M40's guard sizes: Noon-10 is the cubic guard row at 3.8%, Eco-12 has quadratics.
+    unmoved(&noon::<10, Zp2147483647>());
+    unmoved(&eco::<12, Zp2147483647>());
+    unmoved(&dense_quadratic::<11, Zp32003>(11));
+    unmoved(&cyclic::<7, Goldilocks>());
+    let high = sparse_powers::<9, Goldilocks>(7);
+    for count in [1, 8] {
+        let mut options = workers(count);
+        options.signature.sparse_cubic = true;
+        assert_eq!(
+            signature_route(&high, GREVLEX, &options)
+                .expect("graded")
+                .route,
+            SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
+        );
+    }
+}
+
+/// #1878: on the sparse cubic route the entry point returns the shipping F4's basis.
+#[test]
+fn test_entry_point_equals_shipping_f4_on_the_sparse_cubic_route() {
+    let system = sparse_powers::<12, Zp32003>(3);
+    let expected = f4_with_options(&system, GREVLEX, &F4Options::conventional())
+        .expect("completes")
+        .0;
+    let mut options = workers(2);
+    options.signature.sparse_cubic = true;
+    let (basis, report) = f4_signature_reported(&system, GREVLEX, &options);
+    assert_eq!(
+        report.route,
+        SignatureRoute::Shipping(ShippingReason::SparseCubic)
     );
     assert_eq!(basis, Ok(expected));
 }
