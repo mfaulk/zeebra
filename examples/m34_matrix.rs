@@ -4244,6 +4244,7 @@ mod tests {
                     narrow_by_terms: false,
                     sparse_high_degree: false,
                     resident_live_share: false,
+                    sparse_cubic: false,
                     variable_count_rules: false,
                 };
                 let out = solve(&record, &a).unwrap();
