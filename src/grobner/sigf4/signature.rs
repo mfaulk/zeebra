@@ -71,9 +71,45 @@ struct Bucket<const N: usize> {
     levels: Option<LevelIndex>,
     /// #1806: the entries before this one were stored when the round under way began.
     old: usize,
+    /// #1874: the entries before `old` a Koszul signature of the round has dropped, one bit a
+    /// position. They keep their positions until the round ends ([`SyzygyStore::end_round`]).
+    dead: Vec<u64>,
 }
 
 impl<const N: usize> Bucket<N> {
+    /// Whether entry `k` was dropped in the round under way and awaits [`SyzygyStore::end_round`].
+    fn is_dead(&self, k: usize) -> bool {
+        self.dead
+            .get(k / 64)
+            .is_some_and(|&word| word & (1 << (k % 64)) != 0)
+    }
+
+    /// Marks the entry at `k`, which was stored as the round began, dropped. True if it was not
+    /// already.
+    fn kill(&mut self, k: usize) -> bool {
+        debug_assert!(k < self.old);
+        if self.dead.is_empty() {
+            self.dead = vec![0; self.old.div_ceil(64)];
+        }
+        let (word, bit) = (&mut self.dead[k / 64], 1u64 << (k % 64));
+        let fresh = *word & bit == 0;
+        *word |= bit;
+        fresh
+    }
+
+    /// The position of the first entry, in insertion order, dividing `mono`.
+    fn first_position(&self, mono: &Monomial<N>, m: u64, work: &mut ScanWork) -> Option<usize> {
+        match &self.levels {
+            // Level positions and bucket positions are both in insertion order.
+            Some(levels) => levels.first_dividing(mono, work).map(|p| {
+                self.slots
+                    .binary_search(&(p as u32))
+                    .expect("a live level position is a slot")
+            }),
+            None => self.first_dividing(mono, m, work),
+        }
+    }
+
     /// The first entry, in insertion order, dividing `mono` (whose mask is `m`).
     fn first_dividing(&self, mono: &Monomial<N>, m: u64, work: &mut ScanWork) -> Option<usize> {
         first_hit(
@@ -380,6 +416,7 @@ impl<const N: usize> SyzygyStore<N> {
     /// and [`Self::insert_in_round`] do not read.
     pub fn begin_round(&mut self) {
         for bucket in &mut self.buckets {
+            debug_assert!(bucket.dead.is_empty(), "the last round was not ended");
             bucket.old = bucket.masks.len();
         }
     }
@@ -400,40 +437,125 @@ impl<const N: usize> SyzygyStore<N> {
         .is_some()
     }
 
-    /// Whether `s` divides a stored signature, which its insert would drop.
-    pub fn divides_stored(&self, s: &Signature<N>, work: &mut ScanWork) -> bool {
-        let bucket = &self.buckets[s.index as usize];
-        let m = mask(&s.mono);
+    /// #1874: [`Self::covering_counted`] with the covering entry's position, which keeps its
+    /// place until the round ends.
+    pub fn covering_position(
+        &self,
+        t: &Signature<N>,
+        work: &mut ScanWork,
+    ) -> Option<(u32, SyzygySource)> {
+        let bucket = &self.buckets[t.index as usize];
+        bucket
+            .first_position(&t.mono, mask(&t.mono), work)
+            .map(|k| (k as u32, bucket.sources[k]))
+    }
+
+    /// #1874: whether the entry at `position` of `index`'s bucket was dropped in this round.
+    pub fn dropped_in_round(&self, index: u32, position: u32) -> bool {
+        self.buckets[index as usize].is_dead(position as usize)
+    }
+
+    /// #1874: the source of the earliest entry dividing `t` that this round has not dropped:
+    /// what [`Self::covering`] answers once the round's drops are removed.
+    pub fn covering_live(&self, t: &Signature<N>, work: &mut ScanWork) -> Option<SyzygySource> {
+        let bucket = &self.buckets[t.index as usize];
+        let m = mask(&t.mono);
         first_hit(
             &bucket.masks,
-            |e| !rejects(m, e),
-            |k| divides(&s.mono, &bucket.monos[k]),
+            |e| !rejects(e, m),
+            |k| !bucket.is_dead(k) && divides(&bucket.monos[k], &t.mono),
             work,
         )
-        .is_some()
+        .map(|k| bucket.sources[k])
+    }
+
+    /// #1874: appends to `out` the position of every stored entry `s` divides, which its insert
+    /// would drop.
+    pub fn dividing_positions(&self, s: &Signature<N>, work: &mut ScanWork, out: &mut Vec<u32>) {
+        let bucket = &self.buckets[s.index as usize];
+        let m = mask(&s.mono);
+        work.calls += 1;
+        for (k, &e) in bucket.masks.iter().enumerate() {
+            if !rejects(m, e) {
+                work.divisibility += 1;
+                if divides(&s.mono, &bucket.monos[k]) {
+                    work.hits += 1;
+                    out.push(k as u32);
+                }
+            }
+        }
+        work.masks += bucket.masks.len() as u64;
     }
 
     /// [`Self::insert_counted`] for an `s` nothing covered as the round began: the covering check
-    /// reads the round's entries only. With `divides_none`, `s` divided no entry then either
-    /// ([`Self::divides_stored`]), and the sweep for entries to drop reads the round's alone.
+    /// reads the round's entries only. `drops` are the positions of the entries stored as the
+    /// round began that `s` divides ([`Self::dividing_positions`]); a kept `s` marks them dropped
+    /// rather than compacting the bucket, and the sweep for entries to drop reads the round's
+    /// alone. Every count is [`Self::insert_counted`]'s but the scans' lengths.
     pub fn insert_in_round(
         &mut self,
         s: Signature<N>,
         source: SyzygySource,
-        divides_none: bool,
+        drops: &[u32],
         work: &mut InsertWork,
     ) -> bool {
         work.calls += 1;
         if self.covering_in_round(&s, &mut work.covering) {
             return false;
         }
-        let from = if divides_none {
-            self.buckets[s.index as usize].old
-        } else {
-            0
-        };
+        let bucket = &mut self.buckets[s.index as usize];
+        let mut killed = 0;
+        for &k in drops {
+            killed += usize::from(bucket.kill(k as usize));
+        }
+        let from = bucket.old;
+        self.len -= killed;
+        work.dropped += killed as u64;
+        let hits = work.sweep.hits;
         self.admit(s, mask(&s.mono), source, from, work);
+        if killed > 0 && work.sweep.hits == hits {
+            work.sweep.hits += 1;
+        }
         true
+    }
+
+    /// #1874: closes a round. Removes the entries it marked dropped, keeping the others in
+    /// order, and updates the level index.
+    pub fn end_round(&mut self) {
+        for bucket in &mut self.buckets {
+            if bucket.dead.is_empty() {
+                continue;
+            }
+            let before = bucket.masks.len();
+            let word = bucket.dead.iter().position(|&w| w != 0).unwrap_or(0);
+            let mut kept = word * 64;
+            for k in kept..before {
+                if bucket.is_dead(k) {
+                    if let Some(levels) = &mut bucket.levels {
+                        levels.kill(bucket.slots[k]);
+                    }
+                    continue;
+                }
+                if kept != k {
+                    bucket.masks[kept] = bucket.masks[k];
+                    bucket.monos[kept] = bucket.monos[k];
+                    bucket.sources[kept] = bucket.sources[k];
+                    if bucket.levels.is_some() {
+                        bucket.slots[kept] = bucket.slots[k];
+                    }
+                }
+                kept += 1;
+            }
+            bucket.masks.truncate(kept);
+            bucket.monos.truncate(kept);
+            bucket.sources.truncate(kept);
+            if bucket.levels.is_some() {
+                bucket.slots.truncate(kept);
+            }
+            bucket.old -= before - kept;
+            bucket.dead.clear();
+            bucket.compact_levels();
+        }
     }
 
     /// Stores an uncovered `s`, whose mask is `m`, dropping the entries it divides, none of which
