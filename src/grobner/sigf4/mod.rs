@@ -242,10 +242,11 @@ pub struct SignatureTuning {
     pub interreduction_team: bool,
     /// #1806: run each new element's pair loop on [`workers`](SigF4Options::workers) threads
     /// against the syzygy store as a block of elements began, then settle on the calling thread,
-    /// in order, the pairs that store did not answer. The queue, the store, every batch and the
-    /// basis are the serial loop's, and so is every count but the lengths of the store's scans and
-    /// the split of creation-time rejections between Koszul and zero-row entries (their sum is
-    /// kept). Ignored at one worker. Off by default (`docs/research/m42-t-team-idle-count.md`).
+    /// in order, the pairs that store did not answer. Entries a block's inserts drop are marked
+    /// and removed once the block ends (#1874). The queue, the store, every batch and the basis
+    /// are the serial loop's, and so is every count but the lengths of the store's scans. Ignored
+    /// at one worker. Off by default (`docs/research/m42-t-team-idle-count.md`,
+    /// `docs/research/1874-pairs-team-marks.md`).
     pub pairs_team: bool,
     /// #1607: reduce a batch's targets four to a sweep against each pivot read, where the
     /// batch reduces in the 31-bit lane ([`prime31_lane`](Self::prime31_lane)) and at least

@@ -113,27 +113,123 @@ fn test_syzygy_store_round_reads_only_the_entries_since_it_began() {
         let mut work = InsertWork::default();
         // Drops the first old entry and joins the round.
         let dropping = sig([4, 0, 0], 0);
-        assert!(store.divides_stored(&dropping, &mut scan));
-        assert!(store.insert_in_round(dropping, SyzygySource::Koszul, false, &mut work));
+        let mut drops = Vec::new();
+        store.dividing_positions(&dropping, &mut scan, &mut drops);
+        assert_eq!(drops, [0]);
+        assert!(store.insert_in_round(dropping, SyzygySource::Koszul, &drops, &mut work));
         assert_eq!((work.calls, work.kept, work.dropped), (1, 1, 1));
         assert!(store.covering_in_round(&sig([4, 0, 1], 0), &mut scan));
         assert!(!store.covering_in_round(&sig([0, 3, 1], 0), &mut scan));
         assert!(!store.covering_in_round(&sig([4, 0, 1], 1), &mut scan));
         // Covered by the round's entry, so refused; a divisor of it replaces it.
         let refused = sig([4, 1, 0], 0);
-        assert!(!store.insert_in_round(refused, SyzygySource::Koszul, true, &mut work));
+        assert!(!store.insert_in_round(refused, SyzygySource::Koszul, &[], &mut work));
         // It divided nothing stored as the round began, so only the round's entries are swept.
         let divisor = sig([2, 0, 0], 0);
-        assert!(store.insert_in_round(divisor, SyzygySource::Koszul, true, &mut work));
+        assert!(store.insert_in_round(divisor, SyzygySource::Koszul, &[], &mut work));
         assert_eq!((work.calls, work.kept, work.dropped), (3, 2, 2));
         assert_eq!(store.len(), 2);
         assert!(store.covering_in_round(&sig([2, 0, 0], 0), &mut scan));
+        // The dropped old entry keeps its place until the round ends.
+        assert!(store.dropped_in_round(0, 0));
+        assert!(!store.dropped_in_round(0, 1));
+        assert_eq!(
+            store.covering_live(&sig([5, 3, 0], 0), &mut scan),
+            Some(SyzygySource::Koszul)
+        );
+        store.end_round();
+        assert!(!store.dropped_in_round(0, 0));
         assert_eq!(
             store.covering(&sig([0, 3, 0], 0)),
             Some(SyzygySource::Koszul)
         );
+        assert_eq!(
+            store.covering_position(&sig([2, 3, 0], 0), &mut scan),
+            Some((0, SyzygySource::Koszul))
+        );
+        assert_eq!(
+            store.covering_position(&sig([2, 0, 0], 0), &mut scan),
+            Some((1, SyzygySource::Koszul))
+        );
         store.begin_round();
         assert!(!store.covering_in_round(&sig([2, 0, 0], 0), &mut scan));
+    }
+}
+
+/// #1874: a round's drops of entries stored before it are marks, counted once however many of its
+/// inserts divide the entry, and the store the round ends with is the serial inserts', entry for
+/// entry and count for count, with and without the level index.
+#[test]
+fn test_syzygy_store_round_marks_drops_and_matches_serial_inserts() {
+    use super::signature::{InsertWork, ScanWork};
+    let sig = |e, index| Signature::new(monomial(e), index);
+    let old = [
+        (sig([4, 4, 0], 0), SyzygySource::ZeroRow),
+        (sig([0, 0, 5], 0), SyzygySource::Koszul),
+        (sig([3, 3, 1], 0), SyzygySource::ZeroRow),
+    ];
+    let round = [sig([2, 2, 0], 0), sig([1, 1, 0], 0), sig([0, 0, 2], 0)];
+    let probes = [sig([4, 4, 5], 0), sig([3, 3, 1], 0), sig([1, 1, 3], 0)];
+    for levels in [false, true] {
+        let fresh = || {
+            let mut store = if levels {
+                SyzygyStore::<3>::with_levels(1)
+            } else {
+                SyzygyStore::<3>::new(1)
+            };
+            for (s, source) in old {
+                assert!(store.insert(s, source));
+            }
+            store
+        };
+        let (mut serial, mut marked) = (fresh(), fresh());
+        marked.begin_round();
+        let mut scan = ScanWork::default();
+        let drops: Vec<Vec<u32>> = round
+            .iter()
+            .map(|s| {
+                let mut out = Vec::new();
+                marked.dividing_positions(s, &mut scan, &mut out);
+                out
+            })
+            .collect();
+        assert_eq!(drops, [vec![0, 2], vec![0, 2], vec![1]]);
+        let (mut expected, mut actual) = (InsertWork::default(), InsertWork::default());
+        for (s, drops) in round.iter().zip(&drops) {
+            let kept = serial.insert_counted(*s, SyzygySource::Koszul, &mut expected);
+            assert_eq!(
+                marked.insert_in_round(*s, SyzygySource::Koszul, drops, &mut actual),
+                kept
+            );
+            assert_eq!(marked.len(), serial.len());
+        }
+        assert!(marked.dropped_in_round(0, 0) && marked.dropped_in_round(0, 1));
+        for probe in &probes {
+            assert_eq!(
+                marked.covering_live(probe, &mut scan),
+                serial.covering(probe)
+            );
+        }
+        marked.end_round();
+        let answered = |w: &InsertWork| {
+            (
+                w.calls,
+                w.kept,
+                w.dropped,
+                w.covering.calls,
+                w.covering.hits,
+                w.sweep.calls,
+                w.sweep.hits,
+            )
+        };
+        assert_eq!(answered(&actual), answered(&expected));
+        assert_eq!(marked.len(), 2);
+        for probe in probes.iter().chain(&round) {
+            assert_eq!(
+                marked.covering_position(probe, &mut scan),
+                serial.covering_position(probe, &mut scan)
+            );
+        }
     }
 }
 
@@ -2984,9 +3080,8 @@ fn test_pair_bookkeeping_matches_the_reference_under_the_parallel_cascade() {
 
 /// #1806: under `pairs_team` the same pending entries are queued in the same order, the batches
 /// and bases are identical, the syzygy store keeps and drops the same entries, and every count
-/// that is not a scan's length is the serial pair loop's. The split of creation-time rejections
-/// between Koszul and zero-row entries is read from the store as a block began, so their sum is
-/// what is compared.
+/// that is not a scan's length is the serial pair loop's, the split of creation-time rejections
+/// between Koszul and zero-row entries included (#1874).
 fn assert_pairs_team_matches_serial<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
@@ -3011,7 +3106,8 @@ fn assert_pairs_team_matches_serial<const N: usize, F: FiniteField>(
             s.pairs_created,
             s.pairs_singular,
             s.rejected_product,
-            s.rejected_koszul + s.rejected_zero_row,
+            s.rejected_koszul,
+            s.rejected_zero_row,
             s.rejected_rewrite,
             s.rejected_duplicate,
             s.targets,
@@ -3069,6 +3165,36 @@ fn test_pairs_team_matches_the_serial_pair_loop_across_families() {
     assert_pairs_team_matches_serial(&noon::<5, Wide>(), GREVLEX, &at(8));
     assert_pairs_team_matches_serial(&reimer::<4, Zp32003>(), GREVLEX, &at(2));
     assert_pairs_team_matches_serial(&dense_quadratics::<6, Zp32003>(7), GREVLEX, &at(4));
+}
+
+/// #1874: with the team on, the pair bookkeeping matches its pre-#1185 oracle, whose rejection
+/// counts are split by the earliest covering entry; and with the level index the team still
+/// matches the serial loop.
+#[test]
+fn test_pairs_team_matches_the_reference_and_the_level_index() {
+    let at = |workers, syzygy_levels| SigF4Options {
+        workers,
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            check_signatures: true,
+            pairs_team: true,
+            syzygy_levels,
+            ..(SigF4Options::default()).tuning
+        },
+        ..SigF4Options::default()
+    };
+    assert_pairs_match_reference(&eco::<8, Wide>(), GREVLEX, &at(5, false));
+    assert_pairs_match_reference(&cyclic::<5, Zp32003>(), GREVLEX, &at(3, false));
+    assert_pairs_match_reference(&dense_quadratics::<6, Zp32003>(7), GREVLEX, &at(4, false));
+    let levels = |workers| SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            pairs_team: false,
+            ..at(workers, true).tuning
+        },
+        ..at(workers, true)
+    };
+    assert_pairs_team_matches_serial(&eco::<8, Wide>(), GREVLEX, &levels(5));
+    assert_pairs_team_matches_serial(&katsura::<7, Goldilocks>(), GREVLEX, &levels(3));
+    assert_pairs_team_matches_serial(&dense_quadratics::<6, Zp32003>(7), GREVLEX, &levels(4));
 }
 
 /// #1806: the switch is off by default and does nothing at one worker.

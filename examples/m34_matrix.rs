@@ -173,7 +173,9 @@
 //! above it.
 //! `--pairs-team` (#1806) sets `SignatureTuning::pairs_team` on the `sig` arm and on `adaptive`'s
 //! signature engine: each new element's pair loop reads the syzygy store on the call's workers.
-//! Off without it; the reply's `pairs_team_blocks` counts the blocks that ran on a team.
+//! Off without it; the reply's `pairs_team_blocks` counts the blocks that ran on a team. Under
+//! `research-sigf4` a positive `ZEEBRA_PAIRS_BLOCK` in the environment replaces the block's
+//! 64 elements (#1874's read).
 //!
 //! `--interreduction-team` (#1655) sets `SigF4Options::interreduction_team` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::interreduction_team` on `adaptive`'s signature engine: the final

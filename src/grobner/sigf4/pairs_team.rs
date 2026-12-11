@@ -8,6 +8,14 @@
 //! store covered when the block began stays covered. What it did not cover can be covered only by
 //! an entry of the block, so the second step reads those alone
 //! ([`SyzygyStore::covering_in_round`]).
+//!
+//! The store's drops wait for the block's end (#1874). The first step lists the entries each
+//! Koszul signature divides, and the second marks them dropped when it keeps the signature, so
+//! the entries stored before the block keep their positions until [`SyzygyStore::end_round`]
+//! compacts each bucket once. Those positions also make the rejection counts exact: a pair is
+//! counted by the source of the entry that covered it as the block began, unless an insert
+//! before its turn dropped that entry, in which case the live store is asked again, as the serial
+//! loop would.
 
 use std::{
     ops::Range,
@@ -23,11 +31,26 @@ use crate::{
     FiniteField, Monomial,
 };
 
-/// Elements a block holds before it is settled. The second step scans the block's own entries
-/// for every pair the first left open, so its cost grows with the square of the block: at fifty
-/// elements a block it was three quarters of the serial loop on dense MQ-20
-/// (`docs/research/m42-t-team-idle-count.md` §5). Small under test so that a batch spans blocks.
-const BLOCK_ELEMENTS: usize = if cfg!(test) { 3 } else { 16 };
+/// Elements a block holds before it is settled, and so the most threads its first step can use.
+/// The second step scans the block's own entries for every pair the first left open, so that
+/// cost grows with the square of the block; once the store's drops waited for the block's end it
+/// was not what bounded the stage, and 64 read as well as 16 or 32 on dense MQ-20 and bilinear
+/// 4×12 at 8 workers with fewer teams spawned (`docs/research/1874-pairs-team-marks.md` §4).
+/// Small under test so that a batch spans blocks.
+const BLOCK_ELEMENTS: usize = if cfg!(test) { 3 } else { 64 };
+
+/// [`BLOCK_ELEMENTS`], or under `research-sigf4` the positive `ZEEBRA_PAIRS_BLOCK` (#1874's read).
+fn block_elements() -> usize {
+    #[cfg(all(feature = "research-sigf4", not(test)))]
+    if let Some(n) = std::env::var("ZEEBRA_PAIRS_BLOCK")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|&n| n > 0)
+    {
+        return n;
+    }
+    BLOCK_ELEMENTS
+}
 /// Pairs below which a block's first step runs on the calling thread: a team costs its spawns.
 const TEAM_PAIRS: usize = if cfg!(test) { 1 } else { 1 << 14 };
 
@@ -39,9 +62,20 @@ struct Open<const N: usize> {
     pair: Option<(Signature<N>, u32, u32)>,
     /// The store as the block began covers `koszul`, so its insert is refused.
     refused: bool,
-    /// `koszul` divided nothing in the store as the block began, so its insert drops entries
-    /// of the block at most.
-    divides_none: bool,
+    /// The positions of the entries stored as the block began that `koszul` divides.
+    drops: Vec<u32>,
+}
+
+/// A pair whose signature the store covered as the block began, by the entry at `position` of
+/// bucket `index`. Counted by that entry's source unless an insert before its turn dropped the
+/// entry; its signature is rebuilt only then.
+struct Covered {
+    /// The element's open pairs that come before it in the serial loop.
+    opens_before: u32,
+    partner: u32,
+    index: u32,
+    position: u32,
+    source: SyzygySource,
 }
 
 /// One new element's pairs, read against the store as its block began.
@@ -59,6 +93,26 @@ struct Read<const N: usize> {
     koszul_scans: ScanWork,
     sweep_scans: ScanWork,
     open: Vec<Open<N>>,
+    by_store: Vec<Covered>,
+}
+
+/// The signature of the pair of `id` and `g`, the larger half's.
+fn pair_signature<const N: usize>(
+    keys: &[(Signature<N>, Monomial<N>)],
+    ranks: &[u32],
+    id: usize,
+    g: usize,
+) -> Signature<N> {
+    let ((sig, lead), (g_sig, g_lead)) = (keys[id], keys[g]);
+    let (winner, w_lead, o_lead) = if ranks[id] > ranks[g] {
+        (sig, lead, g_lead)
+    } else {
+        (g_sig, g_lead, lead)
+    };
+    Signature::new(
+        winner.mono * quotient_by_gcd(&o_lead, &w_lead),
+        winner.index,
+    )
 }
 
 /// The serial loop's arithmetic for element `id` against every older one, with the store read
@@ -96,13 +150,19 @@ fn read<const N: usize>(
                 winner.mono * quotient_by_gcd(&o_lead, &w_lead),
                 winner.index,
             );
-            match store.covering_counted(&t, &mut out.queries) {
-                Some(SyzygySource::Koszul) => {
-                    out.rejected_koszul += 1;
-                    continue;
-                }
-                Some(SyzygySource::ZeroRow) => {
-                    out.rejected_zero_row += 1;
+            match store.covering_position(&t, &mut out.queries) {
+                Some((position, source)) => {
+                    match source {
+                        SyzygySource::Koszul => out.rejected_koszul += 1,
+                        SyzygySource::ZeroRow => out.rejected_zero_row += 1,
+                    }
+                    out.by_store.push(Covered {
+                        opens_before: out.open.len() as u32,
+                        partner: g as u32,
+                        index: t.index,
+                        position,
+                        source,
+                    });
                     continue;
                 }
                 None => Some((t, element as u32, partner as u32)),
@@ -114,12 +174,15 @@ fn read<const N: usize>(
         if product && refused {
             out.refused += 1;
         } else {
-            let divides_none = !refused && !store.divides_stored(&koszul, &mut out.sweep_scans);
+            let mut drops = Vec::new();
+            if !refused {
+                store.dividing_positions(&koszul, &mut out.sweep_scans, &mut drops);
+            }
             out.open.push(Open {
                 koszul,
                 pair,
                 refused,
-                divides_none,
+                drops,
             });
         }
     }
@@ -172,9 +235,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.pair_keys
             .extend(self.basis[known..].iter().map(|e| (e.sig, e.lead)));
         let workers = self.options.workers;
+        let block = block_elements();
         let mut start = new.start;
         while start < new.end {
-            let end = new.end.min(start + BLOCK_ELEMENTS);
+            let end = new.end.min(start + block);
             let pairs: usize = (start..end).sum();
             let team = if pairs < TEAM_PAIRS {
                 1
@@ -210,6 +274,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             for (id, found) in (start..end).zip(reads) {
                 self.settle_pairs(id, found.expect("every element of the block was read"));
             }
+            self.syzygies.end_round();
             start = end;
         }
     }
@@ -218,7 +283,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// and the counters.
     fn settle_pairs(&mut self, id: usize, found: Read<N>) {
         self.new_leads += usize::from(!found.covered);
-        let rejected = found.rejected_koszul + found.rejected_zero_row;
         self.stats.pairs_singular += found.singular;
         self.stats.pairs_created += found.created;
         self.stats.rejected_product += found.product;
@@ -226,7 +290,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.rejected_zero_row += found.rejected_zero_row;
         let work = &mut self.stats.pair_work;
         work.visited += id as u64;
-        work.koszul_skipped += rejected as u64;
+        work.koszul_skipped += (found.rejected_koszul + found.rejected_zero_row) as u64;
         work.creation_queries.calls += found.queries.calls;
         work.creation_queries.masks += found.queries.masks;
         work.creation_queries.divisibility += found.queries.divisibility;
@@ -238,7 +302,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         work.koszul.covering.divisibility += found.koszul_scans.divisibility;
         work.koszul.sweep.masks += found.sweep_scans.masks;
         work.koszul.sweep.divisibility += found.sweep_scans.divisibility;
-        for open in found.open {
+        let mut by_store = found.by_store.iter().peekable();
+        for (j, open) in found.open.into_iter().enumerate() {
+            while let Some(c) = by_store.next_if(|c| c.opens_before as usize <= j) {
+                self.attribute(id, c);
+            }
             if let Some((t, _, _)) = &open.pair {
                 let mut scan = ScanWork::default();
                 let hit = self.syzygies.covering_in_round(t, &mut scan);
@@ -258,12 +326,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 work.covering.calls += 1;
                 work.covering.hits += 1;
             } else {
-                self.syzygies.insert_in_round(
-                    open.koszul,
-                    SyzygySource::Koszul,
-                    open.divides_none,
-                    work,
-                );
+                self.syzygies
+                    .insert_in_round(open.koszul, SyzygySource::Koszul, &open.drops, work);
             }
             if let Some((sig, element, other)) = open.pair {
                 self.stats.pair_work.pushed += 1;
@@ -272,6 +336,38 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     source: Source::Pair { element, other },
                 });
             }
+        }
+        for c in by_store {
+            self.attribute(id, c);
+        }
+    }
+
+    /// A covered pair at its turn: if an insert since its block began dropped the entry that
+    /// covered it, the live store names the source, as the serial loop's query would.
+    fn attribute(&mut self, id: usize, c: &Covered) {
+        if !self.syzygies.dropped_in_round(c.index, c.position) {
+            return;
+        }
+        let t = pair_signature(&self.pair_keys, &self.ratio_rank, id, c.partner as usize);
+        let mut scan = ScanWork::default();
+        let live = self
+            .syzygies
+            .covering_live(&t, &mut scan)
+            .expect("what the store covered stays covered");
+        let work = &mut self.stats.pair_work.creation_queries;
+        work.masks += scan.masks;
+        work.divisibility += scan.divisibility;
+        let stats = &mut self.stats;
+        match (c.source, live) {
+            (SyzygySource::ZeroRow, SyzygySource::Koszul) => {
+                stats.rejected_zero_row -= 1;
+                stats.rejected_koszul += 1;
+            }
+            (SyzygySource::Koszul, SyzygySource::ZeroRow) => {
+                stats.rejected_koszul -= 1;
+                stats.rejected_zero_row += 1;
+            }
+            _ => {}
         }
     }
 }
