@@ -1,0 +1,20 @@
+#1878 held-out set, declared 2026-12-11T03:56:30Z, before any of these rows was timed and while the
+count on pt-poseidon2-rf2-rp3-s{0,2,3}@koalabear was still running. Task gb (grevlex basis),
+discovery tier flags, arms adaptive (shipped), sig, f4 and the dispatcher with the rule on;
+1 and 8 workers; 3 repetitions interleaved; 600 s kill per attempt.
+  poseidon2-rf2-rp1-s0@koalabear  (19 variables, density 0.80%)
+  poseidon2-rf2-rp2-s1@koalabear  (20, 0.74%)
+  poseidon2-rf2-rp2-s6@koalabear  (20, 0.74%)
+  poseidon2-rf2-rp3-s1@koalabear  (21, 0.69%; the confirmation seed of the T-GB row)
+  poseidon2-rf2-rp4-s0@koalabear  (22, 0.64%)
+Stretch, one attempt per arm at 8 workers: poseidon2-rf4-rp0-s0@koalabear (50, 0.07%).
+Amended 2026-12-11T03:58:11Z, still before any held-out row was timed: the count's first cells put
+forced F4 1.58x slower than the signature engine at one worker and 3x faster at eight, so the rule
+needs a worker threshold; the held-out rows are read at 1, 2, 4 and 8 workers.
+Not readable: m34_matrix instantiates KoalaBear at 18, 20, 21 and 22 variables only, so
+rf2-rp1-s0 (19) and rf4-rp0-s0 (50) are refused before any solve and are not read.
+Amended 2026-12-11T04:41:15Z, after the first rp4 attempt (dispatcher at one worker, 279 s) and
+before any other rp4 cell: a full repetition of rp4 costs about an hour, so rp4 gets one
+repetition at 1 and 4 workers and three at 2 and 8; the other three rows keep three at every count.
+Controls that must not move (decision only): feistel-mimc-r6..r9@w59 (2.6-6.7%), M40's guard
+rows, #1850's and #1858's rows.

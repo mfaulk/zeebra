@@ -1,0 +1,8 @@
+{"label": "control", "row": "feistel-mimc-r6@w59", "workers": 1, "arm": "rule", "route": "Signature", "status": "complete", "basis_sha256": "024651be3474f09b65b2a4675ee6ab566ac5a90016bd455a3dbc38463418ea55"}
+{"label": "control", "row": "feistel-mimc-r6@w59", "workers": 8, "arm": "rule", "route": "Signature", "status": "complete", "basis_sha256": "024651be3474f09b65b2a4675ee6ab566ac5a90016bd455a3dbc38463418ea55"}
+{"label": "control", "row": "feistel-mimc-r7@w59", "workers": 1, "arm": "rule", "route": "Signature", "status": "complete", "basis_sha256": "ba3947851739f416e1e296d08aaaa7fbb31d62bad6718174417c4b0bbb41329d"}
+{"label": "control", "row": "feistel-mimc-r7@w59", "workers": 8, "arm": "rule", "route": "Signature", "status": "complete", "basis_sha256": "ba3947851739f416e1e296d08aaaa7fbb31d62bad6718174417c4b0bbb41329d"}
+{"label": "control", "row": "feistel-mimc-r8@w59", "workers": 1, "arm": "rule", "route": "Signature", "status": "complete", "basis_sha256": "9aa899914a1b6b59afe3381430ae146d65634415449f13d624dcd8e03548b427"}
+{"label": "control", "row": "feistel-mimc-r8@w59", "workers": 8, "arm": "rule", "route": "Signature", "status": "complete", "basis_sha256": "9aa899914a1b6b59afe3381430ae146d65634415449f13d624dcd8e03548b427"}
+{"label": "control", "row": "feistel-mimc-r9@w59", "workers": 1, "arm": "rule", "route": "Signature", "status": "complete", "basis_sha256": "c32f20fdb62a3860d719a6bca1193aa187a1fa45e662af7992ca36bbb2b1d5c8"}
+{"label": "control", "row": "feistel-mimc-r9@w59", "workers": 8, "arm": "rule", "route": "Signature", "status": "complete", "basis_sha256": "c32f20fdb62a3860d719a6bca1193aa187a1fa45e662af7992ca36bbb2b1d5c8"}
