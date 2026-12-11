@@ -3,6 +3,7 @@
 
     python3 research/1790-support-minors/counts.py ladder            # the rows the rule picks
     python3 research/1790-support-minors/counts.py count [--rank-below N] > counted.jsonl
+    python3 research/1790-support-minors/counts.py export ROW --b 2 --out system.txt
 
 Bardet et al. (ASIACRYPT 2020, arXiv:2002.08322v4) §5.2: multiply the support-minors equations by
 every monomial of degree b - 1 in the linear variables and solve the result as a linear system in
@@ -12,9 +13,10 @@ multiplier is a monomial of degree <= b - 1 in x1..xK, and the constant monomial
 side.
 
 `ladder` applies the rule of docs/research/1790-support-minors-screen.md §1 to the formulas alone.
-`count` builds every row's linearised system at b = 1 and b = 2 from tools/minrank_corpus.py's own
-equations and prints, per row and b: rows, columns (monomials other than the constant), nonzeros,
-the predicted rank (eq. (22)), whether the planted point satisfies every row, and, below
+`count` prints, per row and b, the formula counts (`source: formula`) and, for rows of at most
+`--max-variables` unknowns, the counts of the linearised system built from tools/minrank_corpus.py's
+own equations (`source: built`): rows, columns (monomials other than the constant), nonzeros, the
+predicted rank (eq. (22)), whether the planted point satisfies every row, and, below
 `--rank-below` columns, the rank mod p by elimination.
 """
 import argparse
@@ -46,6 +48,23 @@ def columns(n, r, kp, b):
     return comb(n, r) * comb(kp + b - 1, b) - 1
 
 
+def formula(n, r, m, k, b):
+    """Rows, columns and nonzeros of the degree-b system (b <= 2) of a dense affine pencil.
+
+    An equation (row i, (r + 1)-subset T) has (K + 1)(r + 1) terms x_a c_S, one of them the
+    constant when T holds the fixed subset S0 (m (n - r) equations); a multiplier x_j moves that
+    constant into a column. Coefficients that vanish by chance (probability 1/p each) are not
+    subtracted, so this is an upper bound that the built count checks.
+    """
+    equations = m * comb(n, r + 1)
+    weight = (k + 1) * (r + 1)
+    nonzeros = equations * weight - m * (n - r)
+    if b == 2:
+        nonzeros += k * equations * weight
+    return dict(rows=equations * (1 if b == 1 else k + 1), columns=columns(n, r, k + 1, b),
+                nonzeros=nonzeros)
+
+
 def linearises(n, r, m, k, b):
     """b < r + 2 and eq. (23) at K' = K + 1."""
     return b < r + 2 and columns(n, r, k + 1, b) <= predicted_rank(n, r, m, k + 1, b)
@@ -72,11 +91,10 @@ def name(row):
 
 def linearised(equations, k, b, p):
     """Rows of the degree-b system: each equation times each monomial of degree <= b - 1 in x."""
-    one = 1 << (minrank_corpus.BITS * 0)  # x1's unit; multipliers are packed like the equations
-    multipliers = [0]
+    multipliers = [0]  # packed like the equations' monomials; x1..xK are variables 0..K-1
     for degree in range(1, b):
         for combo in combinations_with_replacement(range(k), degree):
-            multipliers.append(sum(one << (minrank_corpus.BITS * i) for i in combo))
+            multipliers.append(sum(1 << (minrank_corpus.BITS * i) for i in combo))
     for multiplier in multipliers:
         for equation in equations:
             yield {monomial + multiplier: c for monomial, c in equation.items()}
@@ -107,6 +125,18 @@ def rank_mod_p(rows, index, p):
     return rank
 
 
+def counted(row):
+    """Every row's records from the formulas alone."""
+    n, m, r, k = row['n'], row['m'], row['r'], row['k']
+    for b in (1, 2):
+        f = formula(n, r, m, k, b)
+        yield dict(row=name(row), n=n, m=m, r=r, k=k, ladder_b=row['b'], b=b, source='formula',
+                   **f, mean_row_weight=f['nonzeros'] / f['rows'],
+                   predicted_rank=predicted_rank(n, r, m, k + 1, b),
+                   linearises=linearises(n, r, m, k, b),
+                   variables=k + comb(n, r) - 1, equations=m * comb(n, r + 1))
+
+
 def count(row, rank_below):
     model_row = name(row)
     _, instance, variables, equations, planted = minrank_corpus._system(model_row)
@@ -126,9 +156,9 @@ def count(row, rank_below):
             return v
         satisfied = all(sum(c * value(mono) for mono, c in row_.items()) % p == 0 for row_ in rows)
         predicted = predicted_rank(n, r, m, k + 1, b)
-        record = dict(row=model_row, n=n, m=m, r=r, k=k, ladder_b=row['b'], b=b,
-                      rows=len(rows), columns=len(monomials),
-                      columns_formula=columns(n, r, k + 1, b), nonzeros=nonzeros,
+        record = dict(row=model_row, n=n, m=m, r=r, k=k, ladder_b=row['b'], b=b, source='built',
+                      rows=len(rows), columns=len(monomials), nonzeros=nonzeros,
+                      formula=formula(n, r, m, k, b),
                       mean_row_weight=nonzeros / len(rows), predicted_rank=predicted,
                       linearises=linearises(n, r, m, k, b), planted_satisfies=satisfied,
                       variables=len(variables), equations=len(equations))
@@ -138,21 +168,53 @@ def count(row, rank_below):
     return out
 
 
+def export(model_row, b, path):
+    """Write the degree-b system for the prototype: `R N p`, the columns of x1..xK, then one row
+    per line, `rhs nnz col value ...`, rhs = -constant mod p."""
+    _, instance, variables, equations, _ = minrank_corpus._system(model_row)
+    p, k = instance['p'], pencil_k(model_row)
+    rows = list(linearised(equations, k, b, p))
+    monomials = sorted({mono for row_ in rows for mono in row_ if mono})
+    index = {mono: i for i, mono in enumerate(monomials)}
+    x_columns = [index[1 << (minrank_corpus.BITS * i)] for i in range(k)]
+    with open(path, 'w') as out:
+        out.write(f'{len(rows)} {len(monomials)} {p}\n')
+        out.write(' '.join(map(str, x_columns)) + '\n')
+        for row_ in rows:
+            terms = [(index[mono], c) for mono, c in row_.items() if mono]
+            out.write(f"{(-row_.get(0, 0)) % p} {len(terms)} "
+                      + ' '.join(f'{i} {c}' for i, c in terms) + '\n')
+    return len(rows), len(monomials)
+
+
+def pencil_k(model_row):
+    return minrank_pencil.parse(minrank_corpus.parse(model_row)[1])['k']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('ladder')
+    e = sub.add_parser('export', help="write one row's linearised system for the prototype")
+    e.add_argument('row')
+    e.add_argument('--b', type=int, required=True)
+    e.add_argument('--out', required=True)
     c = sub.add_parser('count')
     c.add_argument('--rank-below', type=int, default=0,
                    help='compute the rank mod p for systems with at most this many columns')
     c.add_argument('--max-variables', type=int, default=10**9)
     args = parser.parse_args()
+    if args.command == 'export':
+        print(json.dumps(dict(zip(('rows', 'columns'), export(args.row, args.b, args.out)))))
+        return 0
     for row in ladder():
         if args.command == 'ladder':
             unknowns = row['k'] + comb(row['n'], row['r']) - 1
             print(json.dumps(dict(row, row=name(row), variables=unknowns,
                                   equations=row['m'] * comb(row['n'], row['r'] + 1))))
             continue
+        for record in counted(row):
+            print(json.dumps(record), flush=True)
         if row['k'] + comb(row['n'], row['r']) - 1 > args.max_variables:
             continue
         for record in count(row, args.rank_below):
