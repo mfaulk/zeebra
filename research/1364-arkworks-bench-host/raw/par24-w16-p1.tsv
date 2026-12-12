@@ -1,0 +1,4 @@
+field	op	size	unit	zeebra	ark	ratio_of_min	median_round_ratio
+bn254_fr	fft	2^24	us	5980594.921	1190897.179	5.022	5.022
+bn254_fr	ifft	2^24	us	6317669.264	1216158.294	5.195	5.194
+bn254_fr	coset_fft	2^24	us	7150908.576	1242076.584	5.757	5.788

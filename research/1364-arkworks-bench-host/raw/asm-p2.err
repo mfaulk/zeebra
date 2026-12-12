@@ -1,0 +1,4 @@
+# label=asm-p2 cpus=8 start=2026-12-12T02:09:59Z load=12.81 13.64 15.02
+# isa floor: x86-64-v3 or better (AVX2)
+# ark-ff 0.6, features: std, asm (live) (no parallel); ratio = zeebra / ark
+# rc=0 end=2026-12-12T02:10:32Z load=13.21 13.71 15.00
