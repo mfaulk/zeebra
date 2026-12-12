@@ -73,22 +73,22 @@ printf 'x,y\n13\nx+y,\nx*y-1\n' | zeebra -f - --task solutions
 
 ## Performance
 
-The chart compares **exact Gröbner basis computation** at one and eight threads on the same
-Threadripper. Values below 1 favor Zeebra. The field and the system both matter.
+For **exact Gröbner bases**, Zeebra won most tests over the 64-bit prime and grobx 0.202.1
+won most over BabyBear. Both engines used the same thread count on the Threadripper PRO 5995WX.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mfaulk/zeebra/main/docs/charts/vs-grobx-dark.svg">
-  <img alt="Zeebra's time over grobx's per benchmark row, at BabyBear and at 2⁶⁴ − 59, at 1 and 8 threads" src="https://raw.githubusercontent.com/mfaulk/zeebra/main/docs/charts/vs-grobx-light.svg">
-</picture>
+| Field | Threads | Faster engine | Systems won | Median speedup |
+|---|---:|---|---:|---:|
+| GF(2⁶⁴ − 59) | 1 | **Zeebra** | 10 of 11 | 1.48× |
+| GF(2⁶⁴ − 59) | 8 | **Zeebra** | 10 of 11 | 1.78× |
+| BabyBear (31-bit) | 1 | **grobx** | 10 of 13 | 1.16× |
+| BabyBear (31-bit) | 8 | **grobx** | 11 of 13 | 1.35× |
 
-- Over GF(2⁶⁴ − 59), Zeebra took 19–79% of grobx 0.202.1's time on 10 of 11 systems at both thread counts.
-- Over BabyBear, Zeebra was 1.1–1.7× slower than grobx on 11 of 13 systems at eight threads.
-- Over GF(65521), Zeebra took 23–70% of msolve 0.11.0's time on 10 of 12 systems at one thread.
-  Cyclic-7 and Cyclic-8 took 6.2× and 14.4× as long.
+Each median includes wins and losses. [Compare relative times by system](docs/charts/vs-grobx-light.svg).
 
-See the [comparison at `420b39ee`](docs/MILESTONE-SERIAL-STAGES.md#13-integration-report-1657),
-[8–32 worker scaling](docs/MILESTONE-SOLVING-AT-SCALE.md#134-the-panel-at-f-and-w)
-and [benchmark records](research/competitive/COMPETITIVE.md).
+Over GF(65521), Zeebra beat msolve 0.11.0 on 10 of 12 systems at one thread, using 23–70%
+of msolve's time. Cyclic-7 and Cyclic-8 took 6.2× and 14.4× as long in Zeebra.
+
+[Benchmark report at `420b39ee`](docs/MILESTONE-SERIAL-STAGES.md#13-integration-report-1657) · [8–32 worker scaling](docs/MILESTONE-SOLVING-AT-SCALE.md#134-the-panel-at-f-and-w) · [Records](research/competitive/COMPETITIVE.md)
 
 ## Library capabilities
 
