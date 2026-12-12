@@ -132,6 +132,10 @@
 //! reach the `sig` arm, which reports `matrix_entries`.
 //! `--sparse-cubic` (#1878) sets `SignatureTuning::sparse_cubic`, off by default: the dispatcher
 //! sends a sparse input whose nonlinear generators all have degree 3 or more to conventional F4.
+//! `--sparse-cubic-linear` (#1895), `--bilinear-conventional` (#1850) and
+//! `--sparse-bilinear-conventional` (#1858) set the `SignatureTuning` switches of the same names,
+//! each off by default. `--route-only` prints the dispatcher's decision under the arm's options
+//! (`route`, `team`, a `features` object) with `status` "route" and solves nothing.
 //! `sig` reports `symbolic_pieces`, the pieces the team read.
 //! `--interreduction-lane` (#1571, #1840) sets `SigF4Options::interreduction_lane` on the `sig`
 //! arm and `crate::grobner::sigf4::SignatureTuning::interreduction_lane` on `adaptive`'s signature
@@ -295,6 +299,13 @@ struct Args {
     resident_live_share: bool,
     /// `--sparse-cubic`: #1878's `SignatureTuning::sparse_cubic`, off by default.
     sparse_cubic: bool,
+    /// `--sparse-cubic-linear`, `--bilinear-conventional`, `--sparse-bilinear-conventional`:
+    /// #1895's, #1850's and #1858's `SignatureTuning` switches, off by default.
+    sparse_cubic_linear: bool,
+    bilinear_conventional: bool,
+    sparse_bilinear_conventional: bool,
+    /// `--route-only`: report `signature_route`'s decision and features, and solve nothing.
+    route_only: bool,
     /// `--variable-count-rules`: clear the three row-sized rules the library turns on.
     variable_count_rules: bool,
     reference_pairs: bool,
@@ -405,6 +416,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         narrow_by_terms: false,
         sparse_high_degree: false,
         sparse_cubic: false,
+        sparse_cubic_linear: false,
+        bilinear_conventional: false,
+        sparse_bilinear_conventional: false,
+        route_only: false,
         resident_live_share: false,
         variable_count_rules: false,
         reference_pairs: false,
@@ -489,6 +504,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--narrow-by-terms" => a.narrow_by_terms = true,
             "--sparse-high-degree" => a.sparse_high_degree = true,
             "--sparse-cubic" => a.sparse_cubic = true,
+            "--sparse-cubic-linear" => a.sparse_cubic_linear = true,
+            "--bilinear-conventional" => a.bilinear_conventional = true,
+            "--sparse-bilinear-conventional" => a.sparse_bilinear_conventional = true,
+            "--route-only" => a.route_only = true,
             "--resident-live-share" => a.resident_live_share = true,
             "--band-min-sparse" => {
                 a.band_min_sparse = Some(value()?.parse().map_err(|_| "--band-min-sparse")?)
@@ -903,6 +922,9 @@ fn options(args: &Args) -> F4Options {
                 default.signature.resident_live_share,
             ),
             sparse_cubic: args.sparse_cubic,
+            sparse_cubic_linear: args.sparse_cubic_linear,
+            bilinear_conventional: args.bilinear_conventional,
+            sparse_bilinear_conventional: args.sparse_bilinear_conventional,
             small_prime_lane_min_reuse: args
                 .lane16_min_reuse
                 .unwrap_or(default.signature.small_prime_lane_min_reuse),
@@ -1160,6 +1182,9 @@ const RESEARCH_LIVE_BYTES: usize = 48 << 30;
 
 fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'static str, Json)> {
     let system = polynomials::<N, F>(record);
+    if args.route_only {
+        return route_only(&system, &options(args));
+    }
     let cpu_before = process_cpu();
     let clock = Instant::now();
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
@@ -1776,6 +1801,43 @@ fn hilbert_counts(s: &F4Statistics) -> Json {
         ("batches", Json::size(s.batches)),
         ("zero_rows", Json::size(s.zero_rows)),
     ])
+}
+
+/// `--route-only`: what the dispatcher would run under `options`, and the features it read.
+fn route_only<const N: usize, F: KnownOrder>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &F4Options,
+) -> Vec<(&'static str, Json)> {
+    let decided = match zeebra::grobner::signature_route(system, ORDER, options) {
+        Ok(decided) => decided,
+        Err(e) => {
+            return vec![
+                ("status", Json::string("refused")),
+                ("error", Json::string(format!("Unsupported: {e:?}"))),
+            ]
+        }
+    };
+    let f = decided.features;
+    vec![
+        ("status", Json::string("route")),
+        ("route", Json::string(format!("{:?}", decided.route))),
+        ("team", Json::size(decided.workers)),
+        (
+            "features",
+            Json::object([
+                ("variables", Json::size(f.variables)),
+                ("generators", Json::size(f.generators)),
+                ("linear_generators", Json::size(f.linear_generators)),
+                ("min_nonlinear_degree", Json::int(f.min_nonlinear_degree)),
+                ("max_degree", Json::int(f.max_degree)),
+                ("terms", Json::size(f.terms)),
+                ("monomials", Json::int(f.monomials)),
+                ("bilinear", Json::Bool(f.bilinear)),
+                ("generator_variables", Json::size(f.generator_variables)),
+                ("top_variables", Json::size(f.top_variables)),
+            ]),
+        ),
+    ]
 }
 
 /// A row-sized rule's setting (#1805): on when its flag asks or the library's default is on,
@@ -2571,6 +2633,18 @@ mod tests {
         out.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
     }
 
+    /// `--route-only` reports the dispatcher's route and the features it read, and no basis.
+    #[test]
+    fn route_only_reports_the_decision_and_solves_nothing() {
+        let a = args(&["--engine", "adaptive", "--route-only"]).unwrap();
+        let out = solve(&record_at("2147483647"), &a).unwrap();
+        let get = |k| field_of(&out, k).map(Json::to_json);
+        assert_eq!(get("status").as_deref(), Some("\"route\""));
+        assert_eq!(get("route").as_deref(), Some("\"Shipping(Small)\""));
+        assert!(get("features").unwrap().contains("\"linear_generators\":0"));
+        assert_eq!(get("basis_sha256"), None);
+    }
+
     /// M35's characteristic ladder: GF(2) and GF(32003) records solve, not refuse.
     #[test]
     fn small_characteristics_are_instantiated() {
@@ -2861,6 +2935,29 @@ mod tests {
         assert!(!default.sparse_cubic && !on.sparse_cubic);
         let cubic = options(&args(&["--engine", "adaptive", "--sparse-cubic"]).unwrap());
         assert!(cubic.signature.sparse_cubic);
+        // #1895's, #1850's and #1858's switches: off without their flags, on with them.
+        assert!(
+            !(default.sparse_cubic_linear
+                || default.bilinear_conventional
+                || default.sparse_bilinear_conventional)
+        );
+        let routes = options(
+            &args(&[
+                "--engine",
+                "adaptive",
+                "--sparse-cubic-linear",
+                "--bilinear-conventional",
+                "--sparse-bilinear-conventional",
+            ])
+            .unwrap(),
+        )
+        .signature;
+        assert!(
+            routes.sparse_cubic_linear
+                && routes.bilinear_conventional
+                && routes.sparse_bilinear_conventional
+                && !routes.sparse_cubic
+        );
         #[cfg(feature = "research-sigf4")]
         {
             let on = args(&["--engine", "sig", "--resident-live-share"]).unwrap();
@@ -3538,6 +3635,10 @@ mod tests {
                     sparse_high_degree: false,
                     resident_live_share: false,
                     sparse_cubic: false,
+                    sparse_cubic_linear: false,
+                    bilinear_conventional: false,
+                    sparse_bilinear_conventional: false,
+                    route_only: false,
                     variable_count_rules: false,
                 };
                 let out = solve(&record, &a).unwrap();
