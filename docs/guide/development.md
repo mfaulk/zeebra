@@ -280,6 +280,13 @@ optimized and smoke jobs override `ci-release` with `CARGO_PROFILE_CI_RELEASE_OP
 `CARGO_PROFILE_CI_RELEASE_LTO=thin`. In debug, F4 additionally recomputes basis leaders, monicity and
 ordering and validates the critical-pair queue each batch; optimized tests do not run those checks.
 
+CI sets `CARGO_PROFILE_DEV_DEBUG=0` for every job. The hosted runner has 16 GB, and the one rustc
+that compiles the library's debug test harness peaks above that with the manifest's line tables:
+the runner is shut down mid-compile and the job ends with exit code 143 and no test output (#1547).
+A panic message keeps its `file:line`; only backtrace frames lose theirs. A job that ends that way
+again is the harness having grown, not a flaky runner: measure the compile with
+`/usr/bin/time -v cargo test --lib --no-run -j4` before retrying it.
+
 Both test jobs select `--tests`: the library, binary, integration tests and the examples marked
 `test = true`. A bare `cargo test` also compiles every `test = false` example, which runs nothing
 and was 60% of the optimized job's compile time (#921). Clippy checks all targets with all features
