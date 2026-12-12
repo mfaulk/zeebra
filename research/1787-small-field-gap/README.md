@@ -25,7 +25,7 @@ echo and basis text from the records, so only digests, counters, reports and clo
 | File | What |
 |---|---|
 | `run.py` | the census: Zeebra's forced signature route at one worker with `--stages` and the split log, the same with `--lane16` (`--lane-check`), and grobx `exact_reduction` at one worker. Every arm must return one reduced-basis digest, and the lane arm the same work counters |
-| `timing.py` | development timings of the scored command line (`m34_matrix --engine adaptive --memory-ceiling 24G`), the same with `--lane16`, and grobx, arm order rotated by repetition, peak RSS from `/usr/bin/time -l`. `--stages` adds the stage clocks (not a timing) |
+| `timing.py` | development timings of the scored command line (`m34_matrix --engine adaptive --memory-ceiling 24G`), the same with `--lane16`, and grobx, arm order rotated by repetition, peak RSS from `/usr/bin/time` (`-l` on macOS, `-v` on Linux). `--stages` adds the stage clocks (not a timing) |
 | `summarize.py` | `tables.md` from the census and the timing files |
 | `pack.py` | working files to the committed `.jsonl.gz` without input text |
 | `census.jsonl.gz` | the census, five rows |
@@ -63,5 +63,6 @@ python3 research/1787-small-field-gap/timing.py $P $G $SCRATCH/out $SCRATCH/t/st
   --workers 1,8 --repetitions 1 --stages --arm zeebra-lane16 --arm zeebra
 ```
 
-The bench-host stage of #1787 (products per second, paired ratios) would rerun `timing.py`'s
-arms through `tools/bench-job` in publication mode, pinned, at 1, 8 and 32 workers.
+The bench-host stage of #1787 (products per second, paired ratios, pinned, at 1, 8 and 32
+workers) is in [`bench-host/`](bench-host/README.md). It ran `timing.py`'s arms under
+`tools/bench-reserve.sh run`, not as a `tools/bench-job` publication job.
