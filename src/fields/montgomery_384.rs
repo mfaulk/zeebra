@@ -221,7 +221,6 @@ pub fn add(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIMBS]
 
 /// [`add`] wherever the compiler turns the final test into a select by itself, which it does on
 /// aarch64.
-#[cfg_attr(target_arch = "x86_64", allow(dead_code))]
 #[inline(always)]
 fn add_portable(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIMBS] {
     let mut out = [0u64; LIMBS];
@@ -269,6 +268,16 @@ fn add_x86_64(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIM
         out[i] = core::hint::select_unpredictable(below, sum[i], reduced[i]);
     }
     out
+}
+
+/// `2a mod p`, `a` reduced.
+///
+/// The portable sum on every target (#1893). With both operands the same, the compiler turns its
+/// carry chain into shifts, and on x86-64 that reads faster than [`add_x86_64`]'s `adc` chain and
+/// than a hand-written shift followed by the branch-free select.
+#[inline(always)]
+pub fn double(a: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIMBS] {
+    add_portable(a, a, p)
 }
 
 /// `a - b mod p`, both operands reduced.
@@ -488,6 +497,39 @@ mod tests {
         for i in 0..LIMBS {
             let next = if i + 1 < LIMBS { x[i + 1] & 1 } else { 0 };
             x[i] = (x[i] >> 1) | (next << 63);
+        }
+    }
+
+    /// #1893: `double` is `add(a, a)` on the edge operands of the final reduction and on random
+    /// reduced operands, over a modulus with spare top bits and one without.
+    #[test]
+    fn test_double_agrees_with_the_schoolbook_sum_of_an_operand_with_itself() {
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+        let mut rng = StdRng::seed_from_u64(18930);
+        for p in [P, FULL_WIDTH] {
+            let mut top = p;
+            top[0] -= 1;
+            let mut half = p;
+            halve_plain(&mut half);
+            let mut over = half;
+            over[0] += 1;
+            let mut one = [0u64; LIMBS];
+            one[0] = 1;
+            let mut operands = vec![[0u64; LIMBS], one, top, half, over];
+            while operands.len() < 2000 {
+                let mut x = [0u64; LIMBS];
+                rng.fill(&mut x[..]);
+                if less_than(&x, &p) {
+                    operands.push(x);
+                }
+            }
+            for a in &operands {
+                assert_eq!(
+                    double(a, &p),
+                    add_reference(a, a, &p),
+                    "2 * {a:?} mod {p:?}"
+                );
+            }
         }
     }
 }
