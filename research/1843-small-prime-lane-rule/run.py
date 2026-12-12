@@ -14,7 +14,7 @@ features) on each row of a set, once per arm and repetition, the arm order rotat
 and appends one JSON line per attempt to RECORDS. Every attempt of a row must return one basis
 digest. `--stages` adds the signature engine's counters (products, targets, batches, lane
 batches) to the reply and its stage clocks cost time, so such a file is a count, not a timing.
-Peak RSS is `/usr/bin/time -l`'s. Laptop clocks are development figures. `--engine sig` with a
+Peak RSS is `/usr/bin/time`'s (`-l` on macOS, `-v` on Linux). Laptop clocks are development figures. `--engine sig` with a
 MATRIX built with `research-sigf4-split` is the count pass: the forced signature route, whose
 reply carries `lane_batches`, the work counters and the per-batch split log (entries, products).
 
@@ -22,7 +22,8 @@ Arms:
 - `field`: the default (no small lane);
 - `lane`: `--lane16`, the lane on every batch (#945);
 - `entries`: `--lane16 --lane-min-entries 100000`, #1123's frozen rule;
-- `reuseN`: `--lane16 --lane16-min-reuse N`, the 31-bit lane's reuse rule (#1273) at threshold N.
+- `reuseN`: `--lane16 --lane16-min-reuse N`, the 31-bit lane's reuse rule (#1273) at threshold N;
+- any arm with `+ir` appended: the same with `--interreduction-lane` (#1840).
 """
 import argparse
 import json
@@ -63,14 +64,19 @@ PANEL = ['katsura-10@gf32003', 'katsura-11@gf32003', 'katsura-12@gf32003', 'eco-
 QUALIFY = ('mq-full-',)
 GAP = ['mq-dense-18-s18@gf31', 'mq-dense-20-s20@gf31',
        'gamba-minrank_d_3_p_2_q_7_r_2@gf32003', 'gamba-minrank_d_3_p_2_q_8_r_2@gf32003']
-SETS = {'repro': REPRO, 'panel': PANEL, 'gap': GAP}
+L = ['mq-dense-16-s16@gf31', 'mq-dense-18-s18@gf31', 'gamba-minrank_d_3_p_2_q_7_r_2@gf32003',
+     'noon-6@gf32003', 'noon-7@gf32003', 'noon-8@gf32003']
+SETS = {'repro': REPRO, 'panel': PANEL, 'gap': GAP, 'l': L}
 
 ARMS = {'field': [], 'lane': ['--lane16'], 'entries': ['--lane16', '--lane-min-entries', '100000']}
 REUSE = re.compile(r'reuse(\d+)')
 RSS = re.compile(r'^\s*(\d+)\s+maximum resident set size', re.M)
+RSS_KB = re.compile(r'Maximum resident set size \(kbytes\): (\d+)')
 
 
 def flags(arm):
+    if arm.endswith('+ir'):
+        return [*flags(arm.removesuffix('+ir')), '--interreduction-lane']
     if arm in ARMS:
         return ARMS[arm]
     m = REUSE.fullmatch(arm)
@@ -114,8 +120,12 @@ def write_inputs(a):
 
 
 def attempt(argv, timeout):
-    done = subprocess.run(['/usr/bin/time', '-l', *map(str, argv)], cwd=ROOT, capture_output=True,
-                          text=True, timeout=timeout, check=True)
+    linux = platform.system() == 'Linux'
+    done = subprocess.run(['/usr/bin/time', '-v' if linux else '-l', *map(str, argv)], cwd=ROOT,
+                          capture_output=True, text=True, timeout=timeout, check=True)
+    if linux:
+        rss = RSS_KB.search(done.stderr)
+        return json.loads(done.stdout.strip().splitlines()[-1]), int(rss.group(1)) * 1024 if rss else None
     rss = RSS.search(done.stderr)
     return json.loads(done.stdout.strip().splitlines()[-1]), int(rss.group(1)) if rss else None
 

@@ -150,7 +150,8 @@ pub struct SignatureTuning {
     /// when the batch before it predicts at least this many coefficient products per matrix entry
     /// and per worker, so a run's first batch never does. `0`, the default, admits every batch the
     /// lane's other gate (`SigF4Options::lane_min_entries`) admits. Read only when the small-prime
-    /// lane is on, which it is not at any preset.
+    /// lane is on. Its default follows
+    /// [`SMALL_PRIME_LANE_BY_DEFAULT`](Self::SMALL_PRIME_LANE_BY_DEFAULT).
     pub small_prime_lane_min_reuse: u32,
     /// #1407: on a batch that reduces in the field (no lane), find each row's nonzero columns by
     /// scanning its cells and not by marking a touched word per coefficient product. Every row is
@@ -300,6 +301,30 @@ pub struct SignatureTuning {
     pub resident_live_share: bool,
 }
 
+impl SignatureTuning {
+    /// #1843: whether the small-prime lane is on at every preset, under its reuse rule. This
+    /// line is the whole default change of M43 package L: `SigF4Options::small_prime_lane`,
+    /// `F4Lanes::small_prime_lane` and
+    /// [`small_prime_lane_min_reuse`](Self::small_prime_lane_min_reuse) all default through
+    /// [`small_prime_lane_defaults`](Self::small_prime_lane_defaults).
+    pub const SMALL_PRIME_LANE_BY_DEFAULT: bool = false;
+
+    /// #1843: the reuse threshold the small-prime lane ships under, #1273's frozen value.
+    pub const SMALL_PRIME_LANE_MIN_REUSE: u32 = 4;
+
+    /// The default of `small_prime_lane` and of
+    /// [`small_prime_lane_min_reuse`](Self::small_prime_lane_min_reuse) when the lane is
+    /// `admitted` by default: on under the rule, or off with the threshold at 0, where setting
+    /// the lane alone forces it on every batch as it has since #945.
+    pub const fn small_prime_lane_defaults(admitted: bool) -> (bool, u32) {
+        if admitted {
+            (true, Self::SMALL_PRIME_LANE_MIN_REUSE)
+        } else {
+            (false, 0)
+        }
+    }
+}
+
 impl Default for SignatureTuning {
     fn default() -> Self {
         Self {
@@ -328,7 +353,10 @@ impl Default for SignatureTuning {
             prime64_lane: false,
             prime64_lane_min_reuse: 4,
             resident_live_share: true,
-            small_prime_lane_min_reuse: 0,
+            small_prime_lane_min_reuse: Self::small_prime_lane_defaults(
+                Self::SMALL_PRIME_LANE_BY_DEFAULT,
+            )
+            .1,
             row_reuse: None,
             shared_coefficients: true,
             sparse_high_degree: true,
@@ -464,7 +492,7 @@ pub struct SigF4Options {
     /// #945 prototype: reduce each batch in `u32` delayed-reduction lanes
     /// ([`crate::linalg::lane`]) when the field is a prime below
     /// [`crate::linalg::lane::MAX_LANE_PRIME`]; ignored otherwise. Every row is unchanged.
-    /// Off by default.
+    /// Off by default ([`SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT`]).
     pub small_prime_lane: bool,
     /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
     /// together, known before any row is converted. `0`, the default, admits every batch.
@@ -494,7 +522,10 @@ impl Default for SigF4Options {
             workers: 1,
             parallel_cascade: false,
             max_live_bytes: Some(crate::grobner::F4Options::default().limits.max_live_bytes),
-            small_prime_lane: false,
+            small_prime_lane: SignatureTuning::small_prime_lane_defaults(
+                SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT,
+            )
+            .0,
             lane_min_entries: 0,
             #[cfg(any(test, feature = "research-sigf4"))]
             research: SignatureResearch::default(),
