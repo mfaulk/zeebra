@@ -2143,11 +2143,19 @@ mod tests {
     fn test_small_workspace_is_exact_on_maximal_and_short_rows() {
         type F7681 = PrimeFieldElement32<7681>;
         type FMax = PrimeFieldElement32<MAX_LANE_PRIME>;
-        assert!(!LaneOptions::SMALL.select::<F7681>().unwrap().needs_correction(72));
-        assert!(LaneOptions::SMALL.select::<F7681>().unwrap().needs_correction(73));
+        assert!(!LaneOptions::SMALL
+            .select::<F7681>()
+            .unwrap()
+            .needs_correction(72));
+        assert!(LaneOptions::SMALL
+            .select::<F7681>()
+            .unwrap()
+            .needs_correction(73));
         for columns in [40, 72, 73, 200] {
             edge_rows_agree(
-                LaneOptions::SMALL.select::<PrimeFieldElement32::<13>>().unwrap(),
+                LaneOptions::SMALL
+                    .select::<PrimeFieldElement32<13>>()
+                    .unwrap(),
                 columns,
             );
             edge_rows_agree(LaneOptions::SMALL.select::<Zp31>().unwrap(), columns);
