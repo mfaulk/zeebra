@@ -31,6 +31,10 @@
 //! `FglmOptions::dependence_workers`, each asserted to return the first one's lex basis and
 //! counters, with the stage's clock.
 //!
+//! The count also reports the teams a per-product team forms over the call at 8 and 16 workers
+//! (#1845), by the library's gates restated here, and what an empty team of that size costs to
+//! spawn and join.
+//!
 //! A row is named by its variable count, as `docs/research/m41-f-conversion-ladder.md` names it:
 //! `13` is Katsura in 13 variables, `D = 4,096`. `--workers` sets the team that builds the
 //! operators, which is not the stage under count.
@@ -94,6 +98,90 @@ struct TwoPhase {
     multiples: Vec<F>,
     residue: Vec<F>,
     combination: Vec<F>,
+}
+
+/// The library's gate: cells of one product a team member is worth
+/// (`fglm::wiedemann::CELLS_PER_WORKER`).
+const CELLS_PER_WORKER: usize = 50_000;
+
+/// The teams a dependence stage forms when each product spawns its own (#1845), by the gates
+/// of `IncrementalSpan::on_team` and `MultiplicationOperator::apply_on` restated.
+struct Formations {
+    workers: usize,
+    /// Teams of two or more members, and the threads they spawn (a team's caller is a member).
+    teams: u64,
+    threads: u64,
+    /// Reductions that formed at least one team.
+    reductions: u64,
+}
+
+impl Formations {
+    fn new(workers: usize) -> Self {
+        Self {
+            workers,
+            teams: 0,
+            threads: 0,
+            reductions: 0,
+        }
+    }
+
+    fn members(&self, cells: usize) -> usize {
+        let available = std::thread::available_parallelism().map_or(1, usize::from);
+        self.workers
+            .min(available)
+            .min(cells / CELLS_PER_WORKER)
+            .max(1)
+    }
+
+    fn team(&mut self, members: usize) -> bool {
+        if members > 1 {
+            self.teams += 1;
+            self.threads += members as u64 - 1;
+        }
+        members > 1
+    }
+
+    /// One candidate: the operator application over `operator_cells` (zero for the identity),
+    /// then the reduction against `rank` rows holding `span_cells`.
+    fn candidate(&mut self, operator_cells: usize, rank: usize, span_cells: usize) {
+        let mut formed = self.team(self.members(operator_cells));
+        let members = self.members(span_cells);
+        if members > 1 {
+            let panels = (rank * rank / (5 * CELLS_PER_WORKER)).isqrt().clamp(1, 8);
+            for panel in 0..panels - 1 {
+                let (start, end) = (panel * rank / panels, (panel + 1) * rank / panels);
+                let blocks = members
+                    .min((end - start) * (rank - end) / CELLS_PER_WORKER)
+                    .clamp(1, (rank - end).max(1));
+                self.team(blocks);
+            }
+            // The update: one block a member on a span past the gate.
+            self.team(members);
+            formed = true;
+        }
+        self.reductions += u64::from(formed);
+    }
+}
+
+/// Microseconds to spawn and join an empty team of `members`, the caller included: the median of
+/// 2,001 teams.
+fn empty_team_micros(members: usize) -> f64 {
+    let mut samples: Vec<Duration> = (0..2_001)
+        .map(|_| {
+            let start = Instant::now();
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = (1..members)
+                    .map(|index| scope.spawn(move || std::hint::black_box(index)))
+                    .collect();
+                for handle in handles {
+                    handle.join().expect("an empty member does not panic");
+                }
+            });
+            start.elapsed()
+        })
+        .collect();
+    samples.sort();
+    samples[samples.len() / 2].as_secs_f64() * 1e6
 }
 
 #[derive(Default)]
@@ -338,6 +426,7 @@ fn count<const N: usize>(workers: usize) {
     let mut seen: MonomialSet<N> = MonomialSet::from_iter([Monomial::one()]);
     frontier.push((Reverse(ByTarget(Monomial::one())), None));
     let (mut considered, mut pruned, mut dependent, mut independent) = (0usize, 0, 0, 0);
+    let mut formations = [Formations::new(8), Formations::new(16)];
 
     let walk = Instant::now();
     while let Some((Reverse(ByTarget(monomial)), origin)) = frontier.pop() {
@@ -357,6 +446,13 @@ fn count<const N: usize>(workers: usize) {
         clocks.product += start.elapsed();
         clocks.vector_nonzeros += vector.iter().filter(|value| !value.is_zero()).count() as u64;
         clocks.reductions += 1;
+        let operator_cells = origin.map_or(0, |(variable, _)| {
+            let operator = algebra.operator(variable);
+            operator.stored_cells() + operator.standard_columns()
+        });
+        for formation in &mut formations {
+            formation.candidate(operator_cells, span.accepted(), span.stored_cells());
+        }
 
         let start = Instant::now();
         let outcome = span.reduce(&vector);
@@ -491,6 +587,20 @@ fn count<const N: usize>(workers: usize) {
             bound,
             seconds(shipped_stage) / bound,
             seconds(shipped_stage),
+        );
+    }
+    for formation in &formations {
+        let micros = empty_team_micros(formation.workers);
+        println!(
+            "per-product teams at {} workers: teams={} threads_spawned={} reductions_with_a_team={} \
+             of {} teams_per_such_reduction={:.2} empty_team_us={micros:.1} formation_estimate_s={:.3}",
+            formation.workers,
+            formation.teams,
+            formation.threads,
+            formation.reductions,
+            clocks.reductions,
+            formation.teams as f64 / formation.reductions.max(1) as f64,
+            formation.teams as f64 * micros / 1e6,
         );
     }
     println!(
