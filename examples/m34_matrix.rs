@@ -2241,6 +2241,11 @@ fn print_reply(mut fields: Vec<(&'static str, Json)>, started: Instant) {
         peak_resident_bytes().map(Json::int).unwrap_or(Json::Null),
     ));
     fields.push(("main_ns", Json::nanos(started.elapsed())));
+    let count: Vec<String> = zeebra::grobner::sigf4::signature::COMPACTION
+        .iter()
+        .map(|c| c.load(std::sync::atomic::Ordering::Relaxed).to_string())
+        .collect();
+    eprintln!("compaction-count [{}]", count.join(","));
     println!("{}", Json::object(fields).to_json().replace('\n', ""));
 }
 
