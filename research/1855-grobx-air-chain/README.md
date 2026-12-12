@@ -23,3 +23,21 @@ taskset -c 40-55 python3 tools/external/point_pipeline.py run --arm <grobx|zeebr
     --rss-mib 65536 --tier discovery --grobx <grobx-driver> --zeebra <m34_matrix> \
     --msolve <msolve> --roots <flint-primitives-driver> --scratch <dir>
 ```
+
+## The route reads (#1895)
+
+Added the same day, with the same two binaries (built at `28f72318`), development reads on CPUs
+40-55 (`taskset -c 40` at one worker, `40-47` at eight), one attempt each.
+
+- `routes-basis.jsonl.gz`: eleven `m34_matrix --task gb` replies, each with a `label` naming the
+  row, the arm and the worker count. Arms: `adaptive` (the dispatcher), `adaptive --sparse-cubic`,
+  `f4` (conventional F4 forced), and forced F4 on chain 1 after nine passes of
+  `linear_generator_count --substitute`. Common flags: `--live-budget-mb 68720 --matrix-side
+  100000000 --conversion-mb 68720 --conversion-dimension 40000`; `--wall-s` 120 on chain 1 (60
+  where the label says so) and 600 on chain 2.
+- `routes-pipeline.jsonl.gz`: three `point-pipeline-v1` records at 16 workers: chain 1 on
+  `--arm zeebra --engine f4`, chain 2 on `--arm grobx`, chain 2 on `--arm zeebra --engine f4`.
+  Chain 2's input is the record job `152f76294d81` read.
+
+The `commit` a pipeline record carries is the checkout's `HEAD` when it ran (`f61c2ba5`, which
+adds only the first note to `28f72318`), not a rebuild.
