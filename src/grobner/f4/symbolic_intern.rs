@@ -1614,6 +1614,9 @@ thread_local! {
 /// too ([`armed_deadline`], #1867).
 ///
 pub(crate) fn arm_deadline(armed: Option<(Instant, Duration)>) {
+    if armed.is_none() && DEADLINE.get().is_some() {
+        super::parallel::unwatch();
+    }
     DEADLINE.set(armed);
 }
 
