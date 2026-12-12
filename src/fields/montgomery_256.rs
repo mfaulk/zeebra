@@ -260,13 +260,18 @@ fn add_x86_64(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIM
     use core::arch::x86_64::{_addcarry_u64, _subborrow_u64};
     let mut sum = [0u64; LIMBS];
     let mut carry = 0u8;
-    for i in 0..LIMBS {
-        carry = _addcarry_u64(carry, a[i], b[i], &mut sum[i]);
-    }
     let mut reduced = [0u64; LIMBS];
     let mut borrow = 0u8;
-    for i in 0..LIMBS {
-        borrow = _subborrow_u64(borrow, sum[i], p[i], &mut reduced[i]);
+    // SAFETY: both intrinsics are in the x86-64 baseline and have no precondition. They are
+    // `unsafe fn` at the crate's minimum Rust version and safe in later ones, hence the `allow`.
+    #[allow(unused_unsafe)]
+    unsafe {
+        for i in 0..LIMBS {
+            carry = _addcarry_u64(carry, a[i], b[i], &mut sum[i]);
+        }
+        for i in 0..LIMBS {
+            borrow = _subborrow_u64(borrow, sum[i], p[i], &mut reduced[i]);
+        }
     }
     let below = carry == 0 && borrow != 0;
     let mut out = [0u64; LIMBS];
