@@ -207,6 +207,11 @@ impl<F: FiniteField> MultiplicationOperator<F> {
             self.dimension(),
             "coordinate vector has wrong dimension"
         );
+        // Before the blocks are cut: cutting them walks every column, which on a sparse operator
+        // costs about what the product does (#1864).
+        if workers <= 1 {
+            return self.apply(v);
+        }
         let blocks = self.transpose_blocks(workers);
         if blocks.len() <= 1 {
             return self.apply(v);
