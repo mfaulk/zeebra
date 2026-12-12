@@ -1,0 +1,122 @@
+diff --git a/examples/m34_matrix.rs b/examples/m34_matrix.rs
+index 3023394c..bd2d53b7 100644
+--- a/examples/m34_matrix.rs
++++ b/examples/m34_matrix.rs
+@@ -2241,6 +2241,11 @@ fn print_reply(mut fields: Vec<(&'static str, Json)>, started: Instant) {
+         peak_resident_bytes().map(Json::int).unwrap_or(Json::Null),
+     ));
+     fields.push(("main_ns", Json::nanos(started.elapsed())));
++    let count: Vec<String> = zeebra::grobner::sigf4::signature::COMPACTION
++        .iter()
++        .map(|c| c.load(std::sync::atomic::Ordering::Relaxed).to_string())
++        .collect();
++    eprintln!("compaction-count [{}]", count.join(","));
+     println!("{}", Json::object(fields).to_json().replace('\n', ""));
+ }
+ 
+diff --git a/src/grobner/sigf4/signature.rs b/src/grobner/sigf4/signature.rs
+index ce3582e7..22ecf998 100644
+--- a/src/grobner/sigf4/signature.rs
++++ b/src/grobner/sigf4/signature.rs
+@@ -2,6 +2,17 @@
+ //! comparison and an index tie-break, and `S | T` is monomial divisibility at equal index.
+ 
+ use std::cmp::Ordering;
++use std::sync::atomic::{AtomicU64, Ordering as Atomic};
++
++/// #1874's count, a measuring commit: 0 `end_round` ns over every bucket, 1 its ns in buckets
++/// that held a mark, 2 buckets compacted, 3 entries passed, 4 entries removed, 5 rounds;
++/// 6 ns, 7 calls, 8 entries passed, 9 removed of `admit`'s compaction inside a round;
++/// 10 to 13 the same outside a round (the serial loop's inserts and the zero rows').
++pub static COMPACTION: [AtomicU64; 14] = [const { AtomicU64::new(0) }; 14];
++
++fn tally(k: usize, n: u64) {
++    COMPACTION[k].fetch_add(n, Atomic::Relaxed);
++}
+ 
+ pub use crate::grobner::divmask::fixed_mask as mask;
+ use crate::{grobner::divmask::rejects, poly::MonomialOrder, Monomial};
+@@ -321,6 +332,7 @@ fn first_hit(
+ pub struct SyzygyStore<const N: usize> {
+     buckets: Vec<Bucket<N>>,
+     len: usize,
++    in_round: bool,
+ }
+ 
+ impl<const N: usize> SyzygyStore<N> {
+@@ -328,6 +340,7 @@ impl<const N: usize> SyzygyStore<N> {
+         Self {
+             buckets: vec![Bucket::default(); indices],
+             len: 0,
++            in_round: false,
+         }
+     }
+ 
+@@ -342,6 +355,7 @@ impl<const N: usize> SyzygyStore<N> {
+         Self {
+             buckets: vec![bucket; indices],
+             len: 0,
++            in_round: false,
+         }
+     }
+ 
+@@ -410,6 +424,7 @@ impl<const N: usize> SyzygyStore<N> {
+     /// #1806: opens a round. The entries stored now are the ones [`Self::covering_in_round`]
+     /// and [`Self::insert_in_round`] do not read.
+     pub fn begin_round(&mut self) {
++        self.in_round = true;
+         for bucket in &mut self.buckets {
+             debug_assert!(bucket.dead.is_empty(), "the last round was not ended");
+             bucket.old = bucket.masks.len();
+@@ -534,10 +549,19 @@ impl<const N: usize> SyzygyStore<N> {
+     /// #1874: closes a round. Removes the entries it marked dropped, keeping the others in
+     /// order, and updates the level index.
+     pub fn end_round(&mut self) {
++        self.in_round = false;
++        tally(5, 1);
++        let whole = std::time::Instant::now();
++        self.end_round_counted();
++        tally(0, whole.elapsed().as_nanos() as u64);
++    }
++
++    fn end_round_counted(&mut self) {
+         for bucket in &mut self.buckets {
+             if bucket.dead.is_empty() {
+                 continue;
+             }
++            let marked = std::time::Instant::now();
+             let before = bucket.masks.len();
+             let first = 64 * bucket.dead.iter().position(|&w| w != 0).unwrap_or(0);
+             let mut kept = first;
+@@ -567,6 +591,10 @@ impl<const N: usize> SyzygyStore<N> {
+             bucket.old -= before - kept;
+             bucket.dead.clear();
+             bucket.compact_levels();
++            tally(1, marked.elapsed().as_nanos() as u64);
++            tally(2, 1);
++            tally(3, (before - first) as u64);
++            tally(4, (before - kept) as u64);
+         }
+     }
+ 
+@@ -591,7 +619,11 @@ impl<const N: usize> SyzygyStore<N> {
+             |k| divides(&s.mono, &bucket.monos[from + k]),
+             &mut work.sweep,
+         );
++        let base = if self.in_round { 6 } else { 10 };
+         if let Some(first) = first.map(|k| from + k) {
++            let compacting = std::time::Instant::now();
++            tally(base + 1, 1);
++            tally(base + 2, (before - first) as u64);
+             work.sweep.masks += (before - first - 1) as u64;
+             let indexed = bucket.levels.is_some();
+             let mut kept = first;
+@@ -622,6 +654,8 @@ impl<const N: usize> SyzygyStore<N> {
+             bucket.old -= old_dropped;
+             self.len -= before - kept;
+             work.dropped += (before - kept) as u64;
++            tally(base, compacting.elapsed().as_nanos() as u64);
++            tally(base + 3, (before - kept) as u64);
+         }
+         work.kept += 1;
+         bucket.masks.push(m);
