@@ -1,8 +1,8 @@
-# Square roots over the 4-limb fields: three exponentiations in place of five (#1894)
+# Square roots over the 4-limb fields: one exponentiation in place of five (#1894)
 
-**Verdict:** adopted: Tonelli-Shanks now takes `a^m` and `a^((m+1)/2)` from one exponentiation and tests a non-residue candidate through the `z^m` it needs anyway. `sqrt` is 1.6 times faster on BN254 Fr and BLS12-381 Fr with the same roots and the same rng draws, and stands at 2.5 times `ark-ff` where it stood at 3.9. #1894's gate of 1.5 needs the 2-Sylow generator kept between calls, which is not done.
+**Verdict:** adopted: `sqrt` on BN254 Fr and BLS12-381 Fr is 1.22 and 1.27 times `ark-ff`, where it stood at 3.9, which meets #1894's gate of 1.5. Two changes: Tonelli-Shanks takes `a^m` and `a^((m+1)/2)` from one exponentiation, and the wide fields keep a generator of the 2-Sylow subgroup as a compile-time constant. The second stops `sqrt` drawing on its rng on those fields.
 
-**Status:** development read, 2026-12-12. #1894 stays open for the cached generator.
+**Status:** development reads, 2026-12-12.
 
 **Measured at:** `ed8318e69cec4769360d5dd11bac3518a5a2b05c` against a base built at
 `825111ec5a437a7c36a8b8026065e95f7b693d5e` (same field sources as the change's parent). Bench host,
@@ -10,7 +10,7 @@
 processes per arm. Record:
 [`research/1894-sqrt-exponentiations/`](../../research/1894-sqrt-exponentiations/README.md).
 
-## Result
+## First step: three exponentiations in place of five
 
 `examples/field_vs_arkworks.rs`, the `sqrt` row (operands are squares, so both arms run the whole
 algorithm). Median over three processes.
@@ -22,7 +22,7 @@ algorithm). Median over three processes.
 
 `pow`, `mul` and `inverse` read within 1% of the base in the same processes.
 
-## What changed
+## What the first step changed
 
 With `q - 1 = 2^s * m`, a call on a square used about five exponentiations of 8 µs each:
 
@@ -36,11 +36,31 @@ So five became three. The same candidates are accepted in the same order, so the
 rng's position after the call are what they were; a test holds `sqrt` to the earlier algorithm on
 five fields.
 
+## The generator as a constant
+
+**Measured at:** `934f942078988bf75245de150e4644b2ffd0db85` against its base
+`5ea457bc2eb84c90ce963a31490c416aa980d016` (`main`), same host and conditions as above, three
+processes per arm. Files: `raw-sylow/` in the record.
+
+| Field | Base | Constant generator | New / base | Zeebra / ark, base | Zeebra / ark, new |
+|---|--:|--:|--:|--:|--:|
+| BN254 Fr | 24.36 µs | 11.94 µs | 0.49 | 2.48 | 1.22 |
+| BLS12-381 Fr | 29.00 µs | 14.79 µs | 0.51 | 2.48 | 1.27 |
+
+`pow`, `mul` and `inverse` read within 2% of the base in the same processes.
+
+`KnownOrder::two_sylow_generator` is a hook with default `None`. The 4- and 6-limb prime fields
+return `z^m` for the least non-residue `z` from 2, computed by a `const fn` per modulus
+(`montgomery_256::two_sylow_generator`), so there is no cache and no `'static` bound. With it a
+call is one exponentiation and the correction loop.
+
+What a caller sees change on those fields: `sqrt` draws nothing from its rng, and it may return
+the other of the two roots. A test holds it to the earlier algorithm up to sign, and to an
+untouched rng. Fields without the hook (word-size primes, extensions) are held to the earlier
+root and rng position exactly, as before.
+
 ## What is left
 
-- **The generator.** `ark-ff` reads `z^m` from its field constants and spends one exponentiation
-  where Zeebra spends three. Keeping it per field takes a cache keyed by type, and Zeebra's field
-  traits carry no `'static` bound to key one on, so that is an API decision. A cached generator
-  would also stop a two-adic field's `sqrt` from drawing on the rng at all, which changes what a
-  seeded caller sees downstream.
+- **Word-size and extension fields** still search for a non-residue on every call. Their
+  exponentiations are short, and none has a `sqrt` row against a comparand.
 - **`pow`** is 1.30 times `ark-ff` on x86-64 (#1392), and every exponentiation here pays it.

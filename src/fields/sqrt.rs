@@ -48,6 +48,8 @@ pub fn legendre_symbol<F: KnownOrder>(a: &F) -> i8 {
 /// The rng draws only to find a quadratic non-residue, and only when the correction loop runs at
 /// all: over a field with `q = 3 (mod 4)` — where `s = 1` and the root is just `a^((q+1)/4)` — and
 /// over a field of characteristic two, no random element is consumed.
+/// Nor over a field that keeps [`KnownOrder::two_sylow_generator`] (#1894), where the call is one
+/// exponentiation and the loop.
 pub(crate) fn sqrt<F: KnownOrder, R: RngCore + CryptoRng>(a: &F, rng: &mut R) -> Option<F> {
     if a.is_zero() {
         return Some(F::zero());
@@ -79,15 +81,19 @@ pub(crate) fn sqrt<F: KnownOrder, R: RngCore + CryptoRng>(a: &F, rng: &mut R) ->
     // `c` generates the 2-Sylow subgroup, which is where the correction factors come from: `z^m`
     // for a non-residue z. A candidate is tested through its own `z^m`, whose `2^(s-1)`-th power
     // is `z^((q-1)/2)`, so accepting one costs s - 1 squarings and not a second exponentiation.
-    let mut c = loop {
-        let candidate = F::random(rng);
-        if candidate.is_zero() {
-            continue;
-        }
-        let power = candidate.pow_limbs(&m);
-        if !repeated_squaring(power, s - 1).is_one() {
-            break power;
-        }
+    // A field that keeps a generator as a constant skips the search and the rng (#1894).
+    let mut c = match F::two_sylow_generator() {
+        Some(generator) => generator,
+        None => loop {
+            let candidate = F::random(rng);
+            if candidate.is_zero() {
+                continue;
+            }
+            let power = candidate.pow_limbs(&m);
+            if !repeated_squaring(power, s - 1).is_one() {
+                break power;
+            }
+        },
     };
     let mut exponent = s;
 
@@ -327,16 +333,27 @@ mod tests {
             for a in [x, x * x] {
                 let mut ours = StdRng::seed_from_u64(seed + trial as u64);
                 let mut theirs = StdRng::seed_from_u64(seed + trial as u64);
-                assert_eq!(
-                    a.sqrt(&mut ours),
-                    sqrt_reference(&a, &mut theirs),
-                    "sqrt({a})"
-                );
-                assert_eq!(
-                    ours.next_u64(),
-                    theirs.next_u64(),
-                    "rng position after sqrt({a})"
-                );
+                let (root, reference) = (a.sqrt(&mut ours), sqrt_reference(&a, &mut theirs));
+                if F::two_sylow_generator().is_none() {
+                    assert_eq!(root, reference, "sqrt({a})");
+                    assert_eq!(
+                        ours.next_u64(),
+                        theirs.next_u64(),
+                        "rng position after sqrt({a})"
+                    );
+                } else {
+                    // A field with a constant generator returns either root and draws nothing.
+                    assert!(
+                        root == reference || root == reference.map(|r| -r),
+                        "sqrt({a})"
+                    );
+                    let mut untouched = StdRng::seed_from_u64(seed + trial as u64);
+                    assert_eq!(
+                        ours.next_u64(),
+                        untouched.next_u64(),
+                        "sqrt({a}) drew on the rng"
+                    );
+                }
             }
         }
     }
@@ -348,5 +365,16 @@ mod tests {
         agrees_with_the_reference::<Zp65537>(61, 40);
         agrees_with_the_reference::<Bn254Fr>(67, 10);
         agrees_with_the_reference::<F13x4>(71, 40);
+    }
+
+    /// #1894: the 4-limb fields carry a generator of their 2-Sylow subgroup and the word-size
+    /// fields do not; the carried one has order exactly `2^s`.
+    #[test]
+    fn test_the_wide_fields_carry_a_two_sylow_generator() {
+        assert!(Zp65537::two_sylow_generator().is_none());
+        assert!(F13x4::two_sylow_generator().is_none());
+        let (s, _) = two_adic_decomposition(Bn254Fr::order_limbs());
+        let g = Bn254Fr::two_sylow_generator().expect("a constant");
+        assert_eq!(repeated_squaring(g, s - 1), -Bn254Fr::one());
     }
 }
