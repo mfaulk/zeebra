@@ -98,6 +98,8 @@ enum Arm {
     /// #1843's small-prime lane under its reuse rule, with #1840's interreduction lane: what
     /// `SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT` would ship, read before it does.
     SmallLane,
+    /// #1874: the pair loop on the team, read before `SignatureTuning::pairs_team` is a default.
+    PairsTeam,
 }
 
 fn options(engine: GradedEngine, workers: usize, limits: F4Limits, arm: Arm) -> F4Options {
@@ -129,6 +131,9 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, arm: Arm) -> 
             options.signature.small_prime_lane_min_reuse =
                 SignatureTuning::SMALL_PRIME_LANE_MIN_REUSE;
             options.signature.interreduction_lane = true;
+        }
+        if arm == Arm::PairsTeam {
+            options.signature.pairs_team = true;
         }
         return options;
     }
@@ -977,6 +982,41 @@ fn test_the_small_lane_rule_keeps_every_basis_on_the_quick_corpus() {
     );
     assert!(basis.is_ok());
     assert!(sig.lane_batches > 0, "{} batches", sig.batches);
+}
+
+/// #1874: with the pair loop on the team, the quick tier still returns conventional F4's basis on
+/// every row at 1 and 4 workers, so no digest moves with the switch.
+#[test]
+fn test_the_pairs_team_keeps_every_basis_on_the_quick_corpus() {
+    let rows = sweep(Quick, None, Arm::PairsTeam);
+    assert!(rows.len() >= 80, "{} rows", rows.len());
+    for row in &rows {
+        assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
+    }
+    // The arm is live: the options the dispatcher hands the signature engine read blocks on a team.
+    let adaptive = options(
+        GradedEngine::Adaptive,
+        4,
+        F4Limits::default(),
+        Arm::PairsTeam,
+    );
+    let system = katsura::<7, Zp32003>();
+    let (basis, sig) = sig_f4_reported(
+        &system,
+        GREVLEX,
+        &signature_options::<Zp32003>(&adaptive, 4),
+    );
+    assert!(basis.is_ok());
+    assert!(sig.pairs_team_blocks > 0, "{} batches", sig.batches);
+}
+
+/// #1874: the same on the nightly tier.
+#[test]
+#[ignore = "about a minute optimized; run by hand before the pair loop's default changes"]
+fn test_the_pairs_team_keeps_every_basis_on_the_nightly_corpus() {
+    for row in &sweep(Nightly, None, Arm::PairsTeam) {
+        assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
+    }
 }
 
 /// #1843: the same on the nightly tier, which holds Noon-4 to Noon-7 and dense MQ at GF(32003).
