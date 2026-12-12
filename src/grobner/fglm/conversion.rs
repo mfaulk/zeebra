@@ -26,9 +26,10 @@ use crate::{
         f4::StageClock,
         fglm::{
             checkpoint::Session,
+            dependence_team::{on_team, TeamStage},
             incremental_span::IncrementalSpan,
+            multiplication::MultiplicationOperator,
             statistics::{FglmMemory, FglmStatistics},
-            wiedemann::product_workers,
             ConversionStrategy, FglmControl, FglmError, FglmOptions, FglmStage, QuotientAlgebra,
             QuotientStatistics, SAFE_POINT_STRIDE,
         },
@@ -331,9 +332,105 @@ fn convert<const N: usize, F: FiniteField>(
         return Err(stop);
     }
 
-    let mut span = IncrementalSpan::on_team(dimension, options.dependence_workers);
+    let operators: Vec<&MultiplicationOperator<F>> =
+        (0..N).map(|variable| algebra.operator(variable)).collect();
+    on_team(&operators, dimension, options.dependence_workers, |team| {
+        let stage = match team {
+            Some(team) => Stage::Team(team),
+            None => Stage::Serial {
+                algebra: &algebra,
+                span: IncrementalSpan::new(dimension),
+                accepted: Vec::new(),
+                vector: Vec::new(),
+            },
+        };
+        classical_walk(&algebra, control, statistics, scalar, &walk, stage)
+    })
+}
+
+/// The classical walk's dependence stage: the serial form, or the one on a team that
+/// [`FglmOptions::dependence_workers`] asks for.
+enum Stage<'a, 't, const N: usize, F: FiniteField> {
+    Serial {
+        algebra: &'a QuotientAlgebra<N, F>,
+        span: IncrementalSpan<F>,
+        /// The quotient vectors of the accepted monomials.
+        accepted: Vec<Vec<F>>,
+        /// The candidate under reduction.
+        vector: Vec<F>,
+    },
+    Team(&'a mut TeamStage<'t, F>),
+}
+
+impl<const N: usize, F: FiniteField> Stage<'_, '_, N, F> {
+    /// Takes the quotient vector of `origin`'s monomial as the candidate.
+    fn form(&mut self, one: impl FnOnce() -> Vec<F>, origin: Origin) {
+        match (self, origin) {
+            (Self::Serial { vector, .. }, Origin::Identity) => *vector = one(),
+            (
+                Self::Serial {
+                    algebra,
+                    accepted,
+                    vector,
+                    ..
+                },
+                Origin::Multiple {
+                    variable,
+                    accepted: index,
+                },
+            ) => *vector = algebra.multiply_by_variable(variable, &accepted[index]),
+            (Self::Team(team), Origin::Identity) => team.load(one()),
+            (Self::Team(team), Origin::Multiple { variable, accepted }) => {
+                team.multiply(variable, accepted);
+            }
+        }
+    }
+
+    /// Whether the candidate lies in the span of the accepted vectors.
+    fn reduce(&mut self) -> bool {
+        match self {
+            // The register-based form: the walk runs this `D + |G|` times, and the
+            // value-returning `reduce` would allocate a `D`-cell residue and an `r`-cell
+            // combination on every one of them for data that lives until the next call.
+            Self::Serial { span, vector, .. } => span.reduce_in_place(vector),
+            Self::Team(team) => team.reduce(),
+        }
+    }
+
+    /// Accepts the candidate the last [`Self::reduce`] found independent.
+    fn accept(&mut self) {
+        match self {
+            Self::Serial {
+                span,
+                accepted,
+                vector,
+                ..
+            } => {
+                span.insert_scratch();
+                accepted.push(std::mem::take(vector));
+            }
+            Self::Team(team) => team.accept(),
+        }
+    }
+
+    fn with_span<T>(&self, read: impl FnOnce(&IncrementalSpan<F>) -> T) -> T {
+        match self {
+            Self::Serial { span, .. } => read(span),
+            Self::Team(team) => team.with_span(read),
+        }
+    }
+}
+
+/// The walk over the target order's monomials, from the first candidate to the sorted relations.
+fn classical_walk<const N: usize, F: FiniteField>(
+    algebra: &QuotientAlgebra<N, F>,
+    control: &FglmControl<'_>,
+    statistics: &mut FglmStatistics,
+    scalar: std::time::Duration,
+    walk: &StageClock,
+    mut stage: Stage<'_, '_, N, F>,
+) -> Result<Vec<MultivariatePolynomial<N, F>>, FglmError> {
     let mut accepted_monomials: Vec<Monomial<N>> = Vec::new();
-    let mut accepted_vectors: Vec<Vec<F>> = Vec::new();
     let mut relations: Vec<MultivariatePolynomial<N, F>> = Vec::new();
     let mut leading: Vec<Monomial<N>> = Vec::new();
 
@@ -345,7 +442,7 @@ fn convert<const N: usize, F: FiniteField>(
         // Safe point every `SAFE_POINT_STRIDE` candidates. The first was polled above.
         if statistics.candidates_considered % SAFE_POINT_STRIDE == SAFE_POINT_STRIDE - 1 {
             if let Err(stop) = control.poll(FglmStage::ClassicalWalk) {
-                statistics.span_row_operations = span.row_operations();
+                statistics.span_row_operations = stage.with_span(IncrementalSpan::row_operations);
                 statistics.timings.dependence = scalar + walk.elapsed();
                 return Err(stop);
             }
@@ -360,38 +457,20 @@ fn convert<const N: usize, F: FiniteField>(
             continue;
         }
 
-        let vector = match origin {
-            Origin::Identity => algebra.one(),
-            Origin::Multiple { variable, accepted } if options.dependence_workers > 1 => {
-                let operator = algebra.operator(variable);
-                let cells = operator.stored_cells() + operator.standard_columns();
-                let members = product_workers(options.dependence_workers, cells);
-                operator.apply_on(&accepted_vectors[accepted], members)
-            }
-            Origin::Multiple { variable, accepted } => {
-                algebra.multiply_by_variable(variable, &accepted_vectors[accepted])
-            }
-        };
-
-        // The register-based form: the walk runs this `D + |G|` times, and the value-returning
-        // `reduce` would allocate a `D`-cell residue and an `r`-cell combination on every one of
-        // them for data that lives until the next call. The candidate's own vector above is still
-        // an allocation per candidate, and a dependent one still builds a polynomial — this
-        // removes the dependence test's two, not every allocation in the loop.
-        if span.reduce_in_place(&vector) {
+        // The candidate's own vector is an allocation per candidate, and a dependent one builds
+        // a polynomial; the dependence test itself allocates nothing on the serial stage.
+        stage.form(|| algebra.one(), origin);
+        if stage.reduce() {
             statistics.candidates_dependent += 1;
-            relations.push(relation(
-                monomial,
-                span.scratch_combination(),
-                &accepted_monomials,
-            ));
+            relations.push(stage.with_span(|span| {
+                relation(monomial, span.scratch_combination(), &accepted_monomials)
+            }));
             leading.push(monomial);
         } else {
             statistics.candidates_independent += 1;
-            span.insert_scratch();
+            stage.accept();
             let accepted = accepted_monomials.len();
             accepted_monomials.push(monomial);
-            accepted_vectors.push(vector);
 
             for variable in 0..N {
                 let child = monomial * Monomial::univariate(variable, 1);
@@ -411,7 +490,7 @@ fn convert<const N: usize, F: FiniteField>(
     // not R/I, which is why `fglm_to_lex_checked` exists and why this is a `debug_assert`.
     debug_assert_eq!(
         accepted_monomials.len(),
-        dimension,
+        algebra.dimension(),
         "the walk accepted a number of monomials other than the quotient dimension"
     );
 
@@ -422,7 +501,7 @@ fn convert<const N: usize, F: FiniteField>(
     });
 
     statistics.target_basis_elements = relations.len();
-    statistics.span_row_operations = span.row_operations();
+    statistics.span_row_operations = stage.with_span(IncrementalSpan::row_operations);
     statistics.timings.dependence = scalar + walk.elapsed();
     Ok(relations)
 }
@@ -1610,9 +1689,12 @@ mod tests {
                 let (lex, statistics, spawned) = run(workers, 1);
                 assert_eq!(lex, serial, "{name}, {workers} workers");
                 assert_eq!(statistics, serial_statistics, "{name}, {workers} workers");
-                if available_parallelism() > 1 {
-                    assert!(spawned > 0, "{name}, {workers} workers spawned nothing");
-                }
+                // #1845: one team for the call, not one a product.
+                assert_eq!(
+                    spawned,
+                    workers.min(available_parallelism()) - 1,
+                    "{name}, {workers} workers"
+                );
             }
             let (lex, statistics, spawned) = run(16, CELLS_PER_WORKER);
             assert_eq!(
@@ -1629,6 +1711,71 @@ mod tests {
             "not-shape",
             &parse(&["x^2 - 1", "y^2 - 1", "z - 1"], ["x", "y", "z"]),
         );
+    }
+
+    // #1845: at 1, 2 and 8 dependence workers the classical walk and the routed conversion
+    // return the default route's lex basis on every fixture, the walk on at most one team.
+    #[test]
+    fn test_the_dependence_team_returns_the_default_routes_basis() {
+        use crate::grobner::{
+            benchmark_systems::{eco, reimer},
+            f4::options::available_parallelism,
+            fglm::{
+                wiedemann::{CellsPerWorker, CELLS_PER_WORKER},
+                BorderBatch,
+            },
+        };
+        use crate::util::team::census::Census;
+
+        fn check<const N: usize>(name: &str, generators: &[MultivariatePolynomial<N, F>]) {
+            let order = MonomialOrder::GradedReverseLexicographic;
+            let source = f4(generators, order).expect("within limits");
+            let (default, _) =
+                fglm_to_lex_with_options(&source, order, &FglmOptions::recommended())
+                    .expect("convertible");
+            let routed = FglmOptions::recommended().conversion_strategy;
+            for gate in [1, CELLS_PER_WORKER] {
+                let _gate = CellsPerWorker::set(gate);
+                for workers in [1, 2, 8] {
+                    for strategy in [ConversionStrategy::Classical, routed] {
+                        let options = FglmOptions {
+                            conversion_strategy: strategy,
+                            border_batch: BorderBatch::recommended().with_workers(1),
+                            ..FglmOptions::recommended()
+                        }
+                        .with_dependence_workers(workers);
+                        let census = Census::arm(Duration::ZERO);
+                        let (lex, _) = fglm_to_lex_with_options(&source, order, &options)
+                            .expect("convertible");
+                        assert_eq!(lex, default, "{name}, {workers} workers, {strategy:?}");
+                        if strategy == ConversionStrategy::Classical {
+                            assert!(
+                                census.spawned() < workers.min(available_parallelism()),
+                                "{name}, {workers} workers spawned {}",
+                                census.spawned()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        check("katsura-4", &katsura::<4, F>());
+        check("katsura-5", &katsura::<5, F>());
+        check("katsura-6", &katsura::<6, F>());
+        check("katsura-7", &katsura::<7, F>());
+        check("cyclic-5", &cyclic::<5, F>());
+        check("eco-5", &eco::<5, F>());
+        check("reimer-3", &reimer::<3, F>());
+        check(
+            "planted",
+            &planted::<3, F>(&[F::new(3), F::new(5), F::new(7)]),
+        );
+        check(
+            "not-shape",
+            &parse(&["x^2 - 1", "y^2 - 1", "z - 1"], ["x", "y", "z"]),
+        );
+        check("not-radical", &parse(&["x^2", "x*y", "y^3"], ["x", "y"]));
     }
 }
 
