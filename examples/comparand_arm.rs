@@ -206,6 +206,10 @@ fn run(args: &Args) -> (Option<Json>, Attempt) {
         std::env::temp_dir().join(format!("comparand-arm-{}", std::process::id()))
     });
     let done = attempt(args.arm, &binary(args), &work_dir, &instance, &limits);
+    // A basis written as text can be gigabytes, and the default directory is often a tmpfs.
+    if args.work_dir.is_none() {
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
     (Some(record), done)
 }
 
@@ -304,5 +308,37 @@ mod tests {
             None,
         ];
         assert_eq!(words, expected);
+    }
+
+    /// The default work directory is removed after the attempt, and a named one is kept.
+    #[test]
+    fn only_a_named_work_directory_outlives_the_attempt() {
+        let record = r#"[{"schema":"corpus-instance-v1","id":"x@p31","order":"grevlex",
+            "field":{"characteristic":"2147483647","extension_degree":1,"defining_polynomial":[]},
+            "variables":["x1","x2"],"normalized_input_digest":"d",
+            "equations":[[{"exponents":[2,0],"coefficient":["3"]}],
+                         [{"exponents":[0,2],"coefficient":["1"]}]]}]"#;
+        let root = std::env::temp_dir().join(format!("comparand-arm-test-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let catalog = root.join("c.json");
+        std::fs::write(&catalog, record).unwrap();
+        let run_with = |extra: &[&str]| {
+            let mut raw = vec!["--catalog", catalog.to_str().unwrap(), "--id", "x@p31"];
+            raw.extend_from_slice(&["--arm", "msolve", "--wall-s", "5"]);
+            raw.extend_from_slice(&["--binary", "/nonexistent/msolve"]);
+            raw.extend_from_slice(extra);
+            let raw: Vec<String> = raw.iter().map(|s| s.to_string()).collect();
+            run(&parse_args(&raw).unwrap()).1
+        };
+        assert_eq!(run_with(&[]).outcome, Outcome::Error);
+        let default = std::env::temp_dir().join(format!("comparand-arm-{}", std::process::id()));
+        assert!(!default.exists());
+        let named = root.join("work");
+        assert_eq!(
+            run_with(&["--work-dir", named.to_str().unwrap()]).outcome,
+            Outcome::Error
+        );
+        assert!(named.join("in.ms").exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -1062,6 +1062,9 @@ comparand on it:
   `memory-refusal`, `unsupported`), and an `error` is a failed attempt. Read the frontier table's
   class from `outcome`; `selection-outcome-v1` has no word that tells a supervisor's memory stop
   from an engine's own refusal.
+- **Scratch.** The comparand's input and output go to `$TMPDIR/comparand-arm-<pid>`, removed
+  after the attempt. msolve writes its basis there as text, so at the `selected` tier name a
+  directory on disk with `--work-dir DIR` (kept) or `TMPDIR`: `/tmp` on the bench host is RAM.
 - **Only `T-GB` rows.** A converting row's comparand route is
   [`point_pipeline.py`](external-engines.md#a-comparands-whole-route-to-a-verified-point-t-pt1)'s.
 - Outside `bench-job`, one attempt is
