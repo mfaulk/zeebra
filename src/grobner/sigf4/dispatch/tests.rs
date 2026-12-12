@@ -1179,6 +1179,120 @@ fn test_entry_point_equals_shipping_f4_on_the_sparse_cubic_route() {
     assert_eq!(basis, Ok(expected));
 }
 
+/// `sparse_powers(3)` with one linear generator, `x_0 + x_1 + 1`, added: the coupled AIR chain's
+/// shape, cubics beside linear generators. In 12 variables it holds 39 of 5,473 dense terms.
+fn sparse_powers_and_a_line<const N: usize, F: FiniteField>() -> Vec<MultivariatePolynomial<N, F>> {
+    let (mut first, mut second) = ([0; N], [0; N]);
+    (first[0], second[1]) = (1, 1);
+    let mut system = sparse_powers::<N, F>(3);
+    system.push(MultivariatePolynomial::new(&[
+        (crate::Monomial::new(&first), F::one()),
+        (crate::Monomial::new(&second), F::one()),
+        (crate::Monomial::new(&[0; N]), F::one()),
+    ]));
+    system
+}
+
+/// The dispatch decision at `count` workers with #1895's switch set, and #1878's when `both`.
+fn decide_cubic_linear<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+    both: bool,
+) -> SignatureDispatch {
+    let mut options = workers(count);
+    options.signature.sparse_cubic_linear = true;
+    options.signature.sparse_cubic = both;
+    signature_route(system, GREVLEX, &options).expect("graded")
+}
+
+/// #1895: with the switch set a sparse cubic input that has a linear generator goes to the
+/// shipping F4 at every worker count, one included, where #1878's switch alone keeps the
+/// signature engine at one worker; the switch is off by default, and with both set #1878's rule
+/// keeps its reason from two workers.
+#[test]
+fn test_a_sparse_cubic_input_with_a_linear_generator_leaves_the_signature_engine_at_one_worker() {
+    assert!(!F4Options::default().signature.sparse_cubic_linear);
+    let system = sparse_powers_and_a_line::<12, Zp2147483647>();
+    assert_eq!(decide(&system, 1).features.linear_generators, 1);
+    assert_eq!(decide_cubic(&system, 1).route, SignatureRoute::Signature);
+    for count in [1, 2, 8, 32] {
+        assert_eq!(decide(&system, count).route, SignatureRoute::Signature);
+        let decided = decide_cubic_linear(&system, count, false);
+        assert!(decided.features.sparse_cubic_linear());
+        assert_eq!(
+            decided.route,
+            SignatureRoute::Shipping(ShippingReason::SparseCubicLinear),
+            "{count} workers"
+        );
+        assert_eq!((decided.cascade, decided.workers), (None, count));
+        let reason = if count == 1 {
+            ShippingReason::SparseCubicLinear
+        } else {
+            ShippingReason::SparseCubic
+        };
+        assert_eq!(
+            decide_cubic_linear(&system, count, true).route,
+            SignatureRoute::Shipping(reason)
+        );
+    }
+}
+
+/// #1895: the switch moves no input without a linear generator (Poseidon2 at KoalaBear's shape
+/// stays on the signature engine at one worker), no quadratic input that has one (Katsura, Eco),
+/// no denser cubic that has one, and leaves #1805's sparse high-degree rows to their own reason.
+#[test]
+fn test_the_sparse_cubic_linear_rule_leaves_other_shapes_alone() {
+    fn unmoved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 32] {
+            let off = decide(system, count);
+            let on = decide_cubic_linear(system, count, false);
+            assert!(!on.features.sparse_cubic_linear());
+            assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
+        }
+    }
+    let cubic = sparse_powers::<12, Zp2147483647>(3);
+    assert_eq!(decide(&cubic, 1).features.linear_generators, 0);
+    unmoved(&cubic);
+    assert_eq!(
+        decide_cubic_linear(&cubic, 1, true).route,
+        SignatureRoute::Signature
+    );
+    // In 9 variables the same shape holds 1.3% of a dense input's terms.
+    unmoved(&sparse_powers_and_a_line::<9, Zp2147483647>());
+    let katsura = katsura::<9, Goldilocks>();
+    assert_eq!(decide(&katsura, 1).features.linear_generators, 1);
+    unmoved(&katsura);
+    unmoved(&eco::<12, Zp2147483647>());
+    unmoved(&noon::<10, Zp2147483647>());
+    unmoved(&dense_quadratic::<11, Zp32003>(11));
+    unmoved(&cyclic::<7, Goldilocks>());
+    unmoved(&dense::<7, Zp32003>(28, 6, 1784));
+    let mut high = sparse_powers::<9, Goldilocks>(7);
+    high.extend(katsura.iter().filter(|p| p.degree() == 1).cloned());
+    assert_eq!(
+        decide_cubic_linear(&high, 1, false).route,
+        SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
+    );
+}
+
+/// #1895: on the sparse cubic route for inputs with a linear generator the entry point returns
+/// the shipping F4's basis at one worker.
+#[test]
+fn test_entry_point_equals_shipping_f4_on_the_sparse_cubic_linear_route() {
+    let system = sparse_powers_and_a_line::<12, Zp32003>();
+    let expected = f4_with_options(&system, GREVLEX, &F4Options::conventional())
+        .expect("completes")
+        .0;
+    let mut options = workers(1);
+    options.signature.sparse_cubic_linear = true;
+    let (basis, report) = f4_signature_reported(&system, GREVLEX, &options);
+    assert_eq!(
+        report.route,
+        SignatureRoute::Shipping(ShippingReason::SparseCubicLinear)
+    );
+    assert_eq!(basis, Ok(expected));
+}
+
 /// The dispatch decision at `count` workers with #1805's work-sized team set.
 fn decide_by_work<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
@@ -2004,4 +2118,44 @@ fn test_entry_point_equals_shipping_f4_on_the_sparse_bilinear_route() {
         SignatureRoute::Shipping(ShippingReason::SparseBilinear)
     );
     assert_eq!(basis, Ok(expected));
+}
+
+/// #1878, #1895, #1850, #1858: with all four off-by-default route switches set, M40's guard
+/// families at their guard sizes (Eco-12 to -14, Katsura-12 and -13, Noon-9 and -10, dense MQ-11
+/// and -12, at a 31-bit and a 64-bit field) and stand-ins for M42's panel rows (dense MQ-14, the
+/// seeded bilinear 4x12 and 8x8, MinRank's dense sextics, a sparse septic) keep the route and
+/// team of the default options.
+#[test]
+fn test_the_frontier_route_switches_move_no_guard_or_panel_shape() {
+    use crate::fields::BabyBear;
+    fn unmoved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 16, 32] {
+            let mut options = workers(count);
+            options.signature.sparse_cubic = true;
+            options.signature.sparse_cubic_linear = true;
+            options.signature.bilinear_conventional = true;
+            options.signature.sparse_bilinear_conventional = true;
+            let on = signature_route(system, GREVLEX, &options).expect("graded");
+            let off = decide(system, count);
+            assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
+        }
+    }
+    fn guards<F: FiniteField>() {
+        unmoved(&eco::<12, F>());
+        unmoved(&eco::<13, F>());
+        unmoved(&eco::<14, F>());
+        unmoved(&katsura::<12, F>());
+        unmoved(&katsura::<13, F>());
+        unmoved(&noon::<9, F>());
+        unmoved(&noon::<10, F>());
+        unmoved(&dense_quadratic::<11, F>(11));
+        unmoved(&dense_quadratic::<12, F>(12));
+    }
+    guards::<BabyBear>();
+    guards::<Goldilocks>();
+    unmoved(&dense_quadratic::<14, BabyBear>(14));
+    unmoved(&seeded_bilinear::<16, BabyBear>(4, 0));
+    unmoved(&seeded_bilinear::<16, BabyBear>(8, 0));
+    unmoved(&dense::<7, Zp32003>(28, 6, 1784));
+    unmoved(&sparse_powers::<12, Goldilocks>(7));
 }

@@ -124,6 +124,7 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, rules: bool) 
     options.signature.resident_live_share = true;
     // #1878's switch is off by default; the rules arm reads it too.
     options.signature.sparse_cubic = true;
+    options.signature.sparse_cubic_linear = true;
     options
 }
 

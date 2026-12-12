@@ -110,6 +110,15 @@ pub struct SignatureTuning {
     /// the signature engine at eight workers and 1.6 times slower at one. The basis is
     /// unchanged. Off by default (M42 freezes the defaults).
     pub sparse_cubic: bool,
+    /// #1895: send a sparse input of degree 3 or more that has a linear generator
+    /// ([`DispatchFeatures::sparse_cubic_linear`](dispatch::DispatchFeatures::sparse_cubic_linear))
+    /// to the shipping F4 at every worker count, one included
+    /// ([`ShippingReason::SparseCubicLinear`](dispatch::ShippingReason::SparseCubicLinear)).
+    /// [`sparse_cubic`](Self::sparse_cubic) starts at two workers because the signature engine
+    /// wins Poseidon2 at KoalaBear at one; on the coupled AIR chain at BabyBear the signature
+    /// engine does not finish at one worker either and conventional F4 takes seconds. The basis
+    /// is unchanged. Off by default (M43 freezes the defaults until its baseline is read).
+    pub sparse_cubic_linear: bool,
     /// #1140, graded-lex only: once a signature degree adds no new minimal lead, finish with
     /// conventional F4 over the elements at minimal leads and the inputs, instead of completing
     /// the signature basis. The basis is the same. On by default.
@@ -332,6 +341,7 @@ impl Default for SignatureTuning {
             shared_coefficients: true,
             sparse_high_degree: true,
             sparse_cubic: false,
+            sparse_cubic_linear: false,
             syzygy_levels: false,
             table_prefetch: TablePrefetch::Off,
             team_by_work: None,

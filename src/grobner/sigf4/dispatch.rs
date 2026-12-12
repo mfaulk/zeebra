@@ -196,6 +196,10 @@ pub enum ShippingReason {
     /// [`SignatureTuning::sparse_cubic`](super::SignatureTuning::sparse_cubic) (#1878), on an
     /// input [`SparseHighDegree`](Self::SparseHighDegree) did not already take.
     SparseCubic,
+    /// [`DispatchFeatures::sparse_cubic_linear`] under
+    /// [`SignatureTuning::sparse_cubic_linear`](super::SignatureTuning::sparse_cubic_linear)
+    /// (#1895), on an input [`SparseCubic`](Self::SparseCubic) did not already take.
+    SparseCubicLinear,
     /// [`DispatchFeatures::partial_bilinear`] under
     /// [`SignatureTuning::bilinear_conventional`](super::SignatureTuning::bilinear_conventional)
     /// (#1850).
@@ -258,6 +262,8 @@ pub struct DispatchFeatures {
     /// bilinear input it counts the variables of each generator's degree-two part, which an
     /// affine part does not widen.
     pub top_variables: usize,
+    /// Generators of total degree one (#1895).
+    pub linear_generators: usize,
 }
 
 impl DispatchFeatures {
@@ -282,6 +288,17 @@ impl DispatchFeatures {
     pub fn sparse_cubic(&self) -> bool {
         self.min_nonlinear_degree >= SIGNATURE_SPARSE_CUBIC_MIN_DEGREE
             && self.workers >= SIGNATURE_SPARSE_CUBIC_WORKERS
+            && self.sparse()
+    }
+
+    /// [`sparse_cubic`](Self::sparse_cubic)'s degree and density test at every worker count, on
+    /// an input with at least one linear generator
+    /// ([`linear_generators`](Self::linear_generators)). The coupled AIR chain is the shape: 32
+    /// of its 314 generators are linear at height 1 and 48 of 612 at height 2, and the Poseidon2
+    /// models at KoalaBear, which the signature engine wins at one worker, have none.
+    pub fn sparse_cubic_linear(&self) -> bool {
+        self.min_nonlinear_degree >= SIGNATURE_SPARSE_CUBIC_MIN_DEGREE
+            && self.linear_generators > 0
             && self.sparse()
     }
 
@@ -397,6 +414,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         for (seen, held) in used.iter_mut().zip(holds) {
             *seen |= held;
         }
+        features.linear_generators += usize::from(degree == 1);
         degrees.push(degree);
         features.max_degree = features.max_degree.max(degree);
         if degree > 1
@@ -437,6 +455,8 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
     } else if options.signature.sparse_cubic && features.sparse_cubic() {
         SignatureRoute::Shipping(ShippingReason::SparseCubic)
+    } else if options.signature.sparse_cubic_linear && features.sparse_cubic_linear() {
+        SignatureRoute::Shipping(ShippingReason::SparseCubicLinear)
     } else if options.signature.bilinear_conventional && features.partial_bilinear() {
         SignatureRoute::Shipping(ShippingReason::Bilinear)
     } else if options.signature.sparse_bilinear_conventional && features.sparse_bilinear() {
