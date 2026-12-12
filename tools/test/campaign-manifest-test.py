@@ -247,6 +247,13 @@ class ForcedRouteArms(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'needs'):
             self.job(rows=('mq-full-14-s0@babybear',))
 
+    # #1795: a park makes the job a whole-box session that leaves those CPUs to every other process.
+    def test_a_park_makes_the_job_a_whole_box_session(self):
+        run = self.job(workers=[32, 56], workers_reason='#1795: the seven-CCD arm', cpus='0-63,120-127',
+                       park='56-63,120-127')['run']
+        self.assertEqual((run['session'], run['park'], run['cpus']), ('whole-box', '56-63,120-127', '0-63,120-127'))
+        self.assertNotIn('park', self.job()['run'])
+
 
 if __name__ == '__main__':
     unittest.main()

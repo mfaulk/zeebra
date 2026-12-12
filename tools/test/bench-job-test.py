@@ -1624,6 +1624,36 @@ class WholeBoxTest(unittest.TestCase):
         self.assertEqual(session['placement'], dict(mask='0-7', cpus=8, ccds=[0], smt='idle', rule='whole-ccd',
                                                     launch_affinity='0-127'))
 
+    # #1795: `run.park` is a whole-box key, and a park on a CCD an attempt uses is refused at submit.
+    def test_submit_checks_the_park(self):
+        seven = dict(workers=(32, 56), cpus='0-63,120-127', workers_reason='#1795: the seven-CCD arm')
+        self.assertEqual(self.submit(self.whole_box(park='56-63,120-127', **seven)).returncode, 0)
+        self.assertIn('CCD 7', self.submit(self.whole_box(workers=(8, 64), workers_reason='#1762', park='127')).stderr)
+        self.assertIn('run.park', self.submit(self.whole_box(park='5-x', **seven)).stderr)
+        m = self.whole_box(park='56-63,120-127', **seven)
+        del m['run']['session']
+        m['run']['placement'] = 'whole-ccd'
+        self.assertIn('run.park', self.submit(m).stderr)
+
+    # #1795: a session with `run.park` parks the fenced slices there, says so, and records it per attempt.
+    def test_a_session_parks_where_the_manifest_says(self):
+        self.window()
+        reserve = self.tmp / 'wb-reserve.sh'
+        reserve.write_text(WHOLE_BOX_RESERVE.replace('reserve) echo "reserve $2"',
+                                                     'reserve) echo "reserve $2 park=${ZEEBRA_BENCH_RESERVE_PARK:-}"'))
+        job = self.job(self.whole_box(workers=(56,), cpus='0-63,120-127', park='56-63,120-127',
+                                      workers_reason='#1795: the seven-CCD arm'))
+        self.cli('run', job, check=0)
+        self.assertEqual(self.log()[0], 'reserve --whole-box park=56-63,120-127')
+        self.assertIn('leaves CPUs 56-63,120-127', self.log('announce-log')[0])
+        self.assertNotIn('takes every CCD now', self.log('announce-log')[0])
+        session = self.state(job)['attempts'][0]['metadata']['session']
+        self.assertEqual(session['park'], '56-63,120-127')
+        self.assertEqual(session['placement']['ccds'], list(range(7)))
+        plain = self.job(self.whole_box())
+        self.cli('run', plain, check=0)
+        self.assertEqual(self.log()[3], 'reserve --whole-box park=')
+
     # A runner that fails still gives the box back and says so.
     def test_a_failed_runner_releases_the_box(self):
         self.window()

@@ -106,6 +106,39 @@ class Placement(unittest.TestCase):
         self.assertEqual(plan['cpus'], '0,2,4,6,1,3,5,7')
         self.assertEqual(plan['masks']['4']['mask'], '0,2,4,6')
 
+    # Leaving one CCD out plans 56 workers on seven, with the eighth CCD as the park and the harness's CPUs.
+    def test_plan_leaves_a_ccd_as_the_park(self):
+        plan = bp.plan([1, 8, 16, 32, 56], [], self.topo, leave_ccds=1)
+        self.assertEqual((plan['cpus'], plan['park'], plan['session']), ('0-63,120-127', '56-63,120-127', 'whole-box'))
+        self.assertEqual(plan['masks']['56'], dict(mask='0-55', cpus=56, ccds=list(range(7)), smt='idle'))
+        self.assertNotIn('park', bp.plan([1, 8, 16, 32, 64], [], self.topo))
+        for workers, smt in (([64], []), ([56, 112], [112])):
+            with self.assertRaises(ValueError):
+                bp.plan(workers, smt, self.topo, leave_ccds=1)
+        with self.assertRaises(ValueError):
+            bp.plan([8], [], self.topo, leave_ccds=8)
+
+    # A park is refused when it shares a CCD with an attempt's CPUs, as CPU 127 does at 64 workers (#1762).
+    def test_a_park_shares_no_ccd_with_the_attempt(self):
+        seven = bp.expand('0-55')
+        self.assertIsNone(bp.park_problem(bp.expand('56-63,120-127'), seven, self.topo))
+        self.assertIn('CCD 7', bp.park_problem([127], bp.expand('0-63'), self.topo))
+        self.assertIn('CCD 6', bp.park_problem(bp.expand('112-127'), seven, self.topo))
+        self.assertIn('not online', bp.park_problem([200], seven, self.topo))
+        self.assertIn('empty', bp.park_problem([], seven, self.topo))
+
+    # `plan --leave-ccds` prints the park, and `check --park` exits 1 for a park beside the attempt.
+    def test_the_command_plans_and_checks_a_park(self):
+        planned = self.run_cli('plan', '--workers', '32,56', '--leave-ccds', '1')
+        self.assertEqual(planned.returncode, 0, planned.stderr)
+        self.assertEqual(json.loads(planned.stdout)['park'], '56-63,120-127')
+        ok = self.run_cli('check', '--workers', '56', '--cpus', '0-55', '--park', '56-63,120-127', allowed='0-127')
+        self.assertEqual((ok.returncode, json.loads(ok.stdout)['park']), (0, '56-63,120-127'))
+        beside = self.run_cli('check', '--workers', '64', '--cpus', '0-63', '--park', '127', allowed='0-127')
+        self.assertEqual((beside.returncode, beside.stdout), (1, ''))
+        self.assertIn('CCD 7', beside.stderr)
+        self.assertEqual(self.run_cli('plan', '--workers', '64', '--leave-ccds', '1').returncode, 2)
+
     # The command exits 0 for a valid placement, 1 for a finding and 2 when it cannot read the topology.
     def test_check_has_three_outcomes(self):
         ok = self.run_cli('check', '--workers', '64', '--cpus', '0-63', allowed='0-127')
