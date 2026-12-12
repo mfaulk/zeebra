@@ -2922,15 +2922,16 @@ fn assert_pairs_team_matches_serial<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &SigF4Options,
 ) {
-    let team = SigF4Options {
+    // Both arms name the switch, so the comparison does not move with its default.
+    let with = |pairs_team| SigF4Options {
         tuning: crate::grobner::sigf4::SignatureTuning {
-            pairs_team: true,
+            pairs_team,
             ..(options.clone()).tuning
         },
         ..options.clone()
     };
-    let (expected, before) = sig_f4_reported(system, order, options);
-    let (actual, after) = sig_f4_reported(system, order, &team);
+    let (expected, before) = sig_f4_reported(system, order, &with(false));
+    let (actual, after) = sig_f4_reported(system, order, &with(true));
     assert_eq!(actual.unwrap(), expected.unwrap(), "bases differ");
     assert_eq!(before.pairs_team_blocks, 0);
     assert!(after.pairs_team_blocks > 0, "no block ran on the team");
