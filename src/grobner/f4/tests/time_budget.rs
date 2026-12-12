@@ -232,3 +232,162 @@ fn test_no_time_budget_by_default() {
     let (result, _) = f4_reported(&system, order, &F4Options::conventional());
     assert_eq!(result.expect("the same system completes"), basis);
 }
+
+/// A budget the computation finishes within leaves the forward pass on workers, now watched
+/// against it (#1867), returning the unbudgeted basis.
+#[test]
+fn test_a_budget_met_returns_the_same_basis_on_workers() {
+    use crate::grobner::{ParallelForward, ParallelSymbolic};
+    use std::time::Duration;
+
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let system = katsura::<6, Zp2147483647>();
+    for workers in [1, 2] {
+        let unlimited = F4Options {
+            parallel: F4Parallel {
+                forward: ParallelForward::Forced { workers },
+                symbolic: ParallelSymbolic::Serial,
+            },
+            ..F4Options::conventional()
+        };
+        let limited = F4Options {
+            limits: F4Limits {
+                max_wall_time: Some(Duration::from_secs(3600)),
+                ..F4Limits::default()
+            },
+            ..unlimited.clone()
+        };
+        let (expected, _) = f4_reported(&system, order, &unlimited);
+        let (result, statistics) = f4_reported(&system, order, &limited);
+        assert!(statistics.parallel_forward.batches > 0, "{workers} workers");
+        assert_eq!(
+            result.expect("within the budget"),
+            expected.expect("unbudgeted")
+        );
+    }
+}
+
+/// A budget that passes inside a batch's forward pass stops the batch there (#1867).
+///
+/// The forward pass was read only between batches, so a single long batch ran on past the budget:
+/// conventional F4 at one worker ran 68 s under a 30 s budget on `bilinear-7x7-s3-d150`. Here an
+/// observer holds the first degree-6 batch, whose forward pass takes tens of milliseconds even
+/// optimized, until the budget is `LEAD` from passing, so the budget passes inside that pass. That
+/// the batch does not complete is deterministic; the wall bound is generous for a loaded machine. A
+/// budget the earlier batches already exhaust shows nothing, so it is doubled until the observer
+/// holds the batch.
+#[test]
+fn test_a_budget_passing_inside_a_forward_pass_stops_the_batch() {
+    use crate::grobner::{f4_observed_reported, ParallelForward, ParallelSymbolic};
+    use rand::{prelude::StdRng, SeedableRng};
+    use std::time::{Duration, Instant};
+
+    const LEAD: Duration = Duration::from_millis(2);
+    const SLACK: Duration = Duration::from_millis(100);
+
+    /// Holds the first batch at `degree` or above until `until`, between construction and
+    /// elimination, and records its index and selection degree.
+    struct Hold {
+        degree: u64,
+        until: Instant,
+        batches: usize,
+        held: Option<(usize, u64)>,
+    }
+    impl<const N: usize, G: FiniteField> BatchObserver<N, G> for Hold {
+        fn batch(&mut self, _basis: &MonicBasis<N, G>, pairs: &[CriticalPair<N>]) {
+            let degree = pairs.iter().map(|pair| pair.degree).max().unwrap_or(0);
+            if self.held.is_none() && degree >= self.degree {
+                self.held = Some((self.batches, degree));
+            }
+            self.batches += 1;
+        }
+        fn matrix(&mut self, _matrix: &crate::grobner::f4::MacaulayMatrix<N, G>) {
+            if self
+                .held
+                .is_some_and(|(index, _)| index + 1 == self.batches)
+            {
+                std::thread::sleep(self.until.saturating_duration_since(Instant::now()));
+            }
+        }
+    }
+
+    // Eight dense cubics in six variables: the batches grow with the degree, and the degree-6
+    // ones are dense and several hundred rows by several hundred columns.
+    let mut rng = StdRng::seed_from_u64(1);
+    let mut monomials = vec![[0u32; 6]];
+    for _ in 0..3 {
+        let mut next = monomials.clone();
+        for monomial in &monomials {
+            for variable in 0..6 {
+                let mut exponents = *monomial;
+                exponents[variable] += 1;
+                next.push(exponents);
+            }
+        }
+        next.sort();
+        next.dedup();
+        monomials = next;
+    }
+    let system: Vec<MultivariatePolynomial<6, Zp2147483647>> = (0..8)
+        .map(|_| {
+            let terms: Vec<_> = monomials
+                .iter()
+                .map(|exponents| (Monomial::new(exponents), Zp2147483647::random(&mut rng)))
+                .collect();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect();
+
+    for workers in [1, 2] {
+        let mut budget = Duration::from_millis(50);
+        loop {
+            let options = F4Options {
+                limits: F4Limits {
+                    max_wall_time: Some(budget),
+                    ..F4Limits::default()
+                },
+                parallel: F4Parallel {
+                    forward: ParallelForward::Forced { workers },
+                    symbolic: ParallelSymbolic::Serial,
+                },
+                ..F4Options::conventional()
+            };
+            let started = Instant::now();
+            let mut hold = Hold {
+                degree: 6,
+                until: started + budget - LEAD,
+                batches: 0,
+                held: None,
+            };
+            let (result, statistics) = f4_observed_reported(
+                &system,
+                MonomialOrder::GradedReverseLexicographic,
+                &options,
+                &mut hold,
+            );
+            let elapsed = started.elapsed();
+            // A budget the earlier batches exhausted refused the batch at its boundary.
+            let Some((index, degree)) = hold.held else {
+                assert!(budget < Duration::from_secs(20), "the batch was never held");
+                budget *= 2;
+                continue;
+            };
+            let Err(F4Error::TimeBudgetExceeded {
+                degree: stopped_at, ..
+            }) = result
+            else {
+                panic!("{workers} workers: {result:?}");
+            };
+            assert_eq!(stopped_at, degree, "{workers} workers");
+            assert_eq!(
+                statistics.batches, index,
+                "{workers} workers: the held batch ran to completion past the budget"
+            );
+            assert!(
+                elapsed <= budget + SLACK,
+                "{workers} workers: {elapsed:?} under a budget of {budget:?}"
+            );
+            break;
+        }
+    }
+}

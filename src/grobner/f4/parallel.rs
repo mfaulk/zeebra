@@ -15,7 +15,15 @@ use crate::{
     },
     FiniteField,
 };
-use std::sync::atomic::AtomicBool;
+use std::{
+    cell::RefCell,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, RecvTimeoutError},
+        Arc,
+    },
+    time::{Duration, Instant},
+};
 
 /// Dense rows and publication slots across all workers; past it the batch stays serial.
 const WORKSPACE_LIMIT: usize = 64 * 1024 * 1024;
@@ -24,7 +32,8 @@ const WORKSPACE_LIMIT: usize = 64 * 1024 * 1024;
 ///
 /// `None` leaves the matrix's rows untouched, though possibly partitioned reducers-first, which
 /// the serial plan does itself. A worker panic propagates; the serial kernel would have met the
-/// same arithmetic.
+/// same arithmetic. `Some(Err)` is the batch loop's armed wall-time budget passing during the pass
+/// (#1867), with the matrix untouched.
 pub(crate) fn forward<const N: usize, F: FiniteField>(
     setting: ParallelForward,
     plan: BlockPlan,
@@ -33,7 +42,7 @@ pub(crate) fn forward<const N: usize, F: FiniteField>(
     allowance: usize,
     measure: bool,
     statistics: &mut ParallelForwardStatistics,
-) -> Option<BlockOutcome> {
+) -> Option<Result<BlockOutcome, Late>> {
     if setting == ParallelForward::Serial
         || plan != BlockPlan::ReducersFirstBlock
         || backend != Backend::Adaptive
@@ -59,8 +68,22 @@ pub(crate) fn forward<const N: usize, F: FiniteField>(
         super::structured::check_reducer_block(matrix.matrix(), split),
         Ok(())
     );
-    let outcome =
-        dispatch.reduce_retaining(matrix.matrix_mut(), split, &config, &AtomicBool::new(false));
+    // #1867: under a wall-time budget the pass is watched; without one it is the call it was.
+    let (outcome, late) = match super::symbolic_intern::armed_deadline() {
+        None => (
+            dispatch.reduce_retaining(matrix.matrix_mut(), split, &config, &AtomicBool::new(false)),
+            None,
+        ),
+        Some(deadline) => {
+            let cancel = watched(deadline);
+            let outcome = dispatch.reduce_retaining(matrix.matrix_mut(), split, &config, &cancel);
+            let (clock, budget) = deadline;
+            let late = cancel
+                .load(Ordering::Relaxed)
+                .then_some(Late { clock, budget });
+            (outcome, late)
+        }
+    };
     match outcome {
         Ok(concurrent::Outcome::Reduced(report)) => {
             *statistics = ParallelForwardStatistics {
@@ -75,11 +98,11 @@ pub(crate) fn forward<const N: usize, F: FiniteField>(
             if measure {
                 statistics.record_pass(&report, workers);
             }
-            Some(BlockOutcome {
+            Some(Ok(BlockOutcome {
                 statistics: report.statistics,
                 free_pivots: split,
                 back_substituted_rows: None,
-            })
+            }))
         }
         // The workers' finished rows are kept and the rest reduced serially, unless that
         // continuation is refused too, in which case the rows are restored and the caller's serial
@@ -107,12 +130,13 @@ pub(crate) fn forward<const N: usize, F: FiniteField>(
             if measure {
                 statistics.record_pass(&report, workers);
             }
-            Some(BlockOutcome {
+            Some(Ok(BlockOutcome {
                 statistics: report.statistics,
                 free_pivots: split,
                 back_substituted_rows: None,
-            })
+            }))
         }
+        Err(concurrent::Error::Cancelled) if late.is_some() => Some(Err(late.expect("checked"))),
         Err(concurrent::Error::Entries { .. } | concurrent::Error::Workspace { .. }) => {
             statistics.fallback_batches = 1;
             None
@@ -122,6 +146,89 @@ pub(crate) fn forward<const N: usize, F: FiniteField>(
             unreachable!("structured batch rejected by concurrent elimination: {error:?}")
         }
     }
+}
+
+/// The armed wall-time budget, passed during a forward pass (#1867).
+#[derive(Debug)]
+pub(crate) struct Late {
+    clock: Instant,
+    budget: Duration,
+}
+
+impl Late {
+    /// The batch loop's own stop for the batch of `pairs`, at its selection degree.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn error<const N: usize>(
+        self,
+        pairs: &[crate::grobner::pairs::CriticalPair<N>],
+    ) -> super::F4Error {
+        let millis = |d: Duration| d.as_millis().min(u128::from(u64::MAX)) as u64;
+        super::F4Error::TimeBudgetExceeded {
+            degree: pairs.iter().map(|pair| pair.degree).max().unwrap_or(0),
+            elapsed_millis: millis(self.clock.elapsed()),
+            budget_millis: millis(self.budget),
+        }
+    }
+}
+
+/// A cancel flag for the concurrent kernel, set by a thread once the budget passes (#1867). The
+/// kernel reads it before every row and every row operation, so the overrun is one row operation
+/// per worker.
+///
+/// One thread serves every pass of a run: it sleeps until the budget passes or the flag's owner
+/// is dropped, so a pass costs a thread-local read and no spawn.
+struct Watchdog {
+    deadline: (Instant, Duration),
+    cancel: Arc<AtomicBool>,
+    /// Dropping it wakes the thread, which then exits.
+    _done: mpsc::Sender<()>,
+}
+
+thread_local! {
+    /// The watchdog of the F4 call running on this thread, once a parallel forward pass has asked
+    /// for one.
+    static WATCHDOG: RefCell<Option<Watchdog>> = const { RefCell::new(None) };
+}
+
+/// The flag that is set once `deadline` passes: the running call's, or a new one. A budget already
+/// spent sets the flag at once and starts no thread. Not generic, and out of line, so that a run
+/// without a budget compiles as it did before.
+#[cold]
+#[inline(never)]
+fn watched(deadline: (Instant, Duration)) -> Arc<AtomicBool> {
+    WATCHDOG.with_borrow_mut(|slot| {
+        if let Some(watchdog) = slot.as_ref().filter(|w| w.deadline == deadline) {
+            return Arc::clone(&watchdog.cancel);
+        }
+        let (clock, budget) = deadline;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (done, wait) = mpsc::channel::<()>();
+        let remaining = budget.saturating_sub(clock.elapsed());
+        if remaining.is_zero() {
+            cancel.store(true, Ordering::Relaxed);
+        } else {
+            let flag = Arc::clone(&cancel);
+            std::thread::spawn(move || {
+                if wait.recv_timeout(remaining) == Err(RecvTimeoutError::Timeout) {
+                    flag.store(true, Ordering::Relaxed);
+                }
+            });
+        }
+        // Replacing an earlier call's watchdog drops its sender, which ends its thread.
+        *slot = Some(Watchdog {
+            deadline,
+            cancel: Arc::clone(&cancel),
+            _done: done,
+        });
+        cancel
+    })
+}
+
+/// Ends this thread's watchdog, if a call left one. A call that returns leaves its watchdog
+/// asleep; the next call's first batch, or the thread's exit, ends it.
+pub(crate) fn unwatch() {
+    WATCHDOG.with_borrow_mut(|slot| *slot = None);
 }
 
 /// A batch's candidate finishing on worker threads (#845): the visits, the report and the worker

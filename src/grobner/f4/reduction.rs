@@ -422,7 +422,8 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             &mut parallel_forward,
         );
         let mut block = match parallel {
-            Some(block) => block,
+            // #1867: the batch loop's time stop, at the degree it reports between batches.
+            Some(block) => block.map_err(|late| late.error(pairs))?,
             None => eliminate_to_in(
                 plan,
                 RowForm::Echelon,
