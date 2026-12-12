@@ -30,7 +30,8 @@ A manifest with `run.session: "whole-box"` (#1729) takes every CCD, so it runs o
 window declared with `window declare`: `run`, `run --next`, `resume` and `drain` all refuse outside
 one. The session announces its start and end on the window's tracker, reserves the whole box, and
 releases it however the runner ends. A count in `run.workers` above 32 is refused at submit
-unless `run.workers_reason` states why (#1803).
+unless `run.workers_reason` states why (#1803). `run.park` (#1795) names the CPUs the session leaves
+to every other process, on CCDs no attempt uses; without it they are parked on the last CPU.
 """
 import argparse
 import datetime
@@ -366,6 +367,10 @@ def validate(m):
         for w in workers:
             problem = placement_problem(m, w)
             _require(problem is None, f'run.placement: {problem}')
+    if run.get('park') is not None:
+        _require(run.get('session') == 'whole-box', 'run.park is a key of a whole-box session')
+        problem = park_problem(m)
+        _require(problem is None, f'run.park: {problem}')
     _require(isinstance(run.get('repetitions'), int) and run['repetitions'] > 0, 'run.repetitions must be >= 1')
     _require(run.get('interleave', 'rotate') == 'rotate', 'run.interleave supports only "rotate"')
     _require(all(isinstance(s, int) for s in run.get('seeds', [0])), 'run.seeds must be integers')
@@ -443,6 +448,19 @@ def placement_problem(m, workers, allowed=None):
         return str(e)
     return bp.placement_problem(expand_cpus(m['run']['cpus'])[:workers], workers, topo, allowed,
                                 smt=workers in m['run'].get('smt_workers', []))
+
+
+def park_problem(m):
+    """Why `run.park` cannot hold every other process beside the job's widest attempt, or None."""
+    run = m['run']
+    try:
+        _require(isinstance(run['park'], str), '')
+        park, topo = expand_cpus(run['park']), bp.topology()
+    except JobError:
+        return f'{run["park"]!r} is not a CPU list'
+    except bp.TopologyError as e:
+        return str(e)
+    return bp.park_problem(park, expand_cpus(run['cpus'])[:max(run['workers'])], topo)
 
 
 def placement_record(m, workers, allowed):
@@ -1620,6 +1638,8 @@ def start_refusal(m, workers):
             return dict(refused='window-closed', problem=problem)
         w = read_window()
         out['window'] = dict(start=w['start'], end=w['end'], tracker=w['tracker'])
+        if m['run'].get('park'):
+            out['park'] = m['run']['park']
     if checks_memory(m):
         problem, out['memory'] = memory_check(m)
         if problem:
@@ -1693,11 +1713,14 @@ def whole_box_session(directory, m, reserve, inner):
     if _reserve('status').returncode == 2:
         raise JobError('whole-box session refused: the reservation state is inconsistent '
                        '(tools/bench-reserve.sh status)', EXIT_REFUSED)
-    ceiling = memory_ceiling(m)
-    if not announce('start', f'{job} takes every CCD now, until it ends or the window closes at {window["end"]}. '
+    ceiling, park = memory_ceiling(m), m['run'].get('park')
+    takes = f'takes the bench CCDs now and leaves CPUs {park} to every other session' if park else 'takes every CCD now'
+    others = ('Every other session is confined to those CPUs, and a build there still flags a publication attempt, '
+              'until the end is announced here.' if park else
+              'Builds, tests and the pre-push hook will stall until the end is announced here.')
+    if not announce('start', f'{job} {takes}, until it ends or the window closes at {window["end"]}. '
                              f'Workers {m["run"]["workers"]} on CPUs {m["run"]["cpus"]}; memory ceiling '
-                             f'{ceiling / 2**30:.0f} GiB. Builds, tests and the pre-push hook will stall until the '
-                             f'end is announced here.', window['tracker']):
+                             f'{ceiling / 2**30:.0f} GiB. {others}', window['tracker']):
         raise JobError(f'whole-box session refused: could not announce the start on #{window["tracker"]}', EXIT_REFUSED)
     rc, child, released = 1, None, None
 
@@ -1707,7 +1730,7 @@ def whole_box_session(directory, m, reserve, inner):
 
     saved = {sig: signal.signal(sig, forward) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
-        r = _reserve('reserve', '--whole-box')
+        r = _reserve('reserve', '--whole-box', env=dict(ZEEBRA_BENCH_RESERVE_PARK=park) if park else None)
         if r.returncode != 0:
             raise JobError(f'whole-box session refused: reserve --whole-box rc {r.returncode}: {r.stderr.strip()}',
                            EXIT_REFUSED)
@@ -1821,9 +1844,9 @@ def drain_refusals(directory):
     return bc.publication_refusals(snap, lock_owner(directory.name))
 
 
-def _reserve(*args):
+def _reserve(*args, env=None):
     script = os.environ.get('ZEEBRA_BENCH_JOB_RESERVE', str(TOOLS / 'bench-reserve.sh'))
-    return subprocess.run([script, *args], capture_output=True, text=True)
+    return subprocess.run([script, *args], capture_output=True, text=True, env=dict(os.environ, **(env or {})))
 
 
 def drain_alive():

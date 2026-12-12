@@ -6,7 +6,8 @@
     tools/campaign_manifest.py flags --tier discovery --engine adaptive
     tools/campaign_manifest.py arms --row ID ... --matrix BIN --commit C --inputs DIR --agent ID
         --issue N --budget-s S [--tier discovery] [--workers 1,8,16,32 [--workers-reason TEXT]]
-        [--bin DIR] [--gamba DIR] [--air DIR] [--stages] [--conversion-team] > manifest.json
+        [--cpus LIST] [--park LIST] [--bin DIR] [--gamba DIR] [--air DIR] [--stages] [--conversion-team]
+        > manifest.json
 
 `check` validates the manifest and rebuilds the Chandrasekhar-H and permutation rows, which need
 no binary. A permutation row (#1731) is refused when the frontier rule excludes it.
@@ -18,7 +19,8 @@ are GPL-3.0 and are read from `--gamba DIR`; the catalog then holds them, so do 
 `arms` (#1803, M42 package 0) writes a `bench-job` manifest that reads every row on every route the
 dispatcher could have taken (`route_arms`), at each count of the tier's preset (`preset`: 1, 8, 16
 and 32 workers; more only with `--workers-reason`). `--matrix` is `m34_matrix` built with
-`--release --features research-sigf4` at `--commit`.
+`--release --features research-sigf4` at `--commit`. `--park` (#1795) makes the job a whole-box
+session on `--cpus` that leaves the parked CPUs to every other process: the 56-worker arm.
 
 `selected-384` (#1729) is not a row's tier: it is one re-attempt of a rung that stopped on
 `selected`'s 256 GiB ceiling alone, and its records are labelled with its own name.
@@ -315,11 +317,12 @@ NEEDS = {'gamba': '--gamba', 'air-chain': '--air and --bin'}
 
 def forced_job(m, rows, matrix, commit, inputs, agent, issue, budget_s, tier='discovery',
                workers=TEAM_SIZES, workers_reason=None, binaries=None, gamba=None, air=None,
-               stages=False, conversion_team=False, cpus=FORCED_CPUS):
+               stages=False, conversion_team=False, cpus=FORCED_CPUS, park=None):
     """A `bench-job` manifest reading `rows` on every forced arm (#1803). Every arm states the
     tier's limits (plan §5). `stages` adds the stage clocks, which cost 4-12%, so a staged job
     attributes time and is not a timing record. `conversion_team` gives the Wiedemann sequence
-    the attempt's workers (`--wiedemann-workers`, #1779) on the converting tasks."""
+    the attempt's workers (`--wiedemann-workers`, #1779) on the converting tasks. `park` makes it a
+    whole-box session that leaves those CPUs to every other process (`run.park`, #1795)."""
     by_id = {r['id']: r for r in m['rows']}
     unknown = [r for r in rows if r not in by_id]
     if unknown:
@@ -355,6 +358,8 @@ def forced_job(m, rows, matrix, commit, inputs, agent, issue, budget_s, tier='di
                   aggregate_wall_seconds=budget_s, output_bytes=1 << 30)
     run.update(cpus=cpus, placement='whole-ccd', repetitions=1, interleave='rotate', seeds=[0], retries=0,
                limits=limits)
+    if park:
+        run.update(session='whole-box', park=park)
     return dict(schema='bench-job-manifest-v1', mode='dev',
                 context=dict(issue=issue, agent=agent, job=f'forced-routes-{tier}'),
                 arms=arms, instances=instances, run=run)
@@ -389,6 +394,7 @@ def main():
     arms.add_argument('--workers', type=_counts, default=list(TEAM_SIZES))
     arms.add_argument('--workers-reason', help=f'why the job needs more than {MAX_WORKERS} workers')
     arms.add_argument('--cpus', default=FORCED_CPUS)
+    arms.add_argument('--park', help='a whole-box session parking every other process on these CPUs (#1795)')
     arms.add_argument('--bin', help='directory holding the built generator examples')
     arms.add_argument('--gamba', help='directory holding the gamba fixtures')
     arms.add_argument('--air', help='directory holding the pinned Poseidon2 chain AIR export')
@@ -401,7 +407,7 @@ def main():
             job = forced_job(json.loads(MANIFEST.read_text()), args.row, Path(args.matrix).resolve(),
                              args.commit, Path(args.inputs).resolve(), args.agent, args.issue, args.budget_s,
                              args.tier, args.workers, args.workers_reason, args.bin, args.gamba, args.air,
-                             args.stages, args.conversion_team, args.cpus)
+                             args.stages, args.conversion_team, args.cpus, args.park)
         except (ValueError, OSError) as e:
             print(f'campaign_manifest arms: {e}', file=sys.stderr)
             return 2
