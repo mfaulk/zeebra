@@ -16,4 +16,5 @@ sessions building on other cores.
 | File | What |
 |---|---|
 | `raw/sqrt-{base,new}-{1,2,3}.tsv` | `examples/field_vs_arkworks.rs`, no arguments, one process per file, base then new in each round |
+| `raw-sylow/sqrt-{base,new}-{1,2,3}.tsv` | the same harness at `934f942078988bf75245de150e4644b2ffd0db85` (the constant generator) against a base built at `5ea457bc2eb84c90ce963a31490c416aa980d016`; CPU 60, base first in rounds 1 and 3; `python3 summarize.py raw-sylow` |
 | `summarize.py` | `python3 summarize.py raw`: per arm, the median over three processes of the harness's minimum time, and the median `zeebra / ark` |

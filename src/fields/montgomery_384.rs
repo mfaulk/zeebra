@@ -139,6 +139,118 @@ pub fn mul(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS], p_prime: u64) -
     t
 }
 
+/// [`mul`] for a constant (#1894): the same CIOS product written with `while`, which a
+/// `const fn` can run. Not for a hot path; `mul` is the one the compiler keeps in registers.
+pub const fn mul_const(
+    a: &[u64; LIMBS],
+    b: &[u64; LIMBS],
+    p: &[u64; LIMBS],
+    p_prime: u64,
+) -> [u64; LIMBS] {
+    let mut t = [0u64; LIMBS];
+    let mut high = 0u64;
+    let mut i = 0;
+    while i < LIMBS {
+        let mut carry = 0u64;
+        let mut j = 0;
+        while j < LIMBS {
+            let wide = (a[j] as u128) * (b[i] as u128) + (t[j] as u128) + (carry as u128);
+            t[j] = wide as u64;
+            carry = (wide >> 64) as u64;
+            j += 1;
+        }
+        let (sum, carried) = high.overflowing_add(carry);
+        high = sum;
+        let overflow = carried as u64;
+
+        let m = t[0].wrapping_mul(p_prime);
+        let wide = (m as u128) * (p[0] as u128) + (t[0] as u128);
+        let mut carry = (wide >> 64) as u64;
+        let mut j = 1;
+        while j < LIMBS {
+            let wide = (m as u128) * (p[j] as u128) + (t[j] as u128) + (carry as u128);
+            t[j - 1] = wide as u64;
+            carry = (wide >> 64) as u64;
+            j += 1;
+        }
+        let (sum, carried) = high.overflowing_add(carry);
+        t[LIMBS - 1] = sum;
+        high = overflow + carried as u64;
+        i += 1;
+    }
+    if high > 0 || !less_than(&t, p) {
+        sub_assign_wrapping(&mut t, p);
+    }
+    t
+}
+
+/// The candidates [`two_sylow_generator`] tries: 2, 3, ... up to this many. Half the residues of
+/// a prime are non-squares and the least one is small; a modulus with none this low gets `None`
+/// and its square root finds a non-residue at run time.
+const SYLOW_CANDIDATES: u64 = 64;
+
+/// A generator of the 2-Sylow subgroup of the units mod an odd prime p, in Montgomery form
+/// (#1894): `z^m` for the least non-residue z from 2, where `p - 1 = 2^s * m` with m odd. A
+/// compile-time constant for a field's square root, which otherwise spends two exponentiations
+/// finding one on every call.
+pub const fn two_sylow_generator(p: &[u64; LIMBS], p_prime: u64) -> Option<[u64; LIMBS]> {
+    let one = power_of_two_mod_p(LIMBS as u32 * 64, p);
+    // s, the trailing zero bits of p - 1. p is odd, so p - 1 only clears bit 0.
+    let mut group = *p;
+    group[0] -= 1;
+    let mut s = 0usize;
+    while s < LIMBS * 64 && (group[s / 64] >> (s % 64)) & 1 == 0 {
+        s += 1;
+    }
+    if s == LIMBS * 64 {
+        return None;
+    }
+    let mut z = one;
+    let mut candidate = 2;
+    while candidate < 2 + SYLOW_CANDIDATES {
+        // z = candidate, in Montgomery form: one more `one` each round.
+        let mut carry = 0u64;
+        let mut i = 0;
+        while i < LIMBS {
+            let wide = (z[i] as u128) + (one[i] as u128) + (carry as u128);
+            z[i] = wide as u64;
+            carry = (wide >> 64) as u64;
+            i += 1;
+        }
+        if carry == 1 || !less_than(&z, p) {
+            sub_assign_wrapping(&mut z, p);
+        }
+        // w = z^m, reading m = (p - 1) >> s from its top bit down.
+        let mut w = one;
+        let mut bit = LIMBS * 64;
+        while bit > s {
+            bit -= 1;
+            w = mul_const(&w, &w, p, p_prime);
+            if (group[bit / 64] >> (bit % 64)) & 1 == 1 {
+                w = mul_const(&w, &z, p, p_prime);
+            }
+        }
+        // w generates the subgroup exactly when `w^(2^(s-1))` is not 1, i.e. z is a non-residue.
+        let mut top = w;
+        let mut squared = 1;
+        while squared < s {
+            top = mul_const(&top, &top, p, p_prime);
+            squared += 1;
+        }
+        let mut is_one = true;
+        let mut i = 0;
+        while i < LIMBS {
+            is_one = is_one && top[i] == one[i];
+            i += 1;
+        }
+        if !is_one {
+            return Some(w);
+        }
+        candidate += 1;
+    }
+    None
+}
+
 /// `a * a * R^{-1} mod p`: [`mul`]`(a, a)` with each cross product computed once.
 ///
 /// `a[i]*a[j]` and `a[j]*a[i]` are the same limb product, so the twelve-limb square is the 15
@@ -530,6 +642,55 @@ mod tests {
                     "2 * {a:?} mod {p:?}"
                 );
             }
+        }
+    }
+
+    /// #1894: `mul_const` is `mul` on random reduced operands and at the edges, over both moduli.
+    #[test]
+    fn test_mul_const_agrees_with_mul() {
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+        let mut rng = StdRng::seed_from_u64(1894);
+        for p in [P, FULL_WIDTH] {
+            let p_prime = crate::fields::residue::montgomery_factor(p[0], 6);
+            let mut top = p;
+            top[0] -= 1;
+            let mut operands = vec![[0u64; LIMBS], top];
+            while operands.len() < 60 {
+                let mut x = [0u64; LIMBS];
+                rng.fill(&mut x[..]);
+                if less_than(&x, &p) {
+                    operands.push(x);
+                }
+            }
+            for a in &operands {
+                for b in &operands {
+                    assert_eq!(mul_const(a, b, &p, p_prime), mul(a, b, &p, p_prime));
+                }
+            }
+        }
+    }
+
+    /// #1894: the constant generator has order exactly `2^s`: squared `s - 1` times it is -1, and
+    /// once more it is 1.
+    #[test]
+    fn test_two_sylow_generator_has_order_two_to_the_two_adicity() {
+        for p in [P, FULL_WIDTH] {
+            let p_prime = crate::fields::residue::montgomery_factor(p[0], 6);
+            let one = power_of_two_mod_p(LIMBS as u32 * 64, &p);
+            let mut minus_one = p;
+            sub_assign_wrapping(&mut minus_one, &one);
+            let mut s = 0;
+            let mut group = p;
+            group[0] -= 1;
+            while (group[s / 64] >> (s % 64)) & 1 == 0 {
+                s += 1;
+            }
+            let mut g = two_sylow_generator(&p, p_prime).expect("a prime has a small non-residue");
+            for _ in 0..s - 1 {
+                g = mul(&g, &g, &p, p_prime);
+            }
+            assert_eq!(g, minus_one, "order is not a proper divisor of 2^{s}");
+            assert_eq!(mul(&g, &g, &p, p_prime), one);
         }
     }
 }

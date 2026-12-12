@@ -114,6 +114,10 @@ macro_rules! wide_prime_field {
             const R_SQUARED: [u64; LIMBS] =
                 $montgomery::power_of_two_mod_p(LIMBS as u32 * 128, &M::MODULUS);
 
+            /// [`KnownOrder::two_sylow_generator`], in Montgomery form.
+            const TWO_SYLOW_GENERATOR: Option<[u64; LIMBS]> =
+                $montgomery::two_sylow_generator(&M::MODULUS, Self::P_PRIME);
+
             /// The order q = p, as limbs. See [`KnownOrder::order_limbs`].
             const ORDER_LIMBS: [u64; LIMBS] = M::MODULUS;
 
@@ -291,6 +295,17 @@ macro_rules! wide_prime_field {
             fn characteristic_limbs() -> &'static [u64] {
                 // Prime order, so q = p and k = 1.
                 trim_limbs(&Self::ORDER_LIMBS)
+            }
+
+            #[inline]
+            fn two_sylow_generator() -> Option<Self> {
+                match Self::TWO_SYLOW_GENERATOR {
+                    Some(value) => Some(Self {
+                        value,
+                        modulus: PhantomData,
+                    }),
+                    None => None,
+                }
             }
 
             /// No generator: [`RootOfUnityError::NoKnownGenerator`], rather than a search.
