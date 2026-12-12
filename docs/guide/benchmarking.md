@@ -802,18 +802,21 @@ clocks there are conventional F4's and stay zero ([`f4.md`](f4.md) lists every f
 `sequence_ns`, `dependence_ns` (the conversion less its sequence), `extraction_ns` (the search)
 and `check_ns` (the point substituted into the system).
 
-**The remainder's stage split (#1907).** On the signature route, `adaptive`'s or `sig`'s, a
-`--stages` reply also carries `remainder_stages`: the call outside `symbolic_ns`,
-`elimination_ns` and `interreduction_ns`, by stage. No research feature is needed.
+**The remainder's stage split (#1907, #1935).** A `--stages` reply also carries
+`remainder_stages`, the call outside its named stages, divided by stage. On the signature route,
+`adaptive`'s or `sig`'s, the named stages are `symbolic_ns`, `elimination_ns` and
+`interreduction_ns`. On conventional F4 they are all five of `stages` (`construction_ns` and
+`extraction_ns` included). No research feature is needed.
 
 | Key | What it clocks |
 |---|---|
-| `remainder_ns` | `total_ns` less the three named stages: what the next six keys add up to |
+| `remainder_ns` | `total_ns` less the named stages: what the next seven keys add up to |
 | `selection_ns` | sorting a degree's pending pairs and assembling its targets |
 | `pairs_ns` | the pair loop of each new element: pair signatures, the product criterion, the queue |
 | `criteria_ns` | the syzygy store's queries and inserts and the rewrite checks, at selection and in the pair loop |
 | `extraction_ns` | turning a batch's surviving rows into elements and releasing its matrix |
 | `update_ns` | ranking and enrolling new elements in the basis and its indexes |
+| `setup_ns` | conventional F4 only: before the first batch, the generators normalized, the monic basis built with each element's term sort, and the pair queue seeded |
 | `other_ns` | the rest: the run loop, the early stops, certification, reading the input |
 | `pairs_team_ns` | the part of `pairs_ns + criteria_ns` that ran on more than one thread; zero without `--pairs-team` |
 | `elimination_setup_ns`, `elimination_settle_ns` | **inside `elimination_ns`**: a batch's rows, pivot map and lane block built, and its outcomes settled, on the calling thread at every worker count |
@@ -832,7 +835,16 @@ The issue's five terms are `selection_ns + pairs_ns` (pair generation and select
   batch or per element and are always on. A `--stages` attempt attributes time and is not a
   timing record.
 - **`F4Statistics::signature_stages`** carries the same split to a library caller, filled under
-  `measure_stages` on the signature route and zero otherwise.
+  `measure_stages` and zero otherwise.
+- **On conventional F4** the keys mean (#1935): `selection_ns`, `PairQueue::select_batch`;
+  `criteria_ns`, `PairQueue::filter_batch` (the product and chain criteria at selection);
+  `pairs_ns`, `PairQueue::push_pairs_from_leads` (Gebauer–Möller); `update_ns`, the monic insert
+  and its term sort; and `setup_ns`. `extraction_ns` is zero because that route's extraction is a
+  named stage, and so are the team and elimination parts. Each clock is read once per batch or
+  per element. `counters` adds the pair update's always-on counts: `pair_updates`,
+  `pairs_inserted`, `pair_lcms`, `pair_divisibility_tests` and `pair_coprimality_tests`
+  (`F4Statistics::pair_update`; the lcm each inserted pair stores is not counted), with
+  `pairs_considered` and `inserted_terms`, the terms sorted on insert.
 
 **The stage heartbeat (#1907).** `--heartbeat FILE` has the attempt write its stage clocks to
 FILE every `--heartbeat-s` seconds (default 10) while it runs, so an attempt killed at its wall

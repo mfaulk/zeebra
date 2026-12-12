@@ -513,6 +513,25 @@ impl CriterionCounts {
     }
 }
 
+/// What [`PairQueue::push_pairs_from_leads`] did, summed over a queue's life (#1935).
+///
+/// Always on: each figure is a local count added once an update, so it costs nothing a clock
+/// would. `lcms` counts the lcms the criteria form; the one each inserted pair stores is not in
+/// it, so it is the figure a cache of `lcm(new, old)` or a support-mask prefilter would reduce.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PairUpdateCounts {
+    /// Calls: one for each element whose pairs were formed, the queue's seeding included.
+    pub updates: usize,
+    /// Pairs the updates inserted into the pending set.
+    pub pairs_inserted: usize,
+    /// Full-width lcms formed by criteria B and M.
+    pub lcms: usize,
+    /// Full-width divisibility tests made by criteria B and M.
+    pub divisibility_tests: usize,
+    /// Full-width coprimality tests made by criteria M and F.
+    pub coprimality_tests: usize,
+}
+
 /// How much a [`PairQueue`] holds, counted in entries.
 ///
 /// Exists because the pair queue is `O(B²)` in the basis size `B` while a Macaulay matrix is a
@@ -630,6 +649,9 @@ pub struct PairQueue<const N: usize> {
     /// pair rank differently. Empty unless the caller records them; see
     /// [`PairQueue::push_term_count`].
     term_counts: Vec<usize>,
+
+    /// What the pair updates did, for [`PairQueue::update_counts`].
+    update_counts: PairUpdateCounts,
 }
 
 impl<const N: usize> Default for PairQueue<N> {
@@ -677,7 +699,13 @@ impl<const N: usize> PairQueue<N> {
             order,
             deferred: Vec::new(),
             term_counts: Vec::new(),
+            update_counts: PairUpdateCounts::default(),
         }
+    }
+
+    /// What [`PairQueue::push_pairs_from_leads`] has done since the queue was made (#1935).
+    pub fn update_counts(&self) -> PairUpdateCounts {
+        self.update_counts
     }
 
     /// Record how many terms the next basis element has, for a schedule that ranks by it.
@@ -894,23 +922,37 @@ impl<const N: usize> PairQueue<N> {
         // The chain criterion is the only reader of the handled set, so it is only recorded when
         // the computation asked for it.
         self.track_handled |= criteria.chain;
+        self.update_counts.updates += 1;
 
         if !criteria.gebauer_moller {
             for existing in 0..added {
                 self.push(CriticalPair::from_leads(leads, existing, added));
             }
+            self.update_counts.pairs_inserted += added;
             return;
         }
 
         let lead_h = leads[added];
+        // Counted in locals and added once, at the end: the loops below are sensitive to their
+        // code generation (#1867), and a store through `self` inside them would be a new one.
+        let b_lcms = std::cell::Cell::new(0usize);
+        let b_tests = std::cell::Cell::new(0usize);
+        let (mut lcms, mut divisibility, mut coprimality, mut inserted) = (0, 0, 0, 0);
 
         // Criterion B. Applied to the old pairs before the new ones are inserted, as published:
         // a new pair (g, h) has lcm(LM g, LM h) = lcm(LM g, LM h), so the equality guard would
         // keep it regardless, but following the published order keeps the two sets distinct.
         let condition = |pair: &CriticalPair<N>| {
-            divides(&lead_h, &pair.lcm)
-                && Monomial::lcm(&leads[pair.left], &lead_h) != pair.lcm
-                && Monomial::lcm(&lead_h, &leads[pair.right]) != pair.lcm
+            b_tests.set(b_tests.get() + 1);
+            if !divides(&lead_h, &pair.lcm) {
+                return false;
+            }
+            b_lcms.set(b_lcms.get() + 1);
+            if Monomial::lcm(&leads[pair.left], &lead_h) == pair.lcm {
+                return false;
+            }
+            b_lcms.set(b_lcms.get() + 1);
+            Monomial::lcm(&lead_h, &leads[pair.right]) != pair.lcm
         };
 
         let stale: Vec<PairKey> = self
@@ -938,18 +980,22 @@ impl<const N: usize> PairQueue<N> {
         // they were examined, which is the published algorithm's intermediate set `D`.
         let mut accepted: Vec<usize> = Vec::new();
         for existing in 0..added {
+            coprimality += 1;
             if are_relatively_prime(&lead_h, &leads[existing]) {
                 accepted.push(existing);
                 continue;
             }
 
+            lcms += 1;
             let lcm = Monomial::lcm(&lead_h, &leads[existing]);
             // Two plain loops, not one chained `any`: the chain's closure was compiled out of
             // line by an unrelated change elsewhere in the crate, which made this loop 3.8 times
             // slower and an eight-worker run 15% slower (#1867).
             let blocks = |other: usize| divides(&Monomial::lcm(&lead_h, &leads[other]), &lcm);
             let mut blocked = false;
+            let mut tested = 0;
             for other in (existing + 1)..added {
+                tested += 1;
                 if blocks(other) {
                     blocked = true;
                     break;
@@ -957,12 +1003,15 @@ impl<const N: usize> PairQueue<N> {
             }
             if !blocked {
                 for &other in &accepted {
+                    tested += 1;
                     if blocks(other) {
                         blocked = true;
                         break;
                     }
                 }
             }
+            lcms += tested;
+            divisibility += tested;
 
             if blocked {
                 counts.gebauer_moller += 1;
@@ -973,12 +1022,22 @@ impl<const N: usize> PairQueue<N> {
 
         // Criterion F.
         for existing in accepted {
-            if criteria.product && are_relatively_prime(&lead_h, &leads[existing]) {
-                counts.gebauer_moller += 1;
-                continue;
+            if criteria.product {
+                coprimality += 1;
+                if are_relatively_prime(&lead_h, &leads[existing]) {
+                    counts.gebauer_moller += 1;
+                    continue;
+                }
             }
+            inserted += 1;
             self.push(CriticalPair::from_leads(leads, existing, added));
         }
+
+        let work = &mut self.update_counts;
+        work.pairs_inserted += inserted;
+        work.lcms += lcms + b_lcms.get();
+        work.divisibility_tests += divisibility + b_tests.get();
+        work.coprimality_tests += coprimality;
     }
 
     /// Insert a pair into the pending set.

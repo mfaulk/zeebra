@@ -155,10 +155,11 @@
 //! always-on counters (`counters`) of the engine that ran, `adaptive`'s signature route in
 //! conventional F4's terms (#1680); the point task adds `point_stages` (#1803); `sig` adds its always-on
 //! `SigF4Statistics` as `counters`. The stage clocks cost 4–12% (`F4Diagnostics::measure_stages`), so a
-//! staged attempt attributes time and is never a timing record. On the signature route, `adaptive`'s
-//! or `sig`'s, it also adds `remainder_stages` (#1907): the call less `symbolic_ns`,
-//! `elimination_ns` and `interreduction_ns` as `remainder_ns`, divided into `selection_ns`,
-//! `pairs_ns`, `criteria_ns`, `extraction_ns`, `update_ns` and `other_ns`; `pairs_team_ns`, the part
+//! staged attempt attributes time and is never a timing record. It also adds `remainder_stages`
+//! (#1907): the call less its named stages as `remainder_ns`, divided into `selection_ns`,
+//! `pairs_ns`, `criteria_ns`, `extraction_ns`, `update_ns`, `setup_ns` and `other_ns`. On
+//! conventional F4 (#1935) the named stages are all of `stages`, `setup_ns` is the work before the
+//! first batch, and `counters` carries the pair update's counts; `pairs_team_ns`, the part
 //! of the pair loop that ran on a team; and `elimination_setup_ns` and `elimination_settle_ns`, the
 //! calling thread's two parts of `elimination_ns`.
 //!
@@ -1489,18 +1490,15 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             if args.stages {
                 staged.push(("stages", f4_stages(&statistics)));
                 staged.push(("counters", f4_counters(&statistics)));
-                let signature = statistics.graded_route.as_ref();
-                if signature.is_some_and(|d| d.route == zeebra::grobner::SignatureRoute::Signature)
-                {
-                    staged.push((
-                        "remainder_stages",
-                        remainder_stages(
-                            statistics.total,
-                            statistics.stages.sum(),
-                            &statistics.signature_stages,
-                        ),
-                    ));
-                }
+                // The signature route's split (#1907), or conventional F4's (#1935).
+                staged.push((
+                    "remainder_stages",
+                    remainder_stages(
+                        statistics.total,
+                        statistics.stages.sum(),
+                        &statistics.signature_stages,
+                    ),
+                ));
             }
             if args.hilbert.is_active() {
                 staged.push(("hilbert", hilbert_counts(&statistics)));
@@ -1813,10 +1811,13 @@ fn remainder_stages(
     named: Duration,
     stages: &zeebra::grobner::SignatureStages,
 ) -> Json {
-    use zeebra::grobner::{stage_heartbeat::remainder_fields, SignatureStages};
+    use zeebra::grobner::{
+        stage_heartbeat::{remainder_fields, REMAINDER_SPLIT},
+        SignatureStages,
+    };
     let remainder = SignatureStages::remainder(total, named);
     let fields = remainder_fields(stages);
-    let (split, parts) = fields.split_at(5);
+    let (split, parts) = fields.split_at(REMAINDER_SPLIT);
     Json::object(
         [("remainder_ns", remainder)]
             .into_iter()
@@ -1869,6 +1870,19 @@ fn f4_counters(s: &F4Statistics) -> Json {
             "backward_products",
             Json::size(s.candidate_reduction.coefficient_products),
         ),
+        ("pair_updates", Json::size(s.pair_update.updates)),
+        ("pairs_inserted", Json::size(s.pair_update.pairs_inserted)),
+        ("pair_lcms", Json::size(s.pair_update.lcms)),
+        (
+            "pair_divisibility_tests",
+            Json::size(s.pair_update.divisibility_tests),
+        ),
+        (
+            "pair_coprimality_tests",
+            Json::size(s.pair_update.coprimality_tests),
+        ),
+        ("pairs_considered", Json::size(s.pairs_considered)),
+        ("inserted_terms", Json::size(s.inserted_terms)),
     ])
 }
 
@@ -2296,6 +2310,7 @@ mod tests {
             criteria: ms(3),
             extraction: ms(4),
             update: ms(5),
+            setup: ms(1),
             pairs_team: ms(2),
             elimination_setup: ms(30),
             elimination_settle: ms(40),
@@ -2303,16 +2318,17 @@ mod tests {
         let reply = remainder_stages(ms(120), ms(100), &stages);
         let int = |k: &str| reply.get(k).and_then(Json::as_int).expect(k);
         assert_eq!(int("remainder_ns"), 20_000_000);
-        let five = [
+        let six = [
             "selection_ns",
             "pairs_ns",
             "criteria_ns",
             "extraction_ns",
             "update_ns",
+            "setup_ns",
         ];
-        let split: i128 = five.iter().map(|k| int(k)).sum();
+        let split: i128 = six.iter().map(|k| int(k)).sum();
         assert_eq!(split + int("other_ns"), int("remainder_ns"));
-        assert_eq!(int("other_ns"), 5_000_000);
+        assert_eq!(int("other_ns"), 4_000_000);
         assert_eq!(int("pairs_team_ns"), 2_000_000);
         assert_eq!(int("elimination_setup_ns"), 30_000_000);
         assert_eq!(int("elimination_settle_ns"), 40_000_000);

@@ -807,10 +807,19 @@ pub struct F4Statistics {
     /// [`crate::grobner::sigf4::SignatureTuning::band_cascade`] is on.
     pub signature_band_rows: usize,
 
-    /// #1907: on the signature route under
-    /// [`F4Diagnostics::measure_stages`](super::F4Diagnostics::measure_stages), `total` less
-    /// `stages.sum()` by stage. Zero otherwise.
+    /// Under [`F4Diagnostics::measure_stages`](super::F4Diagnostics::measure_stages), `total`
+    /// less `stages.sum()` by stage, from whichever engine ran: the signature engine's split on
+    /// the signature route (#1907), and conventional F4's setup, selection, criteria, pair update
+    /// and basis insert otherwise (#1935). Zero when stages are not measured.
     pub signature_stages: crate::grobner::sigf4::SignatureStages,
+
+    /// What conventional F4's pair updates did, the pair queue's seeding included (#1935).
+    /// Always on; zero on the signature route.
+    pub pair_update: crate::grobner::pairs::PairUpdateCounts,
+
+    /// Terms of the elements conventional F4 appended to its basis, each sorted once on insert
+    /// (#1935). Always on; zero on the signature route.
+    pub inserted_terms: usize,
 
     /// Aggregate selected-target work and temporary reservations; mathematical peaks stay separate.
     pub candidate_reduction: CandidateReductionStatistics,

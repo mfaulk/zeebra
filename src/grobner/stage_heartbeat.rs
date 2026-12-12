@@ -47,19 +47,24 @@ struct Writer {
 static ON: AtomicBool = AtomicBool::new(false);
 static WRITER: Mutex<Option<Writer>> = Mutex::new(None);
 
-/// The reply's keys for a signature call's remainder stages, in its order.
-pub fn remainder_fields(stages: &SignatureStages) -> [(&'static str, Duration); 8] {
+/// The reply's keys for a call's remainder stages, in its order: the [`REMAINDER_SPLIT`] stages
+/// that divide the remainder, then the parts of the pair loop and of elimination.
+pub fn remainder_fields(stages: &SignatureStages) -> [(&'static str, Duration); 9] {
     [
         ("selection_ns", stages.selection),
         ("pairs_ns", stages.pairs),
         ("criteria_ns", stages.criteria),
         ("extraction_ns", stages.extraction),
         ("update_ns", stages.update),
+        ("setup_ns", stages.setup),
         ("pairs_team_ns", stages.pairs_team),
         ("elimination_setup_ns", stages.elimination_setup),
         ("elimination_settle_ns", stages.elimination_settle),
     ]
 }
+
+/// How many of [`remainder_fields`]' keys divide the remainder; the rest are parts of stages.
+pub const REMAINDER_SPLIT: usize = 6;
 
 fn clocks(fields: &[(&'static str, Duration)]) -> Json {
     Json::object(fields.iter().map(|&(name, d)| (name, Json::nanos(d))))
