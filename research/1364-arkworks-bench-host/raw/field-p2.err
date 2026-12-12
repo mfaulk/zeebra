@@ -1,0 +1,4 @@
+# label=field-p2 cpus=8 start=2026-12-12T02:07:50Z load=5.50 14.27 15.43
+# isa floor: x86-64-v3 or better (AVX2)
+# ark-ff 0.6, features: std (no asm) (no parallel); ratio = zeebra / ark
+# rc=0 end=2026-12-12T02:08:23Z load=7.29 13.88 15.27

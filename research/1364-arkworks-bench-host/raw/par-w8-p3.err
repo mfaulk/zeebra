@@ -1,0 +1,4 @@
+# label=par-w8-p3 cpus=8-15 start=2026-12-12T07:55:47Z load=24.47 23.85 18.73
+# isa floor: x86-64-v3 or better (AVX2)
+# ark-ff/ark-poly 0.6, features: std, parallel (RAYON_NUM_THREADS=8); ratio = zeebra / ark
+# rc=0 end=2026-12-12T08:04:02Z load=9.28 13.67 16.24

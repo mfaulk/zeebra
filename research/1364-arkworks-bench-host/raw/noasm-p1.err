@@ -1,0 +1,4 @@
+# label=noasm-p1 cpus=8 start=2026-12-12T02:09:27Z load=9.79 13.33 14.98
+# isa floor: x86-64-v3 or better (AVX2)
+# ark-ff 0.6, features: std (no asm) (no parallel); ratio = zeebra / ark
+# rc=0 end=2026-12-12T02:09:59Z load=12.81 13.64 15.02
