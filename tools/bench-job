@@ -329,6 +329,13 @@ def validate(m):
         _require(isinstance(lineage, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in lineage.items()),
                  f'instance {inst["name"]}: lineage must map names to strings')
     limits = run.get('limits') or {}
+    # The budget is charged before an attempt, by the attempt's cap, so one under a single cap runs
+    # nothing and ends the job `failed` with no resume (#1856).
+    budget, wall = limits.get('aggregate_wall_seconds'), limits.get('wall_seconds')
+    if budget is not None and isinstance(wall, (int, float)):
+        cap = wall + limits.get('kill_after_seconds', 60)
+        _require(budget >= cap, f'run.limits.aggregate_wall_seconds {budget} is under one attempt\'s cap of {cap} s '
+                                '(wall_seconds + kill_after_seconds): the job would run no attempt')
     cpus = expand_cpus(run.get('cpus', ''))
     workers = run.get('workers')
     _require(isinstance(workers, list) and workers and all(isinstance(w, int) and 0 < w <= len(cpus) for w in workers),

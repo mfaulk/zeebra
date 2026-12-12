@@ -53,7 +53,9 @@ class ResearchIndexTest(unittest.TestCase):
                       '| #1652 | adopted. On by default. | adopted 2026-12-06. |', index)
         self.assertIn('| [Cached degrees \\| a table-breaking title](old-note.md) | #317 |  '
                       '| the stage gate rejects adoption (see x) and nothing ships. |', index)
-        self.assertIn('## Notes (2)', index)
+        # No count in the header: two merges that each add a note would leave it one short (#1856).
+        self.assertIn('\n## Notes\n', index)
+        self.assertNotIn('Notes (', index)
 
     def test_milestones_are_listed_newest_first_with_unnumbered_ones_last(self):
         self.run_tool()

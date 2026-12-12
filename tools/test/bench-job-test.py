@@ -160,6 +160,17 @@ class BenchJobTest(unittest.TestCase):
         self.assertIn('mode', r.stderr)
         self.assertFalse(any(p.is_dir() for p in self.jobs.glob('*')) if self.jobs.exists() else False)
 
+    # Submit refuses an aggregate budget under one attempt's cap, which would run no attempt, and takes one equal to it (#1856).
+    def test_submit_refuses_a_budget_smaller_than_one_attempt(self):
+        m = self.manifest(wall=30)
+        m['run']['limits']['aggregate_wall_seconds'] = 31
+        r = self.submit(m)
+        self.assertEqual(r.returncode, 64)
+        self.assertIn('aggregate_wall_seconds 31 is under one attempt', r.stderr)
+        self.assertIn('32', r.stderr)
+        m['run']['limits']['aggregate_wall_seconds'] = 32
+        self.assertEqual(self.submit(m).returncode, 0)
+
     # Submit refuses a binary inside a git checkout with uncommitted changes, and a recipe without git archive.
     def test_submit_refuses_dirty_tree_and_non_archive_recipe(self):
         repo = self.tmp / 'build'
