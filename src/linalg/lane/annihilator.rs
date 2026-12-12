@@ -7,7 +7,7 @@
 
 use rand::rngs::StdRng;
 
-use super::{Body, Kind, Lane, LaneRow, Long, Pivot, Small, Wide, Word};
+use super::{Body, Byte, Byte16, Kind, Lane, LaneRow, Long, Pivot, Small, Wide, Word};
 use crate::FiniteField;
 
 /// A monic row, its unit lead first, as its batch holds it.
@@ -104,6 +104,8 @@ pub(crate) fn annihilator<'a, F: FiniteField + 'a>(
         Kind::Small => sized::<Small, F>(lane, columns, s, rng),
         Kind::ThirtyOne => sized::<Wide, F>(lane, columns, s, rng),
         Kind::SixtyFour => sized::<Long, F>(lane, columns, s, rng),
+        Kind::Byte => sized::<Byte, F>(lane, columns, s, rng),
+        Kind::Byte16 => sized::<Byte16, F>(lane, columns, s, rng),
     }
 }
 

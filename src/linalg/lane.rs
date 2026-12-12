@@ -51,6 +51,22 @@ pub const MAX_LANE31_PRIME: u32 = (1 << 31) - 1;
 /// field's own `u64` products are cheaper. [`Lane::new_64`] itself is exact from 2 up.
 pub const MIN_LANE64_PRIME: u64 = 1 << 32;
 
+/// The largest prime the byte lane accepts with `u32` cells (#1792): its values fit a byte.
+pub const MAX_BYTE_PRIME: u32 = 251;
+
+/// The largest prime the byte lane accepts with `u16` cells: above it, `2 (p - 1)^2 + p`
+/// overflows a `u16`.
+pub const MAX_BYTE16_PRIME: u32 = 181;
+
+/// The cell width of a byte lane (#1792's prototype; [`Lane::byte_for`]). Values are `u8` in both.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ByteCells {
+    /// `u16` cells with a conditional subtract per product, up to [`MAX_BYTE16_PRIME`].
+    U16,
+    /// `u32` cells, up to [`MAX_BYTE_PRIME`]; at GF(31) the subtract is compiled out.
+    U32,
+}
+
 pub(crate) mod annihilator;
 mod band;
 
@@ -66,6 +82,10 @@ enum Kind {
     Small,
     ThirtyOne,
     SixtyFour,
+    /// `u8` values, `u32` cells (#1792).
+    Byte,
+    /// `u8` values, `u16` cells (#1792).
+    Byte16,
 }
 
 /// The maps between a field element and its residue of width `R`.
@@ -168,6 +188,60 @@ impl<F> Lane<F> {
         })
     }
 
+    /// A byte lane for the prime `modulus` with `cells`, or `None` above that width's largest
+    /// prime ([`MAX_BYTE_PRIME`], [`MAX_BYTE16_PRIME`]). The conversions are as for [`Self::new`].
+    ///
+    /// #1792's prototype: no dispatcher offers it, so only a caller that asks for it runs in it.
+    pub fn new_byte(
+        modulus: u32,
+        raw: fn(&F) -> u32,
+        element: fn(u32) -> F,
+        canonical: fn(&F) -> u32,
+        cells: ByteCells,
+    ) -> Option<Self> {
+        let (kind, largest, ceiling) = match cells {
+            ByteCells::U32 => (Kind::Byte, MAX_BYTE_PRIME, u32::MAX),
+            ByteCells::U16 => (Kind::Byte16, MAX_BYTE16_PRIME, u32::from(u16::MAX)),
+        };
+        if !(2..=largest).contains(&modulus) {
+            return None;
+        }
+        let square = (modulus - 1) * (modulus - 1);
+        let bound = (ceiling - square) / modulus * modulus;
+        debug_assert!(bound >= square);
+        Some(Self {
+            modulus: u64::from(modulus),
+            kind,
+            bound: u64::from(bound),
+            magic: u64::MAX / u64::from(modulus) + 1,
+            narrow: Conversions {
+                raw,
+                element,
+                canonical,
+            },
+            wide: Conversions::absent(),
+            fold: no_fold,
+        })
+    }
+
+    /// The byte lane of `F` with `cells`, or `None` if `F` has no small-word representation in
+    /// that width's range.
+    pub fn byte_for(cells: ByteCells) -> Option<Self>
+    where
+        F: FiniteField,
+    {
+        match F::word_representation()? {
+            crate::fields::WordRepresentation::U32 {
+                modulus,
+                small: true,
+                raw,
+                element,
+                canonical,
+            } => Self::new_byte(modulus, raw, element, canonical, cells),
+            _ => None,
+        }
+    }
+
     /// A 31-bit lane for the prime `modulus`, or `None` above [`MAX_LANE31_PRIME`]. The
     /// conversions are as for [`Self::new`].
     ///
@@ -249,15 +323,21 @@ impl<F> Lane<F> {
     pub fn canonical(&self, x: &F) -> u64 {
         match self.kind {
             Kind::SixtyFour => (self.wide.canonical)(x),
-            Kind::Small | Kind::ThirtyOne => u64::from((self.narrow.canonical)(x)),
+            Kind::Small | Kind::ThirtyOne | Kind::Byte | Kind::Byte16 => {
+                u64::from((self.narrow.canonical)(x))
+            }
         }
     }
 
     /// The storage policy for this lane's rows: [`LaneKernel::default`] in the narrow lanes. A
-    /// 64-bit lane's pivot goes dense only from [`LaneKernel::DENSE_PERCENT_64`] of its span.
+    /// 64-bit lane's pivot goes dense only from [`LaneKernel::DENSE_PERCENT_64`] of its span, and a
+    /// `u16`-cell byte lane's from [`LaneKernel::DENSE_PERCENT_BYTE16`].
     pub fn kernel(&self) -> LaneKernel {
         match self.kind {
-            Kind::Small | Kind::ThirtyOne => LaneKernel::default(),
+            Kind::Small | Kind::ThirtyOne | Kind::Byte => LaneKernel::default(),
+            Kind::Byte16 => LaneKernel {
+                dense_percent: LaneKernel::DENSE_PERCENT_BYTE16,
+            },
             Kind::SixtyFour => LaneKernel {
                 dense_percent: LaneKernel::DENSE_PERCENT_64,
             },
@@ -270,16 +350,17 @@ impl<F> Lane<F> {
     }
 
     /// Bytes one working-row cell takes: 4 in the small lane, 8 in the 31-bit lane, 16 in the
-    /// 64-bit lane.
+    /// 64-bit lane, 4 or 2 in a byte lane.
     pub fn cell_bytes(&self) -> usize {
         match self.kind {
-            Kind::Small => size_of::<u32>(),
+            Kind::Small | Kind::Byte => size_of::<u32>(),
+            Kind::Byte16 => size_of::<u16>(),
             Kind::ThirtyOne => size_of::<u64>(),
             Kind::SixtyFour => size_of::<u128>(),
         }
     }
 
-    /// `x mod p` by Lemire's multiply-high, exact for every `u32`. Small lane only.
+    /// `x mod p` by Lemire's multiply-high, exact for every `u32`. Small and byte lanes only.
     #[inline(always)]
     fn reduce(&self, x: u32) -> u32 {
         let low = self.magic.wrapping_mul(u64::from(x));
@@ -303,7 +384,8 @@ impl<F> Lane<F> {
     /// 64-bit lane, whose carry correction is unconditional.
     fn needs_correction(&self, columns: usize) -> bool {
         let ceiling = match self.kind {
-            Kind::Small => u128::from(u32::MAX),
+            Kind::Small | Kind::Byte => u128::from(u32::MAX),
+            Kind::Byte16 => u128::from(u16::MAX),
             Kind::ThirtyOne => u128::from(u64::MAX),
             Kind::SixtyFour => return false,
         };
@@ -368,6 +450,7 @@ impl<V: Copy + Default + Eq> Pivot<V> {
 #[derive(Clone, Debug)]
 enum Body<F> {
     Small(Pivot<u16>),
+    Byte(Pivot<u8>),
     ThirtyOne(Pivot<u32>),
     SixtyFour(Pivot<u64>),
     Shared31(Shared31<F>),
@@ -415,6 +498,170 @@ struct Wide;
 
 /// The 64-bit lane: `u64` values, `u128` cells.
 struct Long;
+
+/// The byte lane (#1792): `u8` values, `u32` cells.
+struct Byte;
+
+/// The byte lane (#1792): `u8` values, `u16` cells.
+struct Byte16;
+
+impl Word for Byte {
+    type Value = u8;
+    type Cell = u32;
+    type Residue = u32;
+
+    #[inline(always)]
+    fn raw<F>(lane: &Lane<F>, x: &F) -> u32 {
+        (lane.narrow.raw)(x)
+    }
+
+    #[inline(always)]
+    fn element<F>(lane: &Lane<F>, raw: u32) -> F {
+        (lane.narrow.element)(raw)
+    }
+
+    #[inline(always)]
+    fn canonical<F>(lane: &Lane<F>, x: &F) -> u32 {
+        (lane.narrow.canonical)(x)
+    }
+
+    #[inline(always)]
+    fn value(raw: u32) -> u8 {
+        raw as u8
+    }
+
+    #[inline(always)]
+    fn residue(value: u8) -> u32 {
+        u32::from(value)
+    }
+
+    #[inline(always)]
+    fn cell(raw: u32) -> u32 {
+        raw
+    }
+
+    #[inline(always)]
+    fn bound<F>(lane: &Lane<F>) -> u32 {
+        lane.bound as u32
+    }
+
+    #[inline(always)]
+    fn reduce<F>(lane: &Lane<F>, x: u32) -> u32 {
+        lane.reduce(x)
+    }
+
+    #[inline(always)]
+    fn product<F>(lane: &Lane<F>, a: u32, b: u32) -> u32 {
+        lane.reduce(a * b)
+    }
+
+    #[inline(always)]
+    fn negated<F>(lane: &Lane<F>, raw: u32) -> u32 {
+        lane.modulus as u32 - Self::canonical(lane, &Self::element(lane, raw))
+    }
+
+    #[inline(always)]
+    fn step<const CORRECT: bool>(cell: &mut u32, value: u8, negated: u32, bound: u32) {
+        let sum = *cell + u32::from(value) * negated;
+        *cell = if CORRECT {
+            sum.min(sum.wrapping_sub(bound))
+        } else {
+            sum
+        };
+    }
+
+    fn wrap<F>(pivot: Pivot<u8>) -> Body<F> {
+        Body::Byte(pivot)
+    }
+
+    #[inline(always)]
+    fn unwrap<F>(body: &Body<F>) -> &Pivot<u8> {
+        match body {
+            Body::Byte(pivot) => pivot,
+            _ => unreachable!("another lane's pivot in a byte lane"),
+        }
+    }
+}
+
+impl Word for Byte16 {
+    type Value = u8;
+    type Cell = u16;
+    type Residue = u32;
+
+    #[inline(always)]
+    fn raw<F>(lane: &Lane<F>, x: &F) -> u32 {
+        (lane.narrow.raw)(x)
+    }
+
+    #[inline(always)]
+    fn element<F>(lane: &Lane<F>, raw: u32) -> F {
+        (lane.narrow.element)(raw)
+    }
+
+    #[inline(always)]
+    fn canonical<F>(lane: &Lane<F>, x: &F) -> u32 {
+        (lane.narrow.canonical)(x)
+    }
+
+    #[inline(always)]
+    fn value(raw: u32) -> u8 {
+        raw as u8
+    }
+
+    #[inline(always)]
+    fn residue(value: u8) -> u32 {
+        u32::from(value)
+    }
+
+    #[inline(always)]
+    fn cell(raw: u32) -> u16 {
+        raw as u16
+    }
+
+    #[inline(always)]
+    fn bound<F>(lane: &Lane<F>) -> u16 {
+        lane.bound as u16
+    }
+
+    #[inline(always)]
+    fn reduce<F>(lane: &Lane<F>, x: u16) -> u32 {
+        lane.reduce(u32::from(x))
+    }
+
+    #[inline(always)]
+    fn product<F>(lane: &Lane<F>, a: u32, b: u32) -> u32 {
+        lane.reduce(a * b)
+    }
+
+    #[inline(always)]
+    fn negated<F>(lane: &Lane<F>, raw: u32) -> u32 {
+        lane.modulus as u32 - Self::canonical(lane, &Self::element(lane, raw))
+    }
+
+    /// `value * negated <= (p - 1)^2` and the cell is below `bound`, so the sum fits a `u16`
+    /// (`MAX_BYTE16_PRIME`), and every operand stays 16 bits wide for the vector units.
+    #[inline(always)]
+    fn step<const CORRECT: bool>(cell: &mut u16, value: u8, negated: u32, bound: u16) {
+        let sum = *cell + u16::from(value) * negated as u16;
+        *cell = if CORRECT {
+            sum.min(sum.wrapping_sub(bound))
+        } else {
+            sum
+        };
+    }
+
+    fn wrap<F>(pivot: Pivot<u8>) -> Body<F> {
+        Body::Byte(pivot)
+    }
+
+    #[inline(always)]
+    fn unwrap<F>(body: &Body<F>) -> &Pivot<u8> {
+        match body {
+            Body::Byte(pivot) => pivot,
+            _ => unreachable!("another lane's pivot in a byte lane"),
+        }
+    }
+}
 
 impl Word for Small {
     type Value = u16;
@@ -670,6 +917,11 @@ impl LaneKernel {
     /// slower than at 50% (#1408): cells for the zeros cost 16 bytes and an add each.
     pub const DENSE_PERCENT_64: u32 = 50;
 
+    /// The `u16`-cell byte lane's density threshold, from [`Lane::kernel`] (#1792). Its dense
+    /// loop runs eight cells to a 128-bit vector, so a pivot pays dense from a tenth of its span:
+    /// on the GF(31) MQ-18 and MQ-20 captures the forward pass took 0.68-0.71 of its time at 25%.
+    pub const DENSE_PERCENT_BYTE16: u32 = 10;
+
     /// [`crate::linalg::reduce_rows_against_pivots_with`] through a lane.
     ///
     /// # Panics
@@ -688,6 +940,8 @@ impl LaneKernel {
             Kind::Small => self.reduce_rows::<Small, F>(lane, matrix, split, max_nonzeros),
             Kind::ThirtyOne => self.reduce_rows::<Wide, F>(lane, matrix, split, max_nonzeros),
             Kind::SixtyFour => self.reduce_rows::<Long, F>(lane, matrix, split, max_nonzeros),
+            Kind::Byte => self.reduce_rows::<Byte, F>(lane, matrix, split, max_nonzeros),
+            Kind::Byte16 => self.reduce_rows::<Byte16, F>(lane, matrix, split, max_nonzeros),
         }
     }
 
@@ -948,6 +1202,8 @@ impl<F> LaneRow<F> {
             Kind::Small => Self::build::<Small>(lane, kernel, row),
             Kind::ThirtyOne => Self::build::<Wide>(lane, kernel, row),
             Kind::SixtyFour => Self::build::<Long>(lane, kernel, row),
+            Kind::Byte => Self::build::<Byte>(lane, kernel, row),
+            Kind::Byte16 => Self::build::<Byte16>(lane, kernel, row),
         }
     }
 
@@ -1020,6 +1276,8 @@ impl<F> LaneRow<F> {
             Kind::Small => self.to_field_in::<Small>(lane),
             Kind::ThirtyOne => self.to_field_in::<Wide>(lane),
             Kind::SixtyFour => self.to_field_in::<Long>(lane),
+            Kind::Byte => self.to_field_in::<Byte>(lane),
+            Kind::Byte16 => self.to_field_in::<Byte16>(lane),
         }
     }
 
@@ -1042,6 +1300,7 @@ impl<F> LaneRow<F> {
         matches!(
             &self.body,
             Body::Small(Pivot::Sparse { .. })
+                | Body::Byte(Pivot::Sparse { .. })
                 | Body::ThirtyOne(Pivot::Sparse { .. })
                 | Body::SixtyFour(Pivot::Sparse { .. })
                 | Body::Shared31(_)
@@ -1059,6 +1318,7 @@ impl<F> LaneRow<F> {
         let columns = match &self.body {
             Body::Shared31(shared) => return shared.columns.bytes(),
             Body::Small(Pivot::Sparse { columns, .. }) => columns.len(),
+            Body::Byte(Pivot::Sparse { columns, .. }) => columns.len(),
             Body::ThirtyOne(Pivot::Sparse { columns, .. }) => columns.len(),
             Body::SixtyFour(Pivot::Sparse { columns, .. }) => columns.len(),
             _ => 0,
@@ -1070,6 +1330,7 @@ impl<F> LaneRow<F> {
     pub fn bytes(&self) -> usize {
         match &self.body {
             Body::Small(pivot) => pivot.bytes(),
+            Body::Byte(pivot) => pivot.bytes(),
             Body::ThirtyOne(pivot) => pivot.bytes(),
             Body::SixtyFour(pivot) => pivot.bytes(),
             Body::Shared31(shared) => shared.columns.bytes(),
@@ -1081,6 +1342,8 @@ impl<F> LaneRow<F> {
 #[derive(Clone, Debug)]
 enum Cells {
     Small(Vec<u32>),
+    Byte(Vec<u32>),
+    Byte16(Vec<u16>),
     ThirtyOne(Vec<u64>),
     SixtyFour(Vec<u128>),
 }
@@ -1102,6 +1365,8 @@ impl<F: FiniteField> LaneWorkspace<F> {
                 Kind::Small => Cells::Small(vec![0; columns]),
                 Kind::ThirtyOne => Cells::ThirtyOne(vec![0; columns]),
                 Kind::SixtyFour => Cells::SixtyFour(vec![0; columns]),
+                Kind::Byte => Cells::Byte(vec![0; columns]),
+                Kind::Byte16 => Cells::Byte16(vec![0; columns]),
             },
             lane,
         }
@@ -1127,6 +1392,12 @@ impl<F: FiniteField> LaneWorkspace<F> {
             }
             Cells::SixtyFour(cells) => {
                 reduce_in::<Long, F>(&self.lane, cells, self.correct, entries, pivot)
+            }
+            Cells::Byte(cells) => {
+                reduce_in::<Byte, F>(&self.lane, cells, self.correct, entries, pivot)
+            }
+            Cells::Byte16(cells) => {
+                reduce_in::<Byte16, F>(&self.lane, cells, self.correct, entries, pivot)
             }
         }
     }
@@ -1275,8 +1546,8 @@ fn apply<W: Word, const CORRECT: bool>(
 #[cfg(test)]
 mod tests {
     use super::{
-        Lane, LaneKernel, LaneRow, LaneWorkspace, Long, Wide, Word, MAX_LANE31_PRIME,
-        MAX_LANE_PRIME, MIN_LANE64_PRIME,
+        ByteCells, Lane, LaneKernel, LaneRow, LaneWorkspace, Long, Wide, Word, MAX_BYTE16_PRIME,
+        MAX_LANE31_PRIME, MAX_LANE_PRIME, MIN_LANE64_PRIME,
     };
     use crate::linalg::dispatch::LaneOptions;
     use crate::{
@@ -1425,6 +1696,10 @@ mod tests {
     }
 
     fn maximal_products_on_one_cell<F: FiniteField>() {
+        maximal_products_on_lane(&any_lane::<F>());
+    }
+
+    fn maximal_products_on_lane<F: FiniteField>(lane: &Lane<F>) {
         let columns = 400;
         let minus_one = -F::one();
         // Reducer k leads at column k and carries p - 1 in the last column.
@@ -1440,7 +1715,7 @@ mod tests {
             .unwrap();
         let mut actual = matrix;
         LaneKernel::default()
-            .reduce_rows_against_pivots(&any_lane::<F>(), &mut actual, columns - 1, usize::MAX)
+            .reduce_rows_against_pivots(lane, &mut actual, columns - 1, usize::MAX)
             .unwrap();
         assert_eq!(actual.rows(), expected.rows());
     }
@@ -1526,7 +1801,10 @@ mod tests {
     }
 
     fn agrees_with_reference<F: FiniteField>(seed: u64, dense_percent: u32) {
-        let lane = any_lane::<F>();
+        agrees_with_reference_on(seed, dense_percent, any_lane::<F>());
+    }
+
+    fn agrees_with_reference_on<F: FiniteField>(seed: u64, dense_percent: u32, lane: Lane<F>) {
         let kernel = LaneKernel { dense_percent };
         let mut rng = StdRng::seed_from_u64(seed);
         let columns = 70;
@@ -2213,5 +2491,123 @@ mod tests {
         assert_eq!(sparse.bytes(), 49 * 12);
         assert_eq!(dense.bytes(), 100 * 8);
         assert!(dense.bytes() <= 50 * std::mem::size_of::<(u32, Goldilocks)>());
+    }
+
+    /// The byte lane with both cell widths, for a field the width admits.
+    fn byte_lanes<F: FiniteField>() -> Vec<Lane<F>> {
+        [ByteCells::U32, ByteCells::U16]
+            .into_iter()
+            .filter_map(Lane::<F>::byte_for)
+            .collect()
+    }
+
+    /// `u32` cells admit every prime below 256; `u16` cells only up to [`MAX_BYTE16_PRIME`], the
+    /// last at which a cell holds its bound plus one maximal product.
+    #[test]
+    fn test_byte_lane_admits_exactly_its_range() {
+        assert_eq!(MAX_BYTE16_PRIME, 181);
+        let square = (MAX_BYTE16_PRIME - 1).pow(2);
+        assert!(2 * square + MAX_BYTE16_PRIME <= u32::from(u16::MAX));
+        assert!(
+            2 * 190u32.pow(2) + 191 > u32::from(u16::MAX),
+            "191 is the next prime"
+        );
+        assert_eq!(byte_lanes::<Zp31>().len(), 2);
+        assert_eq!(byte_lanes::<PrimeFieldElement32<181>>().len(), 2);
+        assert_eq!(byte_lanes::<PrimeFieldElement32<191>>().len(), 1);
+        assert_eq!(byte_lanes::<PrimeFieldElement32<251>>().len(), 1);
+        assert!(byte_lanes::<PrimeFieldElement32<257>>().is_empty());
+        assert!(byte_lanes::<Zp32003>().is_empty());
+        assert!(byte_lanes::<BabyBear>().is_empty());
+        for lane in byte_lanes::<Zp31>() {
+            assert_eq!(lane.modulus(), 31);
+            assert!(!lane.bands());
+        }
+        // #1792's read: `u16` cells pay from a tenth of the span; `u32` cells keep the default.
+        assert_eq!(
+            Lane::<Zp31>::byte_for(ByteCells::U16).unwrap().kernel(),
+            LaneKernel {
+                dense_percent: LaneKernel::DENSE_PERCENT_BYTE16
+            }
+        );
+        assert_eq!(LaneKernel::DENSE_PERCENT_BYTE16, 10);
+        assert_eq!(
+            Lane::<Zp31>::byte_for(ByteCells::U32).unwrap().kernel(),
+            LaneKernel::default()
+        );
+        assert_eq!(
+            Lane::<Zp31>::byte_for(ByteCells::U16).unwrap().cell_bytes(),
+            2
+        );
+        assert_eq!(
+            Lane::<Zp31>::byte_for(ByteCells::U32).unwrap().cell_bytes(),
+            4
+        );
+    }
+
+    /// Both byte widths eliminate as the accumulator does, entry for entry and count for count.
+    #[test]
+    fn test_byte_lanes_match_the_accumulator_kernel() {
+        for seed in 0..12 {
+            for dense_percent in [0, 25, 101] {
+                let kernel = LaneKernel { dense_percent };
+                for lane in byte_lanes::<Zp31>() {
+                    agrees_on_lane(seed, kernel, 0.15, &lane);
+                    agrees_on_lane(seed, kernel, 0.6, &lane);
+                }
+                for lane in byte_lanes::<PrimeFieldElement32<181>>() {
+                    agrees_on_lane(seed, kernel, 0.3, &lane);
+                }
+                for lane in byte_lanes::<PrimeFieldElement32<251>>() {
+                    agrees_on_lane(seed, kernel, 0.3, &lane);
+                }
+            }
+        }
+    }
+
+    /// Hundreds of maximal products on one cell, at the largest prime of each width, where the
+    /// `u16` cell has exactly one product of headroom.
+    #[test]
+    fn test_byte_lanes_survive_many_maximal_products() {
+        for lane in byte_lanes::<PrimeFieldElement32<181>>() {
+            maximal_products_on_lane(&lane);
+        }
+        for lane in byte_lanes::<PrimeFieldElement32<251>>() {
+            maximal_products_on_lane(&lane);
+        }
+        for lane in byte_lanes::<Zp31>() {
+            maximal_products_on_lane(&lane);
+        }
+    }
+
+    /// The workspace reduces in either byte width as plain field arithmetic does.
+    #[test]
+    fn test_byte_workspace_matches_a_field_reference() {
+        for seed in 0..10 {
+            for dense_percent in [0, 25, 101] {
+                for lane in byte_lanes::<Zp31>() {
+                    agrees_with_reference_on(seed, dense_percent, lane);
+                }
+                for lane in byte_lanes::<PrimeFieldElement32<181>>() {
+                    agrees_with_reference_on(seed, dense_percent, lane);
+                }
+            }
+        }
+    }
+
+    /// A byte lane row holds one byte a value and round-trips to its field row.
+    #[test]
+    fn test_byte_lane_row_stores_u8_values() {
+        let row: Vec<(u32, Zp31)> = std::iter::once((0, Zp31::one()))
+            .chain((1..=100).map(|c| (c, Zp31::new(u64::from(1 + c % 30)))))
+            .collect();
+        for lane in byte_lanes::<Zp31>() {
+            let dense = LaneRow::from_monic(&lane, LaneKernel { dense_percent: 0 }, &row);
+            let sparse = LaneRow::from_monic(&lane, LaneKernel { dense_percent: 101 }, &row);
+            assert_eq!(dense.bytes(), 100);
+            assert_eq!(sparse.bytes(), 100 * 5);
+            assert_eq!(dense.to_field(&lane), row);
+            assert_eq!(sparse.to_field(&lane), row);
+        }
     }
 }
