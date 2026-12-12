@@ -1,0 +1,15 @@
+[package]
+name = "grobx-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+grobx = { git = "https://github.com/code1-de/grobx", rev = "0ac297af76c594162e0de80578be9a84e0d3d795" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
