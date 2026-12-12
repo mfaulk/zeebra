@@ -1,0 +1,390 @@
+{
+ "binary": "sig_f4_study at 1fd49589 working tree, --release --features research-sigf4, thin LTO, 16 codegen units",
+ "captures": [
+  {
+   "set": "dense",
+   "file": "gf31__mq-dense-18-s18__b2.zmat",
+   "file_sha256": "4badb4f91c6e773cd74ffff89fd2924d5204b324f1a6c1b38f343a6d91bc729e",
+   "file_bytes": 42661553,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 [--live-gib 8 at n = 20] --capture DIR --batches 3,2"
+  },
+  {
+   "set": "dense",
+   "file": "gf31__mq-dense-18-s18__b3.zmat",
+   "file_sha256": "c07a614681ef318ce23cc9417b7542d94faeba7d80629cc198743cf5aabd89fb",
+   "file_bytes": 355502738,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 [--live-gib 8 at n = 20] --capture DIR --batches 3,2"
+  },
+  {
+   "set": "dense",
+   "file": "gf31__mq-dense-20-s20__b2.zmat",
+   "file_sha256": "7fc00f1e686c9464c00ffc4144ac8047c7fdc97fb20c43df6eb4031030ae589b",
+   "file_bytes": 80137262,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 [--live-gib 8 at n = 20] --capture DIR --batches 3,2"
+  },
+  {
+   "set": "dense",
+   "file": "gf31__mq-dense-20-s20__b3.zmat",
+   "file_sha256": "4b0105ef5472a4caf4fc9971556eedac9299d77690b30b229587d8c12f1d3947",
+   "file_bytes": 938372832,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 [--live-gib 8 at n = 20] --capture DIR --batches 3,2"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-10-s10__b1.zmat",
+   "file_sha256": "fa9ff8abb26b247edf3fba2911504de713561bda0dab2e917020556ddeca8743",
+   "file_bytes": 34364,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-10-s10__b2.zmat",
+   "file_sha256": "4219821cbe2aee889af10a17195a5038cd21cb1668dd401dcaf1b6cf42ecc6ea",
+   "file_bytes": 267444,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-10-s10__b3.zmat",
+   "file_sha256": "949bd28c8164c16057865cec83cde31f8348c2a009af5d34afe012521d425ef4",
+   "file_bytes": 1575905,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-10-s10__b4.zmat",
+   "file_sha256": "dbda844bc7b770acc43bcb68683103286ed1896865cc3ad446a9afdabf2bfd98",
+   "file_bytes": 4889332,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-10-s10__b5.zmat",
+   "file_sha256": "3aa020f4d8b9997cebfc2dd0583bf818b071d4269c001dd98d42fa7cb7a4bdc6",
+   "file_bytes": 5240567,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-10-s10__b6.zmat",
+   "file_sha256": "6ee37159903a4f108f7a1bcb6d8c2a7b41f1157375673b1b9c5c81870321f21f",
+   "file_bytes": 4670014,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-10-s10__b7.zmat",
+   "file_sha256": "7f34407a2e79c0c9e9ac8d3f080d8ea0f2779435717581291b5b7348e8a44450",
+   "file_bytes": 13772153,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-10-s10__b8.zmat",
+   "file_sha256": "9141c5af2cb4e8531881517884dc184309fbde69c6b7b40d2b061313cc18cc77",
+   "file_bytes": 8530594,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-10-s10__b9.zmat",
+   "file_sha256": "78eab6bdd8641cfb67929d96a226d19294baa156df7e0b6f76fb3566326325b0",
+   "file_bytes": 9329448,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b1.zmat",
+   "file_sha256": "f5e0ba52d85b034d87c100db17a97e0d8f6e20cebc05ac18fb9566536190f128",
+   "file_bytes": 50877,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b10.zmat",
+   "file_sha256": "60c8dcf7f7b1efe43e4cce925bafbba558dee72efb6ae9483ae7818cacca059b",
+   "file_bytes": 95741663,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b11.zmat",
+   "file_sha256": "646a652280871f2d756d282f6720eaf75c2cc90308191b2d823d7ba011eba229",
+   "file_bytes": 107665416,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b12.zmat",
+   "file_sha256": "bc95950cc2d81c659f8583308e08d85a3bf3aca1d9e777c404bb851fb1a42a9f",
+   "file_bytes": 80079016,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b13.zmat",
+   "file_sha256": "151cb91bca7b2a8dc1c1a2693e308dd4f5da8b27424fc23f93518a2b73c72f25",
+   "file_bytes": 105032641,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b14.zmat",
+   "file_sha256": "d2494d3f834dcf6bd9b28a6495e5cfbe075718395b864b8fb93c662a5579bc7f",
+   "file_bytes": 204939741,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b2.zmat",
+   "file_sha256": "8e40c6bfbcd04f4a45a52dfa1b5ffb9a9c6841e28505196ec142045b2bd3f3b0",
+   "file_bytes": 630749,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b3.zmat",
+   "file_sha256": "accb168f4999dc1edba97257935da8438d5d82a8add39b056182ceabd4519f24",
+   "file_bytes": 5316251,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b4.zmat",
+   "file_sha256": "982cf980233b9314bdaf30212f1d514442a8209cfa24115e1b9adc4850bcbac2",
+   "file_bytes": 26541431,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b5.zmat",
+   "file_sha256": "255fcba59c9f37475eeb9ec12d4bfc6a8f9bb2fadb3a51811fa14dcda89a095e",
+   "file_bytes": 74006553,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b6.zmat",
+   "file_sha256": "2670382a38affc0552704447f97d624a9bb75b8a8f5f4d419344c0ea204e67ed",
+   "file_bytes": 145454683,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b7.zmat",
+   "file_sha256": "5d242d454eb935a45b552d2d5bcca1dc5ac0c61c52bdfb622850230c90acd721",
+   "file_bytes": 125273670,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b8.zmat",
+   "file_sha256": "d1e19fa55bd1c93b9dcfc1ad6262701181c0451acf8535e385c8b19a84e39889",
+   "file_bytes": 116759843,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "control",
+   "file": "gf31__mq-random-11-s11__b9.zmat",
+   "file_sha256": "2637ef5ceb1dc27b5d837446c58f3d8c903509620c8d2858667cdc81107c6566",
+   "file_bytes": 117282220,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__katsura-11__b1.zmat",
+   "file_sha256": "a3ceabba9f65bae2f4e5c373e36bad2906f5cbb87799998d1ff18cfb2dd13525",
+   "file_bytes": 71394,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__katsura-11__b10.zmat",
+   "file_sha256": "c121e3c1849065641d68618836f703dcdbbd52e52650793df9fec32cfd1127c3",
+   "file_bytes": 13909317,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__katsura-11__b2.zmat",
+   "file_sha256": "3bb49e3303df0ab5f837d3b8367d348eb54ef05c0ffb2997b48d333b18c372cc",
+   "file_bytes": 544995,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__katsura-11__b3.zmat",
+   "file_sha256": "6cd35666e33e3f1c8d320b4b4013d1b7cb379205d76d64c8a396f138034710f7",
+   "file_bytes": 89862,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__katsura-11__b4.zmat",
+   "file_sha256": "70fa2470202bfc8e03613bc60e820854905733eb27abf24fafae0753f9817f34",
+   "file_bytes": 315868,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__katsura-11__b5.zmat",
+   "file_sha256": "12e41d26bd99771d115ee7f110cf7e10537c7fc99432948c70db2d94197909c0",
+   "file_bytes": 3924644,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__katsura-11__b6.zmat",
+   "file_sha256": "84bbbfe6c644d0ba4181c92534146f9ef97b76def8c293046c76260fe9154673",
+   "file_bytes": 14983817,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__katsura-11__b7.zmat",
+   "file_sha256": "bc068e24a25049bb82ef06ac30e89be149691eeb86ce79ff7aff0eb358a17e7d",
+   "file_bytes": 7837819,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__katsura-11__b8.zmat",
+   "file_sha256": "a52add01a18e22de9869e8e78e5f3d16c09f49dfd1d461bbca79fd044a27955d",
+   "file_bytes": 8022157,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__katsura-11__b9.zmat",
+   "file_sha256": "65abe1cfbddd5f83bf8600f408f7405ad4a304fd712c5cf7ed129f340b337656",
+   "file_bytes": 31497895,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-dense-15-s15__b1.zmat",
+   "file_sha256": "2a27411cb16c9219ff498cf62148b02f99dc476fb8100e12015d016909b859e3",
+   "file_bytes": 974774,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-dense-15-s15__b2.zmat",
+   "file_sha256": "1b27b876445dff993ae6ea8d579e4f48912196feb34005cac0713765dd8d271a",
+   "file_bytes": 14534576,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-dense-15-s15__b3.zmat",
+   "file_sha256": "f0a85dd0a09486533143c884603d24fb261d49cf9102f1300200584cd7541f9c",
+   "file_bytes": 13623969,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-dense-15-s15__b4.zmat",
+   "file_sha256": "0f4798d9076589f25cb02f19de4422e6923180b87529e9e897441a072146e9bf",
+   "file_bytes": 93237,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-dense-15-s15__b5.zmat",
+   "file_sha256": "cfa4fa0339000f990e86497c0f0ad7526c3241f42eae9a468db167f050bbfb84",
+   "file_bytes": 1262268,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-dense-15-s15__b6.zmat",
+   "file_sha256": "694b824d310ccf78edcef0f9c0acf1b3c94e6ea00898e87f370ab0c8f63b2be3",
+   "file_bytes": 719472,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b1.zmat",
+   "file_sha256": "a1f1ae5d8c4c06ad2ead95a050a30bf2b05263a554fa8ac0636401c9db7817bf",
+   "file_bytes": 56877,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b10.zmat",
+   "file_sha256": "401305bce1bc592baef0ac471aa8d63db5824f57f1c0d233506cb226888e5986",
+   "file_bytes": 260275935,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b11.zmat",
+   "file_sha256": "bb7e59ab34a2b8da25a87c1a3b32da70500d037e53ee058cb93f747993e96ee8",
+   "file_bytes": 156443383,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b12.zmat",
+   "file_sha256": "f2908c8458c096223b35eb1f433558a207923a65c2d4af157efcdf08cc7eb2c7",
+   "file_bytes": 302340732,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b2.zmat",
+   "file_sha256": "1c5a782498de383a1779387404e7e03e61573e17854786c29f221537b2980754",
+   "file_bytes": 904638,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b3.zmat",
+   "file_sha256": "e0e15045618e6e3a72af28b396dfd084b1d05e911f7b620504c55788a3830dad",
+   "file_bytes": 7011231,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b4.zmat",
+   "file_sha256": "750e840ba47b28d26af064d7db28ad47c902b82be845e1d5d65fa3357c0d8e2e",
+   "file_bytes": 29986389,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b5.zmat",
+   "file_sha256": "e1a69dfe54dea88629eb1130f4fb4877fc28c6554d73881f48f910959a6c42f4",
+   "file_bytes": 77125735,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b6.zmat",
+   "file_sha256": "a6fce7cb8f788bab0213cfd6cf80b1455fab1447dcdb44c528ddd37fc382d54b",
+   "file_bytes": 129632785,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b7.zmat",
+   "file_sha256": "d2b7d9ba8f29ddfff42c81483ff726210c34a732a298aa1257bc278930fd4b5b",
+   "file_bytes": 137082173,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b8.zmat",
+   "file_sha256": "7e5939eed7ce7209ff73b1bcef22886bf9c9618d89817203ace529a1b048ea28",
+   "file_bytes": 324360729,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  },
+  {
+   "set": "held-out",
+   "file": "gf31__mq-random-11-s12__b9.zmat",
+   "file_sha256": "b91b63ef0baa4ec6a8107fa0cc4f48087a215b6d14eae5f9b487d1b92f76ae73",
+   "file_bytes": 293125580,
+   "command": "sig_f4_study --field gf31 --name NAME --generate --engine f4 --workers 1 --capture DIR --batches 1,...,40"
+  }
+ ]
+}
