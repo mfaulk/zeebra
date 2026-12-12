@@ -2,7 +2,8 @@
 """Whole-CCD worker placement: plan it, and refuse a launch that is not on it (#1729).
 
     tools/bench_placement.py plan --workers 1,8,16,32,64 [--smt-workers 128]
-    tools/bench_placement.py check --workers 64 --cpus 0-63 [--smt]
+    tools/bench_placement.py plan --workers 1,8,16,32,56 --leave-ccds 1
+    tools/bench_placement.py check --workers 64 --cpus 0-63 [--smt] [--park LIST]
 
 `plan` prints the `run` keys of a `bench-job` manifest: `cpus` ordered so that the first `w` are `w`
 physical cores packed onto whole CCDs with their SMT siblings idle, the mask of every worker
@@ -11,6 +12,12 @@ both threads of each core. `check` exits 0 for a valid placement, 1 for a findin
 topology could not be read; its launch affinity is this process's own, so
 `taskset -c 8-23 tools/bench_placement.py check --workers 64 --cpus 0-63` is the 64-worker launch
 confined to two CCDs.
+
+`--leave-ccds N` (#1795) keeps the last N CCDs out of every mask and prints them as `park`, where a
+whole-box session puts every other process (`run.park`), and after the cores in `cpus`, where the
+runner's own snapshots go. On the bench host that is 56 workers on seven CCDs. `check --park` adds
+the rule `bench-job submit` applies: a park shares no CCD with the attempt. The default park, the
+last CPU, is the sibling of the last core and flags every 64-worker attempt (#1762).
 
 Test seams: ZEEBRA_BENCH_RESERVE_SYS relocates /sys/devices/system/cpu (as in bench-reserve.sh)
 and ZEEBRA_BENCH_PLACEMENT_ALLOWED states the launch's affinity as a CPU list.
@@ -125,19 +132,49 @@ def placement_problem(cpus, workers, topo, allowed=None, smt=False):
     return None
 
 
+def park_problem(park, cpus, topo):
+    """Why the fenced slices cannot be parked on `park` beside an attempt on `cpus`, or None. A CCD
+    shares its L3, and a core its two threads, so the park takes whole CCDs the attempt leaves."""
+    park = set(park)
+    if not park:
+        return 'the park is empty'
+    unknown = [c for c in park if c not in topo]
+    if unknown:
+        return f'park CPUs {compress(unknown)} are not online'
+    shared = {topo[c][0] for c in park} & {topo[c][0] for c in cpus if c in topo}
+    if shared:
+        return (f'the park {compress(park)} is on CCD {compress(shared)}, which the attempt on {compress(cpus)} '
+                'uses: parked work there is flagged as the attempt\'s own contamination (#1762)')
+    return None
+
+
 def describe(cpus, topo, smt=False):
     """The mask an attempt ran on, for its record."""
     return dict(mask=compress(cpus), cpus=len(set(cpus)), ccds=sorted({topo[c][0] for c in cpus if c in topo}),
                 smt='paired' if smt else 'idle')
 
 
-def plan(workers, smt_workers, topo):
+def plan(workers, smt_workers, topo, leave_ccds=0):
     """`run` keys for a manifest whose attempts take the first `w` CPUs of `run.cpus`: one thread of
-    each core in CCD order, then the sibling threads in the same order."""
+    each core in CCD order, then the sibling threads in the same order. With `leave_ccds`, the last
+    CCDs are the session's `park`: no mask touches them, and `cpus` ends with them in place of the
+    sibling threads, so the runner's snapshots run there and not beside a worker."""
     order = sorted({core for _, core in topo.values()}, key=lambda core: (topo[core][0], core))
     siblings = [c for core in order for c in sorted(topo) if topo[c][1] == core and c != core]
-    cpus = order + siblings
+    cpus, park = order + siblings, []
     counts = sorted(set(workers) | set(smt_workers))
+    if leave_ccds:
+        ccds = sorted(_ccd_cores(topo))
+        if not 0 < leave_ccds < len(ccds):
+            raise ValueError(f'cannot leave {leave_ccds} of {len(ccds)} CCDs')
+        if smt_workers:
+            raise ValueError('an SMT arm and a parked CCD are not planned together')
+        park = sorted(c for c in topo if topo[c][0] in ccds[-leave_ccds:])
+        order = [core for core in order if core not in park]
+        if max(counts) > len(order):
+            raise ValueError(f'{max(counts)} workers do not fit on the {len(order)} cores of '
+                             f'{len(ccds) - leave_ccds} CCDs')
+        cpus = order + park
     if max(counts) > len(cpus):
         raise ValueError(f'{max(counts)} workers do not fit on {len(cpus)} CPUs')
     masks = {}
@@ -152,7 +189,9 @@ def plan(workers, smt_workers, topo):
     out = dict(cpus=listed, workers=counts, placement='whole-ccd', masks=masks)
     if smt_workers:
         out['smt_workers'] = sorted(smt_workers)
-    if whole:
+    if park:
+        out['park'] = compress(park)
+    if whole or park:
         out['session'] = 'whole-box'
     return out
 
@@ -171,6 +210,8 @@ def main(argv=None):
     ck.add_argument('--workers', type=int, required=True)
     ck.add_argument('--cpus', required=True)
     ck.add_argument('--smt', action='store_true')
+    ck.add_argument('--park', help='where the session parks every other process')
+    pl.add_argument('--leave-ccds', type=int, default=0, help='CCDs kept out of every mask, as the park')
     a = p.parse_args(argv)
     try:
         topo = topology()
@@ -179,18 +220,22 @@ def main(argv=None):
         return 2
     try:
         if a.command == 'plan':
-            print(json.dumps(plan(a.workers, a.smt_workers, topo), indent=1))
+            print(json.dumps(plan(a.workers, a.smt_workers, topo, a.leave_ccds), indent=1))
             return 0
         cpus = expand(a.cpus)
+        park = expand(a.park) if a.park else None
     except ValueError as e:
         print(f'bench-placement: {e}', file=sys.stderr)
         return 2
     allowed = launch_affinity()
     problem = placement_problem(cpus, a.workers, topo, allowed, a.smt)
+    if not problem and park is not None:
+        problem = park_problem(park, cpus, topo)
     if problem:
         print(f'bench-placement: refused: {problem}', file=sys.stderr)
         return 1
-    print(json.dumps(dict(describe(cpus, topo, a.smt), affinity=compress(allowed))))
+    out = dict(describe(cpus, topo, a.smt), affinity=compress(allowed))
+    print(json.dumps(dict(out, park=compress(park)) if park is not None else out))
     return 0
 
 

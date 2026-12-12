@@ -181,7 +181,7 @@ What that sets:
   do, and *Fixed clock* below adds an opt-in one (#954). It is not yet qualified: its A/A
   validation is part of #968's calibration.
 
-### Whole-box sessions: 32 and 64 workers (#1729)
+### Whole-box sessions: 32, 56 and 64 workers (#1729)
 
 M41 reads 1, 8, 16, 32 and 64 workers, each on whole CCDs with the SMT siblings idle, and one arm
 on all 128 threads. A 64-worker attempt needs all eight CCDs.
@@ -242,6 +242,66 @@ threads; the placement record names the mask the solver had.
 
 The platform qualification of #1729 is recorded in
 [`research/1729-platform-qualification/`](../../research/1729-platform-qualification/README.md).
+
+#### The 56-worker arm: seven CCDs and a parked eighth (#1795)
+
+No 64-worker attempt is clean (#1762), for two reasons that are both in how the verdict is read:
+
+- **The default park is a sibling.** CPU 127 is the SMT sibling of core 63, which a 64-worker
+  attempt uses, so the parked processes' time is judged by the sibling rule (over 5% on any
+  sibling). All 27 attempts at 64 workers in jobs `66356ebdf533` and `450746361a4b` carry it.
+- **Sixty-four workers leave no non-bench CPU.** `cpu-context.sh` then records `rest_stat` as
+  `null`, and the publication rule falls back to machine-wide `load1`, which counts the attempt's
+  own workers. All 27 carry the note `rest_load unavailable: using load1`, and 21 the rest-load
+  reason.
+
+The 56-worker arm changes the placement and no rule. It is still a whole-box session, so it runs
+only inside a declared window, with one more manifest key:
+
+- **`run.park`** names the CPUs the session leaves to every other process, in place of the last
+  CPU. `bench-job submit` refuses a park on a CCD that any attempt uses, so parked work is never a
+  sibling's and never shares an L3 with a worker. `bench-job` passes it to the reservation as
+  `ZEEBRA_BENCH_RESERVE_PARK`, the start announcement names it, and each attempt records it as
+  `session.park`.
+- **`bench_placement.py plan --leave-ccds 1`** prints the keys: on the bench host `cpus`
+  `0-63,120-127`, `park` `56-63,120-127` (CCD 7 with its siblings) and `session: "whole-box"`. A
+  56-worker attempt is CPUs 0-55 on CCDs 0-6, and the runner's snapshots and sampler run on the
+  park, not on a worker's sibling. `check --park LIST` applies the submit rule to one placement.
+- **Other sessions keep one CCD.** They can build there, slowly. A compiler anywhere still flags
+  a publication attempt, and four busy CPUs on the park still trip the rest-load rule, so
+  qualification wants an otherwise idle box; `quiet-needed` shows them the window.
+- **What a 56-worker attempt records.** The non-bench CPUs are exactly the park, so `rest_load`
+  is the parked CCD's busy-CPU equivalents and `rest_load / 16` its busy share.
+
+```sh
+tools/bench_placement.py plan --workers 32,56 --leave-ccds 1      # cpus, park and the two masks
+tools/campaign_manifest.py arms --row mq-full-14-s0@m31 --matrix /path/m34_matrix --commit SHA \
+  --inputs DIR --bin DIR --agent "$(scripts/agent/zb-claim.sh id)" --issue 1795 --budget-s 14400 \
+  --workers 32,56 --workers-reason '#1795: the 56-worker arm on seven CCDs' \
+  --cpus 0-63,120-127 --park 56-63,120-127 > arms.json
+jq '.mode = "publication" | .run.repetitions = 3 | .run.mode_wait_seconds = 3600
+    | .arms |= map(select(.configuration == "dispatcher"))' arms.json > manifest.json
+tools/bench-job window declare --start 2026-12-13T02:00:00Z --end 2026-12-13T04:00:00Z --tracker 1795 \
+  --note 'X qualification: 56 workers on CCDs 0-6, CCD 7 left to other sessions'
+tools/bench-job submit manifest.json
+tools/bench-job window show       # rc 0 once the window is open
+tools/bench-job run <job-id>      # announces on #1795, parks on CCD 7, runs, releases, announces
+tools/bench-job report <job-id>
+tools/bench-job window clear
+```
+
+**Qualifying it** (M43 plan §6). One panel row, three attempts at 32 and at 56 workers in one
+publication-mode job, as above. The arm qualifies when no 56-worker attempt is flagged and the
+spread of the three 56-worker walls is no wider than the 32-worker cell's. `report` lists the
+contaminated attempts with their reasons; the note records each 56-worker attempt's `rest_load`.
+`mode_wait_seconds` is needed because publication mode holds each attempt until `load1` is under
+4, and a one-minute average that a 56-worker attempt left near 56 takes about three minutes to
+get there.
+
+`tools/test/bench-park-test.py` holds the arm's flagging test: over a synthetic bench-host
+topology, the fenced slices' work on the park leaves a 56-worker attempt clean, the same work on
+CPU 127 flags a 64-worker one, and a foreign process on a reserved sibling, foreign time on the
+bench CPUs or a build's load on the park is still flagged.
 
 ### Why a run ended
 
@@ -878,7 +938,8 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   CCDs and leave four to other agents.
 - **More than 32 workers needs a reason.** `bench-job submit` refuses a manifest with a count in
   `run.workers` above 32 unless `run.workers_reason` states why; `arms --workers-reason TEXT`
-  writes it. A whole-box session (above) still needs its window as well.
+  writes it. A whole-box session (above) still needs its window as well. `arms --park LIST`
+  writes `run.session` and `run.park` for the 56-worker arm (*The 56-worker arm*, above).
 
 ## Submitting a benchmark job
 

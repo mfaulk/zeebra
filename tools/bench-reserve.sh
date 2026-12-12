@@ -14,7 +14,9 @@
 # so taking every CCD is its own mode. `reserve --whole-box` gives the bench slice every CPU and
 # parks the fenced slices on one hardware thread, the last online CPU unless
 # ZEEBRA_BENCH_RESERVE_PARK names another: a cpuset cannot be empty, and a shell has to stay
-# alive to end the session. Nothing can build there. `release` puts back the reservation the
+# alive to end the session. Nothing can build there. `bench-job` sets the park from a manifest's
+# `run.park`, a whole CCD for the 56-worker arm (#1795); the last CPU is the sibling of the last
+# core, which is why every 64-worker attempt is flagged (#1762). `release` puts back the reservation the
 # whole box replaced, if there was one. `tools/bench-job` is the only caller: it reserves inside a
 # declared window and releases on every exit (docs/guide/benchmarking.md, *Whole-box sessions*).
 #
