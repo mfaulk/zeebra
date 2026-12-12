@@ -10,7 +10,7 @@ use rand::{CryptoRng, RngCore};
 
 use crate::{
     fields::two_adic::{
-        halved_group_order, increment, repeated_squaring, shift_right, two_adic_decomposition,
+        halved_group_order, repeated_squaring, shift_right, two_adic_decomposition,
     },
     KnownOrder,
 };
@@ -63,8 +63,11 @@ pub(crate) fn sqrt<F: KnownOrder, R: RngCore + CryptoRng>(a: &F, rng: &mut R) ->
 
     // `a^m` lies in the 2-Sylow subgroup, and is 1 exactly when a is a square: its order divides
     // `2^(s-1)` iff `a^((q-1)/2) = 1`. So this is Euler's criterion and the loop's state at once.
-    let mut t = a.pow_limbs(&m);
-    let mut root = a.pow_limbs(&shift_right(&increment(&m), 1));
+    // One exponentiation gives both (#1894): with `w = a^((m-1)/2)`, `a * w = a^((m+1)/2)` and
+    // `a * w^2 = a^m`.
+    let w = a.pow_limbs(&shift_right(&m, 1));
+    let mut root = *a * w;
+    let mut t = root * w;
     if t.is_one() {
         return Some(root);
     }
@@ -73,14 +76,19 @@ pub(crate) fn sqrt<F: KnownOrder, R: RngCore + CryptoRng>(a: &F, rng: &mut R) ->
         return None;
     }
 
-    // `c` generates the 2-Sylow subgroup, which is where the correction factors come from.
-    let z = loop {
+    // `c` generates the 2-Sylow subgroup, which is where the correction factors come from: `z^m`
+    // for a non-residue z. A candidate is tested through its own `z^m`, whose `2^(s-1)`-th power
+    // is `z^((q-1)/2)`, so accepting one costs s - 1 squarings and not a second exponentiation.
+    let mut c = loop {
         let candidate = F::random(rng);
-        if legendre_symbol(&candidate) == -1 {
-            break candidate;
+        if candidate.is_zero() {
+            continue;
+        }
+        let power = candidate.pow_limbs(&m);
+        if !repeated_squaring(power, s - 1).is_one() {
+            break power;
         }
     };
-    let mut c = z.pow_limbs(&m);
     let mut exponent = s;
 
     while !t.is_one() {
@@ -109,6 +117,7 @@ mod tests {
     use rand::{prelude::StdRng, SeedableRng};
 
     use crate::{
+        fields::two_adic::{increment, repeated_squaring, shift_right, two_adic_decomposition},
         fields::{
             binary_field::BinaryFieldElement,
             extension_field::ExtensionFieldElement,
@@ -118,6 +127,7 @@ mod tests {
         integers::{big_uint::BigUInt, jacobi_symbol},
         FiniteField, KnownOrder, One, Zero,
     };
+    use rand::RngCore;
 
     /// GF(2^8), where squaring is a bijection.
     type Gf256 = BinaryFieldElement<X8_X4_X3_X_1>;
@@ -267,5 +277,76 @@ mod tests {
         // 2^31 - 2 = 2 * (2^30 - 1), so s = 1 and -1 is not.
         assert_eq!(Zp2147483647::two_adicity(), 1);
         assert!((-Zp2147483647::one()).sqrt(&mut rng).is_none());
+    }
+
+    /// Tonelli-Shanks as it stood before #1894: `a^m` and `a^((m+1)/2)` by two exponentiations,
+    /// and a non-residue found by a Legendre symbol per candidate.
+    fn sqrt_reference<F: KnownOrder>(a: &F, rng: &mut StdRng) -> Option<F> {
+        let (s, m) = two_adic_decomposition(F::order_limbs());
+        let mut t = a.pow_limbs(&m);
+        let mut root = a.pow_limbs(&shift_right(&increment(&m), 1));
+        if t.is_one() {
+            return Some(root);
+        }
+        if repeated_squaring(t, s - 1) != F::one() {
+            return None;
+        }
+        let z = loop {
+            let candidate = F::random(rng);
+            if legendre_symbol(&candidate) == -1 {
+                break candidate;
+            }
+        };
+        let mut c = z.pow_limbs(&m);
+        let mut exponent = s;
+        while !t.is_one() {
+            let mut i = 0;
+            let mut squared = t;
+            while !squared.is_one() {
+                squared = squared * squared;
+                i += 1;
+            }
+            let b = repeated_squaring(c, exponent - i - 1);
+            root *= b;
+            c = b * b;
+            t *= c;
+            exponent = i;
+        }
+        Some(root)
+    }
+
+    /// #1894: on nonzero elements of an odd-characteristic field, `sqrt` returns the root the
+    /// earlier algorithm returned and leaves the rng where it left it.
+    fn agrees_with_the_reference<F: KnownOrder>(seed: u64, trials: usize) {
+        let mut draws = StdRng::seed_from_u64(seed);
+        for trial in 0..trials {
+            let x = F::random(&mut draws);
+            if x.is_zero() {
+                continue;
+            }
+            for a in [x, x * x] {
+                let mut ours = StdRng::seed_from_u64(seed + trial as u64);
+                let mut theirs = StdRng::seed_from_u64(seed + trial as u64);
+                assert_eq!(
+                    a.sqrt(&mut ours),
+                    sqrt_reference(&a, &mut theirs),
+                    "sqrt({a})"
+                );
+                assert_eq!(
+                    ours.next_u64(),
+                    theirs.next_u64(),
+                    "rng position after sqrt({a})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_sqrt_agrees_with_the_two_exponentiation_reference() {
+        agrees_with_the_reference::<Zp13>(53, 40);
+        agrees_with_the_reference::<Zp2147483647>(59, 40);
+        agrees_with_the_reference::<Zp65537>(61, 40);
+        agrees_with_the_reference::<Bn254Fr>(67, 10);
+        agrees_with_the_reference::<F13x4>(71, 40);
     }
 }
