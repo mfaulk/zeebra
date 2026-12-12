@@ -5,9 +5,9 @@ use super::{
     ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_TERMS,
     SIGNATURE_CROSSOVER_VARIABLES, SIGNATURE_CROSSOVER_WIDE_WORKERS, SIGNATURE_CROSSOVER_WORKERS,
     SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_TERMS,
-    SIGNATURE_SMALL_TEAM_VARIABLES, SIGNATURE_SPARSE_CUBIC_MIN_DEGREE,
-    SIGNATURE_SPARSE_CUBIC_WORKERS, SIGNATURE_SPARSE_DENSITY, SIGNATURE_SPARSE_MIN_DEGREE,
-    SIGNATURE_TEAM_WORK,
+    SIGNATURE_SMALL_TEAM_VARIABLES, SIGNATURE_SPARSE_CUBIC_LINEAR_WORKERS,
+    SIGNATURE_SPARSE_CUBIC_MIN_DEGREE, SIGNATURE_SPARSE_CUBIC_WORKERS, SIGNATURE_SPARSE_DENSITY,
+    SIGNATURE_SPARSE_MIN_DEGREE, SIGNATURE_TEAM_WORK,
 };
 use crate::{
     fields::{Gf256, PrimeFieldElement64, Zp2, Zp2147483647, Zp32003},
@@ -1180,6 +1180,119 @@ fn test_entry_point_equals_shipping_f4_on_the_sparse_cubic_route() {
     assert_eq!(basis, Ok(expected));
 }
 
+/// `sparse_powers(3)` with one linear generator, `x_0 + x_1 + 1`, added: the coupled AIR chain's
+/// shape, cubics beside linear generators. In 12 variables it holds 39 of 5,473 dense terms.
+fn sparse_powers_and_a_line<const N: usize, F: FiniteField>() -> Vec<MultivariatePolynomial<N, F>> {
+    let (mut first, mut second) = ([0; N], [0; N]);
+    (first[0], second[1]) = (1, 1);
+    let mut system = sparse_powers::<N, F>(3);
+    system.push(MultivariatePolynomial::new(&[
+        (crate::Monomial::new(&first), F::one()),
+        (crate::Monomial::new(&second), F::one()),
+        (crate::Monomial::new(&[0; N]), F::one()),
+    ]));
+    system
+}
+
+/// The dispatch decision at `count` workers with the linear-generator switch set.
+fn decide_cubic_linear<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+) -> SignatureDispatch {
+    let mut options = workers(count);
+    options.signature.sparse_cubic_linear = true;
+    signature_route(system, GREVLEX, &options).expect("graded")
+}
+
+/// With the switch set, a sparse cubic input without a linear generator (Poseidon2 at
+/// KoalaBear's shape) keeps the signature engine at one worker and goes to the shipping F4 from
+/// two; one with a linear generator (the AIR chain's shape) goes to the shipping F4 at every
+/// count. The switch is off by default, where both go at every count.
+#[test]
+fn test_the_linear_generator_switch_keeps_the_signature_engine_at_one_worker() {
+    assert!(!F4Options::default().signature.sparse_cubic_linear);
+    assert_eq!(SIGNATURE_SPARSE_CUBIC_LINEAR_WORKERS, 2);
+    let cubic = sparse_powers::<12, Zp2147483647>(3);
+    let chain = sparse_powers_and_a_line::<12, Zp2147483647>();
+    assert_eq!(decide(&cubic, 1).features.linear_generators, 0);
+    assert_eq!(decide(&chain, 1).features.linear_generators, 1);
+    let shipped = SignatureRoute::Shipping(ShippingReason::SparseCubic);
+    for count in [1, 2, 8, 32] {
+        assert_eq!(decide(&cubic, count).route, shipped, "{count} workers");
+        assert_eq!(decide(&chain, count).route, shipped, "{count} workers");
+        let on = decide_cubic_linear(&chain, count);
+        assert!(on.features.sparse_cubic_linear());
+        assert_eq!((on.route, on.workers), (shipped.clone(), count));
+    }
+    let serial = decide_cubic_linear(&cubic, 1);
+    assert!(serial.features.sparse_cubic() && !serial.features.sparse_cubic_linear());
+    assert_eq!(
+        (serial.route, serial.cascade, serial.workers),
+        (SignatureRoute::Signature, Some(Cascade::Serial), 1)
+    );
+    for count in [2, 8, 32] {
+        let on = decide_cubic_linear(&cubic, count);
+        assert!(on.features.sparse_cubic_linear());
+        assert_eq!((on.route, on.workers), (shipped.clone(), count));
+    }
+}
+
+/// The linear-generator switch changes no route outside the sparse cubic shape at one worker:
+/// denser cubics with and without a linear generator, quadratics that have one (Katsura, Eco),
+/// Cyclic's degree spread, dense sextics, and a sparse septic, which keeps #1805's reason.
+#[test]
+fn test_the_linear_generator_switch_leaves_other_shapes_alone() {
+    fn unmoved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 32] {
+            let (off, on) = (decide(system, count), decide_cubic_linear(system, count));
+            assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
+        }
+    }
+    // In 9 variables the sparse cubic shapes hold 1.3-1.4% of a dense input's terms.
+    unmoved(&sparse_powers::<9, Zp2147483647>(3));
+    unmoved(&sparse_powers_and_a_line::<9, Zp2147483647>());
+    let katsura = katsura::<9, Goldilocks>();
+    assert_eq!(decide(&katsura, 1).features.linear_generators, 1);
+    unmoved(&katsura);
+    unmoved(&eco::<12, Zp2147483647>());
+    unmoved(&noon::<10, Zp2147483647>());
+    unmoved(&dense_quadratic::<11, Zp32003>(11));
+    unmoved(&cyclic::<7, Goldilocks>());
+    unmoved(&dense::<7, Zp32003>(28, 6, 1784));
+    let high = sparse_powers::<9, Goldilocks>(7);
+    unmoved(&high);
+    assert_eq!(
+        decide_cubic_linear(&high, 1).route,
+        SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
+    );
+}
+
+/// With the linear-generator switch set, the entry point at one worker returns the shipping F4's
+/// basis on both routes: the shipping F4 for an input with a linear generator, and the signature
+/// engine for one without.
+#[test]
+fn test_entry_point_equals_shipping_f4_on_both_routes_of_the_linear_generator_switch() {
+    let mut options = workers(1);
+    options.signature.sparse_cubic_linear = true;
+    let chain = sparse_powers_and_a_line::<12, Zp32003>();
+    let expected = f4_with_options(&chain, GREVLEX, &F4Options::conventional())
+        .expect("completes")
+        .0;
+    let (basis, report) = f4_signature_reported(&chain, GREVLEX, &options);
+    assert_eq!(
+        report.route,
+        SignatureRoute::Shipping(ShippingReason::SparseCubic)
+    );
+    assert_eq!(basis, Ok(expected));
+    let cubic = sparse_powers::<12, Zp32003>(3);
+    let expected = f4_with_options(&cubic, GREVLEX, &F4Options::conventional())
+        .expect("completes")
+        .0;
+    let (basis, report) = f4_signature_reported(&cubic, GREVLEX, &options);
+    assert_eq!(report.route, SignatureRoute::Signature);
+    assert_eq!(basis, Ok(expected));
+}
+
 /// The dispatch decision at `count` workers with #1805's work-sized team set.
 fn decide_by_work<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
@@ -2005,4 +2118,43 @@ fn test_entry_point_equals_shipping_f4_on_the_sparse_bilinear_route() {
         SignatureRoute::Shipping(ShippingReason::SparseBilinear)
     );
     assert_eq!(basis, Ok(expected));
+}
+
+/// With the three off-by-default route switches set (the linear-generator switch and both
+/// bilinear rules), M40's guard families at their guard sizes (Eco-12 to -14, Katsura-12 and -13,
+/// Noon-9 and -10, dense MQ-11 and -12, at a 31-bit and a 64-bit field) and stand-ins for M42's
+/// panel rows (dense MQ-14, the seeded bilinear 4x12 and 8x8, MinRank's dense sextics, a sparse
+/// septic) keep the route and team of the default options.
+#[test]
+fn test_the_frontier_route_switches_move_no_guard_or_panel_shape() {
+    use crate::fields::BabyBear;
+    fn unmoved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 16, 32] {
+            let mut options = workers(count);
+            options.signature.sparse_cubic_linear = true;
+            options.signature.bilinear_conventional = true;
+            options.signature.sparse_bilinear_conventional = true;
+            let on = signature_route(system, GREVLEX, &options).expect("graded");
+            let off = decide(system, count);
+            assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
+        }
+    }
+    fn guards<F: FiniteField>() {
+        unmoved(&eco::<12, F>());
+        unmoved(&eco::<13, F>());
+        unmoved(&eco::<14, F>());
+        unmoved(&katsura::<12, F>());
+        unmoved(&katsura::<13, F>());
+        unmoved(&noon::<9, F>());
+        unmoved(&noon::<10, F>());
+        unmoved(&dense_quadratic::<11, F>(11));
+        unmoved(&dense_quadratic::<12, F>(12));
+    }
+    guards::<BabyBear>();
+    guards::<Goldilocks>();
+    unmoved(&dense_quadratic::<14, BabyBear>(14));
+    unmoved(&seeded_bilinear::<16, BabyBear>(4, 0));
+    unmoved(&seeded_bilinear::<16, BabyBear>(8, 0));
+    unmoved(&dense::<7, Zp32003>(28, 6, 1784));
+    unmoved(&sparse_powers::<12, Goldilocks>(7));
 }

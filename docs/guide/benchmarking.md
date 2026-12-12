@@ -897,6 +897,12 @@ sig_f4_study --generate --engine f4 --field gf31 --name mq-dense-26-s26 --input-
 m34_matrix --catalog catalog.json --id mq-dense-26-s26@gf31 --engine f4
 ```
 
+`m34_matrix --engine adaptive --route-only` prints the route the dispatcher would take under the
+arm's flags, with the features it read, and solves nothing: the way to ask which rows a dispatch
+switch moves (`--sparse-cubic-linear`, `--bilinear-conventional`,
+`--sparse-bilinear-conventional`, `--variable-count-rules`) before any is timed.
+`research/1878-frontier-routes/census.py` runs it over a directory of cached records.
+
 **Public gamba fixtures.** `--gamba` imports the text fixtures of
 [gamba](https://github.com/gblanco92/gamba) instead. A record carries the gamba commit, the file's
 SHA-256 and the parameters as the file name spells them, with no interpretation. A characteristic
