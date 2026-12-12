@@ -17,6 +17,10 @@ env:
   CARGO_TERM_COLOR: always
   # Environment flags replace .cargo/config.toml's flags, so repeat the ISA floor.
   RUSTFLAGS: -D warnings -C target-cpu=x86-64-v3
+  # The lib's unoptimized test harness is one rustc that peaks above the hosted runner's 16 GB
+  # with line tables, and the runner is then shut down mid-compile with no test output (#1547).
+  # Panic messages keep file:line without debuginfo; only backtrace frames lose it.
+  CARGO_PROFILE_DEV_DEBUG: '0'
 
 jobs:
   changes:
