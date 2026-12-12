@@ -218,10 +218,6 @@ macro_rules! wide_prime_field {
                 }
             }
 
-            fn concurrent_elimination() -> Option<crate::linalg::concurrent::Dispatch<Self>> {
-                Some(crate::linalg::concurrent::Dispatch::new())
-            }
-
             fn run_concurrent<J: crate::fields::ConcurrentJob<Self>>(job: J) -> Result<J::Output, J> {
                 Ok(job.run())
             }

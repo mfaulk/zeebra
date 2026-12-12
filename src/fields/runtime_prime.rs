@@ -344,30 +344,18 @@ impl FiniteField for RuntimePrimeField {
         }
     }
 
-    fn concurrent_elimination() -> Option<crate::linalg::concurrent::Dispatch<Self>> {
-        Some(crate::linalg::concurrent::Dispatch::new())
-    }
-
     fn run_concurrent<J: crate::fields::ConcurrentJob<Self>>(job: J) -> Result<J::Output, J> {
         Ok(job.run())
     }
 
-    fn small_prime_lane() -> Option<crate::linalg::lane::Lane<Self>> {
-        // The stored value is the canonical residue, so raw and canonical are one map.
-        crate::linalg::lane::Lane::new(
-            checked_modulus(),
-            Self::value,
-            |raw| Self { value: raw },
-            Self::value,
-        )
-    }
-
-    fn prime31_lane() -> Option<crate::linalg::lane::Lane<Self>> {
-        let p = checked_modulus();
-        if p <= crate::linalg::lane::MAX_LANE_PRIME {
-            return None;
-        }
-        crate::linalg::lane::Lane::new_31(p, Self::value, |raw| Self { value: raw }, Self::value)
+    fn word_representation() -> Option<super::WordRepresentation<Self>> {
+        Some(super::WordRepresentation::U32 {
+            modulus: checked_modulus(),
+            small: true,
+            raw: Self::value,
+            element: |raw| Self { value: raw },
+            canonical: Self::value,
+        })
     }
 }
 
@@ -589,8 +577,12 @@ mod tests {
     #[test]
     fn test_the_wide_lane_serves_this_modulus() {
         setup();
-        assert!(RuntimePrimeField::small_prime_lane().is_none());
-        assert!(RuntimePrimeField::prime31_lane().is_some());
+        assert!(crate::linalg::dispatch::LaneOptions::SMALL
+            .select::<RuntimePrimeField>()
+            .is_none());
+        assert!(crate::linalg::dispatch::LaneOptions::PRIME31
+            .select::<RuntimePrimeField>()
+            .is_some());
     }
 
     #[test]

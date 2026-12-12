@@ -94,8 +94,7 @@ impl<F, R> Conversions<F, R> {
     }
 }
 
-/// A prime field viewed as machine-word lanes. Obtained from [`FiniteField::small_prime_lane`],
-/// [`FiniteField::prime31_lane`] or [`FiniteField::prime64_lane`].
+/// A prime field viewed as machine-word lanes. Selected through [`super::dispatch::LaneOptions`].
 pub struct Lane<F> {
     modulus: u64,
     kind: Kind,
@@ -172,7 +171,7 @@ impl<F> Lane<F> {
     /// A 31-bit lane for the prime `modulus`, or `None` above [`MAX_LANE31_PRIME`]. The
     /// conversions are as for [`Self::new`].
     ///
-    /// Any `modulus` from 2 up is exact here; [`FiniteField::prime31_lane`] offers it only above
+    /// Any `modulus` from 2 up is exact here; the dispatcher offers it only above
     /// [`MAX_LANE_PRIME`], so a field has at most one lane.
     pub fn new_31(
         modulus: u32,
@@ -205,7 +204,7 @@ impl<F> Lane<F> {
     /// A 64-bit lane for the prime `modulus`, or `None` below 2. The conversions are as for
     /// [`Self::new`], and `fold(t)` must be `t mod modulus` for every `u128` `t`: it reads a cell.
     ///
-    /// Any `modulus` from 2 up is exact here; [`FiniteField::prime64_lane`] offers it only from
+    /// Any `modulus` from 2 up is exact here; the dispatcher offers it only from
     /// [`MIN_LANE64_PRIME`], so a field has at most one lane.
     pub fn new_64(
         modulus: u64,
@@ -1279,6 +1278,7 @@ mod tests {
         Lane, LaneKernel, LaneRow, LaneWorkspace, Long, Wide, Word, MAX_LANE31_PRIME,
         MAX_LANE_PRIME, MIN_LANE64_PRIME,
     };
+    use crate::linalg::dispatch::LaneOptions;
     use crate::{
         fields::{
             BabyBear, KoalaBear, Mersenne31, PrimeFieldElement32, PrimeFieldElement64, Zp13,
@@ -1347,9 +1347,10 @@ mod tests {
 
     /// Whichever lane the field has.
     fn any_lane<F: FiniteField>() -> Lane<F> {
-        F::small_prime_lane()
-            .or_else(F::prime31_lane)
-            .or_else(F::prime64_lane)
+        LaneOptions::SMALL
+            .select::<F>()
+            .or_else(|| LaneOptions::PRIME31.select::<F>())
+            .or_else(|| LaneOptions::PRIME64.select::<F>())
             .expect("a lane prime")
     }
 
@@ -1403,7 +1404,7 @@ mod tests {
     fn test_the_largest_lane_prime_is_exact() {
         type F = PrimeFieldElement32<MAX_LANE_PRIME>;
         assert_eq!(
-            F::small_prime_lane().unwrap().modulus(),
+            LaneOptions::SMALL.select::<F>().unwrap().modulus(),
             u64::from(MAX_LANE_PRIME)
         );
         maximal_products_on_one_cell::<F>();
@@ -1418,7 +1419,9 @@ mod tests {
     /// The first prime above the bound keeps the field route.
     #[test]
     fn test_the_first_prime_above_the_bound_gets_no_lane() {
-        assert!(PrimeFieldElement32::<46_349>::small_prime_lane().is_none());
+        assert!(LaneOptions::SMALL
+            .select::<PrimeFieldElement32<46_349>>()
+            .is_none());
     }
 
     fn maximal_products_on_one_cell<F: FiniteField>() {
@@ -1448,7 +1451,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(7);
         let (mut matrix, split) = block_matrix::<Zp31>(&mut rng, 60, 20, 30, 0.2);
         let initial = matrix.nonzeros();
-        let lane = Zp31::small_prime_lane().unwrap();
+        let lane = LaneOptions::SMALL.select::<Zp31>().unwrap();
         assert!(LaneKernel::default()
             .reduce_rows_against_pivots(&lane, &mut matrix, split, initial)
             .is_err());
@@ -1457,10 +1460,13 @@ mod tests {
     /// Small 32-bit primes get a lane; wide primes and 64-bit types do not.
     #[test]
     fn test_only_small_primes_get_a_lane() {
-        assert_eq!(Zp31::small_prime_lane().unwrap().modulus(), 31);
-        assert_eq!(Zp32003::small_prime_lane().unwrap().modulus(), 32003);
-        assert!(Mersenne31::small_prime_lane().is_none());
-        assert!(crate::fields::Zp13::small_prime_lane().is_none());
+        assert_eq!(LaneOptions::SMALL.select::<Zp31>().unwrap().modulus(), 31);
+        assert_eq!(
+            LaneOptions::SMALL.select::<Zp32003>().unwrap().modulus(),
+            32003
+        );
+        assert!(LaneOptions::SMALL.select::<Mersenne31>().is_none());
+        assert!(LaneOptions::SMALL.select::<crate::fields::Zp13>().is_none());
         assert!(Lane::<Zp31>::new(MAX_LANE_PRIME + 1, |_| 0, |_| Zp31::one(), |_| 0).is_none());
     }
 
@@ -1468,8 +1474,8 @@ mod tests {
     #[test]
     fn test_reduce_is_exact() {
         for lane in [
-            Zp31::small_prime_lane().unwrap().modulus(),
-            Zp32003::small_prime_lane().unwrap().modulus(),
+            LaneOptions::SMALL.select::<Zp31>().unwrap().modulus(),
+            LaneOptions::SMALL.select::<Zp32003>().unwrap().modulus(),
             u64::from(MAX_LANE_PRIME),
         ]
         .map(|p| Lane::<Zp31>::new(p as u32, |_| 0, |_| Zp31::one(), |_| 0).unwrap())
@@ -1577,7 +1583,7 @@ mod tests {
     /// A dense lane row is smaller than its sparse form, and both report their heap bytes.
     #[test]
     fn test_lane_row_bytes_follow_the_storage_policy() {
-        let lane = Zp31::small_prime_lane().unwrap();
+        let lane = LaneOptions::SMALL.select::<Zp31>().unwrap();
         let row: Vec<(u32, Zp31)> = (0..101).map(|c| (c, Zp31::one())).collect();
         let dense = LaneRow::from_monic(&lane, LaneKernel { dense_percent: 0 }, &row);
         let sparse = LaneRow::from_monic(&lane, LaneKernel { dense_percent: 101 }, &row);
@@ -1588,7 +1594,7 @@ mod tests {
     /// A lane row converts back to the monic field row it was made from, under either storage.
     #[test]
     fn test_lane_row_round_trips_to_its_field_row() {
-        let lane = Zp32003::small_prime_lane().unwrap();
+        let lane = LaneOptions::SMALL.select::<Zp32003>().unwrap();
         let mut rng = StdRng::seed_from_u64(3);
         let mut row = vec![(5u32, Zp32003::one())];
         for c in 6..90u32 {
@@ -1637,39 +1643,61 @@ mod tests {
     #[test]
     fn test_31_bit_lane_admits_exactly_its_range() {
         assert_eq!(
-            Mersenne31::prime31_lane().unwrap().modulus(),
+            LaneOptions::PRIME31
+                .select::<Mersenne31>()
+                .unwrap()
+                .modulus(),
             u64::from(MAX_LANE31_PRIME)
         );
         assert_eq!(
-            BabyBear::prime31_lane().unwrap().modulus(),
+            LaneOptions::PRIME31.select::<BabyBear>().unwrap().modulus(),
             u64::from(BABY_BEAR)
         );
         assert_eq!(
-            KoalaBear::prime31_lane().unwrap().modulus(),
+            LaneOptions::PRIME31
+                .select::<KoalaBear>()
+                .unwrap()
+                .modulus(),
             u64::from(KOALA_BEAR)
         );
         assert_eq!(
-            Zp2147483647::prime31_lane().unwrap().modulus(),
+            LaneOptions::PRIME31
+                .select::<Zp2147483647>()
+                .unwrap()
+                .modulus(),
             u64::from(MAX_LANE31_PRIME)
         );
         assert_eq!(
-            PrimeFieldElement32::<46_349>::prime31_lane()
+            LaneOptions::PRIME31
+                .select::<PrimeFieldElement32<46_349>>()
                 .unwrap()
                 .modulus(),
             46_349
         );
-        assert!(PrimeFieldElement32::<46_349>::small_prime_lane().is_none());
-        assert!(BabyBear::small_prime_lane().is_none());
+        assert!(LaneOptions::SMALL
+            .select::<PrimeFieldElement32<46_349>>()
+            .is_none());
+        assert!(LaneOptions::SMALL.select::<BabyBear>().is_none());
         // The small lane's primes keep it and get no second one.
-        assert!(PrimeFieldElement32::<MAX_LANE_PRIME>::prime31_lane().is_none());
-        assert!(Zp32003::prime31_lane().is_none());
-        assert!(Zp31::prime31_lane().is_none());
+        assert!(LaneOptions::PRIME31
+            .select::<PrimeFieldElement32<MAX_LANE_PRIME>>()
+            .is_none());
+        assert!(LaneOptions::PRIME31.select::<Zp32003>().is_none());
+        assert!(LaneOptions::PRIME31.select::<Zp31>().is_none());
         // Primes above 2^31 get neither.
-        assert!(PrimeFieldElement32::<2_147_483_659>::prime31_lane().is_none());
-        assert!(PrimeFieldElement32::<4_294_967_291>::prime31_lane().is_none());
-        assert!(PrimeFieldElement64::<2_147_483_659>::prime31_lane().is_none());
-        assert!(PrimeFieldElement64::<18446744069414584321>::prime31_lane().is_none());
-        assert!(Zp13::prime31_lane().is_none());
+        assert!(LaneOptions::PRIME31
+            .select::<PrimeFieldElement32<2_147_483_659>>()
+            .is_none());
+        assert!(LaneOptions::PRIME31
+            .select::<PrimeFieldElement32<4_294_967_291>>()
+            .is_none());
+        assert!(LaneOptions::PRIME31
+            .select::<PrimeFieldElement64<2_147_483_659>>()
+            .is_none());
+        assert!(LaneOptions::PRIME31
+            .select::<PrimeFieldElement64<18446744069414584321>>()
+            .is_none());
+        assert!(LaneOptions::PRIME31.select::<Zp13>().is_none());
         assert!(
             Lane::<Zp31>::new_31(MAX_LANE31_PRIME + 1, |_| 0, |_| Zp31::one(), |_| 0).is_none()
         );
@@ -1810,7 +1838,7 @@ mod tests {
     /// working cells are `u64`.
     #[test]
     fn test_31_bit_lane_row_stores_u32_values() {
-        let lane = Zp2147483647::prime31_lane().unwrap();
+        let lane = LaneOptions::PRIME31.select::<Zp2147483647>().unwrap();
         let row: Vec<(u32, Zp2147483647)> = (0..101)
             .map(|c| (c, Zp2147483647::new(if c == 0 { 1 } else { 2_147_483_646 })))
             .collect();
@@ -1821,7 +1849,7 @@ mod tests {
         assert_eq!(dense.to_field(&lane), row);
         assert_eq!(sparse.to_field(&lane), row);
         assert_eq!(lane.cell_bytes(), 8);
-        assert_eq!(Zp31::small_prime_lane().unwrap().cell_bytes(), 4);
+        assert_eq!(LaneOptions::SMALL.select::<Zp31>().unwrap().cell_bytes(), 4);
     }
 
     // #1408: the 64-bit lane.
@@ -1841,9 +1869,15 @@ mod tests {
             Lane::new_64(lane.modulus, |_| 0, |_| (), |_| 0, lane.fold).unwrap()
         }
         [
-            (GOLDILOCKS, erase(Goldilocks::prime64_lane().unwrap())),
-            (W59, erase(Gf59::prime64_lane().unwrap())),
-            (ABOVE_32, erase(Above32::prime64_lane().unwrap())),
+            (
+                GOLDILOCKS,
+                erase(LaneOptions::PRIME64.select::<Goldilocks>().unwrap()),
+            ),
+            (W59, erase(LaneOptions::PRIME64.select::<Gf59>().unwrap())),
+            (
+                ABOVE_32,
+                erase(LaneOptions::PRIME64.select::<Above32>().unwrap()),
+            ),
         ]
     }
 
@@ -1864,18 +1898,43 @@ mod tests {
     /// primes below 2^32 do not get it.
     #[test]
     fn test_64_bit_lane_admits_exactly_its_range() {
-        assert_eq!(Goldilocks::prime64_lane().unwrap().modulus(), GOLDILOCKS);
-        assert_eq!(Gf59::prime64_lane().unwrap().modulus(), W59);
-        assert_eq!(Above32::prime64_lane().unwrap().modulus(), ABOVE_32);
+        assert_eq!(
+            LaneOptions::PRIME64
+                .select::<Goldilocks>()
+                .unwrap()
+                .modulus(),
+            GOLDILOCKS
+        );
+        assert_eq!(
+            LaneOptions::PRIME64.select::<Gf59>().unwrap().modulus(),
+            W59
+        );
+        assert_eq!(
+            LaneOptions::PRIME64.select::<Above32>().unwrap().modulus(),
+            ABOVE_32
+        );
         assert_eq!(MIN_LANE64_PRIME, 1 << 32);
-        assert!(Goldilocks::small_prime_lane().is_none() && Goldilocks::prime31_lane().is_none());
-        assert!(Gf59::small_prime_lane().is_none() && Gf59::prime31_lane().is_none());
-        assert!(Above32::small_prime_lane().is_none() && Above32::prime31_lane().is_none());
-        assert!(PrimeFieldElement64::<4_294_967_291>::prime64_lane().is_none());
-        assert!(Zp2147483647::prime64_lane().is_none());
-        assert!(Zp13::prime64_lane().is_none());
-        assert!(Mersenne31::prime64_lane().is_none());
-        assert!(PrimeFieldElement32::<4_294_967_291>::prime64_lane().is_none());
+        assert!(
+            LaneOptions::SMALL.select::<Goldilocks>().is_none()
+                && LaneOptions::PRIME31.select::<Goldilocks>().is_none()
+        );
+        assert!(
+            LaneOptions::SMALL.select::<Gf59>().is_none()
+                && LaneOptions::PRIME31.select::<Gf59>().is_none()
+        );
+        assert!(
+            LaneOptions::SMALL.select::<Above32>().is_none()
+                && LaneOptions::PRIME31.select::<Above32>().is_none()
+        );
+        assert!(LaneOptions::PRIME64
+            .select::<PrimeFieldElement64<4_294_967_291>>()
+            .is_none());
+        assert!(LaneOptions::PRIME64.select::<Zp2147483647>().is_none());
+        assert!(LaneOptions::PRIME64.select::<Zp13>().is_none());
+        assert!(LaneOptions::PRIME64.select::<Mersenne31>().is_none());
+        assert!(LaneOptions::PRIME64
+            .select::<PrimeFieldElement32<4_294_967_291>>()
+            .is_none());
         assert!(Lane::<()>::new_64(1, |_| 0, |_| (), |_| 0, |_| 0).is_none());
     }
 
@@ -2072,9 +2131,9 @@ mod tests {
 
     #[test]
     fn test_64_bit_workspace_is_exact_on_maximal_and_short_rows() {
-        edge_rows_agree(Goldilocks::prime64_lane().unwrap(), 40);
-        edge_rows_agree(Gf59::prime64_lane().unwrap(), 40);
-        edge_rows_agree(Above32::prime64_lane().unwrap(), 40);
+        edge_rows_agree(LaneOptions::PRIME64.select::<Goldilocks>().unwrap(), 40);
+        edge_rows_agree(LaneOptions::PRIME64.select::<Gf59>().unwrap(), 40);
+        edge_rows_agree(LaneOptions::PRIME64.select::<Above32>().unwrap(), 40);
     }
 
     /// #1840: the small lane's workspace, which the final interreduction sweeps in, on the same
@@ -2084,24 +2143,32 @@ mod tests {
     fn test_small_workspace_is_exact_on_maximal_and_short_rows() {
         type F7681 = PrimeFieldElement32<7681>;
         type FMax = PrimeFieldElement32<MAX_LANE_PRIME>;
-        assert!(!F7681::small_prime_lane().unwrap().needs_correction(72));
-        assert!(F7681::small_prime_lane().unwrap().needs_correction(73));
+        assert!(!LaneOptions::SMALL
+            .select::<F7681>()
+            .unwrap()
+            .needs_correction(72));
+        assert!(LaneOptions::SMALL
+            .select::<F7681>()
+            .unwrap()
+            .needs_correction(73));
         for columns in [40, 72, 73, 200] {
             edge_rows_agree(
-                PrimeFieldElement32::<13>::small_prime_lane().unwrap(),
+                LaneOptions::SMALL
+                    .select::<PrimeFieldElement32<13>>()
+                    .unwrap(),
                 columns,
             );
-            edge_rows_agree(Zp31::small_prime_lane().unwrap(), columns);
-            edge_rows_agree(F7681::small_prime_lane().unwrap(), columns);
-            edge_rows_agree(Zp32003::small_prime_lane().unwrap(), columns);
-            edge_rows_agree(FMax::small_prime_lane().unwrap(), columns);
+            edge_rows_agree(LaneOptions::SMALL.select::<Zp31>().unwrap(), columns);
+            edge_rows_agree(LaneOptions::SMALL.select::<F7681>().unwrap(), columns);
+            edge_rows_agree(LaneOptions::SMALL.select::<Zp32003>().unwrap(), columns);
+            edge_rows_agree(LaneOptions::SMALL.select::<FMax>().unwrap(), columns);
         }
     }
 
     /// A 64-bit lane row stores `u64` values and converts back; its working cells are `u128`.
     #[test]
     fn test_64_bit_lane_row_stores_u64_values() {
-        let lane = Gf59::prime64_lane().unwrap();
+        let lane = LaneOptions::PRIME64.select::<Gf59>().unwrap();
         let row: Vec<(u32, Gf59)> = (0..101)
             .map(|c| {
                 (
@@ -2124,14 +2191,14 @@ mod tests {
     /// row; the narrow lanes keep the default.
     #[test]
     fn test_64_bit_lane_rows_go_dense_from_half_their_span() {
-        let lane = Goldilocks::prime64_lane().unwrap();
+        let lane = LaneOptions::PRIME64.select::<Goldilocks>().unwrap();
         assert_eq!(lane.kernel().dense_percent, 50);
         assert_eq!(
-            Zp31::small_prime_lane().unwrap().kernel(),
+            LaneOptions::SMALL.select::<Zp31>().unwrap().kernel(),
             LaneKernel::default()
         );
         assert_eq!(
-            BabyBear::prime31_lane().unwrap().kernel(),
+            LaneOptions::PRIME31.select::<BabyBear>().unwrap().kernel(),
             LaneKernel::default()
         );
         // Lead at 0, then 100 columns of span holding 49 or 50 nonzeros.

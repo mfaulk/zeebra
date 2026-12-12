@@ -59,7 +59,8 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for FullBackward {
                 measure_work: false,
                 ..Default::default()
             };
-            let dispatch = F::concurrent_elimination().expect("field has a concurrent handle");
+            let dispatch = zeebra::linalg::concurrent::Dispatch::<F>::for_field()
+                .expect("field has a concurrent handle");
             match dispatch.reduce(matrix.matrix_mut(), split, &config, &Default::default()) {
                 Ok(report) => BlockOutcome {
                     statistics: report.statistics,

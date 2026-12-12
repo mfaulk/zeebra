@@ -33,13 +33,13 @@ done
 Campaign, verification, tuning and products:
 
 ```sh
-cargo build --release --example blocked_dense_study
+cargo build --release --features research-blocked --example blocked_dense_study
 B=$CARGO_TARGET_DIR/release/examples/blocked_dense_study
 research/1193-blocked-dense/run.sh $B DIR campaign.jsonl 3
 $B split DIR/gf31__mq-dense-18-s18__b3.zmat 18 gf31 --lane-residual --accumulator-sweep --verify
 $B tune DIR/gf31__mq-dense-18-s18__b3.zmat 18 gf31
 $B gemm gf31 512,1024,2048,4096 [--winograd-from N]
-cargo build --release --features research-work --example blocked_dense_study
+cargo build --release --features research-blocked,research-work --example blocked_dense_study
 $CARGO_TARGET_DIR/release/examples/blocked_dense_study counts DIR/<archive> <vars> <field>
 research/1193-blocked-dense/summarize.py campaign.jsonl counts.jsonl
 ```

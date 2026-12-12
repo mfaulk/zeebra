@@ -112,8 +112,8 @@ fn load<const N: usize, F: FiniteField>(path: &str) -> (SparseMatrix<F>, usize, 
 }
 
 fn lane<F: FiniteField>() -> zeebra::linalg::lane::Lane<F> {
-    F::small_prime_lane()
-        .or_else(F::prime31_lane)
+    zeebra::linalg::dispatch::LaneOptions::new(true, true, false)
+        .select::<F>()
         .expect("a lane prime")
 }
 
