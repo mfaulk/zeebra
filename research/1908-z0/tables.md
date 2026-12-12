@@ -7,8 +7,10 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | Job | Label | Mode | Attempts | Complete | Flagged | Child wall (min) | Load on the other CCDs |
 |---|---|---|--:|--:|--:|--:|---|
 | `b67448f651aa` | m43-a-planted | dev | 66 | 66 | 0 | 24.2 | 2–63 |
+| `efa896603e08` | m43-a-dense | dev | 5 | 4 | 1 | 6.4 | 1–5 |
+| `0edb1713f692` | m43-a-structured | dev | 48 | 48 | 0 | 39.3 | 0–46 |
 
-Child wall in all: 0.40 hours.
+Child wall in all: 1.16 hours.
 
 ## 1. Library call, seconds
 
@@ -22,6 +24,12 @@ Median of the clean completed attempts; a cell with none shows what its attempts
 | gf31/mq-dense-20-s20 | zeebra | – | 56.8 | 31.8 | 20.3 | 0.9 |
 | gf31/mq-dense-20-s20 | grobx | – | 8.6 | 8.5 | 5.6 | 0.3 |
 | gf31/mq-dense-20-s20 | msolve | – | 21.8 | 15.4 | 12.7 | 0.6 |
+| babybear/mq-full-14-s0 | zeebra | – | 47.2¹ | 27.4¹ | – | 10.1 |
+| babybear/mq-full-14-s0 | grobx | – | 28.8¹ | no-reply (flagged) | – | 6.3 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | zeebra | – | 62.9 | 32.9 | 18.9 | 4.7 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | – | 15.0 | 12.0 | 76.8 | 3.4 |
+| babybear/bilinear-4x12-s1 | zeebra | – | 36.2 | 31.2 | 29.7 | 1.3 |
+| babybear/bilinear-4x12-s1 | msolve | – | 26.6 | 42.5 | 18.5 | 0.6 |
 
 ## 2. S32: the 32-worker call over the 8-worker call
 
@@ -31,6 +39,9 @@ Paired by repetition inside one job where both cells have two or more, with the 
 |---|---|---|---|--:|--:|--:|--:|
 | m31/mq-dense-20-s20 | 0.52 [0.52, 0.54] (3) | 0.50 [0.50, 0.68] (3) | 1.27 [1.15, 1.30] (3) | 0.66 | 0.81 | 0.69 | – |
 | gf31/mq-dense-20-s20 | 0.36 [0.35, 0.39] (3) | 0.65 [0.57, 0.70] (3) | 0.58 [0.57, 0.65] (3) | 0.56 | 0.99 | 0.71 | – |
+| babybear/mq-full-14-s0 | – | – | – | 0.58 | – | – | – |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | 0.30 [0.30, 0.30] (3) | 5.13 [1.56, 5.15] (3) | – | 0.52 | 0.80 | – | – |
+| babybear/bilinear-4x12-s1 | 0.82 [0.80, 0.83] (3) | – | 0.69 [0.69, 0.71] (3) | 0.86 | – | 1.60 | – |
 
 ## 3. W at equal counts: Zeebra ÷ comparand
 
@@ -42,6 +53,9 @@ Below 1 Zeebra is faster. Paired by repetition where both cells have two or more
 | m31/mq-dense-20-s20 | msolve | – | 0.84 | 0.81 | 0.35 | 0.63 | 32 | 16 |
 | gf31/mq-dense-20-s20 | grobx | – | 6.57 | 3.70 | 3.57 | 3.60 | 32 | 32 |
 | gf31/mq-dense-20-s20 | msolve | – | 2.59 | 2.06 | 1.58 | 1.59 | 32 | 32 |
+| babybear/mq-full-14-s0 | grobx | – | 1.64ᵐ | – | – | 0.95 | 16 | 8 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | – | 4.20 | 2.73 | 0.25 | 1.57 | 32 | 16 |
+| babybear/bilinear-4x12-s1 | msolve | – | 1.37 | 0.74 | 1.59 | 1.60 | 32 | 32 |
 
 ### 3.1 The paired cells
 
@@ -59,6 +73,12 @@ Below 1 Zeebra is faster. Paired by repetition where both cells have two or more
 | gf31/mq-dense-20-s20 | msolve | 8 | 2.590 [2.589, 2.608] | 3 |
 | gf31/mq-dense-20-s20 | msolve | 16 | 2.057 [1.880, 2.099] | 3 |
 | gf31/mq-dense-20-s20 | msolve | 32 | 1.581 [1.526, 1.629] | 3 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | 8 | 4.200 [4.191, 4.210] | 3 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | 16 | 2.733 [0.844, 2.920] | 3 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | 32 | 0.249 [0.246, 0.807] | 3 |
+| babybear/bilinear-4x12-s1 | msolve | 8 | 1.368 [1.357, 1.447] | 3 |
+| babybear/bilinear-4x12-s1 | msolve | 16 | 0.738 [0.719, 0.741] | 3 |
+| babybear/bilinear-4x12-s1 | msolve | 32 | 1.589 [1.582, 1.743] | 3 |
 
 ## 4. The remainder's split (`zeebra-gb-stages`), seconds
 
@@ -70,6 +90,11 @@ Medians of the staged arm. The remainder is the call less symbolic preprocessing
 | m31/mq-dense-20-s20 | 32 | 13.7 | 0.2 | 6.7 | 0.0 | **6.80** | 50% | 0.30 | 0.57 | 5.85 | 0.06 | 0.01 | 0.02 | 0.54 | 0.40 |
 | gf31/mq-dense-20-s20 | 8 | 57.2 | 0.3 | 50.2 | 0.0 | **6.63** | 12% | 0.31 | 0.56 | 5.69 | 0.07 | 0.01 | 0.01 | 0.12 | 0.28 |
 | gf31/mq-dense-20-s20 | 32 | 20.5 | 0.3 | 13.6 | 0.0 | **6.60** | 32% | 0.30 | 0.58 | 5.64 | 0.06 | 0.01 | 0.01 | 0.12 | 0.28 |
+| babybear/mq-full-14-s0 | 8 | 47.4¹ | 2.1¹ | 37.4¹ | 6.8¹ | **1.11** | 2% | 0.03¹ | 0.42¹ | 0.59¹ | 0.06¹ | 0.00¹ | 0.00¹ | 2.73¹ | 0.46¹ |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | 8 | 63.2 | 2.0 | 56.5 | 4.0 | **0.84** | 1% | 0.04 | 0.23 | 0.27 | 0.27 | 0.00 | 0.02 | 0.12 | 0.00 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | 32 | 19.1 | 1.6 | 15.4 | 1.2 | **0.86** | 5% | 0.04 | 0.23 | 0.28 | 0.30 | 0.00 | 0.01 | 0.13 | 0.00 |
+| babybear/bilinear-4x12-s1 | 8 | 37.4 | 0.9 | 25.4 | 0.8 | **10.22** | 27% | 0.84 | 1.17 | 8.10 | 0.08 | 0.01 | 0.04 | 0.90 | 0.32 |
+| babybear/bilinear-4x12-s1 | 32 | 30.5 | 1.0 | 18.9 | 0.3 | **10.38** | 34% | 0.85 | 1.19 | 8.21 | 0.08 | 0.01 | 0.03 | 0.74 | 0.33 |
 
 ### 4.1 What `--stages` costs
 
@@ -79,6 +104,9 @@ The staged call over the timing record's, paired by repetition.
 |---|---|---|---|
 | m31/mq-dense-20-s20 | – | 1.033 [1.031, 1.034] (3) | 1.040 [1.031, 1.048] (3) |
 | gf31/mq-dense-20-s20 | – | 1.009 [1.008, 1.013] (3) | 1.004 [0.969, 1.011] (3) |
+| babybear/mq-full-14-s0 | – | 1.005ᵐ | – |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | – | 1.005 [1.005, 1.022] (3) | 1.001 [1.001, 1.029] (3) |
+| babybear/bilinear-4x12-s1 | – | 1.031 [0.979, 1.033] (3) | 1.028 [0.946, 1.039] (3) |
 
 ## 5. Z0's peak memory, GiB (the memory gate's denominator)
 
@@ -88,8 +116,11 @@ The attempt cgroup's peak of the timing record, the largest over a cell's clean 
 |---|--:|--:|--:|--:|---|--:|
 | m31/mq-dense-20-s20 | – | 1.1 | 1.2 | 1.5 | Signature | 32 |
 | gf31/mq-dense-20-s20 | – | 0.7 | 0.8 | 0.9 | Signature | 32 |
+| babybear/mq-full-14-s0 | – | 10.1 | 10.1 | – | Signature | 16 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | – | 4.7 | 4.7 | 4.7 | Signature | 32 |
+| babybear/bilinear-4x12-s1 | – | 1.2 | 1.2 | 1.3 | Signature | 32 |
 
 ## 8. Basis digests
 
-2 rows have a digest; 2 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
+5 rows have a digest; 5 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
 
