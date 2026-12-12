@@ -33,6 +33,8 @@ mod engine;
 mod equality_corpus;
 #[cfg(feature = "research-sigf4")]
 pub mod handover;
+#[cfg(feature = "research-pass-count")]
+mod pass_count;
 pub mod row_reuse;
 #[cfg(feature = "research-run-test")]
 pub mod row_sketch;

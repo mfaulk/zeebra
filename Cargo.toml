@@ -123,6 +123,11 @@ research-adjacent = ["research-sigf4"]
 # Owner: #1296, #1184
 research-run-test = ["research-sigf4"]
 
+# #1224's count of the signature engine's serial pass (`sigf4::pass_count`): per batch, its rows by
+# signature bidegree and the groups no pivot use connects. On when `ZEEBRA_PASS_COUNT_X` is set.
+# Owner: #1224
+research-pass-count = ["research-sigf4"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 # Owner: #1168

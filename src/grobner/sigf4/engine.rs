@@ -2101,6 +2101,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .claim_peak_scratch_bytes
                 .max(scratch + LaneBand::<F>::bytes(ncols));
         }
+        // #1224's count of this pass, when `ZEEBRA_PASS_COUNT_X` asks for it.
+        #[cfg(feature = "research-pass-count")]
+        let mut pass_count = super::pass_count::x_variables()
+            .map(|x| (super::pass_count::Pass::<N>::new(x), Instant::now()));
         let mut next = 0;
         loop {
             let from_targets = match (targets.get(next), promoted.last()) {
@@ -2237,8 +2241,16 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 Some(Verdict::Zero) => &[],
                 _ => &entries,
             };
+            #[cfg(feature = "research-pass-count")]
+            if let Some((pass, _)) = pass_count.as_mut() {
+                pass.start(&t, !from_targets);
+            }
             let (mut out, mut later) = workspace.reduce_pivots(unreduced, |c| {
                 let pivot = if let Some(pivot) = block.admissible_pivot(c, &t) {
+                    #[cfg(feature = "research-pass-count")]
+                    if let Some((pass, _)) = pass_count.as_mut() {
+                        pass.reducer(pivot.products());
+                    }
                     Some(pivot)
                 } else if target_at[c] != NONE {
                     let (s, _, entries, _) = &finals[target_at[c] as usize];
@@ -2253,6 +2265,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     #[cfg(feature = "research-run-test")]
                     {
                         cascaded = true;
+                    }
+                    #[cfg(feature = "research-pass-count")]
+                    if let Some((pass, _)) = pass_count.as_mut() {
+                        pass.earlier(target_at[c], pivot.products());
                     }
                     Some(pivot)
                 } else {
@@ -2323,6 +2339,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     promoted.insert(at, (s, r));
                     self.stats.targets += 1;
                     self.stats.promoted_reducers += 1;
+                    #[cfg(feature = "research-pass-count")]
+                    if let Some((pass, _)) = pass_count.as_mut() {
+                        pass.promote(s);
+                    }
                 }
             }
             let out_lane = if kind == Kind::Element {
@@ -2340,9 +2360,29 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
             final_lanes.push(out_lane);
             finals.push((t, kind, out, earlier + later));
+            #[cfg(feature = "research-pass-count")]
+            if let Some((pass, _)) = pass_count.as_mut() {
+                pass.end(kind, earlier, later);
+            }
             if let (Some(k), Some(band)) = (swept_place, band.as_mut()) {
                 band.finals[k] = finals.len() - 1;
             }
+        }
+        #[cfg(feature = "research-pass-count")]
+        if let Some((pass, began)) = pass_count {
+            let head = format!(
+                "\"batch\":{},\"degree\":{},\"fallback\":{},\"team\":{},\"targets\":{},\
+                 \"reducers\":{},\"columns\":{},\"loop_ns\":{}",
+                self.stats.batches,
+                targets[0].0.degree(),
+                self.options.parallel_cascade,
+                self.team,
+                targets.len(),
+                reducer_count,
+                ncols,
+                began.elapsed().as_nanos()
+            );
+            eprintln!("pass-count {}", pass.finish().to_json(&head));
         }
         #[cfg(feature = "research-run-test")]
         if let Some(census) = run_census {
