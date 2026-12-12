@@ -974,6 +974,10 @@ journalctl --user -u zeebra-bench-drain -f          # one line per job started, 
   again in the pass, so one that fails to start cannot loop. Each job's output goes to
   `<jobs root>/<job-id>.log`. Without `--once` the drain sleeps `--poll` seconds (default 300)
   between passes. `--once` exits 0 when nothing is left to start and 1 when a job is still held.
+- **The sleep ends early when there is work (#1698).** A `submit` or an `unattended` mark wakes the
+  drain within a second. While a job waits on its start conditions (a busy machine, no window) the
+  drain looks again every `--held-poll` seconds (default 30) and prints the reason once, not once
+  per look. A job that its own run left `mode-refused` keeps the long poll.
 - **One drain at a time** (`drain.lock` in the jobs root; a second exits 75). SIGTERM lets the job
   in flight finish and then exits; `cancel <job-id>` is what stops a job.
 
