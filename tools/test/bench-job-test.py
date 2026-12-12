@@ -31,6 +31,8 @@ case "$1" in
   sleep) exec sleep "$2" ;;
   once) [ -e "$2" ] && exit 0; : > "$2"; [ "$3" = fail ] && exit 1; exec sleep 30 ;;
   spin) i=0; while [ "$i" -lt "$2" ]; do i=$((i + 1)); done; echo '{"status":"ok"}' ;;
+  beat) echo '{"schema":"zeebra-stage-heartbeat-v1","seq":4,"open_stage":"elimination"}' > "$2.tmp"
+        mv "$2.tmp" "$2"; exec sleep "$3" ;;
 esac
 # zeebra-build-profile: profile=release; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false; rustflags=none
 '''
@@ -269,6 +271,32 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual([a['status'] for a in attempts], ['timeout', 'timeout'])
         # 124 when the child honours timeout's SIGINT; ubuntu-latest's timeout/sleep reach --kill-after (137).
         self.assertIn(attempts[0]['metadata']['exit'], (124, 137))
+
+    # #1907: an attempt killed at its wall leaves its last stage heartbeat in the exit metadata, from
+    # the per-cell file `{heartbeat}` names; an attempt that writes none records none.
+    def test_a_killed_attempt_keeps_its_last_heartbeat(self):
+        m = self.manifest(instances=(('i1', ['beat', '{heartbeat}', '20']),), reps=1, wall=1)
+        m['arms'] = m['arms'][:1]
+        m['arms'][0]['argv'] = ['beat', '{heartbeat}', '20']
+        job = self.job(m)
+        self.cli('run', job, check=0)
+        attempt, = self.state(job)['attempts']
+        self.assertEqual(attempt['status'], 'timeout')
+        beat = attempt['metadata']['heartbeat']
+        self.assertEqual((beat['schema'], beat['seq'], beat['open_stage']),
+                         ('zeebra-stage-heartbeat-v1', 4, 'elimination'))
+        cell = dict(arm='a', instance='w/i1', workers=8, seed=0, rep=1)
+        path = bj.heartbeat_path(Path('/job'), cell)
+        self.assertEqual(path, Path('/job/heartbeats/a-w_i1-8-0-1.json'))
+        self.assertNotEqual(path, bj.heartbeat_path(Path('/job'), dict(cell, rep=2)))
+        self.assertIsNone(bj.take_heartbeat(self.tmp / 'absent.json'))
+        torn = self.tmp / 'torn.json'
+        torn.write_text('{"schema":')
+        self.assertEqual(bj.take_heartbeat(torn), dict(unreadable='{"schema":'))
+        plain = self.job(self.manifest(instances=(('i1', ['ok']),), reps=1))
+        self.cli('run', plain, check=0)
+        self.assertNotIn('heartbeat', self.state(plain)['attempts'][0]['metadata'])
+        self.assertFalse((self.jobs / plain / 'heartbeats').exists())
 
     # Failed tries are retried up to the manifest's budget and every try is kept with its output.
     def test_failures_are_preserved_and_retried(self):

@@ -103,7 +103,8 @@ It can complete where conventional F4 would stop.
 **Statistics.** On the signature route `F4Statistics` carries the batches, the largest matrix,
 the elements added, `max_live_nonzeros` (the peak charge against the live budget in entries), the
 reducer and zero rows, the working basis's peak, and under `F4Diagnostics::measure_stages` the
-signature engine's symbolic, elimination and interreduction clocks and `total` (#1680). Fields with
+signature engine's symbolic, elimination and interreduction clocks and `total` (#1680), with the
+rest of the call by stage in `signature_stages` (#1907). Fields with
 no counterpart stay zero; [`f4.md`](f4.md) lists each. A measurement of conventional F4's stages
 should still name `F4Options::conventional()`.
 

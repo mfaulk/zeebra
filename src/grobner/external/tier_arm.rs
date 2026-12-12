@@ -1,0 +1,739 @@
+//! A comparand's attempt at one rung under a campaign tier's limits (#1907).
+//!
+//! The frontier's comparand rule: a comparand runs the rung Zeebra attempted under the same wall,
+//! memory ceiling and a stated worker count, and its record is one of five outcomes. The
+//! [`ExternalSolver`](super::ExternalSolver) adapters answer a different question (a board row
+//! at one worker, parsed and cross-checked), so this drives the two binaries directly through
+//! the same [`Supervisor`], whose wall and resident-size stops are what make `timeout` and
+//! `memory` typed and not inferred from an exit status.
+
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use super::{
+    contract::{order_tag, FieldSpec, Instance, Limits},
+    msolve::{input_file, MAX_CHARACTERISTIC},
+    process::{read_output, Invocation, ProcessMeasurement, SpawnError, Supervisor},
+};
+use crate::{poly::MonomialOrder, util::Json};
+
+/// The engine an arm runs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Comparand {
+    /// `grobx-driver` (`tools/external/grobx-driver`), with `exact_reduction` set.
+    Grobx,
+    /// `msolve -g 2 -l 2`: the reduced grevlex basis by exact linear algebra.
+    Msolve,
+}
+
+impl Comparand {
+    /// `grobx` or `msolve`.
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Grobx => "grobx",
+            Self::Msolve => "msolve",
+        }
+    }
+
+    /// The comparand a tag names.
+    pub fn from_tag(tag: &str) -> Option<Self> {
+        [Self::Grobx, Self::Msolve]
+            .into_iter()
+            .find(|c| c.tag() == tag)
+    }
+}
+
+/// How a comparand's attempt ended.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Outcome {
+    /// The comparand returned a basis inside the limits.
+    Completed,
+    /// The wall passed: the supervisor's kill, or the comparand's own deadline.
+    Timeout,
+    /// The memory ceiling was crossed: the supervisor's kill, or the comparand's own budget.
+    Memory,
+    /// The comparand does not take the rung; [`Attempt::limit`] names the bound that excludes it.
+    Refused,
+    /// Anything else: an absent binary, a non-zero exit, a reply that cannot be read.
+    Error,
+}
+
+impl Outcome {
+    /// The record's `outcome`.
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::Timeout => "timeout",
+            Self::Memory => "memory",
+            Self::Refused => "refused",
+            Self::Error => "error",
+        }
+    }
+}
+
+/// One attempt's record.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Attempt {
+    pub outcome: Outcome,
+    /// The limit that ended or excluded the attempt: `wall_seconds=N` or `rss_bytes=N` for a
+    /// stop, the comparand's bound for a refusal. `None` for a completion or an error.
+    pub limit: Option<String>,
+    /// What the comparand or the supervisor said, for a stop, a refusal or an error.
+    pub detail: Option<String>,
+    /// The comparand process's wall, zero when it did not run.
+    pub wall: Duration,
+    pub peak_rss_bytes: Option<u64>,
+    /// Elements of the basis returned, where the reply states them (msolve's header).
+    pub basis_elements: Option<usize>,
+    /// The basis's `reduced-basis-v1` digest, where the comparand computes it (grobx's
+    /// `basis_reduced_v1`): the digest `m34_matrix` reports as `basis_sha256`.
+    pub basis_sha256: Option<String>,
+    /// `exact` for both comparands as this arm runs them; grobx's own word when it replies.
+    pub guarantee: Option<String>,
+    pub version: Option<String>,
+    pub command_line: Option<String>,
+}
+
+impl Attempt {
+    fn unrun(outcome: Outcome, limit: Option<String>, detail: String) -> Self {
+        Self {
+            outcome,
+            limit,
+            detail: Some(detail),
+            wall: Duration::ZERO,
+            peak_rss_bytes: None,
+            basis_elements: None,
+            basis_sha256: None,
+            guarantee: None,
+            version: None,
+            command_line: None,
+        }
+    }
+}
+
+/// Why a catalog record is not an [`Instance`]: a bound that refuses the rung for every
+/// comparand of this arm (`limit`, as [`Attempt::limit`] names it), or a record that cannot be
+/// read at all (`limit` is `None`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NoInstance {
+    pub limit: Option<String>,
+    pub detail: String,
+}
+
+impl NoInstance {
+    fn unreadable(detail: impl Into<String>) -> Self {
+        Self {
+            limit: None,
+            detail: detail.into(),
+        }
+    }
+
+    /// The attempt this is recorded as: a refusal naming the bound, or an error.
+    pub fn attempt(self) -> Attempt {
+        let outcome = match self.limit {
+            Some(_) => Outcome::Refused,
+            None => Outcome::Error,
+        };
+        Attempt::unrun(outcome, self.limit, self.detail)
+    }
+}
+
+/// One term of a `corpus-instance-v1` equation in the comparands' input syntax.
+fn term_text(term: &Json, variables: &[String]) -> Option<String> {
+    let [coefficient] = term.get("coefficient")?.items() else {
+        return None;
+    };
+    let coefficient = coefficient.as_str()?;
+    if coefficient.is_empty() || !coefficient.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let exponents = term.get("exponents")?.items();
+    if exponents.len() != variables.len() {
+        return None;
+    }
+    let mut text = coefficient.to_string();
+    for (variable, exponent) in variables.iter().zip(exponents) {
+        match exponent.as_int()? {
+            0 => {}
+            1 => text.push_str(&format!("*{variable}")),
+            e if e > 1 => text.push_str(&format!("*{variable}^{e}")),
+            _ => return None,
+        }
+    }
+    Some(text)
+}
+
+/// The `corpus-instance-v1` record `m34_matrix` reads, as the instance a comparand is given: the
+/// same variables in the same order, each equation's terms in the record's order.
+///
+/// # Errors
+/// A characteristic at or above 2^64 or an extension field refuses the rung, naming the bound;
+/// anything else is a record that cannot be read.
+pub fn instance_of(record: &Json) -> Result<Instance, NoInstance> {
+    fn text<'a>(json: Option<&'a Json>, what: &str) -> Result<&'a str, NoInstance> {
+        let value = json.and_then(Json::as_str);
+        value.ok_or_else(|| NoInstance::unreadable(format!("the record has no {what}")))
+    }
+    let id = text(record.get("id"), "id")?;
+    if text(record.get("schema"), "schema")? != "corpus-instance-v1" {
+        return Err(NoInstance::unreadable(format!(
+            "{id}: not a corpus-instance-v1 record"
+        )));
+    }
+    if text(record.get("order"), "order")? != "grevlex" {
+        return Err(NoInstance::unreadable(format!(
+            "{id}: only grevlex records are read"
+        )));
+    }
+    let field = record.get("field");
+    if field
+        .and_then(|f| f.get("extension_degree"))
+        .and_then(Json::as_int)
+        != Some(1)
+    {
+        return Err(NoInstance {
+            limit: Some("prime-field".to_string()),
+            detail: format!("{id}: the comparand arms take prime fields only"),
+        });
+    }
+    let digits = text(
+        field.and_then(|f| f.get("characteristic")),
+        "characteristic",
+    )?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(NoInstance::unreadable(format!(
+            "{id}: characteristic {digits:?}"
+        )));
+    }
+    let Ok(characteristic) = digits.parse::<u64>() else {
+        return Err(NoInstance {
+            limit: Some("characteristic<2^64".to_string()),
+            detail: format!("{id}: grobx and msolve take primes below 2^64, not {digits}"),
+        });
+    };
+    let variables: Option<Vec<String>> = record
+        .get("variables")
+        .map_or(&[][..], Json::items)
+        .iter()
+        .map(|v| v.as_str().map(str::to_string))
+        .collect();
+    let variables = variables
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| NoInstance::unreadable(format!("{id}: no variables")))?;
+    let mut system = Vec::new();
+    for equation in record.get("equations").map_or(&[][..], Json::items) {
+        let terms: Option<Vec<String>> = equation
+            .items()
+            .iter()
+            .map(|term| term_text(term, &variables))
+            .collect();
+        let terms =
+            terms.ok_or_else(|| NoInstance::unreadable(format!("{id}: a malformed term")))?;
+        if !terms.is_empty() {
+            system.push(terms.join("+"));
+        }
+    }
+    if system.is_empty() {
+        return Err(NoInstance::unreadable(format!("{id}: no equations")));
+    }
+    Ok(Instance::new(
+        id,
+        "campaign",
+        FieldSpec::prime(characteristic),
+        variables,
+        system,
+        MonomialOrder::GradedReverseLexicographic,
+    ))
+}
+
+/// The bound that excludes `instance` from `comparand`, decided without running it: the limit's
+/// name and the sentence that explains it.
+pub fn refusal(comparand: Comparand, instance: &Instance) -> Option<(String, String)> {
+    let field = &instance.field;
+    if !field.is_prime_field() {
+        return Some((
+            "prime-field".to_string(),
+            format!("{} takes prime fields only", comparand.tag()),
+        ));
+    }
+    if instance.order != MonomialOrder::GradedReverseLexicographic {
+        return Some((
+            "order=grevlex".to_string(),
+            "a tier arm reads the grevlex basis".to_string(),
+        ));
+    }
+    if comparand == Comparand::Msolve && field.characteristic >= MAX_CHARACTERISTIC {
+        return Some((
+            format!("characteristic<{MAX_CHARACTERISTIC}"),
+            format!(
+                "msolve takes primes below 2^31, and this rung is over GF({})",
+                field.characteristic
+            ),
+        ));
+    }
+    None
+}
+
+fn seconds(limits: &Limits) -> String {
+    format!("wall_seconds={}", limits.wall.as_secs())
+}
+
+fn bytes(limits: &Limits) -> Option<String> {
+    limits.max_rss_bytes.map(|b| format!("rss_bytes={b}"))
+}
+
+fn tail(text: &str) -> String {
+    let line = text.lines().rev().find(|l| !l.trim().is_empty());
+    line.unwrap_or("no output")
+        .trim()
+        .chars()
+        .take(240)
+        .collect()
+}
+
+/// msolve's `#length of basis:      N elements ...` header.
+fn msolve_elements(output: &str) -> Option<usize> {
+    let rest = output.split("#length of basis:").nth(1)?;
+    rest.split_whitespace().next()?.parse().ok()
+}
+
+/// The typed outcome of a supervised process and what it wrote: `reply` is grobx's JSON, or
+/// msolve's output file.
+fn classify(
+    comparand: Comparand,
+    process: &ProcessMeasurement,
+    limits: &Limits,
+    reply: &str,
+    log: &str,
+) -> (Outcome, Option<String>, Option<String>) {
+    if process.memory_limited {
+        let seen = process.peak_rss_bytes.unwrap_or(0);
+        let detail = format!("the supervisor stopped it at {seen} resident bytes");
+        return (Outcome::Memory, bytes(limits), Some(detail));
+    }
+    if process.timed_out {
+        let detail = "the supervisor stopped it at the wall".to_string();
+        return (Outcome::Timeout, Some(seconds(limits)), Some(detail));
+    }
+    if process.exit_code != Some(0) {
+        let detail = format!("exit {:?}: {}", process.exit_code, tail(log));
+        return (Outcome::Error, None, Some(detail));
+    }
+    if comparand == Comparand::Msolve {
+        return match msolve_elements(reply) {
+            Some(_) => (Outcome::Completed, None, None),
+            None => {
+                let detail = format!("msolve wrote no basis: {}", tail(log));
+                (Outcome::Error, None, Some(detail))
+            }
+        };
+    }
+    let Ok(json) = Json::parse(reply) else {
+        let detail = format!("grobx-driver's reply is not JSON: {}", tail(reply));
+        return (Outcome::Error, None, Some(detail));
+    };
+    match json.get("stopped").and_then(Json::as_str) {
+        None => (Outcome::Completed, None, None),
+        Some("deadline") => {
+            let detail = "grobx stopped at its own deadline".to_string();
+            (Outcome::Timeout, Some(seconds(limits)), Some(detail))
+        }
+        Some("memory") => {
+            let detail = "grobx stopped at its own memory budget".to_string();
+            (Outcome::Memory, bytes(limits), Some(detail))
+        }
+        // No limit of the tier: a cancellation, or a stop this arm does not know.
+        Some(other) => (
+            Outcome::Error,
+            None,
+            Some(format!("grobx stopped: {other}")),
+        ),
+    }
+}
+
+fn grobx_request(instance: &Instance, limits: &Limits) -> Json {
+    Json::object([
+        (
+            "variables",
+            Json::Array(instance.variables.iter().map(Json::string).collect()),
+        ),
+        ("modulus", Json::int(instance.field.characteristic)),
+        ("order", Json::string(order_tag(instance.order))),
+        ("workers", Json::size(limits.workers)),
+        ("mode", Json::string("raw")),
+        ("exact_reduction", Json::Bool(true)),
+        ("digest_only", Json::Bool(true)),
+        (
+            "generators",
+            Json::Array(instance.system.iter().map(Json::string).collect()),
+        ),
+        (
+            "wall_ns",
+            Json::int(limits.wall.as_nanos().min(u64::MAX as u128) as u64),
+        ),
+        (
+            "rss_bytes",
+            limits.max_rss_bytes.map_or(Json::Null, Json::int),
+        ),
+    ])
+}
+
+/// What an arm writes into `work_dir` and runs: the invocation, and the file its answer is in.
+fn prepare(
+    comparand: Comparand,
+    binary: &str,
+    work_dir: &Path,
+    instance: &Instance,
+    limits: &Limits,
+) -> std::io::Result<(Invocation, PathBuf)> {
+    std::fs::create_dir_all(work_dir)?;
+    let log = work_dir.join("comparand.log");
+    match comparand {
+        Comparand::Grobx => {
+            let request = work_dir.join("request.json");
+            std::fs::write(&request, grobx_request(instance, limits).to_json())?;
+            // The driver's reply is its standard output, which is the log.
+            Ok((Invocation::new(binary, work_dir, &log).arg(&request), log))
+        }
+        Comparand::Msolve => {
+            let (input, output) = (work_dir.join("in.ms"), work_dir.join("out.ms"));
+            std::fs::write(&input, input_file(instance))?;
+            let _ = std::fs::remove_file(&output);
+            let invocation = Invocation::new(binary, work_dir, &log)
+                .arg("-f")
+                .arg(&input)
+                .arg("-o")
+                .arg(&output)
+                .args(["-v", "1", "-g", "2", "-l", "2", "-t"])
+                .arg(limits.workers.max(1).to_string());
+            Ok((invocation, output))
+        }
+    }
+}
+
+/// Runs `comparand` on `instance` under `limits`: its wall, its worker count and its memory
+/// ceiling, the last enforced on the comparand's own process by the supervisor's sampling. A
+/// bound the comparand states refuses the rung before anything is spawned.
+pub fn attempt(
+    comparand: Comparand,
+    binary: &str,
+    work_dir: &Path,
+    instance: &Instance,
+    limits: &Limits,
+) -> Attempt {
+    if let Some((limit, detail)) = refusal(comparand, instance) {
+        return Attempt::unrun(Outcome::Refused, Some(limit), detail);
+    }
+    let (invocation, answer) = match prepare(comparand, binary, work_dir, instance, limits) {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            return Attempt::unrun(Outcome::Error, None, format!("{work_dir:?}: {error}"))
+        }
+    };
+    let supervisor = Supervisor::new(limits.wall).with_max_rss_bytes(limits.max_rss_bytes);
+    let process = match supervisor.run(&invocation) {
+        Ok(process) => process,
+        Err(SpawnError::Unavailable { binary, reason }) => {
+            let detail = format!("{binary} is unavailable: {reason}");
+            return Attempt::unrun(Outcome::Error, None, detail);
+        }
+        Err(error) => return Attempt::unrun(Outcome::Error, None, format!("{error:?}")),
+    };
+    let (reply, log) = (read_output(&answer), read_output(&invocation.output_path));
+    let (outcome, limit, detail) = classify(comparand, &process, limits, &reply, &log);
+    let json = (comparand == Comparand::Grobx)
+        .then(|| Json::parse(&reply).ok())
+        .flatten();
+    let text = |key: &str| {
+        let value = json.as_ref()?.get(key)?.as_str()?;
+        Some(value.to_string())
+    };
+    let completed = outcome == Outcome::Completed;
+    let (basis_elements, guarantee) = match comparand {
+        Comparand::Msolve => (
+            msolve_elements(&reply).filter(|_| completed),
+            completed.then(|| "exact".to_string()),
+        ),
+        Comparand::Grobx => (None, text("guarantee")),
+    };
+    let own_peak = json
+        .as_ref()
+        .and_then(|j| j.get("kernel_peak_rss_bytes"))
+        .and_then(Json::as_int)
+        .map(|n| n as u64);
+    Attempt {
+        outcome,
+        limit,
+        detail,
+        wall: process.wall,
+        peak_rss_bytes: process.peak_rss_bytes.max(own_peak),
+        basis_elements,
+        basis_sha256: text("basis_reduced_v1").filter(|_| completed),
+        guarantee,
+        version: text("version"),
+        command_line: Some(invocation.command_line()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grobner::external::{
+        contract::FieldSpec,
+        process::{CpuBasis, RssBasis},
+    };
+
+    fn instance(characteristic: u64) -> Instance {
+        Instance::new(
+            "two",
+            "test",
+            FieldSpec::prime(characteristic),
+            vec!["x".to_string(), "y".to_string()],
+            vec!["x^2+y".to_string(), "y^2-1".to_string()],
+            MonomialOrder::GradedReverseLexicographic,
+        )
+    }
+
+    fn limits() -> Limits {
+        Limits::wall(Duration::from_secs(1800))
+            .with_workers(8)
+            .with_max_rss_bytes(64 << 30)
+    }
+
+    fn process(
+        exit_code: Option<i32>,
+        timed_out: bool,
+        memory_limited: bool,
+    ) -> ProcessMeasurement {
+        ProcessMeasurement {
+            wall: Duration::from_secs(3),
+            cpu: None,
+            cpu_basis: CpuBasis::Unavailable,
+            peak_rss_bytes: Some(1 << 20),
+            rss_basis: RssBasis::Unavailable,
+            exit_code,
+            timed_out,
+            memory_limited,
+        }
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("zeebra-tier-arm-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A script standing in for a comparand's binary.
+    #[cfg(unix)]
+    fn script(dir: &Path, body: &str) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join("comparand.sh");
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    const RECORD: &str = r#"{"schema":"corpus-instance-v1","id":"x@p31","order":"grevlex",
+        "field":{"characteristic":"2147483647","extension_degree":1,"defining_polynomial":[]},
+        "variables":["x1","x2"],"normalized_input_digest":"d",
+        "equations":[[{"exponents":[2,0],"coefficient":["3"]},{"exponents":[1,1],"coefficient":["1"]}],
+                     [{"exponents":[0,2],"coefficient":["1"]},{"exponents":[0,0],"coefficient":["2147483646"]}]]}"#;
+
+    /// A catalog record becomes the comparands' input with its variables and terms in order.
+    #[test]
+    fn test_a_record_is_read_as_the_comparands_input() {
+        let instance = instance_of(&Json::parse(RECORD).unwrap()).unwrap();
+        assert_eq!(instance.name, "x@p31");
+        assert_eq!(instance.field.characteristic, 2147483647);
+        assert_eq!(instance.variables, ["x1", "x2"]);
+        assert_eq!(instance.system, ["3*x1^2+1*x1*x2", "1*x2^2+2147483646"]);
+        assert_eq!(input_file(&instance).lines().next(), Some("x1,x2"));
+    }
+
+    /// A prime at or above 2^64 and an extension field refuse the rung by name, and a record of
+    /// another schema is an error.
+    #[test]
+    fn test_a_record_outside_the_arms_is_refused_or_unreadable() {
+        let bn254 = "21888242871839275222246405745257275088548364400416034343698204186575808495617";
+        let wide = Json::parse(&RECORD.replace("2147483647\"", &format!("{bn254}\""))).unwrap();
+        let refused = instance_of(&wide).unwrap_err();
+        assert_eq!(refused.limit.as_deref(), Some("characteristic<2^64"));
+        assert_eq!(refused.attempt().outcome, Outcome::Refused);
+        let extension = RECORD.replace("\"extension_degree\":1", "\"extension_degree\":2");
+        let refused = instance_of(&Json::parse(&extension).unwrap()).unwrap_err();
+        assert_eq!(refused.limit.as_deref(), Some("prime-field"));
+        let other = RECORD.replace("corpus-instance-v1", "corpus-instance-v0");
+        let unreadable = instance_of(&Json::parse(&other).unwrap()).unwrap_err();
+        assert_eq!(unreadable.limit, None);
+        assert_eq!(unreadable.attempt().outcome, Outcome::Error);
+    }
+
+    /// msolve is refused above its prime bound, naming the bound, and grobx is not.
+    #[test]
+    fn test_a_refusal_names_the_limit() {
+        let goldilocks = instance(18446744069414584321);
+        let (limit, detail) = refusal(Comparand::Msolve, &goldilocks).unwrap();
+        assert_eq!(limit, "characteristic<2147483648");
+        assert!(detail.contains("2^31"), "{detail}");
+        assert_eq!(refusal(Comparand::Grobx, &goldilocks), None);
+        assert_eq!(refusal(Comparand::Msolve, &instance(2147483647)), None);
+        let lex = Instance::new(
+            "two",
+            "test",
+            FieldSpec::prime(31),
+            vec!["x".to_string()],
+            vec!["x^2-1".to_string()],
+            MonomialOrder::Lexicographic,
+        );
+        assert_eq!(refusal(Comparand::Grobx, &lex).unwrap().0, "order=grevlex");
+    }
+
+    /// The supervisor's two stops are a memory stop and a timeout naming the tier's limits, ahead
+    /// of whatever exit status the kill left.
+    #[test]
+    fn test_supervised_stops_are_typed_by_the_limit_crossed() {
+        let l = limits();
+        for comparand in [Comparand::Grobx, Comparand::Msolve] {
+            let (outcome, limit, _) = classify(comparand, &process(None, false, true), &l, "", "");
+            assert_eq!(outcome, Outcome::Memory);
+            assert_eq!(limit.as_deref(), Some("rss_bytes=68719476736"));
+            let (outcome, limit, _) = classify(comparand, &process(None, true, false), &l, "", "");
+            assert_eq!(outcome, Outcome::Timeout);
+            assert_eq!(limit.as_deref(), Some("wall_seconds=1800"));
+        }
+    }
+
+    /// grobx's own deadline and memory stops are typed by their kind, and any other stop is an
+    /// error.
+    #[test]
+    fn test_grobx_stops_are_typed_by_kind() {
+        let (l, done) = (limits(), process(Some(0), false, false));
+        let of = |reply: &str| classify(Comparand::Grobx, &done, &l, reply, "");
+        assert_eq!(of(r#"{"stopped":null}"#).0, Outcome::Completed);
+        assert_eq!(of(r#"{"stopped":"deadline"}"#).0, Outcome::Timeout);
+        let (outcome, limit, _) = of(r#"{"stopped":"memory"}"#);
+        assert_eq!(
+            (outcome, limit.as_deref()),
+            (Outcome::Memory, Some("rss_bytes=68719476736"))
+        );
+        let (outcome, limit, _) = of(r#"{"stopped":"cancel"}"#);
+        assert_eq!((outcome, limit), (Outcome::Error, None));
+        assert_eq!(of("panicked").0, Outcome::Error);
+    }
+
+    /// A non-zero exit and a run that wrote no basis are errors that quote the log.
+    #[test]
+    fn test_a_failed_process_is_an_error_with_its_log() {
+        let l = limits();
+        let failed = process(Some(3), false, false);
+        let (outcome, limit, detail) = classify(Comparand::Msolve, &failed, &l, "", "bad\ninput\n");
+        assert_eq!((outcome, limit), (Outcome::Error, None));
+        assert_eq!(detail.as_deref(), Some("exit Some(3): input"));
+        let silent = process(Some(0), false, false);
+        assert_eq!(
+            classify(Comparand::Msolve, &silent, &l, "", "").0,
+            Outcome::Error
+        );
+        // msolve 0.11.0's own header, copied from a run.
+        let basis = "#Reduced Groebner basis data\n#---\n#length of basis:      12 elements sorted by increasing leading monomials\n#---\n[x,\ny]:\n";
+        assert_eq!(
+            classify(Comparand::Msolve, &silent, &l, basis, "").0,
+            Outcome::Completed
+        );
+        assert_eq!(msolve_elements(basis), Some(12));
+    }
+
+    /// The grobx request states the tier's wall, ceiling and worker count and asks for the exact
+    /// reduction.
+    #[test]
+    fn test_the_grobx_request_states_the_limits() {
+        let request = grobx_request(&instance(31), &limits());
+        let int = |k: &str| request.get(k).and_then(Json::as_int).expect(k);
+        assert_eq!(int("workers"), 8);
+        assert_eq!(int("wall_ns"), 1_800_000_000_000);
+        assert_eq!(int("rss_bytes"), 64 << 30);
+        assert_eq!(request.get("exact_reduction"), Some(&Json::Bool(true)));
+        assert_eq!(request.get("order").unwrap().as_str(), Some("grevlex"));
+    }
+
+    /// An attempt runs the binary under the supervisor: a reply is a completion with its digest, a
+    /// run past the wall a timeout, a failing or absent binary an error, and a refused rung spawns
+    /// nothing.
+    #[cfg(unix)]
+    #[test]
+    fn test_an_attempt_records_each_outcome() {
+        let dir = scratch("outcomes");
+        let l = Limits::wall(Duration::from_secs(20)).with_workers(2);
+        let reply =
+            r#"{"stopped":null,"basis_reduced_v1":"ab12","guarantee":"exact","version":"0.202.1"}"#;
+        let done = script(&dir, &format!("echo '{reply}'"));
+        let a = attempt(
+            Comparand::Grobx,
+            &done,
+            &dir.join("done"),
+            &instance(31),
+            &l,
+        );
+        assert_eq!(
+            (a.outcome, a.limit.clone()),
+            (Outcome::Completed, None),
+            "{a:?}"
+        );
+        assert_eq!(a.basis_sha256.as_deref(), Some("ab12"));
+        assert_eq!(a.guarantee.as_deref(), Some("exact"));
+        assert_eq!(a.version.as_deref(), Some("0.202.1"));
+        let request = std::fs::read_to_string(dir.join("done/request.json")).unwrap();
+        assert_eq!(
+            Json::parse(&request)
+                .unwrap()
+                .get("workers")
+                .unwrap()
+                .as_int(),
+            Some(2)
+        );
+
+        let short = Limits::wall(Duration::from_millis(200));
+        let slow = script(&dir, "sleep 30");
+        let a = attempt(
+            Comparand::Msolve,
+            &slow,
+            &dir.join("slow"),
+            &instance(31),
+            &short,
+        );
+        assert_eq!(a.outcome, Outcome::Timeout, "{a:?}");
+        assert_eq!(a.limit.as_deref(), Some("wall_seconds=0"));
+
+        let broken = script(&dir, "echo no such option >&2; exit 2");
+        let a = attempt(
+            Comparand::Msolve,
+            &broken,
+            &dir.join("broken"),
+            &instance(31),
+            &l,
+        );
+        assert_eq!(a.outcome, Outcome::Error, "{a:?}");
+        assert!(a.detail.unwrap().contains("no such option"));
+
+        let absent = dir.join("absent").to_string_lossy().into_owned();
+        let a = attempt(
+            Comparand::Grobx,
+            &absent,
+            &dir.join("none"),
+            &instance(31),
+            &l,
+        );
+        assert_eq!(a.outcome, Outcome::Error, "{a:?}");
+
+        let wide = instance(18446744069414584321);
+        let a = attempt(Comparand::Msolve, &absent, &dir.join("wide"), &wide, &l);
+        assert_eq!(a.outcome, Outcome::Refused);
+        assert_eq!(a.limit.as_deref(), Some("characteristic<2147483648"));
+        assert!(!dir.join("wide").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -807,6 +807,11 @@ pub struct F4Statistics {
     /// [`crate::grobner::sigf4::SignatureTuning::band_cascade`] is on.
     pub signature_band_rows: usize,
 
+    /// #1907: on the signature route under
+    /// [`F4Diagnostics::measure_stages`](super::F4Diagnostics::measure_stages), `total` less
+    /// `stages.sum()` by stage. Zero otherwise.
+    pub signature_stages: crate::grobner::sigf4::SignatureStages,
+
     /// Aggregate selected-target work and temporary reservations; mathematical peaks stay separate.
     pub candidate_reduction: CandidateReductionStatistics,
 

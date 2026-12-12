@@ -705,6 +705,7 @@ pub(super) fn signature_options<F: FiniteField>(
         tuning: options.signature,
         small_prime_lane: options.lanes.small_prime_lane,
         lane_min_entries: options.lanes.min_entries,
+        measure_stages: options.diagnostics.measure_stages,
         ..SigF4Options::default()
     }
 }
