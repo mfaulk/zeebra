@@ -469,6 +469,21 @@ Every M33 figure is taken in one of two modes (plan §11.2,
   non-bench CPUs. The clock is fixed if #954 qualifies, otherwise boost, recorded, and the same for
   every arm.
 
+**Pinned beside other sessions** (#1856, owner decision 2026-12-12). Publication mode's start
+conditions are machine-wide, so on a night when other agents build it never starts, though the
+reserved CCDs are clean by the per-attempt rules. A dev-mode session may therefore be published
+under this label, for **paired ratios only**:
+
+- It ran on whole reserved CCDs, and the ratio's two arms ran in that one session, paired per row.
+- Every attempt behind the ratio passed the three per-attempt rules in the table below (sibling,
+  foreign time, clock), and the session is not void.
+- The document says "pinned beside other sessions" beside the ratio, where it would say
+  publication mode.
+
+An absolute wall or memory figure from such a session stays a development figure, and one that is
+published still needs publication mode. This is a label on a dev-mode session, not a third value
+of a job's `mode`; `bench-job` and `bench_contamination.py` are unchanged.
+
 The two modes are also built differently; see *Which profile a figure is built with* below.
 
 `tools/bench_contamination.py` holds the rules, so every runner journals the same verdict:
