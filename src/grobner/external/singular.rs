@@ -1044,18 +1044,12 @@ mod tests {
         };
 
         let mut singular = solver("Singular", "small-prime-projection");
-        let mut msolve = MsolveSolver::new(
-            std::env::var("ZEEBRA_MSOLVE").unwrap_or_else(|_| "msolve".to_string()),
-            scratch_root("small-prime-msolve"),
-        );
-        if msolve.probe_version().is_err() {
-            assert!(
-                std::env::var_os("ZEEBRA_REQUIRE_MSOLVE").is_none(),
-                "msolve coverage is required"
-            );
-            eprintln!("NOT CHECKED: msolve is unavailable");
+        // The msolve tests' locator: the provisioned prefix, which is not on `PATH`, and the
+        // `ZEEBRA_REQUIRE_MSOLVE` assertion when it is absent (#1871).
+        let Some(binary) = crate::grobner::external::msolve::tests::installed_binary() else {
             return;
-        }
+        };
+        let mut msolve = MsolveSolver::new(binary, scratch_root("small-prime-msolve"));
         if singular.probe_version().is_err() {
             eprintln!("NOT CHECKED: Singular is unavailable");
             return;

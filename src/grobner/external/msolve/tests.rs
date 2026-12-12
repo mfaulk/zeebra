@@ -536,7 +536,7 @@ fn zeebra_leading<const N: usize, F: FiniteField>(
 ///
 /// Returns `None` otherwise, which is how the live tests skip: CI has no msolve and must not
 /// need one, so nothing below may assert on its presence.
-fn installed_binary() -> Option<String> {
+pub(in crate::grobner::external) fn installed_binary() -> Option<String> {
     let path = std::path::Path::new(env!("HOME"))
         .join(".local/opt/zeebra-ext/bin/msolve")
         .to_string_lossy()
