@@ -222,8 +222,8 @@ struct Reply {
 fn solve(input: &Value) -> Result<Value, String> {
     let start = Instant::now();
     let variables = strings(input, "variables")?;
+    // No upper bound: grobx states none, and the 128 this had was the adapter's own (#1855).
     if variables.is_empty()
-        || variables.len() > 128
         || variables.iter().any(|v| {
             v.is_empty()
                 || !v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -479,6 +479,25 @@ mod tests {
                 .unwrap()
                 .contains("characteristic=18446744073709551557")
         );
+    }
+    // A system in more than 128 variables is solved, not refused as "invalid ordered variables" (#1855).
+    #[test]
+    fn solves_a_system_in_314_variables() {
+        let variables: Vec<String> = (0..314).map(|i| format!("v{i}")).collect();
+        let mut generators: Vec<String> = (1..314).map(|i| format!("v{i}-v{}", i - 1)).collect();
+        generators.push("v0^2-1".into());
+        for order in ["grevlex", "lex"] {
+            let output = solve(
+                &json!({"variables":variables,"modulus":2013265921u64,"order":order,
+                "workers":1,"mode":"raw","wall_ns":10000000000u64,"rss_bytes":1073741824u64,
+                "generators":generators}),
+            )
+            .unwrap();
+            assert!(output["stopped"].is_null(), "{order}");
+            let basis = output["basis"].as_str().unwrap();
+            assert!(basis.contains("v313"), "{order}");
+            assert!(basis_m33(basis, 2013265921, &variables).is_ok(), "{order}");
+        }
     }
     // Exact certification requires a successful independent checker and returns the certificate data.
     #[test]
