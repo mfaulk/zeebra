@@ -16,12 +16,12 @@ use crate::{
     FiniteField,
 };
 use std::{
+    cell::RefCell,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, RecvTimeoutError},
         Arc,
     },
-    thread::JoinHandle,
     time::{Duration, Instant},
 };
 
@@ -75,10 +75,13 @@ pub(crate) fn forward<const N: usize, F: FiniteField>(
             None,
         ),
         Some(deadline) => {
-            let watchdog = Watchdog::start(deadline);
-            let outcome =
-                dispatch.reduce_retaining(matrix.matrix_mut(), split, &config, &watchdog.cancel);
-            (outcome, watchdog.finish())
+            let cancel = watched(deadline);
+            let outcome = dispatch.reduce_retaining(matrix.matrix_mut(), split, &config, &cancel);
+            let (clock, budget) = deadline;
+            let late = cancel
+                .load(Ordering::Relaxed)
+                .then_some(Late { clock, budget });
+            (outcome, late)
         }
     };
     match outcome {
@@ -171,54 +174,61 @@ impl Late {
 
 /// A cancel flag for the concurrent kernel, set by a thread once the budget passes (#1867). The
 /// kernel reads it before every row and every row operation, so the overrun is one row operation
-/// per worker. A budget already spent sets the flag at once and starts no thread. Not generic, and
-/// out of line, so that a run without a budget compiles as it did before.
+/// per worker.
+///
+/// One thread serves every pass of a run: it sleeps until the budget passes or the flag's owner
+/// is dropped, so a pass costs a thread-local read and no spawn.
 struct Watchdog {
+    deadline: (Instant, Duration),
     cancel: Arc<AtomicBool>,
-    budget: (Instant, Duration),
-    thread: Option<(mpsc::Sender<()>, JoinHandle<()>)>,
+    /// Dropping it wakes the thread, which then exits.
+    _done: mpsc::Sender<()>,
 }
 
-impl Watchdog {
-    #[cold]
-    #[inline(never)]
-    fn start((clock, budget): (Instant, Duration)) -> Self {
+thread_local! {
+    /// The watchdog of the F4 call running on this thread, once a parallel forward pass has asked
+    /// for one.
+    static WATCHDOG: RefCell<Option<Watchdog>> = const { RefCell::new(None) };
+}
+
+/// The flag that is set once `deadline` passes: the running call's, or a new one. A budget already
+/// spent sets the flag at once and starts no thread. Not generic, and out of line, so that a run
+/// without a budget compiles as it did before.
+#[cold]
+#[inline(never)]
+fn watched(deadline: (Instant, Duration)) -> Arc<AtomicBool> {
+    WATCHDOG.with_borrow_mut(|slot| {
+        if let Some(watchdog) = slot.as_ref().filter(|w| w.deadline == deadline) {
+            return Arc::clone(&watchdog.cancel);
+        }
+        let (clock, budget) = deadline;
         let cancel = Arc::new(AtomicBool::new(false));
+        let (done, wait) = mpsc::channel::<()>();
         let remaining = budget.saturating_sub(clock.elapsed());
-        let thread = if remaining.is_zero() {
+        if remaining.is_zero() {
             cancel.store(true, Ordering::Relaxed);
-            None
         } else {
-            let (done, wait) = mpsc::channel::<()>();
             let flag = Arc::clone(&cancel);
-            let handle = std::thread::spawn(move || {
-                // The sender is dropped when the pass returns, which ends the wait early.
+            std::thread::spawn(move || {
                 if wait.recv_timeout(remaining) == Err(RecvTimeoutError::Timeout) {
                     flag.store(true, Ordering::Relaxed);
                 }
             });
-            Some((done, handle))
-        };
-        Self {
-            cancel,
-            budget: (clock, budget),
-            thread,
         }
-    }
+        // Replacing an earlier call's watchdog drops its sender, which ends its thread.
+        *slot = Some(Watchdog {
+            deadline,
+            cancel: Arc::clone(&cancel),
+            _done: done,
+        });
+        cancel
+    })
+}
 
-    /// Stops the thread; the budget if it passed during the pass.
-    #[cold]
-    #[inline(never)]
-    fn finish(mut self) -> Option<Late> {
-        if let Some((done, handle)) = self.thread.take() {
-            drop(done);
-            handle.join().expect("the watchdog does not panic");
-        }
-        let (clock, budget) = self.budget;
-        self.cancel
-            .load(Ordering::Relaxed)
-            .then_some(Late { clock, budget })
-    }
+/// Ends this thread's watchdog, if a call left one. A call that returns leaves its watchdog
+/// asleep; the next call's first batch, or the thread's exit, ends it.
+pub(crate) fn unwatch() {
+    WATCHDOG.with_borrow_mut(|slot| *slot = None);
 }
 
 /// A batch's candidate finishing on worker threads (#845): the visits, the report and the worker
