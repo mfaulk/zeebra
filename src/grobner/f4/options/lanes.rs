@@ -1,5 +1,7 @@
 //! `F4Lanes`: which delayed-reduction lanes ([`crate::linalg::lane`]) elimination may run in.
 
+use crate::grobner::sigf4::SignatureTuning;
+
 /// Which delayed-reduction lanes ([`crate::linalg::lane`]) elimination may run in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct F4Lanes {
@@ -38,7 +40,9 @@ pub struct F4Lanes {
     /// when the field is a prime at most [`crate::linalg::lane::MAX_LANE_PRIME`]. Conventional F4
     /// does not read it.
     ///
-    /// Off at every preset.
+    /// Off at every preset; the presets follow
+    /// [`SMALL_PRIME_LANE_BY_DEFAULT`](crate::grobner::sigf4::SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT)
+    /// (#1843).
     ///
     /// [`GradedEngine::Adaptive`]: crate::grobner::GradedEngine::Adaptive
     pub small_prime_lane: bool,
@@ -61,7 +65,10 @@ impl F4Lanes {
             prime31_lane: false,
             prime64_lane: false,
             forward_lane_min_reuse: Self::FORWARD_LANE_MIN_REUSE,
-            small_prime_lane: false,
+            small_prime_lane: SignatureTuning::small_prime_lane_defaults(
+                SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT,
+            )
+            .0,
             min_entries: 0,
         }
     }
