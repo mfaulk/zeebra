@@ -1,0 +1,10 @@
+w1 cpus=44 workers=1 start=2026-12-12T22:03:27Z load=30.27 26.31 22.32 allowed=0-127
+w1 end=2026-12-12T22:07:23Z load=35.96 31.52 25.39
+w8 cpus=56-63 workers=8 start=2026-12-12T22:07:23Z load=35.96 31.52 25.39 allowed=0-127
+w8 end=2026-12-12T22:17:07Z load=35.41 36.06 30.57
+w1-mq20 cpus=44 workers=1 start=2026-12-12T22:17:07Z load=35.41 36.06 30.57 allowed=0-127
+perf-gf31-serial start=2026-12-12T22:18:20Z load=38.16 36.50 31.13
+perf-gf31-team start=2026-12-12T22:18:40Z load=32.99 35.43 30.89
+perf-m31-serial start=2026-12-12T22:18:55Z load=29.77 34.61 30.69
+perf-m31-team start=2026-12-12T22:19:23Z load=27.36 33.48 30.44
+w1-mq20 end=2026-12-12T22:21:38Z load=22.42 31.22 30.13
