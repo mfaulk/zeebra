@@ -17,6 +17,10 @@ env:
   CARGO_TERM_COLOR: always
   # Environment flags replace .cargo/config.toml's flags, so repeat the ISA floor.
   RUSTFLAGS: -D warnings -C target-cpu=x86-64-v3
+  # The lib's unoptimized test harness is one rustc that peaks above the hosted runner's 16 GB
+  # with line tables, and the runner is then shut down mid-compile with no test output (#1547).
+  # Panic messages keep file:line without debuginfo; only backtrace frames lose it.
+  CARGO_PROFILE_DEV_DEBUG: '0'
 
 jobs:
   changes:
@@ -155,8 +159,10 @@ jobs:
       # Separate build/execution so the logs distinguish compiler time from test time.
       # `--tests` skips the `test = false` examples: they run nothing here, the debug job and Clippy
       # check they compile, and building them optimized was 60% of this job's compile time (#921).
+      # Two jobs, not the runner's four: the optimized harness peaks at 16.6 GiB on four and
+      # 14.2 GiB on two, and on four the runner swapped for an hour or was lost (#1547).
       - name: Build release tests
-        run: cargo test --profile ci-release --tests --no-run --timings
+        run: cargo test --profile ci-release --tests --no-run --timings -j2
       - name: Test (release)
         run: cargo nextest run --profile nightly --cargo-profile ci-release --tests
       # This workload regressed when reduced batch rows raised the live-entry demand; the debug
