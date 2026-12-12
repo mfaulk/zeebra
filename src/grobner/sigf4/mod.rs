@@ -421,7 +421,8 @@ impl Default for SignatureResearch {
 pub struct SigF4Options {
     /// Tuning shared with adaptive F4 dispatch.
     pub tuning: SignatureTuning,
-    /// Cooperative wall budget, checked between batches and inside interreduction.
+    /// Cooperative wall budget, checked between batches, between the elements a batch adds
+    /// (after the first batch), and inside interreduction.
     pub max_wall_time: Option<Duration>,
     /// Limit on the signature basis, which may outgrow the reduced basis (RS §B.4).
     pub max_basis_elements: Option<usize>,

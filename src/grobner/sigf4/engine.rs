@@ -1054,6 +1054,27 @@ fn millis(d: Duration) -> u64 {
     d.as_millis().min(u128::from(u64::MAX)) as u64
 }
 
+/// #1841: the stop a loop inside a batch returns once the wall has passed. Creating a batch's
+/// pairs can outlast its matrix work (two minutes on the 314-variable AIR chain), and the loop
+/// over batches reads the clock only between batches. `reduced` is the batches the loop may not
+/// interrupt: one is always reduced.
+fn overdue(
+    wall: Option<(Instant, Duration)>,
+    batches: usize,
+    reduced: usize,
+    degree: u64,
+) -> Option<SigF4Error> {
+    let (clock, budget) = wall?;
+    let elapsed = clock.elapsed();
+    (batches > reduced && elapsed >= budget).then(|| {
+        SigF4Error::Budget(F4Error::TimeBudgetExceeded {
+            degree,
+            elapsed_millis: millis(elapsed),
+            budget_millis: millis(budget),
+        })
+    })
+}
+
 fn sorted_monic<const N: usize, F: FiniteField>(
     p: &MultivariatePolynomial<N, F>,
     order: MonomialOrder,
@@ -1384,6 +1405,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             if terms.view().mono(&self.table, 0).is_one() {
                 self.stats.bookkeeping += clock.elapsed();
                 return Ok(true);
+            }
+            // The first batch's elements are all enrolled: one batch is always reduced.
+            if let Some(stop) = overdue(self.wall, self.stats.batches, 1, sig.degree()) {
+                return Err(stop);
             }
             self.insert(sig, terms)?;
         }
@@ -3887,6 +3912,33 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for PhaseA<'_, N, F> {
                     .expect("every target was reduced")
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod overdue_tests {
+    use super::{overdue, F4Error, SigF4Error};
+    use std::time::{Duration, Instant};
+
+    /// #1841: a loop inside a batch stops with the typed wall error once the budget has passed
+    /// and more than `reduced` batches have started; never without a wall or inside the budget.
+    #[test]
+    fn test_overdue_stops_only_past_the_wall_and_past_the_protected_batches() {
+        let passed = Some((Instant::now(), Duration::ZERO));
+        let open = Some((Instant::now(), Duration::from_secs(3600)));
+        assert!(matches!(
+            overdue(passed, 1, 0, 5),
+            Some(SigF4Error::Budget(F4Error::TimeBudgetExceeded {
+                degree: 5,
+                budget_millis: 0,
+                ..
+            }))
+        ));
+        assert!(overdue(passed, 0, 0, 5).is_none());
+        assert!(overdue(passed, 1, 1, 5).is_none());
+        assert!(overdue(passed, 2, 1, 5).is_some());
+        assert!(overdue(open, 9, 0, 5).is_none());
+        assert!(overdue(None, 9, 0, 5).is_none());
     }
 }
 
