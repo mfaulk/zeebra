@@ -660,6 +660,17 @@ independent: with batches left reduced the autoreduce matrix is 252 x 606 rather
 nothing — #536's budget refuses its pass and it falls back — while the pair is **8.10x**. So
 neither flag could have been decided without the other.
 
+## A comparand's attempt under a campaign tier (`T-GB`)
+
+`examples/comparand_arm` (#1907) runs grobx or msolve on one campaign record under a tier's wall
+and memory ceiling at a stated worker count, and prints one `comparand-arm-v1` line whose
+`outcome` is `completed`, `timeout`, `memory`, `refused` or `error`. It is
+`zeebra::grobner::external::tier_arm` over the same `Supervisor` the adapters use; the
+`GrobxSolver` and `MsolveSolver` adapters are not used, because they answer a board row at one
+worker and msolve's applies no memory ceiling. The flags, the outcome table and the `bench-job`
+manifest (`campaign_manifest.py comparand-arms`) are in
+[`benchmarking.md`](benchmarking.md#comparand-arms-under-a-tier-1907-m43).
+
 ## A comparand's whole route to a verified point (`T-PT1`)
 
 `tools/external/point_pipeline.py` (#1799) runs msolve, grobx or Zeebra from a campaign row to the

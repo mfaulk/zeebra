@@ -36,12 +36,13 @@ pub(super) fn conventional_terms<F: FiniteField>(
     };
     if measure_stages {
         // Symbolic preprocessing, elimination (the rows' construction is inside it) and the final
-        // interreduction. Pair bookkeeping has no stage here, as in conventional F4: it is in
-        // `total` less `stages.sum()`.
+        // interreduction. Pair bookkeeping has no stage in `stages`, as in conventional F4: it is
+        // `total` less `stages.sum()`, which `signature_stages` divides (#1907).
         statistics.stages.symbolic = work.symbolic;
         statistics.stages.elimination = work.elimination;
         statistics.stages.interreduction = work.interreduction;
         statistics.total = work.total;
+        statistics.signature_stages = work.signature_stages();
     }
     statistics
 }
@@ -88,6 +89,22 @@ mod tests {
         assert!(s.total >= s.stages.sum(), "{:?} < {:?}", s.total, s.stages);
         let (unmeasured, _) = f4_reported(&system, GREVLEX, &adaptive(false));
         assert_eq!(basis.unwrap(), unmeasured.unwrap());
+    }
+
+    /// #1907: a measured signature-route call divides `total` less `stages.sum()` by stage, and
+    /// an unmeasured one reports no stage.
+    #[test]
+    fn test_a_measured_signature_route_call_splits_its_remainder() {
+        let system = katsura::<7, Zp32003>();
+        let (_, s) = f4_reported(&system, GREVLEX, &adaptive(true));
+        let split = s.signature_stages;
+        assert!(split.pairs > Duration::ZERO, "{split:?}");
+        assert!(split.criteria > Duration::ZERO, "{split:?}");
+        assert!(split.update > Duration::ZERO, "{split:?}");
+        assert!(split.elimination_setup > Duration::ZERO, "{split:?}");
+        assert!(s.total >= s.stages.sum() + split.sum(), "{s:?}");
+        let (_, unmeasured) = f4_reported(&system, GREVLEX, &adaptive(false));
+        assert_eq!(unmeasured.signature_stages, Default::default());
     }
 
     /// The counters with a shared meaning are filled whether or not the clocks are, and the

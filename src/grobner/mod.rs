@@ -30,6 +30,7 @@ pub mod sigf4;
 mod sigf4;
 mod solve;
 mod solve_zero_dimensional;
+pub mod stage_heartbeat;
 mod step_checkpoint;
 pub mod transform;
 pub mod weight_detector;
@@ -117,7 +118,7 @@ pub use sigf4::{
     },
     sig_f4_monte_carlo,
     sketch::{SketchState, SketchStatistics, SketchZeros},
-    SigF4Error, SigF4Options, SigF4Statistics, SignatureTuning,
+    SigF4Error, SigF4Options, SigF4Statistics, SignatureStages, SignatureTuning,
 };
 pub use solve::solve;
 pub use solve_zero_dimensional::{

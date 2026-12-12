@@ -30,7 +30,8 @@ A manifest with `run.session: "whole-box"` (#1729) takes every CCD, so it runs o
 window declared with `window declare`: `run`, `run --next`, `resume` and `drain` all refuse outside
 one. The session announces its start and end on the window's tracker, reserves the whole box, and
 releases it however the runner ends. A count in `run.workers` above 32 is refused at submit
-unless `run.workers_reason` states why (#1803).
+unless `run.workers_reason` states why (#1803). `run.park` (#1795) names the CPUs the session leaves
+to every other process, on CCDs no attempt uses; without it they are parked on the last CPU.
 """
 import argparse
 import datetime
@@ -366,6 +367,10 @@ def validate(m):
         for w in workers:
             problem = placement_problem(m, w)
             _require(problem is None, f'run.placement: {problem}')
+    if run.get('park') is not None:
+        _require(run.get('session') == 'whole-box', 'run.park is a key of a whole-box session')
+        problem = park_problem(m)
+        _require(problem is None, f'run.park: {problem}')
     _require(isinstance(run.get('repetitions'), int) and run['repetitions'] > 0, 'run.repetitions must be >= 1')
     _require(run.get('interleave', 'rotate') == 'rotate', 'run.interleave supports only "rotate"')
     _require(all(isinstance(s, int) for s in run.get('seeds', [0])), 'run.seeds must be integers')
@@ -443,6 +448,19 @@ def placement_problem(m, workers, allowed=None):
         return str(e)
     return bp.placement_problem(expand_cpus(m['run']['cpus'])[:workers], workers, topo, allowed,
                                 smt=workers in m['run'].get('smt_workers', []))
+
+
+def park_problem(m):
+    """Why `run.park` cannot hold every other process beside the job's widest attempt, or None."""
+    run = m['run']
+    try:
+        _require(isinstance(run['park'], str), '')
+        park, topo = expand_cpus(run['park']), bp.topology()
+    except JobError:
+        return f'{run["park"]!r} is not a CPU list'
+    except bp.TopologyError as e:
+        return str(e)
+    return bp.park_problem(park, expand_cpus(run['cpus'])[:max(run['workers'])], topo)
 
 
 def placement_record(m, workers, allowed):
@@ -640,6 +658,28 @@ def claim_lane(directory, m):
     return on_lane(m, granted)
 
 
+def heartbeat_path(directory, cell):
+    """The file `{heartbeat}` names in an arm's argv (#1907): one per cell, so a retry replaces its own
+    try's beat and no other attempt's."""
+    name = '-'.join(str(cell[k]) for k in ('arm', 'instance', 'workers', 'seed', 'rep'))
+    return Path(directory) / 'heartbeats' / (name.replace('/', '_') + '.json')
+
+
+def take_heartbeat(path):
+    """The last stage heartbeat an attempt left at `path`, for its exit metadata, or None when it wrote
+    none. The writer renames each beat into place, so a file that does not parse is recorded as such and
+    never repaired."""
+    try:
+        text = Path(path).read_text()
+    except OSError:
+        return None
+    try:
+        beat = json.loads(text)
+    except ValueError:
+        beat = None
+    return beat if isinstance(beat, dict) else dict(unreadable=text[:200])
+
+
 def argv(m, cell, directory):
     arm = next(a for a in m['arms'] if a['name'] == cell['arm'])
     inst = next(i for i in m['instances'] if i['name'] == cell['instance'])
@@ -647,7 +687,7 @@ def argv(m, cell, directory):
                   inputs={k: str(input_path(directory, inst, k)) for k in inst.get('inputs') or {}},
                   workers=cell['workers'], seed=cell['seed'], rep=cell['rep'], cpus=attempt_cpus(m, cell['workers']),
                   wall_seconds=m['run']['limits']['wall_seconds'], live_bytes=m['run']['limits'].get('live_bytes'),
-                  rss_bytes=m['run']['limits'].get('rss_bytes'))
+                  rss_bytes=m['run']['limits'].get('rss_bytes'), heartbeat=str(heartbeat_path(directory, cell)))
     try:
         return [str(binary_path(directory, arm)), *(a.format_map(values) for a in arm['argv'])]
     except (KeyError, IndexError, ValueError) as e:
@@ -1569,6 +1609,10 @@ def run_job(directory, force_uncancel=False):
             attempt=aid, index=index, cell=cell, runner_pid=os.getpid(), started=now(),
             started_unix=time.time())))
         command = argv(m, cell, directory)
+        beat = heartbeat_path(directory, cell)
+        if str(beat) in command:
+            beat.parent.mkdir(exist_ok=True)
+            beat.unlink(missing_ok=True)
         guard = None
         if limits.get('rss_bytes'):
             guard = (Path(command[0]).name[:15], command[0], limits['rss_bytes'] // 1024)
@@ -1586,6 +1630,10 @@ def run_job(directory, force_uncancel=False):
                         contamination=contamination(r, m, directory.name))
         if r.get('cgroup') is not None:
             metadata['cgroup'] = r['cgroup']
+        # #1907: an attempt stopped from outside returns no reply; its last beat is its only split.
+        left = take_heartbeat(beat)
+        if left is not None:
+            metadata['heartbeat'] = left
         if session:
             metadata['session'] = session
         if mode_wait is not None:
@@ -1620,6 +1668,8 @@ def start_refusal(m, workers):
             return dict(refused='window-closed', problem=problem)
         w = read_window()
         out['window'] = dict(start=w['start'], end=w['end'], tracker=w['tracker'])
+        if m['run'].get('park'):
+            out['park'] = m['run']['park']
     if checks_memory(m):
         problem, out['memory'] = memory_check(m)
         if problem:
@@ -1693,11 +1743,14 @@ def whole_box_session(directory, m, reserve, inner):
     if _reserve('status').returncode == 2:
         raise JobError('whole-box session refused: the reservation state is inconsistent '
                        '(tools/bench-reserve.sh status)', EXIT_REFUSED)
-    ceiling = memory_ceiling(m)
-    if not announce('start', f'{job} takes every CCD now, until it ends or the window closes at {window["end"]}. '
+    ceiling, park = memory_ceiling(m), m['run'].get('park')
+    takes = f'takes the bench CCDs now and leaves CPUs {park} to every other session' if park else 'takes every CCD now'
+    others = ('Every other session is confined to those CPUs, and a build there still flags a publication attempt, '
+              'until the end is announced here.' if park else
+              'Builds, tests and the pre-push hook will stall until the end is announced here.')
+    if not announce('start', f'{job} {takes}, until it ends or the window closes at {window["end"]}. '
                              f'Workers {m["run"]["workers"]} on CPUs {m["run"]["cpus"]}; memory ceiling '
-                             f'{ceiling / 2**30:.0f} GiB. Builds, tests and the pre-push hook will stall until the '
-                             f'end is announced here.', window['tracker']):
+                             f'{ceiling / 2**30:.0f} GiB. {others}', window['tracker']):
         raise JobError(f'whole-box session refused: could not announce the start on #{window["tracker"]}', EXIT_REFUSED)
     rc, child, released = 1, None, None
 
@@ -1707,7 +1760,7 @@ def whole_box_session(directory, m, reserve, inner):
 
     saved = {sig: signal.signal(sig, forward) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
-        r = _reserve('reserve', '--whole-box')
+        r = _reserve('reserve', '--whole-box', env=dict(ZEEBRA_BENCH_RESERVE_PARK=park) if park else None)
         if r.returncode != 0:
             raise JobError(f'whole-box session refused: reserve --whole-box rc {r.returncode}: {r.stderr.strip()}',
                            EXIT_REFUSED)
@@ -1821,9 +1874,9 @@ def drain_refusals(directory):
     return bc.publication_refusals(snap, lock_owner(directory.name))
 
 
-def _reserve(*args):
+def _reserve(*args, env=None):
     script = os.environ.get('ZEEBRA_BENCH_JOB_RESERVE', str(TOOLS / 'bench-reserve.sh'))
-    return subprocess.run([script, *args], capture_output=True, text=True)
+    return subprocess.run([script, *args], capture_output=True, text=True, env=dict(os.environ, **(env or {})))
 
 
 def drain_alive():

@@ -190,7 +190,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `fglm_shape` | Which systems are in shape position, and what the shape route saves. |
 | `fglm_border` | What deduplicating the border's normal forms is worth. |
 | `fglm_parallel` | Whether the batched border reduction is worth parallelizing. |
-| `dependence_stage_count` | What share of the classical walk's dependence stage a team could split (#1779). |
+| `dependence_stage_count` | What share of the classical walk's dependence stage a team could split (#1779), and the teams it formed a call (#1845). |
 | `fglm_operators` | How sparse the multiplication operators are, and what they cost to store. |
 | `fglm_operator_probe` | Operator construction at one border-worker count against another. |
 | `fglm_border_memory` | What operator construction holds against what it returns, by border-worker count (#1778). |
@@ -228,6 +228,7 @@ These drive cross-engine comparisons; see
 | `competitive` | Renders the competitive board's Markdown from accumulated history. |
 | `competitive_sweep` | Runs the measured and exploratory sweeps that feed the board. |
 | `zeebra_driver` | Fresh-process Zeebra for `tools/external/comparand-scaling.py`. |
+| `comparand_arm` | grobx or msolve on one campaign record under a tier's wall, ceiling and worker count, with a typed outcome (`tools/campaign_manifest.py comparand-arms`). |
 | `groebner_comparison` | Zeebra rows for the Gröbner-basis board, with checked basis artifacts. |
 | `grobx_comparison` | The same, against grobx. |
 | `sylvester_comparison` | The same, for Sylvester resultant systems. |

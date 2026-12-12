@@ -3586,6 +3586,84 @@ fn test_small_prime_lane_reuse_rule_keeps_the_basis() {
     }
 }
 
+/// #1843: one constant decides the small lane's default on both option surfaces, and it is off.
+#[test]
+fn test_small_prime_lane_default_follows_one_switch() {
+    use crate::grobner::{f4::F4Lanes, sigf4::SignatureTuning, F4Options};
+    assert_eq!(
+        SignatureTuning::small_prime_lane_defaults(false),
+        (false, 0)
+    );
+    assert_eq!(
+        SignatureTuning::small_prime_lane_defaults(true),
+        (true, SignatureTuning::SMALL_PRIME_LANE_MIN_REUSE)
+    );
+    assert_eq!(SignatureTuning::SMALL_PRIME_LANE_MIN_REUSE, 4);
+    let expected =
+        SignatureTuning::small_prime_lane_defaults(SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT);
+    assert_eq!(expected, (false, 0));
+    let sig = SigF4Options::default();
+    assert_eq!(
+        (sig.small_prime_lane, sig.small_prime_lane_min_reuse),
+        expected
+    );
+    for options in [
+        F4Options::default(),
+        F4Options::baseline(),
+        F4Options::recommended(),
+    ] {
+        assert_eq!(
+            (
+                options.lanes.small_prime_lane,
+                options.signature.small_prime_lane_min_reuse
+            ),
+            expected
+        );
+    }
+    assert_eq!(F4Lanes::default().small_prime_lane, expected.0);
+}
+
+/// #1843, #1840: the reuse rule with the interreduction lane on returns the default's basis on
+/// dense quadratics at GF(31) and GF(32003), where it takes lane batches, and on Noon-5 to
+/// Noon-7 at both fields, at one and at two workers.
+#[test]
+fn test_small_prime_lane_rule_with_the_interreduction_lane_keeps_the_basis() {
+    use crate::{fields::Zp31, grobner::sigf4::SignatureTuning};
+    fn lane_batches<const N: usize, F: FiniteField>(
+        system: &[MultivariatePolynomial<N, F>],
+        workers: usize,
+    ) -> usize {
+        let default = SigF4Options {
+            workers,
+            parallel_cascade: workers > 1,
+            ..SigF4Options::default()
+        };
+        let rule = SigF4Options {
+            tuning: SignatureTuning {
+                small_prime_lane_min_reuse: SignatureTuning::SMALL_PRIME_LANE_MIN_REUSE,
+                interreduction_lane: true,
+                ..default.tuning
+            },
+            small_prime_lane: true,
+            ..default.clone()
+        };
+        let (expected, _) = sig_f4_reported(system, GREVLEX, &default);
+        let (basis, statistics) = sig_f4_reported(system, GREVLEX, &rule);
+        assert_eq!(basis.unwrap(), expected.unwrap(), "{workers} workers");
+        statistics.lane_batches
+    }
+    for workers in [1, 2] {
+        assert!(lane_batches(&dense_quadratics::<8, Zp31>(3), workers) > 0);
+        assert!(lane_batches(&dense_quadratics::<8, Zp32003>(3), workers) > 0);
+        lane_batches(&noon::<5, Zp31>(), workers);
+        lane_batches(&noon::<6, Zp31>(), workers);
+        assert_eq!(lane_batches(&noon::<5, Zp32003>(), workers), 0);
+        assert_eq!(lane_batches(&noon::<6, Zp32003>(), workers), 0);
+    }
+    lane_batches(&noon::<7, Zp31>(), 1);
+    assert_eq!(lane_batches(&noon::<7, Zp32003>(), 1), 0);
+}
+
 /// #1123: the threshold binds the 31-bit lane too, so a batch below it stays on the field route.
 #[test]
 fn test_lane_threshold_binds_the_31_bit_lane() {

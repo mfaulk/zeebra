@@ -40,12 +40,17 @@ pub mod row_sketch;
 pub mod run_test;
 pub mod signature;
 pub mod sketch;
+#[cfg(test)]
+mod stage_tests;
+mod stages;
 mod symbolic_team;
 mod table;
 #[cfg(test)]
 mod tests;
 
 use std::time::Duration;
+
+pub use stages::SignatureStages;
 
 use crate::{
     fields::KnownOrder,
@@ -104,11 +109,12 @@ pub struct SignatureTuning {
     pub sparse_bilinear_conventional: bool,
     /// #1878: hold [`sparse_high_degree`](Self::sparse_high_degree)'s rule from degree 3
     /// ([`DispatchFeatures::sparse_cubic`](dispatch::DispatchFeatures::sparse_cubic)), sending a
-    /// sparse cubic input to the shipping F4 from two workers
+    /// sparse cubic input to the shipping F4 at every worker count
     /// ([`ShippingReason::SparseCubic`](dispatch::ShippingReason::SparseCubic)). On Poseidon2 at
     /// KoalaBear, whose S-box is cubic, conventional F4 took the basis three times faster than
-    /// the signature engine at eight workers and 1.6 times slower at one. The basis is
-    /// unchanged. Off by default (M42 freezes the defaults).
+    /// the signature engine at eight workers and 1.5-1.9 times slower at one; on the coupled AIR
+    /// chain the signature engine did not finish at any count. The basis is unchanged. On by
+    /// default since #1895.
     pub sparse_cubic: bool,
     /// #1140, graded-lex only: once a signature degree adds no new minimal lead, finish with
     /// conventional F4 over the elements at minimal leads and the inputs, instead of completing
@@ -149,7 +155,8 @@ pub struct SignatureTuning {
     /// when the batch before it predicts at least this many coefficient products per matrix entry
     /// and per worker, so a run's first batch never does. `0`, the default, admits every batch the
     /// lane's other gate (`SigF4Options::lane_min_entries`) admits. Read only when the small-prime
-    /// lane is on, which it is not at any preset.
+    /// lane is on. Its default follows
+    /// [`SMALL_PRIME_LANE_BY_DEFAULT`](Self::SMALL_PRIME_LANE_BY_DEFAULT).
     pub small_prime_lane_min_reuse: u32,
     /// #1407: on a batch that reduces in the field (no lane), find each row's nonzero columns by
     /// scanning its cells and not by marking a touched word per coefficient product. Every row is
@@ -299,6 +306,30 @@ pub struct SignatureTuning {
     pub resident_live_share: bool,
 }
 
+impl SignatureTuning {
+    /// #1843: whether the small-prime lane is on at every preset, under its reuse rule. This
+    /// line is the whole default change of M43 package L: `SigF4Options::small_prime_lane`,
+    /// `F4Lanes::small_prime_lane` and
+    /// [`small_prime_lane_min_reuse`](Self::small_prime_lane_min_reuse) all default through
+    /// [`small_prime_lane_defaults`](Self::small_prime_lane_defaults).
+    pub const SMALL_PRIME_LANE_BY_DEFAULT: bool = false;
+
+    /// #1843: the reuse threshold the small-prime lane ships under, #1273's frozen value.
+    pub const SMALL_PRIME_LANE_MIN_REUSE: u32 = 4;
+
+    /// The default of `small_prime_lane` and of
+    /// [`small_prime_lane_min_reuse`](Self::small_prime_lane_min_reuse) when the lane is
+    /// `admitted` by default: on under the rule, or off with the threshold at 0, where setting
+    /// the lane alone forces it on every batch as it has since #945.
+    pub const fn small_prime_lane_defaults(admitted: bool) -> (bool, u32) {
+        if admitted {
+            (true, Self::SMALL_PRIME_LANE_MIN_REUSE)
+        } else {
+            (false, 0)
+        }
+    }
+}
+
 impl Default for SignatureTuning {
     fn default() -> Self {
         Self {
@@ -327,11 +358,14 @@ impl Default for SignatureTuning {
             prime64_lane: false,
             prime64_lane_min_reuse: 4,
             resident_live_share: true,
-            small_prime_lane_min_reuse: 0,
+            small_prime_lane_min_reuse: Self::small_prime_lane_defaults(
+                Self::SMALL_PRIME_LANE_BY_DEFAULT,
+            )
+            .1,
             row_reuse: None,
             shared_coefficients: true,
             sparse_high_degree: true,
-            sparse_cubic: false,
+            sparse_cubic: true,
             syzygy_levels: false,
             table_prefetch: TablePrefetch::Off,
             team_by_work: None,
@@ -463,7 +497,7 @@ pub struct SigF4Options {
     /// #945 prototype: reduce each batch in `u32` delayed-reduction lanes
     /// ([`crate::linalg::lane`]) when the field is a prime below
     /// [`crate::linalg::lane::MAX_LANE_PRIME`]; ignored otherwise. Every row is unchanged.
-    /// Off by default.
+    /// Off by default ([`SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT`]).
     pub small_prime_lane: bool,
     /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
     /// together, known before any row is converted. `0`, the default, admits every batch.
@@ -477,6 +511,11 @@ pub struct SigF4Options {
     /// a stated probability and not an exact one. Refused with
     /// [`parallel_cascade`](Self::parallel_cascade).
     pub sketch_zeros: Option<sketch::SketchZeros>,
+    /// #1907: read the clocks entered once per pair or per query, which fill
+    /// [`SignatureStages::criteria`]. Off by default; the clocks read once per batch or per
+    /// element are always on. The dispatcher sets it from
+    /// [`F4Diagnostics::measure_stages`](crate::grobner::F4Diagnostics::measure_stages).
+    pub measure_stages: bool,
 }
 
 impl Default for SigF4Options {
@@ -493,11 +532,15 @@ impl Default for SigF4Options {
             workers: 1,
             parallel_cascade: false,
             max_live_bytes: Some(crate::grobner::F4Options::default().limits.max_live_bytes),
-            small_prime_lane: false,
+            small_prime_lane: SignatureTuning::small_prime_lane_defaults(
+                SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT,
+            )
+            .0,
             lane_min_entries: 0,
             #[cfg(any(test, feature = "research-sigf4"))]
             research: SignatureResearch::default(),
             sketch_zeros: None,
+            measure_stages: false,
         }
     }
 }
@@ -665,6 +708,9 @@ pub struct SigF4Statistics {
     /// The part of `bookkeeping` spent selecting each batch's targets from the pending pairs;
     /// the rest is inserting new elements and creating their pairs.
     pub bookkeeping_select: Duration,
+    /// #1907: the call outside `symbolic`, `elimination` and `interreduction`, by stage. Its two
+    /// elimination parts are left zero here; [`Self::signature_stages`] fills them.
+    pub remainder: SignatureStages,
     /// #1185: the criteria's and the pair store's work, counted.
     pub pair_work: PairWork,
     pub symbolic: Duration,
@@ -745,6 +791,17 @@ pub struct SigF4Statistics {
     /// #1542: per serial batch, what it holds when its last target is reduced.
     #[cfg(any(test, feature = "research-sigf4"))]
     pub held: Vec<HeldBytes>,
+}
+
+impl SigF4Statistics {
+    /// [`Self::remainder`] with elimination's two calling-thread parts beside it.
+    pub fn signature_stages(&self) -> SignatureStages {
+        SignatureStages {
+            elimination_setup: self.elimination_setup,
+            elimination_settle: self.elimination_settle,
+            ..self.remainder
+        }
+    }
 }
 
 /// #1542's count: what one serial batch holds once its last target is reduced, as lengths times a

@@ -34,6 +34,8 @@ pub mod singular;
 #[cfg(feature = "external-runners")]
 pub mod sylvester;
 #[cfg(feature = "external-runners")]
+pub mod tier_arm;
+#[cfg(feature = "external-runners")]
 pub mod zeebra;
 #[cfg(feature = "external-runners")]
 pub mod zeebra_cli;

@@ -115,6 +115,6 @@ S's adoption bar (plan §6) is for the scalar sequence already merged in #1802: 
 
 - **The pinned read of this build**, at 1, 8, 16 and 32 workers on `conv-katsura-13@wide64` and `conv-katsura-14@wide64`: `m34_matrix --task lex --stages --dependence-workers W`. `dependence_workers` stays at 1 until then.
 - **W's rule prices the classical walk on one thread** (`D² / 2` row operations). If `dependence_workers` is adopted the rule needs a team term for the walk as it has one for the sequence, or it will send rows to the Wiedemann route that the classical walk now converts faster.
-- **A team that outlives one reduction**, for the second eight workers (§5).
+- **A team that outlives one reduction**, for the second eight workers (§5): built in [M43 V](m43-v-dependence-crew.md) (#1845), still behind the switch.
 - **The Wiedemann route's certificate** runs on one thread and is 76–82% of that route's conversion once the sequence is on a team (#1828). Not built here.
 - **The instrument stays** while #1779 is open: `examples/dependence_stage_count` is an example behind no feature, its `--read` mode is the development read above, and it goes with the issue's last pull request.

@@ -246,6 +246,69 @@ class ForcedRouteArms(unittest.TestCase):
             self.job(rows=('nope',))
         with self.assertRaisesRegex(ValueError, 'needs'):
             self.job(rows=('mq-full-14-s0@babybear',))
+        beating = self.job(rows=('chandrasekhar-h-6@wide64',), heartbeat=True, stages=True)
+        for arm in beating['arms']:
+            at = arm['argv'].index('--heartbeat')
+            self.assertEqual(arm['argv'][at + 1], '{heartbeat}')
+        self.assertTrue(all('--heartbeat' not in a['argv'] for a in gb['arms']))
+
+    def comparands(self, **kw):
+        args = dict(rows=('chandrasekhar-h-6@wide64',), runner=self.matrix, commit='abc1234',
+                    inputs=self.tmp / 'inputs', agent='wt@branch', issue=1907, budget_s=20000,
+                    comparands=dict(grobx=8, msolve=32),
+                    binaries=dict(grobx=str(self.matrix), msolve=str(self.matrix)))
+        args.update(kw)
+        return cm.comparand_job(self.m, **args)
+
+    # #1907: each comparand runs the rung under the tier's wall and ceiling at its own worker count.
+    def test_comparand_arms_run_under_the_tier_at_a_stated_count(self):
+        job = self.comparands()
+        self.assertEqual((job['schema'], job['context']['job']), ('bench-job-manifest-v1', 'comparand-arms-selected'))
+        arms = {a['name']: a for a in job['arms']}
+        self.assertEqual(sorted(arms), ['grobx-gb-selected', 'msolve-gb-selected'])
+        tier = self.m['tiers']['selected']
+        for comparand, count in (('grobx', 8), ('msolve', 32)):
+            arm = arms[f'{comparand}-gb-selected']
+            argv = arm['argv']
+            self.assertEqual((arm['workers'], arm['library'], arm['contract']), ([count], comparand, 'T-GB'))
+            self.assertEqual(argv[:6], ['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}'])
+            self.assertEqual(argv[argv.index('--arm') + 1], comparand)
+            self.assertEqual(argv[argv.index('--wall-s') + 1], str(tier['solver_wall_seconds']))
+            self.assertEqual(argv[argv.index('--rss-bytes') + 1], str(tier['rss_bytes']))
+            self.assertEqual(argv[argv.index('--binary') + 1], str(self.matrix.resolve()))
+            self.assertIn('git archive abc1234', arm['build']['recipe'])
+            self.assertIn(f'{comparand} at ', arm['build']['comparand'])
+        run = job['run']
+        self.assertEqual(run['workers'], [8, 32])
+        self.assertEqual(run['limits']['wall_seconds'], tier['wall_seconds'])
+        self.assertEqual(run['limits']['rss_bytes'], tier['rss_bytes'])
+        self.assertEqual(run['limits']['memory_max_bytes'], cm.job_limits(self.m, 'selected')['memory_max_bytes'])
+        discovery = self.comparands(tier='discovery', comparands=dict(grobx=1))
+        argv = discovery['arms'][0]['argv']
+        self.assertEqual((argv[argv.index('--wall-s') + 1], argv[argv.index('--rss-bytes') + 1]),
+                         ('1740', str(64 * 2**30)))
+
+    # A comparand arm is refused for an unknown engine, a converting row, a missing binary or a wide team.
+    def test_comparand_arm_refusals(self):
+        with self.assertRaisesRegex(ValueError, 'comparands are'):
+            self.comparands(comparands=dict(magma=1))
+        with self.assertRaisesRegex(ValueError, 'comparands are'):
+            self.comparands(comparands={})
+        with self.assertRaisesRegex(ValueError, 'T-GB row'):
+            self.comparands(rows=('pt-feistel-mimc-r3@w59',))
+        with self.assertRaisesRegex(ValueError, 'no binary'):
+            self.comparands(binaries=dict(grobx=str(self.tmp / 'absent'), msolve=str(self.matrix)))
+        with self.assertRaisesRegex(ValueError, 'above 32 workers'):
+            self.comparands(comparands=dict(grobx=64))
+        with self.assertRaisesRegex(ValueError, 'no row'):
+            self.comparands(rows=('nope',))
+
+    # #1795: a park makes the job a whole-box session that leaves those CPUs to every other process.
+    def test_a_park_makes_the_job_a_whole_box_session(self):
+        run = self.job(workers=[32, 56], workers_reason='#1795: the seven-CCD arm', cpus='0-63,120-127',
+                       park='56-63,120-127')['run']
+        self.assertEqual((run['session'], run['park'], run['cpus']), ('whole-box', '56-63,120-127', '0-63,120-127'))
+        self.assertNotIn('park', self.job()['run'])
 
 
 if __name__ == '__main__':

@@ -24,7 +24,7 @@ use super::{
     dispatch::{
         signature_options, signature_route, signature_team, ShippingReason, SignatureRoute,
     },
-    sig_f4_reported,
+    sig_f4_reported, SignatureTuning,
 };
 use crate::{
     fields::{
@@ -88,9 +88,19 @@ fn order<const N: usize>(label: &str) -> MonomialOrder {
     }
 }
 
-/// `rules` turns on #1805's three row-sized rules and #1878's sparse cubic rule, under a ceiling
-/// nothing reaches so that the derived-share rule is live.
-fn options(engine: GradedEngine, workers: usize, limits: F4Limits, rules: bool) -> F4Options {
+/// What a sweep turns on beyond the defaults.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Arm {
+    Default,
+    /// #1805's three row-sized rules and #1878's sparse cubic rule, under a ceiling nothing
+    /// reaches so that the derived-share rule is live.
+    Rules,
+    /// #1843's small-prime lane under its reuse rule, with #1840's interreduction lane: what
+    /// `SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT` would ship, read before it does.
+    SmallLane,
+}
+
+fn options(engine: GradedEngine, workers: usize, limits: F4Limits, arm: Arm) -> F4Options {
     let options = F4Options {
         reduction: F4Reduction {
             graded_engine: engine,
@@ -109,11 +119,17 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, rules: bool) 
         limits,
         ..F4Options::conventional()
     };
-    if !rules {
+    if arm != Arm::Rules {
         let mut options = options;
         options.signature.narrow_by_terms = false;
         options.signature.sparse_high_degree = false;
         options.signature.resident_live_share = false;
+        if arm == Arm::SmallLane {
+            options.lanes.small_prime_lane = true;
+            options.signature.small_prime_lane_min_reuse =
+                SignatureTuning::SMALL_PRIME_LANE_MIN_REUSE;
+            options.signature.interreduction_lane = true;
+        }
         return options;
     }
     let mut options = options.with_memory_ceiling(1 << 40);
@@ -122,8 +138,6 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, rules: bool) 
     options.signature.narrow_by_terms = true;
     options.signature.sparse_high_degree = true;
     options.signature.resident_live_share = true;
-    // #1878's switch is off by default; the rules arm reads it too.
-    options.signature.sparse_cubic = true;
     options
 }
 
@@ -299,16 +313,16 @@ fn compare<const N: usize, F: KnownOrder>(
     label: &'static str,
     workers: usize,
     limits: F4Limits,
-    rules: bool,
+    arm: Arm,
 ) -> Row {
     let order = order::<N>(label);
     let started = std::time::Instant::now();
     let conventional = f4_reported(
         system,
         order,
-        &options(GradedEngine::Conventional, workers, limits, rules),
+        &options(GradedEngine::Conventional, workers, limits, arm),
     );
-    let adaptive_options = options(GradedEngine::Adaptive, workers, limits, rules);
+    let adaptive_options = options(GradedEngine::Adaptive, workers, limits, arm);
     let adaptive = f4_reported(system, order, &adaptive_options);
     assert_eq!(conventional.1.graded_route, None, "{instance} {label}");
     let route = match (&adaptive.1.graded_route, GRADED.contains(&label)) {
@@ -357,7 +371,12 @@ fn routes<const N: usize, F: KnownOrder>(
         let decided: Vec<_> = ROUTE_WORKERS
             .iter()
             .map(|&workers| {
-                let options = options(GradedEngine::Adaptive, workers, F4Limits::default(), false);
+                let options = options(
+                    GradedEngine::Adaptive,
+                    workers,
+                    F4Limits::default(),
+                    Arm::Default,
+                );
                 signature_route(system, order::<N>(label), &options).expect("graded")
             })
             .collect();
@@ -382,7 +401,7 @@ fn routes<const N: usize, F: KnownOrder>(
     lines
 }
 
-type Solve = Box<dyn Fn(&'static str, usize, F4Limits, bool) -> Row + Send + Sync>;
+type Solve = Box<dyn Fn(&'static str, usize, F4Limits, Arm) -> Row + Send + Sync>;
 
 struct Case {
     graded: Tier,
@@ -402,8 +421,8 @@ fn case<const N: usize, F: KnownOrder + 'static>(
     Case {
         graded,
         non_graded,
-        solve: Box::new(move |label, workers, limits, rules| {
-            compare(&name, &build(), label, workers, limits, rules)
+        solve: Box::new(move |label, workers, limits, arm| {
+            compare(&name, &build(), label, workers, limits, arm)
         }),
         routes: Box::new(move || routes(&routed, &build())),
     }
@@ -636,7 +655,7 @@ fn in_parallel<T: Send>(units: Vec<Box<dyn FnOnce() -> T + Send + '_>>) -> Vec<T
 }
 
 /// Every row of the cases whose tier is at most `tier`.
-fn sweep(tier: Tier, wall: Option<Duration>, rules: bool) -> Vec<Row> {
+fn sweep(tier: Tier, wall: Option<Duration>, arm: Arm) -> Vec<Row> {
     let cases = corpus();
     let limits = F4Limits {
         max_wall_time: wall,
@@ -650,9 +669,7 @@ fn sweep(tier: Tier, wall: Option<Duration>, rules: bool) -> Vec<Row> {
             .chain(NON_GRADED.iter().filter(|_| case.non_graded <= tier));
         for &label in orders {
             for workers in WORKERS {
-                units.push(Box::new(move || {
-                    (case.solve)(label, workers, limits, rules)
-                }));
+                units.push(Box::new(move || (case.solve)(label, workers, limits, arm)));
             }
         }
     }
@@ -741,7 +758,7 @@ fn limit_ladder<const N: usize, F: KnownOrder>(
         "grevlex",
         workers,
         F4Limits::default(),
-        false,
+        Arm::Default,
     );
     assert_eq!(reference.verdict(), Verdict::Equal, "{instance} unlimited");
     let mut cells = Vec::new();
@@ -753,7 +770,7 @@ fn limit_ladder<const N: usize, F: KnownOrder>(
             "grevlex",
             workers,
             cap.limits(value),
-            false,
+            Arm::Default,
         );
         for outcome in [&row.conventional, &row.adaptive] {
             if matches!(outcome, Outcome::Basis { .. }) {
@@ -840,7 +857,12 @@ fn route_work<const N: usize, F: KnownOrder>(
     system: &[MultivariatePolynomial<N, F>],
     workers: usize,
 ) -> Vec<String> {
-    let adaptive = options(GradedEngine::Adaptive, workers, F4Limits::default(), false);
+    let adaptive = options(
+        GradedEngine::Adaptive,
+        workers,
+        F4Limits::default(),
+        Arm::Default,
+    );
     let decided = signature_route(system, GREVLEX, &adaptive).expect("graded");
     let (basis, f4) = f4_reported(
         system,
@@ -849,7 +871,7 @@ fn route_work<const N: usize, F: KnownOrder>(
             GradedEngine::Conventional,
             workers,
             F4Limits::default(),
-            false,
+            Arm::Default,
         ),
     );
     let basis = basis.expect("conventional F4 completes");
@@ -892,7 +914,7 @@ fn route_work<const N: usize, F: KnownOrder>(
 /// 1 and 4 workers, and reports the route the dispatch decides.
 #[test]
 fn test_adaptive_equals_conventional_on_the_quick_corpus() {
-    let rows = sweep(Quick, None, false);
+    let rows = sweep(Quick, None, Arm::Default);
     assert!(rows.len() >= 80, "{} rows", rows.len());
     for row in &rows {
         assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
@@ -915,7 +937,7 @@ fn test_adaptive_equals_conventional_on_the_quick_corpus() {
 /// on every row, so no digest moves with the switches.
 #[test]
 fn test_the_row_sized_rules_keep_every_basis_on_the_quick_corpus() {
-    let rows = sweep(Quick, None, true);
+    let rows = sweep(Quick, None, Arm::Rules);
     assert!(rows.len() >= 80, "{} rows", rows.len());
     for row in &rows {
         assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
@@ -926,7 +948,42 @@ fn test_the_row_sized_rules_keep_every_basis_on_the_quick_corpus() {
 #[test]
 #[ignore = "about a minute optimized; the nightly release job runs it"]
 fn test_the_row_sized_rules_keep_every_basis_on_the_nightly_corpus() {
-    for row in &sweep(Nightly, None, true) {
+    for row in &sweep(Nightly, None, Arm::Rules) {
+        assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
+    }
+}
+
+/// #1843: with the small-prime lane under its reuse rule and the interreduction lane on, the
+/// quick tier still returns conventional F4's basis on every row, so no digest moves with it.
+#[test]
+fn test_the_small_lane_rule_keeps_every_basis_on_the_quick_corpus() {
+    let rows = sweep(Quick, None, Arm::SmallLane);
+    assert!(rows.len() >= 80, "{} rows", rows.len());
+    for row in &rows {
+        assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
+    }
+    // The arm is live: the options the dispatcher hands the signature engine take lane batches.
+    let adaptive = options(
+        GradedEngine::Adaptive,
+        1,
+        F4Limits::default(),
+        Arm::SmallLane,
+    );
+    let system = katsura::<7, Zp32003>();
+    let (basis, sig) = sig_f4_reported(
+        &system,
+        GREVLEX,
+        &signature_options::<Zp32003>(&adaptive, 1),
+    );
+    assert!(basis.is_ok());
+    assert!(sig.lane_batches > 0, "{} batches", sig.batches);
+}
+
+/// #1843: the same on the nightly tier, which holds Noon-4 to Noon-7 and dense MQ at GF(32003).
+#[test]
+#[ignore = "about a minute optimized; run by hand before the lane's default changes"]
+fn test_the_small_lane_rule_keeps_every_basis_on_the_nightly_corpus() {
+    for row in &sweep(Nightly, None, Arm::SmallLane) {
         assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
     }
 }
@@ -955,7 +1012,7 @@ fn test_a_tightened_limit_is_a_stop_or_the_same_basis() {
 #[test]
 #[ignore = "about a minute optimized; the nightly release job runs it"]
 fn test_adaptive_equals_conventional_on_the_nightly_corpus() {
-    let rows = sweep(Nightly, None, false);
+    let rows = sweep(Nightly, None, Arm::Default);
     for row in &rows {
         assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
     }
@@ -1001,7 +1058,7 @@ fn test_the_laptop_sweep_finds_no_difference() {
         &route_lines,
     );
 
-    let rows = sweep(Laptop, Some(Duration::from_secs(wall)), false);
+    let rows = sweep(Laptop, Some(Duration::from_secs(wall)), Arm::Default);
     write_out(
         "rows.tsv",
         "instance\tfield\torder\tworkers\tverdict\troute\tconventional\tadaptive\tf4_batches\tadaptive_batches",

@@ -6,7 +6,11 @@
     tools/campaign_manifest.py flags --tier discovery --engine adaptive
     tools/campaign_manifest.py arms --row ID ... --matrix BIN --commit C --inputs DIR --agent ID
         --issue N --budget-s S [--tier discovery] [--workers 1,8,16,32 [--workers-reason TEXT]]
-        [--bin DIR] [--gamba DIR] [--air DIR] [--stages] [--conversion-team] > manifest.json
+        [--cpus LIST] [--park LIST] [--bin DIR] [--gamba DIR] [--air DIR] [--stages] [--conversion-team]
+        [--heartbeat] > manifest.json
+    tools/campaign_manifest.py comparand-arms --row ID --comparand grobx=8 --comparand msolve=32 \
+        --runner BIN --commit SHA --inputs DIR --agent ID --issue N --budget-s S [--tier selected]
+        > manifest.json
 
 `check` validates the manifest and rebuilds the Chandrasekhar-H and permutation rows, which need
 no binary. A permutation row (#1731) is refused when the frontier rule excludes it.
@@ -18,7 +22,12 @@ are GPL-3.0 and are read from `--gamba DIR`; the catalog then holds them, so do 
 `arms` (#1803, M42 package 0) writes a `bench-job` manifest that reads every row on every route the
 dispatcher could have taken (`route_arms`), at each count of the tier's preset (`preset`: 1, 8, 16
 and 32 workers; more only with `--workers-reason`). `--matrix` is `m34_matrix` built with
-`--release --features research-sigf4` at `--commit`.
+`--release --features research-sigf4` at `--commit`. `--park` (#1795) makes the job a whole-box
+session on `--cpus` that leaves the parked CPUs to every other process: the 56-worker arm.
+
+`comparand-arms` (#1907) writes the manifest of the comparands' attempts at the same rungs: each
+of grobx and msolve through `examples/comparand_arm`, under the tier's wall and memory ceiling, at
+the worker count stated for it (M43 plan §5 and §6).
 
 `selected-384` (#1729) is not a row's tier: it is one re-attempt of a rung that stopped on
 `selected`'s 256 GiB ceiling alone, and its records are labelled with its own name.
@@ -27,6 +36,7 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -73,6 +83,8 @@ CONVERSION_ROUTES = ('classical', 'wiedemann')
 RUNNER_TASKS = {'T-GB': 'gb', 'T-GB-conv': 'lex', 'T-PT1': 'point'}
 # The bench host's CCDs 1 to 4: 32 workers on whole CCDs, CCD 0 left to the system.
 FORCED_CPUS = '8-39'
+# #1907: the comparands a tier arm runs, and the binary each is looked up as when none is named.
+COMPARANDS = {'grobx': 'grobx-driver', 'msolve': 'msolve'}
 
 
 def field_equation(equation, p):
@@ -315,11 +327,13 @@ NEEDS = {'gamba': '--gamba', 'air-chain': '--air and --bin'}
 
 def forced_job(m, rows, matrix, commit, inputs, agent, issue, budget_s, tier='discovery',
                workers=TEAM_SIZES, workers_reason=None, binaries=None, gamba=None, air=None,
-               stages=False, conversion_team=False, cpus=FORCED_CPUS):
+               stages=False, conversion_team=False, cpus=FORCED_CPUS, park=None, heartbeat=False):
     """A `bench-job` manifest reading `rows` on every forced arm (#1803). Every arm states the
     tier's limits (plan §5). `stages` adds the stage clocks, which cost 4-12%, so a staged job
     attributes time and is not a timing record. `conversion_team` gives the Wiedemann sequence
-    the attempt's workers (`--wiedemann-workers`, #1779) on the converting tasks."""
+    the attempt's workers (`--wiedemann-workers`, #1779) on the converting tasks. `park` makes it a
+    whole-box session that leaves those CPUs to every other process (`run.park`, #1795).
+    `heartbeat` has every attempt write its stage heartbeat to the file `bench-job` names (#1907)."""
     by_id = {r['id']: r for r in m['rows']}
     unknown = [r for r in rows if r not in by_id]
     if unknown:
@@ -342,6 +356,7 @@ def forced_job(m, rows, matrix, commit, inputs, agent, issue, budget_s, tier='di
         for route, route_flags in route_arms(task):
             argv = (['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}',
                      '--task', RUNNER_TASKS[task]] + (['--stages'] if stages else [])
+                    + (['--heartbeat', '{heartbeat}'] if heartbeat else [])
                     + flags(m, tier, route_flags[1]) + route_flags[2:])
             if conversion_team and task != 'T-GB':
                 argv += ['--wiedemann-workers', '{workers}']
@@ -355,13 +370,82 @@ def forced_job(m, rows, matrix, commit, inputs, agent, issue, budget_s, tier='di
                   aggregate_wall_seconds=budget_s, output_bytes=1 << 30)
     run.update(cpus=cpus, placement='whole-ccd', repetitions=1, interleave='rotate', seeds=[0], retries=0,
                limits=limits)
+    if park:
+        run.update(session='whole-box', park=park)
     return dict(schema='bench-job-manifest-v1', mode='dev',
                 context=dict(issue=issue, agent=agent, job=f'forced-routes-{tier}'),
                 arms=arms, instances=instances, run=run)
 
 
+def comparand_flags(m, tier, comparand):
+    """`comparand_arm` flags of a tier: the solver's wall and the RSS ceiling, the ones a Zeebra
+    attempt of the tier runs under (M43 plan §5)."""
+    t = m['tiers'][tier]
+    return ['--arm', comparand, '--tier', tier, '--wall-s', str(t['solver_wall_seconds']),
+            '--rss-bytes', str(t['rss_bytes'])]
+
+
+def comparand_job(m, rows, runner, commit, inputs, agent, issue, budget_s, comparands, tier='selected',
+                  binaries=None, workers_reason=None, generators=None, gamba=None, air=None,
+                  cpus=FORCED_CPUS):
+    """A `bench-job` manifest of the comparands' attempts at `rows` (#1907). `comparands` maps
+    `grobx` or `msolve` to the worker count it runs at, the one it was fastest at on the rung
+    below (plan §5). `runner` is the built `comparand_arm` example; `binaries` names a
+    comparand's own binary, looked up on PATH otherwise. Only `T-GB` rows: a converting task's
+    comparand route is `tools/external/point_pipeline.py`'s."""
+    by_id = {r['id']: r for r in m['rows']}
+    unknown = [r for r in rows if r not in by_id]
+    if unknown:
+        raise ValueError(f'no row {", ".join(unknown)}')
+    strange = sorted(set(comparands) - set(COMPARANDS))
+    if strange or not comparands:
+        raise ValueError(f'comparands are {", ".join(COMPARANDS)}, not {", ".join(strange) or "none"}')
+    run = preset(m, tier, comparands.values(), workers_reason)
+    instances = []
+    for rid in rows:
+        row = by_id[rid]
+        if row['task'] != 'T-GB':
+            raise ValueError(f"{rid} is a {row['task']} row: a tier arm reads the grevlex basis of a T-GB row")
+        record = build(row, generators, gamba, air)
+        if record is None:
+            raise ValueError(f'{rid} needs {NEEDS.get(row["source"]["kind"], "--bin")}')
+        check_identity(row, record)
+        instances.append(instance(row, record, inputs))
+    recipe = (f'git archive {commit} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release '
+              '--locked --example comparand_arm')
+    arms = []
+    for comparand, count in sorted(comparands.items()):
+        binary = (binaries or {}).get(comparand) or shutil.which(COMPARANDS[comparand])
+        if binary is None or not Path(binary).is_file():
+            raise ValueError(f'{comparand}: no binary {binary or COMPARANDS[comparand]} (name it, or source '
+                             'tools/external/env.sh)')
+        binary = str(Path(binary).resolve())
+        arms.append(dict(
+            name=f'{comparand}-gb-{tier}', commit=commit, binary=str(runner), sha256=_sha(runner),
+            contract='T-GB', instances=[i['name'] for i in instances], workers=[count], library=comparand,
+            configuration=tier,
+            build=dict(profile='release', flags='thin LTO, codegen-units 16 (Cargo.toml)', recipe=recipe,
+                       comparand=f'{comparand} at {binary}, sha256 {_sha(binary)}'),
+            argv=(['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}']
+                  + comparand_flags(m, tier, comparand) + ['--binary', binary])))
+    limits = dict(run.pop('limits'), kill_after_seconds=60, live_bytes=None,
+                  aggregate_wall_seconds=budget_s, output_bytes=1 << 30)
+    run.update(cpus=cpus, placement='whole-ccd', repetitions=1, interleave='rotate', seeds=[0], retries=0,
+               limits=limits)
+    return dict(schema='bench-job-manifest-v1', mode='dev',
+                context=dict(issue=issue, agent=agent, job=f'comparand-arms-{tier}'),
+                arms=arms, instances=instances, run=run)
+
+
 def _counts(text):
     return [int(w) for w in text.split(',') if w]
+
+
+def _comparand(text):
+    name, _, count = text.partition('=')
+    if name not in COMPARANDS or not count.isdigit() or int(count) < 1:
+        raise argparse.ArgumentTypeError(f'{text!r}: NAME=WORKERS with NAME one of {", ".join(COMPARANDS)}')
+    return name, int(count)
 
 
 def main():
@@ -389,19 +473,51 @@ def main():
     arms.add_argument('--workers', type=_counts, default=list(TEAM_SIZES))
     arms.add_argument('--workers-reason', help=f'why the job needs more than {MAX_WORKERS} workers')
     arms.add_argument('--cpus', default=FORCED_CPUS)
+    arms.add_argument('--park', help='a whole-box session parking every other process on these CPUs (#1795)')
     arms.add_argument('--bin', help='directory holding the built generator examples')
     arms.add_argument('--gamba', help='directory holding the gamba fixtures')
     arms.add_argument('--air', help='directory holding the pinned Poseidon2 chain AIR export')
     arms.add_argument('--stages', action='store_true', help='add the stage clocks: not a timing record')
     arms.add_argument('--conversion-team', action='store_true',
                       help='give the Wiedemann sequence the workers (--wiedemann-workers, #1779)')
+    arms.add_argument('--heartbeat', action='store_true',
+                      help="write each attempt's stage heartbeat to the job's file for it (#1907)")
+    others = sub.add_parser('comparand-arms',
+                            help="a bench-job manifest of the comparands' attempts under a tier (#1907)")
+    others.add_argument('--row', action='append', required=True, help='a T-GB row id; repeat for more')
+    others.add_argument('--comparand', action='append', required=True, type=_comparand,
+                        help='NAME=WORKERS, grobx or msolve at its worker count; repeat for both')
+    for flag in ('--runner', '--commit', '--inputs', '--agent'):
+        others.add_argument(flag, required=True)
+    others.add_argument('--issue', type=int, required=True)
+    others.add_argument('--budget-s', type=int, required=True, help="the job's aggregate wall")
+    others.add_argument('--tier', choices=TIERS, default='selected')
+    others.add_argument('--grobx', help='grobx-driver, when it is not on PATH')
+    others.add_argument('--msolve', help='msolve, when it is not on PATH')
+    others.add_argument('--workers-reason', help=f'why the job needs more than {MAX_WORKERS} workers')
+    others.add_argument('--cpus', default=FORCED_CPUS)
+    others.add_argument('--bin', help='directory holding the built generator examples')
+    others.add_argument('--gamba', help='directory holding the gamba fixtures')
+    others.add_argument('--air', help='directory holding the pinned Poseidon2 chain AIR export')
     args = parser.parse_args()
+    if args.command == 'comparand-arms':
+        try:
+            job = comparand_job(json.loads(MANIFEST.read_text()), args.row, Path(args.runner).resolve(),
+                                args.commit, Path(args.inputs).resolve(), args.agent, args.issue,
+                                args.budget_s, dict(args.comparand), args.tier,
+                                dict(grobx=args.grobx, msolve=args.msolve), args.workers_reason, args.bin,
+                                args.gamba, args.air, args.cpus)
+        except (ValueError, OSError) as e:
+            print(f'campaign_manifest comparand-arms: {e}', file=sys.stderr)
+            return 2
+        print(json.dumps(job, indent=1))
+        return 0
     if args.command == 'arms':
         try:
             job = forced_job(json.loads(MANIFEST.read_text()), args.row, Path(args.matrix).resolve(),
                              args.commit, Path(args.inputs).resolve(), args.agent, args.issue, args.budget_s,
                              args.tier, args.workers, args.workers_reason, args.bin, args.gamba, args.air,
-                             args.stages, args.conversion_team, args.cpus)
+                             args.stages, args.conversion_team, args.cpus, args.park, args.heartbeat)
         except (ValueError, OSError) as e:
             print(f'campaign_manifest arms: {e}', file=sys.stderr)
             return 2

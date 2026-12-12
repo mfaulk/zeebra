@@ -103,7 +103,8 @@ It can complete where conventional F4 would stop.
 **Statistics.** On the signature route `F4Statistics` carries the batches, the largest matrix,
 the elements added, `max_live_nonzeros` (the peak charge against the live budget in entries), the
 reducer and zero rows, the working basis's peak, and under `F4Diagnostics::measure_stages` the
-signature engine's symbolic, elimination and interreduction clocks and `total` (#1680). Fields with
+signature engine's symbolic, elimination and interreduction clocks and `total` (#1680), with the
+rest of the call by stage in `signature_stages` (#1907). Fields with
 no counterpart stay zero; [`f4.md`](f4.md) lists each. A measurement of conventional F4's stages
 should still name `F4Options::conventional()`.
 
@@ -852,11 +853,15 @@ serial path's at every count. A member needs 50,000 of the operator's cells, so 
 `FglmOptions::dependence_workers` (1, off, in every preset) does the same for the classical
 walk's dependence stage. A candidate's operator application takes the certificate's split above
 (#1828), and the update of its residue and combination once the reduction's multiples are known
-is split into contiguous blocks of their entries; the multiples are a forward substitution and
-stay on the calling thread. The lex basis
+is split into contiguous blocks of their entries; the multiples are a forward substitution cut
+into panels, each solved on the calling thread and then subtracted from the later ones on the
+team. The lex basis
 and every counter are the serial walk's at every count, and the 50,000-cell rule above applies to
-each product. The count behind it and the reads are in
-[`m42-s-dependence-stage.md`](../research/m42-s-dependence-stage.md) (#1779).
+each product. The team is spawned once for the conversion call and parked between products
+(#1845); a quotient none of whose products can pass the rule spawns nothing. The count behind
+the stage and its reads are in
+[`m42-s-dependence-stage.md`](../research/m42-s-dependence-stage.md) (#1779), and the team's in
+[`m43-v-dependence-crew.md`](../research/m43-v-dependence-crew.md).
 
 `FglmOptions::dense_operator_rule` selects the test by which `Adaptive` declines a dense last
 operator. `DenseOperatorRule::QuarterDense` is the quarter above, the rule until #1233.

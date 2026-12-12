@@ -1,6 +1,6 @@
 # Poseidon2 at KoalaBear: the basis is on the wrong engine from two workers, and a sparse cubic rule moves it (#1878)
 
-**Verdict:** pending: conventional F4, a route Zeebra already has, takes the basis of Poseidon2 R_F = 2, R_P = 3 at KoalaBear 3.1× faster than the dispatcher's signature route at eight workers and 1.6× slower at one; a rule behind `SignatureTuning::sparse_cubic`, off by default, holds #1846's sparse high-degree rule from degree 3 at two workers and up, and on four held-out rows at 1, 2, 4 and 8 workers it put the route within 1.07 of the faster engine in all 16 cells, where the shipped dispatcher is over 1.10 in 10, by up to 3.8×; the 16- and 32-worker reads and the pinned read are the bench host's.
+**Verdict:** adopted: `SignatureTuning::sparse_cubic` is on by default and holds from one worker (#1895). Of 484 catalog rows it moves 13: 11 Poseidon2 rows at KoalaBear and the two coupled AIR chain rows. On the bench host the Poseidon2 basis is 2.4-5.5 times faster under it at 8 and 16 workers and 1.8-1.9 times slower at one; the AIR chain rows complete in 2-15 s at every count where the signature route does not finish; and the point pipeline on the held-out row is 0.57 of grobx's at eight workers, where it was 1.45. The laptop stage below fitted the rule with a floor of two workers; §8 has the bench-host read and why the floor went.
 
 **Status:** laptop stage done, 2026-12-11. Development figures only: unpinned, interleaved, with
 other agents' builds and this session's own test builds (at `nice 19`) running beside some cells.
@@ -154,3 +154,70 @@ cubic system in 12 variables.
   none has been measured.
 - **The worker floor is fitted on R_P = 2–4 only.** At R_P = 2 the two engines tie at two workers
   (0.57–0.58 s); the floor of two is the first count where conventional F4 won the fitted rows.
+
+## 8. Bench host: the rule as the default, from one worker (#1895)
+
+**Measured at:** `a666f95b54b20e087d1f0e4525eacc27a0198fd9` (the default flipped), 2026-12-12.
+`examples/m34_matrix`, `--release --features research-sigf4`, `CARGO_INCREMENTAL=0`, rustc 1.99.1,
+AMD Threadripper PRO 5995WX. Record:
+[`research/1895-sparse-cubic-default/`](../../research/1895-sparse-cubic-default/README.md).
+
+Both arms are that one binary: *new* is the default, *cleared* adds `--variable-count-rules`,
+which clears the row-sized rules and gives the route as it shipped before. Basis rows, the `gb`
+call in seconds.
+
+**Which rows move.** The default route of all 484 cached catalog rows was read at one worker
+(`routes.tsv`). 13 take `Shipping(SparseCubic)`: 11 Poseidon2 rows at KoalaBear and both AIR chain
+rows. No Noon, Katsura, Eco, Cyclic, MQ, MinRank or bilinear row moves, so M40's guard rows keep
+their route and were not timed.
+
+**Paired on reserved CCDs** (CCDs 1-2 through `tools/bench-reserve.sh run`, other sessions building
+on the rest; pinned beside other sessions). Medians of three, the arms alternating; the AIR chain
+cells are one attempt each.
+
+| Row | Workers | New (s) | Cleared (s) | New / cleared |
+|---|--:|--:|--:|--:|
+| `poseidon2-rf2-rp2-s0@koalabear` | 1 | 1.592 | 0.854 | 1.86 |
+| | 8 | 0.382 | 0.907 | 0.42 |
+| | 16 | 0.315 | 0.905 | 0.35 |
+| `poseidon2-rf2-rp2-s1@koalabear` | 1 | 1.597 | 0.853 | 1.87 |
+| | 8 | 0.375 | 0.910 | 0.41 |
+| | 16 | 0.311 | 0.900 | 0.35 |
+| `poseidon2-rf2-rp3-s0@koalabear` | 1 | 31.96 | 17.67 | 1.81 |
+| | 8 | 5.456 | 17.26 | 0.32 |
+| | 16 | 3.562 | 19.49 | 0.18 |
+| `poseidon2-rf2-rp3-s1@koalabear` | 1 | 31.96 | 17.71 | 1.81 |
+| | 8 | 5.452 | 17.24 | 0.32 |
+| | 16 | 3.564 | 19.54 | 0.18 |
+| `poseidon2-air-chain-1@babybear` | 1 | 2.061 | stopped at its 120 s wall | |
+| | 8 | 1.886 | stopped | |
+| | 16 | 1.949 | stopped | |
+| `poseidon2-air-chain-2@babybear` | 1 | 14.85 | stopped | |
+| | 8 | 11.74 | stopped | |
+| | 16 | 12.06 | stopped | |
+
+Every completed arm of a row returned one basis digest. On chain 2 at 1 and 8 workers the
+cleared arm did not return at its wall and the harness stopped it 10 s later (#1870).
+
+- **From eight workers the rule wins every row**, 2.4-3.2 times at 8 and 2.9-5.5 times at 16.
+- **At one worker it loses 1.8-1.9 times on Poseidon2**, more than the laptop's 1.5-1.8, and it
+  is the only route that finishes the AIR chain rows. The two families disagree there and no
+  feature read separates them, so the floor of two workers went: the loss it accepts is bounded
+  and the one it removes is not. `sparse_cubic = false` gives a one-worker caller the old route.
+
+**The point pipeline beside grobx** (`tools/external/point_pipeline.py`, eight workers, CPUs 40-47
+with `taskset`, no reservation: a development read; three pairs, alternating).
+`pt-poseidon2-rf2-rp3-s3@koalabear` is the row M42's P bar read at 1.451.
+
+| Arm | Basis (s) | Conversion (s) | Total (s) |
+|---|--:|--:|--:|
+| Zeebra, new default | 5.48 | 2.03 | 7.84 |
+| grobx | 6.99 | 6.45 | 13.77 |
+
+The ratio is 0.57, each pair within 0.569-0.570. The grobx driver is the one provisioned on
+2026-12-12 (SHA-256 `1a46a6a1...`, grobx `0ac297af`), not the binary M42's baseline was frozen
+with; it differs in the adapter's variable limit only.
+
+**Not read:** 32 workers, which needs four CCDs; the other nine Poseidon2 rows the census lists;
+and any sparse quartic, Noon from 23 variables or Feistel-MiMC from 14 rounds, which §7 says the
+rule would also move and no catalog row reaches.
