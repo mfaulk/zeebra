@@ -118,7 +118,9 @@ pub(crate) fn halved_group_order(order_limbs: &[u64]) -> Vec<u64> {
     shift_right(&decrement(order_limbs), 1)
 }
 
-/// `limbs + 1`, little-endian, widening if it carries out of the top limb.
+/// `limbs + 1`, little-endian, widening if it carries out of the top limb. Only the square root's
+/// reference test raises to `(m + 1) / 2` now (#1894).
+#[cfg(test)]
 pub(crate) fn increment(limbs: &[u64]) -> Vec<u64> {
     let mut out = limbs.to_vec();
     for limb in out.iter_mut() {
