@@ -219,6 +219,21 @@ pub fn square(a: &[u64; LIMBS], p: &[u64; LIMBS], p_prime: u64) -> [u64; LIMBS] 
 /// `a + b mod p`, both operands reduced.
 #[inline(always)]
 pub fn add(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIMBS] {
+    #[cfg(target_arch = "x86_64")]
+    {
+        add_x86_64(a, b, p)
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        add_portable(a, b, p)
+    }
+}
+
+/// [`add`] wherever the compiler turns the final test into a select by itself, which it does on
+/// aarch64.
+#[cfg_attr(target_arch = "x86_64", allow(dead_code))]
+#[inline(always)]
+fn add_portable(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIMBS] {
     let mut out = [0u64; LIMBS];
     let mut carry = false;
     for i in 0..LIMBS {
@@ -230,6 +245,33 @@ pub fn add(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIMBS]
     // the top limb means the true sum is `2^256 + out`, which is above p.
     if carry || !less_than(&out, p) {
         sub_assign_wrapping(&mut out, p);
+    }
+    out
+}
+
+/// [`add`] on x86-64 (#1893). There the portable form compiled to a compare, a branch and a
+/// borrow chain built from `setb`, 3.6 times `ark-ff`'s time on random operands. This one always
+/// subtracts p, through the carry intrinsics so the chains are `adc` and `sbb`, and selects
+/// without a branch. The sum is below p exactly when it did not carry out of the top limb and
+/// `sum - p` borrows.
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+fn add_x86_64(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIMBS] {
+    use core::arch::x86_64::{_addcarry_u64, _subborrow_u64};
+    let mut sum = [0u64; LIMBS];
+    let mut carry = 0u8;
+    for i in 0..LIMBS {
+        carry = _addcarry_u64(carry, a[i], b[i], &mut sum[i]);
+    }
+    let mut reduced = [0u64; LIMBS];
+    let mut borrow = 0u8;
+    for i in 0..LIMBS {
+        borrow = _subborrow_u64(borrow, sum[i], p[i], &mut reduced[i]);
+    }
+    let below = carry == 0 && borrow != 0;
+    let mut out = [0u64; LIMBS];
+    for i in 0..LIMBS {
+        out[i] = core::hint::select_unpredictable(below, sum[i], reduced[i]);
     }
     out
 }
@@ -769,5 +811,72 @@ mod tests {
         assert!(less_than(&[0, 0, 0, 1], &[u64::MAX, 0, 0, 2]));
         assert!(!less_than(&[u64::MAX, 0, 0, 2], &[0, 0, 0, 1]));
         assert!(!less_than(&P, &P));
+    }
+
+    /// 2^256 - 189, a prime with no spare top bit: a sum of two residues can carry out.
+    const FULL_WIDTH: [u64; LIMBS] = [u64::MAX - 188, u64::MAX, u64::MAX, u64::MAX];
+
+    /// `a + b mod p` by the schoolbook route: the sum with its carry-out, then one subtraction of
+    /// `p` when the sum is at or above it.
+    fn add_reference(a: &[u64; LIMBS], b: &[u64; LIMBS], p: &[u64; LIMBS]) -> [u64; LIMBS] {
+        let mut sum = [0u64; LIMBS];
+        let mut carry = 0u128;
+        for i in 0..LIMBS {
+            let wide = a[i] as u128 + b[i] as u128 + carry;
+            sum[i] = wide as u64;
+            carry = wide >> 64;
+        }
+        if carry == 1 || !less_than(&sum, p) {
+            let mut borrow = 0i128;
+            for i in 0..LIMBS {
+                let wide = sum[i] as i128 - p[i] as i128 - borrow;
+                sum[i] = wide as u64;
+                borrow = i128::from(wide < 0);
+            }
+        }
+        sum
+    }
+
+    /// #1893: `add`, and the portable form beside it, agree with the schoolbook sum on the operands at each edge of its final
+    /// reduction (a sum below p, equal to p, above p, and one that carries out of the top limb)
+    /// and on random reduced operands, over a modulus with spare top bits and one without.
+    #[test]
+    fn test_add_agrees_with_the_schoolbook_sum_at_the_reduction_edges() {
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+        let mut rng = StdRng::seed_from_u64(1893);
+        for p in [P, FULL_WIDTH] {
+            let mut top = p;
+            top[0] -= 1;
+            let mut half = p;
+            halve_plain(&mut half);
+            let mut over = half;
+            over[0] += 1;
+            let mut one = [0u64; LIMBS];
+            one[0] = 1;
+            let mut operands = vec![[0u64; LIMBS], one, top, half, over];
+            while operands.len() < 200 {
+                let mut x = [0u64; LIMBS];
+                rng.fill(&mut x[..]);
+                if less_than(&x, &p) {
+                    operands.push(x);
+                }
+            }
+            for a in &operands {
+                for b in &operands {
+                    let sum = add(a, b, &p);
+                    assert_eq!(sum, add_reference(a, b, &p), "{a:?} + {b:?} mod {p:?}");
+                    assert_eq!(sum, add_portable(a, b, &p));
+                    assert!(less_than(&sum, &p));
+                }
+            }
+        }
+    }
+
+    /// `x >> 1` across the limbs.
+    fn halve_plain(x: &mut [u64; LIMBS]) {
+        for i in 0..LIMBS {
+            let next = if i + 1 < LIMBS { x[i + 1] & 1 } else { 0 };
+            x[i] = (x[i] >> 1) | (next << 63);
+        }
     }
 }
