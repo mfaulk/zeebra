@@ -218,6 +218,14 @@ macro_rules! wide_prime_field {
                 }
             }
 
+            #[inline]
+            fn double(&self) -> Self {
+                Self {
+                    value: $montgomery::double(&self.value, &M::MODULUS),
+                    modulus: PhantomData,
+                }
+            }
+
             fn run_concurrent<J: crate::fields::ConcurrentJob<Self>>(job: J) -> Result<J::Output, J> {
                 Ok(job.run())
             }

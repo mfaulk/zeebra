@@ -9,8 +9,9 @@
 //! Operations, each over cache-resident operands unless the size says otherwise:
 //!
 //! - `mul_chain` — `x = x * y[i]`, a dependent chain: latency.
-//! - `mul`, `square`, `add`, `sub`, `neg`, `double` — `c[i] = f(a[i], b[i])`, independent:
-//!   throughput. Zeebra has no dedicated doubling, so its `double` arm is `a + a`.
+//! - `mul`, `square`, `add`, `sub`, `neg`, `double`, `add_self` — `c[i] = f(a[i], b[i])`, independent:
+//!   throughput. `add_self` is Zeebra's `a + a` against the comparand's `double`, which was the
+//!   `double` row before Zeebra had a doubling (#1893).
 //! - `inverse` — one element at a time, nonzero operands.
 //! - `pow` — a fixed exponent with bit 253 set, the same limbs for both arms.
 //! - `sqrt` — over squares only, so both arms take the full Tonelli-Shanks path. Zeebra's draws a
@@ -302,7 +303,8 @@ fn round<M: PrimeModulus256, O: PrimeField<BigInt = BigInt<4>>>(
     {
         map!("square", |x, y| x.square(), x.square());
         map!("neg", |x, y| -x, -x);
-        map!("double", |x, y| x + x, x.double());
+        map!("double", |x, y| x.double(), x.double());
+        map!("add_self", |x, y| x + x, x.double());
     }
     map!("add", |x, y| x + y, x + y);
     map!("sub", |x, y| x - y, x - y);

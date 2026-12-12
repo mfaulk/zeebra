@@ -193,6 +193,15 @@ where
         *self * self
     }
 
+    /// `self + self`.
+    ///
+    /// A hook for fields whose doubling is cheaper than a general sum. The 4- and 6-limb prime
+    /// fields override it on x86-64 with a shift.
+    #[inline]
+    fn double(&self) -> Self {
+        *self + self
+    }
+
     /// `self^b`. `0^0 = 1`.
     ///
     /// Exponentiation by squaring through [`Self::pow_limbs`].

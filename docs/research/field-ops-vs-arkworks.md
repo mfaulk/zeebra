@@ -616,6 +616,68 @@ The products and divisions carry the inverse transform, so they gain less:
   twice. Division keeps a gap of about 1.25x at every size, which the multiply alone does not
   account for at `2^10`.
 
+## 4-limb add after #1893 (2026-12-12)
+
+**Measured at:** `0153ff9fb1f17adf71fc2e754ebdac9c5adaed1a` (the #1893 branch) against
+`825111ec5a437a7c36a8b8026065e95f7b693d5e` (its base on `main`), bench host, `--release`,
+rustc 1.99.1. Development reads: pinned to one core with `taskset`, no reservation, three
+processes per arm, the arms alternating. Record:
+[`research/1893-wide-add/`](../../research/1893-wide-add/README.md).
+
+**The cause was not only the branch.** On x86-64 the portable `add` compiled to a compare loop, a
+branch, and a borrow chain built from `setb` in place of `sbb`. Replacing the branch with a mask
+left the row at 4.36 ns, because the compiler turned the mask back into a branch.
+`select_unpredictable` alone read 2.6 ns in a standalone file. The form that reaches `ark-ff`
+subtracts p through `_addcarry_u64` and `_subborrow_u64`, which is what `ark-ff` does, and then
+selects. It is used on x86-64 only; other targets keep the portable form.
+
+| Row (ns) | Base | #1893 | New / base | Zeebra / ark, base | Zeebra / ark, #1893 |
+|---|--:|--:|--:|--:|--:|
+| BN254 Fr `add` | 5.617 | 1.657 | 0.295 | 3.64 | 1.11 |
+| BLS12-381 Fr `add` | 5.597 | 1.665 | 0.297 | 3.61 | 1.07 |
+| BN254 Fr `double` (`x + x`) | 1.346 | 1.545 | 1.148 | 1.11 | 1.27 |
+| BLS12-381 Fr `double` (`x + x`) | 1.376 | 1.545 | 1.123 | 1.13 | 1.22 |
+
+- **`add` is 3.4 times faster.** Against #1893's gate of 1.10 of `ark-ff`, BLS12-381 Fr passes and
+  BN254 Fr reads 1.11.
+- **`double` is 12–15% slower.** The harness's `double` arm was `x + x` at this commit. The
+  compiler saw through the portable form there and does not see through the intrinsics. Zeebra
+  had no dedicated doubling then; see *A doubling* below.
+- **Nothing else moved.** The other 30 field rows are within 0.993–1.009 of the base. Of the 98
+  transform and polynomial rows the median is 1.000; the five outside 3% are 0.954–1.075, and
+  three of those are word-size fields this change does not touch, so that is the spread of the
+  read.
+- **Not read:** aarch64, which compiles the same code as before, and the 6-limb field, which
+  takes the same change and has no row in either harness.
+
+### A doubling, read at `0e6c4f35`
+
+**Measured at:** `0e6c4f3501b3f17e34c225a74ec822866d738a8f` against the same base, same
+conditions, three processes per arm. Files: `raw-double/` in the record.
+
+`FiniteField::double` now exists, and on the 4- and 6-limb fields it is the portable sum of an
+operand with itself, which is the code the base ran for `x + x`. The harness's `double` row calls
+it; `add_self` keeps `x + x`.
+
+| Row (ns) | Base | `0e6c4f35` | New / base | Zeebra / ark, base | Zeebra / ark, new |
+|---|--:|--:|--:|--:|--:|
+| BN254 Fr `double` | 1.341 | 1.322 | 0.986 | 1.10 | 1.05 |
+| BLS12-381 Fr `double` | 1.378 | 1.403 | 1.018 | 1.10 | 1.15 |
+| BN254 Fr `add` | 5.587 | 1.712 | 0.306 | 3.60 | 1.14 |
+| BLS12-381 Fr `add` | 5.595 | 1.662 | 0.297 | 3.58 | 1.06 |
+| BN254 Fr `add_self` (`x + x`) | 1.341 | 1.544 | 1.151 | | 1.17 |
+| BLS12-381 Fr `add_self` (`x + x`) | 1.378 | 1.544 | 1.120 | | 1.27 |
+
+- **`double` is back at its base**, within 2% either way.
+- **A hand-written doubling was worse.** A one-bit shift, a subtraction of p through
+  `_subborrow_u64` and the branch-free select read 2.64 ns on both fields, twice `x + x`.
+- **`x + x` written with `+` stays 12–15% slower** than the base. A caller that doubles should call
+  `double`.
+- **BN254 Fr `add` reads 1.14 of `ark-ff` in this binary** and 1.11 in the one above, from the same
+  `add`; BLS12-381 Fr reads 1.06 and 1.07. #1893's gate is 1.10, so BN254 Fr is at or just past
+  it and the read does not settle which.
+- The other 30 field rows are within 0.979–1.013 of the base.
+
 ## Left for the bench host
 
 Done on 2026-12-12: see *Bench-host read* at the top. Two departures from the list this section

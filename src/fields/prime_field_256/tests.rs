@@ -202,6 +202,26 @@ fn test_bls12_381_square_agrees_with_mul() {
     square_agrees_with_mul::<Bls12_381FrModulus>(1366, 20_000);
 }
 
+/// #1893: `double` is `x + x` on random elements, zero and p - 1 of the 4-limb fields.
+#[test]
+fn test_double_agrees_with_adding_an_element_to_itself() {
+    fn check<M: PrimeModulus256>(seed: u64) {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut elements: Vec<PrimeFieldElement256<M>> =
+            (0..2_000).map(|_| FiniteField::random(&mut rng)).collect();
+        elements.extend([
+            PrimeFieldElement256::<M>::new(0),
+            -PrimeFieldElement256::<M>::new(1),
+        ]);
+        for x in elements {
+            assert_eq!(x.double(), x + x, "double of {x}");
+        }
+    }
+    check::<Bn254FrModulus>(18931);
+    check::<Bls12_381FrModulus>(18932);
+    check::<Proth68FrModulus>(18933);
+}
+
 /// Squaring is multiplication by self over the 2-limb Proth prime, whose high limbs are zero.
 #[test]
 fn test_proth_68_square_agrees_with_mul() {

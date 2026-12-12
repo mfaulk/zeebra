@@ -1,0 +1,43 @@
+== field: 34 rows, runs per arm 3
+new/base: min 0.295 median 1.001 max 1.148
+bn254_fr add                     base      5.617 new      1.657 new/base 0.295  vs ark: 3.636 -> 1.111
+bls12_381_fr add                 base      5.597 new      1.665 new/base 0.297  vs ark: 3.609 -> 1.065
+bn254_fr mul                     base     16.342 new     16.230 new/base 0.993  vs ark: 0.926 -> 0.921
+bn254_fr sub                     base      1.624 new      1.614 new/base 0.994  vs ark: 1.026 -> 1.045
+bn254_fr sqrt                    base  39121.250 new  38907.875 new/base 0.995  vs ark: 3.958 -> 3.942
+bls12_381_fr batch_inverse/2^20  base     69.779 new     69.498 new/base 0.996  vs ark: 1.007 -> 0.994
+bn254_fr batch_inverse/2^16      base     50.346 new     50.214 new/base 0.997  vs ark: 0.951 -> 0.946
+bls12_381_fr sub                 base      1.632 new      1.628 new/base 0.998  vs ark: 1.052 -> 1.040
+bls12_381_fr neg                 base      1.384 new      1.381 new/base 0.998  vs ark: 1.042 -> 1.042
+bn254_fr batch_inverse/2^12      base     49.899 new     49.833 new/base 0.999  vs ark: 0.942 -> 0.940
+bls12_381_fr sqrt                base  45240.328 new  45216.859 new/base 0.999  vs ark: 3.873 -> 3.875
+bn254_fr batch_inverse/2^20      base     64.982 new     64.953 new/base 1.000  vs ark: 0.971 -> 0.960
+bn254_fr batch_inverse/2^14      base     50.071 new     50.053 new/base 1.000  vs ark: 0.948 -> 0.947
+bn254_fr batch_inverse/2^18      base     50.379 new     50.367 new/base 1.000  vs ark: 0.950 -> 0.948
+bls12_381_fr batch_inverse/2^14  base     54.539 new     54.541 new/base 1.000  vs ark: 0.989 -> 0.988
+bls12_381_fr batch_inverse/2^12  base     53.637 new     53.660 new/base 1.000  vs ark: 0.979 -> 0.979
+bls12_381_fr batch_inverse/2^16  base     54.827 new     54.868 new/base 1.001  vs ark: 0.990 -> 0.995
+bls12_381_fr batch_inverse/2^18  base     54.888 new     54.938 new/base 1.001  vs ark: 0.989 -> 0.992
+bn254_fr batch_inverse/2^10      base     50.134 new     50.198 new/base 1.001  vs ark: 0.921 -> 0.922
+bls12_381_fr batch_inverse/2^10  base     53.094 new     53.194 new/base 1.002  vs ark: 0.961 -> 0.962
+bn254_fr square                  base     18.101 new     18.151 new/base 1.003  vs ark: 1.166 -> 1.163
+bn254_fr neg                     base      1.314 new      1.318 new/base 1.003  vs ark: 0.991 -> 0.994
+bls12_381_fr batch_inverse/2^8   base     54.368 new     54.556 new/base 1.003  vs ark: 0.906 -> 0.910
+bn254_fr batch_inverse/2^8       base     51.523 new     51.717 new/base 1.004  vs ark: 0.852 -> 0.857
+bn254_fr pow                     base   8047.578 new   8080.609 new/base 1.004  vs ark: 1.302 -> 1.307
+bls12_381_fr square              base     17.950 new     18.037 new/base 1.005  vs ark: 1.122 -> 1.139
+bls12_381_fr inverse             base   1504.488 new   1512.082 new/base 1.005  vs ark: 0.414 -> 0.416
+bls12_381_fr pow                 base   8569.656 new   8623.516 new/base 1.006  vs ark: 1.301 -> 1.302
+bn254_fr mul_chain               base     16.052 new     16.162 new/base 1.007  vs ark: 0.931 -> 0.938
+bls12_381_fr mul                 base     16.676 new     16.791 new/base 1.007  vs ark: 0.972 -> 0.982
+bls12_381_fr mul_chain           base     16.235 new     16.368 new/base 1.008  vs ark: 0.956 -> 0.952
+bn254_fr inverse                 base   1488.402 new   1501.785 new/base 1.009  vs ark: 0.412 -> 0.416
+bls12_381_fr double              base      1.376 new      1.545 new/base 1.123  vs ark: 1.131 -> 1.222
+bn254_fr double                  base      1.346 new      1.545 new/base 1.148  vs ark: 1.106 -> 1.269
+== poly: 98 rows, runs per arm 3
+new/base: min 0.954 median 1.000 max 1.075
+bls12_381_fr divrem 2^10         base   4379.652 new   4180.244 new/base 0.954  vs ark: 1.098 -> 1.042
+babybear/fp64 mul 4096           base      0.243 new      0.233 new/base 0.959  vs ark: 0.228 -> 0.228
+bn254_fr divrem 2^10             base   4385.673 new   4225.690 new/base 0.964  vs ark: 1.116 -> 1.080
+goldilocks/fp64 mul 4096         base      1.113 new      1.193 new/base 1.072  vs ark: 1.020 -> 1.096
+goldilocks/smallfp mul 4096      base      1.113 new      1.196 new/base 1.075  vs ark: 0.592 -> 0.638
