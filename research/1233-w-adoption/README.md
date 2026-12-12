@@ -16,6 +16,7 @@ record's `lane`) while package A's jobs held CCDs 1–4. A ratio is paired insid
 |---|---|
 | `jobs/` | the manifests as submitted, named by job id: the sparse row at 1 and 8 workers, its nine-pair team diagnostic, Katsura-14 at 8 |
 | `records.jsonl.gz`, `tables.md` | the read; `tables.md` is every cell with each arm over the Z0 binary on the conversion |
+| `reread.jsonl.gz` | the re-read of 2026-12-12 (the note's §4): `d291ebe5` (#1835 on `main` at `17054353`), `main` at `fc1c40f5` and the Z0 binary, on CPUs 24–39; its five manifests are in `jobs/` (`f9edc54d8eb9`, `f9e3a0bc58f4`, `311d3b498bdd`, `ba5ab521d930`, `d18d74e91993`) |
 | `preset-assertion-*.log` | #1835's preset test against the old preset (fails) and on the candidate (passes) |
 
 Katsura-13's cells are in `research/1779-s-adoption/katsura-13.jsonl.gz`. The manifests were
