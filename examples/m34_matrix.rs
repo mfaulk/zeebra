@@ -5,7 +5,7 @@
 //!
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
 //!     [--engine f4|cap16|adaptive|sig|sig-mc|fallback|mc|handover] [--workers N] [--wall-s S]
-//!     [--require-pinned]
+//!     [--wall-grace-s S] [--require-pinned]
 //!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
 //!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
 //!     [--lane-min-entries N] [--lane16-min-reuse N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
@@ -29,6 +29,10 @@
 //! the same for `crate::grobner::sigf4::SignatureTuning::shared_coefficients` and
 //! `SigF4Options::shared_coefficients`. `--packed-keys` (#1569, the `sig` arm only) sets
 //! `SigF4Options::packed_keys`, the symbolic stage's packed monomial keys; the basis is unchanged.
+//! `--wall-s` is the engine's own budget, which it checks between batches. `--wall-grace-s`
+//! (#1870, default 10) bounds what one batch can add: that long past the wall the harness prints
+//! a `status` "stopped" reply with a `TimeBudgetExceeded` error and `stopped_by` "harness", and
+//! exits 0. That reply has no statistics; an engine stop inside the grace keeps its own.
 //! `--require-pinned` (#1729) fails the launch unless the process's affinity mask holds exactly
 //! `--workers` CPUs; the mask is recorded as `affinity` either way (null off Linux).
 //! `--table-prefetch` (#1410, the `sig` arm only) sets `SigF4Options::table_prefetch`: `rolling:D`
@@ -252,6 +256,8 @@ struct Args {
     /// `--require-pinned` (#1729): the affinity mask must hold exactly `workers` CPUs.
     require_pinned: bool,
     wall: Duration,
+    /// `--wall-grace-s` (#1870): how far past `wall` the harness waits for the engine's own stop.
+    wall_grace: Duration,
     stages: bool,
     /// `--lane31` or `--no-lane31`; `None` keeps the library defaults.
     lane31: Option<bool>,
@@ -378,6 +384,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         workers: 1,
         require_pinned: false,
         wall: Duration::from_secs(300),
+        wall_grace: Duration::from_secs(10),
         stages: false,
         lane31: None,
         lane64: None,
@@ -439,6 +446,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--engine" => a.engine = value()?,
             "--workers" => a.workers = value()?.parse().map_err(|_| "--workers")?,
             "--wall-s" => a.wall = Duration::from_secs(value()?.parse().map_err(|_| "--wall-s")?),
+            "--wall-grace-s" => {
+                a.wall_grace = Duration::from_secs(value()?.parse().map_err(|_| "--wall-grace-s")?)
+            }
             "--require-pinned" => a.require_pinned = true,
             "--stages" => a.stages = true,
             "--seed" => a.seed = Some(value()?.parse().map_err(|_| "--seed")?),
@@ -2044,6 +2054,35 @@ fn pinning_problem(workers: usize, affinity: Option<&str>) -> Option<String> {
     }
 }
 
+/// The reply when the engine has not returned `grace` past `wall` (#1870). The error has the
+/// engines' `TimeBudgetExceeded` name, which is what `tools/bench-job` classifies a time stop by.
+fn overdue_fields(wall: Duration, grace: Duration, elapsed: Duration) -> Vec<(&'static str, Json)> {
+    let error = format!(
+        "TimeBudgetExceeded {{ elapsed_millis: {}, budget_millis: {}, grace_millis: {} }}",
+        elapsed.as_millis(),
+        wall.as_millis(),
+        grace.as_millis()
+    );
+    vec![
+        ("status", Json::string("stopped")),
+        ("error", Json::string(error)),
+        ("stopped_by", Json::string("harness")),
+    ]
+}
+
+/// Whether the work signalled, or dropped its sender, inside `limit`.
+fn finished_within(finished: &std::sync::mpsc::Receiver<()>, limit: Duration) -> bool {
+    !matches!(
+        finished.recv_timeout(limit),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+    )
+}
+
+/// True for the first caller only: the engine's reply and the harness's stop race for one line.
+fn claim_reply(replied: &std::sync::atomic::AtomicBool) -> bool {
+    !replied.swap(true, std::sync::atomic::Ordering::SeqCst)
+}
+
 fn main() {
     let started = Instant::now();
     let raw: Vec<String> = std::env::args().skip(1).collect();
@@ -2087,6 +2126,23 @@ fn main() {
         ("table_prefetch", Json::string(&args.table_prefetch)),
         ("narrow_columns", Json::Bool(args.narrow_columns)),
     ];
+    // The engines check their wall between batches, and one batch can outlast any grace (#1870,
+    // #1841). The bound from outside is this thread: past `wall + wall_grace` it prints a typed
+    // stop and ends the process, so the record never has to tell a kill from a late stop.
+    let replied = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (done, finished) = std::sync::mpsc::channel::<()>();
+    {
+        let (replied, mut fields) = (std::sync::Arc::clone(&replied), fields.clone());
+        let (wall, grace, clock) = (args.wall, args.wall_grace, Instant::now());
+        std::thread::spawn(move || {
+            if finished_within(&finished, wall + grace) || !claim_reply(&replied) {
+                return;
+            }
+            fields.extend(overdue_fields(wall, grace, clock.elapsed()));
+            print_reply(fields, started);
+            std::process::exit(0);
+        });
+    }
     match solve(&record, &args) {
         Ok(solved) => fields.extend(solved),
         Err(e) => {
@@ -2094,6 +2150,17 @@ fn main() {
             fields.push(("error", Json::string(format!("Unsupported: {e}"))));
         }
     }
+    if !claim_reply(&replied) {
+        // The harness's stop is being printed; its `exit` ends this thread.
+        loop {
+            std::thread::park();
+        }
+    }
+    drop(done);
+    print_reply(fields, started);
+}
+
+fn print_reply(mut fields: Vec<(&'static str, Json)>, started: Instant) {
     fields.push((
         "peak_rss_bytes",
         peak_resident_bytes().map(Json::int).unwrap_or(Json::Null),
@@ -2120,6 +2187,54 @@ mod tests {
         "variables":["x1","x2"],"normalized_input_digest":"d",
         "equations":[[{"exponents":[2,0],"coefficient":["3"]},{"exponents":[0,1],"coefficient":["1"]}],
                      [{"exponents":[0,2],"coefficient":["1"]},{"exponents":[0,0],"coefficient":["2147483646"]}]]}]"#;
+
+    /// The engine gets ten seconds past its wall unless `--wall-grace-s` states another grace.
+    #[test]
+    fn the_wall_grace_is_ten_seconds_unless_stated() {
+        assert_eq!(args(&[]).unwrap().wall_grace, Duration::from_secs(10));
+        let stated = args(&["--wall-grace-s", "3"]).unwrap();
+        assert_eq!(stated.wall_grace, Duration::from_secs(3));
+        assert!(args(&["--wall-grace-s", "soon"]).is_err());
+    }
+
+    /// The harness's own stop is a typed time stop that names the harness and both budgets.
+    #[test]
+    fn an_overdue_reply_is_a_typed_time_stop() {
+        let out = overdue_fields(
+            Duration::from_secs(70),
+            Duration::from_secs(10),
+            Duration::from_millis(80_250),
+        );
+        assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"stopped\"");
+        assert_eq!(
+            field_of(&out, "error").unwrap().to_json(),
+            "\"TimeBudgetExceeded { elapsed_millis: 80250, budget_millis: 70000, \
+             grace_millis: 10000 }\""
+        );
+        assert_eq!(
+            field_of(&out, "stopped_by").unwrap().to_json(),
+            "\"harness\""
+        );
+    }
+
+    /// Work that signals inside the limit is finished; silence past the limit is overdue.
+    #[test]
+    fn work_is_overdue_only_when_nothing_arrives_inside_the_limit() {
+        let (done, finished) = std::sync::mpsc::channel::<()>();
+        assert!(!finished_within(&finished, Duration::from_millis(20)));
+        done.send(()).unwrap();
+        assert!(finished_within(&finished, Duration::from_secs(60)));
+        drop(done);
+        assert!(finished_within(&finished, Duration::from_secs(60)));
+    }
+
+    /// Only the first of the engine's reply and the harness's stop is printed.
+    #[test]
+    fn only_the_first_reply_is_claimed() {
+        let replied = std::sync::atomic::AtomicBool::new(false);
+        assert!(claim_reply(&replied));
+        assert!(!claim_reply(&replied));
+    }
 
     /// Arguments are validated: unknown engines, zero workers and missing inputs are refused.
     #[test]
@@ -3163,16 +3278,17 @@ mod tests {
         ] {
             let set = fglm_options(&args(&["--task", "lex", "--conversion", flag]).unwrap());
             assert_eq!(set.conversion_strategy, strategy);
-            assert_eq!(set.dense_operator_rule, DenseOperatorRule::QuarterDense);
+            // The library default since #1835.
+            assert_eq!(set.dense_operator_rule, DenseOperatorRule::OperationCount);
         }
-        let set = fglm_options(&args(&["--dense-operator-rule", "operations"]).unwrap());
-        assert_eq!(set.dense_operator_rule, DenseOperatorRule::OperationCount);
+        let set = fglm_options(&args(&["--dense-operator-rule", "quarter"]).unwrap());
+        assert_eq!(set.dense_operator_rule, DenseOperatorRule::QuarterDense);
         assert_eq!(
-            set.with_dense_operator_rule(DenseOperatorRule::QuarterDense),
+            set.with_dense_operator_rule(DenseOperatorRule::OperationCount),
             FglmOptions::default()
         );
-        let quarter = fglm_options(&args(&["--dense-operator-rule", "quarter"]).unwrap());
-        assert_eq!(quarter, FglmOptions::default());
+        let operations = fglm_options(&args(&["--dense-operator-rule", "operations"]).unwrap());
+        assert_eq!(operations, FglmOptions::default());
         assert!(args(&["--conversion", "fast"]).is_err());
         assert!(args(&["--dense-operator-rule", "half"]).is_err());
     }
@@ -3371,6 +3487,7 @@ mod tests {
                     workers: 1,
                     require_pinned: false,
                     wall: Duration::from_secs(10),
+                    wall_grace: Duration::from_secs(10),
                     stages: false,
                     lane31: None,
                     lane64: None,
