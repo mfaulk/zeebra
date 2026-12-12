@@ -107,7 +107,7 @@ pub struct SignatureTuning {
     /// sparse cubic input to the shipping F4 at every worker count
     /// ([`ShippingReason::SparseCubic`](dispatch::ShippingReason::SparseCubic)). On Poseidon2 at
     /// KoalaBear, whose S-box is cubic, conventional F4 took the basis three times faster than
-    /// the signature engine at eight workers and 1.5-1.8 times slower at one; on the coupled AIR
+    /// the signature engine at eight workers and 1.5-1.9 times slower at one; on the coupled AIR
     /// chain the signature engine did not finish at any count. The basis is unchanged. On by
     /// default since #1895.
     pub sparse_cubic: bool,

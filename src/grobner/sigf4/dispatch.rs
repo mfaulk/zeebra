@@ -121,7 +121,7 @@ pub const SIGNATURE_SPARSE_CUBIC_MIN_DEGREE: u64 = 3;
 /// #1878: the fewest workers at which [`DispatchFeatures::sparse_cubic`] sends an input to the
 /// shipping F4. One since #1895; it was two. The two families read disagree at one worker and no
 /// feature read separates them, so the floor takes the bounded loss. On Poseidon2 R_P = 2-4 at
-/// KoalaBear conventional F4 takes the basis 1.5-1.8 times longer than the signature engine at one
+/// KoalaBear conventional F4 takes the basis 1.5-1.9 times longer than the signature engine at one
 /// worker and is faster from two, three times so at eight. On the coupled AIR chain at BabyBear
 /// the signature engine does not finish at any worker count where conventional F4 takes seconds
 /// (`docs/research/1855-grobx-air-chain.md`).
