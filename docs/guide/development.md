@@ -283,8 +283,9 @@ ordering and validates the critical-pair queue each batch; optimized tests do no
 CI sets `CARGO_PROFILE_DEV_DEBUG=0` for every job. The hosted runner has 16 GB, and the one rustc
 that compiles the library's debug test harness peaks above that with the manifest's line tables:
 the runner is shut down mid-compile and the job ends with exit code 143 and no test output (#1547).
-A panic message keeps its `file:line`; only backtrace frames lose theirs. A job that ends that way
-again is the harness having grown, not a flaky runner: measure the compile with
+A panic message keeps its `file:line`; only backtrace frames lose theirs. The nightly optimized
+build runs with `-j2` for the same reason. A job that ends that way again, or sits in its build
+step past an hour, is the harness having grown, not a flaky runner: measure the compile with
 `/usr/bin/time -v cargo test --lib --no-run -j4` before retrying it.
 
 Both test jobs select `--tests`: the library, binary, integration tests and the examples marked
