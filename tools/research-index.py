@@ -138,7 +138,8 @@ def build(root):
             out.append(f'| {label} | [{plain(title)}](../{name}) | {status} |')
         out.append('')
 
-    out += [f'## Notes ({len(notes)})', '', '| Note | Issues | Verdict | Status |', '|---|---|---|---|']
+    # No count here: two merges that each add a row leave a counted header one short (#1856).
+    out += ['## Notes', '', '| Note | Issues | Verdict | Status |', '|---|---|---|---|']
     names = set()
     for path in notes:
         names.add(path.name)

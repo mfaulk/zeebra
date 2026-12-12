@@ -944,6 +944,14 @@ shared runners mean nothing. Performance campaigns stay local.
 (every attempt has an outcome, failures included), 3 refused (binary or input hash mismatch, or the
 journal's aggregate budget), 4 cancelled, 75 already running, 64 a usage or manifest error.
 
+**`run.limits.aggregate_wall_seconds` is charged ahead, by the cap (#1856).** Before each attempt
+the runner adds one attempt's cap (`wall_seconds` + `kill_after_seconds`, default 60) to the child
+wall spent so far. If the sum passes the budget the job stops there as `failed` with
+`stop=aggregate-wall`, and it cannot be resumed. So the budget is not "the wall the job may
+spend": a 1,200 s budget with an 1,800 s attempt cap runs nothing. Size it as the wall you expect
+plus one full cap; `submit` refuses a budget under a single cap. Left out, it is every attempt at
+its cap.
+
 **Draining the queue unattended (#1563).** `drain` runs queued jobs so that an agent can submit
 one and leave:
 
