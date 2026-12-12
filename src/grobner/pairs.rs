@@ -944,9 +944,25 @@ impl<const N: usize> PairQueue<N> {
             }
 
             let lcm = Monomial::lcm(&lead_h, &leads[existing]);
-            let blocked = ((existing + 1)..added)
-                .chain(accepted.iter().copied())
-                .any(|other| divides(&Monomial::lcm(&lead_h, &leads[other]), &lcm));
+            // Two plain loops, not one chained `any`: the chain's closure was compiled out of
+            // line by an unrelated change elsewhere in the crate, which made this loop 3.8 times
+            // slower and an eight-worker run 15% slower (#1867).
+            let blocks = |other: usize| divides(&Monomial::lcm(&lead_h, &leads[other]), &lcm);
+            let mut blocked = false;
+            for other in (existing + 1)..added {
+                if blocks(other) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if !blocked {
+                for &other in &accepted {
+                    if blocks(other) {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
 
             if blocked {
                 counts.gebauer_moller += 1;
