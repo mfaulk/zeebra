@@ -326,3 +326,9 @@ warmer than the engine's; and a window is a subset of a band's reads, not the wh
 ## Reproduce
 
 See [`research/1606-band-census/README.md`](../../research/1606-band-census/README.md).
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`, `research-band-census`) left the tree
+in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure that
+needs one.

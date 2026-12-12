@@ -45,3 +45,9 @@ From Noon-9 to Noon-10, peak matrix rows grew 4.76×, entries examined by the re
 ## Workstation follow-up
 
 Use the #1442 manifest's discovery tier for Noon-11 and selected tier for Noon-12, after the first rung confirms the intended growth. The original issue requires explicit row, column, and live budgets as well as the outer process cap. Keep the default refusal as a separate observation. A reserved Noon-11 completion and a Noon-12 completion or typed stop with its binding stage and limit are still needed. Then append the two rungs to the growth table and confirm the largest completed rung over Mersenne31. [Issue #1446](https://github.com/mfaulk/zeebra/issues/1446)
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`, `research-sigf4-usage`) left the tree
+in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure that
+needs one.

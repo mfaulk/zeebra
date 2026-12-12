@@ -324,3 +324,8 @@ predicted speedup.
   equivalents on other rows, are sampled and not counted.
 - **Eco-14's and Chandrasekhar-H 14's `R`** stay as #1163 left them: 1.14 under raised limits and
   incomplete.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

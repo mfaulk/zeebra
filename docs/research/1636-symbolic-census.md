@@ -293,3 +293,9 @@ Its tests: the hooks on a hand-built batch; Katsura-7 against the engine's own t
 targets, reducer rows, one search and one first sighting a column, a round's searches equal to
 the round before's first sightings); and in `m34_matrix`, the basis digest with and without the
 census and the census equal at one and four workers.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`, `research-symbolic-census`) left the
+tree in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure
+that needs one.

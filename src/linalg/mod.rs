@@ -18,21 +18,14 @@
 //! `Backend` chooses among sparse, dense and adaptive only. Which lane, the GF(2) path and the
 //! worker count are chosen by the engines in `grobner::f4` and `grobner::sigf4`, not here.
 //!
-//! Not production: `blocked` is a prototype no engine calls, and `selective`, `work` and `multirow`
-//! are research instruments behind their features.
+//! Not production: `blocked` is a prototype no engine calls, and `selective` and `work` are
+//! research instruments behind their features.
 
 pub mod blocked;
 pub mod concurrent;
 mod crout;
 pub mod dense;
 pub mod echelon;
-#[cfg(feature = "research-multirow")]
-pub mod multirow {
-    //! Research-only multirow sparse pivot reuse (#715); not a production path.
-    pub use super::dense::band::{
-        census, mode, take_census, with_mode, Census, MatrixCensus, Mode,
-    };
-}
 mod gauss_jordan;
 pub mod gf2;
 pub mod lane;

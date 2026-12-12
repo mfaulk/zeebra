@@ -125,3 +125,8 @@ Four builds exceeded the ten-minute budget beside other sessions' compiles: the 
 ## 9. The instrument is retired
 
 `sigf4::team_idle`, its marks in the signature route's stages and in `util::team`, the `research-team-idle` feature, `m34_matrix --team-idle`, the nightly set and the guide's section leave `main` with this note's pull request (#1873). The last commit that carries them is `d3a2bfdb` (tag `measured/1806-pairs-team`), which also carries the build; on `main`, the parent of #1873's merge. `research/1798-team-idle/table.py` and its test stay, since they read committed records. #1874's read does not need the instrument: its gate is a call time, and the bookkeeping clock is in every `--stages` reply.
+
+## Instrument retired
+
+The research features this note names (`research-stage-census`) left the tree in #1303. `6f22e1e7`
+is the last commit that carried it; build from there to rerun a figure that needs one.

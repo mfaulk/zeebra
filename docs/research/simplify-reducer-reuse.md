@@ -438,3 +438,8 @@ defaults and the signature engine, over the M29 pinned rows and #1030's dense qu
   Before any §6.2 step 2 arm, the gate should be the counterfactual product census
   (`--features research-reuse`, `examples/reuse_census.rs`), not recurrence. §6.1 now says so
   (#1069).
+
+## Instrument retired
+
+The research features this note names (`research-reuse`) left the tree in #1303. `6f22e1e7` is the
+last commit that carried it; build from there to rerun a figure that needs one.

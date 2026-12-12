@@ -338,3 +338,9 @@ P's build (#1641) is entered. The count says nothing about its adoption gate, wh
 ## Reproduce
 
 See [`research/1654-cascade-band-census/README.md`](../../research/1654-cascade-band-census/README.md).
+
+## Instrument retired
+
+The research features this note names (`research-lane-census`, `research-abandon-census`,
+`research-cascade-census`) left the tree in #1303. `6f22e1e7` is the last commit that carried them;
+build from there to rerun a figure that needs one.

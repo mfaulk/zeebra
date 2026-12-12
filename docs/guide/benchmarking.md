@@ -1996,57 +1996,28 @@ lock so the high-water mark belongs to that row. Both policies use the same 1000
 F4 limits, RNG seed 417, and other default budgets. See
 [the measurement protocol](../research/classify-before-lex.md) for pinned commands and results.
 
-### Multirow pivot reuse (#715)
+### Retired instruments (#715, #1031, #1198)
 
-`mq10_profile --multirow=single|band4|lanes4`, built with `--features research-multirow`, runs the
-shipped F4 route with the forward pass in the production single-row loop, four-row bands with
-separate scalar lanes, or four interleaved lanes, and reports the band census (pivot reads against
-applications, sharing width, partial bands, scratch). `tools/external/multirow-study.py` runs the
-three arms plus a feature-absent control under the benchmark lock and verifies every basis against
-the retained references. The [report](../research/multirow-reuse.md) rejects integration and defers
-an explicit SIMD kernel. Checks:
+Three studies' instruments left the tree in #1303; `6f22e1e7` is the last commit that carried
+them, and each report names its own measured commit.
+
+- **Multirow pivot reuse (#715):** `mq10_profile --multirow`, the `research-multirow` feature and
+  `tools/external/multirow-study.py`. The [report](../research/multirow-reuse.md) rejects
+  integration and defers an explicit SIMD kernel.
+- **Reduced-multiple reuse census (#1031):** `reuse_census --census` and `grobner::reuse_census`
+  under `research-reuse`. The [report](../research/reduced-multiple-reuse-census.md) marks #809's
+  reopen conditions and retains the defer. `reuse_census` itself remains as the timed arm and
+  #1075's `--adjacent` runner, built with `--features research-sigf4`.
+- **Irreducible-column count for a dense tail store (#1198):** `reuse_census --tail-store` and
+  `sigf4::tail_store`. The [report](../research/irreducible-tail-store.md) declines the
+  M4GB-style store and files #1240.
+
+The committed records still render their tables; `tools/ci-research.sh default` checks them:
 
 ```sh
-cargo test --features research-multirow --lib linalg::dense::band
-python3 tools/test/multirow-study-test.py
 python3 research/multirow-reuse/summarize.py
-```
-
-### Reduced-multiple reuse census (#1031)
-
-`reuse_census --row <row> --engine f4|sigf4 [--census]`, built with `--features research-reuse`,
-runs the conventional F4 defaults or the signature engine at one worker on a pinned M29 row or a
-generated dense quadratic row (`dmq-n<N>-m<M>-<field>-s<S>[-u]`). With `--census` every batch is
-replayed by `grobner::reuse_census` as built, fully tail-reduced and hit-only tail-reduced, beside
-the cross-batch key ledger. That run is untimed. Without `--census` it is the timed arm; build it
-with `--features research-sigf4` for a binary with no census code at all.
-`research/1031-reuse-census/run.sh` runs both modes over `rows.txt`. The
-[report](../research/reduced-multiple-reuse-census.md) marks #809's reopen conditions and retains
-the defer. Checks:
-
-```sh
-cargo test --features research-reuse --lib grobner::reuse_census
-cargo test --features research-reuse --example reuse_census
 python3 research/1031-reuse-census/summarize.py research/1031-reuse-census/runs.jsonl.gz \
   | diff - research/1031-reuse-census/tables.md
-```
-
-### Irreducible-column count for a dense tail store (#1198)
-
-`reuse_census --row <row> --engine sigf4 --tail-store [--lane]`, built with
-`--features research-reuse`, records per batch of the signature engine the columns no basis lead
-divides, the cells of a dense row store over them against the sparse entries built, the distinct
-reducer multiples, the engine's live-byte peak, and the stored basis tails each new lead makes
-reducible (`sigf4::tail_store`). It reduces nothing and the basis is unchanged; the run is
-untimed. `--lane` turns on the small-prime and 31-bit lanes on every batch; without it both are off. Dense rows now go up to
-n = 18 (`dmq-n16-…`, `dmq-n18-…`). `research/1198-irreducible-tail-store/run.sh` runs `rows.txt`;
-a row named `<row>+lane` runs with the lanes. The
-[report](../research/irreducible-tail-store.md) declines the M4GB-style store and files #1240.
-Checks:
-
-```sh
-cargo test --features research-reuse --lib grobner::sigf4::tail_store
-cargo test --features research-reuse --lib grobner::sigf4::tests::test_tail_store
 python3 research/1198-irreducible-tail-store/summarize.py \
   | diff - research/1198-irreducible-tail-store/tables.md
 ```

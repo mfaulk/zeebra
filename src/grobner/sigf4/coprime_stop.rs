@@ -123,7 +123,7 @@ impl<const N: usize> Eq for Key<N> {}
 type Row<const N: usize, F> = (u64, Monomial<N>, Vec<(Monomial<N>, F)>);
 
 /// Top-reduction by at most `N` monic elements, the dividing one with the fewest terms each time:
-/// the rule, and so the product count, of #946's census (`early_stop.rs`).
+/// the rule, and so the product count, of #946's census.
 struct Reducer<const N: usize, F: FiniteField> {
     order: MonomialOrder,
     rows: Vec<Row<N, F>>,

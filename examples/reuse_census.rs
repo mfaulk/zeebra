@@ -1,23 +1,16 @@
-//! #1031's reduced-multiple reuse census: one fresh-process run of the conventional F4 defaults or
-//! the signature engine, at one worker, on a pinned M29 row or a generated dense quadratic system.
+//! One fresh-process run of the conventional F4 defaults or the signature engine, at one worker,
+//! on a pinned M29 row or a generated dense quadratic system. It was #1031's reuse census; the
+//! census left with its study (#1303) and the timed arms and #1075's buffer remain.
 //!
-//! cargo run --release --features research-reuse --example reuse_census -- \
+//! cargo run --release --features research-sigf4 --example reuse_census -- \
 //!     --row eco12-wide64|katsura11-m31|mq10-32003|mq10-m31|mq11-goldilocks|dmq-n<N>-m<M>-<field>-s<S>[-u]
-//!     --engine f4|sigf4 [--census] [--tail-store] [--lane] [--stages]
+//!     --engine f4|sigf4 [--lane] [--stages]
 //!     [--adjacent off|count|reuse|flat|flat-count|flat-gated] [--wall-s 180]
 //!
-//! Without `--census` the run is the timed arm: the engine as it ships at one worker (`--stages` adds
-//! the conventional engine's stage clocks, which cost it a few percent). With `--census`
-//! (`--features research-reuse`) every batch is replayed by `grobner::reuse_census`; that run is
-//! untimed. Both report `basis_sha256`, which must agree.
-//!
-//! `--tail-store` (`--features research-reuse`, signature engine only) is #1198's count: per batch,
-//! the columns no basis lead divides, the cells of a dense tail store over them against the sparse
-//! entries built, and the stored tails each new lead invalidates. It reduces nothing and changes
-//! no row, but the run is untimed. Its record is `tail_store` in the report, with the byte sizes
-//! of one sparse entry and one coefficient. `--lane` (signature engine only) turns on the
-//! small-prime and 31-bit lanes on every batch, which change what a batch holds and no row;
-//! without it both are off.
+//! The run is the engine as it ships at one worker (`--stages` adds the conventional engine's
+//! stage clocks, which cost it a few percent). It reports `basis_sha256`, which must agree between
+//! engines. `--lane` (signature engine only) turns on the small-prime and 31-bit lanes on every
+//! batch, which change what a batch holds and no row; without it both are off.
 //!
 //! `--adjacent` (`--features research-adjacent`, signature engine only) is #1075's previous-batch
 //! buffer of run-wide monomial ids: `count` keeps it and counts its hits, `reuse` serves them, and
@@ -29,14 +22,10 @@
 //! `zb-col-grid-5x5@p31` record of `research/m34-structural-corpus/catalog.json`. `flat-gated` is the
 //! flat buffer behind its hit-rate gate (`AdjacentMode::FlatGated`).
 //!
-//! With `--census` the report's `reuse.summary.store` is #1197's store ledger: eager against lazy
-//! updates of a never-evicting store of the tail-reduced multiples (`grobner::reuse_census`).
-//!
 //! `dmq-n<N>-m<M>-<field>-s<S>` is #1030's dense quadratic cohort: `M` equations in `N` variables
 //! over `gf31`, `gf32003`, `m31` (2^31-1) or `p64` (2^64-59), each of the 1 + N + N(N+1)/2 monomials
 //! of degree at most two present with probability one half under support seed `S`, coefficients
 //! uniform and nonzero, and a planted point; `-u` drops the plant.
-#![cfg_attr(not(feature = "research-reuse"), allow(unused))]
 
 use std::time::{Duration, Instant};
 use zeebra::{
@@ -82,8 +71,6 @@ enum Engine {
 struct Args {
     row: String,
     engine: Engine,
-    census: bool,
-    tail_store: bool,
     lane: bool,
     stages: bool,
     adjacent: Adjacent,
@@ -135,8 +122,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut parsed = Args {
         row: String::new(),
         engine: Engine::F4,
-        census: false,
-        tail_store: false,
         lane: false,
         stages: false,
         adjacent: Adjacent::Off,
@@ -156,8 +141,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                     other => return Err(format!("unknown engine {other}")),
                 })
             }
-            "--census" => parsed.census = true,
-            "--tail-store" => parsed.tail_store = true,
             "--lane" => parsed.lane = true,
             "--stages" => parsed.stages = true,
             "--adjacent" => {
@@ -187,31 +170,17 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--row must be one of {PINNED:?} or dmq-n<N>-m<M>-<field>-s<S>[-u] with N in {SIZES:?}"
         ));
     }
-    if parsed.census && !cfg!(feature = "research-reuse") {
-        return Err("--census needs --features research-reuse".into());
-    }
     if let Some(mode) = adjacent {
         if !cfg!(feature = "research-adjacent") {
             return Err("--adjacent needs --features research-adjacent".into());
         }
-        if parsed.engine != Engine::SigF4 || parsed.census {
+        if parsed.engine != Engine::SigF4 {
             return Err("--adjacent is a timed signature-engine run".into());
         }
         parsed.adjacent = mode;
     }
-    if parsed.tail_store {
-        if !cfg!(feature = "research-reuse") {
-            return Err("--tail-store needs --features research-reuse".into());
-        }
-        if parsed.engine != Engine::SigF4 || parsed.stages || adjacent.is_some() {
-            return Err("--tail-store is an untimed signature-engine run".into());
-        }
-    }
     if parsed.lane && parsed.engine != Engine::SigF4 {
         return Err("--lane is a signature-engine option".into());
-    }
-    if parsed.census && parsed.stages {
-        return Err("--stages times a run; --census runs are untimed".into());
     }
     Ok(parsed)
 }
@@ -446,12 +415,6 @@ fn f4_options(args: &Args) -> F4Options {
             symbolic: ParallelSymbolic::Serial,
         };
         options.reduction = F4Reduction {
-            #[cfg(feature = "research-reuse")]
-            reducer_cache: if args.census {
-                zeebra::grobner::CacheMode::Count
-            } else {
-                zeebra::grobner::CacheMode::Off
-            },
             ..F4Reduction::conventional()
         };
     })
@@ -466,14 +429,6 @@ fn sig_options(args: &Args) -> SigF4Options {
         };
         options.max_wall_time = Some(args.wall);
         options.small_prime_lane = args.lane;
-        #[cfg(feature = "research-reuse")]
-        {
-            options.research.reuse_census = args.census;
-        }
-        #[cfg(feature = "research-reuse")]
-        {
-            options.research.tail_store_census = args.tail_store;
-        }
         #[cfg(feature = "research-adjacent")]
         {
             options.research.adjacent = match args.adjacent {
@@ -488,83 +443,6 @@ fn sig_options(args: &Args) -> SigF4Options {
     })
 }
 
-#[cfg(feature = "research-reuse")]
-fn ledger_json(work: &zeebra::linalg::work::WorkReport) -> Json {
-    let phase = |backward: bool| -> (usize, usize, usize) {
-        work.batches.iter().fold((0, 0, 0), |(a, p, r), b| {
-            let w = if backward { &b.backward } else { &b.forward };
-            (
-                a + w.pivot_applications,
-                p + w.coefficient_products,
-                r + w.reducer_target_operations,
-            )
-        })
-    };
-    let (fa, fp, fr) = phase(false);
-    let (ba, bp, br) = phase(true);
-    Json::object([
-        ("forward_applications", Json::size(fa)),
-        ("forward_products", Json::size(fp)),
-        ("forward_reducer_target_operations", Json::size(fr)),
-        ("backward_applications", Json::size(ba)),
-        ("backward_products", Json::size(bp)),
-        ("backward_reducer_target_operations", Json::size(br)),
-        (
-            "batch_forward_products",
-            Json::Array(
-                work.batches
-                    .iter()
-                    .map(|b| Json::size(b.forward.coefficient_products))
-                    .collect(),
-            ),
-        ),
-    ])
-}
-
-type Outcome<const N: usize, F> = (
-    Result<Vec<MultivariatePolynomial<N, F>>, String>,
-    Json,
-    Json,
-    Json,
-);
-
-/// The conventional census run: the batch observer inside the serial work ledger.
-#[cfg(feature = "research-reuse")]
-fn f4_census<const N: usize, F: FiniteField>(
-    system: &[MultivariatePolynomial<N, F>],
-    options: &F4Options,
-    bytes_per_term: usize,
-) -> Outcome<N, F> {
-    let mut observer = zeebra::grobner::reuse_census::F4Census::<N>::new();
-    let (result, work) = zeebra::linalg::work::measure(|| {
-        zeebra::grobner::f4_observed(system, ORDER, options, &mut observer)
-    });
-    let (result, stats) = match result {
-        Ok((basis, stats)) => (Ok(basis), Some(stats)),
-        Err(e) => (Err(e.to_string()), None),
-    };
-    let reused = stats.as_ref().map(|s| s.reducer_rows_reused);
-    let census = &observer.census;
-    (
-        result,
-        f4_json(stats.as_ref(), reused),
-        Json::object([
-            ("summary", census.summary_json(bytes_per_term)),
-            ("batches", census.batches_json()),
-        ]),
-        ledger_json(&work),
-    )
-}
-
-#[cfg(not(feature = "research-reuse"))]
-fn f4_census<const N: usize, F: FiniteField>(
-    _: &[MultivariatePolynomial<N, F>],
-    _: &F4Options,
-    _: usize,
-) -> Outcome<N, F> {
-    unreachable!("parse_args refuses --census without research-reuse")
-}
-
 fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
     let names: [&str; N] = std::array::from_fn(|i| input.variables[i].as_str());
     let system: Vec<MultivariatePolynomial<N, F>> = input
@@ -572,60 +450,24 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
         .iter()
         .map(|s| MultivariatePolynomial::parse(s, names).expect("generator parses"))
         .collect();
-    let bytes_per_term = size_of::<Monomial<N>>() + size_of::<F>();
     let started = Instant::now();
     #[cfg_attr(not(feature = "research-adjacent"), allow(unused_mut))]
     let mut adjacent = Json::Null;
-    #[cfg_attr(not(feature = "research-reuse"), allow(unused_mut))]
-    let mut tail_store = Json::Null;
-    let (result, statistics, census, ledger) = match args.engine {
+    let (result, statistics) = match args.engine {
         Engine::F4 => {
-            let options = f4_options(args);
-            if args.census {
-                f4_census(&system, &options, bytes_per_term)
-            } else {
-                let (result, stats) = f4_reported(&system, ORDER, &options);
-                (
-                    result.map_err(|e| e.to_string()),
-                    f4_json(Some(&stats), None),
-                    Json::Null,
-                    Json::Null,
-                )
-            }
+            let (result, stats) = f4_reported(&system, ORDER, &f4_options(args));
+            (
+                result.map_err(|e| e.to_string()),
+                f4_json(Some(&stats), None),
+            )
         }
         Engine::SigF4 => {
             let (result, stats) = sig_f4_reported(&system, ORDER, &sig_options(args));
-            #[cfg(feature = "research-reuse")]
-            let census = stats
-                .reuse
-                .clone()
-                .map_or(Json::Null, |(summary, batches)| {
-                    Json::object([("summary", summary), ("batches", batches)])
-                });
-            #[cfg(not(feature = "research-reuse"))]
-            let census = Json::Null;
-            #[cfg(feature = "research-reuse")]
-            if args.tail_store {
-                tail_store = Json::object([
-                    ("entry_bytes", Json::size(size_of::<(u32, F)>())),
-                    ("coefficient_bytes", Json::size(size_of::<F>())),
-                    ("term_bytes", Json::size(bytes_per_term)),
-                    (
-                        "batches",
-                        Json::Array(stats.tail_store.iter().map(|b| b.json()).collect()),
-                    ),
-                ]);
-            }
             #[cfg(feature = "research-adjacent")]
             if args.adjacent != Adjacent::Off {
                 adjacent = Json::Array(stats.adjacent.iter().map(|b| b.json()).collect());
             }
-            (
-                result.map_err(|e| e.to_string()),
-                sig_json(&stats),
-                census,
-                Json::Null,
-            )
+            (result.map_err(|e| e.to_string()), sig_json(&stats))
         }
     };
     let elapsed = started.elapsed();
@@ -649,8 +491,6 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                 Engine::SigF4 => "sigf4",
             }),
         ),
-        ("census", Json::Bool(args.census)),
-        ("tail_store_census", Json::Bool(args.tail_store)),
         ("lane", Json::Bool(args.lane)),
         ("stages", Json::Bool(args.stages)),
         (
@@ -685,10 +525,7 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
             }),
         ),
         ("statistics", statistics),
-        ("ledger", ledger),
-        ("reuse", census),
         ("adjacent", adjacent),
-        ("tail_store", tail_store),
     ])
 }
 
@@ -821,17 +658,12 @@ mod tests {
         assert!(parse_dense("dmq-n10-m20-gf7-s0").is_none());
     }
 
-    // The engine is required, stage clocks and the census are exclusive, and rows are validated.
+    // The engine is required and rows are validated.
     #[test]
     fn arguments_are_validated() {
         assert!(args(&["--row", "mq10-32003"]).is_err());
         assert!(args(&["--row", "mq10-32003", "--engine", "f4"]).is_ok());
         assert!(args(&["--row", "katsura-11", "--engine", "f4"]).is_err());
-        assert!(args(&["--row", "mq10-m31", "--engine", "sigf4", "--census", "--stages"]).is_err());
-        assert_eq!(
-            args(&["--row", "mq10-m31", "--engine", "sigf4", "--census"]).is_ok(),
-            cfg!(feature = "research-reuse")
-        );
         let adjacent = |engine| {
             args(&[
                 "--row",
@@ -847,9 +679,6 @@ mod tests {
             cfg!(feature = "research-adjacent")
         );
         assert!(adjacent("f4").is_err());
-        let tail = |engine| args(&["--row", "mq10-m31", "--engine", engine, "--tail-store"]);
-        assert_eq!(tail("sigf4").is_ok(), cfg!(feature = "research-reuse"));
-        assert!(tail("f4").is_err());
         assert!(args(&["--row", "mq10-m31", "--engine", "f4", "--lane"]).is_err());
     }
 
@@ -875,9 +704,9 @@ mod tests {
         assert!(report.get("basis_elements").and_then(Json::as_int).unwrap() > 1);
     }
 
-    // Both engines return the same reduced basis, and the census changes neither.
+    // Both engines return the same reduced basis, with lanes and with each adjacent buffer.
     #[test]
-    fn engines_and_census_agree_on_the_basis() {
+    fn engines_agree_on_the_basis() {
         let row = "dmq-n6-m12-m31-s0";
         let digest = |list: &[&str]| {
             let shape = parse_dense(row).unwrap();
@@ -899,20 +728,6 @@ mod tests {
                 let list = ["--row", row, "--engine", "sigf4", "--adjacent", mode];
                 assert_eq!(digest(&list), reference);
             }
-        }
-        if cfg!(feature = "research-reuse") {
-            assert_eq!(
-                digest(&["--row", row, "--engine", "f4", "--census"]),
-                reference
-            );
-            assert_eq!(
-                digest(&["--row", row, "--engine", "sigf4", "--census"]),
-                reference
-            );
-            assert_eq!(
-                digest(&["--row", row, "--engine", "sigf4", "--tail-store"]),
-                reference
-            );
         }
     }
 }

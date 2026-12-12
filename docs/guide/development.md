@@ -270,8 +270,9 @@ the crate. So it leaves with its study.
 `python3 tools/check-research-features.py --online` asks GitHub for each owner's state and prints
 the audit as a table: exit 1 names every feature whose owners are all closed with no `Kept:` line,
 exit 2 means an issue could not be read, which is not a clean audit. Run it when closing a study
-issue and at milestone integration. It is not a CI gate yet: when the rule was written 15 of the
-19 features were past their issue, and #1303 is the audit that retires or justifies them.
+issue and at milestone integration. It is not a CI gate, since it reads GitHub. When the rule was
+written 15 of the 19 features were past their issue; #1303 retired 14 of them (last carried by
+`6f22e1e7`) and kept `research-zdd` for #1211, and the audit has been clean since.
 
 The suite runs under Nextest in debug on every code change and under `ci-release` nightly. Both
 matter: release arithmetic has `debug-assertions` and `overflow-checks` disabled. The nightly

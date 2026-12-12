@@ -216,3 +216,8 @@ python3 research/1198-irreducible-tail-store/summarize.py \
 - R. H. Makarim, M. Stevens, *M4GB: An Efficient Gröbner-Basis Algorithm*, ISSAC 2017.
 - M. Hauke, L. Lampret, R. Lüftenegger, C. Rechberger, *M5GB*, ePrint 2022/987.
   Neither was re-read for this note; what is used of them is #1030's and #1165's account.
+
+## Instrument retired
+
+The research features this note names (`research-reuse`) left the tree in #1303. `6f22e1e7` is the
+last commit that carried it; build from there to rerun a figure that needs one.

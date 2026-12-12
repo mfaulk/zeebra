@@ -14,18 +14,12 @@
 //! public and compiles its research knobs; the census and replay submodules have features of
 //! their own.
 
-#[cfg(feature = "research-abandon-census")]
-pub mod abandon_census;
 #[cfg(feature = "research-adjacent")]
 pub mod adjacent;
-#[cfg(feature = "research-band-census")]
-pub mod band_census;
 #[cfg(test)]
 mod capacity_tests;
 #[cfg(feature = "research-sigf4")]
 pub mod carry;
-#[cfg(feature = "research-cascade-census")]
-pub mod cascade_census;
 #[cfg(test)]
 mod cascade_tests;
 mod claim;
@@ -34,19 +28,11 @@ pub mod corpus;
 #[cfg(all(test, feature = "external-runners", not(feature = "research-sigf4")))]
 mod corpus;
 pub mod dispatch;
-#[cfg(feature = "research-sigf4-usage")]
-pub mod early_stop;
 mod engine;
 #[cfg(test)]
 mod equality_corpus;
 #[cfg(feature = "research-sigf4")]
 pub mod handover;
-#[cfg(feature = "research-lane-census")]
-pub mod lane_census;
-#[cfg(feature = "research-sigf4-usage")]
-pub mod past_lead;
-#[cfg(feature = "research-sigf4-replay")]
-pub mod replay;
 pub mod row_reuse;
 #[cfg(feature = "research-run-test")]
 pub mod row_sketch;
@@ -54,26 +40,10 @@ pub mod row_sketch;
 pub mod run_test;
 pub mod signature;
 pub mod sketch;
-#[cfg(feature = "research-stage-census")]
-pub mod stage_census;
-#[cfg(feature = "research-symbolic-census")]
-pub mod symbolic_census;
 mod symbolic_team;
 mod table;
-#[cfg(feature = "research-table-rounds")]
-pub mod table_rounds;
-#[cfg(feature = "research-table-rounds")]
-pub mod table_trace;
-#[cfg(feature = "research-reuse")]
-pub mod tail_store;
-#[cfg(feature = "research-sigf4-replay")]
-pub use engine::symbolic_replay;
 #[cfg(test)]
 mod tests;
-#[cfg(feature = "research-sigf4-usage")]
-pub mod usage;
-#[cfg(feature = "research-sigf4-variants")]
-pub mod variants;
 
 use std::time::Duration;
 
@@ -379,14 +349,6 @@ pub struct SignatureResearch {
     /// ([`carry`]). `None`, the default, runs the signature basis to completion.
     #[cfg(feature = "research-sigf4")]
     pub carry: Option<carry::Carry>,
-    /// #1031: census every serial batch's reducer reuse into [`SigF4Statistics::reuse`]. Replays
-    /// each elimination three times, so never on in a timed run.
-    #[cfg(feature = "research-reuse")]
-    pub reuse_census: bool,
-    /// #1198: count each batch's irreducible columns, the cells of a dense tail store over them
-    /// and the stored tails each new lead invalidates, into [`SigF4Statistics::tail_store`].
-    #[cfg(feature = "research-reuse")]
-    pub tail_store_census: bool,
     /// #1075: keep each batch's rows as run-wide monomial ids for the next batch, and count or
     /// serve the rows it repeats. Serial runs only.
     #[cfg(feature = "research-adjacent")]
@@ -404,18 +366,6 @@ pub struct SignatureResearch {
     /// in a timed run.
     #[cfg(feature = "research-run-test")]
     pub row_sketch: bool,
-    /// #1194: the module and rewrite order. Serial runs only; any other is refused with a
-    /// variant other than the default.
-    #[cfg(feature = "research-sigf4-variants")]
-    pub variant: variants::Variant,
-    /// #946: after the run, census when it could have stopped ([`early_stop`]) into
-    /// `usage.early_stop`, each side check capped at this many products.
-    #[cfg(feature = "research-sigf4-usage")]
-    pub early_stop: Option<u64>,
-    /// #1292: after the run, reduce the elements dominated at birth on past their leads
-    /// ([`past_lead`]) into `usage.past_lead`, each capped at this many products.
-    #[cfg(feature = "research-sigf4-usage")]
-    pub past_lead: Option<u64>,
     #[cfg(test)]
     pub(crate) adversary: Option<claim::Adversary>,
     /// The column-space interreduction's live-entry budget in place of the one
@@ -445,10 +395,6 @@ impl Default for SignatureResearch {
         Self {
             #[cfg(feature = "research-sigf4")]
             carry: None,
-            #[cfg(feature = "research-reuse")]
-            reuse_census: false,
-            #[cfg(feature = "research-reuse")]
-            tail_store_census: false,
             #[cfg(feature = "research-adjacent")]
             adjacent: adjacent::AdjacentMode::Off,
             #[cfg(feature = "research-adjacent")]
@@ -457,12 +403,6 @@ impl Default for SignatureResearch {
             run_test: None,
             #[cfg(feature = "research-run-test")]
             row_sketch: false,
-            #[cfg(feature = "research-sigf4-variants")]
-            variant: variants::Variant::default(),
-            #[cfg(feature = "research-sigf4-usage")]
-            early_stop: None,
-            #[cfg(feature = "research-sigf4-usage")]
-            past_lead: None,
             #[cfg(test)]
             adversary: None,
             #[cfg(any(test, feature = "research-sigf4"))]
@@ -779,25 +719,6 @@ pub struct SigF4Statistics {
     /// #1410: prefetch hints the monomial table issued.
     #[cfg(test)]
     pub(crate) table_prefetches: u64,
-    /// #1638: final interreduction and bookkeeping by part, with what each part's units wait on.
-    #[cfg(feature = "research-stage-census")]
-    pub stage_census: stage_census::StageCensus,
-    /// #1637: every batch the parallel cascade finished and the engine abandoned at a promotion.
-    #[cfg(feature = "research-abandon-census")]
-    pub abandoned: Vec<abandon_census::AbandonedBatch>,
-    /// #901's elimination split and glue clocks; collected only under `research-sigf4-split`.
-    #[cfg(feature = "research-sigf4-split")]
-    pub split: SplitLog,
-    /// #936's element-use counts and syzygy-store replay; collected only under
-    /// `research-sigf4-usage`.
-    #[cfg(feature = "research-sigf4-usage")]
-    pub usage: usage::UsageReport,
-    /// #1031's census as `(summary, batches)`, when [`SignatureResearch::reuse_census`] asked for it.
-    #[cfg(feature = "research-reuse")]
-    pub reuse: Option<(crate::util::Json, crate::util::Json)>,
-    /// #1198's per-batch count, when [`SignatureResearch::tail_store_census`] asked for it.
-    #[cfg(feature = "research-reuse")]
-    pub tail_store: Vec<tail_store::TailBatch>,
     /// What [`SignatureTuning::row_reuse`]'s buffer built, served and held; zero with it off.
     pub row_reuse: row_reuse::RowReuseStatistics,
     /// #1075's per-batch adjacent-round census, when [`SignatureResearch::adjacent`] asked for it.
@@ -889,99 +810,6 @@ pub struct PairWork {
     pub rewriter_calls: u64,
     pub rewriter_scanned: u64,
     pub rewriter_divisibility: u64,
-}
-
-/// One batch's elimination, split by pivot source. `reducer_*` is work against the batch's reducer
-/// block (design 2's parallel pass, plus reducer pivots met in the serial pass); `cascade_products`
-/// is work against earlier targets of the same batch, which no design yet parallelizes.
-#[cfg(feature = "research-sigf4-split")]
-#[derive(Clone, Debug, Default)]
-pub struct BatchSplit {
-    pub targets: usize,
-    pub reducers: usize,
-    pub columns: usize,
-    /// Nonzero entries of the batch matrix as built, targets and reducers.
-    pub entries: u64,
-    /// Column index and sparse-row construction before either pass.
-    pub setup: Duration,
-    pub parallel_pass: Duration,
-    pub serial_pass: Duration,
-    pub parallel_products: u64,
-    pub serial_reducer_products: u64,
-    pub cascade_products: u64,
-    /// Serial-pass targets that used at least one earlier-target pivot.
-    pub cascading_targets: usize,
-    /// #1567: the batch's signature degree, its targets that reduced to zero, and the elements it
-    /// added. Set once the batch settles.
-    pub degree: u64,
-    pub zero_rows: usize,
-    pub elements: usize,
-    /// #1639: targets the four-row band swept in this batch.
-    pub band_rows: usize,
-    /// #1639: the reducer block's nonzeros in lane form, and those of its sparse-stored rows:
-    /// what the band's entry rule reads. Zero for a batch outside the lane.
-    pub lane_nonzeros: u64,
-    pub lane_sparse_nonzeros: u64,
-}
-
-/// One batch's symbolic stage by component (#939). The split build unfuses multiplication from
-/// interning (products go to a scratch buffer first) and clocks every reducer lookup, so its
-/// symbolic total runs above the timed build's; `total` here is this build's own. The scratch
-/// buffer is the only thing it builds that shipping does not (#1576). The CPU and its
-/// `scaling_cur_freq` are read outside the clock, before and after.
-#[cfg(feature = "research-sigf4-split")]
-#[derive(Clone, Debug, Default)]
-pub struct SymbolicSplit {
-    pub reducer_search: Duration,
-    pub searches: u64,
-    pub multiply: Duration,
-    pub interning: Duration,
-    pub terms: u64,
-    pub column_sort: Duration,
-    pub total: Duration,
-    pub cpu: Option<usize>,
-    pub khz_before: Option<u64>,
-    pub khz_after: Option<u64>,
-}
-
-#[cfg(feature = "research-sigf4-split")]
-impl SymbolicSplit {
-    /// The CPU this thread runs on and that CPU's current frequency, from procfs and sysfs.
-    pub(crate) fn cpu_khz() -> (Option<usize>, Option<u64>) {
-        let cpu = std::fs::read_to_string("/proc/thread-self/stat")
-            .ok()
-            .and_then(|s| {
-                // Field 39 (processor), counted after the parenthesised command name.
-                let rest = &s[s.rfind(')')? + 2..];
-                rest.split_whitespace().nth(36)?.parse().ok()
-            });
-        let khz = cpu.and_then(|c: usize| {
-            let path = format!("/sys/devices/system/cpu/cpu{c}/cpufreq/scaling_cur_freq");
-            std::fs::read_to_string(path).ok()?.trim().parse().ok()
-        });
-        (cpu, khz)
-    }
-}
-
-#[cfg(feature = "research-sigf4-split")]
-#[derive(Clone, Debug, Default)]
-pub struct SplitLog {
-    pub batches: Vec<BatchSplit>,
-    pub symbolic: Vec<SymbolicSplit>,
-    /// Input normalization before the first batch.
-    pub inputs: Duration,
-    /// Converting the signature basis to polynomials, and dropping the engine.
-    pub materialize: Duration,
-    pub drop: Duration,
-    /// #970: products of each element-adding row, in insertion order; then the elements the
-    /// reduced basis drops (a lead another element also has, or one a smaller lead divides) and
-    /// the products their rows cost, beside those of the elements it keeps.
-    pub element_products: Vec<u64>,
-    /// Interreduction's minimal-basis selection alone, timed on a copy outside its stage clock.
-    pub minimal_selection: Duration,
-    pub redundant_elements: usize,
-    pub products_on_redundant_elements: u64,
-    pub products_on_kept_elements: u64,
 }
 
 /// The reduced Gröbner basis under a graded `order`, by the signature engine. Same contract as

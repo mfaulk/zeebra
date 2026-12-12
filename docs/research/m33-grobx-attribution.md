@@ -307,3 +307,8 @@ Gate A may name Katsura-11 (−13.2%) as its target row is an owner decision on 
 - **Instrumentation:** 80 net lines under `src/` and `examples/`, all under `research-sigf4-split`;
   the timed `sig` build compiles none of it. The research scripts add about 700 lines, outside the
   cap as #966 read it.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

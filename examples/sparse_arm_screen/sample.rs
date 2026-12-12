@@ -1,7 +1,7 @@
-//! Pivot samples for the screen: the file format, a capture from a real run, and the replay.
+//! Pivot samples for the screen: the file format and the replay.
 //!
-//! A sample is `sigf4::lane_census::SparseSample`: the 31-bit lane's sparse pivots of a run and,
-//! for each sampled target row, the order it applied them in. The file holds the same, after an
+//! A sample is the 31-bit lane's sparse pivots of a run and, for each sampled target row, the
+//! order it applied them in. The file holds the same, after an
 //! 8-byte magic and the prime, little-endian:
 //!
 //! ```text
@@ -142,72 +142,6 @@ impl Reader<'_> {
         }
         Err("a varint longer than five bytes".into())
     }
-}
-
-/// The families a sample can be captured from, at 2^31 - 1: `eco-N` and `katsura-N` in `N`
-/// variables, the corpus's names.
-#[cfg_attr(not(feature = "research-lane-census"), allow(dead_code))]
-pub const FAMILIES: [&str; 6] = [
-    "eco-10",
-    "eco-12",
-    "eco-13",
-    "katsura-10",
-    "katsura-11",
-    "katsura-12",
-];
-
-/// One serial signature run of `family` at 2^31 - 1 with the shipping options, counted, keeping
-/// the first `window` of every `every` sparse-arm applications up to `max_products` products
-/// (`lane_census::Sampling`), or `None` for an unknown family. Returns the sample and the run's
-/// sparse-arm products.
-#[cfg(feature = "research-lane-census")]
-pub fn capture(family: &str, every: u64, window: u64, max_products: u64) -> Option<(Sample, u64)> {
-    use zeebra::{
-        fields::Zp2147483647 as F,
-        grobner::{
-            benchmark_systems::{eco, katsura},
-            sigf4::{
-                lane_census::{finish_sampled, sample, start, Detail, Sampling},
-                sig_f4_reported, SigF4Options,
-            },
-        },
-        MonomialOrder, MultivariatePolynomial,
-    };
-    fn run<const N: usize>(
-        system: &[MultivariatePolynomial<N, F>],
-        sampling: Sampling,
-    ) -> (Sample, u64) {
-        start(Detail::Batches);
-        sample(sampling);
-        let options = (SigF4Options::default()).configured(|options| {
-            options.workers = 1;
-            options.parallel_cascade = false;
-        });
-        let (result, _) =
-            sig_f4_reported(system, MonomialOrder::GradedReverseLexicographic, &options);
-        let (census, sample) = finish_sampled();
-        result.expect("the run completes");
-        let sample = Sample {
-            p: super::kernels::M31,
-            pivots: sample.pivots,
-            rows: sample.rows,
-        };
-        (sample, census.sparse.products)
-    }
-    let sampling = Sampling {
-        every,
-        window,
-        max_products,
-    };
-    Some(match family {
-        "eco-10" => run(&eco::<10, F>(), sampling),
-        "eco-12" => run(&eco::<12, F>(), sampling),
-        "eco-13" => run(&eco::<13, F>(), sampling),
-        "katsura-10" => run(&katsura::<10, F>(), sampling),
-        "katsura-11" => run(&katsura::<11, F>(), sampling),
-        "katsura-12" => run(&katsura::<12, F>(), sampling),
-        _ => return None,
-    })
 }
 
 /// One pivot application of a replay.

@@ -176,3 +176,8 @@ Two things the counts add:
 ## 7. Reproduce
 
 See [`research/1414-lane-conversion-count/README.md`](../../research/1414-lane-conversion-count/README.md).
+
+## Instrument retired
+
+The research features this note names (`research-lane-census`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

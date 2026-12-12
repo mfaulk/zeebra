@@ -204,3 +204,8 @@ The full report is [`pinned/report.md`](../../research/1240-id-terms-default/pin
   dispatched attempts agree on batches, extents and digests.
 - **Research builds.** `research-sigf4` and `research-sigf4-replay` were tested after the flip.
   The other research feature sets run nightly and were not run here.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-replay`) left the tree in #1303. `6f22e1e7`
+is the last commit that carried it; build from there to rerun a figure that needs one.

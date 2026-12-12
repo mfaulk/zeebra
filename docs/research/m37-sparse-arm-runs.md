@@ -176,3 +176,8 @@ Segmented pivots at runs of 8 or more can therefore meet package B's adoption ru
 families at 2³¹ − 1) on at most one family. The rule as written is a go, so the prototype that
 #1438 listed as its steps 3–4 is filed as #1486, which states this bound. Whether to build it for
 Katsura alone is the orchestrator's decision, to be taken before any code.
+
+## Instrument retired
+
+The research features this note names (`research-lane-census`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

@@ -317,19 +317,6 @@ pub(crate) fn accumulated_row_echelon<F: FiniteField>(
 
     let mut pivot_of_column = PivotIndex::new(matrix.num_columns(), matrix.num_rows());
     let mut resident = initial_nonzeros;
-    #[cfg(feature = "research-multirow")]
-    if super::band::mode() != super::band::Mode::Single {
-        super::band::eliminate_from(
-            matrix,
-            0,
-            &mut pivot_of_column,
-            &mut statistics,
-            &mut resident,
-            max_nonzeros,
-        )?;
-        statistics.final_nonzeros = resident;
-        return Ok(statistics);
-    }
     let mut accumulator = DenseAccumulator::new(matrix.num_columns());
     eliminate_rows(
         matrix,
@@ -359,19 +346,6 @@ pub(crate) fn accumulated_reduce_rows_against_pivots<F: FiniteField>(
     uncounted: bool,
 ) -> Result<(), usize> {
     let mut resident = statistics.initial_nonzeros;
-    #[cfg(feature = "research-multirow")]
-    if super::band::mode() != super::band::Mode::Single {
-        super::band::eliminate_from(
-            matrix,
-            split,
-            pivot_of_column,
-            statistics,
-            &mut resident,
-            max_nonzeros,
-        )?;
-        statistics.final_nonzeros = resident;
-        return Ok(());
-    }
     let mut accumulator = DenseAccumulator::new(matrix.num_columns());
     eliminate_rows(
         matrix,

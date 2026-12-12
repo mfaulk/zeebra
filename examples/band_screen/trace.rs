@@ -1,6 +1,6 @@
 //! #1606's band traces, read without the census feature, and made ready to replay.
 //!
-//! The format is `BandTrace::to_bytes` (`src/grobner/sigf4/band_census.rs`), little-endian:
+//! The format is `BandTrace::to_bytes` (written by `sigf4::band_census`, retired in #1303), little-endian:
 //!
 //! ```text
 //! "ZB1606B1" p:u32  pivots:u32  { lead:u32  n:u32  n x varint column gap  n x u32 value }

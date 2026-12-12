@@ -169,3 +169,8 @@ cell, three runs each.
 
 Not counted here: whether the picture holds past 13 variables, on other families that promote,
 or at other primes; and the cost of the test in §5 as code, which is a build.
+
+## Instrument retired
+
+The research features this note names (`research-abandon-census`) left the tree in #1303. `6f22e1e7`
+is the last commit that carried it; build from there to rerun a figure that needs one.

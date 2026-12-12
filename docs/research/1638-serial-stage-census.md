@@ -236,3 +236,8 @@ that exists at 8 workers.
 Not counted here: memory under eight workers; the ratio ranks as a parallel step (0.1–0.4% of
 the stage); the pending queue's pushes, which are inside *pair arithmetic*; other primes; and
 whether the picture holds on larger rows.
+
+## Instrument retired
+
+The research features this note names (`research-stage-census`) left the tree in #1303. `6f22e1e7`
+is the last commit that carried it; build from there to rerun a figure that needs one.

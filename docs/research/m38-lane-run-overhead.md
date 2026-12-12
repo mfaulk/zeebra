@@ -154,3 +154,8 @@ entry share, which S would take under 40%.
 
 **Not done here:** the prototype (R's step 2) and the pinned read (step 3), which the issue
 leaves for after S's adoption and which this verdict does not call for.
+
+## Instrument retired
+
+The research features this note names (`research-lane-census`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

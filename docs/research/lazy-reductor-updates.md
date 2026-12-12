@@ -252,3 +252,8 @@ engine's code paths named above, not by a prototype.
   at (18, 32), m/n ≈ 1.8 like the other two shapes, not at #1198's (18, 36).
 - Counts, not time. An eager or lazy store's wall cost was not measured, and the issue asked for no
   prototype.
+
+## Instrument retired
+
+The research features this note names (`research-reuse`) left the tree in #1303. `6f22e1e7` is the
+last commit that carried it; build from there to rerun a figure that needs one.

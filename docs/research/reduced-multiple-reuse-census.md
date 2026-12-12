@@ -225,3 +225,8 @@ engines.**
 - The conventional backward stage (4.0–5.8% of elimination on the pinned rows) is kept as built in
   every arm.
 - Supports at 50% density only. #1030's full-density cohort is not run here.
+
+## Instrument retired
+
+The research features this note names (`research-reuse`) left the tree in #1303. `6f22e1e7` is the
+last commit that carried it; build from there to rerun a figure that needs one.

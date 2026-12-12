@@ -314,3 +314,8 @@ directory issues exactly these, interleaved, and `--control BIN` adds the `main`
 - **Step 3 was not built.** The count gives it 7–9 points more.
 - **Chandrasekhar-H 13 at `m31`** misses the 20% line (18.4%) because the basis and the pending
   queue are 263 MiB of its counted peak, and its peak batch reduces in the lane.
+
+## Instrument retired
+
+The research features this note names (`research-reuse`) left the tree in #1303. `6f22e1e7` is the
+last commit that carried it; build from there to rerun a figure that needs one.

@@ -190,19 +190,13 @@ fn read<const N: usize>(
 }
 
 impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
-    /// Whether a batch's new elements take the team's pair loop. The instruments that log the
-    /// serial loop's store calls keep it.
+    /// Whether a batch's new elements take the team's pair loop.
     pub(super) fn pairs_on_team(&self) -> bool {
         #[cfg(any(test, feature = "research-sigf4"))]
         if self.options.research.reference_pairs {
             return false;
         }
-        self.options.pairs_team
-            && self.options.workers > 1
-            && !cfg!(any(
-                feature = "research-stage-census",
-                feature = "research-sigf4-usage"
-            ))
+        self.options.pairs_team && self.options.workers > 1
     }
 
     /// Adds a batch's new elements to the basis, then reads their pairs a block at a time. True

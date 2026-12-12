@@ -280,3 +280,8 @@ build source that differs from `--build-commit`, an undeclared machine or affini
 output; it waits up to 30 minutes for no build process and a one-minute load under 8 before every
 attempt, and re-runs (retaining) an attempt during which a build started. A single attempt is
 `mq10_profile <p> --problem=<name> --stages --multirow=single|band4|lanes4`.
+
+## Instrument retired
+
+The research features this note names (`research-multirow`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.
