@@ -127,6 +127,15 @@ pub const SIGNATURE_SPARSE_CUBIC_MIN_DEGREE: u64 = 3;
 /// (`docs/research/1855-grobx-air-chain.md`).
 pub const SIGNATURE_SPARSE_CUBIC_WORKERS: usize = 1;
 
+/// With [`SignatureTuning::sparse_cubic_linear`](super::SignatureTuning::sparse_cubic_linear)
+/// set, below this many workers [`DispatchFeatures::sparse_cubic`]'s rule takes only an input
+/// with a linear generator ([`DispatchFeatures::sparse_cubic_linear`]). The two families that
+/// disagree at one worker differ there: the coupled AIR chain has 32 linear generators among 314
+/// at height 1 and 48 among 612 at height 2, and the Poseidon2 models at KoalaBear have none
+/// (`docs/research/m43-r-frontier-routes.md`). Two is the floor [`SIGNATURE_SPARSE_CUBIC_WORKERS`]
+/// had before #1895.
+pub const SIGNATURE_SPARSE_CUBIC_LINEAR_WORKERS: usize = 2;
+
 /// #1850: under [`SignatureTuning::bilinear_conventional`](super::SignatureTuning::bilinear_conventional)
 /// a bilinear input whose generators hold under this share of the variables on average
 /// (numerator, denominator) goes to the shipping F4
@@ -261,6 +270,8 @@ pub struct DispatchFeatures {
     /// bilinear input it counts the variables of each generator's degree-two part, which an
     /// affine part does not widen.
     pub top_variables: usize,
+    /// Generators of total degree one.
+    pub linear_generators: usize,
 }
 
 impl DispatchFeatures {
@@ -286,6 +297,14 @@ impl DispatchFeatures {
         self.min_nonlinear_degree >= SIGNATURE_SPARSE_CUBIC_MIN_DEGREE
             && self.workers >= SIGNATURE_SPARSE_CUBIC_WORKERS
             && self.sparse()
+    }
+
+    /// [`sparse_cubic`](Self::sparse_cubic), and either at least
+    /// [`SIGNATURE_SPARSE_CUBIC_LINEAR_WORKERS`] [`workers`](Self::workers) or at least one linear
+    /// generator ([`linear_generators`](Self::linear_generators)).
+    pub fn sparse_cubic_linear(&self) -> bool {
+        self.sparse_cubic()
+            && (self.workers >= SIGNATURE_SPARSE_CUBIC_LINEAR_WORKERS || self.linear_generators > 0)
     }
 
     /// Fewer than one in [`SIGNATURE_SPARSE_DENSITY`] of [`monomials`](Self::monomials).
@@ -400,6 +419,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         for (seen, held) in used.iter_mut().zip(holds) {
             *seen |= held;
         }
+        features.linear_generators += usize::from(degree == 1);
         degrees.push(degree);
         features.max_degree = features.max_degree.max(degree);
         if degree > 1
@@ -438,7 +458,10 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Shipping(ShippingReason::WorkerCrossover)
     } else if options.signature.sparse_high_degree && features.sparse_high_degree() {
         SignatureRoute::Shipping(ShippingReason::SparseHighDegree)
-    } else if options.signature.sparse_cubic && features.sparse_cubic() {
+    } else if options.signature.sparse_cubic
+        && features.sparse_cubic()
+        && (!options.signature.sparse_cubic_linear || features.sparse_cubic_linear())
+    {
         SignatureRoute::Shipping(ShippingReason::SparseCubic)
     } else if options.signature.bilinear_conventional && features.partial_bilinear() {
         SignatureRoute::Shipping(ShippingReason::Bilinear)

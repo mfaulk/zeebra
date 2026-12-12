@@ -138,6 +138,8 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, arm: Arm) -> 
     options.signature.narrow_by_terms = true;
     options.signature.sparse_high_degree = true;
     options.signature.resident_live_share = true;
+    // Off by default; the rules arm reads the narrowed sparse cubic rule too.
+    options.signature.sparse_cubic_linear = true;
     options
 }
 
