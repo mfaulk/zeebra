@@ -1,0 +1,95 @@
+# M43 A: Z0 tables (#1908)
+
+Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/research/m43-a-z0.md`](../../docs/research/m43-a-z0.md). Zeebra `9b61b171`, `--release`; grobx 0.202.1 `0ac297af`, msolve 0.11.0. Dev mode on reserved CCDs 1–4, beside other sessions, unless a job says otherwise.
+
+## 0. Jobs
+
+| Job | Label | Mode | Attempts | Complete | Flagged | Child wall (min) | Load on the other CCDs |
+|---|---|---|--:|--:|--:|--:|---|
+| `b67448f651aa` | m43-a-planted | dev | 66 | 66 | 0 | 24.2 | 2–63 |
+
+Child wall in all: 0.40 hours.
+
+## 1. Library call, seconds
+
+Median of the clean completed attempts; a cell with none shows what its attempts did. Peak is the attempt cgroup's for Zeebra and the comparand's own process for a comparand, the largest over the row's cells.
+
+| Row | Arm | 1 | 8 | 16 | 32 | Peak GiB |
+|---|---|--:|--:|--:|--:|--:|
+| m31/mq-dense-20-s20 | zeebra | – | 25.0 | 16.6 | 13.1 | 1.5 |
+| m31/mq-dense-20-s20 | grobx | – | 14.7 | 11.9 | 7.8 | 0.3 |
+| m31/mq-dense-20-s20 | msolve | – | 29.8 | 20.7 | 38.0 | 0.6 |
+| gf31/mq-dense-20-s20 | zeebra | – | 56.8 | 31.8 | 20.3 | 0.9 |
+| gf31/mq-dense-20-s20 | grobx | – | 8.6 | 8.5 | 5.6 | 0.3 |
+| gf31/mq-dense-20-s20 | msolve | – | 21.8 | 15.4 | 12.7 | 0.6 |
+
+## 2. S32: the 32-worker call over the 8-worker call
+
+Paired by repetition inside one job where both cells have two or more, with the paired bootstrap's 95% interval and the pairs; `ᵐ` is median over median. 16 ÷ 8 is beside it.
+
+| Row | Zeebra 32 ÷ 8 | grobx 32 ÷ 8 | msolve 32 ÷ 8 | Zeebra 16 ÷ 8 | grobx 16 ÷ 8 | msolve 16 ÷ 8 | Zeebra 8 ÷ 1 |
+|---|---|---|---|--:|--:|--:|--:|
+| m31/mq-dense-20-s20 | 0.52 [0.52, 0.54] (3) | 0.50 [0.50, 0.68] (3) | 1.27 [1.15, 1.30] (3) | 0.66 | 0.81 | 0.69 | – |
+| gf31/mq-dense-20-s20 | 0.36 [0.35, 0.39] (3) | 0.65 [0.57, 0.70] (3) | 0.58 [0.57, 0.65] (3) | 0.56 | 0.99 | 0.71 | – |
+
+## 3. W at equal counts: Zeebra ÷ comparand
+
+Below 1 Zeebra is faster. Paired by repetition where both cells have two or more (interval and pairs in §3.1); otherwise median over median, `ᵐ`.
+
+| Row | Comparand | 1 | 8 | 16 | 32 | Fastest ÷ fastest | Zeebra at | Comparand at |
+|---|---|--:|--:|--:|--:|--:|--:|--:|
+| m31/mq-dense-20-s20 | grobx | – | 1.70 | 1.44 | 1.67 | 1.67 | 32 | 32 |
+| m31/mq-dense-20-s20 | msolve | – | 0.84 | 0.81 | 0.35 | 0.63 | 32 | 16 |
+| gf31/mq-dense-20-s20 | grobx | – | 6.57 | 3.70 | 3.57 | 3.60 | 32 | 32 |
+| gf31/mq-dense-20-s20 | msolve | – | 2.59 | 2.06 | 1.58 | 1.59 | 32 | 32 |
+
+### 3.1 The paired cells
+
+| Row | Comparand | Workers | Zeebra ÷ comparand, 95% interval | Pairs |
+|---|---|--:|---|--:|
+| m31/mq-dense-20-s20 | grobx | 8 | 1.704 [1.625, 1.706] | 3 |
+| m31/mq-dense-20-s20 | grobx | 16 | 1.439 [1.066, 1.564] | 3 |
+| m31/mq-dense-20-s20 | grobx | 32 | 1.672 [1.345, 1.801] | 3 |
+| m31/mq-dense-20-s20 | msolve | 8 | 0.840 [0.779, 0.841] | 3 |
+| m31/mq-dense-20-s20 | msolve | 16 | 0.809 [0.800, 0.821] | 3 |
+| m31/mq-dense-20-s20 | msolve | 32 | 0.347 [0.346, 0.350] | 3 |
+| gf31/mq-dense-20-s20 | grobx | 8 | 6.567 [6.495, 6.585] | 3 |
+| gf31/mq-dense-20-s20 | grobx | 16 | 3.702 [3.529, 4.111] | 3 |
+| gf31/mq-dense-20-s20 | grobx | 32 | 3.575 [3.379, 4.407] | 3 |
+| gf31/mq-dense-20-s20 | msolve | 8 | 2.590 [2.589, 2.608] | 3 |
+| gf31/mq-dense-20-s20 | msolve | 16 | 2.057 [1.880, 2.099] | 3 |
+| gf31/mq-dense-20-s20 | msolve | 32 | 1.581 [1.526, 1.629] | 3 |
+
+## 4. The remainder's split (`zeebra-gb-stages`), seconds
+
+Medians of the staged arm. The remainder is the call less symbolic preprocessing, elimination and interreduction, and its six terms add up to it; setup and settle are the calling thread's part *inside* elimination. Share is the remainder over the staged call.
+
+| Row | Workers | Call | Symbolic | Elimination | Interreduction | **Remainder** | Share | Selection | Pairs | Criteria | Extraction | Update | Other | Setup | Settle |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| m31/mq-dense-20-s20 | 8 | 25.9 | 0.3 | 18.8 | 0.0 | **6.78** | 26% | 0.29 | 0.57 | 5.84 | 0.06 | 0.01 | 0.01 | 0.53 | 0.42 |
+| m31/mq-dense-20-s20 | 32 | 13.7 | 0.2 | 6.7 | 0.0 | **6.80** | 50% | 0.30 | 0.57 | 5.85 | 0.06 | 0.01 | 0.02 | 0.54 | 0.40 |
+| gf31/mq-dense-20-s20 | 8 | 57.2 | 0.3 | 50.2 | 0.0 | **6.63** | 12% | 0.31 | 0.56 | 5.69 | 0.07 | 0.01 | 0.01 | 0.12 | 0.28 |
+| gf31/mq-dense-20-s20 | 32 | 20.5 | 0.3 | 13.6 | 0.0 | **6.60** | 32% | 0.30 | 0.58 | 5.64 | 0.06 | 0.01 | 0.01 | 0.12 | 0.28 |
+
+### 4.1 What `--stages` costs
+
+The staged call over the timing record's, paired by repetition.
+
+| Row | 1 | 8 | 32 |
+|---|---|---|---|
+| m31/mq-dense-20-s20 | – | 1.033 [1.031, 1.034] (3) | 1.040 [1.031, 1.048] (3) |
+| gf31/mq-dense-20-s20 | – | 1.009 [1.008, 1.013] (3) | 1.004 [0.969, 1.011] (3) |
+
+## 5. Z0's peak memory, GiB (the memory gate's denominator)
+
+The attempt cgroup's peak of the timing record, the largest over a cell's clean attempts.
+
+| Row | 1 | 8 | 16 | 32 | Route | Team at 32 |
+|---|--:|--:|--:|--:|---|--:|
+| m31/mq-dense-20-s20 | – | 1.1 | 1.2 | 1.5 | Signature | 32 |
+| gf31/mq-dense-20-s20 | – | 0.7 | 0.8 | 0.9 | Signature | 32 |
+
+## 8. Basis digests
+
+2 rows have a digest; 2 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
+
