@@ -564,6 +564,16 @@ pub trait KnownOrder: FiniteField {
         Some(Self::new(u64::try_from(index).ok()?))
     }
 
+    /// A generator of the 2-Sylow subgroup of the multiplicative group, where the field keeps one
+    /// as a constant (#1894): `z^m` for a non-square z, with `q - 1 = 2^s * m` and m odd.
+    ///
+    /// [`Self::sqrt`]'s Tonelli-Shanks loop needs one. With `None`, the default, it finds
+    /// one by drawing on its rng and spends two exponentiations expected; with `Some` it draws
+    /// nothing. The 4- and 6-limb prime fields compute theirs at compile time.
+    fn two_sylow_generator() -> Option<Self> {
+        None
+    }
+
     /// A primitive element of the finite field is a generator of the field's multiplicative group.
     ///
     /// Found by random search. The multiplicative group of a finite field is cyclic of order

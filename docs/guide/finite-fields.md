@@ -621,6 +621,12 @@ With `q = 3 (mod 4)` the two-adicity is 1, Tonelli-Shanks degenerates to the sin
 quadratic non-residue, which only the correction loop needs. Of the two roots `±r`, which one is
 returned is unspecified.
 
+The loop corrects by powers of a generator of the 2-Sylow subgroup, `z^m` for a non-residue `z`. A
+field may keep one as a constant through `KnownOrder::two_sylow_generator` (#1894). The 4- and
+6-limb prime fields compute theirs at compile time, so their `sqrt` is one exponentiation and the
+loop, and it draws nothing from the rng. Every other field returns `None` there and searches as
+above.
+
 `integers::jacobi_symbol` is the integer counterpart, by the binary algorithm, so it needs no
 factorization. For prime `n` it agrees with `legendre_symbol` on the same residue — two
 computations sharing no code, which is how each is checked — and for composite `n` it is not a
