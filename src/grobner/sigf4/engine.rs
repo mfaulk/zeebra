@@ -19,6 +19,7 @@ use super::{
     claim::{Claim, Kind, Outcome, Stop},
     row_reuse::RowReuse,
     signature::{divides, mask, Signature, SyzygySource, SyzygyStore},
+    stages::{share, QueryClock},
     symbolic_team,
     table::{hash, MonomialTable},
     SigF4Error, SigF4Options, SigF4Statistics, TablePrefetch,
@@ -46,6 +47,9 @@ use crate::{
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
+
+#[path = "beat.rs"]
+mod beat;
 
 #[path = "interreduce.rs"]
 mod columns;
@@ -806,6 +810,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     let hash_bytes: usize = engine.basis.iter().map(|e| e.terms.hash_bytes()).sum();
     engine.stats.signature_basis_terms = engine.basis.iter().map(|e| e.terms.len()).sum();
     engine.stats.signature_basis_term_bytes = engine.basis.iter().map(|e| e.terms.bytes()).sum();
+    engine.beat("interreduction", 0);
     let interreduction = Instant::now();
     engine.team = team_for(options, engine.work);
     // #1744: the resident size at the stage's stop points, only under a ceiling.
@@ -1295,7 +1300,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// Selects this degree's targets, builds and eliminates the matrix, and adds new elements.
     /// True if the ideal turned out to be the whole ring.
     fn batch(&mut self, mut entries: Vec<Pending<N>>) -> Result<bool, SigF4Error> {
+        let degree = entries.first().map_or(0, |entry| entry.sig.degree());
+        self.beat("selection", degree);
         let clock = Instant::now();
+        let mut criteria = QueryClock::new(self.options.measure_stages);
         let order = self.order;
         sort_pending(&mut entries, order);
         let mut targets: Vec<Row<N>> = Vec::new();
@@ -1308,7 +1316,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             let group = &entries[start..end];
             let t = group[0].sig;
             start = end;
-            if self.reject_by_syzygy(&t, false) {
+            criteria.start();
+            let rejected = self.reject_by_syzygy(&t, false);
+            criteria.stop();
+            if rejected {
                 self.stats.rejected_duplicate += group.len() - 1;
                 continue;
             }
@@ -1324,6 +1335,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 });
                 continue;
             }
+            criteria.start();
             let rewriter = self.rewriter(&t);
             let mut kept = None;
             for p in group {
@@ -1346,6 +1358,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     kept = Some(element);
                 }
             }
+            criteria.stop();
             if let Some(element) = kept {
                 let mult = t
                     .mono
@@ -1361,6 +1374,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let select = clock.elapsed();
         self.stats.bookkeeping += select;
         self.stats.bookkeeping_select += select;
+        self.stats.remainder.criteria += criteria.spent;
+        self.stats.remainder.selection += select.saturating_sub(criteria.spent);
         if targets.is_empty() {
             return Ok(false);
         }
@@ -1369,7 +1384,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.batch_degrees.push(targets[0].sig.degree());
         self.stats.targets += targets.len();
 
+        self.beat("symbolic", degree);
         let (columns, rows, handles, reducer_count) = self.symbolic(&targets)?;
+        self.beat("elimination", degree);
         let mut reuse = LaneReuse {
             products: self.stats.coefficient_products,
             targets: targets.len() as u64,
@@ -1377,7 +1394,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         };
         let zero_products = self.stats.products_on_zero_rows;
         let zero_rows = self.stats.zero_rows;
+        // #1907: what the call spends outside the elimination clock is the rows' extraction.
+        let (extracting, eliminated) = (Instant::now(), self.stats.elimination);
         let new = self.eliminate(&columns, &rows, handles, reducer_count, targets.len());
+        self.stats.remainder.extraction += extracting
+            .elapsed()
+            .saturating_sub(self.stats.elimination - eliminated);
         reuse.products = self.stats.coefficient_products - reuse.products;
         if let Some(run) = self.sketch.as_mut() {
             let zero_products = self.stats.products_on_zero_rows - zero_products;
@@ -1390,6 +1412,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.lane_reuse = reuse;
         let new = new?;
 
+        self.beat("pairs", degree);
         let clock = Instant::now();
         if self.options.check_signatures {
             for (sig, terms) in &new {
@@ -2787,9 +2810,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
     /// Adds `(sig, terms)` to the basis, recording Koszul syzygies and the new pairs.
     fn insert(&mut self, sig: Signature<N>, terms: Terms<N, F>) -> Result<(), SigF4Error> {
+        let updating = Instant::now();
         let lead = terms.view().mono(&self.table, 0);
         let lead_mask = mask(&lead);
         self.rank(&sig, &lead);
+        let ranked = updating.elapsed();
+        let (pairing, criteria) = (Instant::now(), self.stats.remainder.criteria);
         #[cfg(any(test, feature = "research-sigf4"))]
         let covered = if self.options.research.reference_pairs {
             self.pairs_reference(sig, lead, lead_mask)
@@ -2798,8 +2824,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         };
         #[cfg(not(any(test, feature = "research-sigf4")))]
         let covered = self.pairs(sig, lead, lead_mask);
+        let criteria = self.stats.remainder.criteria - criteria;
+        self.stats.remainder.pairs += pairing.elapsed().saturating_sub(criteria);
         self.new_leads += usize::from(!covered);
-        self.enroll(sig, lead, lead_mask, terms)
+        let enrolling = Instant::now();
+        let enrolled = self.enroll(sig, lead, lead_mask, terms);
+        self.stats.remainder.update += ranked + enrolling.elapsed();
+        enrolled
     }
 
     /// Adds a ranked element to the basis and its indexes, without its pairs.
@@ -2858,6 +2889,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let id = self.basis.len() as u32;
         let rank = self.ratio_rank[id as usize];
         let mut covered = false;
+        let mut criteria = QueryClock::new(self.options.measure_stages);
         for g in 0..self.basis.len() {
             self.stats.pair_work.visited += 1;
             let other = &self.basis[g];
@@ -2876,18 +2908,23 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             let koszul = Signature::new(winner.mono * o_lead, winner.index);
             if gcd_is_one(&lead, &g_lead) {
                 self.stats.rejected_product += 1;
+                criteria.start();
                 self.insert_koszul(koszul);
+                criteria.stop();
                 continue;
             }
             let t = Signature::new(
                 winner.mono * quotient_by_gcd(&o_lead, &w_lead),
                 winner.index,
             );
+            criteria.start();
             if self.reject_by_syzygy(&t, true) {
+                criteria.stop();
                 self.stats.pair_work.koszul_skipped += 1;
                 continue;
             }
             self.insert_koszul(koszul);
+            criteria.stop();
             self.stats.pair_work.pushed += 1;
             self.push(Pending {
                 sig: t,
@@ -2897,6 +2934,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 },
             });
         }
+        self.stats.remainder.criteria += criteria.spent;
         covered
     }
 

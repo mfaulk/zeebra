@@ -802,6 +802,77 @@ clocks there are conventional F4's and stay zero ([`f4.md`](f4.md) lists every f
 `sequence_ns`, `dependence_ns` (the conversion less its sequence), `extraction_ns` (the search)
 and `check_ns` (the point substituted into the system).
 
+**The remainder's stage split (#1907).** On the signature route, `adaptive`'s or `sig`'s, a
+`--stages` reply also carries `remainder_stages`: the call outside `symbolic_ns`,
+`elimination_ns` and `interreduction_ns`, by stage. No research feature is needed.
+
+| Key | What it clocks |
+|---|---|
+| `remainder_ns` | `total_ns` less the three named stages: what the next six keys add up to |
+| `selection_ns` | sorting a degree's pending pairs and assembling its targets |
+| `pairs_ns` | the pair loop of each new element: pair signatures, the product criterion, the queue |
+| `criteria_ns` | the syzygy store's queries and inserts and the rewrite checks, at selection and in the pair loop |
+| `extraction_ns` | turning a batch's surviving rows into elements and releasing its matrix |
+| `update_ns` | ranking and enrolling new elements in the basis and its indexes |
+| `other_ns` | the rest: the run loop, the early stops, certification, reading the input |
+| `pairs_team_ns` | the part of `pairs_ns + criteria_ns` that ran on more than one thread; zero without `--pairs-team` |
+| `elimination_setup_ns`, `elimination_settle_ns` | **inside `elimination_ns`**: a batch's rows, pivot map and lane block built, and its outcomes settled, on the calling thread at every worker count |
+
+The issue's five terms are `selection_ns + pairs_ns` (pair generation and selection),
+`criteria_ns`, `elimination_setup_ns` (matrix construction), `extraction_ns` with
+`elimination_settle_ns` (row extraction) and `update_ns` (the basis update).
+
+- **Every stage is a wall of the calling thread.** Under `--pairs-team` a block's first step runs
+  on the team and is clocked once, from outside. That wall is divided between `pairs_ns` and
+  `criteria_ns` in the ratio of the members' own clocks, summed, so the two still add up to it.
+- **`criteria_ns` is read once per query**, so its clock exists only under `--stages`
+  (`SigF4Options::measure_stages`, set from `F4Diagnostics::measure_stages`). Without it the pair
+  loop tests one flag per pair and reads no clock, and the criteria's time is inside
+  `selection` and `pairs` in `SigF4Statistics::remainder`. The other clocks are read once per
+  batch or per element and are always on. A `--stages` attempt attributes time and is not a
+  timing record.
+- **`F4Statistics::signature_stages`** carries the same split to a library caller, filled under
+  `measure_stages` on the signature route and zero otherwise.
+
+**The stage heartbeat (#1907).** `--heartbeat FILE` has the attempt write its stage clocks to
+FILE every `--heartbeat-s` seconds (default 10) while it runs, so an attempt killed at its wall
+or its memory ceiling leaves its last split. M42's two selected-tier stops returned no reply at
+all.
+
+```sh
+m34_matrix --catalog c.json --id ID --engine adaptive --workers 32 --stages \
+  --heartbeat /path/beat.json --heartbeat-s 10
+```
+
+| Key | Meaning |
+|---|---|
+| `schema` | `zeebra-stage-heartbeat-v1` |
+| `seq`, `pid`, `elapsed_ns` | the beat's number, the process, and the time since the heartbeat started |
+| `engine` | `signature` or `f4`; `null` until an engine has published |
+| `open_stage`, `open_stage_ns` | the stage running now (`selection`, `symbolic`, `elimination`, `pairs`, `interreduction`; `batch` on conventional F4) and how long it has run |
+| `published_ns` | `elapsed_ns` when the engine last handed over its clocks |
+| `counts` | `batches`, `degree`, `basis_elements`, `pending`, `targets` |
+| `stages`, `remainder_stages` | the clocks so far, under the reply's keys; `remainder_stages` on the signature route only |
+
+- **A beat is whole or absent.** Each one is written to `FILE.tmp` and renamed over FILE, so a
+  kill between two writes leaves the earlier beat. A test kills a running attempt and parses what
+  it left (`grobner::stage_heartbeat`).
+- **The clocks are those of the last stage boundary**, and `open_stage_ns` is the time since it:
+  a batch that outlasts many intervals still shows which stage it is in. The stage in flight is
+  not in `stages` yet; add `open_stage_ns` to it.
+- **Give `--stages` with it.** Without, the beat holds the always-on clocks and `criteria_ns`
+  stays zero; conventional F4's stage clocks are all zero without it.
+- **The harness's own stop carries it.** A `stopped_by: "harness"` reply (#1870) has no
+  statistics; it now has the last beat as `heartbeat`.
+- **Under `bench-job`** an arm names the file as `{heartbeat}` in its argv: one file per cell,
+  `heartbeats/<arm>-<instance>-<workers>-<seed>-<rep>.json` in the job's directory. What the
+  attempt left is copied into its exit metadata as `heartbeat`, whatever ended it.
+  `campaign_manifest.py arms --stages --heartbeat` writes such arms.
+- **Cost.** Without a heartbeat an engine pays one atomic load at each of a batch's four stage
+  boundaries. With one it copies its clocks there, and a thread writes about 600 bytes an interval.
+- A library caller starts one with `zeebra::grobner::stage_heartbeat::start(path, interval)`,
+  once per process.
+
 The tool reads the rows that `--input-only` prints, and writes a catalog that carries the
 generator call, the commit, the seed and the lineage. It refuses a row whose generator text does
 not match the row's contract digest. Its records give the same `normalized_input_digest` as
@@ -940,6 +1011,64 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   `run.workers` above 32 unless `run.workers_reason` states why; `arms --workers-reason TEXT`
   writes it. A whole-box session (above) still needs its window as well. `arms --park LIST`
   writes `run.session` and `run.park` for the 56-worker arm (*The 56-worker arm*, above).
+
+### Comparand arms under a tier (#1907, M43)
+
+M43's comparand rule: a comparand runs the rung Zeebra attempted, under the same tier, whether
+Zeebra completed it or not, and at the worker count it was fastest at on the rung below.
+`comparand-arms` writes the `bench-job` manifest of those attempts.
+
+```sh
+. tools/external/env.sh
+tools/campaign_manifest.py comparand-arms --row mq-full-16-s0@m31 \
+  --comparand grobx=8 --comparand msolve=32 --tier selected \
+  --runner /path/comparand_arm --commit SHA --inputs DIR \
+  --agent "$(scripts/agent/zb-claim.sh id)" --issue 1910 --budget-s 30000 > manifest.json
+```
+
+Each arm is `examples/comparand_arm` (built with `cargo build --release --example
+comparand_arm`), which reads the `corpus-instance-v1` record `m34_matrix` reads and runs one
+comparand on it:
+
+| Arm | Runs | Limits it is given |
+|---|---|---|
+| `grobx-gb-<tier>` | `grobx-driver`, `order: grevlex`, `mode: raw`, `exact_reduction: true`, `digest_only: true` | `--workers`, and the wall and ceiling as its own deadline and budget |
+| `msolve-gb-<tier>` | `msolve -g 2 -l 2 -t W` | `--workers`; msolve has no limit of its own |
+
+- **The limits are the tier's**: `--wall-s` is its `solver_wall_seconds` (1,740 s at `discovery`,
+  13,920 s at `selected`) and `--rss-bytes` its `rss_bytes` (64 GiB, 256 GiB). The runner's
+  supervisor (`zeebra::grobner::external::Supervisor`) samples the comparand's own process and
+  kills it at either, so both stops are typed and the runner still exits 0. The job's wall and
+  cgroup cap (`run.limits`, the same as a Zeebra arm's) bound the runner and the comparand
+  together from outside. `bench-job`'s `rss-guard.sh` watches the runner, which is small; the
+  comparand's ceiling is the supervisor's and the cgroup's.
+- **`outcome` is one of five**, in the reply's one JSON line (`schema: comparand-arm-v1`):
+
+  | `outcome` | Means | `limit` |
+  |---|---|---|
+  | `completed` | a basis inside the limits | `null` |
+  | `timeout` | the supervisor's kill at the wall, or grobx's own deadline | `wall_seconds=N` |
+  | `memory` | the supervisor's kill at the ceiling, or grobx's own budget | `rss_bytes=N` |
+  | `refused` | the comparand does not take the rung; nothing is spawned | the bound: `characteristic<2147483648` (msolve), `characteristic<2^64`, `prime-field` |
+  | `error` | an absent binary, a non-zero exit, an unreadable reply; exit status 2 | `null` |
+
+  `detail` says who stopped it. The reply also carries `limits`, `tier`, `workers`, `call_ns`
+  (the comparand's process wall), `peak_rss_bytes` (the comparand's, not the runner's),
+  `guarantee`, `version` and `command`.
+- **A completion's digest.** grobx's reply gives `basis_sha256`, the `reduced-basis-v1` digest
+  `m34_matrix` reports, so the two bases compare by one string. msolve's gives `basis_elements`
+  from its header and no digest.
+- **`bench-job` reads the same reply**: it carries `selection_outcome` (`complete`, `time-stop`,
+  `memory-refusal`, `unsupported`), and an `error` is a failed attempt. Read the frontier table's
+  class from `outcome`; `selection-outcome-v1` has no word that tells a supervisor's memory stop
+  from an engine's own refusal.
+- **Scratch.** The comparand's input and output go to `$TMPDIR/comparand-arm-<pid>`, removed
+  after the attempt. msolve writes its basis there as text, so at the `selected` tier name a
+  directory on disk with `--work-dir DIR` (kept) or `TMPDIR`: `/tmp` on the bench host is RAM.
+- **Only `T-GB` rows.** A converting row's comparand route is
+  [`point_pipeline.py`](external-engines.md#a-comparands-whole-route-to-a-verified-point-t-pt1)'s.
+- Outside `bench-job`, one attempt is
+  `comparand_arm --catalog c.json --id ID --arm grobx --workers 8 --wall-s 1740 --rss-bytes 68719476736`.
 
 ## Submitting a benchmark job
 

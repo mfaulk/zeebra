@@ -658,6 +658,28 @@ def claim_lane(directory, m):
     return on_lane(m, granted)
 
 
+def heartbeat_path(directory, cell):
+    """The file `{heartbeat}` names in an arm's argv (#1907): one per cell, so a retry replaces its own
+    try's beat and no other attempt's."""
+    name = '-'.join(str(cell[k]) for k in ('arm', 'instance', 'workers', 'seed', 'rep'))
+    return Path(directory) / 'heartbeats' / (name.replace('/', '_') + '.json')
+
+
+def take_heartbeat(path):
+    """The last stage heartbeat an attempt left at `path`, for its exit metadata, or None when it wrote
+    none. The writer renames each beat into place, so a file that does not parse is recorded as such and
+    never repaired."""
+    try:
+        text = Path(path).read_text()
+    except OSError:
+        return None
+    try:
+        beat = json.loads(text)
+    except ValueError:
+        beat = None
+    return beat if isinstance(beat, dict) else dict(unreadable=text[:200])
+
+
 def argv(m, cell, directory):
     arm = next(a for a in m['arms'] if a['name'] == cell['arm'])
     inst = next(i for i in m['instances'] if i['name'] == cell['instance'])
@@ -665,7 +687,7 @@ def argv(m, cell, directory):
                   inputs={k: str(input_path(directory, inst, k)) for k in inst.get('inputs') or {}},
                   workers=cell['workers'], seed=cell['seed'], rep=cell['rep'], cpus=attempt_cpus(m, cell['workers']),
                   wall_seconds=m['run']['limits']['wall_seconds'], live_bytes=m['run']['limits'].get('live_bytes'),
-                  rss_bytes=m['run']['limits'].get('rss_bytes'))
+                  rss_bytes=m['run']['limits'].get('rss_bytes'), heartbeat=str(heartbeat_path(directory, cell)))
     try:
         return [str(binary_path(directory, arm)), *(a.format_map(values) for a in arm['argv'])]
     except (KeyError, IndexError, ValueError) as e:
@@ -1587,6 +1609,10 @@ def run_job(directory, force_uncancel=False):
             attempt=aid, index=index, cell=cell, runner_pid=os.getpid(), started=now(),
             started_unix=time.time())))
         command = argv(m, cell, directory)
+        beat = heartbeat_path(directory, cell)
+        if str(beat) in command:
+            beat.parent.mkdir(exist_ok=True)
+            beat.unlink(missing_ok=True)
         guard = None
         if limits.get('rss_bytes'):
             guard = (Path(command[0]).name[:15], command[0], limits['rss_bytes'] // 1024)
@@ -1604,6 +1630,10 @@ def run_job(directory, force_uncancel=False):
                         contamination=contamination(r, m, directory.name))
         if r.get('cgroup') is not None:
             metadata['cgroup'] = r['cgroup']
+        # #1907: an attempt stopped from outside returns no reply; its last beat is its only split.
+        left = take_heartbeat(beat)
+        if left is not None:
+            metadata['heartbeat'] = left
         if session:
             metadata['session'] = session
         if mode_wait is not None:

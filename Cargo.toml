@@ -467,6 +467,11 @@ test = true
 required-features = ["external-runners"]
 
 [[example]]
+name = "comparand_arm"
+test = true
+required-features = ["external-runners"]
+
+[[example]]
 name = "public_corpus"
 required-features = ["external-runners"]
 

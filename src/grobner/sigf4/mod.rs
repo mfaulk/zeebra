@@ -40,12 +40,17 @@ pub mod row_sketch;
 pub mod run_test;
 pub mod signature;
 pub mod sketch;
+#[cfg(test)]
+mod stage_tests;
+mod stages;
 mod symbolic_team;
 mod table;
 #[cfg(test)]
 mod tests;
 
 use std::time::Duration;
+
+pub use stages::SignatureStages;
 
 use crate::{
     fields::KnownOrder,
@@ -506,6 +511,11 @@ pub struct SigF4Options {
     /// a stated probability and not an exact one. Refused with
     /// [`parallel_cascade`](Self::parallel_cascade).
     pub sketch_zeros: Option<sketch::SketchZeros>,
+    /// #1907: read the clocks entered once per pair or per query, which fill
+    /// [`SignatureStages::criteria`]. Off by default; the clocks read once per batch or per
+    /// element are always on. The dispatcher sets it from
+    /// [`F4Diagnostics::measure_stages`](crate::grobner::F4Diagnostics::measure_stages).
+    pub measure_stages: bool,
 }
 
 impl Default for SigF4Options {
@@ -530,6 +540,7 @@ impl Default for SigF4Options {
             #[cfg(any(test, feature = "research-sigf4"))]
             research: SignatureResearch::default(),
             sketch_zeros: None,
+            measure_stages: false,
         }
     }
 }
@@ -697,6 +708,9 @@ pub struct SigF4Statistics {
     /// The part of `bookkeeping` spent selecting each batch's targets from the pending pairs;
     /// the rest is inserting new elements and creating their pairs.
     pub bookkeeping_select: Duration,
+    /// #1907: the call outside `symbolic`, `elimination` and `interreduction`, by stage. Its two
+    /// elimination parts are left zero here; [`Self::signature_stages`] fills them.
+    pub remainder: SignatureStages,
     /// #1185: the criteria's and the pair store's work, counted.
     pub pair_work: PairWork,
     pub symbolic: Duration,
@@ -777,6 +791,17 @@ pub struct SigF4Statistics {
     /// #1542: per serial batch, what it holds when its last target is reduced.
     #[cfg(any(test, feature = "research-sigf4"))]
     pub held: Vec<HeldBytes>,
+}
+
+impl SigF4Statistics {
+    /// [`Self::remainder`] with elimination's two calling-thread parts beside it.
+    pub fn signature_stages(&self) -> SignatureStages {
+        SignatureStages {
+            elimination_setup: self.elimination_setup,
+            elimination_settle: self.elimination_settle,
+            ..self.remainder
+        }
+    }
 }
 
 /// #1542's count: what one serial batch holds once its last target is reduced, as lengths times a

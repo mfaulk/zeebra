@@ -867,6 +867,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         }
 
         observer.batch(&monic, &batch);
+        heartbeat(statistics, "batch");
 
         // #1184: each batch screens under its own derived seed and what is left of the call's cap.
         let outcome = match options.verification.monte_carlo {
@@ -1039,6 +1040,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     drop(leads);
     drop(term_counts);
 
+    heartbeat(statistics, "interreduction");
     let mut interreduction_clock = StageClock::new(options.diagnostics.measure_stages);
     // #1744: the resident size too, at most once per interval and only under a ceiling.
     let resident =
@@ -1290,6 +1292,32 @@ fn capture_before_batch<const N: usize, F: FiniteField>(
         pending.tracks_handled(),
         counters,
     );
+}
+
+/// #1907: conventional F4's clocks for the stage heartbeat, as a batch or the interreduction
+/// begins. The stage clocks are zero unless `measure_stages` is set.
+#[inline]
+fn heartbeat(statistics: &F4Statistics, stage: &'static str) {
+    crate::grobner::stage_heartbeat::publish(|| {
+        let stages = &statistics.stages;
+        crate::grobner::stage_heartbeat::Beat {
+            engine: "f4",
+            stage,
+            counts: vec![
+                ("batches", statistics.batches as u64),
+                ("basis_elements", statistics.peak_basis_elements as u64),
+                ("max_matrix_rows", statistics.max_matrix_rows as u64),
+            ],
+            stages: vec![
+                ("symbolic_ns", stages.symbolic),
+                ("construction_ns", stages.construction),
+                ("elimination_ns", stages.elimination),
+                ("extraction_ns", stages.extraction),
+                ("interreduction_ns", stages.interreduction),
+            ],
+            remainder: None,
+        }
+    });
 }
 
 /// #1228: the state at a stop while `batch`'s candidates were being appended.

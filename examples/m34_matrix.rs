@@ -5,7 +5,7 @@
 //!
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
 //!     [--engine f4|cap16|adaptive|sig|sig-mc|fallback|mc|handover] [--workers N] [--wall-s S]
-//!     [--wall-grace-s S] [--require-pinned]
+//!     [--wall-grace-s S] [--require-pinned] [--heartbeat FILE] [--heartbeat-s S]
 //!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
 //!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
 //!     [--lane-min-entries N] [--lane16-min-reuse N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
@@ -155,7 +155,18 @@
 //! always-on counters (`counters`) of the engine that ran, `adaptive`'s signature route in
 //! conventional F4's terms (#1680); the point task adds `point_stages` (#1803); `sig` adds its always-on
 //! `SigF4Statistics` as `counters`. The stage clocks cost 4–12% (`F4Diagnostics::measure_stages`), so a
-//! staged attempt attributes time and is never a timing record.
+//! staged attempt attributes time and is never a timing record. On the signature route, `adaptive`'s
+//! or `sig`'s, it also adds `remainder_stages` (#1907): the call less `symbolic_ns`,
+//! `elimination_ns` and `interreduction_ns` as `remainder_ns`, divided into `selection_ns`,
+//! `pairs_ns`, `criteria_ns`, `extraction_ns`, `update_ns` and `other_ns`; `pairs_team_ns`, the part
+//! of the pair loop that ran on a team; and `elimination_setup_ns` and `elimination_settle_ns`, the
+//! calling thread's two parts of `elimination_ns`.
+//!
+//! `--heartbeat FILE` (#1907) starts `zeebra::grobner::stage_heartbeat`: the running basis call's
+//! stage clocks, rewritten every `--heartbeat-s` seconds (default 10) by a rename over FILE, so an
+//! attempt killed at its wall or its memory ceiling leaves its last split. The harness's own stop
+//! carries the last beat as `heartbeat`. Give `--stages` with it: without, the beat holds only the
+//! clocks that are always on.
 //!
 //! `--hilbert` (#1080) sets `F4Pairs::hilbert` on the conventional arms. An active mode adds
 //! `hilbert`: the count route's outcome, the degrees it certified, the pairs it dropped as certified
@@ -260,6 +271,9 @@ struct Args {
     /// `--wall-grace-s` (#1870): how far past `wall` the harness waits for the engine's own stop.
     wall_grace: Duration,
     stages: bool,
+    /// `--heartbeat` and `--heartbeat-s` (#1907): the stage heartbeat's file and interval.
+    heartbeat: Option<String>,
+    heartbeat_interval: Duration,
     /// `--lane31` or `--no-lane31`; `None` keeps the library defaults.
     lane31: Option<bool>,
     /// `--lane64` or `--no-lane64`; `None` keeps the library defaults.
@@ -387,6 +401,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         wall: Duration::from_secs(300),
         wall_grace: Duration::from_secs(10),
         stages: false,
+        heartbeat: None,
+        heartbeat_interval: Duration::from_secs(10),
         lane31: None,
         lane64: None,
         lane_min_reuse: None,
@@ -452,6 +468,14 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--require-pinned" => a.require_pinned = true,
             "--stages" => a.stages = true,
+            "--heartbeat" => a.heartbeat = Some(value()?),
+            "--heartbeat-s" => {
+                let seconds: u64 = value()?.parse().map_err(|_| "--heartbeat-s")?;
+                if seconds == 0 {
+                    return Err("--heartbeat-s must be positive".to_string());
+                }
+                a.heartbeat_interval = Duration::from_secs(seconds);
+            }
             "--seed" => a.seed = Some(value()?.parse().map_err(|_| "--seed")?),
             "--sketches" => a.sketches = Some(value()?.parse().map_err(|_| "--sketches")?),
             "--sketch-min-reuse" => {
@@ -1114,6 +1138,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             ..(zeebra::grobner::sigf4::SigF4Options::default()).tuning
         };
         options.max_wall_time = Some(wall);
+        options.measure_stages = args.stages;
         options.memory_ceiling = default.memory_ceiling;
         options.workers = args.workers;
         options.parallel_cascade = args.workers > 1;
@@ -1181,6 +1206,12 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             };
             if args.stages {
                 staged.push(("counters", sig_counters(&statistics)));
+                let named =
+                    statistics.symbolic + statistics.elimination + statistics.interreduction;
+                staged.push((
+                    "remainder_stages",
+                    remainder_stages(statistics.total, named, &statistics.signature_stages()),
+                ));
             }
             staged.push(("batches", Json::size(statistics.batches)));
             staged.push((
@@ -1458,6 +1489,18 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             if args.stages {
                 staged.push(("stages", f4_stages(&statistics)));
                 staged.push(("counters", f4_counters(&statistics)));
+                let signature = statistics.graded_route.as_ref();
+                if signature.is_some_and(|d| d.route == zeebra::grobner::SignatureRoute::Signature)
+                {
+                    staged.push((
+                        "remainder_stages",
+                        remainder_stages(
+                            statistics.total,
+                            statistics.stages.sum(),
+                            &statistics.signature_stages,
+                        ),
+                    ));
+                }
             }
             if args.hilbert.is_active() {
                 staged.push(("hilbert", hilbert_counts(&statistics)));
@@ -1762,6 +1805,28 @@ fn f4_stages(s: &F4Statistics) -> Json {
     ])
 }
 
+/// #1907: a signature call outside its three named stages. `remainder_ns` is `total` less
+/// `named`; the five stages after it and `other_ns` add up to it, and the last three keys are
+/// parts of the pair loop and of elimination.
+fn remainder_stages(
+    total: Duration,
+    named: Duration,
+    stages: &zeebra::grobner::SignatureStages,
+) -> Json {
+    use zeebra::grobner::{stage_heartbeat::remainder_fields, SignatureStages};
+    let remainder = SignatureStages::remainder(total, named);
+    let fields = remainder_fields(stages);
+    let (split, parts) = fields.split_at(5);
+    Json::object(
+        [("remainder_ns", remainder)]
+            .into_iter()
+            .chain(split.iter().copied())
+            .chain([("other_ns", stages.other(remainder))])
+            .chain(parts.iter().copied())
+            .map(|(name, d)| (name, Json::nanos(d))),
+    )
+}
+
 /// What the Hilbert selection did (#1080): always-on, so it costs a timed attempt nothing.
 fn hilbert_counts(s: &F4Statistics) -> Json {
     let h = &s.hilbert;
@@ -2064,11 +2129,16 @@ fn overdue_fields(wall: Duration, grace: Duration, elapsed: Duration) -> Vec<(&'
         wall.as_millis(),
         grace.as_millis()
     );
-    vec![
+    let mut fields = vec![
         ("status", Json::string("stopped")),
         ("error", Json::string(error)),
         ("stopped_by", Json::string("harness")),
-    ]
+    ];
+    // #1907: the engine never returned, so the last beat is the only split this attempt has.
+    if let Some(beat) = zeebra::grobner::stage_heartbeat::last() {
+        fields.push(("heartbeat", Json::parse(&beat).unwrap_or(Json::Null)));
+    }
+    fields
 }
 
 /// Whether the work signalled, or dropped its sender, inside `limit`.
@@ -2099,6 +2169,10 @@ fn main() {
     }
     let catalog = std::fs::read_to_string(&args.catalog).unwrap_or_else(|e| panic!("{e}"));
     let record = find_record(&catalog, &args.id).unwrap_or_else(|e| panic!("{e}"));
+    if let Some(path) = &args.heartbeat {
+        zeebra::grobner::stage_heartbeat::start(path, args.heartbeat_interval)
+            .unwrap_or_else(|e| panic!("--heartbeat {path}: {e}"));
+    }
     // A shape a narrow build left out is a failed attempt, never a typed refusal: a refusal is a
     // normal exit that a campaign would score as the engine declining the row (#1574).
     let shape = (record.characteristic.as_str(), record.variables.len());
@@ -2196,6 +2270,84 @@ mod tests {
         let stated = args(&["--wall-grace-s", "3"]).unwrap();
         assert_eq!(stated.wall_grace, Duration::from_secs(3));
         assert!(args(&["--wall-grace-s", "soon"]).is_err());
+    }
+
+    /// `--heartbeat` names the file and `--heartbeat-s` a positive interval, ten seconds unless stated.
+    #[test]
+    fn the_heartbeat_flags_are_parsed() {
+        let plain = args(&[]).unwrap();
+        assert_eq!(plain.heartbeat, None);
+        assert_eq!(plain.heartbeat_interval, Duration::from_secs(10));
+        let stated = args(&["--heartbeat", "beat.json", "--heartbeat-s", "2"]).unwrap();
+        assert_eq!(stated.heartbeat.as_deref(), Some("beat.json"));
+        assert_eq!(stated.heartbeat_interval, Duration::from_secs(2));
+        assert!(args(&["--heartbeat-s", "0"]).is_err());
+        assert!(args(&["--heartbeat"]).is_err());
+    }
+
+    /// The remainder's reply names the call less its named stages, the five stages and what they
+    /// leave, then the parts of the pair loop and of elimination.
+    #[test]
+    fn remainder_stages_add_up_to_the_remainder() {
+        let ms = Duration::from_millis;
+        let stages = zeebra::grobner::SignatureStages {
+            selection: ms(1),
+            pairs: ms(2),
+            criteria: ms(3),
+            extraction: ms(4),
+            update: ms(5),
+            pairs_team: ms(2),
+            elimination_setup: ms(30),
+            elimination_settle: ms(40),
+        };
+        let reply = remainder_stages(ms(120), ms(100), &stages);
+        let int = |k: &str| reply.get(k).and_then(Json::as_int).expect(k);
+        assert_eq!(int("remainder_ns"), 20_000_000);
+        let five = [
+            "selection_ns",
+            "pairs_ns",
+            "criteria_ns",
+            "extraction_ns",
+            "update_ns",
+        ];
+        let split: i128 = five.iter().map(|k| int(k)).sum();
+        assert_eq!(split + int("other_ns"), int("remainder_ns"));
+        assert_eq!(int("other_ns"), 5_000_000);
+        assert_eq!(int("pairs_team_ns"), 2_000_000);
+        assert_eq!(int("elimination_setup_ns"), 30_000_000);
+        assert_eq!(int("elimination_settle_ns"), 40_000_000);
+    }
+
+    /// #1907: a forced `sig` attempt's `--stages` reply splits its remainder, at one worker and on
+    /// the pair loop's team, and the split fits inside the remainder.
+    #[cfg(feature = "research-sigf4")]
+    #[test]
+    fn sig_stages_split_the_remainder() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        for extra in [
+            &["--workers", "1"][..],
+            &["--workers", "2", "--pairs-team"][..],
+        ] {
+            let mut argv = vec!["--engine", "sig", "--stages"];
+            argv.extend_from_slice(extra);
+            let out = solve(&record, &args(&argv).unwrap()).unwrap();
+            let split = field_of(&out, "remainder_stages").expect("remainder_stages");
+            let int = |k: &str| split.get(k).and_then(Json::as_int).expect(k);
+            let five = [
+                "selection_ns",
+                "pairs_ns",
+                "criteria_ns",
+                "extraction_ns",
+                "update_ns",
+            ];
+            let sum: i128 = five.iter().map(|k| int(k)).sum();
+            assert!(
+                sum > 0 && sum + int("other_ns") == int("remainder_ns"),
+                "{extra:?}"
+            );
+        }
+        let unstaged = solve(&record, &args(&["--engine", "sig"]).unwrap()).unwrap();
+        assert!(field_of(&unstaged, "remainder_stages").is_none());
     }
 
     /// The harness's own stop is a typed time stop that names the harness and both budgets.
@@ -3495,6 +3647,8 @@ mod tests {
                     wall: Duration::from_secs(10),
                     wall_grace: Duration::from_secs(10),
                     stages: false,
+                    heartbeat: None,
+                    heartbeat_interval: Duration::from_secs(10),
                     lane31: None,
                     lane64: None,
                     lane_min_reuse: None,

@@ -20,11 +20,12 @@
 use std::{
     ops::Range,
     sync::atomic::{AtomicUsize, Ordering as AtomicOrdering},
+    time::{Duration, Instant},
 };
 
 use super::{
-    divides, gcd_is_one, mask, quotient_by_gcd, rejects, Engine, Pending, Signature, Source,
-    SyzygySource, SyzygyStore, Terms,
+    divides, gcd_is_one, mask, quotient_by_gcd, rejects, share, Engine, Pending, QueryClock,
+    Signature, Source, SyzygySource, SyzygyStore, Terms,
 };
 use crate::{
     grobner::sigf4::{signature::ScanWork, SigF4Error},
@@ -94,6 +95,10 @@ struct Read<const N: usize> {
     sweep_scans: ScanWork,
     open: Vec<Open<N>>,
     by_store: Vec<Covered>,
+    /// #1907: this read's wall and the part of it in the store, on the member that made it;
+    /// zero unless the call measures stages.
+    wall: Duration,
+    criteria: Duration,
 }
 
 /// The signature of the pair of `id` and `g`, the larger half's.
@@ -123,10 +128,13 @@ fn read<const N: usize>(
     ranks: &[u32],
     store: &SyzygyStore<N>,
     id: usize,
+    measure: bool,
 ) -> Read<N> {
     let (sig, lead) = keys[id];
     let (lead_mask, rank) = (lead_masks[id], ranks[id]);
     let mut out = Read::default();
+    let whole = measure.then(Instant::now);
+    let mut criteria = QueryClock::new(measure);
     for g in 0..id {
         let (g_sig, g_lead) = keys[g];
         out.covered =
@@ -150,7 +158,10 @@ fn read<const N: usize>(
                 winner.mono * quotient_by_gcd(&o_lead, &w_lead),
                 winner.index,
             );
-            match store.covering_position(&t, &mut out.queries) {
+            criteria.start();
+            let covering = store.covering_position(&t, &mut out.queries);
+            criteria.stop();
+            match covering {
                 Some((position, source)) => {
                     match source {
                         SyzygySource::Koszul => out.rejected_koszul += 1,
@@ -168,15 +179,19 @@ fn read<const N: usize>(
                 None => Some((t, element as u32, partner as u32)),
             }
         };
+        criteria.start();
         let refused = store
             .covering_counted(&koszul, &mut out.koszul_scans)
             .is_some();
+        criteria.stop();
         if product && refused {
             out.refused += 1;
         } else {
             let mut drops = Vec::new();
             if !refused {
+                criteria.start();
                 store.dividing_positions(&koszul, &mut out.sweep_scans, &mut drops);
+                criteria.stop();
             }
             out.open.push(Open {
                 koszul,
@@ -186,6 +201,8 @@ fn read<const N: usize>(
             });
         }
     }
+    out.criteria = criteria.spent;
+    out.wall = whole.map_or(Duration::ZERO, |whole| whole.elapsed());
     out
 }
 
@@ -208,6 +225,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     ) -> Result<bool, SigF4Error> {
         let first = self.basis.len();
         let mut outcome = Ok(false);
+        let updating = Instant::now();
         for (sig, terms) in new {
             let lead = terms.view().mono(&self.table, 0);
             if lead.is_one() {
@@ -220,6 +238,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 break;
             }
         }
+        self.stats.remainder.update += updating.elapsed();
         self.pairs_of(first..self.basis.len());
         outcome
     }
@@ -229,6 +248,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.pair_keys
             .extend(self.basis[known..].iter().map(|e| (e.sig, e.lead)));
         let workers = self.options.workers;
+        let measure = self.options.measure_stages;
         let block = block_elements();
         let mut start = new.start;
         while start < new.end {
@@ -240,6 +260,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 workers.min(end - start)
             };
             self.stats.pairs_team_blocks += usize::from(team > 1);
+            // #1907: the block's two steps, each one wall on the calling thread. The first is
+            // divided between the pairs and the criteria by its members' clocks.
+            let step = Instant::now();
             self.syzygies.begin_round();
             let (keys, lead_masks, ranks, store) = (
                 &self.pair_keys,
@@ -255,7 +278,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     if id >= end {
                         break done;
                     }
-                    done.push((id, read(keys, lead_masks, ranks, store, id)));
+                    done.push((id, read(keys, lead_masks, ranks, store, id, measure)));
                 }
             });
             let mut reads: Vec<Option<Read<N>>> = (start..end).map(|_| None).collect();
@@ -265,10 +288,30 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     reads[id - start] = Some(found);
                 }
             }
+            let step = step.elapsed();
+            let (mut in_store, mut in_reads) = (Duration::ZERO, Duration::ZERO);
+            for found in reads.iter().flatten() {
+                in_store += found.criteria;
+                in_reads += found.wall;
+            }
+            let step_criteria = share(step, in_store, in_reads);
+            let (settling, settled) = (Instant::now(), self.stats.remainder.criteria);
             for (id, found) in (start..end).zip(reads) {
                 self.settle_pairs(id, found.expect("every element of the block was read"));
             }
+            let mut compacting = QueryClock::new(measure);
+            compacting.start();
             self.syzygies.end_round();
+            compacting.stop();
+            let remainder = &mut self.stats.remainder;
+            remainder.criteria += compacting.spent;
+            let settle_criteria = remainder.criteria - settled;
+            remainder.criteria += step_criteria;
+            remainder.pairs +=
+                (step - step_criteria) + settling.elapsed().saturating_sub(settle_criteria);
+            if team > 1 {
+                remainder.pairs_team += step;
+            }
             start = end;
         }
     }
@@ -296,6 +339,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         work.koszul.covering.divisibility += found.koszul_scans.divisibility;
         work.koszul.sweep.masks += found.sweep_scans.masks;
         work.koszul.sweep.divisibility += found.sweep_scans.divisibility;
+        let mut criteria = QueryClock::new(self.options.measure_stages);
         let mut by_store = found.by_store.iter().peekable();
         for (j, open) in found.open.into_iter().enumerate() {
             while let Some(c) = by_store.next_if(|c| c.opens_before as usize <= j) {
@@ -303,7 +347,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
             if let Some((t, _, _)) = &open.pair {
                 let mut scan = ScanWork::default();
+                criteria.start();
                 let hit = self.syzygies.covering_in_round(t, &mut scan);
+                criteria.stop();
                 let work = &mut self.stats.pair_work;
                 work.creation_queries.masks += scan.masks;
                 work.creation_queries.divisibility += scan.divisibility;
@@ -320,8 +366,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 work.covering.calls += 1;
                 work.covering.hits += 1;
             } else {
+                criteria.start();
                 self.syzygies
                     .insert_in_round(open.koszul, SyzygySource::Koszul, &open.drops, work);
+                criteria.stop();
             }
             if let Some((sig, element, other)) = open.pair {
                 self.stats.pair_work.pushed += 1;
@@ -334,6 +382,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         for c in by_store {
             self.attribute(id, c);
         }
+        self.stats.remainder.criteria += criteria.spent;
     }
 
     /// A covered pair at its turn: if an insert since its block began dropped the entry that
@@ -344,10 +393,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         let t = pair_signature(&self.pair_keys, &self.ratio_rank, id, c.partner as usize);
         let mut scan = ScanWork::default();
+        let mut criteria = QueryClock::new(self.options.measure_stages);
+        criteria.start();
         let live = self
             .syzygies
             .covering_live(&t, &mut scan)
             .expect("what the store covered stays covered");
+        criteria.stop();
+        self.stats.remainder.criteria += criteria.spent;
         let work = &mut self.stats.pair_work.creation_queries;
         work.masks += scan.masks;
         work.divisibility += scan.divisibility;
