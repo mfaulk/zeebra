@@ -325,3 +325,8 @@ two. BabyBear and KoalaBear: the rule is read at 2³¹ − 1.
 **Limits.** §4's stand: a standalone replay with warm cells and no dense-arm applications between
 the sparse ones. Dev mode beside builds: the shipped loop's nanoseconds moved 4% (Eco-13) and 11% (Katsura-12)
 between the two sessions, and only the ratios are to be quoted.
+
+## Instrument retired
+
+The research features this note names (`research-lane-census`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

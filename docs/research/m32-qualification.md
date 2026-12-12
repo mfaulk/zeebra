@@ -216,3 +216,8 @@ A narrower promotion, grevlex only after #962 is fixed, would be the natural nex
 
 **Follow-ups:** #961 (graded-lex, High), #962 (serial live budget, Medium), #958 (katsura-9
 protocol), all under #938.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

@@ -117,3 +117,8 @@ library. `⊴_rat` stays the default, and `⊴_add` stays behind `research-sigf4
   new question, and an Eco/Katsura-only saving of 6–19% in products is a narrow target for one.
 - The research-envelope frontier rows were not read. None of them is signature-routed under
   default limits.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-variants`) left the tree in #1303. `6f22e1e7`
+is the last commit that carried it; build from there to rerun a figure that needs one.

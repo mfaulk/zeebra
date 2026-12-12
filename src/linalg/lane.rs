@@ -1054,37 +1054,6 @@ impl<F> LaneRow<F> {
         self.nonzeros
     }
 
-    /// #1414's census: the cells one application visits if the row is stored dense.
-    #[cfg(feature = "research-lane-census")]
-    pub fn census_dense_cells(&self) -> Option<u64> {
-        match &self.body {
-            Body::Small(Pivot::Dense { values, .. }) => Some(values.len() as u64),
-            Body::ThirtyOne(Pivot::Dense { values, .. }) => Some(values.len() as u64),
-            Body::SixtyFour(Pivot::Dense { values, .. }) => Some(values.len() as u64),
-            _ => None,
-        }
-    }
-
-    /// #1438's census: the columns right of the lead, ascending, if the row is stored sparse.
-    #[cfg(feature = "research-lane-census")]
-    pub fn census_sparse_columns(&self) -> Option<&[u32]> {
-        match &self.body {
-            Body::Small(Pivot::Sparse { columns, .. }) => Some(columns),
-            Body::ThirtyOne(Pivot::Sparse { columns, .. }) => Some(columns),
-            Body::SixtyFour(Pivot::Sparse { columns, .. }) => Some(columns),
-            _ => None,
-        }
-    }
-
-    /// #1572's sample: the raw values beside [`Self::census_sparse_columns`], in a 31-bit lane.
-    #[cfg(feature = "research-lane-census")]
-    pub fn census_sparse_values_31(&self) -> Option<&[u32]> {
-        match &self.body {
-            Body::ThirtyOne(Pivot::Sparse { values, .. }) => Some(values),
-            _ => None,
-        }
-    }
-
     /// #1542's count: of [`Self::bytes`], those holding column indices (a sparse row's).
     #[cfg(any(test, feature = "research-sigf4"))]
     pub fn index_bytes(&self) -> usize {

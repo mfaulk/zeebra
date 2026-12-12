@@ -191,3 +191,8 @@ lists them in the other order.
 - **The 2¹⁶ share is these three rows'.** No 14-variable row and no other family was counted.
 - **Conventional F4's `SparseRow`** (`(usize, F)`, 16 bytes even for a 4-byte `F`) is not on these
   rows' route and is not counted.
+
+## Instrument retired
+
+The research features this note names (`research-reuse`) left the tree in #1303. `6f22e1e7` is the
+last commit that carried it; build from there to rerun a figure that needs one.

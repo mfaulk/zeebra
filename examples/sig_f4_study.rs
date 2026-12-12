@@ -75,10 +75,7 @@
 //! `mq-dense` rows `M` equations instead of `2n`, as #1030's `(n, m)` shapes (`--field gf31` also at
 //! n = 16).
 //!
-//! With `--features research-sigf4-variants`, `--module schreyer|dpot|pot` and `--rewrite
-//! ratio|newest` (sigf4, one worker) run one of #1194's module and rewrite orders
-//! (`sigf4::variants`); `--reverse` (any engine) reverses the generators first, which decides
-//! `pot`'s incremental order.
+//! `--reverse` (any engine) reverses the generators first.
 //!
 //! With `--features research-run-test`, `--row-sketch` (sigf4, one worker, no `--claim`) is #1184
 //! item 2's count, under `statistics.row_sketch`: a per-row sketch zero test that follows each
@@ -91,17 +88,6 @@
 //! `statistics.run_test`; and `output_check`, the count of one random S-pair combination of the
 //! output reduced by it. Lanes are off and extra combinations are reduced, so the run is untimed.
 //!
-//! With `--features research-reuse`, `--tail-store` (sigf4, one worker, no `--claim`) adds #1198's
-//! per-batch count under `statistics.tail_store`: each batch's columns, its target and reducer
-//! entries as built, the basis' terms after it and the bytes its elimination charged (#1415 reads
-//! these). The count reduces nothing and changes no row, but the run is untimed.
-//!
-//! With `--features research-sigf4-usage`, `--early-stop LIMIT` (sigf4) adds #946's census under
-//! `statistics.usage.early_stop`: at each finished signature degree, whether the elements are
-//! provably a Gröbner basis already, and what a side Buchberger check would reduce, each check
-//! capped at LIMIT products. It runs after the solve and changes nothing in it. With
-//! `research-sigf4-split` too, `--past-lead LIMIT` adds #1292's `statistics.past_lead`: what plain
-//! reduction makes of each element dominated at birth, by batch degree, each capped at LIMIT products.
 //! `--coprime-stop` (sigf4) turns on #1538's `SignatureTuning::coprime_stop`, which ends the run
 //! once its minimal leads are pairwise coprime and the inputs reduce to zero by them.
 //!
@@ -115,16 +101,6 @@
 //! compare `traced_products` with its `coefficient_products`. `--discovery` adds the shipping F4's serial census: forward and
 //! backward coefficient products and those on rows that end zero (#835's instrument).
 //!
-//! With `--features research-sigf4-replay`, `--replay` (sigf4, `--workers ≥ 2`) runs design 1
-//! twice, without and with recording, then design 2 recorded, and prints #902's cascade records
-//! and schedule ceilings instead of a timing row; it refuses if recording moved any algebraic
-//! quantity (`docs/research/m31-parallel-signature-elimination.md`).
-//!
-//! With `--features research-sigf4-replay`, `--symbolic-replay` (sigf4) replays every batch's
-//! symbolic closure as #933's level-synchronous design at 1/4/8/16 workers beside the engine's own
-//! (run at `--workers`, `--claim` as given), asserts each run equal to it, and prints the per-batch
-//! clocks and the ceiling; `--min-frontier` (default 512) is the narrowest level a team scans
-//! (`docs/research/m32-parallel-symbolic.md` §4).
 #[path = "support/basis_digest.rs"]
 mod basis_digest;
 
@@ -183,7 +159,6 @@ struct Args {
     certify: bool,
     discovery: bool,
     density: bool,
-    replay: bool,
     claim: bool,
     lane: bool,
     lane_min_reuse: Option<usize>,
@@ -191,8 +166,6 @@ struct Args {
     syzygy_levels: bool,
     interreduction_lane: bool,
     equations: Option<usize>,
-    symbolic: bool,
-    min_frontier: usize,
     repeat: usize,
     order: MonomialOrder,
     sample_threads: bool,
@@ -209,14 +182,9 @@ struct Args {
     matrix_side: Option<usize>,
     interreduction_live_gib: Option<usize>,
     catalog: Option<String>,
-    module: String,
-    rewrite: String,
     reverse: bool,
     run_test: bool,
     row_sketch: bool,
-    tail_store: bool,
-    early_stop: Option<u64>,
-    past_lead: Option<u64>,
     coprime_stop: bool,
 }
 
@@ -233,7 +201,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         certify: false,
         discovery: false,
         density: false,
-        replay: false,
         claim: false,
         lane: false,
         lane_min_reuse: None,
@@ -241,8 +208,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         syzygy_levels: false,
         interreduction_lane: false,
         equations: None,
-        symbolic: false,
-        min_frontier: 512,
         repeat: 1,
         order: ORDER,
         sample_threads: false,
@@ -259,14 +224,9 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         matrix_side: None,
         interreduction_live_gib: None,
         catalog: None,
-        module: "schreyer".into(),
-        rewrite: "ratio".into(),
         reverse: false,
         run_test: false,
         row_sketch: false,
-        tail_store: false,
-        early_stop: None,
-        past_lead: None,
         coprime_stop: false,
     };
     let mut it = args.iter();
@@ -292,13 +252,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--density" => parsed.density = true,
             "--generate" => parsed.generate = true,
             "--catalog" => parsed.catalog = Some(value()?),
-            "--module" => parsed.module = value()?,
-            "--rewrite" => parsed.rewrite = value()?,
             "--reverse" => parsed.reverse = true,
             "--input-only" => parsed.input_only = true,
             "--digest-only" => parsed.digest_only = true,
             "--write-basis" => parsed.write_basis = Some(value()?),
-            "--replay" => parsed.replay = true,
             "--claim" => parsed.claim = true,
             "--lane" => parsed.lane = true,
             "--lane-min-reuse" => {
@@ -313,22 +270,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--interreduction-lane" => parsed.interreduction_lane = true,
             "--run-test" => parsed.run_test = true,
             "--row-sketch" => parsed.row_sketch = true,
-            "--tail-store" => parsed.tail_store = true,
             "--coprime-stop" => parsed.coprime_stop = true,
-            "--early-stop" => {
-                parsed.early_stop = Some(
-                    value()?
-                        .parse()
-                        .map_err(|_| "--early-stop takes a product limit")?,
-                )
-            }
-            "--past-lead" => {
-                parsed.past_lead = Some(
-                    value()?
-                        .parse()
-                        .map_err(|_| "--past-lead takes a product limit")?,
-                )
-            }
             "--m" => {
                 parsed.equations = Some(
                     value()?
@@ -370,10 +312,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                     .into_iter()
                     .find(|s| format!("{s:?}") == name)
                     .ok_or(format!("--reducer: no ReducerSelection::{name}"))?
-            }
-            "--symbolic-replay" => parsed.symbolic = true,
-            "--min-frontier" => {
-                parsed.min_frontier = value()?.parse().map_err(|_| "--min-frontier")?
             }
             "--repeat" => {
                 parsed.repeat = value()?
@@ -443,69 +381,16 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--matrix-side and --interreduction-live-gib configure the signature engine".into(),
         );
     }
-    if parsed.tail_store
-        && (!cfg!(feature = "research-reuse")
-            || parsed.engine != "sigf4"
-            || parsed.workers != 1
-            || parsed.claim
-            || parsed.replay)
-    {
-        return Err(
-            "--tail-store counts the serial signature engine's batches: --engine sigf4, \
-             --features research-reuse"
-                .into(),
-        );
-    }
-    if parsed.lane && (!["sigf4", "f4"].contains(&parsed.engine.as_str()) || parsed.replay) {
+    if parsed.lane && (!["sigf4", "f4"].contains(&parsed.engine.as_str())) {
         return Err("--lane configures --engine sigf4 or --engine f4".into());
     }
-    if parsed.claim && (parsed.engine != "sigf4" || parsed.replay) {
+    if parsed.claim && parsed.engine != "sigf4" {
         return Err("--claim runs the signature engine's parallel cascade: --engine sigf4".into());
     }
-    if parsed.symbolic && (parsed.engine != "sigf4" || parsed.replay) {
-        return Err(
-            "--symbolic-replay replays the signature engine's closure: --engine sigf4".into(),
-        );
-    }
-    if parsed.repeat > 1
-        && (parsed.certify
-            || parsed.discovery
-            || parsed.density
-            || parsed.replay
-            || parsed.symbolic)
-    {
+    if parsed.repeat > 1 && (parsed.certify || parsed.discovery || parsed.density) {
         return Err("--repeat times the solve alone".into());
     }
-    if !["schreyer", "dpot", "pot"].contains(&parsed.module.as_str())
-        || !["ratio", "newest"].contains(&parsed.rewrite.as_str())
-    {
-        return Err("--module is schreyer, dpot or pot; --rewrite is ratio or newest".into());
-    }
-    if (parsed.module != "schreyer" || parsed.rewrite != "ratio")
-        && (parsed.engine != "sigf4" || parsed.workers != 1 || parsed.claim || parsed.replay)
-    {
-        return Err("--module and --rewrite configure serial sigf4: --engine sigf4".into());
-    }
-    if parsed.replay && (parsed.engine != "sigf4" || parsed.workers < 2) {
-        return Err("--replay runs design 1 and design 2: --engine sigf4 --workers ≥ 2".into());
-    }
     Ok(parsed)
-}
-
-/// #1194's variant from `--module` and `--rewrite`, which `parse_args` validated.
-#[cfg(feature = "research-sigf4-variants")]
-fn variant(args: &Args) -> zeebra::grobner::sigf4::variants::Variant {
-    use zeebra::grobner::sigf4::variants::{ModuleOrder, RewriteOrder, Variant};
-    let module = match args.module.as_str() {
-        "dpot" => ModuleOrder::DegreePot,
-        "pot" => ModuleOrder::Pot,
-        _ => ModuleOrder::Schreyer,
-    };
-    let rewrite = match args.rewrite.as_str() {
-        "newest" => RewriteOrder::Newest,
-        _ => RewriteOrder::Ratio,
-    };
-    Variant::new(module, rewrite)
 }
 
 /// Shipping defaults; only the forward and symbolic worker caps vary, as in `m29_cost_model`.
@@ -1066,220 +951,12 @@ fn sig_statistics(s: &SigF4Statistics) -> Json {
         ("claim_peak_scratch_bytes", size(s.claim_peak_scratch_bytes)),
         ("claim_phase_a_ns", Json::nanos(s.claim_phase_a)),
         ("claim_cascade_ns", Json::nanos(s.claim_cascade)),
-        #[cfg(feature = "research-reuse")]
-        (
-            "tail_store",
-            Json::Array(s.tail_store.iter().map(|b| b.json()).collect()),
-        ),
-        #[cfg(feature = "research-sigf4-split")]
-        ("split", split(&s.split)),
-        #[cfg(feature = "research-sigf4-usage")]
-        ("usage", usage(&s.usage)),
         #[cfg(feature = "research-run-test")]
         ("run_test", run_test_census(&s.run_test)),
         #[cfg(feature = "research-run-test")]
         ("run_test_cross", run_test_census(&s.run_test_cross)),
         #[cfg(feature = "research-run-test")]
         ("row_sketch", row_sketch_count(&s.row_sketch)),
-        #[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
-        ("dropped_census", dropped_census(&s.usage, &s.split)),
-        #[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
-        ("past_lead", past_lead(&s.usage, &s.split)),
-    ])
-}
-
-/// #1292's second count: the elements dominated at birth by what plain reduction makes of them, per
-/// batch degree. `engine_products` are what the run spent on those rows, joined by insertion index
-/// as in [`dropped_census`], and `products` what the plain reduction past the lead takes.
-#[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
-fn past_lead(
-    u: &zeebra::grobner::sigf4::usage::UsageReport,
-    log: &zeebra::grobner::sigf4::SplitLog,
-) -> Json {
-    use std::collections::BTreeMap;
-    use zeebra::grobner::sigf4::past_lead::Outcome;
-    let Some(rows) = &u.past_lead else {
-        return Json::Null;
-    };
-    assert_eq!(u.elements.len(), log.element_products.len());
-    #[derive(Default)]
-    struct Sum {
-        elements: usize,
-        engine_products: u64,
-        products: u64,
-        steps: u64,
-        reducer_rows: u64,
-        essential: usize,
-        repeated: usize,
-        ahead_batches: usize,
-    }
-    let mut sums: BTreeMap<(u64, &str), Sum> = BTreeMap::new();
-    for r in rows {
-        let e = &u.elements[r.element];
-        let degree = u.batches.get(e.born).map_or(0, |b| b.degree);
-        let name = match r.outcome {
-            Outcome::Zero => "zero",
-            Outcome::Redundant => "redundant",
-            Outcome::New { .. } => "new",
-            Outcome::Capped => "capped",
-        };
-        let s = sums.entry((degree, name)).or_default();
-        s.elements += 1;
-        s.engine_products += log.element_products[r.element];
-        s.products += r.products;
-        s.steps += r.steps;
-        s.reducer_rows += e.reducer_rows;
-        if let Outcome::New {
-            essential,
-            repeated,
-            ahead,
-        } = r.outcome
-        {
-            s.essential += usize::from(essential);
-            s.repeated += usize::from(repeated);
-            s.ahead_batches += ahead;
-        }
-    }
-    Json::Array(
-        sums.iter()
-            .map(|(&(degree, outcome), s)| {
-                Json::object([
-                    ("degree", Json::int(degree)),
-                    ("outcome", Json::string(outcome)),
-                    ("elements", Json::size(s.elements)),
-                    ("engine_products", Json::int(s.engine_products)),
-                    ("products", Json::int(s.products)),
-                    ("steps", Json::int(s.steps)),
-                    ("reducer_rows", Json::int(s.reducer_rows)),
-                    ("essential", Json::size(s.essential)),
-                    ("repeated", Json::size(s.repeated)),
-                    ("ahead_batches", Json::size(s.ahead_batches)),
-                ])
-            })
-            .collect(),
-    )
-}
-
-/// #1292's census of the signature-basis elements the reduced basis drops, by the degree of the
-/// batch that made them: how many, what their rows cost, whether a lead already present dominated
-/// them at birth, and how later batches used them. It joins the usage log to the split log's
-/// per-element products by insertion index, and checks the join against the split log's own
-/// dropped totals; `aligned` is false, with no census, if they disagree.
-#[cfg(all(feature = "research-sigf4-usage", feature = "research-sigf4-split"))]
-fn dropped_census(
-    u: &zeebra::grobner::sigf4::usage::UsageReport,
-    log: &zeebra::grobner::sigf4::SplitLog,
-) -> Json {
-    use std::collections::BTreeMap;
-    let elements = &u.elements;
-    let products = &log.element_products;
-    let dropped = |i: usize| elements[i].dominated_from.is_some();
-    let aligned = elements.len() == products.len() && {
-        let count = (0..elements.len()).filter(|&i| dropped(i)).count();
-        let cost: u64 = (0..elements.len())
-            .filter(|&i| dropped(i))
-            .map(|i| products[i])
-            .sum();
-        count == log.redundant_elements && cost == log.products_on_redundant_elements
-    };
-    if !aligned {
-        return Json::object([
-            ("aligned", Json::Bool(false)),
-            ("usage_elements", Json::size(elements.len())),
-            ("split_elements", Json::size(products.len())),
-        ]);
-    }
-
-    #[derive(Default)]
-    struct Row {
-        elements: usize,
-        dropped: usize,
-        at_birth: usize,
-        products_dropped: u64,
-        products_dropped_at_birth: u64,
-        products_kept: u64,
-        terms_dropped: u64,
-        reducer_rows_dropped: u64,
-        reducer_rows_kept: u64,
-        target_rows_dropped: u64,
-        rows_after_dominated: u64,
-        dropped_never_reducer: usize,
-        products_dropped_never_reducer: u64,
-        dropped_never_consulted: usize,
-        products_dropped_never_consulted: u64,
-        /// Batches from birth to domination, over the elements dominated after birth.
-        lag_batches: usize,
-    }
-    let mut rows: BTreeMap<u64, Row> = BTreeMap::new();
-    for (i, e) in elements.iter().enumerate() {
-        let degree = u.batches.get(e.born).map_or(0, |b| b.degree);
-        let row = rows.entry(degree).or_default();
-        row.elements += 1;
-        if !dropped(i) {
-            row.products_kept += products[i];
-            row.reducer_rows_kept += e.reducer_rows;
-            continue;
-        }
-        row.dropped += 1;
-        row.products_dropped += products[i];
-        row.terms_dropped += e.terms as u64;
-        row.reducer_rows_dropped += e.reducer_rows;
-        row.target_rows_dropped += e.target_rows;
-        row.rows_after_dominated += e.rows_after_dominated;
-        match e.dominated_from {
-            Some(at) if at == e.born => {
-                row.at_birth += 1;
-                row.products_dropped_at_birth += products[i];
-            }
-            Some(at) => row.lag_batches += at - e.born,
-            None => {}
-        }
-        if e.reducer_rows == 0 {
-            row.dropped_never_reducer += 1;
-            row.products_dropped_never_reducer += products[i];
-        }
-        let consulted = e.reducer_rows + e.target_rows + e.partner_roles + e.rewriter_wins.get();
-        if consulted == 0 {
-            row.dropped_never_consulted += 1;
-            row.products_dropped_never_consulted += products[i];
-        }
-    }
-    let by_degree = rows.iter().map(|(&degree, r)| {
-        Json::object([
-            ("degree", Json::int(degree)),
-            ("elements", Json::size(r.elements)),
-            ("dropped", Json::size(r.dropped)),
-            ("dropped_at_birth", Json::size(r.at_birth)),
-            ("products_dropped", Json::int(r.products_dropped)),
-            (
-                "products_dropped_at_birth",
-                Json::int(r.products_dropped_at_birth),
-            ),
-            ("products_kept", Json::int(r.products_kept)),
-            ("terms_dropped", Json::int(r.terms_dropped)),
-            ("reducer_rows_dropped", Json::int(r.reducer_rows_dropped)),
-            ("reducer_rows_kept", Json::int(r.reducer_rows_kept)),
-            ("target_rows_dropped", Json::int(r.target_rows_dropped)),
-            ("rows_after_dominated", Json::int(r.rows_after_dominated)),
-            ("dropped_never_reducer", Json::size(r.dropped_never_reducer)),
-            (
-                "products_dropped_never_reducer",
-                Json::int(r.products_dropped_never_reducer),
-            ),
-            (
-                "dropped_never_consulted",
-                Json::size(r.dropped_never_consulted),
-            ),
-            (
-                "products_dropped_never_consulted",
-                Json::int(r.products_dropped_never_consulted),
-            ),
-            ("lag_batches", Json::size(r.lag_batches)),
-        ])
-    });
-    Json::object([
-        ("aligned", Json::Bool(true)),
-        ("by_degree", Json::Array(by_degree.collect())),
     ])
 }
 
@@ -1351,237 +1028,6 @@ fn pair_work(w: &PairWork) -> Json {
         ("rewriter_calls", Json::int(w.rewriter_calls)),
         ("rewriter_scanned", Json::int(w.rewriter_scanned)),
         ("rewriter_divisibility", Json::int(w.rewriter_divisibility)),
-    ])
-}
-
-/// #936: which signature-basis elements were consulted, and how; the syzygy-store replay.
-#[cfg(feature = "research-sigf4-usage")]
-fn usage(u: &zeebra::grobner::sigf4::usage::UsageReport) -> Json {
-    use zeebra::grobner::sigf4::usage::ElementUse;
-    let count =
-        |f: &dyn Fn(&ElementUse) -> bool| Json::size(u.elements.iter().filter(|e| f(e)).count());
-    let sum = |f: &dyn Fn(&ElementUse) -> u64| Json::int(u.elements.iter().map(f).sum::<u64>());
-    let essential = |e: &ElementUse| e.dominated_from.is_none();
-    let terms_read = |e: &ElementUse| e.reducer_rows + e.target_rows > 0;
-    let consulted =
-        |e: &ElementUse| terms_read(e) || e.partner_roles > 0 || e.rewriter_wins.get() > 0;
-    let r = &u.replay;
-    let batches = u.batches.iter().map(|b| {
-        Json::object([
-            ("degree", Json::int(b.degree)),
-            ("targets", Json::size(b.targets)),
-            ("elements_added", Json::size(b.elements_added)),
-            ("essential_added", Json::size(b.essential_added)),
-            ("essential_targets", Json::size(b.essential_targets)),
-            ("select_ns", Json::nanos(b.select)),
-            ("insert_ns", Json::nanos(b.insert)),
-            ("symbolic_ns", Json::nanos(b.symbolic)),
-            ("elimination_ns", Json::nanos(b.elimination)),
-        ])
-    });
-    Json::object([
-        ("elements", Json::size(u.elements.len())),
-        ("essential", count(&essential)),
-        ("dominated", count(&|e| !essential(e))),
-        (
-            "dominated_at_birth",
-            count(&|e| e.dominated_from == Some(e.born)),
-        ),
-        ("never_consulted", count(&|e| !consulted(e))),
-        ("terms_read", count(&terms_read)),
-        (
-            "dominated_terms_read_after",
-            count(&|e| e.rows_after_dominated > 0),
-        ),
-        (
-            "dominated_rewriter_won",
-            count(&|e| !essential(e) && e.rewriter_wins.get() > 0),
-        ),
-        (
-            "dominated_partner",
-            count(&|e| !essential(e) && e.partner_roles > 0),
-        ),
-        ("reducer_rows", sum(&|e| e.reducer_rows)),
-        (
-            "reducer_rows_dominated",
-            sum(&|e| if essential(e) { 0 } else { e.reducer_rows }),
-        ),
-        ("target_rows", sum(&|e| e.target_rows)),
-        (
-            "target_rows_dominated",
-            sum(&|e| if essential(e) { 0 } else { e.target_rows }),
-        ),
-        ("rows_after_dominated", sum(&|e| e.rows_after_dominated)),
-        ("partner_roles", sum(&|e| e.partner_roles)),
-        ("rewriter_wins", sum(&|e| e.rewriter_wins.get())),
-        ("terms", sum(&|e| e.terms as u64)),
-        (
-            "terms_dominated",
-            sum(&|e| if essential(e) { 0 } else { e.terms as u64 }),
-        ),
-        (
-            "terms_dominated_never_read_after",
-            sum(&|e| {
-                if !essential(e) && e.rows_after_dominated == 0 {
-                    e.terms as u64
-                } else {
-                    0
-                }
-            }),
-        ),
-        ("rewriter_calls", Json::int(u.rewriter_calls.get())),
-        ("rewriter_scanned", Json::int(u.rewriter_scanned.get())),
-        ("rewriter_divisible", Json::int(u.rewriter_divisible.get())),
-        ("reducer_lookups", Json::int(u.reducer_lookups)),
-        ("reducer_scanned", Json::int(u.reducer_scanned)),
-        ("minimal_selection_ns", Json::nanos(u.minimal_selection)),
-        ("minimal_elements", Json::size(u.minimal_elements)),
-        ("store_koszul_inserts", Json::size(r.koszul_inserts)),
-        ("store_zero_row_inserts", Json::size(r.zero_row_inserts)),
-        ("store_queries", Json::size(r.queries)),
-        ("store_koszul_hits", Json::size(r.koszul_hits)),
-        ("store_koszul_hits_equal", Json::size(r.koszul_hits_equal)),
-        ("store_koszul_hits_lost", Json::size(r.koszul_hits_lost)),
-        ("store_replay_full_ns", Json::nanos(r.full)),
-        (
-            "store_replay_without_koszul_ns",
-            Json::nanos(r.without_koszul),
-        ),
-        ("store_koszul_skippable", Json::size(r.koszul_skippable)),
-        ("store_replay_skip_covered_ns", Json::nanos(r.skip_covered)),
-        ("batches", Json::Array(batches.collect())),
-        (
-            "early_stop",
-            u.early_stop.as_ref().map_or(Json::Null, early_stop),
-        ),
-    ])
-}
-
-/// #946: each finished degree's stopping criteria and their price.
-#[cfg(feature = "research-sigf4-usage")]
-fn early_stop(census: &zeebra::grobner::sigf4::early_stop::EarlyStop) -> Json {
-    use zeebra::grobner::sigf4::early_stop::{Obligations, SideCheck};
-    let obligations = |o: &Obligations| {
-        Json::object([
-            ("pairs", Json::int(o.pairs)),
-            ("lcms", Json::int(o.lcms)),
-            ("uncertified", Json::int(o.uncertified)),
-            ("uncertified_lcms", Json::int(o.uncertified_lcms)),
-            ("examined_lcms", Json::int(o.examined_lcms)),
-            ("chain_bound", Json::int(o.chain_bound)),
-            ("lcm_bound", Json::int(o.lcm_bound)),
-            ("open", Json::size(o.open.len())),
-        ])
-    };
-    let side = |s: &SideCheck| {
-        Json::object([
-            ("s_polynomials", Json::size(s.s_polynomials)),
-            ("inputs", Json::size(s.inputs)),
-            ("nonzero", Json::size(s.nonzero)),
-            ("products", Json::int(s.products)),
-            ("steps", Json::int(s.steps)),
-            ("capped", Json::Bool(s.capped)),
-        ])
-    };
-    let degrees = census.degrees.iter().map(|d| {
-        Json::object([
-            ("degree", Json::int(d.degree)),
-            ("batches", Json::size(d.batches)),
-            ("elements", Json::size(d.elements)),
-            ("essential", Json::size(d.essential)),
-            ("leads_complete", Json::Bool(d.leads_complete)),
-            ("obligations", obligations(&d.obligations)),
-            ("side", d.side.as_ref().map_or(Json::Null, side)),
-        ])
-    });
-    Json::object([
-        ("degrees", Json::Array(degrees.collect())),
-        ("plain", obligations(&census.plain)),
-        ("plain_check", side(&census.plain_check)),
-    ])
-}
-
-/// #901: per-batch reducer-block / cascade split and the engine's glue clocks.
-#[cfg(feature = "research-sigf4-split")]
-fn split(log: &zeebra::grobner::sigf4::SplitLog) -> Json {
-    let batches = log.batches.iter().map(|b| {
-        Json::object([
-            ("targets", Json::size(b.targets)),
-            ("reducers", Json::size(b.reducers)),
-            ("columns", Json::size(b.columns)),
-            ("entries", Json::int(b.entries)),
-            ("setup_ns", Json::nanos(b.setup)),
-            ("parallel_pass_ns", Json::nanos(b.parallel_pass)),
-            ("serial_pass_ns", Json::nanos(b.serial_pass)),
-            ("parallel_products", Json::int(b.parallel_products)),
-            (
-                "serial_reducer_products",
-                Json::int(b.serial_reducer_products),
-            ),
-            ("cascade_products", Json::int(b.cascade_products)),
-            ("cascading_targets", Json::size(b.cascading_targets)),
-        ])
-    });
-    let symbolic = &log.symbolic;
-    let sum = |f: fn(&zeebra::grobner::sigf4::SymbolicSplit) -> Duration| -> Duration {
-        symbolic.iter().map(f).sum()
-    };
-    // Time-weighted over batches, each batch at the mean of its before and after readings.
-    let read: Vec<(f64, f64)> = symbolic
-        .iter()
-        .filter_map(|b| {
-            let khz = (b.khz_before? + b.khz_after?) as f64 / 2.0;
-            Some((khz, b.total.as_secs_f64()))
-        })
-        .collect();
-    let weight: f64 = read.iter().map(|r| r.1).sum();
-    let khz = read.iter().map(|r| r.0 * r.1).sum::<f64>() / weight;
-    let mut cpus: Vec<usize> = symbolic.iter().filter_map(|b| b.cpu).collect();
-    cpus.sort_unstable();
-    cpus.dedup();
-    let symbolic = Json::object([
-        ("total_ns", Json::nanos(sum(|b| b.total))),
-        ("reducer_search_ns", Json::nanos(sum(|b| b.reducer_search))),
-        ("multiply_ns", Json::nanos(sum(|b| b.multiply))),
-        ("interning_ns", Json::nanos(sum(|b| b.interning))),
-        ("column_sort_ns", Json::nanos(sum(|b| b.column_sort))),
-        (
-            "searches",
-            Json::int(symbolic.iter().map(|b| b.searches).sum::<u64>()),
-        ),
-        (
-            "terms",
-            Json::int(symbolic.iter().map(|b| b.terms).sum::<u64>()),
-        ),
-        (
-            "khz_weighted",
-            if weight > 0.0 {
-                Json::int(khz as u64)
-            } else {
-                Json::Null
-            },
-        ),
-        (
-            "cpus",
-            Json::Array(cpus.into_iter().map(Json::size).collect()),
-        ),
-    ]);
-    Json::object([
-        ("symbolic", symbolic),
-        ("inputs_ns", Json::nanos(log.inputs)),
-        ("materialize_ns", Json::nanos(log.materialize)),
-        ("drop_ns", Json::nanos(log.drop)),
-        ("minimal_selection_ns", Json::nanos(log.minimal_selection)),
-        ("redundant_elements", Json::size(log.redundant_elements)),
-        (
-            "products_on_redundant_elements",
-            Json::int(log.products_on_redundant_elements),
-        ),
-        (
-            "products_on_kept_elements",
-            Json::int(log.products_on_kept_elements),
-        ),
-        ("batches", Json::Array(batches.collect())),
     ])
 }
 
@@ -1730,242 +1176,6 @@ fn density(report: &zeebra::linalg::work::WorkReport) -> Json {
     ])
 }
 
-#[cfg(feature = "research-sigf4-replay")]
-fn basis_sha256<const N: usize, F: FiniteField>(
-    basis: &[MultivariatePolynomial<N, F>],
-    names: &[&str; N],
-) -> String {
-    let mut text: Vec<_> = basis
-        .iter()
-        .map(|p| polynomial_to_string(p, names, ORDER))
-        .collect();
-    text.sort();
-    sha256_hex(text.join("\n").as_bytes())
-}
-
-#[cfg(feature = "research-sigf4-replay")]
-mod cascade {
-    use super::*;
-    use zeebra::grobner::sigf4::replay::{ceiling, record, BatchRecord, SCHEDULES};
-
-    /// Every count the plan's validation names; timings excluded.
-    fn algebraic(s: &SigF4Statistics) -> Vec<u64> {
-        let counts = [
-            s.batches,
-            s.pairs_created,
-            s.pairs_singular,
-            s.rejected_product,
-            s.rejected_koszul,
-            s.rejected_zero_row,
-            s.rejected_rewrite,
-            s.rejected_duplicate,
-            s.targets,
-            s.reducer_rows,
-            s.reductions_to_zero,
-            s.singular_rows,
-            s.elements_added,
-            s.signature_basis_elements,
-            s.reduced_basis_elements,
-            s.syzygy_signatures,
-        ];
-        counts
-            .iter()
-            .map(|&v| v as u64)
-            .chain([
-                s.coefficient_products,
-                s.products_on_zero_rows,
-                s.products_on_singular_rows,
-            ])
-            .collect()
-    }
-
-    fn batch(r: &BatchRecord) -> Json {
-        let int = |v: u64| Json::int(v);
-        let size = |v: usize| Json::size(v);
-        Json::object([
-            ("columns", size(r.columns)),
-            ("targets", size(r.targets)),
-            ("zero_targets", size(r.zero_targets)),
-            ("reducer_steps", int(r.reducer_steps)),
-            ("target_steps", int(r.target_steps)),
-            ("surviving", int(r.surviving)),
-            ("shadowed", int(r.shadowed)),
-            ("phase_a", int(r.phase_a)),
-            ("max_phase_a", int(r.max_phase_a)),
-            ("cascade", int(r.cascade)),
-            ("max_target", int(r.max_target)),
-            ("dependent_targets", size(r.dependent_targets)),
-            ("edges", size(r.edges)),
-            ("depth", size(r.depth)),
-            ("width", size(r.width)),
-            ("cp_dag", int(r.critical[0])),
-            ("cp_frontier", int(r.critical[1])),
-            ("cp_claim", int(r.critical[2])),
-            ("would_displace", int(r.would_displace)),
-            ("displaced_suffix", int(r.displaced_suffix)),
-        ])
-    }
-
-    fn ratio(x: f64) -> Json {
-        Json::string(format!("{x:.3}"))
-    }
-
-    /// Ceilings at 4/8/16 workers against design 1's products, per arm and schedule.
-    fn ceilings(d1: &[BatchRecord], d2: &[BatchRecord]) -> Json {
-        let base: u64 = d1.iter().map(BatchRecord::work).sum();
-        let d2_work: u64 = d2.iter().map(BatchRecord::work).sum();
-        let mut rows = Vec::new();
-        for workers in [4, 8, 16] {
-            let mut row = |arm: &str, schedule: &str, records: &[BatchRecord], s, work: u64| {
-                let (bound, greedy) = ceiling(records, base, s, workers);
-                rows.push(Json::object([
-                    ("workers", Json::size(workers)),
-                    ("arm", Json::string(arm)),
-                    ("schedule", Json::string(schedule)),
-                    ("ceiling", ratio(bound)),
-                    ("greedy", ratio(greedy)),
-                    ("products_ratio", ratio(work as f64 / base as f64)),
-                ]));
-            };
-            for s in SCHEDULES {
-                row("exact", s.name(), d1, Some(s), base);
-                row("prereduce", s.name(), d2, Some(s), d2_work);
-            }
-            row("prereduce", "serial-cascade", d2, None, d2_work);
-        }
-        Json::Array(rows)
-    }
-
-    pub(super) fn report<const N: usize, F: FiniteField>(
-        system: &[MultivariatePolynomial<N, F>],
-        names: &[&str; N],
-        digest: &str,
-        args: &Args,
-    ) -> Json {
-        let options = |workers| {
-            (SigF4Options::default()).configured(|options| {
-                options.max_wall_time = Some(args.wall);
-                options.workers = workers;
-            })
-        };
-        let (plain, plain_stats) = sig_f4_reported(system, ORDER, &options(1));
-        let ((d1, d1_stats), d1_records) = record(|| sig_f4_reported(system, ORDER, &options(1)));
-        let ((d2, d2_stats), d2_records) =
-            record(|| sig_f4_reported(system, ORDER, &options(args.workers)));
-        let (plain, d1, d2) = (
-            plain.expect("design 1 finishes"),
-            d1.expect("recorded design 1 finishes"),
-            d2.expect("recorded design 2 finishes"),
-        );
-        let digest_of = |b: &[MultivariatePolynomial<N, F>]| basis_sha256(b, names);
-        assert_eq!(
-            algebraic(&d1_stats),
-            algebraic(&plain_stats),
-            "recording moved an algebraic quantity"
-        );
-        assert_eq!(
-            digest_of(&d1),
-            digest_of(&plain),
-            "recording moved the basis"
-        );
-        assert_eq!(
-            digest_of(&d2),
-            digest_of(&plain),
-            "design 2 moved the basis"
-        );
-        let all = |records: &[BatchRecord]| Json::Array(records.iter().map(batch).collect());
-        Json::object([
-            ("field", Json::string(&args.field)),
-            ("name", Json::string(&args.name)),
-            ("digest", Json::string(digest)),
-            ("design2_workers", Json::size(args.workers)),
-            ("basis_sha256", Json::string(digest_of(&plain))),
-            ("replay_invariant", Json::Bool(true)),
-            ("design1_statistics", sig_statistics(&plain_stats)),
-            ("design2_statistics", sig_statistics(&d2_stats)),
-            ("ceilings", ceilings(&d1_records, &d2_records)),
-            ("design1_batches", all(&d1_records)),
-            ("design2_batches", all(&d2_records)),
-        ])
-    }
-}
-
-/// #933: every batch's symbolic closure replayed at 1/4/8/16 workers beside the engine's own.
-#[cfg(feature = "research-sigf4-replay")]
-mod closure {
-    use super::*;
-    use zeebra::grobner::sigf4::symbolic_replay::{record, SymbolicRecord};
-
-    fn batch(r: &SymbolicRecord) -> Json {
-        let runs = r.runs.iter().map(|run| {
-            Json::object([
-                ("workers", Json::size(run.workers)),
-                ("total_ns", Json::int(run.total)),
-                ("scan_ns", Json::int(run.scan)),
-                ("merge_ns", Json::int(run.merge)),
-                ("sort_ns", Json::int(run.sort)),
-            ])
-        });
-        Json::object([
-            ("targets", Json::size(r.targets)),
-            ("rows", Json::size(r.rows)),
-            ("columns", Json::size(r.columns)),
-            ("serial_ns", Json::int(r.serial_ns)),
-            ("lookup_ns", Json::int(r.census.lookup_ns)),
-            (
-                "levels",
-                Json::Array(r.levels.iter().map(|&n| Json::size(n)).collect()),
-            ),
-            ("runs", Json::Array(runs.collect())),
-        ])
-    }
-
-    pub(super) fn report<const N: usize, F: FiniteField>(
-        system: &[MultivariatePolynomial<N, F>],
-        names: &[&str; N],
-        digest: &str,
-        args: &Args,
-    ) -> Json {
-        // The replay reads full terms off its own threads.
-        let options = (SigF4Options::default()).configured(|options| {
-            options.tuning = zeebra::grobner::SignatureTuning {
-                id_terms: false,
-                ..(SigF4Options::default()).tuning
-            };
-            options.max_wall_time = Some(args.wall);
-            options.workers = args.workers;
-            options.parallel_cascade = args.claim;
-        });
-        let (plain, plain_stats) = sig_f4_reported(system, ORDER, &options);
-        let ((recorded, stats), records) = record(args.min_frontier, || {
-            sig_f4_reported(system, ORDER, &options)
-        });
-        let digest_of = |b: Result<Vec<MultivariatePolynomial<N, F>>, _>| {
-            basis_sha256(&b.expect("the engine finishes"), names)
-        };
-        let basis = digest_of(plain);
-        assert_eq!(digest_of(recorded), basis, "recording moved the basis");
-        let census = |f: fn(&SymbolicRecord) -> u64| Json::int(records.iter().map(f).sum::<u64>());
-        Json::object([
-            ("field", Json::string(&args.field)),
-            ("name", Json::string(&args.name)),
-            ("digest", Json::string(digest)),
-            ("engine_workers", Json::size(args.workers)),
-            ("claim", Json::Bool(args.claim)),
-            ("min_frontier", Json::size(args.min_frontier)),
-            ("basis_sha256", Json::string(basis)),
-            ("plain_statistics", sig_statistics(&plain_stats)),
-            ("recorded_symbolic_ns", Json::nanos(stats.symbolic)),
-            ("lookup_ns", census(|r| r.census.lookup_ns)),
-            ("cache_current", census(|r| r.census.cache_current)),
-            ("cache_stale", census(|r| r.census.cache_stale)),
-            ("cache_missing", census(|r| r.census.cache_missing)),
-            ("elements_scanned", census(|r| r.census.elements_scanned)),
-            ("batches", Json::Array(records.iter().map(batch).collect())),
-        ])
-    }
-}
-
 /// The basis from an engine independent of Zeebra's: Singular through its adapter, the pinned
 /// groebner-rs driver, or the naive Buchberger reference in-process. External answers are parsed back and
 /// made monic, so the digest is computed exactly as for Zeebra's own bases.
@@ -2109,20 +1319,8 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
     if args.reverse {
         system.reverse();
     }
-    if args.symbolic {
-        #[cfg(feature = "research-sigf4-replay")]
-        return closure::report(&system, &names, &input.digest, args);
-        #[cfg(not(feature = "research-sigf4-replay"))]
-        panic!("--symbolic-replay requires --features research-sigf4-replay");
-    }
     if let Some(dir) = &args.capture {
         return capture(&system, &input.digest, dir, args);
-    }
-    if args.replay {
-        #[cfg(feature = "research-sigf4-replay")]
-        return cascade::report(&system, &names, &input.digest, args);
-        #[cfg(not(feature = "research-sigf4-replay"))]
-        panic!("--replay requires --features research-sigf4-replay");
     }
     // `--repeat k` (#934): k solves in one process, the last one reported; `calls_ns` keeps every
     // call's time, the first of them cold.
@@ -2208,14 +1406,6 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                 options.research.interreduction_live_entries = args
                     .interreduction_live_gib
                     .map(|gib| (gib << 30) / F4Options::bytes_per_entry::<F>());
-                #[cfg(feature = "research-reuse")]
-                {
-                    options.research.tail_store_census = args.tail_store;
-                }
-                #[cfg(feature = "research-sigf4-variants")]
-                {
-                    options.research.variant = variant(args);
-                }
                 #[cfg(feature = "research-run-test")]
                 {
                     options.research.run_test = args
@@ -2224,31 +1414,11 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                         .flatten();
                     options.research.row_sketch = args.row_sketch;
                 }
-                #[cfg(feature = "research-sigf4-usage")]
-                {
-                    options.research.early_stop = args.early_stop;
-                    options.research.past_lead = args.past_lead;
-                }
             });
-            #[cfg(not(feature = "research-sigf4-usage"))]
-            assert!(
-                args.early_stop.is_none(),
-                "--early-stop requires research-sigf4-usage"
-            );
-            #[cfg(not(all(feature = "research-sigf4-usage", feature = "research-sigf4-split")))]
-            assert!(
-                args.past_lead.is_none(),
-                "--past-lead requires research-sigf4-usage and research-sigf4-split"
-            );
             #[cfg(not(feature = "research-run-test"))]
             assert!(
                 !args.run_test && !args.row_sketch,
                 "--run-test and --row-sketch require research-run-test"
-            );
-            #[cfg(not(feature = "research-sigf4-variants"))]
-            assert!(
-                args.module == "schreyer" && args.rewrite == "ratio",
-                "--module and --rewrite require research-sigf4-variants"
             );
             let solve = || sig_f4_reported(&system, args.order, &options);
             #[cfg(feature = "research-work")]
@@ -2383,8 +1553,6 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
         ("id_terms", Json::Bool(args.id_terms)),
         ("syzygy_levels", Json::Bool(args.syzygy_levels)),
         ("interreduction_lane", Json::Bool(args.interreduction_lane)),
-        ("module", Json::string(&args.module)),
-        ("rewrite", Json::string(&args.rewrite)),
         ("reverse", Json::Bool(args.reverse)),
         ("status", Json::string(status)),
         ("call_ns", Json::nanos(elapsed)),
@@ -2567,27 +1735,20 @@ mod tests {
         parse_args(&list.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     }
 
-    // #1194: a variant configures serial sigf4 only, and names outside the grid fail.
+    // `--reverse` is accepted for either engine.
     #[test]
-    fn variant_arguments_are_validated() {
+    fn reverse_is_accepted_for_either_engine() {
         let base = ["--field", "wide64", "--name", "eco-12", "--engine"];
-        let ok = args(
-            &[
-                &base[..],
-                &["sigf4", "--module", "pot", "--rewrite", "newest"],
-            ]
-            .concat(),
-        )
-        .unwrap();
-        assert_eq!((ok.module.as_str(), ok.rewrite.as_str()), ("pot", "newest"));
-        assert!(args(&[&base[..], &["sigf4", "--module", "dpot", "--reverse"]].concat()).is_ok());
-        assert!(args(&[&base[..], &["f4", "--reverse"]].concat()).is_ok());
-        assert!(args(&[&base[..], &["f4", "--module", "pot"]].concat()).is_err());
         assert!(
-            args(&[&base[..], &["sigf4", "--module", "pot", "--workers", "2"]].concat()).is_err()
+            args(&[&base[..], &["sigf4", "--reverse"]].concat())
+                .unwrap()
+                .reverse
         );
-        assert!(args(&[&base[..], &["sigf4", "--module", "top"]].concat()).is_err());
-        assert!(args(&[&base[..], &["sigf4", "--rewrite", "oldest"]].concat()).is_err());
+        assert!(
+            args(&[&base[..], &["f4", "--reverse"]].concat())
+                .unwrap()
+                .reverse
+        );
     }
 
     // #1248: the M35 panel's other primes parse, and each names the characteristic its catalog
@@ -2687,19 +1848,6 @@ mod tests {
         assert!(args(&[&base[..], &["f4", "--order", "lex"]].concat()).is_err());
     }
 
-    // `--tail-store` is accepted only for the serial signature engine in a `research-reuse` build.
-    #[test]
-    fn tail_store_counts_the_serial_signature_engine() {
-        let base = ["--field", "wide64", "--name", "eco-12", "--engine"];
-        let reuse = cfg!(feature = "research-reuse");
-        let parsed = args(&[&base[..], &["sigf4", "--tail-store"]].concat());
-        assert_eq!(parsed.is_ok(), reuse);
-        assert!(parsed.map_or(true, |a| a.tail_store));
-        assert!(args(&[&base[..], &["f4", "--tail-store"]].concat()).is_err());
-        assert!(args(&[&base[..], &["sigf4", "--workers", "2", "--tail-store"]].concat()).is_err());
-        assert!(args(&[&base[..], &["sigf4", "--claim", "--tail-store"]].concat()).is_err());
-    }
-
     // `--repeat` takes a positive count and times the solve alone, so it refuses the add-ons.
     #[test]
     fn repeat_times_the_solve_alone() {
@@ -2721,29 +1869,7 @@ mod tests {
         assert!(args(&[&base[..], &["--repeat", "5", "--certify"]].concat()).is_err());
     }
 
-    // The replay runs both signature designs, so it needs the signature engine and two workers.
-    #[test]
-    fn replay_needs_the_signature_engine_and_two_workers() {
-        let base = [
-            "--field", "wide64", "--name", "eco-12", "--replay", "--engine",
-        ];
-        assert!(args(&[&base[..], &["sigf4", "--workers", "2"]].concat()).is_ok());
-        assert!(args(&[&base[..], &["sigf4"]].concat()).is_err());
-        assert!(args(&[&base[..], &["f4", "--workers", "2"]].concat()).is_err());
-    }
-
-    // The symbolic replay needs the signature engine and is not the cascade replay.
-    #[test]
-    fn symbolic_replay_needs_the_signature_engine() {
-        let base = ["--field", "wide64", "--name", "eco-12", "--symbolic-replay"];
-        let sig = |extra: &[&str]| args(&[&base[..], &["--engine", "sigf4"], extra].concat());
-        assert_eq!(sig(&["--min-frontier", "64"]).unwrap().min_frontier, 64);
-        assert!(sig(&["--workers", "16", "--claim"]).is_ok());
-        assert!(sig(&["--workers", "2", "--replay"]).is_err());
-        assert!(args(&[&base[..], &["--engine", "f4"]].concat()).is_err());
-    }
-
-    // The parallel cascade belongs to the signature engine and is not a replay arm.
+    // The parallel cascade belongs to the signature engine.
     #[test]
     fn claim_needs_the_signature_engine() {
         let base = [
@@ -2751,7 +1877,6 @@ mod tests {
         ];
         assert!(args(&[&base[..], &["sigf4", "--workers", "16"]].concat()).is_ok());
         assert!(args(&[&base[..], &["f4", "--workers", "16"]].concat()).is_err());
-        assert!(args(&[&base[..], &["sigf4", "--workers", "2", "--replay"]].concat()).is_err());
     }
 
     // The shipping F4 arm caps the symbolic team at the worker count, as forward is (#883).

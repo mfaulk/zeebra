@@ -286,3 +286,8 @@ in two of three sessions (§2), with every child's own peak recorded and none ne
 [`research/m31-baseline/README.md`](../../research/m31-baseline/README.md): build commands (two
 private target directories), `setsid -w research/m31-baseline/run.sh probe|walls|split OUT`, and
 the `summarize.py` line that regenerates `tables.md`; CI re-runs that line and diffs it.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

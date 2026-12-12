@@ -215,3 +215,9 @@ input reduces to zero. Such a reduction substitutes the point.
 **Measured:** every count above. **Inferred:** any statement about time, the cause of the batch
 change since #936, and the cost of a production trigger. **Not verified:** RS's first rule for this
 engine, Ars's thesis, and the side check's cost at degrees before the basis is complete.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`, `research-sigf4-usage`) left the tree
+in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure that
+needs one.

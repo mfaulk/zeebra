@@ -339,3 +339,8 @@ MQ10 at 16 workers projects to S16 ≈ 2.0 (symbolic 232 → ~116 ms, wall ~264 
 plan §6.3 needs for T3 by S1 alone: **MQ10 still needs routing (#927).**
 
 **Gate P passes; #940 is unblocked.**
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-replay`) left the tree in #1303. `6f22e1e7`
+is the last commit that carried it; build from there to rerun a figure that needs one.

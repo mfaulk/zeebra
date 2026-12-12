@@ -145,8 +145,6 @@ struct Shared<F> {
     barrier_passed: OnceLock<Instant>,
     #[cfg(test)]
     safe_points: AtomicU64,
-    #[cfg(feature = "research-cascade-census")]
-    census: super::cascade_census::Batch,
 }
 
 impl<F> Shared<F> {
@@ -235,8 +233,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             barrier_passed: OnceLock::new(),
             #[cfg(test)]
             safe_points: AtomicU64::new(0),
-            #[cfg(feature = "research-cascade-census")]
-            census: super::cascade_census::Batch::new(),
         };
         // #1271: the budget is charged what one worker's serial cascade holds, the fixed bytes and
         // each final row. This schedule's own bytes are counted apart and never refuse a batch,
@@ -259,8 +255,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         let barrier = Barrier::new(workers);
         let started = Instant::now();
         spawn(&shared, &barrier);
-        #[cfg(feature = "research-cascade-census")]
-        super::cascade_census::collect(&shared.census);
         let ended = Instant::now();
         let passed = shared.barrier_passed.get().copied().unwrap_or(ended);
         match shared.stop.load(SeqCst) {
@@ -309,14 +303,8 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             return self.band_worker(shared, barrier);
         }
         let mut workspace = self.block.workspace();
-        #[cfg(feature = "research-cascade-census")]
-        super::cascade_census::worker_begin(&shared.census);
         loop {
-            #[cfg(not(feature = "research-cascade-census"))]
             let k = shared.next_a.fetch_add(1, Relaxed);
-            #[cfg(feature = "research-cascade-census")]
-            let k =
-                super::cascade_census::claim(&shared.next_a, m, super::cascade_census::Pass::Block);
             if k >= m || shared.stopped() {
                 break;
             }
@@ -327,12 +315,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                     return None;
                 }
                 let pivot = self.block.admissible_pivot(c, t);
-                #[cfg(feature = "research-cascade-census")]
-                match &pivot {
-                    Some(pivot) => super::cascade_census::applied(c, pivot, NONE),
-                    None if self.block.at[c] != NONE => super::cascade_census::refused(),
-                    None => {}
-                }
                 pivot
             });
             shared
@@ -344,21 +326,12 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             let _ = shared.barrier_passed.set(Instant::now());
         }
         loop {
-            #[cfg(not(feature = "research-cascade-census"))]
             let k = shared.next_c.fetch_add(1, Relaxed);
-            #[cfg(feature = "research-cascade-census")]
-            let k = super::cascade_census::claim(
-                &shared.next_c,
-                m,
-                super::cascade_census::Pass::Finish,
-            );
             if k >= m || shared.stopped() {
                 break;
             }
             self.finish(shared, &mut workspace, k);
         }
-        #[cfg(feature = "research-cascade-census")]
-        super::cascade_census::worker_end(&shared.census);
     }
 
     /// A pivot safe point: the adversary's hook, and the deadline every [`POLL`] calls. True once
@@ -413,13 +386,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                         "a reducer pivot must have a smaller signature"
                     );
                 }
-                #[cfg(feature = "research-cascade-census")]
-                super::cascade_census::applied(c, &pivot, NONE);
                 return Some(pivot);
-            }
-            #[cfg(feature = "research-cascade-census")]
-            if self.block.at[c] != NONE {
-                super::cascade_census::refused();
             }
             let mut j = shared.owner[c].load(Acquire);
             if !known && (j == NONE || j as usize > k) {
@@ -469,8 +436,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                         "an earlier target must have a smaller signature"
                     );
                 }
-                #[cfg(feature = "research-cascade-census")]
-                super::cascade_census::applied(c, &pivot.pivot(), j as u32);
                 return Some(pivot.pivot());
             }
             if !lead {

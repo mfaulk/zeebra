@@ -115,3 +115,9 @@ that share of the dropped *products* falls slightly with n: 69%, 68%, 63%.
   reaches zero only against earlier remainders, and 11.5–12.3% reaches a lead the run finds about
   two batches later. Neither route removes the band.
 - **Chandrasekhar-H and Katsura** were not rerun: #1272 counted 0 and 0.2% dropped products there.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`, `research-sigf4-usage`) left the tree
+in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure that
+needs one.

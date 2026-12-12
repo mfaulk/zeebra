@@ -223,3 +223,8 @@ already the engine's design.
 ## 7. Reproduce
 
 See [`research/1194-signature-variants/README.md`](../../research/1194-signature-variants/README.md).
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-variants`) left the tree in #1303. `6f22e1e7`
+is the last commit that carried it; build from there to rerun a figure that needs one.

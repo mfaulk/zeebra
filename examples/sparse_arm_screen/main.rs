@@ -1,17 +1,16 @@
 //! #1572, M38 package S step 1: a standalone screen of the 31-bit lane's sparse-arm step.
 //!
 //! ```text
-//! sparse_arm_screen [--families eco-13,katsura-12] [--samples A.sample,B.sample] [--synthetic]
-//!                   [--products N] [--window W] [--dump DIR] [--rounds R] [--sample-ms MS] [--seed S]
+//! sparse_arm_screen [--samples A.sample,B.sample] [--synthetic]
+//!                   [--dump DIR] [--rounds R] [--sample-ms MS] [--seed S]
 //!                   [--band-offsets 0,16]
 //! ```
 //!
 //! Replays the sparse arm's pivot applications, as sampled from real runs at 2^31 - 1, through
 //! each variant of `kernels` and reports nanoseconds per entry and the ratio to the shipped loop
-//! and to the control. `--families` captures the samples from serial signature runs (needs
-//! `--features research-lane-census`; `--products` is the products to keep per family, default
-//! 4,000,000, in runs of `--window` consecutive applications, default 64); `--samples` reads them from files (`research/1572-sparse-arm-screen/`), and
-//! `--synthetic` uses a generated one. `--dump DIR` writes each captured sample to
+//! and to the control. `--samples` reads the samples from files
+//! (`research/1572-sparse-arm-screen/`; their capture left with `research-lane-census`, #1303),
+//! `--synthetic` uses a generated one. `--dump DIR` writes each sample to
 //! `DIR/<family>.sample` and exits without timing.
 //!
 //! Timing: each round times every variant once, in an order rotated one place per round, each
@@ -205,11 +204,8 @@ fn replay_band(band: &mut [[i64; 4]], trace: &Trace, f: &Field31) {
 }
 
 struct Args {
-    families: Vec<String>,
     samples: Vec<String>,
     synthetic: bool,
-    products: u64,
-    window: u64,
     dump: Option<String>,
     rounds: usize,
     sample_ms: u64,
@@ -219,11 +215,8 @@ struct Args {
 
 fn parse() -> Result<Args, String> {
     let mut a = Args {
-        families: Vec::new(),
         samples: Vec::new(),
         synthetic: false,
-        products: 4_000_000,
-        window: 64,
         dump: None,
         rounds: 21,
         sample_ms: 50,
@@ -234,11 +227,8 @@ fn parse() -> Result<Args, String> {
     while let Some(flag) = it.next() {
         let mut value = || it.next().ok_or(format!("{flag} needs a value"));
         match flag.as_str() {
-            "--families" => a.families = value()?.split(',').map(String::from).collect(),
             "--samples" => a.samples = value()?.split(',').map(String::from).collect(),
             "--synthetic" => a.synthetic = true,
-            "--products" => a.products = value()?.parse().map_err(|_| "--products")?,
-            "--window" => a.window = value()?.parse().map_err(|_| "--window")?,
             "--dump" => a.dump = Some(value()?),
             "--rounds" => a.rounds = value()?.parse().map_err(|_| "--rounds")?,
             "--sample-ms" => a.sample_ms = value()?.parse().map_err(|_| "--sample-ms")?,
@@ -260,47 +250,10 @@ fn parse() -> Result<Args, String> {
             other => return Err(format!("unknown flag {other}")),
         }
     }
-    if a.families.is_empty() && a.samples.is_empty() && !a.synthetic {
-        return Err("name --families, --samples or --synthetic".into());
+    if a.samples.is_empty() && !a.synthetic {
+        return Err("name --samples or --synthetic".into());
     }
     Ok(a)
-}
-
-/// The named families' samples, each keeping about `products` products in runs of `window`
-/// consecutive applications spread evenly over the run.
-#[cfg(feature = "research-lane-census")]
-fn captured(
-    families: &[String],
-    products: u64,
-    window: u64,
-) -> Result<Vec<(String, Sample)>, String> {
-    families
-        .iter()
-        .map(|family| {
-            let clock = Instant::now();
-            // A first pass counts the sparse arm's products, so the windows can be spread across
-            // the whole run rather than its first batches.
-            let (_, total) = sample::capture(family, 1, 0, 0).ok_or(format!(
-                "unknown family {family}: one of {}",
-                sample::FAMILIES.join(", ")
-            ))?;
-            let every = (total / products.max(1)).saturating_mul(window).max(window);
-            let (sample, _) = sample::capture(family, every, window, products).expect("known");
-            eprintln!(
-                "captured {family}: {} of {total} sparse products, {window} of every {every} \
-                 applications, {} pivots, {:.1} s",
-                sample.products(),
-                sample.pivots.len(),
-                clock.elapsed().as_secs_f64()
-            );
-            Ok((family.clone(), sample))
-        })
-        .collect()
-}
-
-#[cfg(not(feature = "research-lane-census"))]
-fn captured(_: &[String], _: u64, _: u64) -> Result<Vec<(String, Sample)>, String> {
-    Err("--families needs --features research-lane-census".into())
 }
 
 fn median(mut xs: Vec<f64>) -> f64 {
@@ -427,15 +380,6 @@ fn main() {
         }
     };
     let mut samples: Vec<(String, Sample)> = Vec::new();
-    if !args.families.is_empty() {
-        match captured(&args.families, args.products, args.window) {
-            Ok(s) => samples.extend(s),
-            Err(e) => {
-                eprintln!("sparse_arm_screen: {e}");
-                std::process::exit(64);
-            }
-        }
-    }
     for path in &args.samples {
         let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
         let sample = Sample::from_bytes(&bytes).unwrap_or_else(|e| panic!("{path}: {e}"));

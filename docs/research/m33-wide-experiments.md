@@ -282,3 +282,8 @@ Katsura-4 at 16 w.
 on main and 1.177 with G2-2. Confirmation is #975's.
 
 **Sessions:** G2-2 used 3 of its 8 (Gate B, Gate C main, warm-call).
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

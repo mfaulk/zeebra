@@ -97,3 +97,8 @@ as the one-worker cells. No cell shows the band slower.
 - Products by the sparse and dense arm were not recounted: the lane census turns the band off
   when it is built in. [`m39-band-census.md`](m39-band-census.md) §8 has dense MQ-12 at 97.8%
   dense-arm; the per-batch sparse-stored share here is the entry rule's own input.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

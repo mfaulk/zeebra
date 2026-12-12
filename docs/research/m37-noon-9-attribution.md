@@ -167,3 +167,9 @@ The rest of the stage is monomial products and interning, 46% and 42% of it, whi
 - The conventional route was not run to completion on Zeebra's side: it stops on its default
   column limit on both rungs, and no raised-limit read was taken.
 - grobx reports no reducer-search count, so §4 is one-sided.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`, `research-sigf4-usage`) left the tree
+in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure that
+needs one.

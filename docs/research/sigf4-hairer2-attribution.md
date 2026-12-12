@@ -153,3 +153,8 @@ is the basis-size part alone.
 See [`research/1136-hairer2-attribution/README.md`](../../research/1136-hairer2-attribution/README.md).
 The harness is `examples/sig_f4_study.rs`, whose new `--catalog` flag reads a `corpus-instance-v1`
 record, built with `--features research-sigf4-usage`.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-usage`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

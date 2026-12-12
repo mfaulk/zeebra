@@ -221,3 +221,9 @@ Eco-12's setup is 44.8 ms of a 2,525 ms process wall: removing **all** of it wou
 0.982, short of the ≥ 3% the gate requires. What remains is the target/reducer split, the
 reducer-at table and one copy of each row's coefficients, so a real change would recover a fraction
 of that 1.8%. It was therefore recorded rather than built; no code, no PR.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-replay`, `research-sigf4-split`) left the
+tree in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure
+that needs one.

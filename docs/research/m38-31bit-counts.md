@@ -339,3 +339,9 @@ Two consequences for §6 of the plan:
 ## Reproduce
 
 See [`research/1567-m38-counts/README.md`](../../research/1567-m38-counts/README.md).
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`, `research-lane-census`) left the tree
+in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure that
+needs one.

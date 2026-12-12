@@ -330,14 +330,3 @@ fn test_sample_round_trips_and_refuses_corruption() {
     longer.push(0);
     assert!(Sample::from_bytes(&longer).is_err());
 }
-
-/// The capture keeps whole rows in order and its ordinals count every arm's applications.
-#[cfg(feature = "research-lane-census")]
-#[test]
-fn test_capture_is_deterministic() {
-    let (a, total) = sample::capture("eco-10", 500, 16, 20_000).expect("a family");
-    let (b, _) = sample::capture("eco-10", 500, 16, 20_000).expect("a family");
-    assert_eq!(a, b);
-    assert!(a.products() > 0 && a.products() < total);
-    replay_agrees(&a, 10);
-}

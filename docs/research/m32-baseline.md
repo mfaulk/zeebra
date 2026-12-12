@@ -264,3 +264,8 @@ against 3,198 ms), so absolute figures carry this session's ambient load.
 0.220–0.753. At its best configuration groebner-rs is ahead on Eco-12 and Cyclic-7 and level on MQ11
 and Katsura-11. Read #942's comparand column with groebner-rs at 8 workers (16 on Katsura-11,
 statistically tied with 8). No published M31 figure changes.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-usage`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

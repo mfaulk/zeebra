@@ -305,3 +305,9 @@ spent.
   and 0.35% of Katsura-13's.
 - **The research instruments.** `research-abandon-census` and `research-cascade-census` see a
   kept batch as one the cascade did not abandon.
+
+## Instrument retired
+
+The research features this note names (`research-abandon-census`, `research-cascade-census`) left
+the tree in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a
+figure that needs one.

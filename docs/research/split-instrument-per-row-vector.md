@@ -89,3 +89,9 @@ interning together are the rest. Its own percentages are an x86 read and were no
 - **The instrument issues no prefetch hint.** `test_table_prefetch_keeps_the_batches_counters_and_basis`
   asserted that a prefetch mode issues hints, and so failed under this feature at `9ec3a06b`. That
   one assertion is now skipped under the feature; the test's equalities still run.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`, `research-sigf4-usage`) left the tree
+in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure that
+needs one.

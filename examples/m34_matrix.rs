@@ -15,11 +15,9 @@
 //!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N]
 //!     [--dependence-workers N]
 //!     [--border-ceiling SIZE] [--conversion adaptive|classical|wiedemann]
-//!     [--lane-census batches|arms|runs] [--column-basis] [--id-terms|--no-id-terms]
+//!     [--column-basis] [--id-terms|--no-id-terms]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
-//!     [--band-census serial|block-first] [--band-trace FILE] [--band-trace-every N]
-//!     [--band-trace-window N] [--band-trace-products N] [--symbolic-census]
 //!     [--band-cascade|--no-band-cascade] [--keep-cascade|--no-keep-cascade]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
@@ -40,44 +38,6 @@
 //! `--adjacent-flat` (#1608; the `sig` arm, one worker, `--features research-adjacent`) sets
 //! `SignatureResearch::adjacent` to #1075's flat row buffer at its default budget and adds `adjacent`,
 //! the buffer's totals; the basis is unchanged.
-//!
-//! `--lane-census` (#1414; needs `--features research-lane-census`) adds `lane_census`: what the
-//! serial signature cascade converted into and out of lane form, the batches the reuse rule kept
-//! on field rows, and the lane kernel's work by arm (`sigf4::lane_census`), with `call_ticks`, the
-//! engine call on the same clock. `arms` also stamps every pivot consultation, which costs time,
-//! so read conversion shares from `batches`. `runs` (#1438) adds the sparse arm's and the
-//! field-row pivots' products by consecutive-column run length, a count only. One worker only; never a timing record.
-//!
-//! `--band-census` (#1606; needs `--features research-band-census`, the `sig` arm, one worker)
-//! adds `band_census` (`sigf4::band_census`): the elimination's products by pivot source and arm,
-//! and the reducer reads four adjacent rows share. `serial` counts the engine's own pass;
-//! `block-first` makes it reduce every target against the reducer block first, as more than one
-//! worker does, and bands that pass. `--band-trace FILE` writes the banded pass's sparse-arm reads
-//! (`BandTrace::to_bytes`), the first `--band-trace-window` (default 1) of every
-//! `--band-trace-every` (default 1) reads up to `--band-trace-products`. A count, never a timing
-//! record.
-//!
-//! `--symbolic-census` (#1636; needs `--features research-symbolic-census`, the `sig` arm) adds
-//! `symbolic_census` (`sigf4::symbolic_census`): for every batch, the symbolic stage's searches,
-//! rows, terms and table inserts by the round of its closure they fall in. `round_fields` names
-//! the integers of a round. Not with `--row-reuse` or `--adjacent-flat`. A count, never a timing
-//! record.
-//!
-//! `--features research-stage-census` (#1638) adds `stage_census` to a `sig` attempt under
-//! `--stages`: final interreduction by part, with its closure's rounds and each seed's products,
-//! and one line a batch of bookkeeping (`sigf4::stage_census`), whose `round_fields` names the
-//! integers. The build replays every round's syzygy-store calls, so its call time is not a timing.
-//!
-//! `--cascade-census N` (#1654; needs `--features research-cascade-census`, the `sig` arm, more
-//! than one worker) adds `cascade_census` (`sigf4::cascade_census`): the parallel cascade's pivot
-//! applications by pass, source and arm, in the batches the engine kept and in those it abandoned,
-//! and the reads four claims share, grouped by worker and by adjacent targets. `N` is the adjacent
-//! targets a claim takes: 1 is the cascade as shipped. A count, never a timing record.
-//!
-//! `--features research-abandon-census` (#1637) adds `abandoned_batches` to a `sig` attempt under
-//! `--stages`: every batch the parallel cascade finished and the engine abandoned at a promotion
-//! (`sigf4::abandon_census`), with the cascade's products, which no counter holds, by what the
-//! serial pass made of each target. A count, never a timing record.
 //!
 //! `--engine mc` (#1321) is the probabilistic route, `f4_monte_carlo` at its default bound. Its
 //! reply adds `failure_bound` (a decimal string: the record format has no floats), `seed`,
@@ -368,17 +328,6 @@ struct Args {
     sketches: Option<u32>,
     sketch_min_reuse: Option<u32>,
     sketch_sample: Option<u32>,
-    /// `--lane-census`: how finely the lane is counted.
-    lane_census: Option<CensusDetail>,
-    /// `--band-census`: whether the block pass is run first.
-    band_census: Option<BandPass>,
-    /// `--cascade-census`: the adjacent targets a claim of the parallel cascade takes.
-    cascade_census: Option<usize>,
-    /// `--band-trace` and its sampling: the file, then every, window and the product cap.
-    band_trace: Option<String>,
-    band_sampling: (u64, u64, u64),
-    /// `--symbolic-census`: the symbolic stage's work by round.
-    symbolic_census: bool,
     column_basis: bool,
     /// `--id-terms` or `--no-id-terms`; `None` keeps the library defaults.
     id_terms: Option<bool>,
@@ -398,216 +347,6 @@ struct Args {
 enum Basis<const N: usize, F: FiniteField> {
     Polynomials(Vec<MultivariatePolynomial<N, F>>),
     Columns(ColumnBasis<N, F>),
-}
-
-/// `--lane-census`'s detail, mirroring `sigf4::lane_census::Detail`, which only its feature builds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum CensusDetail {
-    Batches,
-    Arms,
-    Runs,
-}
-
-/// #1638's `stage_census`: interreduction as an object, bookkeeping as one array of integers a
-/// batch, named by `round_fields`. Durations are nanoseconds.
-#[cfg(feature = "research-stage-census")]
-fn stage_census_json(census: &zeebra::grobner::sigf4::stage_census::StageCensus) -> Json {
-    const FIELDS: [&str; 25] = [
-        "pending",
-        "signatures",
-        "rewriter_calls",
-        "targets",
-        "elements",
-        "pairs",
-        "queries",
-        "covered_before",
-        "covered_in_round",
-        "pushed",
-        "pushed_covered_later",
-        "inserts",
-        "inserts_covered_before",
-        "inserts_kept",
-        "store_serial_ns",
-        "store_inserts_ns",
-        "store_queries_before_ns",
-        "store_recheck_ns",
-        "store_insert_checks_ns",
-        "store_inserts_passing_ns",
-        "select_sort_ns",
-        "select_criteria_ns",
-        "rank_ns",
-        "pair_loop_ns",
-        "insert_rest_ns",
-    ];
-    let ns = |d: std::time::Duration| d.as_nanos() as u64;
-    let rounds = census.rounds.iter().map(|r| {
-        let fields = [
-            r.pending as u64,
-            r.signatures as u64,
-            r.rewriter_calls,
-            r.targets as u64,
-            r.elements as u64,
-            r.pairs,
-            r.store.queries as u64,
-            r.store.covered_before as u64,
-            r.store.covered_in_round as u64,
-            r.store.pushed as u64,
-            r.store.pushed_covered_later as u64,
-            r.store.inserts as u64,
-            r.store.inserts_covered_before as u64,
-            r.store.inserts_kept as u64,
-            ns(r.clocks.serial),
-            ns(r.clocks.inserts),
-            ns(r.clocks.queries_before),
-            ns(r.clocks.recheck),
-            ns(r.clocks.insert_checks),
-            ns(r.clocks.inserts_passing),
-            ns(r.select_sort),
-            ns(r.select_criteria),
-            ns(r.rank),
-            ns(r.pair_loop),
-            ns(r.insert_rest),
-        ];
-        Json::Array(fields.into_iter().map(Json::int).collect())
-    });
-    let interreduction = census.interreduction.as_ref().map_or(Json::Null, |i| {
-        let rounds = i.rounds.iter().map(|r| {
-            let fields = [r.searched, r.reducers, r.terms];
-            Json::Array(fields.into_iter().map(Json::size).collect())
-        });
-        let products = i.seed_products.iter().map(|&p| Json::int(p));
-        Json::object([
-            ("seeds", Json::size(i.seeds)),
-            ("seed_terms", Json::size(i.seed_terms)),
-            ("columns", Json::size(i.columns)),
-            ("rounds", Json::Array(rounds.collect())),
-            ("seed_products", Json::Array(products.collect())),
-            ("closure_ns", Json::nanos(i.closure)),
-            ("order_ns", Json::nanos(i.order)),
-            ("lane_ns", Json::nanos(i.lane)),
-            ("sweep_ns", Json::nanos(i.sweep)),
-            ("build_ns", Json::nanos(i.build)),
-        ])
-    });
-    // The store's calls by signature index, over the run: calls, then nanoseconds.
-    let indices = census.rounds.iter().map(|r| r.by_index.len()).max();
-    let by_index = (0..indices.unwrap_or(0)).map(|index| {
-        let own = census.rounds.iter().filter_map(|r| r.by_index.get(index));
-        let (calls, serial) = own.fold((0, 0), |(calls, serial), i| {
-            (calls + i.calls, serial + ns(i.serial))
-        });
-        Json::Array(vec![Json::int(calls), Json::int(serial)])
-    });
-    Json::object([
-        ("interreduction", interreduction),
-        ("store_by_index", Json::Array(by_index.collect())),
-        (
-            "round_fields",
-            Json::Array(FIELDS.into_iter().map(Json::string).collect()),
-        ),
-        ("rounds", Json::Array(rounds.collect())),
-    ])
-}
-
-/// #1637's `abandoned_batches`: one object a batch, each class as its targets and its products.
-#[cfg(feature = "research-abandon-census")]
-fn abandoned_json(batches: &[zeebra::grobner::sigf4::abandon_census::AbandonedBatch]) -> Json {
-    let batches = batches.iter().map(|b| {
-        let mut fields = vec![
-            ("batch".to_string(), Json::size(b.batch)),
-            ("targets".to_string(), Json::size(b.targets)),
-            ("reducers".to_string(), Json::size(b.reducers)),
-            ("columns".to_string(), Json::size(b.columns)),
-            ("promotions".to_string(), Json::size(b.promotions)),
-        ];
-        let classes = [
-            ("settled", b.settled),
-            ("below", b.below),
-            ("equal", b.equal),
-            ("changed", b.changed),
-        ];
-        for (name, class) in classes {
-            fields.push((format!("{name}_targets"), Json::size(class.targets)));
-            fields.push((format!("{name}_products"), Json::int(class.products)));
-        }
-        fields.push(("settled_changed".to_string(), Json::size(b.settled_changed)));
-        fields.push(("below_changed".to_string(), Json::size(b.below_changed)));
-        fields.push((
-            "changed_redone_products".to_string(),
-            Json::int(b.changed_redone_products),
-        ));
-        fields.push((
-            "promoted_elements".to_string(),
-            Json::size(b.promoted_elements),
-        ));
-        fields.push((
-            "promoted_singular".to_string(),
-            Json::size(b.promoted_singular),
-        ));
-        fields.push((
-            "cascade_products".to_string(),
-            Json::int(b.cascade_products()),
-        ));
-        fields.push(("redone_products".to_string(), Json::int(b.redone_products)));
-        fields.push((
-            "promoted_products".to_string(),
-            Json::int(b.promoted_products),
-        ));
-        Json::object(fields)
-    });
-    Json::Array(batches.collect())
-}
-
-/// `--symbolic-census`'s reply: `round_fields` names a round's integers, and each batch holds its
-/// sorted columns, its renumbered handles and its rounds in order.
-#[cfg(feature = "research-symbolic-census")]
-fn symbolic_census_json(census: &zeebra::grobner::sigf4::symbolic_census::SymbolicCensus) -> Json {
-    const FIELDS: [&str; 9] = [
-        "searches",
-        "cached",
-        "indexed",
-        "examined",
-        "rows",
-        "terms",
-        "longest_row",
-        "inserts",
-        "sightings",
-    ];
-    let batches = census.batches.iter().map(|batch| {
-        let rounds = batch.rounds.iter().map(|r| {
-            let fields = [
-                r.searches,
-                r.cached,
-                r.indexed,
-                r.examined,
-                r.rows,
-                r.terms,
-                r.longest_row,
-                r.inserts,
-                r.sightings,
-            ];
-            Json::Array(fields.into_iter().map(Json::int).collect())
-        });
-        Json::object([
-            ("columns", Json::int(batch.columns)),
-            ("handles", Json::int(batch.handles)),
-            ("rounds", Json::Array(rounds.collect())),
-        ])
-    });
-    Json::object([
-        (
-            "round_fields",
-            Json::Array(FIELDS.into_iter().map(Json::string).collect()),
-        ),
-        ("batches", Json::Array(batches.collect())),
-    ])
-}
-
-/// `--band-census`'s pass, mirroring `sigf4::band_census::Pass`, which only its feature builds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum BandPass {
-    Serial,
-    BlockFirst,
 }
 
 /// `--task` (#1189): what the attempt computes. Every task starts from the engine's grevlex basis.
@@ -683,13 +422,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         sketches: None,
         sketch_min_reuse: None,
         sketch_sample: None,
-
-        lane_census: None,
-        band_census: None,
-        cascade_census: None,
-        band_trace: None,
-        band_sampling: (1, 1, u64::MAX),
-        symbolic_census: false,
         column_basis: false,
         id_terms: None,
         shared_coefficients: None,
@@ -818,49 +550,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 table_prefetch(&v)?;
                 a.table_prefetch = v;
             }
-            "--lane-census" => {
-                a.lane_census = Some(match value()?.as_str() {
-                    "batches" => CensusDetail::Batches,
-                    "arms" => CensusDetail::Arms,
-                    "runs" => CensusDetail::Runs,
-                    d => {
-                        return Err(format!(
-                            "--lane-census takes batches, arms or runs, not {d}"
-                        ))
-                    }
-                })
-            }
-            "--band-census" => {
-                a.band_census = Some(match value()?.as_str() {
-                    "serial" => BandPass::Serial,
-                    "block-first" => BandPass::BlockFirst,
-                    d => {
-                        return Err(format!(
-                            "--band-census takes serial or block-first, not {d}"
-                        ))
-                    }
-                })
-            }
-            "--band-trace" => a.band_trace = Some(value()?),
-            "--symbolic-census" => a.symbolic_census = true,
-            "--cascade-census" => {
-                a.cascade_census = Some(
-                    value()?
-                        .parse()
-                        .ok()
-                        .filter(|&width| width > 0)
-                        .ok_or("--cascade-census takes the targets a claim takes, 1 or more")?,
-                )
-            }
-            "--band-trace-every" => {
-                a.band_sampling.0 = value()?.parse().map_err(|_| "--band-trace-every")?
-            }
-            "--band-trace-window" => {
-                a.band_sampling.1 = value()?.parse().map_err(|_| "--band-trace-window")?
-            }
-            "--band-trace-products" => {
-                a.band_sampling.2 = value()?.parse().map_err(|_| "--band-trace-products")?
-            }
             "--task" => {
                 a.task = match value()?.as_str() {
                     "gb" => Task::GrevlexBasis,
@@ -897,41 +586,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     let columns = ["f4", "cap16", "adaptive", "sig"].contains(&a.engine.as_str());
     if a.column_basis && !(columns && a.task == Task::GrevlexBasis) {
         return Err("--column-basis is for f4, cap16, adaptive and sig on the gb task".into());
-    }
-    if a.lane_census.is_some() && (a.workers != 1 || !cfg!(feature = "research-lane-census")) {
-        return Err(
-            "--lane-census counts one worker's serial cascade, under research-lane-census".into(),
-        );
-    }
-    if a.band_census.is_some()
-        && (a.workers != 1 || a.engine != "sig" || !cfg!(feature = "research-band-census"))
-    {
-        return Err(
-            "--band-census counts the sig arm at one worker, under research-band-census".into(),
-        );
-    }
-    if a.cascade_census.is_some()
-        && (a.workers < 2 || a.engine != "sig" || !cfg!(feature = "research-cascade-census"))
-    {
-        return Err(
-            "--cascade-census counts the sig arm's parallel cascade, at more than one worker, \
-             under research-cascade-census"
-                .into(),
-        );
-    }
-    if a.band_trace.is_some() && a.band_census.is_none() {
-        return Err("--band-trace needs --band-census".into());
-    }
-    if a.symbolic_census
-        && (a.engine != "sig"
-            || a.row_reuse
-            || a.adjacent_flat
-            || !cfg!(feature = "research-symbolic-census"))
-    {
-        return Err(
-            "--symbolic-census counts the sig arm's default rows, under research-symbolic-census"
-                .into(),
-        );
     }
     Ok(a)
 }
@@ -1496,41 +1150,6 @@ const RESEARCH_LIVE_BYTES: usize = 48 << 30;
 
 fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'static str, Json)> {
     let system = polynomials::<N, F>(record);
-    #[cfg(feature = "research-lane-census")]
-    let census_start = args.lane_census.map(|detail| {
-        use zeebra::grobner::sigf4::lane_census::{start, ticks, Detail};
-        start(match detail {
-            CensusDetail::Batches => Detail::Batches,
-            CensusDetail::Arms => Detail::Arms,
-            CensusDetail::Runs => Detail::Runs,
-        });
-        ticks()
-    });
-    #[cfg(feature = "research-band-census")]
-    if let Some(pass) = args.band_census {
-        use zeebra::grobner::sigf4::band_census::{start, Pass, TraceSampling};
-        let (every, window, max_products) = args.band_sampling;
-        let sampling = args.band_trace.as_ref().map(|_| TraceSampling {
-            every,
-            window,
-            max_products,
-        });
-        start(
-            match pass {
-                BandPass::Serial => Pass::Serial,
-                BandPass::BlockFirst => Pass::BlockFirst,
-            },
-            sampling,
-        );
-    }
-    #[cfg(feature = "research-symbolic-census")]
-    if args.symbolic_census {
-        zeebra::grobner::sigf4::symbolic_census::start();
-    }
-    #[cfg(feature = "research-cascade-census")]
-    if let Some(width) = args.cascade_census {
-        zeebra::grobner::sigf4::cascade_census::start(width);
-    }
     let cpu_before = process_cpu();
     let clock = Instant::now();
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
@@ -1551,10 +1170,6 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             };
             if args.stages {
                 staged.push(("counters", sig_counters(&statistics)));
-                #[cfg(feature = "research-abandon-census")]
-                staged.push(("abandoned_batches", abandoned_json(&statistics.abandoned)));
-                #[cfg(feature = "research-stage-census")]
-                staged.push(("stage_census", stage_census_json(&statistics.stage_census)));
             }
             staged.push(("batches", Json::size(statistics.batches)));
             staged.push((
@@ -1843,49 +1458,6 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         }
     };
     let grevlex = clock.elapsed();
-    #[cfg(feature = "research-lane-census")]
-    if let Some(started) = census_start {
-        use zeebra::grobner::sigf4::lane_census::{finish, ticks};
-        let call = ("call_ticks".to_string(), ticks() - started);
-        let counts = std::iter::once(call).chain(finish().fields());
-        staged.push((
-            "lane_census",
-            Json::object(counts.map(|(name, n)| (name, Json::int(n)))),
-        ));
-    }
-    #[cfg(feature = "research-band-census")]
-    if args.band_census.is_some() {
-        let (census, trace) = zeebra::grobner::sigf4::band_census::finish();
-        let mut counts = census.fields();
-        if let Some(path) = &args.band_trace {
-            let p: u32 = record
-                .characteristic
-                .parse()
-                .expect("a band trace is of a 31-bit prime");
-            std::fs::write(path, trace.to_bytes(p)).expect("the band trace is written");
-            counts.push(("trace_products".to_string(), trace.products()));
-            counts.push(("trace_bands".to_string(), trace.bands.len() as u64));
-            counts.push(("trace_pivots".to_string(), trace.pivots.len() as u64));
-            counts.push(("trace_width".to_string(), u64::from(trace.width())));
-        }
-        staged.push((
-            "band_census",
-            Json::object(counts.into_iter().map(|(name, n)| (name, Json::int(n)))),
-        ));
-    }
-    #[cfg(feature = "research-cascade-census")]
-    if args.cascade_census.is_some() {
-        let counts = zeebra::grobner::sigf4::cascade_census::finish().fields();
-        staged.push((
-            "cascade_census",
-            Json::object(counts.into_iter().map(|(name, n)| (name, Json::int(n)))),
-        ));
-    }
-    #[cfg(feature = "research-symbolic-census")]
-    if args.symbolic_census {
-        let census = zeebra::grobner::sigf4::symbolic_census::finish();
-        staged.push(("symbolic_census", symbolic_census_json(&census)));
-    }
     let (result, order) = match (args.task, result) {
         (Task::GrevlexBasis, result) => (result, "grevlex"),
         (task, Ok(basis)) => {
@@ -2300,43 +1872,7 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
             "interreduction_products",
             Json::int(s.interreduction_products),
         ),
-        #[cfg(feature = "research-sigf4-split")]
-        ("split_batches", split_batches(&s.split)),
     ])
-}
-
-/// #1567: each batch of the serial cascade, in order, from the `research-sigf4-split` log.
-#[cfg(feature = "research-sigf4-split")]
-fn split_batches(log: &zeebra::grobner::sigf4::SplitLog) -> Json {
-    Json::Array(
-        log.batches
-            .iter()
-            .map(|b| {
-                Json::object([
-                    ("degree", Json::int(b.degree)),
-                    ("targets", Json::size(b.targets)),
-                    ("reducers", Json::size(b.reducers)),
-                    ("columns", Json::size(b.columns)),
-                    ("entries", Json::int(b.entries)),
-                    (
-                        "products",
-                        Json::int(
-                            b.parallel_products + b.serial_reducer_products + b.cascade_products,
-                        ),
-                    ),
-                    ("cascade_products", Json::int(b.cascade_products)),
-                    ("zero_rows", Json::size(b.zero_rows)),
-                    ("elements", Json::size(b.elements)),
-                    ("band_rows", Json::size(b.band_rows)),
-                    ("lane_nonzeros", Json::int(b.lane_nonzeros)),
-                    ("lane_sparse_nonzeros", Json::int(b.lane_sparse_nonzeros)),
-                    ("setup_ns", Json::nanos(b.setup)),
-                    ("parallel_pass_ns", Json::nanos(b.parallel_pass)),
-                    ("serial_pass_ns", Json::nanos(b.serial_pass)),
-                ])
-            })
-            .collect(),
-    )
 }
 
 /// Every (characteristic, variable count) shape the full harness builds, read through `shapes!`.
@@ -2863,26 +2399,6 @@ mod tests {
         assert!(args(&["--stages"]).unwrap().stages);
     }
 
-    /// `--lane-census` takes `batches`, `arms` or `runs` at one worker, and only under its feature.
-    #[test]
-    fn lane_census_flag_is_parsed() {
-        assert_eq!(args(&[]).unwrap().lane_census, None);
-        assert!(args(&["--lane-census", "rows"]).is_err());
-        assert!(args(&["--lane-census", "arms", "--workers", "2"]).is_err());
-        let on = cfg!(feature = "research-lane-census");
-        for (name, detail) in [
-            ("batches", CensusDetail::Batches),
-            ("arms", CensusDetail::Arms),
-            ("runs", CensusDetail::Runs),
-        ] {
-            let parsed = args(&["--lane-census", name]);
-            assert_eq!(
-                parsed.ok().and_then(|a| a.lane_census),
-                on.then_some(detail)
-            );
-        }
-    }
-
     /// #1609: a forced `sig` attempt reports elimination's serial ends and the parallel cascade's
     /// two passes inside its elimination clock, and the cascade's only above one worker.
     #[cfg(feature = "research-sigf4")]
@@ -2930,339 +2446,6 @@ mod tests {
         let spent = process_cpu().expect("a process CPU clock") - before;
         assert!(spent >= Duration::from_millis(20), "{spent:?}");
         assert!(spent < Duration::from_secs(60), "{spent:?}");
-    }
-
-    /// `--band-census` takes `serial` or `block-first` on the `sig` arm at one worker, under its feature.
-    #[test]
-    fn band_census_flag_is_parsed() {
-        assert_eq!(args(&[]).unwrap().band_census, None);
-        assert!(args(&["--engine", "sig", "--band-census", "rows"]).is_err());
-        assert!(args(&["--band-census", "serial"]).is_err());
-        assert!(args(&[
-            "--engine",
-            "sig",
-            "--band-census",
-            "serial",
-            "--workers",
-            "2"
-        ])
-        .is_err());
-        assert!(args(&["--engine", "sig", "--band-trace", "t"]).is_err());
-        let on = cfg!(feature = "research-band-census");
-        for (name, pass) in [
-            ("serial", BandPass::Serial),
-            ("block-first", BandPass::BlockFirst),
-        ] {
-            let parsed = args(&["--engine", "sig", "--band-census", name]);
-            assert_eq!(parsed.ok().and_then(|a| a.band_census), on.then_some(pass));
-        }
-    }
-
-    /// Under `research-stage-census` a staged `sig` attempt carries the census, and its rounds
-    /// add up to the reply's own counters.
-    #[cfg(feature = "research-stage-census")]
-    #[test]
-    fn stage_census_adds_up_to_the_counters() {
-        let record = find_record(CATALOG, "x@p31").unwrap();
-        let argv = ["--engine", "sig", "--stages"];
-        let out = solve(&record, &args(&argv).unwrap()).unwrap();
-        let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
-        let counters = field_of(&out, "counters").expect("counters");
-        let census = field_of(&out, "stage_census").expect("stage_census");
-        let list = |j: &Json, k: &str| match j.get(k) {
-            Some(Json::Array(items)) => items.clone(),
-            _ => panic!("{k}"),
-        };
-        let fields: Vec<String> = list(census, "round_fields")
-            .iter()
-            .map(|f| f.to_json().trim_matches('"').to_string())
-            .collect();
-        let at = |name: &str| fields.iter().position(|f| f == name).expect("a field");
-        let rounds = list(census, "rounds");
-        let column = |name: &str| -> i128 {
-            let k = at(name);
-            rounds
-                .iter()
-                .map(|round| match round {
-                    Json::Array(cells) => cells[k].as_int().expect("an integer"),
-                    _ => panic!("a round"),
-                })
-                .sum()
-        };
-        assert_eq!(column("elements"), int(counters, "elements_added"));
-        assert_eq!(
-            column("queries"),
-            column("covered_before") + column("covered_in_round") + column("pushed")
-        );
-        let interreduction = census.get("interreduction").expect("interreduction");
-        let products: i128 = list(interreduction, "seed_products")
-            .iter()
-            .map(|p| p.as_int().expect("an integer"))
-            .sum();
-        assert_eq!(products, int(counters, "interreduction_products"));
-        assert_eq!(
-            list(interreduction, "seed_products").len() as i128,
-            int(interreduction, "seeds")
-        );
-        let calls: i128 = list(census, "store_by_index")
-            .iter()
-            .map(|index| match index {
-                Json::Array(cells) => cells[0].as_int().expect("an integer"),
-                _ => panic!("an index"),
-            })
-            .sum();
-        assert_eq!(calls, column("queries") + column("inserts"));
-    }
-
-    /// `--cascade-census` takes a claim width on the `sig` arm above one worker, under its feature.
-    #[test]
-    fn cascade_census_flag_is_parsed() {
-        assert_eq!(args(&[]).unwrap().cascade_census, None);
-        let sig = ["--engine", "sig", "--workers", "4", "--cascade-census"];
-        assert!(args(&[&sig[..], &["0"]].concat()).is_err());
-        assert!(args(&["--engine", "sig", "--cascade-census", "4"]).is_err());
-        assert!(args(&["--workers", "4", "--cascade-census", "4"]).is_err());
-        let on = cfg!(feature = "research-cascade-census");
-        for width in [1usize, 4] {
-            let parsed = args(&[&sig[..], &[width.to_string().as_str()]].concat());
-            assert_eq!(
-                parsed.ok().and_then(|a| a.cascade_census),
-                on.then_some(width)
-            );
-        }
-    }
-
-    /// `--cascade-census` keeps an uncounted attempt's digest and counters, and its applications
-    /// sum to the products the cascade's outcomes report, at either claim width.
-    #[cfg(feature = "research-cascade-census")]
-    #[test]
-    fn cascade_census_keeps_the_digest_and_sums_to_the_outcomes() {
-        let record = find_record(CATALOG, "x@p31").unwrap();
-        let team = ["--engine", "sig", "--stages", "--workers", "3"];
-        let plain = solve(&record, &args(&team).unwrap()).unwrap();
-        let basis = |out: &[(&'static str, Json)]| field_of(out, "basis_sha256").unwrap().to_json();
-        let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
-        assert!(field_of(&plain, "cascade_census").is_none());
-        let mut digests = Vec::new();
-        for width in ["1", "4"] {
-            let argv = [&team[..], &["--cascade-census", width]].concat();
-            let out = solve(&record, &args(&argv).unwrap()).unwrap();
-            assert_eq!(basis(&out), basis(&plain));
-            let census = field_of(&out, "cascade_census").expect("cascade_census");
-            let (counters, plain_counters) = (
-                field_of(&out, "counters").expect("counters"),
-                field_of(&plain, "counters").expect("counters"),
-            );
-            assert_eq!(
-                int(counters, "coefficient_products"),
-                int(plain_counters, "coefficient_products")
-            );
-            for kind in ["kept", "abandoned"] {
-                let mut products = 0;
-                for pass in ["block_pass", "finish"] {
-                    for source in ["block", "target"] {
-                        for arm in ["sparse", "dense", "field"] {
-                            let name = format!("{kind}_{pass}_{source}_{arm}_products");
-                            products += int(census, &name);
-                        }
-                    }
-                }
-                assert_eq!(products, int(census, &format!("{kind}_outcome_products")));
-            }
-            digests.push(int(census, "rows_digest"));
-        }
-        assert_eq!(digests[0], digests[1]);
-    }
-
-    /// Under `research-abandon-census` a staged `sig` attempt lists a batch for every promotion
-    /// fallback, with every target in one class, and nothing at one worker.
-    #[cfg(feature = "research-abandon-census")]
-    #[test]
-    fn abandoned_batches_match_the_promotion_fallbacks() {
-        let record = find_record(CATALOG, "x@p31").unwrap();
-        let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
-        for workers in ["1", "3"] {
-            let argv = ["--engine", "sig", "--stages", "--workers", workers];
-            let out = solve(&record, &args(&argv).unwrap()).unwrap();
-            let counters = field_of(&out, "counters").expect("counters");
-            let Some(Json::Array(batches)) = field_of(&out, "abandoned_batches") else {
-                panic!("abandoned_batches");
-            };
-            assert_eq!(
-                batches.len() as i128,
-                int(counters, "claim_promotion_fallbacks")
-            );
-            assert!(workers != "1" || batches.is_empty());
-            for batch in batches {
-                let classes = ["settled", "below", "equal", "changed"];
-                let targets: i128 = classes
-                    .iter()
-                    .map(|c| int(batch, &format!("{c}_targets")))
-                    .sum();
-                assert_eq!(targets, int(batch, "targets"));
-                assert_eq!(int(batch, "settled_changed"), 0);
-                assert_eq!(int(batch, "below_changed"), 0);
-            }
-        }
-    }
-
-    /// `--symbolic-census` is the `sig` arm's, under its feature, and not beside a row buffer.
-    #[test]
-    fn symbolic_census_flag_is_parsed() {
-        assert!(!args(&[]).unwrap().symbolic_census);
-        assert!(args(&["--symbolic-census"]).is_err());
-        assert!(args(&["--engine", "sig", "--symbolic-census", "--row-reuse"]).is_err());
-        let on = cfg!(feature = "research-symbolic-census");
-        for workers in ["1", "4"] {
-            let parsed = args(&["--engine", "sig", "--symbolic-census", "--workers", workers]);
-            assert_eq!(parsed.is_ok_and(|a| a.symbolic_census), on);
-        }
-    }
-
-    /// `--symbolic-census` keeps an uncounted attempt's digest, at one worker and at four, and
-    /// counts a batch for each of the engine's with one search for every column, the same at
-    /// both worker counts.
-    #[cfg(feature = "research-symbolic-census")]
-    #[test]
-    fn symbolic_census_keeps_the_digest_and_counts_every_column() {
-        let record = find_record(CATALOG, "x@p31").unwrap();
-        let plain = solve(&record, &args(&["--engine", "sig", "--stages"]).unwrap()).unwrap();
-        assert!(field_of(&plain, "symbolic_census").is_none());
-        let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
-        let mut censuses = Vec::new();
-        for workers in ["1", "4"] {
-            let argv = [
-                "--engine",
-                "sig",
-                "--stages",
-                "--symbolic-census",
-                "--workers",
-                workers,
-            ];
-            let out = solve(&record, &args(&argv).unwrap()).unwrap();
-            assert_eq!(
-                field_of(&out, "basis_sha256"),
-                field_of(&plain, "basis_sha256")
-            );
-            let census = field_of(&out, "symbolic_census")
-                .expect("symbolic_census")
-                .clone();
-            let Some(Json::Array(batches)) = census.get("batches") else {
-                panic!("batches");
-            };
-            let counters = field_of(&out, "counters").expect("counters");
-            assert_eq!(batches.len() as i128, int(counters, "batches"));
-            for batch in batches {
-                let Some(Json::Array(rounds)) = batch.get("rounds") else {
-                    panic!("rounds");
-                };
-                let searches: i128 = rounds
-                    .iter()
-                    .map(|round| match round {
-                        Json::Array(fields) => fields[0].as_int().expect("searches"),
-                        _ => panic!("a round"),
-                    })
-                    .sum();
-                assert_eq!(searches, int(batch, "columns"));
-            }
-            censuses.push(census);
-        }
-        assert_eq!(censuses[0], censuses[1]);
-    }
-
-    /// Both `--band-census` passes keep an uncounted attempt's digest, and their counts sum to its products.
-    #[cfg(feature = "research-band-census")]
-    #[test]
-    fn band_census_keeps_the_digest_and_sums_to_the_products() {
-        let record = find_record(CATALOG, "x@p31").unwrap();
-        let plain = solve(&record, &args(&["--engine", "sig", "--stages"]).unwrap()).unwrap();
-        let basis = |out: &[(&'static str, Json)]| field_of(out, "basis_sha256").unwrap().to_json();
-        assert!(field_of(&plain, "band_census").is_none());
-        for pass in ["serial", "block-first"] {
-            let argv = ["--engine", "sig", "--stages", "--band-census", pass];
-            let out = solve(&record, &args(&argv).unwrap()).unwrap();
-            assert_eq!(basis(&out), basis(&plain));
-            let census = field_of(&out, "band_census").expect("band_census");
-            let counters = field_of(&out, "counters").expect("counters");
-            let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
-            let mut products = 0;
-            for phase in ["block_pass", "finish"] {
-                for source in ["block", "target"] {
-                    for arm in ["sparse", "dense", "field"] {
-                        products += int(census, &format!("{phase}_{source}_{arm}_products"));
-                    }
-                }
-            }
-            assert_eq!(products, int(counters, "coefficient_products"));
-        }
-    }
-
-    /// Under `--lane-census runs` the run buckets hold every sparse-arm product.
-    #[cfg(feature = "research-lane-census")]
-    #[test]
-    fn lane_census_runs_sum_to_the_sparse_arm() {
-        let record = find_record(CATALOG, "x@p31").unwrap();
-        let argv = ["--engine", "sig", "--stages", "--lane-census", "runs"];
-        let out = solve(&record, &args(&argv).unwrap()).unwrap();
-        let census = field_of(&out, "lane_census").expect("lane_census");
-        let int = |k: &str| census.get(k).and_then(Json::as_int).expect("an integer");
-        let buckets: i128 = [1, 2, 3, 4, 8, 16, 32, 64]
-            .iter()
-            .map(|from| int(&format!("sparse_run_products_from_{from}")))
-            .sum();
-        assert_eq!(buckets, int("sparse_products"));
-    }
-
-    /// Two `--lane-census runs` attempts report the same counts, and the digest of an uncounted one.
-    #[cfg(feature = "research-lane-census")]
-    #[test]
-    fn lane_census_runs_are_deterministic_and_keep_the_digest() {
-        let record = find_record(CATALOG, "x@p31").unwrap();
-        let counted = ["--engine", "sig", "--stages", "--lane-census", "runs"];
-        let counts = |out: &[(&'static str, Json)]| -> String {
-            let census = field_of(out, "lane_census").expect("lane_census").to_json();
-            census
-                .split(',')
-                .filter(|field| !field.contains("_ticks"))
-                .collect::<Vec<_>>()
-                .join(",")
-        };
-        let first = solve(&record, &args(&counted).unwrap()).unwrap();
-        let second = solve(&record, &args(&counted).unwrap()).unwrap();
-        let plain = solve(&record, &args(&["--engine", "sig", "--stages"]).unwrap()).unwrap();
-        assert!(counts(&first).contains("field_run_products_from_8"));
-        assert_eq!(counts(&first), counts(&second));
-        assert!(field_of(&plain, "lane_census").is_none());
-        let basis = |out: &[(&'static str, Json)]| field_of(out, "basis_sha256").unwrap().to_json();
-        let products = |out: &[(&'static str, Json)]| {
-            let counters = field_of(out, "counters").expect("counters");
-            counters.get("coefficient_products").and_then(Json::as_int)
-        };
-        assert_eq!(basis(&first), basis(&plain));
-        assert_eq!(products(&first), products(&plain));
-    }
-
-    /// A `sig` attempt under `--lane-census` reports counts that sum to the engine's own.
-    #[cfg(feature = "research-lane-census")]
-    #[test]
-    fn lane_census_counts_sum_to_the_engines() {
-        let record = find_record(CATALOG, "x@p31").unwrap();
-        let argv = ["--engine", "sig", "--stages", "--lane-census", "batches"];
-        let out = solve(&record, &args(&argv).unwrap()).unwrap();
-        let int = |j: &Json, k: &str| j.get(k).and_then(Json::as_int).expect("an integer");
-        let (census, counters) = (
-            field_of(&out, "lane_census").expect("lane_census"),
-            field_of(&out, "counters").expect("counters"),
-        );
-        assert!(int(census, "call_ticks") > 0);
-        assert_eq!(
-            int(census, "lane_batches") + int(census, "field_batches"),
-            int(counters, "batches")
-        );
-        assert_eq!(
-            int(census, "lane_products") + int(census, "field_products"),
-            int(counters, "coefficient_products")
-        );
     }
 
     fn record_at(p: &str) -> Record {
@@ -4226,13 +3409,6 @@ mod tests {
                     sketches: None,
                     sketch_min_reuse: None,
                     sketch_sample: None,
-
-                    lane_census: None,
-                    band_census: None,
-                    cascade_census: None,
-                    band_trace: None,
-                    band_sampling: (1, 1, u64::MAX),
-                    symbolic_census: false,
                     column_basis: false,
                     id_terms: None,
                     shared_coefficients: None,

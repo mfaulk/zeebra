@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-SETS=(default delayed-reduction comparand-replay research-work research-multirow research-sigf4
-    research-sigf4-replay research-sigf4-split research-sigf4-usage research-sigf4-variants research-reuse research-adjacent research-run-test research-lane-census research-band-census research-symbolic-census research-abandon-census research-table-rounds research-table-trace research-stage-census research-cascade-census research-zdd seed-agreement)
+SETS=(default delayed-reduction comparand-replay research-work research-sigf4 research-adjacent
+    research-run-test research-zdd seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -105,7 +105,18 @@ case "$1" in
         python3 research/m31-final/summarize.py research/m31-final | diff - research/m31-final/tables.md
         python3 research/m32-baseline/test_pins.py
         python3 research/m32-baseline/summarize.py research/m32-baseline | diff - research/m32-baseline/tables.md
-        python3 tools/test/multirow-study-test.py
+        # Record tables whose instruments were retired (#1303): the committed records still render.
+        python3 research/1639-dense-mq-band/census.py table research/1639-dense-mq-band/records.jsonl.gz | diff - research/1639-dense-mq-band/tables.md
+        python3 research/1031-reuse-census/summarize.py research/1031-reuse-census/runs.jsonl.gz | diff - research/1031-reuse-census/tables.md
+        python3 research/1198-irreducible-tail-store/summarize.py | diff - research/1198-irreducible-tail-store/tables.md
+        python3 research/1414-lane-conversion-count/table.py research/1414-lane-conversion-count/records.jsonl.gz | diff - research/1414-lane-conversion-count/tables.md
+        python3 research/1438-sparse-arm-runs/table.py research/1438-sparse-arm-runs/records.jsonl.gz research/1414-lane-conversion-count/records.jsonl.gz | diff - research/1438-sparse-arm-runs/tables.md
+        python3 research/1438-sparse-arm-runs/table_z0.py research/1438-sparse-arm-runs/records-z0.jsonl.gz research/1424-m37-z0/r-5.jsonl.gz | diff - research/1438-sparse-arm-runs/tables-z0.md
+        python3 research/1606-band-census/census.py table research/1606-band-census/records.jsonl.gz | diff - research/1606-band-census/tables.md
+        python3 research/1636-symbolic-census/census.py table research/1636-symbolic-census/records.jsonl.gz | diff - research/1636-symbolic-census/tables.md
+        python3 research/1637-eco-abandoned/census.py table research/1637-eco-abandoned/records.jsonl.gz | diff - research/1637-eco-abandoned/tables.md
+        python3 research/1638-serial-stage-census/census.py table research/1638-serial-stage-census/records.jsonl.gz | diff - research/1638-serial-stage-census/tables.md
+        python3 research/1654-cascade-band-census/census.py table research/1654-cascade-band-census/records.jsonl.gz | diff - research/1654-cascade-band-census/tables.md
         python3 tools/test/public-corpus-test.py
         ;;
     delayed-reduction)
@@ -132,39 +143,9 @@ case "$1" in
         cargo test --features research-work --lib linalg::selective
         cargo test --features research-work --example mq10_profile
         ;;
-    research-multirow)
-        cargo test --features research-multirow --lib linalg::dense::band
-        cargo test --features research-multirow --example mq10_profile
-        ;;
     research-sigf4)
         cargo test --features research-sigf4 --lib grobner::sigf4
         cargo test --features research-sigf4 --example sig_f4_study
-        ;;
-    research-sigf4-replay)
-        cargo test --features research-sigf4-replay --lib grobner::sigf4::replay
-        cargo test --features research-sigf4-replay --example sig_f4_study
-        ;;
-    research-sigf4-split)
-        cargo test --features research-sigf4-split --lib grobner::sigf4
-        cargo test --features research-sigf4-split --example sig_f4_study
-        python3 research/1639-dense-mq-band/census.py table research/1639-dense-mq-band/records.jsonl.gz | diff - research/1639-dense-mq-band/tables.md
-        ;;
-    research-sigf4-usage)
-        cargo test --features research-sigf4-usage --lib grobner::sigf4::usage
-        cargo test --features research-sigf4-usage --lib grobner::sigf4::early_stop
-        cargo test --features research-sigf4-usage --example sig_f4_study
-        ;;
-    research-sigf4-variants)
-        cargo test --features research-sigf4-variants --lib grobner::sigf4
-        cargo test --features research-sigf4-variants --example sig_f4_study
-        ;;
-    research-reuse)
-        cargo test --features research-reuse --lib grobner::reuse_census
-        cargo test --features research-reuse --example reuse_census
-        python3 research/1031-reuse-census/summarize.py research/1031-reuse-census/runs.jsonl.gz | diff - research/1031-reuse-census/tables.md
-        cargo test --features research-reuse --lib grobner::sigf4::tail_store
-        cargo test --features research-reuse --lib grobner::sigf4::tests::test_tail_store
-        python3 research/1198-irreducible-tail-store/summarize.py | diff - research/1198-irreducible-tail-store/tables.md
         ;;
     research-adjacent)
         cargo test --features research-adjacent --lib grobner::sigf4::adjacent
@@ -178,46 +159,6 @@ case "$1" in
         python3 research/1296-run-test-census/summarize.py | diff - research/1296-run-test-census/tables.md
         python3 research/1184-row-zero-test/summarize.py | diff - research/1184-row-zero-test/tables.md
         python3 research/1496-lane-sketch/summarize.py | diff - research/1496-lane-sketch/tables.md
-        ;;
-    research-lane-census)
-        cargo test --features research-lane-census --lib grobner::sigf4::lane_census
-        cargo test --features research-lane-census --example m34_matrix
-        python3 research/1414-lane-conversion-count/table.py research/1414-lane-conversion-count/records.jsonl.gz | diff - research/1414-lane-conversion-count/tables.md
-        python3 research/1438-sparse-arm-runs/table.py research/1438-sparse-arm-runs/records.jsonl.gz research/1414-lane-conversion-count/records.jsonl.gz | diff - research/1438-sparse-arm-runs/tables.md
-        python3 research/1438-sparse-arm-runs/table_z0.py research/1438-sparse-arm-runs/records-z0.jsonl.gz research/1424-m37-z0/r-5.jsonl.gz | diff - research/1438-sparse-arm-runs/tables-z0.md
-        ;;
-    research-band-census)
-        cargo test --features research-band-census --lib grobner::sigf4::band_census
-        cargo test --features research-band-census --example m34_matrix
-        python3 research/1606-band-census/census.py table research/1606-band-census/records.jsonl.gz | diff - research/1606-band-census/tables.md
-        ;;
-    research-symbolic-census)
-        cargo test --features research-symbolic-census --lib grobner::sigf4::symbolic_census
-        cargo test --features research-symbolic-census --example m34_matrix
-        python3 research/1636-symbolic-census/census.py table research/1636-symbolic-census/records.jsonl.gz | diff - research/1636-symbolic-census/tables.md
-        ;;
-    research-table-rounds)
-        cargo test --features research-table-rounds --lib grobner::sigf4::table
-        cargo test --features research-table-rounds --example table_screen
-        ;;
-    research-table-trace)
-        cargo test --features research-table-trace --lib grobner::sigf4::table
-        ;;
-    research-abandon-census)
-        cargo test --features research-abandon-census --lib grobner::sigf4::abandon_census
-        cargo test --features research-abandon-census --example m34_matrix
-        python3 research/1637-eco-abandoned/census.py table research/1637-eco-abandoned/records.jsonl.gz | diff - research/1637-eco-abandoned/tables.md
-        ;;
-    research-stage-census)
-        cargo test --features research-stage-census --lib grobner::sigf4::stage_census
-        cargo test --features research-stage-census --example m34_matrix
-        python3 research/1638-serial-stage-census/census.py table research/1638-serial-stage-census/records.jsonl.gz | diff - research/1638-serial-stage-census/tables.md
-        ;;
-    research-cascade-census)
-        cargo test --features research-cascade-census --lib grobner::sigf4::cascade_census
-        cargo test --features research-cascade-census --lib grobner::sigf4::cascade_tests
-        cargo test --features research-cascade-census --example m34_matrix
-        python3 research/1654-cascade-band-census/census.py table research/1654-cascade-band-census/records.jsonl.gz | diff - research/1654-cascade-band-census/tables.md
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean

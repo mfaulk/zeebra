@@ -218,3 +218,8 @@ falsified.
   B.4) is the relevant literature, and its detection cost decides whether it pays. Filed as an
   `opportunity` issue, #946. It touches `engine.rs`, so it waits for #940.
 - The `research-sigf4-usage` instrument stays in place for whoever picks that up.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-usage`) left the tree in #1303. `6f22e1e7` is
+the last commit that carried it; build from there to rerun a figure that needs one.

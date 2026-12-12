@@ -103,3 +103,9 @@ now has a reading, and none leaves a route to prototype.
   Another selection rule for the plain reduction, such as an F4 matrix over the whole batch, which
   could move rows between the zero and redundant classes but not, by the run's own later leads,
   make the new-lead class small.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`, `research-sigf4-usage`) left the tree
+in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure that
+needs one.

@@ -566,3 +566,8 @@ final digest), under forced interleavings and seeded random yields at every work
 **If Gate A item 3 fails**, this is a no-go for #904 under plan §8.1, and the evidence here stands
 as M31's answer to H1 (supported on the stage: an exact schedule reaches ≥ 3.5× ceiling) and H2
 (the displacement inference is unproven; an exact alternative makes it unnecessary).
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-replay`) left the tree in #1303. `6f22e1e7`
+is the last commit that carried it; build from there to rerun a figure that needs one.

@@ -343,3 +343,9 @@ so that the speedup is not read against a slower baseline; the two agree within 
 available to the package. Step 2 inherits two conditions from this read: at one worker
 `Engine::symbolic` keeps the shipped lookups (the one-worker guard and the off-arm rule of plan
 §6 will read that in the engine), and the searches are timed there.
+
+## Instrument retired
+
+The research features this note names (`research-table-rounds`, `research-table-trace`) left the
+tree in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure
+that needs one.

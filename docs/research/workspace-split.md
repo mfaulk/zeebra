@@ -144,3 +144,9 @@ One crate, a comment appended to one file, `cargo` run three times per file:
 **What would decide it.** After step 1, re-run the script with an edit in the harness and one in the
 engine. Continue to step 2 only if the harness edit's release build falls well below the 64 s here, and
 the engine edit's does not rise.
+
+## Instrument retired
+
+The research features this note names (`research-multirow`, `research-lane-census`) left the tree in
+#1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure that
+needs one.

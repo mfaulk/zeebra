@@ -423,3 +423,9 @@ for the signature basis, not for M4GB's store.
   small lane's default (#1354, after #1123) and the post-completion stop (#1538).
 - **Bench host:** the pinned development re-run (§7 item 1), and a pinned read of §10.1 if
   wanted. The decision depends on neither.
+
+## Instrument retired
+
+The research features this note names (`research-sigf4-split`, `research-sigf4-usage`) left the tree
+in #1303. `6f22e1e7` is the last commit that carried them; build from there to rerun a figure that
+needs one.
