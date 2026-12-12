@@ -42,7 +42,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M15 | [Sparse Linear Algebra and F4 Gröbner Bases](../MILESTONE-F4.md) | complete. |
 | — | [Algebra Foundation and Performance](../MILESTONE-ALGEBRA-FOUNDATION.md) | complete. |
 
-## Notes (301)
+## Notes (302)
 
 | Note | Issues | Verdict | Status |
 |---|---|---|---|
@@ -101,6 +101,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Boolean solving readiness: what works in characteristic two, and what the blocker actually was](boolean-solving.md) | #218 | reference. Characteristic-two solver readiness, verified backends and resolved gaps. |  |
 | [Proposal: a ZDD equivalence checker over structured Boolean circuits (#1211)](boolean-zdd-equivalence-proposal.md) | #1211 | pending. The ZDD equivalence proposal awaits acceptance. | proposal, 2026-11-27. |
 | [Bounded ZDD normal forms for structured Boolean systems (#1168)](boolean-zdd-normal-forms.md) | #1168 | pending. The ZDD representation cleared the feasibility gate on two families. A separate consumer proposal awaits acceptance. | prototype complete, 2026-11-27. |
+| [Bounded degree-growth estimates on the M34 pilot (#1010)](bounded-degree-growth.md) | #1010 | rejected as a memory predictor. Keep the model as an offline feature candidate for #1013. | laptop study complete. |
 | [Bounded R1CS adapter decision (#725)](bounded-r1cs.md) | #725 | adopted. The narrow checked R1CS importer was integrated. |  |
 | [Build time: where a release build of the milestone harness goes (#1462)](build-time.md) | #1462 | adopted. The milestone harness builds a narrower set of shapes. |  |
 | [Candidate-only production F4 backward reduction (#749)](candidate-only-f4.md) | #749 | adopted. Production F4 fully reduces only new-leading pivot rows in the backward pass. |  |
