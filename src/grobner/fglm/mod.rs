@@ -13,6 +13,8 @@ mod border;
 mod checkpoint;
 mod control;
 mod conversion;
+mod crew;
+mod dependence_team;
 mod errors;
 mod incremental_span;
 mod module_census;

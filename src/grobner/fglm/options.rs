@@ -279,6 +279,9 @@ pub struct FglmOptions {
     /// and every counter are the same at every count. A product too small to pay for the threads
     /// stays on the calling thread, by [`Self::wiedemann_workers`]'s rule of 50,000 cells a
     /// thread, as does a field that cannot prove `Send + Sync`.
+    ///
+    /// The threads are spawned once for the conversion call and parked between products
+    /// (#1845); a quotient none of whose products can pass the rule spawns none.
     pub dependence_workers: usize,
 
     /// How [`ConversionStrategy::Adaptive`] decides that the last operator is too dense for the

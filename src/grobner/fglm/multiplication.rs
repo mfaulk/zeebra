@@ -156,7 +156,7 @@ impl<F: FiniteField> MultiplicationOperator<F> {
     /// Columns `range`, each weighted by `v`'s entry at it, added into `result`: those columns'
     /// share of the forward product. The shares of disjoint ranges are independent and sum to the
     /// product, which is what lets [`Self::apply_on`] give each range its own buffer.
-    fn scatter_range(&self, v: &[F], range: Range<usize>, result: &mut [F]) {
+    pub(super) fn scatter_range(&self, v: &[F], range: Range<usize>, result: &mut [F]) {
         for (j, coefficient) in range.clone().zip(&v[range]) {
             // Skipped rather than multiplied: a quotient vector is often sparse, and for a
             // `Standard` column the whole contribution is one addition.

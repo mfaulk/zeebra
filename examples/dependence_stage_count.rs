@@ -29,11 +29,12 @@
 //!
 //! `--read` is the build's development read instead of the count: one conversion per listed
 //! `FglmOptions::dependence_workers`, each asserted to return the first one's lex basis and
-//! counters, with the stage's clock.
+//! counters, with the stage's clock. The first one's lex basis is asserted to be the default
+//! route's, which may be the Wiedemann route and not the walk.
 //!
-//! The count also reports the teams a per-product team forms over the call at 8 and 16 workers
-//! (#1845), by the library's gates restated here, and what an empty team of that size costs to
-//! spawn and join.
+//! The count also reports the teams the stage formed over the call at 8 and 16 workers while
+//! each product spawned its own (#1845), by the gates of that form restated here, and what an
+//! empty team of that size costs to spawn and join. The stage has run on one team a call since.
 //!
 //! A row is named by its variable count, as `docs/research/m41-f-conversion-ladder.md` names it:
 //! `13` is Katsura in 13 variables, `D = 4,096`. `--workers` sets the team that builds the
@@ -104,8 +105,8 @@ struct TwoPhase {
 /// (`fglm::wiedemann::CELLS_PER_WORKER`).
 const CELLS_PER_WORKER: usize = 50_000;
 
-/// The teams a dependence stage forms when each product spawns its own (#1845), by the gates
-/// of `IncrementalSpan::on_team` and `MultiplicationOperator::apply_on` restated.
+/// The teams a dependence stage forms when each product spawns its own (#1845): the gates of
+/// `fglm::dependence_team`, with a team where it posts a job to its one crew.
 struct Formations {
     workers: usize,
     /// Teams of two or more members, and the threads they spawn (a team's caller is a member).
@@ -357,6 +358,16 @@ fn read<const N: usize>(workers: usize, teams: &[usize]) {
         "row=katsura-{N} field=2^64-353 operator-workers={workers} basis_s={:.3}",
         seconds(basis_time)
     );
+    let routed = FglmOptions {
+        conversion_strategy: FglmOptions::recommended().conversion_strategy,
+        ..options(workers)
+    };
+    let (default_route, default_statistics) =
+        fglm_to_lex_with_options(&source, SOURCE, &routed).expect("the conversion completes");
+    println!(
+        "default route: {:?}, fallback {:?}",
+        default_statistics.conversion_route, default_statistics.wiedemann_fallback
+    );
     let mut reference = None;
     for &team in teams {
         let options = options(workers).with_dependence_workers(team);
@@ -376,6 +387,7 @@ fn read<const N: usize>(workers: usize, teams: &[usize]) {
         let dependence = seconds(statistics.timings.dependence);
         let (first, ratio) = match &reference {
             None => {
+                assert_eq!(lex, default_route, "the default route's lex basis differs");
                 reference = Some((lex, counters, dependence));
                 (dependence, 1.0)
             }
@@ -393,7 +405,7 @@ fn read<const N: usize>(workers: usize, teams: &[usize]) {
         };
         println!(
             "D={} dependence_workers={team} call_s={:.3} dependence_s={dependence:.3} \
-             ratio_to_first={ratio:.3} first_s={first:.3} lex_and_counters=equal",
+             ratio_to_first={ratio:.3} first_s={first:.3} lex_and_counters=equal default_route=equal",
             counters.0,
             seconds(call),
         );
