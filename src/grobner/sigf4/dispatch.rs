@@ -110,19 +110,22 @@ pub const SIGNATURE_SPARSE_MIN_DEGREE: u64 = 5;
 /// wins 5–10×, hold 100%.
 pub const SIGNATURE_SPARSE_DENSITY: u64 = 100;
 
-/// #1878: with [`SignatureTuning::sparse_cubic`](super::SignatureTuning::sparse_cubic) set,
-/// [`SIGNATURE_SPARSE_MIN_DEGREE`]'s rule holds from this degree, at the same density, from
-/// [`SIGNATURE_SPARSE_CUBIC_WORKERS`] workers. Poseidon2 at KoalaBear has a cubic S-box and holds
+/// #1878: under [`SignatureTuning::sparse_cubic`](super::SignatureTuning::sparse_cubic), on by
+/// default since #1895, [`SIGNATURE_SPARSE_MIN_DEGREE`]'s rule holds from this degree, at the
+/// same density, from [`SIGNATURE_SPARSE_CUBIC_WORKERS`] workers. Poseidon2 at KoalaBear has a cubic S-box and holds
 /// 0.6-0.8% of a dense input's terms (`docs/research/1878-poseidon2-koalabear-dispatch.md`). The
 /// cubic rows the signature engine wins, Noon (4.5%) and Feistel-MiMC (2.6-6.7%), are denser. No
 /// sparse quartic has been measured.
 pub const SIGNATURE_SPARSE_CUBIC_MIN_DEGREE: u64 = 3;
 
 /// #1878: the fewest workers at which [`DispatchFeatures::sparse_cubic`] sends an input to the
-/// shipping F4. On Poseidon2 R_P = 3 at KoalaBear conventional F4 took the basis 1.6 times longer
-/// than the signature engine at one worker and was faster from two, three times so at eight: the
-/// signature engine's basis gained 1.2 times from one worker to eight, conventional F4's six.
-pub const SIGNATURE_SPARSE_CUBIC_WORKERS: usize = 2;
+/// shipping F4. One since #1895; it was two. The two families read disagree at one worker and no
+/// feature read separates them, so the floor takes the bounded loss. On Poseidon2 R_P = 2-4 at
+/// KoalaBear conventional F4 takes the basis 1.5-1.8 times longer than the signature engine at one
+/// worker and is faster from two, three times so at eight. On the coupled AIR chain at BabyBear
+/// the signature engine does not finish at any worker count where conventional F4 takes seconds
+/// (`docs/research/1855-grobx-air-chain.md`).
+pub const SIGNATURE_SPARSE_CUBIC_WORKERS: usize = 1;
 
 /// #1850: under [`SignatureTuning::bilinear_conventional`](super::SignatureTuning::bilinear_conventional)
 /// a bilinear input whose generators hold under this share of the variables on average

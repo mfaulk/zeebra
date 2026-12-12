@@ -130,8 +130,9 @@
 //! `--resident-live-share` (#1805) set the dispatcher's row-sized rules of the same names on
 //! `crate::grobner::sigf4::SignatureTuning`, each off by default; the first and the last also
 //! reach the `sig` arm, which reports `matrix_entries`.
-//! `--sparse-cubic` (#1878) sets `SignatureTuning::sparse_cubic`, off by default: the dispatcher
-//! sends a sparse input whose nonlinear generators all have degree 3 or more to conventional F4.
+//! `--sparse-cubic` (#1878) sets `SignatureTuning::sparse_cubic`, which the library has on by
+//! default since #1895: the dispatcher sends a sparse input whose nonlinear generators all have
+//! degree 3 or more to conventional F4. `--variable-count-rules` clears it with the other three.
 //! `sig` reports `symbolic_pieces`, the pieces the team read.
 //! `--interreduction-lane` (#1571, #1840) sets `SigF4Options::interreduction_lane` on the `sig`
 //! arm and `crate::grobner::sigf4::SignatureTuning::interreduction_lane` on `adaptive`'s signature
@@ -293,9 +294,9 @@ struct Args {
     narrow_by_terms: bool,
     sparse_high_degree: bool,
     resident_live_share: bool,
-    /// `--sparse-cubic`: #1878's `SignatureTuning::sparse_cubic`, off by default.
+    /// `--sparse-cubic`: #1878's `SignatureTuning::sparse_cubic`, on in the library since #1895.
     sparse_cubic: bool,
-    /// `--variable-count-rules`: clear the three row-sized rules the library turns on.
+    /// `--variable-count-rules`: clear the four row-sized rules the library turns on.
     variable_count_rules: bool,
     reference_pairs: bool,
     lane16: bool,
@@ -902,7 +903,7 @@ fn options(args: &Args) -> F4Options {
                 args.resident_live_share,
                 default.signature.resident_live_share,
             ),
-            sparse_cubic: args.sparse_cubic,
+            sparse_cubic: row_sized(args, args.sparse_cubic, default.signature.sparse_cubic),
             small_prime_lane_min_reuse: args
                 .lane16_min_reuse
                 .unwrap_or(default.signature.small_prime_lane_min_reuse),
@@ -2840,25 +2841,30 @@ mod tests {
             (
                 default.narrow_by_terms,
                 default.sparse_high_degree,
-                default.resident_live_share
+                default.resident_live_share,
+                default.sparse_cubic
             ),
             (
                 library.narrow_by_terms,
                 library.sparse_high_degree,
-                library.resident_live_share
+                library.resident_live_share,
+                library.sparse_cubic
             )
         );
         let cleared =
             options(&args(&["--engine", "adaptive", "--variable-count-rules"]).unwrap()).signature;
         assert!(
-            !(cleared.narrow_by_terms || cleared.sparse_high_degree || cleared.resident_live_share)
+            !(cleared.narrow_by_terms
+                || cleared.sparse_high_degree
+                || cleared.resident_live_share
+                || cleared.sparse_cubic)
         );
         let on = options(&args(&[&["--engine", "adaptive"], &rules[..]].concat()).unwrap());
         let on = on.signature;
         assert_eq!(on.team_by_work, Some(4096));
         assert!(on.narrow_by_terms && on.sparse_high_degree && on.resident_live_share);
-        // #1878's switch: off without its flag, on with it.
-        assert!(!default.sparse_cubic && !on.sparse_cubic);
+        // #1878's rule: on in the library since #1895, and the flag keeps it on.
+        assert!(default.sparse_cubic && on.sparse_cubic);
         let cubic = options(&args(&["--engine", "adaptive", "--sparse-cubic"]).unwrap());
         assert!(cubic.signature.sparse_cubic);
         #[cfg(feature = "research-sigf4")]
