@@ -1,8 +1,8 @@
 # M42 W: the pinned adoption read of the operation-count rule (#1233)
 
-**Verdict:** pending: #1835 is not merged. The rule picks the faster route on every conversion row read (Katsura-13 at 0.12–0.13 of Z0, Katsura-14 in 121 s where Z0 is stopped at 64 GiB), but the sparse row converts at 1.08× of Z0, over the gate's 1.02. That miss is the Wiedemann certificate's one-thread path since Z0 (#1864), not the rule.
-**Status:** read done, 2026-12-10, on a Wiedemann team of 8; package S then set the team to 16, so the rule is to be read again on 16 with #1864's fix. The rule and its development reads are in [`m42-w-dense-operator-rule.md`](m42-w-dense-operator-rule.md); this note is the read its §8 asks for, against the gate in [`MILESTONE-SOLVING-AT-SCALE.md`](../MILESTONE-SOLVING-AT-SCALE.md) §6.
-**Measured at:** Zeebra `49757a2ae30d95b3b1a4c54a4f17f839178e9d16` (`main` at `b0ee9d31` with #1835's commit), `--release`, against the frozen Z0 binary (`610eb940`, tag `measured/1804-z0`). Threadripper PRO 5995WX (64 cores, 502 GB), 2026-12-10, `tools/bench-job` attempts on whole CCDs (CPUs 40–55) with the SMT siblings idle. **Dev mode beside other sessions.** Each arm is paired with the Z0 binary inside its job; absolute seconds are not quiet-box figures.
+**Verdict:** adopted: `FglmOptions::recommended()` routes a dense last operator by `DenseOperatorRule::OperationCount` (#1835). On the re-read (§4), with #1864 fixed and the Wiedemann team at its default of 16, the default is within 1.00 of the faster forced route on every row read (Katsura-13 at 0.30, 0.11 and 0.10 of Z0 at 1, 8 and 16 workers; Katsura-14 in 123 s), the sparse row converts at 1.00 of Z0 on nine pairs at 1 and at 8 workers, and every lex digest is Z0's. The first read (§1–§3) deferred it: the sparse row then read 1.08× of Z0, which was the certificate's one-thread path (#1864), not the rule.
+**Status:** adopted, 2026-12-12. First read 2026-12-10 on a Wiedemann team of 8; re-read 2026-12-12 on the default team of 16 after #1882 fixed #1864. The rule and its development reads are in [`m42-w-dense-operator-rule.md`](m42-w-dense-operator-rule.md); this note is the read its §8 asks for, against the gate in [`MILESTONE-SOLVING-AT-SCALE.md`](../MILESTONE-SOLVING-AT-SCALE.md) §6.
+**Measured at:** Zeebra `49757a2ae30d95b3b1a4c54a4f17f839178e9d16` (`main` at `b0ee9d31` with #1835's commit), `--release`, against the frozen Z0 binary (`610eb940`, tag `measured/1804-z0`). Threadripper PRO 5995WX (64 cores, 502 GB), 2026-12-10, `tools/bench-job` attempts on whole CCDs (CPUs 40–55) with the SMT siblings idle. **Dev mode beside other sessions.** Each arm is paired with the Z0 binary inside its job; absolute seconds are not quiet-box figures. The re-read (§4) is at `d291ebe5bb4cf575e88914adea2a03c16c4c5233` (#1835's commit on `main` at `17054353`, which has #1882) with `main` itself read at `fc1c40f5c914c65f468c7278d824519f0d3ee662` (#1882's commit on `6f22e1e7`), the same build recipe and Z0 binary, 2026-12-12, CPUs 24–39 (CCDs 3–4), dev mode beside other sessions.
 Records: [`research/1233-w-adoption/`](../../research/1233-w-adoption/); Katsura-13's are package S's, [`research/1779-s-adoption/`](../../research/1779-s-adoption/).
 **Issue:** #1233. Pull request #1835.
 
@@ -54,3 +54,47 @@ Deferred, not rejected: the clause that fails does so with and without the rule.
 - Not read: one worker on Katsura-13 and -14, 16 workers on Katsura-14 and the sparse row, and every 32-worker cell (CCDs 1–4 were held by package A's jobs). At one worker the team is capped at one and the rule's count changes; that cell matters and is open.
 - Katsura-14 is one attempt an arm. Three pairs elsewhere, nine on the sparse row at 8 workers. Dev mode beside other sessions.
 - The read is on a team of 8. The default is now 16, on which Katsura-13 converts in 0.70 of its time on 8 ([M42 S](m42-s-adoption.md)).
+
+## 4. The re-read, with #1864 fixed and the team at 16
+
+#1882 fixed #1864: a one-thread forward product no longer cuts the team's column blocks first, and the certificate on the sparse row went from 1.31 of Z0's time to 1.01 (27 pairs; that PR carries the read). Package S's default, `wiedemann_workers = 16`, is on `main`. The candidate is #1835's commit rebased onto both, read with the preset's own defaults: no `--wiedemann-workers` on any arm.
+
+| Row | Workers | Arm | Conversion (s) | ÷ Z0, paired | Route | Peak RSS (GiB) |
+|---|--:|---|--:|---|---|--:|
+| `conv-katsura-13@wide64` | 1 | Z0 | 333.6 | – | `Classical` | 4.4 |
+| same | 1 | `default` | 100.1 | 0.300 (1 pair) | `Wiedemann` | 1.4 |
+| same | 1 | forced Wiedemann | 102.9 | 0.309 | `Wiedemann` | 1.4 |
+| same | 1 | forced classical | 330.8 | 0.992 | `Classical` | 3.6 |
+| same | 8 | Z0 | 160.3 | – | `Classical` | 20.9 |
+| same | 8 | `default` | 18.3 | 0.114 [0.113, 0.116] (3 pairs) | `Wiedemann` | 1.4 |
+| same | 8 | forced Wiedemann | 18.3 | 0.115 | `Wiedemann` | 1.4 |
+| same | 8 | forced classical | 157.6 | 0.997 | `Classical` | 20.6 |
+| same | 16 | Z0 | 138.5 | – | `Classical` | 36.8 |
+| same | 16 | `default` | 13.2 | 0.095 [0.094, 0.097] (3 pairs) | `Wiedemann` | 1.4 |
+| same | 16 | forced Wiedemann | 13.2 | 0.095 | `Wiedemann` | 1.4 |
+| same | 16 | forced classical | 136.3 | 0.984 | `Classical` | 35.6 |
+| `conv-katsura-14@wide64` | 8 | `default` | 122.9 (1 attempt) | – | `Wiedemann` | 5.2 |
+| same | 8 | forced Wiedemann | 123.8 | – | `Wiedemann` | 5.2 |
+| `feistel-mimc-r9@w59` | 1 | Z0 | 7.74 | – | `Wiedemann` | – |
+| same | 1 | `main` | 7.68 | 1.003 [0.968, 1.044] (9 pairs) | `Wiedemann` | – |
+| same | 1 | `default` | 7.64 | 0.999 [0.952, 1.028] (9 pairs) | `Wiedemann` | – |
+| same | 8 | Z0 | 7.59 | – | `Wiedemann` | – |
+| same | 8 | `main` | 7.65 | 1.009 [0.962, 1.019] (9 pairs) | `Wiedemann` | – |
+| same | 8 | `default` | 7.69 | 1.004 [0.970, 1.021] (9 pairs) | `Wiedemann` | – |
+
+Seconds are medians; a ratio is the median of the per-repetition pairs with the smallest and largest pair in brackets. One lex digest a row across every arm: `0db8cc0c4398`, `ae892d2f132f`, `1938565ad9b3`, the first read's.
+
+| Gate | Result | Deciding figure |
+|---|---|---|
+| Default route within 1.10× of the faster forced route on every conversion row | met | Katsura-13: 0.97 at 1 worker, 1.00 at 8 and 16; Katsura-14: 0.99 at 8; the sparse row takes the Wiedemann route in every arm |
+| No conversion slower than 1.02× of Z0 | met | the sparse row: 0.999 at 1 worker and 1.004 at 8, nine pairs each; Katsura-13 at 0.30, 0.11 and 0.10 |
+| Conversion equality | met | one lex digest a row |
+
+**The one-worker cell §3 left open is read.** With one border worker the count still sends Katsura-13 to the Wiedemann route, which converts in 100 s where the classical walk takes 331 s.
+
+**Limits of the re-read.**
+
+- Katsura-14's Z0 and forced-classical arms were not run again: both stopped at the tier's 64 GiB in the first read (§1), and nothing since changes the classical walk's memory.
+- Not read: Katsura-14 at 1 and 16 workers, the sparse row at 16, and every 32-worker cell.
+- Katsura-13 at one worker and Katsura-14 are one attempt an arm; three pairs on Katsura-13 at 8 and 16; nine on the sparse row. None of the Katsura cells is a speed claim: each is read against the gate's bound.
+- Dev mode beside other sessions' builds and one other session's benchmark; absolute seconds are not quiet-box figures.
