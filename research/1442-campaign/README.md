@@ -16,7 +16,8 @@ manifest and tiers*, has the commands.
   is a retry tier: one re-attempt of a rung that stopped on `selected`'s 256 GiB ceiling alone,
   recorded under its own name. No row names it.
 - **The second-field and fresh-seed rows** that depend on which rung completes are not here. Add them
-  with `catalog --freeze` once that is known.
+  with `catalog --freeze` once that is known. `katsura-14@m31` is here because #1444 fixes it
+  before any run.
 - **M41's rows** (#1731) carry a `split`, `development` or `confirmation`: by field for MQ and
   bilinear (2^31 - 1 and 2^64 - 59 develop, BabyBear and Goldilocks confirm), by seed at GF(31) and
   GF(2), and by seed or round parity for the permutation models. The `-31` MinRank rows are the
