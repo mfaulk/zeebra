@@ -397,6 +397,7 @@ pub fn reducer_rows<const N: usize, F: FiniteField>(matrix: &MacaulayMatrix<N, F
 #[cfg(test)]
 mod tests {
     use super::{check_reducer_block, eliminate, reducer_rows, BlockPlan, BlockViolation};
+    use crate::linalg::dispatch::LaneOptions;
     use crate::{
         fields::{Zp13, Zp2147483647},
         grobner::{
@@ -900,9 +901,11 @@ mod tests {
         use super::{eliminate_to_in, RowForm};
         let order = MonomialOrder::GradedReverseLexicographic;
         let lane = if wide {
-            G::prime64_lane().expect("a prime from 2^32 with a 64-bit lane")
+            LaneOptions::PRIME64
+                .select::<G>()
+                .expect("a prime from 2^32 with a 64-bit lane")
         } else {
-            G::prime31_lane().expect("a 31-bit prime")
+            LaneOptions::PRIME31.select::<G>().expect("a 31-bit prime")
         };
         let (_, _, trace) =
             trace_batches(generators, order, &F4Options::conventional()).expect("within limits");
@@ -1041,23 +1044,33 @@ mod tests {
             ..F4Options::conventional()
         };
         let on = options(true, true, 40);
-        assert!(on.forward_lane::<Mersenne31>(None).is_none());
-        assert!(on.forward_lane::<Mersenne31>(Some((39 * 10, 10))).is_none());
-        assert!(on.forward_lane::<Mersenne31>(Some((40 * 10, 10))).is_some());
+        assert!(on.forward_lanes(None).select::<Mersenne31>().is_none());
         assert!(on
-            .forward_lane::<Zp18446744069414584321>(Some((40 * 10, 10)))
+            .forward_lanes(Some((39 * 10, 10)))
+            .select::<Mersenne31>()
+            .is_none());
+        assert!(on
+            .forward_lanes(Some((40 * 10, 10)))
+            .select::<Mersenne31>()
+            .is_some());
+        assert!(on
+            .forward_lanes(Some((40 * 10, 10)))
+            .select::<Zp18446744069414584321>()
             .is_some());
         // Each lane needs its own switch, and a field outside both ranges takes none.
         assert!(options(false, true, 40)
-            .forward_lane::<Mersenne31>(Some((400, 1)))
+            .forward_lanes(Some((400, 1)))
+            .select::<Mersenne31>()
             .is_none());
         assert!(options(true, false, 40)
-            .forward_lane::<Zp18446744069414584321>(Some((400, 1)))
+            .forward_lanes(Some((400, 1)))
+            .select::<Zp18446744069414584321>()
             .is_none());
-        assert!(on.forward_lane::<F>(Some((400, 1))).is_none());
+        assert!(on.forward_lanes(Some((400, 1))).select::<F>().is_none());
         // Zero admits every batch, the first included.
         assert!(options(true, true, 0)
-            .forward_lane::<Mersenne31>(None)
+            .forward_lanes(None)
+            .select::<Mersenne31>()
             .is_some());
         assert!(F4Options::conventional().lanes.forward_lane_min_reuse > 0);
     }

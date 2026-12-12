@@ -13,7 +13,10 @@ use crate::{
         column_basis::{ColumnBasis, Output},
         f4::interreduce::MatrixInterreductionReport,
     },
-    linalg::lane::{Lane, LaneRow, LaneWorkspace},
+    linalg::{
+        dispatch::LaneOptions,
+        lane::{Lane, LaneRow, LaneWorkspace},
+    },
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -150,7 +153,7 @@ fn team_block(seeds: usize, workers: usize) -> usize {
 /// [`crate::linalg::lane::MAX_LANE_PRIME`] (#1840), the 31-bit lane above it and below 2^31
 /// (#1571). A field offers at most one of the two.
 fn sweep_lane<F: FiniteField>() -> Option<Lane<F>> {
-    F::small_prime_lane().or_else(F::prime31_lane)
+    LaneOptions::new(true, true, false).select::<F>()
 }
 
 /// The minimal elements: one per minimal generator of the lead ideal, the earliest inserted on a

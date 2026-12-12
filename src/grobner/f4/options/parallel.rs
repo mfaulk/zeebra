@@ -3,7 +3,7 @@
 /// Whether a batch's forward elimination runs on worker threads (#752).
 ///
 /// Applies to [`ReductionStrategy::Structured`] with [`Backend::Adaptive`], over a field whose
-/// [`FiniteField::concurrent_elimination`] provides a handle; anywhere else a batch is serial
+/// [`FiniteField::run_concurrent`] supports worker jobs; anywhere else a batch is serial
 /// whatever this says. Workers discover pivots concurrently against the reducer block and publish
 /// each once, immutably, so the echelon rows differ from the serial ones but the pivot columns and
 /// every candidate after [`F4Reduction::reduce_batch_rows`] do not: **the basis is identical**.
@@ -22,7 +22,7 @@
 /// [`F4Options::recommended`]: crate::grobner::F4Options::recommended
 /// [`F4Reduction::reduce_batch_rows`]: crate::grobner::F4Reduction::reduce_batch_rows
 /// [`F4Statistics::max_live_nonzeros`]: crate::grobner::f4::F4Statistics::max_live_nonzeros
-/// [`FiniteField::concurrent_elimination`]: crate::FiniteField::concurrent_elimination
+/// [`FiniteField::run_concurrent`]: crate::FiniteField::run_concurrent
 /// [`ReductionStrategy::Structured`]: crate::grobner::ReductionStrategy::Structured
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ParallelForward {

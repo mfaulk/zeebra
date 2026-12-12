@@ -1054,6 +1054,27 @@ fn millis(d: Duration) -> u64 {
     d.as_millis().min(u128::from(u64::MAX)) as u64
 }
 
+/// #1841: the stop a loop inside a batch returns once the wall has passed. Creating a batch's
+/// pairs can outlast its matrix work (two minutes on the 314-variable AIR chain), and the loop
+/// over batches reads the clock only between batches. `reduced` is the batches the loop may not
+/// interrupt: one is always reduced.
+fn overdue(
+    wall: Option<(Instant, Duration)>,
+    batches: usize,
+    reduced: usize,
+    degree: u64,
+) -> Option<SigF4Error> {
+    let (clock, budget) = wall?;
+    let elapsed = clock.elapsed();
+    (batches > reduced && elapsed >= budget).then(|| {
+        SigF4Error::Budget(F4Error::TimeBudgetExceeded {
+            degree,
+            elapsed_millis: millis(elapsed),
+            budget_millis: millis(budget),
+        })
+    })
+}
+
 fn sorted_monic<const N: usize, F: FiniteField>(
     p: &MultivariatePolynomial<N, F>,
     order: MonomialOrder,
@@ -1384,6 +1405,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             if terms.view().mono(&self.table, 0).is_one() {
                 self.stats.bookkeeping += clock.elapsed();
                 return Ok(true);
+            }
+            // The first batch's elements are all enrolled: one batch is always reduced.
+            if let Some(stop) = overdue(self.wall, self.stats.batches, 1, sig.degree()) {
+                return Err(stop);
             }
             self.insert(sig, terms)?;
         }
@@ -1848,6 +1873,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         if self.team < self.options.workers {
             self.stats.small_team_batches += 1;
         }
+        use crate::linalg::dispatch::LaneOptions;
+
         // #1273, per worker: the pass into lane form is serial, the products are the team's.
         let workers = self.team.max(1) as u64;
         let admits = |on: bool, min_reuse: u32| {
@@ -1855,47 +1882,26 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .lane_reuse
                 .admits(target_count, u64::from(min_reuse) * workers)
         };
-        // #1843: the small lane answers to the same reuse rule, at its own threshold.
-        let small = || {
-            admits(
-                self.options.small_prime_lane,
-                self.options.small_prime_lane_min_reuse,
-            )
-            .then(F::small_prime_lane)
-            .flatten()
+        let enabled = LaneOptions::new(
+            self.options.small_prime_lane,
+            self.options.prime31_lane,
+            self.options.prime64_lane,
+        );
+        let (lane, charged_cell) = if entries >= self.options.lane_min_entries {
+            // #1843: the small lane answers to the same reuse rule, at its own threshold.
+            let batch = LaneOptions::new(
+                admits(enabled.small, self.options.small_prime_lane_min_reuse),
+                admits(enabled.prime31, self.options.prime31_lane_min_reuse),
+                admits(enabled.prime64, self.options.prime64_lane_min_reuse),
+            );
+            let lane = batch.select::<F>();
+            // #1384: the workspace is charged at the cell of the lane this run's options and field
+            // allow, whether or not the reuse rule, which is per worker, admits this batch to it.
+            let charged_cell = enabled.select::<F>().map_or(0, |lane| lane.cell_bytes());
+            (lane, charged_cell)
+        } else {
+            (None, 0)
         };
-        let wide = || {
-            admits(
-                self.options.prime31_lane,
-                self.options.prime31_lane_min_reuse,
-            )
-            .then(F::prime31_lane)
-            .flatten()
-        };
-        let long = || {
-            admits(
-                self.options.prime64_lane,
-                self.options.prime64_lane_min_reuse,
-            )
-            .then(F::prime64_lane)
-            .flatten()
-        };
-        let sized = entries >= self.options.lane_min_entries;
-        let lane = sized.then(|| small().or_else(wide).or_else(long)).flatten();
-        // #1384: the workspace is charged at the cell of the lane this run's options and field
-        // allow, whether or not the reuse rule, which is per worker, admits this batch to it.
-        let charged_cell = sized
-            .then(|| {
-                (self
-                    .options
-                    .small_prime_lane
-                    .then(F::small_prime_lane)
-                    .flatten())
-                .or_else(|| self.options.prime31_lane.then(F::prime31_lane).flatten())
-                .or_else(|| self.options.prime64_lane.then(F::prime64_lane).flatten())
-            })
-            .flatten()
-            .map_or(0, |lane| lane.cell_bytes());
         // #1296's census reduces its combinations against field rows.
         #[cfg(feature = "research-run-test")]
         let lane = lane.filter(|_| {
@@ -3906,6 +3912,33 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for PhaseA<'_, N, F> {
                     .expect("every target was reduced")
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod overdue_tests {
+    use super::{overdue, F4Error, SigF4Error};
+    use std::time::{Duration, Instant};
+
+    /// #1841: a loop inside a batch stops with the typed wall error once the budget has passed
+    /// and more than `reduced` batches have started; never without a wall or inside the budget.
+    #[test]
+    fn test_overdue_stops_only_past_the_wall_and_past_the_protected_batches() {
+        let passed = Some((Instant::now(), Duration::ZERO));
+        let open = Some((Instant::now(), Duration::from_secs(3600)));
+        assert!(matches!(
+            overdue(passed, 1, 0, 5),
+            Some(SigF4Error::Budget(F4Error::TimeBudgetExceeded {
+                degree: 5,
+                budget_millis: 0,
+                ..
+            }))
+        ));
+        assert!(overdue(passed, 0, 0, 5).is_none());
+        assert!(overdue(passed, 1, 1, 5).is_none());
+        assert!(overdue(passed, 2, 1, 5).is_some());
+        assert!(overdue(open, 9, 0, 5).is_none());
+        assert!(overdue(None, 9, 0, 5).is_none());
     }
 }
 

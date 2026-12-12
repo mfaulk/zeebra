@@ -68,7 +68,8 @@ large blocks)`, and Zeebra's adapter recorded `allocator=grobx-small-blocks`. Th
 carries the old string and the old build identity, since `src/main.rs` is hashed into it; the
 binaries themselves used the system allocator throughout.
 
-Contract 2 accepts one JSON file: `variables` (ordered names), `modulus` (u64 prime), `order`
+Contract 2 accepts one JSON file: `variables` (ordered names; any count, the 128 cap this
+adapter once had was its own and not grobx's, #1855), `modulus` (u64 prime), `order`
 (`grevlex` or `lex`), `generators` (expanded polynomial strings), `workers` (a positive thread
 count), `mode`
 (`raw` or `certified`), `wall_ns` (internal deadline), optional `rss_bytes`, optional

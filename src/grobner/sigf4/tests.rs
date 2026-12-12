@@ -1061,7 +1061,9 @@ fn prime31_lane_agrees<const N: usize, F: FiniteField>(
         assert_eq!(field_stats.lane_batches, 0);
         assert_eq!(
             lane_stats.lane_batches > 0,
-            F::prime31_lane().is_some(),
+            crate::linalg::dispatch::LaneOptions::PRIME31
+                .select::<F>()
+                .is_some(),
             "{workers} workers"
         );
         assert_eq!(
@@ -1220,7 +1222,9 @@ fn prime64_lane_agrees<const N: usize, F: FiniteField>(system: &[MultivariatePol
         assert_eq!(field_stats.lane_batches, 0);
         assert_eq!(
             lane_stats.lane_batches > 0,
-            F::prime64_lane().is_some(),
+            crate::linalg::dispatch::LaneOptions::PRIME64
+                .select::<F>()
+                .is_some(),
             "{workers} workers"
         );
         assert_eq!(
@@ -2281,7 +2285,13 @@ fn test_the_cascade_band_keeps_the_batches_counters_and_basis() {
             ] {
                 // Forced into the lane and the band, every system has a batch the cascade sweeps.
                 let forced = options.band && options.prime31_lane_min_reuse == 0;
-                assert!(rows > 0 || !forced || F::prime31_lane().is_none());
+                assert!(
+                    rows > 0
+                        || !forced
+                        || crate::linalg::dispatch::LaneOptions::PRIME31
+                            .select::<F>()
+                            .is_none()
+                );
                 swept += rows;
                 abandoned += fallbacks;
             }

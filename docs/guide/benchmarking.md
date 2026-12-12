@@ -944,6 +944,14 @@ shared runners mean nothing. Performance campaigns stay local.
 (every attempt has an outcome, failures included), 3 refused (binary or input hash mismatch, or the
 journal's aggregate budget), 4 cancelled, 75 already running, 64 a usage or manifest error.
 
+**`run.limits.aggregate_wall_seconds` is charged ahead, by the cap (#1856).** Before each attempt
+the runner adds one attempt's cap (`wall_seconds` + `kill_after_seconds`, default 60) to the child
+wall spent so far. If the sum passes the budget the job stops there as `failed` with
+`stop=aggregate-wall`, and it cannot be resumed. So the budget is not "the wall the job may
+spend": a 1,200 s budget with an 1,800 s attempt cap runs nothing. Size it as the wall you expect
+plus one full cap; `submit` refuses a budget under a single cap. Left out, it is every attempt at
+its cap.
+
 **Draining the queue unattended (#1563).** `drain` runs queued jobs so that an agent can submit
 one and leave:
 
@@ -974,6 +982,10 @@ journalctl --user -u zeebra-bench-drain -f          # one line per job started, 
   again in the pass, so one that fails to start cannot loop. Each job's output goes to
   `<jobs root>/<job-id>.log`. Without `--once` the drain sleeps `--poll` seconds (default 300)
   between passes. `--once` exits 0 when nothing is left to start and 1 when a job is still held.
+- **The sleep ends early when there is work (#1698).** A `submit` or an `unattended` mark wakes the
+  drain within a second. While a job waits on its start conditions (a busy machine, no window) the
+  drain looks again every `--held-poll` seconds (default 30) and prints the reason once, not once
+  per look. A job that its own run left `mode-refused` keeps the long poll.
 - **One drain at a time** (`drain.lock` in the jobs root; a second exits 75). SIGTERM lets the job
   in flight finish and then exits; `cancel <job-id>` is what stops a job.
 

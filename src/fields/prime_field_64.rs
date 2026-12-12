@@ -240,45 +240,32 @@ impl<const P: u64> One for PrimeFieldElement64<P> {
 impl<const P: u64> Ring for PrimeFieldElement64<P> {}
 
 impl<const P: u64> FiniteField for PrimeFieldElement64<P> {
-    fn concurrent_elimination() -> Option<crate::linalg::concurrent::Dispatch<Self>> {
-        Some(crate::linalg::concurrent::Dispatch::new())
-    }
-
     fn run_concurrent<J: crate::fields::ConcurrentJob<Self>>(job: J) -> Result<J::Output, J> {
         Ok(job.run())
     }
 
-    fn prime31_lane() -> Option<crate::linalg::lane::Lane<Self>> {
-        if P <= crate::linalg::lane::MAX_LANE_PRIME as u64
-            || P > crate::linalg::lane::MAX_LANE31_PRIME as u64
-        {
-            return None;
+    fn word_representation() -> Option<super::WordRepresentation<Self>> {
+        if let Ok(modulus) = u32::try_from(P) {
+            return Some(super::WordRepresentation::U32 {
+                modulus,
+                small: false,
+                raw: |element| element.value as u32,
+                element: |raw| Self {
+                    value: u64::from(raw),
+                },
+                canonical: |element| element.value() as u32,
+            });
         }
-        // The stored representative, Montgomery or not, is below P < 2^31 and linear.
-        crate::linalg::lane::Lane::new_31(
-            P as u32,
-            |element| element.value as u32,
-            |raw| Self {
-                value: u64::from(raw),
+        // Goldilocks is canonical. The other supported moduli use linear Montgomery
+        // representatives, and lane_fold handles either form.
+        (P == GOLDILOCKS || montgomery::uses_montgomery(P)).then_some(
+            super::WordRepresentation::U64 {
+                modulus: P,
+                raw: |element| element.value,
+                element: |raw| Self { value: raw },
+                canonical: Self::value,
+                fold: lane_fold::<P>,
             },
-            |element| element.value() as u32,
-        )
-    }
-
-    fn prime64_lane() -> Option<crate::linalg::lane::Lane<Self>> {
-        // Goldilocks is held canonically and every other odd modulus from 2^32 in Montgomery
-        // form; both are linear, and `lane_fold` reads either.
-        if P < crate::linalg::lane::MIN_LANE64_PRIME
-            || !(P == GOLDILOCKS || montgomery::uses_montgomery(P))
-        {
-            return None;
-        }
-        crate::linalg::lane::Lane::new_64(
-            P,
-            |element| element.value,
-            |raw| Self { value: raw },
-            Self::value,
-            lane_fold::<P>,
         )
     }
 

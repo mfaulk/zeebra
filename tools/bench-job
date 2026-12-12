@@ -7,7 +7,8 @@
     tools/bench-job resume <job-id> [--force-uncancel]   continues a mode-refused job unasked
     tools/bench-job cancel <job-id>
     tools/bench-job unattended <job-id> [--off]   let `drain` run this job, or withdraw it
-    tools/bench-job drain [--once] [--poll SECONDS]      run the unattended jobs, oldest first (#1563)
+    tools/bench-job drain [--once] [--poll SECONDS] [--held-poll SECONDS]
+                                                  run the unattended jobs, oldest first (#1563)
     tools/bench-job quiet-needed                  exit 0 and list the publication jobs a build would hold
     tools/bench-job window declare --start T --end T --tracker N [--note TEXT]   a whole-box window (#1729)
     tools/bench-job window show                   rc 0 inside a window, 1 outside or none, 2 unreadable
@@ -328,6 +329,13 @@ def validate(m):
         _require(isinstance(lineage, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in lineage.items()),
                  f'instance {inst["name"]}: lineage must map names to strings')
     limits = run.get('limits') or {}
+    # The budget is charged before an attempt, by the attempt's cap, so one under a single cap runs
+    # nothing and ends the job `failed` with no resume (#1856).
+    budget, wall = limits.get('aggregate_wall_seconds'), limits.get('wall_seconds')
+    if budget is not None and isinstance(wall, (int, float)):
+        cap = wall + limits.get('kill_after_seconds', 60)
+        _require(budget >= cap, f'run.limits.aggregate_wall_seconds {budget} is under one attempt\'s cap of {cap} s '
+                                '(wall_seconds + kill_after_seconds): the job would run no attempt')
     cpus = expand_cpus(run.get('cpus', ''))
     workers = run.get('workers')
     _require(isinstance(workers, list) and workers and all(isinstance(w, int) and 0 < w <= len(cpus) for w in workers),
@@ -1780,6 +1788,7 @@ def set_unattended(directory, on):
         marker.write_text(f'{now()}\n')
     else:
         marker.unlink(missing_ok=True)
+    (directory.parent / 'wake').write_text(f'{now()}\n')  # a mark leaves `queue` as it was
     return f'{directory.name} {"unattended" if on else "attended"}'
 
 
@@ -1855,6 +1864,19 @@ def quiet_needed():
     return out
 
 
+def wake_stamp():
+    """What a submit or an `unattended` mark changes. A sleeping drain ends its wait when this does
+    (#1698): a job submitted just after a pass waited out the whole poll before."""
+    out = []
+    for name in ('queue', 'wake'):
+        try:
+            st = (jobs_root() / name).stat()
+            out.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            out.append(None)
+    return out
+
+
 def drain_pass(candidates, why_not, start, say, stopping=()):
     """One pass of `drain`. `candidates()` is `drain_candidates`, read again before every decision
     so that a job submitted during the pass is seen; `why_not(directory)` is why the job may not
@@ -1883,8 +1905,10 @@ def drain_pass(candidates, why_not, start, say, stopping=()):
             held.clear()
 
 
-def drain(once, poll):
-    """Run the unattended jobs until none can start, a pass at a time (`drain_pass`). A job runs as
+def drain(once, poll, held_poll=30):
+    """Run the unattended jobs until none can start, a pass at a time (`drain_pass`). Between passes
+    it sleeps `poll` seconds, or `held_poll` while a job waits on its start conditions, and wakes at
+    once when `wake_stamp` changes (#1698). A job runs as
     a child `run` or `resume` in its own session with its output in `<jobs root>/<job-id>.log`. The
     reservation is taken when a job is about to start and none stands, and released at the end of
     the pass; one that stood already is left standing. SIGINT or SIGTERM lets the job in flight
@@ -1900,12 +1924,24 @@ def drain(once, poll):
     stopping = []
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopping.append(True))
-    say = lambda *words: print('drain:', now(), *words, flush=True)
-    reserved = False
+    reserved, lines, slept_at = False, 0, None
+    # `waiting`: held on start conditions this pass. `last_held`: the reason last said for each job.
+    waiting, last_held = set(), {}
+
+    def say(*words):
+        nonlocal lines
+        if len(words) > 2 and words[1] == 'held:':  # a job retried every `held_poll` says a reason once
+            if last_held.get(words[0]) == words[2]:
+                return
+            last_held[words[0]] = words[2]
+        lines += 1
+        print('drain:', now(), *words, flush=True)
 
     def why_not(directory):
         nonlocal reserved
         refusals = drain_refusals(directory)
+        if refusals:
+            waiting.add(directory.name)
         if load_manifest(directory)['run'].get('session') == 'whole-box':
             return refusals  # its session reserves and releases the whole box itself
         if not refusals and not reserved and (status := _reserve('status').returncode) != 0:
@@ -1918,6 +1954,8 @@ def drain(once, poll):
         return refusals
 
     def start(directory, verb):
+        waiting.discard(directory.name)
+        last_held.pop(directory.name, None)
         with open(root / f'{directory.name}.log', 'ab') as log:
             rc = subprocess.run([sys.executable, str(Path(__file__).resolve()), verb, directory.name],
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
@@ -1930,15 +1968,23 @@ def drain(once, poll):
         while True:
             if (swept := sweep_whole_box()):
                 say(swept)
+            # Read before the pass: a submit during it costs one more pass, never a missed wake.
+            stamp = wake_stamp()
+            waiting.clear()
             drain_pass(drain_candidates, why_not, start, say, stopping)
             if reserved and _reserve('release').returncode == 0:
                 reserved = False
                 say('released')
             if once or stopping:
                 return 1 if drain_candidates() and not stopping else 0
-            deadline = time.monotonic() + poll
-            while not stopping and time.monotonic() < deadline:
-                time.sleep(min(1, poll))
+            # A job a run of its own left `refused` keeps the long poll: each retry is a journal record.
+            wait = min(poll, held_poll) if waiting & {d.name for d, _ in drain_candidates()} else poll
+            if lines != slept_at:
+                say('asleep:', f'next pass in {wait:g} s, or when a job is submitted or marked')
+                slept_at = lines
+            deadline = time.monotonic() + wait
+            while not stopping and time.monotonic() < deadline and wake_stamp() == stamp:
+                time.sleep(min(1, wait))
     finally:
         if reserved:
             _reserve('release')
@@ -1956,6 +2002,8 @@ def main(args=None):
     dr = sub.add_parser('drain')
     dr.add_argument('--once', action='store_true', help='exit when no job can start, instead of polling')
     dr.add_argument('--poll', type=float, default=300, help='seconds between passes (default 300)')
+    dr.add_argument('--held-poll', type=float, default=30,
+                    help='seconds between passes while a job waits on its start conditions (default 30)')
     sub.add_parser('quiet-needed', help='exit 0 and list the publication jobs a build would hold, else exit 1')
     wn = sub.add_parser('window', help='the declared whole-box window (#1729)')
     wsub = wn.add_subparsers(dest='window_command', required=True)
@@ -2001,7 +2049,7 @@ def main(args=None):
         elif a.command == 'unattended':
             print(set_unattended(job_dir(a.job), not a.off))
         elif a.command == 'drain':
-            return drain(a.once, a.poll)
+            return drain(a.once, a.poll, a.held_poll)
         elif a.command == 'quiet-needed':
             jobs = quiet_needed()
             for job_id, why in jobs:

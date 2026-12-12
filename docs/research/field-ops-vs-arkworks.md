@@ -1,19 +1,180 @@
-# Field operations, transforms and polynomials against arkworks: a laptop development read (#1364)
+# Field operations, transforms and polynomials against arkworks (#1364)
 
-**Verdict:** pending. The development comparison awaits the pinned bench-host read.
+**Verdict:** reference — on the bench host, serial Zeebra is at or ahead of `ark-ff` and `ark-poly` 0.6.0 on multiplication, inversion (2.4×), batch inversion, the transforms (1.06–1.14×) and dense polynomials. It is behind on `add` (3.6×, #1893), `sqrt` (3.9×, #1894), `pow` (1.30×) and `square` (1.15×, both #1392), and 3–7× behind `ark-poly` with `parallel` at 8–16 workers from 2¹⁴ up (#1367).
 
-**Measured at:** stage 1 at `3cc32d41` (`src/` as on `origin/main`; the harness,
+**Measured at:** the bench-host read, which decides, at `6f22e1e76cce3726cb87d61c2221fd2126ea1025`
+(`main`, 0.8.0), `ark-ff` and `ark-poly` 0.6.0, AMD Threadripper PRO 5995WX, `--release`, pinned
+inside a CCD reservation, 2026-12-12: see *Bench-host read*. The laptop stages below it: stage 1 at `3cc32d41` (`src/` as on `origin/main`; the harness,
 `examples/field_vs_arkworks.rs`, is the only addition). Stages 3–4 at `f2ca942e` for `src/`, with
 the harness `examples/poly_vs_arkworks.rs` as merged here (it has not changed since the run).
 `ark-ff` and `ark-poly` 0.6.0, features `std` only (no `asm`), except the `parallel` rows, which
 come from `tools/external/ark-poly-driver`. The #1465 re-read (2026-12-01) is `a8717c50` against
 its base `246d258c`, with the same harness and build.
-**Mode:** development, on a laptop (Apple M4 Pro, 14 cores, macOS). Unpinned, unreserved. Built
+**Mode (laptop sections):** development, on a laptop (Apple M4 Pro, 14 cores, macOS). Unpinned, unreserved. Built
 with `--release` (thin LTO, 16 codegen units), not the repository's `release-fat` publication
 profile. The stage 3–4 runs shared the machine with other agents' jobs at a load average of 16–21,
-so only the paired ratios carry over, and the absolute times do not. **No figure here decides
-anything;** the deciding run is the bench host's (below).
+so only the paired ratios carry over, and the absolute times do not. **No laptop figure decides
+anything;** where the two machines disagree, the bench-host section holds.
 **Issue:** #1364, under the arkworks tracker #1363.
+
+## Bench-host read (2026-12-12)
+
+The same harnesses, unchanged, at `6f22e1e7`. Every process ran under `tools/bench-reserve.sh run`
+on reserved cores (one core for the serial reads, cpus 8–15 and 8–23 for 8 and 16 `ark-poly`
+workers). Builds are `--release` with `CARGO_INCREMENTAL=0` in empty target directories. The rest
+of the machine was busy (load average 5–24), so read the paired ratios first and the absolute
+times second. Three processes a row unless stated. Raw files, the generator and every table in
+full: [`research/1364-arkworks-bench-host/`](../../research/1364-arkworks-bench-host/README.md),
+[`tables.md`](../../research/1364-arkworks-bench-host/tables.md).
+
+A ratio is `zeebra / ark`: below 1 means Zeebra is faster. A row is *ahead* or *behind* from 5%.
+
+### Field operations
+
+| Op | BN254 Zeebra | BN254 ark | ratio | BLS12-381 Zeebra | BLS12-381 ark | ratio | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `mul_chain` | 16.8 ns | 17.6 ns | 0.92 | 18.5 ns | 19.1 ns | 0.97 | ahead, 1.06× |
+| `mul` | 16.4 ns | 18.8 ns | 0.96 | 19.0 ns | 19.5 ns | 0.97 | parity |
+| `square` | 20.7 ns | 16.4 ns | 1.18 | 20.4 ns | 18.0 ns | 1.13 | behind, 1.15× |
+| `neg` | 1.41 ns | 1.32 ns | 1.05 | 1.55 ns | 1.51 ns | 1.03 | parity |
+| `double` | 1.41 ns | 1.26 ns | 1.11 | 1.55 ns | 1.38 ns | 1.08 | behind, 1.10× |
+| `add` | 5.62 ns | 1.55 ns | 3.63 | 6.36 ns | 1.76 ns | 3.60 | **behind, 3.61×** |
+| `sub` | 1.87 ns | 1.57 ns | 1.05 | 1.83 ns | 1.76 ns | 1.04 | parity |
+| `inverse` | 1.50 µs | 3.62 µs | 0.41 | 1.71 µs | 4.15 µs | 0.41 | ahead, 2.42× |
+| `pow` | 8.04 µs | 6.18 µs | 1.30 | 9.61 µs | 7.49 µs | 1.30 | **behind, 1.30×** |
+| `sqrt` | 41.1 µs | 9.88 µs | 3.98 | 51.4 µs | 13.3 µs | 3.88 | **behind, 3.93×** |
+| `batch_inverse`, 2⁸–2¹⁰ | 50–59 ns | 55–61 ns | 0.85–0.92 | 61–62 ns | 62–68 ns | 0.91–0.97 | ahead, 1.06–1.14× |
+| `batch_inverse`, 2¹²–2²⁰ | 50–73 ns | 54–76 ns | 0.94–0.96 | 61–79 ns | 61–77 ns | 0.99–1.01 | parity |
+
+- **`add`, 3.6× behind, is new and specific to x86-64** (the laptop read 1.03–1.14).
+  `montgomery_256::add` ends in a branch on whether the sum reached p, which random operands make
+  unpredictable; 4 ns is about one misprediction every other call. `sub`, `neg` and `double` on
+  the same run are within 1.10. The cause is inferred from the code, not yet confirmed with a
+  counter. Filed as #1893.
+- **`sqrt`, 3.9× behind,** for the structural reasons the laptop section gives (two
+  exponentiations where one serves, and a non-residue search on every call). Filed as #1894.
+- **`square` and `pow` are behind because the dedicated squaring loses on x86-64.**
+  `examples/field_square.rs`, three processes on cpu 32, BN254 Fr / BLS12-381 Fr in ns:
+
+  | Kernel | `mul(a, a)` | shipped `square` | `ark-ff` |
+  |---|---:|---:|---:|
+  | `square_chain` | 19.09 / 17.59 | 17.43 / 16.90 | 17.88 / 18.97 |
+  | `square_map` | 17.44 / 17.78 | 20.64 / 20.16 | 17.67 / 18.36 |
+  | `pow` | 6832 / 7948 | 9302 / 10597 | 7238 / 8083 |
+
+  The override wins the latency chain and loses the throughput map (1.18, 1.13) and `pow` (1.36,
+  1.33). With `mul(a, a)` in the walk, `pow` would be 0.94 and 0.98 of `ark-ff`. This is the
+  bench-host confirmation #1392 asked for, and by its rule the override should not ship on
+  x86-64. The evidence is posted there; the change is #1392's.
+- **`neg` is at parity here** (the laptop read 1.45× behind), and **batch inversion is at parity
+  or ahead** (the laptop read 1.13× behind). Neither is a row on this machine.
+- **`inverse` is 2.4× ahead,** which is the `ark-ff` half of #1396's gate.
+
+### The `asm` arm
+
+Both binaries built with `-C target-cpu=native`; the asm binary's header prints `asm (live)`.
+`ark asm / ark` is the asm binary's `ark` time over the no-asm binary's.
+
+| Op | BN254 `zeebra / ark-asm` | BN254 `ark asm / ark` | BLS12-381 `zeebra / ark-asm` | BLS12-381 `ark asm / ark` |
+|---|---:|---:|---:|---:|
+| `mul_chain` | 1.02 | 0.91 | 1.04 | 0.94 |
+| `mul` | 1.05 | 1.03 | 1.06 | 0.89 |
+| `square` | 1.11 | 1.09 | 1.10 | 0.95 |
+| `add` | 3.85 | 1.02 | 3.45 | 1.03 |
+| `sub` | 1.19 | 0.97 | 1.13 | 0.92 |
+| `inverse` | 0.45 | 1.05 | 0.46 | 0.93 |
+| `pow` | 1.30 | 1.14 | 1.29 | 1.03 |
+| `sqrt` | 4.06 | 1.02 | 3.78 | 1.02 |
+| `batch_inverse`, 2¹⁰–2²⁰ | 1.04–1.07 | 0.90–0.94 | 1.09–1.12 | 0.89–0.92 |
+
+**The assembly buys `ark-ff` 6–11%** on the multiplication chain and on batch inversion, and
+nothing consistent elsewhere (on BN254, `square` and `pow` are slower with it). Against the asm
+arm Zeebra's multiplication is 1.02–1.06 and its batch inversion 1.04–1.12: behind by the
+assembly's margin. No issue is filed for a 5% row against an opt-in feature.
+
+### Transforms and polynomials, serial
+
+`poly_vs_arkworks max=24 poly-max=20`, three processes of about 50 minutes each. Ratios, BN254
+Fr / BLS12-381 Fr:
+
+| Op | 2¹⁰ | 2¹⁴ | 2¹⁸ | 2²⁰ | 2²² | 2²⁴ | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `fft` | 0.88 / 0.88 | 0.92 / 0.89 | 0.93 / 0.91 | 0.95 / 0.93 | 0.91 / 0.90 | 0.92 / 0.91 | ahead, 1.06–1.14× |
+| `ifft` | 0.89 / 0.89 | 0.90 / 0.90 | 0.90 / 0.91 | 0.92 / 0.93 | 0.91 / 0.90 | 0.91 / 0.91 | ahead, 1.08–1.13× |
+| `coset_fft` | 0.92 / 0.94 | 0.94 / 0.93 | 0.95 / 0.95 | 1.05 / 1.04 | 1.01 / 1.00 | 1.00 / 1.01 | ahead to 2¹⁶, then parity |
+| `eval_domain` | 0.87 / 0.87 | 0.91 / 0.87 | 0.92 / 0.90 | 0.93 / 0.92 | | | ahead, 1.08–1.15× |
+| `mul` | 1.03 / 1.00 | 1.03 / 0.92 | 1.04 / 0.95 | 1.00 / 0.99 | | | parity |
+| `divrem` | 1.13 / 1.10 | 1.05 / 1.00 | 1.07 / 1.04 | 1.04 / 1.03 | | | parity; behind 1.11× at 2¹⁰ |
+
+Absolute, BN254 Fr `fft`: 102 µs at 2¹⁰, 13.7 ms at 2¹⁶, 343 ms at 2²⁰, 6.38 s at 2²⁴, against
+117 µs, 14.9 ms, 360 ms and 7.21 s.
+
+**The laptop's serial deficit does not carry to x86-64.** The laptop had `ark-poly` ahead from
+2²⁰ (1.06–1.54×); here Zeebra's serial transform leads at every size to 2²⁴. So #1367's
+single-thread half is met on the bench host for `fft`, `ifft` and `eval_domain`, and `coset_fft`
+is level from 2¹⁸.
+
+**Word-size fields** (`fft` ratio against `ark-ff`'s `Fp64` Montgomery / `SmallFp`):
+
+| Field | 2¹⁰ | 2¹⁴ | 2¹⁸ | 2²² | 2²⁴ |
+|---|---:|---:|---:|---:|---:|
+| BabyBear | 0.77 / 0.73 | 0.42 / 0.77 | 0.46 / 0.87 | 0.49 / 0.99 | 0.56 / 1.03 |
+| Goldilocks | 0.87 / 0.79 | 0.36 / 0.86 | 0.37 / 0.90 | 0.48 / 1.09 | 0.50 / 0.98 |
+
+Ahead of `Fp64` by 1.8–2.8× from 2¹², and ahead of `SmallFp` to 2²⁰, then level; the one row
+behind is Goldilocks at 2²² against `SmallFp` (1.09). The BabyBear 2²² row the laptop could not
+read is here. Scalar `mul` throughput: BabyBear 0.23 of `Fp64` and 0.96 of `SmallFp`, Goldilocks
+1.01 and 0.59. The dependent chain is behind `Fp64` (1.18 BabyBear, 1.28 Goldilocks, about 0.8 ns
+a step) and ahead of `SmallFp` (0.93, 0.95).
+
+### `ark-poly` with `parallel`
+
+BN254 Fr, Zeebra serial throughout. One process at 1 worker, three at 8 and at 16, one for each
+2²⁴ row. Ratios:
+
+| Op | n | 1 worker | 8 workers | 16 workers |
+|---|---|---:|---:|---:|
+| `fft` | 2¹⁰ | 0.70 | 0.77 | 0.67 |
+| | 2¹² | 0.79 | 2.29 | 1.56 |
+| | 2¹⁴ | 0.89 | 4.18 | 3.08 |
+| | 2¹⁶ | 0.93 | 5.61 | 4.77 |
+| | 2¹⁸ | 0.95 | 6.31 | 5.92 |
+| | 2²⁰ | 0.94 | 4.79 | 4.76 |
+| | 2²² | 0.94 | 4.15 | 5.10 |
+| | 2²⁴ | | 3.83 | 5.02 |
+| `mul` | 2¹² | 0.85 | 2.57 | 1.70 |
+| | 2¹⁶ | 1.03 | 6.19 | 5.20 |
+| | 2²⁰ | 1.01 | 5.27 | 5.36 |
+| `divrem` | 2¹² | 0.86 | 2.02 | 1.32 |
+| | 2¹⁶ | 1.10 | 5.11 | 4.24 |
+| | 2²⁰ | 1.09 | 5.06 | 5.01 |
+
+`ifft`, `coset_fft` and `eval_domain` follow `fft` (in `tables.md`). At 2²⁴ the transform is
+5.98 s in Zeebra against 1.56 s at 8 workers and 1.19 s at 16.
+
+- **Zeebra is ahead only at 2¹⁰,** where rayon's overhead costs `ark-poly` more than it gains.
+  `ark-poly` passes it by 2¹² and leads by 3–7× from 2¹⁴ on. This is #1367's multicore half, and
+  it is the largest gap in the comparison.
+- **`ark-poly` gets little from 16 workers over 8:** it is slower at 16 to 2¹⁸, level at 2²⁰, and
+  1.2–1.3× faster at 2²²–2²⁴. Its best is about 6× over its own serial build (2¹⁸, 8 workers), so
+  a parallel transform in Zeebra has to reach about 5–6× on 8 cores to draw level, not 8×.
+- **The 1-worker `parallel` build is 30–40% slower than the serial build** at 2¹⁰–2¹² and level
+  from 2¹⁴. The laptop's 2–3× penalty at small sizes does not reproduce.
+
+### Verdicts and where each row goes
+
+| Row | Bench-host verdict | Owner |
+|---|---|---|
+| `mul`, `mul_chain`, `neg`, `sub` | parity or ahead | none |
+| `inverse`, `batch_inverse` | ahead or parity | #1396 for the remaining half of its gate |
+| `add` | behind 3.6× | #1893 |
+| `sqrt` | behind 3.9× | #1894 |
+| `square`, `pow` | behind 1.15×, 1.30× | #1392 |
+| `double` | behind 1.10×, 0.15 ns | none; re-read with #1893 |
+| serial `fft`, `ifft`, `eval_domain`, `coset_fft` | ahead or parity to 2²⁴ | #1367, single-thread half met |
+| serial `mul`, `divrem` | parity from 2¹² | none |
+| against `asm` | `mul` 1.05, `batch_inverse` 1.04–1.12 | none filed |
+| against `parallel`, 8–16 workers | behind 3–7× from 2¹⁴ | #1367, multicore half |
 
 ## Scope
 
@@ -457,16 +618,7 @@ The products and divisions carry the inverse transform, so they gain less:
 
 ## Left for the bench host
 
-1. The same harness under `tools/bench-reserve.sh run`, built with `--profile release-fat`, for the
-   absolute figures and the verdicts #1364's gate names.
-2. The asm pair above, under the same reservation, giving a `zeebra / ark-asm` ratio for each row.
-3. `examples/poly_vs_arkworks.rs` under the same reservation, at `--profile release-fat`, three
-   processes from `2^10` to `2^24` for both stages. That includes the `2^20`–`2^24` rows the laptop
-   read once, and the BabyBear `2^22` row it could not read.
-4. `tools/external/ark-poly-driver` at `--profile release-fat` with `RAYON_NUM_THREADS` set to 1, 8
-   and 16, under a reservation large enough that 16 workers do not share cores. These are the
-   worker counts #1367's gate names.
-5. A perf issue under #1363 for each row the bench host confirms behind by more than noise. `sqrt`
-   and `neg` are expected to be among them on any machine, given the causes above. Already filed
-   from stage 3: #1465 (`interpolate`'s per-call inversion, fixed and re-read above), and the
-   transform rows belong to #1367. The bench host's `ifft` rows should be read after #1465.
+Done on 2026-12-12: see *Bench-host read* at the top. Two departures from the list this section
+used to carry. The builds are `--release`, not `release-fat` (#1459). The `parallel` read is BN254
+Fr to 2²² in three processes with single 2²⁴ processes at 8 and 16 workers, since a full ladder to
+2²⁴ at three worker counts is about eight hours.

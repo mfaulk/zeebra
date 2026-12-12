@@ -201,7 +201,7 @@ pub(crate) fn finish_parallel<F: FiniteField>(
     statistics: &mut EliminationStatistics,
 ) -> Option<(usize, Report)> {
     debug_assert_eq!(selected_columns.len(), matrix.num_columns());
-    F::concurrent_elimination()?;
+    crate::linalg::concurrent::Dispatch::<F>::for_field()?;
     let columns = matrix.num_columns();
     let workers = workers.max(1);
     let mut pivots = vec![usize::MAX; columns];

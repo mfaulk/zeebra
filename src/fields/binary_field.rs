@@ -155,10 +155,6 @@ impl<const P: u64> Ring for BinaryFieldElement<P> {}
 
 // impl FiniteField
 impl<const P: u64> FiniteField for BinaryFieldElement<P> {
-    fn concurrent_elimination() -> Option<crate::linalg::concurrent::Dispatch<Self>> {
-        Some(crate::linalg::concurrent::Dispatch::new())
-    }
-
     fn run_concurrent<J: crate::fields::ConcurrentJob<Self>>(job: J) -> Result<J::Output, J> {
         Ok(job.run())
     }

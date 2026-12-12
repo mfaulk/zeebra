@@ -160,6 +160,17 @@ class BenchJobTest(unittest.TestCase):
         self.assertIn('mode', r.stderr)
         self.assertFalse(any(p.is_dir() for p in self.jobs.glob('*')) if self.jobs.exists() else False)
 
+    # Submit refuses an aggregate budget under one attempt's cap, which would run no attempt, and takes one equal to it (#1856).
+    def test_submit_refuses_a_budget_smaller_than_one_attempt(self):
+        m = self.manifest(wall=30)
+        m['run']['limits']['aggregate_wall_seconds'] = 31
+        r = self.submit(m)
+        self.assertEqual(r.returncode, 64)
+        self.assertIn('aggregate_wall_seconds 31 is under one attempt', r.stderr)
+        self.assertIn('32', r.stderr)
+        m['run']['limits']['aggregate_wall_seconds'] = 32
+        self.assertEqual(self.submit(m).returncode, 0)
+
     # Submit refuses a binary inside a git checkout with uncommitted changes, and a recipe without git archive.
     def test_submit_refuses_dirty_tree_and_non_archive_recipe(self):
         repo = self.tmp / 'build'
@@ -429,6 +440,49 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual([w for w in self.drain_log() if w.startswith('bench-job-')],
                          [bj.lock_owner(second), bj.lock_owner(held), bj.lock_owner(newest)])
         self.assertEqual([bj.job_status(self.jobs / j)['state'] for j in (held, second, newest)], ['done'] * 3)
+
+    def sleeping_drain(self, *args):
+        """A drain without `--once`, returned once its first pass has ended and it is asleep."""
+        out = open(self.tmp / 'drain.out', 'w')
+        drain = subprocess.Popen([sys.executable, str(BENCH_JOB), 'drain', *args], env=self.env, stdout=out,
+                                 stderr=subprocess.STDOUT)
+        self.addCleanup(lambda: (drain.kill(), drain.wait(), out.close()))
+        self.until(lambda: 'asleep' in (self.tmp / 'drain.out').read_text(), 'the drain never slept')
+        return drain
+
+    def until(self, done, why, timeout=20):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if done():
+                return
+            time.sleep(0.05)
+        self.fail(why)
+
+    # A job submitted while the drain sleeps on a 300 s poll starts within seconds (#1698).
+    def test_drain_wakes_for_a_job_submitted_while_it_sleeps(self):
+        self.drain_env()
+        drain = self.sleeping_drain('--poll', '300')
+        job = self.marked(self.manifest(reps=1))
+        self.until(lambda: bj.job_status(self.jobs / job)['state'] == 'done', 'the drain slept through a submit')
+        drain.send_signal(signal.SIGTERM)
+        self.assertEqual(drain.wait(timeout=20), 0)
+
+    # A job marked unattended after its submit wakes the drain too (#1698).
+    def test_drain_wakes_for_a_job_marked_unattended_while_it_sleeps(self):
+        self.drain_env()
+        job = self.job(self.manifest(reps=1))
+        self.sleeping_drain('--poll', '300')
+        self.cli('unattended', job, check=0)
+        self.until(lambda: bj.job_status(self.jobs / job)['state'] == 'done', 'the drain slept through the mark')
+
+    # A held job is tried again every `--held-poll`, not every `--poll`, and its reason is said once (#1698).
+    def test_drain_retries_a_held_job_sooner_than_the_poll(self):
+        self.drain_env()
+        self.busy_context(snapshots=3)
+        job = self.marked(self.manifest(mode='publication', reps=1))
+        self.sleeping_drain('--poll', '300', '--held-poll', '0.2')
+        self.until(lambda: bj.job_status(self.jobs / job)['state'] == 'done', 'the held job waited for the poll')
+        self.assertEqual((self.tmp / 'drain.out').read_text().count('held: 1 compiler process(es)'), 1)
 
     def needing_quiet(self):
         r = self.cli('quiet-needed')

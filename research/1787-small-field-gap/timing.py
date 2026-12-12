@@ -10,7 +10,7 @@ Arms, rotated by repetition: `zeebra` (`--engine adaptive`, the scored command l
 ceiling and no other flag), `zeebra-lane16` (the same with `--lane16`), and `grobx`
 (`exact_reduction`). Each attempt must return the census's basis digest. `--stages` adds the
 stage clocks to the Zeebra arms (4-12% of the call) and keeps grobx's report, so such a file
-attributes time and is not a timing record. Peak RSS is `/usr/bin/time -l`'s. Laptop figures are development figures.
+attributes time and is not a timing record. Peak RSS is `/usr/bin/time`'s (`-l` on macOS, `-v` on Linux). Laptop figures are development figures.
 """
 import argparse
 import json
@@ -24,15 +24,21 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 from research_records import sha256_file  # noqa: E402
 
-RSS = re.compile(r'^\s*(\d+)\s+maximum resident set size', re.M)
+# BSD `time -l` reports bytes; GNU `time -v` reports kilobytes.
+if platform.system() == 'Darwin':
+    TIME_FLAG, RSS_UNIT = '-l', 1
+    RSS = re.compile(r'^\s*(\d+)\s+maximum resident set size', re.M)
+else:
+    TIME_FLAG, RSS_UNIT = '-v', 1024
+    RSS = re.compile(r'Maximum resident set size \(kbytes\): (\d+)')
 
 
 def attempt(argv, timeout):
-    done = subprocess.run(['/usr/bin/time', '-l', *map(str, argv)], cwd=ROOT, capture_output=True,
+    done = subprocess.run(['/usr/bin/time', TIME_FLAG, *map(str, argv)], cwd=ROOT, capture_output=True,
                           text=True, timeout=timeout, check=True)
     reply = json.loads(done.stdout)
     rss = RSS.search(done.stderr)
-    return reply, int(rss.group(1)) if rss else None
+    return reply, int(rss.group(1)) * RSS_UNIT if rss else None
 
 
 def main():

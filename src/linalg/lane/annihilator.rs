@@ -443,6 +443,7 @@ impl<W: Word, F: FiniteField, const S: usize> Annihilator<F> for Vectors<W, F, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::linalg::dispatch::LaneOptions;
     use crate::{
         fields::{BabyBear, PrimeFieldElement64, Zp2147483647, Zp32003},
         linalg::lane::LaneKernel,
@@ -533,16 +534,16 @@ mod tests {
 
     #[test]
     fn test_the_vectors_follow_the_pivots_in_every_lane() {
-        follows::<Zp32003>(Zp32003::small_prime_lane().unwrap());
-        follows::<Zp2147483647>(Zp2147483647::prime31_lane().unwrap());
-        follows::<BabyBear>(BabyBear::prime31_lane().unwrap());
+        follows::<Zp32003>(LaneOptions::SMALL.select::<Zp32003>().unwrap());
+        follows::<Zp2147483647>(LaneOptions::PRIME31.select::<Zp2147483647>().unwrap());
+        follows::<BabyBear>(LaneOptions::PRIME31.select::<BabyBear>().unwrap());
         type Goldilocks = PrimeFieldElement64<18446744069414584321>;
-        follows::<Goldilocks>(Goldilocks::prime64_lane().unwrap());
+        follows::<Goldilocks>(LaneOptions::PRIME64.select::<Goldilocks>().unwrap());
     }
 
     #[test]
     fn test_more_than_eight_vectors_are_refused() {
-        let lane = Zp2147483647::prime31_lane().unwrap();
+        let lane = LaneOptions::PRIME31.select::<Zp2147483647>().unwrap();
         let mut rng = StdRng::seed_from_u64(1);
         assert!(annihilator::<Zp2147483647>(lane, 4, 9, &mut rng).is_none());
     }
