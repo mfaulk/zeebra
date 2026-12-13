@@ -1,0 +1,30 @@
+use zeebra::{grobner::sigf4::table_rounds::{Arm, Check, Plan, replay}, MonomialOrder};
+
+fn run<const N: usize>(bytes: &[u8]) {
+    let plan = Plan::<N>::load(bytes);
+    let expected: u64 = plan.counts().iter().flatten().map(|r| r.searches).sum();
+    let mut control = None;
+    for workers in [0, 1, 8] {
+        let arm = if workers == 0 { Arm::Shipped } else {
+            Arm::Rounds { workers, min_terms: 16384, split: 4, cap: 0 }
+        };
+        let result = replay(&plan, MonomialOrder::GradedReverseLexicographic, arm,
+                            Check { digest: true, count: true });
+        assert_eq!(result.searches.iter().sum::<u64>(), expected);
+        let counts = (result.digest, result.work.lookups, result.work.sightings, result.searches);
+        assert_eq!(*control.get_or_insert(counts), counts);
+        let [cached, scanned, indexed] = result.searches;
+        println!("{workers} {} {} {} {cached} {scanned} {indexed} {:016x}",
+                 result.rounds, result.work.lookups, result.work.sightings, result.digest);
+    }
+}
+
+fn main() {
+    let bytes = std::fs::read(std::env::args().nth(1).unwrap()).unwrap();
+    match u32::from_le_bytes(bytes[24..28].try_into().unwrap()) {
+        9 => run::<9>(&bytes),
+        12 => run::<12>(&bytes),
+        13 => run::<13>(&bytes),
+        _ => panic!("unexpected trace dimension"),
+    }
+}

@@ -1,0 +1,117 @@
+
+use super::{engine::lead_index::LeadIndex, signature::{divides, mask, Signature}};
+use crate::grobner::divmask::rejects;
+
+#[derive(Default)]
+struct Query {
+    id: u32,
+    prior: u32,
+    scanned: usize,
+    path: usize,
+    answer: u32,
+}
+
+#[derive(Default)]
+struct Snapshot<const N: usize> {
+    leads: Vec<Monomial<N>>,
+    masks: Vec<u64>,
+    signatures: Vec<Signature<N>>,
+    ranks: Vec<u32>,
+    index: LeadIndex<N>,
+}
+
+impl<const N: usize> Plan<N> {
+    // Read only locally captured traces. Join in FIFO order, checking the table id
+    // against the original event before a helper can read the snapshot.
+    pub fn load(bytes: &[u8]) -> Self {
+        assert_eq!(&bytes[..8], b"ZB1669T2");
+        let end = 16 + usize::try_from(u64::from_le_bytes(bytes[8..16].try_into().unwrap())).unwrap();
+        let trace = TableTrace::from_bytes(&bytes[16..end]).unwrap();
+        let mut plan = Self::new(&trace).unwrap();
+        let mut data = bytes[end..].chunks_exact(4);
+        assert!(data.remainder().is_empty());
+        let mut word = || u32::from_le_bytes(data.next().expect("short search data").try_into().unwrap());
+        for batch in plan.batches.iter_mut().filter(|b| !b.foreign) {
+            let n = word();
+            let s = &mut batch.snapshot;
+            for id in 0..n {
+                let lead = Monomial::new(&std::array::from_fn::<u32, N, _>(|_| word()));
+                let mono = Monomial::new(&std::array::from_fn::<u32, N, _>(|_| word()));
+                s.signatures.push(Signature::new(mono, word()));
+                s.ranks.push(word());
+                s.masks.push(mask(&lead));
+                s.leads.push(lead);
+                s.index.insert(&lead, id, |a,b| s.ranks[a as usize].cmp(&s.ranks[b as usize]));
+            }
+            for q in batch.rounds.iter_mut().flat_map(|r| &mut r.queries) {
+                assert_eq!(word(), q.id, "search out of order");
+                q.prior = word();
+                q.scanned = word() as usize;
+                q.path = word() as usize;
+                q.answer = word();
+                assert!(q.scanned <= s.leads.len() && q.path < 3);
+                assert_eq!(q.path == 0, q.scanned == s.leads.len());
+                assert!(q.prior == NONE || (q.prior as usize) < q.scanned);
+                assert!(q.answer == NONE || q.answer < n);
+            }
+        }
+        // Final interreduction uses Engine::reducer too, outside timed symbolic
+        // batches. Its trailing records have no basis snapshot. Check each id.
+        let mut foreign = false;
+        for event in &trace.events {
+            match *event {
+                Event::Begin { foreign: next } => {
+                    assert!(!foreign || next, "unexpected symbolic batch after interreduction");
+                    foreign = next;
+                }
+                Event::Search { id } if foreign => {
+                    assert_eq!(word(), id);
+                    for _ in 0..4 { word(); }
+                }
+                _ => {}
+            }
+        }
+        assert!(data.next().is_none(), "extra search data");
+        plan
+    }
+}
+
+impl<const N: usize> Snapshot<N> {
+    fn choose(&self, q: &Query, m: &Monomial<N>) -> u32 {
+        if q.path == 0 { return q.prior; }
+        if q.path == 2 {
+            return self.index.least_ratio(m, |a,b| self.ranks[a as usize].cmp(&self.ranks[b as usize])).0;
+        }
+        let mm = mask(m);
+        let mut best = q.prior;
+        for i in q.scanned..self.leads.len() {
+            if rejects(self.masks[i], mm) || !divides(&self.leads[i], m) { continue; }
+            let j = best as usize;
+            if best == NONE || !self.signatures[i].times(&self.leads[j])
+                .cmp_in(&self.signatures[j].times(&self.leads[i]), MonomialOrder::GradedReverseLexicographic)
+                .is_gt() {
+                best = i as u32;
+            }
+        }
+        best
+    }
+}
+
+impl<const N: usize> Team<'_, N> {
+    fn search(&self, worker: usize) {
+        let job = self.job.read().unwrap();
+        let batch = &self.plan.batches[job.batch];
+        let queries = &batch.rounds[job.round].queries;
+        let table = self.table.read().unwrap();
+        let mut seat = self.seats[worker].lock().unwrap();
+        loop {
+            let start = job.next.fetch_add(32, Relaxed);
+            if start >= queries.len() { break; }
+            for q in &queries[start..queries.len().min(start + 32)] {
+                let found = batch.snapshot.choose(q, table.mono(q.id));
+                seat.searches[q.path] += 1;
+                seat.wrong += u64::from(found != q.answer);
+            }
+        }
+    }
+}
