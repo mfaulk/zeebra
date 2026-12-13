@@ -32,30 +32,31 @@ def team(members, prefix=WALK):
     return f'{prefix} --dependence-workers {members}'
 
 
-# job: (bases, workers, repetitions, budget seconds, estimate in minutes, arms)
+# job: (bases, workers, repetitions, budget seconds, estimate in minutes, solver wall or None, arms)
+# `bench-job` refuses a budget under one attempt's cap, so a short job lowers the solver's wall.
 # arm: (name, extra argv, worker counts or None for all)
 JOBS = {
     # Katsura-10 to -12 (D = 512 to 2,048), where the default route may be the walk itself.
-    'v-small': ([SMALL], '1,8,16,32', 5, 900, 10,
+    'v-small': ([SMALL], '1,8,16,32', 5, 900, 10, 120,
                 [('z0', '', None), ('flip', FLIP, None)]),
     # The gate's row, D = 16,807: the default with and without the flip, and the route's own team at 32.
-    'v-point': ([POINT], '16,32', 3, 5900, 86,
+    'v-point': ([POINT], '16,32', 3, 5900, 86, None,
                 [('z0', '', None), ('flip', FLIP, None), ('ww32', '--wiedemann-workers 32', [32])]),
     # Katsura-13 (D = 4,096): the default route, and the forced walk on one thread and on its team.
-    'v-k13': ([K13], '8,16,32', 3, 1900, 27,
+    'v-k13': ([K13], '8,16,32', 3, 1900, 27, 600,
               [('z0', '', None), ('flip', FLIP, None), ('walk', WALK, [8]),
                ('team8', team(8), [8, 16]), ('team16', team(16), [16, 32]), ('team32', team(32), [32])]),
     # Katsura-14 (D = 8,192): the forced walk on a team of 8 under the border ceiling (#1778's read).
-    'v-k14-w8': ([K14], '8', 3, 3300, 46,
+    'v-k14-w8': ([K14], '8', 3, 3300, 46, None,
                  [('team8', team(8, '--conversion classical'), None)]),
-    'v-k14-guard': ([K14], '16', 3, 800, 11,
+    'v-k14-guard': ([K14], '16', 3, 800, 11, 400,
                     [('z0', NO_CEILING, None), ('flip', f'{NO_CEILING} {FLIP}', None)]),
-    'v-k14-stop': ([K14], '8', 1, 200, 1,
+    'v-k14-stop': ([K14], '8', 1, 300, 1, 120,
                    [('walk-no-ceiling', f'{NO_CEILING} --conversion classical --dependence-workers 8', None)]),
-    'v-k14-w16': ([K14], '16', 1, 1600, 22,
+    'v-k14-w16': ([K14], '16', 1, 1600, 22, 1200,
                   [('team8', team(8, '--conversion classical'), None),
                    ('team16', team(16, '--conversion classical'), None)]),
-    'v-point-w8': ([POINT], '8', 1, 1500, 21,
+    'v-point-w8': ([POINT], '8', 1, 1500, 21, 900,
                    [('z0', '', None), ('flip', FLIP, None)]),
 }
 ORDER = ['v-small', 'v-point', 'v-k13', 'v-k14-w8', 'v-k14-guard', 'v-k14-stop', 'v-k14-w16', 'v-point-w8']
@@ -72,17 +73,17 @@ def main():
     a = p.parse_args()
     if a.list or not a.job:
         for name in ORDER:
-            _, workers, repetitions, budget, estimate, arms = JOBS[name]
+            _, workers, repetitions, budget, estimate, _, arms = JOBS[name]
             print(f"{name}: workers {workers}, {repetitions} repetitions, about {estimate} min, budget {budget} s; "
                   + '; '.join(f"{arm}{'@' + ','.join(map(str, only)) if only else ''}"
                               f"{' (' + extra + ')' if extra else ''}" for arm, extra, only in arms))
         print(f'about {sum(JOBS[name][4] for name in ORDER)} min in all')
         return
-    bases, workers, repetitions, budget, _, arms = JOBS[a.job]
+    bases, workers, repetitions, budget, _, wall, arms = JOBS[a.job]
     binary = a.z0 / 'target/release/examples/m34_matrix'
     argv = [sys.executable, str(MANIFEST), '--issue', '1845', '--label', a.job, '--agent', a.agent,
             '--budget-s', str(a.budget_s or budget), '--repetitions', str(repetitions), '--workers', workers,
-            '--mode', 'dev', '--cpus', '8-39']
+            '--mode', 'dev', '--cpus', '8-39'] + (['--wall-s', str(wall)] if wall else [])
     for base in bases:
         argv += ['--base', a.small if base == SMALL else str(JOBS_ROOT / base)]
     for name, extra, only in arms:
