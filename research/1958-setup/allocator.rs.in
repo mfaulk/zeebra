@@ -1,0 +1,35 @@
+// Separate serial attribution build. No allocation in the timer or counter.
+mod allocation {
+    use std::{alloc::{GlobalAlloc, Layout, System}, cell::Cell, time::Instant};
+    thread_local! {
+        static TOTAL: Cell<Option<u64>> = const { Cell::new(None) };
+    }
+    pub(super) fn start() { TOTAL.set(Some(0)); }
+    pub(super) fn finish() -> u64 { TOTAL.replace(None).unwrap() }
+
+    fn measure<T>(operation: impl FnOnce() -> T) -> T {
+        let Ok(Some(previous)) = TOTAL.try_with(Cell::get) else { return operation() };
+        let start = Instant::now();
+        let value = operation();
+        TOTAL.set(Some(previous.wrapping_add(start.elapsed().as_nanos() as u64)));
+        value
+    }
+    struct Meter;
+    #[global_allocator]
+    static ALLOCATOR: Meter = Meter;
+    // SAFETY: pass every pointer and layout straight through to System, unchanged.
+    unsafe impl GlobalAlloc for Meter {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            measure(|| unsafe { System.alloc(layout) })
+        }
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            measure(|| unsafe { System.alloc_zeroed(layout) })
+        }
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            measure(|| unsafe { System.dealloc(ptr, layout) })
+        }
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+            measure(|| unsafe { System.realloc(ptr, layout, size) })
+        }
+    }
+}

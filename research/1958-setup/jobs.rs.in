@@ -1,0 +1,56 @@
+// Split contiguous rows, retaining order through team::run's ordered joins.
+fn convert<T: Send + Default, U: Send>(workers: usize, mut input: Vec<T>, map: impl Fn(T) -> U + Sync) -> Vec<U> {
+    let chunk = input.len().div_ceil(workers);
+    let pieces: Vec<_> = input.chunks_mut(chunk).map(Mutex::new).collect();
+    let results = crate::util::team::run(pieces.len(), |i| {
+        let mut part = pieces[i].lock().unwrap();
+        part.iter_mut().map(|entry| map(std::mem::take(entry))).collect::<Vec<_>>()
+    });
+    results.into_iter().flat_map(|result| result.unwrap()).collect()
+}
+
+type Input<'a, const N: usize, F> = Vec<Option<(View<'a, N, F>, Vec<u32>)>>;
+
+struct Targets<'a, const N: usize, F>(usize, Input<'a, N, F>, bool);
+
+impl<const N: usize, F: FiniteField> ConcurrentJob<F> for Targets<'_, N, F> {
+    type Output = Vec<Vec<(u32, F)>>;
+    fn run(self) -> Self::Output where F: Send + Sync {
+        let check = self.2.then(|| self.1.clone());
+        let rows = convert(self.0, self.1, |entry| {
+            let (terms, handles) = entry.unwrap();
+            terms.entries(handles, |h| h)
+        });
+        if let Some(input) = check {
+            assert_eq!(rows.len(), input.len());
+            for (row, entry) in rows.iter().zip(input) {
+                let (terms, handles) = entry.unwrap();
+                assert_eq!(*row, terms.entries(handles, |h| h));
+            }
+        }
+        rows
+    }
+}
+
+struct Pack<'a, const N: usize, F>(usize, Input<'a, N, F>, &'a Lane<F>, bool);
+
+impl<const N: usize, F: FiniteField> ConcurrentJob<F> for Pack<'_, N, F> {
+    type Output = Vec<LaneRow<F>>;
+    fn run(self) -> Self::Output where F: Send + Sync {
+        let check = self.3.then(|| self.1.clone());
+        let lane = self.2;
+        let rows = convert(self.0, self.1, |entry| {
+            let (terms, handles) = entry.unwrap();
+            let row = terms.entries(handles, |h| h);
+            LaneRow::from_monic(lane, lane.kernel(), &row)
+        });
+        if let Some(input) = check {
+            assert_eq!(rows.len(), input.len());
+            for (row, entry) in rows.iter().zip(input) {
+                let (terms, handles) = entry.unwrap();
+                assert_eq!(row.to_field(lane), terms.entries(handles, |h| h));
+            }
+        }
+        rows
+    }
+}
