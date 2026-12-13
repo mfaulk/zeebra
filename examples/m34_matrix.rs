@@ -167,6 +167,12 @@
 //! of the pair loop that ran on a team; and `elimination_setup_ns` and `elimination_settle_ns`, the
 //! calling thread's two parts of `elimination_ns`.
 //!
+//! `--divmask` (#1937) sets `F4Diagnostics::measure_divmask` and adds `divmask` on conventional F4:
+//! the divisor queries and scan steps, the negative tests, and how many of those the calibrated
+//! mask, an exact support mask and one folded onto 128 bits would have decided. The probe replays
+//! every scan, so a `--divmask` attempt is not a timing record. `--no-reducer-support-mask` turns
+//! off `F4Reduction::reducer_support_mask` (#1937), for the paired read of the reducer search.
+//!
 //! `--heartbeat FILE` (#1907) starts `zeebra::grobner::stage_heartbeat`: the running basis call's
 //! stage clocks, rewritten every `--heartbeat-s` seconds (default 10) by a rename over FILE, so an
 //! attempt killed at its wall or its memory ceiling leaves its last split. The harness's own stop
@@ -276,6 +282,10 @@ struct Args {
     /// `--wall-grace-s` (#1870): how far past `wall` the harness waits for the engine's own stop.
     wall_grace: Duration,
     stages: bool,
+    /// `--divmask` (#1937): `F4Diagnostics::measure_divmask` and the probe's counts.
+    divmask: bool,
+    /// `--no-reducer-support-mask` (#1937): `F4Reduction::reducer_support_mask` off.
+    no_support_mask: bool,
     /// `--heartbeat` and `--heartbeat-s` (#1907): the stage heartbeat's file and interval.
     heartbeat: Option<String>,
     heartbeat_interval: Duration,
@@ -413,6 +423,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         wall: Duration::from_secs(300),
         wall_grace: Duration::from_secs(10),
         stages: false,
+        divmask: false,
+        no_support_mask: false,
         heartbeat: None,
         heartbeat_interval: Duration::from_secs(10),
         lane31: None,
@@ -484,6 +496,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--require-pinned" => a.require_pinned = true,
             "--stages" => a.stages = true,
+            "--divmask" => a.divmask = true,
+            "--no-reducer-support-mask" => a.no_support_mask = true,
             "--heartbeat" => a.heartbeat = Some(value()?),
             "--heartbeat-s" => {
                 let seconds: u64 = value()?.parse().map_err(|_| "--heartbeat-s")?;
@@ -970,6 +984,7 @@ fn options(args: &Args) -> F4Options {
         };
         options.diagnostics = F4Diagnostics {
             measure_stages: args.stages,
+            measure_divmask: args.divmask,
             ..F4Diagnostics::default()
         };
         options.lanes = F4Lanes {
@@ -979,6 +994,7 @@ fn options(args: &Args) -> F4Options {
             ..F4Lanes::default()
         };
         options.reduction = F4Reduction {
+            reducer_support_mask: !args.no_support_mask,
             ..F4Reduction::conventional()
         };
         options.pairs = F4Pairs {
@@ -1512,6 +1528,9 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                 Json::size(statistics.max_matrix_columns),
             ));
             staged.push(("band_rows", Json::size(statistics.signature_band_rows)));
+            if args.divmask {
+                staged.push(("divmask", f4_divmask(&statistics)));
+            }
             if args.stages {
                 staged.push(("stages", f4_stages(&statistics)));
                 staged.push(("counters", f4_counters(&statistics)));
@@ -1809,6 +1828,23 @@ fn finish_task<const N: usize, F: KnownOrder>(
         staged.push(("coordinates", coordinates));
     }
     Ok(lex)
+}
+
+/// #1937: the reducer search's divisor queries and what each mask would have decided of its
+/// negative tests, under `F4Diagnostics::measure_divmask`.
+fn f4_divmask(s: &F4Statistics) -> Json {
+    Json::object([
+        ("divisor_queries", Json::size(s.divisor_queries)),
+        ("divisor_scan_steps", Json::size(s.divisor_scan_steps)),
+        ("tests", Json::size(s.divmask_tests)),
+        ("negative", Json::size(s.divmask_negative)),
+        ("calibrated_decided", Json::size(s.divmask_decided)),
+        ("support_decided", Json::size(s.support_decided)),
+        (
+            "support_folded_decided",
+            Json::size(s.support_folded_decided),
+        ),
+    ])
 }
 
 /// The stage clocks `F4Diagnostics::measure_stages` fills (`src/grobner/f4/statistics.rs`).
@@ -2332,6 +2368,18 @@ mod tests {
             .collect();
         raw.extend(extra.iter().map(|s| s.to_string()));
         parse_args(&raw)
+    }
+
+    /// #1937: `--no-reducer-support-mask` reaches the options of every conventional arm, and the
+    /// mask is on without it.
+    #[test]
+    fn the_support_mask_flag_reaches_the_options() {
+        for engine in ["f4", "cap16"] {
+            let on = options(&args(&["--engine", engine]).unwrap());
+            assert!(on.reduction.reducer_support_mask, "{engine}");
+            let off = options(&args(&["--engine", engine, "--no-reducer-support-mask"]).unwrap());
+            assert!(!off.reduction.reducer_support_mask, "{engine}");
+        }
     }
 
     const CATALOG: &str = r#"[{"schema":"corpus-instance-v1","id":"x@p31","order":"grevlex",
@@ -3762,6 +3810,8 @@ mod tests {
                     wall: Duration::from_secs(10),
                     wall_grace: Duration::from_secs(10),
                     stages: false,
+                    divmask: false,
+                    no_support_mask: false,
                     heartbeat: None,
                     heartbeat_interval: Duration::from_secs(10),
                     lane31: None,

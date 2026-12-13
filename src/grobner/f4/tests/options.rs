@@ -516,3 +516,51 @@ fn test_every_backend_reports_the_same_elimination_statistics() {
         }
     }
 }
+
+/// #1937: the reducer search's support mask (`F4Reduction::reducer_support_mask`) returns the
+/// same basis on and off at 40 variables, where it is installed, under conventional F4.
+#[test]
+fn test_the_reducer_support_mask_keeps_the_basis() {
+    const W: usize = 40;
+    type G = Zp2147483647;
+    let monomial = |pairs: &[(usize, u32)]| {
+        let mut exponents = [0u32; W];
+        for &(index, exponent) in pairs {
+            exponents[index] += exponent;
+        }
+        Monomial::<W>::new(&exponents)
+    };
+    let c = |value: u64| G::new(value);
+    let mut system: Vec<MultivariatePolynomial<W, G>> = (0..4)
+        .map(|i| {
+            MultivariatePolynomial::new(&[
+                (monomial(&[(i, 2)]), c(1)),
+                (monomial(&[((i + 1) % 4, 1), ((i + 2) % 4, 1)]), c(1)),
+                (monomial(&[(i + 4, 1)]), c(3)),
+                (Monomial::one(), c(i as u64 + 1)),
+            ])
+        })
+        .collect();
+    for j in 4..W {
+        system.push(MultivariatePolynomial::new(&[
+            (monomial(&[(j, 1)]), c(1)),
+            (monomial(&[(j % 4, 1)]), c(2)),
+            (Monomial::one(), c(j as u64)),
+        ]));
+    }
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let with = |mask: bool| {
+        let options = F4Options {
+            reduction: F4Reduction {
+                reducer_support_mask: mask,
+                ..F4Options::conventional().reduction
+            },
+            ..F4Options::conventional()
+        };
+        f4_with_options(&system, order, &options).expect("within limits")
+    };
+    let (on, statistics) = with(true);
+    let (off, _) = with(false);
+    assert_eq!(on, off);
+    assert!(statistics.divisor_queries > 0);
+}

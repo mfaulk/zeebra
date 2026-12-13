@@ -601,6 +601,8 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         divmask_tests: preprocessed.counts.divmask_tests,
         divmask_negative: preprocessed.counts.divmask_negative,
         divmask_decided: preprocessed.counts.divmask_decided,
+        support_decided: preprocessed.counts.support_decided,
+        support_folded_decided: preprocessed.counts.support_folded_decided,
         monomials_enqueued: preprocessed.counts.monomials_enqueued,
         pair_multiples_removed: preprocessed.counts.pair_multiples_removed,
         max_pending_monomials: preprocessed.counts.max_pending_monomials,

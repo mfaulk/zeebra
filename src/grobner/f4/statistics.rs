@@ -653,6 +653,12 @@ pub struct BatchStatistics {
     /// Of those negatives, the tests a 32-bit calibrated mask would have decided.
     pub divmask_decided: usize,
 
+    /// Of those negatives, the tests an exact support mask would have decided (#1937).
+    pub support_decided: usize,
+
+    /// Of those negatives, the tests a support mask folded onto 128 bits would have decided.
+    pub support_folded_decided: usize,
+
     /// Monomials symbolic preprocessing offered to its queue, before the deduplication test.
     pub monomials_enqueued: usize,
 
@@ -984,6 +990,17 @@ pub struct F4Statistics {
     /// answer is a test no mask can shortcut, and it is in the stage's cost regardless.
     pub divmask_decided: usize,
 
+    /// Summed over every batch: of those negatives, the ones an exact support mask, one bit per
+    /// variable in `ceil(N / 64)` words, would have decided (#1937). Zero unless
+    /// [`F4Diagnostics::measure_divmask`] is set.
+    ///
+    /// [`F4Diagnostics::measure_divmask`]: crate::grobner::F4Diagnostics::measure_divmask
+    pub support_decided: usize,
+
+    /// Summed over every batch: of those negatives, the ones a support mask folded onto 128 bits
+    /// by variable index modulo 128 would have decided (#1937).
+    pub support_folded_decided: usize,
+
     /// What the **final interreduction** cost in operations, as opposed to in time.
     ///
     /// `divisor_queries` and `divisor_scan_steps` above cover the *batch* path only, so the stage
@@ -1234,6 +1251,8 @@ impl F4Statistics {
         self.divmask_tests += batch.divmask_tests;
         self.divmask_negative += batch.divmask_negative;
         self.divmask_decided += batch.divmask_decided;
+        self.support_decided += batch.support_decided;
+        self.support_folded_decided += batch.support_folded_decided;
         self.monomials_enqueued += batch.monomials_enqueued;
         self.pair_multiples_removed += batch.pair_multiples_removed;
         self.max_pending_monomials = self.max_pending_monomials.max(batch.max_pending_monomials);
