@@ -48,6 +48,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `field_reduction` | Which modular reduction each prime-field width should use. |
 | `field_square` | Dedicated Montgomery squaring against `mul(a, a)` and `ark-ff`. |
 | `field_vs_arkworks` | Zeebra's 4-limb prime fields against `ark-ff` on every shared operation. |
+| `poly_vs_arkworks` | Transforms and dense polynomials against ark-poly. Use [`mle`](../docs/guide/polynomials.md#comparing-dense-multilinear-operations-1370) for multilinear and sumcheck rows. |
 | `field_width` | What the field's storage width is worth, at both widths on the same work. |
 | `batch_inversion` | What batch inversion is worth, and where it was and was not wired in. |
 | `gpu_kernel_census` | The CPU side of the GPU-suitability question, per field width. |

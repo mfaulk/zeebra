@@ -563,8 +563,31 @@ for r in [KoalaBear::new(11), KoalaBear::new(13)] {
 assert_eq!(claim, original[0].evaluate(&challenges) * original[1].evaluate(&challenges));
 ```
 
-Not yet measured against `ark-poly`'s `DenseMultilinearExtension`; that comparison runs on the
-bench host (#1370).
+### Comparing dense multilinear operations (#1370)
+
+Run `cargo test --locked --example poly_vs_arkworks` for the differential checks.
+For the pending pinned comparison, build with
+`cargo build --locked --release --example poly_vs_arkworks` and run
+`target/release/examples/poly_vs_arkworks mle min=10 max=20` under the
+[benchmarking protocol](benchmarking.md). The default run without `mle` is unchanged.
+
+Each size is a table of `2^k` entries, stepping by two variables. The fields are BN254 Fr
+and BabyBear (both ark-ff Fp64 and SmallFp). Each row checks the same seeded input across
+libraries before timing. The median round ratio divides Zeebra time by reference time.
+A value at or below one meets the target for that row.
+
+| Row | Work and reference |
+|---|---|
+| `mle_eval` | Evaluate at a full point with ark-poly's dense extension |
+| `mle_fix` | Fix the first ⌈k/2⌉ variables with ark-poly's `fix_variables` |
+| `mle_fold` | Fix the first variable of two factors with the same challenge using `fix_variables` |
+| `mle_eq` | Build all equality weights by successive table doubling over ark-ff |
+| `mle_product_sum` | Sum pairwise products of two evaluation tables over ark-ff |
+| `mle_round` | Sum products of two affine lines per Boolean suffix in ark-ff, checking all three coefficients |
+
+The last three rows use explicit reference arithmetic in the example. Both arms start with
+immutable inputs, so fixing and folding include Zeebra's copy and ark-poly's internal copies.
+Input generation and conversion between field representations are outside the timers.
 
 ## Permutation Polynomials
 An arithmetization-friendly hash is built from a **power permutation**: Poseidon's S-box is

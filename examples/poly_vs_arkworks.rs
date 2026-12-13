@@ -26,6 +26,10 @@
 //! `Fp64<MontBackend<_, 1>>` and `SmallFp`, which `ark-ff` 0.6.0 has. Rows: `mul` (throughput),
 //! `mul_chain` (latency) and `fft`.
 //!
+//! **Opt-in multilinear comparison** (#1370): `mle` runs evaluation, prefix fixing, equality
+//! weights and two-factor sumcheck on BN254 Fr and BabyBear. See `support/mle.rs` for the
+//! operations implemented on top of ark's tables. Only this mode requires `min >= 1`.
+//!
 //! Every row is checked, arm against arm, before it is timed, so a fast wrong arm cannot be
 //! reported; the same checks run as this example's unit tests. Each round times both arms back to
 //! back, alternating which goes first; the figure per arm is the minimum per round, and the ratio
@@ -37,6 +41,7 @@
 //! cargo run --release --example poly_vs_arkworks                        # both stages
 //! cargo run --release --example poly_vs_arkworks -- stage3 max=24 poly-max=20
 //! cargo run --release --example poly_vs_arkworks -- stage4 quick
+//! cargo run --release --example poly_vs_arkworks -- mle min=10 max=20
 //! ```
 //!
 //! `min=K` starts every size range at `2^K` (default 10; above 10 the multiplication kernels are
@@ -48,6 +53,8 @@
 //! `tools/external/ark-poly-driver`, with the worker count set by `RAYON_NUM_THREADS`. Zeebra's
 //! transform is serial in every build.
 
+#[path = "support/mle.rs"]
+mod mle;
 #[path = "support/timing.rs"]
 mod timing;
 use timing::upper_median as median;
@@ -614,6 +621,26 @@ fn main() {
         }
     );
     println!("field\top\tsize\tunit\tzeebra\tark\tratio_of_min\tmedian_round_ratio");
+    if flag("mle") {
+        assert!(!flag("stage3") && !flag("stage4"), "run mle separately");
+        assert!(min_log > 0 && min_log <= max_log && max_log < usize::BITS);
+        assert!(
+            run("bn254_fr") || run("babybear"),
+            "mle requires BN254 Fr or BabyBear"
+        );
+        for k in (min_log..=max_log).step_by(2) {
+            if run("bn254_fr") {
+                mle::compare::<PrimeFieldElement256<Bn254FrModulus>, ArkBn254Fr>(
+                    "bn254_fr", k, true,
+                );
+            }
+            if run("babybear") {
+                mle::compare::<BabyBear, ArkBabyBear>("babybear/fp64", k, true);
+                mle::compare::<BabyBear, ArkBabyBearSmall>("babybear/smallfp", k, true);
+            }
+        }
+        return;
+    }
     if s3 && run("bn254_fr") {
         stage3::<PrimeFieldElement256<Bn254FrModulus>, ArkBn254Fr>(
             "bn254_fr", min_log, max_log, poly_max, 1364,
