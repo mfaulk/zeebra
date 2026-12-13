@@ -17,15 +17,15 @@
 
 ### 1.2 Rows, arms, repetitions
 
-Arms: `z0` (no flag), `rule` (`--lane16 --lane16-min-reuse 4`), `rule+ir` (the rule and `--interreduction-lane`), `ir` (`--interreduction-lane` alone), `never` (`--lane16 --lane16-min-reuse 4000000`: the lane on and no batch admitted, which places Noon-7's cost).
+Arms: `z0` (no flag), `rule` (`--lane16 --lane16-min-reuse 4`), `rule-ir` (the rule and `--interreduction-lane`), `ir` (`--interreduction-lane` alone), `never` (`--lane16 --lane16-min-reuse 4000000`: the lane on and no batch admitted, which places Noon-7's cost).
 
 | Job | Rows | Workers | Arms | Repetitions | Estimate |
 |---|---|---|---|--:|--:|
-| `l-noon-w1` | Noon-6, -7, -8, -9 at GF(32003); Noon-7, -8 at GF(7681) | 1 | `z0`, `rule`, `never`, `ir`, `rule+ir` | 15 | 15 min |
+| `l-noon-w1` | Noon-6, -7, -8, -9 at GF(32003); Noon-7, -8 at GF(7681) | 1 | `z0`, `rule`, `never`, `ir`, `rule-ir` | 15 | 15 min |
 | `l-noon-mw` | the same six | 8, 32 | `z0`, `rule`, `ir` | 5 | 8 min |
-| `l-gf31-w1` | `mq-dense-20-s20@gf31` | 1 | `z0`, `rule`, `rule+ir` | 3 | 27 min |
-| `l-minrank-w1` | MinRank d=3 q=8 at GF(32003) | 1 | `z0`, `rule`, `rule+ir` | 3 | 30 min |
-| `l-targets-mw` | both target rows | 8, 32 | `z0`, `rule`, `rule+ir` | 3 | 13 min |
+| `l-gf31-w1` | `mq-dense-20-s20@gf31` | 1 | `z0`, `rule`, `rule-ir` | 3 | 27 min |
+| `l-minrank-w1` | MinRank d=3 q=8 at GF(32003) | 1 | `z0`, `rule`, `rule-ir` | 3 | 30 min |
+| `l-targets-mw` | both target rows | 8, 32 | `z0`, `rule`, `rule-ir` | 3 | 13 min |
 | `l-guards-w1` | M40's 24 guard rows (13 at BabyBear, 11 at 2⁶⁴ − 59) | 1 | `z0`, `rule`; on three rows the forced signature route's counters, with and without the rule | 3 | 22 min |
 
 - **Noon has nine pairs and more.** The development read left Noon-7 at 1.02–1.03 with the cause not found. Fifteen repetitions at one worker give at least nine clean pairs a row after any flagged attempt; the calls are 5 ms to 1 s. The Noon inputs are Z0's generator's rows, written as `research/1843-small-prime-lane-rule/run.py inputs` writes them (`noon_base.py`).
@@ -44,7 +44,7 @@ Plan §6: with the rule on, no M40 guard row and no Noon row slower than 1.02× 
 
 ### 1.4 Budget and what gives way first
 
-3 bench-session hours of child wall for L (5 with package K, hard), in jobs of at most about 50 minutes, each with an aggregate cap. The estimates above sum to about 1.9 hours. The jobs run in the table's order. If the hours run short: the 16-worker cells of K, then #1840's arm (`ir`, `rule+ir`), then the guards fall back to the sample. At the cap the read stops, and insufficient evidence is *defer*.
+3 bench-session hours of child wall for L (5 with package K, hard), in jobs of at most about 50 minutes, each with an aggregate cap. The estimates above sum to about 1.9 hours. The jobs run in the table's order. If the hours run short: the 16-worker cells of K, then #1840's arm (`ir`, `rule-ir`), then the guards fall back to the sample. At the cap the read stops, and insufficient evidence is *defer*.
 
 ## 2. Results
 

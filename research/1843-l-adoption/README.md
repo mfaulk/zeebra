@@ -37,5 +37,5 @@ tools/bench-job submit job.json && TMPDIR=$S/tmp tools/bench-job run <job id>
 tools/bench-reserve.sh release
 python3 research/1843-l-adoption/tables.py extract /buildcache/bench-jobs/<job>... --out records.jsonl.gz
 python3 research/1843-l-adoption/tables.py tables records.jsonl.gz --pair rule=z0 --pair never=z0 \
-    --pair ir=z0 --pair rule+ir=z0 --pair rule+ir=ir > tables.md
+    --pair ir=z0 --pair rule-ir=z0 --pair rule-ir=ir > tables.md
 ```

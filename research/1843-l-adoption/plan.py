@@ -38,16 +38,16 @@ STAGES = '--stages'
 JOBS = {
     # L. One worker on the gate's two rows, the rule and the rule with #1840's lane.
     'l-gf31-w1': (1843, [W1], [GF31], '1', 3, 3900,
-                  [('z0', '', None, 'z0'), ('rule', RULE, None, 'z0'), ('rule+ir', f'{RULE} {IR}', None, 'z0')]),
+                  [('z0', '', None, 'z0'), ('rule', RULE, None, 'z0'), ('rule-ir', f'{RULE} {IR}', None, 'z0')]),
     'l-minrank-w1': (1843, [W1], [MINRANK], '1', 3, 4100,
-                     [('z0', '', None, 'z0'), ('rule', RULE, None, 'z0'), ('rule+ir', f'{RULE} {IR}', None, 'z0')]),
+                     [('z0', '', None, 'z0'), ('rule', RULE, None, 'z0'), ('rule-ir', f'{RULE} {IR}', None, 'z0')]),
     'l-targets-mw': (1843, [PLANTED, STRUCTURED], [GF31, MINRANK], '8,32', 3, 3000,
-                     [('z0', '', None, 'z0'), ('rule', RULE, None, 'z0'), ('rule+ir', f'{RULE} {IR}', None, 'z0')]),
+                     [('z0', '', None, 'z0'), ('rule', RULE, None, 'z0'), ('rule-ir', f'{RULE} {IR}', None, 'z0')]),
     # Noon-6 to -9 at GF(32003), Noon-7 and -8 at GF(7681): the rule, the lane on and never
     # admitted, #1840's lane alone and both.
     'l-noon-w1': (1843, [NOON], None, '1', 15, 2400,
                   [('z0', '', None, 'z0'), ('rule', RULE, None, 'z0'), ('never', NEVER, None, 'z0'),
-                   ('ir', IR, None, 'z0'), ('rule+ir', f'{RULE} {IR}', None, 'z0')]),
+                   ('ir', IR, None, 'z0'), ('rule-ir', f'{RULE} {IR}', None, 'z0')]),
     'l-noon-mw': (1843, [NOON], None, '8,32', 5, 1500,
                   [('z0', '', None, 'z0'), ('rule', RULE, None, 'z0'), ('ir', IR, None, 'z0')]),
     # M40's 24 guard rows at one worker; the forced signature route's `lane_batches` on three.
@@ -60,17 +60,17 @@ JOBS = {
     # K. The gate's three rows at 32 workers; GF(31) with the lane off and on.
     'k-w32': (1874, [PLANTED, STRUCTURED], [M31, GF31, BILINEAR], '32', 9, 3600,
               [('z0', '', None, 'z0'), ('team', TEAM, None, 'z0'),
-               ('lane', RULE, [GF31], 'z0'), ('lane+team', f'{RULE} {TEAM}', [GF31], 'z0')]),
+               ('lane', RULE, [GF31], 'z0'), ('lane-team', f'{RULE} {TEAM}', [GF31], 'z0')]),
     'k-stages-w32': (1874, [PLANTED], [M31, GF31], '32', 3, 2400,
                      [('z0-stages', STAGES, None, 'z0'), ('team-stages', f'{TEAM} {STAGES}', None, 'z0'),
                       ('lane-stages', f'{RULE} {STAGES}', [GF31], 'z0'),
-                      ('lane+team-stages', f'{RULE} {TEAM} {STAGES}', [GF31], 'z0')]),
+                      ('lane-team-stages', f'{RULE} {TEAM} {STAGES}', [GF31], 'z0')]),
     'k-w8': (1874, [PLANTED, DENSE, STRUCTURED], [M31, GF31, MQ14, MQ13, MINRANK, BILINEAR], '8', 3, 3900,
              [('z0', '', None, 'z0'), ('team', TEAM, None, 'z0'),
-              ('lane', RULE, [GF31], 'z0'), ('lane+team', f'{RULE} {TEAM}', [GF31], 'z0')]),
+              ('lane', RULE, [GF31], 'z0'), ('lane-team', f'{RULE} {TEAM}', [GF31], 'z0')]),
     'k-w16': (1874, [PLANTED, DENSE, STRUCTURED], [M31, GF31, MQ14, MQ13, MINRANK, BILINEAR], '16', 3, 3300,
               [('z0', '', None, 'z0'), ('team', TEAM, None, 'z0'),
-               ('lane', RULE, [GF31], 'z0'), ('lane+team', f'{RULE} {TEAM}', [GF31], 'z0')]),
+               ('lane', RULE, [GF31], 'z0'), ('lane-team', f'{RULE} {TEAM}', [GF31], 'z0')]),
     # One worker, where the switch is not read: three guard rows, and the team's clock on one.
     'k-guards-w1': (1874, [GUARD31, GUARD64], GUARD_SAMPLE + ['babybear/eco-13'], '1', 3, 900,
                     [('z0', '', GUARD_SAMPLE, 'z0'), ('team', TEAM, GUARD_SAMPLE, 'z0'),

@@ -16,18 +16,18 @@
 
 ### 1.2 Rows, arms, repetitions
 
-Arms: `z0` (no flag), `team` (`--pairs-team`); on the GF(31) row also `lane` (`--lane16 --lane16-min-reuse 4`, L's rule) and `lane+team`. A `-stages` arm adds `--stages`: it attributes time and is paired only with the other staged arm.
+Arms: `z0` (no flag), `team` (`--pairs-team`); on the GF(31) row also `lane` (`--lane16 --lane16-min-reuse 4`, L's rule) and `lane-team`. A `-stages` arm adds `--stages`: it attributes time and is paired only with the other staged arm.
 
 | Job | Rows | Workers | Arms | Repetitions | Estimate |
 |---|---|---|---|--:|--:|
-| `k-w32` | `bilinear-4x12-s1@babybear`, `mq-dense-20-s20@m31`, `mq-dense-20-s20@gf31` | 32 | `z0`, `team`; at GF(31) also `lane`, `lane+team` | 9 | 21 min |
-| `k-stages-w32` | the two planted MQ-20 rows | 32 | `z0-stages`, `team-stages`; at GF(31) also `lane-stages`, `lane+team-stages` | 3 | 5 min |
+| `k-w32` | `bilinear-4x12-s1@babybear`, `mq-dense-20-s20@m31`, `mq-dense-20-s20@gf31` | 32 | `z0`, `team`; at GF(31) also `lane`, `lane-team` | 9 | 21 min |
+| `k-stages-w32` | the two planted MQ-20 rows | 32 | `z0-stages`, `team-stages`; at GF(31) also `lane-stages`, `lane-team-stages` | 3 | 5 min |
 | `k-w8` | the six panel rows on the signature route | 8 | as `k-w32` | 3 | 27 min |
 | `k-w16` | the same six | 16 | as `k-w32` | 3 | 17 min |
 | `k-guards-w1` | `eco-14@babybear`, `katsura-13@w59`, `noon-10@w59`; staged on `eco-13@babybear` | 1 | `z0`, `team` | 3 | 6 min |
 
 - **Nine pairs at 32 workers**, the count the speed-claim rule asks of a ratio read against a bar.
-- **The GF(31) row is read both ways** in the same job: with the lane off (`team ÷ z0`) and on (`lane+team ÷ lane`). The one that counts for the gate is the one L's verdict leaves as the default; the other is reported.
+- **The GF(31) row is read both ways** in the same job: with the lane off (`team ÷ z0`) and on (`lane-team ÷ lane`). The one that counts for the gate is the one L's verdict leaves as the default; the other is reported.
 - **The panel's seventh row, Poseidon2 R_P = 3, is not timed.** It takes conventional F4 (`Shipping(SparseHighDegree)` at Z0), which has no signature pair loop, and the dispatcher's choice does not read the switch.
 - **At one worker the switch is not read**: `Engine::pairs_on_team` is `pairs_team && workers > 1`, and `test_pairs_team_is_off_by_default_and_ignored_at_one_worker` holds it. So the one-worker guard is a control of two arms that run the same code. It is timed on a sample of three of M40's guard rows, and one staged pair shows the team's clock at zero.
 - **Mode.** Publication mode if its start conditions hold at submit; otherwise dev mode on the reserved CCDs, labelled *pinned beside other sessions*. A ratio is paired by repetition inside one job, arms rotated.

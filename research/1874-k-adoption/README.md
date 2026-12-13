@@ -30,6 +30,6 @@ tools/bench-job submit job.json && tools/bench-job run <job id>
 tools/bench-reserve.sh release
 python3 research/1843-l-adoption/tables.py extract /buildcache/bench-jobs/<job>... --out records.jsonl.gz
 python3 research/1843-l-adoption/tables.py tables records.jsonl.gz --pair team=z0 --pair lane=z0 \
-    --pair lane+team=lane --pair lane+team=z0 --pair team-stages=z0-stages \
-    --pair lane+team-stages=lane-stages --pair lane+team-stages=z0-stages > tables.md
+    --pair lane-team=lane --pair lane-team=z0 --pair team-stages=z0-stages \
+    --pair lane-team-stages=lane-stages --pair lane-team-stages=z0-stages > tables.md
 ```
