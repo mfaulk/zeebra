@@ -1,4 +1,5 @@
 """Unit checks plus an optional audit of all exported presentations."""
+from collections import Counter
 from io import StringIO
 import unittest
 import sys
@@ -43,7 +44,16 @@ class CensusTests(unittest.TestCase):
 
 
 def audit(stream):
-    counts = {name: census(name, labels, rows) for name, labels, rows in imported(stream)}
+    counts = {}
+    for name, labels, rows in imported(stream):
+        counts[name] = census(name, labels, rows)
+        if name.startswith("air/poseidon2-air-chain-"):
+            last = int(name.split("-")[-1]) - 1
+            uses = Counter(v for row in rows for _, m in row for v in m)
+            leaves = {labels[m[0]] for row in rows if any(len(t) > 1 for _, t in row)
+                      for _, m in row if len(m) == 1 and uses[m[0]] == 1}
+            assert leaves == {f"t{i}:{last}" for i in range(282, 298)}
+            assert counts[name][8] == len(leaves)
     assert len(counts) == 23
     for h in (1, 2, 4):
         row = counts[f"air/poseidon2-air-chain-{h}"]
