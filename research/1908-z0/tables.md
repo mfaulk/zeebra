@@ -12,8 +12,9 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `5e83b0095b61` | m43-a-dense | dev | 57 | 48 | 0 | 50.1 | 0–1 |
 | `d76fd1d91687` | m43-a-long-comparands | dev | 6 | 6 | 0 | 20.0 | 0–1 |
 | `e1c8aa3a9789` | m43-a-w1 | dev | 8 | 8 | 0 | 32.9 | 0–1 |
+| `5bc0aab1256c` | m43-a-conversion | dev | 2 | 2 | 0 | 11.7 | 0–0 |
 
-Child wall in all: 2.88 hours.
+Child wall in all: 3.08 hours.
 
 ## 1. Library call, seconds
 
@@ -145,7 +146,14 @@ The attempt cgroup's peak of the timing record, the largest over a cell's clean 
 | babybear/bilinear-4x12-s1 | 0.9 | 1.2 | 1.2 | 1.3 | Signature | 32 |
 | goldilocks/mq-full-13-s0 | 2.8 | 2.8 | 2.8 | 2.8 | Signature | 32 |
 
+## 6. The point task at D = 16,807 (`zeebra-point`), seconds
+
+| Row | Workers | Outcome | Call | Basis | Operators | Sequence | Dependence | Extraction | Check | Peak GiB |
+|---|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| goldilocks/pt-poseidon2-rf2-rp3-s0 | 16 | complete | 377.6 | 170.2 | 1.8 | 131.6 | 71.1 | 2.6 | 0.0 | 7.6 |
+| goldilocks/pt-poseidon2-rf2-rp3-s0 | 32 | complete | 325.7 | 111.1 | 1.8 | 135.7 | 74.1 | 2.6 | 0.0 | 7.6 |
+
 ## 8. Basis digests
 
-6 rows have a digest; 6 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
+7 rows have a digest; 7 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
 
