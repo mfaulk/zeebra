@@ -1,0 +1,49 @@
+use zeebra::{
+    fields::{Zp31, Zp32003},
+    grobner::{external::corpus, sigf4::{sig_f4_reported, SigF4Options}},
+    util::Sha256, FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
+};
+const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+struct Record { variables: Vec<String>, characteristic: u64 }
+
+fn run<const N: usize, F: FiniteField>(variables: Vec<String>, characteristic: u64, equations: Vec<String>) {
+    let names = std::array::from_fn(|i| variables[i].as_str());
+    let system: Vec<MultivariatePolynomial<N, F>> = equations.iter()
+        .map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect();
+    let opts = SigF4Options::default().configured(|o| {
+        o.workers = 1;
+        o.measure_stages = true;
+        if std::env::args().nth(2).as_deref() == Some("reuse") {
+            o.tuning.row_reuse = Some(64 << 20);
+        }
+        o.max_live_bytes = Some(9_000_000_000);
+        o.max_wall_time = Some(std::time::Duration::from_secs(420));
+    });
+    let start = std::time::Instant::now();
+    let (result, stats) = sig_f4_reported(&system, ORDER, &opts);
+    if std::env::args().nth(2).is_some() {
+        let reuse = stats.row_reuse;
+        eprintln!("timing {} {} {} {} {} {}", start.elapsed().as_nanos(),
+            stats.symbolic.as_nanos(), reuse.served_rows, reuse.served_terms,
+            reuse.unkept_rows, reuse.peak_bytes);
+    }
+    let record = Record { variables, characteristic };
+    println!("{}", reduced_basis_digest(&result.unwrap(), &record, "grevlex"));
+}
+
+fn main() {
+    match std::env::args().nth(1).unwrap().as_str() {
+        "q7" => {
+            let data = std::fs::read_to_string("../minrank").unwrap();
+            assert_eq!(zeebra::util::sha256_hex(data.as_bytes()),
+                       "1e55fd15f4828367ec0a3006958f01c369a27326a1ed481b14549e957dc40d2e");
+            let (vars, p, equations) = msolve(&data);
+            run::<6, Zp32003>(vars, p, equations);
+        }
+        "mq" => {
+            let input = corpus::dense_mq_instance(20, 20, 31, ORDER, true);
+            run::<20, Zp31>(input.variables, 31, input.system);
+        }
+        _ => panic!(),
+    }
+}

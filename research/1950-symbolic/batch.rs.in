@@ -1,0 +1,20 @@
+        let [calls, slots, requests, searches] = crate::grobner::monomial_probe::take();
+        assert_eq!(requests as usize, columns.len());
+        let mut current = HashSet::new();
+        let mut hits = 0;
+        let mut repeated = 0;
+        let mut terms = 0;
+        for (row, h) in rows.iter().zip(&handles).skip(targets.len()) {
+            let RowSource::Element(id) = row.source else { unreachable!() };
+            let key = (id, row.mult);
+            assert!(current.insert(key));
+            terms += h.len();
+            if self.previous.contains(&key) {
+                hits += 1;
+                repeated += h.len();
+            }
+        }
+        self.previous = current;
+        let fresh = self.table.len() - old;
+        let entries = handles.iter().map(Vec::len).sum::<usize>();
+        eprintln!("batch {degree} {} {reducer_count} {entries} {terms} {hits} {repeated} {fresh} {calls} {slots} {requests} {searches}", targets.len());
