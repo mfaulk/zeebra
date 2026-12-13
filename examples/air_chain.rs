@@ -105,7 +105,8 @@ fn main() {
     match height.to_str() {
         Some("1") => export::<{ PUBLIC + WIDTH }>(directory, 1, measure),
         Some("2") => export::<{ PUBLIC + 2 * WIDTH }>(directory, 2, measure),
+        Some("3") => export::<{ PUBLIC + 3 * WIDTH }>(directory, 3, measure),
         Some("4") => export::<{ PUBLIC + 4 * WIDTH }>(directory, 4, measure),
-        _ => panic!("height must be 1, 2 or 4"),
+        _ => panic!("height must be 1, 2, 3 or 4"),
     }
 }

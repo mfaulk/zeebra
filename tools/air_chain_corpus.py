@@ -7,7 +7,7 @@ import corpus_lineage
 
 PLONKY3 = 'https://github.com/Plonky3/Plonky3'
 REVISION = '0d803737b681774186cd283b1fd2d8e493655c82'
-HEIGHTS = (1, 2, 4)
+HEIGHTS = (1, 2, 3, 4)
 FIELD = '2013265921'
 
 
