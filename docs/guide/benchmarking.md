@@ -1824,6 +1824,11 @@ which is 94%–97% on every instance tried. The run pays a second walk of the ba
 lookup, so **its durations are not quotable**; the counters are exact and machine-independent,
 which is the trade `count_interreduction` already makes. See
 `docs/research/msolve-implementation.md` §4 H2 for the result and what it does and does not bound.
+The same replay counts what a support mask would decide (#1937): `support_decided` for an exact
+mask of one bit per variable and `support_folded_decided` for one folded onto 128 bits, which have
+bits at every width where the calibrated mask has none above 32 variables. `m34_matrix --divmask`
+prints all three, and `--no-reducer-support-mask` turns off the shipped folded mask
+(`F4Reduction::reducer_support_mask`) for a paired read.
 
 `f4_profile -- symbolic-split` is the other half of that question, and the half that settled it.
 `divmask` counts the tests a mask would answer; `symbolic-split` prices them, by multiplying

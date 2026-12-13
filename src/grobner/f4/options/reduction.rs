@@ -579,6 +579,13 @@ pub struct F4Reduction {
     /// Off at every preset until a pinned read against M42's frozen baseline (#1804). No effect on
     /// worker passes, lanes, the other backends, or under the `research-work` feature.
     pub uncounted_forward: bool,
+
+    /// #1937: above 32 variables, symbolic preprocessing's first-applicable reducer search tests
+    /// each leading monomial's support mask, folded onto 128 bits, before its exponents. The
+    /// divisor chosen is the same, so the basis and every count but the time are unchanged.
+    /// On at [`recommended`](Self::recommended), off at [`baseline`](Self::baseline); no effect at
+    /// 32 variables or fewer or under another [`ReducerSelection`].
+    pub reducer_support_mask: bool,
 }
 
 impl F4Reduction {
@@ -607,6 +614,7 @@ impl F4Reduction {
             promote_first: false,
             graded_engine: GradedEngine::Conventional,
             uncounted_forward: false,
+            reducer_support_mask: false,
         }
     }
 
@@ -624,6 +632,7 @@ impl F4Reduction {
             interreduction: InterreductionRoute::ByOrder,
             gf2_elimination: Gf2Elimination::Auto,
             graded_engine: GradedEngine::Adaptive,
+            reducer_support_mask: true,
             ..Self::baseline()
         }
     }
