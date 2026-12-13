@@ -11,6 +11,7 @@ pub mod external;
 pub mod f4;
 pub mod fglm;
 pub mod field_equations;
+pub mod first_point;
 pub mod gf2_points;
 pub mod hilbert;
 pub mod ideal_operations;
