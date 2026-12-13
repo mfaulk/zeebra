@@ -19,7 +19,10 @@ check. The last column gives credit for skipping even that check at the cut.
 
 Rebuild the table from the committed evidence with
 `python3 research/1985-candidate/summarize.py`. For a new measurement from the repository root
-with these scripts present, use a fresh scratch directory.
+with these scripts present, use a fresh scratch directory. For exact reproduction,
+copy this study directory into a checkout of the measured commit first. That revision
+had the small-prime lane disabled by default. Later revisions may select a different
+arithmetic kernel.
 
 ```bash
 set -eu
