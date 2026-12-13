@@ -1,0 +1,22 @@
+    use zeebra::grobner::fglm::probe;
+    let reference = lex.as_ref().unwrap();
+    let mut arms = vec![(1,0),(1,50000),(8,0),(8,50000),(16,0),(16,50000),(32,0),(32,50000),(32,25000),(32,100000)];
+    for trial in 1..=3 {
+        for &(workers, gate) in &arms {
+            let options = fglm_options(args).with_wiedemann_workers(workers);
+            let mut c = FglmControl::unlimited().with_time_limit(args.wall);
+            if gate > 0 { c = c.with_parked_products(gate); }
+            probe::take();
+            let before = Instant::now();
+            let (got, s) = fglm_to_lex_with_control(basis, ORDER, &options, &c);
+            let wall = before.elapsed();
+            let (width,count,spawns,delay) = probe::take();
+            assert_eq!(&got.unwrap(), reference);
+            assert_eq!(format!("{:?}", s.conversion_route), "Wiedemann");
+            let t = s.timings;
+            eprintln!("ROW {} {trial} {workers} {gate} {width} {count} {spawns} {delay} {} {} {} {} {}",
+                s.quotient_dimension, wall.as_nanos(), t.scalar_sequence.as_nanos(),
+                t.scalar_reconstruction.as_nanos(), t.scalar_certificate.as_nanos(), s.memory.operator_cells);
+        }
+        arms.reverse();
+    }
