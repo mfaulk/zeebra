@@ -922,6 +922,27 @@ independent ones. At the commit above, all 32 classical fixtures tried match `m3
 Reimer 5–9, Cyclic 7–10, Eco 10, 12, 13 and 15, and Katsura 10, 12 and 15, each at 32003 and
 2³¹ − 1. The corpus is GPL-3.0, so do not commit its fixtures, or catalogs made from them, here.
 
+### Signature rounds
+
+With `--engine adaptive --stages`, `m34_matrix` adds `signature_attempt` whenever
+the signature engine ran (#1947). It includes `wall_ns` for that attempt alone,
+`peak_live_bytes` for the largest charged batch including a refused live-byte charge,
+`stop` (the debug text of the budget error or null) and `batches`. The top-level
+route still identifies a fallback. The conventional retry retains its own counters.
+The forced `sig` research arm emits the same array as `signature_batches`.
+
+Every item describes one queue round at `degree`. `entries` counts dequeued inputs
+and pairs before filtering. `selected` counts targets after selection, including
+inputs and excluding promoted reducers. A fully rejected round has no matrix,
+so the array can be longer than the number of reduced batches. `rows`, `columns`,
+`reducer_rows`, `matrix_entries`, `peak_live_bytes`, `zero_rows`, the five
+`rejected_*` counters and the bookkeeping, symbolic and elimination clocks in
+nanoseconds refer to that round alone. `pending` is the queue length afterwards.
+`wall_ns` includes work outside these stages. A final `completed: false` record
+contains only the counters reached before the error. A stop between rounds
+creates no extra record. Live bytes exclude team scratch and process overhead.
+Without stage measurement the adaptive engine collects no series.
+
 ### The challenge campaign's manifest and tiers (#1441, #1442)
 
 `research/1442-campaign/manifest.json` names the campaign's rows and its tiers.

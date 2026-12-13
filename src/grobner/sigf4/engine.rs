@@ -594,12 +594,16 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
     stats: &mut SigF4Statistics,
     exported: Option<&mut Option<Exported<N, F>>>,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error> {
-    run_as(generators, order, options, stats, exported, false, None).map(Output::into_polynomials)
+    run_as(
+        generators, order, options, stats, exported, false, None, None,
+    )
+    .map(Output::into_polynomials)
 }
 
 /// [`run_to`] with the column-space interreduction's rows left as they are under `as_columns`
 /// (#1342). Every other route returns polynomials whatever the flag.
 #[cfg_attr(not(feature = "research-sigf4"), allow(unused_variables))]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run_as<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
@@ -608,6 +612,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     exported: Option<&mut Option<Exported<N, F>>>,
     as_columns: bool,
     cancel: Option<&dyn Fn() -> bool>,
+    mut observer: Option<&mut dyn super::SignatureBatchObserver>,
 ) -> Result<Output<N, F>, SigF4Error> {
     let started = Instant::now();
     graded(order)?;
@@ -736,7 +741,28 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         engine.pending -= entries.len();
         stop.observe(degree, engine.new_leads);
         engine.team = team_for(options, engine.work);
-        let unit = engine.batch(entries)?;
+        let unit = if options.measure_stages || observer.is_some() {
+            let count = entries.len();
+            let before = super::SignatureBatch::begin(engine.stats);
+            let clock = Instant::now();
+            let result = engine.batch(entries);
+            let wall = clock.elapsed();
+            let mut batch = before.finish(engine.stats, &result);
+            batch.degree = degree;
+            batch.entries = count;
+            batch.pending = engine.pending;
+            batch.wall = wall;
+            let stop = batch.completed && observer.as_mut().is_some_and(|o| o.should_stop(&batch));
+            if options.measure_stages {
+                engine.stats.batch_series.push(batch);
+            }
+            if stop {
+                return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
+            }
+            result?
+        } else {
+            engine.batch(entries)?
+        };
         if cancel.is_some_and(|stop| stop()) {
             return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
         }

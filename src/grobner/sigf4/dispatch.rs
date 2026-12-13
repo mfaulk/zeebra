@@ -350,6 +350,8 @@ impl DispatchFeatures {
 /// team, each separately.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignatureDispatch {
+    /// Populated only when the signature engine ran with stage measurement enabled.
+    pub signature_attempt: Option<Box<super::SignatureAttempt>>,
     pub route: SignatureRoute,
     /// The signature engine's cascade; `None` when the shipping F4 was chosen before any solve. A
     /// size fallback keeps the cascade the signature engine ran with.
@@ -487,6 +489,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         (None, features.workers)
     };
     Ok(SignatureDispatch {
+        signature_attempt: None,
         route,
         cascade,
         workers,
@@ -595,6 +598,7 @@ fn dispatched<const N: usize, F: FiniteField>(
         Ok(report) => report,
         Err(refusal) => {
             let report = SignatureDispatch {
+                signature_attempt: None,
                 route: SignatureRoute::Signature,
                 cascade: None,
                 workers: 0,
@@ -609,6 +613,7 @@ fn dispatched<const N: usize, F: FiniteField>(
         return (result, report, work);
     }
     let mut statistics = SigF4Statistics::default();
+    let measured = options.diagnostics.measure_stages.then(Instant::now);
     let result = engine::run_as(
         generators,
         order,
@@ -617,7 +622,19 @@ fn dispatched<const N: usize, F: FiniteField>(
         None,
         as_columns,
         cancel,
+        None,
     );
+    if let Some(clock) = measured {
+        report.signature_attempt = Some(Box::new(super::SignatureAttempt {
+            wall: clock.elapsed(),
+            peak_live_bytes: statistics.claim_peak_live_bytes,
+            stop: match &result {
+                Err(SigF4Error::Budget(error)) => Some(*error),
+                _ => None,
+            },
+            batches: std::mem::take(&mut statistics.batch_series),
+        }));
+    }
     match result {
         Err(SigF4Error::Budget(limit))
             if is_signature_size_limit(&limit)

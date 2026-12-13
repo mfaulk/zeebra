@@ -92,6 +92,7 @@ fn order<const N: usize>(label: &str) -> MonomialOrder {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Arm {
     Default,
+    Measured,
     /// #1805's three row-sized rules and #1878's sparse cubic rule, under a ceiling nothing
     /// reaches so that the derived-share rule is live.
     Rules,
@@ -126,6 +127,7 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, arm: Arm) -> 
         options.signature.narrow_by_terms = false;
         options.signature.sparse_high_degree = false;
         options.signature.resident_live_share = false;
+        options.diagnostics.measure_stages = arm == Arm::Measured;
         if arm == Arm::SmallLane {
             options.lanes.small_prime_lane = true;
             options.signature.small_prime_lane_min_reuse =
@@ -937,6 +939,15 @@ fn test_adaptive_equals_conventional_on_the_quick_corpus() {
         "-",
     ] {
         assert!(routed.contains(&route), "no {route} row");
+    }
+}
+
+#[test]
+fn measured_signature_rounds_keep_every_basis_on_the_quick_corpus() {
+    let rows = sweep(Quick, None, Arm::Measured);
+    assert!(rows.iter().any(|row| row.route == "Signature"));
+    for row in rows {
+        assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
     }
 }
 
