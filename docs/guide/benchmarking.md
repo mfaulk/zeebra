@@ -954,7 +954,8 @@ tools/campaign_manifest.py flags --tier discovery --engine adaptive   # m34_matr
 ```
 
 `catalog` needs the `sig_f4_study` (with `--features research-sigf4`) and `m33_qualify` examples in
-`--bin`. It skips the MinRank rows without `--gamba`, a directory of the pinned fixtures.
+`--bin`. Without `--gamba` it skips the pinned gamba fixtures. Generated MinRank
+pencils need neither binaries nor external files.
 
 M41's rows (#1731) carry a `split`, `development` or `confirmation`, declared before any run. Its
 permutation-model rows have the source kind `permutation` and need no binary:
@@ -985,6 +986,14 @@ tools/minrank_pencil.py verify --pencil m5-n5-k4-r2-s1@gf31 --point X1,...,XK
 it exits 0, 1 or 2 as the permutation verifier does. A point of any modelling is checked by its
 first K coordinates. `research/1789-minrank/smoke.py` runs the small rungs against msolve and
 Singular.
+
+The [planted MinRank ladder](../research/minrank-modellings.md#discovery-ladder-1789)
+uses the `minrank-pencil` source. The row id is the generator input. To rebuild a single
+frozen basis row and check its identity, run
+
+```sh
+tools/campaign_manifest.py catalog --row minrank-ks-m5-n4-k6-r2-s1@gf31 > pencil.json
+```
 
 | Tier | Wall | RSS ceiling | Solver admission |
 |---|---:|---:|---|

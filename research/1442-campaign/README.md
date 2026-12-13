@@ -34,9 +34,13 @@ manifest and tiers*, has the commands.
   (`docs/MILESTONE-SOLVING-AT-SCALE.md` §5); `check` enforces the shape of the rule.
   `pt-poseidon2-rf2-rp2-s0@koalabear` has none and s6 replaces it
   (`docs/research/koalabear-point-seeds.md`).
-- **The MinRank rows** are public gamba fixtures under GPL-3.0. The manifest holds their revision,
+- **The #1451 MinRank rows** are public gamba fixtures under GPL-3.0. The manifest holds their revision,
   SHA-256 and digest, not their equations. Their parameters are the file name's;
   `docs/research/minrank-fixtures.md` says what they mean (#1451).
+- **The #1789 planted MinRank rows** use `minrank-pencil`. The id encodes the modelling,
+  shape, seed and field. The generator writes all three presentations with the same
+  formulation id per pencil and `check` keeps them on one split. See the
+  [discovery ladder](../../docs/research/minrank-modellings.md#discovery-ladder-1789).
 - **The smoke job** ran on the bench host on 2026-12-12: the eleven original smoke rows through
   `bench-job` in dev mode, 70 of 70 attempts complete with one digest per row. The record is
   [`smoke/`](smoke/README.md).

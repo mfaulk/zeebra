@@ -85,12 +85,31 @@ engines on this panel and a second seed. [#1836](https://github.com/mfaulk/zeebr
 added the 23-variable shapes to the harness after the original smoke. The census uses its
 own driver and checks all 45 original basis digests, including the three historical refusals.
 
-## What remains (#1789)
+## Discovery ladder (#1789)
 
-- **Ladders** at the three fields, rows admitted to `research/1442-campaign/manifest.json` with
-  their tiers, and the first rung each engine does not complete, with its outcome class: the
-  frontier rungs on the bench host.
-- Check `m34_matrix` coverage for additional support-minors variable counts on those ladders.
+The [campaign manifest](../../research/1442-campaign/manifest.json) freezes 36
+development rows for grevlex basis computation (`T-GB`, discovery tier).
+Fix n = 4, r = 2, seed 1 and increase the row count m. Taking K = 2(m − 2)
+keeps the pencil at the expected codimension while increasing the generic
+quotient dimension. Each rung uses all three modellings at GF(31), GF(32003)
+and GF(2³¹ − 1). The field participates in the seed derivation.
+
+| Role | m | K | KS variables | Minors variables | Support-minors variables | Predicted dimension |
+|---|---:|---:|---:|---:|---:|---:|
+| smoke | 4 | 4 | 8 | 4 | 9 | 20 |
+| initial | 5 | 6 | 10 | 6 | 11 | 50 |
+| next | 6 | 8 | 12 | 8 | 13 | 105 |
+| stretch | 7 | 10 | 14 | 10 | 15 | 196 |
+
+All arities fit the full `m34_matrix` build. The smoke inputs are the
+4 × 4 determined rows of the [degree census](minrank-degrees.md).
+The campaign records a basis task for each. The three modellings of a
+pencil share one formulation id and one split.
+
+The bench-host read remains open. For each field, modelling and engine,
+run in increasing m and record the first non-completion with its outcome
+class. If all four finish, report coverage through m = 7 and extend the
+ladder before claiming a frontier.
 
 ## Reproduce
 
