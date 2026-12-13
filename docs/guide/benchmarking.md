@@ -789,10 +789,58 @@ signature engine's four stage clocks (`bookkeeping_ns`, `symbolic_ns`, `eliminat
 and above one only the batches `claim_promotion_fallbacks` counts. Such a batch ran the cascade's
 two passes, was abandoned at a promotion (#961), and is redone by design 2: a parallel pass, then
 the serial pass in signature order.
-Symbolic preprocessing, bookkeeping and final interreduction run on the calling thread at every
-worker count. Every reply also carries `call_cpu_ns`, the process's CPU time over the span
-`call_ns` clocks (`/proc/self/stat` on Linux, 10 ms ticks; `getrusage` on macOS; `null` on any
-other target), so `call_cpu_ns ÷ call_ns` is the team's mean occupancy. The clocks are always on: two `Instant` reads a batch.
+
+**Reading the signature clocks (#1953).** Each stage clock measures elapsed time on
+the calling thread, including time spent waiting for workers. Above one worker, three
+other stages can also use the team. The switches below disable one kind of parallel
+work at a time. Keep the row, route and worker count fixed when comparing them.
+
+| Clock | Work the team can do | What stays on the caller | Control |
+|---|---|---|---|
+| `symbolic_ns` (#1652) | Read rows in wide rounds backed by monomial IDs | Search for reducers in order and build small rounds. Row reuse keeps the stage serial. | `--no-parallel-symbolic` |
+| `bookkeeping_ns` (#1806, #1874) | Generate pairs and check them against the store at the start of a block | Select targets and settle pairs in order against changes within the block | `--no-pairs-team` |
+| `interreduction_ns` (#1655) | Reduce independent tails against fixed rows in the final column-space sweep | Prepare the sweep | `--no-interreduction-team` |
+
+For `--engine sig --stages`, check `counters.pairs_team_blocks` for the number of
+parallel blocks and `counters.interreduction_team` for the sweep's thread count.
+A zero here means no parallel sweep was recorded. Even when enabled, the sweep
+uses at most as many workers as there are minimal elements. See [the signature
+options](f4.md) for eligibility.
+
+**Whole-call CPU accounting.** Divide `call_cpu_ns` by a positive `call_ns` to get
+the mean number of CPUs occupied across the call. Spinning workers consume CPU too.
+The process clock uses 10 ms ticks on Linux and `getrusage` on macOS. Skip the ratio
+when the clock is unavailable (`null`). The current stage clocks alone cannot separate
+busy work, waits and unused capacity.
+
+The [archived idle study](../research/m42-t-team-idle-count.md) recorded those
+quantities separately with a now-retired instrument. To check its accounting from
+the repository root, sum busy time across disjoint stages and add spinning waits
+once before comparing with process CPU. The ratio should be near one on long calls.
+Use the study's `causes` helper to avoid counting the caller as an extra worker
+when it only waits for the team to join.
+
+```python
+import json
+from pathlib import Path
+from runpy import run_path
+
+causes = run_path("research/1798-team-idle/table.py")["causes"]
+for line in Path("research/1806-team-idle/records.jsonl").read_text().splitlines():
+    row = json.loads(line)
+    idle = row["team_idle"]
+    busy = 0
+    for stage in idle["stages"]:
+        capacity = row["team"] * stage["wall_ns"]
+        parts = causes(stage, row["team"])
+        empty = parts.pop("empty seats")
+        waiting = sum(parts.values())
+        assert empty + waiting == stage["idle_ns"]
+        assert stage["busy_ns"] + stage["idle_ns"] == capacity
+        busy += stage["busy_ns"]
+    assert busy == idle["busy_ns"]
+    print(row["id"], row["team"], (busy + idle["spinning_ns"]) / row["call_cpu_ns"])
+```
 
 **Under `adaptive` and on the point task (#1680, #1803).** With `--stages`, an `adaptive` attempt
 that took the signature route fills `stages` from the signature engine: `symbolic_ns`,
@@ -825,7 +873,7 @@ The issue's five terms are `selection_ns + pairs_ns` (pair generation and select
 `criteria_ns`, `elimination_setup_ns` (matrix construction), `extraction_ns` with
 `elimination_settle_ns` (row extraction) and `update_ns` (the basis update).
 
-- **Every stage is a wall of the calling thread.** Under `--pairs-team` a block's first step runs
+- **Every stage is a wall of the calling thread.** With the pair team enabled a block's first step runs
   on the team and is clocked once, from outside. That wall is divided between `pairs_ns` and
   `criteria_ns` in the ratio of the members' own clocks, summed, so the two still add up to it.
 - **`criteria_ns` is read once per query**, so its clock exists only under `--stages`
