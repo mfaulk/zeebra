@@ -24,14 +24,18 @@ pub mod carry;
 #[cfg(test)]
 mod cascade_tests;
 mod claim;
+// Keep the harness's public path and its test-only configuration (#1886).
 #[cfg(feature = "research-sigf4")]
+#[path = "../external/signature_corpus.rs"]
 pub mod corpus;
 #[cfg(all(test, feature = "external-runners", not(feature = "research-sigf4")))]
+#[path = "../external/signature_corpus.rs"]
 mod corpus;
 pub mod dispatch;
 pub use batch::{SignatureAttempt, SignatureBatch, SignatureBatchObserver};
 mod engine;
 #[cfg(test)]
+#[path = "tests/equality_corpus.rs"]
 mod equality_corpus;
 #[cfg(feature = "research-sigf4")]
 pub mod handover;

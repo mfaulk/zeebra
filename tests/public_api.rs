@@ -171,3 +171,30 @@ fn test_downstream_ring_needs_no_proptest() {
     assert_eq!(doubled.elements(), &vec![Z4(2), Z4(0), Z4(2)]);
     assert_eq!((v * Z4(2)).elements(), &vec![Z4(2), Z4(0), Z4(2)]);
 }
+
+#[test]
+fn test_corpus_and_archive_share_the_f4_matrix_digest() {
+    use zeebra::grobner::{
+        benchmark_systems::katsura,
+        f4::{macaulay::io, matrix_corpus, BatchSelector},
+    };
+
+    let capture = matrix_corpus::capture_matrix(
+        "katsura-4",
+        &katsura::<4, F>(),
+        GREVLEX,
+        &F4Options::conventional(),
+        BatchSelector::Prefix(0),
+    )
+    .unwrap();
+    let mut bytes = Vec::new();
+    io::write_matrix(&mut bytes, &capture.matrix).unwrap();
+    let restored =
+        io::read_matrix::<4, F>(&mut bytes.as_slice(), io::ReadLimits::default()).unwrap();
+    assert_eq!(restored, capture.matrix);
+    assert_eq!(f4::digest_of(&restored), capture.fingerprint.digest);
+    assert_eq!(
+        matrix_corpus::digest_of(&restored),
+        capture.fingerprint.digest
+    );
+}
