@@ -1713,19 +1713,21 @@ fn test_adaptive_solve_reports_the_rows_its_band_swept() {
 #[test]
 fn test_small_prime_lane_and_threshold_reach_the_dispatched_signature_engine() {
     let at_default = signature_options::<Zp32003>(&F4Options::conventional(), 1);
-    assert!(!at_default.small_prime_lane);
+    assert!(at_default.small_prime_lane);
+    assert_eq!(at_default.small_prime_lane_min_reuse, 4);
     assert_eq!(at_default.lane_min_entries, 0);
-    let lane = F4Options {
+    let lanes = |small_prime_lane| F4Options {
         lanes: F4Lanes {
-            small_prime_lane: true,
+            small_prime_lane,
             min_entries: 5_000,
             ..F4Lanes::default()
         },
         ..F4Options::conventional()
     };
-    let options = signature_options::<Zp32003>(&lane, 1);
+    let options = signature_options::<Zp32003>(&lanes(true), 1);
     assert!(options.small_prime_lane);
     assert_eq!(options.lane_min_entries, 5_000);
+    assert!(!signature_options::<Zp32003>(&lanes(false), 1).small_prime_lane);
 }
 
 /// A Kipnis-Shamir system in `N = k + r (n - r)` variables: M(x) [I; Y] = 0 for an `m x n`

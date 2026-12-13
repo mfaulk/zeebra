@@ -1029,16 +1029,17 @@ fn test_small_prime_lane_is_ignored_on_a_wide_field() {
     lane_agrees::<5, Goldilocks>(1);
 }
 
-/// #945: the lane is opt-in; neither the default nor the checked options turn it on.
+/// #1843: the small lane is on by default, under its rule.
 #[test]
-fn test_small_prime_lane_is_off_by_default() {
-    assert!(!SigF4Options::default().small_prime_lane);
-    assert!(!checked_any_graded().small_prime_lane);
+fn test_small_prime_lane_is_on_by_default() {
+    assert!(SigF4Options::default().small_prime_lane);
+    assert!(checked_any_graded().small_prime_lane);
+    assert_eq!(SigF4Options::default().small_prime_lane_min_reuse, 4);
 }
 
 /// #1183: the 31-bit lane's basis, targets and elements against the field route's, on design 1,
-/// design 2 and the parallel cascade, with the lane forced on every batch. Returns each run's lane
-/// and field peak live bytes.
+/// design 2 and the parallel cascade, with the lane forced on every batch and the small lane off.
+/// Returns each run's lane and field peak live bytes.
 fn prime31_lane_agrees<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
 ) -> Vec<(usize, usize)> {
@@ -1051,6 +1052,7 @@ fn prime31_lane_agrees<const N: usize, F: FiniteField>(
                 check_signatures: true,
                 ..(SigF4Options::default()).tuning
             },
+            small_prime_lane: false,
             workers,
             parallel_cascade,
             ..SigF4Options::default()
@@ -1201,7 +1203,7 @@ type Gf59 = PrimeFieldElement64<18_446_744_073_709_551_557>;
 type Above32 = PrimeFieldElement64<4_294_967_311>;
 
 /// #1408: the 64-bit lane's basis, targets and elements against the field route's, on design 1,
-/// design 2 and the parallel cascade, with the lane forced on every batch and the 31-bit lane off.
+/// design 2 and the parallel cascade, with the lane forced on every batch and the other two off.
 fn prime64_lane_agrees<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
     for (workers, parallel_cascade) in [(1, false), (3, false), (4, true)] {
         let options = |prime64_lane| SigF4Options {
@@ -1212,6 +1214,7 @@ fn prime64_lane_agrees<const N: usize, F: FiniteField>(system: &[MultivariatePol
                 check_signatures: true,
                 ..(SigF4Options::default()).tuning
             },
+            small_prime_lane: false,
             workers,
             parallel_cascade,
             ..SigF4Options::default()
@@ -3520,14 +3523,18 @@ fn test_lead_fall_boundary_fires_on_cyclic_and_not_on_katsura() {
     assert!(statistics.carry.is_none(), "{:?}", statistics.carry);
 }
 
-/// #1123: the lane runs only on batches with at least `lane_min_entries` entries, and every
-/// threshold returns the same basis.
+/// #1123: with the reuse rule off, the lane runs only on batches with at least `lane_min_entries`
+/// entries, and every threshold returns the same basis.
 #[test]
 fn test_lane_threshold_selects_batches_and_keeps_the_basis() {
     let system = katsura::<6, Zp32003>();
     let expected = f4(&system, GREVLEX).unwrap();
     let run = |lane_min_entries| {
         let options = SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                small_prime_lane_min_reuse: 0,
+                ..(SigF4Options::default()).tuning
+            },
             small_prime_lane: true,
             lane_min_entries,
             ..SigF4Options::default()
@@ -3549,11 +3556,11 @@ fn test_lane_threshold_selects_batches_and_keeps_the_basis() {
 }
 
 /// #1843: the small lane's reuse rule keeps it off every Noon-6 batch, whose reducers are used
-/// about once, and on some of Katsura-7's; it is off by default, and every setting returns the
-/// field route's basis at one and at two workers.
+/// about once, and on some of Katsura-7's; the default threshold is 4, and every setting returns
+/// the field route's basis at one and at two workers.
 #[test]
 fn test_small_prime_lane_reuse_rule_keeps_the_basis() {
-    assert_eq!(SigF4Options::default().small_prime_lane_min_reuse, 0);
+    assert_eq!(SigF4Options::default().small_prime_lane_min_reuse, 4);
     fn lane_batches<const N: usize>(
         system: &[MultivariatePolynomial<N, Zp32003>],
         min_reuse: u32,
@@ -3587,7 +3594,8 @@ fn test_small_prime_lane_reuse_rule_keeps_the_basis() {
     }
 }
 
-/// #1843: one constant decides the small lane's default on both option surfaces, and it is off.
+/// #1843: one constant decides the small lane's default on both option surfaces, and it is on
+/// under the rule.
 #[test]
 fn test_small_prime_lane_default_follows_one_switch() {
     use crate::grobner::{f4::F4Lanes, sigf4::SignatureTuning, F4Options};
@@ -3602,7 +3610,7 @@ fn test_small_prime_lane_default_follows_one_switch() {
     assert_eq!(SignatureTuning::SMALL_PRIME_LANE_MIN_REUSE, 4);
     let expected =
         SignatureTuning::small_prime_lane_defaults(SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT);
-    assert_eq!(expected, (false, 0));
+    assert_eq!(expected, (true, 4));
     let sig = SigF4Options::default();
     assert_eq!(
         (sig.small_prime_lane, sig.small_prime_lane_min_reuse),

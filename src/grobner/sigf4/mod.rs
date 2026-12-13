@@ -168,9 +168,9 @@ pub struct SignatureTuning {
     /// #1843: the small-prime lane's per-batch rule ([`SigF4Options::small_prime_lane`]), read as
     /// [`prime31_lane_min_reuse`](Self::prime31_lane_min_reuse) is: a batch takes the lane only
     /// when the batch before it predicts at least this many coefficient products per matrix entry
-    /// and per worker, so a run's first batch never does. `0`, the default, admits every batch the
-    /// lane's other gate (`SigF4Options::lane_min_entries`) admits. Read only when the small-prime
-    /// lane is on. Its default follows
+    /// and per worker, so a run's first batch never does. `0` admits every batch the lane's other
+    /// gate (`SigF4Options::lane_min_entries`) admits. Read only when the small-prime lane is on.
+    /// [`SMALL_PRIME_LANE_MIN_REUSE`](Self::SMALL_PRIME_LANE_MIN_REUSE) (4) by default, following
     /// [`SMALL_PRIME_LANE_BY_DEFAULT`](Self::SMALL_PRIME_LANE_BY_DEFAULT).
     pub small_prime_lane_min_reuse: u32,
     /// #1407: on a batch that reduces in the field (no lane), find each row's nonzero columns by
@@ -322,12 +322,12 @@ pub struct SignatureTuning {
 }
 
 impl SignatureTuning {
-    /// #1843: whether the small-prime lane is on at every preset, under its reuse rule. This
-    /// line is the whole default change of M43 package L: `SigF4Options::small_prime_lane`,
-    /// `F4Lanes::small_prime_lane` and
+    /// #1843: whether the small-prime lane is on at every preset, under its reuse rule. On since
+    /// M43 package L's pinned read (`docs/research/m43-l-adoption.md`).
+    /// `SigF4Options::small_prime_lane`, `F4Lanes::small_prime_lane` and
     /// [`small_prime_lane_min_reuse`](Self::small_prime_lane_min_reuse) all default through
     /// [`small_prime_lane_defaults`](Self::small_prime_lane_defaults).
-    pub const SMALL_PRIME_LANE_BY_DEFAULT: bool = false;
+    pub const SMALL_PRIME_LANE_BY_DEFAULT: bool = true;
 
     /// #1843: the reuse threshold the small-prime lane ships under, #1273's frozen value.
     pub const SMALL_PRIME_LANE_MIN_REUSE: u32 = 4;
@@ -510,10 +510,11 @@ pub struct SigF4Options {
     /// these bytes pay for over the field, and is refused, falling back to the polynomial route,
     /// past that.
     pub max_live_bytes: Option<usize>,
-    /// #945 prototype: reduce each batch in `u32` delayed-reduction lanes
-    /// ([`crate::linalg::lane`]) when the field is a prime below
-    /// [`crate::linalg::lane::MAX_LANE_PRIME`]; ignored otherwise. Every row is unchanged.
-    /// Off by default ([`SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT`]).
+    /// #945: reduce each batch in `u32` delayed-reduction lanes ([`crate::linalg::lane`]) when
+    /// the field is a prime at most [`crate::linalg::lane::MAX_LANE_PRIME`]; ignored otherwise.
+    /// Every row is unchanged. Which batches take it is
+    /// [`SignatureTuning::small_prime_lane_min_reuse`]'s rule. On by default
+    /// ([`SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT`], #1843).
     pub small_prime_lane: bool,
     /// #1123: use a lane only on a batch with at least this many entries, targets and reducers
     /// together, known before any row is converted. `0`, the default, admits every batch.

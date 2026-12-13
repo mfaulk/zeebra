@@ -237,7 +237,6 @@ mod tests {
         let lane = adaptive_small_prime_lane();
         assert_eq!(lane.reduction.graded_engine, GradedEngine::Adaptive);
         assert!(lane.lanes.small_prime_lane);
-        assert!(!F4Options::default().lanes.small_prime_lane);
 
         let order = MonomialOrder::GradedReverseLexicographic;
         let system = katsura::<6, Zp31>();
