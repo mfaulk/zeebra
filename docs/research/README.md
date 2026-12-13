@@ -394,6 +394,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Small-field MQ and MinRank against grobx and msolve (#1788)](small-field-panel.md) | #1788 | pending — proposed baseline for owner review. No score yet. |  |
 | [When does small-prime lane conversion pay? (#1948)](small-lane-traffic.md) | #1948 | rejected. Keep four predicted products per matrix entry per worker. Neither lowering the threshold to two nor forcing the lane gained 1.05× on two families. |  |
 | [The scored small-prime panel against msolve and Singular: declaration (#1351)](small-prime-panel.md) | #1351 | reference — declared panel, scoring protocol and plumbing smoke |  |
+| [#1949 Small-prime final interreduction by column occupancy](small-prime-sweep-gate.md) | #1949 | pending. A minimum of 512 entries per column selects both MinRank sweeps and avoids packing all four Noon sweeps in the census. Keep the rule opt-in until the pinned comparisons at 1, 8 and 32 workers. |  |
 | [One sort per element type: the harness's sort copies (#1546)](sort-copies.md) | #1546 | adopted — share the harness sort by element type |  |
 | [Sparse matvec throughput per field: the CPU baseline](sparse-matvec-throughput.md) |  | reference — CPU and field throughput baseline |  |
 | [What narrower sparse pivots save per 31-bit product (#1974)](sparse-product-bytes.md) | #1974 | rejected. In a one-row scatter the largest read ratio from narrowing columns is 1.143×, below the 1.2× stop rule. |  |
