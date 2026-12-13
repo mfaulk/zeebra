@@ -1,0 +1,17 @@
+
+// One solve per process. Dispatches start on the caller, never on a helper.
+use std::{sync::Mutex, time::Instant};
+static GROUPS: Mutex<Vec<(&str, Vec<(u128, u128)>)>> = Mutex::new(Vec::new());
+pub(crate) fn begin(stage: &'static str) {
+    GROUPS.lock().unwrap().push((stage, Vec::new()));
+}
+
+pub fn report() {
+    for (stage, samples) in GROUPS.lock().unwrap().iter() {
+        if samples.is_empty() { continue; }
+        let caller: u128 = samples.iter().map(|x| x.0).sum();
+        let helpers: u128 = samples.iter().map(|x| x.1).sum();
+        let last = samples.iter().map(|x| x.1).max().unwrap();
+        println!("dispatch {stage} {} {caller} {helpers} {last}", samples.len());
+    }
+}

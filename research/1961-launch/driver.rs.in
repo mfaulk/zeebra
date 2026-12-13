@@ -1,0 +1,61 @@
+use std::time::{Duration, Instant};
+use zeebra::{
+    fields::{BabyBear, Zp2147483647},
+    grobner::{
+        benchmark_systems::{bilinear, eco, BilinearSpec},
+        external::corpus,
+        sigf4::{sig_f4_reported, SigF4Options},
+    },
+    util::{sha256_hex, team},
+    FiniteField, MonomialOrder, MultivariatePolynomial,
+};
+
+const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+
+fn digest<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) -> String {
+    let mut rows = Vec::new();
+    for p in system {
+        let mut terms = p.terms().iter().map(|(m,c)| (m.exponents(), c.to_string())).collect::<Vec<_>>();
+        terms.sort();
+        rows.push(sha256_hex(format!("{terms:?}").as_bytes()));
+    }
+    sha256_hex(rows.join("").as_bytes())
+}
+
+fn run<const N: usize, F: FiniteField>(system: Vec<MultivariatePolynomial<N, F>>, workers: usize) {
+    let options = SigF4Options::default().configured(|o| {
+        o.workers = workers;
+        o.parallel_cascade = workers > 1;
+        o.measure_stages = true;
+        o.max_live_bytes = Some(9_000_000_000);
+        o.max_wall_time = Some(Duration::from_secs(420));
+    });
+    let input = digest(&system);
+    let start = Instant::now();
+    let (result, s) = sig_f4_reported(&system, ORDER, &options);
+    let ns = start.elapsed().as_nanos();
+    let basis = result.unwrap();
+    println!("solve {input} {} {ns} {}", digest(&basis), s.pairs_team_blocks);
+    team::report();
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args().collect();
+    let workers = args[2].parse().unwrap();
+    match args[1].as_str() {
+        "bilinear" => run(bilinear::<16, BabyBear>(&BilinearSpec {
+            x_variables: 4, equations: 16, affine: true, support_per_mille: 1000,
+            perturbation: 0, planted: true, seed: 1,
+        }).generators, workers),
+        "mq" => {
+            let instance = corpus::dense_mq_instance(20, 20, 2147483647, ORDER, true);
+            let names: [&str; 20] = instance.variables.iter().map(String::as_str)
+                .collect::<Vec<_>>().try_into().unwrap();
+            run::<20, Zp2147483647>(instance.system.iter()
+                .map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect(), workers)
+        }
+        "eco" => run(eco::<13, BabyBear>(), workers),
+        "small" => run(eco::<3, BabyBear>(), workers),
+        _ => panic!("unknown row"),
+    }
+}
