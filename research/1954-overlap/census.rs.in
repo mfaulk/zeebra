@@ -1,0 +1,83 @@
+        // Keep the last nonempty selection's pre-insertion prefix, even
+        // across queue keys that did not produce a matrix.
+        assert_eq!(early.len(), targets.len());
+        let prior = self.previous;
+        self.previous = self.basis.len();
+        let n = targets.len();
+        let mut at = vec![None; columns.len()];
+        let mut valid = vec![false; rows.len()];
+        let mut unchanged = 0usize;
+        let mut clean = 0usize;
+        let mut stable = 0usize;
+        let mut entries = 0usize;
+        let mut stable_entries = 0usize;
+        for (k, row) in rows.iter().enumerate() {
+            let lead = handles[k][0] as usize;
+            let m = &columns[lead];
+            if k < n {
+                if !early[k] { continue; }
+            } else {
+                assert!(at[lead].replace(k).is_none());
+                entries += handles[k].len();
+                let RowSource::Element(id) = row.source else { unreachable!() };
+                if id >= cutoff { continue; }
+                unchanged += 1;
+            }
+            let mm = mask(m);
+            if self.lead_masks[prior..].iter().enumerate().any(|(i, &lm)| {
+                !rejects(lm, mm) && divides(&self.basis[prior+i].lead, m)
+            }) { continue; }
+            if k >= n { clean += 1; }
+            // A later equal-ratio match wins. Scan in insertion order,
+            // exactly as rewriter(), without modifying the statistics.
+            let t = &row.sig;
+            let tm = mask(&t.mono);
+            let candidates = &self.by_index[t.index as usize];
+            let matches = |&(sm, id): &(u64, u32)| {
+                !rejects(sm, tm) && divides(&self.basis[id as usize].sig.mono, &t.mono)
+            };
+            if candidates.iter().rev().take_while(|x| x.1 >= cutoff).any(matches) {
+                let mut best = NONE;
+                for &candidate in candidates {
+                    let id = candidate.1;
+                    if matches(&candidate)
+                        && (best == NONE || self.newer_ratio_cmp(id, best) != Ordering::Less) {
+                        best = id;
+                    }
+                }
+                if best >= cutoff { continue; }
+            }
+            valid[k] = true;
+            if k >= n {
+                stable += 1;
+                stable_entries += handles[k].len();
+            }
+        }
+        // Follow the actual symbolic dependency graph. Once with only
+        // invalidation checks, then requiring a regular reduction per edge.
+        let walk = |regular: bool| {
+            let mut seen = vec![false; rows.len()];
+            let mut todo: Vec<_> = (0..n).filter(|&k| valid[k]).collect();
+            let mut count = 0usize;
+            let mut terms = 0usize;
+            while let Some(k) = todo.pop() {
+                for &h in &handles[k] {
+                    let Some(r) = at[h as usize] else { continue };
+                    if seen[r] || !valid[r] { continue; }
+                    if regular && rows[r].sig.cmp_in(&rows[k].sig, order) != Ordering::Less {
+                        continue;
+                    }
+                    seen[r] = true;
+                    count += 1;
+                    terms += handles[r].len();
+                    todo.push(r);
+                }
+            }
+            (count, terms)
+        };
+        let (reachable, reached_terms) = walk(false);
+        let (regular, regular_terms) = walk(true);
+        let selected = targets.iter().filter(|r| matches!(r.source, RowSource::Element(_))).count();
+        let known = early.iter().filter(|&&x| x).count();
+        let seeds = valid[..n].iter().filter(|&&x| x).count();
+        eprintln!("batch {degree} {prior} {} {pairs} {queued} {selected} {known} {seeds} {reducer_count} {unchanged} {clean} {stable} {reachable} {regular} {entries} {stable_entries} {reached_terms} {regular_terms}", self.basis.len());
