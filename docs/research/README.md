@@ -371,6 +371,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Probabilistic zero tests in a signature engine: grobx's run test, the literature, Zeebra's failure model (#1287)](signature-zero-tests.md) | #1287 | superseded by run-test-census.md for the signature Monte Carlo gate | reading and design, 2026-11-29. |
 | [Faugère's `Simplify` (reduced-row reuse across F4 batches): deferred](simplify-reducer-reuse.md) | #835 | superseded by reduced-multiple-reuse-census.md for the prototype gate |  |
 | [Reading Singular's engine: six things it does that Zeebra does not](singular-engine-notes.md) | #10 | reference — source survey with corrections and follow-ups |  |
+| [Small-field MQ and MinRank against grobx and msolve (#1788)](small-field-panel.md) | #1788 | pending — proposed baseline for owner review. No score yet. |  |
 | [When does small-prime lane conversion pay? (#1948)](small-lane-traffic.md) | #1948 | rejected. Keep four predicted products per matrix entry per worker. Neither lowering the threshold to two nor forcing the lane gained 1.05× on two families. |  |
 | [The scored small-prime panel against msolve and Singular: declaration (#1351)](small-prime-panel.md) | #1351 | reference — declared panel, scoring protocol and plumbing smoke |  |
 | [One sort per element type: the harness's sort copies (#1546)](sort-copies.md) | #1546 | adopted — share the harness sort by element type |  |
