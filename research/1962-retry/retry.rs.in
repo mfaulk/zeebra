@@ -1,0 +1,81 @@
+// Extra retry controls. Production makes the decision, then we replay its projections.
+#[allow(dead_code)]
+#[path = "../../examples/block_krylov_study.rs"]
+mod study;
+
+use rand::{rngs::StdRng, SeedableRng};
+use std::{hint::black_box, time::Instant};
+use zeebra::{
+    berlekamp_massey,
+    fields::Zp2 as F,
+    grobner::fglm::{
+        fglm_to_lex_with_options, ConversionRoute, ConversionStrategy, FglmOptions, QuotientAlgebra,
+    },
+    FiniteField, MonomialOrder, MultivariatePolynomial, Zero,
+};
+
+fn main() {
+    let order = MonomialOrder::GradedReverseLexicographic;
+    for d in 128..=159 {
+        let source: Vec<MultivariatePolynomial<2, F>> = ["x-y".to_owned(), format!("y^{d}-1")]
+            .iter()
+            .map(|p| MultivariatePolynomial::parse(p, ["x", "y"]).unwrap())
+            .collect();
+        let options = FglmOptions {
+            conversion_strategy: ConversionStrategy::Wiedemann,
+            ..FglmOptions::recommended()
+        };
+        let (lex, stats) = fglm_to_lex_with_options(&source, order, &options).unwrap();
+        let classical = FglmOptions {
+            conversion_strategy: ConversionStrategy::Classical,
+            ..options.clone()
+        };
+        assert_eq!(
+            lex,
+            fglm_to_lex_with_options(&source, order, &classical)
+                .unwrap()
+                .0
+        );
+        let attempts = stats.wiedemann_attempts;
+        let route = stats.conversion_route;
+        println!("case {d} {attempts} {route:?}");
+        if attempts == 1 {
+            continue;
+        }
+        let algebra = QuotientAlgebra::new(&source, order, &options).unwrap();
+        assert_eq!(algebra.dimension(), d);
+        let op = study::Mirror::new(algebra.operator(1));
+        let classes: Vec<Vec<_>> = [algebra.one(), algebra.variable_class(0)]
+            .into_iter()
+            .map(|v| {
+                v.into_iter()
+                    .enumerate()
+                    .filter(|(_, c)| !c.is_zero())
+                    .collect()
+            })
+            .collect();
+        let mut rng = StdRng::seed_from_u64(0x368_f61a);
+        let projections: Vec<Vec<_>> = (0..3)
+            .map(|_| (0..d).map(|_| F::random(&mut rng)).collect())
+            .collect();
+        let serial = study::serial(&op, &projections, &classes, 2 * d);
+        let pair = || study::batched(&op, &projections[1..], &classes, 2 * d);
+        assert_eq!(pair(), serial[1..]);
+        // Here y has minimal polynomial y^d - 1. Only full degree can succeed.
+        let winner = serial
+            .iter()
+            .position(|s| berlekamp_massey(&s[0]).len() == d + 1);
+        assert_eq!(winner.map_or(3, |i| i + 1), attempts);
+        assert_eq!(winner.is_some(), route == ConversionRoute::Wiedemann);
+        let scalar = || study::serial(&op, &projections[1..attempts], &classes, 2 * d);
+        for i in 0..10 {
+            for batch in [i % 2 == 0, i % 2 != 0] {
+                let start = Instant::now();
+                let result = if batch { pair() } else { scalar() };
+                let ns = start.elapsed().as_nanos();
+                black_box(result);
+                println!("sample {d} {i} {batch} {ns}");
+            }
+        }
+    }
+}

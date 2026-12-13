@@ -377,6 +377,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Wiedemann and Krylov methods: won't-do for F4, superseded deferral for FGLM](wiedemann-krylov.md) | #368 | superseded by certified-wiedemann.md for FGLM conversion |  |
 | [The Wiedemann route builds only the last operator (#1233, laptop stage)](wiedemann-last-operator.md) | #1233 | adopted — build the remaining operators only on classical fallback |  |
 | [M34 WP E: the certified-Wiedemann lex pipeline against pinned grobx's lex route (#1039, M-5)](wiedemann-pipeline-vs-grobx.md) | #1039 | reference — narrow chain-family pipeline comparison | Complete. |
+| [Should Wiedemann batch the two remaining projections? (#1962)](wiedemann-retry-batching.md) | #1962 | rejected. Neither target retries today. On a separate GF(2) panel with genuine retries, the width-two sequence sweep gives only 1.011× overall. |  |
 | [Persistent workers: dispatch is cheaper, small border batches still bind (#592)](worker-pool.md) | #592 | pending — warm dispatch premise confirmed; production integration deferred |  |
 | [Splitting the crate into a workspace: design note (#1302)](workspace-split.md) | #1302 | pending — measure the harness split before further changes |  |
 | [XL and block Wiedemann: a differently-posed problem, priced from construction](xl-block-wiedemann.md) | #668 | rejected — no build at the measured frontier |  |
