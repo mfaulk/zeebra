@@ -1,0 +1,145 @@
+use rand::{rngs::StdRng, SeedableRng};
+use std::{collections::HashSet, fs, time::{Duration, Instant}};
+use zeebra::{
+    fields::{KoalaBear, BabyBear, PrimeFieldElement64, Zp18446744073709551557 as W, Zp2147483647 as M},
+    grobner::{
+        benchmark_systems::katsura, transform::VariableOrder, planning::incidence,
+        fglm::{QuotientBasis, FglmControl, fglm_to_lex_with_control},
+        f4::{macaulay::MacaulayMatrix, symbolic::MonicBasis, BatchObserver},
+        f4_observed_reported, pairs::CriticalPair, solve_from_lex_basis, F4Options, F4Parallel,
+        FglmOptions, SolveOptions, SolveOutcome,
+    },
+    util::sha256_hex,
+    FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
+};
+type Gold = PrimeFieldElement64<18446744069414584321>;
+
+fn orders<const N: usize, F: KnownOrder>(system: &[MultivariatePolynomial<N, F>], blocks: &[usize]) -> Vec<Vec<usize>> {
+    let natural: Vec<_> = (0..N).collect();
+    let mut frequency = vec![0; N];
+    let mut graph = vec![HashSet::new(); N];
+    for p in system {
+        let scope: Vec<_> = (0..N).filter(|&i| p.terms().keys().any(|m| m.exponents()[i] != 0)).collect();
+        for &i in &scope {
+            frequency[i] += 1;
+            graph[i].extend(scope.iter().copied().filter(|&j| i != j));
+        }
+    }
+    let mut hot = natural.clone();
+    hot.sort_by_key(|&i| std::cmp::Reverse(frequency[i]));
+    let mut live = natural.clone();
+    let mut greedy = Vec::new();
+    let mut width = 0;
+    while let Some(&v) = live.iter().min_by_key(|&&i| (graph[i].len(), i)) {
+        live.retain(|&i| i != v);
+        greedy.push(v);
+        let adjacent = std::mem::take(&mut graph[v]);
+        width = width.max(adjacent.len());
+        for &i in &adjacent {
+            graph[i].remove(&v);
+            graph[i].extend(adjacent.iter().copied().filter(|&j| j != i));
+        }
+    }
+    assert_eq!(incidence(system, u64::MAX).elimination_width, Some(width));
+    assert_eq!(blocks.iter().sum::<usize>(), N);
+    let mut later = Vec::new();
+    let mut end = N;
+    for &n in blocks.iter().rev() {
+        later.extend(end-n..end);
+        end -= n;
+    }
+    vec![natural.clone(), (0..N).rev().collect(), natural, later, hot, greedy]
+}
+
+fn run<const N: usize, F: KnownOrder>(original: Vec<MultivariatePolynomial<N, F>>, blocks: &[usize]) {
+    let choices = orders(&original, blocks);
+    let arg = std::env::args().nth(2).unwrap();
+    if arg == "plan" {
+        println!("{choices:?}");
+        return;
+    }
+    let sources = &choices[arg.parse::<usize>().unwrap()];
+    let perm = VariableOrder::<N>::new("study", sources).unwrap();
+    let system = perm.apply(&original);
+    assert_eq!(perm.inverse().apply(&system), original);
+    let probe = std::array::from_fn(|i| F::new(i as u64 + 1));
+    assert_eq!(perm.recover(&perm.forward(&probe)), probe);
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let mut opts = F4Options::conventional().with_live_budget::<F>(8_000_000_000);
+    opts.parallel = F4Parallel::baseline();
+    opts.limits.max_wall_time = Some(Duration::from_secs(12));
+    let mut peak = Peak::default();
+    let start = Instant::now();
+    let (result, _) = f4_observed_reported(&system, order, &opts, &mut peak);
+    println!("basis {} {} {}", start.elapsed().as_nanos(), peak.rows, peak.cols);
+    let basis = match result {
+        Ok(b) => b,
+        Err(e) => {println!("stop basis {e:?}"); return;}
+    };
+    println!("digest {}", digest(&basis));
+    let staircase = match QuotientBasis::new(&basis, order, 20000) {
+        Ok(q) => q,
+        Err(e) => {println!("stop staircase {e:?}"); return;}
+    };
+    let leads: HashSet<_> = basis.iter().map(|p| p.leading_monomial(order)).collect();
+    let last = Monomial::univariate(N-1, 1);
+    let mut border = 0;
+    let mut missing = 0;
+    for &m in staircase.monomials() {
+        let x = m * last;
+        if staircase.index_of(&x).is_none() {
+            border += 1;
+            missing += usize::from(!leads.contains(&x));
+        }
+    }
+    println!("shape {} {border} {missing}", staircase.dimension());
+    let mut options = FglmOptions::recommended();
+    options.wiedemann_workers = 1;
+    options.max_quotient_dimension = 20000;
+    let control = FglmControl::unlimited().with_time_limit(Duration::from_secs(8));
+    let start = Instant::now();
+    let (result, stats) = fglm_to_lex_with_control(&basis, order, &options, &control);
+    println!("conversion {} {:?}", start.elapsed().as_nanos(), stats.conversion_route);
+    let lex = match result {
+        Ok(b) => b,
+        Err(e) => {println!("stop conversion {e:?}"); return;}
+    };
+    if staircase.dimension() > 3000 {println!("stop extraction dimension");return;}
+    let mut rng = StdRng::seed_from_u64(1979);
+    let start = Instant::now();
+    let result = solve_from_lex_basis(&lex, &system, &SolveOptions::default(), &mut rng);
+    let ns = start.elapsed().as_nanos();
+    let state = match result {
+        Ok((SolveOutcome::Point(p), _)) => {
+            let recovered = perm.recover(&p);
+            assert!(original.iter().all(|f| f.eval(&recovered).is_zero()));
+            "point"
+        }
+        Ok((SolveOutcome::NoBaseFieldPoint, _)) => "none",
+        Ok((SolveOutcome::Inconsistent, _)) => "unit",
+        Err(e) => {println!("stop extraction {e:?}");return;}
+    };
+    println!("extraction {ns} {state}");
+}
+
+fn main() {
+    let name = std::env::args().nth(1).unwrap();
+    match name.as_str() {
+        "k2" => run(fixture::<20,_>(&name, KoalaBear::new), &[2,1,1,16]),
+        "k3" => run(fixture::<21,_>(&name, KoalaBear::new), &[2,1,1,1,16]),
+        "g2" => run(fixture::<11,_>(&name, Gold::new), &[1,1,1,8]),
+        "g3" => run(fixture::<12,_>(&name, Gold::new), &[1,1,1,1,8]),
+        "m7" => run(fixture::<7,_>(&name, W::new), &[1;7]),
+        "m8" => run(fixture::<8,_>(&name, W::new), &[1;8]),
+        "m9" => run(fixture::<9,_>(&name, W::new), &[1;9]),
+        "katsura" => run(katsura::<8,M>(), &[8]),
+        "mq" => run(full_mq::<8,M>(0), &[8]),
+        "air" => {
+            let (vars, p, eq) = msolve(&fs::read_to_string("../data/chain1.ms").unwrap());
+            assert_eq!((vars.len(), p), (314, 2013265921));
+            let names = std::array::from_fn(|i| vars[i].as_str());
+            run::<314,BabyBear>(eq.iter().map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect(), &[16,298]);
+        }
+        _ => panic!(),
+    }
+}
