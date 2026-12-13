@@ -15,8 +15,13 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `5bc0aab1256c` | m43-a-conversion | dev | 2 | 2 | 0 | 11.7 | 0–0 |
 | `1804c4a25f61` | m43-a-poseidon | dev | 9 | 8 | 0 | 38.5 | 0–0 |
 | `ae92de1b3177` | m43-a-w1-comparands | dev | 10 | 10 | 0 | 39.2 | 0–1 |
+| `f0a428a65178` | m43-a-air-1 | dev | 1 | 1 | 0 | 0.1 | 2–2 |
+| `b7110f065937` | m43-a-air-z | dev | 4 | 4 | 0 | 0.8 | 0–2 |
+| `4aaf26f976ae` | m43-a-air-g | dev | 4 | 0 | 0 | 0.4 | 0–2 |
+| `8a34bb917fcf` | m43-a-guard-e31 | dev | 26 | 26 | 0 | 4.7 | 0–2 |
+| `9a9191db763f` | m43-a-guard-e64 | dev | 22 | 22 | 0 | 2.7 | 0–2 |
 
-Child wall in all: 4.37 hours.
+Child wall in all: 4.52 hours.
 
 ## 1. Library call, seconds
 
@@ -44,6 +49,10 @@ Median of the clean completed attempts; a cell with none shows what its attempts
 | goldilocks/poseidon2-rf2-rp3-s0 | zeebra | – | 306.4¹ | 171.7¹ | 112.7¹ | 7.6 |
 | goldilocks/poseidon2-rf2-rp3-s0 | grobx | – | 457.3¹ | 314.1¹ | 368.1¹ | 3.2 |
 | goldilocks/poseidon2-rf2-rp3-s0 | msolve | – | refused (characteristic<2147483648) | – | – | – |
+| babybear/poseidon2-air-chain-1 | zeebra | – | – | 2.0 | 2.0¹ | 2.4 |
+| babybear/poseidon2-air-chain-1 | grobx | – | error | error | – | – |
+| babybear/poseidon2-air-chain-2 | zeebra | – | – | 12.0¹ | 12.8¹ | 8.8 |
+| babybear/poseidon2-air-chain-2 | grobx | – | error | error | – | – |
 
 ## 2. S32: the 32-worker call over the 8-worker call
 
@@ -58,6 +67,8 @@ Paired by repetition inside one job where both cells have two or more, with the 
 | babybear/bilinear-4x12-s1 | 0.82 [0.80, 0.83] (3) | 1.27ᵐ | 0.69 [0.69, 0.71] (3) | 0.86 | 0.99 | 1.60 | 0.49 |
 | goldilocks/mq-full-13-s0 | 0.33 [0.32, 0.33] (3) | 0.85 [0.82, 0.85] (3) | – | 0.53 | 0.67 | – | 0.15 |
 | goldilocks/poseidon2-rf2-rp3-s0 | 0.37ᵐ | 0.81ᵐ | – | 0.56 | 0.69 | – | – |
+| babybear/poseidon2-air-chain-1 | – | – | – | – | – | – | – |
+| babybear/poseidon2-air-chain-2 | – | – | – | – | – | – | – |
 
 ## 3. W at equal counts: Zeebra ÷ comparand
 
@@ -156,6 +167,8 @@ The attempt cgroup's peak of the timing record, the largest over a cell's clean 
 | babybear/bilinear-4x12-s1 | 0.9 | 1.2 | 1.2 | 1.3 | Signature | 32 |
 | goldilocks/mq-full-13-s0 | 2.8 | 2.8 | 2.8 | 2.8 | Signature | 32 |
 | goldilocks/poseidon2-rf2-rp3-s0 | – | 7.5 | 7.6 | 7.6 | Shipping(SparseHighDegree) | 32 |
+| babybear/poseidon2-air-chain-1 | – | – | 2.4 | 2.4 | Shipping(SparseCubic) | 32 |
+| babybear/poseidon2-air-chain-2 | – | – | 8.8 | 8.8 | Shipping(SparseCubic) | 32 |
 
 ## 6. The point task at D = 16,807 (`zeebra-point`), seconds
 
@@ -164,7 +177,36 @@ The attempt cgroup's peak of the timing record, the largest over a cell's clean 
 | goldilocks/pt-poseidon2-rf2-rp3-s0 | 16 | complete | 377.6 | 170.2 | 1.8 | 131.6 | 71.1 | 2.6 | 0.0 | 7.6 |
 | goldilocks/pt-poseidon2-rf2-rp3-s0 | 32 | complete | 325.7 | 111.1 | 1.8 | 135.7 | 74.1 | 2.6 | 0.0 | 7.6 |
 
+## 7. M40's guard rows at Z0 (`zeebra-guard`), seconds
+
+| Row | 1 | 8 | Peak GiB |
+|---|--:|--:|--:|
+| babybear/eco-12 | 0.627¹ | 0.409¹ | 0.1 |
+| babybear/eco-13 | 3.517¹ | 2.001¹ | 0.3 |
+| babybear/eco-14 | 24.028¹ | 11.902¹ | 1.0 |
+| babybear/gen-chandrasekhar-h-11 | 0.544¹ | 0.347¹ | 0.1 |
+| babybear/gen-chandrasekhar-h-12 | 2.240¹ | 1.440¹ | 0.4 |
+| babybear/gen-chandrasekhar-h-13 | 10.908¹ | 6.692¹ | 1.4 |
+| babybear/gen-chandrasekhar-h-14 | 54.956¹ | 34.458¹ | 5.1 |
+| babybear/katsura-12 | 0.949¹ | 0.374¹ | 0.2 |
+| babybear/katsura-13 | 5.568¹ | 1.691¹ | 0.8 |
+| babybear/mq-full-11-s0 | 0.910¹ | 0.239¹ | 0.2 |
+| babybear/mq-full-12-s0 | 6.254¹ | 1.261¹ | 0.6 |
+| babybear/noon-9 | 0.841¹ | 0.664¹ | 0.2 |
+| babybear/noon-10 | 6.118¹ | 4.390¹ | 1.5 |
+| w59/eco-12 | 1.258¹ | 0.515¹ | 0.1 |
+| w59/eco-13 | 8.385¹ | 2.993¹ | 0.3 |
+| w59/gen-chandrasekhar-h-11 | 0.781¹ | 0.364¹ | 0.1 |
+| w59/gen-chandrasekhar-h-12 | 3.697¹ | 1.498¹ | 0.4 |
+| w59/gen-chandrasekhar-h-13 | 19.576¹ | 7.319¹ | 1.6 |
+| w59/katsura-12 | 2.445¹ | 0.545¹ | 0.2 |
+| w59/katsura-13 | 18.689¹ | 3.183¹ | 0.9 |
+| w59/mq-full-11-s0 | 2.782¹ | 0.464¹ | 0.2 |
+| w59/mq-full-12-s0 | 18.991¹ | 2.820¹ | 0.7 |
+| w59/noon-9 | 0.888¹ | 0.679¹ | 0.3 |
+| w59/noon-10 | 6.399¹ | 4.603¹ | 1.7 |
+
 ## 8. Basis digests
 
-8 rows have a digest; 8 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
+34 rows have a digest; 34 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
 
