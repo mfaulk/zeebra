@@ -1,0 +1,37 @@
+        if trace {
+            use std::collections::BTreeSet;
+            assert!(options.pairs.criteria.gebauer_moller);
+            let mut digest = crate::util::Sha256::new();
+            let mut actual = BTreeSet::new();
+            let mut internal = 0;
+            for (left, right) in pending.snapshot().0 {
+                digest.update(&left.to_le_bytes());
+                digest.update(&right.to_le_bytes());
+                if left >= frozen {
+                    internal += 1;
+                } else if right >= frozen {
+                    actual.insert((left, right));
+                }
+            }
+            // Reuse the shipping criteria with exactly one new lead. B can
+            // remove old pairs but cannot affect this insertion's M/F filter.
+            let mut independent = BTreeSet::new();
+            let mut prefix = leads[..frozen].to_vec();
+            for right in frozen..leads.len() {
+                prefix.push(leads[right]);
+                let mut shadow = PairQueue::new();
+                shadow.push_pairs_from_leads(&prefix, frozen, &options.pairs.criteria,
+                                             &mut CriterionCounts::default());
+                for (left, r) in shadow.snapshot().0 {
+                    assert_eq!(r, frozen);
+                    independent.insert((left, right));
+                }
+                prefix.pop();
+            }
+            let added = leads.len() - frozen;
+            let lost = independent.difference(&actual).count();
+            let gained = actual.difference(&independent).count();
+            assert!(added > 1 || lost + gained == 0);
+            eprintln!("update {degree} {frozen} {added} {} {} {lost} {gained} {internal} {}",
+                independent.len(), actual.len(), digest.hex());
+        }
