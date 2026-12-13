@@ -4,6 +4,7 @@ use rand::{rngs::StdRng, SeedableRng};
 
 use super::{
     checkpoint::{Krylov, Session},
+    product_team::Products,
     shape::shape_relations_vanish_controlled,
     ConversionStrategy, DenseOperatorRule, FglmControl, FglmError, FglmOptions, FglmStage,
     FglmStatistics, OperatorConstruction, QuotientAlgebra, SAFE_POINT_STRIDE,
@@ -139,40 +140,52 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
             F::random(&mut rng);
         }
     }
-    for attempt in stats.wiedemann_attempts..MAX_ATTEMPTS {
-        control.poll(FglmStage::Wiedemann)?;
-        stats.wiedemann_attempts += 1;
-        let projection: Vec<F> = (0..d).map(|_| F::random(&mut rng)).collect();
-        let (start, krylov) = match resume {
-            Some(checkpoint) if checkpoint.attempt == attempt => {
-                (checkpoint.step, checkpoint.krylov.clone())
-            }
-            _ => (0, Krylov::new::<N>(projection)),
-        };
-        match reconstruct(
-            algebra,
-            start,
-            krylov,
-            options.measure_stages,
-            options.wiedemann_workers,
-            control,
-            stats,
-            session.as_deref_mut(),
-        )? {
-            Ok(basis) => {
-                stats.conversion_route = ConversionRoute::Wiedemann;
-                stats.wiedemann_fallback = None;
-                return Ok(Some(basis));
-            }
-            Err(rejection) => {
-                stats.wiedemann_fallback = Some(rejection.reason);
-                if !rejection.retry {
-                    break;
+    let operator = algebra.operator(N - 1);
+    let cells = operator.stored_cells() + operator.standard_columns();
+    let workers = match control.parked_cells {
+        None => product_workers(options.wiedemann_workers, cells),
+        Some(gate) => options
+            .wiedemann_workers
+            .min(crate::grobner::f4::options::available_parallelism())
+            .min(cells / gate)
+            .max(1),
+    };
+    Products::new(operator, workers).run(control.parked_cells.is_some(), |products| {
+        for attempt in stats.wiedemann_attempts..MAX_ATTEMPTS {
+            control.poll(FglmStage::Wiedemann)?;
+            stats.wiedemann_attempts += 1;
+            let projection: Vec<F> = (0..d).map(|_| F::random(&mut rng)).collect();
+            let (start, krylov) = match resume {
+                Some(checkpoint) if checkpoint.attempt == attempt => {
+                    (checkpoint.step, checkpoint.krylov.clone())
+                }
+                _ => (0, Krylov::new::<N>(projection)),
+            };
+            match reconstruct(
+                algebra,
+                start,
+                krylov,
+                options.measure_stages,
+                products,
+                control,
+                stats,
+                session.as_deref_mut(),
+            )? {
+                Ok(basis) => {
+                    stats.conversion_route = ConversionRoute::Wiedemann;
+                    stats.wiedemann_fallback = None;
+                    return Ok(Some(basis));
+                }
+                Err(rejection) => {
+                    stats.wiedemann_fallback = Some(rejection.reason);
+                    if !rejection.retry {
+                        break;
+                    }
                 }
             }
         }
-    }
-    Ok(None)
+        Ok(None)
+    })
 }
 
 /// Whether [`DenseOperatorRule::OperationCount`] declines a last operator of `cells` stored cells
@@ -253,14 +266,14 @@ type Attempt<const N: usize, F> =
     Result<Result<Vec<MultivariatePolynomial<N, F>>, Rejection>, FglmError>;
 
 /// The attempt from Krylov step `start`, where `krylov` holds the sequence's first `start` terms.
-/// Its products run on a team of up to `workers` (#1779).
+/// Its products run on the conversion team (#1779).
 #[allow(clippy::too_many_arguments)]
 fn reconstruct<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
     start: usize,
     mut krylov: Krylov<F>,
     measured: bool,
-    workers: usize,
+    products: &Products<'_, F>,
     control: &FglmControl<'_>,
     stats: &mut FglmStatistics,
     mut session: Option<&mut Session<'_, N, F>>,
@@ -280,8 +293,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
         })
         .collect();
     let cells = operator.stored_cells() + operator.standard_columns();
-    let members = product_workers(workers, cells);
-    let blocks = operator.transpose_blocks(members);
+
     let mut checkpoint = FIRST_CHECKPOINT;
     let checkpoint_limit = checkpoint_limit(d, cells);
     // A resumed sequence has passed every early-stop checkpoint up to its length.
@@ -323,7 +335,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
             stats.timings.scalar_sequence += clock.lap();
             let candidate = stable_prefix_recurrence(&krylov.sequence, d, &krylov.tested, stats);
             let closed = match &candidate {
-                Some(p) => annihilates_one(algebra, p, members, control, stats)?,
+                Some(p) => annihilates_one(algebra, p, products, control, stats)?,
                 None => false,
             };
             stats.timings.scalar_reconstruction += clock.lap();
@@ -338,7 +350,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
             }
         }
         if k + 1 < 2 * d {
-            krylov.projection = operator.apply_transpose_on(&krylov.projection, &blocks);
+            krylov.projection = products.transpose(&krylov.projection);
             stats.wiedemann_products += 1;
         }
     }
@@ -358,7 +370,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
         // The recurrence of u·T^k·1 divides the minimal polynomial of 1 under T. If it
         // annihilates 1, then dim K[T]·1 = deg p < D and no projection can do better.
         let closed = if p.len() <= d {
-            annihilates_one(algebra, &p, members, control, stats)
+            annihilates_one(algebra, &p, products, control, stats)
         } else {
             Ok(false)
         };
@@ -397,7 +409,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
     let certified = if use_moments {
         certify_moments(d, &result, &sequence, &moments, control)
     } else {
-        certify(algebra, &result, control, members)
+        certify(algebra, &result, control, products)
     };
     stats.timings.scalar_certificate += clock.lap();
     if !certified? {
@@ -498,15 +510,14 @@ fn stable_prefix_recurrence<F: FiniteField>(
 /// Whether `p(T)·1 = 0` for the last operator `T`, by Horner's rule in `deg p` products.
 ///
 /// The zero projection's recurrence `p = 1` is never closed, since `1 ≠ 0` in a nonzero quotient.
-/// The products run on a team of up to `workers` (#1828).
+/// The products run on the conversion team (#1828).
 fn annihilates_one<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
     p: &[F],
-    workers: usize,
+    products: &Products<'_, F>,
     control: &FglmControl<'_>,
     stats: &mut FglmStatistics,
 ) -> Result<bool, FglmError> {
-    let operator = algebra.operator(N - 1);
     let one = algebra.one();
     let Some((&lead, rest)) = p.split_last() else {
         return Ok(false);
@@ -516,7 +527,7 @@ fn annihilates_one<const N: usize, F: FiniteField>(
         if i.is_multiple_of(SAFE_POINT_STRIDE) {
             control.poll(FglmStage::Wiedemann)?;
         }
-        w = operator.apply_on(&w, workers);
+        w = products.forward(&w);
         stats.wiedemann_products += 1;
         if !c.is_zero() {
             for (slot, x) in w.iter_mut().zip(&one) {
@@ -637,12 +648,12 @@ fn certify_moments<const N: usize, F: FiniteField>(
 }
 
 /// Membership plus these leading monomials gives the source quotient dimension, proving a basis.
-/// The membership test's products run on a team of up to `workers`, as the sequence's do (#1828).
+/// The membership test's products run on the conversion team, as the sequence's do (#1828).
 fn certify<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
     basis: &[MultivariatePolynomial<N, F>],
     control: &FglmControl<'_>,
-    workers: usize,
+    products: &Products<'_, F>,
 ) -> Result<bool, FglmError> {
     if !has_shape(basis, algebra.dimension()) {
         return Ok(false);
@@ -653,7 +664,7 @@ fn certify<const N: usize, F: FiniteField>(
         N - 1,
         control,
         FglmStage::Wiedemann,
-        workers,
+        products,
     )
 }
 
@@ -755,7 +766,7 @@ mod tests {
             0,
             Krylov::new::<2>(vec![F::one(), F::new(2), F::new(3)]),
             false,
-            1,
+            &super::Products::new(algebra.operator(1), 1),
             &FglmControl::unlimited(),
             &mut FglmStatistics::default(),
             None,
@@ -771,19 +782,25 @@ mod tests {
                 v
             },
             &unlimited,
-            1
+            &super::Products::new(algebra.operator(1), 1)
         )
         .unwrap());
         let constant = MultivariatePolynomial::parse("1", ["x", "y"]).unwrap();
         result[0] = &result[0] + &constant;
         result.reverse();
-        assert!(!certify(&algebra, &result, &unlimited, 1).unwrap());
+        assert!(!certify(
+            &algebra,
+            &result,
+            &unlimited,
+            &super::Products::new(algebra.operator(1), 1)
+        )
+        .unwrap());
         assert!(reconstruct(
             &algebra,
             0,
             Krylov::new::<2>(vec![F::zero(); 3]),
             false,
-            1,
+            &super::Products::new(algebra.operator(1), 1),
             &unlimited,
             &mut FglmStatistics::default(),
             None,
@@ -807,7 +824,16 @@ mod tests {
             ("y^3-1", "2*x-2*y", false),
         ] {
             let basis = [p, q].map(|s| MultivariatePolynomial::parse(s, ["x", "y"]).unwrap());
-            assert_eq!(certify(&algebra, &basis, &control, 1).unwrap(), valid);
+            assert_eq!(
+                certify(
+                    &algebra,
+                    &basis,
+                    &control,
+                    &super::Products::new(algebra.operator(1), 1)
+                )
+                .unwrap(),
+                valid
+            );
             assert_eq!(
                 certify_moments(3, &basis, &sequence, &moments, &control).unwrap(),
                 valid
@@ -830,7 +856,7 @@ mod tests {
                 6,
                 state.clone(),
                 false,
-                1,
+                &super::Products::new(algebra.operator(1), 1),
                 &control,
                 &mut FglmStatistics::default(),
                 None,
@@ -857,6 +883,10 @@ mod tests {
             };
             let expected = run(FglmControl::unlimited());
             assert_eq!(expected.0.is_some(), algebra.dimension() == 3);
+            assert_eq!(
+                run(FglmControl::unlimited().with_parked_products(1)),
+                expected
+            );
             assert_eq!(
                 run(FglmControl::unlimited().with_moment_certificate()),
                 expected
@@ -885,7 +915,7 @@ mod tests {
             0,
             Krylov::new::<2>(vec![F::one(), F::new(2), F::new(3), F::new(5)]),
             false,
-            1,
+            &super::Products::new(algebra.operator(1), 1),
             &FglmControl::unlimited(),
             &mut stats,
             None,
@@ -931,7 +961,7 @@ mod tests {
             0,
             Krylov::new::<2>(projection),
             false,
-            1,
+            &super::Products::new(algebra.operator(1), 1),
             &FglmControl::unlimited(),
             &mut stats,
             None,
@@ -1120,6 +1150,24 @@ mod tests {
                 );
             }
         }
+        for (workers, gate) in [(1, 1), (2, 1), (3, 1), (8, usize::MAX)] {
+            let census = Census::arm(std::time::Duration::ZERO);
+            let (result, stats) = crate::grobner::fglm::fglm_to_lex_with_control(
+                &source,
+                order,
+                &options.with_wiedemann_workers(workers),
+                &FglmControl::unlimited().with_parked_products(gate),
+            );
+            assert_eq!(result.unwrap(), serial);
+            assert_eq!(stats, serial_stats);
+            let expected = if gate == 1 {
+                workers.min(available_parallelism()) - 1
+            } else {
+                0
+            };
+            assert_eq!(census.spawned(), expected);
+            assert_eq!(census.live(), 0);
+        }
         let (lex, stats, spawned) = run(16, super::CELLS_PER_WORKER);
         assert_eq!((lex, stats, spawned), (serial, serial_stats, 0));
     }
@@ -1194,8 +1242,20 @@ mod tests {
         for workers in [1, 2, 4, 8] {
             let blocks = operator.transpose_blocks(workers);
             let census = Census::arm(std::time::Duration::ZERO);
-            assert!(certify(&algebra, &basis, &unlimited, workers).unwrap());
-            assert!(!certify(&algebra, &tampered, &unlimited, workers).unwrap());
+            assert!(certify(
+                &algebra,
+                &basis,
+                &unlimited,
+                &super::Products::new(operator, workers)
+            )
+            .unwrap());
+            assert!(!certify(
+                &algebra,
+                &tampered,
+                &unlimited,
+                &super::Products::new(operator, workers)
+            )
+            .unwrap());
             assert_eq!(census.spawned(), 2 * 150 * (blocks.len() - 1), "{workers}");
         }
     }
@@ -1214,7 +1274,7 @@ mod tests {
             0,
             Krylov::new::<2>(vec![F::one(); 3]),
             false,
-            1,
+            &super::Products::new(algebra.operator(1), 1),
             &FglmControl::unlimited(),
             &mut stats,
             None,
@@ -1230,7 +1290,7 @@ mod tests {
             0,
             Krylov::new::<2>(vec![F::zero(); 3]),
             false,
-            1,
+            &super::Products::new(algebra.operator(1), 1),
             &FglmControl::unlimited(),
             &mut FglmStatistics::default(),
             None,

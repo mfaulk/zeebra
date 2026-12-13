@@ -12,7 +12,7 @@
 //!     [--no-column-scan] [--syzygy-levels] [--narrow-columns] [--pairs-team|--no-pairs-team]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
-//!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N] [--moment-certificate]
+//!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N] [--parked-products CELLS] [--moment-certificate]
 //!     [--dependence-workers N]
 //!     [--border-ceiling SIZE] [--conversion adaptive|classical|wiedemann]
 //!     [--column-basis] [--id-terms|--no-id-terms]
@@ -214,6 +214,7 @@
 //! border batch's closure takes the same bytes at 16 an entry, in place of its fixed counts.
 //! `--wiedemann-workers N` (#1779, M42 package S) sets `FglmOptions::wiedemann_workers`, the
 //! team the Wiedemann route's products are shared across; the library's default (16) without it.
+//! `--parked-products CELLS` opts into reusing a team with at least CELLS per member (#1969).
 //! `--dependence-workers N` sets `FglmOptions::dependence_workers`, the same for the classical
 //! walk's dependence stage; default 1, off.
 //! `--border-ceiling SIZE` (#1778, opt-in) then replaces the border batch's limits with those
@@ -358,6 +359,7 @@ struct Args {
     conversion_bytes: Option<usize>,
     /// `--wiedemann-workers`; 1 keeps the scalar sequence on the calling thread.
     wiedemann_workers: usize,
+    parked_products: Option<usize>,
     moment_certificate: bool,
     /// `--dependence-workers`; 1 keeps the dependence stage on the calling thread.
     dependence_workers: usize,
@@ -469,6 +471,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         memory_ceiling: None,
         conversion_dimension: None,
         conversion_bytes: None,
+        parked_products: None,
         moment_certificate: false,
         wiedemann_workers: FglmOptions::default().wiedemann_workers,
         dependence_workers: 1,
@@ -586,6 +589,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--dependence-workers" => {
                 a.dependence_workers = value()?.parse().map_err(|_| "--dependence-workers")?
+            }
+            "--parked-products" => {
+                a.parked_products = Some(value()?.parse().map_err(|_| "--parked-products")?)
             }
             "--moment-certificate" => a.moment_certificate = true,
             "--wiedemann-workers" => {
@@ -1750,6 +1756,11 @@ fn finish_task<const N: usize, F: KnownOrder>(
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, String> {
     let clock = Instant::now();
     let control = FglmControl::unlimited().with_time_limit(args.wall.saturating_sub(spent));
+    let control = if let Some(cells) = args.parked_products {
+        control.with_parked_products(cells)
+    } else {
+        control
+    };
     let control = if args.moment_certificate {
         control.with_moment_certificate()
     } else {
@@ -2444,6 +2455,18 @@ mod tests {
             .collect();
         raw.extend(extra.iter().map(|s| s.to_string()));
         parse_args(&raw)
+    }
+
+    #[test]
+    fn parked_products_require_an_explicit_cell_gate() {
+        assert_eq!(args(&[]).unwrap().parked_products, None);
+        assert_eq!(
+            args(&["--parked-products", "25000"])
+                .unwrap()
+                .parked_products,
+            Some(25000)
+        );
+        assert!(args(&["--parked-products", "bad"]).is_err());
     }
 
     /// #1937: `--no-reducer-support-mask` reaches the options of every conventional arm, and the
@@ -3964,6 +3987,7 @@ mod tests {
                     memory_ceiling: None,
                     conversion_dimension: None,
                     conversion_bytes: None,
+                    parked_products: None,
                     moment_certificate: false,
                     wiedemann_workers: FglmOptions::default().wiedemann_workers,
                     dependence_workers: 1,

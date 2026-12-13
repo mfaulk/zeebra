@@ -20,6 +20,7 @@ mod incremental_span;
 mod module_census;
 mod multiplication;
 mod options;
+mod product_team;
 mod quotient_algebra;
 mod quotient_basis;
 pub mod shape;
