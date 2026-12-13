@@ -478,37 +478,6 @@ mod tests {
         assert_routes_agree("4", &["x + 1", "y^2"], vars);
     }
 
-    // The interreduction loop returns the same basis whichever route reduces its elements, on
-    // inputs whose reductions take many steps against many divisors.
-    #[test]
-    fn test_interreduction_is_route_independent() {
-        use crate::grobner::{
-            benchmark_systems::{cyclic, katsura},
-            interreduce_with_route_for_benchmark,
-        };
-        type F = crate::fields::Zp2147483647;
-        fn check<const N: usize>(system: Vec<MultivariatePolynomial<N, F>>) {
-            for order in ALL_ORDERS {
-                assert_eq!(
-                    interreduce_with_route_for_benchmark(
-                        system.clone(),
-                        order,
-                        DivisionRoute::Heap
-                    ),
-                    interreduce_with_route_for_benchmark(
-                        system.clone(),
-                        order,
-                        DivisionRoute::Merge
-                    ),
-                    "{}",
-                    order.name()
-                );
-            }
-        }
-        check(katsura::<5, F>());
-        check(cyclic::<5, F>());
-    }
-
     // One divisor: with a tail, without one, equal to the dividend, dividing nothing, non-monic.
     #[test]
     fn test_heap_divides_by_one_divisor() {

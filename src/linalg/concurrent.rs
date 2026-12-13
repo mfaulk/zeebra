@@ -863,7 +863,7 @@ mod tests {
     use super::*;
     use crate::{
         fields::{Bn254Fr, Zp13, Zp2},
-        linalg::sparse::reduced_row_echelon,
+        test_support::matrix::canonical,
         One,
     };
     use std::sync::Barrier;
@@ -880,18 +880,6 @@ mod tests {
                 SparseRow::new(&[(2, F::ONE), (3, F::ONE)]),
             ],
         )
-    }
-
-    fn canonical<F: FiniteField>(mut matrix: SparseMatrix<F>) -> Vec<SparseRow<F>> {
-        reduced_row_echelon(&mut matrix);
-        let mut rows: Vec<_> = matrix
-            .rows()
-            .iter()
-            .filter(|row| !row.is_zero())
-            .cloned()
-            .collect();
-        rows.sort_by_key(SparseRow::leading_column);
-        rows
     }
 
     // Static and dynamic schedules preserve full row spaces, inherited rows and worker counts across fields.
@@ -1171,54 +1159,6 @@ mod tests {
                     0,
                     &Config {
                         workers: 4,
-                        schedule,
-                        ..Config::default()
-                    },
-                    &AtomicBool::new(false),
-                )
-                .unwrap();
-                assert_eq!(canonical(matrix), expected);
-            }
-        }
-    }
-
-    // A digest-pinned live F4 matrix preserves its complete row space under every measured worker count.
-    #[test]
-    fn captured_corpus_row_space() {
-        use crate::{
-            fields::Mersenne31,
-            grobner::{
-                benchmark_systems::katsura,
-                f4::{
-                    matrix_corpus::{capture_matrix, corpus, BatchSelector},
-                    F4Options,
-                },
-            },
-            MonomialOrder,
-        };
-        let label = "katsura-7/grevlex/m31/default";
-        let mut captured = capture_matrix(
-            label,
-            &katsura::<7, Mersenne31>(),
-            MonomialOrder::GradedReverseLexicographic,
-            &F4Options::default(),
-            BatchSelector::Prefix(4),
-        )
-        .unwrap();
-        let specs = corpus();
-        let spec = specs.iter().find(|spec| spec.label == label).unwrap();
-        assert_eq!(captured.fingerprint, spec.fingerprint);
-        let split = captured.matrix.partition_reducers_first();
-        let input = captured.matrix.matrix().clone();
-        let expected = canonical(input.clone());
-        for workers in [1, 2, 4, 8, 16, 32, 64] {
-            for schedule in [Schedule::Static, Schedule::Dynamic] {
-                let mut matrix = input.clone();
-                reduce(
-                    &mut matrix,
-                    split,
-                    &Config {
-                        workers,
                         schedule,
                         ..Config::default()
                     },

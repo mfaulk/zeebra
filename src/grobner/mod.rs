@@ -136,6 +136,8 @@ pub use step_checkpoint::{
 
 #[cfg(test)]
 mod tests {
+    mod core;
+
     use rand::{prelude::StdRng, SeedableRng};
 
     use crate::{

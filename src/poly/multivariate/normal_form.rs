@@ -248,7 +248,7 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
     /// # Guarantee
     ///
     /// If `basis` is a Gröbner basis of `I` under `order` — see
-    /// [`leading_monomials_are_pairwise_coprime`](crate::grobner::leading_monomials_are_pairwise_coprime)
+    /// `leading_monomials_are_pairwise_coprime`
     /// for a sufficient certificate that costs no reduction — then the result is *the* normal form
     /// of `self` modulo `I`: independent of the order the basis is given in, zero exactly when
     /// `self ∈ I`, and `F`-linear in `self`. If `basis` is not a Gröbner basis the result is still

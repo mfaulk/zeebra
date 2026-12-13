@@ -136,10 +136,11 @@ case "$1" in
         cargo test --features research-work --example parallel_forward_study
         cargo test --features research-work --example small_prime_work
         cargo test --features research-work --lib dispatch_tests
-        cargo test --features research-work --lib linalg::work
+        cargo test --features research-work --lib -- linalg::work grobner::tests::core::work
         cargo test --features research-work --test gcd_profile
         cargo test --features research-work --lib gcd_profile
-        cargo test --features research-work --lib linalg::concurrent
+        cargo test --features research-work --lib -- linalg::concurrent \
+            grobner::tests::core::matrices::captured_corpus_row_space
         cargo test --features research-work --lib linalg::selective
         cargo test --features research-work --example mq10_profile
         ;;

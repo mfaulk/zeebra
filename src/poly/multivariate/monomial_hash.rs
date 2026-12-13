@@ -123,114 +123,10 @@ impl BuildHasher for BuildMonomialHasher {
 mod tests {
     use super::{BuildMonomialHasher, MonomialMap, MonomialSet};
     use crate::{
-        fields::Zp2147483647 as F,
-        grobner::{benchmark_systems::katsura, f4},
-        poly::{Monomial, MonomialOrder, MultivariatePolynomial},
+        test_support::hash_spread::{assert_spreads_like_a_uniform_hash, hash_of},
+        Monomial,
     };
     use std::hash::BuildHasher;
-
-    fn hash_of<const N: usize>(monomial: &Monomial<N>) -> u64 {
-        BuildMonomialHasher.hash_one(monomial)
-    }
-
-    /// The occupied-bucket count and the longest bucket load, for a table sized as `hashbrown`
-    /// would size one holding these keys, with the number of buckets a uniform hash would be
-    /// expected to occupy.
-    ///
-    /// The expectation is analytic rather than measured against `RandomState`. SipHash is seeded
-    /// per process, so its own bucket count moves from run to run and an assertion against it is a
-    /// random assertion: on a 35-monomial support it read 22 buckets against 26 one run and passed
-    /// the next.
-    fn bucket_profile(hashes: &[u64]) -> (usize, usize, f64) {
-        let capacity = (hashes.len() * 8 / 7 + 1).next_power_of_two();
-        let mut loads = vec![0usize; capacity];
-        for hash in hashes {
-            loads[(*hash as usize) & (capacity - 1)] += 1;
-        }
-        let expected =
-            capacity as f64 * (1.0 - (1.0 - 1.0 / capacity as f64).powi(hashes.len() as i32));
-        (
-            loads.iter().filter(|load| **load > 0).count(),
-            loads.iter().copied().max().unwrap_or(0),
-            expected,
-        )
-    }
-
-    /// The deepest bucket tolerated. A uniform hash's worst bucket at these table loads is around
-    /// five and has been observed at seven; what this catches is the hash without its finalizer,
-    /// whose low bits barely move and which clusters by orders of magnitude, not by a slot.
-    const MAX_BUCKET_LOAD: usize = 10;
-
-    /// No full-width collisions, bucket occupancy within a tenth of a uniform hash's expectation,
-    /// and no bucket deeper than [`MAX_BUCKET_LOAD`].
-    fn assert_spreads_like_a_uniform_hash<const N: usize>(support: &[Monomial<N>], what: &str) {
-        let hashes: Vec<u64> = support.iter().map(hash_of).collect();
-        assert_eq!(
-            hashes
-                .iter()
-                .copied()
-                .collect::<std::collections::HashSet<u64>>()
-                .len(),
-            support.len(),
-            "{what}: full-width hash collision over {} monomials",
-            support.len()
-        );
-
-        let (occupied, longest, expected) = bucket_profile(&hashes);
-        assert!(
-            occupied as f64 >= 0.9 * expected,
-            "{what}: {occupied} buckets occupied of the {expected:.0} a uniform hash would fill"
-        );
-        assert!(
-            longest <= MAX_BUCKET_LOAD,
-            "{what}: longest bucket {longest}, above {MAX_BUCKET_LOAD}"
-        );
-    }
-
-    /// Real monomial keys at the scale the maps see them: the supports of katsura-4 and katsura-5
-    /// Gröbner bases under all three orders, together with the supports of the pairwise products of
-    /// each basis — which is what a multiply accumulator is keyed by, and where the keys stop being
-    /// a few dozen.
-    fn real_support() -> Vec<Monomial<5>> {
-        let orders = [
-            MonomialOrder::Lexicographic,
-            MonomialOrder::GradedLexicographic,
-            MonomialOrder::GradedReverseLexicographic,
-        ];
-        let mut support: Vec<Monomial<5>> = Vec::new();
-        for order in orders {
-            // katsura-4 embedded in five variables, which is itself a shape the crate meets: a
-            // term rarely uses every variable, so trailing zero exponents are the common case.
-            let four = f4::<4, F>(&katsura::<4, F>(), order).expect("within limits");
-            let embedded: Vec<MultivariatePolynomial<5, F>> = four
-                .iter()
-                .map(|polynomial| {
-                    let terms: Vec<(Monomial<5>, F)> = polynomial
-                        .terms()
-                        .iter()
-                        .map(|(monomial, coefficient)| {
-                            let mut exponents = [0u32; 5];
-                            exponents[..4].copy_from_slice(monomial.exponents());
-                            (Monomial::<5>::new(&exponents), *coefficient)
-                        })
-                        .collect();
-                    MultivariatePolynomial::new(&terms)
-                })
-                .collect();
-            let five = f4::<5, F>(&katsura::<5, F>(), order).expect("within limits");
-            for basis in [embedded, five] {
-                for (i, left) in basis.iter().enumerate() {
-                    support.extend(left.terms().keys().copied());
-                    for right in &basis[i..] {
-                        support.extend((left * right).terms().keys().copied());
-                    }
-                }
-            }
-        }
-        support.sort();
-        support.dedup();
-        support
-    }
 
     /// Equal monomials hash equally, which is the only thing `Hash` actually requires.
     #[test]
@@ -303,24 +199,7 @@ mod tests {
         assert!(!set.contains(&Monomial::new(&[3, 7, 1, 1])));
     }
 
-    /// On the support of real Gröbner bases the hash collides on nothing, spreads over buckets as a
-    /// uniform hash would, and leaves no deep bucket — and the set holding them keeps every key.
-    #[test]
-    fn test_no_collisions_on_a_real_support() {
-        let support = real_support();
-        assert!(
-            support.len() > 100,
-            "expected a nontrivial support, got {}",
-            support.len()
-        );
-
-        let distinct: MonomialSet<5> = support.iter().copied().collect();
-        assert_eq!(distinct.len(), support.len(), "the set lost a key");
-
-        assert_spreads_like_a_uniform_hash(&support, "katsura-4 and katsura-5 bases");
-    }
-
-    /// The same, over the exponent shapes the crate uses: the dense simplex of total degree <= d,
+    /// Check bucket spread over the exponent shapes the crate uses: the dense simplex of total degree <= d,
     /// for arities from 2 to 12, which is where a weak-avalanche hash loses.
     #[test]
     fn test_bucket_spread_on_dense_simplices() {
