@@ -52,7 +52,7 @@ saving and nothing else; `DegreeSpread` and `WorkerCrossover` are known to be co
 
 | Field | Reduction |
 |---|---|
-| p ≤ 46,337 | field arithmetic (`F4Lanes::small_prime_lane` is opt-in) |
+| p ≤ 46,337 | a `u32` delayed-reduction lane on the batches that repay it (`F4Lanes::small_prime_lane`, on since #1843) |
 | 46,337 < p < 2³¹ | a 31-bit delayed-reduction lane on the batches that repay it (`signature_prime31_lane`), four targets to a sweep at one worker (`signature_band`) |
 | 2³¹ < p < 2⁶⁴ | field arithmetic (`signature_prime64_lane` was read and rejected, #1408) |
 | wider, and extension fields | field arithmetic |

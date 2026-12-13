@@ -7,7 +7,7 @@
 //!     [--engine f4|cap16|adaptive|sig|sig-mc|fallback|mc|handover] [--workers N] [--wall-s S]
 //!     [--wall-grace-s S] [--require-pinned] [--heartbeat FILE] [--heartbeat-s S]
 //!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
-//!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16]
+//!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16|--no-lane16]
 //!     [--lane-min-entries N] [--lane16-min-reuse N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--no-column-scan] [--syzygy-levels] [--narrow-columns]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
@@ -81,11 +81,13 @@
 //! not the basis or the per-criterion rejection counts.
 //!
 //! `--lane16` (#945, #1123) sets `F4Lanes::small_prime_lane` and `SigF4Options::small_prime_lane`, the
-//! `u32` lane for primes at most 46,337, which Adaptive reaches through its signature route.
+//! `u32` lane for primes at most 46,337, which Adaptive reaches through its signature route, and
+//! `--no-lane16` clears both; without either, the library default (on since #1843).
 //! `--lane-min-entries N` keeps either lane off any batch with fewer than `N` entries (#1123's rule).
 //! `--lane16-min-reuse N` (#1843) sets `crate::grobner::sigf4::SignatureTuning::small_prime_lane_min_reuse`
 //! on `adaptive`'s signature engine and the `sig` arm: the small lane's reuse rule, read as
-//! `--lane-min-reuse` is; without the flag, the library default (0, every batch).
+//! `--lane-min-reuse` is; without the flag, the library default (4). `0` forces the lane on every
+//! batch.
 //!
 //! `--lane31` (#1183) sets `F4Lanes::prime31_lane`, `crate::grobner::sigf4::SignatureTuning::prime31_lane` and
 //! `SigF4Options::prime31_lane`: the 31-bit lane on F4's serial forward pass and in the signature
@@ -335,7 +337,8 @@ struct Args {
     /// `--variable-count-rules`: clear the four row-sized rules the library turns on.
     variable_count_rules: bool,
     reference_pairs: bool,
-    lane16: bool,
+    /// `--lane16` or `--no-lane16`; `None` keeps the library default.
+    lane16: Option<bool>,
     lane_min_entries: usize,
     /// `--lane16-min-reuse`; `None` keeps the library default.
     lane16_min_reuse: Option<u32>,
@@ -454,7 +457,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         resident_live_share: false,
         variable_count_rules: false,
         reference_pairs: false,
-        lane16: false,
+        lane16: None,
         lane_min_entries: 0,
         lane16_min_reuse: None,
         hilbert: HilbertSelection::Off,
@@ -555,7 +558,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 a.band_min_sparse = Some(value()?.parse().map_err(|_| "--band-min-sparse")?)
             }
             "--reference-pairs" => a.reference_pairs = true,
-            "--lane16" => a.lane16 = true,
+            "--lane16" => a.lane16 = Some(true),
+            "--no-lane16" => a.lane16 = Some(false),
             "--lane-min-entries" => {
                 a.lane_min_entries = value()?.parse().map_err(|_| "--lane-min-entries")?
             }
@@ -992,7 +996,7 @@ fn options(args: &Args) -> F4Options {
         };
         options.lanes = F4Lanes {
             prime31_lane: args.lane31 == Some(true),
-            small_prime_lane: args.lane16,
+            small_prime_lane: args.lane16.unwrap_or(F4Lanes::default().small_prime_lane),
             min_entries: args.lane_min_entries,
             ..F4Lanes::default()
         };
@@ -1184,7 +1188,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
         options.memory_ceiling = default.memory_ceiling;
         options.workers = args.workers;
         options.parallel_cascade = args.workers > 1;
-        options.small_prime_lane = args.lane16;
+        options.small_prime_lane = args.lane16.unwrap_or(default.small_prime_lane);
         options.lane_min_entries = args.lane_min_entries;
         options.research.carry = args.carry.map(|(proceed, degree)| {
             use zeebra::grobner::sigf4::carry::{Boundary, Carry, CarryMode};
@@ -2980,8 +2984,9 @@ mod tests {
         }
     }
 
-    /// #1123: `--lane16` and `--lane-min-entries` reach F4's options, which Adaptive passes on, and
-    /// the forced signature engine's; neither changes the basis.
+    /// #1123, #1843: `--lane16`, `--no-lane16` and `--lane-min-entries` reach F4's options, which
+    /// Adaptive passes on, and the forced signature engine's; without a flag the lane is the
+    /// library's default, and none changes the basis.
     #[test]
     fn small_prime_lane_and_threshold_are_set_and_keep_the_basis() {
         let a = args(&[
@@ -2994,7 +2999,12 @@ mod tests {
         .unwrap();
         assert!(options(&a).lanes.small_prime_lane);
         assert_eq!(options(&a).lanes.min_entries, 40);
-        assert!(!options(&args(&[]).unwrap()).lanes.small_prime_lane);
+        assert!(options(&args(&[]).unwrap()).lanes.small_prime_lane);
+        assert!(
+            !options(&args(&["--no-lane16"]).unwrap())
+                .lanes
+                .small_prime_lane
+        );
         assert!(args(&["--lane-min-entries", "many"]).is_err());
         #[cfg(feature = "research-sigf4")]
         {
@@ -3009,7 +3019,7 @@ mod tests {
         };
         assert_eq!(
             digest(&["--engine", "adaptive", "--lane16"]),
-            digest(&["--engine", "adaptive"])
+            digest(&["--engine", "adaptive", "--no-lane16"])
         );
     }
 
@@ -3933,7 +3943,7 @@ mod tests {
                     band_min_sparse: None,
                     parallel_symbolic: None,
                     reference_pairs: false,
-                    lane16: false,
+                    lane16: None,
                     lane_min_entries: 0,
                     lane16_min_reuse: None,
                     hilbert: HilbertSelection::Off,

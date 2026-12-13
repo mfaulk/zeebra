@@ -40,7 +40,9 @@ pub struct F4Lanes {
     /// when the field is a prime at most [`crate::linalg::lane::MAX_LANE_PRIME`]. Conventional F4
     /// does not read it.
     ///
-    /// Off at every preset; the presets follow
+    /// On at every preset, under the reuse rule of
+    /// [`SignatureTuning::small_prime_lane_min_reuse`](crate::grobner::sigf4::SignatureTuning::small_prime_lane_min_reuse);
+    /// the presets follow
     /// [`SMALL_PRIME_LANE_BY_DEFAULT`](crate::grobner::sigf4::SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT)
     /// (#1843).
     ///
