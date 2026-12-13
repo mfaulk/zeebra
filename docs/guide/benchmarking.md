@@ -294,9 +294,9 @@ tools/bench-job window clear
 publication-mode job, as above. The arm qualifies when no 56-worker attempt is flagged and the
 spread of the three 56-worker walls is no wider than the 32-worker cell's. `report` lists the
 contaminated attempts with their reasons; the note records each 56-worker attempt's `rest_load`.
-`mode_wait_seconds` is needed because publication mode holds each attempt until `load1` is under
-4, and a one-minute average that a 56-worker attempt left near 56 takes about three minutes to
-get there.
+`mode_wait_seconds` is for load beside the job. The job's own workers no longer hold its next
+attempt: a `load1` that a 56-worker attempt left near 56 is read as the job's own, and the busy
+CPUs are measured instead (*Modes*, #2063).
 
 `tools/test/bench-park-test.py` holds the arm's flagging test: over a synthetic bench-host
 topology, the fenced slices' work on the park leaves a 56-worker attempt clean, the same work on
@@ -586,7 +586,7 @@ tools/bench_contamination.py check --mode publication --cpus 8-23 --owner zb-968
 when the snapshot failed. Dev mode always passes `check`: it records the context and refuses
 nothing. Publication mode re-polls every `--poll` seconds until `--wait` runs out. Before the
 first attempt nothing of ours is running, so `check` uses machine-wide `load1`, which is the
-stricter reading.
+stricter reading. `bench-job` reads the load between its own attempts differently (*Modes*).
 
 Calibration is pending: an A/A and a 5% A/B on Eco-12 1 w and MQ10 16 w under idle, build,
 memory-bandwidth and fixed-clock conditions, run as `bench-job` jobs (`research/m33-calibration/`). Until it
@@ -1343,7 +1343,28 @@ and `report` prints the lane as `cpus`. A publication job is never moved: it tak
 lock (`bench-reserve run` with `ZEEBRA_BENCH_RESERVE_EXCLUSIVE=1`). Before every attempt, not
 only the first, it checks `bench_contamination.publication_refusals` and re-checks every 60 s
 while they stand. A compiler that starts mid-job therefore holds the next attempt until it exits,
-where it would otherwise contaminate it (#1090). `run.mode_wait_seconds` (default 0) is one budget
+where it would otherwise contaminate it (#1090).
+
+The load condition is load *outside the job* (#2063). `load1` is a one-minute average, so after a
+multi-worker attempt it still holds the job's own workers; job `8c96db1c8280` stopped
+`mode-refused` at attempt 21 of 36 on an otherwise idle machine. The rule, with `own` the widest
+worker count the run has finished (0 before its first attempt, and again after a `resume`):
+
+| `load1` | Reading |
+|---|---|
+| under 4 | may start |
+| 4 + `own` or more | refused on `load1`: the job's workers cannot account for it |
+| between | the job's own attempts may explain it, so the machine is measured: `/proc/stat` busy time over 5 s on every CPU, with the job running nothing. 4 busy CPUs or more refuses (`N busy CPUs outside the job`); a window that cannot be read refuses too |
+
+Before the first attempt the middle row is empty, and the check is the plain `load1` one that
+`bench_contamination.py check` and the drain use. A one-worker job has a band one wide, `[4, 5)`.
+A probe is recorded in the attempt's `mode_wait.load_probe` as `{load1, own_load, busy, seconds}`
+and its 5 s are not taken off the wait budget. A build beside the job is still caught twice over:
+by its compiler processes, and by the CPUs it keeps busy during the window. What the window
+cannot see is load that stopped before it opened, which `load1` would have remembered for a
+minute; the per-attempt contamination record is the backstop for anything that returns.
+
+`run.mode_wait_seconds` (default 0) is one budget
 of waiting for the whole run, shared by every attempt's wait (a `resume` starts a fresh one). Only
 seconds spent held count against it: the time attempts take to run does not (#1623; before that it
 was a deadline from the start of the run, so a job an hour in was refused by its first busy

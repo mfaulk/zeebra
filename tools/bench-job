@@ -1199,9 +1199,10 @@ def lock_owner(job_id):
 
 
 MODE_POLL_SECONDS = 60
+MODE_PROBE_SECONDS = 5
 
 
-def enforce_mode(m, journal, job_id, budget, attempt, cancel_file):
+def enforce_mode(m, journal, job_id, budget, attempt, cancel_file, own_load=0):
     """Publication mode starts each attempt only once the §11.2 start conditions hold
     (tools/bench_contamination.py), re-checking every `MODE_POLL_SECONDS` while `budget` lasts: the
     seconds of the job's `run.mode_wait_seconds` that earlier waits have not spent. A compiler that
@@ -1209,17 +1210,30 @@ def enforce_mode(m, journal, job_id, budget, attempt, cancel_file):
     `{waited_seconds, refusals}` for the attempt's exit metadata, which the caller takes off the
     budget; a wait that would outrun the budget is journaled as the `mode-refused` stop. A cancel
     ends the wait early, for the caller's cancel check. Dev mode refuses nothing: its context is
-    recorded per attempt."""
+    recorded per attempt.
+
+    `own_load` is the widest worker count this run has finished. `load1` still holds those workers
+    for minutes, so a `load1` they can explain is not judged (#2063): the busy CPUs of the whole
+    machine are read over `MODE_PROBE_SECONDS` instead, while the job runs nothing, and recorded as
+    `load_probe`. A probe is a measurement, not a hold, and is not taken off the budget."""
     if m['mode'] != 'publication':
         return None
-    started, seen = time.monotonic(), []
+    started, seen, probing, probe = time.monotonic(), [], 0.0, None
     while True:
-        snap = campaign.snapshot(m['run']['cpus'])
-        refusals = bc.publication_refusals(snap, lock_owner(job_id)) if 'stat' in snap \
+        snap, outside = campaign.snapshot(m['run']['cpus']), None
+        if 'stat' in snap and bc.load_may_be_own(snap, own_load):
+            first, at = snap, time.monotonic()
+            time.sleep(MODE_PROBE_SECONDS)
+            snap = campaign.snapshot(m['run']['cpus'])
+            probing += time.monotonic() - at
+            if 'stat' in snap:
+                outside = bc.machine_busy(first, snap)
+                probe = dict(load1=snap['load1'], own_load=own_load, busy=outside, seconds=MODE_PROBE_SECONDS)
+        refusals = bc.publication_refusals(snap, lock_owner(job_id), own_load, outside) if 'stat' in snap \
             else [f'cpu-context failed: {snap}']
-        waited = time.monotonic() - started
+        waited = time.monotonic() - started - probing
         if not refusals or cancel_file.exists():
-            return dict(waited_seconds=waited, refusals=seen)
+            return dict(waited_seconds=waited, refusals=seen, **(dict(load_probe=probe) if probe else {}))
         seen += [r for r in refusals if r not in seen]
         if waited + MODE_POLL_SECONDS > budget:
             with Deferred():
@@ -1570,10 +1584,11 @@ def run_job(directory, force_uncancel=False):
     if perf is None:
         print('bench-job: perf cannot count cycles here; the clock rule uses sampled scaling_cur_freq (#999)',
               file=sys.stderr, flush=True)
+    own_load = 0
     while (work := _next_work(journal, retries)) is not None:
         index, try_ = work
         cell, aid = plan[index], attempt_id(directory.name, index, try_)
-        mode_wait = enforce_mode(m, journal, directory.name, mode_budget, aid, cancel_file)
+        mode_wait = enforce_mode(m, journal, directory.name, mode_budget, aid, cancel_file, own_load)
         if mode_wait is not None:
             mode_budget -= mode_wait['waited_seconds']
         if cancel_file.exists():
@@ -1596,6 +1611,7 @@ def run_job(directory, force_uncancel=False):
                 journal.record_stop(refusal.pop('reason'), attempt=aid, at=now(), **refusal)
             raise JobError(f'{aid}: refused, {journal_stop(directory)}', EXIT_REFUSED)
         cpus = attempt_cpus(m, cell['workers'])
+        own_load = max(own_load, cell['workers'])
         session = start_refusal(m, cell['workers'])
         if 'refused' in session:
             with Deferred():

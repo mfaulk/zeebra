@@ -140,6 +140,29 @@ class PublicationCheckTest(unittest.TestCase):
         self.assertEqual(bc.publication_refusals(bad), [
             "load1 5.00 >= 4", "1 compiler process(es)", "other benchlock owner(s): zb-1"])
 
+    def test_own_load_is_discounted_only_when_the_machine_is_measured_idle(self):
+        """A load1 the job's own workers can explain refuses only if the CPUs were busy while it idled."""
+        high = snap(T0, {8: (0, 0)}, {}, load1=20.0)
+        self.assertEqual(bc.publication_refusals(high, own_load=32, outside=0.3), [])
+        self.assertEqual(bc.publication_refusals(high, own_load=32, outside=4.0),
+                         ["4.00 busy CPUs outside the job >= 4 (load1 20.00)"])
+        self.assertEqual(bc.publication_refusals(high, own_load=32),
+                         ["load1 20.00 >= 4 and the load outside the job is unmeasured"])
+        self.assertEqual(bc.publication_refusals(high, own_load=16, outside=0.0),
+                         ["load1 20.00 >= 4 above the job's own 16 workers"])
+        self.assertTrue(bc.load_may_be_own(high, 32))
+        self.assertFalse(bc.load_may_be_own(high, 16))
+        self.assertFalse(bc.load_may_be_own(snap(T0, {8: (0, 0)}, {}, load1=3.9), 32))
+
+    def test_machine_busy_sums_every_cpu(self):
+        """Busy-CPU equivalents between two snapshots count bench, sibling and remaining CPUs alike."""
+        before = snap(T0, {8: (0, 0)}, {72: (0, 0)}, rest=(0, 0, 4))
+        after = snap(T1, {8: (500, 1000)}, {72: (250, 1000)}, rest=(1000, 4000, 4))
+        self.assertAlmostEqual(bc.machine_busy(before, after), 0.5 + 0.25 + 1.0)
+        whole = dict(after, rest_stat=None)
+        self.assertAlmostEqual(bc.machine_busy(dict(before, rest_stat=None), whole), 0.75)
+        self.assertIsNone(bc.machine_busy(after, after))
+
     def test_cli_refuses_with_a_synthetic_compiler(self):
         """`check --mode publication` exits 1 over a synthetic /proc holding rustc; dev exits 0."""
         with tempfile.TemporaryDirectory() as root:
