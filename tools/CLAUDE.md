@@ -14,6 +14,7 @@ a new script: most needs already have one.
 | Describe the CPU a run saw | `cpu-context.sh`, `bench-clock.sh`, `bench-isolation-audit.sh` |
 | Read the dispatcher beside every forced route at 1-32 workers | `campaign_manifest.py arms` (more than 32 workers needs `run.workers_reason`) |
 | Run grobx or msolve on a rung under a tier's limits, with a typed outcome | `campaign_manifest.py comparand-arms`, which runs `examples/comparand_arm` |
+| Audit saved frontier coverage | `frontier-audit.py JOB_DIR [--json]` or `frontier-audit.py jobs/JOB.json --records records.jsonl.gz` |
 | Keep the split of an attempt killed at its wall | `{heartbeat}` in an arm's argv (`campaign_manifest.py arms --stages --heartbeat`); `bench-job` copies the last beat into the exit metadata |
 | Statistics over attempts; campaign manifests and records | `bench_stats.py`, `campaign_manifest.py`, `campaign_record.py`, `bench_campaign.py` |
 | A reduced-round permutation model: equations, or checking a point | `permutation_corpus.py` (it refuses a rung past the recorded published attack), `permutation_models.py verify` |
