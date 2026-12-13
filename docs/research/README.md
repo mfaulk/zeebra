@@ -147,6 +147,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [The `DegreeSpread` refusal against the current signature engine (#1249, #1151)](degree-spread-dispatch.md) | #1249, #1151 | rejected. Neither candidate change to DegreeSpread passed the held-out reads. | complete. |
 | [M34-D: dense small-prime elimination against pinned grobx (#1033, Gate D-0)](dense-small-prime-rebaseline.md) | #1033 | adopted. The rebaseline opened the full #945 kernel investigation. | complete, 2026-11-23. |
 | [The signature-basis elements Eco's reduced basis drops: a census (#1292)](dropped-element-census.md) | #1292 | reference. Eco's dropped-element census, with the blocked-lead question resolved in the follow-up. |  |
+| [Can early batches choose between conventional and signature F4? (#1944)](early-batch-signals.md) | #1944 | rejected. The cheaper first batch on the AIR chain cost 15% of the winning call, above the 10% limit. |  |
 | [Public univariate-eliminant comparisons (#456, #482)](eliminant-comparison.md) | #456, #482 | reference. Public eliminant comparison records and verification boundaries. |  |
 | [Where the 64-bit pivot loop lands in a build (#1488)](eliminate-code-placement.md) | #1488 | adopted. Both 64-bit field kernels start on cache-line boundaries. | fixed for the two pivot kernels. |
 | [Elimination beyond Gröbner bases: a feasibility assessment](elimination-beyond-grobner.md) | #10 | reference. Historical feasibility and arithmetic gap assessment. |  |
