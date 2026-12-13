@@ -1752,7 +1752,6 @@ mod tests {
     };
 
     /// Three polynomials with tails and distinct leads, for the corruption tests below.
-    #[cfg(debug_assertions)]
     fn fixture() -> Vec<MultivariatePolynomial<3, F>> {
         system(&["3*x^2 + y + 3", "x*y + 5*z", "2*y^2 + 11"])
     }
