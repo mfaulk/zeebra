@@ -192,18 +192,12 @@ pub fn shape_position_hypotheses<const N: usize, F: FiniteField>(
     };
 
     let mut pure_powers = Vec::with_capacity(N);
-    for variable in 0..N {
-        let witness = live
-            .iter()
-            .zip(&leads)
-            .filter_map(|(p, lead)| pure_power_exponent(lead, variable).map(|e| (e, *p)))
-            .min_by_key(|(e, _)| *e)
-            .ok_or(HypothesisGap::NoPurePower { variable })?;
-        let (exponent, element) = witness;
+    for (variable, witness) in pure_power_witnesses(&leads).into_iter().enumerate() {
+        let (exponent, index) = witness.ok_or(HypothesisGap::NoPurePower { variable })?;
         pure_powers.push(PurePower {
             variable,
             exponent,
-            strict: top_form_is_a_monomial(element, order),
+            strict: top_form_is_a_monomial(live[index], order),
         });
     }
 
@@ -282,6 +276,21 @@ fn top_degree<const N: usize, F: FiniteField>(
         .unwrap_or(0)
 }
 
+/// The smallest positive pure exponent and its first basis index for each variable.
+fn pure_power_witnesses<const N: usize>(leads: &[Monomial<N>]) -> Vec<Option<(u32, usize)>> {
+    let mut witnesses = vec![None; N];
+    for (index, lead) in leads.iter().enumerate() {
+        let mut support = lead.exponents().iter().enumerate().filter(|(_, &e)| e != 0);
+        let (Some((variable, &exponent)), None) = (support.next(), support.next()) else {
+            continue;
+        };
+        if witnesses[variable].is_none_or(|(old, _)| exponent < old) {
+            witnesses[variable] = Some((exponent, index));
+        }
+    }
+    witnesses
+}
+
 /// `Some(e)` if `m` is `x_variable^e` with `e > 0`, else `None`.
 fn pure_power_exponent<const N: usize>(m: &Monomial<N>, variable: usize) -> Option<u32> {
     let exponents = m.exponents();
@@ -296,6 +305,8 @@ fn pure_power_exponent<const N: usize>(m: &Monomial<N>, variable: usize) -> Opti
         .then_some(own)
 }
 
+// A gap only needs the first hit per variable. Once most variables are covered,
+// probing the remaining slots can be cheaper than classifying every later lead.
 fn variables_without_pure_power<const N: usize>(leads: &[Monomial<N>]) -> Vec<usize> {
     (0..N)
         .filter(|variable| {
@@ -326,6 +337,88 @@ mod tests {
 
     fn term(exponents: [u32; 2], c: u64) -> (Monomial<2>, F) {
         (Monomial::new(&exponents), F::new(c))
+    }
+
+    fn check_witnesses<const N: usize>(leads: &[Monomial<N>]) {
+        // Original variable-major search, including min_by_key's first-on-ties rule.
+        let expected: Vec<_> = (0..N)
+            .map(|variable| {
+                leads
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, m)| super::pure_power_exponent(m, variable).map(|e| (e, i)))
+                    .min_by_key(|&(e, _)| e)
+            })
+            .collect();
+        assert_eq!(super::pure_power_witnesses(leads), expected);
+        let missing: Vec<_> = expected
+            .iter()
+            .enumerate()
+            .filter_map(|(v, witness)| witness.is_none().then_some(v))
+            .collect();
+        assert_eq!(super::variables_without_pure_power(leads), missing);
+    }
+
+    #[test]
+    fn test_witnesses_match_variable_scan() {
+        check_witnesses::<3>(&[]);
+        check_witnesses::<4>(&[Monomial::univariate(2, u32::MAX)]);
+        // Every ordered triple over {0,1,2}^3, including constants, mixed leads and ties.
+        let leads: Vec<_> = (0..27)
+            .map(|i| Monomial::<3>::new(&[i % 3, i / 3 % 3, i / 9]))
+            .collect();
+        for &a in &leads {
+            for &b in &leads {
+                for &c in &leads {
+                    check_witnesses(&[a, b, c]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_sparse_witnesses_match_variable_scan() {
+        let mut seed = 2024_u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (seed >> 32) as u32
+        };
+        for _ in 0..16 {
+            let leads: Vec<_> = (0..256)
+                .map(|_| {
+                    let mut powers = [0; 64];
+                    for _ in 0..next() % 5 {
+                        powers[next() as usize % 64] = next();
+                    }
+                    Monomial::<64>::new(&powers)
+                })
+                .collect();
+            check_witnesses(&leads);
+        }
+    }
+
+    #[test]
+    fn test_first_minimum_decides_strictness() {
+        let square = MultivariatePolynomial::new(&[term([2, 0], 1)]);
+        let tail = MultivariatePolynomial::new(&[term([2, 0], 1), term([1, 1], 1)]);
+        let mut basis = [
+            MultivariatePolynomial::new(&[term([3, 0], 1)]),
+            tail,
+            square,
+            MultivariatePolynomial::new(&[term([0, 1], 1)]),
+        ];
+        for strict in [false, true] {
+            let result = shape_position_hypotheses(&basis, ORDER, &F4Options::default()).unwrap();
+            assert_eq!(
+                result.pure_powers[0],
+                super::PurePower {
+                    variable: 0,
+                    exponent: 2,
+                    strict
+                }
+            );
+            basis.swap(1, 2);
+        }
     }
 
     /// `⟨x² − 1, y² − 1⟩` discharges every hypothesis, strictly, with both dimensions at Bezout.
