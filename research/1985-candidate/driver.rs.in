@@ -1,0 +1,87 @@
+use std::{fs, time::Duration};
+use zeebra::{
+    fields::{KoalaBear, Mersenne31, Zp31, Zp32003},
+    grobner::{benchmark_systems::katsura, sigf4::sig_f4_reported, SigF4Options},
+    util::sha256_hex,
+    FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
+};
+
+const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+type Basis<const N: usize, F> = Vec<MultivariatePolynomial<N, F>>;
+
+fn run<const N: usize, F: FiniteField>(system: Basis<N, F>) {
+    let options = SigF4Options::default().configured(|o| {
+        o.workers = 8;
+        o.parallel_cascade = true;
+        o.tuning.coprime_stop = std::env::args().nth(2).unwrap() == "on";
+        o.max_wall_time = Some(Duration::from_secs(180));
+        o.max_live_bytes = Some(3_000_000_000);
+    });
+    let (result, s) = sig_f4_reported(&system, GREVLEX, &options);
+    let basis = result.unwrap();
+    let mut polys = Vec::new();
+    for p in basis {
+        let mut terms = p
+            .terms()
+            .iter()
+            .map(|(m, c)| (m.exponents(), c.to_string()))
+            .collect::<Vec<_>>();
+        terms.sort();
+        polys.push(sha256_hex(format!("{terms:?}").as_bytes()));
+    }
+    polys.sort();
+    let hash = sha256_hex(polys.join("").as_bytes());
+    println!(
+        "{N} {} {} {} {hash}",
+        s.coefficient_products, s.coprime_stop_products, s.coprime_stop
+    );
+}
+
+fn minrank<const N: usize>(name: &str) {
+    let (vars, p, system) = msolve(&fs::read_to_string(format!("../data/{name}")).unwrap());
+    assert_eq!(p, 32003);
+    assert_eq!(vars.len(), N);
+    let names = std::array::from_fn(|i| vars[i].as_str());
+    run::<N, Zp32003>(
+        system
+            .iter()
+            .map(|g| MultivariatePolynomial::parse(g, names).unwrap())
+            .collect(),
+    );
+}
+
+fn main() {
+    let name = std::env::args().nth(1).unwrap();
+    match name.as_str() {
+        "q7" => minrank::<6>(&name),
+        "q8" => minrank::<7>(&name),
+        "katsura" => run(katsura::<9, Zp32003>()),
+        "mq12" => run(dense_mq::<12, Zp31>(24, 1)),
+        "mq13" => run(dense_mq::<13, Zp31>(26, 1)),
+        "mq16" => run(dense_mq::<16, Zp31>(29, 1)),
+        "m31-12" => run(dense_mq::<12, Mersenne31>(24, 1)),
+        "m31-13" => run(dense_mq::<13, Mersenne31>(26, 1)),
+        "poseidon" => {
+            let text = fs::read_to_string("../data/poseidon").unwrap();
+            run::<20, KoalaBear>(
+                text.trim()
+                    .split("\n\n")
+                    .map(|poly| {
+                        let terms = poly
+                            .lines()
+                            .map(|line| {
+                                let mut values = line.split_whitespace();
+                                let c = KoalaBear::new(values.next().unwrap().parse().unwrap());
+                                let e = values.map(|v| v.parse().unwrap()).collect::<Vec<u32>>();
+                                assert_eq!(e.len(), 20);
+                                (Monomial::new(&e), c)
+                            })
+                            .collect::<Vec<_>>();
+                        MultivariatePolynomial::new(&terms)
+                    })
+                    .collect(),
+            );
+        }
+        _ => panic!("unknown fixture"),
+    }
+}

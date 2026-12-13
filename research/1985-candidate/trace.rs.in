@@ -1,0 +1,55 @@
+round += 1;
+for element in &engine.basis[seen..] {
+    let terms = element.terms.pairs(&engine.table);
+    let affine = element.lead.exponents().iter().sum::<u32>() <= 1;
+    let mut row = vec![F::zero(); N + 1];
+    let mut support = 0u64;
+    for (m, c) in terms.iter() {
+        let mut column = N;
+        for (j, &e) in m.exponents().iter().enumerate() {
+            if e > 0 {
+                support |= 1 << j;
+                column = j;
+            }
+        }
+        if affine {
+            row[column] = *c;
+        } else if support == (1 << N) - 1 {
+            break;
+        }
+    }
+    supports.insert(support);
+    if affine {
+        linear.push(row);
+    }
+}
+seen = engine.basis.len();
+let mut a = linear.clone();
+let mut rank = 0;
+for j in 0..N {
+    let Some(i) = (rank..a.len()).find(|&i| !a[i][j].is_zero()) else { continue };
+    a.swap(i, rank);
+    let inv = a[rank][j].inverse();
+    for x in &mut a[rank] {
+        *x = *x * inv;
+    }
+    let pivot = a[rank].clone();
+    for (i, row) in a.iter_mut().enumerate() {
+        if i != rank {
+            let factor = row[j];
+            for (x, &y) in row.iter_mut().zip(&pivot) {
+                *x = *x - factor * y;
+            }
+        }
+    }
+    rank += 1;
+}
+let verified = if rank == N {
+    let point: Vec<_> = a[..N].iter().map(|row| -row[N]).collect();
+    Some(generators.iter().all(|g| g.eval(&point).is_zero()))
+} else {
+    None
+};
+eprintln!("trace {round} {} {degree} {} {} {seen} {rank} {} {:?}",
+    engine.stats.batches, engine.stats.coefficient_products, engine.pending,
+    verified.map_or(-1, |v| v as i32), supports.iter().collect::<Vec<_>>());
