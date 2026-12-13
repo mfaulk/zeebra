@@ -127,6 +127,9 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, arm: Arm) -> 
         options.signature.narrow_by_terms = false;
         options.signature.sparse_high_degree = false;
         options.signature.resident_live_share = false;
+        // On by default since #1878: these arms keep the unnarrowed sparse cubic rule in the
+        // corpus, and the rules arm reads the narrowed one.
+        options.signature.sparse_cubic_linear = false;
         options.diagnostics.measure_stages = arm == Arm::Measured;
         if arm == Arm::SmallLane {
             options.lanes.small_prime_lane = true;
@@ -145,7 +148,6 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, arm: Arm) -> 
     options.signature.narrow_by_terms = true;
     options.signature.sparse_high_degree = true;
     options.signature.resident_live_share = true;
-    // Off by default; the rules arm reads the narrowed sparse cubic rule too.
     options.signature.sparse_cubic_linear = true;
     options
 }
