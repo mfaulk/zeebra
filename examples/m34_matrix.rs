@@ -12,7 +12,7 @@
 //!     [--no-column-scan] [--syzygy-levels] [--narrow-columns]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
-//!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N]
+//!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N] [--moment-certificate]
 //!     [--dependence-workers N]
 //!     [--border-ceiling SIZE] [--conversion adaptive|classical|wiedemann]
 //!     [--column-basis] [--id-terms|--no-id-terms]
@@ -353,6 +353,7 @@ struct Args {
     conversion_bytes: Option<usize>,
     /// `--wiedemann-workers`; 1 keeps the scalar sequence on the calling thread.
     wiedemann_workers: usize,
+    moment_certificate: bool,
     /// `--dependence-workers`; 1 keeps the dependence stage on the calling thread.
     dependence_workers: usize,
     /// `--border-ceiling`, in bytes; `None` keeps the border batch as the flags above leave it.
@@ -463,6 +464,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         memory_ceiling: None,
         conversion_dimension: None,
         conversion_bytes: None,
+        moment_certificate: false,
         wiedemann_workers: FglmOptions::default().wiedemann_workers,
         dependence_workers: 1,
         border_ceiling: None,
@@ -578,6 +580,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--dependence-workers" => {
                 a.dependence_workers = value()?.parse().map_err(|_| "--dependence-workers")?
             }
+            "--moment-certificate" => a.moment_certificate = true,
             "--wiedemann-workers" => {
                 a.wiedemann_workers = value()?.parse().map_err(|_| "--wiedemann-workers")?
             }
@@ -1727,6 +1730,11 @@ fn finish_task<const N: usize, F: KnownOrder>(
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, String> {
     let clock = Instant::now();
     let control = FglmControl::unlimited().with_time_limit(args.wall.saturating_sub(spent));
+    let control = if args.moment_certificate {
+        control.with_moment_certificate()
+    } else {
+        control
+    };
     let (lex, stats) = fglm_to_lex_with_control(basis, ORDER, &fglm_options(args), &control);
     staged.push(("fglm_ns", Json::nanos(clock.elapsed())));
     if args.stages {
@@ -3840,6 +3848,7 @@ mod tests {
                     memory_ceiling: None,
                     conversion_dimension: None,
                     conversion_bytes: None,
+                    moment_certificate: false,
                     wiedemann_workers: FglmOptions::default().wiedemann_workers,
                     dependence_workers: 1,
                     border_ceiling: None,

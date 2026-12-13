@@ -343,6 +343,8 @@ fn reconstruct<const N: usize, F: FiniteField>(
         }
     }
     stats.timings.scalar_sequence += clock.lap();
+    // A checkpoint can supply moments that did not come from this operator.
+    let use_moments = control.moment_certificate && start == 0 && session.is_none();
     if let Some(session) = session {
         session.capture(2 * d, &krylov, stats);
         session.write_if_due(2 * d, &krylov, stats)?;
@@ -392,7 +394,11 @@ fn reconstruct<const N: usize, F: FiniteField>(
         Err(reason) => return Ok(Err(reason.into())),
     };
     control.poll(FglmStage::Wiedemann)?;
-    let certified = certify(algebra, &result, control, members);
+    let certified = if use_moments {
+        certify_moments(d, &result, &sequence, &moments, control)
+    } else {
+        certify(algebra, &result, control, members)
+    };
     stats.timings.scalar_certificate += clock.lap();
     if !certified? {
         return Ok(Err(WiedemannFallback::VerificationFailed.into()));
@@ -565,6 +571,71 @@ fn shape_relation<const N: usize, F: FiniteField>(
     MultivariatePolynomial::new(&terms)
 }
 
+fn has_shape<const N: usize, F: FiniteField>(
+    basis: &[MultivariatePolynomial<N, F>],
+    d: usize,
+) -> bool {
+    let last = N - 1;
+    basis.len() == N
+        && basis.iter().enumerate().all(|(at, p)| {
+            let (variable, exponent) = if at == 0 { (last, d) } else { (at - 1, 1) };
+            let lead = Monomial::univariate(variable, exponent as u32);
+            p.leading_monomial(MonomialOrder::Lexicographic) == lead
+                && p.terms().get(&lead) == Some(&F::one())
+        })
+}
+
+/// Requires fresh operator moments and a degree-D minimal recurrence on the 2D samples.
+/// The rows u T^k for k < D are independent, since a dependence would give a shorter
+/// recurrence on those samples. Testing all D row evaluations therefore detects every
+/// nonzero quotient residual, including for nonradical algebras.
+fn certify_moments<const N: usize, F: FiniteField>(
+    d: usize,
+    basis: &[MultivariatePolynomial<N, F>],
+    sequence: &[F],
+    moments: &[Vec<F>],
+    control: &FglmControl<'_>,
+) -> Result<bool, FglmError> {
+    if !has_shape(basis, d) {
+        return Ok(false);
+    }
+    let samples = UnivariatePolynomial::new(sequence);
+    for (at, relation) in basis.iter().enumerate() {
+        control.poll(FglmStage::Wiedemann)?;
+        // Read the emitted relation itself. Its reversed univariate part times the
+        // sequence has coefficient D+k equal to sum_j c_j s[k+j].
+        let mut reversed = vec![F::zero(); d + 1];
+        for (m, c) in relation.terms() {
+            if at > 0 && *m == Monomial::univariate(at - 1, 1) {
+                continue;
+            }
+            let exps = m.exponents();
+            let j = exps[N - 1] as usize;
+            if exps[..N - 1].iter().any(|&e| e != 0) || j > d || (at > 0 && j == d) {
+                return Ok(false);
+            }
+            reversed[d - j] = *c;
+        }
+        let product = &UnivariatePolynomial::new(&reversed) * &samples;
+        for k in 0..d {
+            let value = product
+                .coefficients()
+                .get(d + k)
+                .copied()
+                .unwrap_or_else(F::zero);
+            let expected = if at == 0 {
+                F::zero()
+            } else {
+                -moments[at - 1][k]
+            };
+            if value != expected {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
 /// Membership plus these leading monomials gives the source quotient dimension, proving a basis.
 /// The membership test's products run on a team of up to `workers`, as the sequence's do (#1828).
 fn certify<const N: usize, F: FiniteField>(
@@ -573,29 +644,24 @@ fn certify<const N: usize, F: FiniteField>(
     control: &FglmControl<'_>,
     workers: usize,
 ) -> Result<bool, FglmError> {
-    let last = N - 1;
-    let shaped = basis.len() == N
-        && basis.iter().enumerate().all(|(at, p)| {
-            let (variable, exponent) = if at == 0 {
-                (last, algebra.dimension())
-            } else {
-                (at - 1, 1)
-            };
-            let lead = Monomial::univariate(variable, exponent as u32);
-            p.leading_monomial(MonomialOrder::Lexicographic) == lead
-                && p.terms().get(&lead) == Some(&F::one())
-        });
-    if !shaped {
+    if !has_shape(basis, algebra.dimension()) {
         return Ok(false);
     }
-    shape_relations_vanish_controlled(algebra, basis, last, control, FglmStage::Wiedemann, workers)
+    shape_relations_vanish_controlled(
+        algebra,
+        basis,
+        N - 1,
+        control,
+        FglmStage::Wiedemann,
+        workers,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        certify, dimension_ceiling, numerator_for, numerator_for_classical, reconstruct,
-        try_conversion, ConversionStrategy, Krylov, WiedemannFallback,
+        certify, certify_moments, dimension_ceiling, numerator_for, numerator_for_classical,
+        reconstruct, try_conversion, ConversionStrategy, Krylov, WiedemannFallback,
     };
     use crate::grobner::FglmStatistics;
     use crate::{
@@ -724,6 +790,78 @@ mod tests {
         )
         .unwrap()
         .is_err());
+    }
+
+    #[test]
+    fn moments_check_the_emitted_coefficients_and_minimal_factor() {
+        let algebra = algebra2(&["x-y", "y^3-1"]);
+        let control = FglmControl::unlimited();
+        let sequence = [1, 2, 3, 1, 2, 3].map(F::new);
+        let moments = [sequence[1..4].to_vec()];
+        for (p, q, valid) in [
+            ("y^3-1", "x-y", true),
+            ("y^3-1", "x-y+1", false),
+            ("y^3-1", "x-y+y^2", false),
+            // Swap the factor y-1 for y+1, keeping degree and leading term.
+            ("y^3+2*y^2+2*y+1", "x-y", false),
+            ("y^3-1", "2*x-2*y", false),
+        ] {
+            let basis = [p, q].map(|s| MultivariatePolynomial::parse(s, ["x", "y"]).unwrap());
+            assert_eq!(certify(&algebra, &basis, &control, 1).unwrap(), valid);
+            assert_eq!(
+                certify_moments(3, &basis, &sequence, &moments, &control).unwrap(),
+                valid
+            );
+        }
+    }
+
+    #[test]
+    fn resumed_corrupt_moments_still_fail_independent_verification() {
+        let algebra = algebra2(&["x-y", "y^3-1"]);
+        let mut state = Krylov::new::<2>(vec![F::one(); 3]);
+        state.sequence = [1, 2, 3, 1, 2, 3].map(F::new).to_vec();
+        state.moments[0] = vec![F::zero(); 3];
+        for control in [
+            FglmControl::unlimited(),
+            FglmControl::unlimited().with_moment_certificate(),
+        ] {
+            let failure = reconstruct(
+                &algebra,
+                6,
+                state.clone(),
+                false,
+                1,
+                &control,
+                &mut FglmStatistics::default(),
+                None,
+            )
+            .unwrap()
+            .unwrap_err();
+            assert_eq!(failure.reason, WiedemannFallback::VerificationFailed);
+        }
+    }
+
+    #[test]
+    fn fresh_moments_match_forward_evaluation_with_nilpotents() {
+        for source in [["x-y^2", "y^3"], ["x^2", "y^2"]] {
+            let algebra = algebra2(&source);
+            let options = FglmOptions {
+                conversion_strategy: ConversionStrategy::Wiedemann,
+                ..FglmOptions::recommended()
+            };
+            let run = |control| {
+                let mut stats = FglmStatistics::default();
+                let result =
+                    try_conversion(&algebra, &options, &control, &mut stats, None).unwrap();
+                (result, stats.wiedemann_fallback)
+            };
+            let expected = run(FglmControl::unlimited());
+            assert_eq!(expected.0.is_some(), algebra.dimension() == 3);
+            assert_eq!(
+                run(FglmControl::unlimited().with_moment_certificate()),
+                expected
+            );
+        }
     }
 
     fn algebra2(polys: &[&str]) -> QuotientAlgebra<2, F> {

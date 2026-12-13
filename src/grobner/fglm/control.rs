@@ -96,6 +96,7 @@ pub(crate) type SafePointHook<'a> = &'a (dyn Fn(FglmStage) -> Option<StopReason>
 /// [`fglm_to_lex_with_options`](super::fglm_to_lex_with_options).
 #[derive(Debug)]
 pub struct FglmControl<'a> {
+    pub(super) moment_certificate: bool,
     deadline: Option<Instant>,
     cancel: Option<&'a AtomicBool>,
     stopped: OnceLock<(StopReason, FglmStage)>,
@@ -127,6 +128,7 @@ impl<'a> FglmControl<'a> {
     /// No deadline and no cancellation.
     pub fn unlimited() -> Self {
         Self {
+            moment_certificate: false,
             deadline: None,
             cancel: None,
             stopped: OnceLock::new(),
@@ -134,6 +136,13 @@ impl<'a> FglmControl<'a> {
             #[cfg(test)]
             hook: None,
         }
+    }
+
+    /// Use the experimental exact transpose-moment certificate for fresh scalar Wiedemann
+    /// conversions. Checkpoint sessions retain independent forward evaluation.
+    pub fn with_moment_certificate(mut self) -> Self {
+        self.moment_certificate = true;
+        self
     }
 
     /// Stop at the first safe point at or after `deadline`.
