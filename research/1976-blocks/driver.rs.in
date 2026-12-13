@@ -1,0 +1,143 @@
+use rand::{rngs::StdRng, SeedableRng};
+use std::{
+    fs,
+    time::{Duration, Instant},
+};
+use zeebra::{
+    fields::{KoalaBear, Zp18446744073709551557 as W},
+    grobner::{
+        f4::{macaulay::MacaulayMatrix, symbolic::MonicBasis, BatchObserver},
+        f4_observed_reported, fglm_to_lex_with_options,
+        pairs::CriticalPair,
+        solve_from_lex_basis, F4Options, FglmOptions, SolveOptions, SolveOutcome,
+    },
+    util::sha256_hex,
+    BlockOrder, BlockOrderKind, FiniteField, KnownOrder, Monomial, MonomialOrder,
+    MultivariatePolynomial,
+};
+
+#[derive(Default)]
+struct Peak {
+    rows: usize,
+    cols: usize,
+    degree: u64,
+}
+
+impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Peak {
+    fn batch(&mut self, _: &MonicBasis<N, F>, _: &[CriticalPair<N>]) {}
+    fn matrix(&mut self, m: &MacaulayMatrix<N, F>) {
+        if m.num_rows() * m.num_columns() > self.rows * self.cols {
+            self.rows = m.num_rows();
+            self.cols = m.num_columns();
+        }
+        for c in m.columns() {
+            self.degree = self.degree.max(c.degree());
+        }
+    }
+}
+
+fn run<const N: usize, F: KnownOrder>(system: Vec<MultivariatePolynomial<N, F>>, split: usize) {
+    let g = BlockOrderKind::GradedReverseLexicographic;
+    let order = if split == 0 {
+        MonomialOrder::GradedReverseLexicographic
+    } else {
+        MonomialOrder::Block(BlockOrder::checked(N, split, g, g).unwrap())
+    };
+    let mut opts = F4Options::conventional();
+    opts.limits.max_wall_time = Some(Duration::from_secs(10));
+    let mut peak = Peak::default();
+    let start = Instant::now();
+    let (result, s) = f4_observed_reported(&system, order, &opts, &mut peak);
+    println!(
+        "basis {} {} {} {} {} {}",
+        start.elapsed().as_nanos(),
+        peak.rows,
+        peak.cols,
+        peak.degree,
+        s.max_pair_degree,
+        s.batches
+    );
+    let basis = match result {
+        Ok(b) => b,
+        Err(e) => {
+            println!("stop {e:?}");
+            return;
+        }
+    };
+    println!("source {}", digest(&basis));
+    if split != 0 {
+        return;
+    }
+    let start = Instant::now();
+    let (lex, stats) =
+        fglm_to_lex_with_options(&basis, order, &FglmOptions::recommended()).unwrap();
+    println!(
+        "conversion {} {} {:?} {}",
+        start.elapsed().as_nanos(),
+        stats.quotient_dimension,
+        stats.conversion_route,
+        digest(&lex)
+    );
+    let mut rng = StdRng::seed_from_u64(1976);
+    let start = Instant::now();
+    let (outcome, _) =
+        solve_from_lex_basis(&lex, &system, &SolveOptions::default(), &mut rng).unwrap();
+    let ns = start.elapsed().as_nanos();
+    let state = match outcome {
+        SolveOutcome::Point(p) => {
+            assert!(system.iter().all(|f| f.eval(&p).is_zero()));
+            "point"
+        }
+        SolveOutcome::NoBaseFieldPoint => "none",
+        SolveOutcome::Inconsistent => "unit",
+    };
+    println!("extraction {ns} {state}");
+}
+
+fn digest<const N: usize, F: FiniteField>(basis: &[MultivariatePolynomial<N, F>]) -> String {
+    let mut polys = Vec::new();
+    for p in basis {
+        let mut terms = p
+            .terms()
+            .iter()
+            .map(|(m, c)| (m.exponents(), c.to_string()))
+            .collect::<Vec<_>>();
+        terms.sort();
+        polys.push(sha256_hex(format!("{terms:?}").as_bytes()));
+    }
+    polys.sort();
+    sha256_hex(polys.join("").as_bytes())
+}
+
+fn main() {
+    let name = std::env::args().nth(1).unwrap();
+    let split = std::env::args().nth(2).unwrap().parse().unwrap();
+    match name.as_str() {
+        "poseidon" => run(fixture::<20, _>(&name, KoalaBear::new), split),
+        "mimc" => run(fixture::<7, _>(&name, W::new), split),
+        _ => panic!("unknown model"),
+    }
+}
+fn fixture<const N: usize, K: FiniteField>(
+    name: &str,
+    field: fn(u64) -> K,
+) -> Vec<MultivariatePolynomial<N, K>> {
+    fs::read_to_string(format!("../data/{name}"))
+        .unwrap()
+        .trim()
+        .split("\n\n")
+        .map(|p| {
+            let terms = p
+                .lines()
+                .map(|line| {
+                    let mut v = line.split_whitespace();
+                    let c = field(v.next().unwrap().parse().unwrap());
+                    let e: Vec<u32> = v.map(|x| x.parse().unwrap()).collect();
+                    assert_eq!(e.len(), N);
+                    (Monomial::new(&e), c)
+                })
+                .collect::<Vec<_>>();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect()
+}
