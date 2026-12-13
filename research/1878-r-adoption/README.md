@@ -21,7 +21,7 @@ job, arms rotated.
 | File | What |
 |---|---|
 | `rows.py` | the rows package A's Z0 jobs do not hold (Poseidon2 at KoalaBear, Kipnis–Shamir, `gen-phosphorylation-7@p31`), as catalogs and a base manifest |
-| `plan.py` | every job as declared: rows, arms, repetitions, walls, budgets |
+| `plan.py` | every job as declared: rows, arms, repetitions, walls, budgets; and `r-guard-reread`, added after the first guard pass |
 | `regret.py` | `tables.md` from the records |
 | `routes.tsv` | the route of every read, panel and guard row under each switch at 1, 8, 16 and 32 workers (`research/1878-frontier-routes/census.py`; nothing is solved) |
 | `jobs/` | the manifests as submitted, named by job id |

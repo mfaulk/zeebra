@@ -37,6 +37,15 @@ def show(value):
     return '–' if value is None else f'{value:.4f}' if value < 1 else f'{value:.2f}'
 
 
+def wall(record):
+    """The attempt's `--wall-s`; a per-row wall is the instance's `wall` in the job's manifest."""
+    value = record['argv'][record['argv'].index('--wall-s') + 1]
+    if value == '{wall}':
+        manifest = json.loads((HERE / 'jobs' / f"{record['job']}.json").read_text())
+        value = next(i for i in manifest['instances'] if i['name'] == record['instance'])['params']['wall']
+    return str(value)
+
+
 def pairs(cand, base):
     key = lambda r: f"{r['job']}:{r['rep']}"  # noqa: E731
     return bs.paired_ratios({key(r): r['clock_ns'] for r in cand}, {key(r): r['clock_ns'] for r in base})
@@ -98,8 +107,7 @@ def main():
             if arm in done:
                 rest.append(f'{arm} {show(done[arm])}')
             else:
-                walls = {r['argv'][r['argv'].index('--wall-s') + 1] for r in cells[(instance, workers, arm)]
-                         if '--wall-s' in r['argv']}
+                walls = {wall(r) for r in cells[(instance, workers, arm)] if '--wall-s' in r['argv']}
                 rest.append(f"{arm} not inside {'/'.join(sorted(walls))} s")
         for arm in DISPATCHED:
             rs = kept.get((instance, workers, arm))

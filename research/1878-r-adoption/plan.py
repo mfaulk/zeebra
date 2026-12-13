@@ -93,6 +93,10 @@ JOBS = {
     # M40's 24 guard rows at one worker, the candidate built as Z0 was: default beside both rules.
     'r-guards-w1': ([GUARD31, GUARD64], None, '1', 3, 2400, None,
                     [('default', '', None, None, 'plain'), ('rules', RULES, None, None, 'plain')]),
+    # Added after `r-guards-w1`: its one cell over 1.02 on three pairs, read again with twelve, as
+    # M42's guard read did (`m42-r-adoption.md` §3).
+    'r-guard-reread': ([GUARD31], ['babybear/gen-chandrasekhar-h-13'], '1', 12, 900, None,
+                       [('default', '', None, None, 'plain'), ('rules', RULES, None, None, 'plain')]),
     'r-guards-sample': ([GUARD31, GUARD64], GUARD_SAMPLE, '1', 5, 900, None,
                         [('default', '', None, None, 'plain'), ('rules', RULES, None, None, 'plain')]),
 }
@@ -108,6 +112,7 @@ def main():
     p.add_argument('--rows', help="rows.py's base manifest")
     p.add_argument('--repetitions', type=int, help='in place of the declared count')
     p.add_argument('--budget-s', type=int, help='in place of the declared budget')
+    p.add_argument('--wall-s', type=int, help='in place of the declared wall, where that is one number')
     a = p.parse_args()
     if a.list or not a.job:
         for name, (_, rows, workers, repetitions, budget, wall, arms) in JOBS.items():
@@ -129,7 +134,7 @@ def main():
         for row, seconds in wall.items():
             argv += ['--wall', f'{row}={seconds}']
     elif wall:
-        argv += ['--wall-s', str(wall)]
+        argv += ['--wall-s', str(a.wall_s or wall)]
     for name, extra, only, counts, binary in arms:
         path, features = binaries[binary]
         argv += ['--arm', '|'.join([name, str(path), CANDIDATE, features, extra, ','.join(only or ()),
