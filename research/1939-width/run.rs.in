@@ -1,0 +1,26 @@
+    assert_eq!(args.engine, "f4");
+    assert_eq!(args.workers, 1);
+    let scan = |polys: &[MultivariatePolynomial<N, F>]| {
+        let width = zeebra::Width::empty();
+        for p in polys {
+            for m in p.terms().keys() {
+                width.record(m.exponents());
+            }
+        }
+        width.take()
+    };
+    let input = scan(&system);
+    let opts = options(args);
+    for counter in [&zeebra::CREATED, &zeebra::LCMS, &zeebra::PRODUCTS] {
+        counter.take();
+    }
+    let (basis, _) = zeebra::grobner::f4_with_options(&system, ORDER, &opts).unwrap();
+    vec![
+        ("n", Json::size(N)),
+        ("input", input),
+        ("constructed", zeebra::CREATED.take()),
+        ("lcm", zeebra::LCMS.take()),
+        ("product", zeebra::PRODUCTS.take()),
+        ("output", scan(&basis)),
+        ("basis_sha256", Json::string(reduced_basis_digest(&basis, record, "grevlex"))),
+    ]
