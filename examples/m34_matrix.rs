@@ -135,9 +135,10 @@
 //! `--sparse-cubic` (#1878) sets `SignatureTuning::sparse_cubic`, which the library has on by
 //! default since #1895: the dispatcher sends a sparse input whose nonlinear generators all have
 //! degree 3 or more to conventional F4. `--variable-count-rules` clears it with the other three.
-//! `--sparse-cubic-linear` (#1895), `--bilinear-conventional` (#1850) and
-//! `--sparse-bilinear-conventional` (#1858) set the `SignatureTuning` switches of the same names,
-//! each off by default. `--route-only` prints the dispatcher's decision under the arm's options
+//! `--sparse-cubic-linear` and `--no-sparse-cubic-linear` (#1895) set and clear
+//! `SignatureTuning::sparse_cubic_linear`; without either, the library default (on since #1878).
+//! `--bilinear-conventional` (#1850) and `--sparse-bilinear-conventional` (#1858) set the
+//! `SignatureTuning` switches of the same names, each off by default. `--route-only` prints the dispatcher's decision under the arm's options
 //! (`route`, `team`, a `features` object) with `status` "route" and solves nothing.
 //! `sig` reports `symbolic_pieces`, the pieces the team read.
 //! `--interreduction-lane` (#1571, #1840) sets `SigF4Options::interreduction_lane` on the `sig`
@@ -330,9 +331,11 @@ struct Args {
     resident_live_share: bool,
     /// `--sparse-cubic`: #1878's `SignatureTuning::sparse_cubic`, on in the library since #1895.
     sparse_cubic: bool,
-    /// `--sparse-cubic-linear`, `--bilinear-conventional`, `--sparse-bilinear-conventional`:
-    /// #1895's, #1850's and #1858's `SignatureTuning` switches, off by default.
-    sparse_cubic_linear: bool,
+    /// `--sparse-cubic-linear` or `--no-sparse-cubic-linear` (#1895); `None` keeps the library
+    /// default, on since #1878.
+    sparse_cubic_linear: Option<bool>,
+    /// `--bilinear-conventional`, `--sparse-bilinear-conventional`: #1850's and #1858's
+    /// `SignatureTuning` switches, off by default.
     bilinear_conventional: bool,
     sparse_bilinear_conventional: bool,
     /// `--route-only`: report `signature_route`'s decision and features, and solve nothing.
@@ -454,7 +457,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         narrow_by_terms: false,
         sparse_high_degree: false,
         sparse_cubic: false,
-        sparse_cubic_linear: false,
+        sparse_cubic_linear: None,
         bilinear_conventional: false,
         sparse_bilinear_conventional: false,
         route_only: false,
@@ -555,7 +558,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--narrow-by-terms" => a.narrow_by_terms = true,
             "--sparse-high-degree" => a.sparse_high_degree = true,
             "--sparse-cubic" => a.sparse_cubic = true,
-            "--sparse-cubic-linear" => a.sparse_cubic_linear = true,
+            "--sparse-cubic-linear" => a.sparse_cubic_linear = Some(true),
+            "--no-sparse-cubic-linear" => a.sparse_cubic_linear = Some(false),
             "--bilinear-conventional" => a.bilinear_conventional = true,
             "--sparse-bilinear-conventional" => a.sparse_bilinear_conventional = true,
             "--route-only" => a.route_only = true,
@@ -980,7 +984,9 @@ fn options(args: &Args) -> F4Options {
                 default.signature.resident_live_share,
             ),
             sparse_cubic: row_sized(args, args.sparse_cubic, default.signature.sparse_cubic),
-            sparse_cubic_linear: args.sparse_cubic_linear,
+            sparse_cubic_linear: args
+                .sparse_cubic_linear
+                .unwrap_or(default.signature.sparse_cubic_linear),
             bilinear_conventional: args.bilinear_conventional,
             sparse_bilinear_conventional: args.sparse_bilinear_conventional,
             small_prime_lane_min_reuse: args
@@ -3306,12 +3312,13 @@ mod tests {
         assert!(default.sparse_cubic && on.sparse_cubic);
         let cubic = options(&args(&["--engine", "adaptive", "--sparse-cubic"]).unwrap());
         assert!(cubic.signature.sparse_cubic);
-        // #1895's, #1850's and #1858's switches: off without their flags, on with them.
-        assert!(
-            !(default.sparse_cubic_linear
-                || default.bilinear_conventional
-                || default.sparse_bilinear_conventional)
-        );
+        // #1895's switch: on in the library since #1878, and each flag sets it.
+        assert!(default.sparse_cubic_linear);
+        let unnarrowed =
+            options(&args(&["--engine", "adaptive", "--no-sparse-cubic-linear"]).unwrap());
+        assert!(!unnarrowed.signature.sparse_cubic_linear && unnarrowed.signature.sparse_cubic);
+        // #1850's and #1858's switches: off without their flags, on with them.
+        assert!(!(default.bilinear_conventional || default.sparse_bilinear_conventional));
         let routes = options(
             &args(&[
                 "--engine",
@@ -4012,7 +4019,7 @@ mod tests {
                     sparse_high_degree: false,
                     resident_live_share: false,
                     sparse_cubic: false,
-                    sparse_cubic_linear: false,
+                    sparse_cubic_linear: None,
                     bilinear_conventional: false,
                     sparse_bilinear_conventional: false,
                     route_only: false,

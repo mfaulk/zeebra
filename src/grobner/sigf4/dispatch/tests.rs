@@ -1069,10 +1069,10 @@ fn decide_without_cubic<const N: usize, F: FiniteField>(
     signature_route(system, GREVLEX, &options).expect("graded")
 }
 
-/// #1878, #1895: by default a sparse cubic input goes to the shipping F4 at every worker count,
-/// one included, on the caller's workers; with the rule cleared the route is the signature
-/// engine's. In 12 variables `sparse_powers` holds 36 of 5,460 dense terms (0.66%); in 9 it holds
-/// 1.4% and stays.
+/// #1878, #1895: a sparse cubic input goes to the shipping F4 on the caller's workers, by default
+/// from two workers and with the linear-generator switch cleared at one too; with the rule
+/// cleared the route is the signature engine's. In 12 variables `sparse_powers` holds 36 of
+/// 5,460 dense terms (0.66%); in 9 it holds 1.4% and stays.
 #[test]
 fn test_a_sparse_cubic_input_is_not_started_on_the_signature_engine() {
     assert_eq!(
@@ -1087,7 +1087,7 @@ fn test_a_sparse_cubic_input_is_not_started_on_the_signature_engine() {
     for count in [1, 2, 8, 32] {
         let off = decide_without_cubic(&system, count);
         assert_eq!(off.route, SignatureRoute::Signature, "{count} workers");
-        let decided = decide(&system, count);
+        let decided = decide_cubic_unnarrowed(&system, count);
         assert!(decided.features.sparse_cubic() && !decided.features.sparse_high_degree());
         assert_eq!(
             decided.route,
@@ -1095,6 +1095,10 @@ fn test_a_sparse_cubic_input_is_not_started_on_the_signature_engine() {
             "{count} workers"
         );
         assert_eq!((decided.cascade, decided.workers), (None, count));
+        if count > 1 {
+            let default = decide(&system, count);
+            assert_eq!((default.route, default.workers), (decided.route, count));
+        }
     }
 }
 
@@ -1128,15 +1132,17 @@ fn test_the_sparse_cubic_rule_leaves_other_shapes_alone() {
     }
 }
 
-/// #1878, #1895: on the sparse cubic route, at one worker and at two, the entry point returns
-/// the shipping F4's basis.
+/// #1878, #1895: on the sparse cubic route, at one worker with the linear-generator switch
+/// cleared and at two by default, the entry point returns the shipping F4's basis.
 #[test]
 fn test_entry_point_equals_shipping_f4_on_the_sparse_cubic_route() {
     let system = sparse_powers::<12, Zp32003>(3);
     let expected = f4_with_options(&system, GREVLEX, &F4Options::conventional())
         .expect("completes")
         .0;
-    let (basis, report) = f4_signature_reported(&system, GREVLEX, &workers(1));
+    let mut serial = workers(1);
+    serial.signature.sparse_cubic_linear = false;
+    let (basis, report) = f4_signature_reported(&system, GREVLEX, &serial);
     assert_eq!(
         report.route,
         SignatureRoute::Shipping(ShippingReason::SparseCubic)
@@ -1174,13 +1180,45 @@ fn decide_cubic_linear<const N: usize, F: FiniteField>(
     signature_route(system, GREVLEX, &options).expect("graded")
 }
 
+/// The dispatch decision at `count` workers with the linear-generator switch cleared.
+fn decide_cubic_unnarrowed<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+) -> SignatureDispatch {
+    let mut options = workers(count);
+    options.signature.sparse_cubic_linear = false;
+    signature_route(system, GREVLEX, &options).expect("graded")
+}
+
+/// The linear-generator switch is on by default (#1878), and the default decision is the one
+/// with the switch set, at every count.
+#[test]
+fn test_the_linear_generator_switch_is_on_by_default() {
+    assert!(F4Options::default().signature.sparse_cubic_linear);
+    assert!(F4Options::conventional().signature.sparse_cubic_linear);
+    let cubic = sparse_powers::<12, Zp2147483647>(3);
+    let chain = sparse_powers_and_a_line::<12, Zp2147483647>();
+    for count in [1, 2, 8, 32] {
+        for (shipped, on) in [
+            (decide(&cubic, count), decide_cubic_linear(&cubic, count)),
+            (decide(&chain, count), decide_cubic_linear(&chain, count)),
+        ] {
+            assert_eq!(
+                (shipped.route, shipped.cascade, shipped.workers),
+                (on.route, on.cascade, on.workers),
+                "{count} workers"
+            );
+        }
+    }
+    assert_eq!(decide(&cubic, 1).route, SignatureRoute::Signature);
+}
+
 /// With the switch set, a sparse cubic input without a linear generator (Poseidon2 at
 /// KoalaBear's shape) keeps the signature engine at one worker and goes to the shipping F4 from
 /// two; one with a linear generator (the AIR chain's shape) goes to the shipping F4 at every
-/// count. The switch is off by default, where both go at every count.
+/// count. With the switch cleared both go at every count.
 #[test]
 fn test_the_linear_generator_switch_keeps_the_signature_engine_at_one_worker() {
-    assert!(!F4Options::default().signature.sparse_cubic_linear);
     assert_eq!(SIGNATURE_SPARSE_CUBIC_LINEAR_WORKERS, 2);
     let cubic = sparse_powers::<12, Zp2147483647>(3);
     let chain = sparse_powers_and_a_line::<12, Zp2147483647>();
@@ -1188,8 +1226,16 @@ fn test_the_linear_generator_switch_keeps_the_signature_engine_at_one_worker() {
     assert_eq!(decide(&chain, 1).features.linear_generators, 1);
     let shipped = SignatureRoute::Shipping(ShippingReason::SparseCubic);
     for count in [1, 2, 8, 32] {
-        assert_eq!(decide(&cubic, count).route, shipped, "{count} workers");
-        assert_eq!(decide(&chain, count).route, shipped, "{count} workers");
+        assert_eq!(
+            decide_cubic_unnarrowed(&cubic, count).route,
+            shipped,
+            "{count} workers"
+        );
+        assert_eq!(
+            decide_cubic_unnarrowed(&chain, count).route,
+            shipped,
+            "{count} workers"
+        );
         let on = decide_cubic_linear(&chain, count);
         assert!(on.features.sparse_cubic_linear());
         assert_eq!((on.route, on.workers), (shipped.clone(), count));
@@ -1214,7 +1260,10 @@ fn test_the_linear_generator_switch_keeps_the_signature_engine_at_one_worker() {
 fn test_the_linear_generator_switch_leaves_other_shapes_alone() {
     fn unmoved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
         for count in [1, 8, 32] {
-            let (off, on) = (decide(system, count), decide_cubic_linear(system, count));
+            let (off, on) = (
+                decide_cubic_unnarrowed(system, count),
+                decide_cubic_linear(system, count),
+            );
             assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
         }
     }

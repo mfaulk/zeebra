@@ -128,8 +128,8 @@ pub struct SignatureTuning {
     /// A sparse cubic input without one, which is Poseidon2 at KoalaBear's shape, then keeps the
     /// signature engine at one worker, where it took the basis 1.8 times faster than conventional
     /// F4; the coupled AIR chain, which has linear generators, still goes to the shipping F4 at
-    /// every count. From two workers the rule is unchanged, and so is the basis. Off by default
-    /// (M43 freezes the defaults until its baseline is read).
+    /// every count. From two workers the rule is unchanged, and so is the basis. On by default
+    /// since #1878 (`docs/research/m43-r-adoption.md`).
     pub sparse_cubic_linear: bool,
     /// #1140, graded-lex only: once a signature degree adds no new minimal lead, finish with
     /// conventional F4 over the elements at minimal leads and the inputs, instead of completing
@@ -380,7 +380,7 @@ impl Default for SignatureTuning {
             shared_coefficients: true,
             sparse_high_degree: true,
             sparse_cubic: true,
-            sparse_cubic_linear: false,
+            sparse_cubic_linear: true,
             syzygy_levels: false,
             table_prefetch: TablePrefetch::Off,
             team_by_work: None,
