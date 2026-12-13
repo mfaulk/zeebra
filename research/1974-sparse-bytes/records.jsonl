@@ -1,0 +1,6 @@
+{"row": "eco-13", "field": "m31", "pivots": 341, "applications": 344, "width": 20755, "products": 93309}
+{"row": "katsura-12", "field": "m31", "pivots": 120, "applications": 120, "width": 10779, "products": 91292}
+{"row": "mq-12", "field": "babybear", "basis": "aa9c52277d4d54d969c60358391acd5add7e5bf568674979ad2024defae7232f", "batches": 4, "lane_batches": 3, "total": 67311292, "products": 269585, "own": 0, "narrow": 269585, "wide": 0, "peak": [5537316, 5481954]}
+{"row": "katsura-12", "field": "babybear", "basis": "237993fe97518527574d7c29c34102aa6e54487979e435eac2170b4218836661", "batches": 12, "lane_batches": 9, "total": 1460142845, "products": 27308161, "own": 1177875, "narrow": 26130286, "wide": 0, "peak": [62725692, 46911182]}
+{"row": "eco-13", "field": "babybear", "basis": "386bf860b2d460160d633e633648c9b81a2a329957947713d90daebeeb36da96", "batches": 27, "lane_batches": 17, "total": 4320103539, "products": 135627011, "own": 27236220, "narrow": 108390791, "wide": 0, "peak": [140673188, 103156894]}
+{"row": "h-13", "field": "babybear", "basis": "e7afbceeb56b43efa1f4a0fb568cb8de1c6f4305d0c624a2222c6ec2b5f4f344", "batches": 14, "lane_batches": 12, "total": 8094607283, "products": 17184999, "own": 1174768, "narrow": 16010231, "wide": 0, "peak": [489788316, 384812442]}

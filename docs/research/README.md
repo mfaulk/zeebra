@@ -349,6 +349,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [The scored small-prime panel against msolve and Singular: declaration (#1351)](small-prime-panel.md) | #1351 | reference — declared panel, scoring protocol and plumbing smoke |  |
 | [One sort per element type: the harness's sort copies (#1546)](sort-copies.md) | #1546 | adopted — share the harness sort by element type |  |
 | [Sparse matvec throughput per field: the CPU baseline](sparse-matvec-throughput.md) |  | reference — CPU and field throughput baseline |  |
+| [What narrower sparse pivots save per 31-bit product (#1974)](sparse-product-bytes.md) | #1974 | rejected. In a one-row scatter the largest read ratio from narrowing columns is 1.143×, below the 1.2× stop rule. |  |
 | [Sparse (toric) Gröbner bases: feasibility on Zeebra's inputs (#1035)](sparse-toric-feasibility.md) | #1035 | rejected — missed the public-panel feasibility rule | complete, 2026-11-25. |
 | [Specialized Gröbner engines: what gb, GBLA, OpenF4, MathicGB, Macaulay2, CoCoALib and Giac add](specialized-gb-engines.md) | #267 | reference — engine source and technique survey |  |
 | [The symbolic-split instrument's own overhead, and which notes it touched (#1576)](split-instrument-per-row-vector.md) | #1576 | adopted — remove temporary row construction from the profiling instrument |  |
