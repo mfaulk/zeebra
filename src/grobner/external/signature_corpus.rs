@@ -8,8 +8,7 @@ use crate::{
         differential::polynomial_to_string,
         external::{corpus::random_mq_instance, FieldSpec, Instance},
     },
-    poly::MonomialOrder,
-    KnownOrder, MultivariatePolynomial,
+    KnownOrder, MonomialOrder, MultivariatePolynomial,
 };
 
 type Goldilocks = PrimeFieldElement64<18446744069414584321>;

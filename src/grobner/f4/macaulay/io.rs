@@ -1,12 +1,9 @@
 use std::io::{self, Read, Write};
 
-use super::MacaulayMatrix;
+use super::{digest::digest_of, MacaulayMatrix};
 use crate::{
     fields::KnownOrder,
-    grobner::f4::{
-        matrix_corpus::digest_of,
-        symbolic::{PreprocessedRow, RowKind},
-    },
+    grobner::f4::symbolic::{PreprocessedRow, RowKind},
     linalg::sparse::{SparseMatrix, SparseRow},
     FiniteField, Monomial,
 };

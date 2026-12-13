@@ -1,5 +1,6 @@
 //! Live F4 matrices pinned by canonical digests; capture preserves the exact pre-elimination input.
 
+pub use crate::grobner::f4::digest_of;
 use crate::{
     fields::KnownOrder,
     fields::{Bn254Fr, Gf256Mq, Mersenne31, Zp18446744073709551557, Zp2, Zp2147483647},
@@ -9,16 +10,14 @@ use crate::{
         f4::{
             macaulay::MacaulayMatrix,
             observer::{BatchObserver, TracedBatch},
-            options::{F4Error, F4Limits, F4Options},
+            options::{F4Error, F4Options},
             reduction::build_batch_matrix,
             structured::reducer_rows,
             symbolic::{MonicBasis, ReducerCache},
         },
         pairs::CriticalPair,
     },
-    poly::MonomialOrder,
-    util::Sha256,
-    FiniteField, Monomial, MultivariatePolynomial,
+    FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
 /// Which batch of a run an entry takes its matrix from.
@@ -61,14 +60,10 @@ impl OptionsPreset {
         match self {
             Self::Baseline => F4Options::baseline(),
             Self::Default => F4Options::default(),
-            Self::RaisedDefault { entries, bytes } => F4Options {
-                limits: F4Limits {
-                    max_live_nonzeros: entries,
-                    max_live_bytes: bytes,
-                    ..F4Limits::default()
-                },
-                ..F4Options::default()
-            },
+            Self::RaisedDefault { entries, bytes } => F4Options::default().configured(|o| {
+                o.limits.max_live_nonzeros = entries;
+                o.limits.max_live_bytes = bytes;
+            }),
         }
     }
 
@@ -388,72 +383,6 @@ fn terms_as_system<const N: usize, F: FiniteField>(
         .collect()
 }
 
-/// The canonical encoding's version, in the digest's first line.
-///
-/// Bumped only when the encoding changes, which invalidates every pinned digest at once. A change
-/// to the encoding that did not bump it would make a matrix that moved indistinguishable from one
-/// that did not.
-const ENCODING: &str = "zeebra-f4-matrix/1";
-
-/// Why the field's identity is in the digest.
-///
-/// It was not, in the first cut, and the corpus caught it immediately: `cyclic-5` over `Zp2` and
-/// over `Gf256Mq` digested **identically**. Cyclic's coefficients are `±1`, `Display` writes `1` for
-/// the one of every field in this crate, and the matrices really are entry-for-entry equal — so a
-/// digest over the entries alone cannot tell a GF(2) corpus entry from a GF(2^8) one, and the two
-/// would have been interchangeable in a per-field-width comparison. Which is the exact axis #262
-/// and H14 exist to measure.
-const FIELD_LINE: &str = "field";
-
-/// The digest of a matrix: the first 16 hex digits of the sha256 of its canonical encoding.
-///
-/// Streamed rather than built as one string, because the largest corpus matrices have hundreds of
-/// thousands of entries and the digest must not cost more than the elimination it labels.
-///
-/// Field elements go in through [`std::fmt::Display`], whose round trip is the `FiniteField`
-/// contract — so the encoding is canonical over every field in the crate, including the extensions
-/// where an integer embedding is not injective.
-pub fn digest_of<const N: usize, F: FiniteField>(matrix: &MacaulayMatrix<N, F>) -> String {
-    let mut hasher = Sha256::new();
-    let mut line = String::new();
-
-    hasher.update(ENCODING.as_bytes());
-    hasher.update(b"\n");
-    line.clear();
-    line.push_str(&format!(
-        "{} {}\ndim {} {} {}\n",
-        FIELD_LINE,
-        std::any::type_name::<F>(),
-        matrix.num_rows(),
-        matrix.num_columns(),
-        matrix.nonzeros()
-    ));
-    hasher.update(line.as_bytes());
-
-    for (index, monomial) in matrix.columns().iter().enumerate() {
-        line.clear();
-        line.push_str(&format!("col {} {}\n", index, monomial));
-        hasher.update(line.as_bytes());
-    }
-
-    for (index, origin) in matrix.row_origins().iter().enumerate() {
-        line.clear();
-        line.push_str(&format!(
-            "row {} {:?} {} {}\n",
-            index, origin.kind, origin.basis_index, origin.multiplier
-        ));
-        hasher.update(line.as_bytes());
-
-        for (column, value) in matrix.matrix().row(index).entries() {
-            line.clear();
-            line.push_str(&format!("  {} {}\n", column, value));
-            hasher.update(line.as_bytes());
-        }
-    }
-
-    hasher.hex()[..16].to_string()
-}
-
 /// The fingerprint of a matrix, at the given batch index.
 pub fn fingerprint_of<const N: usize, F: FiniteField>(
     matrix: &MacaulayMatrix<N, F>,
@@ -539,7 +468,7 @@ pub fn capture_matrix<const N: usize, F: FiniteField>(
         BatchSelector::Index(index) | BatchSelector::Prefix(index) => index,
         BatchSelector::Largest => {
             let mut shapes = Shapes { rows: Vec::new() };
-            super::f4_observed(generators, order, options, &mut shapes)?;
+            crate::grobner::f4::f4_observed(generators, order, options, &mut shapes)?;
             shapes
                 .rows
                 .iter()
@@ -560,7 +489,7 @@ pub fn capture_matrix<const N: usize, F: FiniteField>(
         pending: None,
         held: None,
     };
-    let completed = match super::f4_observed(generators, order, options, &mut at) {
+    let completed = match crate::grobner::f4::f4_observed(generators, order, options, &mut at) {
         Ok(_) => true,
         Err(F4Error::StoppedByObserver) if at.should_stop() => false,
         Err(error) => return Err(error.into()),
@@ -594,7 +523,7 @@ pub fn capture_matrix<const N: usize, F: FiniteField>(
 /// out literally, none of which is what the shipping default does.
 ///
 /// The cache is fresh, which is only neutral because the corpus presets have
-/// [`CacheMode::Off`](super::symbolic::CacheMode). Under a cache that is on, batch *k* replayed
+/// [`CacheMode::Off`](crate::grobner::f4::symbolic::CacheMode). Under a cache that is on, batch *k* replayed
 /// from empty need not be batch *k* of the run, and the assertion below is what would say so.
 ///
 /// # Errors
@@ -860,13 +789,12 @@ mod tests {
             benchmark_systems::{cyclic, katsura},
             f4::{
                 f4_observed,
-                options::{F4Limits, F4Options, F4Reduction, ReducerSelection},
+                options::{F4Options, ReducerSelection},
                 structured::{eliminate, BlockPlan},
             },
         },
         linalg::Backend,
-        poly::MonomialOrder,
-        FiniteField,
+        FiniteField, MonomialOrder,
     };
 
     type F = Mersenne31;
@@ -921,13 +849,7 @@ mod tests {
     #[test]
     fn test_prefix_capture_does_not_hide_errors_or_missing_batches() {
         let system = katsura::<4, F>();
-        let limited = F4Options {
-            limits: F4Limits {
-                max_matrix_rows: 1,
-                ..F4Limits::default()
-            },
-            ..F4Options::conventional()
-        };
+        let limited = F4Options::conventional().configured(|o| o.limits.max_matrix_rows = 1);
         assert!(matches!(
             capture_matrix(
                 "limited",
@@ -954,13 +876,7 @@ mod tests {
     #[test]
     fn test_prefix_capture_stops_at_the_requested_matrix() {
         let system = katsura::<4, F>();
-        let options = F4Options {
-            limits: F4Limits {
-                max_batches: Some(1),
-                ..F4Limits::default()
-            },
-            ..F4Options::conventional()
-        };
+        let options = F4Options::conventional().configured(|o| o.limits.max_batches = Some(1));
         let prefix = capture_matrix(
             "prefix",
             &system,
@@ -1005,7 +921,7 @@ mod tests {
             &system,
             GREVLEX,
             &options,
-            &mut super::super::observer::Ignore,
+            &mut crate::grobner::f4::observer::Ignore,
         )
         .expect("within limits");
         let captured = capture_matrix("test", &system, GREVLEX, &options, BatchSelector::Largest)
@@ -1063,13 +979,9 @@ mod tests {
         )
         .expect("a batch to capture");
 
-        let wrong = F4Options {
-            reduction: F4Reduction {
-                reducer_selection: ReducerSelection::LargestLeadingMonomial,
-                ..options.reduction
-            },
-            ..options
-        };
+        let wrong = options.configured(|o| {
+            o.reduction.reducer_selection = ReducerSelection::LargestLeadingMonomial
+        });
         let rebuilt = rebuild_matrix(&captured, GREVLEX, &wrong).expect("within the same budgets");
         assert_ne!(
             digest_of(&rebuilt),
@@ -1217,7 +1129,7 @@ mod tests {
 
         assert_eq!(system.len(), generated.polynomials.len());
         for (polynomial, terms) in system.iter().zip(generated.polynomials.iter()) {
-            assert_eq!(polynomial.terms.len(), terms.len());
+            assert_eq!(polynomial.terms().len(), terms.len());
             assert!(polynomial.degree() <= 2, "max_degree 2 is what makes it MQ");
         }
     }
@@ -1232,10 +1144,10 @@ mod tests {
         assert_eq!(system.len(), generated.polynomials.len());
         let mut above_one = 0;
         for (polynomial, terms) in system.iter().zip(generated.polynomials.iter()) {
-            assert_eq!(polynomial.terms.len(), terms.len());
+            assert_eq!(polynomial.terms().len(), terms.len());
             for term in terms {
                 let expected = Gf256Mq::from_str(&term.coefficient.to_string()).unwrap();
-                assert!(polynomial.terms.iter().any(|(_, c)| *c == expected));
+                assert!(polynomial.terms().iter().any(|(_, c)| *c == expected));
                 above_one += usize::from(term.coefficient > 1);
             }
         }

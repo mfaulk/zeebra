@@ -15,6 +15,8 @@ pub(crate) mod interreduce;
 #[cfg(feature = "research-work")]
 pub mod live_symbolic;
 pub mod macaulay;
+// Mount the harness at its historical public path until the facade owns these exports (#1886).
+#[path = "../external/matrix_corpus.rs"]
 pub mod matrix_corpus;
 pub mod membership;
 pub mod monte_carlo;
@@ -53,11 +55,12 @@ pub use count_route::{CountDisabled, CountRefusal, CountRoute};
 pub use degrees::{DegreeProfile, DegreeStatistics};
 pub use divmask::{DivmaskCalibration, DIVMASK_BITS};
 pub use hilbert_driven::{HilbertSelection, SelectionLimits};
+pub use macaulay::digest::digest_of;
 pub use macaulay::{BuildBudgetExceeded, MacaulayMatrix, ScatterPrefix, ScatterPrefixTiming};
 pub use matrix_corpus::{
-    capture_matrix, corpus, digest_of, fingerprint_of, rebuild_matrix, walk_corpus,
-    walk_corpus_with, BatchSelector, CapturedMatrix, CorpusError, CorpusVisitor, Drift,
-    MatrixFingerprint, MatrixSpec, OptionsPreset, Regime,
+    capture_matrix, corpus, fingerprint_of, rebuild_matrix, walk_corpus, walk_corpus_with,
+    BatchSelector, CapturedMatrix, CorpusError, CorpusVisitor, Drift, MatrixFingerprint,
+    MatrixSpec, OptionsPreset, Regime,
 };
 pub use membership::{
     certify_submitted_basis_with_witnesses, verify_ideal_membership, MembershipLimits,
