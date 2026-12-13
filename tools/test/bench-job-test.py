@@ -898,6 +898,99 @@ class BenchJobTest(unittest.TestCase):
         # A per-attempt budget would have waited two polls here.
         self.assertEqual(stop['waited_seconds'], bj.MODE_POLL_SECONDS)
 
+    def run_with_load(self, job, load_after, foreign=0.0, load_before=0.5):
+        """`run_job` in process, on a fake clock, with `load1` at `load_before` until the first attempt
+        has run and at `load_after` from then on, and `foreign` CPUs of the 16 outside `run.cpus` kept
+        busy throughout. Returns the fake seconds each attempt started at and the JobError, if any."""
+        clock = dict(now=0.0, ran=False)
+        starts = []
+
+        class FakeTime:
+            monotonic = staticmethod(lambda: clock['now'])
+            time = staticmethod(time.time)
+
+            @staticmethod
+            def sleep(seconds):
+                clock['now'] += seconds
+
+        def snapshot(cpus):
+            ticks = round(clock['now'] * 100)
+            return dict(at='2026-11-23T00:00:00.000Z', load1=load_after if clock['ran'] else load_before,
+                        compilers=0, runner_workers=0, benchlock_open=[], clock='boost', rapl_uj=None,
+                        cpus=[dict(cpu=0, khz=4000000)],
+                        stat=[dict(cpu=c, role='bench', busy=0, total=ticks) for c in bj.expand_cpus(cpus)],
+                        rest_stat=dict(busy=round(foreign * ticks), total=16 * ticks, cpus=16))
+
+        def run_attempt(m, command, cpus, *_args, **_kw):
+            starts.append(clock['now'])
+            clock['now'] += 30
+            clock['ran'] = True
+            quiet = snapshot(cpus)
+            return dict(cpus=cpus, process_wall_ns=1_000_000, returncode=0, cpu_seconds=0.001,
+                        peak_rss_bytes=1 << 20, solver_peak_rss_bytes=None, rss_guard_rc=None,
+                        rss_guard_stderr='', before=quiet, after=quiet, freq=None, perf=None, stopped=False,
+                        stdout=b'{"status":"ok"}\n', stderr=b'', harness_cpu_seconds=0.0, own_cpu_s=0.001)
+
+        saved = bj.time, bj.run_attempt, bj.campaign.snapshot
+        bj.time, bj.run_attempt, bj.campaign.snapshot = FakeTime, run_attempt, snapshot
+        try:
+            bj.run_job(self.jobs / job)
+            return starts, None
+        except bj.JobError as e:
+            return starts, e
+        finally:
+            bj.time, bj.run_attempt, bj.campaign.snapshot = saved
+
+    def wide_publication_job(self, workers=8):
+        m = self.manifest(mode='publication', reps=1)
+        m['run'].update(workers=[workers], cpus=f'0-{workers - 1}')
+        return self.job(m)
+
+    # A multi-worker job's own load1 does not refuse its next attempt on an idle machine (#2063).
+    def test_publication_does_not_count_its_own_workers_as_load(self):
+        job = self.wide_publication_job()
+        starts, error = self.run_with_load(job, load_after=7.6)
+        self.assertIsNone(error)
+        # No wait budget was needed: each later attempt cost one probe window and nothing else.
+        self.assertEqual(starts, [i * (30 + bj.MODE_PROBE_SECONDS) for i in range(4)])
+        state = self.state(job)
+        self.assertEqual(state['stop']['reason'], 'complete')
+        waits = [a['metadata']['mode_wait'] for a in state['attempts']]
+        self.assertEqual(waits[0], dict(waited_seconds=0, refusals=[]))
+        self.assertEqual(waits[1], dict(waited_seconds=0, refusals=[], load_probe=dict(
+            load1=7.6, own_load=8, busy=0.0, seconds=bj.MODE_PROBE_SECONDS)))
+
+    # Load beside a multi-worker job still refuses its next attempt, measured outside the job (#2063).
+    def test_publication_refuses_load_outside_a_multi_worker_job(self):
+        job = self.wide_publication_job()
+        starts, error = self.run_with_load(job, load_after=7.6, foreign=6.0)
+        self.assertEqual(starts, [0])
+        self.assertEqual(error.code, bj.EXIT_REFUSED)
+        stop = self.state(job)['stop']
+        self.assertEqual(stop['reason'], 'mode-refused')
+        self.assertEqual(stop['refusals'], ['6.00 busy CPUs outside the job >= 4 (load1 7.60)'])
+
+    # A load1 above what the job's own workers can account for refuses without a probe (#2063).
+    def test_publication_refuses_load_above_its_own_workers(self):
+        job = self.wide_publication_job()
+        starts, error = self.run_with_load(job, load_after=12.0)
+        self.assertEqual(starts, [0])
+        self.assertEqual(self.state(job)['stop']['refusals'], ['load1 12.00 >= 4 above the job\'s own 8 workers'])
+
+    # A one-worker job is still refused by a load1 its single worker cannot explain (#2063).
+    def test_publication_one_worker_job_is_still_refused_by_load1(self):
+        job = self.job(self.manifest(mode='publication', reps=1))
+        starts, error = self.run_with_load(job, load_after=5.0)
+        self.assertEqual(starts, [0])
+        self.assertEqual(self.state(job)['stop']['refusals'], ['load1 5.00 >= 4 above the job\'s own 1 workers'])
+
+    # Before a run's first attempt nothing of the job's is running, so load1 alone refuses it (#2063).
+    def test_publication_first_attempt_is_refused_by_load1(self):
+        job = self.wide_publication_job()
+        starts, error = self.run_with_load(job, load_after=0.5, load_before=4.5)
+        self.assertEqual(starts, [])
+        self.assertEqual(self.state(job)['stop']['refusals'], ['load1 4.50 >= 4'])
+
     # The budget is of waiting: attempts that run longer than all of it leave it whole (#1623).
     def test_publication_wait_budget_is_not_spent_by_running(self):
         m = self.manifest(mode='publication', reps=1)

@@ -235,12 +235,46 @@ def session_verdict(metrics_list, mode="dev", groups=None, owner=None):
             "median_khz": {str(k): v for k, v in medians.items()}}
 
 
-def publication_refusals(snapshot, owner=None):
-    """Why publication mode may not start now ([] when it may). Nothing of ours runs yet, so
-    machine-wide load1 stands in for the non-bench load, which is the stricter reading."""
-    reasons = []
-    if snapshot["load1"] >= PUBLICATION_LOAD:
-        reasons.append(f"load1 {snapshot['load1']:.2f} >= {PUBLICATION_LOAD:g}")
+def machine_busy(before, after):
+    """Busy-CPU equivalents over every CPU between two snapshots, or None where a counter did not
+    advance. Taken while a job is between attempts, all of it is load outside the job."""
+    busy = 0.0
+    for s in after["stat"]:
+        d = _delta(before, after, s["cpu"])
+        if d is None or d[1] <= 0:
+            return None
+        busy += _frac(*d)
+    rb, ra = before.get("rest_stat"), after.get("rest_stat")
+    if ra:
+        if not rb or ra["total"] <= rb["total"]:
+            return None
+        busy += ra["cpus"] * _frac(ra["busy"] - rb["busy"], ra["total"] - rb["total"])
+    return busy
+
+
+def load_may_be_own(snapshot, own_load):
+    """Whether load1 is over the limit by no more than the job's own finished attempts can explain."""
+    return PUBLICATION_LOAD <= snapshot["load1"] < PUBLICATION_LOAD + own_load
+
+
+def publication_refusals(snapshot, owner=None, own_load=0, outside=None):
+    """Why publication mode may not start now ([] when it may).
+
+    load1 is a one-minute average, so it still holds the job's own earlier attempts (#2063).
+    `own_load` is the widest worker count this run has finished, 0 before its first attempt: with
+    nothing of ours in the average, machine-wide load1 stands in for the load outside the job,
+    which is the stricter reading. A load1 within `own_load` of the limit decides nothing, and
+    `outside` (`machine_busy` over a window with the job idle) is judged in its place; without it
+    the check fails closed."""
+    reasons, load = [], snapshot["load1"]
+    if load_may_be_own(snapshot, own_load):
+        if outside is None:
+            reasons.append(f"load1 {load:.2f} >= {PUBLICATION_LOAD:g} and the load outside the job is unmeasured")
+        elif outside >= PUBLICATION_LOAD:
+            reasons.append(f"{outside:.2f} busy CPUs outside the job >= {PUBLICATION_LOAD:g} (load1 {load:.2f})")
+    elif load >= PUBLICATION_LOAD:
+        reasons.append(f"load1 {load:.2f} >= {PUBLICATION_LOAD:g}"
+                       + (f" above the job's own {own_load} workers" if own_load else ""))
     return reasons + _process_reasons(
         snapshot["compilers"], snapshot.get("runner_workers", 0),
         [o["owner"] for o in snapshot.get("benchlock_open", [])], owner)
