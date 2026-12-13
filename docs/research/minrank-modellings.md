@@ -78,14 +78,19 @@ determined pencils, which the verifier accepts.
   counts per field and has no 23 at these fields; msolve and Singular finish it. Support minors
   has K + C(n, r) − 1 unknowns, so its ladder needs shapes added to `full_shapes!`.
 
+## Follow-up (#1789)
+
+[The degree and matrix census](minrank-degrees.md) compares predictions with both Zeebra
+engines on this panel and a second seed. [#1836](https://github.com/mfaulk/zeebra/pull/1836)
+added the 23-variable shapes to the harness after the original smoke. The census uses its
+own driver and checks all 45 original basis digests, including the three historical refusals.
+
 ## What remains (#1789)
 
 - **Ladders** at the three fields, rows admitted to `research/1442-campaign/manifest.json` with
   their tiers, and the first rung each engine does not complete, with its outcome class: the
   frontier rungs on the bench host.
-- **Predicted against observed degrees** of regularity and matrix sizes per modelling (#207 did
-  the support-minors count).
-- `m34_matrix` shapes for the support-minors variable counts the ladders reach.
+- Check `m34_matrix` coverage for additional support-minors variable counts on those ladders.
 
 ## Reproduce
 
