@@ -2026,6 +2026,46 @@ mod tests {
         assert!(generated("koalabear", "bilinear-3x3-s1").is_err());
     }
 
+    /// #1449: `bilinear-9x9-s1` at BabyBear is the census generator's 18 bilinear quadrics, zero at its point.
+    #[test]
+    fn generate_builds_bilinear_9x9_at_babybear_on_its_planted_point() {
+        use zeebra::grobner::planning::multigrading::{multigrading, BlockSplit};
+        let spec = BilinearSpec {
+            x_variables: 9,
+            equations: 18,
+            affine: true,
+            support_per_mille: 1000,
+            perturbation: 0,
+            planted: true,
+            seed: 1,
+        };
+        let system = bilinear::<18, BabyBear>(&spec);
+        let point = system.point.expect("planted");
+        let names: Vec<String> = (1..=18).map(|i| format!("x{i}")).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let expected: Vec<String> = system
+            .generators
+            .iter()
+            .map(|p| polynomial_to_string(p, &refs, ORDER))
+            .collect();
+        let row = generated("babybear", "bilinear-9x9-s1").unwrap();
+        assert_eq!(row.variables, names);
+        assert_eq!(row.generators, expected);
+        assert_eq!(
+            row.digest,
+            generated("babybear", "bilinear-9x9-s1").unwrap().digest
+        );
+        assert_eq!(system.generators.len(), 18);
+        assert!(system
+            .generators
+            .iter()
+            .all(|g| g.eval(&point) == BabyBear::new(0)));
+        let split = BlockSplit::two_blocks(18, 9).unwrap();
+        let grading = multigrading(&system.generators, &split).unwrap();
+        assert!(grading.within(&[1, 1]));
+        assert!(grading.generators.iter().all(|g| g.bound == [1, 1]));
+    }
+
     /// #1731: the planted dense rows generate over the 64-bit fields, and `mq-half-N-sS` is the
     /// half-density planted row, the only one of the family GF(2) admits.
     #[test]

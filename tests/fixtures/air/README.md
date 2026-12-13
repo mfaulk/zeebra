@@ -30,7 +30,7 @@ ZEEBRA_POSEIDON2_AIR=<output directory> cargo test --test air -- --ignored
 ```
 
 The same export also writes `poseidon2_chain.json` and `poseidon2_chain.trace.txt`. The latter
-contains four consecutive permutations of the public input `0, 1, ..., 15`. Heights 1, 2 and 4
+contains four consecutive permutations of the public input `0, 1, ..., 15`. Heights 1 to 4
 use prefixes of that trace. A transition equates each output coordinate to the corresponding
 input coordinate on the next row. Only the first row reads the public values.
 

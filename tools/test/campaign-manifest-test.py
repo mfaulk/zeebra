@@ -100,6 +100,34 @@ class CampaignManifest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 cm.validate(m)
 
+    # #1449: bilinear 9x9 at BabyBear is a frozen T-GB row of the family's shape, declared as its Goldilocks sibling is.
+    def test_bilinear_9x9_at_babybear_has_the_family_shape(self):
+        rows = {r['id']: r for r in self.m['rows']}
+        bilinear = rows['bilinear-9x9-s1@babybear']
+        sibling = rows['bilinear-9x9-s1@goldilocks']
+        self.assertEqual([bilinear[k] for k in ('issue', 'role', 'task', 'tier', 'split')],
+                         [sibling[k] for k in ('issue', 'role', 'task', 'tier', 'split')])
+        self.assertEqual(dict(bilinear['identity'], normalized_input_digest=None),
+                         dict(characteristic='2013265921', order='grevlex', variables=18, equations=18,
+                              degrees={'2': 18}, field_equations=False, normalized_input_digest=None))
+
+    # #1746: every AIR chain height from 1 to 4 is a frozen T-GB row of 16 + 298h variables, and no other height is a row.
+    def test_air_chain_rows_have_the_family_shape_at_heights_one_to_four(self):
+        rows = {r['id']: r for r in self.m['rows']}
+        for height in (1, 2, 3, 4):
+            chain = rows[f'poseidon2-air-chain-{height}@babybear']
+            self.assertEqual((chain['task'], chain['source']), ('T-GB', dict(kind='air-chain', height=height)))
+            self.assertEqual(dict(chain['identity'], normalized_input_digest=None),
+                             dict(characteristic='2013265921', order='grevlex', variables=16 + 298 * height,
+                                  equations=16 + 298 * height,
+                                  degrees={'1': 16 * (height + 1), '3': 282 * height},
+                                  field_equations=False, normalized_input_digest=None))
+        m = copy.deepcopy(self.m)
+        m['rows'].append(dict(copy.deepcopy(rows['poseidon2-air-chain-4@babybear']),
+                              id='poseidon2-air-chain-5@babybear', source=dict(kind='air-chain', height=5)))
+        with self.assertRaisesRegex(ValueError, 'AIR chain height'):
+            cm.validate(m)
+
     # #1827: a T-PT1 seed with no base-field point stays and enters no P figure; its replacement
     # is a later seed of the same shape on the same split, never the confirmation seed s1.
     def test_an_empty_point_seed_is_replaced_by_a_later_seed(self):
