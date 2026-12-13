@@ -34,8 +34,10 @@ fn quadratic<A: PrimeField>([f, g]: &[Ark<A>; 2]) -> [A; 3] {
     let mut coeff = [A::ZERO; 3];
     for (x, y) in f
         .evaluations
-        .chunks_exact(2)
-        .zip(g.evaluations.chunks_exact(2))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(g.evaluations.as_chunks::<2>().0)
     {
         let (a, b) = (x[0], x[1] - x[0]);
         let (c, d) = (y[0], y[1] - y[0]);
