@@ -14,8 +14,9 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `e1c8aa3a9789` | m43-a-w1 | dev | 8 | 8 | 0 | 32.9 | 0–1 |
 | `5bc0aab1256c` | m43-a-conversion | dev | 2 | 2 | 0 | 11.7 | 0–0 |
 | `1804c4a25f61` | m43-a-poseidon | dev | 9 | 8 | 0 | 38.5 | 0–0 |
+| `ae92de1b3177` | m43-a-w1-comparands | dev | 10 | 10 | 0 | 39.2 | 0–1 |
 
-Child wall in all: 3.72 hours.
+Child wall in all: 4.37 hours.
 
 ## 1. Library call, seconds
 
@@ -24,21 +25,21 @@ Median of the clean completed attempts; a cell with none shows what its attempts
 | Row | Arm | 1 | 8 | 16 | 32 | Peak GiB |
 |---|---|--:|--:|--:|--:|--:|
 | m31/mq-dense-20-s20 | zeebra | 121.4¹ | 25.0 | 16.6 | 13.1 | 1.5 |
-| m31/mq-dense-20-s20 | grobx | – | 14.7 | 11.9 | 7.8 | 0.3 |
-| m31/mq-dense-20-s20 | msolve | – | 29.8 | 20.7 | 38.0 | 0.6 |
+| m31/mq-dense-20-s20 | grobx | 95.4¹ | 14.7 | 11.9 | 7.8 | 0.3 |
+| m31/mq-dense-20-s20 | msolve | 136.6¹ | 29.8 | 20.7 | 38.0 | 0.6 |
 | gf31/mq-dense-20-s20 | zeebra | 379.1¹ | 56.8 | 31.8 | 20.3 | 0.9 |
-| gf31/mq-dense-20-s20 | grobx | – | 8.6 | 8.5 | 5.6 | 0.3 |
-| gf31/mq-dense-20-s20 | msolve | – | 21.8 | 15.4 | 12.7 | 0.6 |
+| gf31/mq-dense-20-s20 | grobx | 53.6¹ | 8.6 | 8.5 | 5.6 | 0.3 |
+| gf31/mq-dense-20-s20 | msolve | 109.0¹ | 21.8 | 15.4 | 12.7 | 0.6 |
 | babybear/mq-full-14-s0 | zeebra | 264.1¹ | 46.8 | 27.1 | 19.1 | 10.1 |
-| babybear/mq-full-14-s0 | grobx | – | 28.7 | 19.1 | 93.8 | 6.3 |
+| babybear/mq-full-14-s0 | grobx | 171.8¹ | 28.7 | 19.1 | 93.8 | 6.3 |
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | zeebra | 438.2¹ | 62.9 | 32.9 | 18.9 | 4.7 |
-| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | – | 15.0 | 12.0 | 76.8 | 3.4 |
-| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | msolve | – | 228.4¹ | 134.6¹ | 105.4¹ | 1.2 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | 73.5¹ | 15.0 | 12.0 | 76.8 | 3.4 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | msolve | 734.8¹ | 228.4¹ | 134.6¹ | 105.4¹ | 1.2 |
 | babybear/bilinear-4x12-s1 | zeebra | 74.2¹ | 36.2 | 31.2 | 29.7 | 1.3 |
-| babybear/bilinear-4x12-s1 | grobx | – | 202.5¹ | 200.1¹ | 256.2¹ | 0.5 |
-| babybear/bilinear-4x12-s1 | msolve | – | 26.6 | 42.5 | 18.5 | 0.6 |
+| babybear/bilinear-4x12-s1 | grobx | 464.9¹ | 202.5¹ | 200.1¹ | 256.2¹ | 0.5 |
+| babybear/bilinear-4x12-s1 | msolve | 118.2¹ | 26.6 | 42.5 | 18.5 | 0.6 |
 | goldilocks/mq-full-13-s0 | zeebra | 123.6¹ | 18.0 | 9.6 | 5.8 | 2.8 |
-| goldilocks/mq-full-13-s0 | grobx | – | 44.0 | 29.4 | 37.1 | 2.1 |
+| goldilocks/mq-full-13-s0 | grobx | 244.2¹ | 44.0 | 29.4 | 37.1 | 2.1 |
 | goldilocks/mq-full-13-s0 | msolve | – | refused (characteristic<2147483648) | refused (characteristic<2147483648) | refused (characteristic<2147483648) | – |
 | goldilocks/poseidon2-rf2-rp3-s0 | zeebra | – | 306.4¹ | 171.7¹ | 112.7¹ | 7.6 |
 | goldilocks/poseidon2-rf2-rp3-s0 | grobx | – | 457.3¹ | 314.1¹ | 368.1¹ | 3.2 |
@@ -64,16 +65,16 @@ Below 1 Zeebra is faster. Paired by repetition where both cells have two or more
 
 | Row | Comparand | 1 | 8 | 16 | 32 | Fastest ÷ fastest | Zeebra at | Comparand at |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| m31/mq-dense-20-s20 | grobx | – | 1.70 | 1.44 | 1.67 | 1.67 | 32 | 32 |
-| m31/mq-dense-20-s20 | msolve | – | 0.84 | 0.81 | 0.35 | 0.63 | 32 | 16 |
-| gf31/mq-dense-20-s20 | grobx | – | 6.57 | 3.70 | 3.57 | 3.60 | 32 | 32 |
-| gf31/mq-dense-20-s20 | msolve | – | 2.59 | 2.06 | 1.58 | 1.59 | 32 | 32 |
-| babybear/mq-full-14-s0 | grobx | – | 1.63 | 1.41 | 0.20 | 1.00 | 32 | 16 |
-| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | – | 4.20 | 2.73 | 0.25 | 1.57 | 32 | 16 |
-| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | msolve | – | 0.28ᵐ | 0.24ᵐ | 0.18ᵐ | 0.18 | 32 | 32 |
-| babybear/bilinear-4x12-s1 | grobx | – | 0.18ᵐ | 0.16ᵐ | 0.12ᵐ | 0.15 | 32 | 16 |
-| babybear/bilinear-4x12-s1 | msolve | – | 1.37 | 0.74 | 1.59 | 1.60 | 32 | 32 |
-| goldilocks/mq-full-13-s0 | grobx | – | 0.41 | 0.32 | 0.16 | 0.20 | 32 | 16 |
+| m31/mq-dense-20-s20 | grobx | 1.27ᵐ | 1.70 | 1.44 | 1.67 | 1.67 | 32 | 32 |
+| m31/mq-dense-20-s20 | msolve | 0.89ᵐ | 0.84 | 0.81 | 0.35 | 0.63 | 32 | 16 |
+| gf31/mq-dense-20-s20 | grobx | 7.08ᵐ | 6.57 | 3.70 | 3.57 | 3.60 | 32 | 32 |
+| gf31/mq-dense-20-s20 | msolve | 3.48ᵐ | 2.59 | 2.06 | 1.58 | 1.59 | 32 | 32 |
+| babybear/mq-full-14-s0 | grobx | 1.54ᵐ | 1.63 | 1.41 | 0.20 | 1.00 | 32 | 16 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | 5.96ᵐ | 4.20 | 2.73 | 0.25 | 1.57 | 32 | 16 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | msolve | 0.60ᵐ | 0.28ᵐ | 0.24ᵐ | 0.18ᵐ | 0.18 | 32 | 32 |
+| babybear/bilinear-4x12-s1 | grobx | 0.16ᵐ | 0.18ᵐ | 0.16ᵐ | 0.12ᵐ | 0.15 | 32 | 16 |
+| babybear/bilinear-4x12-s1 | msolve | 0.63ᵐ | 1.37 | 0.74 | 1.59 | 1.60 | 32 | 32 |
+| goldilocks/mq-full-13-s0 | grobx | 0.51ᵐ | 0.41 | 0.32 | 0.16 | 0.20 | 32 | 16 |
 | goldilocks/poseidon2-rf2-rp3-s0 | grobx | – | 0.67ᵐ | 0.55ᵐ | 0.31ᵐ | 0.36 | 32 | 16 |
 
 ### 3.1 The paired cells
