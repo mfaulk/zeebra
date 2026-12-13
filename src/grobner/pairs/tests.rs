@@ -1118,14 +1118,15 @@ fn test_the_default_schedule_is_the_baseline() {
 }
 
 /// #1935: the pair update counts its own work, each figure derived by hand from the published
-/// steps on `x^2, y^2, x*y, x*y^2`.
+/// steps on `x^2, y^2, x*y, x*y^2`. Since #1936 an update forms one lcm per older element and
+/// reads coprimality off its degree, so the only full-width tests are divisibility tests the
+/// degree and support comparisons could not decide.
 ///
-/// - `y^2`: criterion M meets a coprime lead (one test) and F discards it (a second).
-/// - `x*y`: M forms `lcm(x*y, x^2)` and blocks it against `lcm(x*y, y^2)` (two lcms, one
-///   divisibility test), then the reverse (two more and one more); F tests both survivors.
-/// - `x*y^2`: B tests both pending lcms (two divisibility tests) and forms one lcm for the pair
-///   whose lcm `x*y^2` divides; M forms five lcms and two divisibility tests in blocking the
-///   pairs with `x^2` and `y^2`, keeps the pair with `x*y`, and F tests it.
+/// - `y^2`: one lcm, coprime by degree; F discards the pair.
+/// - `x*y`: two lcms; M tests each against the other in full (two tests), both survive.
+/// - `x*y^2`: three lcms; B tests both pending lcms in full (two tests) and keeps the pair whose
+///   lcm `x*y^2` divides, since `lcm(y^2, x*y^2)` equals it; M blocks the pairs with `x^2` and
+///   `y^2` after one full test each and keeps the pair with `x*y`.
 #[test]
 fn test_the_pair_update_counts_its_work() {
     let leads = vec![
@@ -1142,9 +1143,10 @@ fn test_the_pair_update_counts_its_work() {
     let work = queue.update_counts();
     assert_eq!(work.updates, 3);
     assert_eq!(work.pairs_inserted, 3);
-    assert_eq!(work.lcms, 10);
+    assert_eq!(work.lcms, 6);
     assert_eq!(work.divisibility_tests, 6);
-    assert_eq!(work.coprimality_tests, 10);
+    assert_eq!(work.coprimality_tests, 0);
+    assert_eq!(work.prefiltered, 0);
 
     // Without Gebauer–Möller every pair is inserted and nothing else is formed.
     let mut plain = PairQueue::new();
@@ -1157,4 +1159,101 @@ fn test_the_pair_update_counts_its_work() {
         (work.lcms, work.divisibility_tests, work.coprimality_tests),
         (0, 0, 0)
     );
+}
+
+/// The published Gebauer–Möller update as it stood before #1936, forming every lcm where the
+/// criterion asks for it: the reference the cached and prefiltered update is held to.
+fn reference_update<const N: usize>(
+    pending: &mut std::collections::BTreeMap<(usize, usize), Monomial<N>>,
+    leads: &[Monomial<N>],
+    added: usize,
+    product: bool,
+) -> usize {
+    let lead_h = leads[added];
+    let mut discarded = 0;
+    pending.retain(|&(left, right), lcm| {
+        let stale = divides(&lead_h, lcm)
+            && Monomial::lcm(&leads[left], &lead_h) != *lcm
+            && Monomial::lcm(&lead_h, &leads[right]) != *lcm;
+        discarded += usize::from(stale);
+        !stale
+    });
+    let mut accepted: Vec<usize> = Vec::new();
+    for existing in 0..added {
+        if are_relatively_prime(&lead_h, &leads[existing]) {
+            accepted.push(existing);
+            continue;
+        }
+        let lcm = Monomial::lcm(&lead_h, &leads[existing]);
+        let blocks = |other: usize| divides(&Monomial::lcm(&lead_h, &leads[other]), &lcm);
+        if ((existing + 1)..added).any(blocks) || accepted.iter().any(|&other| blocks(other)) {
+            discarded += 1;
+        } else {
+            accepted.push(existing);
+        }
+    }
+    for existing in accepted {
+        if product && are_relatively_prime(&lead_h, &leads[existing]) {
+            discarded += 1;
+            continue;
+        }
+        pending.insert((existing, added), Monomial::lcm(&leads[existing], &lead_h));
+    }
+    discarded
+}
+
+/// #1936: the update holds the same pending pairs and discards the same number as the published
+/// one after every element, over random leads in four and in 130 variables (the second folds
+/// the support mask), with and without the product criterion.
+#[test]
+fn test_the_pair_update_matches_the_published_one() {
+    fn check<const N: usize>(seed: u64, spread: u32) -> usize {
+        let mut state = seed;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 33) as u32
+        };
+        let mut prefiltered = 0;
+        for product in [false, true] {
+            let leads: Vec<Monomial<N>> = (0..40)
+                .map(|_| {
+                    let mut exponents = [0u32; N];
+                    for _ in 0..1 + next() % 4 {
+                        exponents[next() as usize % N] += 1 + next() % spread;
+                    }
+                    Monomial::new(&exponents)
+                })
+                .collect();
+            let criteria = PairCriteria {
+                product,
+                chain: false,
+                gebauer_moller: true,
+            };
+            let mut queue = PairQueue::new();
+            let mut counts = CriterionCounts::default();
+            let mut reference = std::collections::BTreeMap::new();
+            let mut discarded = 0;
+            for added in 1..leads.len() {
+                queue.push_pairs_from_leads(&leads, added, &criteria, &mut counts);
+                discarded += reference_update(&mut reference, &leads, added, product);
+                let (pending, _) = queue.snapshot();
+                let expected: Vec<(usize, usize)> = reference.keys().copied().collect();
+                assert_eq!(pending, expected, "seed {seed}, element {added}");
+                assert_eq!(
+                    counts.gebauer_moller, discarded,
+                    "seed {seed}, element {added}"
+                );
+            }
+            prefiltered += queue.update_counts().prefiltered;
+        }
+        prefiltered
+    }
+    let mut prefiltered = 0;
+    for seed in 0..12 {
+        prefiltered += check::<4>(seed, 2);
+        prefiltered += check::<130>(seed, 3);
+    }
+    assert!(prefiltered > 0, "no test was decided by a prefilter");
 }

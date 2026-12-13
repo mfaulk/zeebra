@@ -842,9 +842,11 @@ The issue's five terms are `selection_ns + pairs_ns` (pair generation and select
   and its term sort; and `setup_ns`. `extraction_ns` is zero because that route's extraction is a
   named stage, and so are the team and elimination parts. Each clock is read once per batch or
   per element. `counters` adds the pair update's always-on counts: `pair_updates`,
-  `pairs_inserted`, `pair_lcms`, `pair_divisibility_tests` and `pair_coprimality_tests`
-  (`F4Statistics::pair_update`; the lcm each inserted pair stores is not counted), with
-  `pairs_considered` and `inserted_terms`, the terms sorted on insert.
+  `pairs_inserted`, `pair_lcms` (one per older element and update since #1936),
+  `pair_divisibility_tests` (full tests after the prefilters), `pair_coprimality_tests` (zero
+  since #1936) and `pair_prefiltered`, the divisibility tests a degree or support-mask comparison
+  decided (`F4Statistics::pair_update`), with `pairs_considered` and `inserted_terms`, the terms
+  sorted on insert.
 
 **The stage heartbeat (#1907).** `--heartbeat FILE` has the attempt write its stage clocks to
 FILE every `--heartbeat-s` seconds (default 10) while it runs, so an attempt killed at its wall
