@@ -67,7 +67,7 @@ fn parse_polynomial<const N: usize, F: FiniteField>(
     for pair in polynomial.into_inner() {
         match pair.as_rule() {
             Rule::term => {
-                result = &result + &parse_term(pair, variables)?;
+                result += parse_term(pair, variables)?;
             }
             Rule::EOI => break, // End of Input.
             _ => panic!("A univariate should only contain terms: {:?}", pair),
@@ -217,6 +217,48 @@ mod tests {
         },
         FiniteField, One,
     };
+
+    #[test]
+    fn test_many_distinct_terms_match_direct_construction() {
+        type F = PrimeFieldElement64<1091>;
+        for count in [128, 256, 512] {
+            let terms: Vec<_> = (1..=count)
+                .map(|i| (Monomial::new(&[i, 2]), F::new(u64::from(i))))
+                .collect();
+            let text = (1..=count)
+                .map(|i| format!("{i}*x^{i}*y^2"))
+                .collect::<Vec<_>>()
+                .join("+");
+            let parsed = parse_multivariate_polynomial::<2, F>(&text, ["x", "y"]).unwrap();
+            assert_eq!(parsed.terms().len(), terms.len());
+            assert_eq!(parsed, SparseMultiPoly::new(&terms));
+        }
+    }
+
+    #[test]
+    fn test_repeated_terms_cancel_and_reappear() {
+        type F = PrimeFieldElement64<1091>;
+        let parse = |text| parse_multivariate_polynomial::<2, F>(text, ["x", "y"]).unwrap();
+        assert_eq!(parse("2*x^2*y-3*y*x^2+x^2*y"), SparseMultiPoly::zero());
+        assert_eq!(
+            parse("2*x^2*y+7-2*y*x^2-3*x^2*y-7"),
+            SparseMultiPoly::new(&[(Monomial::new(&[2, 1]), -F::new(3))])
+        );
+    }
+
+    #[test]
+    fn test_error_locations_after_valid_terms() {
+        use pest::error::InputLocation;
+        type F = PrimeFieldElement64<1091>;
+        for (text, location) in [
+            ("x+y+bad", InputLocation::Span((4, 7))),
+            ("x+y+x^4294967296", InputLocation::Span((6, 16))),
+            ("x+y^", InputLocation::Pos(4)),
+        ] {
+            let error = parse_multivariate_polynomial::<2, F>(text, ["x", "y"]).unwrap_err();
+            assert_eq!(error.location, location, "{text}");
+        }
+    }
 
     /// A system over GF(2^8) parses, with each coefficient read as its bit pattern.
     #[test]
