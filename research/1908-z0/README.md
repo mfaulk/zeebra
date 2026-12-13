@@ -57,3 +57,9 @@ python3 research/1908-z0/tables.py tables records.jsonl.gz > tables.md
 `--budget-s` is the journal's budget of child wall, charged ahead by one attempt's cap (the
 tier's 30 minutes plus the kill grace), so it is the wall the job may spend plus one cap. The
 jobs and their ids are in `tables.md` §0.
+
+`planted` is one of eight fixed jobs (`manifest.py --help` lists them). Two more take their rows
+from the command line: `guards --guard-job <an M42 guard job's directory> --label <name>` reads
+M40's guard rows from that job's inputs, and `probe --row <manifest row id> --workers 16,32
+--arms zeebra,grobx,msolve [--tier selected] --label <name>` reads one or more campaign rows
+(the AIR chain, msolve on MQ-14, MinRank d=2 q = 10 and d=3 q = 9 here).
