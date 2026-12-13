@@ -1,0 +1,80 @@
+use std::time::{Duration, Instant};
+use zeebra::{
+    fields::{Zp31, Zp32003},
+    grobner::{
+        benchmark_systems::{cyclic, eco, katsura, noon},
+        external::corpus,
+        sigf4::{sig_f4_reported, SigF4Options},
+    },
+    linalg::lane::traffic,
+    util::Sha256,
+    FiniteField, MonomialOrder, MultivariatePolynomial,
+};
+
+const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+type Basis<const N: usize, F> = Vec<MultivariatePolynomial<N, F>>;
+
+fn digest<const N: usize, F: FiniteField>(system: &Basis<N, F>) -> String {
+    let mut hash = Sha256::new();
+    for p in system {
+        let mut terms = p.terms().iter()
+            .map(|(m,c)| (m.exponents(), c.to_string())).collect::<Vec<_>>();
+        terms.sort();
+        hash.update(format!("{terms:?}").as_bytes());
+    }
+    hash.hex()
+}
+
+fn run<const N: usize, F: FiniteField>(system: Basis<N, F>) {
+    let args = std::env::args().collect::<Vec<_>>();
+    let workers = args[2].parse().unwrap();
+    let options = SigF4Options::default().configured(|o| {
+        o.workers = workers;
+        o.parallel_cascade = workers > 1;
+        o.max_live_bytes = Some(9_000_000_000);
+        o.max_wall_time = Some(Duration::from_secs(300));
+        assert!(o.small_prime_lane);
+        assert_eq!(o.tuning.small_prime_lane_min_reuse, 4);
+        if args[3] == "field" {
+            o.small_prime_lane = false;
+        } else {
+            o.tuning.small_prime_lane_min_reuse = args[3].parse().unwrap();
+        }
+    });
+    traffic::COUNT.store(args[4] == "count", std::sync::atomic::Ordering::Relaxed);
+    let start = Instant::now();
+    let (result, stats) = sig_f4_reported(&system, ORDER, &options);
+    let wall = start.elapsed().as_nanos();
+    let basis = result.unwrap();
+    println!("{} {} {wall} {} {}", digest(&system), digest(&basis),
+             stats.lane_batches, stats.coefficient_products);
+}
+
+fn mq<F: FiniteField>(p: u64) -> Basis<18, F> {
+    let input = corpus::dense_mq_instance(18, 18, p, ORDER, true);
+    let names = std::array::from_fn(|i| input.variables[i].as_str());
+    input.system.iter().map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect()
+}
+
+fn main() {
+    match std::env::args().nth(1).unwrap().as_str() {
+        "k11" => run(katsura::<11, Zp32003>()),
+        "k12" => run(katsura::<12, Zp32003>()),
+        "eco" => run(eco::<12, Zp32003>()),
+        "cyclic" => run(cyclic::<8, Zp32003>()),
+        "noon" => run(noon::<9, Zp32003>()),
+        "mq31" => run(mq::<Zp31>(31)),
+        "mq32003" => run(mq::<Zp32003>(32003)),
+        "minrank" => {
+            let data = std::fs::read_to_string("../minrank").unwrap();
+            assert_eq!(zeebra::util::sha256_hex(data.as_bytes()),
+                       "1e55fd15f4828367ec0a3006958f01c369a27326a1ed481b14549e957dc40d2e");
+            let (vars, p, equations) = msolve(&data);
+            assert_eq!((vars.len(), p), (6, 32003));
+            let names = std::array::from_fn(|i| vars[i].as_str());
+            run::<6, Zp32003>(equations.iter()
+                .map(|s| MultivariatePolynomial::parse(s, names).unwrap()).collect())
+        }
+        _ => panic!("unknown row"),
+    }
+}
