@@ -195,10 +195,8 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
 
     /// The leading term w.r.t. the given monomial order.
     pub fn leading_term(&self, order: MonomialOrder) -> Term<N, F> {
-        self.terms
-            .iter()
-            .max_by(|a, b| order.cmp(a.0, b.0))
-            .map(|(monom, coefficient)| Term::new(*coefficient, *monom))
+        crate::sorting::largest_monomial(self.terms.keys(), order)
+            .map(|monomial| Term::new(self.terms[monomial], *monomial))
             .unwrap_or(Term::zero())
     }
 
