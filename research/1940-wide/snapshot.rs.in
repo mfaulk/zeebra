@@ -1,0 +1,16 @@
+let ordering = before_order.elapsed();
+fn heap<T>(v: &Vec<T>) -> usize { v.capacity()*size_of::<T>() }
+fn nested<T>(v: &Vec<Vec<T>>) -> usize { heap(v) + v.iter().map(heap).sum::<usize>() }
+let batch = self.stats.batches;
+let entered = lead_index::ENTERED.load(std::sync::atomic::Ordering::Relaxed) - nodes;
+println!("query {batch} {} {high} {blind} {cached} {scan} {} {entered} {}",
+    ids.len(), self.index_work.1-initial.1, self.index_work.0-initial.0);
+println!("clock {batch} {} {} {} {}", lookup.as_nanos(), intern.as_nanos(), ordering.as_nanos(), clock.elapsed().as_nanos());
+println!("memory {batch} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+    self.table.len(), self.table.bytes(), heap(&work), heap(&columns),
+    nested(&handles), heap(&rows), self.basis.iter().map(|e|e.terms.bytes()).sum::<usize>(),
+    self.syzygies.bytes(), self.lead_index.bytes(), self.queue.values().map(heap).sum::<usize>(),
+    nested(&self.inputs)+nested(&self.input_hashes),
+    heap(&self.basis)+heap(&self.lead_masks)+nested(&self.by_index)+heap(&self.ratio_rank)
+        +heap(&self.by_ratio)+heap(&self.pair_keys),
+    heap(&ids)+heap(&by_position)+heap(&position)+heap(&self.column_ids), self.basis.len(), rows.len(), self.pending);

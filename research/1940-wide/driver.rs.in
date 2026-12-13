@@ -1,0 +1,57 @@
+use std::{
+    fs,
+    path::Path,
+    time::{Duration, Instant},
+};
+use zeebra::{
+    air::{Air, ConstantForm, TraceShape},
+    fields::BabyBear,
+    grobner::{sigf4::sig_f4_reported, SigF4Options},
+    r1cs::ImportLimits,
+    FiniteField, Monomial, MonomialOrder, MultivariatePolynomial, One, Zero,
+};
+
+type Basis<const N: usize, F> = Vec<MultivariatePolynomial<N, F>>;
+
+fn main() {
+    let system = export::<314>(Path::new("../data"), 1);
+    let opts = SigF4Options::default().configured(|o| {
+        o.workers = 1;
+        o.measure_stages = true;
+        o.max_matrix_columns = 50_000;
+        o.max_matrix_rows = 2_000_000;
+        o.max_wall_time = Some(Duration::from_secs(90));
+        o.max_live_bytes = Some(512_000_000);
+        o.memory_ceiling = Some(8_000_000_000);
+    });
+    let start = Instant::now();
+    let (result, s) = sig_f4_reported(&system, MonomialOrder::GradedReverseLexicographic, &opts);
+    let elapsed = start.elapsed();
+    println!("stop {:?}", result.unwrap_err());
+    let r = s.signature_stages();
+    println!(
+        "time {} {} {} {} {} {} {} {} {}",
+        elapsed.as_nanos(),
+        s.symbolic.as_nanos(),
+        s.elimination.as_nanos(),
+        r.selection.as_nanos(),
+        r.criteria.as_nanos(),
+        r.pairs.as_nanos(),
+        r.update.as_nanos(),
+        r.extraction.as_nanos(),
+        r.setup.as_nanos()
+    );
+    println!(
+        "pairs {} {} {} {} {} {} {} {} {} {}",
+        s.pair_work.visited,
+        s.pairs_singular,
+        s.pairs_created,
+        s.rejected_product,
+        s.rejected_koszul,
+        s.rejected_zero_row,
+        s.rejected_rewrite,
+        s.rejected_duplicate,
+        s.pair_work.pushed,
+        s.targets
+    );
+}
