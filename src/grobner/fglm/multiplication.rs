@@ -236,7 +236,7 @@ impl<F: FiniteField> MultiplicationOperator<F> {
 
     /// Entries `range` of the transpose applied to `v`. Each is one column's dot product with `v`,
     /// independent of the others, which is what lets [`Self::apply_transpose_on`] split them.
-    fn transpose_range(&self, v: &[F], range: Range<usize>) -> Vec<F> {
+    pub(super) fn transpose_range(&self, v: &[F], range: Range<usize>) -> Vec<F> {
         self.columns[range]
             .iter()
             .map(|column| match column {
@@ -804,6 +804,29 @@ mod tests {
                     .fold(F::zero(), |a, b| a + b);
                 assert_eq!(op.apply_transpose(&u)[j], expected);
             }
+        }
+    }
+
+    #[test]
+    fn parked_products_reuse_members_across_direction_changes_and_join_on_error() {
+        use crate::grobner::fglm::product_team::Products;
+        use crate::util::team::census::Census;
+        for storage in STORAGES {
+            let op = operator(4, &mixed_columns(), storage);
+            let census = Census::arm(std::time::Duration::ZERO);
+            let result = Products::new(&op, 3).run(true, |products| {
+                let mut v = (1..=4).map(F::new).collect::<Vec<_>>();
+                for _ in 0..5 {
+                    let u = products.transpose(&v);
+                    assert_eq!(u, op.apply_transpose(&v));
+                    v = products.forward(&u);
+                    assert_eq!(v, op.apply(&u));
+                }
+                Err::<(), _>("stop")
+            });
+            assert_eq!(result, Err("stop"));
+            assert_eq!(census.spawned(), op.transpose_blocks(3).len() - 1);
+            assert_eq!(census.live(), 0);
         }
     }
 

@@ -841,6 +841,17 @@ basis. Lower-degree recurrences, failed certification or insufficient workspace 
 classical walk; `conversion_route`, `wiedemann_attempts`, and `wiedemann_fallback` report the choice.
 A projection failure does not prove that the variable is nonseparating.
 
+To try worker reuse, pass `FglmControl::unlimited().with_parked_products(50_000)`
+to `fglm_to_lex_with_control`. This experimental setting uses the same team for
+all scalar Wiedemann projections, closure checks and forward certification in
+one conversion. The argument sets the minimum operator cells per member,
+counting each unit column once. Zero means one cell. The caller takes one
+block and the other members wait between products. The team stays within
+`FglmOptions::wiedemann_workers` and available parallelism. Below two members
+or without field concurrency support, products run on the caller. The team
+copies one input vector per parallel product and joins before classical
+fallback. The default still spawns workers per parallel product.
+
 For a fresh conversion, pass `FglmControl::unlimited().with_moment_certificate()` to
 `fglm_to_lex_with_control` to try the experimental exact check (#1965). It checks each
 emitted relation against all D transpose moments after the full-degree recurrence test.

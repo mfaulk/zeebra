@@ -325,6 +325,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Critical-pair order, and batch size, measured apart](pair-scheduling.md) | #74 | rejected — no default change to pair or reducer ordering |  |
 | [Adaptive parallel F4 forward elimination (#752)](parallel-forward.md) | #752 | adopted — gated forward parallelism in recommended F4 |  |
 | [The retained M32 parallel symbolic stage: port cost against current `sigf4` (#1040, step 1)](parallel-symbolic-port-cost.md) | #1040 | pending — a parallel closure redesign needs a current stage read |  |
+| [#1969 Reusing a Wiedemann product team](parked-wiedemann.md) | #1969 | pending. Keep worker reuse opt-in. At eight members the two laptop conversions took 0.807 and 0.802 of the per-product team's time. Eight was faster than either larger request. Only the bench host can test the 32-member adoption rule. |  |
 | [Time to a verified point when attempts can fail (#1995)](point-attempts.md) | #1995 | reference. All twelve M42 P comparisons reproduce. No adoption decision changes. |  |
 | [Point-solving feasibility screen: hybrid, crossbred, XL + block Wiedemann (#1041)](point-solving-screen.md) | #1041 | superseded by gf2-point-solving.md for the GF(2) prototype and gate | complete, 2026-11-25. |
 | [Change of order through a polynomial matrix: no-go for the Hermite route, and the operators Zeebra builds without needing them (#1191)](polymatrix-change-of-order.md) | #1191 | rejected — no Hermite prototype at the measured frontier | Complete. |

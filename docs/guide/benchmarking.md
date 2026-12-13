@@ -1041,7 +1041,9 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   conversion route. `--conversion adaptive|classical|wiedemann` sets
   `FglmOptions::conversion_strategy`; `adaptive`, the default, is the conversion's own choice, and
   it is refused on the `gb` task. `--conversion-team` adds `--wiedemann-workers {workers}` (#1779),
-  so a binary without that flag cannot run it.
+  so a binary without that flag cannot run it. For a direct `m34_matrix` lex or point run,
+  `--parked-products CELLS` reuses the scalar Wiedemann team with the given minimum cells
+  per member (#1969). Omit it for the default team per product.
 - **Every arm states the tier's limits** (`--tier`, default `discovery`) and runs at every count of
   the preset. The binary is `m34_matrix` built with `--features research-sigf4`, which `sig` needs.
   `--stages` adds the stage clocks, so the job then attributes time and is not a timing record.

@@ -97,6 +97,7 @@ pub(crate) type SafePointHook<'a> = &'a (dyn Fn(FglmStage) -> Option<StopReason>
 #[derive(Debug)]
 pub struct FglmControl<'a> {
     pub(super) moment_certificate: bool,
+    pub(super) parked_cells: Option<usize>,
     deadline: Option<Instant>,
     cancel: Option<&'a AtomicBool>,
     stopped: OnceLock<(StopReason, FglmStage)>,
@@ -129,6 +130,7 @@ impl<'a> FglmControl<'a> {
     pub fn unlimited() -> Self {
         Self {
             moment_certificate: false,
+            parked_cells: None,
             deadline: None,
             cancel: None,
             stopped: OnceLock::new(),
@@ -142,6 +144,14 @@ impl<'a> FglmControl<'a> {
     /// conversions. Checkpoint sessions retain independent forward evaluation.
     pub fn with_moment_certificate(mut self) -> Self {
         self.moment_certificate = true;
+        self
+    }
+
+    /// Reuse a scoped team across scalar Wiedemann products (experimental, #1969).
+    /// Each member needs at least `cells_per_worker` operator cells (zero means one).
+    /// The worker cap still applies. Below two members products stay serial.
+    pub fn with_parked_products(mut self, cells_per_worker: usize) -> Self {
+        self.parked_cells = Some(cells_per_worker.max(1));
         self
     }
 

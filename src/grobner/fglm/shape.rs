@@ -289,11 +289,18 @@ pub(super) fn shape_relations_vanish<const N: usize, F: FiniteField>(
     t: usize,
 ) -> bool {
     let unlimited = super::FglmControl::unlimited();
-    shape_relations_vanish_controlled(algebra, polynomials, t, &unlimited, FglmStage::Wiedemann, 1)
-        .expect("an unlimited control never stops")
+    shape_relations_vanish_controlled(
+        algebra,
+        polynomials,
+        t,
+        &unlimited,
+        FglmStage::Wiedemann,
+        &super::product_team::Products::new(algebra.operator(t), 1),
+    )
+    .expect("an unlimited control never stops")
 }
 
-/// As [`shape_relations_vanish`], with each power's product on a team of up to `workers` (one is
+/// As [`shape_relations_vanish`], with each power's product on the supplied product team (one is
 /// the calling thread; #1828), polling `control` in `stage` every
 /// [`SAFE_POINT_STRIDE`](super::SAFE_POINT_STRIDE) powers of `t`.
 pub(super) fn shape_relations_vanish_controlled<const N: usize, F: FiniteField>(
@@ -302,9 +309,8 @@ pub(super) fn shape_relations_vanish_controlled<const N: usize, F: FiniteField>(
     t: usize,
     control: &super::FglmControl<'_>,
     stage: FglmStage,
-    workers: usize,
+    products: &super::product_team::Products<'_, F>,
 ) -> Result<bool, super::FglmError> {
-    let operator = algebra.operator(t);
     let mut totals = vec![vec![F::zero(); algebra.dimension()]; polynomials.len()];
     let mut powers = vec![Vec::new(); polynomials.len()];
     let mut highest = 0;
@@ -351,7 +357,7 @@ pub(super) fn shape_relations_vanish_controlled<const N: usize, F: FiniteField>(
             }
         }
         if k < highest {
-            power = operator.apply_on(&power, workers);
+            power = products.forward(&power);
         }
     }
     Ok(totals.iter().flatten().all(|value| value.is_zero()))

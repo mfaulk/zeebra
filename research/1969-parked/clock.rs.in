@@ -1,0 +1,26 @@
+
+/// Process-local probe for the single conversion currently running.
+pub mod probe {
+    use std::{sync::{OnceLock, atomic::{AtomicU64, Ordering::Relaxed}}, time::Instant};
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    static BEGIN: AtomicU64 = AtomicU64::new(0);
+    static TOTAL: AtomicU64 = AtomicU64::new(0);
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    static SPAWNS: AtomicU64 = AtomicU64::new(0);
+    static WIDTH: AtomicU64 = AtomicU64::new(1);
+    fn now() -> u64 { EPOCH.get_or_init(Instant::now).elapsed().as_nanos() as u64 + 1 }
+    pub fn spawn() { SPAWNS.fetch_add(1, Relaxed); }
+    pub fn begin(n: usize, parked: bool) {
+        if !parked { SPAWNS.fetch_add(n as u64 - 1, Relaxed); }
+        WIDTH.store(n as u64, Relaxed);
+        COUNT.fetch_add(1, Relaxed);
+        BEGIN.store(now(), Relaxed);
+    }
+    pub fn start() {
+        let begin = BEGIN.swap(0, Relaxed);
+        if begin != 0 { TOTAL.fetch_add(now() - begin, Relaxed); }
+    }
+    pub fn take() -> (u64,u64,u64,u64) {
+        (WIDTH.swap(1, Relaxed), COUNT.swap(0, Relaxed), SPAWNS.swap(0, Relaxed), TOTAL.swap(0, Relaxed))
+    }
+}
