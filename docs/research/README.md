@@ -329,6 +329,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [The multivariate GCD routes, measured: each is the fastest somewhere, and the default is the one that always answers](multivariate-gcd.md) | #505 | rejected — no solver-driven multivariate dispatcher for the audited call graph |  |
 | [Mutants: measured, and why no mechanism follows](mutants.md) | #74 | rejected — existing selection already prioritizes the useful pairs |  |
 | [A narrow shape set for development builds of the harness (#1574)](narrow-shape-set.md) | #1574 | adopted — opt-in narrow development build |  |
+| [Lex conversion when the last variable misses an independent factor (#1967)](off-shape-conversion.md) | #1967 | pending — an exact split clears both large correctness checks without |  |
 | [Evaluating online Gröbner dispatch by held-out family (#1945)](online-dispatch.md) | #1945 | reference. The historical panel peaks at 1.076 while a held-out Kipnis–Shamir cell exceeds 368 times the faster forced route. No online policy has been evaluated. | protocol and laptop replay. |
 | [Order conversion: eight alternatives, and a no-go narrowed rather than reversed](order-conversion.md) | #368 | superseded by certified-wiedemann.md for certified scalar conversion |  |
 | [Critical-pair order, and batch size, measured apart](pair-scheduling.md) | #74 | rejected — no default change to pair or reducer ordering |  |
