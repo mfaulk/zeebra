@@ -272,10 +272,9 @@ fn test_a_budget_met_returns_the_same_basis_on_workers() {
 /// The forward pass was read only between batches, so a single long batch ran on past the budget:
 /// conventional F4 at one worker ran 68 s under a 30 s budget on `bilinear-7x7-s3-d150`. Here an
 /// observer holds the first degree-6 batch, whose forward pass takes tens of milliseconds even
-/// optimized, until the budget is `LEAD` from passing, so the budget passes inside that pass. That
-/// the batch does not complete is deterministic; the wall bound is generous for a loaded machine. A
-/// budget the earlier batches already exhaust shows nothing, so it is doubled until the observer
-/// holds the batch.
+/// optimized, until the budget is `LEAD` from passing. If earlier batches exhaust the budget,
+/// double it until the observer holds the batch. Check where the solver stopped, since the
+/// scheduler can delay the caller even after the solver observes the deadline (#1920).
 #[test]
 fn test_a_budget_passing_inside_a_forward_pass_stops_the_batch() {
     use crate::grobner::{f4_observed_reported, ParallelForward, ParallelSymbolic};
@@ -283,7 +282,6 @@ fn test_a_budget_passing_inside_a_forward_pass_stops_the_batch() {
     use std::time::{Duration, Instant};
 
     const LEAD: Duration = Duration::from_millis(2);
-    const SLACK: Duration = Duration::from_millis(100);
 
     /// Holds the first batch at `degree` or above until `until`, between construction and
     /// elimination, and records its index and selection degree.
@@ -365,7 +363,6 @@ fn test_a_budget_passing_inside_a_forward_pass_stops_the_batch() {
                 &options,
                 &mut hold,
             );
-            let elapsed = started.elapsed();
             // A budget the earlier batches exhausted refused the batch at its boundary.
             let Some((index, degree)) = hold.held else {
                 assert!(budget < Duration::from_secs(20), "the batch was never held");
@@ -373,7 +370,9 @@ fn test_a_budget_passing_inside_a_forward_pass_stops_the_batch() {
                 continue;
             };
             let Err(F4Error::TimeBudgetExceeded {
-                degree: stopped_at, ..
+                degree: stopped_at,
+                elapsed_millis,
+                budget_millis,
             }) = result
             else {
                 panic!("{workers} workers: {result:?}");
@@ -383,10 +382,8 @@ fn test_a_budget_passing_inside_a_forward_pass_stops_the_batch() {
                 statistics.batches, index,
                 "{workers} workers: the held batch ran to completion past the budget"
             );
-            assert!(
-                elapsed <= budget + SLACK,
-                "{workers} workers: {elapsed:?} under a budget of {budget:?}"
-            );
+            assert_eq!(u128::from(budget_millis), budget.as_millis());
+            assert!(elapsed_millis >= budget_millis, "{workers} workers");
             break;
         }
     }
