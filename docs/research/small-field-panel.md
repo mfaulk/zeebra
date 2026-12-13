@@ -51,3 +51,18 @@ Weight rows equally within family. Show M31 in parallel outside the gate,
 including paired small-prime / M31 wall ratios per engine at equal counts.
 No pooling that can offset an equal-count loss. Smoke runs use one worker,
 one attempt per engine and no retained times, outside all scores.
+
+## Laptop evidence
+
+The [records and replay](../../research/1788-panel/README.md) follow declaration
+`b757149a`. All 38 identities regenerated. The 10 smoke inputs produced one
+matching digest each across Zeebra, grobx and msolve. This checks the input
+and answer formats at small sizes only.
+
+At GF(31), changing seeds changed the support digest at n = 18 and 20,
+but left it unchanged at 22. On M31 it stayed the same at **all three**
+sizes. Each new seed therefore links to development through its M31 support
+and the cross-field formulation ID. Separating the fresh small-prime rows
+would leak across S1 even where the small-prime supports differ.
+
+The bench-host run and publication of all scored records remain open in #1788.

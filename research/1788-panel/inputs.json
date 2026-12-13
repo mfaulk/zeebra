@@ -1,0 +1,846 @@
+[
+  {
+    "id": "mq-dense-8-s8@gf31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-8-s8",
+      "field": "gf31"
+    },
+    "tier": "smoke",
+    "formulation": "zb/mq-dense/mq-dense-8-s8",
+    "support": "ca6362ff73b283d61fcf62faa6dbd941aa93e708c84bf432aa71dab086506134",
+    "identity": {
+      "characteristic": "31",
+      "order": "grevlex",
+      "variables": 8,
+      "equations": 16,
+      "degrees": {
+        "2": 16
+      },
+      "field_equations": false,
+      "normalized_input_digest": "0d80da8d8b9348785c35e42cd49120ac495e38a1b7ce13783e8c354053c71f00"
+    }
+  },
+  {
+    "id": "mq-dense-18-s18@gf31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-18-s18",
+      "field": "gf31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-18-s18",
+    "support": "8fa64ddab7345bf10d37001367fd10fcc99f5ca8540fbc1c758346eb0f22b2e1",
+    "identity": {
+      "characteristic": "31",
+      "order": "grevlex",
+      "variables": 18,
+      "equations": 36,
+      "degrees": {
+        "2": 36
+      },
+      "field_equations": false,
+      "normalized_input_digest": "d7e3f099f0129a9ffaeec518c04df6e8e9ab407cfdcadee7a5cfae8c6602c3e0"
+    }
+  },
+  {
+    "id": "mq-dense-18-s178818@gf31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-18-s178818",
+      "field": "gf31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-18-s178818",
+    "support": "ee27fc0754253fda566c4923f4c7b914f3efeebcf310a44167b322cd961319ed",
+    "identity": {
+      "characteristic": "31",
+      "order": "grevlex",
+      "variables": 18,
+      "equations": 36,
+      "degrees": {
+        "2": 36
+      },
+      "field_equations": false,
+      "normalized_input_digest": "059fc306eb4d334215612c7505417e83b84c09b5101822a711a4533bf8bae2a1"
+    }
+  },
+  {
+    "id": "mq-dense-20-s20@gf31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-20-s20",
+      "field": "gf31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-20-s20",
+    "support": "79e2d0fe0627d14048db8075ad1f126cade3421bd4dcb6f8040a8b072ea3b455",
+    "identity": {
+      "characteristic": "31",
+      "order": "grevlex",
+      "variables": 20,
+      "equations": 40,
+      "degrees": {
+        "2": 40
+      },
+      "field_equations": false,
+      "normalized_input_digest": "5b4877bf76098404035066711efab9cd1a4332707958b5fc1ec1c648965451ba"
+    }
+  },
+  {
+    "id": "mq-dense-20-s178820@gf31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-20-s178820",
+      "field": "gf31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-20-s178820",
+    "support": "298ac1939def7321d8cb31d33dff90143f3d674609d49e717ab319abc29873ed",
+    "identity": {
+      "characteristic": "31",
+      "order": "grevlex",
+      "variables": 20,
+      "equations": 40,
+      "degrees": {
+        "2": 40
+      },
+      "field_equations": false,
+      "normalized_input_digest": "6ac33e9bc3f47a0cf1a8ed77caf2688f54112881515687ee31e5b5ce42112b50"
+    }
+  },
+  {
+    "id": "mq-dense-22-s22@gf31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-22-s22",
+      "field": "gf31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-22-s22",
+    "support": "781296db0b5910cfa77d8aa103d8852380c5bf66b9021f71b994609fa8eac0e2",
+    "identity": {
+      "characteristic": "31",
+      "order": "grevlex",
+      "variables": 22,
+      "equations": 44,
+      "degrees": {
+        "2": 44
+      },
+      "field_equations": false,
+      "normalized_input_digest": "a2d1f0dde206efe6f5da5cab43f3681c934e8714cc9e4b5355d6ac691ce5f5f9"
+    }
+  },
+  {
+    "id": "mq-dense-22-s178822@gf31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-22-s178822",
+      "field": "gf31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-22-s178822",
+    "support": "781296db0b5910cfa77d8aa103d8852380c5bf66b9021f71b994609fa8eac0e2",
+    "identity": {
+      "characteristic": "31",
+      "order": "grevlex",
+      "variables": 22,
+      "equations": 44,
+      "degrees": {
+        "2": 44
+      },
+      "field_equations": false,
+      "normalized_input_digest": "ea61daeeb636ca53cd72b76c53a5e0da4c2c8c027d102612ae69dd15cdbd3ac8"
+    }
+  },
+  {
+    "id": "mq-dense-8-s8@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-8-s8",
+      "field": "m31"
+    },
+    "tier": "smoke",
+    "formulation": "zb/mq-dense/mq-dense-8-s8",
+    "support": "ca6362ff73b283d61fcf62faa6dbd941aa93e708c84bf432aa71dab086506134",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 8,
+      "equations": 16,
+      "degrees": {
+        "2": 16
+      },
+      "field_equations": false,
+      "normalized_input_digest": "cf088fc110a301243a875aefc2f415a96b77232bbe7fb5d9d0a4364074321f32"
+    }
+  },
+  {
+    "id": "mq-dense-18-s18@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-18-s18",
+      "field": "m31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-18-s18",
+    "support": "691db432e42174dd37cc00ad4cbffeecaeb9b45e62ffa1fa4ec612cdc2811744",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 18,
+      "equations": 36,
+      "degrees": {
+        "2": 36
+      },
+      "field_equations": false,
+      "normalized_input_digest": "b12ffb73ca3c313b8466b71cab24d9349749bbf8f02796fbce802a9127616d75"
+    }
+  },
+  {
+    "id": "mq-dense-18-s178818@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-18-s178818",
+      "field": "m31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-18-s178818",
+    "support": "691db432e42174dd37cc00ad4cbffeecaeb9b45e62ffa1fa4ec612cdc2811744",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 18,
+      "equations": 36,
+      "degrees": {
+        "2": 36
+      },
+      "field_equations": false,
+      "normalized_input_digest": "3146ea243f9934b77b4693aa3e7104e5f676f979b516c96941911b6efc331cb0"
+    }
+  },
+  {
+    "id": "mq-dense-20-s20@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-20-s20",
+      "field": "m31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-20-s20",
+    "support": "298ac1939def7321d8cb31d33dff90143f3d674609d49e717ab319abc29873ed",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 20,
+      "equations": 40,
+      "degrees": {
+        "2": 40
+      },
+      "field_equations": false,
+      "normalized_input_digest": "6201b3f220688612a43aca120c09dc7259cdcc304cff9f94232ae0f06b863b38"
+    }
+  },
+  {
+    "id": "mq-dense-20-s178820@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-20-s178820",
+      "field": "m31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-20-s178820",
+    "support": "298ac1939def7321d8cb31d33dff90143f3d674609d49e717ab319abc29873ed",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 20,
+      "equations": 40,
+      "degrees": {
+        "2": 40
+      },
+      "field_equations": false,
+      "normalized_input_digest": "464b8134f1bb14e062c441278830eb9e66f0bbe485a3e87135170542ff00fa8e"
+    }
+  },
+  {
+    "id": "mq-dense-22-s22@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-22-s22",
+      "field": "m31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-22-s22",
+    "support": "562d53536c06ca08c19d0c01bce034a2fe99dc808444bca57a9a689cb6cd666b",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 22,
+      "equations": 44,
+      "degrees": {
+        "2": 44
+      },
+      "field_equations": false,
+      "normalized_input_digest": "5ec31c8fd54de8aac4be275bf9fea5fe822d29344a1672767d7ab03179c87b4a"
+    }
+  },
+  {
+    "id": "mq-dense-22-s178822@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "sig_f4_study",
+      "name": "mq-dense-22-s178822",
+      "field": "m31"
+    },
+    "tier": "discovery",
+    "formulation": "zb/mq-dense/mq-dense-22-s178822",
+    "support": "562d53536c06ca08c19d0c01bce034a2fe99dc808444bca57a9a689cb6cd666b",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 22,
+      "equations": 44,
+      "degrees": {
+        "2": 44
+      },
+      "field_equations": false,
+      "normalized_input_digest": "f4b1fe02fdc1619ac13d2c89d90e81232058857610ba67e9b9e73ca325356e53"
+    }
+  },
+  {
+    "id": "gamba-minrank_d_3_p_2_q_3_r_2-15",
+    "task": "T-GB",
+    "source": {
+      "kind": "gamba",
+      "file": "minrank_d_3_p_2_q_3_r_2-15.txt",
+      "sha256": "3b7b75f7a675803c48a216119c8b005e9dc7702a0cfd55a1ddf00e6f0aa7d9f9",
+      "revision": "f18c2db3a288f20f63f752b44e0171cf1cb86163"
+    },
+    "tier": "smoke",
+    "formulation": "gamba/minrank_d_3_p_2_q_3_r_2",
+    "support": "e2d72814ead040d4073462a0901eaf6a2edcdb3adadc42ad122190239ec33f40",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 2,
+      "equations": 3,
+      "degrees": {
+        "6": 3
+      },
+      "field_equations": false,
+      "normalized_input_digest": "39c27476e76be750c9b2b0b0ca0d65602d0781be0bf5e3f30f5fb05fb9178eb7"
+    }
+  },
+  {
+    "id": "gamba-minrank_d_3_p_2_q_7_r_2-15",
+    "task": "T-GB",
+    "source": {
+      "kind": "gamba",
+      "file": "minrank_d_3_p_2_q_7_r_2-15.txt",
+      "sha256": "1e55fd15f4828367ec0a3006958f01c369a27326a1ed481b14549e957dc40d2e",
+      "revision": "f18c2db3a288f20f63f752b44e0171cf1cb86163"
+    },
+    "tier": "discovery",
+    "formulation": "gamba/minrank_d_3_p_2_q_7_r_2",
+    "support": "630f01b9918f3e41e568a89c374149585e0c3803ef8fb3980c86e58e36889e15",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 6,
+      "equations": 21,
+      "degrees": {
+        "6": 21
+      },
+      "field_equations": false,
+      "normalized_input_digest": "290459fb6f06ba151334b620a97e8a61402fcc3cbbfe05e925e44e8482f599ef"
+    }
+  },
+  {
+    "id": "gamba-minrank_d_3_p_2_q_8_r_2-15",
+    "task": "T-GB",
+    "source": {
+      "kind": "gamba",
+      "file": "minrank_d_3_p_2_q_8_r_2-15.txt",
+      "sha256": "f11f9261cb03e4ff8e3e6c8c8381679478aff1ec436047b0da428263feffe646",
+      "revision": "f18c2db3a288f20f63f752b44e0171cf1cb86163"
+    },
+    "tier": "discovery",
+    "formulation": "gamba/minrank_d_3_p_2_q_8_r_2",
+    "support": "f85d2ce3eb82ae3b6cf5b22463a6c7034c4bc8cce7f303484623c0e7dac9126e",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 7,
+      "equations": 28,
+      "degrees": {
+        "6": 28
+      },
+      "field_equations": false,
+      "normalized_input_digest": "0f195f62466ebec78a10df0d5e44aa1ae28e71e78567c72934b599574b5acf71"
+    }
+  },
+  {
+    "id": "minrank-ks-m4-n4-k4-r2-s1@gf32003",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "smoke",
+    "formulation": "zb/minrank-pencil/m4-n4-k4-r2-s1@gf32003",
+    "support": "f404c4fe58cfa7976d471be96c56db1b368ea5cda2cc852e1b6a5e99af82c77e",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 8,
+      "equations": 8,
+      "degrees": {
+        "2": 8
+      },
+      "field_equations": false,
+      "normalized_input_digest": "ef3c8c744f2e109892a7caa3ab378e11f1d24f63a2c67e40aaa187daedbac578"
+    }
+  },
+  {
+    "id": "minrank-minors-m4-n4-k4-r2-s1@gf32003",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "smoke",
+    "formulation": "zb/minrank-pencil/m4-n4-k4-r2-s1@gf32003",
+    "support": "f12ba1ad0428955223827a93df42c3f669db0fd1fef232ec1aef631cf0402e5f",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 4,
+      "equations": 16,
+      "degrees": {
+        "3": 16
+      },
+      "field_equations": false,
+      "normalized_input_digest": "f797fbd9292475abc1ed3dc8973a48bbd5f3f5949282f6703b2e72f6b5430b27"
+    }
+  },
+  {
+    "id": "minrank-sm-m4-n4-k4-r2-s1@gf32003",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "smoke",
+    "formulation": "zb/minrank-pencil/m4-n4-k4-r2-s1@gf32003",
+    "support": "b6e30568dea0cbb43e7f3892d05bb76d4a03380bba8a9d8662cd5e8b9cc2b868",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 9,
+      "equations": 16,
+      "degrees": {
+        "2": 16
+      },
+      "field_equations": false,
+      "normalized_input_digest": "f634b651482ead9fd0def941997c03c0348584f08fe2935a7b1309bb81db9ccc"
+    }
+  },
+  {
+    "id": "minrank-ks-m5-n4-k6-r2-s1@gf32003",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m5-n4-k6-r2-s1@gf32003",
+    "support": "21bd0b685b0b9937ad98412d4f07900d2839173d62be3cdc04dd443b44d85587",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 10,
+      "equations": 10,
+      "degrees": {
+        "2": 10
+      },
+      "field_equations": false,
+      "normalized_input_digest": "b66567ac00ee4fa01d088b2c0592d1e25f1ae768c711bb6da9f68240d02701e3"
+    }
+  },
+  {
+    "id": "minrank-minors-m5-n4-k6-r2-s1@gf32003",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m5-n4-k6-r2-s1@gf32003",
+    "support": "21407ce4a70ee41418fa8121aa9569ec0566c02a74da9d4e2979f27b4a3d8c45",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 6,
+      "equations": 40,
+      "degrees": {
+        "3": 40
+      },
+      "field_equations": false,
+      "normalized_input_digest": "53faebfc3f0a0dfc63df28d7bb1b22d620b868333dedbc8b0dc4cb64f79101c4"
+    }
+  },
+  {
+    "id": "minrank-sm-m5-n4-k6-r2-s1@gf32003",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m5-n4-k6-r2-s1@gf32003",
+    "support": "c4df24f19e47aa79281aa32a27bc40d68607ed3a266a50058f0dbd8331fced26",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 11,
+      "equations": 20,
+      "degrees": {
+        "2": 20
+      },
+      "field_equations": false,
+      "normalized_input_digest": "b7f73ce8b212c7b4d89e18b5e2c32ebbf0d2c6adcebf2592f27357edcec64133"
+    }
+  },
+  {
+    "id": "minrank-ks-m6-n4-k8-r2-s1@gf32003",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m6-n4-k8-r2-s1@gf32003",
+    "support": "20b1beeebb66009a1335cf353dad931935e35674955cef41368b818d0755a826",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 12,
+      "equations": 12,
+      "degrees": {
+        "2": 12
+      },
+      "field_equations": false,
+      "normalized_input_digest": "b906263c8ac936744ae6918e9d98a2d4907b9ecdf249e82d3eeb7c7d3175361f"
+    }
+  },
+  {
+    "id": "minrank-minors-m6-n4-k8-r2-s1@gf32003",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m6-n4-k8-r2-s1@gf32003",
+    "support": "501f5304f92517f7da5cd9f37aec4f8a49787a29f5a823bd04513d12f6d41900",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 8,
+      "equations": 80,
+      "degrees": {
+        "3": 80
+      },
+      "field_equations": false,
+      "normalized_input_digest": "9634dc3ff525c14feb94d94222ce5ab8f279c7db47ff805c0ff06ffacf1c4ddd"
+    }
+  },
+  {
+    "id": "minrank-sm-m6-n4-k8-r2-s1@gf32003",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m6-n4-k8-r2-s1@gf32003",
+    "support": "1e790aa2410bd4c683d1e3a95018deae3c04344154491955b6449cc342eb38eb",
+    "identity": {
+      "characteristic": "32003",
+      "order": "grevlex",
+      "variables": 13,
+      "equations": 24,
+      "degrees": {
+        "2": 24
+      },
+      "field_equations": false,
+      "normalized_input_digest": "b9b473c762af84b155c164872d72712c5aabb526061495dfef1cd6ef4248149b"
+    }
+  },
+  {
+    "id": "gamba-minrank_d_3_p_2_q_3_r_2-31",
+    "task": "T-GB",
+    "source": {
+      "kind": "gamba",
+      "file": "minrank_d_3_p_2_q_3_r_2-31.txt",
+      "sha256": "7cab874a3d0f8337c29f8f136f5e5243c819d9aed49d6ed28123b1607d9c55cf",
+      "revision": "f18c2db3a288f20f63f752b44e0171cf1cb86163"
+    },
+    "tier": "smoke",
+    "formulation": "gamba/minrank_d_3_p_2_q_3_r_2",
+    "support": "e2d72814ead040d4073462a0901eaf6a2edcdb3adadc42ad122190239ec33f40",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 2,
+      "equations": 3,
+      "degrees": {
+        "6": 3
+      },
+      "field_equations": false,
+      "normalized_input_digest": "609c7d3863614a5f289050a6755d675e7bd182406501696879093125263530bc"
+    }
+  },
+  {
+    "id": "gamba-minrank_d_3_p_2_q_7_r_2-31",
+    "task": "T-GB",
+    "source": {
+      "kind": "gamba",
+      "file": "minrank_d_3_p_2_q_7_r_2-31.txt",
+      "sha256": "b507d58c7b110519d748da5b5d474fef059a3b3e7291fa7cab4207cbe6645ada",
+      "revision": "f18c2db3a288f20f63f752b44e0171cf1cb86163"
+    },
+    "tier": "discovery",
+    "formulation": "gamba/minrank_d_3_p_2_q_7_r_2",
+    "support": "630f01b9918f3e41e568a89c374149585e0c3803ef8fb3980c86e58e36889e15",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 6,
+      "equations": 21,
+      "degrees": {
+        "6": 21
+      },
+      "field_equations": false,
+      "normalized_input_digest": "c51bb2f07a17f7f0b91cb22d4cd861ba188918233145838f129b70ec572b2f08"
+    }
+  },
+  {
+    "id": "gamba-minrank_d_3_p_2_q_8_r_2-31",
+    "task": "T-GB",
+    "source": {
+      "kind": "gamba",
+      "file": "minrank_d_3_p_2_q_8_r_2-31.txt",
+      "sha256": "c6cf74969ac22ed3f93282296aca282b9038e08c96218f38e5c7b331403adac8",
+      "revision": "f18c2db3a288f20f63f752b44e0171cf1cb86163"
+    },
+    "tier": "discovery",
+    "formulation": "gamba/minrank_d_3_p_2_q_8_r_2",
+    "support": "f85d2ce3eb82ae3b6cf5b22463a6c7034c4bc8cce7f303484623c0e7dac9126e",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 7,
+      "equations": 28,
+      "degrees": {
+        "6": 28
+      },
+      "field_equations": false,
+      "normalized_input_digest": "e4dc8024ce61d1ae1047629b815763b9616db6f259ee5b71f7b60ce306e3e123"
+    }
+  },
+  {
+    "id": "minrank-ks-m4-n4-k4-r2-s1@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "smoke",
+    "formulation": "zb/minrank-pencil/m4-n4-k4-r2-s1@m31",
+    "support": "f404c4fe58cfa7976d471be96c56db1b368ea5cda2cc852e1b6a5e99af82c77e",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 8,
+      "equations": 8,
+      "degrees": {
+        "2": 8
+      },
+      "field_equations": false,
+      "normalized_input_digest": "8a03ce417be147b129c887008f37e93f98a64bb5e0edf01683bed742eaa1c981"
+    }
+  },
+  {
+    "id": "minrank-minors-m4-n4-k4-r2-s1@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "smoke",
+    "formulation": "zb/minrank-pencil/m4-n4-k4-r2-s1@m31",
+    "support": "f12ba1ad0428955223827a93df42c3f669db0fd1fef232ec1aef631cf0402e5f",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 4,
+      "equations": 16,
+      "degrees": {
+        "3": 16
+      },
+      "field_equations": false,
+      "normalized_input_digest": "5031292d171b129bb3964483863808bc11bf79d9be6cf41bd0761310c4e637ca"
+    }
+  },
+  {
+    "id": "minrank-sm-m4-n4-k4-r2-s1@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "smoke",
+    "formulation": "zb/minrank-pencil/m4-n4-k4-r2-s1@m31",
+    "support": "b6e30568dea0cbb43e7f3892d05bb76d4a03380bba8a9d8662cd5e8b9cc2b868",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 9,
+      "equations": 16,
+      "degrees": {
+        "2": 16
+      },
+      "field_equations": false,
+      "normalized_input_digest": "a5439f6e218e2a2f2a21161b4a33c6a1d6eec2c51ca898cc75d06971082a64b1"
+    }
+  },
+  {
+    "id": "minrank-ks-m5-n4-k6-r2-s1@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m5-n4-k6-r2-s1@m31",
+    "support": "21bd0b685b0b9937ad98412d4f07900d2839173d62be3cdc04dd443b44d85587",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 10,
+      "equations": 10,
+      "degrees": {
+        "2": 10
+      },
+      "field_equations": false,
+      "normalized_input_digest": "c635730b88713b856a4733cc60e137927be698beb730edcf744355da43840289"
+    }
+  },
+  {
+    "id": "minrank-minors-m5-n4-k6-r2-s1@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m5-n4-k6-r2-s1@m31",
+    "support": "21407ce4a70ee41418fa8121aa9569ec0566c02a74da9d4e2979f27b4a3d8c45",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 6,
+      "equations": 40,
+      "degrees": {
+        "3": 40
+      },
+      "field_equations": false,
+      "normalized_input_digest": "70709834d3e9e442c113ef7af7d1059205607f560906b2ff3b3a1611bf8cdc29"
+    }
+  },
+  {
+    "id": "minrank-sm-m5-n4-k6-r2-s1@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m5-n4-k6-r2-s1@m31",
+    "support": "c4df24f19e47aa79281aa32a27bc40d68607ed3a266a50058f0dbd8331fced26",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 11,
+      "equations": 20,
+      "degrees": {
+        "2": 20
+      },
+      "field_equations": false,
+      "normalized_input_digest": "81eb214e423b92a51e09f09c3c4ac0c075565db064b63e540299e4a74ba589ac"
+    }
+  },
+  {
+    "id": "minrank-ks-m6-n4-k8-r2-s1@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m6-n4-k8-r2-s1@m31",
+    "support": "20b1beeebb66009a1335cf353dad931935e35674955cef41368b818d0755a826",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 12,
+      "equations": 12,
+      "degrees": {
+        "2": 12
+      },
+      "field_equations": false,
+      "normalized_input_digest": "96db994ab068c31e37e417cb3ad88e4504a189318f612d39b52c14131feda9eb"
+    }
+  },
+  {
+    "id": "minrank-minors-m6-n4-k8-r2-s1@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m6-n4-k8-r2-s1@m31",
+    "support": "46c788d6bbb278ac61e4918ffe824503cdc5abe579245ebadb812f766abb00b5",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 8,
+      "equations": 80,
+      "degrees": {
+        "3": 80
+      },
+      "field_equations": false,
+      "normalized_input_digest": "b65e9b755bd33954d708bd55e3df17e4016797bf3286e0678418c27b40ccb6e1"
+    }
+  },
+  {
+    "id": "minrank-sm-m6-n4-k8-r2-s1@m31",
+    "task": "T-GB",
+    "source": {
+      "kind": "minrank-pencil"
+    },
+    "tier": "discovery",
+    "formulation": "zb/minrank-pencil/m6-n4-k8-r2-s1@m31",
+    "support": "1e790aa2410bd4c683d1e3a95018deae3c04344154491955b6449cc342eb38eb",
+    "identity": {
+      "characteristic": "2147483647",
+      "order": "grevlex",
+      "variables": 13,
+      "equations": 24,
+      "degrees": {
+        "2": 24
+      },
+      "field_equations": false,
+      "normalized_input_digest": "f5bfa369b5b0d3813f9153fb77f393a2c14ad3de7c979d4f748685a53f505005"
+    }
+  }
+]
