@@ -10,8 +10,12 @@ mod binary;
 pub mod board;
 #[cfg(feature = "external-runners")]
 pub mod contract;
+#[cfg(all(test, feature = "external-runners"))]
+mod coprime_tests;
 #[cfg(feature = "external-runners")]
 pub mod corpus;
+#[cfg(test)]
+mod corpus_contracts;
 #[cfg(feature = "external-runners")]
 pub mod giac;
 #[cfg(feature = "external-runners")]

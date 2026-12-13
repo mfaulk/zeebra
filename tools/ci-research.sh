@@ -148,7 +148,8 @@ case "$1" in
         cargo test --features research-blocked --example blocked_dense_study --example linalg_comparands
         ;;
     research-sigf4)
-        cargo test --features research-sigf4 --lib grobner::sigf4
+        cargo test --features research-sigf4 --lib -- grobner::sigf4 \
+            grobner::external::coprime_tests grobner::external::corpus_contracts::test_mq10_crosses
         cargo test --features research-sigf4 --example sig_f4_study
         ;;
     research-adjacent)

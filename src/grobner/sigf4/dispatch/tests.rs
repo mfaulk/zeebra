@@ -640,36 +640,6 @@ fn test_term_threshold_leaves_inputs_outside_the_band_alone() {
     }
 }
 
-/// MQ10 from the published ladder, the development row the crossover exists for, crosses at four
-/// workers at both of its fields and keeps the signature engine below that.
-#[cfg(feature = "external-runners")]
-#[test]
-fn test_mq10_crosses_at_four_workers_at_both_fields() {
-    fn mq10<F: FiniteField>(modulus: u64) {
-        let instance = crate::grobner::external::corpus::instance("mq-random-10", modulus, GREVLEX)
-            .expect("ladder row");
-        let names: [&str; 10] = std::array::from_fn(|i| instance.variables[i].as_str());
-        let system: Vec<MultivariatePolynomial<10, F>> = instance
-            .system
-            .iter()
-            .map(|s| MultivariatePolynomial::parse(s, names).expect("parses"))
-            .collect();
-        for count in [1, 2, 3, 4, 8, 16] {
-            let report = decide(&system, count);
-            assert!(report.features.infinity_witness.is_some());
-            let crossed = report.route == SignatureRoute::Shipping(ShippingReason::WorkerCrossover);
-            assert_eq!(
-                crossed,
-                count >= SIGNATURE_CROSSOVER_WORKERS,
-                "{count} workers, {:?}",
-                report.features
-            );
-        }
-    }
-    mq10::<Zp32003>(32003);
-    mq10::<Zp2147483647>(2147483647);
-}
-
 /// Katsura-10 is quadratic in ten variables, but each of its quadratics carries `x_k^2` for some
 /// `k` and together they carry every square, so it has no coordinate zero at infinity and keeps
 /// the signature engine at every worker count. At GF(2³¹−1) and 16 workers that engine is 0.601×
