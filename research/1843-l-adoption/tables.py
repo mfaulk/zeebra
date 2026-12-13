@@ -49,7 +49,7 @@ def attempt(job_dir, manifest, line):
         commit=arm['commit'], binary_sha256=arm['sha256'], argv=arm['argv'],
         cpus=lane.read_text().strip() if lane.is_file() else manifest['run']['cpus'],
         exit=meta.get('exit'), stop=meta.get('stop'), process_wall_ns=meta.get('process_wall_ns'),
-        peak_bytes=(meta.get('cgroup') or {}).get('memory_peak_bytes'),
+        peak_bytes=(meta.get('cgroup') or {}).get('memory_peak_bytes') or meta.get('solver_peak_rss_bytes'),
         solver_peak_rss_bytes=meta.get('solver_peak_rss_bytes'),
         mode=contamination.get('mode') or manifest.get('mode'), flagged=bool(verdict.get('contaminated')),
         reasons=verdict.get('reasons'), rest_load=metrics.get('rest_load'), load1=metrics.get('load1'),
