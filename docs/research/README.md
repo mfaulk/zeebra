@@ -134,6 +134,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Concurrent-benchmark calibration: results (#1107)](concurrent-benchmark-calibration.md) | #1107 | rejected. No loaded workload cleared the preregistered development A/B gate. | final. |
 | [Concurrent F4 pivot discovery (#728)](concurrent-pivots.md) | #728 | rejected. Unconditional parallel forward reduction failed the controls. The opt-in prototype was retained. |  |
 | [Constraint-system interchange formats (#1368, item 1)](constraint-formats.md) | #1368 | adopted. The ACIR, Plonky3 and halo2 interchange adapters were integrated. |  |
+| [Which circuit structures survive lowering? (#1977)](constraint-structure.md) | #1977 | reference. Test row reuse and separators on the coupled AIR chain. Only two four-variable controls split into independent components. Affine elimination needs a fill check. |  |
 | [Run-persistent column identities for conventional F4: the reducer-row reuse census (#1419)](conventional-reducer-row-reuse.md) | #1419 | superseded by the pinned handover read for the gated prototype. The count of reusable rows still stands. | count and design note done. |
 | [Corpus identity, lineage and generalization splits](corpus-lineage.md) | #1005 | reference. Corpus admission, identity and split policy. |  |
 | [CPU performance review: SIMD, layout, locality and parallel execution (#1406)](cpu-performance-review.md) | #1406 | reference. CPU profiles and bounded experiments that informed subsequent kernel work. | review and three bounded experiments, 2026-12-01. |
