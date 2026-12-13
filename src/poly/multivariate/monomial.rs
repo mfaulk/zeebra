@@ -60,7 +60,7 @@ impl<const N: usize> Monomial<N> {
         self.exponents.iter().zip(x).fold(F::one(), |acc, (e, x)| {
             // Fixed chains avoid pulling the general exponentiation walks into this loop.
             let power = match e {
-                0 => F::one(),
+                0 => return acc,
                 1 => *x,
                 2 => *x * *x,
                 3 => (*x * *x) * *x,
