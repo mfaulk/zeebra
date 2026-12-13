@@ -1,0 +1,22 @@
+
+pub mod traffic {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+
+    pub static COUNT: AtomicBool = AtomicBool::new(false);
+    static TOTAL: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+
+    #[inline]
+    pub fn count(k: usize, n: u64) {
+        if COUNT.load(Relaxed) {
+            TOTAL[k].fetch_add(n, Relaxed);
+        }
+    }
+
+    pub fn setup(ns: u64) {
+        TOTAL[5].store(ns, Relaxed);
+    }
+
+    pub fn take() -> [u64; 6] {
+        std::array::from_fn(|k| TOTAL[k].swap(0, Relaxed))
+    }
+}
