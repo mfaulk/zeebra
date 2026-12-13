@@ -123,6 +123,37 @@ A `Report` records the final outcome and each attempt in order, including the ro
 outcome, elapsed time and peak resident bytes when measured. Recording an incomplete
 attempt preserves its stop reason. The existing `solve_one_with_outcome` API is unchanged.
 
+### Propagating assignments before computing a basis
+
+Use `grobner::transform::propagate` when one equation can determine a variable
+and substituting that value can expose the next equation. It is opt-in. No
+existing solver runs it automatically.
+
+```rust
+use rand::{rngs::StdRng, SeedableRng};
+use zeebra::{fields::Zp13, grobner::{first_point::Complete, transform::propagate},
+    FiniteField, MultivariatePolynomial};
+
+let system = ["x*y - 6", "x - 2"].map(|p|
+    MultivariatePolynomial::<2, Zp13>::parse(p, ["x", "y"]).unwrap());
+let result = propagate(&system, 0, &mut StdRng::seed_from_u64(1));
+let Complete::Found(witness) = result.outcome else { panic!("expected a point") };
+assert_eq!(witness.point(), &[Zp13::new(2), Zp13::new(3)]);
+```
+
+The second argument limits extra branches across the search. Zero permits
+unique roots. A choice among three distinct roots costs two forks. Extraction
+skips univariate degrees above 4096 to bound dense storage. A fork or degree
+limit can give `Unknown(Stop::BoundReached)`. A stall with no usable equation
+gives `Unknown(Stop::Inapplicable)`.
+
+On either stop, `result.slice` holds one partial assignment. Inspect its
+`fixed()` coordinates or call `apply(&system)` to substitute them and append
+pinning equations. A solution of that slice can establish a witness after
+verification. A negative answer on one branch cannot rule out other branches.
+Propagation reports certified absence only when every branch ends in a
+contradiction. It verifies a full assignment against the original generators.
+
 ### A Monte Carlo basis for one point
 
 `SolveOptions::monte_carlo` computes the Gröbner basis with `f4_monte_carlo` for the one-point

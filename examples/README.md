@@ -117,7 +117,8 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 
 | Example | What it measures |
 |---|---|
-| `air_chain` | Bound polynomial inputs from a coupled Plonky3 Poseidon2 AIR export. |
+| `air_chain` | Bound polynomial inputs from a coupled Plonky3 Poseidon2 AIR export, or time `--propagate` against its trace. |
+| `propagation_control` | Compare a zero-fork probe with complete solves on dense MQ, Katsura and Poseidon2 (#1983). |
 | `f4_profile` | Where an F4 computation's time goes, per stage, for a named configuration. |
 | `f4_degrees` | Where F4's work goes, degree by degree. |
 | `f4_memory` | F4 memory, by tracking allocator and per-structure counters. |

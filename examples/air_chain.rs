@@ -1,5 +1,6 @@
 //! Lower the coupled Plonky3 fixture (see tests/fixtures/air/README.md).
 //! `air_chain DIRECTORY HEIGHT` writes the bound generators in msolve input format.
+//! Add `--propagate` to time nine verified searches against the exported trace instead.
 
 use std::{env, fs, path::Path};
 use zeebra::{
@@ -12,7 +13,7 @@ use zeebra::{
 const WIDTH: usize = 298;
 const PUBLIC: usize = 16;
 
-fn export<const N: usize>(directory: &Path, height: usize) {
+fn export<const N: usize>(directory: &Path, height: usize, measure: bool) {
     let limits = ImportLimits {
         max_wires: N + 1,
         max_constraints: 1_300,
@@ -61,6 +62,29 @@ fn export<const N: usize>(directory: &Path, height: usize) {
         ]));
     }
     assert!(polynomials.iter().all(|p| p.eval(&witness).is_zero()));
+    if measure {
+        use rand::{rngs::StdRng, SeedableRng};
+        use zeebra::grobner::{first_point::Complete, transform::propagation::propagate};
+        let mut rng = StdRng::seed_from_u64(1983);
+        for _ in 0..9 {
+            let started = std::time::Instant::now();
+            let report = propagate(&polynomials, 0, &mut rng);
+            let elapsed = started.elapsed();
+            let Complete::Found(point) = report.outcome else {
+                panic!(
+                    "propagation stopped after {} assignments",
+                    report.slice.map_or(0, |s| s.len())
+                );
+            };
+            assert_eq!(point.point().as_slice(), witness);
+            println!(
+                "{N} variables, {} forks, {} ns",
+                report.forks,
+                elapsed.as_nanos()
+            );
+        }
+        return;
+    }
     let variables: Vec<_> = (0..N).map(|i| format!("x_{i}")).collect();
     println!("{}", variables.join(","));
     println!("{}", BabyBear::order_limbs()[0]);
@@ -69,15 +93,19 @@ fn export<const N: usize>(directory: &Path, height: usize) {
 }
 
 fn main() {
-    let args: Vec<_> = env::args_os().skip(1).collect();
+    let mut args: Vec<_> = env::args_os().skip(1).collect();
+    let measure = args.last().is_some_and(|arg| arg == "--propagate");
+    if measure {
+        args.pop();
+    }
     let [directory, height] = args.as_slice() else {
-        panic!("usage: air_chain DIRECTORY HEIGHT");
+        panic!("usage: air_chain DIRECTORY HEIGHT [--propagate]");
     };
     let directory = Path::new(directory);
     match height.to_str() {
-        Some("1") => export::<{ PUBLIC + WIDTH }>(directory, 1),
-        Some("2") => export::<{ PUBLIC + 2 * WIDTH }>(directory, 2),
-        Some("4") => export::<{ PUBLIC + 4 * WIDTH }>(directory, 4),
+        Some("1") => export::<{ PUBLIC + WIDTH }>(directory, 1, measure),
+        Some("2") => export::<{ PUBLIC + 2 * WIDTH }>(directory, 2, measure),
+        Some("4") => export::<{ PUBLIC + 4 * WIDTH }>(directory, 4, measure),
         _ => panic!("height must be 1, 2 or 4"),
     }
 }
