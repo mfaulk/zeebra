@@ -245,8 +245,7 @@ pub struct SignatureTuning {
     /// in order, the pairs that store did not answer. Entries a block's inserts drop are marked
     /// and removed once the block ends (#1874). The queue, the store, every batch and the basis
     /// are the serial loop's, and so is every count but the lengths of the store's scans. Ignored
-    /// at one worker. Off by default (`docs/research/m42-t-team-idle-count.md`,
-    /// `docs/research/1874-pairs-team-marks.md`).
+    /// at one worker. On by default (`docs/research/m43-k-adoption.md`).
     pub pairs_team: bool,
     /// #1607: reduce a batch's targets four to a sweep against each pivot read, where the
     /// batch reduces in the 31-bit lane ([`prime31_lane`](Self::prime31_lane)) and at least
@@ -360,7 +359,7 @@ impl Default for SignatureTuning {
             id_terms: true,
             interreduction_lane: false,
             interreduction_team: true,
-            pairs_team: false,
+            pairs_team: true,
             keep_cascade: true,
             lead_ideal_stop: true,
             lead_index: true,

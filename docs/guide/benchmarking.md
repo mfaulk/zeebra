@@ -818,7 +818,7 @@ and `check_ns` (the point substituted into the system).
 | `update_ns` | ranking and enrolling new elements in the basis and its indexes |
 | `setup_ns` | conventional F4 only: before the first batch, the generators normalized, the monic basis built with each element's term sort, and the pair queue seeded |
 | `other_ns` | the rest: the run loop, the early stops, certification, reading the input |
-| `pairs_team_ns` | the part of `pairs_ns + criteria_ns` that ran on more than one thread; zero without `--pairs-team` |
+| `pairs_team_ns` | the part of `pairs_ns + criteria_ns` that ran on more than one thread; zero at one worker and under `--no-pairs-team` |
 | `elimination_setup_ns`, `elimination_settle_ns` | **inside `elimination_ns`**: a batch's rows, pivot map and lane block built, and its outcomes settled, on the calling thread at every worker count |
 
 The issue's five terms are `selection_ns + pairs_ns` (pair generation and selection),

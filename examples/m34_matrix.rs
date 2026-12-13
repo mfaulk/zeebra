@@ -9,7 +9,7 @@
 //!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
 //!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16|--no-lane16]
 //!     [--lane-min-entries N] [--lane16-min-reuse N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
-//!     [--no-column-scan] [--syzygy-levels] [--narrow-columns]
+//!     [--no-column-scan] [--syzygy-levels] [--narrow-columns] [--pairs-team|--no-pairs-team]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
 //!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N] [--moment-certificate]
@@ -146,7 +146,8 @@
 //! above it.
 //! `--pairs-team` (#1806) sets `SignatureTuning::pairs_team` on the `sig` arm and on `adaptive`'s
 //! signature engine: each new element's pair loop reads the syzygy store on the call's workers.
-//! Off without it; the reply's `pairs_team_blocks` counts the blocks that ran on a team. Under
+//! `--no-pairs-team` clears it; without either, the library default (on since #1874). The
+//! reply's `pairs_team_blocks` counts the blocks that ran on a team. Under
 //! `research-sigf4` a positive `ZEEBRA_PAIRS_BLOCK` in the environment replaces the block's
 //! 64 elements (#1874's read).
 //!
@@ -304,8 +305,9 @@ struct Args {
     /// `--interreduction-team` or `--no-interreduction-team`: `SigF4Options::interreduction_team`
     /// and `crate::grobner::sigf4::SignatureTuning::interreduction_team`; `None` keeps the library default.
     interreduction_team: Option<bool>,
-    /// `--pairs-team` (#1806): `SignatureTuning::pairs_team` on both arms.
-    pairs_team: bool,
+    /// `--pairs-team` or `--no-pairs-team` (#1806): `SignatureTuning::pairs_team` on both arms;
+    /// `None` keeps the library default.
+    pairs_team: Option<bool>,
     /// `--band` or `--no-band`: `SigF4Options::band` and `crate::grobner::sigf4::SignatureTuning::band`; `None` keeps
     /// the library defaults.
     band: Option<bool>,
@@ -440,7 +442,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         narrow_columns: false,
         interreduction_lane: false,
         interreduction_team: None,
-        pairs_team: false,
+        pairs_team: None,
         band: None,
         band_cascade: None,
         keep_cascade: None,
@@ -533,7 +535,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--interreduction-lane" => a.interreduction_lane = true,
             "--interreduction-team" => a.interreduction_team = Some(true),
             "--no-interreduction-team" => a.interreduction_team = Some(false),
-            "--pairs-team" => a.pairs_team = true,
+            "--pairs-team" => a.pairs_team = Some(true),
+            "--no-pairs-team" => a.pairs_team = Some(false),
             "--band" => a.band = Some(true),
             "--no-band" => a.band = Some(false),
             "--band-cascade" => a.band_cascade = Some(true),
@@ -942,7 +945,9 @@ fn options(args: &Args) -> F4Options {
             interreduction_team: args
                 .interreduction_team
                 .unwrap_or(F4Options::conventional().signature.interreduction_team),
-            pairs_team: args.pairs_team,
+            pairs_team: args
+                .pairs_team
+                .unwrap_or(F4Options::conventional().signature.pairs_team),
             interreduction_lane: args.interreduction_lane,
             id_terms: args.id_terms.unwrap_or(default.signature.id_terms),
             shared_coefficients: args
@@ -1158,7 +1163,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             interreduction_team: args
                 .interreduction_team
                 .unwrap_or(default.interreduction_team),
-            pairs_team: args.pairs_team,
+            pairs_team: args.pairs_team.unwrap_or(default.pairs_team),
             band: args.band.unwrap_or(default.band),
             band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
             keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
@@ -3023,16 +3028,22 @@ mod tests {
         );
     }
 
-    /// #1806: `--pairs-team` reaches both arms' options and is off without it.
+    /// #1806, #1874: `--pairs-team` and `--no-pairs-team` reach both arms' options, and neither
+    /// keeps the library default.
     #[test]
     fn pairs_team_reaches_both_arms() {
         let default = args(&["--engine", "adaptive"]).unwrap();
         let on = args(&["--engine", "adaptive", "--pairs-team"]).unwrap();
-        assert!(!options(&default).signature.pairs_team);
+        let off = args(&["--engine", "adaptive", "--no-pairs-team"]).unwrap();
+        assert_eq!(
+            options(&default).signature.pairs_team,
+            F4Options::conventional().signature.pairs_team
+        );
         assert!(options(&on).signature.pairs_team);
+        assert!(!options(&off).signature.pairs_team);
         #[cfg(feature = "research-sigf4")]
         {
-            assert!(!sig_options(&default, Duration::from_secs(9)).pairs_team);
+            assert!(!sig_options(&off, Duration::from_secs(9)).pairs_team);
             assert!(sig_options(&on, Duration::from_secs(9)).pairs_team);
         }
     }
@@ -3936,7 +3947,7 @@ mod tests {
                     narrow_columns: false,
                     interreduction_lane: false,
                     interreduction_team: None,
-                    pairs_team: false,
+                    pairs_team: None,
                     band: None,
                     band_cascade: None,
                     keep_cascade: None,
