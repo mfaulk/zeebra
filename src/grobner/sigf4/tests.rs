@@ -3036,17 +3036,12 @@ fn test_pairs_team_matches_the_reference_and_the_level_index() {
     assert_pairs_team_matches_serial(&dense_quadratics::<6, Zp32003>(7), GREVLEX, &levels(4));
 }
 
-/// #1806: the switch is off by default and does nothing at one worker.
+/// #1806, #1874: the switch is on by default and does nothing at one worker.
 #[test]
-fn test_pairs_team_is_off_by_default_and_ignored_at_one_worker() {
-    assert!(!SigF4Options::default().pairs_team);
-    let on = SigF4Options {
-        tuning: crate::grobner::sigf4::SignatureTuning {
-            pairs_team: true,
-            ..(SigF4Options::default()).tuning
-        },
-        ..SigF4Options::default()
-    };
+fn test_pairs_team_is_on_by_default_and_ignored_at_one_worker() {
+    let on = SigF4Options::default();
+    assert!(on.pairs_team);
+    assert_eq!(on.workers, 1);
     let (result, s) = sig_f4_reported(&katsura::<6, Zp32003>(), GREVLEX, &on);
     result.unwrap();
     assert_eq!(s.pairs_team_blocks, 0);
