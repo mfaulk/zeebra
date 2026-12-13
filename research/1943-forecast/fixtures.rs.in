@@ -1,0 +1,42 @@
+fn live_limit() -> usize {
+    std::env::args().nth(5).unwrap().parse().unwrap()
+}
+
+fn fixture<const N: usize, F: FiniteField>(name: &str, coefficient: fn(u64) -> F) -> Basis<N, F> {
+    fs::read_to_string(format!("../data/{name}"))
+        .unwrap()
+        .trim()
+        .split("\n\n")
+        .map(|poly| {
+            let terms = poly
+                .lines()
+                .map(|line| {
+                    let mut values = line.split_whitespace();
+                    let c = coefficient(values.next().unwrap().parse().unwrap());
+                    let e = values.map(|v| v.parse().unwrap()).collect::<Vec<u32>>();
+                    assert_eq!(e.len(), N);
+                    (Monomial::new(&e), c)
+                })
+                .collect::<Vec<_>>();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect()
+}
+
+fn main() {
+    let name = std::env::args().nth(1).unwrap();
+    match name.as_str() {
+        "rp2" => run(fixture::<11, Gold>(&name, Gold::new)),
+        "rp3" => run(fixture::<12, Gold>(&name, Gold::new)),
+        "ellipsoid" => run(fixture::<10, Mersenne31>(&name, Mersenne31::new)),
+        "air" => run(export::<314>(Path::new("../data"), 1)),
+        "bilinear" => run(build::<14, BabyBear>("bilinear-7x7-s3-m21-d150", None).0),
+        "mq15" => run(full_mq::<15, Mersenne31>(0)),
+        "minrank" => {
+            run(build::<7, Zp32003>(&name, Some(&fs::read_to_string("../data/minrank").unwrap())).0)
+        }
+        "noon" => run(noon::<10, Zp32003>()),
+        "eco" => run(eco::<13, Mersenne31>()),
+        _ => panic!("unknown fixture"),
+    }
+}
