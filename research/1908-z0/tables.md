@@ -10,8 +10,10 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `efa896603e08` | m43-a-dense | dev | 5 | 4 | 1 | 6.4 | 1–5 |
 | `0edb1713f692` | m43-a-structured | dev | 48 | 48 | 0 | 39.3 | 0–46 |
 | `5e83b0095b61` | m43-a-dense | dev | 57 | 48 | 0 | 50.1 | 0–1 |
+| `d76fd1d91687` | m43-a-long-comparands | dev | 6 | 6 | 0 | 20.0 | 0–1 |
+| `e1c8aa3a9789` | m43-a-w1 | dev | 1 | 1 | 0 | 2.0 | 0–0 |
 
-Child wall in all: 2.00 hours.
+Child wall in all: 2.37 hours.
 
 ## 1. Library call, seconds
 
@@ -19,7 +21,7 @@ Median of the clean completed attempts; a cell with none shows what its attempts
 
 | Row | Arm | 1 | 8 | 16 | 32 | Peak GiB |
 |---|---|--:|--:|--:|--:|--:|
-| m31/mq-dense-20-s20 | zeebra | – | 25.0 | 16.6 | 13.1 | 1.5 |
+| m31/mq-dense-20-s20 | zeebra | 121.4¹ | 25.0 | 16.6 | 13.1 | 1.5 |
 | m31/mq-dense-20-s20 | grobx | – | 14.7 | 11.9 | 7.8 | 0.3 |
 | m31/mq-dense-20-s20 | msolve | – | 29.8 | 20.7 | 38.0 | 0.6 |
 | gf31/mq-dense-20-s20 | zeebra | – | 56.8 | 31.8 | 20.3 | 0.9 |
@@ -29,7 +31,9 @@ Median of the clean completed attempts; a cell with none shows what its attempts
 | babybear/mq-full-14-s0 | grobx | – | 28.7 | 19.1 | 93.8 | 6.3 |
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | zeebra | – | 62.9 | 32.9 | 18.9 | 4.7 |
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | – | 15.0 | 12.0 | 76.8 | 3.4 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | msolve | – | 228.4¹ | 134.6¹ | 105.4¹ | 1.2 |
 | babybear/bilinear-4x12-s1 | zeebra | – | 36.2 | 31.2 | 29.7 | 1.3 |
+| babybear/bilinear-4x12-s1 | grobx | – | 202.5¹ | 200.1¹ | 256.2¹ | 0.5 |
 | babybear/bilinear-4x12-s1 | msolve | – | 26.6 | 42.5 | 18.5 | 0.6 |
 | goldilocks/mq-full-13-s0 | zeebra | – | 18.0 | 9.6 | 5.8 | 2.8 |
 | goldilocks/mq-full-13-s0 | grobx | – | 44.0 | 29.4 | 37.1 | 2.1 |
@@ -41,11 +45,11 @@ Paired by repetition inside one job where both cells have two or more, with the 
 
 | Row | Zeebra 32 ÷ 8 | grobx 32 ÷ 8 | msolve 32 ÷ 8 | Zeebra 16 ÷ 8 | grobx 16 ÷ 8 | msolve 16 ÷ 8 | Zeebra 8 ÷ 1 |
 |---|---|---|---|--:|--:|--:|--:|
-| m31/mq-dense-20-s20 | 0.52 [0.52, 0.54] (3) | 0.50 [0.50, 0.68] (3) | 1.27 [1.15, 1.30] (3) | 0.66 | 0.81 | 0.69 | – |
+| m31/mq-dense-20-s20 | 0.52 [0.52, 0.54] (3) | 0.50 [0.50, 0.68] (3) | 1.27 [1.15, 1.30] (3) | 0.66 | 0.81 | 0.69 | 0.21 |
 | gf31/mq-dense-20-s20 | 0.36 [0.35, 0.39] (3) | 0.65 [0.57, 0.70] (3) | 0.58 [0.57, 0.65] (3) | 0.56 | 0.99 | 0.71 | – |
 | babybear/mq-full-14-s0 | 0.41 [0.40, 0.41] (3) | 3.27 [3.22, 3.27] (3) | – | 0.58 | 0.67 | – | – |
-| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | 0.30 [0.30, 0.30] (3) | 5.13 [1.56, 5.15] (3) | – | 0.52 | 0.80 | – | – |
-| babybear/bilinear-4x12-s1 | 0.82 [0.80, 0.83] (3) | – | 0.69 [0.69, 0.71] (3) | 0.86 | – | 1.60 | – |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | 0.30 [0.30, 0.30] (3) | 5.13 [1.56, 5.15] (3) | 0.46ᵐ | 0.52 | 0.80 | 0.59 | – |
+| babybear/bilinear-4x12-s1 | 0.82 [0.80, 0.83] (3) | 1.27ᵐ | 0.69 [0.69, 0.71] (3) | 0.86 | 0.99 | 1.60 | – |
 | goldilocks/mq-full-13-s0 | 0.33 [0.32, 0.33] (3) | 0.85 [0.82, 0.85] (3) | – | 0.53 | 0.67 | – | – |
 
 ## 3. W at equal counts: Zeebra ÷ comparand
@@ -60,6 +64,8 @@ Below 1 Zeebra is faster. Paired by repetition where both cells have two or more
 | gf31/mq-dense-20-s20 | msolve | – | 2.59 | 2.06 | 1.58 | 1.59 | 32 | 32 |
 | babybear/mq-full-14-s0 | grobx | – | 1.63 | 1.41 | 0.20 | 1.00 | 32 | 16 |
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | – | 4.20 | 2.73 | 0.25 | 1.57 | 32 | 16 |
+| gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | msolve | – | 0.28ᵐ | 0.24ᵐ | 0.18ᵐ | 0.18 | 32 | 32 |
+| babybear/bilinear-4x12-s1 | grobx | – | 0.18ᵐ | 0.16ᵐ | 0.12ᵐ | 0.15 | 32 | 16 |
 | babybear/bilinear-4x12-s1 | msolve | – | 1.37 | 0.74 | 1.59 | 1.60 | 32 | 32 |
 | goldilocks/mq-full-13-s0 | grobx | – | 0.41 | 0.32 | 0.16 | 0.20 | 32 | 16 |
 
@@ -130,7 +136,7 @@ The attempt cgroup's peak of the timing record, the largest over a cell's clean 
 
 | Row | 1 | 8 | 16 | 32 | Route | Team at 32 |
 |---|--:|--:|--:|--:|---|--:|
-| m31/mq-dense-20-s20 | – | 1.1 | 1.2 | 1.5 | Signature | 32 |
+| m31/mq-dense-20-s20 | 1.1 | 1.1 | 1.2 | 1.5 | Signature | 32 |
 | gf31/mq-dense-20-s20 | – | 0.7 | 0.8 | 0.9 | Signature | 32 |
 | babybear/mq-full-14-s0 | – | 10.1 | 10.1 | 10.1 | Signature | 32 |
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | – | 4.7 | 4.7 | 4.7 | Signature | 32 |
