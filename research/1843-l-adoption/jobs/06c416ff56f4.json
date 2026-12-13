@@ -1,0 +1,187 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 1843,
+  "agent": "agent-a8b1cb5e0eb615be4@worktree-agent-a8b1cb5e0eb615be4",
+  "job": "m43-adoption-l-noon-mw"
+ },
+ "arms": [
+  {
+   "name": "z0",
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/m34_matrix",
+   "sha256": "61f7bcd6325621e30eeca157622b8a718949c6ef24d688bff03cd03929e4da36",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "rule",
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/m34_matrix",
+   "sha256": "61f7bcd6325621e30eeca157622b8a718949c6ef24d688bff03cd03929e4da36",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive",
+    "--lane16",
+    "--lane16-min-reuse",
+    "4"
+   ]
+  },
+  {
+   "name": "ir",
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/m34_matrix",
+   "sha256": "61f7bcd6325621e30eeca157622b8a718949c6ef24d688bff03cd03929e4da36",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive",
+    "--interreduction-lane"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "gf32003/noon-6",
+   "params": {
+    "id": "noon-6@gf32003"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-kl/inputs/gf32003/noon-6/record.json",
+     "sha256": "61f1b9d78135d76986ab2e7b34c2b07289b586735edb8b99c67022c8e13dc895"
+    }
+   }
+  },
+  {
+   "name": "gf32003/noon-7",
+   "params": {
+    "id": "noon-7@gf32003"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-kl/inputs/gf32003/noon-7/record.json",
+     "sha256": "cff4032f440e7b90c2cac9746bb2fb88140fce2eddaa970067d546e80f0a3e1d"
+    }
+   }
+  },
+  {
+   "name": "gf32003/noon-8",
+   "params": {
+    "id": "noon-8@gf32003"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-kl/inputs/gf32003/noon-8/record.json",
+     "sha256": "5825442dfec5050e5711bbb3f6b38523c1db6b364077b73306b3a9ac54cca057"
+    }
+   }
+  },
+  {
+   "name": "gf32003/noon-9",
+   "params": {
+    "id": "noon-9@gf32003"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-kl/inputs/gf32003/noon-9/record.json",
+     "sha256": "705d1471c9a779c86d956dd7a7ca4e70e980f1c1095e6a4b6e56f67a95d82581"
+    }
+   }
+  },
+  {
+   "name": "gf7681/noon-7",
+   "params": {
+    "id": "noon-7@gf7681"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-kl/inputs/gf7681/noon-7/record.json",
+     "sha256": "ec3c9403ef9c5c6289804ee8ae990022ac6eb8a0c3a7c539fe5eead5e75335ba"
+    }
+   }
+  },
+  {
+   "name": "gf7681/noon-8",
+   "params": {
+    "id": "noon-8@gf7681"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-kl/inputs/gf7681/noon-8/record.json",
+     "sha256": "eab50e09408cb5ecbbf2896c69f8fd1481c4e5609ce197fff0b03455779832b4"
+    }
+   }
+  }
+ ],
+ "run": {
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 17179869184,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 1500
+  },
+  "workers": [
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 5,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 600
+ }
+}
