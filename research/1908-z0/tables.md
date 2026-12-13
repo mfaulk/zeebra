@@ -20,8 +20,10 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `4aaf26f976ae` | m43-a-air-g | dev | 4 | 0 | 0 | 0.4 | 0–2 |
 | `8a34bb917fcf` | m43-a-guard-e31 | dev | 26 | 26 | 0 | 4.7 | 0–2 |
 | `9a9191db763f` | m43-a-guard-e64 | dev | 22 | 22 | 0 | 2.7 | 0–2 |
+| `a19058784d89` | m43-a-msolve-dense | dev | 2 | 2 | 0 | 19.7 | 0–1 |
+| `ce1125e0e875` | m43-a-rung-below-q10 | dev | 9 | 9 | 0 | 1.6 | 0–1 |
 
-Child wall in all: 4.52 hours.
+Child wall in all: 4.87 hours.
 
 ## 1. Library call, seconds
 
@@ -37,6 +39,7 @@ Median of the clean completed attempts; a cell with none shows what its attempts
 | gf31/mq-dense-20-s20 | msolve | 109.0¹ | 21.8 | 15.4 | 12.7 | 0.6 |
 | babybear/mq-full-14-s0 | zeebra | 264.1¹ | 46.8 | 27.1 | 19.1 | 10.1 |
 | babybear/mq-full-14-s0 | grobx | 171.8¹ | 28.7 | 19.1 | 93.8 | 6.3 |
+| babybear/mq-full-14-s0 | msolve | – | – | 621.2¹ | 515.5¹ | 2.2 |
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | zeebra | 438.2¹ | 62.9 | 32.9 | 18.9 | 4.7 |
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | 73.5¹ | 15.0 | 12.0 | 76.8 | 3.4 |
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | msolve | 734.8¹ | 228.4¹ | 134.6¹ | 105.4¹ | 1.2 |
@@ -53,6 +56,9 @@ Median of the clean completed attempts; a cell with none shows what its attempts
 | babybear/poseidon2-air-chain-1 | grobx | – | error | error | – | – |
 | babybear/poseidon2-air-chain-2 | zeebra | – | – | 12.0¹ | 12.8¹ | 8.8 |
 | babybear/poseidon2-air-chain-2 | grobx | – | error | error | – | – |
+| gamba/gamba-minrank_d_2_p_2_q_10_r_2-15 | zeebra | – | 6.2¹ | 3.4¹ | 2.1¹ | 0.8 |
+| gamba/gamba-minrank_d_2_p_2_q_10_r_2-15 | grobx | – | 1.7¹ | 1.8¹ | 7.0¹ | 0.5 |
+| gamba/gamba-minrank_d_2_p_2_q_10_r_2-15 | msolve | – | 17.3¹ | 11.8¹ | 9.6¹ | 0.2 |
 
 ## 2. S32: the 32-worker call over the 8-worker call
 
@@ -69,6 +75,7 @@ Paired by repetition inside one job where both cells have two or more, with the 
 | goldilocks/poseidon2-rf2-rp3-s0 | 0.37ᵐ | 0.81ᵐ | – | 0.56 | 0.69 | – | – |
 | babybear/poseidon2-air-chain-1 | – | – | – | – | – | – | – |
 | babybear/poseidon2-air-chain-2 | – | – | – | – | – | – | – |
+| gamba/gamba-minrank_d_2_p_2_q_10_r_2-15 | 0.34ᵐ | 4.14ᵐ | 0.55ᵐ | 0.54 | 1.07 | 0.69 | – |
 
 ## 3. W at equal counts: Zeebra ÷ comparand
 
@@ -81,12 +88,15 @@ Below 1 Zeebra is faster. Paired by repetition where both cells have two or more
 | gf31/mq-dense-20-s20 | grobx | 7.08ᵐ | 6.57 | 3.70 | 3.57 | 3.60 | 32 | 32 |
 | gf31/mq-dense-20-s20 | msolve | 3.48ᵐ | 2.59 | 2.06 | 1.58 | 1.59 | 32 | 32 |
 | babybear/mq-full-14-s0 | grobx | 1.54ᵐ | 1.63 | 1.41 | 0.20 | 1.00 | 32 | 16 |
+| babybear/mq-full-14-s0 | msolve | – | – | 0.04ᵐ | 0.04ᵐ | 0.04 | 32 | 32 |
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | grobx | 5.96ᵐ | 4.20 | 2.73 | 0.25 | 1.57 | 32 | 16 |
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | msolve | 0.60ᵐ | 0.28ᵐ | 0.24ᵐ | 0.18ᵐ | 0.18 | 32 | 32 |
 | babybear/bilinear-4x12-s1 | grobx | 0.16ᵐ | 0.18ᵐ | 0.16ᵐ | 0.12ᵐ | 0.15 | 32 | 16 |
 | babybear/bilinear-4x12-s1 | msolve | 0.63ᵐ | 1.37 | 0.74 | 1.59 | 1.60 | 32 | 32 |
 | goldilocks/mq-full-13-s0 | grobx | 0.51ᵐ | 0.41 | 0.32 | 0.16 | 0.20 | 32 | 16 |
 | goldilocks/poseidon2-rf2-rp3-s0 | grobx | – | 0.67ᵐ | 0.55ᵐ | 0.31ᵐ | 0.36 | 32 | 16 |
+| gamba/gamba-minrank_d_2_p_2_q_10_r_2-15 | grobx | – | 3.70ᵐ | 1.87ᵐ | 0.30ᵐ | 1.25 | 32 | 8 |
+| gamba/gamba-minrank_d_2_p_2_q_10_r_2-15 | msolve | – | 0.36ᵐ | 0.28ᵐ | 0.22ᵐ | 0.22 | 32 | 32 |
 
 ### 3.1 The paired cells
 
@@ -169,6 +179,7 @@ The attempt cgroup's peak of the timing record, the largest over a cell's clean 
 | goldilocks/poseidon2-rf2-rp3-s0 | – | 7.5 | 7.6 | 7.6 | Shipping(SparseHighDegree) | 32 |
 | babybear/poseidon2-air-chain-1 | – | – | 2.4 | 2.4 | Shipping(SparseCubic) | 32 |
 | babybear/poseidon2-air-chain-2 | – | – | 8.8 | 8.8 | Shipping(SparseCubic) | 32 |
+| gamba/gamba-minrank_d_2_p_2_q_10_r_2-15 | – | 0.8 | 0.8 | 0.8 | Signature | 32 |
 
 ## 6. The point task at D = 16,807 (`zeebra-point`), seconds
 
@@ -208,5 +219,5 @@ The attempt cgroup's peak of the timing record, the largest over a cell's clean 
 
 ## 8. Basis digests
 
-34 rows have a digest; 34 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
+35 rows have a digest; 35 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
 
