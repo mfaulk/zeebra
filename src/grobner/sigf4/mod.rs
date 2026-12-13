@@ -16,6 +16,7 @@
 
 #[cfg(feature = "research-adjacent")]
 pub mod adjacent;
+mod batch;
 #[cfg(test)]
 mod capacity_tests;
 #[cfg(feature = "research-sigf4")]
@@ -28,6 +29,7 @@ pub mod corpus;
 #[cfg(all(test, feature = "external-runners", not(feature = "research-sigf4")))]
 mod corpus;
 pub mod dispatch;
+pub use batch::{SignatureAttempt, SignatureBatch, SignatureBatchObserver};
 mod engine;
 #[cfg(test)]
 mod equality_corpus;
@@ -52,6 +54,8 @@ use std::time::Duration;
 
 pub use stages::SignatureStages;
 
+#[cfg(any(test, feature = "research-sigf4"))]
+use crate::grobner::column_basis::ColumnBasis;
 use crate::{
     fields::KnownOrder,
     grobner::{
@@ -60,10 +64,8 @@ use crate::{
         ProbabilisticRoute,
     },
     poly::MonomialOrder,
-    MultivariatePolynomial,
+    FiniteField, MultivariatePolynomial,
 };
-#[cfg(any(test, feature = "research-sigf4"))]
-use crate::{grobner::column_basis::ColumnBasis, FiniteField};
 
 /// #1410: software prefetch in the symbolic stage's monomial-table lookups
 /// ([`SignatureTuning::table_prefetch`]). A hint never changes a lookup's answer.
@@ -604,6 +606,8 @@ impl std::error::Error for SigF4Error {}
 /// The plan §2.2 quantities, labelled as RFC §10.1 reports them, plus bookkeeping cost.
 #[derive(Clone, Debug, Default)]
 pub struct SigF4Statistics {
+    /// Selection rounds under measure_stages, including any final refused batch.
+    pub batch_series: Vec<SignatureBatch>,
     /// Counts with the same meaning in both exact F4 engines.
     pub common: crate::grobner::F4Work,
     /// Pending signatures generated from basis-element pairs (inputs excluded).
@@ -909,6 +913,35 @@ pub fn sig_f4_reported<const N: usize, F: FiniteField>(
     (result, statistics)
 }
 
+/// Run the exact signature engine with a policy consulted after each completed
+/// queue round. The callback runs even with stage measurement off. A stop returns
+/// `SigF4Error::Budget(F4Error::StoppedByObserver)` and no partial basis.
+pub fn sig_f4_observed<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+    observer: &mut dyn SignatureBatchObserver,
+) -> (
+    Result<Vec<MultivariatePolynomial<N, F>>, SigF4Error>,
+    SigF4Statistics,
+) {
+    let mut stats = SigF4Statistics::default();
+    let result = engine::refuse_sketch(options).and_then(|()| {
+        engine::run_as(
+            generators,
+            order,
+            options,
+            &mut stats,
+            None,
+            false,
+            None,
+            Some(observer),
+        )
+        .map(|basis| basis.into_polynomials())
+    });
+    (result, stats)
+}
+
 /// As [`sig_f4_reported`], with the basis as a [`ColumnBasis`] (#1342): the same elements in the
 /// same order. When final interreduction stays in the engine's columns, its reduced rows are
 /// returned as they are; a carry, a hand-off, an inconsistent input and the polynomial fallback
@@ -930,6 +963,7 @@ pub fn sig_f4_columns_reported<const N: usize, F: FiniteField>(
         &mut statistics,
         None,
         true,
+        None,
         None,
     );
     (result.map(|basis| basis.into_columns(order)), statistics)

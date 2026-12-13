@@ -2158,3 +2158,100 @@ fn test_the_frontier_route_switches_move_no_guard_or_panel_shape() {
     unmoved(&dense::<7, Zp32003>(28, 6, 1784));
     unmoved(&sparse_powers::<12, Goldilocks>(7));
 }
+
+#[test]
+fn measured_attempt_retains_refused_round_across_fallback() {
+    let system = katsura::<7, Zp32003>();
+    let mut options = workers(1);
+    options.limits.max_live_bytes = 1;
+    let (_, plain) = f4_signature_reported(&system, GREVLEX, &options);
+    assert!(plain.signature_attempt.is_none());
+    options.diagnostics.measure_stages = true;
+    let (_, report) = f4_signature_reported(&system, GREVLEX, &options);
+    assert_eq!(report.route, plain.route);
+    let SignatureRoute::Shipping(ShippingReason::Fallback(ref reason)) = report.route else {
+        panic!("expected a signature size stop");
+    };
+    let attempt = report.signature_attempt.unwrap();
+    assert_eq!(attempt.stop.as_ref(), Some(reason));
+    let last = attempt.batches.last().unwrap();
+    assert!(!last.completed);
+    assert!(last.peak_live_bytes > options.limits.max_live_bytes);
+    assert_eq!(attempt.peak_live_bytes, last.peak_live_bytes);
+    assert!(attempt.wall >= last.wall);
+}
+
+#[test]
+fn completed_rounds_preserve_basis_and_reconcile_with_totals() {
+    use crate::grobner::sigf4::sig_f4_reported;
+    let system = katsura::<7, Zp32003>();
+    let mut options = SigF4Options::default();
+    let (expected, plain) = sig_f4_reported(&system, GREVLEX, &options);
+    assert!(plain.batch_series.is_empty());
+    options.measure_stages = true;
+    let (basis, stats) = sig_f4_reported(&system, GREVLEX, &options);
+    assert_eq!(basis.unwrap(), expected.unwrap());
+    let rounds = &stats.batch_series;
+    assert!(rounds.len() > 1 && rounds.iter().all(|b| b.completed));
+    assert_eq!(
+        rounds.iter().filter(|b| b.selected > 0).count(),
+        stats.batches
+    );
+    assert_eq!(
+        rounds.iter().map(|b| b.selected).sum::<usize>(),
+        stats.targets - stats.promoted_reducers
+    );
+    assert_eq!(
+        rounds.iter().map(|b| b.matrix_entries).sum::<u64>(),
+        stats.matrix_entries
+    );
+    assert_eq!(
+        rounds.iter().map(|b| b.rejected_product).sum::<usize>(),
+        stats.rejected_product
+    );
+    assert_eq!(
+        rounds.iter().map(|b| b.zero_rows).sum::<usize>(),
+        stats.zero_rows
+    );
+    assert_eq!(
+        rounds.iter().map(|b| b.rows).max(),
+        Some(plain.max_matrix_rows)
+    );
+    assert_eq!(
+        rounds.iter().map(|b| b.columns).max(),
+        Some(plain.max_matrix_columns)
+    );
+    assert_eq!(
+        rounds.iter().map(|b| b.peak_live_bytes).max(),
+        Some(plain.claim_peak_live_bytes)
+    );
+    assert_eq!(
+        rounds.iter().map(|b| b.elimination).sum::<Duration>(),
+        stats.elimination
+    );
+}
+
+#[test]
+fn observer_stop_is_typed_with_or_without_retaining_rounds() {
+    use crate::grobner::{sig_f4_observed, SignatureBatch, SignatureBatchObserver};
+    struct Stop(usize);
+    impl SignatureBatchObserver for Stop {
+        fn should_stop(&mut self, batch: &SignatureBatch) -> bool {
+            assert!(batch.completed);
+            self.0 += 1;
+            self.0 == 2
+        }
+    }
+    for measure_stages in [false, true] {
+        let mut stop = Stop(0);
+        let options = SigF4Options {
+            measure_stages,
+            ..Default::default()
+        };
+        let (result, stats) =
+            sig_f4_observed(&katsura::<7, Zp32003>(), GREVLEX, &options, &mut stop);
+        assert_eq!(result, Err(SigF4Error::Budget(F4Error::StoppedByObserver)));
+        assert_eq!(stop.0, 2);
+        assert_eq!(stats.batch_series.len(), if measure_stages { 2 } else { 0 });
+    }
+}

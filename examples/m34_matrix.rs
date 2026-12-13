@@ -1250,6 +1250,10 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
                 (result.map(Basis::Polynomials), statistics)
             };
             if args.stages {
+                staged.push((
+                    "signature_batches",
+                    signature_batches(&statistics.batch_series),
+                ));
                 staged.push(("counters", sig_counters(&statistics)));
                 let named =
                     statistics.symbolic + statistics.elimination + statistics.interreduction;
@@ -1537,6 +1541,13 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
             if args.stages {
                 staged.push(("stages", f4_stages(&statistics)));
                 staged.push(("counters", f4_counters(&statistics)));
+                if let Some(attempt) = statistics
+                    .graded_route
+                    .as_ref()
+                    .and_then(|d| d.signature_attempt.as_deref())
+                {
+                    staged.push(("signature_attempt", signature_attempt(attempt)));
+                }
                 // The signature route's split (#1907), or conventional F4's (#1935).
                 staged.push((
                     "remainder_stages",
@@ -1852,6 +1863,52 @@ fn f4_divmask(s: &F4Statistics) -> Json {
             "support_folded_decided",
             Json::size(s.support_folded_decided),
         ),
+    ])
+}
+
+fn signature_batches(batches: &[zeebra::grobner::SignatureBatch]) -> Json {
+    Json::Array(
+        batches
+            .iter()
+            .map(|b| {
+                Json::object([
+                    ("degree", Json::int(b.degree)),
+                    ("matrix_entries", Json::int(b.matrix_entries)),
+                    ("entries", Json::size(b.entries)),
+                    ("selected", Json::size(b.selected)),
+                    ("rows", Json::size(b.rows)),
+                    ("columns", Json::size(b.columns)),
+                    ("reducer_rows", Json::size(b.reducer_rows)),
+                    ("peak_live_bytes", Json::size(b.peak_live_bytes)),
+                    ("rejected_product", Json::size(b.rejected_product)),
+                    ("rejected_koszul", Json::size(b.rejected_koszul)),
+                    ("rejected_zero_row", Json::size(b.rejected_zero_row)),
+                    ("rejected_rewrite", Json::size(b.rejected_rewrite)),
+                    ("rejected_duplicate", Json::size(b.rejected_duplicate)),
+                    ("zero_rows", Json::size(b.zero_rows)),
+                    ("pending", Json::size(b.pending)),
+                    ("completed", Json::Bool(b.completed)),
+                    ("bookkeeping_ns", Json::nanos(b.bookkeeping)),
+                    ("symbolic_ns", Json::nanos(b.symbolic)),
+                    ("elimination_ns", Json::nanos(b.elimination)),
+                    ("wall_ns", Json::nanos(b.wall)),
+                ])
+            })
+            .collect(),
+    )
+}
+
+fn signature_attempt(a: &zeebra::grobner::SignatureAttempt) -> Json {
+    Json::object([
+        ("wall_ns", Json::nanos(a.wall)),
+        ("peak_live_bytes", Json::size(a.peak_live_bytes)),
+        (
+            "stop",
+            a.stop
+                .as_ref()
+                .map_or(Json::Null, |e| Json::string(format!("{e:?}"))),
+        ),
+        ("batches", signature_batches(&a.batches)),
     ])
 }
 
@@ -2857,6 +2914,42 @@ mod tests {
 
     fn field_of<'a>(out: &'a [(&'static str, Json)], key: &str) -> Option<&'a Json> {
         out.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
+    }
+
+    #[test]
+    fn adaptive_stages_keep_the_signature_attempt_on_fallback() {
+        let system = zeebra::grobner::benchmark_systems::katsura::<7, BabyBear>();
+        let mut record = record_at("2013265921");
+        record.variables = (0..7).map(|i| format!("x{i}")).collect();
+        record.equations = system
+            .iter()
+            .map(|p| {
+                p.terms()
+                    .iter()
+                    .map(|(m, c)| (c.to_string(), m.exponents().to_vec()))
+                    .collect()
+            })
+            .collect();
+        let mut a = args(&["--engine", "adaptive", "--workers", "1"]).unwrap();
+        let plain = run::<7, BabyBear>(&record, &a);
+        assert!(field_of(&plain, "signature_attempt").is_none());
+        a.stages = true;
+        let measured = run::<7, BabyBear>(&record, &a);
+        let digest = |r| field_of(r, "basis_sha256").unwrap().to_json();
+        assert_eq!(digest(&plain), digest(&measured));
+        let attempt = field_of(&measured, "signature_attempt").unwrap();
+        assert_eq!(attempt.get("stop").unwrap().to_json(), "null");
+        assert!(!attempt.get("batches").unwrap().items().is_empty());
+        a.live_budget = Some(1);
+        let refused = run::<7, BabyBear>(&record, &a);
+        let attempt = field_of(&refused, "signature_attempt").unwrap();
+        assert!(attempt
+            .get("stop")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .contains("TooManyLiveBytes"));
+        assert!(attempt.get("wall_ns").unwrap().as_int().unwrap() > 0);
     }
 
     /// `--route-only` reports the dispatcher's route and the features it read, and no basis.
