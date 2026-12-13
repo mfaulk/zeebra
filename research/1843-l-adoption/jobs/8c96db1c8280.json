@@ -1,0 +1,179 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 1843,
+  "agent": "agent-a8b1cb5e0eb615be4@worktree-agent-a8b1cb5e0eb615be4",
+  "job": "m43-adoption-l-targets-mw"
+ },
+ "arms": [
+  {
+   "name": "z0",
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/m34_matrix",
+   "sha256": "61f7bcd6325621e30eeca157622b8a718949c6ef24d688bff03cd03929e4da36",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "rule",
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/m34_matrix",
+   "sha256": "61f7bcd6325621e30eeca157622b8a718949c6ef24d688bff03cd03929e4da36",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--lane16",
+    "--lane16-min-reuse",
+    "4"
+   ]
+  },
+  {
+   "name": "rule-ir",
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/m34_matrix",
+   "sha256": "61f7bcd6325621e30eeca157622b8a718949c6ef24d688bff03cd03929e4da36",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--lane16",
+    "--lane16-min-reuse",
+    "4",
+    "--interreduction-lane"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/b67448f651aa/inputs/gf31__mq-dense-20-s20/record/record.json",
+     "sha256": "b030e0572381adf53441b50922407dd10558374b60d63f71ba476796e9080e9c"
+    }
+   },
+   "name": "gf31/mq-dense-20-s20",
+   "params": {
+    "id": "mq-dense-20-s20@gf31"
+   }
+  },
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/0edb1713f692/inputs/gamba__gamba-minrank_d_3_p_2_q_8_r_2-15/record/record.json",
+     "sha256": "6d86a9bba132cebf1211aee3bd0df1fc00fed399a4cbd3efdda2b39bc76a5383"
+    }
+   },
+   "name": "gamba/gamba-minrank_d_3_p_2_q_8_r_2-15",
+   "params": {
+    "id": "gamba-minrank_d_3_p_2_q_8_r_2-15"
+   }
+  }
+ ],
+ "run": {
+  "cpus": "8-39",
+  "interleave": "rotate",
+  "limits": {
+   "aggregate_wall_seconds": 3000,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "memory_max_bytes": 73014444032,
+   "output_bytes": 1073741824,
+   "rss_bytes": 68719476736,
+   "wall_seconds": 1800
+  },
+  "mode_wait_seconds": 600,
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "retries": 0,
+  "seeds": [
+   0
+  ],
+  "workers": [
+   8,
+   32
+  ]
+ }
+}
