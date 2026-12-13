@@ -104,6 +104,25 @@ assert_eq!(outcome, SolveOutcome::NoBaseFieldPoint);
 assert!(statistics.f4.is_some());
 ```
 
+### What a first-point search can establish
+
+A route that can miss a solution returns `grobner::first_point::Incomplete<N, F>`.
+Call `Incomplete::verify` with the original generators after lifting a candidate back to
+the original coordinates. Only a point that satisfies every generator reaches `Found`.
+A bad candidate gives `Unknown(Stop::Rejected)`. Exhausting a budget or search bound
+and finding that a route does not apply also give distinct reasons for `Unknown`.
+
+Only a `Complete<N, F>` route can return `NoneCertified`. Its certificate distinguishes
+an inconsistent ideal from absence of a base-field point. A transformed search can
+carry that conclusion back only if every original solution projects to a solution
+of the transformed system and the search there was complete. Pinning a variable
+can discard solutions. Even an inconsistent slice therefore gives `Unknown` through
+`Incomplete::from_slice`.
+
+A `Report` records the final outcome and each attempt in order, including the route,
+outcome, elapsed time and peak resident bytes when measured. Recording an incomplete
+attempt preserves its stop reason. The existing `solve_one_with_outcome` API is unchanged.
+
 ### A Monte Carlo basis for one point
 
 `SolveOptions::monte_carlo` computes the Gröbner basis with `f4_monte_carlo` for the one-point
