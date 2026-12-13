@@ -149,6 +149,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [The signature-basis elements Eco's reduced basis drops: a census (#1292)](dropped-element-census.md) | #1292 | reference. Eco's dropped-element census, with the blocked-lead question resolved in the follow-up. |  |
 | [Can early batches choose between conventional and signature F4? (#1944)](early-batch-signals.md) | #1944 | rejected. The cheaper first batch on the AIR chain cost 15% of the winning call, above the 10% limit. |  |
 | [Can batch growth warn of a budget stop in time to restart? (#1943)](early-budget-forecast.md) | #1943 | rejected. Any threshold on the tested signature forecast low enough to catch the AIR timeout would also abandon a successful MinRank solve. |  |
+| [When does the signature basis first give a point? (#1985)](early-point-candidates.md) | #1985 | rejected. On all five planted MQ rows the first verified point coincides with the coprime stop. No other row reaches a candidate. |  |
 | [Public univariate-eliminant comparisons (#456, #482)](eliminant-comparison.md) | #456, #482 | reference. Public eliminant comparison records and verification boundaries. |  |
 | [Where the 64-bit pivot loop lands in a build (#1488)](eliminate-code-placement.md) | #1488 | adopted. Both 64-bit field kernels start on cache-line boundaries. | fixed for the two pivot kernels. |
 | [Elimination beyond Gröbner bases: a feasibility assessment](elimination-beyond-grobner.md) | #10 | reference. Historical feasibility and arithmetic gap assessment. |  |
