@@ -37,6 +37,19 @@ x1^2+2*x2^2+2*x3^2-x1,
 `msolve::input_file` writes this format from an `Instance`, so a corpus system can be exported
 with one call.
 
+### Reproduce a small comparison
+
+From a Zeebra checkout, run `python3 tools/solver_exchange.py export sparse example`
+to create a new directory with a public GF(7) system, its corpus record, a hand-checked
+basis and digest, and an optional grobx request. Use `dense` for the second system.
+Only these two redistributable examples can be exported.
+
+Run `zeebra -f example/input.ms` and compare the two polynomials with `example/expected.json`.
+The included guide explains the reduction. For an automated check, run
+`python3 tools/solver_exchange.py check example` with Zeebra on PATH. This checks the
+export against the generator revision in the checkout and hashes the exact grevlex reply
+using `m33-basis-v1`. Neither route needs the measurement archive or grobx.
+
 ## Tasks
 
 | `--task` | Output |
