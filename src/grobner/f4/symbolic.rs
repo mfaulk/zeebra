@@ -81,6 +81,16 @@ pub struct SymbolicCounts {
     /// in the denominator of the stage's cost whether a mask exists or not.
     pub divmask_decided: usize,
 
+    /// Of [`Self::divmask_negative`], the tests an exact support mask, one bit per variable in
+    /// `ceil(N / 64)` words, would have decided (#1937). Unlike the calibrated mask it has bits at
+    /// every width.
+    pub support_decided: usize,
+
+    /// Of [`Self::divmask_negative`], the tests a support mask folded onto 128 bits by variable
+    /// index modulo 128 would have decided (#1937). Equal to [`Self::support_decided`] up to 128
+    /// variables; above that two variables can share a bit.
+    pub support_folded_decided: usize,
+
     /// Pair halves not seeded because the batch already held the identical
     /// `(basis_index, multiplier)` multiple. Zero under [`PairMultiples::Every`].
     pub pair_multiples_removed: usize,
@@ -100,6 +110,8 @@ impl SymbolicCounts {
         self.divmask_tests += other.divmask_tests;
         self.divmask_negative += other.divmask_negative;
         self.divmask_decided += other.divmask_decided;
+        self.support_decided += other.support_decided;
+        self.support_folded_decided += other.support_folded_decided;
         self.pair_multiples_removed += other.pair_multiples_removed;
     }
 }
@@ -305,6 +317,12 @@ pub struct MonicBasis<const N: usize, F: FiniteField> {
     /// thresholds mid-run and make the counters incomparable between batches. So it is installed
     /// by the caller that read the system; see [`MonicBasis::probe_divmask_from`].
     divmask: Option<DivmaskProbe<N>>,
+
+    /// #1937: each element's leading-monomial support folded onto 128 bits, in index order, when
+    /// [`MonicBasis::index_supports`] installed it. The first-applicable scan skips an element
+    /// whose mask is not inside the query's: the support of a divisor is inside that of what it
+    /// divides, so a skipped element cannot divide, and the scan returns the same divisor.
+    supports: Option<Vec<u128>>,
 }
 
 /// A calibration and the mask of each basis element's leading monomial.
@@ -320,6 +338,40 @@ struct DivmaskProbe<const N: usize> {
     /// `leads[i]` is the mask of element `i`'s leading monomial, maintained by every path that
     /// appends to `elements`.
     leads: Vec<u32>,
+
+    /// #1937: each leading monomial's exact support, `support_words::<N>()` words an element in
+    /// index order, and its support folded onto 128 bits. Maintained beside `leads`.
+    supports: Vec<u64>,
+    folded: Vec<u128>,
+}
+
+/// The variables `monomial` has a nonzero exponent in, folded onto 128 bits by index modulo 128.
+fn folded_support<const N: usize>(monomial: &Monomial<N>) -> u128 {
+    let mut folded = 0u128;
+    for (index, &exponent) in monomial.exponents().iter().enumerate() {
+        folded |= u128::from(exponent != 0) << (index % 128);
+    }
+    folded
+}
+
+/// Words of an exact support mask over `N` variables.
+const fn support_words<const N: usize>() -> usize {
+    N.div_ceil(64)
+}
+
+/// The variables `monomial` has a nonzero exponent in: written exactly into `words`, one bit per
+/// variable, and returned folded onto 128 bits by index modulo 128 (#1937). A subset of supports
+/// is a subset of either mask, so a mask that is not a subset proves non-divisibility.
+fn support_of<const N: usize>(monomial: &Monomial<N>, words: &mut [u64]) -> u128 {
+    words.fill(0);
+    let mut folded = 0u128;
+    for (index, &exponent) in monomial.exponents().iter().enumerate() {
+        if exponent != 0 {
+            words[index / 64] |= 1 << (index % 64);
+            folded |= 1 << (index % 128);
+        }
+    }
+    folded
 }
 
 impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
@@ -369,6 +421,7 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             elements,
             order,
             divmask: None,
+            supports: None,
         }
     }
 
@@ -496,6 +549,36 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         let appended = Self::new(std::slice::from_ref(polynomial), order);
         self.elements.extend(appended.elements);
         self.refresh_divmask_leads();
+        self.refresh_supports();
+    }
+
+    /// Index the leading monomials' supports for the first-applicable reducer search (#1937).
+    ///
+    /// Only above 32 variables: below, the scan is short and the calibrated divmask covers the
+    /// width (#585 found no gain there). Above 32 the calibration has no bits, and on the AIR
+    /// chain a 128-bit folded support decides 99.2% of the scan's failed tests
+    /// (`docs/research/1937-reducer-support-mask.md`).
+    pub fn index_supports(&mut self) {
+        if N <= 32 {
+            return;
+        }
+        self.supports = Some(Vec::with_capacity(self.elements.len()));
+        self.refresh_supports();
+    }
+
+    /// Whether the reducer search reads indexed supports.
+    pub fn indexes_supports(&self) -> bool {
+        self.supports.is_some()
+    }
+
+    /// Bring the indexed supports up to the element count. A no-op without an index.
+    fn refresh_supports(&mut self) {
+        let Some(supports) = self.supports.as_mut() else {
+            return;
+        };
+        for element in &self.elements[supports.len()..] {
+            supports.push(folded_support(&element.leading_monomial));
+        }
     }
 
     /// Install the divmask probe, calibrated from the monomials of `system`.
@@ -518,6 +601,8 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         self.divmask = Some(DivmaskProbe {
             calibration: DivmaskCalibration::calibrate(monomials.iter()),
             leads: Vec::new(),
+            supports: Vec::new(),
+            folded: Vec::new(),
         });
         self.refresh_divmask_leads();
     }
@@ -534,10 +619,15 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         let Some(probe) = self.divmask.as_mut() else {
             return;
         };
+        let words = support_words::<N>();
         for element in &self.elements[probe.leads.len()..] {
             probe
                 .leads
                 .push(probe.calibration.mask(&element.leading_monomial));
+            let start = probe.supports.len();
+            probe.supports.resize(start + words, 0);
+            let folded = support_of(&element.leading_monomial, &mut probe.supports[start..]);
+            probe.folded.push(folded);
         }
     }
 
@@ -559,6 +649,9 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             return;
         };
         let dividend = probe.calibration.mask(monomial);
+        let words = support_words::<N>();
+        let mut support = vec![0u64; words];
+        let folded = support_of(monomial, &mut support);
         for (index, element) in self.elements.iter().enumerate() {
             counts.divmask_tests += 1;
             if monomial.checked_div(&element.leading_monomial).is_some() {
@@ -570,6 +663,13 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             counts.divmask_negative += 1;
             if probe.calibration.rejects(probe.leads[index], dividend) {
                 counts.divmask_decided += 1;
+            }
+            let lead = &probe.supports[index * words..(index + 1) * words];
+            if lead.iter().zip(&support).any(|(l, m)| l & !m != 0) {
+                counts.support_decided += 1;
+            }
+            if probe.folded[index] & !folded != 0 {
+                counts.support_folded_decided += 1;
             }
         }
     }
@@ -692,6 +792,21 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         self.replay_divmask(monomial, selection, counts);
         match selection {
             ReducerSelection::FirstApplicable => {
+                if let Some(supports) = self.supports.as_ref() {
+                    // #1937: the mask decides a failed test before any exponent is read.
+                    let query = folded_support(monomial);
+                    for (index, (element, &lead)) in self.elements.iter().zip(supports).enumerate()
+                    {
+                        counts.divisor_scan_steps += 1;
+                        if lead & !query != 0 {
+                            continue;
+                        }
+                        if let Some(quotient) = monomial.checked_div(&element.leading_monomial) {
+                            return Some((index, quotient));
+                        }
+                    }
+                    return None;
+                }
                 for (index, element) in self.elements.iter().enumerate() {
                     counts.divisor_scan_steps += 1;
                     if let Some(quotient) = monomial.checked_div(&element.leading_monomial) {
@@ -1773,6 +1888,110 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// #1937: with lead supports indexed, the first-applicable scan returns the reference scan's
+    /// divisor and quotient for every query, over 130 variables, where the folded mask has
+    /// collisions (variable `i` and `i + 128` share a bit), and no other policy changes.
+    #[test]
+    fn test_indexed_supports_return_the_reference_divisor() {
+        const W: usize = 130;
+        let monomial = |pairs: &[(usize, u32)]| {
+            let mut exponents = [0u32; W];
+            for &(index, exponent) in pairs {
+                exponents[index] += exponent;
+            }
+            Monomial::<W>::new(&exponents)
+        };
+        let leads = [
+            monomial(&[(0, 1), (5, 1)]),
+            monomial(&[(128, 2)]),
+            monomial(&[(1, 1), (129, 1)]),
+            monomial(&[(2, 3)]),
+            monomial(&[(0, 2)]),
+            monomial(&[(3, 1), (64, 1)]),
+        ];
+        let generators: Vec<MultivariatePolynomial<W, F>> = leads
+            .iter()
+            .map(|lead| MultivariatePolynomial::new(&[(*lead, F::ONE), (Monomial::one(), F::ONE)]))
+            .collect();
+        let reference = MonicBasis::new(&generators, MonomialOrder::GradedReverseLexicographic);
+        let mut indexed = reference.clone();
+        indexed.index_supports();
+        assert!(indexed.indexes_supports());
+
+        let variables = [0, 1, 2, 3, 5, 64, 128, 129];
+        let mut queries = 0;
+        for &a in &variables {
+            for &b in &variables {
+                for exponent in 1..=3 {
+                    let query = monomial(&[(a, exponent), (b, 1)]);
+                    let mut counts = SymbolicCounts::default();
+                    assert_eq!(
+                        indexed.find_divisor_with(
+                            &query,
+                            ReducerSelection::FirstApplicable,
+                            &mut counts
+                        ),
+                        reference.find_divisor(&query),
+                        "x_{a}^{exponent} * x_{b}"
+                    );
+                    queries += 1;
+                }
+            }
+        }
+        assert_eq!(queries, 192);
+
+        // At 32 variables or fewer nothing is indexed: the calibrated divmask covers that range.
+        let mut narrow = MonicBasis::new(&fixture(), MonomialOrder::GradedReverseLexicographic);
+        narrow.index_supports();
+        assert!(!narrow.indexes_supports());
+    }
+
+    /// #1937: the probe counts the negative tests a support mask decides, exact in
+    /// `ceil(N / 64)` words and folded onto 128 bits. Above 128 variables the folded mask can
+    /// collide: `x_128` folds onto `x_0`'s bit, so `x_0` against `x_2 * x_128` is decided by the
+    /// exact mask only. Neither may decide a test that divides.
+    #[test]
+    fn test_the_probe_counts_what_a_support_mask_decides() {
+        const W: usize = 130;
+        let variable = |index: usize| {
+            let mut exponents = [0u32; W];
+            exponents[index] = 1;
+            Monomial::<W>::new(&exponents)
+        };
+        let product = |a: usize, b: usize| &variable(a) * &variable(b);
+        let generators: Vec<MultivariatePolynomial<W, F>> = [0, 2]
+            .into_iter()
+            .map(|index| {
+                MultivariatePolynomial::new(&[(variable(index), F::ONE), (Monomial::one(), F::ONE)])
+            })
+            .collect();
+        let mut basis = MonicBasis::new(&generators, MonomialOrder::GradedReverseLexicographic);
+        basis.probe_divmask_from(generators.iter());
+
+        let mut counts = SymbolicCounts::default();
+        let selection = ReducerSelection::FirstApplicable;
+        // x_0 fails and the folded mask collides; x_2 divides and ends the scan.
+        assert_eq!(
+            basis
+                .find_divisor_with(&product(2, 128), selection, &mut counts)
+                .map(|(i, _)| i),
+            Some(1)
+        );
+        assert_eq!((counts.divmask_negative, counts.support_decided), (1, 1));
+        assert_eq!(counts.support_folded_decided, 0);
+        // x_1: both elements fail, and both masks decide both.
+        assert!(basis
+            .find_divisor_with(&variable(1), selection, &mut counts)
+            .is_none());
+        assert_eq!(counts.divmask_negative, 3);
+        assert_eq!(counts.support_decided, 3);
+        assert_eq!(counts.support_folded_decided, 2);
+        // x_0 * x_2: x_0 divides at once, and nothing is counted as decided.
+        basis.find_divisor_with(&product(0, 2), selection, &mut counts);
+        assert_eq!(counts.divmask_negative, 3);
+        assert_eq!(counts.support_decided, 3);
     }
 
     /// With the probe on, the divisor selected is the same one, element for element.

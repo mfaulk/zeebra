@@ -537,6 +537,9 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     #[cfg(feature = "research-work")]
     live_symbolic::initialize(basis.len());
     let mut monic = MonicBasis::new(&basis, order);
+    if options.reduction.reducer_support_mask {
+        monic.index_supports();
+    }
     if options.diagnostics.measure_divmask {
         // Calibrated from the system as read, not from the basis as it grows: thresholds that move
         // mid-run would make one batch's counters incomparable with the next's (#331).
