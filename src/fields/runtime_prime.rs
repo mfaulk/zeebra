@@ -455,11 +455,7 @@ mod tests {
     use rand::{rngs::StdRng, SeedableRng};
 
     use super::*;
-    use crate::{
-        fields::PrimeFieldElement64,
-        grobner::{differential::polynomial_to_string, f4},
-        MonomialOrder, MultivariatePolynomial,
-    };
+    use crate::fields::PrimeFieldElement64;
 
     /// The one modulus this test process uses: the module's state is process-wide, so every test
     /// here sets the same prime. 2^31 - 1 is the range's top, where Barrett's bound is tightest.
@@ -583,40 +579,5 @@ mod tests {
         assert!(crate::linalg::dispatch::LaneOptions::PRIME31
             .select::<RuntimePrimeField>()
             .is_some());
-    }
-
-    #[test]
-    fn test_f4_agrees_with_the_const_generic_field() {
-        setup();
-        let names = ["x", "y", "z"];
-        let system = [
-            format!("x^2+y*z+{}", P - 3),
-            format!("y^2+{}*x*z+1", P - 1),
-            format!("z^2+x*y+{}*x+5", P - 2),
-        ];
-        let ours: Vec<MultivariatePolynomial<3, RuntimePrimeField>> = system
-            .iter()
-            .map(|g| MultivariatePolynomial::parse(g, names).unwrap())
-            .collect();
-        let theirs: Vec<MultivariatePolynomial<3, Oracle>> = system
-            .iter()
-            .map(|g| MultivariatePolynomial::parse(g, names).unwrap())
-            .collect();
-        let order = MonomialOrder::GradedReverseLexicographic;
-        fn render<F: FiniteField>(
-            basis: Vec<MultivariatePolynomial<3, F>>,
-            order: MonomialOrder,
-        ) -> Vec<String> {
-            let mut text: Vec<String> = basis
-                .iter()
-                .map(|g| polynomial_to_string(g, &["x", "y", "z"], order))
-                .collect();
-            text.sort();
-            text
-        }
-        let ours = render(f4(&ours, order).unwrap(), order);
-        let theirs = render(f4(&theirs, order).unwrap(), order);
-        assert!(ours.len() > 3, "a nontrivial basis: {:?}", ours);
-        assert_eq!(ours, theirs);
     }
 }

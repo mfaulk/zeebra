@@ -533,7 +533,8 @@ mod tests {
     };
     use crate::{
         fields::Zp2,
-        linalg::sparse::{reduced_row_echelon, SparseMatrix, SparseRow},
+        linalg::sparse::{SparseMatrix, SparseRow},
+        test_support::matrix::{assert_all_kernels_agree, generic_rref, packed_rref},
         One,
     };
     use rand::{prelude::StdRng, Rng, SeedableRng};
@@ -578,54 +579,6 @@ mod tests {
             }
         }
         out.to_sparse()
-    }
-
-    /// The generic kernel's RREF as its nonzero rows in pivot order.
-    fn generic_rref(matrix: &SparseMatrix<Zp2>) -> (Vec<SparseRow<Zp2>>, usize) {
-        let mut working = matrix.clone();
-        let statistics = reduced_row_echelon(&mut working);
-        working.sort_rows_by_leading_column();
-        let rows = working
-            .rows()
-            .iter()
-            .filter(|row| !row.is_zero())
-            .cloned()
-            .collect();
-        (rows, statistics.rank)
-    }
-
-    fn packed_rref(matrix: &SparseMatrix<Zp2>, k: Option<usize>) -> (Vec<SparseRow<Zp2>>, usize) {
-        let mut packed = BitMatrix::from_sparse(matrix);
-        let statistics = match k {
-            None => reduced_row_echelon_packed(&mut packed),
-            Some(k) => reduced_row_echelon_four_russians(&mut packed, k),
-        };
-        let sparse = packed.to_sparse();
-        let rows: Vec<_> = sparse.rows().to_vec();
-        assert!(
-            rows[statistics.rank.min(rows.len())..]
-                .iter()
-                .all(SparseRow::is_zero),
-            "zero rows must follow the {} pivot rows",
-            statistics.rank
-        );
-        (rows[..statistics.rank].to_vec(), statistics.rank)
-    }
-
-    fn assert_all_kernels_agree(matrix: &SparseMatrix<Zp2>) {
-        let expected = generic_rref(matrix);
-        assert_eq!(
-            packed_rref(matrix, None),
-            expected,
-            "plain Gauss-Jordan disagreed"
-        );
-        for k in [1, 2, 3, 4, 6, 8, MAX_TABLE_BITS] {
-            assert_eq!(
-                packed_rref(matrix, Some(k)),
-                expected,
-                "Four Russians k={k} disagreed"
-            );
-        }
     }
 
     /// Packing and unpacking is the identity, including partial last words and empty shapes.
@@ -750,46 +703,6 @@ mod tests {
     #[should_panic(expected = "table width")]
     fn test_zero_table_width_is_refused() {
         reduced_row_echelon_four_russians(&mut BitMatrix::zero(2, 2), 0);
-    }
-
-    /// The packed kernels agree with the generic kernel on the Macaulay matrices F4 builds for a
-    /// Boolean system with its field equations.
-    #[test]
-    fn test_rref_agrees_on_characteristic_two_f4_matrices() {
-        use crate::{
-            grobner::{
-                benchmark_systems::katsura,
-                f4::{
-                    f4_observed, options::F4Options, symbolic::MonicBasis, BatchObserver,
-                    MacaulayMatrix,
-                },
-                field_equations::with_field_equations,
-                pairs::CriticalPair,
-            },
-            MonomialOrder,
-        };
-
-        struct Collect(Vec<SparseMatrix<Zp2>>);
-        impl BatchObserver<4, Zp2> for Collect {
-            fn batch(&mut self, _: &MonicBasis<4, Zp2>, _: &[CriticalPair<4>]) {}
-            fn matrix(&mut self, matrix: &MacaulayMatrix<4, Zp2>) {
-                self.0.push(matrix.matrix().clone());
-            }
-        }
-
-        let system = with_field_equations(&katsura::<4, Zp2>()).expect("GF(2) has an order");
-        let mut collect = Collect(Vec::new());
-        f4_observed(
-            &system,
-            MonomialOrder::GradedReverseLexicographic,
-            &F4Options::default(),
-            &mut collect,
-        )
-        .expect("katsura-4 over GF(2) solves");
-        assert!(!collect.0.is_empty());
-        for matrix in &collect.0 {
-            assert_all_kernels_agree(matrix);
-        }
     }
 
     /// Unit upper triangular pivots: distinct ascending leads, entries only right of the lead.

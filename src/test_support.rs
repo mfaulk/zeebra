@@ -9,6 +9,9 @@
 //! be checking. Each module's tests call these so a regression shows up as a failure rather than
 //! as silently weaker coverage.
 
+pub(crate) mod hash_spread;
+pub(crate) mod matrix;
+
 use std::{
     collections::hash_map::DefaultHasher,
     fmt::Debug,

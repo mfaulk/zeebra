@@ -102,7 +102,7 @@ pub type Zp31 = PrimeFieldElement32<31>;
 /// Allan Steel's Magma comparison runs its whole modular column over this field, because the
 /// comparands "handle small primes only up to 16 bits" — so it is the arithmetic regime those
 /// engines were tuned for. It is the corpus's small-prime reference characteristic
-/// ([`SMALL_PRIME_CHARACTERISTIC`](crate::grobner::external::corpus::SMALL_PRIME_CHARACTERISTIC)),
+/// (`SMALL_PRIME_CHARACTERISTIC`),
 /// and 32-bit rather than 64-bit so that the regime being measured is the narrow one.
 pub type Zp32003 = PrimeFieldElement32<32003>;
 
