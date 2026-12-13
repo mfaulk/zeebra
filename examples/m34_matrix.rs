@@ -4206,7 +4206,9 @@ mod tests {
             .flat_map(|p| (0..64).map(move |n| instantiated(p, n)))
             .filter(|&b| b)
             .count();
-        assert_eq!(built, 12 * 15 + 2 * 7 + 5 + 2 + 4 + 3);
+        // #1449: bilinear 9 + 9 at BabyBear.
+        assert!(instantiated("2013265921", 18));
+        assert_eq!(built, 12 * 15 + 2 * 7 + 5 + 2 + 4 + 3 + 1);
         assert!(!instantiated("65537", 4));
     }
 
