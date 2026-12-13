@@ -1,0 +1,97 @@
+use std::{fs, path::Path};
+use zeebra::{
+    air::{Air, ConstantForm, TraceShape},
+    fields::{KoalaBear, Mersenne31},
+    grobner::{
+        benchmark_systems::{cyclic, noon, reimer},
+        differential::{CaseField, GeneratedSystem, SystemShape},
+    },
+    r1cs::ImportLimits,
+    util::{peak_resident_bytes, sha256_hex},
+    One, Zero,
+};
+
+fn run<const N: usize, F: FiniteField>(system: Basis<N, F>) {
+    let args: Vec<_> = std::env::args().collect();
+    let (result, wall, _, _) = attempt(
+        &args[2],
+        args[3].parse().unwrap(),
+        Duration::from_secs(args[4].parse().unwrap()),
+        &system,
+    );
+    let peak = peak_resident_bytes().unwrap();
+    let outcome = match result {
+        Ok(basis) => {
+            let mut polys = Vec::new();
+            for p in basis {
+                let mut terms = p
+                    .terms()
+                    .iter()
+                    .map(|(m, c)| (m.exponents(), c.to_string()))
+                    .collect::<Vec<_>>();
+                terms.sort();
+                polys.push(sha256_hex(format!("{terms:?}").as_bytes()));
+            }
+            polys.sort();
+            sha256_hex(polys.join("").as_bytes())
+        }
+        Err(e) => format!("stop {e}"),
+    };
+    println!("{} {peak} {outcome}", wall.as_nanos());
+}
+
+fn main() {
+    let name = std::env::args().nth(1).unwrap();
+    match name.as_str() {
+        "air" => run(export::<314>(Path::new("../data"), 1)),
+        "poseidon" => {
+            let text = fs::read_to_string("../data/poseidon").unwrap();
+            run::<21, KoalaBear>(
+                text.trim()
+                    .split("\n\n")
+                    .map(|poly| {
+                        let terms = poly
+                            .lines()
+                            .map(|line| {
+                                let mut values = line.split_whitespace();
+                                let c = KoalaBear::new(values.next().unwrap().parse().unwrap());
+                                let e = values.map(|v| v.parse().unwrap()).collect::<Vec<u32>>();
+                                assert_eq!(e.len(), 21);
+                                (Monomial::new(&e), c)
+                            })
+                            .collect::<Vec<_>>();
+                        MultivariatePolynomial::new(&terms)
+                    })
+                    .collect(),
+            );
+        }
+        "mq10" => {
+            let g = GeneratedSystem::generate(
+                11,
+                SystemShape {
+                    variables: 10,
+                    max_degree: 2,
+                    max_terms: 40,
+                },
+                CaseField::prime(32003),
+            );
+            let names = std::array::from_fn(|i| g.variables[i].as_str());
+            run::<10, Zp32003>(
+                g.render()
+                    .iter()
+                    .map(|p| MultivariatePolynomial::parse(p, names).unwrap())
+                    .collect(),
+            );
+        }
+        "mq15" => run(full_mq::<15, Mersenne31>(0)),
+        "minrank" => {
+            run(build::<7, Zp32003>(&name, Some(&fs::read_to_string("../data/minrank").unwrap())).0)
+        }
+        "katsura" => run(katsura::<9, Zp32003>()),
+        "noon" => run(noon::<10, Zp32003>()),
+        "cyclic" => run(cyclic::<7, Zp32003>()),
+        "reimer" => run(reimer::<6, Zp32003>()),
+        "ks-m8-n8-k4-r6-s1" => run(build::<16, Zp31>(&name, None).0),
+        _ => run(build::<12, BabyBear>(&name, None).0),
+    }
+}
