@@ -1943,7 +1943,11 @@ mod tests {
         assert_eq!(queries, 192);
 
         // At 32 variables or fewer nothing is indexed: the calibrated divmask covers that range.
-        let mut narrow = MonicBasis::new(&fixture(), MonomialOrder::GradedReverseLexicographic);
+        // Built here, not from `fixture`, which exists only under `debug_assertions`.
+        let mut narrow = MonicBasis::new(
+            &system(&["3*x^2 + y + 3", "x*y + 5*z", "2*y^2 + 11"]),
+            MonomialOrder::GradedReverseLexicographic,
+        );
         narrow.index_supports();
         assert!(!narrow.indexes_supports());
     }
