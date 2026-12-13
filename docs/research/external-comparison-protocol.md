@@ -5,6 +5,9 @@
 **Measured at:** publication bound `2e722797` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](#10-the-commit-and-what-a-publication-bound-is)).
 
+**Point protocol update (#1994).** Section 7.3 quotes [the driver smoke](comparand-point-drivers.md)
+at `46b66811` and reuses the M42 records. No new solver measurements.
+
 Policy for #257, binding on every figure in `research/competitive/` and on every adapter built to
 the `#258` runner contract (`src/grobner/external/contract.rs`).
 
@@ -620,6 +623,107 @@ board previously held and refused to report, because the wall-clock ratio on tho
 bigger rungs rather than a different statistic.
 
 ---
+
+### 7.3 Point pipelines and certified negatives
+
+This is a campaign protocol for [the five objectives](adaptive-selection-contracts.md#2-task-contracts)
+(#1994). It leaves the adapter tags in §1, the equal-resource check in §7 and
+[M42's published P](../MILESTONE-SOLVING-AT-SCALE.md#133-p-time-to-one-verified-point-against-the-frozen-baseline) intact.
+
+#### Second baseline proposed for [#1764](https://github.com/mfaulk/zeebra/issues/1764) item 1
+
+Keep the frozen M42 column for continuity. Add a comparison with **each** eligible external
+pipeline. On every P table print “grobx exact lex + our roots, reconstruction and verifier”
+and “msolve exact parametrization + our roots, reconstruction and verifier”. Neither engine
+returns a first point. Use [the pinned pipeline definitions](comparand-point-drivers.md#1-what-each-comparand-returns)
+and charge the full `point_pipeline.py` clock from the same frozen input, including startup,
+extraction and acceptance. Charge probes, retries and fallback to the initiating policy.
+Record the program revisions, flags, seed, per-stage and total clocks, outcome and verifier.
+
+1. Freeze the row split, field, memory and wall limits, and the counts 1, 8, 16 and 32.
+   On development rows measure each exact arm at every count. Select each arm's own lowest
+   median total among counts with all scheduled valid completions, breaking ties toward fewer
+   workers. Freeze the choices per family and field before confirmation. If the stratum has
+   no development choice, publish equal counts only until a choice is declared independently.
+2. Rerun those choices and the equal-count grid in paired, interleaved repetitions in the
+   same session. Report **equal workers** at each count and **independently selected workers**
+   with both counts visible. The latter is a time-to-answer comparison under a common team
+   ceiling, outside `RunReport::speedup_over`. Never pass different worker limits to that API.
+   Report medians and the median of paired Zeebra ÷ external times, clean pair count and
+   paired bootstrap 95% interval. Below one favors Zeebra. Require nine clean pairs for a
+   speed claim, with the other publication gates still binding.
+3. Print scheduled and completed counts and all refusal, timeout, memory, invalid and missing
+   cells. Never put a stop in a ratio. With incomplete coverage, label successful pairs
+   descriptive only and withhold a winner. Keep Zeebra ÷ Z0 as a separate gain. If requested,
+   add **grobx raw default, probabilistic reduction, unscored** with the same downstream
+   work. Its `exact_reduction: false` differs from the exact pipeline's `mode: raw` with
+   `exact_reduction: true`. It cannot set the baseline even if the returned point checks.
+
+Start with the GF(31) development control and its held-out counterpart. This is the only
+M42 field with a second external point pipeline. Elsewhere the added comparison is equal
+counts against grobx, with msolve's refusal visible. This proposal allocates no machine time.
+
+#### M42 assignment
+
+The roster comes from [package A §1.2 and §3](m42-a-z0.md) and
+[the integration jobs](../../research/1807-integration/README.md). In this assignment G and M
+mean the complete exact grobx and msolve pipelines above. M refuses every field in this table except
+GF(31). Eligibility does not imply a completed measurement.
+
+| T-PT1 family and field | Development | Confirmation | Eligible external arms | Historical denominator |
+|---|---|---|---|---|
+| Poseidon2 Goldilocks, R_P = 2 | s0, s2 | s1 | G | G at 8 |
+| Poseidon2 KoalaBear, R_P = 3 | s0, s2 | s3 | G | G at 8 |
+| Dense MQ GF(31) | 18-s18 | 20-s1020 | G, M | G at 8 |
+| Dense MQ M31 and BabyBear | 18-s18 at M31 | 16-s16 at BabyBear | G | Z0 at 32 |
+| Dense MQ w59 and Goldilocks | 18-s18 at w59 | 18-s18 at Goldilocks | G | Z0 at 32 |
+| Poseidon2 Goldilocks, R_P = 3 | s0 | none positive read | G | none, G timed out |
+| Coupled AIR chain BabyBear | height 1 | none read | G | none, no verified completion |
+
+Poseidon2 uses R_F = 2 throughout. The first five lines account for seven development and
+five confirmation rows. The last two are attempts at a first point without a ratio. In
+particular a timeout on AIR says nothing about existence. The historical cross-field Z0
+choices do not select an external arm for a new field. Additional verified smoke or replacement
+rows stay T-PT1, including KoalaBear R_P = 2 s6 and Feistel-MiMC r3 at w59 (G only).
+No independent single-instance runs are retrospectively pooled into T-PTN.
+
+#### T-NONE score
+
+For each fixed arm, count and budget, score **certified negatives / scheduled negative
+instances** and give the time through proof checking on each success. For repetitions give
+the success count out of attempts per instance and the median of successful times with that
+denominator. Report refusals and missing attempts separately. No scheduled instances means
+undefined. Compare times only for paired checked negatives under the same limits. Never pool
+these times with P. Require the proof in the [contract](adaptive-selection-contracts.md#2-task-contracts).
+A bare `no-base-field-point` tag is insufficient. A correct negative may have many geometric
+solutions outside the base field.
+
+| Negative inputs retained separately | T-NONE comparand | Evidence |
+|---|---|---|
+| KoalaBear Poseidon2 R_P = 2, s0, s2–s5, s9, s13, s15 | G with exact root exclusion | [Singular count](koalabear-point-seeds.md#2-the-check) on all eight, G on s0 |
+| KoalaBear Poseidon2 R_P = 3, s1, s4 | G with exact root exclusion | Singular and Zeebra agree, s3 replaced s1 for P |
+| Goldilocks Poseidon2 R_P = 3, s1 | G with exact root exclusion | [S §1](m42-s-adoption.md) reports none, no paired negative clock |
+| Feistel-MiMC w59, r2 and r4–r9 | G with exact root exclusion | [A §2–3](m42-a-z0.md), Zeebra on all seven, G agrees at r6 and was cancelled at r8 |
+
+The [earlier smoke](crypto-corpus-families.md) also assigns KoalaBear R_P = 0 s0, s1, s2 and
+s5 to T-NONE (G eligible, no paired clock). These are outside the M42 negative roster.
+Keep the original input IDs and the [existence-only replacement rule](koalabear-point-seeds.md#3-the-rule-and-why-this-option).
+Feistel-MiMC has no seed to replace.
+
+**Worked score.** On KoalaBear R_P = 2 s0, [#1799 §4](comparand-point-drivers.md#4-laptop-smoke)
+records one complete negative in one attempt each for Zeebra and G at one worker. The
+independent Singular check gives degree zero for the gcd of the degree-729 eliminant with
+`t^q − t`, certifying absence. Thus both score **1/1** on this single case. The published
+decision times were 1.369 s and 8.499 s respectively (unpinned laptop, `46b66811`).
+The later independent audit was outside those clocks. A proof-inclusive paired timing remains
+unavailable. M refused the field. This is a correctness score, with no speed claim.
+
+Across the 18 distinct negative inputs above, **2/18** have both Zeebra and G negative
+answers in the [driver records](../../research/1799-point-drivers/) or
+[A smoke](../../research/1804-z0/) (s0 at KoalaBear R_P = 2 and Feistel-MiMC r6).
+This measures record coverage only. The other sixteen lack paired evidence.
+The [#1827 survey](../../research/1827-koalabear-seeds/) was existence-only. Its timings
+and S's conversion-only times cannot fill the missing comparison.
 
 ## 8. Licensing
 

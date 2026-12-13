@@ -5,6 +5,9 @@
 **Issue:** #1004 (M34 WP A, gate G0). **Inspected at:** `main` `45e9b625`. **Plan:**
 [`docs/MILESTONE-GENERALIZABLE-SELECTION.md`](../MILESTONE-GENERALIZABLE-SELECTION.md) §7.1 and §8.1.
 
+**Update (#1994).** Section 2 adds the five campaign objectives and the M42 field matrix,
+checked at `034c3705`. The M34 portfolio and historical grobx pin below retain their original scope.
+
 This document contains no measurements. Every entry below is a statement about what a configuration
 is *allowed* to return, read off the code or a closed issue. Nothing in it says how fast anything
 is. #1029's comparison contract is §8: the grobx pin, grobx's capability matrix, the contract rows
@@ -158,6 +161,93 @@ Shared definitions:
 - **Status.** Zeebra's T-ALG arms are exactly its T-GB-conv arms, restricted to inputs where the
   lex basis is the description. #1017 (quotient-algebra features) and #1039 (the lex pipeline) are
   where this could widen.
+
+### T-PTN — one verified point on each of N instances (#1994)
+
+Freeze an ordered list of N positive instances from one declared family before running any arm.
+Record N, the normalized input digests, seeds, field, variable order, split and permitted shared
+structure. N counts distinct instances. Repetitions restart the **whole list** with empty state.
+Each answer carries its input ID and must pass that instance's independent statement verifier.
+Different valid points are interchangeable.
+
+Start the total wall clock before reading the first problem and stop after the Nth acceptance.
+Include setup, learning, failed probes, cache construction, specialization, retries, fallback,
+extraction, lifting and verification. If training needs a separate instance, declare it and charge
+it without counting it among the N answers. Keep a single worker and memory ceiling across the
+sequence, including retained state. Declare total and per-instance limits, key reuse to the stated
+family and check its validity on each new instance. No reuse across arms, repetitions or splits.
+
+Report total wall, setup, the per-instance times and accepted count out of N. Divide by N only
+on completion. A stop leaves an incomplete sequence with its reason and all costs so far. An
+unexpected proof of absence invalidates the positive roster for review. Never delete the hard
+instance and average the survivors. Compare with N independent calls of each eligible point
+pipeline on the same list and, separately, its native reuse mode if available. msolve's
+[tracer](msolve-implementation.md#18-the-tracer-and-why-it-exists) replays across primes for
+one rational computation. It supplies no such finite-field family arm.
+
+### T-NONE — certified absence over the declared base field (#1994)
+
+Freeze a negative instance independently of the timed run. The answer proves that no tuple
+over the named field satisfies the original system. Retain the certificate or reproducible
+exact derivation and its check. Time from the frozen description through that check, including
+all transformations, branches and retries. Report time to certified absence and the fraction
+proved within budget, separately from time to a point.
+
+A verified unit ideal suffices. So does an exact nonzero eliminant in the ideal with
+`gcd(f(t), t^q − t) = 1` over GF(q). Every base-field solution would supply a common root.
+If a root exists, it need not lift. Exhaust **all** fibers with exact checks or return unknown.
+A parametrization needs complete coverage, including exceptional denominators and projections.
+Any preprocessing must preserve the implication from an original solution to a solution of the
+tested system. A rejected candidate, missing reply, exhausted guess budget or timeout proves
+nothing. Record a verified counterexample as a contradiction and quarantine the row.
+
+These are campaign scoring contracts. They add no Rust task tags. Keep historical `T-PT1`
+outcomes intact. For scoring, assign positive instances to P and confirmed negatives to
+`T-NONE` before comparing times. An incomplete search can supply a checked point under the
+scoring rules below without gaining the right to return a negative in the solver API.
+
+### Algorithms and stopping rules for the five objectives of #1933
+
+| Route | Exact T-GB | Complete zero-dimensional representation | T-PT1 | T-PTN | T-NONE |
+|---|---|---|---|---|---|
+| Complete basis and postprocessing | Reduced in requested order | Finish lex or complete parametrization | Stop at first verified lift | Verify one per input | Prove unit ideal or exhaust rational fibers |
+| Truncated basis | No | No | Verify candidate | Repeat with checks | No |
+| Propagation alone | No | No | Verify lifted assignment | Repeat with checks | Only a complete contradiction proof |
+| Randomized basis | Exact certificate required | Certify completeness and representation | Verify point | Verify every point | Exact completeness and negative proof required |
+| Enumeration | No | No | Stop at first verified tuple | Repeat on each input | Exhaust the full finite domain |
+| Hybrid guessing | No | No | Stop at first verified branch | Repeat on each input | Cover every branch and certify every exclusion |
+
+“No” means the route alone cannot deliver that object. A complete fallback may finish it on
+the same clock. For every column, report a typed unsupported task or field before starting,
+a limit stop or incomplete search as unknown with reason, and a failed check as invalid.
+Only a checked result ends a successful clock. In particular a point check cannot certify a
+basis. A complete representation here covers all geometric solutions, with multiplicity
+requirements stated up front. A rational parametrization is not a `T-GB-conv` result when
+the requested output is specifically a converted lex basis.
+
+### Comparand eligibility on the M42 prime fields
+
+Use [the point driver](comparand-point-drivers.md#1-what-each-comparand-returns) and
+`python3 tools/external/point_pipeline.py capabilities` for the current field checks.
+G means grobx with `exact_reduction: true`. M means msolve in exact mode. Each cell lists
+eligible candidates, subject to completion and the required check.
+
+| Contract | GF(31) | BabyBear, KoalaBear, M31 | Goldilocks, 2⁶⁴ − 59 |
+|---|---|---|---|
+| T-GB, reduced grevlex | G, M | G, M | G |
+| Complete representation | G lex, M parametrization | G lex | G lex |
+| T-PT1 | G and M point pipelines | G point pipeline | G point pipeline |
+| T-PTN | N G runs and N M runs | N G runs | N G runs |
+| T-NONE | G or M with checked negative proof | G with proof | G with proof |
+
+Neither engine has a first-point mode. **Every P table must label each external arm as its
+complete pipeline plus our root finder, reconstruction and independent verifier.** G returns
+a reduced lex basis for the point pipeline. M returns a parametrization. Charge FLINT roots,
+back-substitution or coordinate evaluation and mapping to the statement to the corresponding
+arm. M's basis requires p < 2³¹ and its parametrization p < 1,515,531,529. G's driver requires
+p < 2⁶⁴. Record refusals explicitly. No extension-field or wider-prime point pipeline is
+qualified here. See the [comparison protocol](external-comparison-protocol.md#73-point-pipelines-and-certified-negatives)
+for worker counts, negative scoring and the M42 assignment.
 
 ## 3. Eligibility matrix
 
