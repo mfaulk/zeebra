@@ -61,8 +61,12 @@ def digest_canonical(polynomials, modulus, nvars):
     """The digest of already-canonical elements; zero elements are dropped."""
     elements = sorted(b''.join(b''.join(map(leb128, m)) + f'{c};'.encode() for m, c in p)
                       for p in polynomials if p)
-    data = f'{FORMAT} {modulus} {nvars}\n'.encode() + b''.join(struct.pack('<I', len(e)) + e for e in elements)
-    return hashlib.sha256(data).hexdigest()
+    # Sorting retains the encoded elements. Hash them without a second basis-sized buffer.
+    digest = hashlib.sha256(f'{FORMAT} {modulus} {nvars}\n'.encode())
+    for element in elements:
+        digest.update(struct.pack('<I', len(element)))
+        digest.update(element)
+    return digest.hexdigest()
 
 
 def basis_digest(texts, modulus, variables):
