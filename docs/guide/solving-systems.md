@@ -357,7 +357,7 @@ indivisible unit:
 | quotient enumeration | every 64 frontier pops | 64 divisibility tests, then the final sort of `D` monomials |
 | border classification | on entry | the whole classification, `N * D` monomial products and lookups |
 | operator construction | per border normal form (scalar), per batch claim on every worker (batched), every 64 columns | one normal form, or one batch's closure and reduction |
-| Wiedemann | per attempt, every 64 Krylov steps, before reconstruction and certification, every 64 certificate powers | Berlekamp–Massey on `2D` terms and the numerator inversion and reductions, `O(N D^2)` |
+| Wiedemann | per attempt, every 64 Krylov steps, before reconstruction and certification, every 64 forward certificate powers or per moment relation | Berlekamp–Massey on `2D` terms and the numerator inversion and reductions, `O(N D^2)` |
 | classical walk | on entry, every 64 candidates | 64 operator applications and dependence tests, `O(64 D^2)` |
 
 Batch workers poll before each claim and are joined before the conversion returns. The

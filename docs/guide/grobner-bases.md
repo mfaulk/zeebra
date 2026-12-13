@@ -835,11 +835,17 @@ assert!(stats.wiedemann_attempts > 0);
 ```
 
 A full-degree scalar recurrence supplies candidates, including multiplicities for nonradical
-ideals. Every relation is evaluated independently in the quotient algebra before the fast route
+ideals. By default every relation is evaluated independently in the quotient algebra before the fast route
 returns it. Membership and the shape leading monomials prove that the result is the reduced lex
 basis. Lower-degree recurrences, failed certification or insufficient workspace select the
 classical walk; `conversion_route`, `wiedemann_attempts`, and `wiedemann_fallback` report the choice.
 A projection failure does not prove that the variable is nonseparating.
+
+For a fresh conversion, pass `FglmControl::unlimited().with_moment_certificate()` to
+`fglm_to_lex_with_control` to try the experimental exact check (#1965). It checks each
+emitted relation against all D transpose moments after the full-degree recurrence test.
+It polls the control between relations. Checkpoint sessions keep forward evaluation.
+See the [proof and comparison](../research/transpose-certificate.md).
 
 `FglmOptions::wiedemann_workers` (16 in `recommended()`, 1 in the two classical presets) shares
 each of the route's operator–vector products across a team, capped at the available parallelism. Each member takes a contiguous block of the operator's

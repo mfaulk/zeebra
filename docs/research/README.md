@@ -361,6 +361,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [The pinned sylvester F4 comparand (#684)](sylvester-comparand.md) | #684 | reference — bounded external comparand and verification protocol |  |
 | [Why MQ10 symbolic preprocessing is larger than msolve's (#742)](symbolic-attribution.md) | #742 | reference — frozen-batch reducer and input-order attribution |  |
 | [Live symbolic ordering and exact pair-multiple deduplication (#753)](symbolic-live-policy.md) | #753 | pending — retain the research policy and defer production adoption |  |
+| [Exact verification from scalar Wiedemann moments (#1965)](transpose-certificate.md) | #1965 | pending. Fresh scalar conversions can certify the emitted basis with zero extra operator products. Keep this opt-in until the held-out D = 16,807 comparison. |  |
 | [Univariate primitives against FLINT and NTL, one primitive at a time](univariate-primitives-comparison.md) | #1206 | reference — per-primitive comparison and follow-up candidates |  |
 | [Waiting-row scheduler feasibility (#729)](waiting-row-scheduler.md) | #729 | pending — current evidence does not justify a second scheduler |  |
 | [What survives a seed change in Poseidon2 order conversion? (#1992)](warm-conversion.md) | #1992 | rejected. Both staircases and both last-operator layouts repeat exactly. Even generous pricing gives 3.47% and 7.68% median savings against a 15% gate. No warm conversion prototype. |  |
