@@ -12,10 +12,10 @@
         --runner BIN --commit SHA --inputs DIR --agent ID --issue N --budget-s S [--tier selected]
         > manifest.json
 
-`check` validates the manifest and rebuilds the Chandrasekhar-H and permutation rows, which need
-no binary. A permutation row (#1731) is refused when the frontier rule excludes it.
+`check` validates the manifest and rebuilds the Chandrasekhar-H, permutation and planted MinRank
+rows without binaries. A permutation row (#1731) is refused when the frontier rule excludes it.
 `catalog` regenerates rows with the `sig_f4_study` and `m33_qualify` examples in DIR, refuses any
-whose identity is not the frozen one, and writes the `m34_matrix --catalog` file. MinRank fixtures
+whose identity is not the frozen one, and writes the `m34_matrix --catalog` file. Gamba fixtures
 are GPL-3.0 and are read from `--gamba DIR`; the catalog then holds them, so do not commit it.
 `catalog --freeze` writes the identities into the manifest instead: for new rows only.
 `flags` prints a tier's `m34_matrix` flags and the limits of its `bench-job` manifest.
@@ -49,6 +49,7 @@ import bench_placement  # noqa: E402
 import campaign_record  # noqa: E402
 import corpus_lineage  # noqa: E402
 import m34_public_corpus as public  # noqa: E402
+import minrank_corpus  # noqa: E402
 import permutation_corpus  # noqa: E402
 
 MANIFEST = ROOT / 'research/1442-campaign/manifest.json'
@@ -60,10 +61,10 @@ TASKS = ('T-GB', 'T-GB-conv', 'T-PT1', 'T-PTALL')
 # `quoted` rows are M36/M37 panel rows: the campaign cites their records and never runs them (#1441).
 ROLES = ('smoke', 'control', 'quoted', 'initial', 'next', 'stretch', 'separate')
 # 1731 is M41's permutation-model family; its MQ, MinRank and bilinear rows stay under their issues.
-FAMILY_ISSUES = (1443, 1444, 1445, 1446, 1447, 1448, 1449, 1450, 1451, 1452, 1731, 1746)
+FAMILY_ISSUES = (1443, 1444, 1445, 1446, 1447, 1448, 1449, 1450, 1451, 1452, 1731, 1746, 1789)
 GENERATORS = ('sig_f4_study', 'm33_qualify')
 # Rows that need no binary: `check` rebuilds them.
-SELF_BUILT = ('chandrasekhar-h', 'permutation')
+SELF_BUILT = ('chandrasekhar-h', 'permutation', 'minrank-pencil')
 # M41 plan, section 5: a row's side, declared before any run. Rows from before M41 name none.
 SPLITS = ('development', 'confirmation')
 # A permutation shape's confirmation seed; a replacement for an empty seed never takes it (#1827).
@@ -127,6 +128,8 @@ def build(row, binaries=None, gamba=None, air=None):
     source, kind = row['source'], row['source']['kind']
     if kind == 'chandrasekhar-h':
         record = chandrasekhar_record(source)
+    elif kind == 'minrank-pencil':
+        record = minrank_corpus.record(row['id'], campaign_record.head(), task=row['task'])
     elif kind == 'permutation':
         record = permutation_corpus.record(source['name'], source['field'], campaign_record.head())
     elif kind == 'air-chain':
@@ -180,6 +183,7 @@ def validate(m):
             _require(tier['rss_bytes'] > base['rss_bytes'] and all(
                 tier[k] == base[k] for k in ('wall_seconds', 'solver_wall_seconds')),
                 f'tier {name}: a retry tier raises the memory ceiling of {RETRY_TIERS[name]} and nothing else')
+    pencil_splits = {}
     ids = [r['id'] for r in m['rows']]
     _require(len(set(ids)) == len(ids), 'row ids must be unique')
     for r in m['rows']:
@@ -191,6 +195,14 @@ def validate(m):
                  f'{name}: a row names its first tier, never a retry tier, and a quoted row names none')
         _require(source['kind'] in GENERATORS + SELF_BUILT + ('gamba', 'air-chain'), f'{name}: unknown source')
         _require(r.get('split', SPLITS[0]) in SPLITS, f'{name}: split must be one of {SPLITS}')
+        if r['issue'] == 1789:
+            _require(source['kind'] == 'minrank-pencil' and r['task'] == 'T-GB',
+                     f'{name}: expected a planted MinRank basis row')
+        if source['kind'] == 'minrank-pencil':
+            _, pencil = minrank_corpus.parse(name)
+            _require('split' in r, f'{name}: missing pencil split')
+            _require(pencil_splits.setdefault(pencil, r['split']) == r['split'],
+                     f'{pencil}: keep all modellings of a pencil on one split')
         if source['kind'] == 'permutation':
             reason = permutation_corpus.refusal(source['name'], source['field'])
             _require(reason is None, f'{name}: {reason}')

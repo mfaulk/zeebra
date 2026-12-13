@@ -82,6 +82,36 @@ class CampaignManifest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'normalized_input_digest'):
             cm.check_identity(row, cm.build(moved))
 
+    def test_planted_minrank_ladders(self):
+        rows = {r['id']: r for r in self.m['rows'] if r['issue'] == 1789}
+        for m, role in enumerate(('smoke', 'initial', 'next', 'stretch'), 4):
+            k = 2 * (m - 2)
+            for field in ('gf31', 'gf32003', 'm31'):
+                pencil = f'm{m}-n4-k{k}-r2-s1@{field}'
+                for model, extra in [('ks', 4), ('minors', 0), ('sm', 5)]:
+                    row = rows[f'minrank-{model}-{pencil}']
+                    self.assertEqual((row['role'], row['tier'], row['split'], row['task']),
+                                     (role, 'discovery', 'development', 'T-GB'))
+                    self.assertEqual(row['identity']['variables'], k + extra)
+                    self.assertEqual(row['source']['kind'], 'minrank-pencil')
+
+    def test_pencil_split_and_identity_are_checked(self):
+        row = next(r for r in self.m['rows'] if r['issue'] == 1789)
+        changed = dict(row, id=row['id'].replace('-s1@', '-s7@'))
+        with self.assertRaisesRegex(ValueError, 'normalized_input_digest'):
+            cm.check_identity(changed, cm.build(changed))
+        for key, value, reason in [
+                ('task', 'T-PT1', 'basis row'), ('source', dict(kind='m33_qualify'), 'planted MinRank'),
+                ('split', 'confirmation', 'one split'), ('id', 'bad', 'not a row')]:
+            previous = row[key]
+            row[key] = value
+            with self.assertRaisesRegex(ValueError, reason):
+                cm.validate(self.m)
+            row[key] = previous
+        del row['split']
+        with self.assertRaisesRegex(ValueError, 'missing pencil split'):
+            cm.validate(self.m)
+
     # #1731: a permutation row rebuilds to its frozen identity with no binary, a row at or past its
     # model's best published attack is refused, and so is a split outside the two declared sides.
     def test_permutation_rows_rebuild_and_respect_the_frontier(self):
@@ -218,6 +248,16 @@ class ForcedRouteArms(unittest.TestCase):
                     agent='wt@branch', issue=1803, budget_s=3600, tier='discovery')
         args.update(kw)
         return cm.forced_job(self.m, **args)
+
+    def test_minrank_job_keeps_one_pencil_across_modellings(self):
+        pencil = 'm5-n4-k6-r2-s1@gf32003'
+        ids = [f'minrank-{model}-{pencil}' for model in ('ks', 'minors', 'sm')]
+        job = self.job(rows=ids, issue=1789)
+        records = [json.loads(Path(i['inputs']['record']['path']).read_text())[0] for i in job['instances']]
+        self.assertEqual([r['id'] for r in records], ids)
+        self.assertEqual({r['lineage']['formulation_id'] for r in records}, {'zb/minrank-pencil/' + pencil})
+        self.assertEqual(len({r['normalized_input_digest'] for r in records}), 3)
+        self.assertEqual({r['task'] for r in records}, {'T-GB'})
 
     def test_a_job_holds_every_forced_arm_of_every_row(self):
         job = self.job()
