@@ -329,6 +329,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Time to a verified point when attempts can fail (#1995)](point-attempts.md) | #1995 | reference. All twelve M42 P comparisons reproduce. No adoption decision changes. |  |
 | [Point-solving feasibility screen: hybrid, crossbred, XL + block Wiedemann (#1041)](point-solving-screen.md) | #1041 | superseded by gf2-point-solving.md for the GF(2) prototype and gate | complete, 2026-11-25. |
 | [Change of order through a polynomial matrix: no-go for the Hermite route, and the operators Zeebra builds without needing them (#1191)](polymatrix-change-of-order.md) | #1191 | rejected — no Hermite prototype at the measured frontier | Complete. |
+| [Why the abandoned Poseidon2 signature attempt spent 253 seconds in symbolic preprocessing (#1769)](poseidon2-symbolic.md) | #1769 | reference. Keep the existing Poseidon2 dispatch rule. The rejected batch alone required at least 7.9 billion sparse entries before the live budget could stop it. |  |
 | [Probabilistic mechanisms in Gröbner engines beyond block combinations: survey and M36 dispositions (#1288)](probabilistic-mechanisms-survey.md) | #1288 | superseded by run-test-census.md for the signature run-test recommendation | reading, 2026-11-29. |
 | [Public polynomial corpus: selection and verification](public-polynomial-corpus.md) |  | adopted — six opt-in instances independently verified |  |
 | [Bounded quotient spectra](quotient-spectra.md) | #686 | adopted — bounded quotient-operator polynomials |  |
