@@ -1881,6 +1881,7 @@ fn f4_counters(s: &F4Statistics) -> Json {
             "pair_coprimality_tests",
             Json::size(s.pair_update.coprimality_tests),
         ),
+        ("pair_prefiltered", Json::size(s.pair_update.prefiltered)),
         ("pairs_considered", Json::size(s.pairs_considered)),
         ("inserted_terms", Json::size(s.inserted_terms)),
     ])
