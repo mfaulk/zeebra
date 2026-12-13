@@ -37,9 +37,11 @@ the job table.
 Child wall of every attempt, charged whether it completes or not. Budget: Zeebra 14 h,
 comparands 10 h.
 
-| Job | Id | Side | Rungs | Mode | Attempts | Child wall (h) | Zeebra total | Comparands total |
+| Job | Id | Side | Rows | Mode | Attempts (flagged) | Child wall (h) | Zeebra total | Comparands total |
 |---|---|---|---|---|--:|--:|--:|--:|
-| – | – | – | none yet | – | 0 | 0 | 0.00 | 0.00 |
+| z1 | `ce7e3fae89e3` | zeebra | poseidon2-rf2-rp4-s0, poseidon2-air-chain-3 | publication | 2 (0) | 3.88 | 3.88 | 0.00 |
+
+Left: Zeebra 10.12 h (36426 s), comparands 10.00 h (36000 s).
 
 ## Reproduce
 
