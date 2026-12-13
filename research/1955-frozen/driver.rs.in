@@ -1,0 +1,58 @@
+use std::{fs, path::Path, time::{Duration, Instant}};
+use zeebra::{
+    air::{Air, ConstantForm, TraceShape},
+    fields::{BabyBear, Zp18446744069414584321 as Gold, Zp2147483647},
+    grobner::{
+        benchmark_systems::{cyclic, katsura}, f4_reported, F4Options, F4Parallel,
+        GradedEngine, ParallelForward, ParallelSymbolic,
+    },
+    r1cs::ImportLimits,
+    util::Sha256,
+    FiniteField, Monomial, MonomialOrder, MultivariatePolynomial, One, Zero,
+};
+
+type Basis<const N: usize, F> = Vec<MultivariatePolynomial<N, F>>;
+
+fn digest<const N: usize, F: FiniteField>(system: &Basis<N, F>) -> String {
+    let mut hash = Sha256::new();
+    for p in system {
+        let mut terms = p.terms().iter()
+            .map(|(m,c)| (m.exponents(), c.to_string())).collect::<Vec<_>>();
+        terms.sort();
+        hash.update(format!("{terms:?}").as_bytes());
+    }
+    hash.hex()
+}
+
+fn run<const N: usize, F: FiniteField>(system: Basis<N, F>, workers: usize) {
+    let options = on(workers, F4Options::default(), Duration::from_secs(1200)).configured(|o| {
+        o.reduction.graded_engine = GradedEngine::Conventional;
+        o.diagnostics.measure_stages = true;
+        o.limits.max_matrix_rows = 100_000_000;
+        o.limits.max_matrix_columns = 100_000_000;
+        o.limits.max_live_bytes = 25_000_000_000;
+        o.limits.max_live_nonzeros = usize::MAX;
+    });
+    let start = Instant::now();
+    let (result, s) = f4_reported(&system, MonomialOrder::GradedReverseLexicographic, &options);
+    let wall = start.elapsed().as_nanos();
+    let basis = result.unwrap();
+    let t = &s.signature_stages;
+    println!("{} {} {wall} {} {} {} {} {} {} {} {} {}", digest(&system), digest(&basis),
+             t.selection.as_nanos(), t.pairs.as_nanos(), t.criteria.as_nanos(),
+             s.batches, s.elements_added, s.pairs_considered, s.pairs_reduced,
+             s.pair_update.updates, s.pair_update.lcms);
+}
+
+fn main() {
+    let args = std::env::args().collect::<Vec<_>>();
+    let w = args[2].parse().unwrap();
+    match args[1].as_str() {
+        "air1" => run(export::<314>(Path::new("../data"), 1), w),
+        "air2" => run(export::<612>(Path::new("../data"), 2), w),
+        "rp3" => run(fixture::<12, Gold>("rp3", Gold::new), w),
+        "cyclic" => run(cyclic::<8, Zp2147483647>(), w),
+        "katsura" => run(katsura::<13, Zp2147483647>(), w),
+        _ => panic!("unknown row"),
+    }
+}
