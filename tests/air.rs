@@ -257,7 +257,7 @@ fn test_poseidon2_chain_couples_valid_rows_even_with_free_public_values() {
         .map(|v| v.parse().unwrap())
         .collect();
     assert_eq!(trace.len(), 4 * WIDTH);
-    for height in [1, 2, 4] {
+    for height in [1, 2, 3, 4] {
         let system = air.lower(&shape(height, WIDTH, PUBLIC), &limits).unwrap();
         assert_eq!(system.ccs().degree(), 3);
         assert_eq!(
