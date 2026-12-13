@@ -33,7 +33,10 @@ def team(members, prefix=WALK):
 
 
 # job: (bases, workers, repetitions, budget seconds, estimate in minutes, solver wall or None, arms)
-# `bench-job` refuses a budget under one attempt's cap, so a short job lowers the solver's wall.
+# `bench-job` refuses a budget under one attempt's cap, and refuses an attempt once the job's child
+# wall plus one attempt's cap passes the budget. So a short job lowers the solver's wall, and a
+# budget is the job's estimate with a margin plus one attempt's cap. The four hours are kept by
+# the order: a job is entered only while its estimate fits what is left.
 # arm: (name, extra argv, worker counts or None for all)
 JOBS = {
     # Katsura-10 to -12 (D = 512 to 2,048), where the default route may be the walk itself.
@@ -42,24 +45,27 @@ JOBS = {
     # The gate's row, D = 16,807: the default with and without the flip, and the route's own team at 32.
     'v-point': ([POINT], '16,32', 3, 5900, 86, None,
                 [('z0', '', None), ('flip', FLIP, None), ('ww32', '--wiedemann-workers 32', [32])]),
+    # The corrective job: the third repetition's 32-worker cells, which `v-point`'s cap refused.
+    'v-point-fix': ([POINT], '32', 1, 1750, 17, 600,
+                    [('z0', '', None), ('flip', FLIP, None), ('ww32', '--wiedemann-workers 32', None)]),
     # Katsura-13 (D = 4,096): the default route, and the forced walk on one thread and on its team.
-    'v-k13': ([K13], '8,16,32', 3, 1900, 27, 600,
+    'v-k13': ([K13], '8,16,32', 3, 2520, 27, 600,
               [('z0', '', None), ('flip', FLIP, None), ('walk', WALK, [8]),
                ('team8', team(8), [8, 16]), ('team16', team(16), [16, 32]), ('team32', team(32), [32])]),
     # Katsura-14 (D = 8,192): the forced walk on a team of 8 under the border ceiling (#1778's read).
-    'v-k14-w8': ([K14], '8', 3, 3300, 46, None,
+    'v-k14-w8': ([K14], '8', 3, 4400, 46, 1300,
                  [('team8', team(8, '--conversion classical'), None)]),
-    'v-k14-guard': ([K14], '16', 3, 800, 11, 400,
+    'v-k14-guard': ([K14], '16', 3, 1250, 11, 400,
                     [('z0', NO_CEILING, None), ('flip', f'{NO_CEILING} {FLIP}', None)]),
     'v-k14-stop': ([K14], '8', 1, 300, 1, 120,
                    [('walk-no-ceiling', f'{NO_CEILING} --conversion classical --dependence-workers 8', None)]),
-    'v-k14-w16': ([K14], '16', 1, 1600, 22, 1200,
+    'v-k14-w16': ([K14], '16', 1, 2760, 22, 1200,
                   [('team8', team(8, '--conversion classical'), None),
                    ('team16', team(16, '--conversion classical'), None)]),
-    'v-point-w8': ([POINT], '8', 1, 1500, 21, 900,
+    'v-point-w8': ([POINT], '8', 1, 2350, 21, 900,
                    [('z0', '', None), ('flip', FLIP, None)]),
 }
-ORDER = ['v-small', 'v-point', 'v-k13', 'v-k14-w8', 'v-k14-guard', 'v-k14-stop', 'v-k14-w16', 'v-point-w8']
+ORDER = ['v-small', 'v-point', 'v-point-fix', 'v-k13', 'v-k14-w8', 'v-k14-guard', 'v-k14-stop', 'v-k14-w16', 'v-point-w8']
 
 
 def main():

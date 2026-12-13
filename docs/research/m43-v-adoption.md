@@ -54,3 +54,10 @@ Plan §6, *V's adoption*: conversion at D = 16,807 at 32 workers takes at most 0
 ### 1.5 Amended at the first submit: the solver's wall on the short jobs
 
 `bench-job submit` refused the first job: a job's aggregate cap may not be under one attempt's cap, the tier's 1,860 s. No attempt had run. The short jobs therefore lower the solver's wall, which no declared cell is expected to approach: 120 s on `v-small` and `v-k14-stop`, 600 s on `v-k13`, 400 s on `v-k14-guard`, 1,200 s on `v-k14-w16` and 900 s on `v-point-w8`. `v-point` and `v-k14-w8` keep the tier's 1,740 s. `v-k14-stop`'s cap is 300 s. Rows, arms, repetitions and order are unchanged. This amendment was committed a few minutes after `v-small` was resubmitted with its lowered wall, not before: the commit that should have preceded it was refused by the session's command filter and was made again while the job ran. Every other job was submitted after it.
+
+### 1.6 Amended after `v-point`: the caps, and one corrective job
+
+`bench-job` refuses an attempt once the job's child wall plus one attempt's cap passes the job's budget, so `v-point` (budget 5,900 s, attempt cap 1,860 s) stopped after 12 of its 15 cells with 4,238 s spent: the third repetition's three 32-worker cells were not run. Written when those 12 cells had been seen and before any other job was submitted:
+
+- **One corrective job, `v-point-fix`:** the three missing cells (`z0`, `flip`, `ww32` at 32 workers, one repetition), solver wall 600 s. Its `flip ÷ z0` and `ww32 ÷ z0` are a third pair inside one job. Its 32-worker cells are paired with the third repetition's 16-worker cells of `v-point` for 32 ÷ 16; that pair is across two jobs on one reservation and is marked so.
+- **The remaining jobs' caps** become the estimate with a margin plus one attempt's cap (`plan.py`), and `v-k14-w8` lowers its solver wall to 1,300 s so that three attempts fit a cap. Rows, arms and repetitions are unchanged. The four hours are kept by the order: a job is entered only while its estimate fits what is left of them.
