@@ -13,8 +13,9 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `d76fd1d91687` | m43-a-long-comparands | dev | 6 | 6 | 0 | 20.0 | 0–1 |
 | `e1c8aa3a9789` | m43-a-w1 | dev | 8 | 8 | 0 | 32.9 | 0–1 |
 | `5bc0aab1256c` | m43-a-conversion | dev | 2 | 2 | 0 | 11.7 | 0–0 |
+| `1804c4a25f61` | m43-a-poseidon | dev | 9 | 8 | 0 | 38.5 | 0–0 |
 
-Child wall in all: 3.08 hours.
+Child wall in all: 3.72 hours.
 
 ## 1. Library call, seconds
 
@@ -39,6 +40,9 @@ Median of the clean completed attempts; a cell with none shows what its attempts
 | goldilocks/mq-full-13-s0 | zeebra | 123.6¹ | 18.0 | 9.6 | 5.8 | 2.8 |
 | goldilocks/mq-full-13-s0 | grobx | – | 44.0 | 29.4 | 37.1 | 2.1 |
 | goldilocks/mq-full-13-s0 | msolve | – | refused (characteristic<2147483648) | refused (characteristic<2147483648) | refused (characteristic<2147483648) | – |
+| goldilocks/poseidon2-rf2-rp3-s0 | zeebra | – | 306.4¹ | 171.7¹ | 112.7¹ | 7.6 |
+| goldilocks/poseidon2-rf2-rp3-s0 | grobx | – | 457.3¹ | 314.1¹ | 368.1¹ | 3.2 |
+| goldilocks/poseidon2-rf2-rp3-s0 | msolve | – | refused (characteristic<2147483648) | – | – | – |
 
 ## 2. S32: the 32-worker call over the 8-worker call
 
@@ -52,6 +56,7 @@ Paired by repetition inside one job where both cells have two or more, with the 
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | 0.30 [0.30, 0.30] (3) | 5.13 [1.56, 5.15] (3) | 0.46ᵐ | 0.52 | 0.80 | 0.59 | 0.14 |
 | babybear/bilinear-4x12-s1 | 0.82 [0.80, 0.83] (3) | 1.27ᵐ | 0.69 [0.69, 0.71] (3) | 0.86 | 0.99 | 1.60 | 0.49 |
 | goldilocks/mq-full-13-s0 | 0.33 [0.32, 0.33] (3) | 0.85 [0.82, 0.85] (3) | – | 0.53 | 0.67 | – | 0.15 |
+| goldilocks/poseidon2-rf2-rp3-s0 | 0.37ᵐ | 0.81ᵐ | – | 0.56 | 0.69 | – | – |
 
 ## 3. W at equal counts: Zeebra ÷ comparand
 
@@ -69,6 +74,7 @@ Below 1 Zeebra is faster. Paired by repetition where both cells have two or more
 | babybear/bilinear-4x12-s1 | grobx | – | 0.18ᵐ | 0.16ᵐ | 0.12ᵐ | 0.15 | 32 | 16 |
 | babybear/bilinear-4x12-s1 | msolve | – | 1.37 | 0.74 | 1.59 | 1.60 | 32 | 32 |
 | goldilocks/mq-full-13-s0 | grobx | – | 0.41 | 0.32 | 0.16 | 0.20 | 32 | 16 |
+| goldilocks/poseidon2-rf2-rp3-s0 | grobx | – | 0.67ᵐ | 0.55ᵐ | 0.31ᵐ | 0.36 | 32 | 16 |
 
 ### 3.1 The paired cells
 
@@ -119,6 +125,8 @@ Medians of the staged arm. The remainder is the call less symbolic preprocessing
 | babybear/bilinear-4x12-s1 | 32 | 30.5 | 1.0 | 18.9 | 0.3 | **10.38** | 34% | 0.85 | 1.19 | 8.21 | 0.08 | 0.01 | 0.03 | 0.74 | 0.33 |
 | goldilocks/mq-full-13-s0 | 8 | 18.1 | 0.5 | 16.0 | 1.2 | **0.41** | 2% | 0.01 | 0.11 | 0.16 | 0.12 | 0.00 | 0.00 | 0.11 | 0.00 |
 | goldilocks/mq-full-13-s0 | 32 | 6.0 | 0.6 | 4.6 | 0.4 | **0.39** | 7% | 0.01 | 0.11 | 0.16 | 0.10 | 0.00 | 0.00 | 0.11 | 0.00 |
+| goldilocks/poseidon2-rf2-rp3-s0 | 8 | 308.4¹ | 9.4¹ | 280.2¹ | 7.4¹ | not the signature route (Shipping(SparseHighDegree)) | | | | | | | | | |
+| goldilocks/poseidon2-rf2-rp3-s0 | 32 | 111.5¹ | 7.7¹ | 84.9¹ | 7.5¹ | not the signature route (Shipping(SparseHighDegree)) | | | | | | | | | |
 
 ### 4.1 What `--stages` costs
 
@@ -132,6 +140,7 @@ The staged call over the timing record's, paired by repetition.
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | – | 1.005 [1.005, 1.022] (3) | 1.001 [1.001, 1.029] (3) |
 | babybear/bilinear-4x12-s1 | – | 1.031 [0.979, 1.033] (3) | 1.028 [0.946, 1.039] (3) |
 | goldilocks/mq-full-13-s0 | – | 1.008 [1.007, 1.009] (3) | 1.033 [1.029, 1.035] (3) |
+| goldilocks/poseidon2-rf2-rp3-s0 | – | 1.007ᵐ | 0.990ᵐ |
 
 ## 5. Z0's peak memory, GiB (the memory gate's denominator)
 
@@ -145,6 +154,7 @@ The attempt cgroup's peak of the timing record, the largest over a cell's clean 
 | gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 | 4.7 | 4.7 | 4.7 | 4.7 | Signature | 32 |
 | babybear/bilinear-4x12-s1 | 0.9 | 1.2 | 1.2 | 1.3 | Signature | 32 |
 | goldilocks/mq-full-13-s0 | 2.8 | 2.8 | 2.8 | 2.8 | Signature | 32 |
+| goldilocks/poseidon2-rf2-rp3-s0 | – | 7.5 | 7.6 | 7.6 | Shipping(SparseHighDegree) | 32 |
 
 ## 6. The point task at D = 16,807 (`zeebra-point`), seconds
 
@@ -155,5 +165,5 @@ The attempt cgroup's peak of the timing record, the largest over a cell's clean 
 
 ## 8. Basis digests
 
-7 rows have a digest; 7 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
+8 rows have a digest; 8 have one digest from every arm that reports one (Zeebra and grobx; msolve reports none).
 

@@ -31,7 +31,7 @@ COMPARANDS = ('grobx-gb', 'msolve-gb')
 REMAINDER = ('selection_ns', 'pairs_ns', 'criteria_ns', 'extraction_ns', 'update_ns', 'other_ns')
 NAMED = ('symbolic_ns', 'elimination_ns', 'interreduction_ns')
 ZEEBRA_KEEP = ('route', 'team', 'call_peak_rss_bytes', 'peak_rss_bytes', 'basis_elements', 'stages', 'remainder_stages', 'call_cpu_ns', 'point_stages', 'fglm',
-               'grevlex_ns', 'fglm_ns', 'batches', 'stopped_by', 'error', 'point')
+               'grevlex_ns', 'fglm_ns', 'batches', 'stopped_by', 'error')
 COMPARAND_KEEP = ('outcome', 'limit', 'detail', 'peak_rss_bytes', 'basis_elements', 'version', 'tier')
 
 
