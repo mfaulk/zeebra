@@ -8,11 +8,13 @@
 //! started with.
 
 pub mod affine;
+pub mod propagation;
 pub mod reorder;
 pub mod slices;
 pub mod specialization;
 
 pub use affine::{eliminate_affine, AffineElimination, Elimination, LinearError};
+pub use propagation::{propagate, Propagation};
 pub use reorder::{ReorderError, VariableOrder};
 pub use slices::{solve_slice, SliceOutcome};
 pub use specialization::{satisfies, specialize, Specialization, SpecializationError};
