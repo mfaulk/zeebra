@@ -363,6 +363,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Live symbolic ordering and exact pair-multiple deduplication (#753)](symbolic-live-policy.md) | #753 | pending — retain the research policy and defer production adoption |  |
 | [Univariate primitives against FLINT and NTL, one primitive at a time](univariate-primitives-comparison.md) | #1206 | reference — per-primitive comparison and follow-up candidates |  |
 | [Waiting-row scheduler feasibility (#729)](waiting-row-scheduler.md) | #729 | pending — current evidence does not justify a second scheduler |  |
+| [What survives a seed change in Poseidon2 order conversion? (#1992)](warm-conversion.md) | #1992 | rejected. Both staircases and both last-operator layouts repeat exactly. Even generous pricing gives 3.47% and 7.68% median savings against a 15% gate. No warm conversion prototype. |  |
 | [Weight vectors: inputs that already are a basis, and weighted grading (#1192, laptop stage)](weight-vector-detector.md) | #1192 | rejected — default routing; the detector stays opt-in | laptop stage complete, 2026-11-27. |
 | [Stopping the Wiedemann sequence early on a stable short recurrence (#1274)](wiedemann-early-stop.md) | #1274 | adopted — budgeted early stop enabled by default | Implemented (step 3 of #1264). |
 | [Wiedemann and Krylov methods: won't-do for F4, superseded deferral for FGLM](wiedemann-krylov.md) | #368 | superseded by certified-wiedemann.md for FGLM conversion |  |
