@@ -99,6 +99,8 @@ enum Arm {
     /// #1843's small-prime lane under its reuse rule, with #1840's interreduction lane: what
     /// `SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT` would ship, read before it does.
     SmallLane,
+    /// #1949: the same arm with a minimum mean column occupancy for the final sweep.
+    GatedSweep,
     /// #1874: the pair loop on the team, read before `SignatureTuning::pairs_team` is a default.
     PairsTeam,
 }
@@ -132,11 +134,14 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, arm: Arm) -> 
         // corpus, and the rules arm reads the narrowed one.
         options.signature.sparse_cubic_linear = false;
         options.diagnostics.measure_stages = arm == Arm::Measured;
-        if arm == Arm::SmallLane {
+        if matches!(arm, Arm::SmallLane | Arm::GatedSweep) {
             options.lanes.small_prime_lane = true;
             options.signature.small_prime_lane_min_reuse =
                 SignatureTuning::SMALL_PRIME_LANE_MIN_REUSE;
             options.signature.interreduction_lane = true;
+            if arm == Arm::GatedSweep {
+                options.signature.interreduction_lane_min_column_entries = 512;
+            }
         }
         if arm == Arm::PairsTeam {
             options.signature.pairs_team = true;
@@ -970,6 +975,23 @@ fn test_the_row_sized_rules_keep_every_basis_on_the_quick_corpus() {
 #[ignore = "about a minute optimized; the nightly release job runs it"]
 fn test_the_row_sized_rules_keep_every_basis_on_the_nightly_corpus() {
     for row in &sweep(Nightly, None, Arm::Rules) {
+        assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
+    }
+}
+
+#[test]
+fn gated_sweep_matches_the_quick_corpus() {
+    let rows = sweep(Quick, None, Arm::GatedSweep);
+    assert!(rows.len() >= 80);
+    for row in &rows {
+        assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
+    }
+}
+
+#[test]
+#[ignore = "run optimized before changing the sweep gate"]
+fn gated_sweep_matches_the_nightly_corpus() {
+    for row in &sweep(Nightly, None, Arm::GatedSweep) {
         assert_eq!(row.verdict(), Verdict::Equal, "{}", row.tsv());
     }
 }

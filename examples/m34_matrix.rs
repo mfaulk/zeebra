@@ -8,7 +8,7 @@
 //!     [--wall-grace-s S] [--require-pinned] [--heartbeat FILE] [--heartbeat-s S]
 //!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
 //!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16|--no-lane16]
-//!     [--lane-min-entries N] [--lane16-min-reuse N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
+//!     [--lane-min-entries N] [--lane16-min-reuse N] [--interreduction-min-column-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--no-column-scan] [--syzygy-levels] [--narrow-columns] [--pairs-team|--no-pairs-team]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
@@ -144,7 +144,8 @@
 //! `--interreduction-lane` (#1571, #1840) sets `SigF4Options::interreduction_lane` on the `sig`
 //! arm and `crate::grobner::sigf4::SignatureTuning::interreduction_lane` on `adaptive`'s signature
 //! engine: the final interreduction sweeps in the small lane up to 46,337 and the 31-bit lane
-//! above it.
+//! above it. With that switch, `--interreduction-min-column-entries N` requires an average
+//! of N entries per column for the small lane only (#1949, default zero).
 //! `--pairs-team` (#1806) sets `SignatureTuning::pairs_team` on the `sig` arm and on `adaptive`'s
 //! signature engine: each new element's pair loop reads the syzygy store on the call's workers.
 //! `--no-pairs-team` clears it; without either, the library default (on since #1874). The
@@ -319,6 +320,7 @@ struct Args {
     syzygy_levels: bool,
     narrow_columns: bool,
     interreduction_lane: bool,
+    interreduction_min_column_entries: usize,
     /// `--interreduction-team` or `--no-interreduction-team`: `SigF4Options::interreduction_team`
     /// and `crate::grobner::sigf4::SignatureTuning::interreduction_team`; `None` keeps the library default.
     interreduction_team: Option<bool>,
@@ -464,6 +466,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         syzygy_levels: false,
         narrow_columns: false,
         interreduction_lane: false,
+        interreduction_min_column_entries: 0,
         interreduction_team: None,
         pairs_team: None,
         band: None,
@@ -557,6 +560,11 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-lead-index" => a.no_lead_index = true,
             "--syzygy-levels" => a.syzygy_levels = true,
             "--narrow-columns" => a.narrow_columns = true,
+            "--interreduction-min-column-entries" => {
+                a.interreduction_min_column_entries = value()?
+                    .parse()
+                    .map_err(|_| "--interreduction-min-column-entries")?;
+            }
             "--interreduction-lane" => a.interreduction_lane = true,
             "--interreduction-team" => a.interreduction_team = Some(true),
             "--no-interreduction-team" => a.interreduction_team = Some(false),
@@ -1092,6 +1100,7 @@ fn options(args: &Args) -> F4Options {
                 .pairs_team
                 .unwrap_or(F4Options::conventional().signature.pairs_team),
             interreduction_lane: args.interreduction_lane,
+            interreduction_lane_min_column_entries: args.interreduction_min_column_entries,
             id_terms: args.id_terms.unwrap_or(default.signature.id_terms),
             shared_coefficients: args
                 .shared_coefficients
@@ -1305,6 +1314,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             syzygy_levels: args.syzygy_levels,
             narrow_columns: args.narrow_columns,
             interreduction_lane: args.interreduction_lane,
+            interreduction_lane_min_column_entries: args.interreduction_min_column_entries,
             interreduction_team: args
                 .interreduction_team
                 .unwrap_or(default.interreduction_team),
@@ -3454,6 +3464,29 @@ mod tests {
     fn interreduction_lane_reaches_both_arms_and_keeps_the_basis() {
         let default = args(&["--engine", "adaptive"]).unwrap();
         let on = args(&["--engine", "adaptive", "--interreduction-lane"]).unwrap();
+        let gated = args(&[
+            "--interreduction-lane",
+            "--interreduction-min-column-entries",
+            "512",
+        ])
+        .unwrap();
+        assert_eq!(
+            options(&default)
+                .signature
+                .interreduction_lane_min_column_entries,
+            0
+        );
+        assert_eq!(
+            options(&gated)
+                .signature
+                .interreduction_lane_min_column_entries,
+            512
+        );
+        #[cfg(feature = "research-sigf4")]
+        assert_eq!(
+            sig_options(&gated, Duration::from_secs(9)).interreduction_lane_min_column_entries,
+            512
+        );
         assert!(!options(&default).signature.interreduction_lane);
         assert!(options(&on).signature.interreduction_lane);
         #[cfg(feature = "research-sigf4")]
@@ -4347,6 +4380,7 @@ mod tests {
                     syzygy_levels: false,
                     narrow_columns: false,
                     interreduction_lane: false,
+                    interreduction_min_column_entries: 0,
                     interreduction_team: None,
                     pairs_team: None,
                     band: None,

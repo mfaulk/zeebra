@@ -235,6 +235,10 @@ pub struct SignatureTuning {
     /// [`small_prime_lane`](SigF4Options::small_prime_lane), which is the batches'. The reduced
     /// basis and every counter are unchanged. Off by default.
     pub interreduction_lane: bool,
+    /// #1949: when [`interreduction_lane`](Self::interreduction_lane) is enabled, require this
+    /// many nonzeros per column on average before packing the small-prime sweep. Zero (default)
+    /// admits every matrix. The 31-bit sweep and the elimination batches ignore this setting.
+    pub interreduction_lane_min_column_entries: usize,
     /// #1655: sweep the column-space final interreduction's minimal elements on
     /// [`workers`](SigF4Options::workers) threads, and build each reduced element there. No element's
     /// sweep reads another's result, so the reduced basis and every counter are unchanged; the
@@ -359,6 +363,7 @@ impl Default for SignatureTuning {
             coprime_stop: false,
             id_terms: true,
             interreduction_lane: false,
+            interreduction_lane_min_column_entries: 0,
             interreduction_team: true,
             pairs_team: true,
             keep_cascade: true,
