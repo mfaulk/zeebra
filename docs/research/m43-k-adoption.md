@@ -113,5 +113,5 @@ Of the plan's tiers this read meets *remainder halved* on both planted MQ-20 row
 - Three pairs a cell at 1, 8 and 16 workers: read against the 1.02× bound, no speed claim.
 - Dev mode, pinned beside other sessions, at 8, 16 and 32 workers; ratios are paired inside a job and absolute seconds are not quiet-box figures.
 - Not read: Poseidon2 (conventional F4, §1.2); M40's other 21 guard rows and M42's panel at one worker, where the switch is not read; the block's size (`ZEEBRA_PAIRS_BLOCK`), since no row was under the bar; a held-out row.
-- The candidate is a flag of Z0's binary, not a build of the flipped tree. The flip's pull request runs the equality corpus on the flipped tree.
+- The candidate is a flag of Z0's binary, not a build of the flipped tree. The flip's pull request, #2061, runs the equality corpus on the flipped tree.
 

@@ -126,5 +126,5 @@ The lane is never admitted there: on the forced signature route `lane_batches` i
 - Three pairs on the two target rows at one worker and on each guard row; four or five at 8 and 32 workers. None is a speed claim.
 - The 8- and 32-worker target cells are dev mode, pinned beside other sessions (load on the other CPUs 1–13); the ratios are paired inside a job.
 - Not read: 16 workers; the guards at 8 workers (the lane cannot be admitted there at any count); a held-out seed of the GF(31) row.
-- The candidate is a flag of Z0's binary, not a build of the flipped tree. The flip's pull request runs the equality corpus on the flipped tree.
+- The candidate is a flag of Z0's binary, not a build of the flipped tree. The flip's pull request, #2059, runs the equality corpus on the flipped tree.
 
