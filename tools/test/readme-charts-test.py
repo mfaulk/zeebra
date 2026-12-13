@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for tools/readme-charts.py: the ratios it charts and the committed SVGs."""
+"""Tests for tools/readme-charts.py: the ratios, README table and committed SVGs."""
 import importlib.util
 import subprocess
 import sys
@@ -41,6 +41,26 @@ class RatioTest(unittest.TestCase):
         self.assertAlmostEqual(charts.ratios(records, charts.PANELS[0])['r'][1], 1.5)
 
 
+class SummaryTest(unittest.TestCase):
+    def test_speedups_include_losses_and_invert_each_ratio_before_the_median(self):
+        # Three wins and one loss. The two middle speedups are 2 and 4.
+        self.assertEqual(charts.summary([0.125, 0.25, 0.5, 2]), ('Zeebra', '3 of 4', '3.00×'))
+        self.assertEqual(charts.summary([8, 4, 2, 0.5]), ('grobx', '3 of 4', '3.00×'))
+
+    def test_only_strict_wins_count_before_rounding(self):
+        self.assertEqual(charts.summary([1, 0.9999, 1]), ('Zeebra', '1 of 3', '1.00×'))
+        self.assertEqual(charts.summary([0.5, 3]), ('Tie', '1 of 2', '—'))
+
+
+TABLE = """| Field | Threads | Faster engine | Systems won | Median speedup |
+|---|---:|---|---:|---:|
+| GF(2⁶⁴ − 59) | 1 | **Zeebra** | 10 of 11 | 1.48× |
+| GF(2⁶⁴ − 59) | 8 | **Zeebra** | 10 of 11 | 1.78× |
+| BabyBear (31-bit) | 1 | **grobx** | 10 of 13 | 1.16× |
+| BabyBear (31-bit) | 8 | **grobx** | 11 of 13 | 1.35× |
+"""
+
+
 class CommittedDataTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -61,6 +81,34 @@ class CommittedDataTest(unittest.TestCase):
         self.assertAlmostEqual(bb['katsura-13'][8], 1.630 / 1.657, places=2)
         self.assertAlmostEqual(w59['noon-10'][8], 4.415 / 23.155, places=2)
         self.assertAlmostEqual(w59['katsura-13'][1], 18.649 / 35.761, places=2)
+
+    def test_readme_compares_cells_without_emphasis_or_spacing(self):
+        styled = TABLE.replace('**Zeebra**', '_Zeebra_').replace('10 of', '**10**   of')
+        self.assertFalse(charts.summary_diff(self.records, styled))
+
+    def test_diff_shows_the_wrong_and_correct_cells(self):
+        changed = TABLE.replace('**Zeebra** | 10 of 11 | 1.48×', 'grobx | 9 of 11 | 0.68×')
+        self.assertEqual(charts.summary_diff(self.records, changed),
+                         '- GF(2⁶⁴ − 59) | 1 | grobx | 9 of 11 | 0.68×\n'
+                         '+ GF(2⁶⁴ − 59) | 1 | Zeebra | 10 of 11 | 1.48×')
+
+    def test_missing_or_duplicate_table_row_is_a_finding(self):
+        row = TABLE.splitlines(keepends=True)[2]
+        self.assertIn('+ GF(2⁶⁴', charts.summary_diff(self.records, TABLE.replace(row, '')))
+        with self.assertRaisesRegex(ValueError, 'duplicate'):
+            charts.summary_diff(self.records, TABLE + row.replace('**Zeebra**', 'grobx'))
+
+    def test_missing_system_or_worker_arm_is_a_finding(self):
+        for arm in ('grobx-exact-t8', 'zeebra-exact', None):
+            records = [r for r in self.records if not (
+                r['row'] == 'eco-12' and r['field'] == 'w59' and (arm is None or r['arm'] == arm))]
+            with self.subTest(arm=arm), self.assertRaisesRegex(ValueError, 'w59'):
+                charts.summary_diff(records, TABLE)
+
+    def test_absent_worker_count_is_not_dropped(self):
+        records = [r for r in self.records if r['workers'] != 8]
+        with self.assertRaisesRegex(ValueError, '8 threads'):
+            charts.summary_diff(records, TABLE)
 
     def test_svgs_name_every_row_and_the_commit(self):
         """Each rendered chart labels every row and states the commit it was measured at."""
