@@ -66,9 +66,10 @@ def main():
               f"{min(calls):.3f}–{max(calls):.3f} | "
               f"{f'{med(team):.3f}' if team else '–'} | {', '.join(sorted({r['digest'][:12] for r in rs}))} |")
 
+    print('\n## 2. The split\n')
+    print('Each stage as seconds, as a share inside the staged attempt, and against the unstaged call.')
     for w in workers:
-        print(f'\n## 2. The split at {w} worker{"s" if w > 1 else ""}\n')
-        print('Each stage as seconds, as a share inside the staged attempt, and against the unstaged call.\n')
+        print(f'\n### {w} worker{"s" if w > 1 else ""}\n')
         print('| Stage | ' + ' | '.join(f'`{row}`' for row in ROWS) + ' |')
         print('|---|' + '---|' * len(ROWS))
         for s in STAGES:

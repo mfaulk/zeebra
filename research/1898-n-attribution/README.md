@@ -30,7 +30,7 @@ python3 $R/plan.py n-w32 --agent "$(scripts/agent/zb-claim.sh id)" --binary $B \
 tools/bench-reserve.sh reserve 1,2,3,4
 tools/bench-job submit job.json && tools/bench-job run <job id>
 tools/bench-reserve.sh release
-python3 research/1843-l-adoption/tables.py extract /buildcache/bench-jobs/<job>... --out $R/records.jsonl.gz
-python3 research/1843-l-adoption/tables.py tables $R/records.jsonl.gz > $R/tables.md
+python3 research/1843-l-adoption/tables.py extract /buildcache/bench-jobs/{8f716f7b373c,8a6fe97c91de,80bc97499c09} --out $R/records.jsonl.gz
+python3 research/1843-l-adoption/tables.py tables $R/records.jsonl.gz --pair stages=wall > $R/tables.md
 python3 $R/shares.py $R/records.jsonl.gz > $R/shares.md
 ```
