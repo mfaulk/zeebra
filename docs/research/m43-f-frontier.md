@@ -153,4 +153,12 @@ after any job with whole rungs behind it:
 
 ### 1.5 Amendments
 
-None yet. An amendment is committed before the job it governs and listed here.
+An amendment is committed before the job, or the act, it governs.
+
+- **A1, during Z1 (2026-12-13 20:10 UTC): a stack sample of a batch that does not end.** The
+  heartbeat publishes a batch's stage clocks when the batch ends. Rung 1's attempt has had one
+  batch open on one thread since its 95th second, so a stop there would say only "in `batch`".
+  An attempt whose heartbeat shows one batch open for more than 30 minutes has its threads'
+  stacks read with `eu-stack -p` (a ptrace stop of milliseconds), at most three times an
+  attempt, to name the function the calling thread is in. The samples are kept with the
+  records and the attempt is labelled *sampled*. Nothing else about the attempt changes.
