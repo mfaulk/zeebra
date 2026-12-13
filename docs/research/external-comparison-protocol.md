@@ -725,6 +725,16 @@ This measures record coverage only. The other sixteen lack paired evidence.
 The [#1827 survey](../../research/1827-koalabear-seeds/) was existence-only. Its timings
 and S's conversion-only times cannot fill the missing comparison.
 
+### 7.4 Incomplete or randomized point routes (#1995)
+
+Freeze wall and memory limits, input seeds, worker counts and the attempt roster before measuring.
+Keep §7.3's P for continuity. Beside it publish the [attempt table](point-attempts.md) for each
+pipeline and its measured fallback policy. Include every scheduled outcome, success interval,
+penalized costs and verifier work. Start the clock before route selection and stop only after
+the common point check. Keep certified negatives in their own stratum. A quick refusal earns
+no speed win. Use independent seeds for probability claims, even when the paired median gate
+already has enough repetitions.
+
 ## 8. Licensing
 
 Running a GPL binary as a separate process places no obligation on Zeebra's MIT core, and that is
