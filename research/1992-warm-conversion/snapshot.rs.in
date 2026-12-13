@@ -1,0 +1,32 @@
+    // After the scalar clock, before dropping the algebra. Exclude this hook from wall.
+    let audit = std::time::Instant::now();
+    let dir = std::path::PathBuf::from(std::env::var_os("SNAPSHOT").unwrap());
+    let mut leads: Vec<_> = source_basis.iter().map(|p| p.leading_monomial(source_order)).collect();
+    leads.sort_by(|x, y| source_order.cmp(x, y));
+    for (name, monos) in [("leads", leads.as_slice()), ("stairs", algebra.quotient_basis().monomials())] {
+        let bytes: Vec<u8> = monos.iter().flat_map(|m| m.exponents().iter().flat_map(|e| e.to_le_bytes())).collect();
+        std::fs::write(dir.join(name), bytes).unwrap();
+    }
+    let op = algebra.operator(N - 1);
+    std::fs::write(dir.join("kinds"), op.kinds()).unwrap();
+    let mut pattern = vec![0u8; dimension * dimension];
+    for j in 0..dimension {
+        for (i, _) in op.column_entries(j) {
+            pattern[j * dimension + i] = 1;
+        }
+    }
+    std::fs::write(dir.join("pattern"), pattern).unwrap();
+    // Price the serial transpose output buffers separately, with no field arithmetic.
+    let alloc = std::time::Instant::now();
+    let mut old = Vec::<F>::with_capacity(dimension);
+    for _ in 1..2*dimension {
+        old = std::hint::black_box(Vec::with_capacity(dimension));
+        std::hint::black_box(&old);
+    }
+    drop(old);
+    let t = statistics.timings;
+    eprintln!("PRICE {} {} {} {} {} {} {} {}", alloc.elapsed().as_nanos(),
+        t.quotient_basis.as_nanos(), t.border_classification.as_nanos(),
+        statistics.batches.closure_time.as_nanos(), t.column_assembly.as_nanos(),
+        statistics.memory.krylov_workspace_bytes, statistics.memory.dense_columns,
+        audit.elapsed().as_nanos());
