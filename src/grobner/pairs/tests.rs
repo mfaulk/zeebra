@@ -1116,3 +1116,45 @@ fn test_the_default_schedule_is_the_baseline() {
     );
     assert_eq!(PairSchedule::ALL.len(), 7);
 }
+
+/// #1935: the pair update counts its own work, each figure derived by hand from the published
+/// steps on `x^2, y^2, x*y, x*y^2`.
+///
+/// - `y^2`: criterion M meets a coprime lead (one test) and F discards it (a second).
+/// - `x*y`: M forms `lcm(x*y, x^2)` and blocks it against `lcm(x*y, y^2)` (two lcms, one
+///   divisibility test), then the reverse (two more and one more); F tests both survivors.
+/// - `x*y^2`: B tests both pending lcms (two divisibility tests) and forms one lcm for the pair
+///   whose lcm `x*y^2` divides; M forms five lcms and two divisibility tests in blocking the
+///   pairs with `x^2` and `y^2`, keeps the pair with `x*y`, and F tests it.
+#[test]
+fn test_the_pair_update_counts_its_work() {
+    let leads = vec![
+        Monomial::<3>::new(&[2, 0, 0]),
+        Monomial::<3>::new(&[0, 2, 0]),
+        Monomial::<3>::new(&[1, 1, 0]),
+        Monomial::<3>::new(&[1, 2, 0]),
+    ];
+    let mut queue = PairQueue::new();
+    let mut counts = CriterionCounts::default();
+    for added in 1..leads.len() {
+        queue.push_pairs_from_leads(&leads, added, &PairCriteria::ALL, &mut counts);
+    }
+    let work = queue.update_counts();
+    assert_eq!(work.updates, 3);
+    assert_eq!(work.pairs_inserted, 3);
+    assert_eq!(work.lcms, 10);
+    assert_eq!(work.divisibility_tests, 6);
+    assert_eq!(work.coprimality_tests, 10);
+
+    // Without Gebauer–Möller every pair is inserted and nothing else is formed.
+    let mut plain = PairQueue::new();
+    for added in 1..leads.len() {
+        plain.push_pairs_from_leads(&leads, added, &PairCriteria::NONE, &mut counts);
+    }
+    let work = plain.update_counts();
+    assert_eq!((work.updates, work.pairs_inserted), (3, 6));
+    assert_eq!(
+        (work.lcms, work.divisibility_tests, work.coprimality_tests),
+        (0, 0, 0)
+    );
+}

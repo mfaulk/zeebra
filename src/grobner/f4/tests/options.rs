@@ -189,6 +189,57 @@ fn test_stage_measurement() {
     );
 }
 
+/// #1935: the call outside the named stages is split into setup, selection, the selection's
+/// criteria, the pair update and the basis insert. The split is zero unless stages are measured,
+/// fits inside what the named stages leave, and the pair update's counts do not depend on it.
+#[test]
+fn test_the_remainder_is_split_by_stage() {
+    type G = Zp2147483647;
+    let f = katsura::<6, G>();
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let criteria = F4Options {
+        pairs: F4Pairs {
+            criteria: crate::grobner::PairCriteria::ALL,
+            ..F4Options::baseline().pairs
+        },
+        ..F4Options::baseline()
+    };
+
+    let (_, off) = f4_with_options(&f, order, &criteria).expect("within limits");
+    assert_eq!(off.signature_stages, Default::default());
+
+    let options = F4Options {
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::baseline()
+        },
+        ..criteria
+    };
+    let (_, on) = f4_with_options(&f, order, &options).expect("within limits");
+    let split = on.signature_stages;
+    for (name, clock) in [
+        ("setup", split.setup),
+        ("selection", split.selection),
+        ("pairs", split.pairs),
+        ("update", split.update),
+    ] {
+        assert!(clock > std::time::Duration::ZERO, "{name} was not timed");
+    }
+    assert_eq!(split.extraction, std::time::Duration::ZERO);
+    assert!(
+        on.stages.sum() + split.sum() <= on.total,
+        "the named stages {:?} and the split {:?} exceed the total {:?}",
+        on.stages.sum(),
+        split.sum(),
+        on.total
+    );
+
+    assert!(on.pair_update.updates > 0 && on.pair_update.lcms > 0);
+    assert_eq!(on.pair_update, off.pair_update);
+    assert_eq!(on.inserted_terms, off.inserted_terms);
+    assert!(on.inserted_terms > 0);
+}
+
 /// Construction's three-way split is populated when stages are measured, and is bounded by the
 /// stage it refines rather than adding to it.
 #[test]

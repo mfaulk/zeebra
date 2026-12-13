@@ -635,6 +635,10 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // Batches carried in by a resumed run (#1228), so the time check's one-batch rule counts this
     // call's batches and a resumed call under a small budget still makes progress.
     let batches_at_start = statistics.batches;
+    // #1935: everything before the loop is setup. `total_clock` reads nothing when stages are not
+    // measured, and neither does any clock below that is made from the same switch.
+    let measuring = options.diagnostics.measure_stages;
+    statistics.signature_stages.setup += total_clock.elapsed();
 
     while pending.has_work() {
         if pending.is_empty() {
@@ -687,7 +691,9 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             (Some(_), Some(degree)) => pending.pending_at_degree(degree),
             _ => 0,
         };
+        let mut clock = StageClock::new(measuring);
         let selected = pending.select_batch(cap);
+        statistics.signature_stages.selection += clock.lap();
         if predicted_cap.is_some_and(|cap| cap < available) {
             statistics.hilbert.degrees_limited += 1;
             statistics.hilbert.pairs_withheld += available - selected.len();
@@ -728,12 +734,14 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // The pair criteria, applied before anything is built. A pair a criterion discards is one
         // whose S-polynomial is guaranteed to reduce to zero modulo relations the computation
         // already has, so there is no reason to put its rows in a matrix.
+        clock.lap();
         let batch = pending.filter_batch(
             selected,
             &leads,
             &options.pairs.criteria,
             &mut criteria_counts,
         );
+        statistics.signature_stages.criteria += clock.lap();
         if options.diagnostics.profile_degrees {
             statistics
                 .degrees
@@ -949,13 +957,16 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         for candidate in outcome.candidates {
             statistics.max_terms = statistics.max_terms.max(candidate.terms().len());
             let added = basis.len();
+            let mut clock = StageClock::new(measuring);
             // Already monic: elimination normalized every pivot to one.
             monic.push(&candidate, order);
             leads.push(monic.element(added).leading_monomial);
             pending.push_term_count(monic.element(added).terms.len());
             basis_terms += monic.element(added).terms.len();
+            statistics.inserted_terms += monic.element(added).terms.len();
             basis.push(candidate);
             statistics.elements_added += 1;
+            statistics.signature_stages.update += clock.lap();
 
             // Only the pairs involving the new element are new.
             pending.push_pairs_from_leads(
@@ -964,6 +975,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 &options.pairs.criteria,
                 &mut criteria_counts,
             );
+            statistics.signature_stages.pairs += clock.lap();
 
             // After the element's pairs are in, so a checkpoint taken here is consistent: see
             // `capture_mid_batch`.
@@ -1004,6 +1016,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 
     statistics.criteria = criteria_counts;
     statistics.pairs_eliminated_by_product_criterion = criteria_counts.product;
+    statistics.pair_update = pending.update_counts();
 
     // The basis is largest when the loop ends, and the last batch's appends came after the last
     // per-batch sample. Taken before interreduction, which is where the basis is held three times

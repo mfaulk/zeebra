@@ -95,6 +95,7 @@ pub use ideal_operations::{
 };
 pub use pairs::{
     CriterionCounts, CriticalPair, PairCriteria, PairQueue, PairQueueFootprint, PairSchedule,
+    PairUpdateCounts,
 };
 pub use planning::{
     analyze, solve_one_planned, Attempt, Choice, OutcomeClass, PlanBudget, PlanObjective,

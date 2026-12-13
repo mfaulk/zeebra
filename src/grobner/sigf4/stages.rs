@@ -1,10 +1,15 @@
 //! The signature call outside symbolic preprocessing, elimination and interreduction, split by
-//! stage (#1907).
+//! stage (#1907), and conventional F4's call outside its five named stages (#1935).
 //!
-//! `selection`, `pairs`, `criteria`, `extraction` and `update` are disjoint walls of the calling
-//! thread and lie outside the three named stages; what the call spent outside all eight is
+//! `setup`, `selection`, `pairs`, `criteria`, `extraction` and `update` are disjoint walls of the
+//! calling thread and lie outside the named stages; what the call spent outside all of them is
 //! [`SignatureStages::other`]. `elimination_setup` and `elimination_settle` are parts of
 //! elimination, repeated here because they run on the calling thread at every worker count.
+//!
+//! Conventional F4 fills `setup`, `selection` (`PairQueue::select_batch`), `criteria`
+//! (`PairQueue::filter_batch`), `pairs` (`PairQueue::push_pairs_from_leads`) and `update` (the
+//! basis insert). Its extraction is a named stage, so `extraction` stays zero there, and so do the
+//! team and elimination parts.
 
 use std::time::{Duration, Instant};
 
@@ -32,8 +37,12 @@ pub struct SignatureStages {
     /// what an elimination call spends outside the elimination clock.
     pub extraction: Duration,
     /// Ranking and enrolling new elements in the basis and its indexes, hashing their terms
-    /// included.
+    /// included. In conventional F4, the monic insert and its term sort.
     pub update: Duration,
+    /// Conventional F4 only (#1935): before the first batch, normalizing the generators, building
+    /// the monic basis with each element's term sort, and seeding the pair queue. Zero on the
+    /// signature route, whose preparation stays in `other`.
+    pub setup: Duration,
     /// Inside elimination: building a batch's rows, pivot map and lane block
     /// ([`SigF4Statistics::elimination_setup`](super::SigF4Statistics::elimination_setup)).
     pub elimination_setup: Duration,
@@ -43,9 +52,9 @@ pub struct SignatureStages {
 }
 
 impl SignatureStages {
-    /// The five stages outside symbolic preprocessing, elimination and interreduction.
+    /// The six stages outside the named ones.
     pub fn sum(&self) -> Duration {
-        self.selection + self.pairs + self.criteria + self.extraction + self.update
+        self.setup + self.selection + self.pairs + self.criteria + self.extraction + self.update
     }
 
     /// `total` less the three named stages: what this split divides.
@@ -53,8 +62,8 @@ impl SignatureStages {
         total.saturating_sub(named)
     }
 
-    /// What the remainder holds outside the five stages: the run loop, the early stops,
-    /// certification and reading the input.
+    /// What the remainder holds outside the six stages: the run loop, the early stops,
+    /// certification and, on the signature route, reading the input.
     pub fn other(&self, remainder: Duration) -> Duration {
         remainder.saturating_sub(self.sum())
     }
@@ -134,7 +143,7 @@ mod tests {
 
     /// The remainder is the total less the named stages, and `other` is what the five leave.
     #[test]
-    fn test_other_is_the_remainder_less_the_five_stages() {
+    fn test_other_is_the_remainder_less_the_six_stages() {
         let ms = Duration::from_millis;
         let stages = SignatureStages {
             selection: ms(1),
@@ -142,14 +151,15 @@ mod tests {
             criteria: ms(3),
             extraction: ms(4),
             update: ms(5),
+            setup: ms(1),
             pairs_team: ms(2),
             elimination_setup: ms(50),
             elimination_settle: ms(60),
         };
-        assert_eq!(stages.sum(), ms(15));
+        assert_eq!(stages.sum(), ms(16));
         let remainder = SignatureStages::remainder(ms(120), ms(100));
         assert_eq!(remainder, ms(20));
-        assert_eq!(stages.other(remainder), ms(5));
+        assert_eq!(stages.other(remainder), ms(4));
         assert_eq!(stages.other(ms(10)), Duration::ZERO);
     }
 }
