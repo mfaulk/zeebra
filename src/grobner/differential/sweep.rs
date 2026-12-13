@@ -380,31 +380,35 @@ fn minimize<O: Oracle>(
     let mut attempts = 0usize;
     let deadline = Instant::now() + options.minimize_budget;
 
-    'descent: while attempts < options.minimize_attempts && Instant::now() < deadline {
-        for candidate in shrinks_of(&best) {
-            if attempts >= options.minimize_attempts || Instant::now() >= deadline {
-                break 'descent;
-            }
-            attempts += 1;
+    'descent: loop {
+        let (smaller, case, found) = {
+            let mut candidates = shrinks_of(&best);
+            loop {
+                // Advancing the iterator clones a system, so check both limits first.
+                if attempts >= options.minimize_attempts || Instant::now() >= deadline {
+                    break 'descent;
+                }
+                let Some(candidate) = candidates.next() else {
+                    break 'descent;
+                };
+                attempts += 1;
 
-            // Only a disagreement on the *same* check counts. A candidate that fails a different
-            // check is a different bug, and following it would walk the search away from the one
-            // the sweep found.
-            if let SystemOutcome::Disagreed {
-                case,
-                disagreement: found,
-            } = check_generated(&candidate, oracle, &options.fglm, &options.f4)
-            {
-                if found.check == best_disagreement.check {
-                    best = candidate;
-                    best_case = case;
-                    best_disagreement = found;
-                    shrinks += 1;
-                    continue 'descent;
+                // A different failing check would lead the search to a different bug.
+                if let SystemOutcome::Disagreed {
+                    case,
+                    disagreement: found,
+                } = check_generated(&candidate, oracle, &options.fglm, &options.f4)
+                {
+                    if found.check == best_disagreement.check {
+                        break (candidate, case, found);
+                    }
                 }
             }
-        }
-        break;
+        };
+        best = smaller;
+        best_case = case;
+        best_disagreement = found;
+        shrinks += 1;
     }
 
     Failure {
@@ -417,59 +421,69 @@ fn minimize<O: Oracle>(
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static MATERIALIZED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn candidate_copy(system: &GeneratedSystem) -> GeneratedSystem {
+    #[cfg(test)]
+    MATERIALIZED.set(MATERIALIZED.get() + 1);
+    system.clone()
+}
+
 /// Smaller systems to try, largest reduction first.
 ///
 /// The seed and the field are carried through unchanged: a shrunk system is no longer what the
 /// seed generates, and saying so is the point of [`Failure::original`].
-fn shrinks_of(system: &GeneratedSystem) -> Vec<GeneratedSystem> {
-    let mut candidates: Vec<GeneratedSystem> = Vec::new();
+fn shrinks_of(system: &GeneratedSystem) -> impl Iterator<Item = GeneratedSystem> + '_ {
+    // Keep at least one generator. A zero ideal would be a different question.
+    let count = system.polynomials.len();
+    let removable = if count > 1 { count } else { 0 };
+    let generators = (0..removable).map(move |i| {
+        let mut candidate = candidate_copy(system);
+        candidate.polynomials.remove(i);
+        candidate
+    });
 
-    // Drop a generator. A one-generator system is left alone: dropping its only generator gives
-    // the zero ideal, which is a different question rather than a smaller version of this one.
-    if system.polynomials.len() > 1 {
-        for i in 0..system.polynomials.len() {
-            let mut candidate = system.clone();
-            candidate.polynomials.remove(i);
-            candidates.push(candidate);
-        }
-    }
-
-    // Drop a term.
-    for (i, polynomial) in system.polynomials.iter().enumerate() {
-        for j in 0..polynomial.len() {
-            let mut candidate = system.clone();
-            candidate.polynomials[i].remove(j);
-            candidates.push(candidate);
-        }
-    }
-
-    // Flatten a coefficient to one.
-    for (i, polynomial) in system.polynomials.iter().enumerate() {
-        for (j, term) in polynomial.iter().enumerate() {
-            if term.coefficient == 1 {
-                continue;
-            }
-            let mut candidate = system.clone();
+    let terms = system
+        .polynomials
+        .iter()
+        .enumerate()
+        .flat_map(|(i, polynomial)| {
+            polynomial
+                .iter()
+                .enumerate()
+                .map(move |(j, term)| (i, j, term))
+        });
+    let deletions = terms.clone().map(move |(i, j, _)| {
+        let mut candidate = candidate_copy(system);
+        candidate.polynomials[i].remove(j);
+        candidate
+    });
+    let coefficients = terms
+        .clone()
+        .filter(|(_, _, term)| term.coefficient != 1)
+        .map(move |(i, j, _)| {
+            let mut candidate = candidate_copy(system);
             candidate.polynomials[i][j].coefficient = 1;
-            candidates.push(candidate);
-        }
-    }
-
-    // Lower an exponent.
-    for (i, polynomial) in system.polynomials.iter().enumerate() {
-        for (j, term) in polynomial.iter().enumerate() {
-            for (k, exponent) in term.exponents.iter().enumerate() {
-                if *exponent == 0 {
-                    continue;
-                }
-                let mut candidate = system.clone();
+            candidate
+        });
+    let exponents = terms.flat_map(move |(i, j, term)| {
+        term.exponents
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| **e > 0)
+            .map(move |(k, _)| {
+                let mut candidate = candidate_copy(system);
                 candidate.polynomials[i][j].exponents[k] -= 1;
-                candidates.push(candidate);
-            }
-        }
-    }
-
-    candidates
+                candidate
+            })
+    });
+    generators
+        .chain(deletions)
+        .chain(coefficients)
+        .chain(exponents)
 }
 
 /// Whether a check is one the harness can reach at all, for a report's own sanity.
@@ -570,6 +584,126 @@ mod tests {
         assert_eq!(options.system(7).seed, 107);
     }
 
+    fn fixture() -> GeneratedSystem {
+        use crate::grobner::differential::generator::GeneratedTerm;
+        let term = |coefficient, x, y| GeneratedTerm {
+            coefficient,
+            exponents: vec![x, y],
+        };
+        GeneratedSystem {
+            seed: 42,
+            field: CaseField::prime(7),
+            variables: vec!["x1".into(), "x2".into()],
+            polynomials: vec![vec![term(2, 1, 1), term(1, 1, 0)], vec![term(1, 0, 1)]],
+        }
+    }
+
+    #[test]
+    fn test_shrink_order() {
+        let actual: Vec<_> = shrinks_of(&fixture())
+            .map(|s| s.render().join(","))
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                "x2",
+                "2*x1*x2+x1",
+                "x1,x2",
+                "2*x1*x2,x2",
+                "2*x1*x2+x1,0",
+                "x1*x2+x1,x2",
+                "2*x2+x1,x2",
+                "2*x1+x1,x2",
+                "2*x1*x2+1,x2",
+                "2*x1*x2+x1,1",
+            ]
+        );
+    }
+
+    enum Reply {
+        WrongBasis,
+        WrongInput,
+        Refuse,
+    }
+
+    struct Script(std::vec::IntoIter<Reply>);
+
+    impl Oracle for Script {
+        fn interrogate(
+            &mut self,
+            query: &OracleQuery<'_>,
+        ) -> Result<DifferentialCase, OracleError> {
+            let echo = match self.0.next().expect("unexpected attempt") {
+                Reply::WrongBasis => query.system.to_vec(),
+                Reply::WrongInput => vec!["1".into()],
+                Reply::Refuse => return Err(OracleError::Incomplete),
+            };
+            Ok(DifferentialCase {
+                name: query.name.clone(),
+                field: query.field,
+                variables: query.variables.iter().map(|v| v.to_string()).collect(),
+                system: query.system.to_vec(),
+                oracle_system: Some(echo),
+                quotient_dimension: None,
+                grevlex_basis: vec!["1".into()],
+                standard_monomials: vec![],
+                border_normal_forms: vec![],
+                lex_basis: None,
+            })
+        }
+    }
+
+    fn scripted(system: &GeneratedSystem, mut replies: Vec<Reply>) -> super::Failure {
+        let attempts = replies.len();
+        let options = SweepOptions {
+            minimize_attempts: attempts,
+            minimize_budget: Duration::from_secs(600),
+            ..options()
+        };
+        replies.insert(0, Reply::WrongBasis);
+        let mut oracle = Script(replies.into_iter());
+        let outcome = super::check_generated(system, &mut oracle, &options.fglm, &options.f4);
+        super::MATERIALIZED.set(0);
+        let super::Contribution::Failed(failure) =
+            super::resolve(system, outcome, &options, &mut oracle)
+        else {
+            panic!("expected a basis disagreement");
+        };
+        assert_eq!(failure.original, *system);
+        assert_eq!(failure.minimized.seed, system.seed);
+        assert_eq!(failure.minimized.field, system.field);
+        assert_eq!(failure.disagreement.check, super::Check::SourceBasis);
+        assert_eq!(failure.case.system, failure.minimized.render());
+        assert_eq!(failure.attempts, attempts);
+        assert_eq!(super::MATERIALIZED.get(), attempts);
+        *failure
+    }
+
+    #[test]
+    fn test_first_matching_failure_restarts_descent() {
+        use Reply::*;
+        for (replies, shrinks, expected) in [
+            (vec![], 0, "2*x1*x2+x1,x2"),
+            (vec![Refuse, WrongInput], 0, "2*x1*x2+x1,x2"),
+            (vec![WrongBasis], 1, "x2"),
+            (vec![WrongInput, WrongBasis], 1, "2*x1*x2+x1"),
+            (vec![WrongBasis, WrongBasis], 2, "0"),
+        ] {
+            let failure = scripted(&fixture(), replies);
+            assert_eq!(failure.shrinks, shrinks);
+            assert_eq!(failure.minimized.render().join(","), expected);
+        }
+    }
+
+    #[test]
+    fn test_one_attempt_materializes_one_candidate() {
+        let mut system = fixture();
+        system.polynomials.resize(64, system.polynomials[0].clone());
+        let failure = scripted(&system, vec![Reply::Refuse]);
+        assert_eq!(failure.shrinks, 0);
+        assert_eq!(failure.attempts, 1);
+    }
+
     /// Every shrink is strictly smaller than what it came from, so the descent terminates.
     #[test]
     fn test_every_shrink_is_strictly_smaller() {
@@ -607,7 +741,7 @@ mod tests {
     #[test]
     fn test_shrinking_offers_every_reduction() {
         let system = GeneratedSystem::generate(5, SHAPE, CaseField::prime(65537));
-        let candidates = shrinks_of(&system);
+        let candidates: Vec<_> = shrinks_of(&system).collect();
 
         assert!(
             candidates
