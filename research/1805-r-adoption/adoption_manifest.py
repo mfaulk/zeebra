@@ -65,6 +65,7 @@ def main():
     p.add_argument('--arm', action='append', required=True)
     p.add_argument('--cpus', default='8-39', help='the placement; for a dev job a shape, moved to a free lane')
     p.add_argument('--inputs', help="a copy of package A's inputs directory, for a manifest file")
+    p.add_argument('--job-prefix', default='m42-adoption', help="the job name's prefix, before the label")
     a = p.parse_args()
     job, base, instances = None, None, []
     for source in a.base:
@@ -119,7 +120,7 @@ def main():
                placement='whole-ccd', repetitions=a.repetitions, interleave='rotate', seeds=[0],
                retries=0, mode_wait_seconds=600, limits=limits)
     print(json.dumps(dict(schema='bench-job-manifest-v1', mode=a.mode,
-                          context=dict(issue=a.issue, agent=a.agent, job=f'm42-adoption-{a.label}'),
+                          context=dict(issue=a.issue, agent=a.agent, job=f'{a.job_prefix}-{a.label}'),
                           arms=arms, instances=instances, run=run), indent=1))
 
 
