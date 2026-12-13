@@ -1,0 +1,143 @@
+use rand::{rngs::StdRng, SeedableRng};
+use std::{fs, path::Path, time::Instant};
+use zeebra::{
+    air::{Air, ConstantForm, TraceShape},
+    fields::{BabyBear, KoalaBear, Zp18446744069414584321 as Gold},
+    grobner::{
+        f4::{macaulay::MacaulayMatrix, symbolic::MonicBasis, tracing, BatchObserver},
+        f4_observed_reported,
+        pairs::CriticalPair,
+        solve_one_reported, F4Options, F4Parallel, MonteCarloZeros, ParallelForward,
+        ParallelSymbolic, SolveOptions, SolveOutcome, SolveStrategy,
+    },
+    r1cs::ImportLimits,
+    FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial, One, Zero,
+};
+
+type Basis<const N: usize, F> = Vec<MultivariatePolynomial<N, F>>;
+
+// Release the trace after each round, retaining only counts and a basis size check.
+#[derive(Default)]
+struct Census<const N: usize> {
+    trace: tracing::TraceRecorder<N>,
+    expected: Option<usize>,
+}
+
+impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Census<N> {
+    fn batch(&mut self, basis: &MonicBasis<N, F>, pairs: &[CriticalPair<N>]) {
+        if let Some(n) = self.expected {
+            assert_eq!(basis.len(), n);
+        }
+        self.trace.batch(basis, pairs);
+    }
+    fn matrix(&mut self, m: &MacaulayMatrix<N, F>) {
+        self.trace.matrix(m);
+        let trace = std::mem::take(&mut self.trace).into_trace();
+        let r = &trace.rounds[0];
+        self.expected = Some(r.basis_len + r.new_elements());
+        println!(
+            "round {} {} {} {}",
+            r.pair_rows(),
+            r.zero_rows(),
+            r.products(),
+            r.zero_row_products()
+        );
+    }
+}
+
+fn run<const N: usize, F: KnownOrder>(system: Basis<N, F>) {
+    let mut opts = F4Options::conventional();
+    opts.parallel = F4Parallel {
+        forward: ParallelForward::Forced { workers: 8 },
+        symbolic: ParallelSymbolic::Auto { max_workers: 8 },
+    };
+    opts.limits.max_matrix_rows = 2_000_000;
+    opts.limits.max_matrix_columns = 2_000_000;
+    let arm = std::env::args().nth(2).unwrap();
+    if arm == "count" {
+        let mut census = Census::default();
+        let (basis, s) = f4_observed_reported(
+            &system,
+            MonomialOrder::GradedReverseLexicographic,
+            &opts,
+            &mut census,
+        );
+        println!("complete {} {}", basis.unwrap().len(), s.batches);
+        return;
+    }
+    let seed = std::env::args().nth(3).unwrap().parse().unwrap();
+    let mut settings = SolveOptions {
+        measure_stages: true,
+        strategy: SolveStrategy::GrevlexF4ThenFglm,
+        f4: opts,
+        monte_carlo: match arm.as_str() {
+            "exact" => None,
+            "mc" => Some(MonteCarloZeros::new(seed)),
+            _ => panic!(),
+        },
+        ..SolveOptions::default()
+    };
+    settings.fglm.max_quotient_dimension = 20000;
+    settings.fglm.max_span_entries = 700_000_000;
+    settings.fglm.max_span_bytes = 12_000_000_000;
+    settings.fglm.max_operator_entries = 700_000_000;
+    settings.fglm.max_operator_bytes = 12_000_000_000;
+    settings.fglm.wiedemann_workers = 8;
+    let mut rng = StdRng::seed_from_u64(seed);
+    let start = Instant::now();
+    let (outcome, stats) = solve_one_reported(&system, &mut rng, &settings);
+    let ns = start.elapsed().as_nanos();
+    let result = match outcome.unwrap() {
+        SolveOutcome::Point(p) => {
+            assert!(system.iter().all(|g| g.eval(&p).is_zero()));
+            "point"
+        }
+        SolveOutcome::NoBaseFieldPoint => "none",
+        SolveOutcome::Inconsistent => "unit",
+    };
+    assert_eq!(stats.randomized_seed, settings.monte_carlo.map(|c| c.seed));
+    let stages = stats.stages.unwrap();
+    println!(
+        "solve {ns} {result} {} {} {} {} {}",
+        stages.check.as_nanos(),
+        stages.basis.as_nanos(),
+        stages.sum().as_nanos(),
+        stats.randomized_point,
+        settings.monte_carlo.map_or(0., |c| c.run_bound())
+    );
+}
+
+fn main() {
+    let name = std::env::args().nth(1).unwrap();
+    match name.as_str() {
+        "air" => run(export::<314>(Path::new("../data"), 1)),
+        "k2" | "k2s6" => run(fixture::<20, _>(&name, KoalaBear::new)),
+        "k3" => run(fixture::<21, _>(&name, KoalaBear::new)),
+        "g2" => run(fixture::<11, _>(&name, Gold::new)),
+        "g3" => run(fixture::<12, _>(&name, Gold::new)),
+        _ => panic!(),
+    }
+}
+fn fixture<const N: usize, K: FiniteField>(
+    name: &str,
+    field: fn(u64) -> K,
+) -> Vec<MultivariatePolynomial<N, K>> {
+    fs::read_to_string(format!("../data/{name}"))
+        .unwrap()
+        .trim()
+        .split("\n\n")
+        .map(|p| {
+            let terms = p
+                .lines()
+                .map(|line| {
+                    let mut v = line.split_whitespace();
+                    let c = field(v.next().unwrap().parse().unwrap());
+                    let e: Vec<u32> = v.map(|x| x.parse().unwrap()).collect();
+                    assert_eq!(e.len(), N);
+                    (Monomial::new(&e), c)
+                })
+                .collect::<Vec<_>>();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect()
+}
