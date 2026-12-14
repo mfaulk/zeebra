@@ -6,7 +6,7 @@
 //! cargo run --release --features research-sigf4 --example m34_matrix -- --catalog FILE --id ID
 //!     [--engine f4|cap16|adaptive|sig|sig-mc|fallback|mc|handover] [--workers N] [--wall-s S]
 //!     [--wall-grace-s S] [--require-pinned] [--heartbeat FILE] [--heartbeat-s S]
-//!     [--stages] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
+//!     [--stages] [--team-idle] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
 //!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16|--no-lane16]
 //!     [--lane-min-entries N] [--lane16-min-reuse N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
 //!     [--no-column-scan] [--syzygy-levels] [--narrow-columns] [--pairs-team|--no-pairs-team]
@@ -145,6 +145,9 @@
 //! arm and `crate::grobner::sigf4::SignatureTuning::interreduction_lane` on `adaptive`'s signature
 //! engine: the final interreduction sweeps in the small lane up to 46,337 and the 31-bit lane
 //! above it.
+//! `--team-idle` (#1953, feature `research-team-idle`) reports stage thread times for
+//! grevlex solves on the f4, cap16, adaptive and sig arms.
+//!
 //! `--pairs-team` (#1806) sets `SignatureTuning::pairs_team` on the `sig` arm and on `adaptive`'s
 //! signature engine: each new element's pair loop reads the syzygy store on the call's workers.
 //! `--no-pairs-team` clears it; without either, the library default (on since #1874). The
@@ -315,6 +318,7 @@ struct Args {
     /// `--pairs-team` or `--no-pairs-team` (#1806): `SignatureTuning::pairs_team` on both arms;
     /// `None` keeps the library default.
     pairs_team: Option<bool>,
+    team_idle: bool,
     /// `--band` or `--no-band`: `SigF4Options::band` and `crate::grobner::sigf4::SignatureTuning::band`; `None` keeps
     /// the library defaults.
     band: Option<bool>,
@@ -429,6 +433,39 @@ impl Task {
     }
 }
 
+/// #1798's `team_idle`: one object a stage, in nanoseconds of wall or of thread time.
+#[cfg(feature = "research-team-idle")]
+fn team_idle_json(report: &zeebra::grobner::team_idle::Report) -> Json {
+    use zeebra::grobner::team_idle::Wait;
+    let workers = report.workers;
+    let stages = report.stages.iter().map(|s| {
+        let mut fields = vec![
+            ("stage".to_string(), Json::string(s.stage.name())),
+            ("wall_ns".to_string(), Json::nanos(s.wall)),
+            ("seated_ns".to_string(), Json::nanos(s.seated)),
+        ];
+        for wait in Wait::ALL {
+            fields.push((
+                format!("{}_wait_ns", wait.name()),
+                Json::nanos(s.wait(wait)),
+            ));
+        }
+        fields.push(("busy_ns".to_string(), Json::int(s.busy_ns())));
+        fields.push(("idle_ns".to_string(), Json::int(s.idle_ns(workers))));
+        let alone = s.one_thread(workers);
+        fields.push(("one_thread_ns".to_string(), Json::nanos(alone)));
+        Json::object(fields)
+    });
+    Json::object([
+        ("workers", Json::size(workers)),
+        ("wall_ns", Json::nanos(report.wall)),
+        ("busy_ns", Json::int(report.busy_ns())),
+        ("idle_ns", Json::int(report.idle_ns())),
+        ("spinning_ns", Json::nanos(report.spinning())),
+        ("stages", Json::Array(stages.collect())),
+    ])
+}
+
 fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut a = Args {
         catalog: String::new(),
@@ -453,6 +490,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         interreduction_lane: false,
         interreduction_team: None,
         pairs_team: None,
+        team_idle: false,
         band: None,
         band_cascade: None,
         keep_cascade: None,
@@ -546,6 +584,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--interreduction-lane" => a.interreduction_lane = true,
             "--interreduction-team" => a.interreduction_team = Some(true),
             "--no-interreduction-team" => a.interreduction_team = Some(false),
+            "--team-idle" => a.team_idle = true,
             "--pairs-team" => a.pairs_team = Some(true),
             "--no-pairs-team" => a.pairs_team = Some(false),
             "--band" => a.band = Some(true),
@@ -680,6 +719,14 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     let columns = ["f4", "cap16", "adaptive", "sig"].contains(&a.engine.as_str());
     if a.column_basis && !(columns && a.task == Task::GrevlexBasis) {
         return Err("--column-basis is for f4, cap16, adaptive and sig on the gb task".into());
+    }
+    if a.team_idle
+        && (a.route_only
+            || !columns
+            || a.task != Task::GrevlexBasis
+            || !cfg!(feature = "research-team-idle"))
+    {
+        return Err("--team-idle requires the research-team-idle feature and the gb task on f4, cap16, sig or adaptive".into());
     }
     Ok(a)
 }
@@ -1262,6 +1309,10 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
     let mut fallback_from = Json::Null;
     let mut staged: Vec<(&'static str, Json)> = Vec::new();
+    #[cfg(feature = "research-team-idle")]
+    if args.team_idle {
+        zeebra::grobner::team_idle::start(args.workers);
+    }
     let (result, route) = match args.engine.as_str() {
         #[cfg(feature = "research-sigf4")]
         "sig" => {
@@ -1594,6 +1645,10 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         }
     };
     let grevlex = clock.elapsed();
+    #[cfg(feature = "research-team-idle")]
+    let idle = args
+        .team_idle
+        .then(|| zeebra::grobner::team_idle::finish().expect("armed before solve"));
     let (result, order) = match (args.task, result) {
         (Task::GrevlexBasis, result) => (result, "grevlex"),
         (task, Ok(basis)) => {
@@ -1664,6 +1719,10 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
     ];
     if args.engine == "fallback" {
         fields.push(("fallback_from", fallback_from));
+    }
+    #[cfg(feature = "research-team-idle")]
+    if let Some(report) = idle {
+        staged.push(("team_idle", team_idle_json(&report)));
     }
     fields.extend(staged);
     fields
@@ -2461,11 +2520,14 @@ fn print_reply(mut fields: Vec<(&'static str, Json)>, started: Instant) {
     println!("{}", Json::object(fields).to_json().replace('\n', ""));
 }
 
-#[cfg(all(test, not(feature = "m34-narrow-shapes")))]
-mod tests {
+#[cfg(all(
+    test,
+    any(not(feature = "m34-narrow-shapes"), feature = "research-team-idle")
+))]
+mod fixtures {
     use super::*;
 
-    fn args(extra: &[&str]) -> Result<Args, String> {
+    pub(super) fn args(extra: &[&str]) -> Result<Args, String> {
         let mut raw: Vec<String> = ["--catalog", "c.json", "--id", "x@p31"]
             .iter()
             .map(|s| s.to_string())
@@ -2473,6 +2535,76 @@ mod tests {
         raw.extend(extra.iter().map(|s| s.to_string()));
         parse_args(&raw)
     }
+
+    pub(super) const CATALOG: &str = r#"[{"schema":"corpus-instance-v1","id":"x@p31","order":"grevlex",
+        "field":{"characteristic":"2147483647","extension_degree":1,"defining_polynomial":[]},
+        "variables":["x1","x2"],"normalized_input_digest":"d",
+        "equations":[[{"exponents":[2,0],"coefficient":["3"]},{"exponents":[0,1],"coefficient":["1"]}],
+                     [{"exponents":[0,2],"coefficient":["1"]},{"exponents":[0,0],"coefficient":["2147483646"]}]]}]"#;
+
+    pub(super) fn record_at(p: &str) -> Record {
+        find_record(&CATALOG.replace("2147483647", p), "x@p31").unwrap()
+    }
+
+    pub(super) fn field_of<'a>(out: &'a [(&'static str, Json)], key: &str) -> Option<&'a Json> {
+        out.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
+    }
+}
+
+#[cfg(all(test, feature = "research-team-idle"))]
+#[test]
+fn team_idle_preserves_the_digest_and_accounts_for_both_engines() {
+    use fixtures::*;
+    let system = zeebra::grobner::benchmark_systems::katsura::<7, BabyBear>();
+    let mut record = record_at("2013265921");
+    record.variables = (0..7).map(|i| format!("x{i}")).collect();
+    record.equations = system
+        .iter()
+        .map(|p| {
+            p.terms()
+                .iter()
+                .map(|(m, c)| (c.to_string(), m.exponents().to_vec()))
+                .collect()
+        })
+        .collect();
+    assert!(args(&["--engine", "f4", "--task", "lex", "--team-idle"]).is_err());
+    assert!(args(&["--engine", "adaptive", "--route-only", "--team-idle"]).is_err());
+    for engine in ["f4", "cap16", "sig", "adaptive"] {
+        let base = ["--engine", engine, "--workers", "3"];
+        let plain = run::<7, BabyBear>(&record, &args(&base).unwrap());
+        assert!(field_of(&plain, "team_idle").is_none());
+        let read = [&base[..], &["--team-idle"]].concat();
+        let out = run::<7, BabyBear>(&record, &args(&read).unwrap());
+        let digest = |r| field_of(r, "basis_sha256").unwrap().to_json();
+        assert_ne!(digest(&out), "null");
+        assert_eq!(digest(&out), digest(&plain));
+        let idle = field_of(&out, "team_idle").unwrap();
+        let int = |json: &Json, k: &str| json.get(k).and_then(Json::as_int).expect(k);
+        let stages = idle.get("stages").unwrap().items();
+        let sum = |k: &str| stages.iter().map(|s| int(s, k)).sum::<i128>();
+        assert_eq!(sum("wall_ns"), int(idle, "wall_ns"));
+        assert_eq!(sum("busy_ns"), int(idle, "busy_ns"));
+        assert_eq!(sum("idle_ns"), int(idle, "idle_ns"));
+        for stage in stages {
+            assert_eq!(
+                int(stage, "busy_ns") + int(stage, "idle_ns"),
+                3 * int(stage, "wall_ns")
+            );
+        }
+        let names = idle.to_json();
+        match engine {
+            "sig" => assert!(names.contains(r#""select""#)),
+            "adaptive" => assert!(names.contains("select")),
+            _ => assert!(names.contains("f4_symbolic") && names.contains("f4_elimination")),
+        }
+        assert!(int(idle, "wall_ns") <= field_of(&out, "call_ns").unwrap().as_int().unwrap());
+    }
+}
+
+#[cfg(all(test, not(feature = "m34-narrow-shapes")))]
+mod tests {
+    use super::fixtures::*;
+    use super::*;
 
     #[test]
     fn parked_products_require_an_explicit_cell_gate() {
@@ -2497,12 +2629,6 @@ mod tests {
             assert!(!off.reduction.reducer_support_mask, "{engine}");
         }
     }
-
-    const CATALOG: &str = r#"[{"schema":"corpus-instance-v1","id":"x@p31","order":"grevlex",
-        "field":{"characteristic":"2147483647","extension_degree":1,"defining_polynomial":[]},
-        "variables":["x1","x2"],"normalized_input_digest":"d",
-        "equations":[[{"exponents":[2,0],"coefficient":["3"]},{"exponents":[0,1],"coefficient":["1"]}],
-                     [{"exponents":[0,2],"coefficient":["1"]},{"exponents":[0,0],"coefficient":["2147483646"]}]]}]"#;
 
     /// The engine gets ten seconds past its wall unless `--wall-grace-s` states another grace.
     #[test]
@@ -2957,14 +3083,6 @@ mod tests {
         let spent = process_cpu().expect("a process CPU clock") - before;
         assert!(spent >= Duration::from_millis(20), "{spent:?}");
         assert!(spent < Duration::from_secs(60), "{spent:?}");
-    }
-
-    fn record_at(p: &str) -> Record {
-        find_record(&CATALOG.replace("2147483647", p), "x@p31").unwrap()
-    }
-
-    fn field_of<'a>(out: &'a [(&'static str, Json)], key: &str) -> Option<&'a Json> {
-        out.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
     }
 
     #[test]
@@ -4015,6 +4133,7 @@ mod tests {
                     interreduction_lane: false,
                     interreduction_team: None,
                     pairs_team: None,
+                    team_idle: false,
                     band: None,
                     band_cascade: None,
                     keep_cascade: None,

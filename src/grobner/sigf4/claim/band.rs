@@ -13,6 +13,8 @@
 //! The cascade's target set is fixed, so no row is frozen: a batch design 1 would promote in is
 //! found from the outcomes and abandoned whole, as without the band.
 
+#[cfg(feature = "research-team-idle")]
+use crate::grobner::team_idle;
 use std::{
     cmp::Ordering,
     sync::{
@@ -43,8 +45,15 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             }
             self.band_block(shared, &mut band, first);
         }
+        #[cfg(feature = "research-team-idle")]
+        let waiting = team_idle::wait(team_idle::Wait::Barrier);
         if barrier.wait().is_leader() {
             let _ = shared.barrier_passed.set(Instant::now());
+        }
+        #[cfg(feature = "research-team-idle")]
+        {
+            drop(waiting);
+            team_idle::enter(team_idle::Stage::Cascade);
         }
         loop {
             let first = shared.next_c.fetch_add(BAND_ROWS, Relaxed);
@@ -136,6 +145,8 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                     // itself sees those.
                     let mut round = 0;
                     let mut waited = false;
+                    #[cfg(feature = "research-team-idle")]
+                    let mut waiting = None;
                     loop {
                         if shared.counter.load(Acquire) >= first {
                             known = true;
@@ -149,11 +160,17 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                         if !waited {
                             waited = true;
                             shared.announcement_waits.fetch_add(1, Relaxed);
+                            #[cfg(feature = "research-team-idle")]
+                            {
+                                waiting = Some(team_idle::wait(team_idle::Wait::Announcement));
+                            }
                         }
                         if !backoff(shared, &mut round, self.deadline) {
                             return None;
                         }
                     }
+                    #[cfg(feature = "research-team-idle")]
+                    drop(waiting);
                 }
                 if j == NONE || j as usize >= first {
                     return None;
@@ -163,6 +180,9 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 if shared.finals[j].0.get().is_none() {
                     shared.final_waits.fetch_add(1, Relaxed);
                 }
+                #[cfg(feature = "research-team-idle")]
+                let _waiting = (shared.finals[j].0.get().is_none())
+                    .then(|| team_idle::wait(team_idle::Wait::Final));
                 let pivot = loop {
                     if let Some(done) = shared.finals[j].0.get() {
                         break done;
