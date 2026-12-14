@@ -260,7 +260,7 @@ four compiler processes and a CI runner worker on the box.
 **#2066's check held.** Inside a job the load probe ran before each later attempt with the
 previous attempt's load still on the box (load1 between 12 and 25 against 16 or 32 own
 workers) and let every one start. Its limit: a *new* job starts with no workers of its own to
-discount, so its first attempt waits for the previous job's load1 to decay under 4. Eight jobs
+discount, so its first attempt waits for the previous job's load1 to decay under 4. Seven jobs
 waited that way, 61 to 183 s, inside the ten-minute wait; none was refused.
 
 ## 4. Deviations from the declaration
