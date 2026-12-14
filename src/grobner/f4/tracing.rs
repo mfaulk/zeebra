@@ -15,6 +15,8 @@
 //! trace saw reduce to zero but that is nonzero here is invisible to a replay that skips it; that
 //! is the silent failure the issue asks to count.
 
+use std::borrow::Cow;
+
 use crate::{
     grobner::{
         f4::{
@@ -165,7 +167,7 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for TraceRecorder<N> {
     }
 }
 
-/// Reference reducers-first forward elimination on a copy of the rows.
+/// Reference reducers-first forward elimination with read-only input rows.
 fn fates<const N: usize, F: FiniteField>(matrix: &MacaulayMatrix<N, F>) -> Vec<TracedRow<N>> {
     let origins = matrix.row_origins();
     let rows = matrix.matrix().rows();
@@ -178,12 +180,12 @@ fn fates<const N: usize, F: FiniteField>(matrix: &MacaulayMatrix<N, F>) -> Vec<T
         }
     }
     // Column -> pivot row, reducers first. Reducer multiples of a monic basis lead with one.
-    let mut pivot: Vec<Option<SparseRow<F>>> = vec![None; width];
+    let mut pivot: Vec<Option<Cow<'_, SparseRow<F>>>> = vec![None; width];
     for (origin, row) in origins.iter().zip(rows) {
         if origin.kind == RowKind::Reducer {
             let column = row.leading_column().expect("a reducer row is nonzero");
             debug_assert!(pivot[column].is_none(), "one reducer per column");
-            pivot[column] = Some(row.clone());
+            pivot[column] = Some(Cow::Borrowed(row));
         }
     }
     let mut accumulator = DenseAccumulator::<F>::new(width);
@@ -200,6 +202,14 @@ fn fates<const N: usize, F: FiniteField>(matrix: &MacaulayMatrix<N, F>) -> Vec<T
             };
             if origin.kind == RowKind::Reducer {
                 return traced(RowFate::Reducer, 0);
+            }
+            // A monic pair row first at its own lead needs no reduction.
+            // Its column was present on input, so this pivot is never new.
+            if let Some(column) = row.leading_column() {
+                if pivot[column].is_none() && row.leading_coefficient() == Some(F::one()) {
+                    pivot[column] = Some(Cow::Borrowed(row));
+                    return traced(RowFate::Pivot { column, new: false }, 0);
+                }
             }
             accumulator.load(row);
             let mut products = 0;
@@ -224,7 +234,7 @@ fn fates<const N: usize, F: FiniteField>(matrix: &MacaulayMatrix<N, F>) -> Vec<T
             };
             let reduced = accumulator.take();
             if let RowFate::Pivot { column, .. } = fate {
-                pivot[column] = Some(reduced);
+                pivot[column] = Some(Cow::Owned(reduced));
             }
             traced(fate, products)
         })
@@ -394,6 +404,42 @@ mod tests {
                 MultivariatePolynomial::new(&terms)
             })
             .collect()
+    }
+
+    #[test]
+    fn test_borrowed_pair_pivots_match_normalized_copies() {
+        use super::{fates, BatchObserver, CriticalPair, MacaulayMatrix, MonicBasis, RowKind};
+        use crate::identities::One;
+
+        struct Check(bool);
+        impl BatchObserver<5, F> for Check {
+            fn batch(&mut self, _: &MonicBasis<5, F>, _: &[CriticalPair<5>]) {}
+
+            fn matrix(&mut self, matrix: &MacaulayMatrix<5, F>) {
+                let expected = fates(matrix);
+                let mut scaled = matrix.clone();
+                // Force pair rows through the accumulator and normalization.
+                // Reducers must remain monic in both runs.
+                for (row, trace) in scaled.matrix_mut().rows_mut().iter_mut().zip(&expected) {
+                    if trace.kind != RowKind::Reducer {
+                        self.0 |= matches!(trace.fate, RowFate::Pivot { new: false, .. })
+                            && trace.products == 0
+                            && row.leading_coefficient() == Some(F::one());
+                        row.scale(&F::new(2));
+                    }
+                }
+                assert_eq!(fates(&scaled), expected);
+            }
+        }
+        let mut check = Check(false);
+        super::super::f4_observed(
+            &katsura::<5, F>(),
+            GREVLEX,
+            &F4Options::conventional(),
+            &mut check,
+        )
+        .unwrap();
+        assert!(check.0);
     }
 
     #[test]
