@@ -62,6 +62,8 @@ JOBS = {
     'guard-e64': ([GUARD64], None, 3, 1800, [('zeebra-guard-f', [1, 8], None), ('zeebra-guard-z0', [1, 8], None)]),
     # Read only if hours remain: conversion at D = 16,807.
     'conversion': ([POINT], [PT], 1, 2900, [('zeebra-point-f', [16, 32], None)]),
+    # Amendment A1: grobx alone at 32 workers, run with `--mode dev`, to say whether the mode moves its cell.
+    'grobx-mode': ([PLANTED], [M31, GF31], 3, 2100, [(G, [32], None)]),
 }
 
 

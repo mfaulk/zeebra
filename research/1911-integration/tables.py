@@ -174,7 +174,7 @@ def remainder_table(kept):
         for arm in (ZS, FS):
             k = kept.get((instance, arm, 32), [])
             terms = ' | '.join(med(k, f'remainder_stages.{t}') for t in TERMS)
-            print(f"| `{instance}` | {arm} | {len(k)} | {med(k)} | {med(k, 'remainder_stages.elimination_ns')} | {terms} |")
+            print(f"| `{instance}` | {arm} | {len(k)} | {med(k)} | {med(k, 'stages.elimination_ns')} | {terms} |")
     print('\n| Row | Pairs | Remainder, final ÷ Z0: median [95% interval] | Call, staged, final ÷ Z0 |')
     print('|---|--:|---|---|')
     for instance in rows:

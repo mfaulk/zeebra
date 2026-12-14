@@ -121,6 +121,25 @@ A cell that is not read is reported as *not read*. Nothing is estimated.
 - **Builds and tests come first.** The suites of §1.5 finish before the first job is submitted;
   nothing is compiled by this session while a job runs.
 
+### 1.6 Amendments
+
+An amendment is committed before the job it governs.
+
+- **A1, after job 1 (2026-12-14 20:40 UTC): grobx's 32-worker cell reads slower here than at
+  Z0, so one diagnostic job is added and both readings of the level tier are published.** In
+  job 1 (publication mode, the other CPUs idle) grobx's own clock at 32 workers is 13.4 s on
+  planted MQ-20 at 2³¹ − 1 and 10.6 s at GF(31), nine attempts each inside 11.8–13.4 s and
+  10.1–10.9 s. Package A read the same binary on the same inputs at 7.8 s and 5.6 s (three
+  attempts, dev mode, load on the other CPUs between 5 and 37). `zeebra-z0` reads the same in
+  both sessions (12.7 s and 19.5 s here, 13.1 s and 20.3 s there), so the difference is grobx's.
+  - **The tier is scored on the reading less favourable to Zeebra.** §1.3's paired figure is
+    published as declared. Beside it, `zeebra-f`'s median is divided by package A's grobx
+    median at Z0, across sessions, and the tier is *met* only if both are at most 1.25.
+  - **`grobx-mode`**: `grobx-gb` alone at 32 workers on the two rows, three repetitions, in
+    **dev mode**, about two minutes of child wall. It says whether the mode moves grobx's cell.
+    It is scored nowhere.
+  - The same two readings are published for every W cell against grobx at 32 workers.
+
 ### 1.5 The merged tree's tests
 
 Three flips landed in sequence with PR CI behind each. On the final tree, before any timing:

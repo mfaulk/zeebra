@@ -1,0 +1,79 @@
+# M43 I: integration tables (#1911)
+
+Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/research/m43-i-integration.md`](../../docs/research/m43-i-integration.md). `zeebra-f` is the final tree and `zeebra-z0` is Z0 `9b61b171`, both `--release`; grobx 0.202.1 `0ac297af`, msolve 0.11.0. The commit of the final tree is in the README beside this file.
+
+## 0. Jobs
+
+| Job | Label | Mode | Attempts | Complete | Flagged | Child wall (min) | Load on the other CPUs |
+|---|---|---|--:|--:|--:|--:|---|
+| `89ea8e592851` | m43-i-level | publication | 54 | 54 | 0 | 10.5 | 0.2–1.4 |
+
+Child wall in all: 0.17 hours.
+
+## 1. Cells
+
+Median library call in seconds over the kept attempts (kept / run); peak is the largest attempt's, GiB.
+
+| Row | Arm | 1 | 8 | 16 | 32 | Peak GiB |
+|---|---|--:|--:|--:|--:|--:|
+| `gf31/mq-dense-20-s20` | grobx-gb | – | – | – | 10.59 (9/9) | 0.29 |
+| `gf31/mq-dense-20-s20` | zeebra-f | – | – | – | 5.26 (9/9) | 0.90 |
+| `gf31/mq-dense-20-s20` | zeebra-z0 | – | – | – | 19.51 (9/9) | 0.87 |
+| `m31/mq-dense-20-s20` | grobx-gb | – | – | – | 13.36 (9/9) | 0.33 |
+| `m31/mq-dense-20-s20` | zeebra-f | – | – | – | 7.84 (9/9) | 1.55 |
+| `m31/mq-dense-20-s20` | zeebra-z0 | – | – | – | 12.74 (9/9) | 1.55 |
+
+## 2. S32: 32 workers over 8, paired by repetition
+
+| Row | zeebra-f (pairs) | zeebra-z0 (pairs) | grobx (pairs) | msolve (pairs) |
+|---|---|---|---|---|
+| `m31/mq-dense-20-s20` | not read | not read | not read | not read |
+| `gf31/mq-dense-20-s20` | not read | not read | not read | not read |
+| `babybear/mq-full-14-s0` | not read | not read | not read | not read |
+| `goldilocks/mq-full-13-s0` | not read | not read | not read | not read |
+| `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | not read | not read | not read | not read |
+| `babybear/bilinear-4x12-s1` | not read | not read | not read | not read |
+| `goldilocks/poseidon2-rf2-rp3-s0` | not read | not read | not read | not read |
+
+## 3. W at equal counts: Zeebra over the comparand, paired inside a job
+
+| Row | Comparand | zeebra-f at 8 (pairs) | zeebra-f at 32 (pairs) | zeebra-z0 at 32 (pairs) | Fastest ÷ fastest, medians (zeebra-f at, comparand at) |
+|---|---|---|---|---|---|
+| `m31/mq-dense-20-s20` | grobx | – | 0.592 [0.577, 0.632] (9) | 0.952 [0.939, 1.022] (9) | 0.59 (32, 32) |
+| `gf31/mq-dense-20-s20` | grobx | – | 0.491 [0.483, 0.526] (9) | 1.832 [1.791, 1.935] (9) | 0.50 (32, 32) |
+
+## 4. The final tree over Z0, paired by repetition
+
+| Row | Workers | Pairs | Call: median [95% interval] | min–max | Peak: median ratio | Peak: largest attempt ÷ Z0's cell | Peak final, Z0 (GiB) |
+|---|--:|--:|---|---|--:|--:|---|
+| `gf31/mq-dense-20-s20` | 32 | 9 | 0.270 [0.268, 0.272] | 0.268–0.274 | 1.008 | 1.031 | 0.88, 0.87 |
+| `m31/mq-dense-20-s20` | 32 | 9 | 0.617 [0.613, 0.621] | 0.610–0.635 | 1.002 | 1.003 | 1.55, 1.55 |
+
+## 5. The remainder at 32 workers (staged arms)
+
+| Row | Arm | Kept | Call | Elimination | Remainder | Selection | Pairs | Criteria | Extraction | Update |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+
+| Row | Pairs | Remainder, final ÷ Z0: median [95% interval] | Call, staged, final ÷ Z0 |
+|---|--:|---|---|
+
+## 6. Guards: M40's rows, final ÷ Z0
+
+| Row | Workers | Pairs | Call: median [95% interval] | min–max | Peak: median ratio | Peak: largest attempt ÷ Z0's cell | Peak final, Z0 (GiB) |
+|---|--:|--:|---|---|--:|--:|---|
+
+
+## 7. L's memory cell: planted MQ-20 at GF(31), 8 workers
+
+- zeebra-z0: 0 attempts, MiB: 
+- zeebra-f: 0 attempts, MiB: 
+
+## 8. Digests
+
+2 rows returned a digest; 2 returned one digest from every arm, count and repetition (msolve reports none).
+
+| Row | Digest | Arms |
+|---|---|---|
+| `gf31/mq-dense-20-s20` | `ad533735dd05288c` | grobx-gb, zeebra-f, zeebra-z0 |
+| `m31/mq-dense-20-s20` | `0446f60142894f71` | grobx-gb, zeebra-f, zeebra-z0 |
+
