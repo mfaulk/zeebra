@@ -74,3 +74,30 @@ Goldilocks RP2 (D = 2,401) returned basis SHA-256
 `c0479e569253e875a32d7a9a058ac7d90c0fa9114728467ac89541e3801cc363`.
 Both KoalaBear RP3 checks (D = 2,187) returned
 `96c8a33627c741d4f16ceaae0909f99f2ea82b8325058e70d0cd67b54df490c5`.
+
+## Singular differential
+
+Use the private `split_check` binary from the integrated build above and
+put `Singular` on PATH. Setting `ZEEBRA_SINGULAR_DIR` enables the
+[oracle](singular.rs). Use a new directory to retain the generated
+inputs. Without this setting the probe skips the external process.
+
+```sh
+mkdir "$scratch/oracle"
+ZEEBRA_SINGULAR_DIR="$scratch/oracle" "$bin/split_check" \
+    > "$scratch/checked.jsonl" 2> "$scratch/oracle.log"
+gzip -dc "$study/runs.jsonl.gz" | diff - "$scratch/checked.jsonl"
+test "$(grep -c ' verified ' "$scratch/oracle.log")" -eq 13
+Singular -q "$scratch/oracle/wdnr-4-10.sing"
+```
+
+Each file contains the original grevlex basis and the integrated lex
+answer over GF(65537). Singular computes a reduced basis directly from
+the source with `std`, `option(redSB)` and `lp` in variable order x1
+through x5. The check compares complete polynomials up to nonzero
+scaling and row order. Reducing the candidate first could hide a
+redundant row. Each reference row must match exactly once and the row
+counts must agree. The probe requires a successful exit, empty stderr
+and a single verification line with the expected quotient dimension
+and row count. Singular can report script errors on stdout even when
+it exits successfully.
