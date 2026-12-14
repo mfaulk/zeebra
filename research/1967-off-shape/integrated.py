@@ -21,7 +21,8 @@ s = s.replace('let (out, s) = split(basis, &options).unwrap();', '''
     let (out, report) = zeebra::grobner::fglm_to_lex_with_isolated_factors(
         basis, GREVLEX, &options, &zeebra::grobner::FglmControl::unlimited());
     assert_eq!(report.factors, isolated(basis).len());
-    let (out, s) = (out.unwrap(), report.core);''')
+    let (out, s) = (out.unwrap(), report.core);
+    singular_check(name, basis, &out, dimension);''')
 s = s.replace('    census("wd-4-8"', '''    guard(&wd);
     census("wd-4-8"''').replace('    census("cyclic-7"', '''    guard(&cyclic);
     census("cyclic-7"''')
@@ -42,6 +43,7 @@ fn guard<const N: usize>(basis: &[Poly<N>]) {
     assert_eq!(report.core.operators_built, stats.operators_built);
 }
 '''
+s += (here / 'singular.rs').read_text()
 lex = (root / 'examples/lex_pipeline.rs').read_text()
 start = lex.index('fn basis_m33<')
 (work / 'examples/split_check.rs').write_text(s + lex[start:lex.index('\n}', start)+2])
