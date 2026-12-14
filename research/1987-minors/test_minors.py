@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from affine import additional, certified_union, dropped_leads, restrictions
+from affine import additional, affine_span, certified_union, dropped_leads, restrictions
 from collect import EXTENSIONS, fixtures, parse
 from extension import packed_pivots, products
 from ks_blocks import resolve
@@ -164,6 +164,17 @@ class Census(unittest.TestCase):
             self.assertNotIn(2, expected)
             self.assertNotIn(4, expected)
             self.assertEqual(list(packed_pivots(columns, 11, table)), expected)
+
+    def test_binary_affine_spans(self):
+        for name, field in EXTENSIONS.items():
+            with gzip.open(Path(__file__).parent / 'traces' / f'{name}.json.gz') as stream:
+                data = json.load(stream)
+            pieces, drops, rank_sum, rank = affine_span(None, data, 3, field=field)
+            self.assertEqual((len(pieces), rank_sum, rank), (3, 2214, 2214))
+            k = data['k']
+            degrees = Counter((sum(e[:k]), sum(e[k:])) for terms in drops.values() for e in terms)
+            self.assertEqual(degrees, {(1, 6): 630})
+            self.assertEqual(list(additional(data, drops)), [])
 
     def test_extension_degree_bound(self):
         # k=2, l=1. Include signatures exactly at both shifted thresholds.
