@@ -15,11 +15,16 @@ def count(obj, key):
 
 
 def columns(stage, workers):
+    if not isinstance(stage["stage"], str) or not stage["stage"]:
+        raise ValueError("expected a stage name")
     wall = count(stage, "wall_ns")
     seats = wall * workers
     # A caller joining a full team overlaps the last worker's seat.
     spare = seats - wall - count(stage, "seated_ns")
-    join = count(stage, "join_wait_ns") + min(spare, 0)
+    join = count(stage, "join_wait_ns")
+    if join > wall:
+        raise ValueError("caller join exceeds stage wall")
+    join += min(spare, 0)
     if join < 0:
         raise ValueError("seated time exceeds capacity even after netting join")
     empty = max(spare, 0)
@@ -50,7 +55,8 @@ def account(row):
     if cpu is not None:
         count(row, "call_cpu_ns")
     charged = totals["busy_ns"] + totals["spinning_ns"]
-    return dict(id=row["id"], engine=row["engine"], team=workers, rep=row.get("rep"),
+    identity = {k: row[k] for k in ("job", "arm", "rep", "commit", "basis_sha256") if k in row}
+    return dict(id=row["id"], engine=row["engine"], team=workers, **identity,
                 call_cpu_ns=cpu, cpu_ratio=charged / cpu if cpu else None,
                 cpu_ok=100 * abs(charged - cpu) <= 2 * cpu if cpu else None,
                 totals=totals, stages=stages)

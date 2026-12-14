@@ -53,6 +53,25 @@ class TeamTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 account(row)
 
+    def test_threshold_and_join_overlap(self):
+        row = attempt()
+        idle = row["team_idle"]
+        row["call_cpu_ns"] = 100
+        row["team"] = idle["workers"] = 2
+        for busy, expected in [(97, False), (98, True), (102, True), (103, False)]:
+            # Two workers plus a caller joining for the full wall. Only the
+            # workers' barrier wait consumes seats, and it does not spin.
+            stage = dict.fromkeys(idle["stages"][0], 0)
+            stage.update(stage="test", wall_ns=60, seated_ns=120, join_wait_ns=60,
+                         busy_ns=busy, idle_ns=120 - busy, barrier_wait_ns=120 - busy)
+            idle.update(stages=[stage], wall_ns=60, busy_ns=busy, idle_ns=120 - busy, spinning_ns=0)
+            result = account(row)
+            self.assertIs(result["cpu_ok"], expected)
+            self.assertEqual(result["totals"]["waiting_ns"], 120 - busy)
+        stage["join_wait_ns"] -= 1
+        with self.assertRaises(ValueError):
+            account(row)
+
     def test_unavailable_cpu(self):
         for cpu in (None, 0):
             result = account(dict(attempt(), call_cpu_ns=cpu))
