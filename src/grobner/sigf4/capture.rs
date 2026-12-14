@@ -21,9 +21,9 @@ const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
 /// One-based elimination batches. A selected batch that never reaches a supported
 /// claim kernel produces no snapshot.
-pub trait CaptureSink: std::fmt::Debug + Send + Sync {
+pub trait CaptureSink {
     fn select(&self, batch: usize) -> bool;
-    fn save(&self, snapshot: Snapshot);
+    fn save(&mut self, snapshot: Snapshot);
 }
 
 /// Shifted signature and sparse row in increasing column order.
@@ -86,7 +86,7 @@ type Target<const N: usize, F> = (Signature<N>, Vec<(u32, F)>);
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn record<const N: usize, F: FiniteField>(
-    sink: &dyn CaptureSink,
+    sink: &mut dyn CaptureSink,
     batch: usize,
     workers: usize,
     band: bool,

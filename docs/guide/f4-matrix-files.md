@@ -153,8 +153,8 @@ per entry) by products. It excludes signatures, column labels and
 results. It cannot measure memory traffic or account for pivot reuse.
 Ratios are omitted for zero products.
 
-For a custom fixture, set `SigF4Options::capture` to an `Arc` implementing
-`grobner::signature_capture::CaptureSink` and use `sig_f4_observed` with
+For a custom fixture, return a `grobner::signature_capture::CaptureSink` from
+`SignatureBatchObserver::capture` and use `sig_f4_observed` with
 `parallel_cascade` enabled. The hook copies only selected completed
 claim kernels in grevlex on small and 31-bit lanes with
 `shared_lane_reducers` off. Its allocations are outside the live budget.

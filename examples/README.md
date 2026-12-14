@@ -39,6 +39,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 |---|---|
 | `r1cs_import` | Imports an R1CS constraint system as polynomials and reports its size. |
 | `f4_matrix_files` | Dumps, replays and exports (SMS) captured F4 matrices; see [`f4-matrix-files.md`](../docs/guide/f4-matrix-files.md). |
+| `signature_matrix` | Captures and verifies [signature claim matrices](../docs/guide/f4-matrix-files.md#signature-claim-matrices) on the small and 31-bit lanes. |
 | `f4_matrix_corpus` | Inspects, pins and verifies the live F4 matrix capture corpus. |
 
 ## Finite fields

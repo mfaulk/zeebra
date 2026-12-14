@@ -2,7 +2,6 @@
 use std::{
     fs::File,
     io::{BufReader, BufWriter, Read, Write},
-    sync::{Arc, Mutex},
 };
 use zeebra::{
     fields::{BabyBear, Zp2147483647, Zp31, Zp32003},
@@ -23,42 +22,43 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Debug)]
 struct Capture {
     batch: usize,
-    result: Mutex<Option<Snapshot>>,
+    result: Option<Snapshot>,
 }
 
 impl CaptureSink for Capture {
     fn select(&self, batch: usize) -> bool {
         batch == self.batch
     }
-    fn save(&self, s: Snapshot) {
-        *self.result.lock().unwrap() = Some(s)
+    fn save(&mut self, s: Snapshot) {
+        self.result = Some(s)
     }
 }
-impl SignatureBatchObserver for ArcObserver {
+impl SignatureBatchObserver for Capture {
+    fn capture(&mut self) -> Option<&mut dyn CaptureSink> {
+        Some(self)
+    }
+
     fn should_stop(&mut self, _: &SignatureBatch) -> bool {
-        self.0.result.lock().unwrap().is_some()
+        self.result.is_some()
     }
 }
-struct ArcObserver(Arc<Capture>);
 
 fn capture<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
     batch: usize,
 ) -> Result<Snapshot> {
-    let sink = Arc::new(Capture {
+    let mut sink = Capture {
         batch,
-        result: Mutex::new(None),
-    });
+        result: None,
+    };
     let mut options = SigF4Options::default();
     options.workers = 1;
     options.parallel_cascade = true;
     options.small_prime_lane = true;
     options.small_prime_lane_min_reuse = 0;
     options.prime31_lane_min_reuse = 0;
-    options.capture = Some(sink.clone());
-    let (result, _) = sig_f4_observed(system, ORDER, &options, &mut ArcObserver(sink.clone()));
-    let snapshot = sink.result.lock().unwrap().take();
-    snapshot.ok_or_else(|| {
+    let (result, _) = sig_f4_observed(system, ORDER, &options, &mut sink);
+    sink.result.ok_or_else(|| {
         format!(
             "no supported batch {batch}, engine error {:?}",
             result.err()

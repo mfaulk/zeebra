@@ -26,3 +26,24 @@ The acceptance test is a replay time within 5% of the recorded claim
 time on each pinned batch, after exact row verification. Compare the
 same band setting and worker count. A single laptop run does not
 establish that result. Keep generated files out of version control.
+
+## Local verification
+
+The [pins](pins.txt) cover the four BabyBear batches above and two
+smaller MQ-20 controls (batch 2, degree 3 on each lane). Captured at
+`22fb994f9f30fa3569ccb334506b72e2c949df77` on 2026-12-14 UTC, Apple M4 Pro,
+macOS 15.7.3 arm64, rustc 1.95.0, release with LTO off, one worker.
+See the [guide](../../docs/guide/f4-matrix-files.md#signature-claim-matrices)
+for the clock boundaries and file layout.
+
+```sh
+CARGO_PROFILE_RELEASE_LTO=false cargo build --release --locked --example signature_matrix
+python3 -B research/1952-signature-matrix/check.py "${CARGO_TARGET_DIR:-target}/release/examples/signature_matrix"
+```
+
+Each pin gives the case, one-based batch and SHA-256 of the entire
+versioned file except the final 12 bytes (elapsed seconds and nanoseconds).
+The checker regenerates one matrix at a time, verifies the fingerprint,
+then compares both the recorded schedule and single-row claims against
+the captured answers. Use `--case mq12` to limit the check. MinRank and
+degree-5/6 MQ-20 still need bench-host fingerprints.
