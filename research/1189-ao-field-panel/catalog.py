@@ -126,10 +126,11 @@ def build(args):
     ids = [r['id'] for r in out]
     assert len(ids) == len(set(ids)), 'duplicate record ids'
     text = '[\n' + ',\n'.join(json.dumps(r, sort_keys=True) for r in out) + '\n]\n'
-    Path(args.out).write_text(text)
     digests = {'catalog_sha256': hashlib.sha256(text.encode()).hexdigest(),
                'records': {r['id']: r['normalized_input_digest'] for r in out}}
-    (HERE / 'catalog-digests.json').write_text(json.dumps(digests, indent=1, sort_keys=True) + '\n')
+    if digests != json.loads((HERE / 'catalog-digests.json').read_text()):
+        raise SystemExit('rebuilt catalog differs from the frozen #1189 digests')
+    Path(args.out).write_text(text)
 
 
 def main():

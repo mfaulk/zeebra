@@ -57,3 +57,42 @@ cd tools/external/grobx-driver && CARGO_TARGET_DIR=<dir> RUSTC_WRAPPER='' RUSTFL
   and the fat-LTO release profile.
 - A grobx multi-worker arm: the pinned driver would need a revision that admits `workers > 1`.
 - grobx one-point: the driver has no point objective; the panel's point task is Zeebra-only.
+
+## Follow-up manifests for the four structured fields
+
+The owner removed permutation generators from #1189. [#1705](../1705-crypto-field-read/)
+measured grevlex for all 28 structured inputs with adaptive Zeebra at 1, 8 and 16 workers
+and grobx at 1 and 8. To compare at **1 and 16** on the same builds, use the archived
+#1705 binaries. The generator checks their full SHA-256 digests and the original catalog.
+Rebuilding the catalog now checks the frozen pins before writing the output.
+
+On the reserved host, set `W` to a scratch directory containing the rebuilt catalog,
+`Z` to M40 F's m34_matrix and `G` to M40 A's grobx 0.202.1 driver. From the repository root
+generate one manifest per task, without submitting any jobs.
+
+```sh
+D=research/1189-ao-field-panel
+python3 -B "$D/test_task_plan.py"
+for task in gb lex point; do
+  python3 -B "$D/task_plan.py" "$task" --catalog "$W/catalog.json" --inputs "$W/inputs" \
+    --zeebra "$Z" --grobx "$G" --agent "$(scripts/agent/zb-claim.sh id)" > "$W/$task.json" || exit 1
+done
+```
+
+| Task | Arms at each worker count | Attempts at 3 repetitions | Sum of attempt caps |
+|---|---|---:|---:|
+| gb | adaptive, grobx default and exact | 504 | 50.4 h |
+| lex | adaptive then FGLM, grobx default and exact in lex order | 504 | 50.4 h |
+| point | adaptive then FGLM and point search | 168 | 16.8 h |
+
+These are conservative budgets. Each attempt allows 300 s for computation, 30 s of
+wrapper headroom and 30 s of kill grace. Queue and mode waits are extra. The script
+uses the runner's validated expansion to price each job on stderr. For a first probe
+append `--id katsura-9@babybear --repetitions 1`. Repeat `--id` to split large jobs.
+
+The gb job repeats overlapping arms to keep comparisons within a session. Exact means
+`exact_reduction` as in #1705. Compare completed basis digests within an order and
+retain all stops. The pinned driver lacks a point objective, so point needs no
+`--grobx` and yields no cross-library ratio. Check returned coordinates against the
+original equations before counting a point. The pairing fields remain capability rows
+in the original study.
