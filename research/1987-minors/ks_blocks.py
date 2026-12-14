@@ -8,6 +8,10 @@ import tempfile
 
 import numpy as np
 
+MAX_ROWS = 10000  # pivot.rs input limit
+SAMPLE_ROWS = 8000
+MAX_SAMPLE_COLUMNS = 5000
+
 
 def decrease(h, group):
     return tuple(v - (j == group) for j, v in enumerate(h))
@@ -67,10 +71,16 @@ def block(binary, a, lm, y, h, minors, targets, order):
     g = len(h)
     rows = list(families(h, d, t))
     size = sum(prod(comb(m // g, n) for n in hist) for hist, _ in rows)
-    if size > 10000 and t > 9:
-        return set(), False
     if not size:
         return set(), True
+
+    complete = size <= MAX_ROWS
+    if not complete:
+        # Count the entire module block before allocating any power lists.
+        width = sum(prod(comb(t // g + v - 1, v) for v in decrease(h, j))
+                    for j in range(g) if h[j]) * (m // g)
+        if width > MAX_SAMPLE_COLUMNS:
+            return set(), False
 
     def key(term):
         return order(term[1]), term[0]
@@ -91,11 +101,8 @@ def block(binary, a, lm, y, h, minors, targets, order):
     lookup = {columns[term]: j for j, term in enumerate(terms)}
     # A pivot in a subset of cofactor rows witnesses membership in the
     # full span. A missing pivot in such a projection is inconclusive.
-    complete = size <= 10000
-    if not complete and len(terms) > 5000:
-        return set(), False
     if not complete:
-        sample = np.random.default_rng(1987).choice(size, 8000, replace=False)
+        sample = np.random.default_rng(1987).choice(size, SAMPLE_ROWS, replace=False)
         sample.sort()
     matrix = np.zeros((len(terms), size if complete else len(sample)), dtype=np.uint8)
     offset = 0
@@ -151,4 +158,5 @@ def resolve(binary, a, lm, y, groups, targets, order):
         for j, term in queries.items():
             if complete or term in pivots:
                 decisions[j] = 'hit' if term in pivots else 'miss'
+    minors.cache_clear()
     return decisions

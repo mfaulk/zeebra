@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -63,6 +64,12 @@ class Census(unittest.TestCase):
                     row = (row - row[col] * expected[col]) % 31
         got = resolve(binary, a, lm, y, 2, dict(enumerate(terms)), order)
         self.assertEqual(got, {i: 'hit' if i in expected else 'miss' for i in range(len(terms))})
+
+        with patch('ks_blocks.MAX_ROWS', 1), patch('ks_blocks.SAMPLE_ROWS', 1):
+            partial = resolve(binary, a, lm, y, 2, dict(enumerate(terms)), order)
+        self.assertLess(len(partial), len(got))
+        self.assertIn('hit', partial.values())
+        self.assertTrue(partial.items() <= got.items())
 
     def test_rank_profile(self):
         # Cancellation of two equal leads exposes the third column.
