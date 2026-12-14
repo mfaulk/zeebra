@@ -1,7 +1,7 @@
 //! #1987. prepare.py appends the unchanged #1850 generators.
 use rand::{rngs::StdRng, RngCore, SeedableRng};
 use zeebra::{
-    fields::{KnownOrder, Zp31 as F},
+    fields::{BinaryFieldElement, Gf256Mq, KnownOrder, Zp31 as F},
     grobner::{
         benchmark_systems::{bilinear, BilinearSpec},
         sigf4::{sig_f4_reported, SigF4Options},
@@ -9,7 +9,7 @@ use zeebra::{
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
-fn run<const N: usize>(system: Vec<MultivariatePolynomial<N, F>>, k: usize) {
+fn run<const N: usize, K: FiniteField>(system: Vec<MultivariatePolynomial<N, K>>, k: usize) {
     println!("input {N} {k}");
     for p in &system {
         println!("poly");
@@ -55,6 +55,15 @@ fn main() {
         "6x6-a" | "6x6-h" => balanced::<12>(6, affine),
         "7x7-a" | "7x7-h" => balanced::<14>(7, affine),
         "4x12-a" | "4x12-h" => balanced::<16>(4, affine),
+        "ks-m6-n6-k5-r3-s1-gf16" => {
+            run(
+                kipnis_shamir::<14, BinaryFieldElement<0b1_0011>>(6, 6, 5, 3, 1).0,
+                5,
+            );
+        }
+        "ks-m6-n6-k5-r3-s1-gf256" => {
+            run(kipnis_shamir::<14, Gf256Mq>(6, 6, 5, 3, 1).0, 5);
+        }
         "mq" => run(dense_mq::<10, F>(20, 1).0, 5),
         _ => {
             let v: Vec<usize> = name

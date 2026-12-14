@@ -6,6 +6,7 @@ import tempfile
 
 import numpy as np
 
+from collect import EXTENSIONS
 from ks_blocks import resolve
 
 
@@ -99,9 +100,25 @@ def pivots(binary, a, y, lm, targets):
     return {terms[int(j)] for j in ids.split()}
 
 
+def extension_screen(data):
+    """Only rule out full-degree augmented cofactors. No GF(31) arithmetic."""
+    k, l = data['k'], data['n'] - data['k']
+    for f in data['system']:
+        degrees = {(sum(e[:k]), sum(e[k:])) for _, e in f}
+        if (1, 1) not in degrees or not degrees <= {(1, 1), (1, 0), (0, 1), (0, 0)}:
+            raise ValueError('expected affine bilinear inputs with bilinear leads')
+    # A k+1 column determinant in y gains one y in the signature shift.
+    return ['unresolved' if sum(e[k:]) >= k + 2 or sum(e[:k]) >= l + 2 else 'miss'
+            for _, _, e in data['zeros']]
+
+
 def classify(binary, name, data):
     """Return one of hit, miss, unresolved for every settled zero."""
     zeros = data['zeros']
+    if data.get('field', 'gf31') != EXTENSIONS.get(name, 'gf31'):
+        raise ValueError('fixture and trace field disagree')
+    if name in EXTENSIONS:
+        return extension_screen(data)
     if name == 'mq':
         k = data['k']
         assert any(max(sum(e[:k]), sum(e[k:])) > 1 for f in data['system'] for _, e in f)
