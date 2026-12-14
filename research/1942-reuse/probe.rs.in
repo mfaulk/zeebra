@@ -1,0 +1,116 @@
+use crate::util::Json;
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+#[derive(Default)]
+struct Scope {
+    // Exact keys, never Monomial (its Hash implementation calls us).
+    seen: HashMap<Box<[u32]>, (usize, usize)>,
+    calls: usize,
+    hits: usize,
+    distinct: usize,
+    old: usize,
+}
+
+impl Scope {
+    fn record(&mut self, exponents: &[u32], batch: usize) {
+        self.calls += 1;
+        match self.seen.get_mut(exponents) {
+            Some((first, last)) => {
+                if *first < batch {
+                    self.hits += 1;
+                }
+                if *last < batch {
+                    self.old += 1;
+                    self.distinct += 1;
+                    *last = batch;
+                }
+            }
+            None => {
+                self.distinct += 1;
+                self.seen.insert(exponents.into(), (batch, batch));
+            }
+        }
+    }
+
+    fn finish(&mut self, n: usize) -> Json {
+        let summary = Json::object([
+            ("calls", Json::size(self.calls)),
+            ("bytes", Json::size(self.calls * n * 4)),
+            ("hits", Json::size(self.hits)),
+            ("distinct", Json::size(self.distinct)),
+            ("old", Json::size(self.old)),
+            ("retained", Json::size(self.seen.len())),
+        ]);
+        self.calls = 0;
+        self.hits = 0;
+        self.distinct = 0;
+        self.old = 0;
+        summary
+    }
+}
+
+#[derive(Default)]
+struct Census {
+    active: bool,
+    symbolic: bool,
+    n: usize,
+    degree: u64,
+    batches: Vec<Json>,
+    all: Scope,
+    preprocessing: Scope,
+}
+
+static DATA: Mutex<Option<Census>> = Mutex::new(None);
+
+pub struct Batch;
+
+pub fn begin(n: usize, degree: u64) -> Batch {
+    let mut state = DATA.lock().unwrap();
+    let data = state.get_or_insert_with(Census::default);
+    assert!(!data.active);
+    data.active = true;
+    data.n = n;
+    data.degree = degree;
+    Batch
+}
+
+pub fn symbolic(on: bool) {
+    let mut state = DATA.lock().unwrap();
+    let data = state.as_mut().unwrap();
+    assert!(data.active && data.symbolic != on);
+    data.symbolic = on;
+}
+
+pub fn record(e: &[u32]) {
+    let mut state = DATA.lock().unwrap();
+    if let Some(data) = state.as_mut().filter(|data| data.active) {
+        assert_eq!(data.n, e.len());
+        let batch = data.batches.len();
+        data.all.record(e, batch);
+        if data.symbolic {
+            data.preprocessing.record(e, batch);
+        }
+    }
+}
+
+impl Drop for Batch {
+    fn drop(&mut self) {
+        let mut state = DATA.lock().unwrap();
+        let data = state.as_mut().unwrap();
+        assert!(!data.symbolic);
+        data.active = false;
+        data.batches.push(Json::object([
+            ("degree", Json::int(data.degree)),
+            ("all", data.all.finish(data.n)),
+            ("symbolic", data.preprocessing.finish(data.n)),
+        ]));
+    }
+}
+
+pub fn report(expected: usize) -> Json {
+    let data = DATA.lock().unwrap().take().unwrap();
+    assert!(!data.active);
+    assert_eq!(data.batches.len(), expected);
+    Json::Array(data.batches)
+}
