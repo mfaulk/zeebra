@@ -206,7 +206,7 @@ pub(super) fn convert_reported<const N: usize, F: FiniteField>(
 }
 
 /// The conversion, leaving in `statistics` what each stage that ran did.
-fn convert<const N: usize, F: FiniteField>(
+pub(super) fn convert<const N: usize, F: FiniteField>(
     source_basis: &[MultivariatePolynomial<N, F>],
     source_order: MonomialOrder,
     options: &FglmOptions,

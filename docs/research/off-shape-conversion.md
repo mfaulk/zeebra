@@ -3,7 +3,7 @@
 **Verdict:** pending — an exact split clears both large correctness checks without
 a classical walk. Keep it experimental until the pinned comparison.
 
-**Measured at:** counts only, Zeebra `34b33358` with the standalone probe in
+**Measured at:** counts only, Zeebra `829f86c8` for the integrated checks (2026-12-14) and `34b33358` with the standalone probe in
 `44dcc5cb`, Apple M4 Pro, macOS arm64, 2026-12-13. [Records and replay](../../research/1967-off-shape/README.md).
 
 ## Why these two failures admit a shortcut
@@ -106,11 +106,42 @@ accumulation of the relations. Both full lex digests match the archived
 element for element, as did the five-variable [powers](block-krylov-conversion.md)
 control. Changing a chain tail to mention y blocked every split.
 
+## Integrated conversion
+
+The experimental [entry point](../../src/grobner/fglm/isolated.rs)
+`fglm_to_lex_with_isolated_factors` takes the usual options and control.
+It accepts the same source Gröbner basis precondition as ordinary conversion.
+It only detaches a monic nonlinear univariate polynomial when its variable
+appears in no other term of another polynomial. The projection variable stays.
+A constant row conservatively sends the whole basis to ordinary conversion.
+
+The unmodified relations are a Gröbner basis in the remaining variables.
+Indeed, a leading monomial in that subring must be divisible by one of their
+leaders because no detached leader can divide it. Replacing each factor by
+its variable therefore leaves a Gröbner basis. The reduced core output has
+a single linear relation for each such variable. No other term contains it.
+Restoring the original monic relations preserves reducedness, and every
+new cross pair has coprime leaders.
+
+There is one conversion and one deadline, including when scalar conversion
+falls back to the classical walk. The control checks cancellation and
+resident memory during preparation and restoration too. On a split the
+temporary source copies the remaining relations. Core statistics exclude
+this copy and the outer work. The dimension limit on the walk still applies
+to the quotient actually converted. A core failure returns an error without
+retrying the larger quotient.
+
+The [integrated checks](../../research/1967-off-shape/README.md#integrated-conversion)
+reproduced the full archived JSONL, including both dimension-20,000 lex
+digests. On wd-4-8 and cyclic-7 the opt-in found no factors and matched the
+ordinary route, fallback, work counts and basis. Peak simultaneous closures
+varied with scheduling and are excluded from that comparison. On both
+[Poseidon2 controls](parked-wiedemann.md) adaptive conversion still used
+Wiedemann without fallback. No factor was detached and each lex basis
+matched ordinary conversion element for element.
+
 The [closed degree 203 on cyclic-7](adaptive-conversion-features.md) still
-leaves a coupled problem. Neither this probe nor the census changes routing.
-The [Poseidon2 controls](parked-wiedemann.md) were not rerun. Before any
-adoption, test them and wd-4-8 under an integrated opt-in, account for the
-split under the same deadline and memory ceiling, and compare the full
-verified conversions against pinned grobx on the bench host. Require both
-large rows below 3× grobx. Include direct lex as a control given #1039's
-results. No general change to the classical dimension cap follows here.
+leaves a coupled problem. Before adoption compare the complete verified
+conversions against pinned grobx and direct lex on the bench host. Require
+both large rows below 3× grobx. These checks establish no timing result
+and change no default or general dimension cap.
