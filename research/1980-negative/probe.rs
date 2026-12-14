@@ -88,7 +88,7 @@ fn main() {
     if name == "check" {
         for (id, polynomial, answer) in [
             ("extension", "x^2+1", "none"),
-            ("repeated", "(x-3)^2", "point"),
+            ("repeated", "x^2-6*x+9", "point"),
             ("unit", "1", "unit"),
         ] {
             let system = vec![Poly::<1, Zp31>::parse(polynomial, ["x"]).unwrap()];
