@@ -104,6 +104,22 @@ class Census(unittest.TestCase):
         self.assertIn('hit', partial.values())
         self.assertTrue(partial.items() <= got.items())
 
+    def test_oversized_block_retains_early_queries(self):
+        # Three linear forms give three cofactor rows. In the first
+        # power the columns at indices 2 and 1 span the column at 0.
+        a = np.array([[[1, 0], [1, 1], [1, 2]]], dtype=np.int32)
+        lm = [(1, 1, 0)] * 3
+        y = range(1, 3)
+        targets = {0: (2, (1, 2, 0)), 1: (0, (1, 2, 0)), 2: (2, (1, 1, 1))}
+        full = resolve(binary, a, lm, y, 1, targets, order)
+        self.assertEqual(full, {0: 'hit', 1: 'miss', 2: 'hit'})
+        with patch('ks_blocks.MAX_ROWS', 2), patch('ks_blocks.SAMPLE_ROWS', 3), \
+                patch('ks_blocks.MAX_SAMPLE_COLUMNS', 3):
+            # The non-query at index 1 must still participate. A later
+            # hit and a sampled non-pivot both remain undecided.
+            self.assertEqual(resolve(binary, a, lm, y, 1, targets, order), {0: 'hit'})
+            self.assertEqual(resolve(None, a, lm, y, 1, {2: targets[2]}, order), {})
+
     def test_rank_profile(self):
         # Cancellation of two equal leads exposes the third column.
         columns = bytes([2, 3, 4, 6, 5, 7, 0, 0])
