@@ -10,8 +10,9 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `a027fd7a1b91` | m43-i-stages | publication | 12 | 12 | 0 | 2.3 | 0.1–0.6 |
 | `26fdca12b8a0` | m43-i-grobx-mode | dev | 6 | 6 | 0 | 1.2 | 0.1–0.6 |
 | `2979722ad821` | m43-i-l-memory | publication | 18 | 18 | 0 | 10.4 | 0.2–0.7 |
+| `6d77c1630052` | m43-i-level-heldout | publication | 27 | 27 | 0 | 5.4 | 0.1–1.0 |
 
-Child wall in all: 0.41 hours.
+Child wall in all: 0.50 hours.
 
 ## 1. Cells
 
@@ -19,6 +20,9 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 | Row | Arm | 1 | 8 | 16 | 32 | Peak GiB |
 |---|---|--:|--:|--:|--:|--:|
+| `gf31/mq-dense-20-s1020` | grobx-gb | – | – | – | 10.57 (9/9) | 0.29 |
+| `gf31/mq-dense-20-s1020` | zeebra-f | – | – | – | 5.29 (9/9) | 0.88 |
+| `gf31/mq-dense-20-s1020` | zeebra-z0 | – | – | – | 19.36 (9/9) | 0.87 |
 | `gf31/mq-dense-20-s20` | grobx-gb | – | – | – | 10.64 (12/12) | 0.29 |
 | `gf31/mq-dense-20-s20` | zeebra-f | – | 12.63 (9/9) | – | 5.26 (9/9) | 0.90 |
 | `gf31/mq-dense-20-s20` | zeebra-f-stages | – | – | – | 5.44 (3/3) | 0.90 |
@@ -48,11 +52,13 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 |---|---|---|---|---|---|
 | `m31/mq-dense-20-s20` | grobx | – | 0.592 [0.577, 0.632] (9) | 0.952 [0.939, 1.022] (9) | 0.59 (32, 32) |
 | `gf31/mq-dense-20-s20` | grobx | – | 0.491 [0.483, 0.526] (9) | 1.832 [1.791, 1.935] (9) | 0.49 (32, 32) |
+| `gf31/mq-dense-20-s1020` | grobx | – | 0.497 [0.437, 0.520] (9) | 1.846 [1.605, 1.869] (9) | 0.50 (32, 32) |
 
 ## 4. The final tree over Z0, paired by repetition
 
 | Row | Workers | Pairs | Call: median [95% interval] | min–max | Peak: median ratio | Peak: largest attempt ÷ Z0's cell | Peak final, Z0 (GiB) |
 |---|--:|--:|---|---|--:|--:|---|
+| `gf31/mq-dense-20-s1020` | 32 | 9 | 0.273 [0.269, 0.278] | 0.269–0.280 | 1.031 | 1.032 | 0.88, 0.85 |
 | `gf31/mq-dense-20-s20` | 8 | 9 | 0.224 [0.224, 0.225] | 0.224–0.225 | 1.006 | 1.117 | 0.70, 0.69 |
 | `gf31/mq-dense-20-s20` | 32 | 9 | 0.270 [0.268, 0.272] | 0.268–0.274 | 1.008 | 1.031 | 0.88, 0.87 |
 | `m31/mq-dense-20-s20` | 32 | 9 | 0.617 [0.613, 0.621] | 0.610–0.635 | 1.002 | 1.003 | 1.55, 1.55 |
@@ -84,10 +90,11 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 ## 8. Digests
 
-2 rows returned a digest; 2 returned one digest from every arm, count and repetition (msolve reports none).
+3 rows returned a digest; 3 returned one digest from every arm, count and repetition (msolve reports none).
 
 | Row | Digest | Arms |
 |---|---|---|
+| `gf31/mq-dense-20-s1020` | `ec3e8a59f2cbe553` | grobx-gb, zeebra-f, zeebra-z0 |
 | `gf31/mq-dense-20-s20` | `ad533735dd05288c` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
 | `m31/mq-dense-20-s20` | `0446f60142894f71` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
 
