@@ -1,0 +1,28 @@
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+pub static PACKED: AtomicUsize = AtomicUsize::new(0);
+pub static SPILLED: AtomicUsize = AtomicUsize::new(0);
+
+struct Keys<const N: usize> {
+    full: MonomialMap<N, MonomialHandle>,
+    words: std::collections::HashMap<u64, MonomialHandle, crate::poly::BuildMonomialHasher>,
+    width: usize,
+}
+
+impl<const N: usize> Keys<N> {
+    fn new() -> Self {
+        let width = match std::env::var("KEYS").unwrap().as_str() {
+            "stock" => 0,
+            "guard" => (64 / N.max(1)).min(33),
+            "tiny" => 2,
+            _ => panic!("unknown arm"),
+        };
+        Self { full: Default::default(), words: Default::default(), width }
+    }
+}
+
+impl<const N: usize> Drop for Keys<N> {
+    fn drop(&mut self) {
+        PACKED.fetch_add(self.words.len(), Relaxed);
+        SPILLED.fetch_add(self.full.len(), Relaxed);
+    }
+}
