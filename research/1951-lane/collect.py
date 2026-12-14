@@ -30,6 +30,9 @@ def run(case, rep, arm):
     if p.returncode:
         raise RuntimeError((name, arm, p.stderr[-1000:], p.stdout[-500:]))
     reply = json.loads(p.stdout)
+    if (reply['team'] != 1 or reply['id'] != name
+            or reply['digest'] != case['normalized_input_digest']):
+        raise ValueError((name, reply['team']))
     digest = reply['basis_sha256']
     if not digest or digest != digests.setdefault(name, digest):
         raise ValueError((name, digest, digests[name]))
@@ -37,8 +40,9 @@ def run(case, rep, arm):
               if line.startswith('REPLAY ')]
     print(json.dumps(dict(name=name, rep=rep, arm=arm, digest=digest,
                           input=case['normalized_input_digest'], replay=probes,
+                          route=reply['route'], band=reply['band_rows'],
                           ns=reply['call_ns'], elimination=reply['stages']['elimination_ns'],
-                          rss=reply['call_peak_rss_bytes'])), flush=True)
+                          columns=reply['max_matrix_columns'])), flush=True)
 
 
 for case in cases[:4]:
