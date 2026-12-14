@@ -15,13 +15,18 @@ from report import pct
 HERE = Path(__file__).resolve().parent
 
 
-def restrictions(m, groups, r, d):
+def restrictions(m, groups, r, d, *, extension=False):
     """Use every largest fitting set of whole kernel columns."""
     for count in range(groups, 0, -1):
         equations = count * (m // groups)
         if equations <= d:
             break
-        if comb(equations, d+1) > 10000:
+        rows = comb(equations, d+1)
+        if rows > (1024 if extension else 32000):  # packed_pivots or pivot.rs
+            continue
+        # GF(31) streams one byte per entry through a temporary file.
+        columns = equations * comb(count*r+d, d)
+        if not extension and rows * columns > 1_400_000_000:
             continue
         # Include the homogenizing variable and intermediate minor arrays.
         if any(comb(equations, j) * comb(count*r+j, j) > 40_000_000
@@ -69,7 +74,7 @@ def affine_span(binary, data, groups, *, field='gf31'):
             if i % groups != v % groups:
                 assert not a[:, i, v].any()
 
-    pieces = restrictions(m, groups, len(y) // groups, d)
+    pieces = restrictions(m, groups, len(y) // groups, d, extension=table is not None)
 
     def evaluate(piece):
         indices = [i for i in range(m) if i % groups in piece]

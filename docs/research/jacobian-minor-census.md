@@ -6,9 +6,9 @@ A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
-The GF(31) affine analysis uses `cf8571e3` for constant combinations and
+The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples.
-The joint rank check uses `287ac002`.
+The joint rank check introduced at `287ac002` also runs at `65e25817`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only), with affine
 elimination at `73061eeb`.
 
@@ -232,11 +232,11 @@ reduction. It also checks that sampling returns only correct decisions.
 
 ## Additional affine signatures below the degree thresholds
 
-Retaining lower terms confirms **553 additional zero rows** across five
+Retaining lower terms confirms **799 additional zero rows** across seven
 of the eleven GF(31) KS inputs. The largest gain is 2.36 percentage
 points of total coefficient products. The same four inputs clear 20%.
 The [additional counts by degree](../../research/1987-minors/affine.md)
-give all thirteen KS fixtures, including the eight without new matches.
+give all thirteen KS fixtures, including the six without new matches.
 
 | KS input (seed 1) | Additional hits | Additional product share | Combined hits | Combined product share |
 |---|---:|---:|---:|---:|
@@ -244,7 +244,9 @@ give all thirteen KS fixtures, including the eight without new matches.
 | m5-n5-k4-r3 | 15 | 1.31% | 54 | 9.74% |
 | m7-n7-k4-r4 | 125 | 1.62% | 674 | 28.10% |
 | m7-n7-k4-r5 | 140 | 1.31% | 1,418 | 33.42% |
+| m8-n6-k5-r3 | 90 | 2.31% | 546 | 6.41% |
 | m8-n8-k4-r6 | 266 | 0.98% | 4,507 | 46.41% |
+| m8-n8-k5-r4 | 156 | 0.16% | 3,124 | 49.93% |
 
 For the x Jacobian, keep the augmented column and replace every constant
 entry term by that constant times a new variable. Expand determinants as
@@ -256,9 +258,21 @@ witnesses a genuine affine relation whose top degree vanished.
 
 Use all equations when possible. Otherwise take every largest fitting set
 of whole kernel columns and the equations belonging to those columns.
-Each set must fit 10,000 cofactor rows and 40 million entries in each
-determinant array, including intermediate degrees. A relation on a subset
-extends by zero on other equations. Preserving the original order of
+Each determinant array must fit 40 million entries, including at
+intermediate degrees. The binary extension helper accepts 1,024 rows.
+Over GF(31), the limits are 32,000 rows and 1.4 GB for the temporary
+file. With m equations and t active y variables, the file holds
+C(m, d+1) rows by m × C(t+d, d) columns at one byte per entry.
+
+For m8-n6-k5-r3 and m8-n8-k5-r4, a pair of kernel columns gives
+16 equations and C(16, 7) = 11,440 rows. This exceeded the earlier
+10,000-row cutoff. Even the wider of the two fits the limits with
+48,048 columns and 24,048,024 entries in the final determinant array.
+These pairs add 246 matches beyond the single-column calculation.
+On m8-n6-k5-r3 they account for 123,591 products. On m8-n8-k5-r4
+they account for 47,055,980 products, including 44,065,294 at degree six.
+
+A relation on a subset extends by zero on other equations. Preserving the original order of
 equations and variables keeps the signature comparison unchanged.
 
 Count a settled zero once if a dropped lead divides its signature at the
@@ -272,12 +286,19 @@ leading terms.
 ### Can cancellations across the selected sets expose more signatures?
 
 No additional leading terms arise on the nine inputs with more than
-one set. Eight have disjoint pivot sets. On m7-n7-k4-r4 seed 1, the
+one set. Six have disjoint pivot sets. On m7-n7-k4-r4 seed 1, the
 individual ranks sum to 8,271. The three pairs of sets each share one
 kernel column with seven equations. Its six-equation cofactor subsets
 account for seven common pivots per pair. The [joint rank](../../research/1987-minors/affine.md#joint-spans-for-fixtures-with-multiple-sets)
-is 8,250. The 553 additional matches above therefore stand after allowing
-constant combinations between sets.
+is 8,250.
+
+On the two eight-row inputs, each singleton contributes eight pivots
+and appears in every pair containing its kernel column. With g kernel
+columns each singleton is counted g−1 times in the sum of ranks, giving
+8g(g−2) redundant pivots. For m8-n6-k5-r3 the rank drops by 24 from
+13,452 to 13,428. For m8-n8-k5-r4 it drops by 64 from 51,576 to 51,512.
+The 799 additional matches therefore stand after allowing constant
+combinations between sets.
 
 The check adds one set at a time. Let U be the previous span and V the
 new one. Every pivot of their intersection must appear in both pivot
