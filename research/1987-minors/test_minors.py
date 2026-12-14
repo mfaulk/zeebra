@@ -1,4 +1,5 @@
 """Run with python3 -B test_minors.py /path/to/pivot."""
+from collections import Counter
 import gzip
 from itertools import combinations, combinations_with_replacement, permutations, product
 import json
@@ -13,11 +14,51 @@ import numpy as np
 from affine import additional, dropped_leads, restrictions
 from collect import EXTENSIONS, fixtures, parse
 from ks_blocks import resolve
-from minors import classify, determinants, matrix, order
+from minors import classify, determinants, leads, matrix, order
+from multiples import span
 from report import counts
 
 
 class Census(unittest.TestCase):
+    def test_affine_multiples_against_direct_expansion(self):
+        # Expand all 2x2 determinants directly, then multiply in all
+        # three variables together. The probe separates the two blocks.
+        forms = [([1, 0, 1], [0, 0, 1]), ([0, 1, 0], [0, 0, 1]),
+                 ([1, 1, 0], [0, 0, 1]), ([1, 0, 0], [1, 1, 1])]
+        units = [(0, 1, 0), (0, 0, 1), (0, 0, 0)]
+        system = [[[c, [1-j, y, z]] for j, form in enumerate(pair)
+                   for c, (_, y, z) in zip(form, units) if c] for pair in forms]
+        lm = leads(system)
+        expected = {}
+        basis = {}
+        for degree in range(3):
+            for factor in combinations_with_replacement(range(3), degree):
+                for subset in combinations(range(4), 3):
+                    row = Counter()
+                    for j, i in enumerate(subset):
+                        u, v = subset[:j] + subset[j+1:]
+                        for a, b in product(range(3), repeat=2):
+                            c = (forms[u][0][a] * forms[v][1][b]
+                                 - forms[u][1][a] * forms[v][0][b])
+                            e = tuple(lm[i][w] + units[a][w] + units[b][w]
+                                      + factor.count(w) for w in range(3))
+                            row[i, e] += (-1)**j * c
+                    while True:
+                        row = Counter({k: v % 31 for k, v in row.items() if v % 31})
+                        if not row:
+                            break
+                        lead = max(row, key=lambda q: (order(q[1]), q[0]))
+                        if lead not in basis:
+                            basis[lead] = row
+                            expected[lead] = degree + 4
+                            break
+                        scale = row[lead] * pow(basis[lead][lead], -1, 31)
+                        for key, value in basis[lead].items():
+                            row[key] -= scale * value
+        got, _ = span(binary, dict(n=3, k=1, system=system), True, 6)
+        self.assertEqual(got, expected)
+        self.assertTrue(any(sum(e) < bound for (_, e), bound in got.items()))
+
     def test_affine_dropped_lead(self):
         # For xy+1, xz+1, x(y+z)+1 the signed cofactors are -y, z, y-z.
         # The first and third shifted leads tie at xy². Index 2 wins.
