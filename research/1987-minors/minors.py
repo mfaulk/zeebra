@@ -27,19 +27,21 @@ def leads(system):
     return result
 
 
-def matrix(data, left, affine):
-    """Linear part in the opposite block, including the affine column."""
+def matrix(data, left, affine, *, homogenize=False):
+    """Append a homogenizing variable for the constant parts if requested."""
+    if homogenize and not affine:
+        raise ValueError('expected an affine input')
     k, n = data['k'], data['n']
     x, y = range(k), range(k, n)
     if not left:
         x, y = y, x
-    a = np.zeros((len(x) + affine, len(data['system']), len(y)), dtype=np.int32)
+    a = np.zeros((len(x) + affine, len(data['system']), len(y) + homogenize), dtype=np.int32)
     for i, f in enumerate(data['system']):
         for c, e in f:
             u, v = e[x.start:x.stop], e[y.start:y.stop]
             assert int(not affine) <= sum(u) <= 1 and int(not affine) <= sum(v) <= 1
-            if sum(v):
-                a[u.index(1) if sum(u) else -1, i, v.index(1)] = c
+            if sum(v) or homogenize:
+                a[u.index(1) if sum(u) else -1, i, v.index(1) if sum(v) else -1] = c
     return a, y
 
 
@@ -66,7 +68,7 @@ def determinants(a):
     return rows, powers, values
 
 
-def pivots(binary, a, y, lm, targets):
+def pivots(binary, a, y, lm, targets=None):
     d, m, _ = a.shape
     rows, powers, values = determinants(a)
     subsets = list(combinations(range(m), d + 1))
@@ -79,15 +81,16 @@ def pivots(binary, a, y, lm, targets):
 
     # Only columns down through the last queried term can affect its pivot.
     key = lambda term: (order(term[1]), term[0])
-    floor = min(map(key, targets))
+    floor = min(map(key, targets)) if targets is not None else None
     columns = {}
     for power, col in powers.items():
         for i, lead in enumerate(lm):
             e = list(lead)
             for v in power:
-                e[y[v]] += 1
+                if v < len(y):  # dehomogenize the optional last variable
+                    e[y[v]] += 1
             term = (i, tuple(e))
-            if key(term) >= floor:
+            if floor is None or key(term) >= floor:
                 columns[term] = col
     terms = sorted(columns, key=key, reverse=True)
     with tempfile.TemporaryFile() as stream:

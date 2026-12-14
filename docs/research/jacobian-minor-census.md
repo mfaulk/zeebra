@@ -6,6 +6,7 @@ A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `2993c9f3`.
+The additional GF(31) affine analysis uses `cf8571e3`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only).
 
 [Per-degree tables and totals](../../research/1987-minors/tables.md) ·
@@ -72,7 +73,7 @@ b+1 columns, including the coefficient of the homogenizing variable.
 Ordinary derivative minors can leave a nonzero residual on c. For example,
 the relation (z, −y) on the x derivatives of xy+1 and xz leaves z.
 The augmented determinants give identities even after setting the
-homogenizing variables to one. The code keeps only their highest possible
+homogenizing variables to one. The initial screen keeps only their highest possible
 degree d = b+1 in y by taking the linear parts of the matrix entries.
 Every surviving leading term lifts to an actual affine relation since the
 discarded parts have strictly lower degree and every input lead has
@@ -162,6 +163,46 @@ The test suite compares the grouped and ungrouped answers on the m5-n5-k4-r3
 trace at the original degrees. A separate toy case expands 2×2 determinants,
 forms every linear multiple and compares all module terms with direct row
 reduction. It also checks that sampling returns only correct decisions.
+
+## Additional affine signatures below the degree thresholds
+
+Retaining lower terms confirms **553 additional zero rows** across five
+of the eleven GF(31) KS inputs. The largest gain is 2.36 percentage
+points of total coefficient products. The same four inputs clear 20%.
+The [additional counts by degree](../../research/1987-minors/affine.md)
+give every fixture, including the six without new matches.
+
+| KS input (seed 1) | Additional hits | Additional product share | Combined hits | Combined product share |
+|---|---:|---:|---:|---:|
+| m4-n4-k4-r2 | 7 | 2.36% | 12 | 9.32% |
+| m5-n5-k4-r3 | 15 | 1.31% | 54 | 9.74% |
+| m7-n7-k4-r4 | 125 | 1.62% | 674 | 28.10% |
+| m7-n7-k4-r5 | 140 | 1.31% | 1,418 | 33.42% |
+| m8-n8-k4-r6 | 266 | 0.98% | 4,294 | 45.07% |
+
+For the x Jacobian, keep the augmented column and replace every constant
+entry term by that constant times a new variable. Expand determinants as
+before. Each monomial in a degree-d determinant has a unique exponent of
+the new variable given its other exponents. Setting the variable to one
+therefore preserves the coefficients. Do this **before** ordering the
+shifted terms and computing pivots. A pivot of shifted degree below d+2
+witnesses a genuine affine relation whose top degree vanished.
+
+Use all equations when possible. Otherwise take every largest fitting set
+of whole kernel columns and the equations belonging to those columns.
+Each set must fit 10,000 cofactor rows and 40 million entries in each
+determinant array, including intermediate degrees. A relation on a subset
+extends by zero on other equations. Preserving the original order of
+equations and variables keeps the signature comparison unchanged.
+
+Count a settled zero once if a dropped lead divides its signature at the
+same index and its shifted degrees fall below **both** earlier thresholds.
+This excludes every earlier candidate, including those still unresolved.
+For example, the m6-n6-k5-r3 seed 1 calculation finds 630 distinct dropped
+leads but none divides a qualifying zero signature. The bounds cover
+constant combinations within each set and multiples of their leading
+terms. Cross-set cancellation, polynomial combinations with new leading
+terms and degree drops in the opposite orientation remain open.
 
 ## Bounds and next experiment
 

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from affine import additional, dropped_leads, restrictions
 from collect import EXTENSIONS, fixtures, parse
 from ks_blocks import resolve
 from minors import classify, determinants, matrix, order
@@ -17,6 +18,29 @@ from report import counts
 
 
 class Census(unittest.TestCase):
+    def test_affine_dropped_lead(self):
+        # For xy+1, xz+1, x(y+z)+1 the signed cofactors are -y, z, y-z.
+        # The first and third shifted leads tie at xy². Index 2 wins.
+        xy, xz, one = [1, 1, 0], [1, 0, 1], [0, 0, 0]
+        data = dict(n=3, k=1, system=[[[1, e] for e in terms] for terms in
+                                    ((xy, one), (xz, one), (xy, xz, one))])
+        pieces, drops = dropped_leads(binary, data, 1)
+        self.assertEqual(pieces, [(0,)])
+        self.assertEqual(drops, {2: {(1, 2, 0)}})
+        # Only the first two rows qualify. Reject the wrong index and
+        # multiples that already meet either full-degree threshold.
+        data['zeros'] = [[2, 3, [1, 2, 0]], [2, 4, [2, 2, 0]], [0, 5, [1, 2, 0]],
+                         [2, 6, [1, 2, 1]], [2, 7, [4, 2, 0]]]
+        self.assertEqual(list(additional(data, drops)), [(3, 3), (4, 4)])
+        with self.assertRaises(ValueError):
+            dropped_leads(binary, dict(data, field='gf16'), 1)
+
+    def test_kernel_column_restrictions(self):
+        self.assertEqual(restrictions(18, 3, 3, 6), [(0, 1), (0, 2), (1, 2)])
+        self.assertEqual(restrictions(16, 2, 6, 5), [(0, 1)])
+        with self.assertRaises(ValueError):
+            restrictions(4, 2, 2, 5)
+
     def test_extension_traces_match_dispatch_panel(self):
         here = Path(__file__).parent
         with gzip.open(here.parent / '1850-minrank-dispatch/runs.jsonl.gz') as stream:
