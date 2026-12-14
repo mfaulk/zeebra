@@ -12,7 +12,7 @@ import numpy as np
 MAX_CONSTANT_ROWS = 10000
 MAX_LINEAR_ROWS = 32000  # pivot.rs input limit
 SAMPLE_ROWS = 8000
-MAX_SAMPLE_COLUMNS = 12000
+MAX_SAMPLE_COLUMNS = 26000
 
 
 def decrease(h, group):
@@ -117,7 +117,9 @@ def block(binary, a, lm, y, h, minors, targets, order):
     # A pivot in a subset of cofactor rows witnesses membership in the
     # full span. A missing pivot in such a projection is inconclusive.
     if not complete:
-        sample = np.random.default_rng(1987).choice(size, SAMPLE_ROWS, replace=False)
+        # A short projection can exhaust its rank before late queries.
+        height = max(SAMPLE_ROWS, len(prefix)) if sum(h) == d + 1 else SAMPLE_ROWS
+        sample = np.random.default_rng(1987).choice(size, min(height, size), replace=False)
         sample.sort()
     matrix = np.zeros((len(terms), size if complete else len(sample)), dtype=np.uint8)
     offset = 0

@@ -260,6 +260,14 @@ class Census(unittest.TestCase):
             self.assertEqual(resolve(binary, a, lm, y, 1, targets, order), {0: 'hit'})
             self.assertEqual(resolve(None, a, lm, y, 1, {2: targets[2]}, order), {})
 
+        # A fixed one-row projection could witness only one pivot.
+        # Growing to the query prefix (capped at three available rows)
+        # recovers both hits without declaring a sampled miss.
+        with patch('ks_blocks.MAX_CONSTANT_ROWS', 2), patch('ks_blocks.SAMPLE_ROWS', 1):
+            partial = resolve(binary, a, lm, y, 1, targets, order)
+            self.assertEqual(partial, {0: 'hit', 2: 'hit'})
+            self.assertTrue(partial.items() <= full.items())
+
     def test_large_linear_block_height(self):
         # Exercise the largest census block with pivots at both ends
         # and a dependent column between them.
