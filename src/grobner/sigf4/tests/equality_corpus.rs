@@ -122,11 +122,12 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, arm: Arm) -> 
         limits,
         ..F4Options::conventional()
     };
+    // #1759: keep the default resident_live_share without a ceiling, including on the
+    // explicit live-byte and entry ladders. Neither cap may turn into an RSS watch.
     if arm != Arm::Rules {
         let mut options = options;
         options.signature.narrow_by_terms = false;
         options.signature.sparse_high_degree = false;
-        options.signature.resident_live_share = false;
         // On by default since #1878: these arms keep the unnarrowed sparse cubic rule in the
         // corpus, and the rules arm reads the narrowed one.
         options.signature.sparse_cubic_linear = false;
