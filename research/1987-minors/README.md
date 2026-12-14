@@ -18,7 +18,7 @@ python3 -B "$D/multiples.py" "$T/pivot" >"$T/multiples.md"
 diff -u "$D/multiples.md" "$T/multiples.md"
 ```
 
-The [additional affine table](affine.md) uses the same GF(31) KS traces.
+The [additional affine table](affine.md) uses all thirteen KS traces.
 It includes only rows below both full-degree thresholds. The original
 tables retain the full-degree results for comparison.
 
@@ -56,8 +56,9 @@ The original traces default to GF(31). The two binary extension traces
 carry a `field` tag matching the filename suffix. Their coefficients are
 polynomial bit patterns, with bit i representing the coefficient of x^i.
 The #1850 generator uses x⁴+x+1 for GF(16) and x⁸+x⁴+x³+x²+1 for GF(256).
-The extension screen reads only support and shifted degrees. It leaves
-any eligible signatures unresolved, without using the GF(31) pivot helper.
+The full-degree extension screen reads only support and shifted degrees.
+The affine calculation uses `extension.py` for multiplication and column
+elimination. Neither path sends binary coefficients to the GF(31) helper.
 
 To replay only the two extension inputs, append
 `ks-m6-n6-k5-r3-s1-gf16 ks-m6-n6-k5-r3-s1-gf256` to the collector

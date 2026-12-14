@@ -9,7 +9,8 @@ question remains open.
 The GF(31) affine analysis uses `cf8571e3` for constant combinations and
 `13922e81` for polynomial multiples.
 The joint rank check uses `287ac002`.
-The GF(16) and GF(256) traces use `8cf91559` (counts only).
+The GF(16) and GF(256) traces use `8cf91559` (counts only), with affine
+elimination at `73061eeb`.
 
 [Per-degree tables and totals](../../research/1987-minors/tables.md) ·
 [Reproduction and per-row traces](../../research/1987-minors/README.md)
@@ -96,10 +97,23 @@ separate maxima over all settled zero rows.
 | GF(16) | 1,676 | 12,594,982 | 55,699,939 | 0 |
 | GF(256) | 1,672 | 14,006,935 | 59,723,959 | 0 |
 
-The degree test settles every row here using only monomial support.
-Any row passing that test would require extension-field arithmetic and
-would stay unresolved in this implementation. Lower-degree affine
-cancellations remain outside the screen.
+The degree test above uses only monomial support. To check lower terms,
+the [affine calculation](../../research/1987-minors/affine.md) also examines
+all three pairs of kernel columns in each field. Each pair gives 792
+cofactor rows with rank 738. Their pivot sets are disjoint, giving joint
+rank 2,214 in each field. All 630 pivots below the full degree have
+shifted bidegree (1, 6). No recorded zero reaches y degree six. This
+rules out additional matches from constant combinations of these rows
+and multiples of their leads. Cofactors involving all three kernel
+columns together remain outside this result.
+
+The coefficient bytes encode polynomials modulo x⁴+x+1 and
+x⁸+x⁴+x³+x²+1 respectively. Determinants use table multiplication
+and XOR for addition. Both signs in the Laplace expansion coincide
+in characteristic two. The rank calculation packs one field element
+per byte and stores the scalar multiples of each normalized pivot.
+An independent check expanded each column over GF(2) using the polynomial
+basis and recovered the same pivot indices for all six matrices.
 
 ### Elimination over GF(31)
 
@@ -172,7 +186,7 @@ Retaining lower terms confirms **553 additional zero rows** across five
 of the eleven GF(31) KS inputs. The largest gain is 2.36 percentage
 points of total coefficient products. The same four inputs clear 20%.
 The [additional counts by degree](../../research/1987-minors/affine.md)
-give every fixture, including the six without new matches.
+give all thirteen KS fixtures, including the eight without new matches.
 
 | KS input (seed 1) | Additional hits | Additional product share | Combined hits | Combined product share |
 |---|---:|---:|---:|---:|
@@ -207,8 +221,8 @@ leading terms.
 
 ### Can cancellations across the selected sets expose more signatures?
 
-No additional leading terms arise on the seven GF(31) inputs with more
-than one set. Six have disjoint pivot sets. On m7-n7-k4-r4 seed 1, the
+No additional leading terms arise on the nine inputs with more than
+one set. Eight have disjoint pivot sets. On m7-n7-k4-r4 seed 1, the
 individual ranks sum to 8,271. The three pairs of sets each share one
 kernel column with seven equations. Its six-equation cofactor subsets
 account for seven common pivots per pair. The [joint rank](../../research/1987-minors/affine.md#joint-spans-for-fixtures-with-multiple-sets)
