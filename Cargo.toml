@@ -580,3 +580,8 @@ required-features = ["external-runners"]
 [[example]]
 name = "blocked_dense_study"
 required-features = ["research-blocked"]
+
+[[example]]
+name = "signature_matrix"
+required-features = ["external-runners"]
+test = true
