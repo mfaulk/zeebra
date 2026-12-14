@@ -23,8 +23,10 @@ for name in names:
         check = data[name, 0, 'verify']
         attempts.append(check)
         samples = check['replay']
+        if len(samples) != (0 if name.startswith('noon-') else 4):
+            raise ValueError('unexpected sample count')
         for cols, products, wide, slim, indices, a, b in samples:
-            if not (0 < cols <= 2**32 and products >= 250000 and 0 <= indices < slim
+            if not (0 < cols <= check['columns'] <= 2**32 and products >= 250000 and 0 <= indices < slim
                     and wide - indices == 2 * (slim - indices) and min(a, b) > 0):
                 raise ValueError('bad replay')
         if samples:
@@ -33,7 +35,9 @@ for name in names:
                   'ratio', round(sum(s[5] for s in samples) / sum(s[6] for s in samples), 3))
     expected = pins[name]['normalized_input_digest'] if name in pins else attempts[0]['input']
     for r in attempts:
-        if (r['input'] != expected or r['columns'] != attempts[0]['columns']
+        band = attempts[0]['band'] if name not in pins or r['arm'] == 'stock' else 0
+        if (r['band'] != band or (r['rep'] and r['replay'])
+                or r['input'] != expected or r['columns'] != attempts[0]['columns']
                 or not r['digest'] or r['digest'] != bases.setdefault(name, r['digest'])
                 or r['route'] != attempts[0]['route'] or min(r['ns'], r['elimination']) <= 0):
             raise ValueError(name)
