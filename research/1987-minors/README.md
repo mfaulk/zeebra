@@ -12,7 +12,13 @@ rustc -O "$D/pivot.rs" -o "$T/pivot"
 python3 -B "$D/test_minors.py" "$T/pivot"
 python3 -B "$D/report.py" "$T/pivot" >"$T/tables.md"
 diff -u "$D/tables.md" "$T/tables.md"
+python3 -B "$D/affine.py" "$T/pivot" >"$T/affine.md"
+diff -u "$D/affine.md" "$T/affine.md"
 ```
+
+The [additional affine table](affine.md) uses the same GF(31) KS traces.
+It includes only rows below both full-degree thresholds. The original
+tables retain the full-degree results for comparison.
 
 To regenerate inputs and traces as well, use the probe revision from the note.
 The temporary copy receives one logging hook and an example with the #1850 generators.
