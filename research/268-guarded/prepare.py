@@ -29,7 +29,7 @@ source.write_text(s[:start] + """
 with (work / 'src/lib.rs').open('a') as lib:
     lib.write('\npub use grobner::f4::symbolic::{PACKED, SPILLED};\n')
 example = work / 'examples/m34_matrix.rs'
-s = example.read_text().replace('[7, 11, 12, 16]', '[7, 11, 16]')
+s = example.read_text().replace('[7, 11, 12, 16],', '[7, 11, 16]')
 s = s.replace('            "2013265921" => BabyBear: [314, 612, 910, 1208]', '')
 start = s.index('    let scan = |polys:')
 end = s.index('\n}', start)
