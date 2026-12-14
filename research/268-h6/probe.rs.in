@@ -1,0 +1,45 @@
+use std::sync::atomic::Ordering::Relaxed;
+use zeebra::{KnownOrder, MultivariatePolynomial, PACKED, SPILLED};
+use zeebra::grobner::f4::{f4_with_options, matrix_corpus::*};
+
+struct Run;
+
+impl MatrixEntryVisitor for Run {
+    fn visit<const N: usize, F: KnownOrder>(
+        &mut self, spec: &MatrixSpec, make: fn() -> Vec<MultivariatePolynomial<N, F>>,
+    ) {
+        let inputs = make();
+        let options = spec.options.options().configured(|options| {
+            options.parallel = zeebra::grobner::f4::options::F4Parallel::baseline();
+        });
+        let (basis, _) = f4_with_options(&inputs, spec.order, &options).unwrap();
+        let peak = darwin_peak().unwrap();
+        let words = PACKED.load(Relaxed);
+        let full = SPILLED.load(Relaxed);
+        let mut polys = Vec::new();
+        for p in &basis {
+            let mut terms: Vec<_> = p.terms().iter().map(|(m,c)|
+                (*m, bincode::serialize(c).unwrap())).collect();
+            terms.sort_unstable();
+            polys.push(terms);
+        }
+        assert!(!polys.is_empty());
+        polys.sort_unstable();
+        std::fs::write(std::env::var("ANSWER").unwrap(), bincode::serialize(&polys).unwrap()).unwrap();
+        if std::env::var_os("CHECK_PIN").is_some() {
+            let capture = capture_matrix(spec.label, &inputs, spec.order, &options, spec.selector).unwrap();
+            assert_eq!(capture.fingerprint, spec.fingerprint);
+        }
+        println!("{peak} {words} {full} {}", spec.fingerprint.digest);
+    }
+}
+
+fn main() {
+    if let Some(label) = std::env::args().nth(1) {
+        assert!(visit_corpus_entry(&label, &mut Run));
+    } else {
+        for spec in corpus() {
+            println!("{}", spec.label);
+        }
+    }
+}
