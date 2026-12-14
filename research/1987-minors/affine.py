@@ -30,7 +30,31 @@ def restrictions(m, groups, r, d):
     raise ValueError('no kernel-column restriction fits')
 
 
-def dropped_leads(binary, data, groups):
+def certified_union(pieces, evaluate):
+    """Certify the pivot union using cofactor rows common to earlier pieces."""
+    earlier = []
+    union = set()
+    rank_sum = 0
+    for piece in pieces:
+        current = evaluate(piece)
+        rank_sum += len(current)
+        shared = current & union
+        for previous in earlier:
+            if not shared:
+                break
+            common = tuple(i for i in piece if i in previous)
+            if common:
+                shared.difference_update(evaluate(common))
+        # Each accounted pivot gives an independent vector in the
+        # intersection. More dimensions would require more shared pivots.
+        if shared:
+            raise ValueError('unexplained shared leads require joint elimination')
+        union.update(current)
+        earlier.append(piece)
+    return rank_sum, union
+
+
+def affine_span(binary, data, groups):
     if data.get('field', 'gf31') != 'gf31':
         raise ValueError('affine elimination requires GF(31)')
     lm = leads(data['system'])
@@ -44,16 +68,27 @@ def dropped_leads(binary, data, groups):
                 assert not a[:, i, v].any()
 
     pieces = restrictions(m, groups, len(y) // groups, d)
-    drops = defaultdict(set)
-    for piece in pieces:
+
+    def evaluate(piece):
         indices = [i for i in range(m) if i % groups in piece]
+        if len(indices) <= d:
+            return set()
         active = [v for v in range(len(y)) if v % groups in piece]
         # Preserve the global variable order and the generator tie-break.
         sub = a[:, indices, :][:, :, active + [len(y)]]
         terms = pivots(binary, sub, [y[v] for v in active], [lm[i] for i in indices])
-        for i, e in terms:
-            if sum(e) < d + 2:
-                drops[indices[i]].add(e)
+        return {(indices[i], e) for i, e in terms}
+
+    rank_sum, union = certified_union(pieces, evaluate)
+    drops = defaultdict(set)
+    for i, e in union:
+        if sum(e) < d + 2:
+            drops[i].add(e)
+    return pieces, drops, rank_sum, len(union)
+
+
+def dropped_leads(binary, data, groups):
+    pieces, drops, _, _ = affine_span(binary, data, groups)
     return pieces, drops
 
 
@@ -75,6 +110,7 @@ def report(binary):
           'Added products | All products | Added share |')
     print('|---|---:|---:|---:|---:|---:|---:|---:|')
     details = []
+    ranks = []
     for name in sorted(fixtures()):
         if not name.startswith('ks-') or name in EXTENSIONS:
             continue
@@ -82,7 +118,9 @@ def report(binary):
             data = json.load(stream)
         _, _, n, _, r, _ = name.split('-')
         groups = int(n[1:]) - int(r[1:])
-        pieces, drops = dropped_leads(binary, data, groups)
+        pieces, drops, rank_sum, rank = affine_span(binary, data, groups)
+        if len(pieces) > 1:
+            ranks.append(f'| {name} | {len(pieces)} | {rank_sum} | {rank} | {rank_sum - rank} |')
         matches = list(additional(data, drops))
         total = sum(data['products'].values())
         work = sum(cost for _, cost in matches)
@@ -93,6 +131,10 @@ def report(binary):
             costs = [cost for d, cost in matches if d == degree]
             details.append(f'| {name} | {degree} | {len(costs)} | {sum(costs)} | '
                            f'{products} | {pct(sum(costs), products)} |')
+    print('\n## Joint spans for fixtures with multiple sets\n')
+    print('| Fixture | Sets | Sum of ranks | Joint rank | Redundant pivots |')
+    print('|---|---:|---:|---:|---:|')
+    print(*ranks, sep='\n')
     print('\n## By shifted degree\n')
     print('| Fixture | Degree | Added zeros | Added products | All products | Added share |')
     print('|---|---:|---:|---:|---:|---:|')
