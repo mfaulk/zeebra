@@ -43,6 +43,15 @@ class TeamTest(unittest.TestCase):
         self.assertEqual([(r["id"], r["rep"]) for r in rows if not r["cpu_ok"]],
                          [("mq-full-14-s0@babybear", 1), ("mq-full-13-s0@goldilocks", 1)])
 
+    def test_conventional_team(self):
+        for arm in ("f4", "cap16"):
+            row = dict(attempt(), engine=arm, team=None)
+            self.assertEqual(account(row)["team"], row["workers"])
+            with self.assertRaises(ValueError):
+                account(dict(row, workers=row["workers"] + 1))
+        with self.assertRaises(ValueError):
+            account(dict(attempt(), engine="sig", team=None))
+
     def test_corruption(self):
         for key in ("busy_ns", "idle_ns", "spinning_ns", "wall_ns", "workers"):
             row = attempt()
@@ -103,6 +112,13 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(sum(bool(r["cpu_failures"]) for r in rows), 2)
         self.assertTrue(all(r["shares_ok"] for r in rows))
         self.assertAlmostEqual(max(abs(d) for r in rows for d in r["delta_pp"].values()), 1.11678, 5)
+
+    def test_conventional_comparison(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "on"
+            source.write_text(json.dumps(dict(attempt(), engine="f4", team=None)))
+            result = self.compare(source, source)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_share_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:
