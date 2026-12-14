@@ -1155,13 +1155,13 @@ pub fn symbolic_preprocessing_interned_in<const N: usize, F: FiniteField + Sync>
                 members.push(crate::util::team::spawn(scope, move || {
                     let barrier = team.barrier.as_ref().unwrap();
                     loop {
-                        barrier.wait();
+                        wait_for_team(barrier);
                         let job = *team.job.lock().unwrap();
                         if job == Job::Exit {
                             return;
                         }
                         work(team, step, job);
-                        barrier.wait();
+                        wait_for_team(barrier);
                     }
                 }));
             }
@@ -1175,9 +1175,9 @@ pub fn symbolic_preprocessing_interned_in<const N: usize, F: FiniteField + Sync>
             t.next.store(0, Relaxed);
             *t.job.lock().unwrap() = job;
             if let Some(barrier) = &t.barrier {
-                barrier.wait();
+                wait_for_team(barrier);
                 work(t, &step, job);
-                barrier.wait();
+                wait_for_team(barrier);
             } else {
                 work(t, &step, job);
             }
@@ -1493,7 +1493,7 @@ pub fn symbolic_preprocessing_interned_in<const N: usize, F: FiniteField + Sync>
 
         *team.job.lock().unwrap() = Job::Exit;
         if report.dispatched_steps > 0 {
-            team.barrier.as_ref().unwrap().wait();
+            wait_for_team(team.barrier.as_ref().unwrap());
         }
         crate::util::team::join_all(members);
     });
@@ -1724,4 +1724,11 @@ pub(crate) fn live<const N: usize, F: FiniteField>(
             }
         }
     }))
+}
+
+#[inline]
+fn wait_for_team(barrier: &std::sync::Barrier) {
+    #[cfg(feature = "research-team-idle")]
+    let _wait = crate::grobner::team_idle::wait(crate::grobner::team_idle::Wait::Barrier);
+    barrier.wait();
 }

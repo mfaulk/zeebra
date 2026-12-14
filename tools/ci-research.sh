@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-SETS=(default delayed-reduction comparand-replay research-work research-blocked research-sigf4 research-adjacent
+SETS=(default delayed-reduction comparand-replay research-work research-team-idle research-blocked research-sigf4 research-adjacent
     research-run-test research-zdd seed-agreement)
 
 usage() {
@@ -128,6 +128,10 @@ case "$1" in
     comparand-replay)
         # About 12 minutes; it reads only its own records and tools/external/ (tools/ci-scope.sh).
         python3 tools/external/comparand-scaling.py --replay research/comparand-scaling
+        ;;
+    research-team-idle)
+        cargo test --features research-team-idle,m34-narrow-shapes --lib team_idle
+        cargo test --features research-team-idle,m34-narrow-shapes --example m34_matrix team_idle
         ;;
     research-work)
         cargo test --features research-work --test symbolic_live

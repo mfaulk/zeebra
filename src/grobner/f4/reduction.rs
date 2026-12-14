@@ -1,5 +1,7 @@
 //! Candidates have leading monomials absent from the input leading set; complete symbolic closure makes them top-irreducible.
 
+#[cfg(feature = "research-team-idle")]
+use crate::grobner::team_idle::{self, Stage};
 use std::mem::size_of;
 
 use crate::{
@@ -175,10 +177,14 @@ fn build_batch_matrix_in<const N: usize, F: FiniteField>(
     // #861: the parallel closure serves the batch under `options.parallel_symbolic` (or a
     // research override, #860); it honors the live-entry budget and `observer_stop` at its step
     // boundaries (#872).
+    #[cfg(feature = "research-team-idle")]
+    let idle_stage = team_idle::stage(Stage::F4Symbolic);
     let preprocessed = super::symbolic_intern::live(basis, pairs, options, cache, observer_stop)
         .unwrap_or_else(|| shipping(cache));
     let mut preprocessed = preprocessed?;
     stages.symbolic = clock.lap();
+    #[cfg(feature = "research-team-idle")]
+    team_idle::enter(Stage::F4Construction);
 
     let (matrix, construction_split) = MacaulayMatrix::build_measured(
         basis,
@@ -193,6 +199,8 @@ fn build_batch_matrix_in<const N: usize, F: FiniteField>(
         BuildBudgetExceeded::Nonzeros { nonzeros, .. } => options.entry_budget_error::<F>(nonzeros),
     })?;
     stages.construction = clock.lap();
+    #[cfg(feature = "research-team-idle")]
+    drop(idle_stage);
     stages.construction_split = construction_split;
 
     // The columns are in the matrix now, so the interned set has no reader left. Released here
@@ -263,6 +271,8 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         return Err(F4Error::StoppedByObserver);
     }
     clock.lap();
+    #[cfg(feature = "research-team-idle")]
+    let idle_stage = team_idle::stage(Stage::F4Elimination);
 
     // #1184: screening rewrites pair rows before any backend sees them, so every elimination
     // route below runs unchanged on the screened matrix. Its time is charged to elimination.
@@ -462,6 +472,8 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         };
         cache.lane_reuse = Some((block.statistics.row_operations, matrix.matrix().num_rows()));
         stages.forward = split_clock.lap();
+        #[cfg(feature = "research-team-idle")]
+        team_idle::enter(Stage::F4Backward);
         if form == RowForm::Reduced {
             let has_candidates = matrix.matrix().rows().iter().any(|row| {
                 row.leading_column().is_some_and(|column| {
@@ -531,6 +543,8 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     #[cfg(feature = "research-work")]
     crate::linalg::work::finish_batch(&elimination);
     stages.elimination = clock.lap();
+    #[cfg(feature = "research-team-idle")]
+    team_idle::enter(Stage::F4Extraction);
 
     // A pivot in a column no input row led with is a relation the basis did not have.
     let mut candidates: Vec<MultivariatePolynomial<N, F>> = (0..matrix.num_rows())
@@ -550,6 +564,8 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         p.leading_monomial(order)
     });
     stages.extraction = clock.lap();
+    #[cfg(feature = "research-team-idle")]
+    drop(idle_stage);
 
     // The degree this batch worked at, and the degrees of what it produced. A relation below the
     // batch degree is a mutant: information arriving earlier than the schedule expected. Counted
