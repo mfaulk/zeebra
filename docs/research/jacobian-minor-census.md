@@ -5,7 +5,7 @@ They account for about a third of the zero rows on balanced affine inputs.
 A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
-**Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `fff5f6a0`.
+**Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
 The GF(31) affine analysis uses `cf8571e3` for constant combinations and
 `13922e81` for polynomial multiples.
 The joint rank check uses `287ac002`.
@@ -36,15 +36,14 @@ Only the unbalanced affine row clears both halves of the hypothesis among
 these four affine fixtures.
 
 Four KS inputs clear the 20% product threshold. Their zero-row shares
-all fall below half, even counting every remaining candidate on those
-inputs in this full-degree screen.
+all fall below half in the full-degree screen.
 
 | KS input (seed 1) | Hits / zeros | Products | Untested |
 |---|---:|---:|---:|
 | m7-n7-k4-r4 | 549 / 3,633 | 26.48% | 0 |
 | m7-n7-k4-r5 | 1,278 / 4,049 | 32.11% | 0 |
 | m8-n8-k4-r6 | 4,241 / 10,100 | 45.43% | 0 |
-| m8-n8-k5-r4 | 2,872 / 14,905 | 48.03% | 96 |
+| m8-n8-k5-r4 | 2,968 / 14,905 | 49.77% | 0 |
 
 All three m6-n6-k5-r3 seeds finish
 without a full-degree candidate. Dense MQ-10 has zero matches among 374
@@ -163,8 +162,17 @@ Within that prefix it stops at the last query. An earlier column can
 affect a pivot even if nobody queried it, so every intervening column
 participates. Later columns cannot change an earlier rank increase.
 
-A leading term witnessed in this subspace is valid in the whole space.
-Missing pivots in a sample and queries beyond the prefix stay unresolved.
+For constant blocks with queries still undecided, repeat the calculation
+through the last pending query among the first 26,000 columns. Draw
+a fresh sample with the same seed, taking the larger of 16,000 and
+the retained column count, capped at the number of available rows.
+This gives the projection enough rows to accommodate even a full-rank
+prefix when the block is tall enough. It does not guarantee full rank.
+
+Keep pivots from either pass. A column dependent on its predecessors
+would remain dependent after restricting to any subset of rows, so a
+rank increase in either sample proves a hit. Sampled non-pivots and
+queries outside both prefixes stay unresolved.
 The tables count both as untested. The other orientation and dense cases
 retain the original limits of 10,000 rows and 40 million final determinant
 entries.
@@ -197,7 +205,15 @@ added 895 hits on m8-n8-k5-r4 and raised its lower bound from 21.66% to
 39.78%. Extending the prefix preserves those witnesses because the sample
 and column order stay fixed. The wider prefix adds 500 matches at shifted
 degree eight, accounting for 2,464,056,765 products. This raises the
-fixture's lower bound to 48.03%. No other fixture changes.
+fixture's lower bound to 48.03%.
+
+The second pass finds all 96 remaining signatures across 21 constant
+blocks on m8-n8-k5-r4. Of these, 36 lay beyond column 12,000 and 60
+were inside the prefix but lacked a pivot in the first sample. The
+longest retry, histogram (2, 2, 1, 2), uses 25,759 rows and columns
+and reaches rank 13,928. All 96 hits occur at shifted degree eight and
+account for 517,396,269 products. That brings the share to 98.42% at
+that degree and 49.77% overall.
 
 Normalized GF(31) pivot entries lie in 0–30 and fit in one byte. The
 working column still uses 32-bit accumulators. With 8,000 sampled rows,
@@ -247,7 +263,7 @@ equations and variables keeps the signature comparison unchanged.
 
 Count a settled zero once if a dropped lead divides its signature at the
 same index and its shifted degrees fall below **both** earlier thresholds.
-This excludes every earlier candidate, including those still unresolved.
+This excludes every candidate from the full-degree screen.
 For example, the m6-n6-k5-r3 seed 1 calculation finds 630 distinct dropped
 leads but none divides a qualifying zero signature. The bounds cover
 constant combinations across the selected sets and multiples of their
@@ -317,16 +333,14 @@ kernel columns than the selected sets remain open.
 
 ## Bounds and next experiment
 
-Of the 4,650 untested KS rows in the [first census](https://github.com/mfaulk/zeebra/pull/2115),
-the split resolves 4,554. It finds 4,178 additional hits and rules out
-376 within the full-degree screen. All 456 candidates on m8-n6-k5-r3
-match, yet account for just 4.10% of products. Only m8-n8-k5-r4 has
-untested rows. Its 96 unresolved signatures leave a range of
-48.03% to 49.77% of products within this screen. These bounds do not
-cover affine degree drops.
+The split resolves all 4,650 untested KS rows from the
+[first census](https://github.com/mfaulk/zeebra/pull/2115).
+It finds 4,274 additional hits and rules out 376 within the full-degree
+screen. All 456 candidates on m8-n6-k5-r3 match, yet account for just
+4.10% of products. The completed screen still gives only a lower
+bound on affine membership because cancellation can expose lower terms.
 
-A follow-up could use sparse elimination on the remaining constant
-blocks of m8-n8-k5-r4. A criterion prototype should verify the augmented
+A criterion prototype should verify the augmented
 identities and compare bases with and without the criterion on the balanced
 affine and four high-share KS inputs above. It would need to charge for
 generating the pivots. This experiment skips no solver rows and makes no

@@ -23,6 +23,8 @@ linear block uses a 30,576 × 43,529 byte matrix. Allow at least 1.4 GB
 of free space for the temporary file in Python’s temporary directory.
 The analysis releases the matrix before the helper builds its pivot
 basis. The 32,000-row limit applies only to linear multiples.
+A second pass on unresolved constant blocks uses at most 26,000 rows
+and 26,000 columns, within the same temporary space budget.
 
 The [additional affine table](affine.md) uses all thirteen KS traces.
 It includes only rows below both full-degree thresholds. The original
