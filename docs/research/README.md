@@ -394,6 +394,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [The symbolic-split instrument's own overhead, and which notes it touched (#1576)](split-instrument-per-row-vector.md) | #1576 | adopted — remove temporary row construction from the profiling instrument |  |
 | [Strategy selection: what the planner optimizes, measured (#273)](strategy-selection.md) | #273 | adopted — explicit time, memory and completion objectives |  |
 | [Controlled cryptanalytic experiments: dimension, variable order, affine elimination](structure-experiments.md) | #74 | reference — historical structure experiments and benchmark controls |  |
+| [Multidegree peaks on structured F4 inputs (#1986)](structured-multidegree-census.md) | #1986 | rejected as evidence for starting a multidegree engine. |  |
 | [Structured Sylvester computation: five axes, and the one with an exponent in it](structured-sylvester.md) | #10 | adopted — Euclidean resultant route |  |
 | [The pinned sylvester F4 comparand (#684)](sylvester-comparand.md) | #684 | reference — bounded external comparand and verification protocol |  |
 | [Why MQ10 symbolic preprocessing is larger than msolve's (#742)](symbolic-attribution.md) | #742 | reference — frozen-batch reducer and input-order attribution |  |
