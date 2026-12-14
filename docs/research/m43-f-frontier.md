@@ -162,3 +162,10 @@ An amendment is committed before the job, or the act, it governs.
   stacks read with `eu-stack -p` (a ptrace stop of milliseconds), at most three times an
   attempt, to name the function the calling thread is in. The samples are kept with the
   records and the attempt is labelled *sampled*. Nothing else about the attempt changes.
+- **A2, before C4 (2026-12-14 08:15 UTC): msolve before grobx on rung 7.** §1 fixes the order
+  of rungs and not of the two comparands inside one. The comparands have 5.51 hours left, which
+  is one wall-length attempt and part of a second. On the rung-below panel row (bilinear 4×12,
+  `m43-a-z0.md` §3) msolve is the comparand that leads Zeebra (18.5 s against 29.7 s at 32
+  workers) and grobx trails it sevenfold, so msolve's is the attempt that can say whether a
+  comparand gets further than Zeebra on 9×9. It is entered first under the tier's full wall;
+  grobx is entered after it with what the budget has left, under §1.4's budget-stop rule.
