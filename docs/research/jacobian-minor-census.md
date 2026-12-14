@@ -1,11 +1,11 @@
 # Which residual zero rows have Jacobian-minor signatures? (#1987)
 
-**Verdict:** pending. Minor signatures clear 20% of products on dense affine systems and two Kipnis–Shamir inputs.
+**Verdict:** pending. Minor signatures clear 20% of products on dense affine systems and four Kipnis–Shamir inputs.
 They account for about a third of the zero rows on balanced affine inputs.
 A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
-**Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)).
+**Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `9b84bd41`.
 
 [Per-degree tables and totals](../../research/1987-minors/tables.md) ·
 [Reproduction and per-row traces](../../research/1987-minors/README.md)
@@ -30,10 +30,18 @@ signatures. Counting by bidegree alone would give 66.29% of products.
 Only the unbalanced affine row clears both halves of the hypothesis among
 these four affine fixtures.
 
-The two strongest confirmed KS results are m7-n7-k4-r5 (1,195 of 4,049,
-31.25% of products) and m8-n8-k4-r6 (4,028 of 10,100, 44.09%).
-Even including all untested full-degree candidates on each of these two
-rows leaves the hit count below half. All three m6-n6-k5-r3 seeds finish
+Four KS inputs clear the 20% product threshold. Their zero-row shares
+all fall below half, even counting every remaining candidate on those
+inputs in this full-degree screen.
+
+| KS input (seed 1) | Hits / zeros | Products | Untested |
+|---|---:|---:|---:|
+| m7-n7-k4-r4 | 549 / 3,633 | 26.48% | 0 |
+| m7-n7-k4-r5 | 1,278 / 4,049 | 32.11% | 0 |
+| m8-n8-k4-r6 | 4,028 / 10,100 | 44.09% | 396 |
+| m8-n8-k5-r4 | 1,477 / 14,905 | 21.66% | 1,491 |
+
+All three m6-n6-k5-r3 seeds finish
 without a full-degree candidate. Dense MQ-10 has zero matches among 374
 zeros by construction. Its same-block quadratic terms exclude this
 bilinear criterion before any minor computation.
@@ -89,18 +97,53 @@ representation can be lowered by subtracting a suitable multiple. No
 completeness assumption about the criterion in the [earlier study](bilinear-feasibility.md)
 is needed for this implication.
 
+## Splitting the Kipnis–Shamir calculation
+
+For the x Jacobian, group y variables by kernel column. Equation i uses
+only group i mod (n−r) in the linear part of its augmented Jacobian row.
+The implementation checks this support and the input leads. Give the
+module coordinate for i one unit of degree in that same group. Every term
+of a signed cofactor vector then has the histogram of its selected equations.
+Omitting equation i removes one unit and the module coordinate restores it.
+The shifted signature already includes that unit in its input lead.
+
+Distinct histograms have disjoint support. Within a histogram h, generate
+the cofactor rows with that histogram at total degree d+1. At d+2, for
+each variable in group j multiply the rows of histogram h minus one unit
+in j by that variable. Eliminate **all** these families together so their
+leading terms can cancel. The same grouping applies recursively to the
+smaller determinants in the Laplace expansion. This argument applies to
+the top parts. The lower affine terms can mix groups.
+
+A block with at most 10,000 rows uses all its rows. For larger blocks with
+at most 5,000 module terms through the last query, the analysis selects
+8,000 distinct cofactor rows
+with NumPy seed 1987. A leading term witnessed in this subspace is valid in
+the whole space. Missing pivots in a sample stay unresolved. Later columns cannot
+change whether an earlier column increases rank. Counting only the needed
+prefix brings the m8-n8-k5-r4 lower bound from 10.58% to 21.66%. Wider
+oversized blocks stay unresolved. The tables label all unresolved cases
+as untested, including inconclusive samples. The other orientation and dense cases retain the
+original limits of 10,000 rows and 40 million final determinant entries.
+
+The test suite compares the grouped and ungrouped answers on the m5-n5-k4-r3
+trace at the original degrees. A separate toy case expands 2×2 determinants,
+forms every linear multiple and compares all module terms with direct row
+reduction. It also checks that sampling returns only correct decisions.
+
 ## Bounds and next experiment
 
-The tables isolate untested cases with y degree above d or matrices above
-10,000 cofactor rows or 40 million entries in the final determinant array.
-In particular the m8-n8-k5-r4 input has 32 equations and over three million
-seven-row subsets. Its 2,968 candidate zeros still need a membership test.
-Untested columns in the tables bound additional work in this full-degree
-screen only. They cannot bound contributions from affine degree drops.
+Of the 4,650 untested KS rows in the [first census](https://github.com/mfaulk/zeebra/pull/2115),
+the split resolves 2,763. It finds 2,570 additional hits and rules out
+193 within the full-degree screen. All 456 candidates on m8-n6-k5-r3
+match, yet account for just 4.10% of products. There are 396 untested
+rows on m8-n8-k4-r6 and 1,491 on m8-n8-k5-r4. The latter still spans
+21.66% to 49.77% of products within this screen. These bounds do not
+cover affine degree drops.
 
-A follow-up can partition KS relations by kernel column multidegree and
-include y multiples before elimination. A prototype should first verify
-the augmented identities and compare bases with and without the criterion
-on the balanced affine and two high-share KS inputs above. It would need
-to charge for generating the pivots. This experiment skips no rows and
-makes no speed claim.
+A follow-up could process the two remaining inputs with sparse elimination
+on the largest blocks. A criterion prototype should verify the augmented
+identities and compare bases with and without the criterion on the balanced
+affine and four high-share KS inputs above. It would need to charge for
+generating the pivots. This experiment skips no solver rows and makes no
+speed claim.
