@@ -37,7 +37,8 @@ def check(rows):
         if len(bases) != 1 or len(bases.pop()) != 64:
             raise ValueError(f'{name}: basis drift')
         keys = counts['stock'][1]
-        if (counts['stock'][0] or not keys or not counts['guard'][0]
+        if (counts['stock'][0] or not keys or counts['guard'] != (keys, 0)
+                or min(counts['tiny']) == 0
                 or any(sum(pair) != keys for pair in counts.values())):
             raise ValueError(f'{name}: inconsistent key domains {counts}')
         stock = peaks['stock']
