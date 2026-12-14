@@ -28,3 +28,18 @@ gzip -dc research/1935-f4-remainder-clocks/catalog-extra.json.gz > "$scratch/con
 python3 -B "$study/collect.py" "$scratch" > "$scratch/replay.jsonl"
 python3 -B "$study/summarize.py" "$scratch/replay.jsonl"
 ```
+
+## Check the archived result
+
+From the repository root, run the following without building the solver.
+
+```bash
+python3 -B research/1942-reuse/summarize.py
+scratch=$(mktemp -d)
+rustc --edition 2021 --test research/1942-reuse/check.rs -o "$scratch/check"
+"$scratch/check"
+```
+
+Each line in `runs.jsonl.gz` contains one input and its ordered `reuse`
+array. Each batch records the selected degree and independent `all` and
+`symbolic` counts. See the [decision and counter definitions](../../docs/research/f4-hash-reuse.md).
