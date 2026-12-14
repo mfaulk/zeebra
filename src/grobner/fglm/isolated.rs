@@ -177,7 +177,7 @@ mod tests {
         let mut opts = FglmOptions::recommended();
         opts.conversion_strategy = ConversionStrategy::Classical;
         opts.max_quotient_dimension = 6;
-        let run = |options| {
+        let run = |options: &FglmOptions| {
             fglm_to_lex_with_isolated_factors(&source, ORDER, options, &FglmControl::unlimited())
         };
         assert!(fglm_to_lex_with_options(&source, ORDER, &opts).is_err());

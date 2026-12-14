@@ -841,6 +841,22 @@ basis. Lower-degree recurrences, failed certification or insufficient workspace 
 classical walk; `conversion_route`, `wiedemann_attempts`, and `wiedemann_fallback` report the choice.
 A projection failure does not prove that the variable is nonseparating.
 
+For independent factors, try `fglm_to_lex_with_isolated_factors` with the same
+arguments as `fglm_to_lex_with_control` (#1967). For example, adjoining
+`y² − 1` or `y²` in a fresh first variable doubles the quotient dimension
+without giving the last variable any way to generate y. The opt-in function
+sets y to zero for one conversion and restores the original relation in
+the reduced lex basis. It leaves the last variable in place and declines
+a factor if its variable occurs even in another relation's tail. It assumes
+a Gröbner basis in the source order.
+
+The returned report counts detached `factors`. Its `core` field gives the
+ordinary conversion statistics for the smaller quotient, including the
+dimension to which the walk limit applies. The same deadline, cancellation
+flag and resident memory check cover all steps. A failed core conversion
+returns its error without retrying on the larger system. With no split,
+the ordinary conversion runs once. Existing entry points are unchanged.
+
 To try worker reuse, pass `FglmControl::unlimited().with_parked_products(50_000)`
 to `fglm_to_lex_with_control`. This experimental setting uses the same team for
 all scalar Wiedemann projections, closure checks and forward certification in
