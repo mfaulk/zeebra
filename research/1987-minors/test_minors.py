@@ -1,5 +1,8 @@
 """Run with python3 -B test_minors.py /path/to/pivot."""
-from itertools import permutations, product
+import gzip
+from itertools import combinations, combinations_with_replacement, permutations, product
+import json
+from pathlib import Path
 import subprocess
 import sys
 import unittest
@@ -7,11 +10,60 @@ import unittest
 import numpy as np
 
 from collect import parse
-from minors import classify, determinants, matrix
+from ks_blocks import resolve
+from minors import classify, determinants, matrix, order
 from report import counts
 
 
 class Census(unittest.TestCase):
+    def test_grouped_matches_unsplit(self):
+        # Compare all queried signatures, including misses and both orientations.
+        name = 'ks-m5-n5-k4-r3-s1'
+        with gzip.open(Path(__file__).parent / 'traces' / f'{name}.json.gz') as stream:
+            data = json.load(stream)
+        data['zeros'] = [z for z in data['zeros'] if sum(z[2][data['k']:]) <= data['k'] + 2]
+        baseline = classify(binary, 'unsplit-a', data)
+        self.assertIn('hit', baseline)
+        self.assertNotIn('unresolved', baseline)
+        self.assertEqual(classify(binary, name, data), baseline)
+
+    def test_linear_multipliers(self):
+        # Construct the whole map independently, from 2x2 determinants.
+        # Four equations, two kernel columns, two variables per column.
+        a = np.zeros((2, 4, 4), dtype=np.int32)
+        for i in range(4):
+            a[:, i, i % 2::2] = [[1, i+1], [i+2, 1]]
+        y = range(1, 5)
+        lm = [(1, 1, 0, 0, 0), (1, 0, 1, 0, 0)] * 2
+
+        def term(i, p):
+            e = list(lm[i])
+            for v in p:
+                e[y[v]] += 1
+            return i, tuple(e)
+
+        terms = [term(i, p) for i in range(4) for p in combinations_with_replacement(range(4), 3)]
+        terms.sort(key=lambda x: (order(x[1]), x[0]), reverse=True)
+        expected = {}
+        for subset in combinations(range(4), 3):
+            for multiplier in range(4):
+                row = np.zeros(len(terms), dtype=int)
+                for j, i in enumerate(subset):
+                    u, v = subset[:j] + subset[j+1:]
+                    for x, z in product(range(4), repeat=2):
+                        c = a[0, u, x]*a[1, v, z] - a[1, u, x]*a[0, v, z]
+                        row[terms.index(term(i, (x, z, multiplier)))] += (-1)**j * c
+                row %= 31
+                for col in range(len(terms)):
+                    if not row[col]:
+                        continue
+                    if col not in expected:
+                        expected[col] = row * pow(int(row[col]), -1, 31) % 31
+                        break
+                    row = (row - row[col] * expected[col]) % 31
+        got = resolve(binary, a, lm, y, 2, dict(enumerate(terms)), order)
+        self.assertEqual(got, {i: 'hit' if i in expected else 'miss' for i in range(len(terms))})
+
     def test_rank_profile(self):
         # Cancellation of two equal leads exposes the third column.
         columns = bytes([2, 3, 4, 6, 5, 7, 0, 0])

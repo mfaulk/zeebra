@@ -6,6 +6,8 @@ import tempfile
 
 import numpy as np
 
+from ks_blocks import resolve
+
 
 def order(e):
     return sum(e), tuple(-x for x in reversed(e))
@@ -111,18 +113,27 @@ def classify(binary, name, data):
         a, y = matrix(data, left, affine)
         d, m, t = a.shape
         targets = {}
+        grouped = left and name.startswith("ks-")
         for j, (i, _, e) in enumerate(zeros):
             q = tuple(b - c for b, c in zip(e, lm[i]))
             assert min(q) >= 0 and sum(lm[i][:data['k']]) == sum(lm[i][data['k']:]) == 1
             degree = sum(q[y.start:y.stop])
             if degree < d or m <= d:
                 continue
-            if degree > d or comb(m, d+1) > 10000 or comb(m, d)*comb(t+d-1, d) > 40_000_000:
+            if not grouped and (degree > d or comb(m, d+1) > 10000
+                                or comb(m, d)*comb(t+d-1, d) > 40_000_000):
                 if result[j] != 'hit':
                     result[j] = 'unresolved'
                 continue
             targets[j] = (i, tuple(b if v in y else lm[i][v] for v, b in enumerate(e)))
-        if targets:
+        if grouped and targets:
+            # The #1850 generator interleaves n-r kernel columns.
+            _, _, n, _, r, _ = name.split('-')
+            groups = int(n[1:]) - int(r[1:])
+            decisions = resolve(binary, a, lm, y, groups, targets, order)
+            for j in targets:
+                result[j] = decisions.get(j, 'unresolved')
+        elif targets:
             hits = pivots(binary, a, y, lm, targets.values())
             for j, term in targets.items():
                 if term in hits:
