@@ -335,6 +335,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [msolve `-l 42` at 2³¹ − 1 returns a smaller ideal's basis where `rand()` is Park–Miller (#1593)](msolve-l42-mersenne31.md) | #1593 | adopted — the panel refuses the affected arm on Park–Miller hosts |  |
 | [The work gap to msolve at small primes, by degree (#1352, item 1)](msolve-small-prime-work.md) | #1352 | reference — per-degree work attribution |  |
 | [Multicore NTT: caller and crossover gate (#732)](multicore-ntt.md) | #732 | pending — keep serial dispatch until caller and scheduling costs justify a prototype |  |
+| [Multiblock F4 counts and Hilbert predictions (#1986)](multigraded-hilbert-census.md) | #1986 | rejected as an exact stopping rule. The four-block forecast overcounts new leads at four multidegrees on each seed. |  |
 | [Multirow sparse pivot reuse, separated from SIMD (#715)](multirow-reuse.md) | #715 | rejected — four-row scalar reuse missed the gain threshold |  |
 | [The multivariate GCD routes, measured: each is the fastest somewhere, and the default is the one that always answers](multivariate-gcd.md) | #505 | rejected — no solver-driven multivariate dispatcher for the audited call graph |  |
 | [Mutants: measured, and why no mechanism follows](mutants.md) | #74 | rejected — existing selection already prioritizes the useful pairs |  |
