@@ -50,8 +50,9 @@ comparands 10 h.
 | c4-grobx | `3a1d1dab3e32` | comparands | bilinear-9x9-s1 | publication | 1 (0) | 1.57 | 7.88 | 9.93 |
 | z5 | `1a2e8a2d75b0` | zeebra | bilinear-8x8-s1 | publication | 1 (0) | 1.39 | 9.27 | 9.93 |
 | z6 | `022eaf819dce` | zeebra | mq-full-16-s0 | publication | 1 (0) | 0.44 | 9.71 | 9.93 |
+| z7 | `7c22a159e1ef` | zeebra | mq-full-16-s0 | publication | 1 (0) | 0.80 | 10.51 | 9.93 |
 
-Left: Zeebra 4.29 h (15458 s), comparands 0.07 h (252 s).
+Left: Zeebra 3.49 h (12579 s), comparands 0.07 h (252 s).
 
 ## Reproduce
 

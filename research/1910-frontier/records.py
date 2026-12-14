@@ -136,12 +136,27 @@ def describe(r):
     limit = f" (`{r['limit']}`)" if r.get('limit') else ''
     if status == 'refused':
         return f'refused{limit}'
+    if r['budget_stop'] and status == 'timeout':
+        return f"**budget stop (not a tier outcome)** at {wall}, {peak(r)}"
     detail = f"; {str(r.get('detail'))[:120]}" if r.get('detail') else ''
     return f"**{status}**{limit} at {wall}, {peak(r)}{detail}"
 
 
+def direct_refusals():
+    """Amendment A3's replies: an arm run once outside `bench-job` because it refuses before it spawns."""
+    path, out = HERE / 'refusals.jsonl', {}
+    if path.exists():
+        for line in path.read_text().splitlines():
+            r = json.loads(line)
+            reply = r.get('reply') or {}
+            if reply.get('outcome') == 'refused':
+                out[(r['instance'], r['library'])] = f"refused (`{reply['limit']}`; run outside `bench-job`, A3)"
+    return out
+
+
 def table(a):
     records = load(a.records)
+    refusals = direct_refusals()
     by = {}
     for r in records:
         by.setdefault((r['instance'], r['library']), []).append(r)
@@ -157,6 +172,8 @@ def table(a):
                 cells.append('<br>'.join((f"at {r['workers']}: " if library != 'zeebra' and r['status'] != 'refused'
                                           else '') + describe(r) + (' (flagged)' if r['flagged'] else '')
                                          for r in got))
+            elif (name, library) in refusals:
+                cells.append(refusals[(name, library)])
             else:
                 cells.append(plan.NOT_ENTERED.get((rid, library), 'not attempted'))
         print(f'| {n} | `{rid}` ({family}) | ' + ' | '.join(cells) + ' |')
