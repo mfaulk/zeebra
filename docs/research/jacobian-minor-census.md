@@ -5,7 +5,7 @@ They account for about a third of the zero rows on balanced affine inputs.
 A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
-**Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `9b84bd41`.
+**Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `2993c9f3`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only).
 
 [Per-degree tables and totals](../../research/1987-minors/tables.md) ·
@@ -40,7 +40,7 @@ inputs in this full-degree screen.
 | m7-n7-k4-r4 | 549 / 3,633 | 26.48% | 0 |
 | m7-n7-k4-r5 | 1,278 / 4,049 | 32.11% | 0 |
 | m8-n8-k4-r6 | 4,028 / 10,100 | 44.09% | 396 |
-| m8-n8-k5-r4 | 1,477 / 14,905 | 21.66% | 1,491 |
+| m8-n8-k5-r4 | 2,372 / 14,905 | 39.78% | 596 |
 
 All three m6-n6-k5-r3 seeds finish
 without a full-degree candidate. Dense MQ-10 has zero matches among 374
@@ -138,16 +138,25 @@ leading terms can cancel. The same grouping applies recursively to the
 smaller determinants in the Laplace expansion. This argument applies to
 the top parts. The lower affine terms can mix groups.
 
-A block with at most 10,000 rows uses all its rows. For larger blocks with
-at most 5,000 module terms through the last query, the analysis selects
-8,000 distinct cofactor rows
-with NumPy seed 1987. A leading term witnessed in this subspace is valid in
-the whole space. Missing pivots in a sample stay unresolved. Later columns cannot
-change whether an earlier column increases rank. Counting only the needed
-prefix brings the m8-n8-k5-r4 lower bound from 10.58% to 21.66%. Wider
-oversized blocks stay unresolved. The tables label all unresolved cases
-as untested, including inconclusive samples. The other orientation and dense cases retain the
-original limits of 10,000 rows and 40 million final determinant entries.
+A block with at most 10,000 rows uses all its rows. For larger blocks
+the analysis selects 8,000 distinct cofactor rows with NumPy seed 1987
+and keeps the first 5,000 module terms in descending signature order.
+Within that prefix it stops at the last query. An earlier column can
+affect a pivot even if nobody queried it, so every intervening column
+participates. Later columns cannot change an earlier rank increase.
+
+A leading term witnessed in this subspace is valid in the whole space.
+Missing pivots in a sample and queries beyond the prefix stay unresolved.
+The tables count both as untested. The other orientation and dense cases
+retain the original limits of 10,000 rows and 40 million final determinant
+entries.
+
+The [previous screen](https://github.com/mfaulk/zeebra/pull/2116) skipped
+a sampled block if its last query fell beyond the limit. Retaining earlier
+queries confirms 895 more hits on m8-n8-k5-r4 under the same limits. Their
+5,404,162,149 products raise its lower bound from 21.66% to 39.78%.
+The matrix limits apply per block. Processing more blocks also generates
+more cached minors.
 
 The test suite compares the grouped and ungrouped answers on the m5-n5-k4-r3
 trace at the original degrees. A separate toy case expands 2×2 determinants,
@@ -157,11 +166,11 @@ reduction. It also checks that sampling returns only correct decisions.
 ## Bounds and next experiment
 
 Of the 4,650 untested KS rows in the [first census](https://github.com/mfaulk/zeebra/pull/2115),
-the split resolves 2,763. It finds 2,570 additional hits and rules out
+the split resolves 3,658. It finds 3,465 additional hits and rules out
 193 within the full-degree screen. All 456 candidates on m8-n6-k5-r3
 match, yet account for just 4.10% of products. There are 396 untested
-rows on m8-n8-k4-r6 and 1,491 on m8-n8-k5-r4. The latter still spans
-21.66% to 49.77% of products within this screen. These bounds do not
+rows on m8-n8-k4-r6 and 596 on m8-n8-k5-r4. The latter still spans
+39.78% to 49.77% of products within this screen. These bounds do not
 cover affine degree drops.
 
 A follow-up could process the two remaining inputs with sparse elimination
