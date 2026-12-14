@@ -1,0 +1,11 @@
+    // At this site BM returned degree D from 2D terms. Never use a saved sequence.
+    assert_eq!(start, 0);
+    assert_eq!(sequence.len(), 2 * d);
+    stats.timings.scalar_reconstruction += clock.lap();
+    let roots = crate::RootStream::new(&UnivariatePolynomial::new(&p))
+        .expect("monic polynomial of positive degree");
+    stats.timings.root_gate += clock.lap();
+    control.poll(FglmStage::Wiedemann)?;
+    if roots.remaining() == 0 {
+        return Ok(Ok(Decision::Negative));
+    }
