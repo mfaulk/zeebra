@@ -1,6 +1,6 @@
 //! #1990. See research/1990-round-replay for the public inputs and wire format.
 use zeebra::{
-    fields::{KoalaBear, Zp18446744069414584321, Zp18446744073709551557},
+    fields::{BabyBear, KoalaBear, Zp18446744069414584321, Zp18446744073709551557},
     grobner::{f4::tracing, F4Options, F4Parallel, ReplayCheck, ReplayOutcome, ReplayTrace},
     linalg::work,
     KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -85,6 +85,7 @@ fn main() {
     let text = std::io::read_to_string(std::io::stdin()).unwrap();
     let mut it = text.split_whitespace().map(|s| s.parse::<u64>().unwrap());
     match (it.next().unwrap(), it.next().unwrap()) {
+        (2013265921, 314) => run::<314, BabyBear>(&mut it),
         (2130706433, 20) => run::<20, KoalaBear>(&mut it),
         (2130706433, 21) => run::<21, KoalaBear>(&mut it),
         (18446744069414584321, 11) => run::<11, Zp18446744069414584321>(&mut it),
