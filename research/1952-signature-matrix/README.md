@@ -47,3 +47,10 @@ The checker regenerates one matrix at a time, verifies the fingerprint,
 then compares both the recorded schedule and single-row claims against
 the captured answers. Use `--case mq12` to limit the check. MinRank and
 degree-5/6 MQ-20 still need bench-host fingerprints.
+
+The [laptop timing note](../../docs/research/signature-matrix-replay.md)
+reports five consecutive checker invocations on the observer version
+`3da14cbe79630d6d6be0ca27d291ae3b6a7f537c` with the same build settings
+after the local test jobs stopped. Their concatenated standard output is
+`laptop.txt.gz`. Run `python3 -B research/1952-signature-matrix/summarize.py`
+to reproduce the table.
