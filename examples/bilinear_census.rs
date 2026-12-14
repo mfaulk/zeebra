@@ -50,7 +50,7 @@ use zeebra::{
         sigf4::{sig_f4_reported, SigF4Options},
         SigF4Error,
     },
-    FiniteField, MonomialOrder,
+    FiniteField, KnownOrder, MonomialOrder,
 };
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
@@ -98,7 +98,7 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Traced {
     }
 }
 
-fn census<const N: usize, F: FiniteField>(
+fn census<const N: usize, F: KnownOrder>(
     spec: &BilinearSpec,
     cap: Duration,
 ) -> (Outcome<(CensusSummary, usize)>, Duration) {
@@ -290,7 +290,7 @@ fn shape<const N: usize>(k: usize, affine: bool, cap: Duration) {
 }
 
 #[allow(clippy::type_complexity)]
-fn run<const N: usize, F: FiniteField>(
+fn run<const N: usize, F: KnownOrder>(
     base: &BilinearSpec,
     control: &BilinearSpec,
     cap: Duration,
