@@ -1,8 +1,9 @@
 # M43 X: qualifying the 56-worker arm on seven CCDs (#1795)
 
-**Verdict:** rejected: the 56-worker arm is not qualified under the plan's gate, on the spread clause alone. Three of three 56-worker attempts are unflagged in publication mode and every attempt has the 32-worker cell's basis digest, but the spread of the three 56-worker walls is 3.28% against the 32-worker cell's 3.07% (7.74% against 2.56% on the solver call). No re-run was taken: the declaration allows one only for a flag from outside load. Whether a spread read on three attempts keeps 56 out of package I's read is the owner's call (§4).
-**Status:** M43 package X, bench-host stage, read done 2026-12-14 in one job of 6.7 minutes; 0.10 of package X's 3 bench hours used. §1 was committed and pushed before any attempt (`a702baec`, tag `measured/1795-x-declaration`, pushed 17:48Z; the session started at 17:53Z). The laptop stage is PR #1914 (the arm's manifest keys, `run.park`, and its flagging test); the gate is [`MILESTONE-PARALLEL-FRONTIER.md`](../MILESTONE-PARALLEL-FRONTIER.md) §6, *X's qualification*.
+**Verdict:** rejected: the 56-worker arm is not qualified, on the spread clause, after the package's one corrective iteration. In nine pairs all nine 56-worker attempts are unflagged in publication mode and all eighteen attempts share one basis digest, but the spread of the 56-worker process walls is 7.17% against the 32-worker cell's 2.13% (10.36% against 3.58% on the solver call). The initial read of three pairs failed the same clause at 3.28% against 3.07%. The arm does what it was built for (no flag, where every 64-worker attempt had one); what fails is run-to-run spread on this row. This is final for package X.
+**Status:** M43 package X, bench-host stage, done 2026-12-14: an initial read of three pairs (§1 to §4) and the corrective iteration of nine pairs (§6), each declared and pushed before its attempts (`a702baec`, tag `measured/1795-x-declaration`; `80f73b94`, tag `measured/1795-x-corrective-declaration`). 0.39 of package X's 3 bench hours used. The laptop stage is PR #1914 (the arm's manifest keys, `run.park`, and its flagging test); the gate is [`MILESTONE-PARALLEL-FRONTIER.md`](../MILESTONE-PARALLEL-FRONTIER.md) §6, *X's qualification*.
 **Measured at:** Zeebra `14778157` (`main`, `147781572645acb2bae3fbae5f5ed82fff2b5e41`), `--release` (thin LTO, 16 codegen units), `CARGO_INCREMENTAL=0`, features `research-sigf4`, `m34_matrix` SHA-256 `09d8782a15781e672dd7a5d0d9c8f94d5b9cf3e00a1e212f65fc675833668887`, built from `git archive` into an empty target directory. Threadripper PRO 5995WX (64 cores in 8 CCDs, 502 GB), `tools/bench-job` in publication mode, CPUs 0-55 with the SMT siblings idle and every other process parked on CCD 7.
+**Corrective iteration:** §6, run at `main` `262e9bc2` with a rebuilt `m34_matrix` of the same SHA-256. §1 to §5 are left as written after the initial read; §6.3 is the package's verdict.
 **Records:** [`research/1795-x-qualification/`](../../research/1795-x-qualification/README.md).
 **Issue:** #1795 (the cause of the 64-worker flags is on #1762).
 
@@ -131,3 +132,67 @@ python3 research/1795-x-qualification/summarize.py tables runs.jsonl.gz
 ```
 
 The build took 12 min 8 s at `-j24`, over the ten-minute budget of #1462.
+
+## 6. The corrective iteration
+
+Plan §8 gives each package one initial experiment and one corrective iteration. §1 to §4 are the initial experiment. This is the corrective iteration, and it is the last: there is no further job under this package.
+
+### 6.1 Declared before the read
+
+- **Why.** The initial read failed only the spread clause, by 0.21 points on three walls a cell. A spread of three values cannot separate a trend at 56 workers from chance (§4, point 1). Nine attempts a cell can.
+- **Row and arm:** unchanged. `mq-full-14-s0@m31`, the dispatcher under the tier's flags and limits, the manifest of §1.1 with `run.repetitions` 9 in place of 3.
+- **Binary:** `m34_matrix` built from `git archive` of `main` `262e9bc2e25bbcdb3e86cc86ff20569ff36a8a1b` into an empty target directory, the recipe of §5. Its SHA-256 is `09d8782a15781e672dd7a5d0d9c8f94d5b9cf3e00a1e212f65fc675833668887`, the same bytes as the initial read's: `git diff 14778157 262e9bc2 -- src examples Cargo.toml Cargo.lock` is empty.
+- **Attempts:** nine at 32 workers and nine at 56, in one publication-mode job, alternating 32 then 56 inside each repetition. The job has one arm, so `interleave: rotate` has nothing to rotate; the two counts are interleaved by the plan order.
+- **Session:** as §1.1: CCDs 0-6 reserved, every other session parked on CCD 7, inside a declared window announced on #1912 before it opens.
+- **Flagged** means what §1.2 says. No rule is changed.
+
+**The gate, unchanged in its three parts:**
+
+1. **None flagged:** all nine 56-worker attempts unflagged.
+2. **Digest:** one basis digest on every attempt, at 56 as at 32.
+3. **Spread:** the spread of the 56-worker cell is no wider than the 32-worker cell's.
+
+**Which clock decides, and how spread is computed.** As in the initial read (§1.3, §3.1): the **process wall** (`process_wall_ns`, the whole child, which `bench-job` times) decides, and spread is **(max − min) ÷ median** over a cell's unflagged attempts. The same figure on the **solver call** (`call_ns`) is reported beside it and decides nothing. Neither choice is revisited after the read.
+
+**Outcomes:**
+
+- All three parts hold: **qualified**.
+- Part 2 or part 3 fails, or a 56-worker attempt is flagged by the arm itself (§1.4): **not qualified**. This is final for package X.
+- A 56-worker attempt is flagged by outside load, or fewer than seven 32-worker attempts are unflagged, or the job stops before all eighteen attempts have an outcome: **defer**, insufficient unflagged attempts. There is no further re-run.
+
+**Reported, not gated:** the 56 ÷ 32 ratio paired by repetition on both clocks (nine pairs on a row that is not held out, so still no speed claim), peaks, `rest_load`, whether walls drift with attempt order at either count, and the parking.
+
+**Estimate and cap.** An attempt took 56 to 61 s in the initial read, so eighteen are about 18 minutes of child wall and the session about 22 minutes. The job's aggregate wall is 3,600 s, charged ahead by one cap of 1,860 s. The window is declared for 75 minutes, because the last attempt starts only if its full cap fits, and is cleared when the job ends. The mode wait is 600 s for the run. Package X has used 0.10 of its 3 bench hours; this iteration may use at most 1 more.
+
+**What gives way first:** if the window or the budget runs short, the job stops where it is and the verdict is *defer*. Nothing is re-declared to fit a partial read.
+
+### 6.2 The read
+
+Job `f6b8ae0d2ccb`, publication mode. The window was declared for 18:33:00Z to 19:48:00Z on 2026-12-14 and announced on #1912 before it opened; the session ran 18:33:03Z to 18:53:06Z and the window was cleared at 18:53:16Z. Parking and release read as in §2: `app.slice=56-63,120-127` during the run, `status=released` and `app.slice=0-127` after it. Eighteen of eighteen attempts completed on the signature route, none waited (1 s each), every clock is `perf`'s, and the session verdict is 0 contaminated of 18. Child wall 1,046 s.
+
+Per-attempt rows are `research/1795-x-qualification/tables-f6b8ae0d2ccb.md`.
+
+| Workers | Unflagged | Median wall, s | Min–max, s | **Wall spread** | Median call, s | Min–max, s | Call spread | Digest |
+|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 32 | 9 of 9 | 59.27 | 58.79–60.06 | **2.13%** | 18.44 | 17.97–18.63 | 3.58% | `a9298cc59dc6` |
+| 56 | 9 of 9 | 57.00 | 55.32–59.41 | **7.17%** | 15.45 | 14.87–16.47 | 10.36% | `a9298cc59dc6` |
+
+| Part (§6.1) | Read | Result |
+|---|---|---|
+| All nine 56-worker attempts unflagged | 9 of 9; no reason and no note | pass |
+| One digest, at 56 as at 32 | `a9298cc59dc6…` on all eighteen | pass |
+| Spread of the 56-worker process walls no wider than the 32-worker cell's | 7.17% against 2.13% | **fail** |
+
+- **The spread is not one attempt.** The widest 56-worker wall, 59.41 s (`f6b8ae0d2ccb:7:0`), also has the session's largest `rest_load`, 1.22, still unflagged under the bar of 4. Without it the other eight span 55.32 to 57.53 s, 3.9% of their median, which is still wider than the 32-worker cell. On the solver call that attempt is not the extreme, and the 56-worker cell is 2.9 times as wide as the 32-worker one.
+- **No drift with order.** The 56-worker walls in plan order are 56.45, 57.00, 55.32, 59.41, 57.27, 57.53, 55.85, 57.28, 55.85 s. The rise across the initial read's three attempts was chance; the wider scatter is not.
+- **Flags.** `rest_load` at 56 workers 0.31 to 1.22 (bar 4); worst reserved sibling 2.09% busy in the session (bar 5%); foreign time on the bench CPUs 0.21% to 0.32%.
+
+**Observations, not claims.** 56 ÷ 32 paired by repetition, nine pairs: process wall median 0.954 (0.940 to 1.003), solver call median 0.838 (0.816 to 0.917). The row is not held out, so this enters no speed claim. Peak memory is 10.54 GiB at both counts (ratio 0.999 to 1.000); the attempt cgroup's peak is 10.57 to 10.58 GiB.
+
+### 6.3 Verdict
+
+**Not qualified.** Both reads fail the spread clause and the larger one fails it clearly, on the deciding clock and on the other. Package X ends here with 0.39 of its 3 bench hours used; the rest are returned.
+
+- **Package I does not read the panel at 56** (plan §11.3 makes it conditional on this), and the stretch tier *a clean read above 32* is not attempted.
+- **#1795's work items 3 and 4** (the 32-to-56 read of package C's rows, the restated bar) do not run under this plan.
+- **What the result does not say.** It is one row, and one whose 56-worker attempt keeps about 10 CPUs busy. The arm's attempts are clean by every contamination rule; the gate asked in addition for 32-worker repeatability, and on this row 56 workers do not have it. Whether that is the row (most of its wall is outside the basis call) or the placement is not separated here, and #2130 holds the question for the owner.
