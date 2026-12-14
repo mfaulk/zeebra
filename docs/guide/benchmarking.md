@@ -814,33 +814,27 @@ when the clock is unavailable (`null`). The current stage clocks alone cannot se
 busy work, waits and unused capacity.
 
 The [archived idle study](../research/m42-t-team-idle-count.md) recorded those
-quantities separately with a now-retired instrument. To check its accounting from
-the repository root, sum busy time across disjoint stages and add spinning waits
-once before comparing with process CPU. The ratio should be near one on long calls.
-Use the study's `causes` helper to avoid counting the caller as an extra worker
-when it only waits for the team to join.
+quantities separately with a now-retired instrument. Run the harness check
+from the repository root on one JSON object per line with its `team_idle` fields.
+Current wall-only replies lack those counters.
 
-```python
-import json
-from pathlib import Path
-from runpy import run_path
-
-causes = run_path("research/1798-team-idle/table.py")["causes"]
-for line in Path("research/1806-team-idle/records.jsonl").read_text().splitlines():
-    row = json.loads(line)
-    idle = row["team_idle"]
-    busy = 0
-    for stage in idle["stages"]:
-        capacity = row["team"] * stage["wall_ns"]
-        parts = causes(stage, row["team"])
-        empty = parts.pop("empty seats")
-        waiting = sum(parts.values())
-        assert empty + waiting == stage["idle_ns"]
-        assert stage["busy_ns"] + stage["idle_ns"] == capacity
-        busy += stage["busy_ns"]
-    assert busy == idle["busy_ns"]
-    print(row["id"], row["team"], (busy + idle["spinning_ns"]) / row["call_cpu_ns"])
+```sh
+python3 tools/bench_team.py --check research/1806-team-idle/records.jsonl > stages.jsonl
 ```
+
+Each output line retains the source line and attempt identity. In each stage,
+`seats_ns` is team size times wall time. Busy, waiting and empty thread-nanoseconds
+must sum to that capacity. A caller joining a full team shares the last seat
+with a worker, so the overlapping join time drops out of waiting. Spinning
+(announcement, final and helper waits) is part of waiting. Only busy time and
+spinning enter the numerator of `cpu_ratio`, divided by whole-call process CPU.
+
+The tool checks stage totals even without `--check`. That flag also returns
+failure after reporting every attempt outside 0.98–1.02 or with unavailable
+CPU (zero or null). For the [M42 count](../../research/1806-team-idle/README.md)
+at `9b409cbc`, all 36 signature attempts pass. Running the same command on
+`adaptive.jsonl` flags repetition 1 of MQ-14 BabyBear (1.027) and MQ-13
+Goldilocks (1.033). Aggregating attempts first can hide these deviations.
 
 **Under `adaptive` and on the point task (#1680, #1803).** With `--stages`, an `adaptive` attempt
 that took the signature route fills `stages` from the signature engine: `symbolic_ns`,
