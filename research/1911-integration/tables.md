@@ -11,8 +11,9 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `26fdca12b8a0` | m43-i-grobx-mode | dev | 6 | 6 | 0 | 1.2 | 0.1–0.6 |
 | `2979722ad821` | m43-i-l-memory | publication | 18 | 18 | 0 | 10.4 | 0.2–0.7 |
 | `6d77c1630052` | m43-i-level-heldout | publication | 27 | 27 | 0 | 5.4 | 0.1–1.0 |
+| `8804429aa40c` | m43-i-panel-mq | publication | 108 | 108 | 0 | 66.1 | 0.1–1.7 |
 
-Child wall in all: 0.50 hours.
+Child wall in all: 1.60 hours.
 
 ## 1. Cells
 
@@ -20,28 +21,36 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 | Row | Arm | 1 | 8 | 16 | 32 | Peak GiB |
 |---|---|--:|--:|--:|--:|--:|
+| `babybear/mq-full-14-s0` | grobx-gb | – | 28.74 (3/3) | – | 88.62 (3/3) | 6.34 |
+| `babybear/mq-full-14-s0` | zeebra-f | – | 45.86 (3/3) | 26.14 (3/3) | 17.97 (3/3) | 10.09 |
+| `babybear/mq-full-14-s0` | zeebra-z0 | – | 46.67 (3/3) | 27.00 (3/3) | 19.02 (3/3) | 10.09 |
 | `gf31/mq-dense-20-s1020` | grobx-gb | – | – | – | 10.57 (9/9) | 0.29 |
 | `gf31/mq-dense-20-s1020` | zeebra-f | – | – | – | 5.29 (9/9) | 0.88 |
 | `gf31/mq-dense-20-s1020` | zeebra-z0 | – | – | – | 19.36 (9/9) | 0.87 |
-| `gf31/mq-dense-20-s20` | grobx-gb | – | – | – | 10.64 (12/12) | 0.29 |
-| `gf31/mq-dense-20-s20` | zeebra-f | – | 12.63 (9/9) | – | 5.26 (9/9) | 0.90 |
+| `gf31/mq-dense-20-s20` | grobx-gb | – | 8.59 (3/3) | – | 10.59 (15/15) | 0.29 |
+| `gf31/mq-dense-20-s20` | msolve-gb | – | 21.50 (3/3) | – | 12.46 (3/3) | 0.62 |
+| `gf31/mq-dense-20-s20` | zeebra-f | – | 12.63 (12/12) | 7.89 (3/3) | 5.26 (12/12) | 0.90 |
 | `gf31/mq-dense-20-s20` | zeebra-f-stages | – | – | – | 5.44 (3/3) | 0.90 |
-| `gf31/mq-dense-20-s20` | zeebra-z0 | – | 56.27 (9/9) | – | 19.51 (9/9) | 0.87 |
+| `gf31/mq-dense-20-s20` | zeebra-z0 | – | 56.27 (12/12) | 31.40 (3/3) | 19.50 (12/12) | 0.87 |
 | `gf31/mq-dense-20-s20` | zeebra-z0-stages | – | – | – | 19.83 (3/3) | 0.87 |
-| `m31/mq-dense-20-s20` | grobx-gb | – | – | – | 13.27 (12/12) | 0.33 |
-| `m31/mq-dense-20-s20` | zeebra-f | – | – | – | 7.84 (9/9) | 1.55 |
+| `goldilocks/mq-full-13-s0` | grobx-gb | – | 44.28 (3/3) | – | 37.18 (3/3) | 2.09 |
+| `goldilocks/mq-full-13-s0` | zeebra-f | – | 17.86 (3/3) | 9.45 (3/3) | 5.79 (3/3) | 2.80 |
+| `goldilocks/mq-full-13-s0` | zeebra-z0 | – | 17.95 (3/3) | 9.54 (3/3) | 5.87 (3/3) | 2.80 |
+| `m31/mq-dense-20-s20` | grobx-gb | – | 14.61 (3/3) | – | 13.19 (15/15) | 0.33 |
+| `m31/mq-dense-20-s20` | msolve-gb | – | 29.60 (3/3) | – | 37.85 (3/3) | 0.66 |
+| `m31/mq-dense-20-s20` | zeebra-f | – | 19.98 (3/3) | 11.60 (3/3) | 7.85 (12/12) | 1.55 |
 | `m31/mq-dense-20-s20` | zeebra-f-stages | – | – | – | 7.93 (3/3) | 1.55 |
-| `m31/mq-dense-20-s20` | zeebra-z0 | – | – | – | 12.74 (9/9) | 1.55 |
+| `m31/mq-dense-20-s20` | zeebra-z0 | – | 24.63 (3/3) | 16.34 (3/3) | 12.73 (12/12) | 1.55 |
 | `m31/mq-dense-20-s20` | zeebra-z0-stages | – | – | – | 12.96 (3/3) | 1.55 |
 
 ## 2. S32: 32 workers over 8, paired by repetition
 
 | Row | zeebra-f (pairs) | zeebra-z0 (pairs) | grobx (pairs) | msolve (pairs) |
 |---|---|---|---|---|
-| `m31/mq-dense-20-s20` | not read | not read | not read | not read |
-| `gf31/mq-dense-20-s20` | not read | not read | not read | not read |
-| `babybear/mq-full-14-s0` | not read | not read | not read | not read |
-| `goldilocks/mq-full-13-s0` | not read | not read | not read | not read |
+| `m31/mq-dense-20-s20` | 0.394 [0.387, 0.399] (3) | 0.519 [0.511, 0.524] (3) | 0.902 [0.847, 0.948] (3) | 1.283 [1.266, 1.286] (3) |
+| `gf31/mq-dense-20-s20` | 0.414 [0.414, 0.417] (3) | 0.346 [0.346, 0.346] (3) | 1.212 [1.147, 1.309] (3) | 0.577 [0.572, 0.594] (3) |
+| `babybear/mq-full-14-s0` | 0.392 [0.388, 0.395] (3) | 0.408 [0.407, 0.411] (3) | 3.084 [2.955, 3.189] (3) | not read |
+| `goldilocks/mq-full-13-s0` | 0.325 [0.324, 0.331] (3) | 0.328 [0.324, 0.331] (3) | 0.842 [0.782, 0.845] (3) | not read |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | not read | not read | not read | not read |
 | `babybear/bilinear-4x12-s1` | not read | not read | not read | not read |
 | `goldilocks/poseidon2-rf2-rp3-s0` | not read | not read | not read | not read |
@@ -50,18 +59,31 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 | Row | Comparand | zeebra-f at 8 (pairs) | zeebra-f at 32 (pairs) | zeebra-z0 at 32 (pairs) | Fastest ÷ fastest, medians (zeebra-f at, comparand at) |
 |---|---|---|---|---|---|
-| `m31/mq-dense-20-s20` | grobx | – | 0.592 [0.577, 0.632] (9) | 0.952 [0.939, 1.022] (9) | 0.59 (32, 32) |
-| `gf31/mq-dense-20-s20` | grobx | – | 0.491 [0.483, 0.526] (9) | 1.832 [1.791, 1.935] (9) | 0.49 (32, 32) |
+| `m31/mq-dense-20-s20` | grobx | 1.369 [1.365, 1.370] (3) | 0.590 [0.579, 0.618] (12) | 0.959 [0.939, 0.998] (12) | 0.59 (32, 32) |
+| `m31/mq-dense-20-s20` | msolve | 0.674 [0.671, 0.678] (3) | 0.208 [0.205, 0.209] (3) | 0.338 [0.334, 0.339] (3) | 0.27 (32, 8) |
+| `gf31/mq-dense-20-s20` | grobx | 1.475 [1.467, 1.481] (3) | 0.497 [0.485, 0.524] (12) | 1.850 [1.793, 1.931] (12) | 0.61 (32, 8) |
+| `gf31/mq-dense-20-s20` | msolve | 0.587 [0.586, 0.593] (3) | 0.420 [0.414, 0.428] (3) | 1.566 [1.527, 1.584] (3) | 0.42 (32, 32) |
+| `babybear/mq-full-14-s0` | grobx | 1.596 [1.578, 1.601] (3) | 0.201 [0.195, 0.212] (3) | 0.217 [0.205, 0.224] (3) | 0.63 (32, 8) |
+| `goldilocks/mq-full-13-s0` | grobx | 0.403 [0.401, 0.406] (3) | 0.156 [0.155, 0.170] (3) | 0.158 [0.156, 0.171] (3) | 0.16 (32, 32) |
 | `gf31/mq-dense-20-s1020` | grobx | – | 0.497 [0.437, 0.520] (9) | 1.846 [1.605, 1.869] (9) | 0.50 (32, 32) |
 
 ## 4. The final tree over Z0, paired by repetition
 
 | Row | Workers | Pairs | Call: median [95% interval] | min–max | Peak: median ratio | Peak: largest attempt ÷ Z0's cell | Peak final, Z0 (GiB) |
 |---|--:|--:|---|---|--:|--:|---|
+| `babybear/mq-full-14-s0` | 8 | 3 | 0.986 [0.982, 0.986] | 0.982–0.986 | 1.000 | 1.000 | 10.09, 10.09 |
+| `babybear/mq-full-14-s0` | 16 | 3 | 0.965 [0.964, 0.969] | 0.964–0.969 | 1.000 | 1.000 | 10.09, 10.09 |
+| `babybear/mq-full-14-s0` | 32 | 3 | 0.945 [0.930, 0.955] | 0.930–0.955 | 1.000 | 1.000 | 10.09, 10.09 |
 | `gf31/mq-dense-20-s1020` | 32 | 9 | 0.273 [0.269, 0.278] | 0.269–0.280 | 1.031 | 1.032 | 0.88, 0.85 |
-| `gf31/mq-dense-20-s20` | 8 | 9 | 0.224 [0.224, 0.225] | 0.224–0.225 | 1.006 | 1.117 | 0.70, 0.69 |
-| `gf31/mq-dense-20-s20` | 32 | 9 | 0.270 [0.268, 0.272] | 0.268–0.274 | 1.008 | 1.031 | 0.88, 0.87 |
-| `m31/mq-dense-20-s20` | 32 | 9 | 0.617 [0.613, 0.621] | 0.610–0.635 | 1.002 | 1.003 | 1.55, 1.55 |
+| `gf31/mq-dense-20-s20` | 8 | 12 | 0.224 [0.224, 0.225] | 0.224–0.226 | 1.026 | 1.117 | 0.71, 0.69 |
+| `gf31/mq-dense-20-s20` | 16 | 3 | 0.251 [0.250, 0.252] | 0.250–0.252 | 1.030 | 1.030 | 0.87, 0.84 |
+| `gf31/mq-dense-20-s20` | 32 | 12 | 0.270 [0.269, 0.271] | 0.268–0.274 | 1.008 | 1.031 | 0.88, 0.87 |
+| `goldilocks/mq-full-13-s0` | 8 | 3 | 0.995 [0.994, 0.996] | 0.994–0.996 | 1.000 | 1.000 | 2.79, 2.79 |
+| `goldilocks/mq-full-13-s0` | 16 | 3 | 0.990 [0.990, 0.992] | 0.990–0.992 | 1.000 | 1.001 | 2.79, 2.79 |
+| `goldilocks/mq-full-13-s0` | 32 | 3 | 0.995 [0.987, 0.997] | 0.987–0.997 | 1.000 | 1.000 | 2.80, 2.80 |
+| `m31/mq-dense-20-s20` | 8 | 3 | 0.810 [0.809, 0.815] | 0.809–0.815 | 1.045 | 1.045 | 1.19, 1.14 |
+| `m31/mq-dense-20-s20` | 16 | 3 | 0.712 [0.707, 0.712] | 0.707–0.712 | 1.001 | 1.022 | 1.22, 1.20 |
+| `m31/mq-dense-20-s20` | 32 | 12 | 0.617 [0.613, 0.620] | 0.608–0.635 | 1.001 | 1.003 | 1.55, 1.55 |
 
 ## 5. The remainder at 32 workers (staged arms)
 
@@ -85,16 +107,18 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 ## 7. L's memory cell: planted MQ-20 at GF(31), 8 workers
 
-- zeebra-z0: 9 attempts, MiB: 709, 711, 711, 711, 711, 711, 711, 711, 711; median 711
-- zeebra-f: 9 attempts, MiB: 689, 691, 691, 692, 715, 716, 743, 769, 794; median 715
+- zeebra-z0: 12 attempts, MiB: 709, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711; median 711
+- zeebra-f: 12 attempts, MiB: 689, 691, 691, 692, 715, 716, 743, 743, 743, 769, 769, 794; median 729
 
 ## 8. Digests
 
-3 rows returned a digest; 3 returned one digest from every arm, count and repetition (msolve reports none).
+5 rows returned a digest; 5 returned one digest from every arm, count and repetition (msolve reports none).
 
 | Row | Digest | Arms |
 |---|---|---|
+| `babybear/mq-full-14-s0` | `4df039215847c63d` | grobx-gb, zeebra-f, zeebra-z0 |
 | `gf31/mq-dense-20-s1020` | `ec3e8a59f2cbe553` | grobx-gb, zeebra-f, zeebra-z0 |
 | `gf31/mq-dense-20-s20` | `ad533735dd05288c` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
+| `goldilocks/mq-full-13-s0` | `2dc00d9b829a6360` | grobx-gb, zeebra-f, zeebra-z0 |
 | `m31/mq-dense-20-s20` | `0446f60142894f71` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
 
