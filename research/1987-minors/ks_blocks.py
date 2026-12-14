@@ -11,7 +11,7 @@ import numpy as np
 
 MAX_ROWS = 10000  # pivot.rs input limit
 SAMPLE_ROWS = 8000
-MAX_SAMPLE_COLUMNS = 5000
+MAX_SAMPLE_COLUMNS = 12000
 
 
 def decrease(h, group):

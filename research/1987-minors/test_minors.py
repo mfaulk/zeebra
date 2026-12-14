@@ -260,6 +260,20 @@ class Census(unittest.TestCase):
             self.assertEqual(resolve(binary, a, lm, y, 1, targets, order), {0: 'hit'})
             self.assertEqual(resolve(None, a, lm, y, 1, {2: targets[2]}, order), {})
 
+    def test_wide_rank_profile_with_dependent_columns(self):
+        # Independent columns form a triangular matrix with non-unit
+        # diagonal. Interleave dense dependent columns to exercise the
+        # wide accumulator while the pivot rows use one byte per entry.
+        n = 321
+        rng = np.random.default_rng(1987)
+        independent = np.triu(rng.integers(31, size=(n, n), dtype=np.int32))
+        np.fill_diagonal(independent, 30)
+        weights = np.tril(rng.integers(31, size=(n, n), dtype=np.int32))
+        dependent = (weights @ independent) % 31
+        columns = np.stack((independent, dependent), axis=1).astype(np.uint8)
+        answer = subprocess.check_output([binary, str(n)], input=columns.tobytes())
+        self.assertEqual(list(map(int, answer.split())), list(range(0, 2*n, 2)))
+
     def test_rank_profile(self):
         # Cancellation of two equal leads exposes the third column.
         columns = bytes([2, 3, 4, 6, 5, 7, 0, 0])

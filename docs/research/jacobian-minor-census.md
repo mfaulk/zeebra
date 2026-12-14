@@ -5,7 +5,7 @@ They account for about a third of the zero rows on balanced affine inputs.
 A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
-**Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `2993c9f3`.
+**Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `baf173c6`.
 The GF(31) affine analysis uses `cf8571e3` for constant combinations and
 `13922e81` for polynomial multiples.
 The joint rank check uses `287ac002`.
@@ -44,7 +44,7 @@ inputs in this full-degree screen.
 | m7-n7-k4-r4 | 549 / 3,633 | 26.48% | 0 |
 | m7-n7-k4-r5 | 1,278 / 4,049 | 32.11% | 0 |
 | m8-n8-k4-r6 | 4,028 / 10,100 | 44.09% | 396 |
-| m8-n8-k5-r4 | 2,372 / 14,905 | 39.78% | 596 |
+| m8-n8-k5-r4 | 2,872 / 14,905 | 48.03% | 96 |
 
 All three m6-n6-k5-r3 seeds finish
 without a full-degree candidate. Dense MQ-10 has zero matches among 374
@@ -157,7 +157,7 @@ the top parts. The lower affine terms can mix groups.
 
 A block with at most 10,000 rows uses all its rows. For larger blocks
 the analysis selects 8,000 distinct cofactor rows with NumPy seed 1987
-and keeps the first 5,000 module terms in descending signature order.
+and keeps up to the first 12,000 module terms in descending signature order.
 Within that prefix it stops at the last query. An earlier column can
 affect a pivot even if nobody queried it, so every intervening column
 participates. Later columns cannot change an earlier rank increase.
@@ -169,11 +169,23 @@ retain the original limits of 10,000 rows and 40 million final determinant
 entries.
 
 The [previous screen](https://github.com/mfaulk/zeebra/pull/2116) skipped
-a sampled block if its last query fell beyond the limit. Retaining earlier
-queries confirms 895 more hits on m8-n8-k5-r4 under the same limits. Their
-5,404,162,149 products raise its lower bound from 21.66% to 39.78%.
-The matrix limits apply per block. Processing more blocks also generates
-more cached minors.
+a sampled block if its last query fell beyond the limit. Keeping earlier
+queries [through column 5,000](https://github.com/mfaulk/zeebra/pull/2118)
+added 895 hits on m8-n8-k5-r4 and raised its lower bound from 21.66% to
+39.78%. Extending the prefix preserves those witnesses because the sample
+and column order stay fixed. The wider prefix adds 500 matches at shifted
+degree eight, accounting for 2,464,056,765 products. This raises the
+fixture's lower bound to 48.03%. No other fixture changes.
+
+Normalized GF(31) pivot entries lie in 0–30 and fit in one byte. The
+working column still uses 32-bit accumulators. With 8,000 sampled rows,
+the pivot suffixes store at most 8,000 × 8,001 / 2 entries. The upper
+bound for the matrix and pivot payload together falls from 168,016,000
+bytes (5,000 columns and four-byte pivots) to 128,004,000 bytes (12,000
+columns and one-byte pivots). These are array sizes. They exclude cached
+minors, temporary files and other process memory. On the 8,000-row,
+9,919-column block with histogram (1, 1, 1, 4), both implementations
+returned the same 4,920 pivot indices.
 
 The test suite compares the grouped and ungrouped answers on the m5-n5-k4-r3
 trace at the original degrees. A separate toy case expands 2×2 determinants,
@@ -284,11 +296,11 @@ kernel columns than the selected sets remain open.
 ## Bounds and next experiment
 
 Of the 4,650 untested KS rows in the [first census](https://github.com/mfaulk/zeebra/pull/2115),
-the split resolves 3,658. It finds 3,465 additional hits and rules out
+the split resolves 4,158. It finds 3,965 additional hits and rules out
 193 within the full-degree screen. All 456 candidates on m8-n6-k5-r3
 match, yet account for just 4.10% of products. There are 396 untested
-rows on m8-n8-k4-r6 and 596 on m8-n8-k5-r4. The latter still spans
-39.78% to 49.77% of products within this screen. These bounds do not
+rows on m8-n8-k4-r6 and 96 on m8-n8-k5-r4. The latter still spans
+48.03% to 49.77% of products within this screen. These bounds do not
 cover affine degree drops.
 
 A follow-up could process the two remaining inputs with sparse elimination
