@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from affine import additional, dropped_leads, restrictions
+from affine import additional, certified_union, dropped_leads, restrictions
 from collect import EXTENSIONS, fixtures, parse
 from ks_blocks import resolve
 from minors import classify, determinants, leads, matrix, order
@@ -75,6 +75,25 @@ class Census(unittest.TestCase):
         self.assertEqual(list(additional(data, drops)), [(3, 3), (4, 4)])
         with self.assertRaises(ValueError):
             dropped_leads(binary, dict(data, field='gf16'), 1)
+
+    def test_joint_rank_from_common_subsets(self):
+        # Each pair has one private lead and two from singleton subsets.
+        # The last pair needs witnesses from both earlier pairs.
+        pieces = [(0, 1), (0, 2), (1, 2)]
+        spaces = {(i,): {i} for i in range(3)}
+        spaces.update({piece: {*piece, j} for j, piece in enumerate(pieces, 3)})
+        for sequence in permutations(pieces):
+            self.assertEqual(certified_union(sequence, spaces.__getitem__), (9, set(range(6))))
+
+    def test_shared_lead_without_common_witness(self):
+        # Rows (1, 0) and (1, 1) share their first pivot but span two.
+        spaces = {(0, 1): {0}, (1, 2): {0}, (1,): set()}
+        with self.assertRaisesRegex(ValueError, 'joint elimination'):
+            certified_union([(0, 1), (1, 2)], spaces.__getitem__)
+
+    def test_disjoint_leads_need_no_intersection_elimination(self):
+        spaces = {(0, 1): {0}, (1, 2): {1}}
+        self.assertEqual(certified_union(spaces, spaces.__getitem__), (2, {0, 1}))
 
     def test_kernel_column_restrictions(self):
         self.assertEqual(restrictions(18, 3, 3, 6), [(0, 1), (0, 2), (1, 2)])
