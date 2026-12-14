@@ -110,6 +110,7 @@ pub use resource_policy::{parse_memory_size, ExhaustedResource, ResourcePolicy};
 pub use s_polynomial::s_polynomial;
 pub use shape_certificate::{shape_position_hypotheses, HypothesisGap, PurePower, ShapeHypotheses};
 pub use sigf4::{
+    capture as signature_capture,
     dispatch::{
         f4_signature, f4_signature_reported, signature_route, Cascade, DispatchFeatures,
         ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_BILINEAR_SHARE,

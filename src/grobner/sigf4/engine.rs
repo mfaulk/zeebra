@@ -2576,7 +2576,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             #[cfg(test)]
             adversary: self.options.research.adversary,
         };
-        if job.band {
+        let band = job.band;
+        if band {
             self.stats.band_rows += targets.len();
         }
         let done = match F::run_concurrent(job) {
@@ -2602,6 +2603,21 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }));
             }
         };
+        if let Some(sink) = &self.options.capture {
+            let batch = self.stats.batches;
+            if sink.select(batch) && !self.options.shared_lane_reducers {
+                super::capture::record(
+                    sink.as_ref(),
+                    batch,
+                    self.team.max(1),
+                    band,
+                    block,
+                    targets,
+                    columns,
+                    &report,
+                );
+            }
+        }
         self.stats.claim_announcement_waits += report.announcement_waits;
         self.stats.claim_final_waits += report.final_waits;
         self.stats.claim_phase_a += report.phase_a;

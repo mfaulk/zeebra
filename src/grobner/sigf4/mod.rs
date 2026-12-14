@@ -19,6 +19,7 @@ pub mod adjacent;
 mod batch;
 #[cfg(test)]
 mod capacity_tests;
+pub mod capture;
 #[cfg(feature = "research-sigf4")]
 pub mod carry;
 #[cfg(test)]
@@ -468,6 +469,9 @@ impl Default for SignatureResearch {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct SigF4Options {
+    /// Optional diagnostics for completed parallel claim kernels on the small and 31-bit
+    /// lanes. Copies selected batches after the kernel clock stops. See [`capture`].
+    pub capture: Option<std::sync::Arc<dyn capture::CaptureSink>>,
     /// Tuning shared with adaptive F4 dispatch.
     pub tuning: SignatureTuning,
     /// Cooperative wall budget, checked between batches, between the elements a batch adds
@@ -546,6 +550,7 @@ impl Default for SigF4Options {
             certify: false,
             max_certify_time: None,
             workers: 1,
+            capture: None,
             parallel_cascade: false,
             max_live_bytes: Some(crate::grobner::F4Options::default().limits.max_live_bytes),
             small_prime_lane: SignatureTuning::small_prime_lane_defaults(

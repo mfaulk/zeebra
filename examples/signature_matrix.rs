@@ -1,0 +1,239 @@
+//! Capture and verify a signature claim kernel. See docs/guide/f4-matrix-files.md.
+use std::{
+    fs::File,
+    io::{BufReader, BufWriter, Read, Write},
+    sync::{Arc, Mutex},
+};
+use zeebra::{
+    fields::{BabyBear, Zp2147483647, Zp31, Zp32003},
+    grobner::{
+        benchmark_systems::{eco, katsura},
+        external::corpus::dense_mq_instance,
+        sig_f4_observed,
+        signature_capture::{CaptureSink, Snapshot},
+        SigF4Options, SignatureBatch, SignatureBatchObserver,
+    },
+    util::sha256_hex,
+    FiniteField, MonomialOrder, MultivariatePolynomial,
+};
+const MAGIC: &[u8; 8] = b"ZBSIG001";
+const ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+#[derive(Debug)]
+struct Capture {
+    batch: usize,
+    result: Mutex<Option<Snapshot>>,
+}
+
+impl CaptureSink for Capture {
+    fn select(&self, batch: usize) -> bool {
+        batch == self.batch
+    }
+    fn save(&self, s: Snapshot) {
+        *self.result.lock().unwrap() = Some(s)
+    }
+}
+impl SignatureBatchObserver for ArcObserver {
+    fn should_stop(&mut self, _: &SignatureBatch) -> bool {
+        self.0.result.lock().unwrap().is_some()
+    }
+}
+struct ArcObserver(Arc<Capture>);
+
+fn capture<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    batch: usize,
+) -> Result<Snapshot> {
+    let sink = Arc::new(Capture {
+        batch,
+        result: Mutex::new(None),
+    });
+    let mut options = SigF4Options::default();
+    options.workers = 1;
+    options.parallel_cascade = true;
+    options.small_prime_lane = true;
+    options.small_prime_lane_min_reuse = 0;
+    options.prime31_lane_min_reuse = 0;
+    options.capture = Some(sink.clone());
+    let (result, _) = sig_f4_observed(system, ORDER, &options, &mut ArcObserver(sink.clone()));
+    let snapshot = sink.result.lock().unwrap().take();
+    snapshot.ok_or_else(|| {
+        format!(
+            "no supported batch {batch}, engine error {:?}",
+            result.err()
+        )
+        .into()
+    })
+}
+
+fn mq<const N: usize, F: FiniteField>(p: u64) -> Vec<MultivariatePolynomial<N, F>> {
+    let input = dense_mq_instance(N, N as u64, p, ORDER, true);
+    let names = std::array::from_fn(|i| input.variables[i].as_str());
+    input
+        .system
+        .iter()
+        .map(|g| MultivariatePolynomial::parse(g, names).expect("generated equation"))
+        .collect()
+}
+
+fn minrank() -> Result<Vec<MultivariatePolynomial<7, Zp32003>>> {
+    let text = std::fs::read_to_string(std::env::var("ZEEBRA_MINRANK")?)?;
+    if sha256_hex(text.as_bytes())
+        != "f11f9261cb03e4ff8e3e6c8c8381679478aff1ec436047b0da428263feffe646"
+    {
+        return Err("wrong gamba fixture".into());
+    }
+    let mut parts = text.splitn(3, '\n');
+    let names: Vec<_> = parts
+        .next()
+        .unwrap()
+        .trim()
+        .trim_end_matches(',')
+        .split(',')
+        .map(str::trim)
+        .collect();
+    let names = std::array::from_fn(|i| names[i]);
+    parts
+        .nth(1)
+        .unwrap()
+        .trim()
+        .trim_end_matches(',')
+        .split(',')
+        .map(|g| {
+            MultivariatePolynomial::parse(g.trim(), names).map_err(|_| "MinRank generator".into())
+        })
+        .collect()
+}
+
+fn save(path: &str, case: &str, s: &Snapshot) -> Result<()> {
+    let mut out = BufWriter::new(File::create_new(path)?);
+    let result = (|| -> Result<()> {
+        out.write_all(MAGIC)?;
+        bincode::serialize_into(&mut out, case)?;
+        bincode::serialize_into(&mut out, s)?;
+        out.flush()?;
+        Ok(())
+    })();
+    if result.is_err() {
+        drop(out);
+        let _ = std::fs::remove_file(path);
+    }
+    result
+}
+
+fn load(path: &str, case: &str) -> Result<Snapshot> {
+    let mut input = BufReader::new(File::open(path)?);
+    let mut magic = [0; 8];
+    input.read_exact(&mut magic)?;
+    if &magic != MAGIC {
+        return Err("wrong signature matrix version".into());
+    }
+    let label: String = bincode::deserialize_from(&mut input)?;
+    if label != case {
+        return Err("wrong fixture".into());
+    }
+    let s = bincode::deserialize_from(&mut input)?;
+    if input.read(&mut [0])? != 0 {
+        return Err("trailing data".into());
+    }
+    Ok(s)
+}
+
+fn run<const N: usize, F: FiniteField>(
+    args: &[String],
+    generate: impl FnOnce() -> Result<Vec<MultivariatePolynomial<N, F>>>,
+) -> Result<()> {
+    let path = &args[2];
+    let count: usize = args[3].parse()?;
+    if count == 0 {
+        return Err("batch or repeat count must be positive".into());
+    }
+    let s = match args[0].as_str() {
+        "dump" => capture(&generate()?, count)?,
+        "replay" | "single" => load(path, &args[1])?,
+        _ => return Err("unknown command".into()),
+    };
+    let degree: u64 = s
+        .targets
+        .first()
+        .ok_or("no targets")?
+        .exponents
+        .iter()
+        .map(|x| u64::from(*x))
+        .sum();
+    println!("batch={} degree={degree} reducers={} targets={} columns={} band={} products={} engine_ns={}",s.batch,s.reducers.len(),s.targets.len(),s.columns.len(),s.band,s.products,s.elapsed.as_nanos());
+    if args[0] == "dump" {
+        return save(path, &args[1], &s);
+    }
+    let mut times = s.replay::<N, F>(args[0] == "single", count)?;
+    times.sort_unstable();
+    let ns = times[count / 2].as_nanos();
+    println!("verified={} median_ns={ns}", count);
+    if s.products != 0 {
+        let entries: usize = s
+            .reducers
+            .iter()
+            .chain(&s.targets)
+            .map(|r| r.entries.len())
+            .sum();
+        println!(
+            "ns/product={:.5} input_bytes/product={:.5}",
+            ns as f64 / s.products as f64,
+            entries as f64 * 8.0 / s.products as f64
+        );
+    }
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.len() != 4 {
+        return Err("dump|replay|single CASE FILE BATCH_OR_REPEATS".into());
+    }
+    match args[1].as_str() {
+        "mq20-31" => run::<20, Zp31>(&args, || Ok(mq(31))),
+        "mq20-m31" => run::<20, Zp2147483647>(&args, || Ok(mq(2147483647))),
+        "mq12" => run::<12, BabyBear>(&args, || Ok(mq(2013265921))),
+        "mq14" => run::<14, BabyBear>(&args, || Ok(mq(2013265921))),
+        "katsura12" => run::<12, BabyBear>(&args, || Ok(katsura())),
+        "eco13" => run::<13, BabyBear>(&args, || Ok(eco())),
+        "minrank" => run(&args, minrank),
+        _ => Err("unknown case".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_lane_round_trip_checks_answers_and_products() {
+        let s = capture(&katsura::<5, Zp31>(), 2).unwrap();
+        assert!(s.products > 0);
+        assert_eq!(s.cell_bytes, 4);
+        let bytes = bincode::serialize(&s).unwrap();
+        let mut read: Snapshot = bincode::deserialize(&bytes).unwrap();
+        assert_eq!(read.replay::<5, Zp31>(false, 2).unwrap().len(), 2);
+        assert!(read.replay::<5, BabyBear>(false, 1).is_err());
+        read.products += 1;
+        assert_eq!(
+            read.replay::<5, Zp31>(false, 1),
+            Err("product count differs")
+        );
+        read.answers[0].kind = 255;
+        assert_eq!(read.replay::<5, Zp31>(false, 1), Err("reduced rows differ"));
+    }
+
+    #[test]
+    fn wide_lane_checks_the_single_row_arm_and_rejects_bad_columns() {
+        let mut s = capture(&katsura::<5, BabyBear>(), 2).unwrap();
+        assert_eq!(s.cell_bytes, 8);
+        assert!(!s.reducers.is_empty());
+        for single in [true, false] {
+            s.replay::<5, BabyBear>(single, 1).unwrap();
+        }
+        s.reducers[0].entries[0].0 = u32::MAX;
+        assert!(s.replay::<5, BabyBear>(false, 1).is_err());
+    }
+}
