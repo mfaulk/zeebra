@@ -238,7 +238,7 @@ class Census(unittest.TestCase):
         got = resolve(binary, a, lm, y, 2, dict(enumerate(terms)), order)
         self.assertEqual(got, {i: 'hit' if i in expected else 'miss' for i in range(len(terms))})
 
-        with patch('ks_blocks.MAX_ROWS', 1), patch('ks_blocks.SAMPLE_ROWS', 1):
+        with patch('ks_blocks.MAX_LINEAR_ROWS', 1), patch('ks_blocks.SAMPLE_ROWS', 1):
             partial = resolve(binary, a, lm, y, 2, dict(enumerate(terms)), order)
         self.assertLess(len(partial), len(got))
         self.assertIn('hit', partial.values())
@@ -253,12 +253,24 @@ class Census(unittest.TestCase):
         targets = {0: (2, (1, 2, 0)), 1: (0, (1, 2, 0)), 2: (2, (1, 1, 1))}
         full = resolve(binary, a, lm, y, 1, targets, order)
         self.assertEqual(full, {0: 'hit', 1: 'miss', 2: 'hit'})
-        with patch('ks_blocks.MAX_ROWS', 2), patch('ks_blocks.SAMPLE_ROWS', 3), \
+        with patch('ks_blocks.MAX_CONSTANT_ROWS', 2), patch('ks_blocks.SAMPLE_ROWS', 3), \
                 patch('ks_blocks.MAX_SAMPLE_COLUMNS', 3):
             # The non-query at index 1 must still participate. A later
             # hit and a sampled non-pivot both remain undecided.
             self.assertEqual(resolve(binary, a, lm, y, 1, targets, order), {0: 'hit'})
             self.assertEqual(resolve(None, a, lm, y, 1, {2: targets[2]}, order), {})
+
+    def test_large_linear_block_height(self):
+        # Exercise the largest census block with pivots at both ends
+        # and a dependent column between them.
+        height = 30576
+        columns = np.zeros((4, height), dtype=np.uint8)
+        columns[0, [0, -1]] = [30, 12]
+        columns[1, [0, -1]] = [29, 24]
+        columns[2, -1] = 1
+        columns[3, height // 2] = 7
+        answer = subprocess.check_output([binary, str(height)], input=columns.tobytes())
+        self.assertEqual(answer.split(), [b'0', b'2', b'3'])
 
     def test_wide_rank_profile_with_dependent_columns(self):
         # Independent columns form a triangular matrix with non-unit

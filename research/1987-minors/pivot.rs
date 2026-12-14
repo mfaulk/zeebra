@@ -4,7 +4,7 @@ use std::io::{self, Read};
 
 fn main() {
     let n: usize = std::env::args().nth(1).unwrap().parse().unwrap();
-    assert!((1..=10000).contains(&n));
+    assert!((1..=32000).contains(&n));
     let mut rank = 0;
     // Only normalized residues (0..=30) are retained. Accumulate in u32.
     let mut basis = vec![Vec::<u8>::new(); n];
