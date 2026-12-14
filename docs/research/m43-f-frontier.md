@@ -169,3 +169,11 @@ An amendment is committed before the job, or the act, it governs.
   workers) and grobx trails it sevenfold, so msolve's is the attempt that can say whether a
   comparand gets further than Zeebra on 9×9. It is entered first under the tier's full wall;
   grobx is entered after it with what the budget has left, under §1.4's budget-stop rule.
+- **A3, after C4 (2026-12-14 13:45 UTC): the comparands' side is closed, and the refusals that
+  cost nothing are still recorded.** The comparands have 252 s left, under §1.4's ten minutes,
+  so no comparand attempt is entered on rungs 8 to 11. msolve's refusal of a 64-bit field is
+  typed by `comparand_arm` before anything is spawned and takes no child wall, but a
+  `bench-job` job cannot be submitted with a budget under one attempt's cap. On each of rungs
+  8 and 10 that Zeebra attempts, the msolve arm is therefore run once directly, with the
+  job's own command line and outside `bench-job`, and its reply is kept in
+  `research/1910-frontier/refusals.jsonl`. grobx on rungs 8 to 11 is *not attempted*.

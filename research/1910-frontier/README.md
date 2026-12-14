@@ -47,8 +47,9 @@ comparands 10 h.
 | c3 | `14249e034531` | comparands | mq-dense-22-s22, mq-dense-24-s24, gamba-minrank_d_2_p_2_q_11_r_2-15 | publication | 6 (0) | 0.55 | 4.01 | 4.49 |
 | z4 | `e6af6e268f73` | zeebra | bilinear-9x9-s1 | publication | 1 (1) | 3.87 | 7.88 | 4.49 |
 | c4-msolve | `f566f7279ce1` | comparands | bilinear-9x9-s1 | publication | 1 (0) | 3.87 | 7.88 | 8.36 |
+| c4-grobx | `3a1d1dab3e32` | comparands | bilinear-9x9-s1 | publication | 1 (0) | 1.57 | 7.88 | 9.93 |
 
-Left: Zeebra 6.12 h (22046 s), comparands 1.64 h (5910 s).
+Left: Zeebra 6.12 h (22046 s), comparands 0.07 h (252 s).
 
 ## Reproduce
 
