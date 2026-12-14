@@ -25,6 +25,15 @@ python3 -B "$D/report.py" > "$CARGO_TARGET_DIR/tables.md"
 diff -u "$D/tables.md" "$CARGO_TARGET_DIR/tables.md"
 ```
 
+## Outstanding measurement
+
+The separate Goldilocks RP3 attempt sampled the combined resident size
+of the driver and its child every five seconds. The first sample above
+12 GiB was 12,847,216 KiB, so the monitor stopped the process group.
+There is no TSV for this shape. On a host with more memory the driver
+accepts `poseidon2-rf2-rp3-s0@goldilocks` as the shape argument.
+The driver itself has no RSS guard.
+
 ## Protocol and units
 
 The example reads whitespace-separated integers. Start with characteristic

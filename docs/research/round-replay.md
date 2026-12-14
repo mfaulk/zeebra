@@ -2,8 +2,7 @@
 
 **Verdict:** reference. The measured Poseidon2 shapes clear the product-count threshold for #1991.
 
-AIR chain 1 transfers but misses
-the cost threshold. Feistel-MiMC has no elimination work to save.
+AIR chain 1 transfers but misses the cost threshold. Feistel-MiMC has no elimination work to save.
 
 **Measured at:** `cb8f3c16` for the round models and `22eae3bc` for AIR.
 [Protocol and records](../../research/1990-round-replay/README.md) ·
@@ -24,8 +23,14 @@ The study does not measure elapsed time or amortize learning.
 | Poseidon2 KoalaBear RP2 | 18/18 | 18/18 | 15 | 6.95% | 15.38% |
 | Poseidon2 KoalaBear RP3 | 18/18 | 18/18 | 17 | 6.22% | 7.26% |
 | Poseidon2 Goldilocks RP2 | 18/18 | 18/18 | 32 | 8.74% | 5.80% |
+| Poseidon2 Goldilocks RP3 | unmeasured | — | — | — | — |
 | Feistel-MiMC r7–9 | 36/36 | 36/36 | 0 | undefined | 100% |
 | AIR chain 1 | 6/6 | 6/6 | 49 | 79.08% | 3.60% |
+
+The laptop run for Goldilocks RP3 stopped at the study's 12 GiB resident
+memory limit. The driver emits its table only after the whole shape
+completes. The 18 planned comparisons for this shape contribute neither
+successes nor failures to the 96 reported trials.
 
 Poseidon2 uses two full rounds. RP counts partial rounds. The slice arm
 uses the [corpus](../../tools/permutation_corpus.py) seed to vary fixed
