@@ -1,0 +1,198 @@
+#[derive(Clone, Debug)]
+struct Heap<const N: usize> {
+    full: BinaryHeap<Reverse<ScheduledPair<N>>>,
+    small: BinaryHeap<Reverse<Compact>>,
+    leads: Vec<Monomial<N>>,
+    slim: bool,
+    trace: bool,
+    slots: Vec<PairKey>,
+    moves: usize,
+    pushes: usize,
+    pops: usize,
+}
+
+struct View<'a, const N: usize> {
+    degree: u64,
+    left: usize,
+    right: usize,
+    full: Option<&'a Monomial<N>>,
+    small: Option<&'a Compact>,
+}
+
+impl<const N: usize> Heap<N> {
+    fn new() -> Self {
+        let arm = std::env::var("ARM").unwrap();
+        assert!(matches!(arm.as_str(), "stock" | "slim"));
+        Self {
+            full: BinaryHeap::new(),
+            small: BinaryHeap::new(),
+            leads: Vec::new(),
+            slim: arm == "slim" && N >= 300,
+            trace: std::env::var_os("TRACE").is_some(),
+            slots: Vec::new(),
+            moves: 0,
+            pushes: 0,
+            pops: 0,
+        }
+    }
+
+    fn remember(&mut self, leads: &[Monomial<N>], n: usize) {
+        if self.slim {
+            self.leads.extend_from_slice(&leads[self.leads.len()..n]);
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = View<'_, N>> {
+        self.full
+            .iter()
+            .map(|Reverse(e)| {
+                let p = &e.pair;
+                View {
+                    degree: p.degree,
+                    left: p.left,
+                    right: p.right,
+                    full: Some(&p.lcm),
+                    small: None,
+                }
+            })
+            .chain(self.small.iter().map(|Reverse(p)| View {
+                degree: p.degree,
+                left: p.left,
+                right: p.right,
+                full: None,
+                small: Some(p),
+            }))
+    }
+
+    fn top(&self) -> Option<(u64, usize, usize)> {
+        if self.slim {
+            self.small
+                .peek()
+                .map(|Reverse(p)| (p.degree, p.left, p.right))
+        } else {
+            self.full
+                .peek()
+                .map(|Reverse(e)| (e.pair.degree, e.pair.left, e.pair.right))
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.full.len() + self.small.len()
+    }
+    fn clear(&mut self) {
+        self.full.clear();
+        self.small.clear();
+        self.slots.clear();
+    }
+
+    // Compare heap-array positions before and after each operation. A move is
+    // a surviving pair in a different slot. Exclude new and removed pairs.
+    fn observe(&mut self, added: Option<PairKey>) {
+        if !self.trace {
+            return;
+        }
+        let mut slots = std::mem::take(&mut self.slots);
+        let mut moved = 0;
+        for (i, p) in self.iter().enumerate() {
+            let key = (p.left, p.right);
+            if Some(key) != added && slots.get(i) != Some(&key) {
+                moved += 1;
+            }
+            if i == slots.len() {
+                slots.push(key)
+            } else {
+                slots[i] = key
+            }
+        }
+        slots.truncate(self.len());
+        self.slots = slots;
+        self.moves += moved;
+        self.pushes += usize::from(added.is_some());
+        self.pops += usize::from(added.is_none());
+    }
+
+    fn push(&mut self, Reverse(entry): Reverse<ScheduledPair<N>>) {
+        let p = &entry.pair;
+        let key = (p.left, p.right);
+        if self.slim {
+            assert_eq!(entry.schedule, PairSchedule::DegreeThenLcm);
+            self.small.push(Reverse(Compact::new(
+                p.degree,
+                p.lcm.exponents(),
+                p.left,
+                p.right,
+            )));
+        } else {
+            self.full.push(Reverse(entry))
+        }
+        self.observe(Some(key));
+    }
+
+    fn remove_stale(&mut self) {
+        if self.slim {
+            self.small.pop().unwrap();
+        } else {
+            self.full.pop().unwrap();
+        }
+        self.observe(None);
+    }
+
+    fn take(&mut self) -> Option<CriticalPair<N>> {
+        let p = if self.slim {
+            let Reverse(c) = self.small.pop()?;
+            CriticalPair::from_leads(&self.leads, c.left, c.right)
+        } else {
+            self.full.pop()?.0.pair
+        };
+        self.observe(None);
+        Some(p)
+    }
+}
+
+static HISTORY: std::sync::Mutex<Vec<crate::util::Json>> = std::sync::Mutex::new(Vec::new());
+
+impl<const N: usize> PairQueue<N> {
+    pub(crate) fn record_selection(&mut self, selected: &[CriticalPair<N>]) {
+        use crate::util::Json;
+        let h = &mut self.pending;
+        if !h.trace {
+            return;
+        }
+        let cap = h.full.capacity() + h.small.capacity();
+        let size = if h.slim {
+            std::mem::size_of::<Compact>()
+        } else {
+            std::mem::size_of::<ScheduledPair<N>>()
+        };
+        HISTORY.lock().unwrap().push(Json::object([
+            ("size", Json::size(size)),
+            ("capacity", Json::size(cap)),
+            ("remaining", Json::size(h.len())),
+            (
+                "lead_bytes",
+                Json::size(h.leads.capacity() * std::mem::size_of::<Monomial<N>>()),
+            ),
+            ("moves", Json::size(std::mem::take(&mut h.moves))),
+            ("pushes", Json::size(std::mem::take(&mut h.pushes))),
+            ("pops", Json::size(std::mem::take(&mut h.pops))),
+            (
+                "selected",
+                Json::Array(
+                    selected
+                        .iter()
+                        .map(|p| {
+                            Json::Array(vec![
+                                Json::int(p.degree),
+                                Json::size(p.left),
+                                Json::size(p.right),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+        ]));
+    }
+}
+pub fn history() -> crate::util::Json {
+    crate::util::Json::Array(std::mem::take(&mut *HISTORY.lock().unwrap()))
+}
