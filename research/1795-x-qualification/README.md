@@ -20,6 +20,7 @@ three repetitions, SMT siblings idle.
 | `runs.jsonl.gz` | one line per attempt: walls, peaks, the contamination verdict and its metrics, the mode wait, the session record |
 | `report-cf92af6a3f4e.json.gz` | `bench-job report cf92af6a3f4e --json` |
 | `tables.md` | `summarize.py tables` |
+| `jobs/f6b8ae0d2ccb.json.gz`, `runs-f6b8ae0d2ccb.jsonl.gz`, `report-f6b8ae0d2ccb.json.gz`, `tables-f6b8ae0d2ccb.md` | the same four for the corrective iteration (note §6): nine repetitions, `main` `262e9bc2e25bbcdb3e86cc86ff20569ff36a8a1b`, a rebuilt `m34_matrix` with the same SHA-256 |
 | `summarize.py` | `extract JOB_DIR...` writes the records from a job's journal; `tables` prints the tables |
 
-The commands are in the note's §5.
+The commands are in the note's §5; the corrective iteration differs in `run.repetitions = 9` and the commit.
