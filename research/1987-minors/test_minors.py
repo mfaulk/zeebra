@@ -102,6 +102,18 @@ class Census(unittest.TestCase):
         with self.assertRaises(ValueError):
             restrictions(4, 2, 2, 5)
 
+    def test_affine_pair_budgets(self):
+        # Both eight-row fixtures fit 11,440 cofactors per pair.
+        for groups, width in [(3, 3), (4, 4)]:
+            self.assertEqual(restrictions(8*groups, groups, width, 6),
+                             list(combinations(range(groups), 2)))
+        # A pair exceeds the packed binary helper's 1,024-row limit.
+        self.assertEqual(restrictions(16, 2, 4, 6, extension=True), [(0,), (1,)])
+        # 18,564 rows fit pivot.rs and the determinant arrays fit in RAM,
+        # but 18,564 x 78,624 bytes exceeds the temporary file budget.
+        with self.assertRaises(ValueError):
+            restrictions(18, 1, 11, 5)
+
     def test_extension_traces_match_dispatch_panel(self):
         here = Path(__file__).parent
         with gzip.open(here.parent / '1850-minrank-dispatch/runs.jsonl.gz') as stream:
