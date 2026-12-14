@@ -13,8 +13,10 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `6d77c1630052` | m43-i-level-heldout | publication | 27 | 27 | 0 | 5.4 | 0.1–1.0 |
 | `8804429aa40c` | m43-i-panel-mq | publication | 108 | 108 | 0 | 66.1 | 0.1–1.7 |
 | `765c3832c06e` | m43-i-panel-structured | publication | 48 | 48 | 0 | 34.0 | 0.2–0.9 |
+| `883e0d8c37cb` | m43-i-guard-e31 | publication | 156 | 156 | 0 | 27.5 | 0.2–2.5 |
+| `0b3be4d89b90` | m43-i-guard-e64 | publication | 3 | 3 | 0 | 0.1 | 0.7–1.6 |
 
-Child wall in all: 2.17 hours.
+Child wall in all: 2.62 hours.
 
 ## 1. Cells
 
@@ -25,9 +27,35 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `babybear/bilinear-4x12-s1` | msolve-gb | – | 26.60 (3/3) | – | 18.17 (3/3) | 0.64 |
 | `babybear/bilinear-4x12-s1` | zeebra-f | – | 29.71 (3/3) | 23.61 (3/3) | 21.76 (3/3) | 1.28 |
 | `babybear/bilinear-4x12-s1` | zeebra-z0 | – | 36.17 (3/3) | 30.72 (3/3) | 29.15 (3/3) | 1.28 |
+| `babybear/eco-12` | zeebra-guard-f | 0.625 (3/3) | 0.339 (3/3) | – | – | 0.07 |
+| `babybear/eco-12` | zeebra-guard-z0 | 0.652 (3/3) | 0.409 (3/3) | – | – | 0.07 |
+| `babybear/eco-13` | zeebra-guard-f | 3.466 (3/3) | 1.599 (3/3) | – | – | 0.26 |
+| `babybear/eco-13` | zeebra-guard-z0 | 3.506 (3/3) | 2.005 (3/3) | – | – | 0.26 |
+| `babybear/eco-14` | zeebra-guard-f | 24.346 (3/3) | 9.435 (3/3) | – | – | 0.97 |
+| `babybear/eco-14` | zeebra-guard-z0 | 24.474 (3/3) | 11.913 (3/3) | – | – | 0.97 |
+| `babybear/gen-chandrasekhar-h-11` | zeebra-guard-f | 0.539 (3/3) | 0.273 (3/3) | – | – | 0.12 |
+| `babybear/gen-chandrasekhar-h-11` | zeebra-guard-z0 | 0.550 (3/3) | 0.350 (3/3) | – | – | 0.12 |
+| `babybear/gen-chandrasekhar-h-12` | zeebra-guard-f | 2.224 (3/3) | 1.042 (3/3) | – | – | 0.39 |
+| `babybear/gen-chandrasekhar-h-12` | zeebra-guard-z0 | 2.285 (3/3) | 1.441 (3/3) | – | – | 0.39 |
+| `babybear/gen-chandrasekhar-h-13` | zeebra-guard-f | 11.376 (3/3) | 4.252 (3/3) | – | – | 1.41 |
+| `babybear/gen-chandrasekhar-h-13` | zeebra-guard-z0 | 11.357 (3/3) | 6.769 (3/3) | – | – | 1.41 |
+| `babybear/gen-chandrasekhar-h-14` | zeebra-guard-f | 55.793 (3/3) | 18.524 (3/3) | – | – | 5.15 |
+| `babybear/gen-chandrasekhar-h-14` | zeebra-guard-z0 | 56.174 (3/3) | 34.398 (3/3) | – | – | 5.15 |
+| `babybear/katsura-12` | zeebra-guard-f | 0.925 (3/3) | 0.352 (3/3) | – | – | 0.21 |
+| `babybear/katsura-12` | zeebra-guard-z0 | 0.959 (3/3) | 0.378 (3/3) | – | – | 0.20 |
+| `babybear/katsura-13` | zeebra-guard-f | 5.664 (3/3) | 1.610 (3/3) | – | – | 0.81 |
+| `babybear/katsura-13` | zeebra-guard-z0 | 5.657 (3/3) | 1.707 (3/3) | – | – | 0.81 |
+| `babybear/mq-full-11-s0` | zeebra-guard-f | 0.914 (3/3) | 0.230 (3/3) | – | – | 0.17 |
+| `babybear/mq-full-11-s0` | zeebra-guard-z0 | 0.922 (3/3) | 0.239 (3/3) | – | – | 0.17 |
+| `babybear/mq-full-12-s0` | zeebra-guard-f | 6.254 (3/3) | 1.212 (3/3) | – | – | 0.63 |
+| `babybear/mq-full-12-s0` | zeebra-guard-z0 | 6.289 (3/3) | 1.265 (3/3) | – | – | 0.63 |
 | `babybear/mq-full-14-s0` | grobx-gb | – | 28.74 (3/3) | – | 88.62 (3/3) | 6.34 |
 | `babybear/mq-full-14-s0` | zeebra-f | – | 45.86 (3/3) | 26.14 (3/3) | 17.97 (3/3) | 10.09 |
 | `babybear/mq-full-14-s0` | zeebra-z0 | – | 46.67 (3/3) | 27.00 (3/3) | 19.02 (3/3) | 10.09 |
+| `babybear/noon-10` | zeebra-guard-f | 6.153 (3/3) | 3.299 (3/3) | – | – | 1.50 |
+| `babybear/noon-10` | zeebra-guard-z0 | 6.148 (3/3) | 4.391 (3/3) | – | – | 1.50 |
+| `babybear/noon-9` | zeebra-guard-f | 0.849 (3/3) | 0.542 (3/3) | – | – | 0.25 |
+| `babybear/noon-9` | zeebra-guard-z0 | 0.847 (3/3) | 0.667 (3/3) | – | – | 0.25 |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | grobx-gb | – | 14.89 (3/3) | – | 76.87 (3/3) | 3.49 |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | zeebra-f | – | 17.64 (3/3) | 11.59 (3/3) | 8.97 (3/3) | 4.69 |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | zeebra-z0 | – | 62.87 (3/3) | 32.93 (3/3) | 19.14 (3/3) | 4.69 |
@@ -49,6 +77,8 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `m31/mq-dense-20-s20` | zeebra-f-stages | – | – | – | 7.93 (3/3) | 1.55 |
 | `m31/mq-dense-20-s20` | zeebra-z0 | – | 24.63 (3/3) | 16.34 (3/3) | 12.73 (12/12) | 1.55 |
 | `m31/mq-dense-20-s20` | zeebra-z0-stages | – | – | – | 12.96 (3/3) | 1.55 |
+| `w59/eco-12` | zeebra-guard-f | 1.265 (1/1) | 0.453 (1/1) | – | – | 0.07 |
+| `w59/eco-12` | zeebra-guard-z0 | 1.260 (1/1) | – | – | – | 0.07 |
 
 ## 2. S32: 32 workers over 8, paired by repetition
 
@@ -118,7 +148,36 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 | Row | Workers | Pairs | Call: median [95% interval] | min–max | Peak: median ratio | Peak: largest attempt ÷ Z0's cell | Peak final, Z0 (GiB) |
 |---|--:|--:|---|---|--:|--:|---|
+| `babybear/eco-12` | 1 | 3 | 0.958 [0.955, 0.972] | 0.955–0.972 | 1.004 | 1.008 | 0.07, 0.07 |
+| `babybear/eco-12` | 8 | 3 | 0.829 [0.822, 0.832] | 0.822–0.832 | 0.981 | 0.999 | 0.07, 0.07 |
+| `babybear/eco-13` | 1 | 3 | 0.989 [0.983, 1.005] | 0.983–1.005 | 1.005 | 1.005 | 0.24, 0.24 |
+| `babybear/eco-13` | 8 | 3 | 0.794 [0.793, 0.802] | 0.793–0.802 | 0.993 | 1.007 | 0.26, 0.26 |
+| `babybear/eco-14` | 1 | 3 | 0.991 [0.987, 1.000] | 0.987–1.000 | 1.001 | 1.001 | 0.89, 0.89 |
+| `babybear/eco-14` | 8 | 3 | 0.793 [0.783, 0.795] | 0.783–0.795 | 1.000 | 1.002 | 0.97, 0.97 |
+| `babybear/gen-chandrasekhar-h-11` | 1 | 3 | 0.995 [0.977, 1.015] | 0.977–1.015 | 1.007 | 1.011 | 0.12, 0.12 |
+| `babybear/gen-chandrasekhar-h-11` | 8 | 3 | 0.778 [0.777, 0.786] | 0.777–0.786 | 1.003 | 1.017 | 0.11, 0.11 |
+| `babybear/gen-chandrasekhar-h-12` | 1 | 3 | 0.963 [0.952, 0.973] | 0.952–0.973 | 1.001 | 1.002 | 0.39, 0.39 |
+| `babybear/gen-chandrasekhar-h-12` | 8 | 3 | 0.724 [0.721, 0.727] | 0.721–0.727 | 0.998 | 0.999 | 0.39, 0.39 |
+| `babybear/gen-chandrasekhar-h-13` | 1 | 3 | 1.002 [1.000, 1.011] | 1.000–1.011 | 1.000 | 1.000 | 1.41, 1.41 |
+| `babybear/gen-chandrasekhar-h-13` | 8 | 3 | 0.630 [0.612, 0.633] | 0.612–0.633 | 0.999 | 0.999 | 1.40, 1.40 |
+| `babybear/gen-chandrasekhar-h-14` | 1 | 3 | 0.993 [0.973, 0.995] | 0.973–0.995 | 1.000 | 1.000 | 5.14, 5.15 |
+| `babybear/gen-chandrasekhar-h-14` | 8 | 3 | 0.537 [0.532, 0.539] | 0.532–0.539 | 1.000 | 1.000 | 5.13, 5.13 |
+| `babybear/katsura-12` | 1 | 3 | 0.964 [0.883, 0.968] | 0.883–0.968 | 1.004 | 1.010 | 0.20, 0.20 |
+| `babybear/katsura-12` | 8 | 3 | 0.931 [0.927, 0.936] | 0.927–0.936 | 0.999 | 1.000 | 0.20, 0.20 |
+| `babybear/katsura-13` | 1 | 3 | 0.993 [0.970, 1.001] | 0.970–1.001 | 1.000 | 1.000 | 0.81, 0.81 |
+| `babybear/katsura-13` | 8 | 3 | 0.943 [0.935, 0.950] | 0.935–0.950 | 0.999 | 1.000 | 0.80, 0.80 |
+| `babybear/mq-full-11-s0` | 1 | 3 | 0.991 [0.981, 0.998] | 0.981–0.998 | 1.003 | 1.003 | 0.17, 0.17 |
+| `babybear/mq-full-11-s0` | 8 | 3 | 0.957 [0.951, 0.966] | 0.951–0.966 | 1.005 | 1.008 | 0.17, 0.17 |
+| `babybear/mq-full-12-s0` | 1 | 3 | 0.994 [0.985, 1.000] | 0.985–1.000 | 1.001 | 1.002 | 0.63, 0.63 |
+| `babybear/mq-full-12-s0` | 8 | 3 | 0.958 [0.946, 0.961] | 0.946–0.961 | 1.003 | 1.005 | 0.63, 0.63 |
+| `babybear/noon-10` | 1 | 3 | 0.992 [0.973, 1.047] | 0.973–1.047 | 1.000 | 1.000 | 1.50, 1.50 |
+| `babybear/noon-10` | 8 | 3 | 0.751 [0.750, 0.754] | 0.750–0.754 | 1.002 | 1.003 | 1.50, 1.50 |
+| `babybear/noon-9` | 1 | 3 | 1.002 [0.993, 1.006] | 0.993–1.006 | 1.005 | 1.005 | 0.25, 0.25 |
+| `babybear/noon-9` | 8 | 3 | 0.814 [0.812, 0.821] | 0.812–0.821 | 1.001 | 1.007 | 0.25, 0.25 |
+| `w59/eco-12` | 1 | 1 | 1.004 | 1.004–1.004 | 1.002 | 1.002 | 0.07, 0.07 |
 
+- 1 worker: 14 rows, 0.958–1.004, median 0.993; over 1.02: none.
+- 8 workers: 13 rows, 0.537–0.958, median 0.794; over 1.02: none.
 
 ## 7. L's memory cell: planted MQ-20 at GF(31), 8 workers
 
@@ -127,15 +186,29 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 ## 8. Digests
 
-7 rows returned a digest; 7 returned one digest from every arm, count and repetition (msolve reports none).
+21 rows returned a digest; 21 returned one digest from every arm, count and repetition (msolve reports none).
 
 | Row | Digest | Arms |
 |---|---|---|
 | `babybear/bilinear-4x12-s1` | `4067d57a284ee676` | zeebra-f, zeebra-z0 |
+| `babybear/eco-12` | `64998158fb4a1e56` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/eco-13` | `8ea04ac671a38b82` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/eco-14` | `c4b03379bc5f00c6` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/gen-chandrasekhar-h-11` | `de9f5c35feb88611` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/gen-chandrasekhar-h-12` | `39150ededf89b581` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/gen-chandrasekhar-h-13` | `02920b5e4e67d9be` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/gen-chandrasekhar-h-14` | `7bbf8dd8f2ca4293` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/katsura-12` | `283ce416b70ee5e7` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/katsura-13` | `60c13a7ce668512b` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/mq-full-11-s0` | `fcd1867197c5470b` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/mq-full-12-s0` | `e97d55e73c407154` | zeebra-guard-f, zeebra-guard-z0 |
 | `babybear/mq-full-14-s0` | `4df039215847c63d` | grobx-gb, zeebra-f, zeebra-z0 |
+| `babybear/noon-10` | `763a5d2797a521f0` | zeebra-guard-f, zeebra-guard-z0 |
+| `babybear/noon-9` | `07bbb904f45a83a0` | zeebra-guard-f, zeebra-guard-z0 |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | `5920f1052b47a0d9` | grobx-gb, zeebra-f, zeebra-z0 |
 | `gf31/mq-dense-20-s1020` | `ec3e8a59f2cbe553` | grobx-gb, zeebra-f, zeebra-z0 |
 | `gf31/mq-dense-20-s20` | `ad533735dd05288c` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
 | `goldilocks/mq-full-13-s0` | `2dc00d9b829a6360` | grobx-gb, zeebra-f, zeebra-z0 |
 | `m31/mq-dense-20-s20` | `0446f60142894f71` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
+| `w59/eco-12` | `b4b9df3bc7b5b581` | zeebra-guard-f, zeebra-guard-z0 |
 
