@@ -316,6 +316,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Cached monomial degrees: the stage gate rejects adoption](monomial-degree.md) | #317 | rejected. The public cached-degree monomial missed the end-to-end gain threshold. |  |
 | [Fixed small powers in monomial evaluation (#632)](monomial-evaluation.md) | #632 | adopted. Monomial evaluation uses explicit addition chains through exponent five. |  |
 | [Monomial order width in F4 column sorting](monomial-order-width.md) | #306 | reference. Measures enum-width cost at one column-sort call site. |  |
+| [Does packing conventional F4's column lookup reduce peak memory? (#268)](monomial-representation.md) | #268 | rejected for the serial interner. Every observed key fit in |  |
 | [Monomial-table probes re-taken on M38's `main`: counts, prefetch behind a switch (#1410)](monomial-table-probes-m38.md) | #1410 | pending. The rolling prefetch arms still need the issue's 16-worker pinned test. | laptop stage, 2026-12-03. |
 | [Monomial-table lookups: probe study and a batched-probe prototype (#1410)](monomial-table-probes.md) | #1410 | superseded by the M38 monomial-table probe study for the current representation and rolling-prefetch gate. | study and two prototypes, 2026-12-01. |
 | [Monte Carlo zero skipping in conventional F4: bound, contract, development counts (#1184)](monte-carlo-zero-skipping.md) | #1184 | superseded by the shipped false-zero bound and the revised screening census for the original bound and screening timings. | laptop-dev stage, 2026-11-27. |

@@ -43,3 +43,10 @@ RSS in bytes at solver return, before serializing the answer.
 The collector sorts complete terms and polynomials and compares the
 serialized exponent arrays and canonical field residues within each
 triple. Every permutation of the arms occurs once per fixture.
+
+[Results and scope](../../docs/research/monomial-representation.md).
+Measured at `8e31c62979b6b5aac6de2b4872ae5f76ad61d4f2` on
+`f618c876`, 2026-12-14 UTC. Apple M4 Pro, macOS 15.7.3 arm64, rustc
+1.95.0, one worker, release without LTO. Darwin reports ru_maxrss in
+bytes. To verify the archived record without a build, run
+`python3 -B research/268-guarded/summarize.py`.
