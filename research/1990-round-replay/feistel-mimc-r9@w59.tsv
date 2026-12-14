@@ -1,0 +1,13 @@
+shape	variant	input_sha256	seed	learned	cold	matched	divergence	fallback	full_forward	full_backward	prefix	apply_forward	apply_backward	check
+feistel-mimc-r9@w59	target	18e413af7ea143247cf4da748de0e456b17a5184d7f2066686df7cdae8ef949b	1	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	target	fd6c47d674507624a85d941d8cd04e7c173e7989682bdcdeee20dcc16985e6fb	2	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	target	e540c2977b6dd2900233dcdfef1b5b340aad91fdd667ab32fb062118a8f062b4	3	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	target	e3179323797c92e6b4ade7a1887b971bc368eb5b7ca98f0661ccb0f38a96cb42	4	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	target	ffeef96cc99d5912e50ed8a7d234ad3ceebfa958680fb191ddc65e24a37c677e	5	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	target	f950d86891268f01c32248b3ce4171bb478142046ccadf8c7c9551bc1f3b7b36	6	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	round	efe8e5e081f630006fe0f2e229b6b1b901edc24618aaaabf9e12ac446d99c4ed	1	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	round	a5a200358e72972a01c36a3a904a6c2ecf03555e991f02d4af42e9eef7b1d704	2	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	round	5ac9f786e5fc28c15fac8c5f282446c09665a6491e52e149b8685f8fe575409f	3	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	round	7d8685aadffd93e1afe78baea330b8cbec6c0ebc0d9a42492f64ab426ac4b379	4	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	round	aae3c8d3b4cd76ae64580a865cc5deb97fc0dee19d3432742031ecf770400f66	5	0	0	0	None	ok	0	0	0	0	0	95
+feistel-mimc-r9@w59	round	9d18b6faa76261ad4916dc5afde990edc7b15331c6cdfa47dbd6e96dfb33b25b	6	0	0	0	None	ok	0	0	0	0	0	95
