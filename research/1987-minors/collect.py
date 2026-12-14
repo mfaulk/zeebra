@@ -8,12 +8,14 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+EXTENSIONS = {f'ks-m6-n6-k5-r3-s1-{field}': field for field in ('gf16', 'gf256')}
 
 
 def fixtures():
     yield 'mq'
     source = (HERE.parent / '1850-minrank-dispatch/run.py').read_text()
     yield from re.findall(r"'gf31', '(ks-[^']+)'", source)
+    yield from EXTENSIONS
     for shape in ('5x5', '6x6', '4x12', '7x7'):
         for kind in ('h', 'a'):
             yield f'{shape}-{kind}'
@@ -56,6 +58,8 @@ def run(binary, name, directory):
             return
         stream.seek(0)
         data = parse(stream)
+    if name in EXTENSIONS:
+        data['field'] = EXTENSIONS[name]
     print(name, len(data['zeros']), max(data['products']), sum(data['products'].values()), flush=True)
     encoded = json.dumps(data, separators=(',', ':')).encode()
     (directory / f'{name}.json.gz').write_bytes(gzip.compress(encoded, mtime=0))

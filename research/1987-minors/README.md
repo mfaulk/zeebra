@@ -21,7 +21,7 @@ The collector accepts additional fixture names to run a subset. Each child has a
 
 ```sh
 mkdir "$T/probe"
-git archive 4e73aef1 | tar -xf - -C "$T/probe"
+git archive 8cf91559 | tar -xf - -C "$T/probe"
 python3 -B "$D/prepare.py" "$T/probe"
 (cd "$T/probe" && CARGO_TARGET_DIR="$T/build" cargo build --locked --profile ci-release \
   --features research-sigf4 --example minor_census)
@@ -39,3 +39,14 @@ products by shifted degree and `zeros` in settlement order. Each zero is
 [zero-based generator index, coefficient products, shifted exponent vector].
 For a vector e its shifted bidegree is (sum(e[:k]), sum(e[k:])). For MQ the split
 is arbitrary. The `classify` function returns labels in the same order.
+
+The original traces default to GF(31). The two binary extension traces
+carry a `field` tag matching the filename suffix. Their coefficients are
+polynomial bit patterns, with bit i representing the coefficient of x^i.
+The #1850 generator uses x⁴+x+1 for GF(16) and x⁸+x⁴+x³+x²+1 for GF(256).
+The extension screen reads only support and shifted degrees. It leaves
+any eligible signatures unresolved, without using the GF(31) pivot helper.
+
+To replay only the two extension inputs, append
+`ks-m6-n6-k5-r3-s1-gf16 ks-m6-n6-k5-r3-s1-gf256` to the collector
+command and restrict the comparison loop to `"$D"/traces/*-gf*.json.gz`.
