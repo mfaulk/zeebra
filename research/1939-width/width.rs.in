@@ -1,0 +1,33 @@
+
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+pub struct Width(AtomicU64, AtomicU64, AtomicU64);
+
+impl Width {
+    pub const fn empty() -> Self {
+        Self(AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0))
+    }
+
+    pub fn record(&self, e: &[u32]) {
+        let (mut max, mut support, mut degree) = (0, 0, 0);
+        for &x in e {
+            max = max.max(x as u64);
+            support += u64::from(x != 0);
+            degree += x as u64;
+        }
+        for (slot, value) in [(&self.0, max), (&self.1, support), (&self.2, degree)] {
+            if value > slot.load(Relaxed) {
+                slot.fetch_max(value, Relaxed);
+            }
+        }
+    }
+
+    pub fn take(&self) -> crate::util::Json {
+        use crate::util::Json;
+        Json::Array([&self.0, &self.1, &self.2].map(|x| Json::int(x.swap(0, Relaxed))).to_vec())
+    }
+}
+
+pub static CREATED: Width = Width::empty();
+pub static LCMS: Width = Width::empty();
+pub static PRODUCTS: Width = Width::empty();
