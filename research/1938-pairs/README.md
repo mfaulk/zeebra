@@ -40,3 +40,21 @@ the basis and solver wall in ns. Each attempt runs in a new process.
 The issue's first adoption gate is median paired chain-1 peak RSS at most
 half the control, with identical selection. Stop at a miss before
 advancing to a production implementation or requesting large-host guards.
+
+The [decision note](../../docs/research/compact-pending-pairs.md) describes
+the private implementation at `942d7f6df6d67d0b35423cabd0f9c44ccea17ada`
+on `4673cc51`, Apple M4 Pro, macOS 15.7.3 arm64, rustc 1.95.0,
+2026-12-14 UTC. Release without LTO. For an offline replay run
+`python3 -B research/1938-pairs/summarize.py`.
+
+## Quick equality sweep
+
+Run `python3 -B research/1938-pairs/equality.py "$scratch/quick"` with
+a new directory name. This makes a second private build with the arity
+threshold removed, so six-variable and smaller fixtures genuinely exercise
+the compact heap. The existing quick test runs twice. The driver sets
+`ZEEBRA_EQUALITY_JOBS=1` to prevent independent cases interleaving their
+selection records. Each case keeps the test's own worker counts. Compare
+the ordered selections, including batch boundaries. The private build
+disables debug assertions because the stock heap invariant checker and
+its mutation tests access the full entry layout directly.

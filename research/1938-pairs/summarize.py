@@ -48,14 +48,18 @@ def summarize(path):
                   f"size={size} cap={cap} moves={moves} move_bytes={size*moves} heap={cap*size} "
                   f"with_leads={peak}")
         if traces:
+            if not (traces[0][0]['size'] > traces[1][0]['size'] == 48 and
+                    all(b['lead_bytes'] == 0 for b in traces[0]) and
+                    all(b['lead_bytes'] > 0 for b in traces[1])):
+                raise ValueError('wrong heap representation')
             def trajectory(h):
                 return [[b[k] for k in ('selected', 'remaining', 'pushes', 'pops', 'moves')] for b in h]
             if trajectory(traces[0]) != trajectory(traces[1]):
                 raise ValueError(f'{name}: selection or heap trajectory changed')
-        for key, unit in (('peak', 2**20), ('ns', 1e9)):
+        for key, unit, label in (('peak', 2**20, 'MiB'), ('ns', 1e9, 'seconds')):
             a, b = [[r[key]/unit for r in group if r['rep'] and r['arm'] == arm] for arm in ARMS]
             ratios = [y/x for x, y in zip(a, b)]
-            print(f'{key}: {median(a):.3f} {median(b):.3f} paired {median(ratios):.3f} '
+            print(f'{label}: {median(a):.3f} {median(b):.3f} paired {median(ratios):.3f} '
                   f'({min(ratios):.3f}–{max(ratios):.3f})')
     print('SHA-256:', sha256_file(path))
 

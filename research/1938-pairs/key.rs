@@ -40,7 +40,7 @@ impl Compact {
 }
 
 #[cfg(test)]
-mod tests {
+mod compact_tests {
     use super::*;
     #[test]
     fn order_is_degree_then_dense_lex_then_indices() {
