@@ -31,7 +31,8 @@
 //!   so a stopped run still shows the largest matrix it reached.
 //! - `ZB_BLOCKS=1` writes one TSV line per regrouped block to stderr for completed bilinear
 //!   runs. Fields after the `block` tag are x and y counts, kind, field, support, seed,
-//!   zero-based batch index, column degree, x and y degrees, rows, columns and nonzeros.
+//!   zero-based batch index, column degree, x and y degrees, rows, columns, nonzeros and
+//!   the maximum total degree in the final reduced basis.
 
 use std::time::{Duration, Instant};
 
@@ -140,10 +141,11 @@ fn census<const N: usize, F: FiniteField>(
                 let y = N - x;
                 let kind = if spec.affine { "affine" } else { "homogeneous" };
                 let field = F::characteristic_u128().expect("prime field");
+                let top = basis.iter().map(|p| p.degree()).max().unwrap_or(0);
                 for (index, batch) in observer.0.batches().iter().enumerate() {
                     for block in &batch.blocks {
                         eprintln!(
-                            "block\t{x}\t{y}\t{kind}\t{field}\t{}\t{}\t{index}\t{}\t{}\t{}\t{}\t{}\t{}",
+                            "block\t{x}\t{y}\t{kind}\t{field}\t{}\t{}\t{index}\t{}\t{}\t{}\t{}\t{}\t{}\t{top}",
                             spec.support_per_mille,
                             spec.seed,
                             batch.degree,
