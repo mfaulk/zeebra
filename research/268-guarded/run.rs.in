@@ -1,0 +1,23 @@
+    let opts = options(args);
+    let (basis, _) = zeebra::grobner::f4_with_options(&system, ORDER, &opts).unwrap();
+    #[cfg(target_os = "macos")]
+    let peak = darwin_peak().unwrap();
+    #[cfg(not(target_os = "macos"))]
+    let peak = peak_resident_bytes().unwrap();
+    let mut exact = Vec::new();
+    for p in &basis {
+        let mut terms: Vec<_> = p.terms().iter().map(|(m,c)|
+            (*m, c.word_residue().unwrap())).collect();
+        terms.sort_unstable();
+        exact.push(terms);
+    }
+    exact.sort_unstable();
+    std::fs::write(std::env::var("ANSWER").unwrap(), bincode::serialize(&exact).unwrap()).unwrap();
+    use std::sync::atomic::Ordering::Relaxed;
+    vec![
+        ("n", Json::size(N)),
+        ("peak", Json::int(peak)),
+        ("words", Json::size(zeebra::PACKED.load(Relaxed))),
+        ("full", Json::size(zeebra::SPILLED.load(Relaxed))),
+        ("basis_sha256", Json::string(reduced_basis_digest(&basis, record, "grevlex"))),
+    ]
