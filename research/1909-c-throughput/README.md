@@ -17,13 +17,13 @@ system of more than 128 variables.
 
 **Machine and mode:** the bench host (Threadripper PRO 5995WX, 64 cores in 8 CCDs, 502 GB), the
 job through `tools/bench-job` on CCDs 1–4 (CPUs 8–39, reserved), an attempt on the first *w* of
-them with the SMT siblings idle. The job's mode is in `shares.md` §0.
+them with the SMT siblings idle. One job, `74ff5ae05576`, in publication mode on 2026-12-14: 54 attempts, 0.15 hours of child wall.
 
 | File | What |
 |---|---|
 | `plan.py` | the job as declared: rows, arms, repetitions, budget |
 | `jobs/` | the manifest as submitted, named by job id |
-| `records.jsonl.gz` | one line an attempt ([`../1908-z0/tables.py`](../1908-z0/tables.py) `extract`) |
+| `extract.py`, `records.jsonl.gz` | one line an attempt, read as [`../1908-z0/tables.py`](../1908-z0/tables.py) reads one |
 | `shares.py`, `shares.md` | attempts by cell, Zeebra ÷ grobx, and the staged call by stage |
 
 **Clocks.** Zeebra's `call_ns`. grobx's `solve_ns`, read from the directory `comparand_arm
@@ -37,11 +37,11 @@ export RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/buildcache/cargo-t
 cargo build -j24 --locked --release --example m34_matrix --example comparand_arm
 E=$CARGO_TARGET_DIR/release/examples R=research/1909-c-throughput
 python3 $R/plan.py c-air --agent "$(scripts/agent/zb-claim.sh id)" --zeebra $E/m34_matrix \
-    --runner $E/comparand_arm --grobx <grobx-driver> --work $CARGO_TARGET_DIR/work \
+    --runner $E/comparand_arm --grobx /buildcache/cargo-target/zeebra-1855-driver/release/grobx-driver --work $CARGO_TARGET_DIR/work \
     --commit 21b3fe570da4744e7c3fe4d0e0961a709100b97e > job.json
 tools/bench-reserve.sh reserve 1,2,3,4
 tools/bench-job submit job.json && tools/bench-job run <job id>
 tools/bench-reserve.sh release
-python3 research/1908-z0/tables.py extract /buildcache/bench-jobs/<job id> --out $R/records.jsonl.gz
+python3 $R/extract.py /buildcache/bench-jobs/74ff5ae05576 --out $R/records.jsonl.gz
 python3 $R/shares.py $R/records.jsonl.gz > $R/shares.md
 ```
