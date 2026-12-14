@@ -1,5 +1,8 @@
     let opts = options(args);
     let (basis, _) = zeebra::grobner::f4_with_options(&system, ORDER, &opts).unwrap();
+    #[cfg(target_os = "macos")]
+    let peak = darwin_peak().unwrap();
+    #[cfg(not(target_os = "macos"))]
     let peak = peak_resident_bytes().unwrap();
     let mut exact = Vec::new();
     for p in &basis {

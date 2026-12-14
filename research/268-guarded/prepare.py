@@ -34,3 +34,11 @@ s = s.replace('            "2013265921" => BabyBear: [314, 612, 910, 1208]', '')
 start = s.index('    let scan = |polys:')
 end = s.index('\n}', start)
 example.write_text(s[:start] + (here / 'run.rs.in').read_text() + s[end:])
+
+# Reuse the runner's Darwin rusage layout and checked system call. The first
+# long after the timevals is ru_maxrss, in bytes on macOS.
+s = example.read_text()
+start = s.index('#[cfg(target_os = "macos")]\nfn process_cpu()')
+end = s.index('    let time = |t: Timeval|', start)
+peak = s[start:end].replace('process_cpu() -> Option<Duration>', 'darwin_peak() -> Option<u64>')
+example.write_text(s + '\n' + peak + '    u64::try_from(usage.counts[0]).ok()\n}\n')
