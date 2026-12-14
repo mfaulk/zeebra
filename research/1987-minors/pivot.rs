@@ -6,7 +6,8 @@ fn main() {
     let n: usize = std::env::args().nth(1).unwrap().parse().unwrap();
     assert!((1..=10000).contains(&n));
     let mut rank = 0;
-    let mut basis = vec![Vec::<u32>::new(); n];
+    // Only normalized residues (0..=30) are retained. Accumulate in u32.
+    let mut basis = vec![Vec::<u8>::new(); n];
     let mut bytes = vec![0u8; n];
     let mut column = vec![0u32; n];
     let mut input = io::stdin().lock();
@@ -25,7 +26,10 @@ fn main() {
             }
             if row.is_empty() {
                 let inv = (1..31).find(|v| v * c % 31 == 1).unwrap();
-                *row = column[i..].iter().map(|x| x % 31 * inv % 31).collect();
+                *row = column[i..]
+                    .iter()
+                    .map(|x| (x % 31 * inv % 31) as u8)
+                    .collect();
                 println!("{id}");
                 rank += 1;
                 if rank == n {
@@ -35,7 +39,7 @@ fn main() {
             }
             // At most n additions of 30*30 before reduction.
             for (x, y) in column[i..].iter_mut().zip(row) {
-                *x += (31 - c) * *y;
+                *x += (31 - c) * u32::from(*y);
             }
         }
     }
