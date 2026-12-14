@@ -20,7 +20,7 @@
 //!   lifts the row and column caps.
 //! - `ZB_SHAPES=<k>x<n_y>-<kind>,...` runs only those shapes, for example `7x7-affine`.
 //!
-//! Four more split the cohort into one process per instance and arm, so that an outside watchdog
+//! Additional switches split the cohort into one process per instance and arm, so that an outside watchdog
 //! can stop a run inside a batch, where the wall cap cannot, without losing the other arms. None
 //! changes what a completed run counts.
 //! - `ZB_INSTANCES=<field>/<support>/<seed>,...` runs only those instances.
@@ -29,6 +29,10 @@
 //! - `ZB_WORKERS=<n>` caps F4's forward-elimination and symbolic-preprocessing threads.
 //! - `ZB_TRACE=1` prints each batch matrix's degree and rows × columns to stderr as it is built,
 //!   so a stopped run still shows the largest matrix it reached.
+//! - `ZB_BLOCKS=1` writes one TSV line per regrouped block to stderr for completed bilinear
+//!   runs. Fields after the `block` tag are x and y counts, kind, field, support, seed,
+//!   zero-based batch index, column degree, x and y degrees, rows, columns, nonzeros and
+//!   the maximum total degree in the final reduced basis.
 
 use std::time::{Duration, Instant};
 
@@ -46,7 +50,7 @@ use zeebra::{
         sigf4::{sig_f4_reported, SigF4Options},
         SigF4Error,
     },
-    FiniteField, MonomialOrder,
+    FiniteField, KnownOrder, MonomialOrder,
 };
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
@@ -94,7 +98,7 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Traced {
     }
 }
 
-fn census<const N: usize, F: FiniteField>(
+fn census<const N: usize, F: KnownOrder>(
     spec: &BilinearSpec,
     cap: Duration,
 ) -> (Outcome<(CensusSummary, usize)>, Duration) {
@@ -131,7 +135,31 @@ fn census<const N: usize, F: FiniteField>(
     );
     let start = Instant::now();
     let outcome = match f4_observed(&system, GREVLEX, &options, &mut observer) {
-        Ok((basis, _)) => Outcome::Done((observer.0.summary(), basis.len())),
+        Ok((basis, _)) => {
+            if spec.perturbation == 0 && std::env::var_os("ZB_BLOCKS").is_some() {
+                let x = spec.x_variables;
+                let y = N - x;
+                let kind = if spec.affine { "affine" } else { "homogeneous" };
+                let field = F::characteristic_u128().expect("prime field");
+                let top = basis.iter().map(|p| p.degree()).max().unwrap_or(0);
+                for (index, batch) in observer.0.batches().iter().enumerate() {
+                    for block in &batch.blocks {
+                        eprintln!(
+                            "block\t{x}\t{y}\t{kind}\t{field}\t{}\t{}\t{index}\t{}\t{}\t{}\t{}\t{}\t{}\t{top}",
+                            spec.support_per_mille,
+                            spec.seed,
+                            batch.degree,
+                            block.multidegree[0],
+                            block.multidegree[1],
+                            block.rows,
+                            block.columns,
+                            block.nonzeros
+                        );
+                    }
+                }
+            }
+            Outcome::Done((observer.0.summary(), basis.len()))
+        }
         Err(e) if e.limit_name() == "max_wall_time" => Outcome::Censored,
         Err(e) => Outcome::Failed(format!("{e:?}")),
     };
@@ -262,7 +290,7 @@ fn shape<const N: usize>(k: usize, affine: bool, cap: Duration) {
 }
 
 #[allow(clippy::type_complexity)]
-fn run<const N: usize, F: FiniteField>(
+fn run<const N: usize, F: KnownOrder>(
     base: &BilinearSpec,
     control: &BilinearSpec,
     cap: Duration,
