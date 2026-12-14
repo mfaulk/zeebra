@@ -35,6 +35,12 @@ pub struct SignatureBatch {
 /// Return true to stop after a completed signature round, before another batch
 /// or final interreduction. A stop yields `F4Error::StoppedByObserver`.
 pub trait SignatureBatchObserver {
+    /// Optionally collect selected claim matrices before promotion or fallback.
+    /// Snapshot allocations are outside the live budget.
+    fn capture(&mut self) -> Option<&mut dyn super::capture::CaptureSink> {
+        None
+    }
+
     fn should_stop(&mut self, batch: &SignatureBatch) -> bool;
 }
 
