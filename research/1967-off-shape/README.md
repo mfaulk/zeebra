@@ -28,3 +28,49 @@ against classical conversion before emitting each result.
 - `row` records contain the split conversion's own counters. Cells and
   entries here exclude implicit columns. Products count scalar sequence
   and closure work, excluding the certificate. No times are retained.
+
+## Integrated conversion
+
+The integrated check used the production code and private harness at
+`829f86c8d1e87abef2efd3e3282ef403f5b2667b` (2026-12-14 UTC, Apple M4 Pro,
+macOS arm64, rustc 1.95.0, release with LTO off and research-sigf4).
+The original probe supplies the inputs and independent factor count.
+The new probe calls the opt-in library entry point and must reproduce
+the existing JSONL exactly. It also compares the complete bases, routes
+and deterministic work counts with ordinary conversion on wd-4-8 and
+cyclic-7. The private matrix example restricts dispatch to the two
+[#1969 controls](../1969-parked/README.md). It performs a second conversion
+and checks equality before emitting a guard line. Discard all clocks.
+
+```sh
+set -eu
+scratch=$(mktemp -d)
+study=research/1967-off-shape
+python3 -B tools/permutation_corpus.py catalog --task T-PT1 \
+    --revision 922369a9ccc5677a7a8d7a59372e177a273e2557 \
+    poseidon2-rf2-rp2-s0@goldilocks poseidon2-rf2-rp3-s0@koalabear > "$scratch/catalog"
+python3 -B "$study/integrated.py" "$scratch/work"
+export CARGO_TARGET_DIR="$scratch/build" CARGO_INCREMENTAL=0 RUSTC_WRAPPER=""
+export CARGO_PROFILE_RELEASE_LTO=false CARGO_BUILD_JOBS=6
+(cd "$scratch/work" && cargo build --release --locked --features research-sigf4 \
+    --example m34_matrix --example split_check)
+bin=$CARGO_TARGET_DIR/release/examples
+"$bin/split_check" > "$scratch/split.jsonl"
+gzip -dc "$study/runs.jsonl.gz" | diff - "$scratch/split.jsonl"
+python3 -B "$study/summarize.py" "$scratch/split.jsonl"
+guard() {
+    "$bin/m34_matrix" --catalog "$scratch/catalog" --id "$1" --conversion "$2" \
+        --task lex --stages --engine adaptive --workers 8 --wiedemann-workers 16 \
+        --wall-s 600 --matrix-side 100000000 --live-budget-mb 8192 \
+        --conversion-mb 8192 --conversion-dimension 40000 > "$scratch/$1-$2.json"
+}
+guard poseidon2-rf2-rp2-s0@goldilocks adaptive
+guard poseidon2-rf2-rp3-s0@koalabear adaptive
+guard poseidon2-rf2-rp3-s0@koalabear wiedemann
+```
+
+Both adaptive checks reported Wiedemann with no fallback and no split.
+Goldilocks RP2 (D = 2,401) returned basis SHA-256
+`c0479e569253e875a32d7a9a058ac7d90c0fa9114728467ac89541e3801cc363`.
+Both KoalaBear RP3 checks (D = 2,187) returned
+`96c8a33627c741d4f16ceaae0909f99f2ea82b8325058e70d0cd67b54df490c5`.
