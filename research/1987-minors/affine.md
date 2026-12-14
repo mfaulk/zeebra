@@ -16,6 +16,18 @@ See the [method and limits](../../docs/research/jacobian-minor-census.md). All s
 | ks-m8-n8-k4-r6-s1 | 2 / 2 | 1 | 266 | 266 | 232939037 | 23745199458 | 0.98% |
 | ks-m8-n8-k5-r4-s1 | 1 / 4 | 4 | 0 | 0 | 0 | 29836431576 | 0.00% |
 
+## Joint spans for fixtures with multiple sets
+
+| Fixture | Sets | Sum of ranks | Joint rank | Redundant pivots |
+|---|---:|---:|---:|---:|
+| ks-m6-n6-k5-r3-s1 | 3 | 2214 | 2214 | 0 |
+| ks-m6-n6-k5-r3-s2 | 3 | 2214 | 2214 | 0 |
+| ks-m6-n6-k5-r3-s3 | 3 | 2214 | 2214 | 0 |
+| ks-m6-n8-k5-r3-s2 | 10 | 7380 | 7380 | 0 |
+| ks-m7-n7-k4-r4-s1 | 3 | 8271 | 8250 | 21 |
+| ks-m8-n6-k5-r3-s1 | 3 | 24 | 24 | 0 |
+| ks-m8-n8-k5-r4-s1 | 4 | 32 | 32 | 0 |
+
 ## By shifted degree
 
 | Fixture | Degree | Added zeros | Added products | All products | Added share |

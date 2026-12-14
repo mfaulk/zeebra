@@ -8,6 +8,7 @@ question remains open.
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `2993c9f3`.
 The GF(31) affine analysis uses `cf8571e3` for constant combinations and
 `13922e81` for polynomial multiples.
+The joint rank check uses `287ac002`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only).
 
 [Per-degree tables and totals](../../research/1987-minors/tables.md) ·
@@ -201,8 +202,32 @@ same index and its shifted degrees fall below **both** earlier thresholds.
 This excludes every earlier candidate, including those still unresolved.
 For example, the m6-n6-k5-r3 seed 1 calculation finds 630 distinct dropped
 leads but none divides a qualifying zero signature. The bounds cover
-constant combinations within each set and multiples of their leading
-terms. The next calculation extends the search on the smaller inputs.
+constant combinations across the selected sets and multiples of their
+leading terms.
+
+### Can cancellations across the selected sets expose more signatures?
+
+No additional leading terms arise on the seven GF(31) inputs with more
+than one set. Six have disjoint pivot sets. On m7-n7-k4-r4 seed 1, the
+individual ranks sum to 8,271. The three pairs of sets each share one
+kernel column with seven equations. Its six-equation cofactor subsets
+account for seven common pivots per pair. The [joint rank](../../research/1987-minors/affine.md#joint-spans-for-fixtures-with-multiple-sets)
+is 8,250. The 553 additional matches above therefore stand after allowing
+constant combinations between sets.
+
+The check adds one set at a time. Let U be the previous span and V the
+new one. Every pivot of their intersection must appear in both pivot
+sets. For every shared pivot, the check finds a vector with that leading
+term by eliminating cofactors on equations common to the new set and
+one earlier set. Each such vector belongs to both spans. Distinct leading
+terms give independent vectors, so the intersection dimension equals the
+number of shared pivots. By the dimension formula, the union of the pivot
+sets already has the rank of U + V. This proves that no other pivot can
+appear. The check stops if a shared pivot lacks a witness.
+
+This argument covers combinations of the cofactor rows already generated.
+It does not include a determinant that requires equations from outside
+every individual selected set.
 
 ## What changes when the cofactors have polynomial multipliers?
 
@@ -239,8 +264,8 @@ For m7-n7-k4-r5 and m8-n8-k4-r6 this happens only at the last degree.
 All 91 and 120 constant cofactor rows respectively have independent
 top parts. No lower-degree pivot appears in that orientation. The
 other seven GF(31) KS inputs stop below its nominal bound. Polynomial
-combinations on the larger x Jacobians and cancellations between
-different restricted equation sets remain open.
+combinations on the larger x Jacobians and cofactors spanning more
+kernel columns than the selected sets remain open.
 
 ## Bounds and next experiment
 
