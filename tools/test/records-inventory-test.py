@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for tools/records-inventory.py over a synthetic repository."""
+import hashlib
 import os
 import shutil
 import subprocess
@@ -84,6 +85,68 @@ class RecordsInventoryTest(unittest.TestCase):
         self.assertNotIn('tests/t.rs', rows['b'])
         self.assertIn('`tests/t.rs:2`', rows['c'])
         self.assertIn('b\tcomment\ttests/t.rs:1', self.run_script('readers').stdout.splitlines())
+
+    def snapshot(self):
+        return subprocess.check_output(['git', '-C', self.root, 'rev-parse', 'HEAD'], text=True).strip()
+
+    def test_preview_hashes_committed_bytes_and_respects_fixtures(self):
+        commit = self.snapshot()
+        (self.root / 'research/a/untouched.gz').write_bytes(b'local edit')
+        log, _ = self.trace('open("research/a/opened.jsonl").read()')
+        result = self.run_script('preview', '.', commit, '--trace', log, '--directory', 'a')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        digest = hashlib.sha256(b'y' * 20).hexdigest()
+        self.assertEqual(result.stdout, f'# zeebra-records v1\n# commit {commit}\n{digest}\t20\tuntouched.gz\n')
+        self.assertEqual((self.root / 'research/a/untouched.gz').read_bytes(), b'local edit')
+        self.assertFalse((self.root / 'research/a/records.tsv').exists())
+        result = self.run_script('preview', '.', commit, '--trace', log)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('2 manifests, 2 records, 2 distinct blobs', result.stdout)
+
+    def test_preview_sorts_nested_paths_and_reuses_blobs(self):
+        nested = self.root / 'research/a/nested'
+        nested.mkdir()
+        (nested / 'copy.gz').write_bytes(b'y' * 20)
+        (nested / 'empty.gz').touch()
+        self.git('add', '-A')
+        self.git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'nested')
+        result = self.run_script('preview', '.', self.snapshot(), '--directory', 'a')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = [line.split('\t') for line in result.stdout.splitlines()[2:]]
+        self.assertEqual([row[2] for row in rows],
+                         ['nested/copy.gz', 'nested/empty.gz', 'opened.jsonl', 'untouched.gz'])
+        self.assertEqual(rows[0][:2], rows[-1][:2])
+        self.assertEqual(rows[1][:2], [hashlib.sha256(b'').hexdigest(), '0'])
+        result = self.run_script('preview', '.', self.snapshot())
+        self.assertIn('2 manifests, 5 records, 4 distinct blobs', result.stdout)
+
+    def test_preview_refuses_changed_missing_or_nonregular_records(self):
+        commit = self.snapshot()
+        for change in ('changed', 'missing', 'symlink'):
+            path = self.root / 'research/a/untouched.gz'
+            path.unlink(missing_ok=True)
+            if change == 'changed':
+                path.write_bytes(b'z' * 20)
+            elif change == 'symlink':
+                path.symlink_to('y' * 20)
+            self.git('add', '-A')
+            self.git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', change)
+            mirror = self.snapshot()
+            self.git('checkout', '-q', '--detach', commit)
+            result = self.run_script('preview', '.', mirror)
+            self.assertEqual((result.returncode, result.stdout), (2, ''), change)
+            self.assertIn('research/a/untouched.gz', result.stderr)
+
+    def test_preview_rejects_empty_selection_bad_pin_and_whitespace(self):
+        for args in [('HEAD',), (self.snapshot(), '--directory', 'c')]:
+            result = self.run_script('preview', '.', *args)
+            self.assertEqual((result.returncode, result.stdout), (2, ''))
+        (self.root / 'research/a/bad name.log').touch()
+        self.git('add', '-A')
+        self.git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'space')
+        result = self.run_script('preview', '.', self.snapshot())
+        self.assertEqual((result.returncode, result.stdout), (2, ''))
+        self.assertIn('cannot be represented', result.stderr)
 
     def test_an_unreadable_repository_is_a_failure_and_not_an_empty_inventory(self):
         shutil.rmtree(self.root / '.git')

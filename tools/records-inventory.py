@@ -4,6 +4,7 @@
     tools/records-inventory.py table [--trace LOG]...   per-directory Markdown table
     tools/records-inventory.py summary [--trace LOG]... totals only
     tools/records-inventory.py files [--trace LOG]...   every tracked file: disposition, bytes, path
+    tools/records-inventory.py preview MIRROR COMMIT [--directory NAME] [--trace LOG]...  offline v1 check
     tools/records-inventory.py readers                  every reference: directory, class, file:line
     tools/records-inventory.py trace LOG -- CMD...      run CMD, append what its Python opens to LOG
 
@@ -12,11 +13,12 @@ misses some: a scan of tracked text for `research/<dir>`, including paths split 
 (`"research" / "x"`), and a trace of the files Python processes actually open. Rust and shell readers
 are found by the scan only. `docs/research/records-repository.md` says what each column means.
 
-Exit status: 0 done; 2 git could not be read or the tree has no `research/`; `trace` passes on CMD's.
+Exit status: 0 done; 2 read or preview failure; `trace` passes on CMD's.
 """
 
 import argparse
 import collections
+import hashlib
 import os
 import re
 import subprocess
@@ -245,11 +247,85 @@ def trace(root, log, command):
         return subprocess.run(command, env=env).returncode
 
 
+def hash_blob(batch, blob, size):
+    """Hash stored bytes in bounded chunks. Git adds a newline after each payload."""
+    batch.stdin.write(f"{blob}\n".encode())
+    batch.stdin.flush()
+    if batch.stdout.readline() != f"{blob} blob {size}\n".encode():
+        raise ValueError(f"missing or unexpected blob {blob}")
+    digest = hashlib.sha256()
+    while size:
+        chunk = batch.stdout.read(min(size, 1024 * 1024))
+        if not chunk:
+            raise ValueError(f"truncated blob {blob}")
+        digest.update(chunk)
+        size -= len(chunk)
+    if batch.stdout.read(1) != b"\n":
+        raise ValueError(f"bad blob terminator for {blob}")
+    return digest.hexdigest()
+
+
+def preview(files, fate, mirror, commit, directory):
+    """Compare candidate paths with a local mirror before emitting any manifest."""
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise ValueError("expected a full lowercase commit ID")
+    git = ["git", "-C", mirror]
+    if subprocess.check_output(git + ["cat-file", "-t", commit]) != b"commit\n":
+        raise ValueError(f"{commit} is not a commit")
+    tree = subprocess.check_output(git + ["ls-tree", "-rz", commit, "--", "research/"])
+    regular = {}
+    for entry in tree.decode().split("\0"):
+        if entry:
+            meta, path = entry.split("\t", 1)
+            mode, kind, blob = meta.split()
+            if mode in ("100644", "100755") and kind == "blob":
+                regular[path] = blob
+
+    groups = collections.defaultdict(list)
+    for path, blob, size in files:
+        _, name, relative = path.split("/", 2)
+        if fate[path] != "move" or (directory is not None and directory != name):
+            continue
+        if any(c.isspace() or not c.isprintable() for c in path):
+            raise ValueError(f"path cannot be represented in v1: {path!r}")
+        if regular.get(path) != blob:
+            raise ValueError(f"missing, nonregular or changed record at {commit}: {path}")
+        groups[name].append((relative, blob, size))
+    if not groups:
+        raise ValueError("no matching move candidates")
+
+    header = f"# zeebra-records v1\n# commit {commit}\n"
+    digests = {}
+    manifests = {}
+    with subprocess.Popen(git + ["cat-file", "--batch"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE) as batch:
+        for name, rows in sorted(groups.items()):
+            lines = [header]
+            for relative, blob, size in sorted(rows):
+                if blob not in digests:
+                    digests[blob] = hash_blob(batch, blob, size)
+                lines.append(f"{digests[blob]}\t{size}\t{relative}\n")
+            manifests[name] = "".join(lines).encode()
+        batch.stdin.close()
+        if batch.wait():
+            raise ValueError("git cat-file failed")
+    if directory is not None:
+        sys.stdout.buffer.write(manifests[directory])
+    else:
+        print(f"{len(groups)} manifests, {sum(map(len, groups.values()))} records, "
+              f"{len(digests)} distinct blobs, {sum(map(len, manifests.values()))} manifest bytes")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("table", "summary", "files", "readers"):
         commands.add_parser(name).add_argument("--trace", action="append", default=[])
+    check = commands.add_parser("preview")
+    check.add_argument("mirror", help="local Git repository with mirrored research/ paths")
+    check.add_argument("commit", help="full records commit ID")
+    check.add_argument("--directory", help="emit just this directory's manifest instead of totals")
+    check.add_argument("--trace", action="append", default=[])
     tracer = commands.add_parser("trace")
     tracer.add_argument("log")
     tracer.add_argument("argv", nargs=argparse.REMAINDER)
@@ -260,9 +336,18 @@ def main():
         if not argv:
             parser.error("trace needs a command")
         return trace(root, options.log, argv)
+    if options.command == "preview":
+        os.environ["GIT_ALLOW_PROTOCOL"] = ""
+        os.environ["GIT_NO_LAZY_FETCH"] = "1"
+        os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"
     everything, files, opened, readers, named = inventory(root, options.trace)
     fate = dispositions(files, opened, named)
-    if options.command == "table":
+    if options.command == "preview":
+        try:
+            preview(files, fate, options.mirror, options.commit, options.directory)
+        except (ValueError, OSError, subprocess.CalledProcessError) as error:
+            parser.error(str(error))
+    elif options.command == "table":
         print_table(files, opened, readers, fate)
     elif options.command == "summary":
         print_summary(everything, files, fate)

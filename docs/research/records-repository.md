@@ -122,6 +122,36 @@ One file per directory, `research/<dir>/records.tsv`, so two agents never edit t
 - Digest and size describe the stored bytes, still gzipped.
 - Estimated total: 1.3 MB for all 128 directories, from path lengths.
 
+### Offline manifest preview
+
+The inventory's `preview` command checks a local Git snapshot against the proposed move list.
+Run it from a complete, clean source checkout. Reader discovery scans working files and any
+supplied `--trace LOG` inputs. Record identities and sizes come from source `HEAD`. For a
+rehearsal, use this repository as the mirror and pin its current commit.
+
+```sh
+pin=$(git rev-parse HEAD)
+python3 tools/records-inventory.py preview . "$pin"
+python3 tools/records-inventory.py preview . "$pin" --directory wide-corpus
+```
+
+For a separate mirror, replace `.` with its local repository root and supply its full commit
+ID. The first form prints totals. The second verifies just one directory and prints the proposed
+TSV to stdout. Both require the same Git blob ID at each selected path in the mirror. The
+preview streams the stored bytes through SHA-256 once per distinct blob. Missing, changed or
+nonregular mirror entries, whitespace in paths and empty selections fail before any output.
+Extra mirror records are allowed because the proposed repository is append-only.
+
+**Rehearsal at `fabb5e90`.** Without CI traces, the inventory selected 8,558 records
+(8,413 distinct blobs) across 280 directories. Their manifests total 1,372,542 bytes.
+The pilot in a temporary bare mirror containing only the `research/wide-corpus` subtree
+produced a 46,781-byte manifest. All 273 paths, sizes and SHA-256 digests matched
+independent reads of the 575,144,019 checked-out bytes.
+
+These counts describe the format's size. Re-run with the CI traces from §2 before choosing
+fixtures. A preview neither proves the commit is on a published branch nor checks append-only
+history. Keep rehearsal manifests out of the tree.
+
 ### Commands (`tools/records`, to be written)
 
 | Command | Does | Exit |
