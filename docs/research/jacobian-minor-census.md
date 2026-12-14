@@ -6,7 +6,8 @@ A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `2993c9f3`.
-The additional GF(31) affine analysis uses `cf8571e3`.
+The GF(31) affine analysis uses `cf8571e3` for constant combinations and
+`13922e81` for polynomial multiples.
 The GF(16) and GF(256) traces use `8cf91559` (counts only).
 
 [Per-degree tables and totals](../../research/1987-minors/tables.md) ·
@@ -201,8 +202,45 @@ This excludes every earlier candidate, including those still unresolved.
 For example, the m6-n6-k5-r3 seed 1 calculation finds 630 distinct dropped
 leads but none divides a qualifying zero signature. The bounds cover
 constant combinations within each set and multiples of their leading
-terms. Cross-set cancellation, polynomial combinations with new leading
-terms and degree drops in the opposite orientation remain open.
+terms. The next calculation extends the search on the smaller inputs.
+
+## What changes when the cofactors have polynomial multipliers?
+
+On m5-n5-k4-r3 seed 1, **58 more zero rows** have signatures in the
+bounded affine span. The total rises from 54 to 112 of 408 zeros, or
+from 9.74% to 19.07% of products. All 58 settle at degree seven and
+account for 738,544 products. Thirteen first appear at bound eight
+and 45 at bound nine. A criterion using only relations generated
+through the current degree would miss all 58. On m4-n4-k4-r2 seed 1
+the total stays at 12 of 100 zeros (9.32% of products).
+
+The [per-degree table](../../research/1987-minors/multiples.md) compares
+the two bounds. The working degree D is the largest shifted degree in
+the trace. For a Jacobian with d augmented columns, give a cofactor
+times a monomial of degree j the nominal bound d+2+j, before any
+cancellation. At each bound up to D, include all products within that
+bound in a single span over GF(31). On the two small inputs this covers
+both orientations and every generator subset. Combinations of higher
+nominal degree can still expose lower terms outside this calculation.
+
+For the x Jacobian, pad the y multipliers to each requested degree with
+the homogenizing variable, multiply the determinants, then set that
+variable to one before ordering columns. This includes constant and
+lower-degree multipliers in each successive elimination. The x factor
+can be handled separately. Each distinct x monomial has disjoint module
+support, and multiplication preserves leading terms. Charge its degree
+against the same bound. Reverse the roles for the y Jacobian. The two
+sets of shifted pivots are disjoint on both inputs, so the union of
+their echelon bases has distinct leading terms. The analysis stops if
+that condition fails, since joint elimination would then be necessary.
+
+Two larger GF(31) inputs also reach the y Jacobian's nominal bound.
+For m7-n7-k4-r5 and m8-n8-k4-r6 this happens only at the last degree.
+All 91 and 120 constant cofactor rows respectively have independent
+top parts. No lower-degree pivot appears in that orientation. The
+other seven GF(31) KS inputs stop below its nominal bound. Polynomial
+combinations on the larger x Jacobians and cancellations between
+different restricted equation sets remain open.
 
 ## Bounds and next experiment
 
