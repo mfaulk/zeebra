@@ -17,6 +17,7 @@ mod crew;
 mod dependence_team;
 mod errors;
 mod incremental_span;
+mod isolated;
 mod module_census;
 mod multiplication;
 mod options;
@@ -48,6 +49,7 @@ pub use conversion::{
 };
 pub use errors::FglmError;
 pub use incremental_span::{Dependence, IncrementalSpan};
+pub use isolated::{fglm_to_lex_with_isolated_factors, IsolatedFactorStatistics};
 pub use module_census::{module_census, ModuleCensus};
 pub use multiplication::MultiplicationOperator;
 pub use options::{
