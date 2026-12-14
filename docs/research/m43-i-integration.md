@@ -148,3 +148,60 @@ the coverage assertion of `docs/guide/development.md` (*Testing the merged resul
 `tests/external_comparands.rs`), `cargo test --release` on the runner's two examples, the
 optimized suite and the equality corpus. The research feature sets are the nightly's; the last
 nightly, on `077b4248`, holds all three flips and is green.
+
+## 2. The read
+
+Every figure is in [`research/1911-integration/tables.md`](../../research/1911-integration/tables.md),
+generated from the records. All jobs ran in publication mode but the diagnostic of A1; no
+attempt was flagged. Intervals are 95% paired-bootstrap intervals; one over three pairs
+understates the spread.
+
+### 2.1 Level at 32 workers
+
+Zeebra's final tree over grobx, 32 workers against 32, paired by repetition inside one job.
+
+| Row | Pairs | Final (s) | grobx here (s) | Final ÷ grobx, paired | Z0 ÷ grobx, paired | Final ÷ package A's grobx cell |
+|---|--:|--:|--:|---|---|--:|
+| planted MQ-20 at 2³¹ − 1 | 9 | 7.84 | 13.36 | 0.592 [0.577, 0.632] | 0.952 [0.939, 1.022] | 1.00 |
+| planted MQ-20 at GF(31) | 9 | 5.26 | 10.59 | 0.491 [0.483, 0.526] | 1.832 [1.791, 1.935] | 0.93 |
+| held-out seed 1020 at GF(31) | 9 | 5.29 | 10.57 | 0.497 [0.437, 0.520] | 1.846 [1.605, 1.869] | not read at Z0 |
+
+- **The bar is 1.25 and both rows are under it on both readings** (A1): 0.59 and 0.49 paired in
+  this session, 1.00 and 0.93 against the grobx medians package A read at Z0 (7.84 s and
+  5.63 s, three attempts, dev mode). Neither interval holds 1.25. The last column divides
+  medians across sessions and has no interval.
+- **grobx's 32-worker cell is not stable across sessions.** Its 8-worker cells read within 1%
+  of package A's on all four MQ rows (8.59 against 8.62 s, 14.61 against 14.66 s, 28.74
+  against 28.66 s, 44.28 against 43.96 s). At 32 workers the two planted rows read 13.2–13.4 s
+  and 10.4–10.6 s in three jobs here, publication and dev mode alike (A1's diagnostic: 13.17 s
+  and 10.87 s), against 7.84 s and 5.63 s in package A's job, which ran with a load of 4 to 10
+  on the other CPUs where this session's was under 1.5. The cause was not found. The paired
+  figure therefore flatters Zeebra by up to 1.9× on these rows and is not quoted alone.
+- **The held-out seed confirms the GF(31) row** against Z0: 0.273 [0.269, 0.278] of Z0's call,
+  where the development seed reads 0.270.
+
+### 2.2 The remainder at 32 workers
+
+| Row | Pairs | Remainder, Z0 (s) | Remainder, final (s) | Final ÷ Z0 | Call, final ÷ Z0 (staged arms) |
+|---|--:|--:|--:|---|---|
+| planted MQ-20 at 2³¹ − 1 | 3 | 6.18 | 1.12 | 0.181 [0.178, 0.182] | 0.614 [0.595, 0.616] |
+| planted MQ-20 at GF(31) | 3 | 6.18 | 1.10 | 0.179 [0.175, 0.183] | 0.274 [0.269, 0.276] |
+
+The criteria stage holds the gain: 5.28–5.29 s at Z0 and 0.55–0.56 s here. At GF(31)
+elimination falls from 13.36 s to 4.02 s as well, which is L's lane.
+
+### 2.3 L's memory cell
+
+Planted MQ-20 at GF(31), 8 workers, nine pairs (job 4). Peak of the attempt's cgroup.
+
+| | Attempts, MiB | Median |
+|---|---|--:|
+| Z0 | 709, 711 × 8 | 711 |
+| final tree | 689, 691, 691, 692, 715, 716, 743, 769, 794 | 715 |
+
+- **By median the cell is inside the gate**: the median of the nine paired ratios is 1.006
+  against 1.10. With the three pairs of the panel job it is 1.026 on twelve.
+- **By the largest attempt it is not**: 794 MiB is 1.117 of Z0's cell. Three of nine attempts
+  are over 1.03 and one is over 1.10. The final tree's peak varies by 15% between attempts of
+  one input where Z0's varies by 0.3%.
+- The call on the same pairs is 0.224 [0.224, 0.225] of Z0's.
