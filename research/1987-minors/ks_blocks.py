@@ -9,7 +9,8 @@ import tempfile
 
 import numpy as np
 
-MAX_ROWS = 10000  # pivot.rs input limit
+MAX_CONSTANT_ROWS = 10000
+MAX_LINEAR_ROWS = 32000  # pivot.rs input limit
 SAMPLE_ROWS = 8000
 MAX_SAMPLE_COLUMNS = 12000
 
@@ -75,7 +76,10 @@ def block(binary, a, lm, y, h, minors, targets, order):
     if not size:
         return set(), True
 
-    complete = size <= MAX_ROWS
+    # The linear families share smaller determinant tables. Process the
+    # whole block when possible so non-pivots also give exact answers.
+    limit = MAX_LINEAR_ROWS if sum(h) == d + 2 else MAX_CONSTANT_ROWS
+    complete = size <= limit
 
     def key(term):
         return order(term[1]), term[0]
@@ -143,9 +147,11 @@ def block(binary, a, lm, y, h, minors, targets, order):
                     matrix[np.ix_(dst, out)] = ((-1)**j * values[np.ix_(idx, src)].T) % 31
     assert offset == size
     with tempfile.TemporaryFile() as stream:
+        height = matrix.shape[1]
         matrix.tofile(stream)
+        del matrix  # release the dense buffer before the pivot basis grows
         stream.seek(0)
-        ids = subprocess.check_output([binary, str(matrix.shape[1])], stdin=stream)
+        ids = subprocess.check_output([binary, str(height)], stdin=stream)
     return {terms[int(i)] for i in ids.split()}, complete
 
 

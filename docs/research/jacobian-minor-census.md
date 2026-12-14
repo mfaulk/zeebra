@@ -5,7 +5,7 @@ They account for about a third of the zero rows on balanced affine inputs.
 A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
-**Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `baf173c6`.
+**Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `fff5f6a0`.
 The GF(31) affine analysis uses `cf8571e3` for constant combinations and
 `13922e81` for polynomial multiples.
 The joint rank check uses `287ac002`.
@@ -43,7 +43,7 @@ inputs in this full-degree screen.
 |---|---:|---:|---:|
 | m7-n7-k4-r4 | 549 / 3,633 | 26.48% | 0 |
 | m7-n7-k4-r5 | 1,278 / 4,049 | 32.11% | 0 |
-| m8-n8-k4-r6 | 4,028 / 10,100 | 44.09% | 396 |
+| m8-n8-k4-r6 | 4,241 / 10,100 | 45.43% | 0 |
 | m8-n8-k5-r4 | 2,872 / 14,905 | 48.03% | 96 |
 
 All three m6-n6-k5-r3 seeds finish
@@ -155,7 +155,8 @@ leading terms can cancel. The same grouping applies recursively to the
 smaller determinants in the Laplace expansion. This argument applies to
 the top parts. The lower affine terms can mix groups.
 
-A block with at most 10,000 rows uses all its rows. For larger blocks
+Use every row for blocks with up to 10,000 constant combinations or
+32,000 rows from linear multiples. For blocks exceeding their limit
 the analysis selects 8,000 distinct cofactor rows with NumPy seed 1987
 and keeps up to the first 12,000 module terms in descending signature order.
 Within that prefix it stops at the last query. An earlier column can
@@ -167,6 +168,27 @@ Missing pivots in a sample and queries beyond the prefix stay unresolved.
 The tables count both as untested. The other orientation and dense cases
 retain the original limits of 10,000 rows and 40 million final determinant
 entries.
+
+For m8-n8-k4-r6, four linear blocks exceeded the earlier 10,000-row
+limit. Each query has shifted y degree seven. There are eight equations per kernel
+column. The histogram counts equations in the cofactor subset plus one
+unit for the multiplier variable. For example, at (2, 5) there are six choices of multiplier in
+each group, yielding 6 × (C(8,1) C(8,5) + C(8,2) C(8,4)) = 14,448 rows.
+Retaining every row and every column through the last query makes a
+non-pivot conclusive within the full-degree screen. It cannot rule out
+lower terms from affine cancellation.
+
+The four blocks account for 396 previously unresolved signatures.
+Of these, 213 match and 183 do not. This adds 316,928,113 products
+to the confirmed work on this fixture. The prefix rank counts all
+pivots through the last query, including those at non-query columns.
+
+| Histogram | Rows | Columns through last query | Prefix rank | Queries | Hits | Hit products |
+|---|---:|---:|---:|---:|---:|---:|
+| (2, 5) | 14,448 | 31,537 | 6,608 | 152 | 83 | 22,863,690 |
+| (3, 4) | 30,576 | 43,529 | 10,780 | 124 | 55 | 15,118,909 |
+| (4, 3) | 30,576 | 41,289 | 10,780 | 33 | 2 | 645,475 |
+| (5, 2) | 14,448 | 23,929 | 6,160 | 87 | 73 | 278,300,039 |
 
 The [previous screen](https://github.com/mfaulk/zeebra/pull/2116) skipped
 a sampled block if its last query fell beyond the limit. Keeping earlier
@@ -206,7 +228,7 @@ give all thirteen KS fixtures, including the eight without new matches.
 | m5-n5-k4-r3 | 15 | 1.31% | 54 | 9.74% |
 | m7-n7-k4-r4 | 125 | 1.62% | 674 | 28.10% |
 | m7-n7-k4-r5 | 140 | 1.31% | 1,418 | 33.42% |
-| m8-n8-k4-r6 | 266 | 0.98% | 4,294 | 45.07% |
+| m8-n8-k4-r6 | 266 | 0.98% | 4,507 | 46.41% |
 
 For the x Jacobian, keep the augmented column and replace every constant
 entry term by that constant times a new variable. Expand determinants as
@@ -296,15 +318,15 @@ kernel columns than the selected sets remain open.
 ## Bounds and next experiment
 
 Of the 4,650 untested KS rows in the [first census](https://github.com/mfaulk/zeebra/pull/2115),
-the split resolves 4,158. It finds 3,965 additional hits and rules out
-193 within the full-degree screen. All 456 candidates on m8-n6-k5-r3
-match, yet account for just 4.10% of products. There are 396 untested
-rows on m8-n8-k4-r6 and 96 on m8-n8-k5-r4. The latter still spans
+the split resolves 4,554. It finds 4,178 additional hits and rules out
+376 within the full-degree screen. All 456 candidates on m8-n6-k5-r3
+match, yet account for just 4.10% of products. Only m8-n8-k5-r4 has
+untested rows. Its 96 unresolved signatures leave a range of
 48.03% to 49.77% of products within this screen. These bounds do not
 cover affine degree drops.
 
-A follow-up could process the two remaining inputs with sparse elimination
-on the largest blocks. A criterion prototype should verify the augmented
+A follow-up could use sparse elimination on the remaining constant
+blocks of m8-n8-k5-r4. A criterion prototype should verify the augmented
 identities and compare bases with and without the criterion on the balanced
 affine and four high-share KS inputs above. It would need to charge for
 generating the pivots. This experiment skips no solver rows and makes no
