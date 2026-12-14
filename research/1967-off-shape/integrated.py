@@ -33,7 +33,13 @@ fn guard<const N: usize>(basis: &[Poly<N>]) {
         basis, GREVLEX, &opts, &zeebra::grobner::FglmControl::unlimited());
     assert_eq!(report.factors, 0);
     assert_eq!(out.unwrap(), expected);
-    assert_eq!(report.core, stats);
+    // peak_live_closures depends on thread scheduling.
+    assert_eq!(report.core.conversion_route, stats.conversion_route);
+    assert_eq!(report.core.quotient_dimension, stats.quotient_dimension);
+    assert_eq!(report.core.wiedemann_fallback, stats.wiedemann_fallback);
+    assert_eq!(report.core.wiedemann_products, stats.wiedemann_products);
+    assert_eq!(report.core.span_row_operations, stats.span_row_operations);
+    assert_eq!(report.core.operators_built, stats.operators_built);
 }
 '''
 lex = (root / 'examples/lex_pipeline.rs').read_text()

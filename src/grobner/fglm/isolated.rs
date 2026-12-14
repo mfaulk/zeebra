@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn a_tail_blocks_the_split_even_with_the_same_leaders() {
-        let opts = FglmOptions::recommended();
+        let opts = FglmOptions::baseline();
         for source in [
             basis(&["x^2-1", "y^3-x", "z^2-y"]),
             basis(&["2*x^2-1", "y", "z^2-1"]),
@@ -194,6 +194,22 @@ mod tests {
             run(&opts).0,
             Err(FglmError::QuotientDimensionExceeded { limit: 5 })
         );
+    }
+
+    #[test]
+    fn expired_deadline_and_infinite_core_return_no_basis() {
+        let source = basis(&["x^2-1", "y^3-z"]);
+        let opts = FglmOptions::recommended();
+        let expired = FglmControl::unlimited().with_time_limit(std::time::Duration::ZERO);
+        let (out, report) = fglm_to_lex_with_isolated_factors(&source, ORDER, &opts, &expired);
+        assert!(matches!(out, Err(FglmError::DeadlineExceeded { .. })));
+        assert_eq!(report.core.stopped_at, Some(FglmStage::QuotientEnumeration));
+
+        let (out, report) =
+            fglm_to_lex_with_isolated_factors(&source, ORDER, &opts, &FglmControl::unlimited());
+        assert_eq!(report.factors, 1);
+        assert_eq!(out, Err(FglmError::PositiveDimensional));
+        assert_eq!(report.core.stopped_at, None);
     }
 
     #[test]
