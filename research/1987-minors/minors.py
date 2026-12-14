@@ -1,0 +1,130 @@
+"""Leading module terms of maximal-minor relations over GF(31)."""
+from itertools import combinations, combinations_with_replacement
+from math import comb
+import subprocess
+import tempfile
+
+import numpy as np
+
+
+def order(e):
+    return sum(e), tuple(-x for x in reversed(e))
+
+
+def leads(system):
+    result, seen = [], set()
+    for f in system:
+        terms = {tuple(e): c for c, e in f}
+        lm = max(terms, key=order)
+        inv = pow(terms[lm], -1, 31)
+        monic = frozenset((e, c * inv % 31) for e, c in terms.items())
+        assert monic not in seen
+        seen.add(monic)
+        result.append(lm)
+    return result
+
+
+def matrix(data, left, affine):
+    """Linear part in the opposite block, including the affine column."""
+    k, n = data['k'], data['n']
+    x, y = range(k), range(k, n)
+    if not left:
+        x, y = y, x
+    a = np.zeros((len(x) + affine, len(data['system']), len(y)), dtype=np.int32)
+    for i, f in enumerate(data['system']):
+        for c, e in f:
+            u, v = e[x.start:x.stop], e[y.start:y.stop]
+            assert int(not affine) <= sum(u) <= 1 and int(not affine) <= sum(v) <= 1
+            if sum(v):
+                a[u.index(1) if sum(u) else -1, i, v.index(1)] = c
+    return a, y
+
+
+def determinants(a):
+    """Laplace expansion in the last column, reusing all smaller minors."""
+    d, m, t = a.shape
+    rows, powers, values = {(): 0}, {(): 0}, np.ones((1, 1), dtype=np.int32)
+    for r in range(1, d + 1):
+        subsets = list(combinations(range(m), r))
+        terms = combinations_with_replacement(range(t), r)
+        terms = {e: i for i, e in enumerate(terms)}
+        out = np.zeros((len(subsets), len(terms)), dtype=np.int32)
+        dest = [[terms[tuple(sorted((*e, v)))] for e in powers] for v in range(t)]
+        for j in range(r):
+            idx = np.array([rows[s[:j] + s[j+1:]] for s in subsets])
+            coeff = (-1)**(j+r-1) * a[r-1, [s[j] for s in subsets]]
+            for start in range(0, len(subsets), 128):
+                block = slice(start, start + 128)
+                prev = values[idx[block]]
+                for v, cols in enumerate(dest):
+                    out[block, cols] += prev * coeff[block, v, None]
+        rows = {s: i for i, s in enumerate(subsets)}
+        powers, values = terms, out % 31
+    return rows, powers, values
+
+
+def pivots(binary, a, y, lm, targets):
+    d, m, _ = a.shape
+    rows, powers, values = determinants(a)
+    subsets = list(combinations(range(m), d + 1))
+    lookup = np.zeros((m, len(subsets)), dtype=int)
+    sign = np.zeros_like(lookup, dtype=np.int32)
+    for r, s in enumerate(subsets):
+        for j, i in enumerate(s):
+            lookup[i, r] = rows[s[:j] + s[j+1:]]
+            sign[i, r] = (-1)**j
+
+    # Only columns down through the last queried term can affect its pivot.
+    key = lambda term: (order(term[1]), term[0])
+    floor = min(map(key, targets))
+    columns = {}
+    for power, col in powers.items():
+        for i, lead in enumerate(lm):
+            e = list(lead)
+            for v in power:
+                e[y[v]] += 1
+            term = (i, tuple(e))
+            if key(term) >= floor:
+                columns[term] = col
+    terms = sorted(columns, key=key, reverse=True)
+    with tempfile.TemporaryFile() as stream:
+        for term in terms:
+            i, _ = term
+            column = values[lookup[i], columns[term]] * sign[i] % 31
+            stream.write(column.astype(np.uint8).tobytes())
+        stream.seek(0)
+        ids = subprocess.check_output([binary, str(len(subsets))], stdin=stream)
+    return {terms[int(j)] for j in ids.split()}
+
+
+def classify(binary, name, data):
+    """Return one of hit, miss, unresolved for every settled zero."""
+    zeros = data['zeros']
+    if name == 'mq':
+        k = data['k']
+        assert any(max(sum(e[:k]), sum(e[k:])) > 1 for f in data['system'] for _, e in f)
+        return ['control'] * len(zeros)
+    affine = not name.endswith('-h')
+    lm = leads(data['system'])
+    result = ['miss'] * len(zeros)
+    for left in (True, False):
+        a, y = matrix(data, left, affine)
+        d, m, t = a.shape
+        targets = {}
+        for j, (i, _, e) in enumerate(zeros):
+            q = tuple(b - c for b, c in zip(e, lm[i]))
+            assert min(q) >= 0 and sum(lm[i][:data['k']]) == sum(lm[i][data['k']:]) == 1
+            degree = sum(q[y.start:y.stop])
+            if degree < d or m <= d:
+                continue
+            if degree > d or comb(m, d+1) > 10000 or comb(m, d)*comb(t+d-1, d) > 40_000_000:
+                if result[j] != 'hit':
+                    result[j] = 'unresolved'
+                continue
+            targets[j] = (i, tuple(b if v in y else lm[i][v] for v, b in enumerate(e)))
+        if targets:
+            hits = pivots(binary, a, y, lm, targets.values())
+            for j, term in targets.items():
+                if term in hits:
+                    result[j] = 'hit'
+    return result
