@@ -11,11 +11,13 @@ impl MatrixEntryVisitor for Run {
         let inputs = make();
         let options = spec.options.options().configured(|options| {
             options.parallel = zeebra::grobner::f4::options::F4Parallel::baseline();
+            options.reduction.graded_engine = zeebra::grobner::GradedEngine::Conventional;
         });
         let (basis, _) = f4_with_options(&inputs, spec.order, &options).unwrap();
         let peak = darwin_peak().unwrap();
         let words = PACKED.load(Relaxed);
         let full = SPILLED.load(Relaxed);
+        assert!(words + full > 0, "no serial interning");
         let mut polys = Vec::new();
         for p in &basis {
             let mut terms: Vec<_> = p.terms().iter().map(|(m,c)|
