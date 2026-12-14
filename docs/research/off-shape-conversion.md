@@ -3,7 +3,7 @@
 **Verdict:** pending — an exact split clears both large correctness checks without
 a classical walk. Keep it experimental until the pinned comparison.
 
-**Measured at:** counts only, Zeebra `829f86c8` for the integrated checks (2026-12-14) and `34b33358` with the standalone probe in
+**Measured at:** counts only, Singular differential at `146fe7e0` (2026-12-14), Zeebra `829f86c8` for the integrated checks (2026-12-14) and `34b33358` with the standalone probe in
 `44dcc5cb`, Apple M4 Pro, macOS arm64, 2026-12-13. [Records and replay](../../research/1967-off-shape/README.md).
 
 ## Why these two failures admit a shortcut
@@ -139,6 +139,15 @@ varied with scheduling and are excluded from that comparison. On both
 [Poseidon2 controls](parked-wiedemann.md) adaptive conversion still used
 Wiedemann without fallback. No factor was detached and each lex basis
 matched ordinary conversion element for element.
+
+The [Singular differential](../../research/1967-off-shape/README.md#singular-differential)
+at `146fe7e0` checked all 13 split outputs over GF(65537). Singular 4.4.1
+computed reduced lex bases directly from the original inputs. All five
+polynomials matched up to row order and scaling on each input, including
+wdns-4-10 and wdnr-4-10. Singular also reported quotient dimension 20,000
+on both. Changing a constant or inserting a zero row in either large
+candidate caused the comparison to reject it. The archived JSONL was
+byte-identical with the external check enabled and disabled.
 
 The [closed degree 203 on cyclic-7](adaptive-conversion-features.md) still
 leaves a coupled problem. Before adoption compare the complete verified
