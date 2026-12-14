@@ -254,11 +254,15 @@ class Census(unittest.TestCase):
         full = resolve(binary, a, lm, y, 1, targets, order)
         self.assertEqual(full, {0: 'hit', 1: 'miss', 2: 'hit'})
         with patch('ks_blocks.MAX_CONSTANT_ROWS', 2), patch('ks_blocks.SAMPLE_ROWS', 3), \
-                patch('ks_blocks.MAX_SAMPLE_COLUMNS', 3):
+                patch('ks_blocks.MAX_SAMPLE_COLUMNS', 3), patch('ks_blocks.MAX_RETRY_COLUMNS', 3):
             # The non-query at index 1 must still participate. A later
             # hit and a sampled non-pivot both remain undecided.
             self.assertEqual(resolve(binary, a, lm, y, 1, targets, order), {0: 'hit'})
             self.assertEqual(resolve(None, a, lm, y, 1, {2: targets[2]}, order), {})
+
+            with patch('ks_blocks.MAX_RETRY_COLUMNS', 4):
+                self.assertEqual(resolve(binary, a, lm, y, 1, targets, order),
+                                 {0: 'hit', 2: 'hit'})
 
         # A fixed one-row projection could witness only one pivot.
         # Growing to the query prefix (capped at three available rows)

@@ -12,7 +12,8 @@ import numpy as np
 MAX_CONSTANT_ROWS = 10000
 MAX_LINEAR_ROWS = 32000  # pivot.rs input limit
 SAMPLE_ROWS = 8000
-MAX_SAMPLE_COLUMNS = 26000
+MAX_SAMPLE_COLUMNS = 12000
+MAX_RETRY_COLUMNS = 26000
 
 
 def decrease(h, group):
@@ -68,7 +69,7 @@ def families(h, d, t):
         raise ValueError('expected constant or linear multipliers')
 
 
-def block(binary, a, lm, y, h, minors, targets, order):
+def block(binary, a, lm, y, h, minors, targets, order, *, retry=False):
     d, m, t = a.shape
     g = len(h)
     rows = list(families(h, d, t))
@@ -106,7 +107,8 @@ def block(binary, a, lm, y, h, minors, targets, order):
     if complete:
         prefix = sorted(columns(), key=column_key, reverse=True)
     else:
-        prefix = nlargest(MAX_SAMPLE_COLUMNS, columns(), key=column_key)
+        width = MAX_RETRY_COLUMNS if retry else MAX_SAMPLE_COLUMNS
+        prefix = nlargest(width, columns(), key=column_key)
         queries = set(targets)
         while prefix and prefix[-1][0] not in queries:
             prefix.pop()
@@ -118,7 +120,7 @@ def block(binary, a, lm, y, h, minors, targets, order):
     # full span. A missing pivot in such a projection is inconclusive.
     if not complete:
         # A short projection can exhaust its rank before late queries.
-        height = max(SAMPLE_ROWS, len(prefix)) if sum(h) == d + 1 else SAMPLE_ROWS
+        height = max(2 * SAMPLE_ROWS, len(prefix)) if retry else SAMPLE_ROWS
         sample = np.random.default_rng(1987).choice(size, min(height, size), replace=False)
         sample.sort()
     matrix = np.zeros((len(terms), size if complete else len(sample)), dtype=np.uint8)
@@ -174,6 +176,11 @@ def resolve(binary, a, lm, y, groups, targets, order):
     decisions = {}
     for h, queries in blocks.items():
         pivots, complete = block(binary, a, lm, y, h, minors, queries.values(), order)
+        if not complete and sum(h) == d + 1:
+            pending = set(queries.values()) - pivots
+            if pending:
+                extra, _ = block(binary, a, lm, y, h, minors, pending, order, retry=True)
+                pivots.update(extra)
         for j, term in queries.items():
             if complete or term in pivots:
                 decisions[j] = 'hit' if term in pivots else 'miss'
