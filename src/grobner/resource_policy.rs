@@ -1014,6 +1014,47 @@ mod tests {
         options
     }
 
+    /// #1759: without a ceiling, an explicit live budget must still force fallback even
+    /// when the resident-share switch is on. Check both sources of the signature byte cap.
+    #[test]
+    fn test_no_ceiling_keeps_explicit_signature_live_caps_hard() {
+        let system = katsura::<6, Zp32003>();
+        let budget = 8 << 10;
+        for workers in [1, 4] {
+            for by_entries in [false, true] {
+                let run = |enabled| {
+                    let mut options = F4Options::default();
+                    options.parallel.forward = crate::grobner::ParallelForward::Forced { workers };
+                    options.signature.resident_live_share = enabled;
+                    if by_entries {
+                        options.limits.max_live_nonzeros =
+                            budget / F4Options::bytes_per_entry::<Zp32003>();
+                    } else {
+                        options.limits.max_live_bytes = budget;
+                    }
+                    let ((result, report), reads) = with_resident_reads(
+                        PinnedReads::after(0, OVER),
+                        PinnedReads::after(0, OVER),
+                        || f4_signature_reported(&system, GREVLEX, &options),
+                    );
+                    assert_eq!(reads, 0);
+                    assert!(
+                        matches!(
+                            report.route,
+                            SignatureRoute::Shipping(ShippingReason::Fallback(
+                                F4Error::TooManyLiveBytes { limit, .. }
+                            )) if limit == budget
+                        ),
+                        "{workers} workers, by_entries={by_entries}, enabled={enabled}: {:?}",
+                        report.route
+                    );
+                    result
+                };
+                assert_eq!(run(true), run(false));
+            }
+        }
+    }
+
     /// #1759: with the switch off a spent live share leaves the signature route; with it on the
     /// same input completes there while the resident size is under the watched limit.
     #[test]

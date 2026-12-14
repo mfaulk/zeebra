@@ -92,5 +92,12 @@ its requested count separately on stopped runs.
   memory after the signature share is spent, with batch-start and in-batch
   limits of 13/16 and 15/16 of the ceiling. Keep that behavior. A pinned
   test still needs the ceiling-only and explicit limits on Noon-11 and
-  sd-fee-2, the full A ceiling check and no-ceiling equality checks. This
-  analysis changes no limits and establishes no new completion.
+  sd-fee-2 and the full A ceiling check. This analysis changes no limits
+  and establishes no new completion.
+- Without a ceiling, the [quick and nightly equality tests](../../src/grobner/sigf4/tests/equality_corpus.rs)
+  keep the default resident-share switch enabled while comparing adaptive
+  and conventional bases. The resource policy regression test
+  `test_no_ceiling_keeps_explicit_signature_live_caps_hard` sets an 8 KiB
+  budget via bytes and via the equivalent entry count. At one and four
+  workers, both switch settings must fall back at that budget, return the
+  same result and make zero resident-memory reads.
