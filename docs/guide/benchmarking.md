@@ -830,7 +830,9 @@ both sets of stages. The conventional elimination stage includes any
 fused forward and backward pass. Unmarked time goes to `other`.
 Helper lifetimes and explicit waits are split at each stage boundary.
 Busy time includes descheduling and unmarked waits, including mutex
-contention. The process CPU comparison below checks that approximation.
+contention. Spinning includes yields, which can overstate CPU usage
+under load. See the [live smoke check](../research/live-team-accounting.md)
+for an example and use the process CPU comparison below.
 Keep the instrument off for publication timings until paired measurements
 establish its overhead. Without the feature the stage and wait probes
 compile out.
