@@ -75,12 +75,6 @@ def block(binary, a, lm, y, h, minors, targets, order):
         return set(), True
 
     complete = size <= MAX_ROWS
-    if not complete:
-        # Count the entire module block before allocating any power lists.
-        width = sum(prod(comb(t // g + v - 1, v) for v in decrease(h, j))
-                    for j in range(g) if h[j]) * (m // g)
-        if width > MAX_SAMPLE_COLUMNS:
-            return set(), False
 
     def key(term):
         return order(term[1]), term[0]
@@ -97,6 +91,8 @@ def block(binary, a, lm, y, h, minors, targets, order):
             term = i, tuple(e)
             if key(term) >= floor:
                 columns[term] = i, p
+                if not complete and len(columns) > MAX_SAMPLE_COLUMNS:
+                    return set(), False
     terms = sorted(columns, key=key, reverse=True)
     lookup = {columns[term]: j for j, term in enumerate(terms)}
     # A pivot in a subset of cofactor rows witnesses membership in the
