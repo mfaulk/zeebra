@@ -1,4 +1,4 @@
-"""Leading module terms of maximal-minor relations over GF(31)."""
+"""Leading module terms of maximal-minor relations over the fixture fields."""
 from itertools import combinations, combinations_with_replacement
 from math import comb
 import subprocess
@@ -7,6 +7,7 @@ import tempfile
 import numpy as np
 
 from collect import EXTENSIONS
+from extension import packed_pivots
 from ks_blocks import resolve
 
 
@@ -14,13 +15,19 @@ def order(e):
     return sum(e), tuple(-x for x in reversed(e))
 
 
-def leads(system):
+def leads(system, *, table=None):
     result, seen = [], set()
     for f in system:
         terms = {tuple(e): c for c, e in f}
         lm = max(terms, key=order)
-        inv = pow(terms[lm], -1, 31)
-        monic = frozenset((e, c * inv % 31) for e, c in terms.items())
+        if table is None:
+            inv = pow(terms[lm], -1, 31)
+            monic = frozenset((e, c * inv % 31) for e, c in terms.items())
+        else:
+            if any(not 0 < c < len(table) for c in terms.values()):
+                raise ValueError('invalid binary field coefficient')
+            inv = np.flatnonzero(table[terms[lm]] == 1).item()
+            monic = frozenset((e, table[c, inv]) for e, c in terms.items())
         assert monic not in seen
         seen.add(monic)
         result.append(lm)
@@ -45,7 +52,7 @@ def matrix(data, left, affine, *, homogenize=False):
     return a, y
 
 
-def determinants(a):
+def determinants(a, *, table=None):
     """Laplace expansion in the last column, reusing all smaller minors."""
     d, m, t = a.shape
     rows, powers, values = {(): 0}, {(): 0}, np.ones((1, 1), dtype=np.int32)
@@ -57,20 +64,25 @@ def determinants(a):
         dest = [[terms[tuple(sorted((*e, v)))] for e in powers] for v in range(t)]
         for j in range(r):
             idx = np.array([rows[s[:j] + s[j+1:]] for s in subsets])
-            coeff = (-1)**(j+r-1) * a[r-1, [s[j] for s in subsets]]
+            coeff = a[r-1, [s[j] for s in subsets]]
+            if table is None:
+                coeff = (-1)**(j+r-1) * coeff
             for start in range(0, len(subsets), 128):
                 block = slice(start, start + 128)
                 prev = values[idx[block]]
                 for v, cols in enumerate(dest):
-                    out[block, cols] += prev * coeff[block, v, None]
+                    if table is None:
+                        out[block, cols] += prev * coeff[block, v, None]
+                    else:
+                        out[block, cols] ^= table[prev, coeff[block, v, None]]
         rows = {s: i for i, s in enumerate(subsets)}
-        powers, values = terms, out % 31
+        powers, values = terms, out % 31 if table is None else out
     return rows, powers, values
 
 
-def pivots(binary, a, y, lm, targets=None):
+def pivots(binary, a, y, lm, targets=None, *, table=None):
     d, m, _ = a.shape
-    rows, powers, values = determinants(a)
+    rows, powers, values = determinants(a, table=table)
     subsets = list(combinations(range(m), d + 1))
     lookup = np.zeros((m, len(subsets)), dtype=int)
     sign = np.zeros_like(lookup, dtype=np.int32)
@@ -93,6 +105,13 @@ def pivots(binary, a, y, lm, targets=None):
             if floor is None or key(term) >= floor:
                 columns[term] = col
     terms = sorted(columns, key=key, reverse=True)
+    if table is not None:
+        # Both cofactor signs are +1 in characteristic two.
+        def vectors():
+            for term in terms:
+                i, _ = term
+                yield np.where(sign[i], values[lookup[i], columns[term]], 0).astype(np.uint8)
+        return {terms[j] for j in packed_pivots(vectors(), len(subsets), table)}
     with tempfile.TemporaryFile() as stream:
         for term in terms:
             i, _ = term

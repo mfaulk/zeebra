@@ -1,4 +1,4 @@
-"""Additional GF(31) KS witnesses below both full-degree thresholds."""
+"""Additional KS witnesses below both full-degree thresholds."""
 from collections import defaultdict
 import gzip
 from itertools import combinations
@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 from collect import EXTENSIONS, fixtures
+from extension import products as binary_products
 from minors import leads, matrix, pivots
 from report import pct
 
@@ -54,10 +55,11 @@ def certified_union(pieces, evaluate):
     return rank_sum, union
 
 
-def affine_span(binary, data, groups):
-    if data.get('field', 'gf31') != 'gf31':
-        raise ValueError('affine elimination requires GF(31)')
-    lm = leads(data['system'])
+def affine_span(binary, data, groups, *, field='gf31'):
+    if data.get('field', 'gf31') != field:
+        raise ValueError('fixture and trace field disagree')
+    table = None if field == 'gf31' else binary_products(field)
+    lm = leads(data['system'], table=table)
     a, y = matrix(data, True, True, homogenize=True)
     d, m, _ = a.shape
     assert m % groups == len(y) % groups == 0
@@ -76,7 +78,7 @@ def affine_span(binary, data, groups):
         active = [v for v in range(len(y)) if v % groups in piece]
         # Preserve the global variable order and the generator tie-break.
         sub = a[:, indices, :][:, :, active + [len(y)]]
-        terms = pivots(binary, sub, [y[v] for v in active], [lm[i] for i in indices])
+        terms = pivots(binary, sub, [y[v] for v in active], [lm[i] for i in indices], table=table)
         return {(indices[i], e) for i, e in terms}
 
     rank_sum, union = certified_union(pieces, evaluate)
@@ -112,13 +114,14 @@ def report(binary):
     details = []
     ranks = []
     for name in sorted(fixtures()):
-        if not name.startswith('ks-') or name in EXTENSIONS:
+        if not name.startswith('ks-'):
             continue
         with gzip.open(HERE / 'traces' / f'{name}.json.gz') as stream:
             data = json.load(stream)
-        _, _, n, _, r, _ = name.split('-')
+        _, _, n, _, r, *_ = name.split('-')
         groups = int(n[1:]) - int(r[1:])
-        pieces, drops, rank_sum, rank = affine_span(binary, data, groups)
+        pieces, drops, rank_sum, rank = affine_span(
+            binary, data, groups, field=EXTENSIONS.get(name, 'gf31'))
         if len(pieces) > 1:
             ranks.append(f'| {name} | {len(pieces)} | {rank_sum} | {rank} | {rank_sum - rank} |')
         matches = list(additional(data, drops))

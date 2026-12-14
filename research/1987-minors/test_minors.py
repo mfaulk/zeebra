@@ -13,6 +13,7 @@ import numpy as np
 
 from affine import additional, certified_union, dropped_leads, restrictions
 from collect import EXTENSIONS, fixtures, parse
+from extension import packed_pivots, products
 from ks_blocks import resolve
 from minors import classify, determinants, leads, matrix, order
 from multiples import span
@@ -119,6 +120,50 @@ class Census(unittest.TestCase):
             self.assertEqual(sum(map(len, data['system'])), row['terms'])
             self.assertTrue(data['zeros'])
             self.assertEqual(set(classify(None, name, data)), {'miss'})
+
+    def test_binary_products_and_determinants(self):
+        for name, modulus in [('gf16', 0x13), ('gf256', 0x11d)]:
+            table = products(name)
+            # Independent carryless convolution and polynomial long division.
+            for a in range(len(table)):
+                for b in range(len(table)):
+                    raw = 0
+                    for j in range(b.bit_length()):
+                        if (b >> j) & 1:
+                            raw ^= a << j
+                    while raw.bit_length() >= modulus.bit_length():
+                        raw ^= modulus << (raw.bit_length() - modulus.bit_length())
+                    self.assertEqual(table[a, b], raw)
+            # In characteristic two the alternating signs coincide.
+            # Equal rows cancel even when their coefficients exceed one.
+            matrix = np.array([[[3, 7], [3, 7], [0, 1]],
+                               [[8, 2], [8, 2], [0, 0]]])
+            rows, powers, values = determinants(matrix, table=table)
+            self.assertFalse(values[rows[0, 1]].any())
+            self.assertEqual(values[rows[0, 2], powers[0, 1]], 8)
+            self.assertEqual(values[rows[0, 2], powers[1, 1]], 2)
+
+    def test_binary_rank_matches_bit_expansion(self):
+        for field in ('gf16', 'gf256'):
+            table = products(field)
+            rng = np.random.default_rng(1987)
+            columns = rng.integers(len(table), size=(14, 11), dtype=np.uint8)
+            columns[2] = table[9, columns[0]] ^ table[7, columns[1]]
+            columns[4] = 0
+            basis, expected = {}, []
+            for j, column in enumerate(columns):
+                before = len(basis)
+                for bit in range(len(table).bit_length() - 1):
+                    x = int.from_bytes(table[1 << bit, column].tobytes(), 'little')
+                    while x and x.bit_length() in basis:
+                        x ^= basis[x.bit_length()]
+                    if x:
+                        basis[x.bit_length()] = x
+                if len(basis) > before:
+                    expected.append(j)
+            self.assertNotIn(2, expected)
+            self.assertNotIn(4, expected)
+            self.assertEqual(list(packed_pivots(columns, 11, table)), expected)
 
     def test_extension_degree_bound(self):
         # k=2, l=1. Include signatures exactly at both shifted thresholds.
