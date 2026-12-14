@@ -43,8 +43,10 @@ comparands 10 h.
 | c1 | `9ed056b65e50` | comparands | poseidon2-rf2-rp4-s0, poseidon2-air-chain-3 | publication | 4 (0) | 3.89 | 3.88 | 3.89 |
 | z2 | `4cdb22928a50` | zeebra | poseidon2-air-chain-4 | publication | 1 (0) | 0.02 | 3.91 | 3.89 |
 | c2 | `87daf8cafa81` | comparands | poseidon2-air-chain-4 | publication | 1 (0) | 0.04 | 3.91 | 3.94 |
+| z3 | `03cb38e4ec1d` | zeebra | mq-dense-22-s22, mq-dense-24-s24, gamba-minrank_d_2_p_2_q_11_r_2-15 | publication | 3 (0) | 0.10 | 4.01 | 3.94 |
+| c3 | `14249e034531` | comparands | mq-dense-22-s22, mq-dense-24-s24, gamba-minrank_d_2_p_2_q_11_r_2-15 | publication | 6 (0) | 0.55 | 4.01 | 4.49 |
 
-Left: Zeebra 10.09 h (36341 s), comparands 6.06 h (21818 s).
+Left: Zeebra 9.99 h (35975 s), comparands 5.51 h (19840 s).
 
 ## Reproduce
 
