@@ -1,0 +1,131 @@
+# M43 I: the integration read on the final tree (#1911)
+
+**Verdict:** pending. This is the declaration (§1), committed before any attempt; the read
+follows in §2 onward.
+**Status:** M43 package I, declared 2026-12-14.
+**Measured at:** Zeebra `6c1e9ad320050b28d8c00c7682b6c6ad2376efe7` (`main` after the L, K and R
+flips; tag `measured/1911-final`), `--release`, `m34_matrix` SHA-256 `55c3a0ab…`, beside Z0
+`9b61b171` (tag `measured/1908-z0`, `m34_matrix` SHA-256 `61f7bcd6…`); grobx 0.202.1 `0ac297af`,
+msolve 0.11.0. Threadripper PRO 5995WX (64 cores, 502 GB), CCDs 1–4 reserved (CPUs 8–39). The
+mode of each job is in the records' job table.
+**Records:** [`research/1911-integration/`](../../research/1911-integration/README.md).
+**Issue:** #1911. Plan: [`MILESTONE-PARALLEL-FRONTIER.md`](../MILESTONE-PARALLEL-FRONTIER.md) §1,
+§5–§8, §12; the report is its §13. Z0, the rows and the bars are package A's
+([`m43-a-z0.md`](m43-a-z0.md)); the owner's decisions of 2026-12-13 are on #1912.
+
+## 1. Declared before any attempt
+
+### 1.1 The tree, the binaries and the arms
+
+- **The final tree** is `origin/main` at `6c1e9ad3`. It holds the three default flips of the
+  milestone: L's small-prime lane (#2059), K's `pairs_team` (#2061) and R's
+  `sparse_cubic_linear` (#2078). V, N and M changed no default. `examples/m34_matrix` is built
+  from a `git archive` of that commit in an empty target directory with `RUSTC_WRAPPER=""
+  CARGO_INCREMENTAL=0 cargo build --release --locked -j24`, as package A built Z0.
+- **Z0** is package A's frozen `m34_matrix`, not rebuilt. It runs in the same jobs as the final
+  binary with the arm order rotated, so every final ÷ Z0 figure is paired by repetition.
+- **Arms.** `zeebra-f` and `zeebra-z0` are package A's `zeebra-gb` command line (`--task gb
+  --engine adaptive`, the discovery tier's flags, `--memory-ceiling`) under the two binaries.
+  `-stages` adds `--stages --heartbeat` and enters no timing ratio. `grobx-gb` and `msolve-gb`
+  are package A's comparand arms unchanged: Z0's `comparand_arm`, the pinned grobx driver
+  (`9d23bd71…`) with `exact_reduction`, msolve 0.11.0 with `-g 2 -l 2`, each keeping its
+  directory.
+- **Clocks.** Zeebra's `call_ns`; a comparand's own (grobx's `solve_ns`, msolve's F4
+  `overall(elapsed)`) from the kept directory (#2027). Peak memory is the attempt cgroup's.
+- **Rows and inputs** are package A's, from the records its Z0 jobs kept, checked by hash. The
+  one row no Z0 job holds, the held-out seed `mq-dense-20-s1020@gf31`, is rebuilt by
+  `research/1908-z0/manifest.py` and checked against its frozen identity.
+- **Limits** are the discovery tier's, explicit, as at Z0. Worker counts are 1, 8, 16 and 32 on
+  CPUs 8–39, an attempt on the first *w* with the SMT siblings idle. No job is whole-box, and
+  **no cell is read above 32 workers**: package X did not qualify the 56-worker arm (#2130).
+- **Mode.** Every job is submitted in publication mode with a ten-minute wait; a job refused its
+  start conditions is resubmitted in dev mode and labelled *beside other sessions*.
+
+### 1.2 Jobs, in order
+
+The plan as code is [`research/1911-integration/plan.py`](../../research/1911-integration/plan.py).
+
+| # | Job | Rows | Arms and counts | Repetitions | Estimate (min) |
+|--:|---|---|---|--:|--:|
+| 1 | `level` | planted MQ-20 at 2³¹ − 1 and GF(31) | `zeebra-f`, `zeebra-z0`, `grobx-gb` at 32 | 9 | 15 |
+| 2 | `stages` | the same two | `zeebra-f-stages`, `zeebra-z0-stages` at 32 | 3 | 3 |
+| 3 | `l-memory` | planted MQ-20 at GF(31) | `zeebra-f`, `zeebra-z0` at 8 | 9 | 11 |
+| 4 | `level-heldout` | `mq-dense-20-s1020@gf31` | `zeebra-f`, `zeebra-z0`, `grobx-gb` at 32 | 9 | 7 |
+| 5 | `panel-mq` | the two planted rows, MQ-14 at BabyBear, MQ-13 at Goldilocks | `zeebra-f`, `zeebra-z0` at 8, 16, 32; `grobx-gb` at 8, 32; `msolve-gb` at 8, 32 on the planted rows | 3 | 53 |
+| 6 | `panel-structured` | MinRank d=3 q=8, bilinear 4×12 | `zeebra-f`, `zeebra-z0` at 8, 16, 32; `grobx-gb` at 8, 32 on MinRank; `msolve-gb` at 8, 32 on bilinear | 3 | 25 |
+| 7 | `guard-e31` | M40's 13 BabyBear guard rows | `zeebra-guard-f`, `zeebra-guard-z0` at 1, 8 | 3 | 28 |
+| 8 | `guard-e64` | M40's 11 guard rows at 2⁶⁴ − 59 | the same | 3 | 16 |
+| 9 | `w1` | the six rows of jobs 5 and 6 | `zeebra-f` at 1; `zeebra-z0` at 1 on the four rows no lane reaches | 1 | 23 |
+| 10 | `poseidon` | Poseidon2 R_P = 3 at Goldilocks | `zeebra-f`, `zeebra-z0` at 8, 16, 32; `grobx-gb` at 8, 32 | 1 | 34 |
+| 11 | `long-comparands` | bilinear 4×12 (grobx), MinRank q=8 (msolve) | at 8, 32 | 1 | 14 |
+| 12 | `poseidon-more` | Poseidon2 R_P = 3 at Goldilocks | `zeebra-f` at 8, 16, 32 | 2 | 20 |
+| | **sum** | | | | **249** (4.15 h) |
+| 13 | `conversion`, only if hours remain | `pt-poseidon2-rf2-rp3-s0@goldilocks` (D = 16,807) | the point task at 16, 32, final tree | 1 | 12 |
+
+**Three repetitions a confirmation cell** (plan §8), with these declared exceptions:
+
+- **The level tier is nine pairs** (the owner's decision of 2026-12-13), and so is L's memory
+  cell, because the decision that rides on it is the owner's.
+- **One worker is read once a cell**, as at Z0: three repetitions of the six one-worker cells
+  on both binaries are 108 minutes. Z0 is read beside the final tree on the four rows where
+  the one-worker call is not L's lane (the lane's two rows are L's gate, read by L on three
+  pairs, and are quoted).
+- **A comparand cell that takes minutes is read once** (job 11, and grobx on Poseidon2), as
+  package A declared. msolve on MQ-14 at BabyBear (515–621 s a cell at Z0) is not read and is
+  quoted from package A.
+- **Poseidon2's Z0 arm is read once**; the final tree's cell is read three times across jobs
+  10 and 12.
+
+### 1.3 What each tier and gate is read from
+
+A ratio is the median of the per-repetition ratios inside one job with `tools/bench_stats.py`'s
+paired bootstrap. A sample is an attempt that completed and that the job's mode did not flag.
+
+| Tier or gate (plan §6, §7) | Read | Rule |
+|---|---|---|
+| **Workers pay at 32** | `zeebra-f` at 32 over `zeebra-f` at 8, jobs 5, 6, 10 and 12 | the paired median at most 0.60 on each of the seven workstation rows |
+| **S32 table** | the same, with `grobx-gb` and `msolve-gb` at 32 over 8 beside it | reported; a comparand cell not read here is quoted from package A and marked |
+| **W at 32 against 32** | `zeebra-f` over each comparand at 32, paired inside a job | reported for every row; scored on the two planted rows only |
+| **Level at 32** | job 1: `zeebra-f` ÷ `grobx-gb` at 32, nine pairs a row | the paired median at most 1.25 on both planted MQ-20 rows. The interval is published; if it holds 1.25 the tier is reported as *met on the median, not separated from the bar* |
+| | "no panel row worse than at Z0" | `zeebra-f` ÷ `zeebra-z0` at 32 workers at most 1.02 (the guard's bound) on every panel row: the comparand is one binary on both sides, so the row's standing against it moves with this ratio |
+| | the held-out seed (job 4) | reported beside the tier as its confirmation; the tier's wording names the two development rows, and they score it |
+| **Remainder halved** | job 2: `remainder_ns` of `zeebra-f-stages` ÷ `zeebra-z0-stages` at 32 | the paired median at most 0.50 on both rows |
+| **Guards** (1.02× of Z0) | jobs 7 and 8 at 1 and 8 workers; the four one-worker panel cells of job 9 | a cell's paired median at most 1.02. A cell over it on three pairs is reported as *not shown to hold*, and is not re-read |
+| **Memory gate** (1.10× of Z0's peak) | every cell that holds both binaries | **the median of the paired peak ratios**, the owner's reading; the largest attempt's ratio is published beside it |
+| **L's 8-worker cell** | job 3, nine pairs | by median against 1.10. Above it, the report says so at its head and an owner-action issue is filed; the flip is not reverted here |
+| **Digests** | every row | the final tree's digest equals Z0's in the same job, and package A's record where Z0 is not run beside it |
+| **Frontier tiers** | package F's table ([`m43-f-frontier.md`](m43-f-frontier.md) §2) against M42 §13.7 | counted, not re-run |
+
+A cell that is not read is reported as *not read*. Nothing is estimated.
+
+### 1.4 Budget and what gives way first
+
+- **6 bench-session hours of child wall, hard** (plan §8), summed over every attempt whether it
+  completes or not. Each job has its own aggregate cap (estimate plus one attempt's cap, which
+  the journal charges ahead) and none is longer than two hours.
+- **The milestone's 2-hour reserve is declared as a reserve and is not planned into**: it is
+  drawn only to re-run a job lost to the harness and not to the solver (a refused start, a
+  binary or input mismatch), once, with both runs kept and charged.
+- **What gives way first**, if the hours run short: job 13, then job 12 (Poseidon2's cell stays
+  a single read, as at Z0), then job 11 (those comparand cells are quoted from Z0), then job
+  8's repetitions (three to one), then job 4. Jobs 1, 2, 3, 5, 6 and 7 are not cut.
+- **Not read by this package, by declaration:**
+  - M42's P rows against their frozen baseline and the conversion rows (Katsura-13 to -15,
+    Feistel-MiMC 9 rounds). Issue #1911 lists them. No package of M43 changed a conversion or
+    point-task default (V is rejected), the two need M42's pipeline arms and its comparand
+    pipeline, and they do not fit beside a nine-pair level read in six hours. They are reported
+    as not read, with M42's figures quoted as M42's.
+  - The panel at 56 workers (X not qualified), bilinear 8×8 at BabyBear and MinRank d=3 q=9 as
+    scaling rows (no 32 ÷ 8 fits a session; `m43-a-z0.md` §1.2), msolve on MQ-14, Poseidon2 at
+    one worker, the regret table (R's read stands) and every frontier rung.
+- **Builds and tests come first.** The suites of §1.5 finish before the first job is submitted;
+  nothing is compiled by this session while a job runs.
+
+### 1.5 The merged tree's tests
+
+Three flips landed in sequence with PR CI behind each. On the final tree, before any timing:
+the coverage assertion of `docs/guide/development.md` (*Testing the merged result*) with
+`ZEEBRA_REQUIRE_MSOLVE=1`, the ignored live comparand tests (`grobner::external::` and
+`tests/external_comparands.rs`), `cargo test --release` on the runner's two examples, the
+optimized suite and the equality corpus. The research feature sets are the nightly's; the last
+nightly, on `077b4248`, holds all three flips and is green.
