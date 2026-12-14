@@ -10,13 +10,46 @@ from unittest.mock import patch
 
 import numpy as np
 
-from collect import parse
+from collect import EXTENSIONS, fixtures, parse
 from ks_blocks import resolve
 from minors import classify, determinants, matrix, order
 from report import counts
 
 
 class Census(unittest.TestCase):
+    def test_extension_traces_match_dispatch_panel(self):
+        here = Path(__file__).parent
+        with gzip.open(here.parent / '1850-minrank-dispatch/runs.jsonl.gz') as stream:
+            rows = [json.loads(line) for line in stream]
+        panel = {f"{r['row']}-{r['field']}": r for r in rows
+                 if r['kind'] == 'features' and r['row'].startswith('ks-')
+                 and r['field'] in ('gf16', 'gf256')}
+        self.assertEqual(set(panel), set(EXTENSIONS))
+        for name, row in panel.items():
+            self.assertEqual(list(fixtures()).count(name), 1)
+            with gzip.open(here / 'traces' / f'{name}.json.gz') as stream:
+                data = json.load(stream)
+            self.assertEqual(data['field'], row['field'])
+            self.assertEqual(data['n'], row['variables_n'])
+            self.assertEqual(len(data['system']), row['generators'])
+            self.assertEqual(sum(map(len, data['system'])), row['terms'])
+            self.assertTrue(data['zeros'])
+            self.assertEqual(set(classify(None, name, data)), {'miss'})
+
+    def test_extension_degree_bound(self):
+        # k=2, l=1. Include signatures exactly at both shifted thresholds.
+        # 31 is a nonzero polynomial bit pattern in GF(256).
+        name = 'ks-m6-n6-k5-r3-s1-gf256'
+        data = dict(n=3, k=2, field='gf256', system=[[[31, [1, 0, 1]]]],
+                    zeros=[[0, 1, e] for e in ([2, 0, 3], [1, 0, 4], [1, 2, 1])])
+        self.assertEqual(classify(None, name, data), ['miss', 'unresolved', 'unresolved'])
+        with self.assertRaises(ValueError):
+            classify(None, name.removesuffix('-gf256'), data)
+        with self.assertRaises(ValueError):
+            classify(None, name, dict(data, field='gf31'))
+        with self.assertRaises(ValueError):
+            classify(None, name, dict(data, system=[[[1, [2, 0, 0]]]]))
+
     def test_grouped_matches_unsplit(self):
         # Compare all queried signatures, including misses and both orientations.
         name = 'ks-m5-n5-k4-r3-s1'

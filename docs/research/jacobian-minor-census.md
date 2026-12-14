@@ -6,6 +6,7 @@ A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `9b84bd41`.
+The GF(16) and GF(256) traces use `8cf91559` (counts only).
 
 [Per-degree tables and totals](../../research/1987-minors/tables.md) ·
 [Reproduction and per-row traces](../../research/1987-minors/README.md)
@@ -55,8 +56,9 @@ Singular rows contribute only to the denominator. The dense generator uses
 seed 1 and support 1000 per mille. With N variables there are N−2 homogeneous
 equations or N planted affine equations, as in the
 [bilinear study](bilinear-feasibility.md). The other fixtures use the
-eleven GF(31) `ks-*` inputs and the planted 10-variable, 20-equation control
-from #1850. Extension fields and separate corpus inputs are outside this panel.
+eleven GF(31) and two binary extension `ks-*` inputs and the planted
+10-variable, 20-equation control from #1850. Separate corpus inputs are
+outside this panel.
 
 For each choice of differentiated block x of width b, write the homogeneous
 system as f = A(y)x. Its Jacobian A has b columns. On any b+1 equations,
@@ -76,6 +78,27 @@ Every surviving leading term lifts to an actual affine relation since the
 discarded parts have strictly lower degree and every input lead has
 bidegree (1,1). If top parts cancel, lower-degree leads can appear.
 This census gives lower bounds on the full affine module.
+
+### Binary extension fields
+
+For m6-n6-k5-r3 seed 1, the two variable blocks have widths 5 and 9.
+An augmented cofactor therefore needs degree 6 in y or 10 in x. Each
+generator has a bilinear lead. After the signature shift the necessary
+condition is y degree at least 7 or x degree at least 11. In both traces
+the maximum y degree is 5 and the maximum x degree is 7. These are
+separate maxima over all settled zero rows.
+
+| Field | Zero rows | Products on zeros | All products | Full-degree hits |
+|---|---:|---:|---:|---:|
+| GF(16) | 1,676 | 12,594,982 | 55,699,939 | 0 |
+| GF(256) | 1,672 | 14,006,935 | 59,723,959 | 0 |
+
+The degree test settles every row here using only monomial support.
+Any row passing that test would require extension-field arithmetic and
+would stay unresolved in this implementation. Lower-degree affine
+cancellations remain outside the screen.
+
+### Elimination over GF(31)
 
 For either case, order module terms by the engine's shifted monomial
 (multiplier times input lead), then by generator index, largest first.
