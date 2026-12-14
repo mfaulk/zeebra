@@ -1,7 +1,8 @@
 # Conventional F4 trace transfer on public round models (#1990)
 
-**Verdict:** reference. The measured Poseidon2 shapes clear
-the product-count threshold for #1991. AIR chain 1 transfers but misses
+**Verdict:** reference. The measured Poseidon2 shapes clear the product-count threshold for #1991.
+
+AIR chain 1 transfers but misses
 the cost threshold. Feistel-MiMC has no elimination work to save.
 
 **Measured at:** `cb8f3c16` for the round models and `22eae3bc` for AIR.
@@ -38,8 +39,7 @@ On KoalaBear RP2, [the prior independent point census](koalabear-point-seeds.md)
 found no base-field point at the source or at slice seeds 2–5 and one
 point each at seeds 1 and 6. Both groups reproduce the full trace.
 On RP3 the source has a point and seeds 1 and 4 have none, again with
-full trace agreement. The
-observation concerns these grevlex solves only. It does not predict the
+full trace agreement. The observation concerns these grevlex solves only. It does not predict the
 cost of extracting a point.
 
 Feistel-MiMC uses the target and round arms. Its distinct leading cubes
