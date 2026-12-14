@@ -37,6 +37,7 @@ Child wall of every attempt, charged whether it completes or not. Budget: 6 hour
 | # | Job | Id | Mode | Attempts (flagged) | Child wall (h) | Total (h) |
 |--:|---|---|---|--:|--:|--:|
 | 1 | `level` | `89ea8e592851` | publication | 54 (0) | 0.17 | 0.17 |
+| 2 | `stages` | `a027fd7a1b91` | publication | 12 (0) | 0.04 | 0.21 |
 
 ## Reproduce
 
