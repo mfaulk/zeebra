@@ -1,6 +1,7 @@
 """Split the augmented KS cofactor map by kernel column multidegree."""
 from collections import defaultdict
 from functools import lru_cache
+from heapq import nlargest
 from itertools import combinations, combinations_with_replacement, product
 from math import comb, prod
 import subprocess
@@ -80,21 +81,35 @@ def block(binary, a, lm, y, h, minors, targets, order):
         return order(term[1]), term[0]
 
     floor = min(map(key, targets))
-    columns = {}
-    for i, lead in enumerate(lm):
-        if not h[i % g]:
-            continue
-        for p in choices(decrease(h, i % g), t, True):
-            e = list(lead)
-            for v in p:
-                e[y[v]] += 1
-            term = i, tuple(e)
-            if key(term) >= floor:
-                columns[term] = i, p
-                if not complete and len(columns) > MAX_SAMPLE_COLUMNS:
-                    return set(), False
-    terms = sorted(columns, key=key, reverse=True)
-    lookup = {columns[term]: j for j, term in enumerate(terms)}
+
+    def columns():
+        for i, lead in enumerate(lm):
+            if not h[i % g]:
+                continue
+            for p in choices(decrease(h, i % g), t, True):
+                e = list(lead)
+                for v in p:
+                    e[y[v]] += 1
+                term = i, tuple(e)
+                if key(term) >= floor:
+                    yield term, (i, p)
+
+    # Later columns cannot affect earlier pivots. Keep all intervening
+    # columns, including non-queries, through the last affordable query.
+    def column_key(column):
+        return key(column[0])
+
+    if complete:
+        prefix = sorted(columns(), key=column_key, reverse=True)
+    else:
+        prefix = nlargest(MAX_SAMPLE_COLUMNS, columns(), key=column_key)
+        queries = set(targets)
+        while prefix and prefix[-1][0] not in queries:
+            prefix.pop()
+        if not prefix:
+            return set(), False
+    terms = [term for term, _ in prefix]
+    lookup = {column: j for j, (_, column) in enumerate(prefix)}
     # A pivot in a subset of cofactor rows witnesses membership in the
     # full span. A missing pivot in such a projection is inconclusive.
     if not complete:
