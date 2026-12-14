@@ -5,7 +5,8 @@
 
 Keeps the fields `research/1798-team-idle/table.py` reads from the reply of
 `m34_matrix --team-idle`, and beside them the job, the repetition, the lane the job ran on and
-the harness's verdict on the attempt. Exits 1 if an attempt of the arm has no `team_idle` reply.
+the harness's verdict on the attempt. By default each reply must contain team_idle.
+Use --off for a matched control arm with counters disabled (#1953).
 """
 import argparse
 import gzip
@@ -34,6 +35,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument('job_dirs', nargs='+', type=pathlib.Path)
     p.add_argument('--arm', required=True)
+    p.add_argument('--off', action='store_true', help='require a reply without team_idle')
     a = p.parse_args()
     missing = 0
     for job_dir in a.job_dirs:
@@ -57,9 +59,10 @@ def main():
                 reasons=verdict.get('reasons'), load1=metrics.get('load1'),
                 benchlock_owners=metrics.get('benchlock_owners'),
                 process_wall_ns=line['metadata'].get('process_wall_ns'))
-            if not record['team_idle']:
+            valid = (bool(reply) and record['team_idle'] is None) if a.off else bool(record['team_idle'])
+            if not valid:
                 missing += 1
-                print(f'{job_dir.name} {line["cell"]}: no team_idle reply', file=sys.stderr)
+                print(f'{job_dir.name} {line["cell"]}: missing reply or wrong team_idle state', file=sys.stderr)
             print(json.dumps(record, sort_keys=True))
     return 1 if missing else 0
 

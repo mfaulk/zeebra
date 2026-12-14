@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Check team accounting against the retired instrument's independent tables."""
+import gzip
 import json
 from pathlib import Path
 import runpy
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -77,6 +79,88 @@ class TeamTest(unittest.TestCase):
             result = account(dict(attempt(), call_cpu_ns=cpu))
             self.assertIsNone(result["cpu_ratio"])
             self.assertIsNone(result["cpu_ok"])
+
+
+
+class ComparisonTest(unittest.TestCase):
+    def compare(self, *args):
+        return subprocess.run([sys.executable, str(TOOL.with_name("bench_team_compare.py")),
+                               *map(str, args)], capture_output=True, text=True)
+
+    def test_archived_shares(self):
+        ref = RECORDS / "records.jsonl"
+        same = self.compare(ref, ref)
+        self.assertEqual(same.returncode, 0, same.stderr)
+        rows = list(map(json.loads, same.stdout.splitlines()))
+        self.assertEqual(len(rows), 18)
+        self.assertTrue(all(not any(r["delta_pp"].values()) for r in rows))
+        adaptive = RECORDS / "adaptive.jsonl"
+        self.assertEqual(self.compare(ref, adaptive).returncode, 2)
+        check = self.compare(ref, adaptive, "--workers", 32)
+        self.assertEqual(check.returncode, 1, check.stderr)
+        rows = list(map(json.loads, check.stdout.splitlines()))
+        self.assertEqual(len(rows), 6)
+        self.assertEqual(sum(bool(r["cpu_failures"]) for r in rows), 2)
+        self.assertTrue(all(r["shares_ok"] for r in rows))
+        self.assertAlmostEqual(max(abs(d) for r in rows for d in r["delta_pp"].values()), 1.11678, 5)
+
+    def test_share_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ref, on = Path(tmp) / "ref", Path(tmp) / "on"
+            row = attempt()
+            row["team"] = row["workers"] = 2
+            idle = row["team_idle"]
+            stage = dict.fromkeys(idle["stages"][0], 0)
+            stage.update(stage="test", wall_ns=50, seated_ns=50)
+            for busy, code in [(90, 0), (92, 0), (87, 1)]:
+                stage.update(busy_ns=busy, idle_ns=100 - busy, barrier_wait_ns=100 - busy)
+                idle.update(stages=[stage], workers=2, wall_ns=50, busy_ns=busy,
+                            idle_ns=100 - busy, spinning_ns=0)
+                row["call_cpu_ns"] = busy
+                if busy == 90:
+                    ref.write_text(json.dumps(row))
+                on.write_text(json.dumps(row))
+                proc = self.compare(ref, on)
+                self.assertEqual(proc.returncode, code, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout)["delta_pp"]["busy"], busy - 90)
+
+    def test_extract_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            blobs = root / "journal/blobs"
+            blobs.mkdir(parents=True)
+            arm = dict(name="off", commit="abc", sha256="f" * 64)
+            (root / "manifest.json").write_text(json.dumps(dict(arms=[arm], run=dict(cpus="0-7"))))
+            line = dict(kind="exit", cell=dict(arm="off", rep=0), stdout="reply", metadata={})
+            (root / "journal/journal.jsonl").write_text(json.dumps(line))
+            command = [sys.executable, str(RECORDS / "extract.py"), tmp, "--arm", "off"]
+            for reply, expected in [({}, 1), (attempt(), 1), (dict(attempt(), team_idle=None), 0)]:
+                (blobs / "reply.gz").write_bytes(gzip.compress(json.dumps(reply).encode()))
+                proc = subprocess.run(command + ["--off"], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, expected, proc.stderr)
+            self.assertEqual(subprocess.run(command, capture_output=True).returncode, 1)
+
+    def test_paired_cost(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            on, off = Path(tmp) / "on", Path(tmp) / "off"
+            row = attempt()
+            row["call_ns"] = 201_000_000_000
+            on.write_text(json.dumps(row))
+            control = dict(row, arm="off", team_idle=None, call_ns=200_000_000_000)
+            off.write_text(json.dumps(control))
+            proc = self.compare(on, on, "--off", off)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            self.assertEqual(json.loads(proc.stdout)["overhead_pct"], 0.5)
+            control["call_ns"] += 1
+            off.write_text(json.dumps(control))
+            self.assertEqual(self.compare(on, on, "--off", off).returncode, 0)
+            for change in (dict(rep=2), dict(job="other"), dict(basis_sha256="a" * 64),
+                           dict(flagged=True), dict(team_idle=row["team_idle"]), dict(status="timeout")):
+                with self.subTest(change=list(change)):
+                    off.write_text(json.dumps(dict(control, **change)))
+                    self.assertEqual(self.compare(on, on, "--off", off).returncode, 2)
+            off.write_text((json.dumps(control) + "\n") * 2)
+            self.assertEqual(self.compare(on, on, "--off", off).returncode, 2)
 
 
 if __name__ == "__main__":
