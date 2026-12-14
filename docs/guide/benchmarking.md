@@ -836,6 +836,41 @@ at `9b409cbc`, all 36 signature attempts pass. Running the same command on
 `adaptive.jsonl` flags repetition 1 of MQ-14 BabyBear (1.027) and MQ-13
 Goldilocks (1.033). Aggregating attempts first can hide these deviations.
 
+**Team occupancy and paired overhead (#1953).** Compare busy, waiting and empty shares against the six M42 rows.
+The reference is the forced signature run. Use the archived adaptive run to
+exercise the check at 32 workers.
+
+```sh
+D=research/1806-team-idle
+python3 tools/bench_team_compare.py "$D/records.jsonl" "$D/adaptive.jsonl" --workers 32
+```
+
+This example exits 1. All six rows agree within 1.12 percentage points, but
+the two CPU failures above remain visible. Like the original tables, the tool
+takes each row's lower median attempt by call duration at each worker count,
+then divides its counts by measured stage wall times team size. It reports
+signed changes in percentage points. A change above two points in either
+direction fails. The CPU check runs on every instrumented candidate attempt.
+
+For an overhead measurement, pair distinct arms of the same binary in one
+job. Change only the counter switch. Once instrumented replies are available,
+extract both arms with the job's actual arm names and compare them together.
+
+```sh
+python3 "$D/extract.py" "$JOB" --arm on > on.jsonl
+python3 "$D/extract.py" "$JOB" --arm off --off > off.jsonl
+python3 tools/bench_team_compare.py "$D/records.jsonl" on.jsonl --off off.jsonl
+```
+
+The tool pairs by row, team size and repetition, checking job, lane, build,
+mode, engine and route. Each cell's median of paired on/off call time ratios
+must be strictly below 1.005. The output includes every ratio in repetition
+order. Omitting `--off` leaves overhead unmeasured. Missing cells, duplicate
+repetitions, changed basis digests, flagged attempts and incomplete replies
+invalidate the comparison (exit 2). Use `--workers 8` for an eight-worker
+subset across all inputs. The archived counts alone cannot establish the
+cost of a new instrument.
+
 **Under `adaptive` and on the point task (#1680, #1803).** With `--stages`, an `adaptive` attempt
 that took the signature route fills `stages` from the signature engine: `symbolic_ns`,
 `elimination_ns` (row construction inside it), `interreduction_ns` and `total_ns`; the other
