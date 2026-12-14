@@ -3,6 +3,7 @@
 **Verdict:** pending — migration awaits an owner decision
 
 **Measured at:** `1938a0a6`, 2026-12-02: file counts, sizes and readers. Apple M4 Pro laptop, macOS.
+**Checkout comparison:** `27bc19ab`, 2026-12-14, §7.
 **Script:** [`tools/records-inventory.py`](../../tools/records-inventory.py). Re-run it at migration time.
 
 Nothing has moved. No repository exists yet, and every step in §6 waits for the owner (§8).
@@ -40,7 +41,8 @@ already gzipped.
 The estimates subtract blob sizes and add a manifest of 1.3 MB in total. **The pack does not
 shrink**, because old records stay in history. Local packs here are 1.29 GiB; #1301 saw 4.1 GiB on
 the bench host. Only shallow or blobless clones get smaller. Run `git ls-tree` and `du` on a fresh
-worktree after the move for the acceptance figure.
+worktree after the move for the acceptance figure. Section 7 measures the
+interim sparse option without relocating any data.
 
 ## 2. How readers were found
 
@@ -191,10 +193,103 @@ Worktrees get the benefit when they next check out `main`.
 
 ## 7. Cheaper alternative
 
-Sparse-checkout excluding the raw files of the five largest directories would save up to 1,225 MB
-(estimated) per worktree, with no new repository. It does not help fetch, fresh clones or CI, every
-new worktree needs the setting, and any reader of an excluded file fails there. Keep `cases.json`
-and `history.json` in the cone. Nothing was configured.
+**Measured at:** `27bc19ab923df8ad7280b267f18a8dfaf556ef88`, 2026-12-14 UTC.
+Apple M4 Pro, macOS 15.7.3 arm64, Git 2.50.1, Python 3.14.2. This later
+checkout experiment leaves the original inventory and estimates in §1 intact.
+
+Omitting gzip archives in five directories saved **81.1% of allocated
+checkout space**. That layout breaks two record replays. A narrower
+exclusion saved **40.9%** while keeping their inputs. Neither experiment
+changed a default, moved records or changed the source repository's Git
+configuration.
+
+| Fresh worktree | Tracked files present | File bytes | Allocated KiB | Archives omitted |
+|---|---:|---:|---:|---:|
+| Full | 12,450 | 1,478,258,381 | 1,478,444 | 0 |
+| Two directories | 12,168 | 859,003,983 | 873,072 | 282 |
+| Five directories | 10,393 | 256,973,076 | 279,896 | 2,057 |
+
+The two-directory experiment excludes only `*.gz` below `research/wide-corpus`
+and `research/m30-signature`. The five-directory experiment also excludes
+them below `research/m28-current-baseline`, `research/comparand-scaling` and
+`research/competitive`. Both retain scripts, logs, `wide-corpus/cases.json`
+and `competitive/results/history.json`. The five-directory layout saves 1,221 MB of file bytes. The original
+1,225 MB estimate included other raw output as well.
+
+File bytes sum the sizes of present tracked paths. Allocated space comes
+from `du -sk` before building, including directory overhead and the worktree's
+`.git` pointer. The common object database, indexes outside the checkout
+and build outputs are excluded. These savings apply per working directory.
+Sparse checkout alone does not reduce fetch traffic or pack size.
+
+### Reader checks
+
+In the five-directory checkout the following command passed 20 tests with
+two ignored. The batch policy example compiled with its embedded catalog.
+
+```sh
+cargo test --locked --test committed_records --test hilbert_count_acceptance \
+  --example batch_policy_census --example wide_corpus
+```
+
+The two commands below failed there on missing `references-v1.json.gz` and
+`provenance/frozen-source.json.gz`, respectively. Both passed in the two-directory
+checkout. The comparand replay verified 1,416 attempts and board equality,
+and M28 matched its retained summary.
+Running `git sparse-checkout disable` in the clean five-directory worktree restored
+the full allocated size with a clean diff. Replays that read other omitted
+files need those files restored too. These checks cover only the named
+readers.
+
+```sh
+python3 -B tools/external/comparand-scaling.py --replay research/comparand-scaling
+python3 -B research/m28-current-baseline/summarize.py --check
+```
+
+### Reproduce the size comparison
+
+Run from a checkout containing the measured commit. The temporary clone
+borrows local objects. Only its new worktrees get sparse patterns. The
+script checks each expected omission and reads the size of every retained
+file. It prints the layout, file count, file bytes and allocated KiB.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+
+def git(root, *args, patterns=None):
+    return subprocess.check_output(['git', '-C', root, *args], input=patterns)
+
+base = git('.', 'rev-parse', '27bc19ab^{commit}').decode().strip()
+two = ['wide-corpus', 'm30-signature']
+five = two + ['m28-current-baseline', 'comparand-scaling', 'competitive']
+with tempfile.TemporaryDirectory() as tmp:
+    repo = Path(tmp) / 'repo'
+    git('.', 'clone', '-q', '--shared', '--no-checkout', '.', repo)
+    for name, groups in [('full', []), ('middle', two), ('lean', five)]:
+        root = repo / name
+        git(repo, 'worktree', 'add', '-q', '--detach', '--no-checkout', root, base)
+        if groups:
+            rules = '/*\n' + ''.join(f'!/research/{d}/**/*.gz\n' for d in groups)
+            git(root, 'sparse-checkout', 'set', '--no-cone', '--stdin',
+                patterns=rules.encode())
+        git(root, 'checkout', '-q', '--detach', base)
+        assert not git(root, 'status', '--porcelain')
+        sizes = {}
+        for raw in git(root, 'ls-files', '-z').split(b'\0')[:-1]:
+            path = os.fsdecode(raw)
+            omitted = any(path.startswith(f'research/{d}/') for d in groups)
+            if omitted and path.endswith('.gz'):
+                assert not os.path.lexists(root / path), path
+            else:
+                sizes[path] = (root / path).lstat().st_size
+        kib = subprocess.check_output(['du', '-sk', root]).split()[0]
+        print(name, len(sizes), sum(sizes.values()), int(kib))
+PY
+```
 
 ## 8. Decisions for the owner
 
@@ -214,7 +309,7 @@ and `history.json` in the cone. Nothing was configured.
    through PRs?
 9. **Fixture limit:** 4 MiB per directory keeps every PR check except `giac` offline. A lower limit
    moves more and makes PR checks need the network.
-10. **Worktree pruning and a sparse-checkout default:** separate go-ahead. Neither was examined here.
+10. **Worktree pruning and a sparse-checkout default:** separate go-ahead. §7 measures isolated checkouts only.
 
 ## Appendix: every directory
 
