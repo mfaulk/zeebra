@@ -40,8 +40,11 @@ comparands 10 h.
 | Job | Id | Side | Rows | Mode | Attempts (flagged) | Child wall (h) | Zeebra total | Comparands total |
 |---|---|---|---|---|--:|--:|--:|--:|
 | z1 | `ce7e3fae89e3` | zeebra | poseidon2-rf2-rp4-s0, poseidon2-air-chain-3 | publication | 2 (0) | 3.88 | 3.88 | 0.00 |
+| c1 | `9ed056b65e50` | comparands | poseidon2-rf2-rp4-s0, poseidon2-air-chain-3 | publication | 4 (0) | 3.89 | 3.88 | 3.89 |
+| z2 | `4cdb22928a50` | zeebra | poseidon2-air-chain-4 | publication | 1 (0) | 0.02 | 3.91 | 3.89 |
+| c2 | `87daf8cafa81` | comparands | poseidon2-air-chain-4 | publication | 1 (0) | 0.04 | 3.91 | 3.94 |
 
-Left: Zeebra 10.12 h (36426 s), comparands 10.00 h (36000 s).
+Left: Zeebra 10.09 h (36341 s), comparands 6.06 h (21818 s).
 
 ## Reproduce
 

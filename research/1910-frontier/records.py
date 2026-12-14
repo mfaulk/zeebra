@@ -99,8 +99,13 @@ def seconds(ns):
 
 
 def peak(r):
-    best = max((r.get(k) or 0) for k in ('peak_bytes', 'solver_peak_rss_bytes', 'engine_peak_rss_bytes',
-                                         'peak_rss_bytes'))
+    """Zeebra's peak is the attempt cgroup's, which the tier's ceiling is on. A comparand's is its own
+    process's: its cgroup also holds `comparand_arm`, which reads the row's record (a gigabyte on
+    the AIR chain)."""
+    if r['library'] == 'zeebra':
+        best = r.get('peak_bytes') or r.get('solver_peak_rss_bytes') or 0
+    else:
+        best = max((r.get(k) or 0) for k in ('engine_peak_rss_bytes', 'peak_rss_bytes'))
     return f'{best / GIB:.1f} GiB' if best else '–'
 
 
