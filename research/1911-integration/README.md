@@ -38,6 +38,8 @@ Child wall of every attempt, charged whether it completes or not. Budget: 6 hour
 |--:|---|---|---|--:|--:|--:|
 | 1 | `level` | `89ea8e592851` | publication | 54 (0) | 0.17 | 0.17 |
 | 2 | `stages` | `a027fd7a1b91` | publication | 12 (0) | 0.04 | 0.21 |
+| 3 | `grobx-mode` (amendment A1) | `26fdca12b8a0` | dev | 6 (0) | 0.02 | 0.23 |
+| 4 | `l-memory` | `2979722ad821` | publication | 18 (0) | 0.17 | 0.41 |
 
 ## Reproduce
 
