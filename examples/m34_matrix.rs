@@ -198,7 +198,12 @@
 //! width, and `SigF4Options::max_live_bytes` on `sig`. It is how a candidate shipping default is
 //! read before it ships; a result under it is labelled like one under `--research-envelope`. Every
 //! attempt reports `peak_live_entries`, `max_matrix_rows` and `max_matrix_columns` (conventional
-//! arms; zero when the dispatcher's signature route answered) or `peak_live_bytes` (`sig`).
+//! and adaptive arms) or `peak_live_bytes` (`sig`). For conventional F4, `--stages` adds
+//! `counters.bytes_per_entry`, `candidate_reserved_entries` and `max_estimated_bytes` (#1759).
+//! The candidate reservation can exceed the peak entry count. The byte estimate includes
+//! buffers and workspaces. On adaptive signature success the estimate is the exact peak
+//! charged bytes and the entry count rounds down. On fallback the counters describe F4
+//! and `signature_attempt` reports the separate signature charge.
 //! `--matrix-side N` sets `F4Limits::max_matrix_rows` and `max_matrix_columns` on the conventional
 //! arms, which Adaptive's signature attempt reads scaled as the dispatcher scales any caller's, and
 //! `SigF4Options`' on `sig` (#1442). Either flag replaces `--research-envelope`'s figure for it.
@@ -2055,6 +2060,12 @@ fn f4_counters(s: &F4Statistics) -> Json {
         ("initial_nonzeros", Json::size(s.total_initial_nonzeros)),
         ("final_nonzeros", Json::size(s.total_final_nonzeros)),
         ("max_live_nonzeros", Json::size(s.max_live_nonzeros)),
+        ("bytes_per_entry", Json::size(s.bytes_per_entry)),
+        (
+            "candidate_reserved_entries",
+            Json::size(s.candidate_reduction.reserved_entries),
+        ),
+        ("max_estimated_bytes", Json::size(s.max_estimated_bytes)),
         (
             "backward_products",
             Json::size(s.candidate_reduction.coefficient_products),
@@ -2978,6 +2989,15 @@ mod tests {
         let digest = |r| field_of(r, "basis_sha256").unwrap().to_json();
         assert_eq!(digest(&plain), digest(&measured));
         let attempt = field_of(&measured, "signature_attempt").unwrap();
+        let counters = field_of(&measured, "counters").unwrap();
+        assert_eq!(
+            counters
+                .get("max_estimated_bytes")
+                .unwrap()
+                .as_int()
+                .unwrap(),
+            attempt.get("peak_live_bytes").unwrap().as_int().unwrap()
+        );
         assert_eq!(attempt.get("stop").unwrap().to_json(), "null");
         assert!(!attempt.get("batches").unwrap().items().is_empty());
         a.live_budget = Some(1);
@@ -3866,6 +3886,23 @@ mod tests {
                 "p = {p}"
             );
         }
+    }
+
+    #[test]
+    fn live_counters_keep_reservation_and_byte_estimate_separate() {
+        let mut stats = F4Statistics {
+            max_live_nonzeros: 588,
+            bytes_per_entry: 16,
+            max_estimated_bytes: 12000,
+            ..F4Statistics::default()
+        };
+        stats.candidate_reduction.reserved_entries = 612;
+        let counters = f4_counters(&stats);
+        let count = |key| counters.get(key).unwrap().as_int().unwrap();
+        assert_eq!(count("max_live_nonzeros"), 588);
+        assert_eq!(count("bytes_per_entry"), 16);
+        assert_eq!(count("candidate_reserved_entries"), 612);
+        assert_eq!(count("max_estimated_bytes"), 12000);
     }
 
     /// `--stages` attaches the F4 stage clocks and always-on counters; without it neither appears.

@@ -38,10 +38,10 @@ def signature(name, workers, rss, entries):
     return Sample(name, workers, rss, low, low + ENTRY - 1)
 
 
-def admission(sample, divisor):
+def compare_peak(sample, divisor):
     limit = CEILING // divisor
     if sample.high <= limit:
-        return 'fits'
+        return 'within'
     return 'exceeds' if sample.low > limit else 'ambiguous'
 
 
@@ -77,7 +77,11 @@ def forced():
             continue
         r = attempt['reply']
         if attempt['killed'] or attempt['returncode'] or not r or r['status'] != 'complete':
-            skipped[engine, r['status'] if r else 'missing'] += 1
+            reason = r['error'].split()[0] if r and r.get('error') else 'missing'
+            skipped[engine, reason] += 1
+            if reason == 'TooManyNonzeros':
+                print(attempt['id'], attempt['workers'], r['error'], 'reported peak',
+                      r['peak_live_entries'])
             continue
         if r['engine'] != engine or r['id'] != attempt['id'] or r['workers'] != attempt['workers']:
             raise ValueError('attempt and reply disagree')
@@ -86,6 +90,9 @@ def forced():
         live = r['peak_live_bytes'] if engine == 'sig' else ENTRY * r['peak_live_entries']
         groups[engine].append(Sample(r['id'], r['workers'], r['peak_rss_bytes'], live, live))
     print('excluded', dict(skipped))
+    heavy = [s for s in groups['sig'] if s.low > CEILING // 8]
+    for s in heavy:
+        print('over C/8', s.name, s.workers, s.low, s.rss)
     return groups
 
 
@@ -99,6 +106,8 @@ def mq15():
 
 def report(name, samples, fitted):
     positive = [s for s in samples if s.low]
+    if not positive:
+        raise ValueError(f'{name}: no positive live measurements')
     worst = max(positive, key=Sample.ratio)
     ratios = [s.ratio() for s in positive]
     print(name, len(samples), 'zero', len(samples) - len(positive),
@@ -106,8 +115,9 @@ def report(name, samples, fitted):
           worst.name, worst.workers, 'above fit', sum(s.rss > fitted*s.high for s in samples),
           'peak live/RSS GiB', round(max(s.high for s in samples)/GIB, 4),
           round(max(s.rss for s in samples)/GIB, 4))
+    print('worst live interval and RSS', worst.low, worst.high, worst.rss)
     for divisor in (10, 8, 7, 6, 4):
-        counts = Counter(admission(s, divisor) for s in samples)
+        counts = Counter(compare_peak(s, divisor) for s in samples)
         print(divisor, dict(counts))
 
 
