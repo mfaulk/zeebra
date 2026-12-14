@@ -490,6 +490,10 @@ test = true
 required-features = ["research-work"]
 
 [[example]]
+name = "round_replay"
+required-features = ["research-work"]
+
+[[example]]
 name = "symbolic_attribution"
 test = true
 required-features = ["external-runners", "research-work"]
