@@ -9,7 +9,17 @@ LTO, 16 codegen units), `CARGO_INCREMENTAL=0`, features `research-sigf4`; `m34_m
 an empty target directory.
 
 **Machine and mode:** the bench host (Threadripper PRO 5995WX, 64 cores in 8 CCDs, 502 GB),
-`tools/bench-job` in publication mode. The session reserves CCDs 0-6 and parks every other
-process on CCD 7 (`run.park` `56-63,120-127`), inside a declared window announced on #1912.
+`tools/bench-job` in publication mode, 2026-12-14. The session reserved CCDs 0-6 and parked every
+other process on CCD 7 (`run.park` `56-63,120-127`), inside a declared window announced on #1912.
+Row `mq-full-14-s0@m31` on the dispatcher at 32 workers (CPUs 0-31) and 56 workers (CPUs 0-55),
+three repetitions, SMT siblings idle.
 
-Records are added by the read.
+| File | What |
+|---|---|
+| `jobs/cf92af6a3f4e.json.gz` | the manifest as submitted |
+| `runs.jsonl.gz` | one line per attempt: walls, peaks, the contamination verdict and its metrics, the mode wait, the session record |
+| `report-cf92af6a3f4e.json.gz` | `bench-job report cf92af6a3f4e --json` |
+| `tables.md` | `summarize.py tables` |
+| `summarize.py` | `extract JOB_DIR...` writes the records from a job's journal; `tables` prints the tables |
+
+The commands are in the note's §5.
