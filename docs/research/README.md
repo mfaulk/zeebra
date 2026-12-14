@@ -167,6 +167,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Bounded F4 construction retry study](f4-batch-splitting.md) | #685 | rejected for production adoption of this scheduler. The bounded recovery results warrant a separate design proposal. |  |
 | [Checkpoint and resume for F4, the Wiedemann conversion and the resultant route (#1228)](f4-checkpoint-resume.md) | #1228 | pending. The conventional F4, conversion and resultant implementations are recorded. Overhead and signature-engine coverage remain open. |  |
 | [How wide are conventional F4's temporary monomials? (#1939)](f4-exponent-width.md) | #1939 | reference — test six support slots on the AIR chains. Four would |  |
+| [How often does conventional F4 hash a monomial from an earlier batch? (#1942)](f4-hash-reuse.md) | #1942 | rejected at the count stage. Both AIR chains fall short of |  |
 | [A per-batch rule for conventional F4's lane pass (#1308)](f4-lane-rule.md) | #1308 | pending. The laptop passed the controls for the per-batch rule. Default adoption awaits the pinned read. | the laptop stage: the counter, the rule, its tests and a laptop control table. |
 | [F4 live budgets after reduced batch rows (#659, #490)](f4-live-budget.md) | #659, #490 | adopted. The live-budget defaults were raised again in #1186 after a confirmation sweep. |  |
 | [The F4 matrix corpus: real Macaulay matrices, pinned, and whether they predict](f4-matrix-corpus.md) | #640 | adopted. The generator and pinned fingerprints serve as reusable F4 kernel fixtures. |  |
