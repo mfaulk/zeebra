@@ -49,8 +49,9 @@ comparands 10 h.
 | c4-msolve | `f566f7279ce1` | comparands | bilinear-9x9-s1 | publication | 1 (0) | 3.87 | 7.88 | 8.36 |
 | c4-grobx | `3a1d1dab3e32` | comparands | bilinear-9x9-s1 | publication | 1 (0) | 1.57 | 7.88 | 9.93 |
 | z5 | `1a2e8a2d75b0` | zeebra | bilinear-8x8-s1 | publication | 1 (0) | 1.39 | 9.27 | 9.93 |
+| z6 | `022eaf819dce` | zeebra | mq-full-16-s0 | publication | 1 (0) | 0.44 | 9.71 | 9.93 |
 
-Left: Zeebra 4.73 h (17026 s), comparands 0.07 h (252 s).
+Left: Zeebra 4.29 h (15458 s), comparands 0.07 h (252 s).
 
 ## Reproduce
 
