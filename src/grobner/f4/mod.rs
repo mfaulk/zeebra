@@ -574,14 +574,14 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 
     let mut criteria_counts = CriterionCounts::default();
     let mut pending = match resume {
-        None => PairQueue::seeded_from_leads_ranked(
-            &leads,
-            &term_counts,
-            &options.pairs.criteria,
-            options.pairs.schedule,
-            order,
-            &mut criteria_counts,
-        ),
+        None => PairQueue::scheduled_in(options.pairs.schedule, order)
+            .with_sparse_leads(options.pairs.sparse_leads)
+            .seeded_with(
+                &leads,
+                &term_counts,
+                &options.pairs.criteria,
+                &mut criteria_counts,
+            ),
         Some(checkpoint) => {
             checkpoint.counters.restore_into(statistics);
             criteria_counts = checkpoint.counters.criteria;
@@ -594,6 +594,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 &checkpoint.handled,
                 checkpoint.track_handled,
             )
+            .with_sparse_leads(options.pairs.sparse_leads)
         }
     };
     let mut cache = ReducerCache::new(options.reduction.reducer_cache);

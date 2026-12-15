@@ -588,3 +588,79 @@ fn test_the_reducer_support_mask_keeps_the_basis() {
     assert_eq!(on, off);
     assert!(statistics.divisor_queries > 0);
 }
+
+/// #1939: `F4Pairs::sparse_leads` returns the same reduced basis, reduces the same pairs and
+/// discards the same ones by every criterion, on narrow and wide systems over three fields.
+#[test]
+fn test_sparse_pair_leads_keep_the_basis_and_the_pairs() {
+    use crate::{
+        fields::Zp541,
+        grobner::benchmark_systems::{cyclic, katsura},
+    };
+
+    fn agree<const N: usize, G: FiniteField>(system: &[MultivariatePolynomial<N, G>], name: &str) {
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let with = |sparse_leads: bool| {
+            let options = F4Options {
+                pairs: F4Pairs {
+                    sparse_leads,
+                    ..F4Options::conventional().pairs
+                },
+                ..F4Options::conventional()
+            };
+            f4_with_options(system, order, &options).expect("within limits")
+        };
+        let ((on, on_stats), (off, off_stats)) = (with(true), with(false));
+        assert_eq!(on, off, "{name}");
+        assert_eq!(on_stats.criteria, off_stats.criteria, "{name}");
+        assert_eq!(on_stats.pairs_reduced, off_stats.pairs_reduced, "{name}");
+        assert_eq!(on_stats.batches, off_stats.batches, "{name}");
+        assert_eq!(
+            on_stats.pair_update.pairs_inserted, off_stats.pair_update.pairs_inserted,
+            "{name}"
+        );
+        assert_eq!(
+            on_stats.pair_update.lcms, on_stats.pair_update.pairs_inserted,
+            "{name}"
+        );
+    }
+
+    agree(&katsura::<5, Zp2147483647>(), "katsura-5 mod 2^31-1");
+    agree(&katsura::<5, Zp541>(), "katsura-5 mod 541");
+    agree(&cyclic::<5, Zp2147483647>(), "cyclic-5 mod 2^31-1");
+    agree(&cyclic::<4, Zp7>(), "cyclic-4 mod 7");
+
+    // A wide chain: x_j = x_{j-4} * x_{j-3} + j over 2^31 - 1 and over 541, which forms many
+    // pairs with three-variable leads, in 40 and in 140 variables (past the folded mask).
+    fn chain<const W: usize, G: FiniteField>() -> Vec<MultivariatePolynomial<W, G>> {
+        let monomial = |pairs: &[(usize, u32)]| {
+            let mut exponents = [0u32; W];
+            for &(index, exponent) in pairs {
+                exponents[index] += exponent;
+            }
+            Monomial::<W>::new(&exponents)
+        };
+        let c = |value: u64| (0..value).fold(G::zero(), |sum, _| sum + G::one());
+        let mut system: Vec<MultivariatePolynomial<W, G>> = (0..4)
+            .map(|i| {
+                MultivariatePolynomial::new(&[
+                    (monomial(&[(i, 2)]), c(1)),
+                    (monomial(&[((i + 1) % 4, 1), ((i + 2) % 4, 1)]), c(1)),
+                    (Monomial::one(), c(i as u64 + 1)),
+                ])
+            })
+            .collect();
+        for j in 4..W {
+            system.push(MultivariatePolynomial::new(&[
+                (monomial(&[(j, 1), (j - 4, 1)]), c(1)),
+                (monomial(&[(j - 3, 1), (j - 1, 1)]), c(2)),
+                (monomial(&[(j, 1)]), c(1)),
+                (Monomial::one(), c(j as u64)),
+            ]));
+        }
+        system
+    }
+    agree(&chain::<40, Zp2147483647>(), "chain-40 mod 2^31-1");
+    agree(&chain::<40, Zp541>(), "chain-40 mod 541");
+    agree(&chain::<140, Zp2147483647>(), "chain-140 mod 2^31-1");
+}
