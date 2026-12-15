@@ -43,6 +43,10 @@ use crate::{
 };
 
 mod band;
+mod ranked;
+
+pub(super) use ranked::Promote;
+use ranked::Ranked;
 
 /// How a target ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +97,9 @@ pub(super) struct Report<F> {
     /// Wall of phase A (to the barrier) and of the cascade pass.
     pub(super) phase_a: Duration,
     pub(super) cascade: Duration,
+    /// #2156: under [`Claim::promote`], each promoted reducer row's index and outcome, in
+    /// signature order.
+    pub(super) promoted: Vec<(u32, Outcome<F>)>,
 }
 
 pub(super) struct Claim<'a, const N: usize, F> {
@@ -109,6 +116,11 @@ pub(super) struct Claim<'a, const N: usize, F> {
     /// #1641: a claim is [`BAND_ROWS`] adjacent targets, swept in one band in each pass
     /// ([`band`]). The block must reduce in a lane that bands.
     pub(super) band: bool,
+    /// #2156: the serial pass's promotion test (#961). With it, an element's promoted row joins
+    /// the pass in signature order when the element announces, so no batch is given up.
+    pub(super) promote: Option<&'a Promote<'a, N>>,
+    /// The most rows `promote` can add: a bound on the batch's reducer rows of its degree.
+    pub(super) promote_capacity: usize,
     #[cfg(test)]
     pub(super) adversary: Option<Adversary>,
 }
@@ -125,7 +137,7 @@ const POLL: u32 = 1024;
 struct Padded<T>(T);
 
 /// State the workers share for one batch.
-struct Shared<F> {
+struct Shared<const N: usize, F> {
     pre: Vec<Mutex<Option<Reduced<F>>>>,
     finals: Vec<Padded<OnceLock<Outcome<F>>>>,
     owner: Vec<AtomicU32>,
@@ -143,11 +155,12 @@ struct Shared<F> {
     announcement_waits: AtomicU64,
     final_waits: AtomicU64,
     barrier_passed: OnceLock<Instant>,
+    ranked: Option<Ranked<N>>,
     #[cfg(test)]
     safe_points: AtomicU64,
 }
 
-impl<F> Shared<F> {
+impl<const N: usize, F> Shared<N, F> {
     fn stopped(&self) -> bool {
         self.stop.load(Relaxed) != RUNNING
     }
@@ -189,7 +202,11 @@ impl<F> Shared<F> {
 }
 
 /// Spins, then yields; reads the deadline every [`POLL`] rounds. False once the batch stops.
-fn backoff<F>(shared: &Shared<F>, round: &mut u32, deadline: Option<Instant>) -> bool {
+fn backoff<const N: usize, F>(
+    shared: &Shared<N, F>,
+    round: &mut u32,
+    deadline: Option<Instant>,
+) -> bool {
     *round = round.wrapping_add(1);
     if *round < 64 {
         std::hint::spin_loop();
@@ -210,15 +227,20 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
     fn run_with(
         &self,
         workers: usize,
-        spawn: impl FnOnce(&Shared<F>, &Barrier),
+        spawn: impl FnOnce(&Shared<N, F>, &Barrier),
     ) -> Result<Report<F>, Stop> {
         let m = self.targets.len();
         let ncols = self.block.ncols;
+        let ranked = self
+            .promote
+            .map(|_| Ranked::new(m, self.promote_capacity, self.block.order));
+        // A promoted row takes a slot past the targets'.
+        let slots = m + ranked.as_ref().map_or(0, Ranked::capacity);
         let shared = Shared {
-            pre: (0..m).map(|_| Mutex::new(None)).collect(),
-            finals: (0..m).map(|_| Padded(OnceLock::new())).collect(),
+            pre: (0..slots).map(|_| Mutex::new(None)).collect(),
+            finals: (0..slots).map(|_| Padded(OnceLock::new())).collect(),
             owner: (0..ncols).map(|_| AtomicU32::new(NONE)).collect(),
-            announced: (0..m).map(|_| AtomicBool::new(false)).collect(),
+            announced: (0..slots).map(|_| AtomicBool::new(false)).collect(),
             counter: AtomicUsize::new(0),
             next_a: AtomicUsize::new(0),
             next_c: AtomicUsize::new(0),
@@ -231,19 +253,27 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             announcement_waits: AtomicU64::new(0),
             final_waits: AtomicU64::new(0),
             barrier_passed: OnceLock::new(),
+            ranked,
             #[cfg(test)]
             safe_points: AtomicU64::new(0),
         };
         // #1271: the budget is charged what one worker's serial cascade holds, the fixed bytes and
         // each final row. This schedule's own bytes are counted apart and never refuse a batch,
         // so a refusal does not depend on the team.
-        let slots = m
+        let slots = slots
             * (size_of::<Mutex<Option<Reduced<F>>>>()
                 + size_of::<Padded<OnceLock<Outcome<F>>>>()
                 + size_of::<AtomicBool>())
             + ncols * size_of::<AtomicU32>();
         let workspaces = if self.band {
-            (workers * LaneBand::<F>::bytes(ncols)).saturating_sub(self.block.workspace_bytes())
+            // #2156: a ranked band worker also reduces one row at a time.
+            let one_row = if self.promote.is_some() {
+                workers * self.block.workspace_bytes()
+            } else {
+                0
+            };
+            (workers * LaneBand::<F>::bytes(ncols) + one_row)
+                .saturating_sub(self.block.workspace_bytes())
         } else {
             (workers - 1) * self.block.workspace_bytes()
         };
@@ -273,12 +303,26 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 })
             }
         }
+        let promoted = shared
+            .ranked
+            .as_ref()
+            .map_or_else(Vec::new, Ranked::promoted);
+        let mut finals = shared.finals.into_iter().map(|f| f.0.into_inner());
+        let outcomes = finals
+            .by_ref()
+            .take(m)
+            .map(|f| f.expect("every target finished"))
+            .collect();
+        let mut promoted: Vec<(Signature<N>, u32, Outcome<F>)> = promoted
+            .into_iter()
+            .zip(finals)
+            .map(|((s, r), f)| (s, r, f.expect("every promoted row finished")))
+            .collect();
+        let order = self.block.order;
+        promoted.sort_by(|a, b| a.0.cmp_in(&b.0, order));
         Ok(Report {
-            outcomes: shared
-                .finals
-                .into_iter()
-                .map(|f| f.0.into_inner().expect("every target finished"))
-                .collect(),
+            outcomes,
+            promoted: promoted.into_iter().map(|(_, r, o)| (r, o)).collect(),
             announcement_waits: shared.announcement_waits.into_inner(),
             final_waits: shared.final_waits.into_inner(),
             peak_live_bytes: shared.peak.into_inner(),
@@ -293,7 +337,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         self.run_with(1, |shared, barrier| self.worker(shared, barrier))
     }
 
-    fn worker(&self, shared: &Shared<F>, barrier: &Barrier) {
+    fn worker(&self, shared: &Shared<N, F>, barrier: &Barrier) {
         let m = self.targets.len();
         if shared.stopped() {
             barrier.wait();
@@ -325,6 +369,9 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         if barrier.wait().is_leader() {
             let _ = shared.barrier_passed.set(Instant::now());
         }
+        if let Some(ranked) = &shared.ranked {
+            return self.ranked_pass(shared, ranked, Some(workspace), None);
+        }
         loop {
             let k = shared.next_c.fetch_add(1, Relaxed);
             if k >= m || shared.stopped() {
@@ -336,7 +383,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
 
     /// A pivot safe point: the adversary's hook, and the deadline every [`POLL`] calls. True once
     /// the batch stops; the caller then drains its row without further reduction.
-    fn safe_point(&self, shared: &Shared<F>, polls: &mut u32, k: usize) -> bool {
+    fn safe_point(&self, shared: &Shared<N, F>, polls: &mut u32, k: usize) -> bool {
         *polls = polls.wrapping_add(1);
         #[cfg(test)]
         if let Some(adversary) = &self.adversary {
@@ -355,7 +402,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
     }
 
     /// Target `k`'s cascade pass from its phase-A row; publishes its outcome unless the batch stops.
-    fn finish(&self, shared: &Shared<F>, workspace: &mut Workspace<F>, k: usize) {
+    fn finish(&self, shared: &Shared<N, F>, workspace: &mut Workspace<F>, k: usize) {
         let (t, _) = &self.targets[k];
         let order = self.block.order;
         let (entries, early) = shared.pre[k]

@@ -32,7 +32,7 @@ use crate::{
 impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
     /// [`Self::worker`] with [`BAND_ROWS`] adjacent targets to a claim.
     #[inline(never)]
-    pub(super) fn band_worker(&self, shared: &Shared<F>, barrier: &Barrier) {
+    pub(super) fn band_worker(&self, shared: &Shared<N, F>, barrier: &Barrier) {
         let m = self.targets.len();
         let (lane, _) = self.block.lane.as_ref().expect("a band reduces in a lane");
         let mut band = LaneBand::new(*lane, self.block.ncols).expect("the batch's lane bands");
@@ -46,6 +46,9 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         if barrier.wait().is_leader() {
             let _ = shared.barrier_passed.set(Instant::now());
         }
+        if let Some(ranked) = &shared.ranked {
+            return self.ranked_pass(shared, ranked, None, Some(&mut band));
+        }
         loop {
             let first = shared.next_c.fetch_add(BAND_ROWS, Relaxed);
             if first >= m || shared.stopped() {
@@ -55,7 +58,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         }
     }
 
-    fn reducers(&self) -> &[LaneRow<F>] {
+    pub(super) fn reducers(&self) -> &[LaneRow<F>] {
         self.block
             .lane
             .as_ref()
@@ -64,7 +67,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
     }
 
     /// Phase A for the band of targets from `first`.
-    fn band_block(&self, shared: &Shared<F>, band: &mut LaneBand<F>, first: usize) {
+    fn band_block(&self, shared: &Shared<N, F>, band: &mut LaneBand<F>, first: usize) {
         let targets = &self.targets[first..self.targets.len().min(first + BAND_ROWS)];
         let rows: Vec<&[(u32, F)]> = targets.iter().map(|(_, row)| row.as_slice()).collect();
         let reducers = self.reducers();
@@ -94,7 +97,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
 
     /// The cascade pass for the band of targets from `first`, from their phase-A rows; publishes
     /// their outcomes unless the batch stops.
-    fn band_finish(&self, shared: &Shared<F>, band: &mut LaneBand<F>, first: usize) {
+    fn band_finish(&self, shared: &Shared<N, F>, band: &mut LaneBand<F>, first: usize) {
         let targets = &self.targets[first..self.targets.len().min(first + BAND_ROWS)];
         let order = self.block.order;
         let reducers = self.reducers();

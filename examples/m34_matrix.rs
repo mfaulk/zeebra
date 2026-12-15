@@ -19,6 +19,7 @@
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
 //!     [--band-cascade|--no-band-cascade] [--keep-cascade|--no-keep-cascade]
+//!     [--ranked-cascade|--no-ranked-cascade]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -118,6 +119,11 @@
 //! row ends as an element. `--no-keep-cascade` clears both; with neither the library default
 //! (on) stands. `sig --stages` reports `claim_promotion_kept`, `claim_discarded_products` and
 //! `claim_promoted_ns`.
+//!
+//! `--ranked-cascade` (#2156) sets `SigF4Options::ranked_cascade` on the `sig` arm and
+//! `crate::grobner::sigf4::SignatureTuning::ranked_cascade` on `adaptive`'s signature engine: a
+//! promoted reducer row joins the parallel cascade at its signature and no batch is redone on one
+//! thread. `--no-ranked-cascade` clears both; with neither the library default (off) stands.
 //!
 //! `--band-cascade` (#1641) sets `SigF4Options::band_cascade` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::band_cascade` on `adaptive`'s signature engine: above one worker the
@@ -336,6 +342,9 @@ struct Args {
     /// `--keep-cascade` or `--no-keep-cascade`: `SigF4Options::keep_cascade` and
     /// `crate::grobner::sigf4::SignatureTuning::keep_cascade`; `None` keeps the library default.
     keep_cascade: Option<bool>,
+    /// `--ranked-cascade` or `--no-ranked-cascade`: `SigF4Options::ranked_cascade` and
+    /// `crate::grobner::sigf4::SignatureTuning::ranked_cascade`; `None` keeps the library default.
+    ranked_cascade: Option<bool>,
     /// `--band-min-sparse`: `SigF4Options::band_min_sparse_percent` on the `sig` arm.
     band_min_sparse: Option<u32>,
     /// `--parallel-symbolic` or `--no-parallel-symbolic`: `SigF4Options::parallel_symbolic` and
@@ -472,6 +481,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         band: None,
         band_cascade: None,
         keep_cascade: None,
+        ranked_cascade: None,
         band_min_sparse: None,
         parallel_symbolic: None,
         team_by_work: None,
@@ -576,6 +586,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-band-cascade" => a.band_cascade = Some(false),
             "--keep-cascade" => a.keep_cascade = Some(true),
             "--no-keep-cascade" => a.keep_cascade = Some(false),
+            "--ranked-cascade" => a.ranked_cascade = Some(true),
+            "--no-ranked-cascade" => a.ranked_cascade = Some(false),
             "--parallel-symbolic" => a.parallel_symbolic = Some(true),
             "--no-parallel-symbolic" => a.parallel_symbolic = Some(false),
             "--team-by-work" => {
@@ -1106,6 +1118,9 @@ fn options(args: &Args) -> F4Options {
                 .shared_coefficients
                 .unwrap_or(default.signature.shared_coefficients),
             keep_cascade: args.keep_cascade.unwrap_or(default.signature.keep_cascade),
+            ranked_cascade: args
+                .ranked_cascade
+                .unwrap_or(default.signature.ranked_cascade),
             parallel_symbolic: args
                 .parallel_symbolic
                 .unwrap_or(default.signature.parallel_symbolic),
@@ -1322,6 +1337,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             band: args.band.unwrap_or(default.band),
             band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
             keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
+            ranked_cascade: args.ranked_cascade.unwrap_or(default.ranked_cascade),
             parallel_symbolic: args.parallel_symbolic.unwrap_or(default.parallel_symbolic),
             resident_live_share: row_sized(
                 args,
@@ -2303,6 +2319,10 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
             Json::size(s.claim_promotion_fallbacks),
         ),
         ("claim_promotion_kept", Json::size(s.claim_promotion_kept)),
+        (
+            "claim_promotion_ranked",
+            Json::size(s.claim_promotion_ranked),
+        ),
         (
             "claim_discarded_products",
             Json::int(s.claim_discarded_products),
@@ -4386,6 +4406,7 @@ mod tests {
                     band: None,
                     band_cascade: None,
                     keep_cascade: None,
+                    ranked_cascade: None,
                     band_min_sparse: None,
                     parallel_symbolic: None,
                     reference_pairs: false,

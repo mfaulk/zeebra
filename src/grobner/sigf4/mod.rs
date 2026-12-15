@@ -25,6 +25,8 @@ pub mod carry;
 #[cfg(test)]
 mod cascade_tests;
 mod claim;
+#[cfg(test)]
+mod ranked_tests;
 // Keep the harness's public path and its test-only configuration (#1886).
 #[cfg(feature = "research-sigf4")]
 #[path = "../external/signature_corpus.rs"]
@@ -280,6 +282,14 @@ pub struct SignatureTuning {
     /// redone on one thread, as without the switch. Every batch, counter and basis is unchanged.
     /// On by default (`docs/research/1649-keep-cascade.md`).
     pub keep_cascade: bool,
+    /// #2156: under [`parallel_cascade`](SigF4Options::parallel_cascade), give a batch with a
+    /// promotion (#961) to no serial pass. When an element announces a lead whose reducer row the
+    /// serial pass would promote, that row joins the cascade at its signature, and a free worker
+    /// takes the least row available. Every batch's rows, every outcome counter and the basis are
+    /// the serial pass's; product counts and the claim counters differ. Takes precedence over
+    /// [`keep_cascade`](Self::keep_cascade) where both apply. Off by default until the M44
+    /// baseline is frozen (`docs/research/2156-ranked-cascade.md`).
+    pub ranked_cascade: bool,
     /// #1652: above one worker, build symbolic preprocessing's rounds on the team. Each round's
     /// reducer searches run on the calling thread in the serial order; its rows are read by the
     /// workers against the monomial table, and what the table cannot answer yet is looked up after
@@ -367,6 +377,7 @@ impl Default for SignatureTuning {
             interreduction_team: true,
             pairs_team: true,
             keep_cascade: true,
+            ranked_cascade: false,
             lead_ideal_stop: true,
             lead_index: true,
             narrow_columns: false,
@@ -645,6 +656,10 @@ pub struct SigF4Statistics {
     /// kept all the same, no promoted row having ended as an element
     /// ([`SignatureTuning::keep_cascade`]). Disjoint from `claim_promotion_fallbacks`.
     pub claim_promotion_kept: usize,
+    /// #2156: claim-cascade batches in which design 1 promotes a reducer row and the promoted
+    /// rows joined the cascade ([`SignatureTuning::ranked_cascade`]). Disjoint from
+    /// `claim_promotion_fallbacks` and `claim_promotion_kept`.
+    pub claim_promotion_ranked: usize,
     /// #1649: multiply-accumulates the parallel cascade spent on batches it then abandoned at a
     /// promotion, and on promoted rows reduced before such a batch was given up. None of them is
     /// in `coefficient_products`, which counts the redo.
