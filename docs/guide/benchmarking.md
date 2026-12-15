@@ -838,11 +838,13 @@ fused forward and backward pass. Unmarked time goes to `other`.
 Helper lifetimes and explicit waits are split at each stage boundary.
 Busy time includes descheduling and unmarked waits, including mutex
 contention. Spinning includes yields, which can overstate CPU usage
-under load. See the [live smoke check](../research/live-team-accounting.md)
-for an example and use the process CPU comparison below.
-Keep the instrument off for publication timings until paired measurements
-establish its overhead. Without the feature the stage and wait probes
-compile out.
+under load. See the [live accounting note](../research/live-team-accounting.md)
+for examples and use the process CPU comparison below. Busy is wall-clock, so
+under load a descheduled seat reads as busy: on unreserved CPUs at load 50–150
+the shares drift up to 7 points toward busy and the CPU ratio reaches 1.35.
+Read shares on reserved CCDs. The feature is kept as a diagnostics option;
+keep `--team-idle` off for timing reads until a pinned paired read prices it.
+Without the feature the stage and wait probes compile out.
 
 Each output line retains the source line and attempt identity. In each stage,
 `seats_ns` is team size times wall time. Busy, waiting and empty thread-nanoseconds
