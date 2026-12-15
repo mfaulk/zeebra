@@ -234,21 +234,22 @@ pub(super) fn convert<const N: usize, F: FiniteField>(
     // rest only if it falls back (#1233).
     let mut quotient_statistics = QuotientStatistics::default();
     let built = if options.conversion_strategy == ConversionStrategy::Classical || N == 0 {
-        QuotientAlgebra::new_controlled(
+        QuotientAlgebra::new_controlled_borrowing(
             source_basis,
             source_order,
             &enumeration,
             control,
             &mut quotient_statistics,
+            None,
         )
     } else {
-        QuotientAlgebra::new_controlled_partial(
+        QuotientAlgebra::new_controlled_borrowing(
             source_basis,
             source_order,
             &enumeration,
             control,
             &mut quotient_statistics,
-            N - 1,
+            Some(N - 1),
         )
     };
     statistics.border = quotient_statistics.border;
@@ -263,8 +264,14 @@ pub(super) fn convert<const N: usize, F: FiniteField>(
     record_operators(&algebra, statistics);
 
     let walk = StageClock::new(options.measure_stages);
-    let attempted =
-        super::wiedemann::try_conversion(&algebra, options, control, statistics, session);
+    let attempted = super::wiedemann::try_conversion(
+        &algebra,
+        source_basis,
+        options,
+        control,
+        statistics,
+        session,
+    );
     let scalar = walk.elapsed();
     if let Some(basis) = attempted.inspect_err(|_| statistics.timings.dependence = scalar)? {
         statistics.target_basis_elements = basis.len();
@@ -277,7 +284,8 @@ pub(super) fn convert<const N: usize, F: FiniteField>(
 
     if !algebra.is_complete() {
         let mut completion = QuotientStatistics::default();
-        let completed = algebra.complete_controlled(&enumeration, control, &mut completion);
+        let completed =
+            algebra.complete_controlled_in(source_basis, &enumeration, control, &mut completion);
         merge_construction(statistics, &completion);
         record_operators(&algebra, statistics);
         completed.inspect_err(|_| statistics.timings.dependence = scalar)?;

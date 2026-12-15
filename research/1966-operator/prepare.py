@@ -11,8 +11,10 @@ for name in ('build.rs', 'Cargo.toml', 'Cargo.lock', 'README.md'):
     shutil.copy(root / name, work)
 for name in ('examples', 'tools', 'tests', 'docs', 'research', 'benches', '.cargo'):
     (work / name).symlink_to(root / name)
-for name, decl in [('quotient_algebra', 'pub(crate) fn new_controlled_partial('),
-                   ('multiplication', 'pub(super) fn apply_transpose(')]:
+for name, decl in [('quotient_algebra', 'pub(crate) fn new_controlled_borrowing('),
+                   ('multiplication', 'pub(super) fn apply_transpose('),
+                   ('multiplication', 'pub(super) fn transpose_range('),
+                   ('multiplication', 'pub(super) fn transpose_blocks(')]:
     path = work / 'src/grobner/fglm' / (name + '.rs')
     text = path.read_text()
     if text.count(decl) != 1:
