@@ -494,6 +494,10 @@ name = "round_replay"
 required-features = ["research-work"]
 
 [[example]]
+name = "pivot_dependency_map"
+test = true
+
+[[example]]
 name = "symbolic_attribution"
 test = true
 required-features = ["external-runners", "research-work"]
