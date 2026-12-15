@@ -4,7 +4,7 @@
 //!
 //! cargo run --release --example pivot_dependency_map -- --catalog FILE --id ID
 //!     [--max-batches K] [--panels 0,4096,1024,256,64] [--workers W] [--repeats R]
-//!     [--map FILE] [--batches] [--gate-run]
+//!     [--map FILE] [--batches] [--gate-run] [--shapes]
 //!
 //! `FILE` is a `corpus-instance-v1` catalog (`tools/permutation_corpus.py catalog ...`). The run is
 //! exact conventional F4 as the dispatcher's conventional route configures it, at one worker, so
@@ -27,7 +27,8 @@
 //! model against a second F4 run under `Auto { max_workers: W }`).
 //!
 //! `--max-batches K` stops F4 after the K-th matrix, which is how a bounded run of a large rung
-//! reads its first batches. `--map FILE` writes one JSON line per lower row: the dependency map.
+//! reads its first batches; `--shapes` prints only each batch's shape and gate model, with no
+//! kernel or replay, so it costs F4 alone. `--map FILE` writes one JSON line per lower row: the dependency map.
 //! Times are development figures; counts are deterministic.
 use std::{
     io::Write,
@@ -240,7 +241,8 @@ fn replay<F: FiniteField>(matrix: &SparseMatrix<F>, split: usize, panel: usize) 
 
 /// The frozen sweep's split: rows, then products and wall of each phase.
 struct Sweep<F: FiniteField> {
-    /// The rows after the sweep, before the echelon.
+    /// The rows after the sweep, before the echelon; read by the tests.
+    #[cfg_attr(not(test), allow(dead_code))]
     swept: SparseMatrix<F>,
     rows: Vec<SparseRow<F>>,
     sweep_products: usize,
@@ -567,6 +569,8 @@ struct Settings {
     repeats: usize,
     max_batches: Option<usize>,
     per_batch: bool,
+    /// Shapes and the gate model only: no kernel, replay or sweep.
+    shapes: bool,
 }
 
 /// Run totals across batches.
@@ -629,6 +633,30 @@ impl<W: Write> Census<W> {
         let mut owned = source.clone();
         let split = owned.partition_reducers_first();
         let matrix = owned.matrix();
+        if self.settings.shapes {
+            let lower = &matrix.rows()[split..];
+            let nonzeros = lower.iter().map(SparseRow::nonzeros).sum();
+            let (workers, workspace, refused) = gate_model::<F>(
+                self.settings.workers,
+                lower.len(),
+                nonzeros,
+                matrix.num_columns(),
+            );
+            self.totals.gate_dispatched += usize::from(workers > 1 && !refused);
+            self.totals.gate_refused += usize::from(refused);
+            let line = Json::object([
+                ("batch", Json::size(batch)),
+                ("rows", Json::size(matrix.num_rows())),
+                ("columns", Json::size(matrix.num_columns())),
+                ("reducer_rows", Json::size(split)),
+                ("lower_nonzeros", Json::size(nonzeros)),
+                ("gate_workers", Json::size(workers)),
+                ("gate_workspace_bytes", Json::size(workspace)),
+                ("gate_refused", Json::Bool(refused)),
+            ]);
+            println!("{}", line.to_json().replace('\n', ""));
+            return;
+        }
         let (expected, statistics, shipped_time) = shipped(matrix, split, self.settings.repeats);
 
         let serial = replay(matrix, split, 1);
@@ -1041,6 +1069,7 @@ fn main() {
         repeats: value("--repeats").map_or(1, |r| r.parse().expect("a repeat count")),
         max_batches: value("--max-batches").map(|k| k.parse().expect("a batch count")),
         per_batch: args.iter().any(|a| a == "--batches"),
+        shapes: args.iter().any(|a| a == "--shapes"),
     };
     let gate_run = args.iter().any(|a| a == "--gate-run");
     let map = value("--map").map(|path| {
@@ -1210,6 +1239,7 @@ mod tests {
             repeats: 1,
             max_batches: None,
             per_batch: false,
+            shapes: false,
         };
         let mut census = Census::<Vec<u8>> {
             settings,
