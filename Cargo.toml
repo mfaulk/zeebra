@@ -498,6 +498,10 @@ name = "pivot_dependency_map"
 test = true
 
 [[example]]
+name = "elimination_reuse_replay"
+test = true
+
+[[example]]
 name = "symbolic_attribution"
 test = true
 required-features = ["external-runners", "research-work"]
