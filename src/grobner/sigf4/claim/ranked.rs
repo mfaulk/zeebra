@@ -245,14 +245,14 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         let m = ranked.targets;
         let mut state = ranked.state.lock().expect("never poisoned");
         let next = (state.next_c < m).then(|| self.targets[state.next_c].0);
-        if let Some(item) = state.pool.last() {
-            if next.is_none_or(|t| item.sig.cmp_in(&t, order) == Ordering::Less) {
-                let item = state.pool.pop().expect("just read");
-                return Work::One {
-                    slot: item.slot as usize,
-                    led: item.led,
-                };
-            }
+        if let Some(item) = state
+            .pool
+            .pop_if(|item| next.is_none_or(|t| item.sig.cmp_in(&t, order) == Ordering::Less))
+        {
+            return Work::One {
+                slot: item.slot as usize,
+                led: item.led,
+            };
         }
         let Some(t) = next else {
             return if ranked.frontier.load(Acquire) == DONE {

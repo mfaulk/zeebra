@@ -30,7 +30,7 @@ fn with(options: &SigF4Options, workers: usize, ranked: bool) -> SigF4Options {
             allow_graded_lex: true,
             // #1140's stop is timed, so it may end the serial pass and the cascade apart.
             lead_ideal_stop: false,
-            ..options.tuning.clone()
+            ..options.tuning
         },
         workers,
         parallel_cascade: workers > 1 || ranked,
@@ -232,7 +232,7 @@ fn test_ranked_cascade_survives_adverse_schedules() {
                 let options = SigF4Options {
                     research: SignatureResearch {
                         adversary: Some(adversary),
-                        ..base.research.clone()
+                        ..base.research
                     },
                     ..base
                 };
