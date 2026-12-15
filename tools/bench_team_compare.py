@@ -7,7 +7,7 @@ import sys
 from fractions import Fraction
 from statistics import median
 
-from bench_team import account, count
+from bench_team import account, count, team_size
 
 
 def cells(stream, *, enabled=True, workers=None):
@@ -25,7 +25,7 @@ def cells(stream, *, enabled=True, workers=None):
                     raise ValueError(f"missing {field}")
             key = (row["id"], size)
             rep = count(row, "rep")
-            if not size or count(row, "team") != size or not count(row, "call_ns"):
+            if not size or team_size(row) != size or not count(row, "call_ns"):
                 raise ValueError("invalid team or call duration")
             if row["status"] != "complete" or row["flagged"] is not False:
                 raise ValueError("incomplete or contaminated attempt")

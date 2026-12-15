@@ -37,10 +37,17 @@ def columns(stage, workers):
                 waiting_ns=waiting, empty_ns=empty, spinning_ns=spin)
 
 
+def team_size(row):
+    # A forced conventional solve has no dispatch decision and emits team: null.
+    if "team" not in row or (row["team"] is None and row["engine"] in ("f4", "cap16")):
+        return count(row, "workers")
+    return count(row, "team")
+
+
 def account(row):
     idle = row["team_idle"]
     workers = count(idle, "workers")
-    if not workers or workers != count(row, "team" if "team" in row else "workers"):
+    if not workers or workers != team_size(row):
         raise ValueError("inconsistent team size")
     stages = [columns(s, workers) for s in idle["stages"]]
     if not stages or len({s["stage"] for s in stages}) != len(stages):

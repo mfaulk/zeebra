@@ -97,6 +97,10 @@ differential-tool = []
 # Standing: the work counters F4, linalg and GCD share; `tools/ci-research.sh` runs a set on it.
 research-work = []
 
+# Owner: #1953
+# Kept: per-stage thread-seconds for team diagnostics (`m34_matrix --team-idle`), per #1953.
+research-team-idle = ["research-sigf4"]
+
 # Owner: #1193
 # Kept: replay of the blocked dense comparison and the external linalg comparands.
 research-blocked = []

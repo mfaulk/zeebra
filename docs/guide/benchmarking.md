@@ -817,17 +817,34 @@ affect 31-bit interreduction or elimination.
 **Whole-call CPU accounting.** Divide `call_cpu_ns` by a positive `call_ns` to get
 the mean number of CPUs occupied across the call. Spinning workers consume CPU too.
 The process clock uses 10 ms ticks on Linux and `getrusage` on macOS. Skip the ratio
-when the clock is unavailable (`null`). The current stage clocks alone cannot separate
-busy work, waits and unused capacity.
-
-The [archived idle study](../research/m42-t-team-idle-count.md) recorded those
-quantities separately with a now-retired instrument. Run the harness check
-from the repository root on one JSON object per line with its `team_idle` fields.
-Current wall-only replies lack those counters.
+when the clock is unavailable (`null`). To separate busy work, waits and unused capacity, build the optional
+instrument and request `--team-idle` on a grevlex basis call (#1953).
+The flag supports `f4`, `cap16`, `sig` and `adaptive`. It can accompany
+`--stages`. Route-only calls have no solve to measure.
 
 ```sh
+cargo build --release --locked --features research-team-idle --example m34_matrix
+"${CARGO_TARGET_DIR:-target}/release/examples/m34_matrix" --catalog "$CATALOG" --id "$ID" \
+    --engine sig --workers 8 --team-idle > attempt.jsonl
+python3 tools/bench_team.py attempt.jsonl
 python3 tools/bench_team.py --check research/1806-team-idle/records.jsonl > stages.jsonl
 ```
+
+The caller's timeline partitions the solve. Signature stages use the
+[archived idle study](../research/m42-t-team-idle-count.md) names.
+Conventional stages start with `f4_`, so adaptive retries can carry
+both sets of stages. The conventional elimination stage includes any
+fused forward and backward pass. Unmarked time goes to `other`.
+Helper lifetimes and explicit waits are split at each stage boundary.
+Busy time includes descheduling and unmarked waits, including mutex
+contention. Spinning includes yields, which can overstate CPU usage
+under load. See the [live accounting note](../research/live-team-accounting.md)
+for examples and use the process CPU comparison below. Busy is wall-clock, so
+under load a descheduled seat reads as busy: on unreserved CPUs at load 50–150
+the shares drift up to 7 points toward busy and the CPU ratio reaches 1.35.
+Read shares on reserved CCDs. The feature is kept as a diagnostics option;
+keep `--team-idle` off for timing reads until a pinned paired read prices it.
+Without the feature the stage and wait probes compile out.
 
 Each output line retains the source line and attempt identity. In each stage,
 `seats_ns` is team size times wall time. Busy, waiting and empty thread-nanoseconds
