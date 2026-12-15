@@ -44,6 +44,7 @@ Child wall of every attempt, charged whether it completes or not. Budget: 6 hour
 | 6 | `panel-mq` | `8804429aa40c` | publication | 108 (0) | 1.10 | 1.60 |
 | 7 | `panel-structured` | `765c3832c06e` | publication | 48 (0) | 0.57 | 2.17 |
 | 8 | `guard-e31` | `883e0d8c37cb` | publication | 156 (0) | 0.46 | 2.62 |
+| 9 | `guard-e64` | `0b3be4d89b90` | publication | 132 (0) | 0.26 | 2.89 |
 
 ## Reproduce
 

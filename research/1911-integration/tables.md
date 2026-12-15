@@ -14,9 +14,9 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `8804429aa40c` | m43-i-panel-mq | publication | 108 | 108 | 0 | 66.1 | 0.1–1.7 |
 | `765c3832c06e` | m43-i-panel-structured | publication | 48 | 48 | 0 | 34.0 | 0.2–0.9 |
 | `883e0d8c37cb` | m43-i-guard-e31 | publication | 156 | 156 | 0 | 27.5 | 0.2–2.5 |
-| `0b3be4d89b90` | m43-i-guard-e64 | publication | 3 | 3 | 0 | 0.1 | 0.7–1.6 |
+| `0b3be4d89b90` | m43-i-guard-e64 | publication | 132 | 132 | 0 | 15.7 | 0.2–1.6 |
 
-Child wall in all: 2.62 hours.
+Child wall in all: 2.89 hours.
 
 ## 1. Cells
 
@@ -77,8 +77,28 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `m31/mq-dense-20-s20` | zeebra-f-stages | – | – | – | 7.93 (3/3) | 1.55 |
 | `m31/mq-dense-20-s20` | zeebra-z0 | – | 24.63 (3/3) | 16.34 (3/3) | 12.73 (12/12) | 1.55 |
 | `m31/mq-dense-20-s20` | zeebra-z0-stages | – | – | – | 12.96 (3/3) | 1.55 |
-| `w59/eco-12` | zeebra-guard-f | 1.265 (1/1) | 0.453 (1/1) | – | – | 0.07 |
-| `w59/eco-12` | zeebra-guard-z0 | 1.260 (1/1) | – | – | – | 0.07 |
+| `w59/eco-12` | zeebra-guard-f | 1.254 (3/3) | 0.453 (3/3) | – | – | 0.07 |
+| `w59/eco-12` | zeebra-guard-z0 | 1.249 (3/3) | 0.516 (3/3) | – | – | 0.07 |
+| `w59/eco-13` | zeebra-guard-f | 8.368 (3/3) | 2.589 (3/3) | – | – | 0.27 |
+| `w59/eco-13` | zeebra-guard-z0 | 8.369 (3/3) | 2.997 (3/3) | – | – | 0.27 |
+| `w59/gen-chandrasekhar-h-11` | zeebra-guard-f | 0.784 (3/3) | 0.288 (3/3) | – | – | 0.14 |
+| `w59/gen-chandrasekhar-h-11` | zeebra-guard-z0 | 0.788 (3/3) | 0.366 (3/3) | – | – | 0.13 |
+| `w59/gen-chandrasekhar-h-12` | zeebra-guard-f | 3.681 (3/3) | 1.105 (3/3) | – | – | 0.44 |
+| `w59/gen-chandrasekhar-h-12` | zeebra-guard-z0 | 3.680 (3/3) | 1.501 (3/3) | – | – | 0.44 |
+| `w59/gen-chandrasekhar-h-13` | zeebra-guard-f | 19.601 (3/3) | 4.933 (3/3) | – | – | 1.64 |
+| `w59/gen-chandrasekhar-h-13` | zeebra-guard-z0 | 19.609 (3/3) | 7.352 (3/3) | – | – | 1.64 |
+| `w59/katsura-12` | zeebra-guard-f | 2.400 (3/3) | 0.533 (3/3) | – | – | 0.22 |
+| `w59/katsura-12` | zeebra-guard-z0 | 2.394 (3/3) | 0.545 (3/3) | – | – | 0.22 |
+| `w59/katsura-13` | zeebra-guard-f | 18.523 (3/3) | 3.119 (3/3) | – | – | 0.93 |
+| `w59/katsura-13` | zeebra-guard-z0 | 18.511 (3/3) | 3.194 (3/3) | – | – | 0.93 |
+| `w59/mq-full-11-s0` | zeebra-guard-f | 2.766 (3/3) | 0.457 (3/3) | – | – | 0.20 |
+| `w59/mq-full-11-s0` | zeebra-guard-z0 | 2.755 (3/3) | 0.464 (3/3) | – | – | 0.20 |
+| `w59/mq-full-12-s0` | zeebra-guard-f | 18.857 (3/3) | 2.796 (3/3) | – | – | 0.71 |
+| `w59/mq-full-12-s0` | zeebra-guard-z0 | 18.786 (3/3) | 2.815 (3/3) | – | – | 0.71 |
+| `w59/noon-10` | zeebra-guard-f | 6.223 (3/3) | 3.444 (3/3) | – | – | 1.73 |
+| `w59/noon-10` | zeebra-guard-z0 | 6.267 (3/3) | 4.533 (3/3) | – | – | 1.73 |
+| `w59/noon-9` | zeebra-guard-f | 0.877 (3/3) | 0.553 (3/3) | – | – | 0.30 |
+| `w59/noon-9` | zeebra-guard-z0 | 0.877 (3/3) | 0.680 (3/3) | – | – | 0.30 |
 
 ## 2. S32: 32 workers over 8, paired by repetition
 
@@ -174,10 +194,31 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `babybear/noon-10` | 8 | 3 | 0.751 [0.750, 0.754] | 0.750–0.754 | 1.002 | 1.003 | 1.50, 1.50 |
 | `babybear/noon-9` | 1 | 3 | 1.002 [0.993, 1.006] | 0.993–1.006 | 1.005 | 1.005 | 0.25, 0.25 |
 | `babybear/noon-9` | 8 | 3 | 0.814 [0.812, 0.821] | 0.812–0.821 | 1.001 | 1.007 | 0.25, 0.25 |
-| `w59/eco-12` | 1 | 1 | 1.004 | 1.004–1.004 | 1.002 | 1.002 | 0.07, 0.07 |
+| `w59/eco-12` | 1 | 3 | 1.004 [1.002, 1.009] | 1.002–1.009 | 1.002 | 1.008 | 0.07, 0.07 |
+| `w59/eco-12` | 8 | 3 | 0.878 [0.875, 0.878] | 0.875–0.878 | 1.003 | 1.007 | 0.07, 0.07 |
+| `w59/eco-13` | 1 | 3 | 1.000 [0.987, 1.001] | 0.987–1.001 | 0.998 | 1.005 | 0.27, 0.27 |
+| `w59/eco-13` | 8 | 3 | 0.864 [0.862, 0.865] | 0.862–0.865 | 1.001 | 1.007 | 0.27, 0.27 |
+| `w59/gen-chandrasekhar-h-11` | 1 | 3 | 0.994 [0.990, 0.997] | 0.990–0.997 | 1.003 | 1.007 | 0.13, 0.13 |
+| `w59/gen-chandrasekhar-h-11` | 8 | 3 | 0.791 [0.782, 0.791] | 0.782–0.791 | 0.990 | 0.994 | 0.13, 0.13 |
+| `w59/gen-chandrasekhar-h-12` | 1 | 3 | 1.003 [0.998, 1.010] | 0.998–1.010 | 1.003 | 1.003 | 0.44, 0.44 |
+| `w59/gen-chandrasekhar-h-12` | 8 | 3 | 0.737 [0.731, 0.737] | 0.731–0.737 | 0.995 | 0.995 | 0.44, 0.44 |
+| `w59/gen-chandrasekhar-h-13` | 1 | 3 | 0.998 [0.998, 1.000] | 0.998–1.000 | 1.001 | 1.001 | 1.64, 1.63 |
+| `w59/gen-chandrasekhar-h-13` | 8 | 3 | 0.671 [0.665, 0.675] | 0.665–0.675 | 1.000 | 1.001 | 1.63, 1.63 |
+| `w59/katsura-12` | 1 | 3 | 1.003 [0.996, 1.004] | 0.996–1.004 | 0.998 | 1.005 | 0.22, 0.22 |
+| `w59/katsura-12` | 8 | 3 | 0.977 [0.976, 0.983] | 0.976–0.983 | 0.997 | 0.998 | 0.22, 0.22 |
+| `w59/katsura-13` | 1 | 3 | 1.001 [0.998, 1.002] | 0.998–1.002 | 1.000 | 1.001 | 0.93, 0.93 |
+| `w59/katsura-13` | 8 | 3 | 0.978 [0.977, 0.978] | 0.977–0.978 | 1.000 | 1.000 | 0.93, 0.93 |
+| `w59/mq-full-11-s0` | 1 | 3 | 1.004 [1.002, 1.010] | 1.002–1.010 | 1.002 | 1.004 | 0.20, 0.20 |
+| `w59/mq-full-11-s0` | 8 | 3 | 0.987 [0.984, 0.988] | 0.984–0.988 | 0.994 | 1.003 | 0.20, 0.20 |
+| `w59/mq-full-12-s0` | 1 | 3 | 1.003 [0.999, 1.006] | 0.999–1.006 | 1.001 | 1.001 | 0.71, 0.71 |
+| `w59/mq-full-12-s0` | 8 | 3 | 0.993 [0.992, 0.993] | 0.992–0.993 | 1.000 | 1.002 | 0.70, 0.70 |
+| `w59/noon-10` | 1 | 3 | 0.993 [0.985, 0.996] | 0.985–0.996 | 1.000 | 1.000 | 1.72, 1.72 |
+| `w59/noon-10` | 8 | 3 | 0.760 [0.756, 0.763] | 0.756–0.763 | 0.999 | 1.000 | 1.73, 1.73 |
+| `w59/noon-9` | 1 | 3 | 1.005 [0.998, 1.012] | 0.998–1.012 | 1.003 | 1.003 | 0.30, 0.30 |
+| `w59/noon-9` | 8 | 3 | 0.813 [0.808, 0.819] | 0.808–0.819 | 0.995 | 1.006 | 0.30, 0.30 |
 
-- 1 worker: 14 rows, 0.958–1.004, median 0.993; over 1.02: none.
-- 8 workers: 13 rows, 0.537–0.958, median 0.794; over 1.02: none.
+- 1 worker: 24 rows, 0.958–1.005, median 0.995; over 1.02: none.
+- 8 workers: 24 rows, 0.537–0.993, median 0.814; over 1.02: none.
 
 ## 7. L's memory cell: planted MQ-20 at GF(31), 8 workers
 
@@ -186,7 +227,7 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 ## 8. Digests
 
-21 rows returned a digest; 21 returned one digest from every arm, count and repetition (msolve reports none).
+31 rows returned a digest; 31 returned one digest from every arm, count and repetition (msolve reports none).
 
 | Row | Digest | Arms |
 |---|---|---|
@@ -211,4 +252,14 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `goldilocks/mq-full-13-s0` | `2dc00d9b829a6360` | grobx-gb, zeebra-f, zeebra-z0 |
 | `m31/mq-dense-20-s20` | `0446f60142894f71` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
 | `w59/eco-12` | `b4b9df3bc7b5b581` | zeebra-guard-f, zeebra-guard-z0 |
+| `w59/eco-13` | `b839d54a4e409e94` | zeebra-guard-f, zeebra-guard-z0 |
+| `w59/gen-chandrasekhar-h-11` | `493feda84e9beb52` | zeebra-guard-f, zeebra-guard-z0 |
+| `w59/gen-chandrasekhar-h-12` | `e44d016a54ebf196` | zeebra-guard-f, zeebra-guard-z0 |
+| `w59/gen-chandrasekhar-h-13` | `abf806358947389a` | zeebra-guard-f, zeebra-guard-z0 |
+| `w59/katsura-12` | `bdc6785816a0de29` | zeebra-guard-f, zeebra-guard-z0 |
+| `w59/katsura-13` | `73ab7185615a98d0` | zeebra-guard-f, zeebra-guard-z0 |
+| `w59/mq-full-11-s0` | `d22d79fdeb356f50` | zeebra-guard-f, zeebra-guard-z0 |
+| `w59/mq-full-12-s0` | `03d84913cbc83604` | zeebra-guard-f, zeebra-guard-z0 |
+| `w59/noon-10` | `0106560c304eaf5d` | zeebra-guard-f, zeebra-guard-z0 |
+| `w59/noon-9` | `3acc1f01a8c29200` | zeebra-guard-f, zeebra-guard-z0 |
 
