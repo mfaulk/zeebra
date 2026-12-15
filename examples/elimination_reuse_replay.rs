@@ -2,7 +2,7 @@
 //!
 //! cargo run --release --example elimination_reuse_replay -- \
 //!     (--catalog FILE --id ID | --mq N | --mq-sig N | --bilinear XxY) [--plain]
-//!     [--max-batches K] [--batches]
+//!     [--field m31|goldilocks] [--max-batches K] [--batches]
 //!
 //! `--catalog` reads a Goldilocks `corpus-instance-v1` record (`tools/permutation_corpus.py
 //! catalog`) and runs conventional F4 as #2146's `pivot_dependency_map` does; `--mq N` is planted
@@ -10,7 +10,9 @@
 //! `--bilinear XxY` is the seeded affine bilinear system of #1034 (seed 1, X + Y equations) at
 //! BabyBear, and `--mq-sig N` planted dense MQ-N at 2^31 - 1, under the signature engine at one
 //! worker, every claim kernel captured as #1952 does. `--plain` runs the same engine and options
-//! with no observer, for the call's own clocks.
+//! with no observer, for the call's own clocks. `--field` swaps the field of `--mq` (to m31) or of
+//! `--mq-sig` (to goldilocks, which the capture does not support: use it with `--plain`), at 14 and
+//! 16 variables, so both engines can be timed on one field.
 //!
 //! Each batch is split into the reducer block `[A B]` (rows with distinct monic leads, `A` on the
 //! reducer-led columns) and the lower rows `[C D]`. Every arm below must reproduce the reference
@@ -1417,6 +1419,22 @@ fn main() {
             };
         }
         at!(9, 10, 11, 12, 13, 14);
+    } else if let (Some(n), Some("m31")) = (value("--mq"), value("--field").as_deref()) {
+        let label = format!("dense-mq-{n}@m31");
+        let p = 2147483647;
+        match n.as_str() {
+            "14" => run_f4::<14, Zp2147483647>(&mq(p), &label, per_batch, max_batches),
+            "16" => run_f4::<16, Zp2147483647>(&mq(p), &label, per_batch, max_batches),
+            _ => panic!("--mq at m31 takes 14 or 16"),
+        }
+    } else if let (Some(n), Some("goldilocks")) = (value("--mq-sig"), value("--field").as_deref()) {
+        let label = format!("dense-mq-{n}@goldilocks");
+        let p = 18446744069414584321;
+        match n.as_str() {
+            "14" => run_sig::<14, Goldilocks>(&mq(p), &label, per_batch, max_batches),
+            "16" => run_sig::<16, Goldilocks>(&mq(p), &label, per_batch, max_batches),
+            _ => panic!("--mq-sig at goldilocks takes 14 or 16"),
+        }
     } else if let Some(n) = value("--mq") {
         let label = format!("dense-mq-{n}@goldilocks");
         let p = 18446744069414584321;
