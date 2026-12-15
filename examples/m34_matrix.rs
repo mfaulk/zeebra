@@ -252,9 +252,11 @@
 //! The engines set exactly the options `examples/m33_qualify.rs` gives the #1011 arms on Z0, so a
 //! cell here is the arm #1011 qualified. A typed refusal or budget stop is a normal exit with
 //! `status` "refused" or "stopped" and the error's `Debug` text, the shape `tools/bench-job`'s
-//! selection-outcome classifier reads. `basis_sha256` is the corpus's `reduced-basis-v1` digest
-//! (`tools/m34_public_corpus.py basis_digest`), so it compares directly with the panel's
-//! `references.json`.
+//! selection-outcome classifier reads. A stop's `stop_class` (#1759) is `internal-limit-refusal`
+//! for a limit, derived from `--memory-ceiling` or stated, `memory-stop` for the engine's resident
+//! read over the ceiling's limit, and `timeout`. `basis_sha256` is the corpus's
+//! `reduced-basis-v1` digest (`tools/m34_public_corpus.py basis_digest`), so it compares directly
+//! with the panel's `references.json`.
 //!
 //! After the call (#2152) the reply clocks the digest (`digest_ns`, with `digest_peak_rss_bytes`
 //! read after it) and the basis' drop (`teardown_ns`) on their own, and `post_call_ns` is the wall
@@ -1787,6 +1789,13 @@ fn run<const N: usize, F: KnownOrder + Sync>(
     let teardown_ns = teardown_clock.elapsed();
     let mut fields = vec![
         ("status", Json::string(status)),
+        (
+            "stop_class",
+            error
+                .as_deref()
+                .and_then(stop_class)
+                .map_or(Json::Null, Json::string),
+        ),
         ("task", Json::string(args.task.name())),
         ("error", error.map_or(Json::Null, Json::string)),
         (
@@ -2505,6 +2514,57 @@ fn pinning_problem(workers: usize, affinity: Option<&str>) -> Option<String> {
     }
 }
 
+/// #1759: the campaign class of a stop from its error's `Debug` text, as `tools/bench-job`'s
+/// `campaign_class` reads it. A limit derived from `--memory-ceiling` or stated on the command
+/// line refusing the rung is `internal-limit-refusal`, even when only the ceiling was stated: the
+/// rung may complete under that ceiling. The engine reading its resident size over the ceiling's
+/// limit is `memory-stop`. `None` for anything else.
+fn stop_class(error: &str) -> Option<&'static str> {
+    const LIMITS: [&str; 16] = [
+        "TooManyRows",
+        "TooManyColumns",
+        "TooManyNonzeros",
+        "TooManyLiveBytes",
+        "TooManyBatches",
+        "TooManyBasisElements",
+        "DegreeTooLarge",
+        "QuotientDimensionExceeded",
+        "OperatorStorageExceeded",
+        "OperatorBytesExceeded",
+        "SpanStorageExceeded",
+        "SpanBytesExceeded",
+        "BorderBatchExceeded",
+        "ConversionInfeasible",
+        "TooManyBranches",
+        "TooManySolutions",
+    ];
+    const TIME: [&str; 4] = [
+        "TimeBudgetExceeded",
+        "InterreductionTimeBudgetExceeded",
+        "CertificationTimeBudgetExceeded",
+        "DeadlineExceeded",
+    ];
+    let mut name = error;
+    while let Some(inner) = ["Budget(", "Grobner(", "Fglm("]
+        .iter()
+        .find_map(|wrapper| name.strip_prefix(wrapper))
+    {
+        name = inner;
+    }
+    let name = &name[..name
+        .find(|c: char| !c.is_ascii_alphanumeric())
+        .unwrap_or(name.len())];
+    if LIMITS.contains(&name) {
+        Some("internal-limit-refusal")
+    } else if name == "MemoryCeilingExceeded" {
+        Some("memory-stop")
+    } else if TIME.contains(&name) {
+        Some("timeout")
+    } else {
+        None
+    }
+}
+
 /// The reply when the engine has not returned `grace` past `wall` (#1870). The error has the
 /// engines' `TimeBudgetExceeded` name, which is what `tools/bench-job` classifies a time stop by.
 fn overdue_fields(wall: Duration, grace: Duration, elapsed: Duration) -> Vec<(&'static str, Json)> {
@@ -2516,6 +2576,7 @@ fn overdue_fields(wall: Duration, grace: Duration, elapsed: Duration) -> Vec<(&'
     );
     let mut fields = vec![
         ("status", Json::string("stopped")),
+        ("stop_class", Json::string("timeout")),
         ("error", Json::string(error)),
         ("stopped_by", Json::string("harness")),
     ];
@@ -4127,6 +4188,41 @@ mod tests {
             ]),
             plain
         );
+    }
+
+    /// #1759: a stop's `stop_class` tells a derived limit's refusal from the resident size
+    /// running out, and a completion has none.
+    #[test]
+    fn a_limit_refusal_is_reported_apart_from_resident_exhaustion() {
+        let record = record_at("2147483647");
+        let run = |flags: &[&str]| {
+            let out = solve(&record, &args(flags).unwrap()).unwrap();
+            let get = |k| field_of(&out, k).unwrap().to_json();
+            (get("status"), get("error"), get("stop_class"))
+        };
+        let refused = run(&["--task", "lex", "--conversion-mb", "0"]);
+        assert_eq!(refused.0, "\"stopped\"");
+        assert!(refused.1.contains("Exceeded"), "{}", refused.1);
+        assert_eq!(refused.2, "\"internal-limit-refusal\"");
+        // Any process is past three quarters of a 1 MiB ceiling before its first batch.
+        let exhausted = run(&["--memory-ceiling", "1M"]);
+        assert_eq!(exhausted.0, "\"stopped\"");
+        assert!(
+            exhausted.1.contains("MemoryCeilingExceeded"),
+            "{}",
+            exhausted.1
+        );
+        assert_eq!(exhausted.2, "\"memory-stop\"");
+        assert_eq!(run(&[]).2, "null");
+        assert_eq!(
+            stop_class("Fglm(SpanBytesExceeded { bytes: 9, limit: 8 })"),
+            Some("internal-limit-refusal")
+        );
+        assert_eq!(
+            stop_class("Budget(TimeBudgetExceeded { degree: 3 })"),
+            Some("timeout")
+        );
+        assert_eq!(stop_class("CertificationFailed"), None);
     }
 
     /// #1233: `--conversion` and `--dense-operator-rule` set the conversion strategy and the
