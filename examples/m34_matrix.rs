@@ -182,6 +182,8 @@
 //! off `F4Reduction::reducer_support_mask` (#1937), for the paired read of the reducer search.
 //! `--sparse-pair-leads` turns on `F4Pairs::sparse_leads` (#1939), for the paired read of the
 //! pair update.
+//! `--ordered-row-insert` and `--indexed-term-sort` turn on `F4Reduction::ordered_row_insert`
+//! (#2177) and `F4Reduction::indexed_term_sort` (#1941), for their paired reads.
 //!
 //! `--fit-parallel-workers` (#2155) sets `F4Reduction::fit_parallel_workers` on the conventional
 //! arms: a batch too wide for the whole team's workspace runs on the workers that fit instead of
@@ -327,6 +329,9 @@ struct Args {
     faugere_lachartre: bool,
     /// `--sparse-pair-leads` (#1939): `F4Pairs::sparse_leads` on.
     sparse_pair_leads: bool,
+    /// `--ordered-row-insert` (#2177) and `--indexed-term-sort` (#1941): the `F4Reduction` fields.
+    ordered_row_insert: bool,
+    indexed_term_sort: bool,
     /// `--heartbeat` and `--heartbeat-s` (#1907): the stage heartbeat's file and interval.
     heartbeat: Option<String>,
     heartbeat_interval: Duration,
@@ -513,6 +518,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         fit_parallel_workers: false,
         faugere_lachartre: false,
         sparse_pair_leads: false,
+        ordered_row_insert: false,
+        indexed_term_sort: false,
         heartbeat: None,
         heartbeat_interval: Duration::from_secs(10),
         lane31: None,
@@ -594,6 +601,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--fit-parallel-workers" => a.fit_parallel_workers = true,
             "--faugere-lachartre" => a.faugere_lachartre = true,
             "--sparse-pair-leads" => a.sparse_pair_leads = true,
+            "--ordered-row-insert" => a.ordered_row_insert = true,
+            "--indexed-term-sort" => a.indexed_term_sort = true,
             "--heartbeat" => a.heartbeat = Some(value()?),
             "--heartbeat-s" => {
                 let seconds: u64 = value()?.parse().map_err(|_| "--heartbeat-s")?;
@@ -1237,6 +1246,8 @@ fn options(args: &Args) -> F4Options {
             } else {
                 BatchOrder::Forward
             },
+            ordered_row_insert: args.ordered_row_insert,
+            indexed_term_sort: args.indexed_term_sort,
             ..F4Reduction::conventional()
         };
         options.pairs = F4Pairs {
@@ -2920,6 +2931,22 @@ mod tests {
             let on = options(&args(&["--engine", engine, "--sparse-pair-leads"]).unwrap());
             assert!(on.pairs.sparse_leads, "{engine}");
         }
+    }
+
+    /// #2177/#1941: `--ordered-row-insert` and `--indexed-term-sort` set their options, which are
+    /// off without them.
+    #[test]
+    fn the_term_order_flags_reach_the_options() {
+        let off = options(&args(&["--engine", "adaptive"]).unwrap());
+        assert!(!off.reduction.ordered_row_insert && !off.reduction.indexed_term_sort);
+        let flags = [
+            "--engine",
+            "adaptive",
+            "--ordered-row-insert",
+            "--indexed-term-sort",
+        ];
+        let on = options(&args(&flags).unwrap());
+        assert!(on.reduction.ordered_row_insert && on.reduction.indexed_term_sort);
     }
 
     /// The engine gets ten seconds past its wall unless `--wall-grace-s` states another grace.
@@ -4642,6 +4669,8 @@ mod tests {
                     fit_parallel_workers: false,
                     faugere_lachartre: false,
                     sparse_pair_leads: false,
+                    ordered_row_insert: false,
+                    indexed_term_sort: false,
                     heartbeat: None,
                     heartbeat_interval: Duration::from_secs(10),
                     lane31: None,

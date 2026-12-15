@@ -593,6 +593,17 @@ impl<const N: usize, F: FiniteField> MacaulayMatrix<N, F> {
             .collect();
         MultivariatePolynomial::new(&terms)
     }
+
+    /// Row `index`'s terms in entry order, which is descending under the order since the columns
+    /// descend (#2177).
+    pub(crate) fn row_terms(&self, index: usize) -> Vec<(Monomial<N>, F)> {
+        self.matrix
+            .row(index)
+            .entries()
+            .iter()
+            .map(|(column, coefficient)| (self.columns[*column], *coefficient))
+            .collect()
+    }
 }
 
 #[cfg(test)]
