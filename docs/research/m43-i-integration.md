@@ -205,3 +205,21 @@ Planted MQ-20 at GF(31), 8 workers, nine pairs (job 4). Peak of the attempt's cg
   are over 1.03 and one is over 1.10. The final tree's peak varies by 15% between attempts of
   one input where Z0's varies by 0.3%.
 - The call on the same pairs is 0.224 [0.224, 0.225] of Z0's.
+
+### 2.4 Guards
+
+M40's 24 guard rows, final ÷ Z0, three pairs a cell (jobs 8 and 9; `tables.md` §6).
+
+| Rows | Workers | Cells | Call, final ÷ Z0: range of cell medians | Over 1.02 | Peak: largest median ratio |
+|---|--:|--:|---|--:|--:|
+| 13 at BabyBear | 1 | 13 | 0.958–1.002 | 0 | 1.007 |
+| | 8 | 13 | 0.537–0.958 | 0 | 1.005 |
+| 11 at 2⁶⁴ − 59 | 1 | 11 | 0.993–1.005 | 0 | 1.003 |
+| | 8 | 11 | 0.671–0.993 | 0 | 1.003 |
+
+- **All 48 cells hold.** The largest median is 1.005 (Noon-9 at 2⁶⁴ − 59, one worker). One
+  one-worker cell has a pair past 1.02 (Noon-10 at BabyBear, 1.047): one attempt of three, on
+  a cell whose median is 0.992.
+- **At 8 workers every row is faster than at Z0**, by up to 1.86× (Chandrasekhar-14 at
+  BabyBear, 0.537): K's team for the pair loop reaches the guard rows too.
+- No guard cell's peak is over 1.02 of Z0's on its largest attempt.
