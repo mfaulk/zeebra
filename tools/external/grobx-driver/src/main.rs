@@ -210,6 +210,12 @@ fn guarantee(
         _ => (None, UNSTATED, None),
     }
 }
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
 struct Reply {
     basis: Option<String>,
     cofactors: Option<String>,
@@ -220,6 +226,14 @@ struct Reply {
     report: Option<String>,
 }
 fn solve(input: &Value) -> Result<Value, String> {
+    run(input, false)
+}
+// `--parse-only` (#2151): every check and parse a solve makes, then grobx's own read of the whole
+// system, and no computation. The reply carries counts and digests, not the input or its echoes.
+fn parse(input: &Value) -> Result<Value, String> {
+    run(input, true)
+}
+fn run(input: &Value, parse_only: bool) -> Result<Value, String> {
     let start = Instant::now();
     let variables = strings(input, "variables")?;
     // No upper bound: grobx states none, and the 128 this had was the adapter's own (#1855).
@@ -333,6 +347,26 @@ fn solve(input: &Value) -> Result<Value, String> {
         options.cofactors = cofactors;
     }
     let parse_ns = start.elapsed().as_nanos() as u64;
+    if parse_only {
+        let start = Instant::now();
+        let engine = grobx::text::generators(&text).map_err(|e| e.to_string())?;
+        let engine_parse_ns = start.elapsed().as_nanos() as u64;
+        let mut output = identity();
+        output["parse_only"] = json!(true);
+        output["input_sha256"] = json!(sha256_hex(text.as_bytes()));
+        output["input_bytes"] = json!(text.len());
+        output["variables"] = json!(variables.len());
+        output["generators"] = json!(generators.len());
+        output["generator_echoes"] = json!(engine_echo.len());
+        output["engine_generators_sha256"] = json!(sha256_hex(engine.as_bytes()));
+        output["lex_route"] = json!(lex_route);
+        output["grobx_order"] = json!(grobx_order);
+        output["threads"] = json!(workers.get());
+        output["parse_ns"] = json!(parse_ns);
+        output["engine_parse_ns"] = json!(engine_parse_ns);
+        output["kernel_peak_rss_bytes"] = json!(peak_rss());
+        return Ok(output);
+    }
     let start = Instant::now();
     let result = grobx::groebner(&text, &params);
     let solve_ns = start.elapsed().as_nanos() as u64;
@@ -383,12 +417,7 @@ fn solve(input: &Value) -> Result<Value, String> {
     let mut output = identity();
     output["input"] = input.clone();
     output["input_text"] = json!(text);
-    output["input_sha256"] = json!(
-        Sha256::digest(text.as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-    );
+    output["input_sha256"] = json!(sha256_hex(text.as_bytes()));
     output["lex_route"] = json!(lex_route);
     output["grobx_order"] = json!(grobx_order);
     output["generator_echoes"] = json!(engine_echo);
@@ -436,19 +465,88 @@ fn solve(input: &Value) -> Result<Value, String> {
     output["kernel_peak_rss_bytes"] = json!(peak_rss());
     Ok(output)
 }
-fn main() -> Result<(), String> {
-    let arg = std::env::args()
-        .nth(1)
-        .ok_or("expected input path, --startup or --version")?;
-    let mut result = if arg == "--version" || arg == "--startup" {
-        identity()
-    } else {
-        let text = std::fs::read_to_string(arg).map_err(|e| e.to_string())?;
-        if text.len() > 8 * 1024 * 1024 {
-            return Err("input exceeds the 8 MiB driver limit".into());
+// The ceiling on a request file when `--max-input-bytes` is not given. A fixed 8 MiB refused the
+// AIR chain at height 3 (#2151). The reply echoes the request and its text, and the engine holds
+// its own copy, so a request costs a few times its size before grobx computes anything.
+const DEFAULT_MAX_INPUT_BYTES: u64 = 1 << 30;
+#[derive(Debug, PartialEq)]
+enum Command {
+    Identity,
+    Request {
+        path: String,
+        max_input_bytes: u64,
+        parse_only: bool,
+    },
+}
+const USAGE: &str =
+    "usage: grobx-driver [--max-input-bytes N] [--parse-only] REQUEST | --version | --startup";
+fn parse_args(args: &[String]) -> Result<Command, String> {
+    if let [only] = args
+        && (only == "--version" || only == "--startup")
+    {
+        return Ok(Command::Identity);
+    }
+    let (mut path, mut max_input_bytes, mut parse_only) = (None, DEFAULT_MAX_INPUT_BYTES, false);
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--parse-only" => parse_only = true,
+            "--max-input-bytes" => {
+                max_input_bytes = args
+                    .next()
+                    .and_then(|n| n.parse::<u64>().ok())
+                    .filter(|n| *n > 0)
+                    .ok_or("--max-input-bytes takes a positive byte count")?;
+            }
+            flag if flag.starts_with("--") => return Err(format!("unknown flag {flag}; {USAGE}")),
+            _ if path.is_some() => return Err(format!("more than one request path; {USAGE}")),
+            _ => path = Some(arg.clone()),
         }
-        solve(&serde_json::from_str(&text).map_err(|e| e.to_string())?)?
-    };
+    }
+    Ok(Command::Request {
+        path: path.ok_or(USAGE)?,
+        max_input_bytes,
+        parse_only,
+    })
+}
+// Reads at most `max + 1` bytes whatever the file's length says, so an oversized or growing input
+// is refused without being held, and decodes the request.
+fn read_request(path: &str, max: u64) -> Result<Value, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+    let hint = file.metadata().map_or(0, |m| m.len()).min(max);
+    let mut bytes = Vec::with_capacity(usize::try_from(hint).unwrap_or(0));
+    file.take(max.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("{path}: {e}"))?;
+    if bytes.len() as u64 > max {
+        return Err(format!(
+            "input exceeds the {max}-byte driver limit; raise it with --max-input-bytes"
+        ));
+    }
+    let text = String::from_utf8(bytes).map_err(|_| "input is not UTF-8".to_string())?;
+    serde_json::from_str(&text).map_err(|e| format!("invalid request JSON: {e}"))
+}
+fn execute(command: &Command) -> Result<Value, String> {
+    match command {
+        Command::Identity => Ok(identity()),
+        Command::Request {
+            path,
+            max_input_bytes,
+            parse_only,
+        } => {
+            let input = read_request(path, *max_input_bytes)?;
+            if *parse_only {
+                parse(&input)
+            } else {
+                solve(&input)
+            }
+        }
+    }
+}
+fn main() -> Result<(), String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut result = execute(&parse_args(&args)?)?;
     std::hint::black_box(serde_json::to_vec(&result).map_err(|e| e.to_string())?);
     result["kernel_peak_rss_bytes"] = json!(peak_rss());
     println!(
@@ -861,5 +959,127 @@ mod tests {
             "mode":"raw","wall_ns":10000000000u64,"rss_bytes":1073741824u64,"generators":["x^2"]});
         bad["signatures"] = json!("false");
         assert!(solve(&bad).is_err());
+    }
+    fn request_file(name: &str, bytes: &[u8]) -> String {
+        let dir = std::env::temp_dir().join(format!("grobx-driver-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path.to_str().unwrap().to_owned()
+    }
+    fn small_request() -> Value {
+        json!({"variables":["x","y","z"],"modulus":2013265921u64,"order":"grevlex","workers":1,
+            "mode":"raw","wall_ns":10000000000u64,"rss_bytes":1073741824u64,"digest_only":true,
+            "exact_reduction":true,"generators":["x^2+y*z-1","x*y+z^2-2","x*z+y^2-3"]})
+    }
+    // The default ceiling is above the 8 MiB that refused the AIR chain at height 3 (#2151).
+    const _: () = assert!(DEFAULT_MAX_INPUT_BYTES > 8 * 1024 * 1024);
+    // Without flags a request path is read under the default ceiling.
+    #[test]
+    fn a_bare_path_is_read_under_the_default_ceiling() {
+        let args = vec!["in.json".to_string()];
+        let expected = Command::Request {
+            path: "in.json".into(),
+            max_input_bytes: DEFAULT_MAX_INPUT_BYTES,
+            parse_only: false,
+        };
+        assert_eq!(parse_args(&args), Ok(expected));
+        for flag in ["--version", "--startup"] {
+            assert_eq!(parse_args(&[flag.to_string()]), Ok(Command::Identity));
+        }
+    }
+    // `--max-input-bytes` and `--parse-only` are read in any order, and bad uses are refused.
+    #[test]
+    fn flags_set_the_ceiling_and_the_parse_only_path() {
+        let args: Vec<String> = ["--parse-only", "--max-input-bytes", "4096", "in.json"]
+            .map(String::from)
+            .into();
+        let expected = Command::Request {
+            path: "in.json".into(),
+            max_input_bytes: 4096,
+            parse_only: true,
+        };
+        assert_eq!(parse_args(&args), Ok(expected));
+        for bad in [
+            vec![],
+            vec!["--max-input-bytes", "0", "in.json"],
+            vec!["--max-input-bytes", "lots", "in.json"],
+            vec!["in.json", "--max-input-bytes"],
+            vec!["--fast", "in.json"],
+            vec!["a.json", "b.json"],
+            vec!["--parse-only"],
+        ] {
+            let args: Vec<String> = bad.iter().map(|s| s.to_string()).collect();
+            assert!(parse_args(&args).is_err(), "{bad:?}");
+        }
+    }
+    // A request one byte below and exactly at the ceiling is read; one byte above it is refused.
+    #[test]
+    fn reads_up_to_and_at_the_ceiling_and_refuses_above_it() {
+        let mut bytes = small_request().to_string().into_bytes();
+        bytes.resize(4096, b' ');
+        let path = request_file("boundary.json", &bytes);
+        assert_eq!(read_request(&path, 4097).unwrap(), small_request());
+        assert_eq!(read_request(&path, 4096).unwrap(), small_request());
+        let error = read_request(&path, 4095).unwrap_err();
+        assert!(
+            error.contains("exceeds the 4095-byte driver limit"),
+            "{error}"
+        );
+    }
+    // Malformed, truncated, non-UTF-8 and missing inputs are errors, never an empty request.
+    #[test]
+    fn refuses_malformed_truncated_and_missing_inputs() {
+        let text = small_request().to_string();
+        let cases = [
+            ("truncated.json", text.as_bytes()[..text.len() / 2].to_vec()),
+            ("malformed.json", b"{\"variables\":[\"x\"],}".to_vec()),
+            ("empty.json", Vec::new()),
+            ("binary.json", vec![b'{', 0xff, 0xfe, b'}']),
+        ];
+        for (name, bytes) in cases {
+            let path = request_file(name, &bytes);
+            assert!(read_request(&path, 1 << 20).is_err(), "{name}");
+        }
+        assert!(read_request("/nonexistent/grobx-request.json", 1 << 20).is_err());
+    }
+    // A request read from a file at a tight ceiling replies with the in-memory solve's basis digests.
+    #[test]
+    fn a_file_request_keeps_the_basis_digests() {
+        let text = small_request().to_string();
+        let path = request_file("parity.json", text.as_bytes());
+        let reference = solve(&small_request()).unwrap();
+        for max_input_bytes in [text.len() as u64, DEFAULT_MAX_INPUT_BYTES] {
+            let command = Command::Request {
+                path: path.clone(),
+                max_input_bytes,
+                parse_only: false,
+            };
+            let reply = execute(&command).unwrap();
+            for key in ["basis_reduced_v1", "basis_m33", "input_sha256"] {
+                assert!(reply[key].is_string(), "{key}");
+                assert_eq!(reply[key], reference[key], "{key}");
+            }
+        }
+    }
+    // The parse-only path parses every generator and the whole system and computes no basis.
+    #[test]
+    fn parse_only_reads_the_system_without_solving_it() {
+        let reference = solve(&small_request()).unwrap();
+        let reply = parse(&small_request()).unwrap();
+        assert_eq!(reply["parse_only"], true);
+        assert_eq!(reply["input_sha256"], reference["input_sha256"]);
+        assert_eq!(reply["variables"], 3);
+        assert_eq!(reply["generators"], 3);
+        assert_eq!(reply["generator_echoes"], 3);
+        assert!(reply["engine_generators_sha256"].is_string());
+        assert!(reply.get("basis").is_none() && reply.get("basis_reduced_v1").is_none());
+        assert!(reply.get("input").is_none() && reply.get("input_text").is_none());
+        let mut bad = small_request();
+        bad["generators"] = json!(["w"]);
+        assert!(parse(&bad).is_err());
+        bad = small_request();
+        bad["workers"] = json!(0);
+        assert!(parse(&bad).is_err());
     }
 }
