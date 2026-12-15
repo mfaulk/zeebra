@@ -124,6 +124,11 @@ fn run<const N: usize, F: FiniteField + Send + Sync>(
     let options = FglmOptions {
         conversion_strategy: ConversionStrategy::Wiedemann,
         wiedemann_workers: 8,
+        max_quotient_dimension: usize::MAX,
+        max_operator_entries: usize::MAX,
+        max_operator_bytes: usize::MAX,
+        max_span_entries: usize::MAX,
+        max_span_bytes: usize::MAX,
         ..FglmOptions::recommended()
     };
     let control = FglmControl::unlimited();
