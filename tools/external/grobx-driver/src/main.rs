@@ -394,7 +394,9 @@ fn solve(input: &Value) -> Result<Value, String> {
     output["generator_echoes"] = json!(engine_echo);
     output["threads"] = json!(workers.get());
     output["exact_reduction"] = json!(exact_reduction);
-    output["checker_error"] = json!((mode == "certified").then_some(checker_error));
+    // The requested bound as sent, null when none was: the exact default's 0.0 is a float, which
+    // Zeebra's adapter does not parse, and `checker` already names the exact checker (#2135).
+    output["checker_error"] = input.get("checker_error").cloned().unwrap_or(Value::Null);
     output["checker"] = json!(checker_name);
     output["cofactor_tracking"] = json!(cofactors);
     output["guarantee"] = json!(guarantee);
@@ -508,6 +510,17 @@ mod tests {
             assert_eq!(output["certified"], true);
             assert!(output["cofactors"].is_string());
         }
+    }
+    // A certified reply without a requested bound carries no float, which Zeebra's adapter cannot parse (#2135).
+    #[test]
+    fn an_exact_certified_reply_echoes_no_checker_error() {
+        let output = solve(&json!({"variables":["x"],"modulus":32003,"order":"grevlex","workers":1,
+            "mode":"certified","wall_ns":10000000000u64,"rss_bytes":1073741824u64,"generators":["x"]}))
+        .unwrap();
+        assert_eq!(output["checker"], "exact");
+        assert!(output["checker_error"].is_null(), "{}", output["checker_error"]);
+        let floats: Vec<_> = output.as_object().unwrap().iter().filter(|(_, v)| v.is_f64()).collect();
+        assert!(floats.is_empty(), "{floats:?}");
     }
     // Unsupported objectives and worker requests fail rather than silently changing the computation.
     #[test]
