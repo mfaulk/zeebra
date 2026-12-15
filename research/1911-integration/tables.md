@@ -18,8 +18,9 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `90152a532f94` | m43-i-w1 | publication | 10 | 10 | 0 | 24.4 | 0.2–0.4 |
 | `e90b399e9146` | m43-i-poseidon | publication | 8 | 8 | 0 | 35.7 | 0.1–0.3 |
 | `82de7ac8350c` | m43-i-long-comparands | publication | 4 | 4 | 0 | 14.1 | 0.2–0.8 |
+| `9a291eca1745` | m43-i-poseidon-more | publication | 6 | 6 | 0 | 21.2 | 0.2–0.9 |
 
-Child wall in all: 4.12 hours.
+Child wall in all: 4.48 hours.
 
 ## 1. Cells
 
@@ -77,7 +78,7 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `goldilocks/mq-full-13-s0` | zeebra-f | 123.370 (1/1) | 17.86 (3/3) | 9.45 (3/3) | 5.79 (3/3) | 2.81 |
 | `goldilocks/mq-full-13-s0` | zeebra-z0 | 123.438 (1/1) | 17.95 (3/3) | 9.54 (3/3) | 5.87 (3/3) | 2.80 |
 | `goldilocks/poseidon2-rf2-rp3-s0` | grobx-gb | – | 457.08 (1/1) | – | 363.65 (1/1) | 3.18 |
-| `goldilocks/poseidon2-rf2-rp3-s0` | zeebra-f | – | 302.70 (1/1) | 169.18 (1/1) | 111.83 (1/1) | 7.63 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | zeebra-f | – | 303.53 (3/3) | 169.18 (3/3) | 111.83 (3/3) | 7.63 |
 | `goldilocks/poseidon2-rf2-rp3-s0` | zeebra-z0 | – | 309.12 (1/1) | 170.66 (1/1) | 110.25 (1/1) | 7.63 |
 | `m31/mq-dense-20-s20` | grobx-gb | – | 14.61 (3/3) | – | 13.19 (15/15) | 0.33 |
 | `m31/mq-dense-20-s20` | msolve-gb | – | 29.60 (3/3) | – | 37.85 (3/3) | 0.66 |
@@ -118,7 +119,7 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `goldilocks/mq-full-13-s0` | 0.325 [0.324, 0.331] (3) | 0.328 [0.324, 0.331] (3) | 0.842 [0.782, 0.845] (3) | not read |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | 0.508 [0.505, 0.517] (3) | 0.304 [0.298, 0.305] (3) | 5.165 [5.033, 5.492] (3) | 0.449 (1) |
 | `babybear/bilinear-4x12-s1` | 0.732 [0.728, 0.732] (3) | 0.807 [0.793, 0.809] (3) | 1.244 (1) | 0.682 [0.680, 0.738] (3) |
-| `goldilocks/poseidon2-rf2-rp3-s0` | 0.369 (1) | 0.357 (1) | 0.796 (1) | not read |
+| `goldilocks/poseidon2-rf2-rp3-s0` | 0.369 [0.360, 0.374] (3) | 0.357 (1) | 0.796 (1) | not read |
 
 ## 3. W at equal counts: Zeebra over the comparand, paired inside a job
 
@@ -160,9 +161,9 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `goldilocks/mq-full-13-s0` | 8 | 3 | 0.995 [0.994, 0.996] | 0.994–0.996 | 1.000 | 1.000 | 2.79, 2.79 |
 | `goldilocks/mq-full-13-s0` | 16 | 3 | 0.990 [0.990, 0.992] | 0.990–0.992 | 1.000 | 1.001 | 2.79, 2.79 |
 | `goldilocks/mq-full-13-s0` | 32 | 3 | 0.995 [0.987, 0.997] | 0.987–0.997 | 1.000 | 1.000 | 2.80, 2.80 |
-| `goldilocks/poseidon2-rf2-rp3-s0` | 8 | 1 | 0.979 | 0.979–0.979 | 1.001 | 1.001 | 7.55, 7.54 |
-| `goldilocks/poseidon2-rf2-rp3-s0` | 16 | 1 | 0.991 | 0.991–0.991 | 1.000 | 1.000 | 7.57, 7.57 |
-| `goldilocks/poseidon2-rf2-rp3-s0` | 32 | 1 | 1.014 | 1.014–1.014 | 0.999 | 0.999 | 7.63, 7.63 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | 8 | 1 | 0.979 | 0.979–0.979 | 1.001 | 1.001 | 7.53, 7.54 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | 16 | 1 | 0.991 | 0.991–0.991 | 1.000 | 1.002 | 7.57, 7.57 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | 32 | 1 | 1.014 | 1.014–1.014 | 0.999 | 0.999 | 7.62, 7.63 |
 | `m31/mq-dense-20-s20` | 1 | 1 | 0.997 | 0.997–0.997 | 1.000 | 1.000 | 1.09, 1.09 |
 | `m31/mq-dense-20-s20` | 8 | 3 | 0.810 [0.809, 0.815] | 0.809–0.815 | 1.045 | 1.045 | 1.19, 1.14 |
 | `m31/mq-dense-20-s20` | 16 | 3 | 0.712 [0.707, 0.712] | 0.707–0.712 | 1.001 | 1.022 | 1.22, 1.20 |
