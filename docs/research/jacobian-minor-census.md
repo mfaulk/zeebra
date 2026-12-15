@@ -7,7 +7,7 @@ question remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
-`13922e81` for polynomial multiples.
+`13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 The joint rank check introduced at `287ac002` also runs at `65e25817`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only), with affine
 elimination at `73061eeb`.
@@ -343,6 +343,32 @@ against the same bound. Reverse the roles for the y Jacobian. The two
 sets of shifted pivots are disjoint on both inputs, so the union of
 their echelon bases has distinct leading terms. The analysis stops if
 that condition fails, since joint elimination would then be necessary.
+
+### Linear multiples on m7-n7-k4-r4
+
+On seed 1 the working degree is eight. The x Jacobian has five
+augmented columns, so constant and linear multipliers fit. Testing
+each of the three kernel-column pairs separately adds **no new matches**
+to the 549 full-degree hits and 125 earlier affine witnesses. The
+[combined count](../../research/1987-minors/multiples.md#ks-m7-n7-k4-r4-s1-with-linear-multiples-on-kernel-column-pairs)
+stays at 674 of 3,633 zeros and 28.10% of products.
+
+Each pair selects 14 equations and eight y variables. For every
+six-equation subset include the constant and all eight active y
+multipliers in one elimination. This gives 9 × C(14, 6) = 27,027 rows
+and 14 × C(14, 6) = 42,042 columns, with rank 9,551 per pair.
+The four x variables and four omitted y variables each give a disjoint
+copy of the constant span, adding 8 × 2,757 pivots per pair.
+
+The three ranks sum to 94,821, with 93,919 distinct pivots. Of the
+902 repeated pivots, 342 have witnesses on shared equations. The other
+560 may permit cancellations across pairs. Each such overlap can add
+at most one dimension beyond the union of pivots, so the joint rank
+lies between 93,919 and 94,479. The counts use only witnessed leads.
+This leaves both joint elimination and cofactors using all three
+kernel columns open.
+
+### Other orientations
 
 Two larger GF(31) inputs also reach the y Jacobian's nominal bound.
 For m7-n7-k4-r5 and m8-n8-k4-r6 this happens only at the last degree.

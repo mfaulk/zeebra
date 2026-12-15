@@ -1,4 +1,4 @@
-"""Degree-bounded affine cofactor spans on the small GF(31) KS traces."""
+"""Degree-bounded affine cofactor spans on GF(31) KS traces."""
 from collections import Counter, defaultdict
 import gzip
 from itertools import combinations, combinations_with_replacement
@@ -11,7 +11,7 @@ import tempfile
 
 import numpy as np
 
-from affine import dropped_leads
+from affine import dropped_leads, union_bounds
 from minors import classify, determinants, leads, matrix, order, pivots
 from report import pct
 
@@ -23,8 +23,10 @@ def multiples(binary, a, y, lm, degree):
     d, m, t = a.shape
     assert t == len(y) + 1 and degree >= 0
     height = comb(m, d+1) * comb(t+degree-1, degree)
-    if not 0 < height <= 10000:
+    if not 0 < height <= 32000:
         raise ValueError('outside pivot helper row limit')
+    if height * m * comb(t+d+degree-1, d+degree) > 1_400_000_000:
+        raise ValueError('outside temporary matrix budget')
     if degree == 0:
         return pivots(binary, a, y, lm)
     rows, powers, values = determinants(a)
@@ -90,6 +92,79 @@ def span(binary, data, left, ceiling):
     return found, ranks
 
 
+def linear_pairs(binary, data, groups):
+    """Constant and linear x-Jacobian spans on all kernel-column pairs."""
+    if data.get('field', 'gf31') != 'gf31':
+        raise ValueError('expected GF(31)')
+    lm = leads(data['system'])
+    a, y = matrix(data, True, True, homogenize=True)
+    d, m, _ = a.shape
+    assert m % groups == len(y) % groups == 0
+    assert max(map(int, data['products'])) == d + 3
+    for i in range(m):
+        for v in range(len(y)):
+            if i % groups != v % groups:
+                assert not a[:, i, v].any() and not lm[i][y[v]]
+
+    def evaluate(piece):
+        indices = [i for i in range(m) if i % groups in piece]
+        if len(indices) <= d:
+            return set()
+        active = [v for v in range(len(y)) if v % groups in piece]
+        sub = a[:, indices, :][:, :, active + [len(y)]]
+        variables = [y[v] for v in active]
+        subset = [lm[i] for i in indices]
+
+        def terms(degree):
+            local = multiples(binary, sub, variables, subset, degree)
+            return {(indices[i], e) for i, e in local}
+
+        constant = terms(0)
+        linear = terms(1)
+        assert constant <= linear
+        # An x factor or a y variable outside this piece has disjoint
+        # multiplier support. Lift the entire constant basis for each.
+        for v in set(range(data['n'])) - set(variables):
+            for i, e in constant:
+                power = list(e)
+                power[v] += 1
+                linear.add((i, tuple(power)))
+        return linear
+
+    return union_bounds(list(combinations(range(groups), 2)), evaluate)
+
+
+def previous(binary, name, data):
+    """Yield each settled zero with its earlier full-degree or affine hit flag."""
+    labels = classify(binary, name, data)
+    _, _, n, _, r, _ = name.split('-')
+    groups = int(n[1:]) - int(r[1:])
+    _, drops = dropped_leads(binary, data, groups)
+    k, width = data['k'], data['n'] - data['k']
+    for (i, cost, e), label in zip(data['zeros'], labels, strict=True):
+        below = sum(e[k:]) < k + 2 and sum(e[:k]) < width + 2
+        old = label == 'hit' or (below and any(
+            all(a <= b for a, b in zip(q, e)) for q in drops[i]))
+        yield i, cost, e, old
+
+
+def pair_counts(binary, name, data, groups):
+    rank_sum, terms, gap = linear_pairs(binary, data, groups)
+    counts = defaultdict(Counter)
+    for i, cost, e, old in previous(binary, name, data):
+        row = counts[sum(e)]
+        row['zeros'] += 1
+        if old:
+            row['previous'] += 1
+        elif (i, tuple(e)) in terms:
+            row['added'] += 1
+            row['extra_cost'] += cost
+        else:
+            continue
+        row['cost'] += cost
+    return rank_sum, len(terms), gap, counts
+
+
 def census(binary, name, data):
     ceiling = max(map(int, data['products']))
     first, ranks = span(binary, data, True, ceiling)
@@ -98,19 +173,11 @@ def census(binary, name, data):
         raise ValueError('shared leads require joint elimination')
     first.update(second)
     assert all(sum(e) <= bound for (_, e), bound in first.items())
-    labels = classify(binary, name, data)
-    _, _, n, _, r, _ = name.split('-')
-    groups = int(n[1:]) - int(r[1:])
-    _, drops = dropped_leads(binary, data, groups)
     counts = defaultdict(Counter)
-    k, width = data['k'], data['n'] - data['k']
-    for (i, cost, e), label in zip(data['zeros'], labels, strict=True):
+    for i, cost, e, old in previous(binary, name, data):
         d = sum(e)
         row = counts[d]
         bound = first.get((i, tuple(e)))
-        below = sum(e[k:]) < k + 2 and sum(e[:k]) < width + 2
-        old = label == 'hit' or (below and any(
-            all(a <= b for a, b in zip(q, e)) for q in drops[i]))
         row['zeros'] += 1
         if old and bound is None:
             raise ValueError('previous witness outside the bounded span')
@@ -155,6 +222,25 @@ def report(binary):
             print(line(d, counts[d], products))
         print(line('Total', sum(counts.values(), Counter()), sum(data['products'].values())))
         print()
+    name = 'ks-m7-n7-k4-r4-s1'
+    data = load(name)
+    rank_sum, rank, gap, counts = pair_counts(binary, name, data, 3)
+    print(f'## {name} with linear multiples on kernel-column pairs\n')
+    bound = f'{rank} to {rank + gap}' if gap else str(rank)
+    print(f'The three ranks sum to {rank_sum}. The joint rank is {bound}. '
+          'Previous hits include all full-degree matches and earlier affine witnesses.\n')
+    print('| Degree | Zeros | Previous hits | New hits | New products | Combined hits | '
+          'Combined products | All products | Combined share |')
+    print('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
+    totals = sorted((int(k), v) for k, v in data['products'].items())
+    counts['Total'] = sum(counts.values(), Counter())
+    for d, products in [*totals, ('Total', sum(data['products'].values()))]:
+        row = counts[d]
+        hits = row['previous'] + row['added']
+        print(f"| {d} | {row['zeros']} | {row['previous']} | {row['added']} | "
+              f"{row['extra_cost']} | {hits} | {row['cost']} | {products} | "
+              f"{pct(row['cost'], products)} |")
+    print()
     print('## Larger inputs reaching the y Jacobian threshold\n')
     print('| Fixture | Working degree | Cofactor rows | Pivots | Lower-degree pivots |')
     print('|---|---:|---:|---:|---:|')

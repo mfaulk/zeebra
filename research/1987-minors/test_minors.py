@@ -16,7 +16,7 @@ from collect import EXTENSIONS, fixtures, parse
 from extension import packed_pivots, products
 from ks_blocks import resolve
 from minors import classify, determinants, leads, matrix, order
-from multiples import span
+from multiples import linear_pairs, span
 from report import counts
 
 
@@ -59,6 +59,29 @@ class Census(unittest.TestCase):
         got, _ = span(binary, dict(n=3, k=1, system=system), True, 6)
         self.assertEqual(got, expected)
         self.assertTrue(any(sum(e) < bound for (_, e), bound in got.items()))
+
+    def test_linear_pairs_include_outside_variables(self):
+        # Compare with independent eliminations retaining all three y
+        # variables in each pair, including the unused variable.
+        system = []
+        for i in range(9):
+            y = [0, 0, 0]
+            y[i % 3] = 1
+            system.append([[1, [1, *y]], [i+1, [0, *y]], [i*i % 31 + 1, [0]*4]])
+        data = dict(n=4, k=1, system=system, products={'5': 1})
+        expected = set()
+        rank_sum = 0
+        for pair in combinations(range(3), 2):
+            indices = [i for i in range(9) if i % 3 in pair]
+            sub = dict(data, system=[system[i] for i in indices])
+            terms, _ = span(binary, sub, True, 5)
+            rank_sum += len(terms)
+            expected.update((indices[i], e) for i, e in terms)
+        self.assertGreater(rank_sum, len(expected))
+        total, witnessed, gap = linear_pairs(binary, data, 3)
+        self.assertEqual((total, witnessed), (rank_sum, expected))
+        self.assertGreater(gap, 0)
+        self.assertLess(len(witnessed) + gap, total)
 
     def test_affine_dropped_lead(self):
         # For xy+1, xz+1, x(y+z)+1 the signed cofactors are -y, z, y-z.

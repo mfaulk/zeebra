@@ -36,8 +36,9 @@ def restrictions(m, groups, r, d, *, extension=False):
     raise ValueError('no kernel-column restriction fits')
 
 
-def certified_union(pieces, evaluate):
-    """Certify the pivot union using cofactor rows common to earlier pieces."""
+def union_bounds(pieces, evaluate):
+    """Bound the rank above the distinct pivots by unverified overlaps."""
+    gap = 0
     earlier = []
     union = set()
     rank_sum = 0
@@ -53,10 +54,17 @@ def certified_union(pieces, evaluate):
                 shared.difference_update(evaluate(common))
         # Each accounted pivot gives an independent vector in the
         # intersection. More dimensions would require more shared pivots.
-        if shared:
-            raise ValueError('unexplained shared leads require joint elimination')
+        gap += len(shared)
         union.update(current)
         earlier.append(piece)
+    return rank_sum, union, gap
+
+
+def certified_union(pieces, evaluate):
+    """Certify the pivot union using cofactor rows common to earlier pieces."""
+    rank_sum, union, gap = union_bounds(pieces, evaluate)
+    if gap:
+        raise ValueError('unexplained shared leads require joint elimination')
     return rank_sum, union
 
 
