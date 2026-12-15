@@ -499,6 +499,7 @@ test = true
 
 [[example]]
 name = "elimination_reuse_replay"
+required-features = ["external-runners"]
 test = true
 
 [[example]]
