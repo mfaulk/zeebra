@@ -39,6 +39,8 @@ mod engine;
 mod equality_corpus;
 #[cfg(feature = "research-sigf4")]
 pub mod handover;
+#[cfg(feature = "research-pivot-groups")]
+mod pivot_groups;
 pub mod row_reuse;
 #[cfg(feature = "research-run-test")]
 pub mod row_sketch;

@@ -123,6 +123,12 @@ research-adjacent = ["research-sigf4"]
 # Owner: #1296, #1184
 research-run-test = ["research-sigf4"]
 
+# #2147's trace of the signature engine's serial pass (`sigf4::pivot_groups`): per batch, each row's
+# pivot uses and promoter, replayed as the serial pass, the realized dependency graph and a
+# dynamic-rank cascade. On when `ZEEBRA_PIVOT_GROUPS_X` is set.
+# Owner: #2147
+research-pivot-groups = ["research-sigf4"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 # Owner: #1168
