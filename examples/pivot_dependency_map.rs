@@ -1104,6 +1104,13 @@ fn run_arms<const N: usize, F: FiniteField>(
         ("id", Json::string(label.0)),
         ("digest", Json::string(label.1)),
         ("completed", Json::Bool(outcome.is_ok())),
+        (
+            "error",
+            outcome
+                .as_ref()
+                .err()
+                .map_or(Json::Null, |e| Json::string(&format!("{e:?}"))),
+        ),
         ("batches", Json::size(replay.seen)),
         ("replayed", Json::size(replay.replayed)),
         ("min_columns", Json::size(min_columns)),
@@ -1131,6 +1138,7 @@ fn options(forward: ParallelForward) -> F4Options {
             max_matrix_rows: 100_000_000,
             max_matrix_columns: 100_000_000,
             max_live_nonzeros: usize::MAX,
+            max_live_bytes: usize::MAX,
             ..options.limits
         };
         options.diagnostics = F4Diagnostics {

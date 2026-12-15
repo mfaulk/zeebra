@@ -55,6 +55,7 @@ pub(crate) type Fit = Option<(concurrent::Workspace, usize)>;
 /// the serial plan does itself. A worker panic propagates; the serial kernel would have met the
 /// same arithmetic. `Some(Err)` is the batch loop's armed wall-time budget passing during the pass
 /// (#1867), with the matrix untouched.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn forward<const N: usize, F: FiniteField>(
     setting: ParallelForward,
     fit: bool,
