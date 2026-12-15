@@ -45,6 +45,8 @@ pub struct QuotientStatistics {
     pub batches: BorderBatchStatistics,
 }
 
+const DETACHED: &str = "the algebra was built without a copy of its source basis";
+
 /// `R/I` as a `D`-dimensional `F`-vector space, with the `N` multiplication operators.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct QuotientAlgebra<const N: usize, F: FiniteField> {
@@ -58,7 +60,10 @@ pub struct QuotientAlgebra<const N: usize, F: FiniteField> {
     /// supplies. The operators answer every question about *monomials*, but not about an
     /// arbitrary polynomial, and a Gröbner basis of a zero-dimensional ideal is a handful of
     /// elements against the operators' `N * D` columns.
-    source: Vec<MultivariatePolynomial<N, F>>,
+    ///
+    /// `None` on an algebra built for one conversion, which borrows the caller's basis through
+    /// the `_in` methods instead: at D = 16,807 the copy was most of the conversion's heap (#2182).
+    source: Option<Vec<MultivariatePolynomial<N, F>>>,
 
     /// What a partial construction needs to build the deferred operators, or `None` once every
     /// operator is built.
@@ -153,7 +158,7 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
         control: &FglmControl<'_>,
         statistics: &mut QuotientStatistics,
     ) -> Result<Self, FglmError> {
-        Self::build(basis, order, options, control, statistics, None)
+        Self::build(basis, order, options, control, statistics, None, true)
     }
 
     /// As [`Self::new_controlled`], building `T_variable` alone and deferring the other operators
@@ -170,6 +175,7 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
     ///
     /// # Panics
     /// If `variable` is not below `N`.
+    #[cfg(test)]
     pub(crate) fn new_controlled_partial(
         basis: &[MultivariatePolynomial<N, F>],
         order: MonomialOrder,
@@ -179,7 +185,33 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
         variable: usize,
     ) -> Result<Self, FglmError> {
         assert!(variable < N, "variable {} of {}", variable, N);
-        Self::build(basis, order, options, control, statistics, Some(variable))
+        Self::build(
+            basis,
+            order,
+            options,
+            control,
+            statistics,
+            Some(variable),
+            true,
+        )
+    }
+
+    /// As [`Self::new_controlled`] (`only` is `None`) or its one-operator form (#1233), without
+    /// a copy of `basis`. Every later call that reads the source takes it as an argument, and
+    /// [`Self::source_basis`], [`Self::coordinates`] and [`Self::variable_class`] panic.
+    ///
+    /// # Panics
+    /// If `only` is not below `N`.
+    pub(crate) fn new_controlled_borrowing(
+        basis: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+        options: &FglmOptions,
+        control: &FglmControl<'_>,
+        statistics: &mut QuotientStatistics,
+        only: Option<usize>,
+    ) -> Result<Self, FglmError> {
+        assert!(only.is_none_or(|v| v < N), "variable {:?} of {}", only, N);
+        Self::build(basis, order, options, control, statistics, only, false)
     }
 
     /// Build every operator a partial construction deferred, adding what that did to
@@ -187,8 +219,27 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
     ///
     /// # Errors
     /// As [`Self::new_controlled`]. The operator budgets count the operators already built.
+    #[cfg(test)]
     pub(crate) fn complete_controlled(
         &mut self,
+        options: &FglmOptions,
+        control: &FglmControl<'_>,
+        statistics: &mut QuotientStatistics,
+    ) -> Result<(), FglmError> {
+        let source = self.source.take().expect(DETACHED);
+        let completed = self.complete_controlled_in(&source, options, control, statistics);
+        self.source = Some(source);
+        completed
+    }
+
+    /// Build every operator a partial construction deferred, reading `source`, the basis the
+    /// algebra was built from. A no-op on a complete algebra.
+    ///
+    /// # Errors
+    /// As [`Self::new_controlled`]. The operator budgets count the operators already built.
+    pub(crate) fn complete_controlled_in(
+        &mut self,
+        source: &[MultivariatePolynomial<N, F>],
         options: &FglmOptions,
         control: &FglmControl<'_>,
         statistics: &mut QuotientStatistics,
@@ -200,7 +251,7 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
         let wanted: Vec<bool> = self.operators.iter().map(Option::is_none).collect();
         construction.reduce_shared(
             &wanted,
-            &self.source,
+            source,
             self.basis.order(),
             &self.basis,
             options,
@@ -212,7 +263,7 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
             if slot.is_none() {
                 *slot = Some(construction.assemble(
                     variable,
-                    &self.source,
+                    source,
                     self.basis.order(),
                     &self.basis,
                     options,
@@ -243,6 +294,7 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
         control: &FglmControl<'_>,
         statistics: &mut QuotientStatistics,
         only: Option<usize>,
+        keep_source: bool,
     ) -> Result<Self, FglmError> {
         let mut clock = StageClock::new(options.measure_stages);
 
@@ -305,7 +357,7 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
         Ok(Self {
             basis: quotient,
             operators,
-            source: basis.to_vec(),
+            source: keep_source.then(|| basis.to_vec()),
             deferred: (!complete).then(|| Box::new(construction)),
         })
     }
@@ -376,6 +428,15 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
     /// # Panics
     /// If `variable` is not below `N`.
     pub fn variable_class(&self, variable: usize) -> Vec<F> {
+        self.variable_class_in(self.source_basis(), variable)
+    }
+
+    /// As [`Self::variable_class`], reading `source`, the basis the algebra was built from.
+    pub(crate) fn variable_class_in(
+        &self,
+        source: &[MultivariatePolynomial<N, F>],
+        variable: usize,
+    ) -> Vec<F> {
         if let Some(operator) = &self.operators[variable] {
             return operator.apply(&self.one());
         }
@@ -389,8 +450,7 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
             return v;
         }
         let order = self.basis.order();
-        let read = self
-            .source
+        let read = source
             .iter()
             .filter(|g| !g.is_zero() && g.leading_monomial(order) == x)
             .find_map(|g| {
@@ -410,7 +470,14 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
                 }
                 v
             }
-            None => self.coordinates(&MultivariatePolynomial::new(&[(x, F::one())])),
+            None => {
+                let x = MultivariatePolynomial::new(&[(x, F::one())]);
+                let mut v = vec![F::zero(); self.dimension()];
+                for (index, value) in self.sparse_coordinates(source, &x) {
+                    v[index] = value;
+                }
+                v
+            }
         }
     }
 
@@ -446,7 +513,7 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
     /// reduction and there is nothing for a `Result` to carry.
     pub fn coordinates(&self, p: &MultivariatePolynomial<N, F>) -> Vec<F> {
         let mut v = vec![F::zero(); self.dimension()];
-        for (index, value) in self.sparse_coordinates(p) {
+        for (index, value) in self.sparse_coordinates(self.source_basis(), p) {
             v[index] = value;
         }
         v
@@ -476,13 +543,20 @@ impl<const N: usize, F: FiniteField> QuotientAlgebra<N, F> {
     }
 
     /// The source Gröbner basis the quotient was built from.
+    ///
+    /// # Panics
+    /// On an algebra one conversion built without a copy of its source.
     pub fn source_basis(&self) -> &[MultivariatePolynomial<N, F>] {
-        &self.source
+        self.source.as_deref().expect(DETACHED)
     }
 
     /// The nonzero coordinates of a polynomial's residue class, ascending by index.
-    fn sparse_coordinates(&self, p: &MultivariatePolynomial<N, F>) -> Vec<(usize, F)> {
-        let normal_form = p.normal_form(&self.source, self.basis.order());
+    fn sparse_coordinates(
+        &self,
+        source: &[MultivariatePolynomial<N, F>],
+        p: &MultivariatePolynomial<N, F>,
+    ) -> Vec<(usize, F)> {
+        let normal_form = p.normal_form(source, self.basis.order());
         coordinates_of_normal_form(&normal_form, &self.basis)
     }
 }
@@ -2384,6 +2458,91 @@ mod tests {
             &f4(&planted::<4, F>(&point), order).unwrap(),
             order,
         );
+    }
+
+    /// An algebra built without a copy of its source builds, reads and completes every operator
+    /// exactly as the copying constructors do, given the same basis by argument (#2182).
+    #[test]
+    fn test_an_algebra_borrowing_its_source_matches_the_copying_one() {
+        use super::QuotientStatistics;
+        use crate::grobner::fglm::FglmControl;
+
+        fn check<const N: usize>(
+            name: &str,
+            basis: &[MultivariatePolynomial<N, F>],
+            order: MonomialOrder,
+        ) {
+            let control = FglmControl::unlimited();
+            for construction in [
+                OperatorConstruction::PerColumn,
+                OperatorConstruction::DeduplicatedBorder,
+                OperatorConstruction::BatchedBorder,
+            ] {
+                let options = FglmOptions::unbounded().with_operator_construction(construction);
+                let full = QuotientAlgebra::new(basis, order, &options).expect("finite");
+                for only in std::iter::once(None).chain((0..N).map(Some)) {
+                    let mut statistics = QuotientStatistics::default();
+                    let mut borrowing = QuotientAlgebra::new_controlled_borrowing(
+                        basis,
+                        order,
+                        &options,
+                        &control,
+                        &mut statistics,
+                        only,
+                    )
+                    .expect("finite");
+                    assert!(borrowing.source.is_none(), "{name}: copied the source");
+                    for i in 0..N {
+                        assert_eq!(
+                            borrowing.variable_class_in(basis, i),
+                            full.variable_class(i),
+                            "{name}: {construction:?} {only:?}: the class of x_{i}"
+                        );
+                    }
+                    borrowing
+                        .complete_controlled_in(basis, &options, &control, &mut statistics)
+                        .expect("within limits");
+                    assert_eq!(borrowing.basis, full.basis, "{name}: staircase");
+                    assert_eq!(
+                        borrowing.operators, full.operators,
+                        "{name}: {construction:?} {only:?} completed differently"
+                    );
+                }
+            }
+        }
+
+        for order in ORDERS {
+            for system in SYSTEMS {
+                let generators = parse(system, ["x", "y"]);
+                let basis = f4(&generators, order).expect("within limits");
+                check(system[0], &basis, order);
+            }
+        }
+        let order = MonomialOrder::GradedReverseLexicographic;
+        check("katsura-5", &f4(&katsura::<5, F>(), order).unwrap(), order);
+        check("cyclic-5", &f4(&cyclic::<5, F>(), order).unwrap(), order);
+    }
+
+    /// Asking a borrowing algebra for the source it never copied panics rather than answering
+    /// from an empty basis (#2182).
+    #[test]
+    #[should_panic(expected = "without a copy of its source basis")]
+    fn test_a_borrowing_algebra_has_no_source_basis() {
+        use super::QuotientStatistics;
+        use crate::grobner::fglm::FglmControl;
+
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let basis = f4(&katsura::<4, F>(), order).unwrap();
+        let algebra = QuotientAlgebra::new_controlled_borrowing(
+            &basis,
+            order,
+            &FglmOptions::unbounded(),
+            &FglmControl::unlimited(),
+            &mut QuotientStatistics::default(),
+            Some(3),
+        )
+        .unwrap();
+        let _ = algebra.source_basis();
     }
 
     /// On Katsura's stable grevlex staircase the last operator needs no normal form at all: every
