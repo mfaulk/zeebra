@@ -2598,26 +2598,28 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         )
     }
 
-    /// #2156: whether the ranked cascade may take this batch, and if so how many rows it can
-    /// promote. It decides a promotion when the element announces, not in signature order, which
-    /// gives the serial pass's promotions when no two candidate reducer rows share a signature.
+    /// #2156: whether the ranked cascade may take this batch: how many rows it can promote, and
+    /// whether no two candidate reducer rows share a signature. A band announces its rows out of
+    /// rank order, which gives the serial pass's promotions only then.
     fn ranked(
         &self,
         block: &ReducerBlock<'_, N, F>,
         targets: &[(Signature<N>, Vec<(u32, F)>)],
-    ) -> Option<usize> {
+    ) -> Option<(usize, bool)> {
         if !self.options.ranked_cascade || !self.keeps() {
             return None;
         }
         let degree = targets.first()?.0.degree();
         let taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
         let mut candidates = HashSet::new();
+        let mut count = 0;
         for s in block.sigs.iter().filter(|s| s.degree() == degree) {
-            if !taken.contains(s) && !candidates.insert(*s) {
-                return None;
+            if !taken.contains(s) {
+                count += 1;
+                candidates.insert(*s);
             }
         }
-        Some(candidates.len())
+        Some((count, candidates.len() == count))
     }
 
     /// The parallel cascade (M31-S2): #902's prereduce + claim schedule, then design 1's
@@ -2651,9 +2653,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             live_limit: self.options.max_live_bytes,
             watch: self.live_watch.clone(),
             fixed_bytes: rows_bytes,
-            band: self.options.band_cascade && self.sweeps(block),
+            band: self.options.band_cascade
+                && self.sweeps(block)
+                && ranked.is_none_or(|(_, distinct)| distinct),
             promote: ranked.map(|_| &promote as &super::claim::Promote<'_, N>),
-            promote_capacity: ranked.unwrap_or(0),
+            promote_capacity: ranked.map_or(0, |(count, _)| count),
             #[cfg(test)]
             adversary: self.options.research.adversary,
         };
