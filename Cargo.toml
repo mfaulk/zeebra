@@ -98,7 +98,7 @@ differential-tool = []
 research-work = []
 
 # Owner: #1953
-# Stage and wait intervals for live team diagnostics in m34_matrix.
+# Kept: per-stage thread-seconds for team diagnostics (`m34_matrix --team-idle`), per #1953.
 research-team-idle = ["research-sigf4"]
 
 # Owner: #1193
