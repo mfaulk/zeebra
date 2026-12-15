@@ -10,6 +10,106 @@ the release folds them in below.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-15
+
+### Added
+
+- `grobner::transform::propagate` (#1983) searches for a verified point by substitution with
+  bounded branching. A stalled search can pass its partial assignment to another solver.
+  Breaking: none.
+- `grobner::first_point` (#1982) distinguishes verified witnesses, certified absence and
+  inconclusive stops and records each route's outcome and cost. Breaking: none.
+- Experimental `FglmControl::with_parked_products` reuses workers across scalar
+  Wiedemann products in one conversion (#1969). Breaking: none.
+- Experimental `fglm_to_lex_with_isolated_factors` converts a smaller quotient when monic
+  univariate factors use variables absent from every other relation (#1967). Breaking: none.
+- `FglmControl::with_moment_certificate()` enables experimental exact verification using fresh
+  scalar Wiedemann moments (#1965). Checkpoint sessions keep forward evaluation. Breaking: none.
+- `sig_f4_observed` supports stopping after signature rounds. Stage measurement retains each
+  round and the cost of a discarded attempt (#1947). Breaking for exhaustive literals of
+  `SignatureDispatch` and `SigF4Statistics`, which gain `signature_attempt` and `batch_series`.
+- `F4Reduction::reducer_support_mask` (#1937): above 32 variables the first-applicable reducer
+  search tests a folded support mask before the exponents; same divisor and basis. On at
+  `recommended`. A struct literal of `F4Reduction` must name it. Breaking: that literal only.
+- `SymbolicCounts` and `F4Statistics` gain `support_decided` and `support_folded_decided`, counted
+  by the divmask probe (#1937). Breaking: a struct literal of either must name them.
+- Conventional F4 splits its remainder under `measure_stages` (#1935): setup, selection,
+  criteria, pair update and basis insert, in `F4Statistics::signature_stages`. The new field
+  `SignatureStages::setup` must be named in a struct literal. Breaking: that literal only.
+- `F4Statistics::pair_update` (`PairUpdateCounts`, from `PairQueue::update_counts`) and
+  `F4Statistics::inserted_terms` (#1935): always-on counts of the pair update. Breaking: none.
+- `F4Statistics::signature_stages` and `SigF4Statistics::remainder` (#1907): a signature call
+  outside its symbolic, elimination and interreduction clocks, by stage (`SignatureStages`).
+  Breaking: a new public field on both structs, for a caller that builds one exhaustively.
+- `SigF4Options::measure_stages` (#1907): reads the per-query criteria clock. Off by default;
+  the dispatcher sets it from `F4Diagnostics::measure_stages`. Breaking: none.
+- `grobner::stage_heartbeat` (#1907): `start(path, interval)` writes the running basis call's
+  stage clocks to a file by rename, so a killed process leaves its last split. Breaking: none.
+- `grobner::external::tier_arm` (#1907): grobx or msolve on one instance under a wall, a memory
+  ceiling and a worker count, with a typed outcome. Breaking: none.
+- `SignatureTuning::sparse_cubic_linear` (#1895), off by default: at one worker, hold
+  `sparse_cubic` to inputs with a linear generator (`DispatchFeatures::sparse_cubic_linear()`,
+  `DispatchFeatures::linear_generators`), so Poseidon2 at KoalaBear keeps the signature engine
+  there. Breaking: a `SignatureTuning` or `DispatchFeatures` literal without `..` needs the field.
+- `KnownOrder::two_sylow_generator` (#1894), default `None`: a generator of the 2-Sylow subgroup
+  a field keeps as a constant. The 4- and 6-limb prime fields compute one at compile time.
+  Breaking: none.
+- `FiniteField::double` (#1893): `self + self`, with a default. The 4- and 6-limb prime fields
+  override it. Breaking: none.
+- `SignatureTuning::sparse_cubic` (#1878), off by default: from two workers, send a sparse input
+  whose nonlinear generators all have degree 3 or more (`DispatchFeatures::sparse_cubic()`) to
+  conventional F4. Breaking: a `SignatureTuning` literal without `..` needs the new field.
+- `linalg::lane::Lane::new_byte` and `Lane::byte_for` (#1792): a byte lane for primes below 256,
+  with `u8` pivot values in `u32` or `u16` cells (`ByteCells`). No engine selects it; it is a
+  prototype for matrix-level reads. Breaking: none.
+
+### Changed
+
+- Conventional F4's Gebauer–Möller update forms each `lcm(new, old)` once and prefilters its
+  divisibility tests by degree and a support mask (#1936). The pair set is unchanged.
+  `PairUpdateCounts` gains `prefiltered`, and `lcms` counts one per older element. Breaking: none.
+- `SignatureTuning::sparse_cubic` is on by default and holds from one worker (#1895, #1878): a
+  sparse input whose nonlinear generators all have degree 3 or more starts on conventional F4.
+  Breaking: the default graded route changes for such inputs, and the basis does not.
+  `sparse_cubic = false` restores the earlier route.
+- `sqrt` on the 4- and 6-limb prime fields no longer draws on its rng and may return the other of
+  the two roots (#1894). Breaking: a seeded caller sees different draws after the call.
+- `+` on the 4- and 6-limb prime fields is branch-free on x86-64 (#1893), about 3.4 times faster
+  on random operands. Results are unchanged. Breaking: none.
+- `SignatureTuning::sparse_cubic_linear` is on by default (#1878): at one worker a sparse cubic
+  input with no linear generator, which is Poseidon2 at KoalaBear's shape, keeps the signature
+  engine. Breaking: a default changes at one worker; the basis does not, and
+  `sparse_cubic_linear = false` gives the earlier route back.
+- The signature engine's pair loop runs on the call's workers by default (#1874):
+  `SignatureTuning::pairs_team`, and so `SigF4Options::pairs_team`, defaults to `true`. Breaking:
+  a default changes above one worker; the basis and every count but the lengths of the syzygy
+  store's scans do not. At one worker nothing changes.
+- The small-prime lane is on by default under its reuse rule (#1843):
+  `SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT` is `true`, so `F4Lanes::small_prime_lane` and
+  `SigF4Options::small_prime_lane` default to `true` and `small_prime_lane_min_reuse` to 4.
+  Breaking: a default changes for primes up to 46,337; the basis does not.
+- F4 and signature F4 share `linalg::dispatch` (#1716). Replace the three field
+  lane hooks with `LaneOptions::select` at call sites and
+  `FiniteField::word_representation` in field implementations.
+- Use `Dispatch::for_field` in place of `FiniteField::concurrent_elimination`.
+  Enable `research-blocked` to build the blocked prototype and its comparand.
+- `FglmOptions::recommended()` routes a dense last operator by `DenseOperatorRule::OperationCount`
+  (#1233). The lex basis is unchanged; `conversion_route` changes where the last operator holds
+  between about 0.18 and 0.47 of a dense matrix's cells. `QuarterDense` restores the old rule.
+
+### Removed
+
+- Fourteen `research-*` Cargo features whose studies closed (#1303): `research-multirow`,
+  `research-sigf4-replay`, `-split`, `-usage`, `-variants`, `research-reuse`, the six
+  `research-*-census` features and `research-table-rounds`/`-trace`, with their modules.
+  Breaking only for builds that named one; `6f22e1e7` is the last commit carrying them.
+
+### Fixed
+
+- `F4Limits::max_wall_time` (#1867): conventional F4 now reads the limit inside a batch's forward
+  pass on workers (`parallel.forward`), stopping with the same `TimeBudgetExceeded`, where a long
+  batch used to run to completion past it. Runs without a limit are unchanged. Breaking: none.
+
 ## [0.8.0] - 2026-12-11
 
 ### Added
@@ -771,6 +871,7 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.9.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.9.0
 [0.8.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.8.0
 [0.7.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.7.0
 [0.6.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.6.0
