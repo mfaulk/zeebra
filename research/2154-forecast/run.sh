@@ -30,7 +30,7 @@ for r in rp2 rp3; do
     kill "$guard" 2>/dev/null || true
     grep 'Maximum resident' "$scratch/$r.time"
 done
-ZB_2154_SHAPES=16807:1610,117649:10047 ZB_2154_TEAMS="${TEAMS:-1,8,16,32}" \
+ZB_2154_SHAPES=16807:1610,117649:10047 ZB_2154_TEAMS="${TEAMS:-1,8,16,32}" ZB_2154_REPS="${REPS:-3}" \
     cargo test --release --lib --locked -- --ignored --nocapture --exact \
     grobner::fglm::multiplication::tests::point_operator_scaling_timing \
     | grep -E '^[0-9]|^dimension' > "$scratch/timing.csv"
