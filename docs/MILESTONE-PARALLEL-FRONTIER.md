@@ -718,6 +718,13 @@ the failure issue of the night before, is still open.
 | Two ignored live contracts are stale and four drivers are unprovisioned on the bench host (§13.9) | #2135 |
 | The 2026-12-13 nightly failure issue is still open; the 2026-12-14 nightly is green | #2065 |
 
+**Release.** Prepared as 0.9.0 in its own `chore(release)` pull request (#2141), left open and
+not tagged: cut from `main` at `746eed89`, whose crate sources are the measured tree's (the one
+commit after `6c1e9ad3` is X's corrective note). The fragments in `changelog.d/` carry Breaking
+entries (the three default flips and new public fields on `SignatureTuning` and
+`DispatchFeatures`), so the version is a new `y`. `cargo publish --dry-run` and the CI test
+profile pass on it. Publishing is the owner's decision.
+
 ### 13.10 Budget
 
 Bench-session hours of child wall against §8 (64, none whole-box), from each package's note.
