@@ -919,6 +919,13 @@ bases must agree with Singular; wide raw bases require a separate exact cofactor
 full coefficient agreement. Missing independent evidence is inconclusive, never an answered timing.
 Verification is separately timed after the measured child exits; its resource limits also apply.
 
+The driver reads a request file up to 1 GiB by default (`--max-input-bytes N` sets the ceiling)
+and refuses a larger one without holding it; until #2151 it stopped at 8 MiB, which refused the
+AIR chain from height 3 on. `--parse-only` runs every check and parse a solve makes, then grobx's
+read of the whole system, and computes nothing. The flags, the request sizes of the AIR chain and
+the build pins (M40 to M43's `9d23bd71…` and #2151's, side by side) are in the
+[driver README](../../tools/external/grobx-driver/README.md).
+
 `grobx` denotes raw reduced-basis computation. `grobx-certified` includes tracking, certificate text
 and exact independent checking, with `objective=exact-certified-basis` in its resource key. This
 prevents comparisons with Zeebra's raw basis or its different certification trust boundary. The
