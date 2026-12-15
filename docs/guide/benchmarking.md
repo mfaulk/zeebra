@@ -1171,7 +1171,7 @@ comparand on it:
   cgroup cap (`run.limits`, the same as a Zeebra arm's) bound the runner and the comparand
   together from outside. `bench-job`'s `rss-guard.sh` watches the runner, which is small; the
   comparand's ceiling is the supervisor's and the cgroup's.
-- **`outcome` is one of five**, in the reply's one JSON line (`schema: comparand-arm-v1`):
+- **`outcome` is one of five**, in the reply's one JSON line (`schema: comparand-arm-v2`):
 
   | `outcome` | Means | `limit` |
   |---|---|---|
@@ -1181,9 +1181,26 @@ comparand on it:
   | `refused` | the comparand does not take the rung; nothing is spawned | the bound: `characteristic<2147483648` (msolve), `characteristic<2^64`, `prime-field` |
   | `error` | an absent binary, a non-zero exit, an unreadable reply; exit status 2 | `null` |
 
-  `detail` says who stopped it. The reply also carries `limits`, `tier`, `workers`, `call_ns`
-  (the comparand's process wall), `peak_rss_bytes` (the comparand's, not the runner's),
-  `guarantee`, `version` and `command`.
+  `detail` says who stopped it. The reply also carries `limits`, `tier`, `workers`,
+  `peak_rss_bytes` (the comparand's, not the runner's), `guarantee`, `version` and `command`.
+- **Two clocks (#2027).** `process_wall_ns` is the comparand's process wall. On grobx it also
+  holds the driver's `reduced-basis-v1` digest of the basis, computed on one thread after the
+  solve ([`m43-a-z0.md`](../research/m43-a-z0.md) §1.1), so it is comparable with
+  `m34_matrix`'s process wall and **not** with its `call_ns`. The figure beside Zeebra's
+  `call_ns` is
+  `engine_solve_ns`, the comparand's own clock, named by `engine_clock`: grobx's `solve_ns`,
+  msolve's F4 `overall(elapsed)` (10 ms resolution). `engine_stages` keeps every figure the
+  comparand printed under its own name (grobx's `parse_ns`, `solve_ns`, `basis_m33_ns`;
+  msolve's `f4/<label>`). `engine_solve_ns` is `null` unless the solve returned.
+  `comparand-arm-v1` records (M43 packages A, C, F and I) call the process wall `call_ns`; their
+  readers take the engine clock from the log `--work-dir` kept (`research/1908-z0/tables.py`).
+- **The tier's wall bounds the process**, digest included: a grobx solve that returns inside the
+  wall can still be typed `timeout` while the driver digests. `solve_returned` says, on any
+  outcome, whether the solve had returned: `true` when the comparand reported a finished solve
+  (msolve's F4 block is in the log, grobx replied without a stop), `false` when it reported its
+  own stop, `null` when it wrote nothing that says, which is every grobx attempt the supervisor
+  killed (the driver replies once, at the end). Read a `timeout` with `solve_returned: null` on
+  grobx as unattributed, not as a solve past the wall.
 - **A completion's digest.** grobx's reply gives `basis_sha256`, the `reduced-basis-v1` digest
   `m34_matrix` reports, so the two bases compare by one string. msolve's gives `basis_elements`
   from its header and no digest.

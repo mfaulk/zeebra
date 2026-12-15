@@ -482,7 +482,7 @@ fn stage_prefix(block: &str) -> &'static str {
 /// the same stage is reported more than once, which happens on every genericity retry. Repeats
 /// are kept rather than collapsed: the retries are real work msolve did, and a board that summed
 /// one of them would understate the cost of the run.
-fn parse_stages(log: &str) -> Vec<(String, Duration)> {
+pub(super) fn parse_stages(log: &str) -> Vec<(String, Duration)> {
     let mut stages: Vec<(String, Duration)> = Vec::new();
     let mut seen: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
 

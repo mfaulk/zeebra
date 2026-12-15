@@ -86,10 +86,17 @@ def attempt(job_dir, label, line, logs=None):
     else:
         out.update({k: reply.get(k) for k in COMPARAND_KEEP})
         out['status'] = reply.get('outcome') or 'no-reply'
-        out['process_call_ns'] = reply.get('call_ns')
+        # comparand-arm-v1 named the process wall `call_ns`; v2 (#2027) renames it and carries the
+        # engine's own clock, which stands in when no log was kept.
+        out['process_call_ns'] = reply.get('process_wall_ns', reply.get('call_ns'))
         template = (logs or {}).get(cell['arm'])
         log = template and pathlib.Path(template.format(**cell)) / 'comparand.log'
         out['clock_ns'], extra = engine_clock(out['library'], log) if log else (None, {})
+        if out['clock_ns'] is None and reply.get('engine_solve_ns') is not None:
+            out['clock_ns'] = reply['engine_solve_ns']
+            if out['library'] == 'grobx':
+                stages = reply.get('engine_stages') or {}
+                extra = dict(parse_ns=stages.get('parse_ns'), digest_ns=stages.get('basis_m33_ns'))
         out.update(extra)
         out['complete'] = out['status'] == 'completed' and out['clock_ns'] is not None
     return out
