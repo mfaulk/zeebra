@@ -291,6 +291,7 @@ pub(super) fn shape_relations_vanish<const N: usize, F: FiniteField>(
     let unlimited = super::FglmControl::unlimited();
     shape_relations_vanish_controlled(
         algebra,
+        algebra.source_basis(),
         polynomials,
         t,
         &unlimited,
@@ -305,6 +306,7 @@ pub(super) fn shape_relations_vanish<const N: usize, F: FiniteField>(
 /// [`SAFE_POINT_STRIDE`](super::SAFE_POINT_STRIDE) powers of `t`.
 pub(super) fn shape_relations_vanish_controlled<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
+    source: &[MultivariatePolynomial<N, F>],
     polynomials: &[MultivariatePolynomial<N, F>],
     t: usize,
     control: &super::FglmControl<'_>,
@@ -330,7 +332,7 @@ pub(super) fn shape_relations_vanish_controlled<const N: usize, F: FiniteField>(
                         "shape relation has a nonlinear other variable"
                     );
                     assert_eq!(exponents[t], 0, "a shape relation has no mixed term");
-                    let class = algebra.variable_class(*variable);
+                    let class = algebra.variable_class_in(source, *variable);
                     for (slot, value) in total.iter_mut().zip(&class) {
                         *slot += *coefficient * *value;
                     }

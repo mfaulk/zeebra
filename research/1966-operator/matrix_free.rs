@@ -134,13 +134,13 @@ fn run<const N: usize, F: FiniteField + Send + Sync>(
     let control = FglmControl::unlimited();
     let mut stats = QuotientStatistics::default();
     let baseline = HEAP.reset_peak();
-    let algebra = QuotientAlgebra::new_controlled_partial(
+    let algebra = QuotientAlgebra::new_controlled_borrowing(
         &basis,
         ORDER,
         &options,
         &control,
         &mut stats,
-        N - 1,
+        Some(N - 1),
     )
     .unwrap();
     let construction = HEAP.peak_since(baseline);
