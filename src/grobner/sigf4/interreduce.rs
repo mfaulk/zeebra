@@ -152,8 +152,10 @@ fn team_block(seeds: usize, workers: usize) -> usize {
 /// The lane the sweep runs in under `interreduction_lane`: the small lane at primes up to
 /// [`crate::linalg::lane::MAX_LANE_PRIME`] (#1840), the 31-bit lane above it and below 2^31
 /// (#1571). A field offers at most one of the two.
-fn sweep_lane<F: FiniteField>() -> Option<Lane<F>> {
-    LaneOptions::new(true, true, false).select::<F>()
+fn sweep_lane<F: FiniteField>(nonzeros: usize, columns: usize, minimum: usize) -> Option<Lane<F>> {
+    // #1949: column occupancy estimates reuse before the sweep has any product counts.
+    let small = minimum == 0 || nonzeros.checked_div(columns).is_some_and(|n| n >= minimum);
+    LaneOptions::new(small, true, false).select::<F>()
 }
 
 /// The minimal elements: one per minimal generator of the lead ideal, the earliest inserted on a
@@ -311,7 +313,15 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
         // #1571, #1840: every row in a narrow lane, when the switch and the field allow it. A seed
         // keeps its field row too, as the sweep's input; a reducer's field row is dropped here.
-        let lane = self.options.interreduction_lane.then(sweep_lane).flatten();
+        let lane = if self.options.interreduction_lane {
+            sweep_lane(
+                nonzeros,
+                ncols,
+                self.options.interreduction_lane_min_column_entries,
+            )
+        } else {
+            None
+        };
         let mut lanes: Vec<Option<LaneRow<F>>> = Vec::new();
         if let Some(lane) = &lane {
             lanes.reserve_exact(rows.len());
@@ -552,8 +562,22 @@ mod tests {
     #[test]
     fn test_interreduction_lane_is_ignored_outside_its_range() {
         type Goldilocks = PrimeFieldElement64<18446744069414584321>;
-        assert!(sweep_lane::<Goldilocks>().is_none());
+        assert!(sweep_lane::<Goldilocks>(1, 1, 0).is_none());
         lane_agrees(&katsura::<6, Goldilocks>());
+    }
+
+    #[test]
+    fn the_small_sweep_gate_counts_entries_per_column_before_packing() {
+        assert_eq!(
+            SigF4Options::default().interreduction_lane_min_column_entries,
+            0
+        );
+        assert!(sweep_lane::<Zp32003>(1535, 3, 512).is_none());
+        assert!(sweep_lane::<Zp32003>(1536, 3, 512).is_some());
+        assert!(sweep_lane::<Zp32003>(1, 2, usize::MAX).is_none());
+        assert!(sweep_lane::<Zp32003>(0, 0, 1).is_none());
+        assert!(sweep_lane::<Zp32003>(1, 2, 0).is_some());
+        assert!(sweep_lane::<BabyBear>(1, 2, usize::MAX).is_some());
     }
 
     /// #1840: the sweep takes the small lane at primes up to `MAX_LANE_PRIME` (`u32` cells, 4
@@ -561,7 +585,7 @@ mod tests {
     #[test]
     fn test_interreduction_lane_takes_the_small_lane_at_small_primes() {
         fn small<F: FiniteField>() -> Option<(u64, usize)> {
-            sweep_lane::<F>().map(|lane: Lane<F>| (lane.modulus(), lane.cell_bytes()))
+            sweep_lane::<F>(1, 1, 0).map(|lane: Lane<F>| (lane.modulus(), lane.cell_bytes()))
         }
         assert_eq!(small::<Zp31>(), Some((31, 4)));
         assert_eq!(small::<F7681>(), Some((7681, 4)));

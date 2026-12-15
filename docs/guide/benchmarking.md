@@ -807,6 +807,13 @@ A zero here means no parallel sweep was recorded. Even when enabled, the sweep
 uses at most as many workers as there are minimal elements. See [the signature
 options](f4.md) for eligibility.
 
+For the signature engine's final sweep, `--interreduction-lane` enables narrow arithmetic.
+Add `--interreduction-min-column-entries 512` to require at least 512 nonzeros per column
+on average before packing a small-prime matrix (#1949). The matching setting is
+`SignatureTuning::interreduction_lane_min_column_entries` on both `sig` and `adaptive`.
+Its default of zero preserves unconditional packing when enabled. This gate does not
+affect 31-bit interreduction or elimination.
+
 **Whole-call CPU accounting.** Divide `call_cpu_ns` by a positive `call_ns` to get
 the mean number of CPUs occupied across the call. Spinning workers consume CPU too.
 The process clock uses 10 ms ticks on Linux and `getrusage` on macOS. Skip the ratio
