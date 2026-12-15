@@ -1109,7 +1109,7 @@ fn run_arms<const N: usize, F: FiniteField>(
             outcome
                 .as_ref()
                 .err()
-                .map_or(Json::Null, |e| Json::string(&format!("{e:?}"))),
+                .map_or(Json::Null, |e| Json::string(format!("{e:?}"))),
         ),
         ("batches", Json::size(replay.seen)),
         ("replayed", Json::size(replay.replayed)),
