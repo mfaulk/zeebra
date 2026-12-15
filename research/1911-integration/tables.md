@@ -19,8 +19,9 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `e90b399e9146` | m43-i-poseidon | publication | 8 | 8 | 0 | 35.7 | 0.1–0.3 |
 | `82de7ac8350c` | m43-i-long-comparands | publication | 4 | 4 | 0 | 14.1 | 0.2–0.8 |
 | `9a291eca1745` | m43-i-poseidon-more | publication | 6 | 6 | 0 | 21.2 | 0.2–0.9 |
+| `8fd1a7da4c80` | m43-i-conversion | publication | 2 | 2 | 0 | 11.7 | 0.3–0.4 |
 
-Child wall in all: 4.48 hours.
+Child wall in all: 4.67 hours.
 
 ## 1. Cells
 
@@ -80,6 +81,7 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `goldilocks/poseidon2-rf2-rp3-s0` | grobx-gb | – | 457.08 (1/1) | – | 363.65 (1/1) | 3.18 |
 | `goldilocks/poseidon2-rf2-rp3-s0` | zeebra-f | – | 303.53 (3/3) | 169.18 (3/3) | 111.83 (3/3) | 7.63 |
 | `goldilocks/poseidon2-rf2-rp3-s0` | zeebra-z0 | – | 309.12 (1/1) | 170.66 (1/1) | 110.25 (1/1) | 7.63 |
+| `goldilocks/pt-poseidon2-rf2-rp3-s0` | zeebra-point-f | – | – | 377.05 (1/1) | 325.42 (1/1) | 7.63 |
 | `m31/mq-dense-20-s20` | grobx-gb | – | 14.61 (3/3) | – | 13.19 (15/15) | 0.33 |
 | `m31/mq-dense-20-s20` | msolve-gb | – | 29.60 (3/3) | – | 37.85 (3/3) | 0.66 |
 | `m31/mq-dense-20-s20` | zeebra-f | 120.575 (1/1) | 19.98 (3/3) | 11.60 (3/3) | 7.85 (12/12) | 1.55 |
@@ -246,7 +248,7 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 ## 8. Digests
 
-32 rows returned a digest; 32 returned one digest from every arm, count and repetition (msolve reports none).
+33 rows returned a digest; 33 returned one digest from every arm, count and repetition (msolve reports none).
 
 | Row | Digest | Arms |
 |---|---|---|
@@ -270,6 +272,7 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `gf31/mq-dense-20-s20` | `ad533735dd05288c` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
 | `goldilocks/mq-full-13-s0` | `2dc00d9b829a6360` | grobx-gb, zeebra-f, zeebra-z0 |
 | `goldilocks/poseidon2-rf2-rp3-s0` | `063b306bfd18288f` | grobx-gb, zeebra-f, zeebra-z0 |
+| `goldilocks/pt-poseidon2-rf2-rp3-s0` | `5a19eea56abdf8cd` | zeebra-point-f |
 | `m31/mq-dense-20-s20` | `0446f60142894f71` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
 | `w59/eco-12` | `b4b9df3bc7b5b581` | zeebra-guard-f, zeebra-guard-z0 |
 | `w59/eco-13` | `b839d54a4e409e94` | zeebra-guard-f, zeebra-guard-z0 |

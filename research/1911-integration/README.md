@@ -49,6 +49,7 @@ Child wall of every attempt, charged whether it completes or not. Budget: 6 hour
 | 11 | `poseidon` | `e90b399e9146` | publication | 8 (0) | 0.59 | 3.89 |
 | 12 | `long-comparands` | `82de7ac8350c` | publication | 4 (0) | 0.24 | 4.12 |
 | 13 | `poseidon-more` | `9a291eca1745` | publication | 6 (0) | 0.35 | 4.48 |
+| 14 | `conversion` (declared job 13, run because hours remained) | `8fd1a7da4c80` | publication | 2 (0) | 0.20 | 4.67 |
 
 ## Reproduce
 
