@@ -6,7 +6,7 @@ M42's shares on 7 of 18 cells within two points and on all 18 within 6.7; the pi
 and the 0.5% cost gate remain open (*What remains*).
 
 **Measured at:** the smoke check at `26319445`, local macOS debug build, narrow shapes. The M42
-rows at `e053ca4a`, `m34_matrix` built `--release --locked --features research-team-idle`, on the
+rows at `e053ca4a` (tag `measured/1953-stage-accounting`), `m34_matrix` built `--release --locked --features research-team-idle`, on the
 bench host (Threadripper PRO 5995WX) on unreserved CPUs beside other sessions at load 15–149,
 2026-12-15. Records: [`research/1953-stage-accounting/`](../../research/1953-stage-accounting/README.md).
 The [M42 study](m42-t-team-idle-count.md) remains the reference for occupancy.

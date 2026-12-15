@@ -2,7 +2,7 @@
 
 The finding is [`docs/research/live-team-accounting.md`](../../docs/research/live-team-accounting.md).
 
-**Measured at:** Zeebra `e053ca4a` (#1953's branch rebased on `main` at `b7ed49be`), `m34_matrix`
+**Measured at:** Zeebra `e053ca4a` (tag `measured/1953-stage-accounting`; #1953's branch rebased on `main` at `b7ed49be`), `m34_matrix`
 built `--release --locked --features research-team-idle` with `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`
 in a private target directory (SHA-256 `1b9dbfe659c60a4d…`; every record carries it in full).
 
