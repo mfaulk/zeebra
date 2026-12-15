@@ -46,6 +46,7 @@ enum Pass {
 fn on_workers<F: FiniteField>(
     pass: Pass,
     setting: ParallelForward,
+    fit: bool,
     backend: Backend,
     matrix: &mut SparseMatrix<F>,
     split: usize,
@@ -55,8 +56,20 @@ fn on_workers<F: FiniteField>(
 ) -> Option<concurrent::Report> {
     let lower = &matrix.rows()[split..];
     let lower_nonzeros = lower.iter().map(SparseRow::nonzeros).sum();
-    let (dispatch, mut config) =
-        parallel::gate::<F>(setting, backend, lower.len(), lower_nonzeros, allowance)?;
+    let workspace = match pass {
+        Pass::Sweep => concurrent::Workspace::Sweep,
+        Pass::Echelon => concurrent::Workspace::Reduce,
+    };
+    let fit = fit.then_some((workspace, matrix.num_columns()));
+    let (dispatch, mut config, fitted) = parallel::gate::<F>(
+        setting,
+        backend,
+        lower.len(),
+        lower_nonzeros,
+        allowance,
+        fit,
+    )?;
+    record.fitted_batches = record.fitted_batches.max(usize::from(fitted));
     config.measure_work = measure;
     let cancel = AtomicBool::new(false);
     let result = match pass {
@@ -112,7 +125,7 @@ fn on_workers<F: FiniteField>(
 /// [`candidate::finish`] keeps for the forward order. The sweep and the echelon of `D'` are charged
 /// to `stages.forward`, split as `stages.fl_sweep` and `stages.fl_echelon`, the candidate pass to
 /// `stages.backward`. `setting` may put either pass
-/// on workers, recorded in `record`.
+/// on workers, recorded in `record`; `fit` shrinks a pass's team to the workspace cap (#2155).
 ///
 /// # Errors
 /// The live entry count, reducer rows included, that crossed `allowance`.
@@ -120,6 +133,7 @@ fn on_workers<F: FiniteField>(
 pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     backend: Backend,
     setting: ParallelForward,
+    fit: bool,
     matrix: &mut MacaulayMatrix<N, F>,
     candidate_columns: &[bool],
     reduce: bool,
@@ -137,6 +151,7 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     let mut statistics = match on_workers(
         Pass::Sweep,
         setting,
+        fit,
         backend,
         matrix.matrix_mut(),
         split,
@@ -193,6 +208,7 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     let mut inner: EliminationStatistics = match on_workers(
         Pass::Echelon,
         setting,
+        fit,
         backend,
         &mut residual,
         0,

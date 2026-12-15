@@ -1,5 +1,8 @@
 //! One complete F4 call per process under a named batch order × forward-worker arm (#816).
 //!
+//! `ARM` is `ORDER/FORWARD`, with `ORDER` one of `forward` and `fl`, optionally suffixed `+fit` for
+//! `F4Reduction::fit_parallel_workers` (#2155).
+//!
 //! Every arm prints its basis digest, so a runner checks that the orders computed the same reduced
 //! basis; `max_live_nonzeros` is the peak a budget would be charged.
 use std::time::Instant;
@@ -17,6 +20,10 @@ use zeebra::{
 mod symbolic_team;
 
 fn options(batch_order: BatchOrder, forward: &str) -> F4Options {
+    options_fitted(batch_order, false, forward)
+}
+
+fn options_fitted(batch_order: BatchOrder, fit: bool, forward: &str) -> F4Options {
     let parallel_forward = match forward.split_once(':') {
         None if forward == "serial" => ParallelForward::Serial,
         Some(("auto", w)) => ParallelForward::Auto {
@@ -30,6 +37,7 @@ fn options(batch_order: BatchOrder, forward: &str) -> F4Options {
     (F4Options::conventional()).configured(|options| {
         options.reduction = F4Reduction {
             batch_order,
+            fit_parallel_workers: fit,
             ..F4Reduction::conventional()
         };
         options.parallel = F4Parallel {
@@ -59,12 +67,16 @@ fn run<const N: usize, F: FiniteField>(
         .map(|s| MultivariatePolynomial::parse(s, names).unwrap())
         .collect();
     let (batch_order, forward) = arm.split_once('/').expect("ARM is ORDER/FORWARD");
+    let (batch_order, fit) = match batch_order.strip_suffix("+fit") {
+        Some(order) => (order, true),
+        None => (batch_order, false),
+    };
     let batch_order = match batch_order {
         "forward" => BatchOrder::Forward,
         "fl" => BatchOrder::FaugereLachartre,
         _ => panic!("order: forward | fl"),
     };
-    let mut options = options(batch_order, forward);
+    let mut options = options_fitted(batch_order, fit, forward);
     if let Some(entries) = live_entries {
         options = options.with_live_entries::<F>(entries);
     }
@@ -118,6 +130,14 @@ fn run<const N: usize, F: FiniteField>(
             (
                 "parallel_fallbacks",
                 Json::size(statistics.parallel_forward.fallback_batches)
+            ),
+            (
+                "parallel_fitted",
+                Json::size(statistics.parallel_forward.fitted_batches)
+            ),
+            (
+                "elimination_ns",
+                Json::int(stages.elimination.as_nanos() as u64)
             ),
             (
                 "reserved_entries",

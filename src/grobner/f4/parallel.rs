@@ -26,8 +26,28 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Dense rows and publication slots across all workers; past it the batch stays serial.
+/// Dense rows and publication slots across all workers; past it the batch stays serial, or under
+/// `F4Reduction::fit_parallel_workers` takes fewer workers.
 const WORKSPACE_LIMIT: usize = 64 * 1024 * 1024;
+
+#[cfg(test)]
+thread_local! {
+    /// A test's stand-in for [`WORKSPACE_LIMIT`], so a small batch can cross it.
+    pub(crate) static TEST_WORKSPACE_LIMIT: std::cell::Cell<Option<usize>> =
+        const { std::cell::Cell::new(None) };
+}
+
+fn workspace_limit() -> usize {
+    #[cfg(test)]
+    if let Some(limit) = TEST_WORKSPACE_LIMIT.get() {
+        return limit;
+    }
+    WORKSPACE_LIMIT
+}
+
+/// Which workspace a pass is fitted against, and on how many columns, when
+/// `F4Reduction::fit_parallel_workers` is set.
+pub(crate) type Fit = Option<(concurrent::Workspace, usize)>;
 
 /// The reducer-block forward pass on workers, or `None` for the caller's serial kernel.
 ///
@@ -37,6 +57,7 @@ const WORKSPACE_LIMIT: usize = 64 * 1024 * 1024;
 /// (#1867), with the matrix untouched.
 pub(crate) fn forward<const N: usize, F: FiniteField>(
     setting: ParallelForward,
+    fit: bool,
     plan: BlockPlan,
     backend: Backend,
     matrix: &mut MacaulayMatrix<N, F>,
@@ -60,8 +81,9 @@ pub(crate) fn forward<const N: usize, F: FiniteField>(
         .fold((0, 0), |(rows, nonzeros), (_, row)| {
             (rows + 1, nonzeros + row.nonzeros())
         });
-    let (dispatch, mut config) =
-        gate::<F>(setting, backend, lower_rows, lower_nonzeros, allowance)?;
+    let fit = fit.then_some((concurrent::Workspace::Reduce, matrix.num_columns()));
+    let (dispatch, mut config, fitted) =
+        gate::<F>(setting, backend, lower_rows, lower_nonzeros, allowance, fit)?;
     config.measure_work = measure;
     let workers = config.workers;
     let split = matrix.partition_reducers_first();
@@ -90,6 +112,7 @@ pub(crate) fn forward<const N: usize, F: FiniteField>(
             *statistics = ParallelForwardStatistics {
                 batches: 1,
                 fallback_batches: 0,
+                fitted_batches: usize::from(fitted),
                 max_workers: workers,
                 lost_publications: report.failed_publications,
                 reserved_entries: report.peak_reserved_entries,
@@ -119,6 +142,7 @@ pub(crate) fn forward<const N: usize, F: FiniteField>(
             );
             *statistics = ParallelForwardStatistics {
                 fallback_batches: 1,
+                fitted_batches: usize::from(fitted),
                 ..Default::default()
             };
             let report = report.ok()?;
@@ -252,7 +276,7 @@ pub(crate) fn finish<F: FiniteField>(
         .fold((0, 0), |(rows, entries), row| {
             (rows + 1, entries + row.nonzeros())
         });
-    let (_, config) = gate::<F>(setting, backend, targets, entries, allowance)?;
+    let (_, config, _) = gate::<F>(setting, backend, targets, entries, allowance, None)?;
     let (visits, report) = super::candidate::finish_parallel(
         matrix,
         selected,
@@ -265,23 +289,31 @@ pub(crate) fn finish<F: FiniteField>(
 }
 
 /// The handle and configuration for a block of `lower_rows` rows and `lower_nonzeros` entries to
-/// go to workers, or `None` when the setting, the backend, the field or the gate keeps it serial.
+/// go to workers, and whether `fit` cut the team, or `None` when the setting, the backend, the
+/// field or the gate keeps it serial.
 ///
 /// Shared by the forward order and both passes of the Faugère–Lachartre order, so all three
 /// answer to one gate. `Forced { workers: 1 }` still takes the concurrent kernel: the one-thread
-/// control that separates algorithm from threading.
+/// control that separates algorithm from threading. Under `fit` the team shrinks to what the
+/// workspace cap admits on the pass's columns (#2155); a team cut to one is serial unless forced.
 pub(crate) fn gate<F: FiniteField>(
     setting: ParallelForward,
     backend: Backend,
     lower_rows: usize,
     lower_nonzeros: usize,
     allowance: usize,
-) -> Option<(concurrent::Dispatch<F>, concurrent::Config)> {
+    fit: Fit,
+) -> Option<(concurrent::Dispatch<F>, concurrent::Config, bool)> {
     if setting == ParallelForward::Serial || backend != Backend::Adaptive {
         return None;
     }
-    let workers = setting.workers(lower_rows, lower_nonzeros);
-    if workers <= 1 && !matches!(setting, ParallelForward::Forced { .. }) {
+    let asked = setting.workers(lower_rows, lower_nonzeros);
+    let workers = match fit {
+        Some((workspace, columns)) => workspace.fit::<F>(asked, columns, workspace_limit()),
+        None => asked,
+    };
+    let forced = matches!(setting, ParallelForward::Forced { .. });
+    if workers == 0 || (workers <= 1 && !forced) {
         return None;
     }
     let Kernel::Concurrent(dispatch) = select::<F>(
@@ -299,9 +331,10 @@ pub(crate) fn gate<F: FiniteField>(
             workers,
             schedule: concurrent::Schedule::Dynamic,
             max_entries: allowance,
-            max_workspace_bytes: WORKSPACE_LIMIT,
+            max_workspace_bytes: workspace_limit(),
             measure_work: false,
         },
+        workers < asked,
     ))
 }
 
@@ -547,6 +580,119 @@ mod tests {
         );
     }
 
+    /// Runs `body` with the workspace cap at `limit` on this thread.
+    fn with_limit<T>(limit: usize, body: impl FnOnce() -> T) -> T {
+        TEST_WORKSPACE_LIMIT.set(Some(limit));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
+        TEST_WORKSPACE_LIMIT.set(None);
+        result.unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    }
+
+    fn fitted(options: F4Options) -> F4Options {
+        F4Options {
+            reduction: F4Reduction {
+                fit_parallel_workers: true,
+                ..options.reduction
+            },
+            ..options
+        }
+    }
+
+    fn fl(options: F4Options) -> F4Options {
+        F4Options {
+            reduction: F4Reduction {
+                batch_order: crate::grobner::f4::BatchOrder::FaugereLachartre,
+                ..options.reduction
+            },
+            ..options
+        }
+    }
+
+    // A batch too wide for the whole team's workspace falls back to serial unless fitted, and
+    // fitted runs on the workers that fit, to the serial basis, in both batch orders, over a small
+    // prime, a 31-bit prime, Goldilocks and a 254-bit field (#2155).
+    #[test]
+    fn a_wide_batch_runs_on_the_workers_that_fit() {
+        fn check<F: FiniteField>() {
+            let system = katsura::<7, F>();
+            let order = MonomialOrder::GradedReverseLexicographic;
+            let (_, serial_statistics) = f4_reported(&system, order, &serial());
+            // The widest batch fits two workers, so it is cut and still dispatched when forced.
+            let limit = concurrent::Workspace::Reduce
+                .bytes::<F>(2, serial_statistics.max_matrix_columns)
+                .unwrap();
+            for options in [forced(16), fl(forced(16))] {
+                let off = with_limit(limit, || agree(&system, order, &options));
+                assert!(off.fallback_batches > 0, "{off:?}");
+                assert_eq!(off.fitted_batches, 0);
+                let on = with_limit(limit, || agree(&system, order, &fitted(options.clone())));
+                assert!(on.fitted_batches > 0, "{on:?}");
+                assert_eq!(on.fallback_batches, 0, "{on:?}");
+                // A Faugère–Lachartre batch with one pass refused and one dispatched counts in both.
+                assert!(on.batches >= off.batches, "{on:?} {off:?}");
+                assert!(on.max_workers <= 16 && on.workspace_bytes <= limit);
+            }
+        }
+        check::<Zp13>();
+        check::<Zp2147483647>();
+        check::<crate::fields::Zp18446744069414584321>();
+        check::<Bn254Fr>();
+    }
+
+    // Under `Auto` a batch fitted to a single worker stays on the serial kernel, and the basis is the serial one (#2155).
+    #[test]
+    fn auto_keeps_a_batch_fitted_to_one_worker_serial() {
+        let system = katsura::<7, Zp32003>();
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let auto = F4Options {
+            parallel: F4Parallel {
+                forward: ParallelForward::Auto { max_workers: 16 },
+                ..F4Parallel::default()
+            },
+            ..F4Options::conventional()
+        };
+        let statistics = with_limit(0, || agree(&system, order, &fitted(auto)));
+        assert_eq!(statistics, ParallelForwardStatistics::default());
+    }
+
+    // With fitting off, the cap and the dispatch are exactly as before: a refused batch is a fallback, never fitted (#2155).
+    #[test]
+    fn fitting_off_leaves_the_gate_unchanged() {
+        let (dispatch, config, cut) = gate::<Zp32003>(
+            ParallelForward::Forced { workers: 8 },
+            Backend::Adaptive,
+            100,
+            100_000,
+            usize::MAX,
+            None,
+        )
+        .unwrap();
+        let _ = dispatch;
+        assert_eq!(
+            (config.workers, config.max_workspace_bytes, cut),
+            (8, WORKSPACE_LIMIT, false)
+        );
+        let columns = 1 << 20;
+        let fit = Some((concurrent::Workspace::Sweep, columns));
+        let (_, config, cut) = with_limit(
+            concurrent::Workspace::Sweep
+                .bytes::<Zp32003>(3, columns)
+                .unwrap(),
+            || {
+                gate::<Zp32003>(
+                    ParallelForward::Forced { workers: 8 },
+                    Backend::Adaptive,
+                    100,
+                    100_000,
+                    usize::MAX,
+                    fit,
+                )
+            },
+        )
+        .unwrap();
+        assert_eq!((config.workers, cut), (3, true));
+    }
+
     // A batch the gate leaves serial is returned unpermuted, so declining costs no row movement.
     #[test]
     fn a_declined_batch_is_left_in_place() {
@@ -581,6 +727,7 @@ mod tests {
             let mut statistics = ParallelForwardStatistics::default();
             let outcome = forward(
                 ParallelForward::Auto { max_workers: 16 },
+                false,
                 BlockPlan::ReducersFirstBlock,
                 Backend::Adaptive,
                 &mut matrix,
