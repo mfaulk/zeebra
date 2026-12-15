@@ -238,6 +238,145 @@ fn replay<F: FiniteField>(matrix: &SparseMatrix<F>, split: usize, panel: usize) 
     out
 }
 
+/// The frozen sweep's split: rows, then products and wall of each phase.
+struct Sweep<F: FiniteField> {
+    /// The rows after the sweep, before the echelon.
+    swept: SparseMatrix<F>,
+    rows: Vec<SparseRow<F>>,
+    sweep_products: usize,
+    echelon_products: usize,
+    sweep_time: Duration,
+    echelon_time: Duration,
+    /// The echelon's own trajectory over the swept rows: what stays serial.
+    echelon: Vec<RowTrace>,
+}
+
+/// Rows `[split..]` cleared of every reducer-led column, each independently (the Faugère–Lachartre
+/// sweep), then echelonized in order against the pivots they claim. The rows are not the forward
+/// order's, but the pivot columns and [`canonical`] rows are.
+fn sweep_replay<F: FiniteField>(matrix: &SparseMatrix<F>, split: usize) -> Sweep<F> {
+    let columns = matrix.num_columns();
+    let mut rows: Vec<SparseRow<F>> = matrix.rows().to_vec();
+    let mut pivot_of: Vec<Option<usize>> = vec![None; columns];
+    for (index, row) in rows.iter().enumerate().take(split) {
+        if let Some(column) = row.leading_column() {
+            pivot_of[column] = Some(index);
+        }
+    }
+    let mut sweep_products = 0;
+    let clock = Instant::now();
+    let mut cells: Vec<F> = vec![F::zero(); columns];
+    for index in split..rows.len() {
+        let row = std::mem::take(&mut rows[index]);
+        for &(column, value) in row.entries() {
+            cells[column] = value;
+        }
+        let first = row.leading_column().unwrap_or(columns);
+        for column in first..columns {
+            let factor = cells[column];
+            if factor.is_zero() {
+                continue;
+            }
+            if let Some(pivot) = pivot_of[column] {
+                for &(c, v) in rows[pivot].entries() {
+                    cells[c] -= factor * v;
+                }
+                sweep_products += rows[pivot].nonzeros();
+            }
+        }
+        let mut entries = Vec::new();
+        for (column, cell) in cells.iter_mut().enumerate().skip(first) {
+            if !cell.is_zero() {
+                entries.push((column, *cell));
+                *cell = F::zero();
+            }
+        }
+        rows[index] = SparseRow::new(&entries);
+    }
+    let sweep_time = clock.elapsed();
+    let swept = SparseMatrix::new(columns, rows.clone());
+    let clock = Instant::now();
+    let echelon = replay(&swept, split, 1);
+    let echelon_time = clock.elapsed();
+    let echelon_products = echelon.traces.iter().map(RowTrace::products).sum();
+    debug_assert_eq!(
+        echelon
+            .traces
+            .iter()
+            .map(|t| t.frozen_products)
+            .sum::<usize>(),
+        0
+    );
+    Sweep {
+        swept,
+        rows: echelon.rows,
+        sweep_products,
+        echelon_products,
+        sweep_time,
+        echelon_time,
+        echelon: echelon.traces,
+    }
+}
+
+/// The lower block's reduced rows keyed by lead: each lower pivot row cleared of every other pivot
+/// column, reducer and lower alike. Unique for the row space, so two eliminations that agree here
+/// hand F4 the same candidates. Also the products that reduction costs.
+fn canonical<F: FiniteField>(
+    rows: &[SparseRow<F>],
+    split: usize,
+    columns: usize,
+) -> (Vec<SparseRow<F>>, usize) {
+    let mut pivot_of: Vec<Option<usize>> = vec![None; columns];
+    for (index, row) in rows.iter().enumerate() {
+        if let Some(column) = row.leading_column() {
+            assert!(
+                pivot_of[column].replace(index).is_none(),
+                "two rows lead {column}"
+            );
+        }
+    }
+    let mut reduced: Vec<SparseRow<F>> = rows.to_vec();
+    let mut lower: Vec<usize> = (split..rows.len())
+        .filter(|&i| !rows[i].is_zero())
+        .collect();
+    lower.sort_by_key(|&i| std::cmp::Reverse(rows[i].leading_column()));
+    let mut cells: Vec<F> = vec![F::zero(); columns];
+    let mut products = 0;
+    for index in lower {
+        let lead = reduced[index].leading_column().unwrap();
+        let inverse = reduced[index].leading_coefficient().unwrap().inverse();
+        for &(column, value) in reduced[index].entries() {
+            cells[column] = value * inverse;
+        }
+        for column in lead + 1..columns {
+            let factor = cells[column];
+            if factor.is_zero() {
+                continue;
+            }
+            if let Some(pivot) = pivot_of[column] {
+                for &(c, v) in reduced[pivot].entries() {
+                    cells[c] -= factor * v;
+                }
+                products += reduced[pivot].nonzeros();
+            }
+        }
+        let mut entries = Vec::new();
+        for (column, cell) in cells.iter_mut().enumerate().skip(lead) {
+            if !cell.is_zero() {
+                entries.push((column, *cell));
+                *cell = F::zero();
+            }
+        }
+        reduced[index] = SparseRow::new(&entries);
+    }
+    let mut out: Vec<SparseRow<F>> = reduced
+        .drain(split..)
+        .filter(|row| !row.is_zero())
+        .collect();
+    out.sort_by_key(SparseRow::leading_column);
+    (out, products)
+}
+
 /// The dependency map of one batch's serial trajectory, from [`replay`] at panel width 1.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct DependencyMap {
@@ -440,6 +579,41 @@ struct Totals {
     gate_refused: usize,
     /// Per panel width: phase A products, phase B products, phase A time, phase B time, barriers.
     panels: Vec<(usize, usize, Duration, Duration, usize)>,
+    /// Sweep products, echelon products, their walls, the backward products after the forward
+    /// order and after the sweep, the echelon's deepest chain and summed critical products.
+    sweep: (usize, usize, Duration, Duration, usize, usize, usize, usize),
+}
+
+fn sweep_json<F: FiniteField>(
+    sweep: &Sweep<F>,
+    echelon: &DependencyMap,
+    forward_backward: usize,
+    sweep_backward: usize,
+) -> Json {
+    Json::object([
+        ("sweep_products", Json::size(sweep.sweep_products)),
+        ("echelon_products", Json::size(sweep.echelon_products)),
+        (
+            "sweep_share",
+            share(
+                sweep.sweep_products,
+                sweep.sweep_products + sweep.echelon_products,
+            ),
+        ),
+        ("sweep_ms", ms(sweep.sweep_time)),
+        ("echelon_ms", ms(sweep.echelon_time)),
+        ("forward_backward_products", Json::size(forward_backward)),
+        ("sweep_backward_products", Json::size(sweep_backward)),
+        ("echelon_depth", Json::size(echelon.depth)),
+        (
+            "echelon_critical_products",
+            Json::size(echelon.critical_products),
+        ),
+        (
+            "echelon_independent_rows",
+            Json::size(echelon.independent_rows),
+        ),
+    ])
 }
 
 struct Census<W: Write> {
@@ -464,6 +638,15 @@ impl<W: Write> Census<W> {
             "batch {batch}: serial replay differs"
         );
         let map = DependencyMap::of(&serial.traces, split);
+        let columns = matrix.num_columns();
+        let sweep = sweep_replay(matrix, split);
+        let (forward_reduced, forward_backward) = canonical(expected.rows(), split, columns);
+        let (sweep_reduced, sweep_backward) = canonical(&sweep.rows, split, columns);
+        assert_eq!(
+            forward_reduced, sweep_reduced,
+            "batch {batch}: the sweep's reduced rows differ"
+        );
+        let echelon_map = DependencyMap::of(&sweep.echelon, split);
         let reducer_rank = matrix.rows()[..split]
             .iter()
             .filter(|r| !r.is_zero())
@@ -483,7 +666,6 @@ impl<W: Write> Census<W> {
         #[cfg(not(feature = "research-work"))]
         let traced_time = Duration::ZERO;
 
-        let columns = matrix.num_columns();
         let (workers, workspace, refused) = gate_model::<F>(
             self.settings.workers,
             map.lower_rows,
@@ -569,10 +751,23 @@ impl<W: Write> Census<W> {
                 ("gate_workspace_bytes", Json::size(workspace)),
                 ("gate_refused", Json::Bool(refused)),
                 ("panels", Json::Array(panels)),
+                (
+                    "sweep",
+                    sweep_json(&sweep, &echelon_map, forward_backward, sweep_backward),
+                ),
             ]);
             println!("{}", line.to_json().replace('\n', ""));
         }
         accumulate(&mut self.totals.map, &map);
+        let t = &mut self.totals.sweep;
+        t.0 += sweep.sweep_products;
+        t.1 += sweep.echelon_products;
+        t.2 += sweep.sweep_time;
+        t.3 += sweep.echelon_time;
+        t.4 += forward_backward;
+        t.5 += sweep_backward;
+        t.6 = t.6.max(echelon_map.depth);
+        t.7 += echelon_map.critical_products;
         self.totals.shipped += shipped_time;
         self.totals.traced += traced_time;
     }
@@ -814,6 +1009,20 @@ fn run<const N: usize, F: FiniteField>(
         ("gate_model_refused", Json::size(totals.gate_refused)),
         ("gate_run", gate.unwrap_or(Json::Null)),
         ("panels", Json::Array(panels)),
+        ("sweep", {
+            let (a, b, ta, tb, fb, sb, depth, critical) = totals.sweep;
+            Json::object([
+                ("sweep_products", Json::size(a)),
+                ("echelon_products", Json::size(b)),
+                ("sweep_share", share(a, a + b)),
+                ("sweep_ms", ms(ta)),
+                ("echelon_ms", ms(tb)),
+                ("forward_backward_products", Json::size(fb)),
+                ("sweep_backward_products", Json::size(sb)),
+                ("echelon_depth", Json::size(depth)),
+                ("echelon_critical_products", Json::size(critical)),
+            ])
+        }),
     ]);
     println!("{}", line.to_json().replace('\n', ""));
 }
@@ -895,10 +1104,12 @@ mod tests {
             rows.push(row(&entries));
         }
         for _ in 0..lower {
-            let entries: Vec<(usize, u64)> = (0..columns)
-                .filter(|_| next() % 3 == 0)
-                .map(|column| (column, next() % 1000 + 1))
-                .collect();
+            let mut entries: Vec<(usize, u64)> = Vec::new();
+            for column in 0..columns {
+                if next() % 3 == 0 {
+                    entries.push((column, next() % 1000 + 1));
+                }
+            }
             rows.push(row(&entries));
         }
         SparseMatrix::new(columns, rows)
@@ -968,6 +1179,24 @@ mod tests {
             assert_eq!(
                 whole.parallel_products + whole.serial_products,
                 map.frozen_products + map.new_products
+            );
+        }
+    }
+
+    /// The sweep matches the library's sweep, and leaves the forward order's pivots and reduced rows.
+    #[test]
+    fn sweep_matches_the_library_and_the_forward_reduced_rows() {
+        for seed in 40..52 {
+            let m = matrix(seed, 14, 36, 44);
+            let sweep = sweep_replay(&m, 14);
+            let mut library = m.clone();
+            zeebra::linalg::echelon::sweep_rows_against_pivots(&mut library, 14, usize::MAX)
+                .unwrap();
+            assert_eq!(sweep.swept, library, "seed {seed}");
+            assert_eq!(
+                canonical(reference(&m, 14).rows(), 14, 44).0,
+                canonical(&sweep.rows, 14, 44).0,
+                "seed {seed}"
             );
         }
     }
