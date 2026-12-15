@@ -273,10 +273,10 @@
 //!
 //! After the call (#2152) the reply clocks the digest (`digest_ns`, with `digest_peak_rss_bytes`
 //! read after it) and the basis' drop (`teardown_ns`) on their own, and `post_call_ns` is the wall
-//! from the call's return to the reply. `--digest streamed` hashes the same bytes in the same order
-//! without rendering the whole basis at once: windows of each element's text order it, on
-//! `--workers` threads, and `digest_scratch_bytes` is the most it held. `--digest resident`, the
-//! default, renders every element first, as before.
+//! from the call's return to the reply. `--digest streamed`, the default since #2133, hashes the
+//! same bytes in the same order without rendering the whole basis at once: windows of each
+//! element's text order it, on `--workers` threads, and `digest_scratch_bytes` is the most it held.
+//! `--digest resident` renders every element first, as before #2133.
 
 #[path = "support/streamed_digest.rs"]
 mod streamed_digest;
@@ -426,8 +426,8 @@ struct Args {
     sketch_min_reuse: Option<u32>,
     sketch_sample: Option<u32>,
     column_basis: bool,
-    /// `--digest streamed` (#2152): the digest hashed in byte order from windows, holding no
-    /// rendering of the whole basis; `false` keeps the resident digest.
+    /// `--digest streamed` (#2152, the default since #2133): the digest hashed in byte order from
+    /// windows, holding no rendering of the whole basis; `false` is `--digest resident`.
     streamed_digest: bool,
     /// `--id-terms` or `--no-id-terms`; `None` keeps the library defaults.
     id_terms: Option<bool>,
@@ -574,7 +574,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         sketch_min_reuse: None,
         sketch_sample: None,
         column_basis: false,
-        streamed_digest: false,
+        streamed_digest: true,
         id_terms: None,
         shared_coefficients: None,
         packed_keys: false,
