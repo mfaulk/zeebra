@@ -1,7 +1,0 @@
-coverage rc=0 263s ::      Summary [   7.169s] 403 tests run: 403 passed, 4022 skipped 
-live-lib rc=100 656s ::     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4413 filtered out; finished in 0.34s     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4413 filtered out; finished in 223.43s      Summary [ 223.448s] 11 tests run: 4 passed, 7 failed, 4403 skipped 
-live-integration rc=0 1219s :: test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 978.88s 
-examples rc=0 561s :: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 59 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s 
-optimized rc=0 246s ::      Summary [  12.720s] 4697 tests run: 4697 passed, 52 skipped 
-equality-corpus rc=0 29s ::      Summary [  28.513s] 1 test run: 1 passed, 4413 skipped 
-done

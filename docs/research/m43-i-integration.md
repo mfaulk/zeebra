@@ -1,8 +1,14 @@
 # M43 I: the integration read on the final tree (#1911)
 
-**Verdict:** pending. This is the declaration (§1), committed before any attempt; the read
-follows in §2 onward.
-**Status:** M43 package I, declared 2026-12-14.
+**Verdict:** reference. At 32 workers against 32 the final tree is 0.592 and 0.491 of grobx on
+the two planted MQ-20 rows, nine pairs, and 1.00 and 0.93 of the grobx cells package A read at
+Z0 (amendment A1): *level at 32* is met on both readings. The remainder at 32 workers is 0.181
+and 0.179 of Z0's: *remainder halved* is met. 32 ÷ 8 is 0.325–0.508 on six workstation rows
+and **0.732 on bilinear 4×12**: *workers pay at 32* is missed on that row alone. All 48 guard
+cells and the four one-worker panel cells hold within 1.02 of Z0, 32 rows return Z0's digest,
+and L's memory cell is 1.006 of Z0 by median (1.117 on its largest attempt). 4.67 of 6 hours,
+591 attempts, none flagged. The milestone report is `MILESTONE-PARALLEL-FRONTIER.md` §13.
+**Status:** M43 package I, declared and read 2026-12-14 (20:11–01:56 UTC), written 2026-12-15.
 **Measured at:** Zeebra `6c1e9ad320050b28d8c00c7682b6c6ad2376efe7` (`main` after the L, K and R
 flips; tag `measured/1911-final`), `--release`, `m34_matrix` SHA-256 `55c3a0ab…`, beside Z0
 `9b61b171` (tag `measured/1908-z0`, `m34_matrix` SHA-256 `61f7bcd6…`); grobx 0.202.1 `0ac297af`,
@@ -223,3 +229,147 @@ M40's 24 guard rows, final ÷ Z0, three pairs a cell (jobs 8 and 9; `tables.md` 
 - **At 8 workers every row is faster than at Z0**, by up to 1.86× (Chandrasekhar-14 at
   BabyBear, 0.537): K's team for the pair loop reaches the guard rows too.
 - No guard cell's peak is over 1.02 of Z0's on its largest attempt.
+
+### 2.5 The panel at 32 workers over 8 (S32)
+
+Paired by repetition inside one job (`tables.md` §2), three pairs a cell unless marked; `¹` is
+one read a cell, median over median. Below 0.60 is the tier *workers pay at 32*.
+
+| Row | Final tree | Z0 | grobx | msolve |
+|---|---|---|---|---|
+| planted MQ-20, 2³¹ − 1 | 0.394 [0.387, 0.399] | 0.519 | 0.902 | 1.283 |
+| planted MQ-20, GF(31) | 0.414 [0.414, 0.417] | 0.346 | 1.212 | 0.577 |
+| MQ-14, BabyBear | 0.392 [0.388, 0.395] | 0.408 | 3.084 | not read (A: 32 ÷ 16 0.83¹) |
+| MQ-13, Goldilocks | 0.325 [0.324, 0.331] | 0.328 | 0.842 | refused |
+| MinRank d=3 q=8, GF(32003) | 0.508 [0.505, 0.517] | 0.304 | 5.165 | 0.449¹ |
+| bilinear 4×12, BabyBear | **0.732 [0.728, 0.732]** | 0.807 | 1.244¹ | 0.682 |
+| Poseidon2 R_P = 3, Goldilocks | 0.369 [0.360, 0.374] | 0.357¹ | 0.796¹ | refused |
+
+- **Six of seven rows are inside 0.60; bilinear 4×12 is not**, at 0.732, from Z0's 0.807 in the
+  same job. K's team moves it; nothing else of the milestone reaches it (M built nothing).
+- **The two rows of L's lane read a higher S32 than at Z0 because their 8-worker call fell
+  more than their 32-worker call**: MinRank's 8-worker call is 0.281 of Z0's and its 32-worker
+  call 0.476. A smaller ratio here is not a faster row.
+- grobx is slower at 32 workers than at 8 on MQ-14 (3.08), MinRank (5.17), bilinear (1.24) and
+  planted MQ-20 at GF(31) (1.21); msolve on planted MQ-20 at 2³¹ − 1 (1.28).
+
+### 2.6 W at 32 against 32
+
+The final tree's call over the comparand's own clock at the same worker count; below 1 Zeebra
+is faster. Paired inside one job (`tables.md` §3) where both arms ran in it; `¹` divides medians
+of two jobs of this session (job 12's single comparand reads). The last column is A1's second
+reading: the final tree's median over package A's comparand median at Z0 (`m43-a-z0.md` §3).
+
+| Row | Comparand | At 8 | **At 32** | Z0 at 32 | Final at 32 ÷ A's cell |
+|---|---|--:|--:|--:|--:|
+| planted MQ-20, 2³¹ − 1 | grobx | 1.369 | **0.590** [0.579, 0.618] (12) | 0.959 | 1.00 |
+| | msolve | 0.674 | **0.208** | 0.338 | 0.21 |
+| planted MQ-20, GF(31) | grobx | 1.475 | **0.497** [0.485, 0.524] (12) | 1.850 | 0.93 |
+| | msolve | 0.587 | **0.420** | 1.566 | 0.41 |
+| MQ-14, BabyBear | grobx | 1.596 | **0.201** | 0.217 | 0.19 |
+| MQ-13, Goldilocks | grobx | 0.403 | **0.156** | 0.158 | 0.16 |
+| MinRank d=3 q=8 | grobx | 1.185 | **0.118** | 0.249 | 0.12 |
+| | msolve | 0.075¹ | **0.085¹** | – | 0.09 |
+| bilinear 4×12 | grobx | 0.145¹ | **0.085¹** | – | 0.08 |
+| | msolve | 1.117 | **1.201** [1.101, 1.203] | 1.611 | 1.18 |
+| Poseidon2 R_P = 3 | grobx | 0.662 (one pair) | **0.308 (one pair)** | 0.303 | 0.30 |
+| held-out planted MQ-20, GF(31) | grobx | – | **0.497** [0.437, 0.520] (9) | 1.846 | not read at Z0 |
+
+- **Zeebra is ahead at 32 against 32 on every cell but one**: bilinear 4×12 against msolve,
+  1.201 (Z0 1.611). msolve's 32-worker cells here are within 2% of package A's on all four rows
+  read in both sessions; grobx's are not on the planted rows (§2.1, #2139).
+- **At 8 workers Zeebra is still behind grobx on four rows** (1.19–1.60) and behind msolve on
+  bilinear (1.12). The 32-worker lead on MQ-14, MinRank and bilinear is grobx losing time past
+  8 workers, not Zeebra gaining on it.
+- **Fastest against fastest** (`tables.md` §3, last column): 0.59 and 0.61 against grobx on the
+  planted rows, 0.63 on MQ-14, 0.60 on MinRank; 0.27 and 0.42 against msolve on the planted
+  rows; 1.20 against msolve on bilinear.
+
+### 2.7 One worker
+
+Job 10, single reads, final ÷ Z0: 0.997 (planted MQ-20 at 2³¹ − 1), 1.005 (MQ-14), 0.999 (MQ-13)
+and 0.989 (bilinear). These are the four one-worker panel cells of the guards (1.02): all hold.
+The two rows the lane reaches read 82.3 s (planted MQ-20 at GF(31)) and 91.1 s (MinRank d=3
+q=8), against Z0's 379.1 s and 438.2 s in package A's single reads; L's gate read them at 0.218
+and 0.210 on three pairs.
+
+### 2.8 Poseidon2 R_P = 3 at Goldilocks
+
+Jobs 11 and 13 (`poseidon`, `poseidon-more`), publication mode, the default route
+(`SparseHighDegree`) on both binaries. The final tree's cells are three reads across the two
+jobs; Z0's and grobx's are one read in job 11, as declared (§1.2).
+
+| Arm | 8 | 16 | 32 | 32 ÷ 8 |
+|---|--:|--:|--:|---|
+| final tree | 303.5 | 169.2 | 111.8 | 0.369 [0.360, 0.374] (3) |
+| Z0 | 309.1¹ | 170.7¹ | 110.3¹ | 0.357¹ |
+| grobx | 457.1¹ | – | 363.7¹ | 0.796¹ |
+
+- **Final ÷ Z0 at 32 workers is 1.014 on its one pair**, under the 1.02 bound and not separated
+  from it; the three final reads (111.3, 111.8, 113.6 s) over Z0's one read are 1.010–1.030.
+  At 8 and 16 workers: 0.979 and 0.991. No flip of the milestone changes this row's route.
+- **Against grobx**: 0.308 at 32 workers and 0.662 at 8, one pair each; over package A's grobx
+  cell at Z0 (368.1 s), 0.304.
+
+### 2.9 Conversion at D = 16,807
+
+Declared job 13, run because 1.5 hours remained after job 12 (§1.4). The point task on
+`pt-poseidon2-rf2-rp3-s0@goldilocks`, the final tree only, one read a cell: **377.0 s at 16
+workers and 325.4 s at 32** (32 ÷ 16 0.863), 7.6 GiB, one digest at both counts, the
+default `SparseHighDegree` route. M42's F read the same row at 388.1 s and 326.5 s (M42
+§13.3); no package of M43 changed the conversion, and the row reads as it did. V's gate
+(0.75 of the 16-worker conversion time) is V's to score and was missed there (0.986).
+
+### 2.10 Digests
+
+32 rows returned a digest, and each returned one digest from every arm, count and repetition
+(`tables.md` §8): the final tree's equals Z0's on every row, and grobx's equals both on the
+seven panel rows and the held-out seed. msolve reports none.
+
+## 3. The tiers and gates
+
+| Tier or gate | Rule (§1.3) | Read | Status |
+|---|---|---|---|
+| **Level at 32** | final ÷ grobx at most 1.25 on both planted rows, on both of A1's readings; no panel row over 1.02 of Z0 at 32 | 0.592 and 0.491 paired; 1.00 and 0.93 against A's cells; final ÷ Z0 at 32: 0.270–0.995 on six rows, 1.014 (one pair) on Poseidon2 | **met**, on both of A1's readings |
+| **Remainder halved** | at most 0.50 of Z0's on both planted rows | 0.181 and 0.179 | **met** |
+| **Workers pay at 32** | 32 ÷ 8 at most 0.60 on all seven rows | 0.325–0.508 on six; bilinear 4×12 **0.732** | **missed**, on bilinear 4×12 alone |
+| **Guards** (1.02) | every cell's paired median | 48 of 48 guard cells (largest 1.005) and the four one-worker panel cells (0.989–1.005) | **hold** |
+| **Memory gate** (1.10) | median of the paired peak ratios, every cell with both binaries | largest 1.045 (planted MQ-20 at 2³¹ − 1, 8 workers); guards within 1.007 | **holds** |
+| **L's 8-worker cell** | by median, nine pairs | 1.006; largest attempt 1.117 | **inside the gate by median**; no owner-action issue |
+| **Digests** | the final tree's equals Z0's on every row | 32 of 32 rows | **hold** |
+
+The frontier tiers are counted from package F's table in the milestone report (§13.7) and
+not here.
+
+## 4. Budget
+
+Child wall of every attempt, charged whether it completes or not (`research/1911-integration/README.md`).
+
+| # | Job | Id | Mode | Attempts (flagged) | Child wall (h) | Total (h) |
+|--:|---|---|---|--:|--:|--:|
+| 1 | `level` | `89ea8e592851` | publication | 54 (0) | 0.17 | 0.17 |
+| 2 | `stages` | `a027fd7a1b91` | publication | 12 (0) | 0.04 | 0.21 |
+| 3 | `grobx-mode` (A1) | `26fdca12b8a0` | dev | 6 (0) | 0.02 | 0.23 |
+| 4 | `l-memory` | `2979722ad821` | publication | 18 (0) | 0.17 | 0.41 |
+| 5 | `level-heldout` | `6d77c1630052` | publication | 27 (0) | 0.09 | 0.50 |
+| 6 | `panel-mq` | `8804429aa40c` | publication | 108 (0) | 1.10 | 1.60 |
+| 7 | `panel-structured` | `765c3832c06e` | publication | 48 (0) | 0.57 | 2.17 |
+| 8 | `guard-e31` | `883e0d8c37cb` | publication | 156 (0) | 0.46 | 2.62 |
+| 9 | `guard-e64` | `0b3be4d89b90` | publication | 132 (0) | 0.26 | 2.89 |
+| 10 | `w1` | `90152a532f94` | publication | 10 (0) | 0.41 | 3.29 |
+| 11 | `poseidon` | `e90b399e9146` | publication | 8 (0) | 0.59 | 3.89 |
+| 12 | `long-comparands` | `82de7ac8350c` | publication | 4 (0) | 0.24 | 4.12 |
+| 13 | `poseidon-more` | `9a291eca1745` | publication | 6 (0) | 0.35 | 4.48 |
+| 14 | `conversion` | `8fd1a7da4c80` | publication | 2 (0) | 0.20 | 4.67 |
+
+**4.67 of 6 hours**, 591 attempts, none flagged; the 2-hour reserve was not drawn. The reservation of CCDs 1–4 ran from 20:11 to 01:56 UTC and was released with no job queued. Run order differs from §1.2's numbering after job 2: A1's diagnostic ran third.
+
+## 5. What this read does not say
+
+- **Three pairs a cell** on the panel, the remainder and the guards; one read at one worker,
+  on Poseidon2's Z0 arm and on the comparand cells of job 12. Only the level rows and L's cell
+  have nine.
+- **The paired W against grobx at 32 workers measures grobx's unstable cell as much as
+  Zeebra** (§2.1). The tier is scored on the less favourable reading.
+- **Not read**, by declaration (§1.4): M42's P rows, the conversion rows, 56 workers, msolve on
+  MQ-14, Poseidon2 at one worker, the regret table and the frontier.

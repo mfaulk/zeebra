@@ -26,6 +26,24 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M43**, [the parallel frontier](../MILESTONE-PARALLEL-FRONTIER.md#13-integration-report-1911),
+  reported as *remainder halved* and *level at 32*: the small-prime lane, a team for the
+  signature pair loop and the `sparse_cubic_linear` route on by default (measured at `6c1e9ad3`
+  beside the milestone's frozen baseline `9b61b171`, bench host, `--release`, publication mode
+  on reserved cores; grobx 0.202.1 and msolve 0.11.0 in the same jobs; nine pairs on the level
+  rows, three elsewhere):
+  - Planted MQ-20 at 32 workers against grobx at 32: 1.00 at 2³¹ − 1 and 0.93 at GF(31) of the
+    grobx cells read at the baseline, from 1.67 and 3.57 (0.59 and 0.49 against grobx's slower
+    cells in the same session, #2139). The one-thread remainder of the call is 0.18 of the
+    baseline's on both rows.
+  - 32 workers take 0.33–0.51 of the 8-worker time on six workstation rows and 0.73 on bilinear
+    4×12, where msolve leads at 32 workers by 1.20.
+  - The frontier: planted MQ-22 at 2³¹ − 1, planted MQ-24 at GF(31) and MinRank d=2 q = 11
+    complete for Zeebra, grobx and msolve alike (single attempts at `b49e7e85`, 4-hour tier);
+    Poseidon2 R_P = 4 and bilinear 9×9 stop at the wall for Zeebra and for the comparand that
+    ran them. No rung separates the engines.
+  - On M40's 24 guard rows at 1 and 8 workers the final tree is 0.537–1.005 of the baseline,
+    with the same bases.
 - **M42**, [solving at scale](../MILESTONE-SOLVING-AT-SCALE.md#13-integration-report-1807),
   reported as *rules*: three routing rules and a team of sixteen for the Wiedemann route adopted
   (measured at `73c40399` beside the milestone's frozen baseline `610eb940`, bench host,
