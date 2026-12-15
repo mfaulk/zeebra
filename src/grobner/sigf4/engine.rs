@@ -2164,15 +2164,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .claim_peak_scratch_bytes
                 .max(scratch + LaneBand::<F>::bytes(ncols));
         }
-        // #2147's trace of this pass, when `ZEEBRA_PIVOT_GROUPS_X` asks for it.
-        #[cfg(feature = "research-pivot-groups")]
-        let mut groups = super::pivot_groups::x_variables().map(|x| {
-            (
-                x,
-                super::pivot_groups::Trace::<Signature<N>>::new(),
-                Instant::now(),
-            )
-        });
         let mut next = 0;
         loop {
             let from_targets = match (targets.get(next), promoted.last()) {
@@ -2309,17 +2300,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 Some(Verdict::Zero) => &[],
                 _ => &entries,
             };
-            #[cfg(feature = "research-pivot-groups")]
-            if let Some((x, trace, _)) = groups.as_mut() {
-                let class = super::pivot_groups::class_of(t.mono.exponents(), *x);
-                trace.start(&t, class, !from_targets);
-            }
             let (mut out, mut later) = workspace.reduce_pivots(unreduced, |c| {
                 let pivot = if let Some(pivot) = block.admissible_pivot(c, &t) {
-                    #[cfg(feature = "research-pivot-groups")]
-                    if let Some((_, trace, _)) = groups.as_mut() {
-                        trace.reducer(pivot.products());
-                    }
                     Some(pivot)
                 } else if target_at[c] != NONE {
                     let (s, _, entries, _) = &finals[target_at[c] as usize];
@@ -2335,16 +2317,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     {
                         cascaded = true;
                     }
-                    #[cfg(feature = "research-pivot-groups")]
-                    if let Some((_, trace, _)) = groups.as_mut() {
-                        trace.earlier(target_at[c], pivot.products());
-                    }
                     Some(pivot)
                 } else {
-                    #[cfg(feature = "research-pivot-groups")]
-                    if let Some((_, trace, _)) = groups.as_mut() {
-                        trace.unowned();
-                    }
                     None
                 };
                 pivot
@@ -2412,10 +2386,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     promoted.insert(at, (s, r));
                     self.stats.targets += 1;
                     self.stats.promoted_reducers += 1;
-                    #[cfg(feature = "research-pivot-groups")]
-                    if let Some((_, trace, _)) = groups.as_mut() {
-                        trace.promote(s);
-                    }
                 }
             }
             let out_lane = if kind == Kind::Element {
@@ -2433,31 +2403,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
             final_lanes.push(out_lane);
             finals.push((t, kind, out, earlier + later));
-            #[cfg(feature = "research-pivot-groups")]
-            if let Some((_, trace, _)) = groups.as_mut() {
-                trace.end(kind);
-            }
             if let (Some(k), Some(band)) = (swept_place, band.as_mut()) {
                 band.finals[k] = finals.len() - 1;
             }
-        }
-        #[cfg(feature = "research-pivot-groups")]
-        if let Some((_, trace, began)) = groups {
-            let head = format!(
-                "\"batch\":{},\"degree\":{},\"phase_a\":{},\"team\":{},\"targets\":{},\
-                 \"reducers\":{},\"columns\":{},\"lane\":{},\"loop_ns\":{}",
-                self.stats.batches,
-                targets[0].0.degree(),
-                phase_a,
-                self.team,
-                targets.len(),
-                reducer_count,
-                ncols,
-                block.lane.is_some(),
-                began.elapsed().as_nanos()
-            );
-            let summary = super::pivot_groups::summarize(&trace.rows, &[8, 32]);
-            eprintln!("pivot-groups {}", summary.to_json(&head));
         }
         #[cfg(feature = "research-run-test")]
         if let Some(census) = run_census {
@@ -2647,8 +2595,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         if band {
             self.stats.band_rows += targets.len();
         }
-        #[cfg(feature = "research-pivot-groups")]
-        let job_band = job.band;
         let done = match F::run_concurrent(job) {
             Ok(done) => done,
             Err(job) => job.serial(),
@@ -2737,25 +2683,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }
                 _ => self.stats.claim_discarded_products += products,
             }
-        }
-        #[cfg(feature = "research-pivot-groups")]
-        if super::pivot_groups::x_variables().is_some() {
-            eprintln!(
-                "pivot-groups-claim {{\"batch\":{},\"degree\":{},\"targets\":{},\"workers\":{},\
-                 \"band\":{},\"lane\":{},\"phase_a_ns\":{},\"cascade_ns\":{},\"products\":{},\
-                 \"kept\":{},\"fallback\":{}}}",
-                self.stats.batches,
-                targets[0].0.degree(),
-                targets.len(),
-                self.team.max(1),
-                job_band,
-                block.lane.is_some(),
-                report.phase_a.as_nanos(),
-                report.cascade.as_nanos(),
-                report.outcomes.iter().map(|o| o.products).sum::<u64>(),
-                !kept.is_empty(),
-                promotes,
-            );
         }
         if promotes {
             self.stats.claim_promotion_fallbacks += 1;
