@@ -569,9 +569,12 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     let mut basis_terms: usize = term_counts.iter().sum();
 
     let mut criteria_counts = CriterionCounts::default();
+    // #1939: at 32 variables or fewer a lead is short already, and the sparse update measured
+    // slower on Cyclic-7.
+    let sparse_leads = options.pairs.sparse_leads && N > 32;
     let mut pending = match resume {
         None => PairQueue::scheduled_in(options.pairs.schedule, order)
-            .with_sparse_leads(options.pairs.sparse_leads)
+            .with_sparse_leads(sparse_leads)
             .seeded_with(
                 &leads,
                 &term_counts,
@@ -590,7 +593,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 &checkpoint.handled,
                 checkpoint.track_handled,
             )
-            .with_sparse_leads(options.pairs.sparse_leads)
+            .with_sparse_leads(sparse_leads)
         }
     };
     let mut cache = ReducerCache::new(options.reduction.reducer_cache);

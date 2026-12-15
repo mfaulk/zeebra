@@ -590,7 +590,8 @@ fn test_the_reducer_support_mask_keeps_the_basis() {
 }
 
 /// #1939: `F4Pairs::sparse_leads` returns the same reduced basis, reduces the same pairs and
-/// discards the same ones by every criterion, on narrow and wide systems over three fields.
+/// discards the same ones by every criterion, on narrow and wide systems over three fields, and
+/// changes the update only above 32 variables.
 #[test]
 fn test_sparse_pair_leads_keep_the_basis_and_the_pairs() {
     use crate::{
@@ -619,10 +620,14 @@ fn test_sparse_pair_leads_keep_the_basis_and_the_pairs() {
             on_stats.pair_update.pairs_inserted, off_stats.pair_update.pairs_inserted,
             "{name}"
         );
-        assert_eq!(
-            on_stats.pair_update.lcms, on_stats.pair_update.pairs_inserted,
-            "{name}"
-        );
+        // Above 32 variables the update forms a full-width lcm only for a stored pair; at 32 or
+        // fewer the option is inert and the update forms one per older element, as without it.
+        let expected = if N > 32 {
+            on_stats.pair_update.pairs_inserted
+        } else {
+            off_stats.pair_update.lcms
+        };
+        assert_eq!(on_stats.pair_update.lcms, expected, "{name}");
     }
 
     agree(&katsura::<5, Zp2147483647>(), "katsura-5 mod 2^31-1");
