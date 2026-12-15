@@ -1,14 +1,16 @@
 //! #2149 and #2150: what a batch's elimination repeats, and what removing it would cost.
 //!
 //! cargo run --release --example elimination_reuse_replay -- \
-//!     (--catalog FILE --id ID | --mq N | --bilinear XxY [--plain]) [--max-batches K] [--batches]
+//!     (--catalog FILE --id ID | --mq N | --mq-sig N | --bilinear XxY) [--plain]
+//!     [--max-batches K] [--batches]
 //!
 //! `--catalog` reads a Goldilocks `corpus-instance-v1` record (`tools/permutation_corpus.py
 //! catalog`) and runs conventional F4 as #2146's `pivot_dependency_map` does; `--mq N` is planted
 //! dense MQ-N with 2N equations at Goldilocks (`dense_mq_instance`, seed N), also conventional;
 //! `--bilinear XxY` is the seeded affine bilinear system of #1034 (seed 1, X + Y equations) at
-//! BabyBear under the signature engine at one worker, every claim kernel captured as #1952 does
-//! (`--plain` runs the same options without capture, for the call's own clocks).
+//! BabyBear, and `--mq-sig N` planted dense MQ-N at 2^31 - 1, under the signature engine at one
+//! worker, every claim kernel captured as #1952 does. `--plain` runs the same engine and options
+//! with no observer, for the call's own clocks.
 //!
 //! Each batch is split into the reducer block `[A B]` (rows with distinct monic leads, `A` on the
 //! reducer-led columns) and the lower rows `[C D]`. Every arm below must reproduce the reference
@@ -39,7 +41,7 @@ use std::{
     time::{Duration, Instant},
 };
 use zeebra::{
-    fields::{BabyBear, PrimeFieldElement64},
+    fields::{BabyBear, PrimeFieldElement64, Zp2147483647},
     grobner::{
         benchmark_systems::{bilinear, BilinearSpec},
         external::corpus::dense_mq_instance,
@@ -641,8 +643,9 @@ struct Analysis {
     product_ms: f64,
     panels: u64,
     singular_panels: u64,
-    /// Per threshold: sweep products after, upkeep, reducer nonzeros after, reduced rows.
-    interreduced: [(u64, u64, u64, u64); THRESHOLDS.len()],
+    /// Per threshold: sweep products after, upkeep, reducer nonzeros after, reduced rows, and the
+    /// sweep's and the upkeep's clocks.
+    interreduced: [(u64, u64, u64, u64, f64, f64); THRESHOLDS.len()],
     reuse: Reuse,
     /// Signature batches: the claim kernel's own products and clock.
     kernel_products: u64,
@@ -695,6 +698,8 @@ impl Analysis {
             mine.1 += theirs.1;
             mine.2 += theirs.2;
             mine.3 += theirs.3;
+            mine.4 += theirs.4;
+            mine.5 += theirs.5;
         }
         let (r, s) = (&mut self.reuse, &b.reuse);
         r.used += s.used;
@@ -716,13 +721,15 @@ impl Analysis {
         let interreduced = THRESHOLDS
             .iter()
             .zip(&self.interreduced)
-            .map(|(&k, &(sweep, upkeep, nnz, rows))| {
+            .map(|(&k, &(sweep, upkeep, nnz, rows, sweep_ms, upkeep_ms))| {
                 Json::object([
                     ("min_uses", u(u64::from(k))),
                     ("reduced_rows", u(rows)),
                     ("sweep_products", u(sweep)),
                     ("upkeep_products", u(upkeep)),
                     ("reducer_nonzeros_after", u(nnz)),
+                    ("sweep_us", f(sweep_ms)),
+                    ("upkeep_us", f(upkeep_ms)),
                 ])
             })
             .collect();
@@ -988,14 +995,18 @@ fn analyse<F: FiniteField>(batch: &Batch<F>, conventional: bool, store: &mut Sto
     let mut full = None;
     for (slot, &k) in THRESHOLDS.iter().enumerate() {
         let chosen: Vec<bool> = uses.iter().map(|&n| n >= k).collect();
+        let clock = Instant::now();
         let (reduced, upkeep, cost) = tail_reduce(batch, &owner, &chosen);
-        let (rows, count, _) = sweep_all(batch, &reduced, &owner, None);
+        let upkeep_time = clock.elapsed();
+        let (rows, count, sweep_time) = sweep_all(batch, &reduced, &owner, None);
         assert_eq!(rows, swept, "interreduced arm k = {k} differs");
         a.interreduced[slot] = (
             count.products,
             upkeep.products,
             nonzeros(&reduced),
             chosen.iter().filter(|&&c| c).count() as u64,
+            ms(sweep_time),
+            ms(upkeep_time),
         );
         if k == 1 {
             full = Some((reduced, cost));
@@ -1096,6 +1107,13 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Census<F> {
     fn should_stop(&self) -> bool {
         self.max_batches.is_some_and(|k| self.seen >= k)
     }
+}
+
+/// Observes nothing: `--plain`'s conventional run.
+struct Quiet;
+
+impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Quiet {
+    fn batch(&mut self, _basis: &MonicBasis<N, F>, _pairs: &[CriticalPair<N>]) {}
 }
 
 /// The signature side: every claim kernel, analysed as it is captured.
@@ -1226,7 +1244,11 @@ fn run_f4<const N: usize, F: FiniteField>(
 ) {
     let mut census = Census::<F>::new(per_batch, max_batches);
     let clock = Instant::now();
-    let outcome = f4_observed(system, ORDER, &f4_options(), &mut census);
+    let outcome = if PLAIN.get().copied().unwrap_or(false) {
+        f4_observed(system, ORDER, &f4_options(), &mut Quiet)
+    } else {
+        f4_observed(system, ORDER, &f4_options(), &mut census)
+    };
     let wall = clock.elapsed();
     let staged = match &outcome {
         Ok((basis, statistics)) => Json::object([
@@ -1402,7 +1424,18 @@ fn main() {
             "10" => run_f4::<10, Goldilocks>(&mq(p), &label, per_batch, max_batches),
             "12" => run_f4::<12, Goldilocks>(&mq(p), &label, per_batch, max_batches),
             "14" => run_f4::<14, Goldilocks>(&mq(p), &label, per_batch, max_batches),
-            _ => panic!("--mq takes 10, 12 or 14"),
+            "16" => run_f4::<16, Goldilocks>(&mq(p), &label, per_batch, max_batches),
+            "18" => run_f4::<18, Goldilocks>(&mq(p), &label, per_batch, max_batches),
+            _ => panic!("--mq takes 10, 12, 14, 16 or 18"),
+        }
+    } else if let Some(n) = value("--mq-sig") {
+        let label = format!("dense-mq-{n}@m31");
+        let p = 2147483647;
+        match n.as_str() {
+            "12" => run_sig::<12, Zp2147483647>(&mq(p), &label, per_batch, max_batches),
+            "14" => run_sig::<14, Zp2147483647>(&mq(p), &label, per_batch, max_batches),
+            "16" => run_sig::<16, Zp2147483647>(&mq(p), &label, per_batch, max_batches),
+            _ => panic!("--mq-sig takes 12, 14 or 16"),
         }
     } else if let Some(shape) = value("--bilinear") {
         let label = format!("bilinear-{shape}-s1@babybear");
@@ -1413,7 +1446,7 @@ fn main() {
             _ => panic!("--bilinear takes 5x5, 7x7 or 4x12"),
         }
     } else {
-        panic!("one of --catalog, --mq or --bilinear is required");
+        panic!("one of --catalog, --mq, --mq-sig or --bilinear is required");
     }
 }
 
