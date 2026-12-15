@@ -311,6 +311,17 @@ same wrong ideal — which is why that check is against the input rather than ag
 All three, the mapping from msolve's F4 stage names onto Zeebra's, and what of its design is worth
 reimplementing are in `docs/research/msolve-implementation.md`.
 
+**`-l 42` at 2³¹ − 1 depends on the host's `rand()` (#1593).** msolve draws `-l 42`'s multipliers
+as `rand() % p`; where `rand()` is the Park–Miller generator (macOS, BSD) and p = 2³¹ − 1, the
+output generates a strictly smaller ideal. `MsolveSolver::run` probes the C library's `rand()` once
+and returns `Unsupported` for a `-l 42` tool cap (any getopt spelling, last `-l` wins) at 2³¹ − 1
+on such a host; a host it cannot probe counts as Park–Miller. On the bench host (glibc 2.43,
+msolve 0.11.0, binary `557470de…`) `-l 42` is verified: the recurrence holds on 0 of 100,000 draws
+and `-l 42` returns `-l 2`'s basis on the reproducer, Katsura-5, Eco-6 and dense MQ-6
+([`msolve-l42-mersenne31.md`](../research/msolve-l42-mersenne31.md) §7). The campaign arm
+(`tier_arm`, `examples/comparand_arm`) runs exact `-l 2` regardless, and `-l 44` is unaffected
+everywhere. `research/1351-small-prime-panel/panel.py` applies the same rule to its arms.
+
 The msolve adapter's corpus agreement test builds **Zeebra's side by parsing the rung's own text**
 and dispatching on **variable count**, so a corpus family added at a width already present — 4, 5,
 6, 7, 10 or 14 — gets an oracle with no edit. It is also the stronger check: the bytes parsed are

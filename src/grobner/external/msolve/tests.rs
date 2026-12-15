@@ -1,7 +1,8 @@
 use super::{
-    computational_datum, eliminant_answer, failure_from_log, input_file, leading_monomial,
-    parse_basis, parse_list, parse_parametrization, parse_stages, render_eliminant,
-    unknown_identifier, MsolveSolver, Parametrization, MAX_CHARACTERISTIC,
+    computational_datum, draws_are_park_miller, eliminant_answer, failure_from_log,
+    host_rand_is_park_miller, input_file, leading_monomial, parse_basis, parse_list,
+    parse_parametrization, parse_stages, render_eliminant, unknown_identifier,
+    unverified_configuration, MsolveSolver, Parametrization, MAX_CHARACTERISTIC,
     MAX_CHARACTERISTIC_ELIMINANT, MAX_STAGES,
 };
 use crate::{
@@ -1936,4 +1937,129 @@ fn test_a_real_msolve_does_not_pass_off_an_augmented_ideal() {
         !report.status.is_timing_evidence(),
         "a substituted problem must never be a timing"
     );
+}
+
+// ---------------------------------------------------------------------------------------
+// `-l 42` at 2^31 - 1 (#1593): verified where `rand()` is not Park–Miller, refused where it is.
+
+fn probabilistic_42() -> Limits {
+    Limits::wall(Duration::from_secs(60)).with_tool_cap("-l 42")
+}
+
+/// `-l 42` at 2^31 - 1 is refused under a Park–Miller `rand()`, and the reason names #1593.
+#[test]
+fn test_l42_at_mersenne31_is_refused_under_a_park_miller_rand() {
+    let instance = corpus_instance("katsura-5", P31);
+    let refused = unverified_configuration(&instance, &probabilistic_42(), true)
+        .expect("refused under Park–Miller");
+    assert!(refused.to_string().contains("#1593"), "{refused}");
+}
+
+/// `-l 42` at 2^31 - 1 runs where `rand()` is not Park–Miller, the configuration verified there.
+#[test]
+fn test_l42_at_mersenne31_runs_under_another_rand() {
+    let instance = corpus_instance("katsura-5", P31);
+    assert_eq!(
+        unverified_configuration(&instance, &probabilistic_42(), false),
+        None
+    );
+}
+
+/// Only `-l 42` at 2^31 - 1 is refused: another prime, no cap, `-l 2` and `-l 44` all run.
+#[test]
+fn test_only_l42_at_mersenne31_is_refused() {
+    let at_p31 = corpus_instance("katsura-5", P31);
+    let at_p30 = corpus_instance("katsura-5", P30);
+    let wall = Limits::wall(Duration::from_secs(60));
+    assert_eq!(
+        unverified_configuration(&at_p30, &probabilistic_42(), true),
+        None
+    );
+    for limits in [
+        wall.clone(),
+        wall.clone().with_tool_cap("-l 2"),
+        wall.clone().with_tool_cap("-l 44"),
+    ] {
+        assert_eq!(
+            unverified_configuration(&at_p31, &limits, true),
+            None,
+            "{limits:?}"
+        );
+    }
+}
+
+/// Every spelling getopt accepts for `-l 42` is recognised, and the last `-l` given wins.
+#[test]
+fn test_every_spelling_of_l42_is_recognised_and_the_last_one_wins() {
+    let at_p31 = corpus_instance("katsura-5", P31);
+    let wall = Limits::wall(Duration::from_secs(60));
+    for cap in [
+        "-l42",
+        "--linear-algebra 42",
+        "--linear-algebra=42",
+        "-l 2 -l 42",
+    ] {
+        let limits = wall.clone().with_tool_cap(cap);
+        assert!(
+            unverified_configuration(&at_p31, &limits, true).is_some(),
+            "{cap}"
+        );
+    }
+    let overridden = wall.with_tool_cap("-l 42").with_tool_cap("-l 2");
+    assert_eq!(unverified_configuration(&at_p31, &overridden, true), None);
+}
+
+/// The probe's test: a 16807-multiplier sequence is Park–Miller, glibc's first draws are not.
+#[test]
+fn test_the_rand_probe_recognises_park_miller_and_not_glibc() {
+    let mut park_miller = vec![12345_i64];
+    for _ in 0..4 {
+        park_miller.push(park_miller.last().unwrap() * 16807 % 2_147_483_647);
+    }
+    assert!(draws_are_park_miller(&park_miller));
+    let glibc = [
+        1804289383_i64,
+        846930886,
+        1681692777,
+        1714636915,
+        1957747793,
+    ];
+    assert!(!draws_are_park_miller(&glibc));
+}
+
+/// On glibc the host probe reports another generator, so `-l 42` at 2^31 - 1 is not refused.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn test_glibc_rand_is_not_park_miller() {
+    assert!(!host_rand_is_park_miller());
+}
+
+/// Live where msolve is installed: `-l 42` at 2^31 - 1 returns Zeebra's Katsura-5 basis, or on a
+/// Park–Miller host is refused before anything runs.
+#[test]
+fn test_a_real_msolve_l42_at_mersenne31_agrees_with_zeebra_or_is_refused() {
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let instance = corpus_instance("katsura-5", P31);
+    let mut solver = MsolveSolver::new(
+        &binary,
+        std::env::temp_dir().join(format!("zeebra-msolve-l42-{}", std::process::id())),
+    );
+    let report = solver.run(&instance, Task::ReducedGrobnerBasis, &probabilistic_42());
+    if host_rand_is_park_miller() {
+        assert!(
+            matches!(report.status, RunStatus::Unsupported(_)),
+            "{:?}",
+            report.status
+        );
+        return;
+    }
+    let answer = match &report.status {
+        RunStatus::Complete(answer) => answer,
+        other => panic!("-l 42 did not complete: {other:?}"),
+    };
+    let ours = zeebra_oracle(&instance).expect("katsura-5 has an oracle");
+    assert!(ours.overlap(&answer.invariants) >= 2);
+    assert_eq!(ours.agree(&answer.invariants), vec![]);
 }
