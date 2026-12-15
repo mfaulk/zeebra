@@ -2,11 +2,11 @@
 
 **Verdict:** rejected. At D = 16,807 the last operator is 6.17% of conversion heap and a matrix-free product costs 7.0–10.5× the stored one. Borrowing the basis instead (#2182) cuts that peak from 3.52 to 0.66 GB.
 
-**Measured at:** bench stage (§ *Bench host stage*): `3a5609d888bf04242d6d0f6e19ae8e8b83b03d37`
+**Measured at:** bench stage (§ *Bench host stage*): `3a5609d888bf04242d6d0f6e19ae8e8b83b03d37` (tag `measured/1966-matrix-free`)
 (library as `85b87609`), probe [`matrix_free.rs`](../../research/1966-operator/matrix_free.rs),
 2026-12-15 UTC, bench host (AMD, 64 cores), Linux 7.3.3, rustc 1.95.0, `--release` (thin LTO),
 `taskset -c 32-47`, load average 18–62. Development figures, not a pinned read. The borrowing rows (§ *What to do instead*)
-were measured at `fe8a43b806f9d131f1603cf22f35944e847101f0` the same way.
+were measured at `fe8a43b806f9d131f1603cf22f35944e847101f0` (tag `measured/1966-borrow`) the same way.
 Laptop stage: `3800c2a475ff4dda93d5cac47bac764559a4300a` with
 [probe](../../research/1966-operator/probe.rs) at `ad116625`, 2026-12-14
 UTC, Apple M4 Pro, macOS 15.7.3, rustc 1.95.0, release without LTO.
