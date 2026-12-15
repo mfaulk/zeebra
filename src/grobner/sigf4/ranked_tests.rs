@@ -81,11 +81,13 @@ fn ranked_agrees<const N: usize, F: FiniteField>(
     let promoted = |s: &SigF4Statistics| {
         s.claim_promotion_fallbacks + s.claim_promotion_kept + s.claim_promotion_ranked
     };
-    assert_eq!(
-        promoted(&ranked),
-        promoted(&fallback),
-        "{label}: promoting batches"
-    );
+    if workers > 1 {
+        assert_eq!(
+            promoted(&ranked),
+            promoted(&fallback),
+            "{label}: promoting batches"
+        );
+    }
     assert_eq!(
         fallback.claim_promotion_ranked, 0,
         "{label}: the switch was off"

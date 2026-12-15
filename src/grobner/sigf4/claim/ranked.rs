@@ -164,48 +164,51 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
     }
 
     /// Row `slot` has its lead (or ended zero). Its promotion, if any, joins the rank order
-    /// before the frontier can pass it.
+    /// before the frontier can pass it, unless a row of that signature was already promoted:
+    /// one-row claims announce elements in rank order, so that is the serial pass's `taken`
+    /// rule (a band, which does not, runs only where no two candidates share a signature).
+    /// Returns the promotion made.
     fn ranked_announce(
         &self,
         shared: &Shared<N, F>,
         ranked: &Ranked<N>,
         slot: usize,
         promotion: Option<(Signature<N>, u32)>,
-    ) {
+    ) -> Option<Signature<N>> {
         let order = ranked.order;
         let m = ranked.targets;
         let entries = promotion.map(|(_, r)| self.block.reducer_entries(r as usize));
         let mut state = ranked.state.lock().expect("never poisoned");
+        let mut made = None;
         if let (Some((s, r)), Some(entries)) = (promotion, entries) {
-            let p = state.used;
-            assert!(p < ranked.promoted.len(), "a promoted row has a slot");
-            state.used += 1;
             let at = state
                 .all
                 .partition_point(|w| w.cmp_in(&s, order) == Ordering::Less);
-            assert!(
-                state.all.get(at) != Some(&s),
-                "a signature is promoted once"
-            );
-            state.all.insert(at, s);
-            let _ = ranked.promoted[p].set((s, r));
-            let promoted = (m + p) as u32;
-            *shared.pre[m + p].lock().expect("never poisoned") = Some((entries, 0));
-            let at = state
-                .waiting
-                .partition_point(|(w, _)| w.cmp_in(&s, order) == Ordering::Greater);
-            state.waiting.insert(at, (s, promoted));
-            let at = state
-                .pool
-                .partition_point(|i| i.sig.cmp_in(&s, order) == Ordering::Greater);
-            state.pool.insert(
-                at,
-                Item {
-                    sig: s,
-                    slot: promoted,
-                    led: false,
-                },
-            );
+            if state.all.get(at) != Some(&s) {
+                made = Some(s);
+                state.all.insert(at, s);
+                let p = state.used;
+                assert!(p < ranked.promoted.len(), "a promoted row has a slot");
+                state.used += 1;
+                let _ = ranked.promoted[p].set((s, r));
+                let promoted = (m + p) as u32;
+                *shared.pre[m + p].lock().expect("never poisoned") = Some((entries, 0));
+                let at = state
+                    .waiting
+                    .partition_point(|(w, _)| w.cmp_in(&s, order) == Ordering::Greater);
+                state.waiting.insert(at, (s, promoted));
+                let at = state
+                    .pool
+                    .partition_point(|i| i.sig.cmp_in(&s, order) == Ordering::Greater);
+                state.pool.insert(
+                    at,
+                    Item {
+                        sig: s,
+                        slot: promoted,
+                        led: false,
+                    },
+                );
+            }
         }
         shared.announced[slot].store(true, Relaxed);
         if slot >= m {
@@ -233,6 +236,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             (None, None) => DONE,
         };
         ranked.frontier.store(frontier, Release);
+        made
     }
 
     /// The least available row, or the next targets as a band cut before any promoted row.
@@ -567,7 +571,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                     let promotion = pivot
                         .then(|| self.promote.and_then(|promote| promote(t, c as u32)))
                         .flatten();
-                    if let Some((s, _)) = promotion {
+                    if let Some(s) = self.ranked_announce(shared, ranked, first + i, promotion) {
                         // The rows after the promoted one need it, and it needs this band's.
                         keep = i
                             + 1
@@ -576,7 +580,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                                 .take_while(|(later, _)| later.cmp_in(&s, order) == Ordering::Less)
                                 .count();
                     }
-                    self.ranked_announce(shared, ranked, first + i, promotion);
                     #[cfg(test)]
                     if let Some(adversary) = &self.adversary {
                         adversary.pause(first + i, c as u64, adversary.slow_publication);
