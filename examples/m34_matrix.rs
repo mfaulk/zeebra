@@ -3464,6 +3464,14 @@ mod tests {
         assert!(args(&["--digest", "streaming"]).is_err());
     }
 
+    /// #2133: the digest is streamed unless `--digest resident` asks for the resident one.
+    #[test]
+    fn the_default_digest_is_streamed() {
+        assert!(args(&[]).unwrap().streamed_digest);
+        assert!(args(&["--digest", "streamed"]).unwrap().streamed_digest);
+        assert!(!args(&["--digest", "resident"]).unwrap().streamed_digest);
+    }
+
     /// #1134's trigger is the four size refusals; batch budgets are the caller's and never fall back.
     #[cfg(feature = "research-sigf4")]
     #[test]
