@@ -15,8 +15,9 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `765c3832c06e` | m43-i-panel-structured | publication | 48 | 48 | 0 | 34.0 | 0.2–0.9 |
 | `883e0d8c37cb` | m43-i-guard-e31 | publication | 156 | 156 | 0 | 27.5 | 0.2–2.5 |
 | `0b3be4d89b90` | m43-i-guard-e64 | publication | 132 | 132 | 0 | 15.7 | 0.2–1.6 |
+| `90152a532f94` | m43-i-w1 | publication | 10 | 10 | 0 | 24.4 | 0.2–0.4 |
 
-Child wall in all: 2.89 hours.
+Child wall in all: 3.29 hours.
 
 ## 1. Cells
 
@@ -25,8 +26,8 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | Row | Arm | 1 | 8 | 16 | 32 | Peak GiB |
 |---|---|--:|--:|--:|--:|--:|
 | `babybear/bilinear-4x12-s1` | msolve-gb | – | 26.60 (3/3) | – | 18.17 (3/3) | 0.64 |
-| `babybear/bilinear-4x12-s1` | zeebra-f | – | 29.71 (3/3) | 23.61 (3/3) | 21.76 (3/3) | 1.28 |
-| `babybear/bilinear-4x12-s1` | zeebra-z0 | – | 36.17 (3/3) | 30.72 (3/3) | 29.15 (3/3) | 1.28 |
+| `babybear/bilinear-4x12-s1` | zeebra-f | 73.717 (1/1) | 29.71 (3/3) | 23.61 (3/3) | 21.76 (3/3) | 1.28 |
+| `babybear/bilinear-4x12-s1` | zeebra-z0 | 74.515 (1/1) | 36.17 (3/3) | 30.72 (3/3) | 29.15 (3/3) | 1.28 |
 | `babybear/eco-12` | zeebra-guard-f | 0.625 (3/3) | 0.339 (3/3) | – | – | 0.07 |
 | `babybear/eco-12` | zeebra-guard-z0 | 0.652 (3/3) | 0.409 (3/3) | – | – | 0.07 |
 | `babybear/eco-13` | zeebra-guard-f | 3.466 (3/3) | 1.599 (3/3) | – | – | 0.26 |
@@ -50,32 +51,32 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `babybear/mq-full-12-s0` | zeebra-guard-f | 6.254 (3/3) | 1.212 (3/3) | – | – | 0.63 |
 | `babybear/mq-full-12-s0` | zeebra-guard-z0 | 6.289 (3/3) | 1.265 (3/3) | – | – | 0.63 |
 | `babybear/mq-full-14-s0` | grobx-gb | – | 28.74 (3/3) | – | 88.62 (3/3) | 6.34 |
-| `babybear/mq-full-14-s0` | zeebra-f | – | 45.86 (3/3) | 26.14 (3/3) | 17.97 (3/3) | 10.09 |
-| `babybear/mq-full-14-s0` | zeebra-z0 | – | 46.67 (3/3) | 27.00 (3/3) | 19.02 (3/3) | 10.09 |
+| `babybear/mq-full-14-s0` | zeebra-f | 263.179 (1/1) | 45.86 (3/3) | 26.14 (3/3) | 17.97 (3/3) | 10.11 |
+| `babybear/mq-full-14-s0` | zeebra-z0 | 261.993 (1/1) | 46.67 (3/3) | 27.00 (3/3) | 19.02 (3/3) | 10.11 |
 | `babybear/noon-10` | zeebra-guard-f | 6.153 (3/3) | 3.299 (3/3) | – | – | 1.50 |
 | `babybear/noon-10` | zeebra-guard-z0 | 6.148 (3/3) | 4.391 (3/3) | – | – | 1.50 |
 | `babybear/noon-9` | zeebra-guard-f | 0.849 (3/3) | 0.542 (3/3) | – | – | 0.25 |
 | `babybear/noon-9` | zeebra-guard-z0 | 0.847 (3/3) | 0.667 (3/3) | – | – | 0.25 |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | grobx-gb | – | 14.89 (3/3) | – | 76.87 (3/3) | 3.49 |
-| `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | zeebra-f | – | 17.64 (3/3) | 11.59 (3/3) | 8.97 (3/3) | 4.69 |
+| `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | zeebra-f | 91.080 (1/1) | 17.64 (3/3) | 11.59 (3/3) | 8.97 (3/3) | 4.70 |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | zeebra-z0 | – | 62.87 (3/3) | 32.93 (3/3) | 19.14 (3/3) | 4.69 |
 | `gf31/mq-dense-20-s1020` | grobx-gb | – | – | – | 10.57 (9/9) | 0.29 |
 | `gf31/mq-dense-20-s1020` | zeebra-f | – | – | – | 5.29 (9/9) | 0.88 |
 | `gf31/mq-dense-20-s1020` | zeebra-z0 | – | – | – | 19.36 (9/9) | 0.87 |
 | `gf31/mq-dense-20-s20` | grobx-gb | – | 8.59 (3/3) | – | 10.59 (15/15) | 0.29 |
 | `gf31/mq-dense-20-s20` | msolve-gb | – | 21.50 (3/3) | – | 12.46 (3/3) | 0.62 |
-| `gf31/mq-dense-20-s20` | zeebra-f | – | 12.63 (12/12) | 7.89 (3/3) | 5.26 (12/12) | 0.90 |
+| `gf31/mq-dense-20-s20` | zeebra-f | 82.326 (1/1) | 12.63 (12/12) | 7.89 (3/3) | 5.26 (12/12) | 0.90 |
 | `gf31/mq-dense-20-s20` | zeebra-f-stages | – | – | – | 5.44 (3/3) | 0.90 |
 | `gf31/mq-dense-20-s20` | zeebra-z0 | – | 56.27 (12/12) | 31.40 (3/3) | 19.50 (12/12) | 0.87 |
 | `gf31/mq-dense-20-s20` | zeebra-z0-stages | – | – | – | 19.83 (3/3) | 0.87 |
 | `goldilocks/mq-full-13-s0` | grobx-gb | – | 44.28 (3/3) | – | 37.18 (3/3) | 2.09 |
-| `goldilocks/mq-full-13-s0` | zeebra-f | – | 17.86 (3/3) | 9.45 (3/3) | 5.79 (3/3) | 2.80 |
-| `goldilocks/mq-full-13-s0` | zeebra-z0 | – | 17.95 (3/3) | 9.54 (3/3) | 5.87 (3/3) | 2.80 |
+| `goldilocks/mq-full-13-s0` | zeebra-f | 123.370 (1/1) | 17.86 (3/3) | 9.45 (3/3) | 5.79 (3/3) | 2.81 |
+| `goldilocks/mq-full-13-s0` | zeebra-z0 | 123.438 (1/1) | 17.95 (3/3) | 9.54 (3/3) | 5.87 (3/3) | 2.80 |
 | `m31/mq-dense-20-s20` | grobx-gb | – | 14.61 (3/3) | – | 13.19 (15/15) | 0.33 |
 | `m31/mq-dense-20-s20` | msolve-gb | – | 29.60 (3/3) | – | 37.85 (3/3) | 0.66 |
-| `m31/mq-dense-20-s20` | zeebra-f | – | 19.98 (3/3) | 11.60 (3/3) | 7.85 (12/12) | 1.55 |
+| `m31/mq-dense-20-s20` | zeebra-f | 120.575 (1/1) | 19.98 (3/3) | 11.60 (3/3) | 7.85 (12/12) | 1.55 |
 | `m31/mq-dense-20-s20` | zeebra-f-stages | – | – | – | 7.93 (3/3) | 1.55 |
-| `m31/mq-dense-20-s20` | zeebra-z0 | – | 24.63 (3/3) | 16.34 (3/3) | 12.73 (12/12) | 1.55 |
+| `m31/mq-dense-20-s20` | zeebra-z0 | 120.904 (1/1) | 24.63 (3/3) | 16.34 (3/3) | 12.73 (12/12) | 1.55 |
 | `m31/mq-dense-20-s20` | zeebra-z0-stages | – | – | – | 12.96 (3/3) | 1.55 |
 | `w59/eco-12` | zeebra-guard-f | 1.254 (3/3) | 0.453 (3/3) | – | – | 0.07 |
 | `w59/eco-12` | zeebra-guard-z0 | 1.249 (3/3) | 0.516 (3/3) | – | – | 0.07 |
@@ -130,9 +131,11 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 | Row | Workers | Pairs | Call: median [95% interval] | min–max | Peak: median ratio | Peak: largest attempt ÷ Z0's cell | Peak final, Z0 (GiB) |
 |---|--:|--:|---|---|--:|--:|---|
+| `babybear/bilinear-4x12-s1` | 1 | 1 | 0.989 | 0.989–0.989 | 1.000 | 1.000 | 0.94, 0.94 |
 | `babybear/bilinear-4x12-s1` | 8 | 3 | 0.821 [0.820, 0.823] | 0.820–0.823 | 1.001 | 1.001 | 1.19, 1.19 |
 | `babybear/bilinear-4x12-s1` | 16 | 3 | 0.768 [0.765, 0.778] | 0.765–0.778 | 1.000 | 1.002 | 1.24, 1.24 |
 | `babybear/bilinear-4x12-s1` | 32 | 3 | 0.747 [0.744, 0.753] | 0.744–0.753 | 0.997 | 1.001 | 1.28, 1.28 |
+| `babybear/mq-full-14-s0` | 1 | 1 | 1.005 | 1.005–1.005 | 1.000 | 1.000 | 10.11, 10.11 |
 | `babybear/mq-full-14-s0` | 8 | 3 | 0.986 [0.982, 0.986] | 0.982–0.986 | 1.000 | 1.000 | 10.09, 10.09 |
 | `babybear/mq-full-14-s0` | 16 | 3 | 0.965 [0.964, 0.969] | 0.964–0.969 | 1.000 | 1.000 | 10.09, 10.09 |
 | `babybear/mq-full-14-s0` | 32 | 3 | 0.945 [0.930, 0.955] | 0.930–0.955 | 1.000 | 1.000 | 10.09, 10.09 |
@@ -143,9 +146,11 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `gf31/mq-dense-20-s20` | 8 | 12 | 0.224 [0.224, 0.225] | 0.224–0.226 | 1.026 | 1.117 | 0.71, 0.69 |
 | `gf31/mq-dense-20-s20` | 16 | 3 | 0.251 [0.250, 0.252] | 0.250–0.252 | 1.030 | 1.030 | 0.87, 0.84 |
 | `gf31/mq-dense-20-s20` | 32 | 12 | 0.270 [0.269, 0.271] | 0.268–0.274 | 1.008 | 1.031 | 0.88, 0.87 |
+| `goldilocks/mq-full-13-s0` | 1 | 1 | 0.999 | 0.999–0.999 | 1.000 | 1.000 | 2.81, 2.80 |
 | `goldilocks/mq-full-13-s0` | 8 | 3 | 0.995 [0.994, 0.996] | 0.994–0.996 | 1.000 | 1.000 | 2.79, 2.79 |
 | `goldilocks/mq-full-13-s0` | 16 | 3 | 0.990 [0.990, 0.992] | 0.990–0.992 | 1.000 | 1.001 | 2.79, 2.79 |
 | `goldilocks/mq-full-13-s0` | 32 | 3 | 0.995 [0.987, 0.997] | 0.987–0.997 | 1.000 | 1.000 | 2.80, 2.80 |
+| `m31/mq-dense-20-s20` | 1 | 1 | 0.997 | 0.997–0.997 | 1.000 | 1.000 | 1.09, 1.09 |
 | `m31/mq-dense-20-s20` | 8 | 3 | 0.810 [0.809, 0.815] | 0.809–0.815 | 1.045 | 1.045 | 1.19, 1.14 |
 | `m31/mq-dense-20-s20` | 16 | 3 | 0.712 [0.707, 0.712] | 0.707–0.712 | 1.001 | 1.022 | 1.22, 1.20 |
 | `m31/mq-dense-20-s20` | 32 | 12 | 0.617 [0.613, 0.620] | 0.608–0.635 | 1.001 | 1.003 | 1.55, 1.55 |
