@@ -572,8 +572,7 @@ moves it to the new target directory.
 `CARGO_PROFILE_RELEASE_CODEGEN_UNITS` from the build environment, and each adapter refuses a stamp
 without `LTO=fat` and `CODEGEN_UNITS=1` as `unrecognized release profile`. A `--profile
 release-fat` build is fat LTO at one unit but stamps both empty, so the provisioning scripts also
-set the two variables (#2135); `tools/test/provision-driver-stamp-test.sh` keeps them paired with
-the adapters. A driver built by hand for the adapter needs the same two variables. Installs are
+set the two variables (#2135), which `tools/test/provision-drivers-test.sh` checks. A driver built by hand for the adapter needs the same two variables. Installs are
 copies (`install-driver.sh`), so a swept build directory costs a rebuild and nothing else; on the
 bench host the three default build directories also carry a `.sweep-keep` marker, which
 `~/bin/buildcache-sweep.sh` honours.
