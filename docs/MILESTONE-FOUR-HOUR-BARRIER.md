@@ -2,6 +2,11 @@
 
 **Status:** planned 2026-12-15. Tracker [#2144](https://github.com/mfaulk/zeebra/issues/2144).
 
+**Measured at:** `b49e7e85` for the [M43 frontier runs](research/m43-f-frontier.md),
+`21b3fe57` for the [AIR comparison](research/m43-c-throughput.md), and
+`9b61b171` and `6c1e9ad3` for the [baseline and integration sessions](research/m43-i-integration.md)
+with grobx `0ac297af`. All measurements quoted here come from M43. The M44 figures are targets and budgets.
+
 ## 1. Objective
 
 Complete a verified exact grevlex basis within four hours and 256 GiB on a public instance where every applicable pinned competitor hits a resource limit. The first targets are Goldilocks Poseidon2 with two full and four partial rounds and BabyBear bilinear 9×9. Measure time to one verified point separately.
