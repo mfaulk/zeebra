@@ -19,6 +19,7 @@ pub mod adjacent;
 mod batch;
 #[cfg(test)]
 mod capacity_tests;
+pub mod capture;
 #[cfg(feature = "research-sigf4")]
 pub mod carry;
 #[cfg(test)]

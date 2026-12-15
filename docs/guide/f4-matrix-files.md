@@ -119,3 +119,60 @@ The example has `test = true` in `Cargo.toml`, so the existing debug/release
 Nextest CI jobs run its dispatch and real-capture/replay tests. Library tests
 cover field representations, sparse invariants, read limits, malformed input,
 output failures and elimination agreement. The large corpus remains opt-in.
+
+## Signature claim matrices
+
+Use `signature_matrix` to compare kernels on one signature batch (#1952).
+It uses default features. A one-worker capture enables the parallel claim
+schedule and forces admission to the field's lane from the first batch.
+Batch numbers start at **1**, counting only rounds with selected targets.
+Replay loads the file without regenerating the system.
+
+```sh
+cargo build --locked --release --example signature_matrix
+bin=${CARGO_TARGET_DIR:-target}/release/examples/signature_matrix
+dir=$(mktemp -d)
+"$bin" dump mq12 "$dir/mq12.zbsig" 3
+"$bin" replay mq12 "$dir/mq12.zbsig" 5
+"$bin" single mq12 "$dir/mq12.zbsig" 5
+```
+
+`replay` uses the recorded band decision. `single` runs the same claim
+schedule with band sweeps disabled. They coincide for an unbanded input.
+Each command runs one verification pass before sampling and checks, on
+every pass, the leading column of each nonzero result (`pivots differ`),
+then the kind and every column/coefficient pair of each result
+(`reduced rows differ`), then the product total. A mismatch fails the
+command. Every command prints a `captured` line, and `replay`/`single`
+also a `replayed` line, of the form
+`rows=R pivots=P pivot_sha256=… output_sha256=…`; the replayed line is
+computed from the rows the kernel just produced, so equal lines show
+matching pivots and output. `Snapshot::replay` returns those rows in
+`Replayed::answers`. Use an odd sample
+count for the median (upper middle for even counts).
+
+Both clocks cover phase A through the end of the cascade, including
+worker startup. They exclude building the reducer block, copying the
+capture, checking answers, promotions, fallback and settling the batch.
+The reported products count nonzero coefficient products.
+`input_bytes/product` divides the sparse input payload (two u32 words
+per entry) by products. It excludes signatures, column labels and
+results. It cannot measure memory traffic or account for pivot reuse.
+Ratios are omitted for zero products.
+
+For a custom fixture, return a `grobner::signature_capture::CaptureSink` from
+`SignatureBatchObserver::capture` and use `sig_f4_observed` with
+`parallel_cascade` enabled. The hook copies only selected completed
+claim kernels in grevlex on small and 31-bit lanes with
+`shared_lane_reducers` off. Its allocations are outside the live budget.
+A snapshot describes the claim even if a later promotion causes the
+engine to redo that batch. A new kernel can consume the public
+`Snapshot` rows and compare against `answers` in target order.
+
+Use trusted local files from the same build. The separate `ZBSIG001`
+format starts with those eight bytes followed by the case string and
+`Snapshot` in bincode 1 fixed-width little-endian encoding. It retains
+the column exponents in order, each row's shifted signature, canonical
+sparse entries, the result rows, field, cell width, worker count, band
+decision, batch number, products and engine clock. The file is created
+exclusively. See the [fixture list](../../research/1952-signature-matrix/README.md).

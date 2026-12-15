@@ -16,6 +16,7 @@ use super::sketch::{PivotRows, Verdict};
 #[cfg(any(test, feature = "research-sigf4"))]
 use super::HeldBytes;
 use super::{
+    capture::CaptureSink,
     claim::{Claim, Kind, Outcome, Stop},
     row_reuse::RowReuse,
     signature::{divides, mask, Signature, SyzygySource, SyzygyStore},
@@ -745,7 +746,8 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
             let count = entries.len();
             let before = super::SignatureBatch::begin(engine.stats);
             let clock = Instant::now();
-            let result = engine.batch(entries);
+            let capture = observer.as_mut().and_then(|o| o.capture());
+            let result = engine.batch(entries, capture);
             let wall = clock.elapsed();
             let mut batch = before.finish(engine.stats, &result);
             batch.degree = degree;
@@ -761,7 +763,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
             }
             result?
         } else {
-            engine.batch(entries)?
+            engine.batch(entries, None)?
         };
         if cancel.is_some_and(|stop| stop()) {
             return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
@@ -1325,7 +1327,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
     /// Selects this degree's targets, builds and eliminates the matrix, and adds new elements.
     /// True if the ideal turned out to be the whole ring.
-    fn batch(&mut self, mut entries: Vec<Pending<N>>) -> Result<bool, SigF4Error> {
+    fn batch(
+        &mut self,
+        mut entries: Vec<Pending<N>>,
+        capture: Option<&mut dyn CaptureSink>,
+    ) -> Result<bool, SigF4Error> {
         let degree = entries.first().map_or(0, |entry| entry.sig.degree());
         self.beat("selection", degree);
         let clock = Instant::now();
@@ -1422,7 +1428,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let zero_rows = self.stats.zero_rows;
         // #1907: what the call spends outside the elimination clock is the rows' extraction.
         let (extracting, eliminated) = (Instant::now(), self.stats.elimination);
-        let new = self.eliminate(&columns, &rows, handles, reducer_count, targets.len());
+        let new = self.eliminate(
+            &columns,
+            &rows,
+            handles,
+            reducer_count,
+            targets.len(),
+            capture,
+        );
         self.stats.remainder.extraction += extracting
             .elapsed()
             .saturating_sub(self.stats.elimination - eliminated);
@@ -1855,6 +1868,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         handles: Vec<Vec<u32>>,
         reducer_count: usize,
         target_count: usize,
+        capture: Option<&mut dyn CaptureSink>,
     ) -> Result<Vec<(Signature<N>, Terms<N, F>)>, SigF4Error> {
         let clock = Instant::now();
         let order = self.order;
@@ -2024,7 +2038,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         };
         self.stats.elimination_setup += clock.elapsed();
         if self.options.parallel_cascade {
-            if let Some(done) = self.claim(&block, &targets, columns, clock, entries)? {
+            if let Some(done) = self.claim(&block, &targets, columns, clock, entries, capture)? {
                 return Ok(done);
             }
         }
@@ -2561,6 +2575,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         columns: &[Monomial<N>],
         clock: Instant,
         entries: usize,
+        capture: Option<&mut dyn CaptureSink>,
     ) -> Result<Option<Vec<(Signature<N>, Terms<N, F>)>>, SigF4Error> {
         let rows_bytes = self.fixed_bytes(block, entries);
         let job = Claim {
@@ -2576,7 +2591,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             #[cfg(test)]
             adversary: self.options.research.adversary,
         };
-        if job.band {
+        let band = job.band;
+        if band {
             self.stats.band_rows += targets.len();
         }
         let done = match F::run_concurrent(job) {
@@ -2602,6 +2618,21 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }));
             }
         };
+        if let Some(sink) = capture {
+            let batch = self.stats.batches;
+            if sink.select(batch) && !self.options.shared_lane_reducers {
+                super::capture::record(
+                    sink,
+                    batch,
+                    self.team.max(1),
+                    band,
+                    block,
+                    targets,
+                    columns,
+                    &report,
+                );
+            }
+        }
         self.stats.claim_announcement_waits += report.announcement_waits;
         self.stats.claim_final_waits += report.final_waits;
         self.stats.claim_phase_a += report.phase_a;
