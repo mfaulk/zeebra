@@ -227,6 +227,8 @@ impl Snapshot {
                 watch: None,
                 fixed_bytes: 0,
                 band: self.band && !single_row,
+                promote: None,
+                promote_capacity: 0,
                 #[cfg(test)]
                 adversary: None,
             };

@@ -19,7 +19,7 @@ use super::sketch::{PivotRows, Verdict};
 use super::HeldBytes;
 use super::{
     capture::CaptureSink,
-    claim::{Claim, Kind, Outcome, Stop},
+    claim::{Claim, Kind, Outcome, Report, Stop},
     row_reuse::RowReuse,
     signature::{divides, mask, Signature, SyzygySource, SyzygyStore},
     stages::{share, QueryClock},
@@ -2589,16 +2589,35 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         lead: u32,
         taken: &HashSet<Signature<N>>,
     ) -> Option<(Signature<N>, u32)> {
-        let r = block.at[lead as usize];
-        if r == NONE {
+        promotion_in(
+            (block.at, block.sigs, block.order),
+            &self.syzygies,
+            t,
+            lead,
+            taken,
+        )
+    }
+
+    /// #2156: whether the ranked cascade may take this batch, and if so how many rows it can
+    /// promote. It decides a promotion when the element announces, not in signature order, which
+    /// gives the serial pass's promotions when no two candidate reducer rows share a signature.
+    fn ranked(
+        &self,
+        block: &ReducerBlock<'_, N, F>,
+        targets: &[(Signature<N>, Vec<(u32, F)>)],
+    ) -> Option<usize> {
+        if !self.options.ranked_cascade || !self.keeps() {
             return None;
         }
-        let s = block.sigs[r as usize];
-        (s.degree() == t.degree()
-            && s.cmp_in(t, self.order) == Ordering::Greater
-            && !taken.contains(&s)
-            && self.syzygies.covering(&s).is_none())
-        .then_some((s, r))
+        let degree = targets.first()?.0.degree();
+        let taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
+        let mut candidates = HashSet::new();
+        for s in block.sigs.iter().filter(|s| s.degree() == degree) {
+            if !taken.contains(s) && !candidates.insert(*s) {
+                return None;
+            }
+        }
+        Some(candidates.len())
     }
 
     /// The parallel cascade (M31-S2): #902's prereduce + claim schedule, then design 1's
@@ -2618,6 +2637,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         capture: Option<&mut dyn CaptureSink>,
     ) -> Result<Option<Vec<(Signature<N>, Terms<N, F>)>>, SigF4Error> {
         let rows_bytes = self.fixed_bytes(block, entries);
+        let ranked = self.ranked(block, targets);
+        let taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
+        let syzygies = &self.syzygies;
+        let rows = (block.at, block.sigs, block.order);
+        let promote = |t: &Signature<N>, lead: u32| promotion_in(rows, syzygies, t, lead, &taken);
         let job = Claim {
             block,
             targets,
@@ -2628,6 +2652,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             watch: self.live_watch.clone(),
             fixed_bytes: rows_bytes,
             band: self.options.band_cascade && self.sweeps(block),
+            promote: ranked.map(|_| &promote as &super::claim::Promote<'_, N>),
+            promote_capacity: ranked.unwrap_or(0),
             #[cfg(test)]
             adversary: self.options.research.adversary,
         };
@@ -2660,7 +2686,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         };
         if let Some(sink) = capture {
             let batch = self.stats.batches;
-            if sink.select(batch) && !self.options.shared_lane_reducers {
+            // A snapshot replays the cascade without promotions.
+            if sink.select(batch)
+                && !self.options.shared_lane_reducers
+                && report.promoted.is_empty()
+            {
                 super::capture::record(
                     sink,
                     batch,
@@ -2683,7 +2713,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .stats
             .claim_peak_scratch_bytes
             .max(report.scratch_bytes);
-        let taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
+        if ranked.is_some() {
+            return Ok(Some(
+                self.settle_ranked(block, targets, columns, report, clock),
+            ));
+        }
         let promotes = targets.iter().zip(&report.outcomes).any(|((t, _), o)| {
             let lead = o
                 .row
@@ -2755,6 +2789,55 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.elimination_settle += settling.elapsed();
         self.stats.elimination += clock.elapsed();
         Ok(Some(finish_batch(results, columns, self.batch_ids())))
+    }
+
+    /// #2156: a ranked cascade's rows settled in signature order, promoted rows among the
+    /// targets as the serial pass reduces them.
+    fn settle_ranked(
+        &mut self,
+        block: &ReducerBlock<'_, N, F>,
+        targets: &[(Signature<N>, Vec<(u32, F)>)],
+        columns: &[Monomial<N>],
+        report: Report<F>,
+        clock: Instant,
+    ) -> Vec<(Signature<N>, Terms<N, F>)> {
+        let order = self.order;
+        if !report.promoted.is_empty() {
+            self.stats.claim_promotion_ranked += 1;
+            self.stats.targets += report.promoted.len();
+            self.stats.promoted_reducers += report.promoted.len();
+        }
+        let settling = Instant::now();
+        let mut results = Vec::new();
+        let mut promoted = report.promoted.into_iter().peekable();
+        let mut rows = targets
+            .iter()
+            .map(|(t, _)| *t)
+            .zip(report.outcomes)
+            .peekable();
+        loop {
+            let from_targets = match (rows.peek(), promoted.peek()) {
+                (None, None) => break,
+                (Some((t, _)), Some((r, _))) => {
+                    t.cmp_in(&block.sigs[*r as usize], order) == Ordering::Less
+                }
+                (target, _) => target.is_some(),
+            };
+            let (t, outcome) = if from_targets {
+                rows.next().expect("peeked")
+            } else {
+                let (r, outcome) = promoted.next().expect("peeked");
+                (block.sigs[r as usize], outcome)
+            };
+            let row = block.field_row(outcome.row, outcome.lane);
+            self.settle(t, outcome.kind, &row, outcome.products, columns);
+            if outcome.kind == Kind::Element {
+                results.push((t, row));
+            }
+        }
+        self.stats.elimination_settle += settling.elapsed();
+        self.stats.elimination += clock.elapsed();
+        finish_batch(results, columns, self.batch_ids())
     }
 
     /// Whether a batch's rows may be kept at a promotion (#1649): not where the serial pass
@@ -3149,6 +3232,27 @@ fn batch_fixed_bytes<const N: usize, F: FiniteField>(
     entries * size_of::<(u32, F)>()
         + 2 * block.ncols * size_of::<u32>()
         + Workspace::<F>::bytes_with_cells(block.ncols, block.charged_cell)
+}
+
+/// #961's promotion test: the reducer row at `lead`, when it has `t`'s degree, a larger
+/// signature, is not yet a target of the batch, and no known syzygy covers it.
+fn promotion_in<const N: usize>(
+    (at, sigs, order): (&[u32], &[Signature<N>], MonomialOrder),
+    syzygies: &SyzygyStore<N>,
+    t: &Signature<N>,
+    lead: u32,
+    taken: &HashSet<Signature<N>>,
+) -> Option<(Signature<N>, u32)> {
+    let r = at[lead as usize];
+    if r == NONE {
+        return None;
+    }
+    let s = sigs[r as usize];
+    (s.degree() == t.degree()
+        && s.cmp_in(t, order) == Ordering::Greater
+        && !taken.contains(&s)
+        && syzygies.covering(&s).is_none())
+    .then_some((s, r))
 }
 
 /// A promoted row (#961) reduced beside a finished parallel cascade (#1649).
