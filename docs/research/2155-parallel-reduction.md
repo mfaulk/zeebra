@@ -1,11 +1,13 @@
 # M44 B: worker teams fitted to the workspace cap, and the Faugère–Lachartre team on Poseidon2 (#2155)
 
 **Verdict:** pending. `F4Reduction::fit_parallel_workers` (#2155, opt-in) runs a batch too wide for
-the whole team's 64 MiB workspace on the workers that fit instead of on one thread. It changed no
-candidate in any replayed batch and no basis in any call, and where the cap does not bind (every
-batch of Poseidon2 R_P ≤ 3 and of every control) it changes no dispatch, so its timings there are
-the shipped team's to within this host's noise. Whether it lifts M43's R_P = 4 stop is for the P620
-read (#2136, §7). The Faugère–Lachartre order on the same team computes the same candidates in
+the whole team's 64 MiB workspace on the workers that fit instead of on one thread. On Poseidon2
+R_P = 4's batch 26 (240,996 columns, 4,807 pair rows), which the shipped 32-worker pass refuses and
+runs serially, it ran on 27 workers in 386 s of elimination, balanced to within 0.5%, with the
+candidates of the fitted Faugère–Lachartre arm. It changed no candidate in any replayed batch and no
+basis in any call, and where the cap does not bind (every batch of R_P ≤ 3 and of every control) it
+changes no dispatch, so its timings there are the shipped team's to within this host's noise. The
+scored whole-call read is the P620's (#2136, §7). The Faugère–Lachartre order on the same team computes the same candidates in
 every batch but gives no reliable gain over the shipped forward team here: 1.13 to 1.26× on R_P = 2
 at 8 and 16 workers, 0.95 to 1.24× on R_P = 3's two largest bounded batches, and still 0.67 to
 0.86× on `cyclic-7`, so it stays opt-in. The 2× elimination target was not shown on this host.
@@ -13,9 +15,9 @@ at 8 and 16 workers, 0.95 to 1.24× on R_P = 3's two largest bounded batches, an
 **Status:** dev-mode evidence for M44 package B, 2026-12-15. One library change, opt-in; nothing
 default changed. Scored timings and any default belong to #2136.
 
-**Measured at:** `93ff6585` (controls, whole calls, the first R_P = 2 and R_P = 3 arm runs) and
-`70f621d9` (the repeated R_P = 3 arm run); both are tagged `measured/2155-arms` and
-`measured/2155-repeat` after merge. Threadripper PRO 5995WX bench host, rustc 1.99.1, `release`
+**Measured at:** `93ff6585` (controls, whole calls, the first R_P = 2 and R_P = 3 arm runs),
+`70f621d9` (the repeated R_P = 3 arm run) and `1b53464e` (the bounded R_P = 4 arm run), kept
+reachable as tags `measured/2155-arms`, `measured/2155-repeat` and `measured/2155-rp4`. Threadripper PRO 5995WX bench host, rustc 1.99.1, `release`
 profile, `CARGO_INCREMENTAL=0`, no CCD reservation, each run under `taskset` on 16 or 32 physical
 cores while other sessions built and measured (**load average 43 to 94: every duration is a
 development figure**; two arms that run the identical code path differed by up to 1.5× within one
@@ -95,14 +97,14 @@ arm now takes a `+fit` suffix, likewise one process per call over five rounds.
 | R_P = 2, every batch ≥ 9,000 columns | 8 | 8, × 3 repeats | candidates equal in every arm |
 | R_P = 3 bounded, batches 25 and 26 (48,828 and 53,447 columns) | 2 | 8 | equal; the same SHA-256 in both runs |
 | R_P = 3 bounded, repeated | 2 | 4, × 3 repeats | equal; the same SHA-256 |
+| R_P = 4 bounded, batch 26 (240,996 columns), 32 workers | 1 | `forward-fit`, `fl-fit` | equal (416 candidates, `3edda1c1…`) |
 | R_P = 2 whole call | 40 calls | 1, 8, 16 workers × 3 arms | one basis digest (`7999b57a…`) |
 | Controls (§6) | 200 calls | 8 | one basis digest per problem |
 
-Fitting cut no batch of any of these: `fitted_batches` is zero throughout, and no shipped pass fell
-back. That is the expected outcome below the cap (R_P = 3's widest bounded batch is 59,506 columns
-against a 16-worker cap of 364,722) and is why the fitted arms time like the shipped ones. The cut
-itself is covered by the unit tests above; on Poseidon2 it first binds at R_P = 4's batch 26 at 32
-workers (§7).
+Below R_P = 4 fitting cut no batch: `fitted_batches` is zero, and no shipped pass fell back. That is
+the expected outcome below the cap (R_P = 3's widest bounded batch is 59,506 columns against a
+16-worker cap of 364,722) and is why the fitted arms time like the shipped ones there. On R_P = 4
+it binds where #2146 §5 predicted (§5a).
 
 ## 5. Poseidon2 timings
 
@@ -127,6 +129,26 @@ identical code, bounds what any one ratio here can mean. What holds across both 
 the shipped team is already 7 to 13× the serial kernel on these batches, which leaves the FL order
 no 2× to find against it on this host; and that FL's serial pass is 1.21× the forward order's on
 the two largest batches (it does 0.79× the products, #2146 §4) but 1.01× on R_P = 2.
+
+### 5a. R_P = 4's first batch past the cap
+
+The bounded run (`--arm-workers 32 --arm-labels forward-fit,fl-fit --min-columns 216000
+--max-batches 27`, 32 physical cores, 21 minutes) drove F4 through batch 25 on a fitted 32-worker
+team and replayed batch 26: 178,488 rows, 240,996 columns, 4,807 pair rows, 416 candidates. A
+32-worker forward pass needs 312 bytes a column there, 75.2 MB against the 67.1 MB cap, so the
+shipped `Auto { max_workers: 32 }` refuses it and runs the batch on the calling thread, which is
+M43's stop. Fitted:
+
+| Arm | Workers | Fitted | Elimination | Forward (or sweep + echelon) | Backward | Worker busy, summed | Slowest worker |
+|---|---:|---|---:|---:|---:|---:|---:|
+| `forward-fit` | 27 | yes | 386.1 s | 343.8 s | 42.3 s | 9,230.8 s | 343.7 s |
+| `fl-fit` | 32 | no (the sweep's row fits 32) | 384.6 s | 328.3 + 36.0 s | 20.3 s | 11,376.0 s | 362.9 s |
+
+The 27 workers were busy for 9,231 s between them and the slowest finished within 0.5% of the pass,
+so the cut team is balanced; the shipped path would have spent that work on one thread. That serial
+time was not measured here (an hour or more on this host), so no ratio against it is claimed: it is
+step 2 of §7. The FL arm reaches all 32 workers, because the sweep charges no publication slots,
+but does more summed work and finishes in the same time.
 
 Whole call, R_P = 2 complete (`m34_matrix --engine adaptive`, 5 interleaved rounds, 14 batches on
 the team at 8 and 16 workers):
@@ -192,9 +214,10 @@ Run each under `taskset` on exactly 32 cores; `Auto` never uses more than the pr
 
 ## 8. What this leaves
 
-- **Fitting** is exact and inert below the cap, so it is a candidate default once step 2 above shows
-  R_P = 4's late batches on a team; until then it is opt-in, as M44 requires before Z0 is frozen
-  (#2145).
+- **Fitting** is exact, inert below the cap, and puts R_P = 4's first refused batch on 27 balanced
+  workers, so it is a candidate default once step 2 above shows the whole call; until then it is
+  opt-in, as M44 requires before Z0 is frozen (#2145). The shipped behaviour it replaces is a
+  refusal that idles every worker but one, so the decision is between that and a smaller team.
 - **The FL team** has no case for a default: it ties or beats the shipped team on Poseidon2 by a
   margin this host cannot separate from noise and still loses on `cyclic-7`.
 - **Panels** (#2146 §8.3) were not built: nothing here needs pivot selection held to the forward
