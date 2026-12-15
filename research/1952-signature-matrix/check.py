@@ -23,6 +23,20 @@ def fingerprint(path):
     return h.hexdigest()
 
 
+def run(command):
+    out = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    print(out, end='', flush=True)
+    return out.splitlines()
+
+
+def outcome(lines, label):
+    # The driver prints `<label> rows=.. pivots=.. pivot_sha256=.. output_sha256=..`.
+    found = [line.split(' ', 1)[1] for line in lines if line.startswith(label + ' ')]
+    if len(found) != 1:
+        raise ValueError(f'expected one {label} line')
+    return found[0]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('driver', type=Path)
@@ -38,12 +52,15 @@ def main():
             path = Path(tmp) / 'matrix.zbsig'
             driver = args.driver.resolve()
             print(name, batch, flush=True)
-            subprocess.run([driver, 'dump', name, path, batch], check=True)
+            captured = outcome(run([driver, 'dump', name, path, batch]), 'captured')
             actual = fingerprint(path)
             if actual != expected:
                 raise ValueError(f'{name} batch {batch}: SHA-256 {actual}, expected {expected}')
             for mode in ('replay', 'single'):
-                subprocess.run([driver, mode, name, path, '3'], check=True)
+                lines = run([driver, mode, name, path, '3'])
+                if outcome(lines, 'captured') != captured or outcome(lines, 'replayed') != captured:
+                    raise ValueError(f'{name} batch {batch}: {mode} pivots or output differ')
+            print(f'match {name} batch={batch} file_sha256={actual} {captured}', flush=True)
 
 
 if __name__ == '__main__':

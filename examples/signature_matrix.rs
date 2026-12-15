@@ -9,7 +9,7 @@ use zeebra::{
         benchmark_systems::{eco, katsura},
         external::corpus::dense_mq_instance,
         sig_f4_observed,
-        signature_capture::{CaptureSink, Snapshot},
+        signature_capture::{pivots_of, Answer, CaptureSink, Snapshot},
         SigF4Options, SignatureBatch, SignatureBatchObserver,
     },
     util::sha256_hex,
@@ -140,6 +140,21 @@ fn load(path: &str, case: &str) -> Result<Snapshot> {
     Ok(s)
 }
 
+fn digest<T: serde::Serialize + ?Sized>(value: &T) -> String {
+    sha256_hex(&bincode::serialize(value).expect("in-memory encoding"))
+}
+
+fn outcome(answers: &[Answer]) -> String {
+    let pivots = pivots_of(answers);
+    format!(
+        "rows={} pivots={} pivot_sha256={} output_sha256={}",
+        answers.len(),
+        pivots.len(),
+        digest(&pivots),
+        digest(answers)
+    )
+}
+
 fn run<const N: usize, F: FiniteField>(
     args: &[String],
     generate: impl FnOnce() -> Result<Vec<MultivariatePolynomial<N, F>>>,
@@ -163,10 +178,13 @@ fn run<const N: usize, F: FiniteField>(
         .map(|x| u64::from(*x))
         .sum();
     println!("batch={} degree={degree} reducers={} targets={} columns={} band={} products={} engine_ns={}",s.batch,s.reducers.len(),s.targets.len(),s.columns.len(),s.band,s.products,s.elapsed.as_nanos());
+    println!("captured {}", outcome(&s.answers));
     if args[0] == "dump" {
         return save(path, &args[1], &s);
     }
-    let mut times = s.replay::<N, F>(args[0] == "single", count)?;
+    let done = s.replay::<N, F>(args[0] == "single", count)?;
+    println!("replayed {}", outcome(&done.answers));
+    let mut times = done.samples;
     times.sort_unstable();
     let ns = times[count / 2].as_nanos();
     println!("verified={} median_ns={ns}", count);
@@ -207,6 +225,7 @@ fn main() -> Result<()> {
 mod tests {
     use super::*;
 
+    /// A serialized small-lane capture replays, and a wrong field, product total or row kind fails.
     #[test]
     fn small_lane_round_trip_checks_answers_and_products() {
         let s = capture(&katsura::<5, Zp31>(), 2).unwrap();
@@ -214,17 +233,48 @@ mod tests {
         assert_eq!(s.cell_bytes, 4);
         let bytes = bincode::serialize(&s).unwrap();
         let mut read: Snapshot = bincode::deserialize(&bytes).unwrap();
-        assert_eq!(read.replay::<5, Zp31>(false, 2).unwrap().len(), 2);
+        assert_eq!(read.replay::<5, Zp31>(false, 2).unwrap().samples.len(), 2);
         assert!(read.replay::<5, BabyBear>(false, 1).is_err());
         read.products += 1;
         assert_eq!(
-            read.replay::<5, Zp31>(false, 1),
-            Err("product count differs")
+            read.replay::<5, Zp31>(false, 1).err(),
+            Some("product count differs")
         );
         read.answers[0].kind = 255;
-        assert_eq!(read.replay::<5, Zp31>(false, 1), Err("reduced rows differ"));
+        assert_eq!(
+            read.replay::<5, Zp31>(false, 1).err(),
+            Some("reduced rows differ")
+        );
     }
 
+    /// A replay returns the replayed rows, whose pivots and digest equal the capture's.
+    #[test]
+    fn replay_reports_matching_pivots_and_output_on_both_lanes() {
+        let small = capture(&katsura::<5, Zp31>(), 2).unwrap();
+        let done = small.replay::<5, Zp31>(false, 1).unwrap();
+        assert!(!small.pivots().is_empty());
+        assert_eq!(pivots_of(&done.answers), small.pivots());
+        assert_eq!(digest(&done.answers), digest(&small.answers));
+        let wide = capture(&katsura::<5, Zp2147483647>(), 2).unwrap();
+        assert_eq!(wide.cell_bytes, 8);
+        let done = wide.replay::<5, Zp2147483647>(false, 1).unwrap();
+        assert_eq!(pivots_of(&done.answers), wide.pivots());
+    }
+
+    /// A captured answer whose leading column moved fails as a pivot mismatch, not a row mismatch.
+    #[test]
+    fn moved_pivot_is_reported_as_a_pivot_mismatch() {
+        let mut s = capture(&katsura::<5, Zp31>(), 2).unwrap();
+        let row = s
+            .answers
+            .iter_mut()
+            .find(|a| !a.entries.is_empty())
+            .unwrap();
+        row.entries[0].0 += 1;
+        assert_eq!(s.replay::<5, Zp31>(false, 1).err(), Some("pivots differ"));
+    }
+
+    /// A 31-bit capture replays under both band settings and rejects an out-of-range column.
     #[test]
     fn wide_lane_checks_the_single_row_arm_and_rejects_bad_columns() {
         let mut s = capture(&katsura::<5, BabyBear>(), 2).unwrap();

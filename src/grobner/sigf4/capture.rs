@@ -82,6 +82,21 @@ fn answers<F: FiniteField>(lane: &Lane<F>, report: &Report<F>) -> Vec<Answer> {
         .collect()
 }
 
+/// Leading column of each nonzero result row, in target order.
+pub fn pivots_of(answers: &[Answer]) -> Vec<u32> {
+    answers
+        .iter()
+        .filter_map(|a| a.entries.first().map(|&(c, _)| c))
+        .collect()
+}
+
+/// A verified replay: the clocks of the sampled passes and the rows the last pass produced.
+#[derive(Debug)]
+pub struct Replayed {
+    pub samples: Vec<Duration>,
+    pub answers: Vec<Answer>,
+}
+
 type Target<const N: usize, F> = (Signature<N>, Vec<(u32, F)>);
 
 #[allow(clippy::too_many_arguments)]
@@ -125,13 +140,18 @@ pub(super) fn record<const N: usize, F: FiniteField>(
 }
 
 impl Snapshot {
-    /// Check every outcome before collecting kernel clocks. With `single_row`,
+    /// Leading columns of the captured result rows.
+    pub fn pivots(&self) -> Vec<u32> {
+        pivots_of(&self.answers)
+    }
+
+    /// Check pivots, then every outcome, before collecting kernel clocks. With `single_row`,
     /// disable the band sweep on the same data for a paired comparison.
     pub fn replay<const N: usize, F: FiniteField>(
         &self,
         single_row: bool,
         repeats: usize,
-    ) -> Result<Vec<Duration>, &'static str> {
+    ) -> Result<Replayed, &'static str> {
         let lane = LaneOptions::new(true, true, false)
             .select::<F>()
             .ok_or("unsupported field")?;
@@ -195,6 +215,7 @@ impl Snapshot {
             charged_cell: self.cell_bytes,
         };
         let mut samples = Vec::new();
+        let mut last = Vec::new();
         for i in 0..=repeats {
             let job = Claim {
                 block: &block,
@@ -214,7 +235,11 @@ impl Snapshot {
                 Err(job) => job.serial(),
             }
             .map_err(|_| "claim stopped")?;
-            if answers(&lane, &report) != self.answers {
+            let got = answers(&lane, &report);
+            if pivots_of(&got) != self.pivots() {
+                return Err("pivots differ");
+            }
+            if got != self.answers {
                 return Err("reduced rows differ");
             }
             if report.outcomes.iter().map(|o| o.products).sum::<u64>() != self.products {
@@ -223,7 +248,11 @@ impl Snapshot {
             if i != 0 {
                 samples.push(report.phase_a + report.cascade)
             }
+            last = got;
         }
-        Ok(samples)
+        Ok(Replayed {
+            samples,
+            answers: last,
+        })
     }
 }
