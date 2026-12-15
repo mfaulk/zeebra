@@ -1,0 +1,93 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 1911,
+  "agent": "agent-a484526b89a68755d@docs/1911-m43-integration",
+  "job": "m43-i-poseidon-more"
+ },
+ "arms": [
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-1911-i/target/release/examples/m34_matrix",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 6c1e9ad320050b28d8c00c7682b6c6ad2376efe7 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   },
+   "commit": "6c1e9ad320050b28d8c00c7682b6c6ad2376efe7",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "library": "zeebra",
+   "name": "zeebra-f",
+   "sha256": "55c3a0abfc212280148080a27b7a8f188bfe5c7e9fd6a187f2ad653d85fbcabe",
+   "workers": [
+    8,
+    16,
+    32
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/1804c4a25f61/inputs/goldilocks__poseidon2-rf2-rp3-s0/record/record.json",
+     "sha256": "210b6098c572a437e7887a64a43a1d14bc30edd35e79cc8fa59b10500eff6ea7"
+    }
+   },
+   "name": "goldilocks/poseidon2-rf2-rp3-s0",
+   "params": {
+    "id": "poseidon2-rf2-rp3-s0@goldilocks"
+   }
+  }
+ ],
+ "run": {
+  "cpus": "8-39",
+  "interleave": "rotate",
+  "limits": {
+   "aggregate_wall_seconds": 3600,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "memory_max_bytes": 73014444032,
+   "output_bytes": 1073741824,
+   "rss_bytes": 68719476736,
+   "wall_seconds": 1800
+  },
+  "mode_wait_seconds": 600,
+  "placement": "whole-ccd",
+  "repetitions": 2,
+  "retries": 0,
+  "seeds": [
+   0
+  ],
+  "workers": [
+   8,
+   16,
+   32
+  ]
+ }
+}

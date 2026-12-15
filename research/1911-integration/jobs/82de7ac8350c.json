@@ -1,0 +1,145 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 1911,
+  "agent": "agent-a484526b89a68755d@docs/1911-m43-integration",
+  "job": "m43-i-long-comparands"
+ },
+ "arms": [
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "grobx",
+    "--tier",
+    "discovery",
+    "--wall-s",
+    "1740",
+    "--rss-bytes",
+    "68719476736",
+    "--binary",
+    "/buildcache/cargo-target/zeebra-1908/comparands/grobx-driver",
+    "--work-dir",
+    "/buildcache/cargo-target/zeebra-1911-i/work/comparand/long-comparands/grobx/{instance}-{workers}-{rep}"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/comparand_arm",
+   "build": {
+    "comparand": "grobx 0.202.1 (0ac297af): git archive ddee8418 tools/external/grobx-driver; RUSTFLAGS='-C target-cpu=x86-64-v3' cargo build --release --locked (M40 package A); /buildcache/cargo-target/zeebra-1908/comparands/grobx-driver, sha256 9d23bd7193018b872bf928b75820413a5d93491a8d0f168f1a88e5135a5dc89f",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example comparand_arm"
+   },
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "configuration": "discovery",
+   "contract": "T-GB",
+   "library": "grobx",
+   "name": "grobx-gb",
+   "sha256": "58ac8f0976b1b8ec7c5bc42dc420cf37e3310835d919640ea24bde37ff29790a",
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/bilinear-4x12-s1"
+   ]
+  },
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "msolve",
+    "--tier",
+    "discovery",
+    "--wall-s",
+    "1740",
+    "--rss-bytes",
+    "68719476736",
+    "--binary",
+    "/home/mfaulk/.local/opt/zeebra-ext/bin/msolve",
+    "--work-dir",
+    "/buildcache/cargo-target/zeebra-1911-i/work/comparand/long-comparands/msolve/{instance}-{workers}-{rep}"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/comparand_arm",
+   "build": {
+    "comparand": "msolve 0.11.0 as tools/external/provision.sh installs it; /home/mfaulk/.local/opt/zeebra-ext/bin/msolve, sha256 557470de2e13aaa214fd6380600b3fedadc05c2ed203f6afa29a8b172abb6c8d",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example comparand_arm"
+   },
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "configuration": "discovery",
+   "contract": "T-GB",
+   "library": "msolve",
+   "name": "msolve-gb",
+   "sha256": "58ac8f0976b1b8ec7c5bc42dc420cf37e3310835d919640ea24bde37ff29790a",
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "gamba/gamba-minrank_d_3_p_2_q_8_r_2-15"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/0edb1713f692/inputs/gamba__gamba-minrank_d_3_p_2_q_8_r_2-15/record/record.json",
+     "sha256": "6d86a9bba132cebf1211aee3bd0df1fc00fed399a4cbd3efdda2b39bc76a5383"
+    }
+   },
+   "name": "gamba/gamba-minrank_d_3_p_2_q_8_r_2-15",
+   "params": {
+    "id": "gamba-minrank_d_3_p_2_q_8_r_2-15"
+   }
+  },
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/0edb1713f692/inputs/babybear__bilinear-4x12-s1/record/record.json",
+     "sha256": "b7122f72cc03994569b5ea3b8a9e1e61d7b4ad26aa2d21ec7482b43e2c303286"
+    }
+   },
+   "name": "babybear/bilinear-4x12-s1",
+   "params": {
+    "id": "bilinear-4x12-s1@babybear"
+   }
+  }
+ ],
+ "run": {
+  "cpus": "8-39",
+  "interleave": "rotate",
+  "limits": {
+   "aggregate_wall_seconds": 3100,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "memory_max_bytes": 73014444032,
+   "output_bytes": 1073741824,
+   "rss_bytes": 68719476736,
+   "wall_seconds": 1800
+  },
+  "mode_wait_seconds": 600,
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "retries": 0,
+  "seeds": [
+   0
+  ],
+  "workers": [
+   8,
+   32
+  ]
+ }
+}

@@ -1,0 +1,196 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 1911,
+  "agent": "agent-a484526b89a68755d@docs/1911-m43-integration",
+  "job": "m43-i-w1"
+ },
+ "arms": [
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-1911-i/target/release/examples/m34_matrix",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 6c1e9ad320050b28d8c00c7682b6c6ad2376efe7 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   },
+   "commit": "6c1e9ad320050b28d8c00c7682b6c6ad2376efe7",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "library": "zeebra",
+   "name": "zeebra-f",
+   "sha256": "55c3a0abfc212280148080a27b7a8f188bfe5c7e9fd6a187f2ad653d85fbcabe",
+   "workers": [
+    1
+   ]
+  },
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/m34_matrix",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   },
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "library": "zeebra",
+   "name": "zeebra-z0",
+   "sha256": "61f7bcd6325621e30eeca157622b8a718949c6ef24d688bff03cd03929e4da36",
+   "workers": [
+    1
+   ],
+   "instances": [
+    "m31/mq-dense-20-s20",
+    "babybear/mq-full-14-s0",
+    "goldilocks/mq-full-13-s0",
+    "babybear/bilinear-4x12-s1"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/e1c8aa3a9789/inputs/m31__mq-dense-20-s20/record/record.json",
+     "sha256": "058e144f15d17dec133718a11c51888c6cea7faa088371bc4e3be530425a04fb"
+    }
+   },
+   "name": "m31/mq-dense-20-s20",
+   "params": {
+    "id": "mq-dense-20-s20@m31"
+   }
+  },
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/e1c8aa3a9789/inputs/gf31__mq-dense-20-s20/record/record.json",
+     "sha256": "b030e0572381adf53441b50922407dd10558374b60d63f71ba476796e9080e9c"
+    }
+   },
+   "name": "gf31/mq-dense-20-s20",
+   "params": {
+    "id": "mq-dense-20-s20@gf31"
+   }
+  },
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/e1c8aa3a9789/inputs/babybear__mq-full-14-s0/record/record.json",
+     "sha256": "d6d716668f7f0af5e3d3484fba7545977c89f1cb74b4af4501127ccc1a8900d6"
+    }
+   },
+   "name": "babybear/mq-full-14-s0",
+   "params": {
+    "id": "mq-full-14-s0@babybear"
+   }
+  },
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/e1c8aa3a9789/inputs/goldilocks__mq-full-13-s0/record/record.json",
+     "sha256": "8b2c37d48b4ab312189d966d82434505540a012213aae204943341f87d7c59a0"
+    }
+   },
+   "name": "goldilocks/mq-full-13-s0",
+   "params": {
+    "id": "mq-full-13-s0@goldilocks"
+   }
+  },
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/e1c8aa3a9789/inputs/gamba__gamba-minrank_d_3_p_2_q_8_r_2-15/record/record.json",
+     "sha256": "6d86a9bba132cebf1211aee3bd0df1fc00fed399a4cbd3efdda2b39bc76a5383"
+    }
+   },
+   "name": "gamba/gamba-minrank_d_3_p_2_q_8_r_2-15",
+   "params": {
+    "id": "gamba-minrank_d_3_p_2_q_8_r_2-15"
+   }
+  },
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/e1c8aa3a9789/inputs/babybear__bilinear-4x12-s1/record/record.json",
+     "sha256": "b7122f72cc03994569b5ea3b8a9e1e61d7b4ad26aa2d21ec7482b43e2c303286"
+    }
+   },
+   "name": "babybear/bilinear-4x12-s1",
+   "params": {
+    "id": "bilinear-4x12-s1@babybear"
+   }
+  }
+ ],
+ "run": {
+  "cpus": "8-39",
+  "interleave": "rotate",
+  "limits": {
+   "aggregate_wall_seconds": 3900,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "memory_max_bytes": 73014444032,
+   "output_bytes": 1073741824,
+   "rss_bytes": 68719476736,
+   "wall_seconds": 1800
+  },
+  "mode_wait_seconds": 600,
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "retries": 0,
+  "seeds": [
+   0
+  ],
+  "workers": [
+   1
+  ]
+ }
+}
