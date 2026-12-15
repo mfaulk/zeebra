@@ -2,7 +2,8 @@
 
 Records for [`docs/research/2146-pivot-dependencies.md`](../../docs/research/2146-pivot-dependencies.md).
 
-- **Instrument.** `examples/pivot_dependency_map.rs`. The `stock-*`, `work-*` and `gate-*` runs
+- **Instrument.** `examples/pivot_dependency_map.rs` (commits kept as tags `measured/2146-replay`
+  and `measured/2146-shapes`). The `stock-*`, `work-*` and `gate-*` runs
   were built at `b5bcb28d` (`pdm-stock`, no features, SHA-256 `2a31174416f98a59…`; `pdm-work`,
   `--features research-work`, `d8aa38fbfbf0f2d0…`). `shapes-rp4` was built at `0710a923`
   (`6a2363789becbcb1…`), which adds `--shapes` and leaves the other modes unchanged.

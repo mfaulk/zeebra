@@ -14,7 +14,8 @@ batch, so the M43 single-thread stop (#2136) is most likely that refusal: serial
 the instrument is an example. Scored timings and any default belong to #2136 and #2155.
 
 **Measured at:** `b5bcb28d` (every replay, census and gate run) and `0710a923` (the R_P = 4 shape
-read, which only adds `--shapes`). Threadripper PRO 5995WX bench host, rustc 1.99.1, `release`
+read, which only adds `--shapes`), kept reachable as tags `measured/2146-replay` and
+`measured/2146-shapes`. Threadripper PRO 5995WX bench host, rustc 1.99.1, `release`
 profile, one logical CPU per run under `taskset`, **no CCD reservation and other sessions building
 (load average 40 to 90): every duration is a development figure.** Counts are exact and
 deterministic. Records: [`research/2146-pivot-dependencies/`](../../research/2146-pivot-dependencies/README.md).
