@@ -81,6 +81,7 @@ pub(crate) fn dimension_ceiling<const N: usize, F: FiniteField>(options: &FglmOp
 /// it were rejected, so only their draws from the fixed seed are repeated.
 pub(super) fn try_conversion<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
+    source: &[MultivariatePolynomial<N, F>],
     options: &FglmOptions,
     control: &FglmControl<'_>,
     stats: &mut FglmStatistics,
@@ -163,6 +164,7 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
             };
             match reconstruct(
                 algebra,
+                source,
                 start,
                 krylov,
                 options.measure_stages,
@@ -270,6 +272,7 @@ type Attempt<const N: usize, F> =
 #[allow(clippy::too_many_arguments)]
 fn reconstruct<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
+    source: &[MultivariatePolynomial<N, F>],
     start: usize,
     mut krylov: Krylov<F>,
     measured: bool,
@@ -284,7 +287,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
     let operator = algebra.operator(last);
     // Sparse coordinate classes make moment queries cheap when variables remain standard.
     let classes: Vec<Vec<(usize, F)>> = std::iter::once(algebra.one())
-        .chain((0..last).map(|i| algebra.variable_class(i)))
+        .chain((0..last).map(|i| algebra.variable_class_in(source, i)))
         .map(|v| {
             v.into_iter()
                 .enumerate()
@@ -409,7 +412,7 @@ fn reconstruct<const N: usize, F: FiniteField>(
     let certified = if use_moments {
         certify_moments(d, &result, &sequence, &moments, control)
     } else {
-        certify(algebra, &result, control, products)
+        certify(algebra, source, &result, control, products)
     };
     stats.timings.scalar_certificate += clock.lap();
     if !certified? {
@@ -651,6 +654,7 @@ fn certify_moments<const N: usize, F: FiniteField>(
 /// The membership test's products run on the conversion team, as the sequence's do (#1828).
 fn certify<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
+    source: &[MultivariatePolynomial<N, F>],
     basis: &[MultivariatePolynomial<N, F>],
     control: &FglmControl<'_>,
     products: &Products<'_, F>,
@@ -660,6 +664,7 @@ fn certify<const N: usize, F: FiniteField>(
     }
     shape_relations_vanish_controlled(
         algebra,
+        source,
         basis,
         N - 1,
         control,
@@ -763,6 +768,7 @@ mod tests {
         let algebra = QuotientAlgebra::new(&source, order, &FglmOptions::recommended()).unwrap();
         let mut result = reconstruct(
             &algebra,
+            algebra.source_basis(),
             0,
             Krylov::new::<2>(vec![F::one(), F::new(2), F::new(3)]),
             false,
@@ -776,6 +782,7 @@ mod tests {
         let unlimited = FglmControl::unlimited();
         assert!(certify(
             &algebra,
+            algebra.source_basis(),
             &{
                 let mut v = result.clone();
                 v.reverse();
@@ -790,6 +797,7 @@ mod tests {
         result.reverse();
         assert!(!certify(
             &algebra,
+            algebra.source_basis(),
             &result,
             &unlimited,
             &super::Products::new(algebra.operator(1), 1)
@@ -797,6 +805,7 @@ mod tests {
         .unwrap());
         assert!(reconstruct(
             &algebra,
+            algebra.source_basis(),
             0,
             Krylov::new::<2>(vec![F::zero(); 3]),
             false,
@@ -827,6 +836,7 @@ mod tests {
             assert_eq!(
                 certify(
                     &algebra,
+                    algebra.source_basis(),
                     &basis,
                     &control,
                     &super::Products::new(algebra.operator(1), 1)
@@ -853,6 +863,7 @@ mod tests {
         ] {
             let failure = reconstruct(
                 &algebra,
+                algebra.source_basis(),
                 6,
                 state.clone(),
                 false,
@@ -877,8 +888,15 @@ mod tests {
             };
             let run = |control| {
                 let mut stats = FglmStatistics::default();
-                let result =
-                    try_conversion(&algebra, &options, &control, &mut stats, None).unwrap();
+                let result = try_conversion(
+                    &algebra,
+                    algebra.source_basis(),
+                    &options,
+                    &control,
+                    &mut stats,
+                    None,
+                )
+                .unwrap();
                 (result, stats.wiedemann_fallback)
             };
             let expected = run(FglmControl::unlimited());
@@ -912,6 +930,7 @@ mod tests {
         let mut stats = FglmStatistics::default();
         let rejection = reconstruct(
             &algebra,
+            algebra.source_basis(),
             0,
             Krylov::new::<2>(vec![F::one(), F::new(2), F::new(3), F::new(5)]),
             false,
@@ -934,6 +953,7 @@ mod tests {
         let mut stats = FglmStatistics::default();
         let converted = try_conversion(
             &algebra,
+            algebra.source_basis(),
             &options,
             &FglmControl::unlimited(),
             &mut stats,
@@ -958,6 +978,7 @@ mod tests {
         let projection: Vec<F> = (0..200u64).map(|i| F::new(i * 7 + 1)).collect();
         let rejection = reconstruct(
             &algebra,
+            algebra.source_basis(),
             0,
             Krylov::new::<2>(projection),
             false,
@@ -995,6 +1016,7 @@ mod tests {
         let mut stats = FglmStatistics::default();
         let converted = try_conversion(
             &algebra,
+            algebra.source_basis(),
             &options,
             &FglmControl::unlimited(),
             &mut stats,
@@ -1244,6 +1266,7 @@ mod tests {
             let census = Census::arm(std::time::Duration::ZERO);
             assert!(certify(
                 &algebra,
+                algebra.source_basis(),
                 &basis,
                 &unlimited,
                 &super::Products::new(operator, workers)
@@ -1251,6 +1274,7 @@ mod tests {
             .unwrap());
             assert!(!certify(
                 &algebra,
+                algebra.source_basis(),
                 &tampered,
                 &unlimited,
                 &super::Products::new(operator, workers)
@@ -1271,6 +1295,7 @@ mod tests {
         let mut stats = FglmStatistics::default();
         let rejection = reconstruct(
             &algebra,
+            algebra.source_basis(),
             0,
             Krylov::new::<2>(vec![F::one(); 3]),
             false,
@@ -1287,6 +1312,7 @@ mod tests {
         // The zero projection's recurrence is 1, which never annihilates 1.
         let rejection = reconstruct(
             &algebra,
+            algebra.source_basis(),
             0,
             Krylov::new::<2>(vec![F::zero(); 3]),
             false,

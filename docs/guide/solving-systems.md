@@ -193,6 +193,11 @@ figure is an estimate of the *representation* — on katsura-7 under lex it is 3
 measured 1,303 MB of process RSS, so use `util::peak_resident_bytes` when the question is about the
 process.
 
+Order conversion reads the caller's graded basis in place and keeps no copy of it (#2182). On
+Poseidon2 R_P = 3 (D = 16,807) that took conversion's heap peak from 3.52 to 0.66 GB
+([`last-operator-memory.md`](../research/last-operator-memory.md)). An algebra from
+`QuotientAlgebra::new` still owns its source, so `source_basis` and `coordinates` are unchanged.
+
 **Stage clocks (#1803).** `SolveOptions::measure_stages` fills `SolveStatistics::stages` with a
 `SolveStages`: `basis`, `operators` (the quotient basis and multiplication operators), `sequence`
 (Wiedemann's scalar sequence, zero on the classical walk), `dependence` (the rest of the

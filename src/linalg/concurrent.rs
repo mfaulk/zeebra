@@ -73,6 +73,47 @@ pub struct Report {
     pub retry_products: usize,
 }
 
+/// Which kernel's dense workspace a worker count is charged for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Workspace {
+    /// [`reduce`] and [`reduce_retaining`]: a dense row per worker plus a publication slot and a
+    /// claim per column.
+    Reduce,
+    /// [`sweep`]: a dense row per worker.
+    Sweep,
+}
+
+impl Workspace {
+    /// The bytes the kernel charges against [`Config::max_workspace_bytes`] for `workers` workers
+    /// on `columns` columns, or `None` on overflow.
+    pub(crate) fn bytes<F: FiniteField>(self, workers: usize, columns: usize) -> Option<usize> {
+        let rows = workers
+            .checked_mul(columns)?
+            .checked_mul(std::mem::size_of::<F>())?;
+        match self {
+            Self::Sweep => Some(rows),
+            Self::Reduce => columns
+                .checked_mul(
+                    std::mem::size_of::<OnceLock<(usize, SparseRow<F>)>>()
+                        + std::mem::size_of::<Option<usize>>(),
+                )?
+                .checked_add(rows),
+        }
+    }
+
+    /// The most workers, at most `workers`, whose workspace fits `limit`; zero when not even one
+    /// worker's does (#2155).
+    pub(crate) fn fit<F: FiniteField>(self, workers: usize, columns: usize, limit: usize) -> usize {
+        (1..=workers)
+            .rev()
+            .find(|&w| {
+                self.bytes::<F>(w, columns)
+                    .is_some_and(|bytes| bytes <= limit)
+            })
+            .unwrap_or(0)
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Event {
     Row,
@@ -374,12 +415,12 @@ pub fn sweep<F: FiniteField + Send + Sync>(
             required: first_round,
         });
     }
-    let workspace_bytes = workers
-        .checked_mul(columns)
-        .and_then(|n| n.checked_mul(std::mem::size_of::<F>()))
-        .ok_or(Error::Workspace {
-            required: usize::MAX,
-        })?;
+    let workspace_bytes =
+        Workspace::Sweep
+            .bytes::<F>(workers, columns)
+            .ok_or(Error::Workspace {
+                required: usize::MAX,
+            })?;
     if workspace_bytes > config.max_workspace_bytes {
         return Err(Error::Workspace {
             required: workspace_bytes,
@@ -564,20 +605,12 @@ fn reduce_inner<F: FiniteField + Send + Sync>(
     }
     let tasks = matrix.num_rows() - split;
     let workers = config.workers.min(tasks);
-    let workspace_bytes = workers
-        .checked_mul(columns)
-        .and_then(|n| n.checked_mul(std::mem::size_of::<F>()))
-        .and_then(|n| {
-            columns
-                .checked_mul(
-                    std::mem::size_of::<OnceLock<(usize, SparseRow<F>)>>()
-                        + std::mem::size_of::<Option<usize>>(),
-                )
-                .and_then(|m| n.checked_add(m))
-        })
-        .ok_or(Error::Workspace {
-            required: usize::MAX,
-        })?;
+    let workspace_bytes =
+        Workspace::Reduce
+            .bytes::<F>(workers, columns)
+            .ok_or(Error::Workspace {
+                required: usize::MAX,
+            })?;
     if workspace_bytes > config.max_workspace_bytes {
         return Err(Error::Workspace {
             required: workspace_bytes,
@@ -880,6 +913,44 @@ mod tests {
                 SparseRow::new(&[(2, F::ONE), (3, F::ONE)]),
             ],
         )
+    }
+
+    // A fitted worker count is the largest whose charged workspace the kernel admits, and one fewer byte refuses it (#2155).
+    #[test]
+    fn fitted_workers_are_the_kernels_own_boundary() {
+        fn check<F: FiniteField + Send + Sync>() {
+            let input = fixture::<F>();
+            let columns = input.num_columns();
+            for (kind, split) in [(Workspace::Reduce, 1), (Workspace::Sweep, 2)] {
+                let run = |workers: usize, limit: usize| {
+                    let mut matrix = input.clone();
+                    let config = Config {
+                        workers,
+                        max_workspace_bytes: limit,
+                        ..Config::default()
+                    };
+                    let cancel = AtomicBool::new(false);
+                    match kind {
+                        Workspace::Reduce => reduce(&mut matrix, split, &config, &cancel),
+                        Workspace::Sweep => sweep(&mut matrix, split, &config, &cancel),
+                    }
+                };
+                for workers in 1..=3 {
+                    let limit = kind.bytes::<F>(workers, columns).unwrap();
+                    assert_eq!(run(workers, limit).unwrap().workspace_bytes, limit);
+                    assert!(matches!(
+                        run(workers, limit - 1),
+                        Err(Error::Workspace { .. })
+                    ));
+                    assert_eq!(kind.fit::<F>(8, columns, limit), workers);
+                    assert_eq!(kind.fit::<F>(8, columns, limit - 1), workers - 1);
+                    assert_eq!(kind.fit::<F>(workers - 1, columns, usize::MAX), workers - 1);
+                }
+                assert_eq!(kind.fit::<F>(4, usize::MAX, usize::MAX), 0);
+            }
+        }
+        check::<Zp13>();
+        check::<Bn254Fr>();
     }
 
     // Static and dynamic schedules preserve full row spaces, inherited rows and worker counts across fields.
