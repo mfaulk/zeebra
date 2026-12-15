@@ -384,6 +384,23 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
     /// # Panics
     /// If any element is the zero polynomial.
     pub fn new(basis: &[MultivariatePolynomial<N, F>], order: MonomialOrder) -> Self {
+        Self::new_sorted_by(basis, order, crate::sorting::sort_terms_descending)
+    }
+
+    /// [`MonicBasis::new`] sorting each element's terms with the indexed sort (#1941). The same
+    /// basis.
+    pub(crate) fn new_indexed(
+        basis: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+    ) -> Self {
+        Self::new_sorted_by(basis, order, crate::sorting::sort_terms_descending_indexed)
+    }
+
+    fn new_sorted_by(
+        basis: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+        sort: fn(&mut [(Monomial<N>, F)], MonomialOrder),
+    ) -> Self {
         let elements: Vec<MonicElement<N, F>> = basis
             .iter()
             .enumerate()
@@ -399,7 +416,7 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
                     .iter()
                     .map(|(monomial, coefficient)| (*monomial, *coefficient))
                     .collect();
-                crate::sorting::sort_terms_descending(&mut terms, order);
+                sort(&mut terms, order);
 
                 let leading_monomial = terms[0].0;
                 let leading_coefficient = terms[0].1;
@@ -550,6 +567,42 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         self.elements.extend(appended.elements);
         self.refresh_divmask_leads();
         self.refresh_supports();
+    }
+
+    /// Append one element given as its terms, already strictly descending under the basis's
+    /// order, as [`MonicBasis::push`] would have appended their polynomial (#2177). Nothing is
+    /// sorted or hashed; the order is checked in debug builds.
+    ///
+    /// # Panics
+    /// If `terms` is empty or has a zero coefficient.
+    pub(crate) fn push_ordered(&mut self, mut terms: Vec<(Monomial<N>, F)>) {
+        assert!(!terms.is_empty(), "a zero row has no leading monomial");
+        debug_assert!(
+            terms
+                .windows(2)
+                .all(|pair| self.order.cmp(&pair[0].0, &pair[1].0).is_gt()),
+            "terms are not strictly descending under {}",
+            self.order.name()
+        );
+        let leading_coefficient = terms[0].1;
+        assert!(!leading_coefficient.is_zero(), "zero leading coefficient");
+        if leading_coefficient != F::ONE {
+            let inverse = leading_coefficient.inverse();
+            for (_, coefficient) in terms.iter_mut() {
+                *coefficient *= inverse;
+            }
+        }
+        self.elements.push(MonicElement {
+            leading_monomial: terms[0].0,
+            terms,
+        });
+        self.refresh_divmask_leads();
+        self.refresh_supports();
+    }
+
+    /// Element `index` as a polynomial: the form the returned basis and interreduction read.
+    pub(crate) fn polynomial(&self, index: usize) -> MultivariatePolynomial<N, F> {
+        MultivariatePolynomial::new(&self.elements[index].terms)
     }
 
     /// Index the leading monomials' supports for the first-applicable reducer search (#1937).

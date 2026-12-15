@@ -1,0 +1,192 @@
+use super::*;
+use crate::{
+    fields::{Gf13Pow4, Zp2},
+    grobner::{f4::checkpoint::f4_resumable, Gf2Elimination, ParallelForward, ParallelSymbolic},
+};
+
+// #2177 and #1941: both options change how terms reach the monic basis and never which basis is
+// returned, so every system here must come back identical with them on, off, and combined.
+
+/// The four combinations of `ordered_row_insert` and `indexed_term_sort` on top of `base`.
+fn combinations(base: &F4Options) -> Vec<F4Options> {
+    [(false, false), (true, false), (false, true), (true, true)]
+        .into_iter()
+        .map(|(ordered, indexed)| F4Options {
+            reduction: F4Reduction {
+                ordered_row_insert: ordered,
+                indexed_term_sort: indexed,
+                ..base.reduction
+            },
+            ..base.clone()
+        })
+        .collect()
+}
+
+/// Conventional F4 on one worker, or on eight for both the forward pass and the closure.
+fn conventional_on(workers: usize) -> F4Options {
+    let options = F4Options::conventional();
+    if workers == 1 {
+        return options;
+    }
+    F4Options {
+        parallel: F4Parallel {
+            forward: ParallelForward::Forced { workers },
+            symbolic: ParallelSymbolic::Auto {
+                max_workers: workers,
+            },
+        },
+        ..options
+    }
+}
+
+/// Every combination returns the off-off basis, at one and eight workers, under every order.
+fn check_agrees<const N: usize, K: FiniteField>(
+    system: &[MultivariatePolynomial<N, K>],
+    orders: &[MonomialOrder],
+    base: &F4Options,
+) {
+    for &order in orders {
+        for workers in [1, 8] {
+            let base = F4Options {
+                parallel: conventional_on(workers).parallel,
+                ..base.clone()
+            };
+            let all = combinations(&base);
+            let (expected, off) = f4_with_options(system, order, &all[0]).expect("within limits");
+            for options in &all[1..] {
+                let (basis, statistics) =
+                    f4_with_options(system, order, options).expect("within limits");
+                let label = (order.name(), workers, options.reduction.ordered_row_insert);
+                assert_eq!(basis, expected, "{label:?}");
+                assert_eq!(statistics.elements_added, off.elements_added, "{label:?}");
+                assert_eq!(statistics.inserted_terms, off.inserted_terms, "{label:?}");
+                assert_eq!(statistics.max_terms, off.max_terms, "{label:?}");
+                assert_eq!(statistics.peak_basis_elements, off.peak_basis_elements);
+            }
+        }
+    }
+}
+
+/// A sparse chain over `W` variables with three-variable quadratic leads, like the AIR rows'.
+fn wide_chain<const W: usize>() -> Vec<MultivariatePolynomial<W, Zp2147483647>> {
+    let monomial = |pairs: &[(usize, u32)]| {
+        let mut exponents = [0u32; W];
+        for &(index, exponent) in pairs {
+            exponents[index] += exponent;
+        }
+        Monomial::<W>::new(&exponents)
+    };
+    let c = |value: u64| Zp2147483647::new(value);
+    let mut system: Vec<_> = (0..4)
+        .map(|i| {
+            MultivariatePolynomial::new(&[
+                (monomial(&[(i, 2)]), c(1)),
+                (monomial(&[((i + 1) % 4, 1), ((i + 2) % 4, 1)]), c(1)),
+                (monomial(&[(i + 4, 1)]), c(3)),
+                (Monomial::one(), c(i as u64 + 1)),
+            ])
+        })
+        .collect();
+    for j in 4..W {
+        system.push(MultivariatePolynomial::new(&[
+            (monomial(&[(j, 1)]), c(1)),
+            (monomial(&[(j % 4, 1), ((j + 1) % 4, 1)]), c(2)),
+            (Monomial::one(), c(j as u64)),
+        ]));
+    }
+    system
+}
+
+/// #2177/#1941: narrow benchmark systems over a 31-bit prime, a small prime and an extension
+/// field return the same basis, statistics and counts with the options on, off and combined.
+#[test]
+fn test_ordered_insert_and_indexed_sort_keep_narrow_bases() {
+    let graded = [
+        MonomialOrder::GradedReverseLexicographic,
+        MonomialOrder::GradedLexicographic,
+    ];
+    let base = F4Options::conventional();
+    check_agrees(&katsura::<5, Zp2147483647>(), &graded, &base);
+    check_agrees(&cyclic::<5, Zp2147483647>(), &graded, &base);
+    check_agrees(&katsura::<4, Zp7>(), &ALL_ORDERS, &base);
+    check_agrees(&katsura::<4, Gf13Pow4>(), &ALL_ORDERS, &base);
+    let point: Vec<Zp541> = (0..8).map(|i| Zp541::new(3 * i + 2)).collect();
+    check_agrees(&planted::<8, Zp541>(&point), &graded, &base);
+}
+
+/// #2177/#1941: wide sparse chains at 40 and 64 variables, where the support mask is installed,
+/// return the same basis with the options on, off and combined.
+#[test]
+fn test_ordered_insert_and_indexed_sort_keep_wide_bases() {
+    let orders = [
+        MonomialOrder::GradedReverseLexicographic,
+        MonomialOrder::Lexicographic,
+    ];
+    check_agrees(&wide_chain::<40>(), &orders, &F4Options::conventional());
+    check_agrees(
+        &wide_chain::<64>(),
+        &orders[..1],
+        &F4Options::conventional(),
+    );
+}
+
+/// #2177: over GF(2), where packed batches hand back polynomials and generic batches ordered
+/// rows into the same run, the basis is the same under every packing rule.
+#[test]
+fn test_ordered_insert_keeps_the_basis_when_packed_and_generic_batches_mix() {
+    let point: Vec<Zp2> = (0..10).map(|i| Zp2::new(i % 3 % 2)).collect();
+    let system = planted::<10, Zp2>(&point);
+    for rule in [
+        Gf2Elimination::Generic,
+        Gf2Elimination::Auto,
+        Gf2Elimination::Packed,
+    ] {
+        let base = F4Options {
+            reduction: F4Reduction {
+                gf2_elimination: rule,
+                ..F4Options::conventional().reduction
+            },
+            ..F4Options::conventional()
+        };
+        check_agrees(&system, &ALL_ORDERS, &base);
+    }
+}
+
+/// #2177: a run stopped at every batch boundary and mid-batch with ordered rows on writes a
+/// checkpoint of the same size as with them off, and resuming it reaches the same basis.
+#[test]
+fn test_ordered_insert_checkpoints_resume_to_the_same_basis() {
+    let system = katsura::<4, Zp2147483647>();
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let all = combinations(&F4Options::conventional());
+    let (off, on) = (&all[0], &all[1]);
+    let (expected, full) = f4_with_options(&system, order, off).expect("within limits");
+    let stop = |options: &F4Options, limits: F4Limits| {
+        let short = F4Options {
+            limits,
+            ..options.clone()
+        };
+        match f4_resumable(&system, order, &short, None).0 {
+            Err(crate::grobner::f4::checkpoint::ResumableError::Stopped { checkpoint, .. }) => {
+                checkpoint
+            }
+            other => panic!("expected a resumable stop, got {other:?}"),
+        }
+    };
+    let mut limits: Vec<F4Limits> = (1..full.batches)
+        .map(|batches| F4Limits {
+            max_batches: Some(batches),
+            ..off.limits
+        })
+        .collect();
+    limits.extend((1..4).map(|extra| F4Limits {
+        max_basis_elements: Some(system.len() + extra),
+        ..off.limits
+    }));
+    for limit in limits {
+        let (stopped_off, stopped_on) = (stop(off, limit), stop(on, limit));
+        assert_eq!(stopped_on.basis_len(), stopped_off.basis_len(), "{limit:?}");
+        let resumed = f4_resumable(&system, order, on, Some(&stopped_on)).0;
+        assert_eq!(resumed.expect("resumes"), expected, "{limit:?}");
+    }
+}

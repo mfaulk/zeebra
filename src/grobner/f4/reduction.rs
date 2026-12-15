@@ -20,7 +20,7 @@ use crate::{
     },
     linalg::echelon::Backend,
     poly::MonomialOrder,
-    FiniteField, MultivariatePolynomial,
+    FiniteField, Monomial, MultivariatePolynomial,
 };
 
 /// What one batch produced.
@@ -32,6 +32,13 @@ pub struct BatchOutcome<const N: usize, F: FiniteField> {
     /// current basis element. They may still be redundant against each other; interreduction at
     /// the end of the computation deals with that.
     pub candidates: Vec<MultivariatePolynomial<N, F>>,
+
+    /// Under [`F4Reduction::ordered_row_insert`], the generic path's candidates as their terms,
+    /// strictly descending, in the same order and with the same contract as `candidates`, which
+    /// is then empty. Empty otherwise.
+    ///
+    /// [`F4Reduction::ordered_row_insert`]: crate::grobner::F4Reduction::ordered_row_insert
+    pub ordered_candidates: Vec<Vec<(Monomial<N>, F)>>,
 
     /// What the batch cost.
     pub statistics: BatchStatistics,
@@ -549,22 +556,33 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     team_idle::enter(Stage::F4Extraction);
 
     // A pivot in a column no input row led with is a relation the basis did not have.
-    let mut candidates: Vec<MultivariatePolynomial<N, F>> = (0..matrix.num_rows())
-        .filter_map(|index| {
-            let column = matrix.matrix().row(index).leading_column()?;
-            let monomial = matrix.columns()[column];
-            if preprocessed.leading_monomials.contains(&monomial) {
-                return None;
-            }
-            Some(matrix.row_polynomial(index))
-        })
-        .collect();
-
-    // Echelon rows have distinct leading columns, so the leading monomials are distinct and this
-    // is a total order on the candidates — which makes the output a function of the input.
-    crate::sorting::sort_by_monomial_descending(&mut candidates, order, |p| {
-        p.leading_monomial(order)
+    let new_rows = (0..matrix.num_rows()).filter_map(|index| {
+        let column = matrix.matrix().row(index).leading_column()?;
+        let monomial = matrix.columns()[column];
+        (!preprocessed.leading_monomials.contains(&monomial)).then_some((column, index))
     });
+    let mut candidates: Vec<MultivariatePolynomial<N, F>> = Vec::new();
+    let mut ordered_candidates: Vec<Vec<(Monomial<N>, F)>> = Vec::new();
+    if options.reduction.ordered_row_insert {
+        // #2177: columns descend under the order, so ascending leading columns are the
+        // descending leading monomials the other branch sorts into.
+        let mut rows: Vec<(usize, usize)> = new_rows.collect();
+        rows.sort_unstable();
+        ordered_candidates = rows
+            .into_iter()
+            .map(|(_, index)| matrix.row_terms(index))
+            .collect();
+    } else {
+        candidates = new_rows
+            .map(|(_, index)| matrix.row_polynomial(index))
+            .collect();
+        // Echelon rows have distinct leading columns, so the leading monomials are distinct and
+        // this is a total order on the candidates — which makes the output a function of the
+        // input.
+        crate::sorting::sort_by_monomial_descending(&mut candidates, order, |p| {
+            p.leading_monomial(order)
+        });
+    }
     stages.extraction = clock.lap();
     #[cfg(feature = "research-team-idle")]
     drop(idle_stage);
@@ -576,8 +594,12 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     let mut min_candidate_degree = None;
     let mut max_candidate_degree = None;
     let mut candidates_below_batch_degree = 0;
-    for candidate in &candidates {
-        let degree = candidate.degree();
+    let degrees = candidates.iter().map(|candidate| candidate.degree()).chain(
+        ordered_candidates
+            .iter()
+            .map(|terms| terms_degree(terms, order)),
+    );
+    for degree in degrees {
         min_candidate_degree = Some(min_candidate_degree.map_or(degree, |d: u64| d.min(degree)));
         max_candidate_degree = Some(max_candidate_degree.map_or(degree, |d: u64| d.max(degree)));
         if degree < batch_degree {
@@ -609,7 +631,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         reducer_rows,
         columns,
         elimination,
-        candidates: candidates.len(),
+        candidates: candidates.len() + ordered_candidates.len(),
         bytes_per_entry: F4Options::bytes_per_entry::<F>(),
         dense_buffer_bytes,
         stages,
@@ -640,8 +662,27 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
 
     Ok(BatchOutcome {
         candidates,
+        ordered_candidates,
         statistics,
     })
+}
+
+/// The total degree of descending `terms`, as [`MultivariatePolynomial::degree`] would read it:
+/// the leading term's under a degree order, the largest otherwise.
+pub(crate) fn terms_degree<const N: usize, F>(
+    terms: &[(Monomial<N>, F)],
+    order: MonomialOrder,
+) -> u64 {
+    match order {
+        MonomialOrder::GradedLexicographic | MonomialOrder::GradedReverseLexicographic => {
+            terms.first().map_or(0, |(monomial, _)| monomial.degree())
+        }
+        _ => terms
+            .iter()
+            .map(|(monomial, _)| monomial.degree())
+            .max()
+            .unwrap_or(0),
+    }
 }
 
 #[cfg(test)]
