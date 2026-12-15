@@ -47,7 +47,13 @@ The checker regenerates one matrix at a time, verifies the fingerprint,
 then compares both the recorded schedule and single-row claims against
 the captured answers. It fails unless each replay's `replayed` pivot and
 output digests equal the capture's, and prints one `match` line per pin.
-Use `--case mq12` to limit the check. MinRank and
+Use `--case mq12` to limit the check.
+
+At `1fc24769` on 2026-12-15 UTC the checker passed all six pins on the
+Linux x86_64 bench host (rustc 1.99.1, release, one worker): every file
+fingerprint equalled the macOS arm64 pin, so capture is deterministic
+across machines, and both replay modes reproduced the captured pivots
+and output on the GF(31) and 2^31 - 1 lanes alike. MinRank and
 degree-5/6 MQ-20 still need bench-host fingerprints.
 
 The [laptop timing note](../../docs/research/signature-matrix-replay.md)
