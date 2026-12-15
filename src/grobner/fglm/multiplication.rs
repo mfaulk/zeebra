@@ -1124,6 +1124,125 @@ mod tests {
         read("poseidon2-rp2-like", &builder.finish(), &mut rng);
     }
 
+    // #2154's calibration of the conversion forecast at D = 117,649: per-product time of the
+    // sequence's transpose product, the certificate's forward product and an eight-vector block
+    // transpose product, on Goldilocks operators shaped like the Poseidon2 R_F = 2 rows' last
+    // operator (`dense` fully dense columns, every other column a unit vector). R_P = 3's real
+    // operator has 1,610 dense columns at D = 16,807; the forecast's central R_P = 4 shape is
+    // 10,047 at D = 117,649 (about 9.5 GB). Release only; prints CSV.
+    //
+    // ZB_2154_SHAPES=16807:1610,117649:10047 ZB_2154_TEAMS=1,8,16,32 \
+    //   cargo test --release --lib -- --ignored --nocapture point_operator_scaling_timing
+    #[test]
+    #[ignore = "measurement; run in release"]
+    fn point_operator_scaling_timing() {
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+        type G = crate::fields::Zp18446744069414584321;
+        const BLOCK: usize = 8;
+
+        fn list(name: &str, default: &str) -> Vec<String> {
+            std::env::var(name)
+                .unwrap_or_else(|_| default.to_string())
+                .split(',')
+                .map(str::to_string)
+                .collect()
+        }
+        fn median(reps: usize, mut f: impl FnMut()) -> f64 {
+            f();
+            let mut samples: Vec<f64> = (0..reps)
+                .map(|_| {
+                    let clock = std::time::Instant::now();
+                    f();
+                    clock.elapsed().as_nanos() as f64
+                })
+                .collect();
+            samples.sort_by(f64::total_cmp);
+            samples[reps / 2]
+        }
+        // Eight dot products per column against a row-major `D x 8` block: the operator is read
+        // once for eight vectors, which is what a block Wiedemann sequence would do.
+        fn block_range(
+            op: &MultiplicationOperator<G>,
+            v: &[[G; BLOCK]],
+            range: std::ops::Range<usize>,
+        ) {
+            for column in &op.columns[range] {
+                let mut acc = [G::zero(); BLOCK];
+                match column {
+                    Column::Standard(k) => acc = v[*k],
+                    Column::Sparse(entries) => {
+                        for (k, value) in entries.iter() {
+                            for s in 0..BLOCK {
+                                acc[s] += v[*k][s] * *value;
+                            }
+                        }
+                    }
+                    Column::Dense(values) => {
+                        for (row, value) in v.iter().zip(values.iter()) {
+                            for s in 0..BLOCK {
+                                acc[s] += row[s] * *value;
+                            }
+                        }
+                    }
+                }
+                std::hint::black_box(acc);
+            }
+        }
+
+        let teams: Vec<usize> = list("ZB_2154_TEAMS", "1,8,16,32")
+            .iter()
+            .map(|t| t.parse().unwrap())
+            .collect();
+        let reps: usize = std::env::var("ZB_2154_REPS").map_or(5, |r| r.parse().unwrap());
+        println!("dimension,dense_columns,cells,bytes,workers,transpose_ns,forward_ns,block8_ns");
+        for shape in list("ZB_2154_SHAPES", "16807:1610") {
+            let (dimension, dense) = shape.split_once(':').unwrap();
+            let (dimension, dense): (usize, usize) =
+                (dimension.parse().unwrap(), dense.parse().unwrap());
+            let mut rng = StdRng::seed_from_u64(2154);
+            let mut builder = OperatorBuilder::<G>::new(dimension, OperatorStorage::Adaptive);
+            for j in 0..dimension {
+                // Dense columns spread evenly, so every team block holds its share of them.
+                if j * dense / dimension != (j + 1) * dense / dimension {
+                    builder
+                        .push_reduced((0..dimension).map(|k| (k, G::random(&mut rng))).collect());
+                } else {
+                    builder.push_standard(rng.gen_range(0..dimension));
+                }
+            }
+            let op = builder.finish();
+            assert_eq!(op.dense_columns(), dense);
+            let cells = op.stored_cells() + op.standard_columns();
+            let v: Vec<G> = (0..dimension).map(|_| G::random(&mut rng)).collect();
+            let block: Vec<[G; BLOCK]> = (0..dimension)
+                .map(|_| std::array::from_fn(|_| G::random(&mut rng)))
+                .collect();
+            for &workers in &teams {
+                let blocks = op.transpose_blocks(workers);
+                let transpose = median(reps, || {
+                    drop(std::hint::black_box(op.apply_transpose_on(&v, &blocks)))
+                });
+                let forward = median(reps, || {
+                    drop(std::hint::black_box(op.apply_on(&v, workers)))
+                });
+                let block8 = median(reps, || {
+                    std::thread::scope(|scope| {
+                        for range in blocks.iter().skip(1) {
+                            let (op, block) = (&op, &block);
+                            scope.spawn(move || block_range(op, block, range.clone()));
+                        }
+                        block_range(&op, &block, blocks[0].clone());
+                    })
+                });
+                println!(
+                    "{dimension},{dense},{cells},{},{},{transpose:.0},{forward:.0},{block8:.0}",
+                    op.stored_bytes(),
+                    blocks.len(),
+                );
+            }
+        }
+    }
+
     // Transposed application rejects a coordinate vector from a different space.
     #[test]
     #[should_panic(expected = "coordinate vector")]
