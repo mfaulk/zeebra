@@ -9,6 +9,7 @@ import argparse
 from collections import defaultdict
 import hashlib
 import json
+import re
 from pathlib import Path
 import runpy
 import sys
@@ -51,6 +52,12 @@ def journal_rows(directory, manifest):
                'process': status, 'child': child, 'verdict': entry['status']}
 
 
+def typed_stop(child):
+    """The `F4Error` variant a Zeebra child's `error` names, past any `Budget(` wrapper."""
+    found = re.match(r'(?:(?:Budget|Grobner|Fglm)\()*([A-Za-z]+)', child.get('error') or '')
+    return found.group(1) if found else None
+
+
 def outcome(row):
     child = row.get('child', row)
     process = row.get('process')
@@ -61,6 +68,14 @@ def outcome(row):
         tag = child.get('selection_outcome') or tag or row.get('stop')
     if tag == 'refused':
         return 'refused'
+    if tag == 'stopped':
+        # #1759: a derived limit refusing the rung is not the resource running out; only the
+        # engine's resident read (or the guard's kill, above) is.
+        name = typed_stop(child)
+        if name in job['_RESOURCE_STOPS']:
+            return 'internal-limit-refusal'
+        if name == job['_RESIDENT_STOP']:
+            return 'memory-stop'
     if tag in ('stopped', 'stopped-by-limit') or child.get('stopped'):
         tag, _ = job['_legacy_outcome'](child)
     if tag in ('timeout', 'time-stop'):
@@ -216,7 +231,7 @@ def main():
         for c in report['cells']:
             if c['problems']:
                 print(*(f"{k}={c.get(k)}" for k in (*KEY, 'try')), ','.join(c['problems']))
-            elif c['outcome'] in ('timeout', 'memory-stop'):
+            elif c['outcome'] in ('timeout', 'memory-stop', 'internal-limit-refusal'):
                 beat = c['heartbeat']
                 print(*(f"{k}={c.get(k)}" for k in (*KEY, 'try')), c['outcome'],
                       'heartbeat', beat['state'], beat.get('open_stage') or '')

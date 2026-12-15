@@ -2034,6 +2034,16 @@ class CampaignClassTest(unittest.TestCase):
             self.assertEqual((got['class'], got['limit'], got['value'], got['charge']),
                              ('internal-limit-refusal', limit, value, charge), error)
 
+    # The engine's resident-size stop is a memory stop with its reading, apart from a share's refusal.
+    def test_a_resident_stop_is_a_memory_stop_not_a_refusal(self):
+        for error in ('Budget(MemoryCeilingExceeded { resident_bytes: 61, limit: 60, ceiling: 64 })',
+                      'Fglm(MemoryCeilingExceeded { stage: Span, resident_bytes: 61, limit: 60, ceiling: 64 })'):
+            got = self.stopped(error)
+            self.assertEqual((got['class'], got['limit'], got['value'], got['charge']),
+                             ('memory-stop', 'MemoryCeilingExceeded', 60, 61), error)
+        share = self.stopped('Budget(TooManyLiveBytes { bytes: 9, limit: 8 })')
+        self.assertEqual(share['class'], 'internal-limit-refusal')
+
     def test_other_typed_stops(self):
         for error, name in [('DeadlineExceeded { stage: Span }', 'timeout'),
                             ('Grobner(TimeBudgetExceeded { degree: 5, elapsed_millis: 9, budget_millis: 8 })', 'timeout'),

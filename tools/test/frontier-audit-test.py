@@ -79,6 +79,19 @@ class AuditTest(unittest.TestCase):
                 self.assertEqual(report['findings'], int(status in ('invalid', 'unverified')))
                 self.assertEqual(report['cells'][1]['outcome'], status)
 
+    # A derived-limit refusal is its own outcome; the engine's resident stop and a kill are memory stops.
+    def test_internal_refusal_is_not_a_memory_stop(self):
+        for error, expected in [
+                ('Budget(TooManyLiveBytes { bytes: 9, limit: 8 })', 'internal-limit-refusal'),
+                ('TooManyNonzeros { nonzeros: 9, limit: 8 }', 'internal-limit-refusal'),
+                ('Budget(MemoryCeilingExceeded { resident_bytes: 61, limit: 60, ceiling: 64 })', 'memory-stop')]:
+            with self.subTest(error=error):
+                report = self.inspect(attempt(status='stopped', error=error, verified=None))
+                self.assertEqual(report['cells'][1]['outcome'], expected)
+                self.assertEqual(report['findings'], 0)
+        killed = dict(attempt(), process='rss-limit')
+        self.assertEqual(audit.outcome(killed), 'memory-stop')
+
     def test_kill_and_heartbeat_are_independent(self):
         for elapsed, label in [(95, 'last'), (10, 'stale'), (None, 'absent')]:
             beat = None if elapsed is None else dict(elapsed_ns=elapsed * 10**9, open_stage='pairs')

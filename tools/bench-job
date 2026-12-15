@@ -1484,6 +1484,9 @@ _CONVERSION_STOPS = dict(
         'QuotientDimensionExceeded', 'OperatorStorageExceeded', 'OperatorBytesExceeded', 'SpanStorageExceeded',
         'SpanBytesExceeded', 'BorderBatchExceeded', 'ConversionInfeasible', 'TooManyBranches', 'TooManySolutions')},
     DeadlineExceeded='timeout', PositiveDimensional='unsupported-capability')
+# `F4Error` and `FglmError::MemoryCeilingExceeded`: the process's resident size read over the stated
+# ceiling's limit, a memory stop and not a derived share's refusal (#1759).
+_RESIDENT_STOP = 'MemoryCeilingExceeded'
 
 
 def campaign_class(outcome, child, contaminated=False):
@@ -1499,17 +1502,22 @@ def campaign_class(outcome, child, contaminated=False):
             result = 'timeout'
         elif name in _RESOURCE_STOPS:
             result = 'internal-limit-refusal'
+        elif name == _RESIDENT_STOP:
+            result = 'memory-stop'
         else:
             result = _CONVERSION_STOPS.get(name, result)
     reason = outcome['reason']
     if contaminated and result in ('completion', 'timeout'):
         result, reason = 'infrastructure-failure', f'contaminated {result}'
     limit = value = charge = None
+    numbers = {k: int(v) for k, v in re.findall(r'([a-z_]+): ([0-9]+)', body)}
     if result == 'internal-limit-refusal':
         limit = name or reason
-        numbers = {k: int(v) for k, v in re.findall(r'([a-z_]+): ([0-9]+)', body)}
         value = numbers.get('limit')
         charge = next((numbers[k] for k in ('nonzeros', 'bytes', 'elements', 'entries', 'needed') if k in numbers), None)
+    elif result == 'memory-stop' and name == _RESIDENT_STOP:
+        # The engine's own read of its resident size (#1759): exhaustion, measured, not a share.
+        limit, value, charge = name, numbers.get('limit'), numbers.get('resident_bytes')
     return {'class': result, 'limit': limit, 'value': value, 'charge': charge, 'reason': reason}
 
 

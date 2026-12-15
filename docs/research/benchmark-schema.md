@@ -292,7 +292,7 @@ one of:
 |---|---|
 | `completion` | `completed-verified`, `completed-unverified` |
 | `internal-limit-refusal` | `memory-refusal`, or a conversion limit (`QuotientDimensionExceeded`, `OperatorStorageExceeded` and the other `FglmError` and `SolveError` limits) |
-| `memory-stop` | `rss-limit` |
+| `memory-stop` | `rss-limit`, or the engine's own resident read over the ceiling (`MemoryCeilingExceeded`, #1759) |
 | `timeout` | `timeout`, or a conversion's `DeadlineExceeded` |
 | `unsupported-capability` | `unsupported`, or a conversion's `PositiveDimensional` |
 | `infrastructure-failure` | `process-failure`, `not-run`, and a contaminated completion or timeout |
@@ -300,10 +300,15 @@ one of:
 - **A refusal says what bound it:** `limit` is the error variant, `value` the limit's value and
   `charge` what was needed at the stop. `charge` is null where the error does not carry one
   (`TooManyRows`, `TooManyColumns`, `QuotientDimensionExceeded`).
+- **A refusal is not exhaustion (#1759).** A share derived from `--memory-ceiling` (`TooManyLiveBytes`,
+  `TooManyNonzeros` and the matrix caps) is an `internal-limit-refusal` even when the ceiling was
+  the only limit stated: the rung may complete under the same ceiling. A `memory-stop` from the
+  engine carries its reading, `limit` `MemoryCeilingExceeded`, `value` the limit and `charge` the
+  resident bytes. `tools/frontier-audit.py` keeps the same split.
 - **`incorrect-output` is a seventh value, outside the six.** A wrong answer stops its rung and is
   filed as a bug. It is never a bounded negative result.
-- **The selection status is unchanged.** It still reads a conversion limit as `process-failure`, so
-  the committed lex studies replay as they did.
+- **The selection status is unchanged.** It still reads a conversion limit and `MemoryCeilingExceeded`
+  as `process-failure`, so the committed lex studies replay as they did.
 
 ### 8.2 What a child reports
 
