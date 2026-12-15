@@ -1283,17 +1283,20 @@ fn random_leads<const N: usize>(
         .collect()
 }
 
+/// The pending keys after each element, the criterion counts, and each filtered batch.
+type Drained = (
+    Vec<Vec<(usize, usize)>>,
+    CriterionCounts,
+    Vec<Vec<(usize, usize)>>,
+);
+
 /// Seed a queue over `leads`, sparse or not, then drain it as F4 does: select a degree, filter
 /// it, and record what survived, so selection order and the selection-time criteria are covered.
 fn drained_with<const N: usize>(
     leads: &[Monomial<N>],
     criteria: &PairCriteria,
     sparse: bool,
-) -> (
-    Vec<Vec<(usize, usize)>>,
-    CriterionCounts,
-    Vec<Vec<(usize, usize)>>,
-) {
+) -> Drained {
     let mut queue = PairQueue::new().with_sparse_leads(sparse);
     let mut counts = CriterionCounts::default();
     let mut snapshots = Vec::new();
