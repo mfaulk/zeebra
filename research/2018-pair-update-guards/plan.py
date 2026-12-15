@@ -20,9 +20,8 @@ import pathlib
 AFTER = '1844c5e96b209694a89edc63941b2727fd537d73'   # measured/1936-pair-update-lcms
 BEFORE = '2e0c4a201a2e4b7ebcbf6a791355c0f05d3ee9b6'  # measured/1935-f4-remainder-clocks
 JOBS_ROOT = pathlib.Path('/buildcache/bench-jobs')
-# The SMT siblings of cores 8-39 (CCDs 1-4), as the M44 session's window assigns; the widest attempt
-# is 8 workers, and a publication job holds the machine-wide lock, so the cores' other threads idle.
-CPUS = '72-103'
+# CCDs 1-4, the mask M43's guard jobs used; an attempt takes the first w cores, SMT siblings idle.
+CPUS = '8-39'
 
 # The issue's named guards, from records.py's catalog.
 NAMED = [('m31/katsura-7', 'katsura-7@m31', None), ('m31/katsura-11', 'katsura-11@m31', None),
