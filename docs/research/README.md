@@ -338,7 +338,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Current-default MQ10 profile (#709)](mq10-current-profile.md) | #709 | reference — historical F4 elimination profile |  |
 | [The msolve gap on `mq-random-10`, decomposed by work counts (#737)](msolve-gap.md) | #737 | superseded by msolve-small-prime-work.md for work counts and stage priorities |  |
 | [msolve 0.11.0: what it actually does, and which of it Zeebra may reimplement](msolve-implementation.md) | #505 | reference — implementation survey and historical F4 experiments |  |
-| [msolve `-l 42` at 2³¹ − 1 returns a smaller ideal's basis where `rand()` is Park–Miller (#1593)](msolve-l42-mersenne31.md) | #1593 | adopted — the panel refuses the affected arm on Park–Miller hosts |  |
+| [msolve `-l 42` at 2³¹ − 1 returns a smaller ideal's basis where `rand()` is Park–Miller (#1593)](msolve-l42-mersenne31.md) | #1593 | adopted — `-l 42` is verified on the bench host's glibc build; the panel and |  |
 | [The work gap to msolve at small primes, by degree (#1352, item 1)](msolve-small-prime-work.md) | #1352 | reference — per-degree work attribution |  |
 | [Multicore NTT: caller and crossover gate (#732)](multicore-ntt.md) | #732 | pending — keep serial dispatch until caller and scheduling costs justify a prototype |  |
 | [Multiblock F4 counts and Hilbert predictions (#1986)](multigraded-hilbert-census.md) | #1986 | rejected as an exact stopping rule. The four-block forecast overcounts new leads at four multidegrees on each seed. |  |

@@ -120,6 +120,83 @@ use crate::MonomialOrder;
 /// [`Unsupported::Characteristic`] — a capability gap, never a row in a speedup table.
 pub const MAX_CHARACTERISTIC: u64 = 1 << 31;
 
+/// 2^31 − 1, the one characteristic at which msolve's `-l 42` depends on the host's `rand()`.
+const PARK_MILLER_MODULUS: u64 = 2_147_483_647;
+
+/// Why msolve may not run `limits`' tool caps on `instance`, when the configuration has an answer
+/// that was not verified on a host like this one (#1593).
+///
+/// `-l 42` draws its row multipliers as `rand() % p`. Where `rand()` is the Park–Miller generator
+/// r′ = 16807·r mod 2^31 − 1 (macOS, BSD) and p is that same prime, every combination drawn from
+/// a block is a multiple of the first, each block yields one pivot, and the output generates a
+/// strictly smaller ideal. On glibc the pinned 0.11.0 build agrees with `-l 2`;
+/// `docs/research/msolve-l42-mersenne31.md` §7 has the check.
+pub(super) fn unverified_configuration(
+    instance: &Instance,
+    limits: &Limits,
+    rand_is_park_miller: bool,
+) -> Option<Unsupported> {
+    (rand_is_park_miller
+        && instance.field.characteristic == PARK_MILLER_MODULUS
+        && linear_algebra_option(&limits.tool_caps) == Some(42))
+    .then(|| Unsupported::Representation {
+        detail: "msolve -l 42 at 2^31 - 1 under a Park-Miller rand() returns a smaller ideal's \
+                 basis (#1593); use -l 2 or -l 44"
+            .to_owned(),
+    })
+}
+
+/// The `-l`/`--linear-algebra` value the caps select, the last one given, as getopt reads it.
+fn linear_algebra_option(caps: &[String]) -> Option<i64> {
+    let words: Vec<&str> = caps.iter().flat_map(|c| c.split_whitespace()).collect();
+    let mut chosen = None;
+    let mut i = 0;
+    while i < words.len() {
+        let word = words[i];
+        let value = if word == "-l" || word == "--linear-algebra" {
+            i += 1;
+            words.get(i).copied()
+        } else {
+            word.strip_prefix("--linear-algebra=")
+                .or_else(|| word.strip_prefix("-l"))
+        };
+        if let Some(v) = value {
+            chosen = v.parse().ok();
+        }
+        i += 1;
+    }
+    chosen
+}
+
+/// Whether consecutive `rand()` draws follow r′ = 16807·r mod 2^31 − 1.
+pub(super) fn draws_are_park_miller(draws: &[i64]) -> bool {
+    let p = PARK_MILLER_MODULUS as i64;
+    draws.len() >= 2 && draws.windows(2).all(|w| w[1] == w[0] * 16807 % p)
+}
+
+/// Whether this host's C `rand()`, the one msolve links against, is the Park–Miller generator.
+/// Probed once with five draws, as `research/1351-small-prime-panel/panel.py` does; a host where
+/// the C library cannot be probed counts as Park–Miller, so `-l 42` there stays refused.
+pub(super) fn host_rand_is_park_miller() -> bool {
+    static PROBE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PROBE.get_or_init(|| {
+        #[cfg(unix)]
+        {
+            extern "C" {
+                fn rand() -> std::ffi::c_int;
+            }
+            // SAFETY: C's `rand` takes no arguments and only advances the C library's own
+            // generator, which nothing in this crate reads.
+            let draws: Vec<i64> = (0..5).map(|_| i64::from(unsafe { rand() })).collect();
+            draws_are_park_miller(&draws)
+        }
+        #[cfg(not(unix))]
+        {
+            true
+        }
+    })
+}
+
 /// The ceiling on [`Task::UnivariateEliminant`], which is **far below** [`MAX_CHARACTERISTIC`].
 ///
 /// msolve's sparse-FGLM refuses the prime outright, at `src/fglm/fglm_core.c:1384-1389` of the
@@ -1238,6 +1315,15 @@ impl ExternalSolver for MsolveSolver {
         // Repeated inside `run` rather than assumed of the caller: a harness that forgot
         // `supports` must still get `Unsupported` and not a number.
         if let Support::No(reason) = self.supports(instance, task) {
+            return finish(
+                RunStatus::Unsupported(reason),
+                Measurement::unmeasured(),
+                None,
+                None,
+            );
+        }
+        if let Some(reason) = unverified_configuration(instance, limits, host_rand_is_park_miller())
+        {
             return finish(
                 RunStatus::Unsupported(reason),
                 Measurement::unmeasured(),

@@ -1,10 +1,12 @@
 # msolve `-l 42` at 2³¹ − 1 returns a smaller ideal's basis where `rand()` is Park–Miller (#1593)
 
-**Verdict:** adopted — the panel refuses the affected arm on Park–Miller hosts
+**Verdict:** adopted — `-l 42` is verified on the bench host's glibc build; the panel and
+`MsolveSolver` refuse it at 2³¹ − 1 on Park–Miller hosts
 
 **Measured at:** not a measurement. This note holds no time and no memory figure. Every count
-below is deterministic and was taken at `7253659f` on a macOS 15.7 arm64 laptop, with msolve 0.11.0
-(Homebrew), msolve `master` at `38cb9552` built there, and Singular 4.4.1.
+below is deterministic. §1–§6 were taken at `7253659f` on a macOS 15.7 arm64 laptop, with msolve
+0.11.0 (Homebrew), msolve `master` at `38cb9552` built there, and Singular 4.4.1; §7 at `bffdecae`
+on the bench host.
 **Issue:** #1593, laptop stage (items 1, 2, 4 and 5). Found by #1351's smoke
 ([`small-prime-panel.md`](small-prime-panel.md) §7).
 **Scripts:** [`research/1593-msolve-l42-m31/`](../../research/1593-msolve-l42-m31/README.md).
@@ -159,9 +161,30 @@ On the laptop the smoke now exits 0: 75 of 75 task-rows agree, with `-l 42` refu
 rows at 2³¹ − 1. On a host whose probe is false the manifests are the declared ones, 60 rows an
 arm at T1.
 
-## 7. Left for the bench host
+## 7. The bench host: `-l 42` verified (M44)
 
-One step, no bench-session time, and #1351's session runs it anyway:
+Run at `bffdecae` on the bench host (Fedora, glibc 2.43, x86_64) against the pinned msolve 0.11.0
+(`tools/external/provision.sh`, tarball `0f32011c…`, binary `557470de…`, the build M43's campaign
+used), Singular 4.4.1. Counts and digests only, no time.
+
+- `randseq`: r′ = 16807·r mod p on **0 of 100,000** draws, with the default seed and with
+  `srand(12345)`. glibc's `rand()` is not Park–Miller.
+- `study.py rows` on the reproducer and the five rows of #1351's smoke at 2³¹ − 1: `-l 42` prints
+  `-l 2`'s basis on all six at 1 and 16 threads, with the same round count as `-l 2` (Katsura-5
+  5 / 5, Eco-6 10 / 10, `mq-full-6-s0` 7 / 7, Cyclic-5 14 / 14, Noon-4 7 / 7). H ⊆ I, I ⊆ ⟨H⟩, and
+  V(H) = V(I) on every row. `-l 44` agrees on all six.
+- `panel.py smoke`: 75 of 75 task-rows agree, none refused for #1593. At 2³¹ − 1 the T1 digest of
+  `msolve-prob-42` equals Zeebra's F4, `msolve-exact` and Singular's on Katsura-5 (`47bc6cbe…`),
+  Eco-6 (`58dcf62f…`) and `mq-full-6-s0` (`03c1fbf9…`), and on Cyclic-5 and Noon-4.
+
+**Decision for M44 (#2144, §3 F):** `-l 42` at 2³¹ − 1 is verified on the pinned build on the
+bench host. The campaign's comparand arm is exact `-l 2` in any case. `MsolveSolver` refuses a
+`-l 42` tool cap at 2³¹ − 1 on a host whose `rand()` probes as Park–Miller (or cannot be probed),
+so a laptop read cannot use the unverified configuration; the verified alternatives there are
+`-l 2` and `-l 44`. `test_a_real_msolve_l42_at_mersenne31_agrees_with_zeebra_or_is_refused`
+re-checks Katsura-5 wherever msolve is installed.
+
+The commands, kept for a re-check on another host:
 
 ```sh
 D=research/1593-msolve-l42-m31; MS=~/.local/opt/zeebra-ext/bin/msolve
@@ -169,9 +192,10 @@ cc -O1 -o /tmp/randseq $D/randseq.c && /tmp/randseq      # expect 0 of 100000 on
 python3 $D/study.py rows --msolve $MS --singular "$(command -v Singular)" $D/reproducer.ms
 ```
 
-Expected: the recurrence holds on 0 draws and `-l 42` agrees. If either is otherwise, the
-`msolve-prob-42` cells at 2³¹ − 1 in §5's tables need a second look, digest agreement or not: a
-row can agree and still be slowed.
+Both held on the bench host, so §5's `msolve-prob-42` cells at 2³¹ − 1 stand: equal round counts
+mean those rows were not slowed by the defect either. On a host where either fails, the cells read
+there need a second look, digest agreement or not. The smoke rows are what
+`panel.py smoke --out <dir>` writes under `<dir>/m31/`.
 
 ## 8. Report for upstream (filing is the owner's)
 
