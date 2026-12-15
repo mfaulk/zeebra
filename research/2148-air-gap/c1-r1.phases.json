@@ -1,0 +1,137 @@
+{
+ "call_s": 3.622648234,
+ "marked_ns": {
+  "construction": 80796042,
+  "criteria": 77870559,
+  "elimination": 53042681,
+  "extraction": 551759430,
+  "interreduction": 325452815,
+  "other": 68789872,
+  "pairs": 748156323,
+  "selection": 30196223,
+  "setup": 633094975,
+  "symbolic": 470952317,
+  "update": 582536997
+ },
+ "phases": {
+  "construction": {
+   "<alloc::vec::Vec<(usize, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)> as alloc::vec::spec_from_iter::SpecFromIter<(usize, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<core::slice::iter::Iter<u32>, core::slice::iter::Iter<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)>>, <zeebra::grobner::f4::macaulay::MacaulayMatrix<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::build_measured::{closure#0}>>>::from_iter": 14,
+   "<zeebra::grobner::f4::macaulay::MacaulayMatrix<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::build_measured": 1,
+   "allocation (malloc/free/realloc)": 6,
+   "comparison (MonomialOrder::cmp)": 86,
+   "copy (memmove/memcpy)": 50,
+   "core::slice::sort::shared::smallsort::insertion_sort_shift_left::<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), <[(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)]>::sort_by<zeebra::sorting::sort_terms_descending<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::{closure#0}>::{closure#0}>": 1,
+   "core::slice::sort::unstable::quicksort::quicksort::<(zeebra::poly::multivariate::monomial::Monomial<314>, u32), <[(zeebra::poly::multivariate::monomial::Monomial<314>, u32)]>::sort_unstable_by<zeebra::sorting::sort_handles_descending<314>::{closure#0}>::{closure#0}>": 1
+  },
+  "criteria": {
+   "<zeebra::grobner::pairs::PairQueue<314>>::discards": 159,
+   "[unknown]": 2,
+   "copy (memmove/memcpy)": 1
+  },
+  "elimination": {
+   "<alloc::vec::Vec<(u8, usize)> as alloc::vec::spec_from_iter::SpecFromIter<(u8, usize), core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter<zeebra::grobner::f4::symbolic::PreprocessedRow<314>>>, <zeebra::grobner::f4::macaulay::MacaulayMatrix<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::partition_reducers_first::{closure#0}>>>::from_iter": 1,
+   "<core::iter::adapters::map::Map<core::slice::iter::Iter<zeebra::poly::multivariate::monomial::Monomial<314>>, zeebra::grobner::f4::reduction::reduce_batch_observed_in<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, zeebra::grobner::f4::observer::Cancel>::{closure#2}::{closure#0}::{closure#0}> as core::iter::traits::iterator::Iterator>::fold::<(), core::iter::traits::iterator::Iterator::for_each::call<bool, <alloc::vec::Vec<bool>>::extend_trusted<core::iter::adapters::map::Map<core::slice::iter::Iter<zeebra::poly::multivariate::monomial::Monomial<314>>, zeebra::grobner::f4::reduction::reduce_batch_observed_in<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, zeebra::grobner::f4::observer::Cancel>::{closure#2}::{closure#0}::{closure#0}>>::{closure#0}>::{closure#0}>": 15,
+   "<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921> as zeebra::fields::finite_field::FiniteField>::pow_limbs": 1,
+   "<zeebra::grobner::f4::macaulay::MacaulayMatrix<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::partition_reducers_first": 1,
+   "<zeebra::linalg::dense::accumulator::DenseAccumulator<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::take": 1,
+   "[unknown]": 1,
+   "allocation (malloc/free/realloc)": 1,
+   "compare bytes (memcmp)": 13,
+   "copy (memmove/memcpy)": 6,
+   "zeebra::grobner::f4::candidate::finish::<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>": 20,
+   "zeebra::grobner::f4::reduction::reduce_batch_observed_in::<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, zeebra::grobner::f4::observer::Ignore>": 7,
+   "zeebra::linalg::dense::accumulator::eliminate_rows::<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>": 36,
+   "zeebra::linalg::echelon::reduce_rows_against_pivots_tuned::<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>": 1
+  },
+  "extraction": {
+   "<&mut zeebra::grobner::f4::reduction::reduce_batch_observed_in<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, zeebra::grobner::f4::observer::Cancel>::{closure#3} as core::ops::function::FnMut<(usize,)>>::call_mut": 11,
+   "<alloc::vec::Vec<(zeebra::poly::multivariate::monomial::Monomial<314>, u32)> as alloc::vec::spec_from_iter::SpecFromIter<(zeebra::poly::multivariate::monomial::Monomial<314>, u32), core::iter::adapters::zip::Zip<core::iter::adapters::map::Map<core::slice::iter::Iter<zeebra::poly::multivariate::sparse_multivariate_polynomial::SparseMultiPoly<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>, zeebra::grobner::f4::interreduce::interreduce_by_matrix_with<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, zeebra::grobner::f4::f4_run<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, zeebra::grobner::f4::observer::Cancel>::{closure#14}>::{closure#4}>, core::ops::range::RangeFrom<u32>>>>::from_iter": 1,
+   "<alloc::vec::Vec<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)> as alloc::vec::spec_from_iter::SpecFromIter<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), core::iter::adapters::map::Map<core::slice::iter::Iter<(usize, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)>, <zeebra::grobner::f4::macaulay::MacaulayMatrix<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::sparse_row_polynomial::{closure#0}>>>::from_iter": 2,
+   "<zeebra::poly::multivariate::sparse_multivariate_polynomial::SparseMultiPoly<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::new::<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)>": 115,
+   "[unknown]": 18,
+   "allocation (malloc/free/realloc)": 3,
+   "compare bytes (memcmp)": 8,
+   "comparison (MonomialOrder::cmp)": 171,
+   "copy (memmove/memcpy)": 278,
+   "hashing and hash tables": 488
+  },
+  "interreduction": {
+   "<alloc::vec::into_iter::IntoIter<zeebra::poly::multivariate::sparse_multivariate_polynomial::SparseMultiPoly<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::find::check<zeebra::poly::multivariate::sparse_multivariate_polynomial::SparseMultiPoly<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>, &mut zeebra::grobner::buchberger::minimize_grobner_basis<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::{closure#0}>::{closure#0}, core::ops::control_flow::ControlFlow<zeebra::poly::multivariate::sparse_multivariate_polynomial::SparseMultiPoly<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>>": 1,
+   "<zeebra::grobner::f4::symbolic::MonicBasis<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::find_divisor_with": 1,
+   "<zeebra::poly::multivariate::sparse_multivariate_polynomial::SparseMultiPoly<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::is_zero": 1,
+   "allocation (malloc/free/realloc)": 2,
+   "compare bytes (memcmp)": 2,
+   "comparison (MonomialOrder::cmp)": 544,
+   "copy (memmove/memcpy)": 3,
+   "hashing and hash tables": 15,
+   "unlink_chunk.isra.0": 1,
+   "zeebra::grobner::buchberger::minimize_grobner_basis::<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>": 78,
+   "zeebra::grobner::f4::symbolic::close_over_rows::<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>": 2,
+   "zeebra::grobner::f4::symbolic::interreduction_rows::<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>": 1
+  },
+  "other": {
+   "[unknown]": 1,
+   "allocation (malloc/free/realloc)": 3,
+   "hashing and hash tables": 131,
+   "zeebra::grobner::f4::reduction::reduce_batch_observed_in::<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, zeebra::grobner::f4::observer::Ignore>": 3
+  },
+  "pairs": {
+   "<&mut <zeebra::grobner::pairs::PairQueue<314>>::push_pairs_from_leads::{closure#3} as core::ops::function::FnMut<(&&zeebra::grobner::pairs::CriticalPair<314>,)>>::call_mut": 73,
+   "<core::iter::adapters::map::Map<alloc::collections::binary_heap::Iter<core::cmp::Reverse<zeebra::grobner::pairs::ScheduledPair<314>>>, <zeebra::grobner::pairs::PairQueue<314>>::push_pairs_from_leads::{closure#1}> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::adapters::filter::filter_try_fold<&zeebra::grobner::pairs::CriticalPair<314>, (), core::ops::control_flow::ControlFlow<&zeebra::grobner::pairs::CriticalPair<314>>, <zeebra::grobner::pairs::PairQueue<314>>::push_pairs_from_leads::{closure#2}, core::iter::traits::iterator::Iterator::find::check<&zeebra::grobner::pairs::CriticalPair<314>, &mut <zeebra::grobner::pairs::PairQueue<314>>::push_pairs_from_leads::{closure#3}>::{closure#0}>::{closure#0}, core::ops::control_flow::ControlFlow<&zeebra::grobner::pairs::CriticalPair<314>>>": 153,
+   "<zeebra::grobner::pairs::PairQueue<314>>::push_pairs_from_leads": 958,
+   "<zeebra::grobner::pairs::ScheduledPair<314> as core::cmp::PartialOrd>::partial_cmp": 8,
+   "[unknown]": 6,
+   "allocation (malloc/free/realloc)": 3,
+   "compare bytes (memcmp)": 2,
+   "copy (memmove/memcpy)": 178,
+   "hashing and hash tables": 77,
+   "zeroing (memset)": 42
+  },
+  "selection": {
+   "<alloc::collections::binary_heap::BinaryHeap<core::cmp::Reverse<zeebra::grobner::pairs::ScheduledPair<314>>>>::pop": 3,
+   "<zeebra::grobner::pairs::PairQueue<314>>::select_batch": 1,
+   "<zeebra::grobner::pairs::ScheduledPair<314> as core::cmp::PartialOrd>::partial_cmp": 11,
+   "allocation (malloc/free/realloc)": 1,
+   "copy (memmove/memcpy)": 43,
+   "hashing and hash tables": 3
+  },
+  "setup": {
+   "<&mut <zeebra::grobner::pairs::PairQueue<314>>::push_pairs_from_leads::{closure#3} as core::ops::function::FnMut<(&&zeebra::grobner::pairs::CriticalPair<314>,)>>::call_mut": 12,
+   "<alloc::vec::Vec<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)> as alloc::vec::spec_from_iter::SpecFromIter<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), core::iter::adapters::map::Map<std::collections::hash::map::Iter<zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>, zeebra::poly::multivariate::sparse_multivariate_multiply::descending<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, zeebra::poly::multivariate::sparse_multivariate_multiply::multiply_sorted<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::{closure#2}>::{closure#0}>>>::from_iter": 11,
+   "<zeebra::grobner::pairs::PairQueue<314>>::push_pairs_from_leads": 43,
+   "<zeebra::poly::multivariate::sparse_multivariate_polynomial::SparseMultiPoly<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::scale": 5,
+   "[unknown]": 52,
+   "allocation (malloc/free/realloc)": 1,
+   "compare bytes (memcmp)": 1,
+   "comparison (MonomialOrder::cmp)": 639,
+   "copy (memmove/memcpy)": 470,
+   "core::slice::sort::shared::smallsort::small_sort_general_with_scratch::<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), <[(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)]>::sort_by<zeebra::sorting::sort_terms_descending<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::{closure#0}>::{closure#0}>": 1,
+   "core::slice::sort::stable::drift::sort::<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), <[(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)]>::sort_by<zeebra::sorting::sort_terms_descending<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::{closure#0}>::{closure#0}>": 2,
+   "core::slice::sort::stable::quicksort::quicksort::<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), <[(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)]>::sort_by<zeebra::sorting::sort_terms_descending<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::{closure#0}>::{closure#0}>": 5,
+   "hashing and hash tables": 6,
+   "zeebra::grobner::f4::normalized_generators::<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>": 1,
+   "zeroing (memset)": 3
+  },
+  "symbolic": {
+   "<zeebra::grobner::f4::symbolic::MonicBasis<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::find_divisor_with": 60,
+   "[unknown]": 5,
+   "compare bytes (memcmp)": 144,
+   "copy (memmove/memcpy)": 73,
+   "hashing and hash tables": 67,
+   "zeebra::grobner::f4::symbolic::close_over_rows::<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>": 581,
+   "zeebra::grobner::f4::symbolic::symbolic_preprocessing_seeded::<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>": 3
+  },
+  "update": {
+   "<alloc::vec::Vec<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)> as alloc::vec::spec_from_iter::SpecFromIter<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), core::iter::adapters::map::Map<std::collections::hash::map::Iter<zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>, zeebra::poly::multivariate::sparse_multivariate_multiply::descending<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, zeebra::poly::multivariate::sparse_multivariate_multiply::multiply_sorted<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::{closure#2}>::{closure#0}>>>::from_iter": 33,
+   "<zeebra::grobner::f4::symbolic::MonicBasis<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::push": 1,
+   "<zeebra::poly::multivariate::sparse_multivariate_polynomial::SparseMultiPoly<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::is_zero": 1,
+   "[unknown]": 14,
+   "comparison (MonomialOrder::cmp)": 595,
+   "copy (memmove/memcpy)": 502,
+   "core::slice::sort::shared::smallsort::insertion_sort_shift_left::<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), <[(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)]>::sort_by<zeebra::sorting::sort_terms_descending<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::{closure#0}>::{closure#0}>": 1,
+   "core::slice::sort::shared::smallsort::small_sort_general_with_scratch::<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), <[(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)]>::sort_by<zeebra::sorting::sort_terms_descending<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::{closure#0}>::{closure#0}>": 4,
+   "core::slice::sort::stable::quicksort::quicksort::<(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>), <[(zeebra::poly::multivariate::monomial::Monomial<314>, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>)]>::sort_by<zeebra::sorting::sort_terms_descending<314, zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::{closure#0}>::{closure#0}>": 5
+  }
+ },
+ "samples": 7212
+}
