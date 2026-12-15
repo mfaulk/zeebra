@@ -543,7 +543,11 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 
     #[cfg(feature = "research-work")]
     live_symbolic::initialize(basis.len());
-    let mut monic = MonicBasis::new(&basis, order);
+    let mut monic = if options.reduction.indexed_term_sort {
+        MonicBasis::new_indexed(&basis, order)
+    } else {
+        MonicBasis::new(&basis, order)
+    };
     if options.reduction.reducer_support_mask {
         monic.index_supports();
     }
@@ -797,6 +801,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                     capture_before_batch(
                         session,
                         &basis,
+                        &monic,
                         &pending,
                         &batch,
                         statistics,
@@ -815,6 +820,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 capture_before_batch(
                     session,
                     &basis,
+                    &monic,
                     &pending,
                     &batch,
                     statistics,
@@ -844,6 +850,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                     capture_before_batch(
                         session,
                         &basis,
+                        &monic,
                         &pending,
                         &batch,
                         statistics,
@@ -865,6 +872,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 capture_before_batch(
                     session,
                     &basis,
+                    &monic,
                     &pending,
                     &batch,
                     statistics,
@@ -886,7 +894,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // `F4Statistics::peak_pair_queue` for why the pair queue in particular has to be reported
         // separately from the matrix.
         statistics.peak_pair_queue = statistics.peak_pair_queue.max(&pending.footprint());
-        statistics.peak_basis_elements = statistics.peak_basis_elements.max(basis.len());
+        statistics.peak_basis_elements = statistics.peak_basis_elements.max(monic.len());
         statistics.peak_basis_terms = statistics.peak_basis_terms.max(basis_terms);
 
         // Once per batch, after the basis and the queue have both been mutated by the previous
@@ -912,6 +920,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                             capture_before_batch(
                                 session,
                                 &basis,
+                                &monic,
                                 &pending,
                                 &batch,
                                 statistics,
@@ -974,23 +983,39 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 
         // Read before the candidates are consumed: how many rows were kept, and whether any fell.
         let count_step = zero_skip.as_mut().map(|route| {
-            let fell = route.is_live() && outcome.candidates.iter().any(|c| c.degree() < degree);
-            route.record(degree, outcome.candidates.len(), fell)
+            let fell = route.is_live()
+                && (outcome.candidates.iter().any(|c| c.degree() < degree)
+                    || (outcome.ordered_candidates.iter())
+                        .any(|terms| reduction::terms_degree(terms, order) < degree));
+            let kept = outcome.candidates.len() + outcome.ordered_candidates.len();
+            route.record(degree, kept, fell)
         });
 
-        for candidate in outcome.candidates {
-            statistics.max_terms = statistics.max_terms.max(candidate.terms().len());
-            let added = basis.len();
+        let candidates = (outcome.candidates.into_iter().map(Ok))
+            .chain(outcome.ordered_candidates.into_iter().map(Err));
+        for candidate in candidates {
+            let added = monic.len();
             let mut clock = StageClock::new(measuring);
             #[cfg(feature = "research-team-idle")]
             let idle_stage = team_idle::stage(Stage::F4Update);
             // Already monic: elimination normalized every pivot to one.
-            monic.push(&candidate, order);
+            match candidate {
+                Ok(polynomial) => {
+                    monic.push(&polynomial, order);
+                    // #2177: `basis` lags `monic` once an ordered row went in; it is caught up
+                    // at a capture and at the end.
+                    if basis.len() == added {
+                        basis.push(polynomial);
+                    }
+                }
+                Err(terms) => monic.push_ordered(terms),
+            }
+            let terms = monic.element(added).terms.len();
+            statistics.max_terms = statistics.max_terms.max(terms);
             leads.push(monic.element(added).leading_monomial);
-            pending.push_term_count(monic.element(added).terms.len());
-            basis_terms += monic.element(added).terms.len();
-            statistics.inserted_terms += monic.element(added).terms.len();
-            basis.push(candidate);
+            pending.push_term_count(terms);
+            basis_terms += terms;
+            statistics.inserted_terms += terms;
             statistics.elements_added += 1;
             statistics.signature_stages.update += clock.lap();
             #[cfg(feature = "research-team-idle")]
@@ -1009,11 +1034,12 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 
             // After the element's pairs are in, so a checkpoint taken here is consistent: see
             // `capture_mid_batch`.
-            if let Err(error) = check_basis_size(basis.len(), options) {
+            if let Err(error) = check_basis_size(monic.len(), options) {
                 if let Some(session) = session.as_deref_mut() {
                     capture_mid_batch(
                         session,
                         &basis,
+                        &monic,
                         &pending,
                         &batch,
                         statistics,
@@ -1051,7 +1077,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // The basis is largest when the loop ends, and the last batch's appends came after the last
     // per-batch sample. Taken before interreduction, which is where the basis is held three times
     // over.
-    statistics.peak_basis_elements = statistics.peak_basis_elements.max(basis.len());
+    statistics.peak_basis_elements = statistics.peak_basis_elements.max(monic.len());
     statistics.peak_basis_terms = statistics.peak_basis_terms.max(basis_terms);
 
     // Timed separately: on katsura-6 under lex it is the majority of the computation, which no
@@ -1072,12 +1098,15 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         options.limits.max_wall_time.is_some() || options.limits.memory_ceiling.is_some();
     let finished_loop = session.as_ref().filter(|_| can_stop).map(|_| {
         (
-            basis.clone(),
+            materialized(&basis, &monic),
             pending.snapshot().1,
             pending.tracks_handled(),
             checkpoint::CarriedCounters::from_statistics(statistics, criteria_counts),
         )
     });
+    if basis.len() < monic.len() {
+        basis = minimal_materialized(basis, &monic);
+    }
     drop(pending);
     drop(monic);
     drop(leads);
@@ -1323,6 +1352,7 @@ fn apply_count_step<const N: usize>(
 fn capture_before_batch<const N: usize, F: FiniteField>(
     session: &mut checkpoint::Session<'_, N, F>,
     basis: &[MultivariatePolynomial<N, F>],
+    monic: &MonicBasis<N, F>,
     pending: &PairQueue<N>,
     batch: &[CriticalPair<N>],
     statistics: &F4Statistics,
@@ -1333,7 +1363,7 @@ fn capture_before_batch<const N: usize, F: FiniteField>(
     counters.pairs_reduced -= batch.len();
     let (pending_keys, handled) = unprocessed(pending, batch);
     session.capture(
-        basis.to_vec(),
+        materialized(basis, monic),
         pending_keys,
         handled,
         pending.tracks_handled(),
@@ -1376,6 +1406,7 @@ fn heartbeat(statistics: &F4Statistics, stage: &'static str) {
 fn capture_mid_batch<const N: usize, F: FiniteField>(
     session: &mut checkpoint::Session<'_, N, F>,
     basis: &[MultivariatePolynomial<N, F>],
+    monic: &MonicBasis<N, F>,
     pending: &PairQueue<N>,
     batch: &[CriticalPair<N>],
     statistics: &F4Statistics,
@@ -1384,12 +1415,56 @@ fn capture_mid_batch<const N: usize, F: FiniteField>(
     let counters = checkpoint::CarriedCounters::from_statistics(statistics, criteria);
     let (pending_keys, handled) = unprocessed(pending, batch);
     session.capture(
-        basis.to_vec(),
+        materialized(basis, monic),
         pending_keys,
         handled,
         pending.tracks_handled(),
         counters,
     );
+}
+
+/// #2177: `basis` followed by the elements `monic` holds beyond it, as polynomials. Under
+/// [`F4Reduction::ordered_row_insert`] the loop appends to `monic` alone, so `basis` is a prefix.
+fn materialized<const N: usize, F: FiniteField>(
+    basis: &[MultivariatePolynomial<N, F>],
+    monic: &MonicBasis<N, F>,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    let mut all = basis.to_vec();
+    all.extend((basis.len()..monic.len()).map(|index| monic.polynomial(index)));
+    all
+}
+
+/// #2177: the basis interreduction starts from, when the loop appended to `monic` alone. An
+/// element whose leading monomial another's divides is dropped before its polynomial is built,
+/// by [`minimal_basis_for_interreduction`]'s rule; the survivors still generate the ideal and
+/// their leads the leading ideal, so interreduction returns the same reduced basis.
+fn minimal_materialized<const N: usize, F: FiniteField>(
+    basis: Vec<MultivariatePolynomial<N, F>>,
+    monic: &MonicBasis<N, F>,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    let leads: Vec<Monomial<N>> = monic.leading_monomials().collect();
+    let mut keep = vec![true; leads.len()];
+    for i in 0..leads.len() {
+        for j in 0..leads.len() {
+            if i != j && keep[j] && crate::grobner::pairs::divides(&leads[j], &leads[i]) {
+                keep[i] = false;
+                break;
+            }
+        }
+    }
+    let prefix = basis.len();
+    let mut basis = basis.into_iter();
+    keep.iter()
+        .enumerate()
+        .filter_map(|(index, &kept)| {
+            let element = if index < prefix {
+                basis.next()
+            } else {
+                Some(monic.polynomial(index))
+            };
+            element.filter(|_| kept)
+        })
+        .collect()
 }
 
 /// A pair's two basis indices, smaller first.
