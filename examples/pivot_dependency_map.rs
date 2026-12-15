@@ -483,14 +483,19 @@ fn gate_model<F: FiniteField>(
     columns: usize,
 ) -> (usize, usize, bool) {
     let workers = ParallelForward::Auto { max_workers }.workers(lower_rows, lower_nonzeros);
-    let slot = std::mem::size_of::<OnceLock<(usize, SparseRow<F>)>>()
-        + std::mem::size_of::<Option<usize>>();
-    let workspace = workers.min(lower_rows) * columns * std::mem::size_of::<F>() + columns * slot;
+    let workspace = workspace_bytes::<F>(workers.min(lower_rows), columns);
     (
         workers,
         workspace,
         workers > 1 && workspace > WORKSPACE_LIMIT,
     )
+}
+
+/// `concurrent::reduce`'s workspace charge: one dense row per worker and one slot per column.
+fn workspace_bytes<F: FiniteField>(workers: usize, columns: usize) -> usize {
+    let slot = std::mem::size_of::<OnceLock<(usize, SparseRow<F>)>>()
+        + std::mem::size_of::<Option<usize>>();
+    workers * columns * std::mem::size_of::<F>() + columns * slot
 }
 
 fn median(mut samples: Vec<Duration>) -> Duration {
@@ -644,6 +649,11 @@ impl<W: Write> Census<W> {
             );
             self.totals.gate_dispatched += usize::from(workers > 1 && !refused);
             self.totals.gate_refused += usize::from(refused);
+            // The same gate on a machine with `W` threads free, whatever this process may use.
+            let unclamped =
+                ParallelForward::auto_workers(lower.len(), nonzeros, self.settings.workers);
+            let unclamped_workspace =
+                workspace_bytes::<F>(unclamped.min(lower.len()), matrix.num_columns());
             let line = Json::object([
                 ("batch", Json::size(batch)),
                 ("rows", Json::size(matrix.num_rows())),
@@ -653,6 +663,12 @@ impl<W: Write> Census<W> {
                 ("gate_workers", Json::size(workers)),
                 ("gate_workspace_bytes", Json::size(workspace)),
                 ("gate_refused", Json::Bool(refused)),
+                ("unclamped_workers", Json::size(unclamped)),
+                ("unclamped_workspace_bytes", Json::size(unclamped_workspace)),
+                (
+                    "unclamped_refused",
+                    Json::Bool(unclamped > 1 && unclamped_workspace > WORKSPACE_LIMIT),
+                ),
             ]);
             println!("{}", line.to_json().replace('\n', ""));
             return;
@@ -1228,6 +1244,15 @@ mod tests {
                 "seed {seed}"
             );
         }
+    }
+
+    /// At Goldilocks a 32-worker forward pass fits the 64 MiB workspace up to 215,092 columns.
+    #[test]
+    fn workspace_gate_refuses_past_215_092_columns_at_32_workers() {
+        assert!(workspace_bytes::<F>(32, 215_092) <= WORKSPACE_LIMIT);
+        assert!(workspace_bytes::<F>(32, 215_093) > WORKSPACE_LIMIT);
+        assert!(workspace_bytes::<F>(16, 364_722) <= WORKSPACE_LIMIT);
+        assert!(workspace_bytes::<F>(16, 364_723) > WORKSPACE_LIMIT);
     }
 
     /// The census replays every batch of a small F4 run, so every batch's assertions hold.
