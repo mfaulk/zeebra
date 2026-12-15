@@ -448,7 +448,11 @@ pub struct ParallelForwardStatistics {
     /// Batches that asked for workers but ran serially because the workers' reservation would
     /// have crossed the live-entry budget or the workspace cap.
     pub fallback_batches: usize,
-    /// Of those, the batches whose workers' finished rows were kept and only the rest reduced
+    /// Batches that ran on fewer workers than asked for because the whole team's workspace would
+    /// have crossed the cap, under `F4Reduction::fit_parallel_workers` (#2155). A
+    /// Faugère–Lachartre batch counts once whichever of its passes was cut.
+    pub fitted_batches: usize,
+    /// Of the fallback batches, those whose workers' finished rows were kept and only the rest reduced
     /// serially, rather than the whole pass redone: the forward order's pass (#1068) or a
     /// Faugère–Lachartre batch's `D'` echelon (#1086).
     pub retained_batches: usize,
@@ -491,6 +495,7 @@ impl ParallelForwardStatistics {
     fn record(&mut self, other: &Self) {
         self.batches += other.batches;
         self.fallback_batches += other.fallback_batches;
+        self.fitted_batches += other.fitted_batches;
         self.retained_batches += other.retained_batches;
         self.retained_rows += other.retained_rows;
         self.max_workers = self.max_workers.max(other.max_workers);

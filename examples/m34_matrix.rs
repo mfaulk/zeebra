@@ -178,6 +178,12 @@
 //! every scan, so a `--divmask` attempt is not a timing record. `--no-reducer-support-mask` turns
 //! off `F4Reduction::reducer_support_mask` (#1937), for the paired read of the reducer search.
 //!
+//! `--fit-parallel-workers` (#2155) sets `F4Reduction::fit_parallel_workers` on the conventional
+//! arms: a batch too wide for the whole team's workspace runs on the workers that fit instead of
+//! one. `--faugere-lachartre` sets `F4Reduction::batch_order` to `FaugereLachartre` there.
+//! Conventional F4's `counters` carry `parallel_batches`, `parallel_fallback_batches`,
+//! `parallel_fitted_batches` and `parallel_max_workers` from `F4Statistics::parallel_forward`.
+//!
 //! `--heartbeat FILE` (#1907) starts `zeebra::grobner::stage_heartbeat`: the running basis call's
 //! stage clocks, rewritten every `--heartbeat-s` seconds (default 10) by a rename over FILE, so an
 //! attempt killed at its wall or its memory ceiling leaves its last split. The harness's own stop
@@ -277,10 +283,11 @@ use zeebra::{
     },
     grobner::{
         f4_columns_reported, f4_monte_carlo, f4_reported, fglm_to_lex_with_control,
-        solve_from_lex_basis, ColumnBasis, ConversionStrategy, DenseOperatorRule, F4Diagnostics,
-        F4Lanes, F4Limits, F4Options, F4Pairs, F4Parallel, F4Reduction, F4Statistics,
-        F4Verification, FglmControl, FglmOptions, GradedEngine, HilbertSelection, MonteCarloZeros,
-        ParallelForward, ParallelSymbolic, SolveOptions, SolveOutcome, SolveStages,
+        solve_from_lex_basis, BatchOrder, ColumnBasis, ConversionStrategy, DenseOperatorRule,
+        F4Diagnostics, F4Lanes, F4Limits, F4Options, F4Pairs, F4Parallel, F4Reduction,
+        F4Statistics, F4Verification, FglmControl, FglmOptions, GradedEngine, HilbertSelection,
+        MonteCarloZeros, ParallelForward, ParallelSymbolic, SolveOptions, SolveOutcome,
+        SolveStages,
     },
     util::{peak_resident_bytes, Json, Sha256},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
@@ -307,6 +314,10 @@ struct Args {
     divmask: bool,
     /// `--no-reducer-support-mask` (#1937): `F4Reduction::reducer_support_mask` off.
     no_support_mask: bool,
+    /// `--fit-parallel-workers` (#2155): `F4Reduction::fit_parallel_workers` on.
+    fit_parallel_workers: bool,
+    /// `--faugere-lachartre` (#2155): `F4Reduction::batch_order` is `FaugereLachartre`.
+    faugere_lachartre: bool,
     /// `--heartbeat` and `--heartbeat-s` (#1907): the stage heartbeat's file and interval.
     heartbeat: Option<String>,
     heartbeat_interval: Duration,
@@ -456,6 +467,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         stages: false,
         divmask: false,
         no_support_mask: false,
+        fit_parallel_workers: false,
+        faugere_lachartre: false,
         heartbeat: None,
         heartbeat_interval: Duration::from_secs(10),
         lane31: None,
@@ -533,6 +546,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--stages" => a.stages = true,
             "--divmask" => a.divmask = true,
             "--no-reducer-support-mask" => a.no_support_mask = true,
+            "--fit-parallel-workers" => a.fit_parallel_workers = true,
+            "--faugere-lachartre" => a.faugere_lachartre = true,
             "--heartbeat" => a.heartbeat = Some(value()?),
             "--heartbeat-s" => {
                 let seconds: u64 = value()?.parse().map_err(|_| "--heartbeat-s")?;
@@ -1161,6 +1176,12 @@ fn options(args: &Args) -> F4Options {
         };
         options.reduction = F4Reduction {
             reducer_support_mask: !args.no_support_mask,
+            fit_parallel_workers: args.fit_parallel_workers,
+            batch_order: if args.faugere_lachartre {
+                BatchOrder::FaugereLachartre
+            } else {
+                BatchOrder::Forward
+            },
             ..F4Reduction::conventional()
         };
         options.pairs = F4Pairs {
@@ -2252,6 +2273,21 @@ fn f4_counters(s: &F4Statistics) -> Json {
         ("pair_prefiltered", Json::size(s.pair_update.prefiltered)),
         ("pairs_considered", Json::size(s.pairs_considered)),
         ("inserted_terms", Json::size(s.inserted_terms)),
+        // #2155: where forward elimination ran on workers, and where the workspace cap cut or
+        // refused a team.
+        ("parallel_batches", Json::size(s.parallel_forward.batches)),
+        (
+            "parallel_fallback_batches",
+            Json::size(s.parallel_forward.fallback_batches),
+        ),
+        (
+            "parallel_fitted_batches",
+            Json::size(s.parallel_forward.fitted_batches),
+        ),
+        (
+            "parallel_max_workers",
+            Json::size(s.parallel_forward.max_workers),
+        ),
     ])
 }
 
@@ -4370,6 +4406,8 @@ mod tests {
                     stages: false,
                     divmask: false,
                     no_support_mask: false,
+                    fit_parallel_workers: false,
+                    faugere_lachartre: false,
                     heartbeat: None,
                     heartbeat_interval: Duration::from_secs(10),
                     lane31: None,
