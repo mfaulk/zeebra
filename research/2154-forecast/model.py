@@ -1,232 +1,223 @@
 """Forecast conversion time and memory for the Poseidon2 R_F = 2 point task at D = 117,649 (#2154).
 
-Reads the probe records (runs.jsonl), the operator timing (timing.csv) and archived M42/M43
-counters (constants below, each with its record). Prints the calibration check, the cost table
-and the feasibility criterion as Markdown. Every figure is low / central / high.
+Reads the probe records (runs.jsonl), the operator timing (timing.csv) and archived bench-host
+counters at D = 16,807 (constants below, each naming its record), and prints the formula checks,
+the calibration error, the cost table and the feasibility criterion as Markdown.
+
+Time: a stage at D = 117,649 is the archived pinned stage at D = 16,807 times the ratio of the
+synthetic operator's per-product time at the two sizes, read in one session at the same team,
+times the change in product count. Memory: bytes per operator entry measured at D = 16,807,
+times the term-size ratio (64 / 56 bytes at N = 13), times the forecast entry count.
 """
 import csv
 import json
 import math
-import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 GIB = 1 << 30
-HOURS4 = 4 * 3600
+LIMIT_S = 4 * 3600
 TIER = 256 * GIB
+D3, D4 = 16_807, 117_649
 
-# Archived counters at D = 16,807 (goldilocks/pt-poseidon2-rf2-rp3-s0), bench host.
-# research/1845-v-adoption/records.jsonl.gz at 9b61b171 (team = workers):
-RP3 = dict(d=16807, cells=27_059_270, entries=24_421_474, operator_bytes=216_877_528,
-           products=33_613, construction_s=(1.17, 1.77), reconstruction_s=0.92, extraction_s=2.88,
-           peak_rss=8_169_029_632)
-# Sequence and certificate seconds by product team; team 1 and 8 from
-# research/1779-s-adoption/sequence.jsonl.gz at 49757a2a (seed 1, same D and operator size),
-# 16 and 32 from research/1845-v-adoption and research/1908-z0 (seed 0).
-RP3_SEQUENCE = {1: (1545.4,), 8: (206.4, 217.3), 16: (129.8, 131.6, 144.1), 32: (125.9, 135.7)}
-RP3_CERTIFICATE = {1: (542.3,), 8: (84.1, 87.2, 90.7), 16: (69.7, 70.2, 76.2), 32: (65.7, 73.2)}
-# The classical walk's dependence stage on one thread, Katsura-13 (D = 4,096), M43 V adoption
-# (docs/research/m43-v-adoption.md §2.3): the O(D^3) reference for the explicit routes.
-WALK_K13_S, WALK_K13_D = 105.3, 4096
-# Bandwidth floor: 5995WX, eight channels of DDR4-3200 (204.8 GB/s peak); a streaming read of
-# 120-160 GB/s is assumed, not measured here.
-STREAM_GBS = (160.0, 140.0, 120.0)
-
-D4 = 117_649
-SCENARIOS = {  # dense-column growth per 7x of D: low, central (RP2 -> RP3 repeated), high
-    'low': 5.5, 'central': 1610 / 258, 'high': 7.0,
+# goldilocks/pt-poseidon2-rf2-rp3-s0, bench host, pinned dev reads (seconds by product team).
+# Teams 16 and 32: research/1845-v-adoption/records.jsonl.gz (9b61b171) and
+# research/1908-z0, research/1911-integration; team 8: research/1779-s-adoption (49757a2a, seed 1,
+# same D and operator entries).
+ARCHIVE = {
+    'sequence': {8: [206.4, 211.5, 217.3], 16: [129.8, 131.4, 131.6, 144.1], 32: [125.9, 135.5, 135.7]},
+    'certificate': {8: [84.1, 87.2, 90.7], 16: [69.7, 70.2, 70.4, 76.2], 32: [65.7, 72.1, 73.2]},
+    'reconstruction': 0.92, 'extraction': 2.88, 'construction': 1.77, 'basis_32': 111.1,
 }
+# Classical walk's dependence stage, one thread, Katsura-13 (D = 4,096): m43-v-adoption.md §2.3.
+WALK_K13 = (105.3, 4096)
+# Dense-column growth per 7x of D. Central repeats RP2 -> RP3 (258 -> 1,610); low and high bracket.
+GROWTH = {'low': 5.5, 'central': 1610 / 258, 'high': 7.0}
+# A streaming read on the 5995WX's eight DDR4-3200 channels (204.8 GB/s peak); assumed, not read.
+STREAM_GBS = 140.0
+TERM_RATIO = 64 / 56  # size_of::<(Monomial<N>, u64)>: 56 bytes at N = 11, 12; 64 at N = 13.
 
 
-def load_runs():
-    rows = [json.loads(line) for line in (HERE / 'runs.jsonl').read_text().splitlines() if line]
-    return {(r['name'], r['arm']): r for r in rows}
+def med(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2]
 
 
-def load_timing():
-    table = {}
+def load():
+    runs = {}
+    for line in (HERE / 'runs.jsonl').read_text().splitlines():
+        r = json.loads(line)
+        runs[(r['name'], r['arm'])] = r
+    timing = {}
     with open(HERE / 'timing.csv') as f:
-        for r in csv.DictReader(line for line in f if not line.startswith('#')):
-            key = (int(r['dimension']), int(r['workers']))
-            table.setdefault(key, []).append({k: float(v) for k, v in r.items()})
-    # Median over repeated sessions.
-    out = {}
-    for key, rs in table.items():
-        out[key] = {k: sorted(r[k] for r in rs)[len(rs) // 2] for k in rs[0]}
-        out[key]['spread'] = {k: (min(r[k] for r in rs), max(r[k] for r in rs)) for k in
-                              ('transpose_ns', 'forward_ns', 'block8_ns')}
-    return out
+        for r in csv.DictReader(f):
+            timing[(int(r['dimension']), int(r['workers']))] = {k: float(v) for k, v in r.items()}
+    return runs, timing
 
 
-def fmt_s(s):
-    return f'{s / 3600:.1f} h' if s >= 3600 else f'{s:,.0f} s'
+def fs(s):
+    return f'{s / 3600:.1f} h' if s >= 5400 else f'{s:,.0f} s'
 
 
-def fmt_b(b):
+def fg(b):
     return f'{b / GIB:,.1f}'
 
 
 def main():
-    runs = load_runs()
-    timing = load_timing()
+    runs, timing = load()
     out = []
     p = out.append
 
-    # 1. Formula checks against the measured rows.
-    p('## Formula checks\n')
-    p('| Row | D | Dense columns | cells = dense x D | Operator bytes, 8 x cells + 24 D | measured | Products 2D - 1 | measured |')
-    p('|---|--:|--:|--:|--:|--:|--:|--:|')
+    p('### Formula checks on the measured rows\n')
+    p('| Row | D | Dense columns k | Cells = kD | Operator bytes, 8kD + 24D | Measured | Products 2D − 1 | Measured | Lex equal, both certificates |')
+    p('|---|--:|--:|--:|--:|--:|--:|--:|---|')
+    for name in ('rp2', 'rp3'):
+        r, m = runs[(name, 'forward')], runs[(name, 'moments')]
+        f = r['fglm']
+        d, k = f['d'], f['dense_columns']
+        assert k * d == f['cells'] and 8 * k * d + 24 * d == f['operator_bytes'], name
+        assert 2 * d - 1 == f['products'] and m['same_lex'], name
+        p(f"| {name} | {d:,} | {k:,} | {k * d:,} | {8 * k * d + 24 * d:,} | {f['operator_bytes']:,} "
+          f"| {2 * d - 1:,} | {f['products']:,} | {m['same_lex']} |")
+    p('')
+
+    coeff = {}
+    p('### Memory per operator entry E\n')
+    p('| Row | E | Tail terms / E | Graded basis live / E | Basis call peak / E | Conversion peak above the basis / E | Operator + Krylov / E |')
+    p('|---|--:|--:|--:|--:|--:|--:|')
     for name in ('rp2', 'rp3'):
         r = runs[(name, 'forward')]
         f = r['fglm']
-        d, dense = f['d'], f['dense_columns']
-        model_bytes = 8 * dense * d + 24 * d
-        assert dense * d == f['cells'], name
-        p(f"| {name} | {d:,} | {dense:,} | {dense * d:,} | {model_bytes:,} | {f['operator_bytes']:,} "
-          f"| {2 * d - 1:,} | {f['products']:,} |")
-    p('')
+        e = f['entries']
+        c = dict(live=r['basis_live'] / e, peak=r['basis_peak'] / e, conv=r['conversion_peak'] / e,
+                 own=(f['operator_bytes'] + f['krylov_bytes']) / e, tails=r['tail_terms'] / e)
+        coeff[name] = c
+        p(f"| {name} | {e:,} | {c['tails']:.3f} | {c['live']:.1f} | {c['peak']:.1f} | {c['conv']:.1f} | {c['own']:.1f} |")
+    err = {k: coeff['rp2'][k] / coeff['rp3'][k] for k in ('live', 'conv', 'peak')}
+    p(f"\nRP3 predicted from RP2's coefficients, over measured: graded basis live {err['live']:.3f}, "
+      f"conversion peak {err['conv']:.3f}, basis call peak {err['peak']:.3f}.\n")
 
-    # 2. Memory coefficients, per operator entry, and the RP2 -> RP3 prediction.
-    def mem(name):
-        r = runs[(name, 'forward')]
-        m = runs[(name, 'moments')]
-        e = r['fglm']['entries']
-        return dict(e=e, tails=r['tail_terms'], term=r['term_bytes'], live=r['basis_live'],
-                    basis_peak=r['basis_peak'], conv=r['conversion_peak'],
-                    conv_m=m['conversion_peak'], cells=r['fglm']['cells'])
-    m2, m3 = mem('rp2'), mem('rp3')
-    p('## Memory per operator entry\n')
-    p('Bytes per stored operator entry E, normalised by the term size (56 bytes at N = 11 and 12; 64 at N = 13).\n')
-    p('| Row | E | Tail terms / E | Graded basis live / E | Conversion peak extra / E (forward) | (moments) |')
-    p('|---|--:|--:|--:|--:|--:|')
-    for name, m in (('rp2', m2), ('rp3', m3)):
-        p(f"| {name} | {m['e']:,} | {m['tails'] / m['e']:.3f} | {m['live'] / m['e']:.1f} | "
-          f"{m['conv'] / m['e']:.1f} | {m['conv_m'] / m['e']:.1f} |")
-    err_live = (m2['live'] / m2['e']) / (m3['live'] / m3['e'])
-    err_conv = (m2['conv'] / m2['e']) / (m3['conv'] / m3['e'])
-    p(f"\nPredicting RP3 from RP2's coefficients: graded basis live {err_live:.3f}x the measured, "
-      f"conversion peak {err_conv:.3f}x.\n")
-
-    # 3. Per-product time: synthetic operator, corrected by real / synthetic at D = 16,807.
-    p('## Per-product time\n')
-    p('| D | Team | Transpose (ms) | Forward (ms) | Block of 8, per vector (ms) | ns per cell, transpose | Real sequence / product (ms) | real / synthetic |')
-    p('|--:|--:|--:|--:|--:|--:|--:|--:|')
-    correction = {}
+    p('### Per-product time of the synthetic operator (development reads)\n')
+    p('| D | Team | Transpose (ms) | Forward (ms) | Block of 8 per vector (ms) | Transpose ns/cell | Bytes/s streamed (GB/s) |')
+    p('|--:|--:|--:|--:|--:|--:|--:|')
     for (d, w), t in sorted(timing.items()):
-        real = ''
-        ratio = ''
-        if d == 16807 and w in RP3_SEQUENCE:
-            seq = sorted(RP3_SEQUENCE[w])[len(RP3_SEQUENCE[w]) // 2]
-            real_ms = seq / RP3['products'] * 1e3
-            correction[w] = real_ms / (t['transpose_ns'] / 1e6)
-            real, ratio = f'{real_ms:.2f}', f'{correction[w]:.2f}'
-        p(f"| {d:,} | {w} | {t['transpose_ns'] / 1e6:.2f} | {t['forward_ns'] / 1e6:.2f} | "
-          f"{t['block8_ns'] / 8e6:.2f} | {t['transpose_ns'] / t['cells']:.3f} | {real} | {ratio} |")
-    p('')
-    cvals = sorted(correction.values())
-    c_lo, c_hi = min(1.0, cvals[0]), max(1.0, cvals[-1])
+        p(f"| {d:,} | {w} | {t['transpose_ns'] / 1e6:,.2f} | {t['forward_ns'] / 1e6:,.2f} | "
+          f"{t['block8_ns'] / 8e6:,.2f} | {t['transpose_ns'] / t['cells']:.3f} | {t['bytes'] / t['transpose_ns']:.1f} |")
+    # Same-session check: the probe's real RP3 sequence per product against the synthetic one.
+    real = runs[('rp3', 'forward')]
+    real_ms = real['fglm']['sequence_ns'] / real['fglm']['products'] / 1e6
+    w_probe = real['workers']
+    synth_ms = timing[(D3, w_probe)]['transpose_ns'] / 1e6
+    cal = real_ms / synth_ms
+    p(f"\nReal RP3 sequence per product in the probe (team {w_probe}, same load): {real_ms:.2f} ms; "
+      f"synthetic: {synth_ms:.2f} ms; real / synthetic {cal:.2f}.\n")
 
-    # 4. The forecast at D4 for each strategy and scenario.
-    teams = sorted({w for (d, w) in timing if d == D4})
-    best_w = min(teams, key=lambda w: timing[(D4, w)]['transpose_ns'])
-    t4 = timing[(D4, best_w)]
-    dense4_measured = int(round(t4['dense_columns']))
-    rows = []
-    for label, growth in SCENARIOS.items():
-        dense = RP3['cells'] / RP3['d'] * growth
-        cells = dense * D4
-        e = cells * RP3['entries'] / RP3['cells']
-        scale = cells / t4['cells']
-        pick = {'low': 0, 'central': 1, 'high': 2}[label]
-        corr = (c_lo, (c_lo + c_hi) / 2, c_hi)[pick]
-        tt = t4['transpose_ns'] * 1e-9 * scale * corr
-        tf = t4['forward_ns'] * 1e-9 * scale * corr
-        tb = t4['block8_ns'] * 1e-9 * scale * corr
-        floor = 8 * cells / (STREAM_GBS[pick] * 1e9)
-        sq = (D4 / RP3['d']) ** 2
-        bm = RP3['reconstruction_s'] * sq
-        extraction = RP3['extraction_s'] * sq
-        construction = RP3['construction_s'][min(pick, 1)] * cells / RP3['cells']
-        term_ratio = 64 / 56
-        live = m3['live'] / m3['e'] * e * term_ratio
-        conv_f = m3['conv'] / m3['e'] * e * term_ratio
-        conv_m = m3['conv_m'] / m3['e'] * e * term_ratio
-        if pick == 2:
-            live *= max(err_live, 1 / err_live)
-            conv_f *= max(err_conv, 1 / err_conv)
-            conv_m *= max(err_conv, 1 / err_conv)
-        if pick == 0:
-            live *= min(err_live, 1 / err_live)
-            conv_f *= min(err_conv, 1 / err_conv)
-            conv_m *= min(err_conv, 1 / err_conv)
-        operator = 8 * cells + 24 * D4
-        seq = (2 * D4 - 1) * tt
-        rows.append(dict(
-            label=label, dense=dense, cells=cells, e=e, operator=operator, live=live,
-            floor=(2 * D4 - 1) * floor,
-            scalar_forward=(seq + D4 * tf + bm + extraction + construction, live + conv_f),
-            scalar_moments=(seq + bm + extraction + construction, live + conv_m),
-            block8=(math.ceil(2 * D4 / 8) * tb + 8 * bm + extraction + construction,
-                    live + conv_m + 2 * D4 * 8 * 8 * 8),
-            free_basis=(seq + bm + extraction + construction, max(live + conv_m - live, live)),
-            dense_walk=(WALK_K13_S * (D4 / WALK_K13_D) ** 3 / best_w,
-                        live + 8 * D4 * D4 + operator),
-            explicit=(WALK_K13_S * (D4 / WALK_K13_D) ** 3 / best_w,
-                      live + 2 * 8 * D4 * D4),
-            seq=seq, tt=tt, bm=bm, extraction=extraction, construction=construction,
-        ))
-    p(f'## Forecast at D = {D4:,} (team of {best_w}; synthetic operator with {dense4_measured:,} dense columns)\n')
-    p('| Quantity | low | central | high |')
+    teams = sorted(w for (d, w) in timing if d == D4 and w in ARCHIVE['sequence'])
+    p('### Forecast at D = 117,649\n')
+    rows = {}
+    for label, g in GROWTH.items():
+        k3 = 1610
+        k4 = k3 * g
+        cells4 = k4 * D4
+        e4 = cells4 * 24_421_474 / 27_059_270
+        best = None
+        for w in teams:
+            t3, t4 = timing[(D3, w)], timing[(D4, w)]
+            # Synthetic was built at the central shape; rescale cells linearly to this scenario.
+            shape = cells4 / t4['cells']
+            ratio_t = t4['transpose_ns'] * shape / t3['transpose_ns']
+            ratio_f = t4['forward_ns'] * shape / t3['forward_ns']
+            ratio_b = t4['block8_ns'] * shape / (8 * t3['transpose_ns'])
+            pick = {'low': min, 'central': med, 'high': max}[label]
+            seq3 = pick(ARCHIVE['sequence'][w])
+            cert3 = pick(ARCHIVE['certificate'][w])
+            products = (2 * D4 - 1) / (2 * D3 - 1)
+            spread = {'low': min(cal, 1 / cal), 'central': 1.0, 'high': max(cal, 1 / cal)}[label]
+            seq = seq3 * products * ratio_t * spread
+            block = seq3 * products * ratio_b * spread
+            cert = cert3 * (D4 / D3) * ratio_f * spread
+            if best is None or seq < best['seq']:
+                best = dict(w=w, seq=seq, cert=cert, block=block)
+        sq = (D4 / D3) ** 2
+        recon, extract = ARCHIVE['reconstruction'] * sq, ARCHIVE['extraction'] * sq
+        construct = ARCHIVE['construction'] * cells4 / 27_059_270
+        c = coeff['rp3']
+        bound = {'low': lambda x, k: x * min(err[k], 1 / err[k]),
+                 'central': lambda x, k: x,
+                 'high': lambda x, k: x * max(err[k], 1 / err[k])}[label]
+        live = bound(c['live'] * e4 * TERM_RATIO, 'live')
+        conv = bound(c['conv'] * e4 * TERM_RATIO, 'conv')
+        operator = 8 * cells4 + 24 * D4
+        krylov = runs[('rp3', 'forward')]['fglm']['krylov_bytes'] * D4 / D3
+        # Without `basis.to_vec()` the conversion would hold what it adds beyond a second copy.
+        borrowed = live + max(conv - live, operator + krylov)
+        floor = (2 * D4 - 1) * operator / (STREAM_GBS * 1e9)
+        basis_peak = bound(c['peak'] * e4 * TERM_RATIO, 'peak')
+        walk = WALK_K13[0] * (D4 / WALK_K13[1]) ** 3
+        tail = recon + extract + construct
+        rows[label] = dict(
+            k=k4, e=e4, floor=floor, basis_peak=basis_peak, operator=operator, live=live, w=best['w'], seq=best['seq'], cert=best['cert'],
+            tail=tail, recon=recon, extract=extract, construct=construct,
+            strategies={
+                'forward': (best['seq'] + best['cert'] + tail, live + conv),
+                'moments': (best['seq'] + tail, live + conv),
+                'borrowed': (best['seq'] + tail, borrowed),
+                'block': (best['block'] + 8 * recon + extract + construct, borrowed + 2 * D4 * 8 * 8),
+                'walk': (walk / 32, live + 8 * D4 * D4 + operator),
+                'dense': (walk / 32, live + 2 * 8 * D4 * D4),
+            })
+    L = ('low', 'central', 'high')
+    p('| Quantity | ' + ' | '.join(L) + ' |')
     p('|---|--:|--:|--:|')
     def line(name, f):
-        p(f'| {name} | ' + ' | '.join(f(r) for r in rows) + ' |')
-    line('Dense columns', lambda r: f"{r['dense']:,.0f}")
-    line('Operator entries E', lambda r: f"{r['e'] / 1e9:.2f} x 10^9")
-    line('Operator (GiB)', lambda r: fmt_b(r['operator']))
-    line('Graded basis live (GiB)', lambda r: fmt_b(r['live']))
-    line('One transpose product', lambda r: f"{r['tt']:.3f} s")
-    line('Sequence, 2D - 1 products', lambda r: fmt_s(r['seq']))
-    line('Sequence at the DRAM floor', lambda r: fmt_s(r['floor']))
-    line('Reconstruction (D^2 from RP3)', lambda r: fmt_s(r['bm']))
-    line('Extraction (D^2 from RP3)', lambda r: fmt_s(r['extraction']))
-    line('Operator read-off', lambda r: fmt_s(r['construction']))
+        p(f'| {name} | ' + ' | '.join(f(rows[x]) for x in L) + ' |')
+    line('Dense columns k', lambda r: f"{r['k']:,.0f}")
+    line('Operator entries E (10⁹)', lambda r: f"{r['e'] / 1e9:.2f}")
+    line('Operator (GiB)', lambda r: fg(r['operator']))
+    line('Graded basis live (GiB)', lambda r: fg(r['live']))
+    line('Graded basis call peak, at RP3\'s peak / E (GiB)', lambda r: fg(r['basis_peak']))
+    line('Fastest team', lambda r: str(r['w']))
+    line('Scalar sequence, 2D − 1 products', lambda r: fs(r['seq']))
+    line(f'Sequence at a {STREAM_GBS:.0f} GB/s streaming floor', lambda r: fs(r['floor']))
+    line('Forward certificate, D products', lambda r: fs(r['cert']))
+    line('Reconstruction (D² from RP3)', lambda r: fs(r['recon']))
+    line('Extraction (D² from RP3)', lambda r: fs(r['extract']))
+    line('Operator read-off (cells from RP3)', lambda r: fs(r['construct']))
     p('')
-    p('| Strategy | Conversion time (low / central / high) | Peak with graded basis, GiB (low / central / high) | Fits 4 h | Fits 256 GiB |')
-    p('|---|--:|--:|---|---|')
     names = [
-        ('scalar_forward', 'Scalar Wiedemann, forward certificate (today\'s default)'),
-        ('scalar_moments', 'Scalar Wiedemann, moment certificate (#1965)'),
-        ('free_basis', 'Scalar + moments, graded basis released after read-off'),
-        ('block8', 'Block Wiedemann, 8 vectors (not built)'),
-        ('dense_walk', 'Classical walk, sparse operator, dense echelon'),
-        ('explicit', 'Explicit dense operator and echelon'),
+        ('forward', 'Scalar Wiedemann, forward certificate (default)'),
+        ('moments', 'Scalar Wiedemann, moment certificate (#1965)'),
+        ('borrowed', 'Moments, conversion borrows the basis (no `to_vec`)'),
+        ('block', 'Block Wiedemann, 8 vectors, borrowed (not built)'),
+        ('walk', 'Classical walk: sparse operator, dense echelon, 32 ideal workers'),
+        ('dense', 'Explicit dense operator and echelon, 32 ideal workers'),
     ]
+    p('| Strategy | Conversion time, low / central / high | Peak with the graded basis (GiB), low / central / high | ≤ 4 h | ≤ 256 GiB |')
+    p('|---|--:|--:|---|---|')
+    verdicts = {}
     for key, title in names:
-        ts = [r[key][0] for r in rows]
-        ms = [r[key][1] for r in rows]
-        fits_t = 'no' if min(ts) > HOURS4 else ('yes' if max(ts) <= HOURS4 else 'only low')
-        fits_m = 'no' if min(ms) > TIER else ('yes' if max(ms) <= TIER else 'not at high')
-        p(f"| {title} | {' / '.join(fmt_s(t) for t in ts)} | {' / '.join(fmt_b(m) for m in ms)} | {fits_t} | {fits_m} |")
+        ts = [rows[x]['strategies'][key][0] for x in L]
+        ms = [rows[x]['strategies'][key][1] for x in L]
+        def fits(xs, cap):
+            n = sum(x <= cap for x in xs)
+            return ('no', 'low only', 'not at high', 'yes')[n]
+        ft, fm = fits(ts, LIMIT_S), fits(ms, TIER)
+        verdicts[key] = (ft, fm)
+        p(f"| {title} | {' / '.join(fs(t) for t in ts)} | {' / '.join(fg(m) for m in ms)} | {ft} | {fm} |")
     p('')
 
-    # 5. The criterion as a function of D: largest D whose central forecast fits.
-    p('## Largest dimension that fits, central scenario\n')
-    p('Scaling with D at the central dense fraction: entries ~ D^2 * (growth / 7)^log7(D / 16807); products 2D.\n')
-    p('| Strategy | Largest D under 4 h (conversion only) | Largest D under 256 GiB |')
+    p('### Largest D that fits, central scenario\n')
+    g = math.log(GROWTH['central'], 7)
+    p(f'Entries grow as D^{1 + g:.2f} (dense columns as D^{g:.2f}); a scalar or block sequence as '
+      f'D^{2 + g:.2f}; the walk as D³ and its echelon as D².\n')
+    p('| Strategy | Largest D, conversion ≤ 4 h | Largest D, peak ≤ 256 GiB |')
     p('|---|--:|--:|')
-    central = rows[1]
     for key, title in names:
-        t0, m0 = central[key]
-        # time ~ D^a, memory ~ D^b around D4; exponents from the scaling laws.
-        g = math.log(SCENARIOS['central'], 7)
-        a = 3 if key in ('dense_walk', 'explicit') else 1 + 1 + g
-        b = 2 if key in ('dense_walk', 'explicit') else 1 + g
-        dt = D4 * (HOURS4 / t0) ** (1 / a)
-        dm = D4 * (TIER / m0) ** (1 / b)
-        p(f'| {title} | {dt:,.0f} | {dm:,.0f} |')
-    p('')
+        t0, m0 = rows['central']['strategies'][key]
+        a, b = (3, 2) if key in ('walk', 'dense') else (2 + g, 1 + g)
+        p(f'| {title} | {D4 * (LIMIT_S / t0) ** (1 / a):,.0f} | {D4 * (TIER / m0) ** (1 / b):,.0f} |')
     print('\n'.join(out))
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    main()
