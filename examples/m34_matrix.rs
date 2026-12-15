@@ -15,7 +15,7 @@
 //!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N] [--parked-products CELLS] [--moment-certificate]
 //!     [--dependence-workers N]
 //!     [--border-ceiling SIZE] [--conversion adaptive|classical|wiedemann]
-//!     [--column-basis] [--id-terms|--no-id-terms]
+//!     [--column-basis] [--digest resident|streamed] [--id-terms|--no-id-terms]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
 //!     [--band-cascade|--no-band-cascade] [--keep-cascade|--no-keep-cascade]
@@ -254,6 +254,16 @@
 //! selection-outcome classifier reads. `basis_sha256` is the corpus's `reduced-basis-v1` digest
 //! (`tools/m34_public_corpus.py basis_digest`), so it compares directly with the panel's
 //! `references.json`.
+//!
+//! After the call (#2152) the reply clocks the digest (`digest_ns`, with `digest_peak_rss_bytes`
+//! read after it) and the basis' drop (`teardown_ns`) on their own, and `post_call_ns` is the wall
+//! from the call's return to the reply. `--digest streamed` hashes the same bytes in the same order
+//! without rendering the whole basis at once: windows of each element's text order it, on
+//! `--workers` threads, and `digest_scratch_bytes` is the most it held. `--digest resident`, the
+//! default, renders every element first, as before.
+
+#[path = "support/streamed_digest.rs"]
+mod streamed_digest;
 
 use rand::{rngs::StdRng, SeedableRng};
 use std::time::{Duration, Instant};
@@ -388,6 +398,9 @@ struct Args {
     sketch_min_reuse: Option<u32>,
     sketch_sample: Option<u32>,
     column_basis: bool,
+    /// `--digest streamed` (#2152): the digest hashed in byte order from windows, holding no
+    /// rendering of the whole basis; `false` keeps the resident digest.
+    streamed_digest: bool,
     /// `--id-terms` or `--no-id-terms`; `None` keeps the library defaults.
     id_terms: Option<bool>,
     /// `--shared-coefficients` or `--no-shared-coefficients`; `None` keeps the library defaults.
@@ -493,6 +506,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         sketch_min_reuse: None,
         sketch_sample: None,
         column_basis: false,
+        streamed_digest: false,
         id_terms: None,
         shared_coefficients: None,
         packed_keys: false,
@@ -631,6 +645,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--carry" => a.carry = Some(carry(&value()?)?),
             "--column-basis" => a.column_basis = true,
+            "--digest" => {
+                a.streamed_digest = match value()?.as_str() {
+                    "resident" => false,
+                    "streamed" => true,
+                    other => return Err(format!("--digest {other}: resident or streamed")),
+                }
+            }
             "--id-terms" => a.id_terms = Some(true),
             "--no-id-terms" => a.id_terms = Some(false),
             "--shared-coefficients" => a.shared_coefficients = Some(true),
@@ -913,25 +934,132 @@ fn digest_of_elements<'a, const N: usize, F: FiniteField + 'a>(
         })
         .collect();
     elements.sort_unstable();
-    let variables: Vec<String> = record.variables.iter().map(|v| json_string(v)).collect();
     let mut hash = Sha256::new();
-    hash.update(b"{\"basis\":[");
+    hash.update(DIGEST_HEAD);
     for (i, element) in elements.iter().enumerate() {
         if i > 0 {
             hash.update(b",");
         }
         hash.update(element.as_bytes());
     }
-    hash.update(
-        format!(
-            "],\"field\":{{\"characteristic\":\"{}\",\"defining_polynomial\":[],\"extension_degree\":1}},\"format\":\"reduced-basis-v1\",\"order\":{},\"variables\":[{}]}}",
-            record.characteristic,
-            json_string(order),
-            variables.join(",")
-        )
-        .as_bytes(),
-    );
+    hash.update(digest_trailer(record, order).as_bytes());
     hash.hex()
+}
+
+const DIGEST_HEAD: &[u8] = b"{\"basis\":[";
+
+/// What `reduced-basis-v1` hashes after the elements.
+fn digest_trailer(record: &Record, order: &str) -> String {
+    let variables: Vec<String> = record.variables.iter().map(|v| json_string(v)).collect();
+    format!(
+        "],\"field\":{{\"characteristic\":\"{}\",\"defining_polynomial\":[],\"extension_degree\":1}},\"format\":\"reduced-basis-v1\",\"order\":{},\"variables\":[{}]}}",
+        record.characteristic,
+        json_string(order),
+        variables.join(",")
+    )
+}
+
+/// One element's `reduced-basis-v1` text, as [`digest_of_elements`] renders it, into `out`;
+/// stops after the first term that takes `out` past `limit`.
+fn render_element<const N: usize, F: FiniteField>(
+    terms: &[(&Monomial<N>, &F)],
+    out: &mut Vec<u8>,
+    limit: usize,
+) {
+    use std::io::Write;
+    let lead = terms.iter().max_by(|a, b| ORDER.cmp(a.0, b.0)).unwrap();
+    let scale = lead.1.inverse();
+    let mut sorted: Vec<(&Monomial<N>, usize)> =
+        terms.iter().enumerate().map(|(i, t)| (t.0, i)).collect();
+    sort_by_exponents(&mut sorted);
+    out.push(b'[');
+    for (i, &(m, term)) in sorted.iter().enumerate() {
+        out.extend_from_slice(if i == 0 { b"[[" } else { b",[[" });
+        for (j, e) in m.exponents().iter().enumerate() {
+            if j > 0 {
+                out.push(b',');
+            }
+            push_decimal(out, *e);
+        }
+        write!(out, "],[\"{}\"]]", *terms[term].1 * scale).unwrap();
+        if out.len() > limit {
+            return;
+        }
+    }
+    out.push(b']');
+}
+
+/// `e` in decimal, as `Display` writes it.
+fn push_decimal(out: &mut Vec<u8>, mut e: u32) {
+    let mut buf = [0u8; 10];
+    let mut k = buf.len();
+    loop {
+        k -= 1;
+        buf[k] = b'0' + (e % 10) as u8;
+        e /= 10;
+        if e == 0 {
+            break;
+        }
+    }
+    out.extend_from_slice(&buf[k..]);
+}
+
+/// A polynomial basis' nonzero elements as [`streamed_digest::ElementText`].
+struct PolynomialTexts<'a, const N: usize, F: FiniteField>(Vec<&'a MultivariatePolynomial<N, F>>);
+
+impl<const N: usize, F: FiniteField + Sync> streamed_digest::ElementText
+    for PolynomialTexts<'_, N, F>
+{
+    fn count(&self) -> usize {
+        self.0.len()
+    }
+    fn render(&self, i: usize, out: &mut Vec<u8>, limit: usize) {
+        let terms: Vec<(&Monomial<N>, &F)> = self.0[i].terms().iter().collect();
+        render_element(&terms, out, limit);
+    }
+}
+
+/// A column basis' nonempty rows as [`streamed_digest::ElementText`].
+struct ColumnTexts<'a, const N: usize, F>(&'a ColumnBasis<N, F>, Vec<usize>);
+
+impl<const N: usize, F: FiniteField + Sync> streamed_digest::ElementText for ColumnTexts<'_, N, F> {
+    fn count(&self) -> usize {
+        self.1.len()
+    }
+    fn render(&self, i: usize, out: &mut Vec<u8>, limit: usize) {
+        let terms: Vec<(&Monomial<N>, &F)> = self.0.terms(self.1[i]).collect();
+        render_element(&terms, out, limit);
+    }
+}
+
+/// The reply's `basis_sha256`: resident as before, or (`--digest streamed`, #2152) streamed on
+/// `threads` threads, with what the stream held.
+fn basis_digest<const N: usize, F: FiniteField + Sync>(
+    basis: &Basis<N, F>,
+    record: &Record,
+    order: &str,
+    streamed: Option<usize>,
+) -> (String, Option<streamed_digest::StreamStats>) {
+    let Some(threads) = streamed else {
+        return match basis {
+            Basis::Polynomials(b) => (reduced_basis_digest(b, record, order), None),
+            Basis::Columns(b) => (column_basis_digest(b, record, order), None),
+        };
+    };
+    let plan = streamed_digest::Streaming::with_threads(threads);
+    let trailer = digest_trailer(record, order);
+    let (digest, stats) = match basis {
+        Basis::Polynomials(b) => {
+            let texts = PolynomialTexts(b.iter().filter(|p| !p.is_zero()).collect());
+            streamed_digest::streamed_digest(&texts, DIGEST_HEAD, trailer.as_bytes(), plan)
+        }
+        Basis::Columns(b) => {
+            let rows = (0..b.len()).filter(|&i| !b.row(i).is_empty()).collect();
+            let texts = ColumnTexts(b, rows);
+            streamed_digest::streamed_digest(&texts, DIGEST_HEAD, trailer.as_bytes(), plan)
+        }
+    };
+    (digest, Some(stats))
 }
 
 /// The options #1011's `m33_qualify` gives every engine: the wall budget and `workers` as both
@@ -1252,7 +1380,10 @@ const RESEARCH_MATRIX_SIDE: usize = 20_000_000;
 #[cfg(feature = "research-sigf4")]
 const RESEARCH_LIVE_BYTES: usize = 48 << 30;
 
-fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'static str, Json)> {
+fn run<const N: usize, F: KnownOrder + Sync>(
+    record: &Record,
+    args: &Args,
+) -> Vec<(&'static str, Json)> {
     let system = polynomials::<N, F>(record);
     if args.route_only {
         return route_only(&system, &options(args));
@@ -1611,6 +1742,7 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         (_, Err(e)) => (Err(e), "lex"),
     };
     let call = clock.elapsed();
+    *CALL_RETURNED.lock().unwrap() = Some(Instant::now());
     let call_cpu = process_cpu()
         .zip(cpu_before)
         .map(|(after, before)| after - before);
@@ -1622,13 +1754,31 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         Err(e) if e.contains("Unsupported") => "refused",
         Err(_) => "stopped",
     };
+    // #2152: the digest and the basis' drop, each on its own clock, so the reply separates the
+    // library's call from what the harness does after it.
+    let digest_clock = Instant::now();
+    let digest = result.as_ref().ok().map(|b| {
+        basis_digest(
+            b,
+            record,
+            order,
+            args.streamed_digest.then_some(args.workers),
+        )
+    });
+    let digest_ns = digest_clock.elapsed();
+    let digest_peak = peak_resident_bytes();
+    let elements = result.as_ref().ok().map(|b| match b {
+        Basis::Polynomials(b) => b.len(),
+        Basis::Columns(b) => b.len(),
+    });
+    let error = result.as_ref().err().cloned();
+    let teardown_clock = Instant::now();
+    drop(result);
+    let teardown_ns = teardown_clock.elapsed();
     let mut fields = vec![
         ("status", Json::string(status)),
         ("task", Json::string(args.task.name())),
-        (
-            "error",
-            result.as_ref().err().map_or(Json::Null, Json::string),
-        ),
+        ("error", error.map_or(Json::Null, Json::string)),
         (
             "route",
             route.as_ref().map_or(Json::Null, |r| Json::string(&r.0)),
@@ -1639,28 +1789,36 @@ fn run<const N: usize, F: KnownOrder>(record: &Record, args: &Args) -> Vec<(&'st
         ),
         (
             "basis_sha256",
-            result.as_ref().map_or(Json::Null, |b| {
-                Json::string(match b {
-                    Basis::Polynomials(b) => reduced_basis_digest(b, record, order),
-                    Basis::Columns(b) => column_basis_digest(b, record, order),
-                })
-            }),
+            digest.as_ref().map_or(Json::Null, |(d, _)| Json::string(d)),
         ),
-        (
-            "basis_elements",
-            result.as_ref().map_or(Json::Null, |b| {
-                Json::size(match b {
-                    Basis::Polynomials(b) => b.len(),
-                    Basis::Columns(b) => b.len(),
-                })
-            }),
-        ),
+        ("basis_elements", elements.map_or(Json::Null, Json::size)),
         ("call_ns", Json::nanos(call)),
         ("call_cpu_ns", call_cpu.map_or(Json::Null, Json::nanos)),
         (
             "call_peak_rss_bytes",
             call_peak.map_or(Json::Null, Json::int),
         ),
+        (
+            "digest",
+            Json::string(if args.streamed_digest {
+                "streamed"
+            } else {
+                "resident"
+            }),
+        ),
+        ("digest_ns", Json::nanos(digest_ns)),
+        (
+            "digest_peak_rss_bytes",
+            digest_peak.map_or(Json::Null, Json::int),
+        ),
+        (
+            "digest_scratch_bytes",
+            digest
+                .as_ref()
+                .and_then(|(_, s)| s.as_ref())
+                .map_or(Json::Null, |s| Json::size(s.peak_scratch_bytes)),
+        ),
+        ("teardown_ns", Json::nanos(teardown_ns)),
     ];
     if args.engine == "fallback" {
         fields.push(("fallback_from", fallback_from));
@@ -2452,7 +2610,15 @@ fn main() {
     print_reply(fields, started);
 }
 
+/// When the last library call returned (#2152), for the reply's `post_call_ns`.
+static CALL_RETURNED: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
 fn print_reply(mut fields: Vec<(&'static str, Json)>, started: Instant) {
+    let returned = *CALL_RETURNED.lock().unwrap_or_else(|e| e.into_inner());
+    fields.push((
+        "post_call_ns",
+        returned.map_or(Json::Null, |t| Json::nanos(t.elapsed())),
+    ));
     fields.push((
         "peak_rss_bytes",
         peak_resident_bytes().map(Json::int).unwrap_or(Json::Null),
@@ -2849,6 +3015,174 @@ mod tests {
             column_basis_digest(&columns, &record, "grevlex"),
             reduced_basis_digest(&basis, &record, "grevlex")
         );
+    }
+
+    /// A pseudo-random basis over p = 2^31 - 1 in three variables, with zero elements, elements
+    /// that share their first `shared` terms, and duplicates.
+    fn generated_basis(
+        n: usize,
+        shared: usize,
+        seed: u64,
+    ) -> Vec<MultivariatePolynomial<3, Zp2147483647>> {
+        use rand::Rng;
+        let mut rng = StdRng::seed_from_u64(seed);
+        let common: Vec<(Zp2147483647, Monomial<3>)> = (0..shared)
+            .map(|k| {
+                (
+                    from_decimal(&(k + 2).to_string()).unwrap(),
+                    Monomial::new(&[0, 0, k as u32]),
+                )
+            })
+            .collect();
+        let mut basis: Vec<_> = (0..n)
+            .map(|_| {
+                // A common lead, so that the shared terms scale alike and the texts tie.
+                let mut terms = common.clone();
+                terms.push((from_decimal("1").unwrap(), Monomial::new(&[0, 0, 100])));
+                for _ in 0..rng.gen_range(0..12) {
+                    let e = [
+                        rng.gen_range(0..4),
+                        rng.gen_range(0..4),
+                        rng.gen_range(0..4) + 40,
+                    ];
+                    let c: u32 = rng.gen_range(1..2_147_483_647);
+                    terms.push((from_decimal(&c.to_string()).unwrap(), Monomial::new(&e)));
+                }
+                MultivariatePolynomial::new(&terms)
+            })
+            .collect();
+        basis.push(MultivariatePolynomial::zero());
+        basis.push(basis[0].clone());
+        basis
+    }
+
+    /// #2152: on generated bases the streamed digest is the resident digest, byte for byte, as
+    /// polynomials and as columns, at windows small enough to force ties through many levels.
+    #[test]
+    fn streamed_digest_is_the_resident_digest_on_generated_bases() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let trailer = digest_trailer(&record, "grevlex");
+        for (seed, shared) in [(1, 0), (2, 1), (3, 6), (4, 20)] {
+            let basis = generated_basis(300, shared, seed);
+            let resident = reduced_basis_digest(&basis, &record, "grevlex");
+            let columns = ColumnBasis::from_polynomials(basis.clone(), ORDER);
+            assert_eq!(column_basis_digest(&columns, &record, "grevlex"), resident);
+            for (threads, window, batch) in [(1, 1, 1), (4, 16, 7), (8, 256, 32)] {
+                let plan = streamed_digest::Streaming {
+                    threads,
+                    window,
+                    batch,
+                };
+                let texts = PolynomialTexts(basis.iter().filter(|p| !p.is_zero()).collect());
+                let (got, _) =
+                    streamed_digest::streamed_digest(&texts, DIGEST_HEAD, trailer.as_bytes(), plan);
+                assert_eq!(got, resident, "seed {seed}, {threads}/{window}/{batch}");
+                let rows = (0..columns.len())
+                    .filter(|&i| !columns.row(i).is_empty())
+                    .collect();
+                let (got, _) = streamed_digest::streamed_digest(
+                    &ColumnTexts(&columns, rows),
+                    DIGEST_HEAD,
+                    trailer.as_bytes(),
+                    plan,
+                );
+                assert_eq!(
+                    got, resident,
+                    "columns, seed {seed}, {threads}/{window}/{batch}"
+                );
+            }
+        }
+    }
+
+    /// #2152: an empty basis and an all-zero basis digest the same streamed as resident.
+    #[test]
+    fn streamed_digest_of_an_empty_basis_is_the_resident_digest() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        for basis in [
+            vec![],
+            vec![MultivariatePolynomial::<2, Zp2147483647>::zero()],
+        ] {
+            let resident = reduced_basis_digest(&basis, &record, "grevlex");
+            let (streamed, stats) =
+                basis_digest(&Basis::Polynomials(basis), &record, "grevlex", Some(4));
+            assert_eq!(streamed, resident);
+            assert_eq!(stats.unwrap().text_bytes, 0);
+        }
+    }
+
+    /// #2152: the streamed digest of the fixed basis is `tools/m34_public_corpus.py`'s.
+    #[test]
+    fn streamed_digest_matches_the_python_reference() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let basis = polynomials::<2, Zp2147483647>(&record);
+        let (digest, _) = basis_digest(&Basis::Polynomials(basis), &record, "grevlex", Some(2));
+        assert_eq!(
+            digest,
+            "57758064fdf86dbe294d5d2209357d19fbaa82d4d6833a546e0156d72eff0bb2"
+        );
+    }
+
+    /// #2152: on a large synthetic basis the streamed digest holds a small fraction of the text
+    /// the resident digest renders at once.
+    #[test]
+    fn streamed_digest_scratch_is_bounded_on_a_large_basis() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let basis: Vec<MultivariatePolynomial<3, Zp2147483647>> = (0..400u32)
+            .map(|k| {
+                let terms: Vec<(Zp2147483647, Monomial<3>)> = (0..400u32)
+                    .map(|t| {
+                        let c = from_decimal(&(1 + (k * 400 + t) % 2_147_483_646).to_string());
+                        (c.unwrap(), Monomial::new(&[t, k, 0]))
+                    })
+                    .collect();
+                MultivariatePolynomial::new(&terms)
+            })
+            .collect();
+        let resident = reduced_basis_digest(&basis, &record, "grevlex");
+        let (streamed, stats) =
+            basis_digest(&Basis::Polynomials(basis), &record, "grevlex", Some(4));
+        assert_eq!(streamed, resident);
+        let stats = stats.unwrap();
+        assert!(stats.text_bytes > 4_000_000, "{stats:?}");
+        assert!(
+            stats.peak_scratch_bytes * 10 < stats.text_bytes,
+            "{stats:?}"
+        );
+    }
+
+    /// #2152: a solve under `--digest streamed` replies the resident digest, names the mode, and
+    /// clocks the digest and the basis' drop apart from the call.
+    #[test]
+    fn a_streamed_solve_replies_the_resident_digest_and_its_clocks() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        for extra in [&[][..], &["--column-basis"], &["--task", "lex"]] {
+            let reply = |digest: &str| {
+                let mut argv = vec!["--workers", "2", "--digest", digest];
+                argv.extend_from_slice(extra);
+                solve(&record, &args(&argv).unwrap()).unwrap()
+            };
+            let (resident, streamed) = (reply("resident"), reply("streamed"));
+            let get = |fields: &[(&str, Json)], key: &str| {
+                fields
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| v.to_json())
+                    .unwrap()
+            };
+            assert_eq!(
+                get(&streamed, "basis_sha256"),
+                get(&resident, "basis_sha256"),
+                "{extra:?}"
+            );
+            assert_eq!(get(&streamed, "digest"), "\"streamed\"");
+            assert_eq!(get(&resident, "digest"), "\"resident\"");
+            assert_eq!(get(&resident, "digest_scratch_bytes"), "null");
+            assert_ne!(get(&streamed, "digest_scratch_bytes"), "null");
+            for key in ["digest_ns", "teardown_ns", "digest_peak_rss_bytes"] {
+                get(&streamed, key);
+            }
+        }
+        assert!(args(&["--digest", "streaming"]).is_err());
     }
 
     /// #1134's trigger is the four size refusals; batch budgets are the caller's and never fall back.
@@ -4045,6 +4379,7 @@ mod tests {
                     sketch_min_reuse: None,
                     sketch_sample: None,
                     column_basis: false,
+                    streamed_digest: false,
                     id_terms: None,
                     shared_coefficients: None,
                     packed_keys: false,
