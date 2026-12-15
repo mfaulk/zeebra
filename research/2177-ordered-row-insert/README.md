@@ -20,8 +20,11 @@ thin LTO, 16 codegen units, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`.
 |---|---|
 | `records.py` | The control rows' catalog records: `python3 records.py <repo> <sig_f4_study> controls.json` |
 | `read.sh` | The read: four arms interleaved with the order rotated per repetition, unstaged and `--stages`, at 1 and 8 workers, taskset to one CCD |
-| `read.jsonl.gz` | Its replies: `{"row", "workers", "rep", "arm", "staged", "reply"}` |
-| `summarize.py`, `summary.md` | Medians, per-repetition ratios against `off`, stage shares, and the basis digest check |
+| `read-a.jsonl.gz`, `summary-a.md` | Read A, CPUs 56–63: the AIR rows (its control rows were abandoned under another session's load on that CCD) |
+| `read-b.jsonl.gz`, `summary-b.md` | Read B, CPUs 8–15, load average 60–150: every row; the controls come from it |
+| `summarize.py` | Medians, per-repetition ratios against `off`, stage and remainder clocks, and the basis digest check |
+
+Each reply line is `{"row", "workers", "rep", "arm", "staged", "reply"}`.
 
 ## Reproduce
 
@@ -32,5 +35,5 @@ S=$CARGO_TARGET_DIR/read; mkdir -p $S
 python3 research/2177-ordered-row-insert/records.py $PWD $CARGO_TARGET_DIR/release/examples/sig_f4_study $S/controls.json
 S=$S B=$CARGO_TARGET_DIR/release/examples/m34_matrix K=/buildcache/cargo-target/zeebra-1908/kept \
   REPS=3 bash research/2177-ordered-row-insert/read.sh
-python3 research/2177-ordered-row-insert/summarize.py $S/read.jsonl > summary.md
+python3 research/2177-ordered-row-insert/summarize.py $S/read.jsonl > summary-b.md  # CPUS=56-63 for read A
 ```
