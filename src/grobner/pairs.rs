@@ -231,6 +231,175 @@ fn lcm_with_support<const N: usize>(
     (Monomial::new(&lcm), degree, b_degree, mask)
 }
 
+/// Monomials as support lists, in one flat buffer (#1939).
+///
+/// Entry `i` is the variables `vars[offsets[i]..offsets[i + 1]]`, ascending, with their nonzero
+/// exponents beside them, its degree, and its support mask folded as in [`lcm_with_support`].
+#[derive(Clone, Debug)]
+struct SparseLeads {
+    offsets: Vec<usize>,
+    vars: Vec<u32>,
+    exps: Vec<u32>,
+    degrees: Vec<u64>,
+    masks: Vec<u128>,
+}
+
+/// What merging two supports into an lcm learned about them.
+struct SharedSupport {
+    /// `Σ min(a_v, b_v)`, so `deg lcm = deg a + deg b - overlap`.
+    overlap: u64,
+    /// Whether the two share a variable, i.e. are not coprime.
+    common: bool,
+}
+
+impl Default for SparseLeads {
+    fn default() -> Self {
+        Self {
+            offsets: vec![0],
+            vars: Vec::new(),
+            exps: Vec::new(),
+            degrees: Vec::new(),
+            masks: Vec::new(),
+        }
+    }
+}
+
+impl SparseLeads {
+    fn len(&self) -> usize {
+        self.offsets.len() - 1
+    }
+
+    fn clear(&mut self) {
+        self.truncate(0);
+    }
+
+    fn truncate(&mut self, len: usize) {
+        let end = self.offsets[len];
+        self.offsets.truncate(len + 1);
+        self.vars.truncate(end);
+        self.exps.truncate(end);
+        self.degrees.truncate(len);
+        self.masks.truncate(len);
+    }
+
+    fn support(&self, index: usize) -> (&[u32], &[u32]) {
+        let range = self.offsets[index]..self.offsets[index + 1];
+        (&self.vars[range.clone()], &self.exps[range])
+    }
+
+    fn push<const N: usize>(&mut self, lead: &Monomial<N>) {
+        let (mut degree, mut mask) = (0u64, 0u128);
+        for (var, &exp) in lead.exponents().iter().enumerate() {
+            if exp != 0 {
+                self.vars.push(var as u32);
+                self.exps.push(exp);
+                degree += u64::from(exp);
+                mask |= 1u128 << (var % 128);
+            }
+        }
+        self.offsets.push(self.vars.len());
+        self.degrees.push(degree);
+        self.masks.push(mask);
+    }
+
+    /// Hold exactly `leads[..=added]`: drop entries from a replayed update on, convert new ones.
+    fn sync<const N: usize>(&mut self, leads: &[Monomial<N>], added: usize) {
+        if self.len() > added {
+            self.truncate(added);
+        }
+        for lead in &leads[self.len()..=added] {
+            self.push(lead);
+        }
+    }
+
+    /// Append the support of `lcm(a, b)`; its degree and mask are the caller's to push.
+    fn push_lcm(
+        &mut self,
+        a_vars: &[u32],
+        a_exps: &[u32],
+        b_vars: &[u32],
+        b_exps: &[u32],
+    ) -> SharedSupport {
+        let (mut i, mut j) = (0, 0);
+        let mut shared = SharedSupport {
+            overlap: 0,
+            common: false,
+        };
+        while i < a_vars.len() && j < b_vars.len() {
+            match a_vars[i].cmp(&b_vars[j]) {
+                std::cmp::Ordering::Less => {
+                    self.vars.push(a_vars[i]);
+                    self.exps.push(a_exps[i]);
+                    i += 1;
+                }
+                std::cmp::Ordering::Greater => {
+                    self.vars.push(b_vars[j]);
+                    self.exps.push(b_exps[j]);
+                    j += 1;
+                }
+                std::cmp::Ordering::Equal => {
+                    self.vars.push(a_vars[i]);
+                    self.exps.push(a_exps[i].max(b_exps[j]));
+                    shared.overlap += u64::from(a_exps[i].min(b_exps[j]));
+                    shared.common = true;
+                    i += 1;
+                    j += 1;
+                }
+            }
+        }
+        self.vars.extend_from_slice(&a_vars[i..]);
+        self.exps.extend_from_slice(&a_exps[i..]);
+        self.vars.extend_from_slice(&b_vars[j..]);
+        self.exps.extend_from_slice(&b_exps[j..]);
+        self.offsets.push(self.vars.len());
+        shared
+    }
+
+    /// Whether entries `a` and `b` share no variable.
+    fn coprime(&self, a: usize, b: usize) -> bool {
+        if self.masks[a] & self.masks[b] == 0 {
+            return true;
+        }
+        let ((a_vars, _), (b_vars, _)) = (self.support(a), self.support(b));
+        let (mut i, mut j) = (0, 0);
+        while i < a_vars.len() && j < b_vars.len() {
+            match a_vars[i].cmp(&b_vars[j]) {
+                std::cmp::Ordering::Less => i += 1,
+                std::cmp::Ordering::Greater => j += 1,
+                std::cmp::Ordering::Equal => return false,
+            }
+        }
+        true
+    }
+
+    /// Whether entry `index` divides the full-width `b`, whose degree is `b_degree`.
+    fn divides_dense<const N: usize>(&self, index: usize, b: &Monomial<N>, b_degree: u64) -> bool {
+        if self.degrees[index] > b_degree {
+            return false;
+        }
+        let (vars, exps) = self.support(index);
+        let exponents = b.exponents();
+        vars.iter()
+            .zip(exps)
+            .all(|(&var, &exp)| exponents[var as usize] >= exp)
+    }
+}
+
+/// Whether the support list `a` divides the support list `b`, both ascending by variable.
+fn support_divides(a_vars: &[u32], a_exps: &[u32], b_vars: &[u32], b_exps: &[u32]) -> bool {
+    let mut j = 0;
+    for (&var, &exp) in a_vars.iter().zip(a_exps) {
+        while j < b_vars.len() && b_vars[j] < var {
+            j += 1;
+        }
+        if j == b_vars.len() || b_vars[j] != var || b_exps[j] < exp {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
 /// In what order the pending pairs of one degree are taken.
 ///
 /// **Not a criterion.** A criterion is a theorem that a pair need not be reduced at all; a schedule
@@ -717,6 +886,13 @@ pub struct PairQueue<const N: usize> {
     scratch_degrees: Vec<u64>,
     scratch_masks: Vec<u128>,
     scratch_coprime: Vec<bool>,
+
+    /// #1939: the leads as support lists, when the queue was built
+    /// [`with_sparse_leads`](PairQueue::with_sparse_leads). `None` keeps the full-width update.
+    sparse: Option<SparseLeads>,
+
+    /// #1939: one sparse update's `lcm(LM h, LM g)` for each older `g`, laid out like the leads.
+    scratch_sparse: SparseLeads,
 }
 
 impl<const N: usize> Default for PairQueue<N> {
@@ -769,7 +945,23 @@ impl<const N: usize> PairQueue<N> {
             scratch_degrees: Vec::new(),
             scratch_masks: Vec::new(),
             scratch_coprime: Vec::new(),
+            sparse: None,
+            scratch_sparse: SparseLeads::default(),
         }
+    }
+
+    /// The same queue, whose Gebauer–Möller update and selection-time criteria read the leads as
+    /// support lists when `on` (#1939).
+    ///
+    /// A lead of a wide system has a handful of nonzero exponents among hundreds of variables. The
+    /// full-width update forms `lcm(LM h, LM g)` across every variable for every older `g`; the
+    /// sparse one forms it on the two supports and builds the full-width lcm only for a pair it
+    /// stores. Every criterion decides exactly as before, so the pair set, the counts and the
+    /// selection order are unchanged. The leads passed to the queue must be append-only, as F4's
+    /// are: a lead is converted once, when an update first reaches it.
+    pub fn with_sparse_leads(mut self, on: bool) -> Self {
+        self.sparse = on.then(SparseLeads::default);
+        self
     }
 
     /// What [`PairQueue::push_pairs_from_leads`] has done since the queue was made (#1935).
@@ -857,14 +1049,25 @@ impl<const N: usize> PairQueue<N> {
         order: MonomialOrder,
         counts: &mut CriterionCounts,
     ) -> Self {
-        let mut queue = Self::scheduled_in(schedule, order);
+        Self::scheduled_in(schedule, order).seeded_with(leads, term_counts, criteria, counts)
+    }
+
+    /// This queue with `term_counts` recorded and every pair of `leads` pushed, as
+    /// [`PairQueue::seeded_from_leads_ranked`] does, keeping how the queue was built.
+    pub(crate) fn seeded_with(
+        mut self,
+        leads: &[Monomial<N>],
+        term_counts: &[usize],
+        criteria: &PairCriteria,
+        counts: &mut CriterionCounts,
+    ) -> Self {
         for &terms in term_counts {
-            queue.push_term_count(terms);
+            self.push_term_count(terms);
         }
         for right in 0..leads.len() {
-            queue.push_pairs_from_leads(leads, right, criteria, counts);
+            self.push_pairs_from_leads(leads, right, criteria, counts);
         }
-        queue
+        self
     }
 
     /// The pending pairs and the chain criterion's handled set, as sorted keys (#1228).
@@ -994,10 +1197,18 @@ impl<const N: usize> PairQueue<N> {
         self.update_counts.updates += 1;
 
         if !criteria.gebauer_moller {
+            if let Some(sparse) = self.sparse.as_mut() {
+                sparse.sync(leads, added);
+            }
             for existing in 0..added {
                 self.push(CriticalPair::from_leads(leads, existing, added));
             }
             self.update_counts.pairs_inserted += added;
+            return;
+        }
+
+        if self.sparse.is_some() {
+            self.push_pairs_sparse(leads, added, criteria, counts);
             return;
         }
 
@@ -1140,6 +1351,133 @@ impl<const N: usize> PairQueue<N> {
         self.scratch_lcms = lcms;
         self.scratch_degrees = degrees;
         self.scratch_masks = masks;
+        self.scratch_coprime = coprime;
+    }
+
+    /// [`PairQueue::push_pairs_from_leads`]'s Gebauer–Möller update on support lists (#1939).
+    ///
+    /// The same criteria B, M and F in the same order, each test decided as the full-width update
+    /// decides it. The full-width lcm is formed only for a pair that is stored.
+    fn push_pairs_sparse(
+        &mut self,
+        leads: &[Monomial<N>],
+        added: usize,
+        criteria: &PairCriteria,
+        counts: &mut CriterionCounts,
+    ) {
+        let mut sparse = self.sparse.take().expect("called on a sparse queue");
+        sparse.sync(leads, added);
+        let mut lcms = std::mem::take(&mut self.scratch_sparse);
+        let mut coprime = std::mem::take(&mut self.scratch_coprime);
+        lcms.clear();
+        coprime.clear();
+
+        let (h_vars, h_exps) = sparse.support(added);
+        let (degree_h, mask_h) = (sparse.degrees[added], sparse.masks[added]);
+        for existing in 0..added {
+            let (g_vars, g_exps) = sparse.support(existing);
+            let shared = lcms.push_lcm(h_vars, h_exps, g_vars, g_exps);
+            lcms.degrees
+                .push(degree_h + sparse.degrees[existing] - shared.overlap);
+            lcms.masks.push(mask_h | sparse.masks[existing]);
+            coprime.push(!shared.common);
+        }
+
+        let (mut full, mut decided) = (0usize, 0usize);
+
+        // Criterion B. Once `LM h` divides `lcm(LM g1, LM g2)`, so does `lcm(LM g1, LM h)`, which
+        // then equals it exactly when the two degrees are equal.
+        let mut condition = |pair: &CriticalPair<N>| {
+            if degree_h > pair.degree {
+                decided += 1;
+                return false;
+            }
+            full += 1;
+            let exponents = pair.lcm.exponents();
+            h_vars
+                .iter()
+                .zip(h_exps)
+                .all(|(&var, &exp)| exponents[var as usize] >= exp)
+                && lcms.degrees[pair.left] != pair.degree
+                && lcms.degrees[pair.right] != pair.degree
+        };
+        let stale: Vec<PairKey> = self
+            .pending
+            .iter()
+            .map(|Reverse(entry)| &entry.pair)
+            .filter(|pair| !self.removed.contains(&(pair.left, pair.right)))
+            .filter(|pair| condition(pair))
+            .map(|pair| (pair.left, pair.right))
+            .collect();
+        for key in stale {
+            self.removed.insert(key);
+            self.live -= 1;
+            counts.gebauer_moller += 1;
+        }
+        let before = self.deferred.len();
+        self.deferred.retain(|pair| !condition(pair));
+        counts.gebauer_moller += before - self.deferred.len();
+
+        // Criterion M, as in the full-width update.
+        let mut accepted: Vec<usize> = Vec::new();
+        let (mut tests, mut skipped) = (0usize, 0usize);
+        for existing in 0..added {
+            if coprime[existing] {
+                accepted.push(existing);
+                continue;
+            }
+            let (degree, mask) = (lcms.degrees[existing], lcms.masks[existing]);
+            let (l_vars, l_exps) = lcms.support(existing);
+            let mut blocks = |other: usize| {
+                if lcms.degrees[other] > degree || lcms.masks[other] & !mask != 0 {
+                    skipped += 1;
+                    return false;
+                }
+                tests += 1;
+                let (o_vars, o_exps) = lcms.support(other);
+                support_divides(o_vars, o_exps, l_vars, l_exps)
+            };
+            let mut blocked = false;
+            for other in (existing + 1)..added {
+                if blocks(other) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if !blocked {
+                for &other in &accepted {
+                    if blocks(other) {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+            if blocked {
+                counts.gebauer_moller += 1;
+            } else {
+                accepted.push(existing);
+            }
+        }
+
+        // Criterion F, and the one full-width lcm per stored pair.
+        let mut inserted = 0;
+        for existing in accepted {
+            if criteria.product && coprime[existing] {
+                counts.gebauer_moller += 1;
+                continue;
+            }
+            inserted += 1;
+            self.push(CriticalPair::from_leads(leads, existing, added));
+        }
+
+        let work = &mut self.update_counts;
+        work.pairs_inserted += inserted;
+        work.lcms += inserted;
+        work.divisibility_tests += tests + full;
+        work.prefiltered += skipped + decided;
+
+        self.sparse = Some(sparse);
+        self.scratch_sparse = lcms;
         self.scratch_coprime = coprime;
     }
 
@@ -1350,6 +1688,20 @@ impl<const N: usize> PairQueue<N> {
                 pair.left,
                 pair.right
             );
+        }
+
+        // #1939: the sparse leads are converted once, so a lead changed under its index would be
+        // read stale by every later update.
+        if let Some(sparse) = &self.sparse {
+            for (index, lead) in leads.iter().enumerate().take(sparse.len()) {
+                let mut converted = SparseLeads::default();
+                converted.push(lead);
+                assert_eq!(
+                    sparse.support(index),
+                    converted.support(0),
+                    "PairQueue: sparse lead {index} no longer matches its leading monomial"
+                );
+            }
         }
 
         // A rank computed from a missing count would silently order every pair equal. The counts
@@ -1607,7 +1959,16 @@ impl<const N: usize> PairQueue<N> {
         // Buchberger's first criterion. The leading monomials share no variable, so their lcm is
         // their product and the S-polynomial is guaranteed to reduce to zero modulo the two of
         // them: there is no reason to put either half in a matrix.
-        if criteria.product && are_relatively_prime(&leads[pair.left], &leads[pair.right]) {
+        // #1939: a sparse queue that has reached every lead reads the two supports.
+        let sparse = self
+            .sparse
+            .as_ref()
+            .filter(|sparse| sparse.len() >= leads.len());
+        let coprime = match sparse {
+            Some(sparse) => sparse.coprime(pair.left, pair.right),
+            None => are_relatively_prime(&leads[pair.left], &leads[pair.right]),
+        };
+        if criteria.product && coprime {
             counts.product += 1;
             return true;
         }
@@ -1627,10 +1988,18 @@ impl<const N: usize> PairQueue<N> {
         leads: &[Monomial<N>],
         in_batch: &HashSet<PairKey>,
     ) -> Option<usize> {
+        let sparse = self
+            .sparse
+            .as_ref()
+            .filter(|sparse| sparse.len() >= leads.len());
+        let lead_divides = |k: usize| match sparse {
+            Some(sparse) => sparse.divides_dense(k, &pair.lcm, pair.degree),
+            None => divides(&leads[k], &pair.lcm),
+        };
         (0..leads.len()).find(|&k| {
             k != pair.left
                 && k != pair.right
-                && divides(&leads[k], &pair.lcm)
+                && lead_divides(k)
                 && self.is_handled(pair.left, k, in_batch)
                 && self.is_handled(pair.right, k, in_batch)
         })

@@ -63,6 +63,14 @@ pub struct F4Pairs {
     /// `Some(1)` degenerates to one S-polynomial per matrix, which is useful for testing and is
     /// otherwise a slow way to run Buchberger.
     pub max_pairs_per_batch: Option<usize>,
+
+    /// Whether the pair update reads the leading monomials as support lists (#1939). See
+    /// [`PairQueue::with_sparse_leads`](crate::grobner::PairQueue::with_sparse_leads).
+    ///
+    /// Discards and selects exactly the pairs the full-width update does, so the basis cannot
+    /// change. Off at [`baseline`](Self::baseline) and [`recommended`](Self::recommended) until
+    /// M44's frozen baseline (#2145) is in place to measure its adoption against.
+    pub sparse_leads: bool,
 }
 
 impl F4Pairs {
@@ -76,6 +84,7 @@ impl F4Pairs {
             hilbert: HilbertSelection::Off,
             pair_multiples: PairMultiples::Every,
             max_pairs_per_batch: None,
+            sparse_leads: false,
         }
     }
 
