@@ -1216,6 +1216,31 @@ comparand on it:
 - Outside `bench-job`, one attempt is
   `comparand_arm --catalog c.json --id ID --arm grobx --workers 8 --wall-s 1740 --rss-bytes 68719476736`.
 
+### After the call: digest, teardown and the runner's peak (#2133, #2152)
+
+`m34_matrix`'s `call_ns` stops when the library returns. What the runner does after that has
+its own clocks in the reply:
+
+| Field | What it covers |
+|---|---|
+| `call_ns`, `call_peak_rss_bytes` | the library call, and the process high-water mark when it returned |
+| `digest_ns` | the `reduced-basis-v1` digest of the basis (`basis_sha256`) |
+| `digest_peak_rss_bytes` | the high-water mark after the digest; above `call_peak_rss_bytes` only if the digest set a new peak |
+| `digest_scratch_bytes` | under `--digest streamed`, the most key and text bytes the digest held; `null` when resident |
+| `teardown_ns` | the drop of the basis |
+| `post_call_ns` | the wall from the call's return to the reply, the three above included |
+| `peak_rss_bytes`, `main_ns` | the process's peak and wall at the reply |
+
+The default digest, `--digest resident`, renders every element's text, sorts the texts and
+hashes them. On dense MQ-16 that text is the 24–33 GiB the process peaked above the call
+(#2133). `--digest streamed` hashes the same bytes in the same order. It orders the elements
+by 256-byte windows of their text, deepening only where windows tie, and then renders and
+hashes them in batches of `4 × --workers`, with rendering on `--workers` threads overlapping
+the hash. Its scratch is the keys of one level plus two batches of text. Tests in
+`examples/m34_matrix.rs` and `examples/support/streamed_digest.rs` hold it byte for byte to
+the resident digest on generated, empty, deep-tie and large bases. It stays opt-in until
+#2133 confirms it on the bench host. The SHA-256 itself is one serial stream either way.
+
 ## Submitting a benchmark job
 
 `tools/bench-job` (#967) turns a campaign into a job an agent can submit, leave and read back
