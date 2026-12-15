@@ -32,6 +32,21 @@ Ranks by multiplier degree starting at zero are [210, 870, 2355] for the x Jacob
 | 9 | 19 | 9 | 9 | 0 | 0 | 0 | 0 | 300973 | 398300 | 75.56% |
 | Total | 408 | 39 | 112 | 58 | 13 | 45 | 738544 | 1509439 | 7913464 | 19.07% |
 
+## ks-m7-n7-k4-r4-s1 with linear multiples on kernel-column pairs
+
+The three ranks sum to 94821. The joint rank is 93919 to 94479. Previous hits include all full-degree matches and earlier affine witnesses.
+
+| Degree | Zeros | Previous hits | New hits | New products | Combined hits | Combined products | All products | Combined share |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 0 | 0 | 0 | 0 | 0 | 0 | 1299 | 0.00% |
+| 3 | 0 | 0 | 0 | 0 | 0 | 0 | 81945 | 0.00% |
+| 4 | 0 | 0 | 0 | 0 | 0 | 0 | 5493465 | 0.00% |
+| 5 | 1709 | 27 | 0 | 0 | 27 | 940069 | 78258390 | 1.20% |
+| 6 | 833 | 98 | 0 | 0 | 98 | 3343517 | 103222185 | 3.24% |
+| 7 | 1041 | 549 | 0 | 0 | 549 | 69885250 | 76676257 | 91.14% |
+| 8 | 50 | 0 | 0 | 0 | 0 | 0 | 174149 | 0.00% |
+| Total | 3633 | 674 | 0 | 0 | 674 | 74168836 | 263907690 | 28.10% |
+
 ## Larger inputs reaching the y Jacobian threshold
 
 | Fixture | Working degree | Cofactor rows | Pivots | Lower-degree pivots |
