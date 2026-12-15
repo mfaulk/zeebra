@@ -179,6 +179,11 @@ jobs:
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::external::corpus_contracts::test_mq_random_10_no_longer_approaches_the_live_entry_cap)'
+      # #1887: a wall-clock coverage ratio, too noisy for a few-ms debug run on a busy PR runner.
+      - name: F4 stage timings cover the bulk of a run
+        run: |
+          cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
+            -E 'test(=grobner::f4::tests::options::test_stages_cover_the_bulk_of_an_f4_run)'
       - name: Doc tests (release)
         run: cargo test --profile ci-release --doc -- --test-threads=4
       - name: Gröbner engines agree on the slow systems
