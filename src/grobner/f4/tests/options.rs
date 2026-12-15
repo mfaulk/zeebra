@@ -145,7 +145,7 @@ fn test_pair_criteria_do_not_change_the_basis() {
     }
 }
 
-/// Stage measurement is off by default and records nothing, and on it records the stages.
+/// Stage measurement is off by default and records nothing; on, it records stages within the total.
 #[test]
 fn test_stage_measurement() {
     type G = Zp2147483647;
@@ -180,12 +180,36 @@ fn test_stage_measurement() {
         on.stages.sum(),
         on.total
     );
-    // The stages are the bulk of an F4 computation; if they were not, the breakdown would be
-    // measuring the wrong thing.
+    assert!(on.stage_coverage() > 0.0 && on.stage_coverage() <= 1.0);
+}
+
+/// The measured stages cover more than half of an F4 run's wall, in the best of five runs.
+#[test]
+#[ignore = "wall-clock ratio; CI runs this explicitly in ci-release"]
+fn test_stages_cover_the_bulk_of_an_f4_run() {
+    type G = Zp2147483647;
+    let f = katsura::<7, G>();
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let options = F4Options {
+        diagnostics: F4Diagnostics {
+            measure_stages: true,
+            ..F4Diagnostics::baseline()
+        },
+        ..F4Options::baseline()
+    };
+    let best = (0..5)
+        .map(|_| {
+            let (_, on) = f4_with_options(&f, order, &options).expect("within limits");
+            on.stage_coverage()
+        })
+        .fold(0.0_f64, f64::max);
+    // A wall-clock ratio, so it stays out of PR CI (#1887); the best of several runs on a longer
+    // instance bounds what one descheduling can take away. The stages are the bulk of an F4
+    // computation; if they were not, the breakdown would be measuring the wrong thing.
     assert!(
-        on.stage_coverage() > 0.5,
-        "the stages account for only {:.0}% of the total",
-        on.stage_coverage() * 100.0
+        best > 0.5,
+        "the stages account for at most {:.0}% of the total",
+        best * 100.0
     );
 }
 
