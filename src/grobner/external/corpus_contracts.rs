@@ -162,7 +162,9 @@ fn test_every_zero_dimensional_rung_declares_a_quotient_dimension() {
 /// #322 recorded this instance stopping at **20 000 277** live entries against the 20 000 000
 /// cap — over by 0.0014%, one of three workloads whose refusal was a coincidence rather than a
 /// policy. #575's defaults changed the computation underneath that: with each batch left reduced
-/// the matrices are smaller, and the peak is now **3 933 045**, a factor of 5.1 under the cap.
+/// the matrices are smaller, and the peak fell to 3 933 045. Candidate-only backward reduction
+/// (`268d58ff`, #757) took it to 1 164 559, and seeding each repeated pair multiple once
+/// (`da5b658c`, #841) to **1 145 545** on one thread, 17.5x under the cap (#2135).
 ///
 /// So the question #490 asks of this workload is answered and the answer is that there is no
 /// longer anything to answer: the cap does not bind here at any of the three settings below, and
@@ -170,8 +172,9 @@ fn test_every_zero_dimensional_rung_declares_a_quotient_dimension() {
 /// exact — a live-entry count is a counter, identical on any machine and under any load — and
 /// because a default that moved it back would otherwise be invisible.
 ///
-/// `#[ignore]` for cost, not for confidence: three runs of a five-second instance is minutes in a
-/// debug build, and `docs/research/f4-resource-scaling.md` §14 carries the figure.
+/// `#[ignore]` for cost, not for confidence: four runs of the instance is minutes in a debug
+/// build. The nightly optimized job runs it, and `docs/research/f4-resource-scaling.md` §14
+/// carries the figure.
 #[test]
 #[ignore]
 #[cfg(feature = "external-runners")]
@@ -195,9 +198,14 @@ fn test_mq_random_10_no_longer_approaches_the_live_entry_cap() {
 
     // Three caps spanning the default and the 25 000 000 that #490's 400 MB would buy. The peak is
     // a property of the computation, so all three must agree — a peak that moved with the cap
-    // would mean the budget was shaping the work rather than bounding it.
+    // would mean the budget was shaping the work rather than bounding it. Serial, because the
+    // count is exact only on one thread: under the default parallel forward elimination (#813)
+    // how many rows are live at once depends on scheduling, and four runs at `56d2eb18` read
+    // 1 513 608 to 1 518 297. The pin was set by `da5b658c` (#841); see the doc comment.
     for entries in [20_000_000usize, 25_000_000, 64_000_000] {
-        let options = F4Options::conventional().with_live_entries::<G>(entries);
+        let options = F4Options::conventional()
+            .with_live_entries::<G>(entries)
+            .configured(|o| o.parallel = crate::grobner::F4Parallel::baseline());
         let (result, statistics) =
             f4_reported(&system, MonomialOrder::GradedReverseLexicographic, &options);
         assert!(
@@ -205,10 +213,26 @@ fn test_mq_random_10_no_longer_approaches_the_live_entry_cap() {
             "the default cap no longer binds on this instance, so no setting of it should refuse"
         );
         assert_eq!(
-            statistics.max_live_nonzeros, 3_933_045,
+            statistics.max_live_nonzeros, 1_145_545,
             "the peak is the computation's, not the cap's, at cap {entries}"
         );
     }
+
+    // The default, parallel, configuration is not exact, but it is still far under the cap.
+    let (result, statistics) = f4_reported(
+        &system,
+        MonomialOrder::GradedReverseLexicographic,
+        &F4Options::conventional().with_live_entries::<G>(20_000_000),
+    );
+    assert!(
+        result.is_ok(),
+        "the default cap does not bind in parallel either"
+    );
+    assert!(
+        statistics.max_live_nonzeros < 4_000_000,
+        "the parallel peak {} is no longer far under the 20 000 000 cap",
+        statistics.max_live_nonzeros
+    );
 }
 
 // Public random MQ construction reports the same exact demand through entry and byte budgets.

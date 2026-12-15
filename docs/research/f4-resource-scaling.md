@@ -6,7 +6,7 @@
 figures, recovered from git rather than recorded at the time
 ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)). **§14** is
 history read from git plus one exact counter, so it carries no timing and names no box; its figure
-is asserted by a test rather than recorded. **§12** was
+is asserted by a test rather than recorded; §14.2's re-pin was read at `56d2eb18` (#2135). **§12** was
 measured at the tree that section's own change introduces, on branch
 `perf/536-interreduce-working-set` (#536), and **§13** at the tree its change introduces, on branch
 `perf/554-sparse-row-buffer` (#554): in both the figures and the code that produces them land in one
@@ -1393,6 +1393,30 @@ not the budget's — and
 
 A live-entry count is a **counter**, so this is exact: identical on any machine and under any load,
 which is what makes it reportable from a box that could not have produced a timing.
+
+> **Re-pinned in #2135, and the figure is now 1 145 545 on one thread.** The test is `#[ignore]`d,
+> so its pin went stale unseen; M43's integration read found it reading about 1.52 million. Two
+> changes lowered the serial peak, each located to a pair of adjacent first-parent commits: the
+> first by `git bisect` from `6d3bba4f` (the default was still serial there), the second by a
+> search from `268d58ff` to `56d2eb18` with the test pinned to one thread at every probe (27 probes;
+> a value that moved and moved back between two equal probes would not be seen):
+>
+> | commit | change | serial peak |
+> |---|---|---:|
+> | before `268d58ff` | §14.2 above | 3 933 045 |
+> | `268d58ff` (#757) | candidate-only backward reduction: only new-leading pivot rows are fully reduced, so the back pass holds far fewer entries (`candidate-only-f4.md`) | 1 164 559 |
+> | `da5b658c` (#841) | symbolic preprocessing seeds each repeated pair multiple once, so the batch carries fewer duplicate rows | **1 145 545** |
+>
+> #757 is the 3.4x. The ~1.52 million the integration read saw, 2.6x under the old pin, is the
+> same computation under the **parallel** forward elimination that became the default at
+> `4eaa07f1` (#813): workers hold rows live concurrently, so the peak sits about 1.32x above the
+> serial one and depends on scheduling — four runs at `56d2eb18` read 1 513 608 to 1 518 297, which
+> is why the 1 517 981 and 1 516 501 the issue recorded at `9b61b171` and `6c1e9ad3` differ and
+> name no change. "Identical on any machine" above is true of the serial count only. The test now
+> pins the serial peak at all three caps, checks the default parallel run stays under 4 000 000,
+> and runs nightly in `release-tests`
+> (`grobner::external::corpus_contracts::test_mq_random_10_no_longer_approaches_the_live_entry_cap`).
+> Against the 187 500 000 default that #1186 has since set, the peak is 164x under.
 
 ### 14.3 The other two are not measured, and the re-sweep is not either
 
