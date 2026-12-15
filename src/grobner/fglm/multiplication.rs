@@ -1173,14 +1173,14 @@ mod tests {
                     Column::Sparse(entries) => {
                         for (k, value) in entries.iter() {
                             for s in 0..BLOCK {
-                                acc[s] = acc[s] + v[*k][s] * *value;
+                                acc[s] += v[*k][s] * *value;
                             }
                         }
                     }
                     Column::Dense(values) => {
                         for (row, value) in v.iter().zip(values.iter()) {
                             for s in 0..BLOCK {
-                                acc[s] = acc[s] + row[s] * *value;
+                                acc[s] += row[s] * *value;
                             }
                         }
                     }
