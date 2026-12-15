@@ -45,6 +45,74 @@ impl Comparand {
     }
 }
 
+impl Comparand {
+    /// The name of the figure [`EngineClock::solve`] is, in the comparand's own words.
+    pub fn engine_clock(self) -> &'static str {
+        match self {
+            Self::Grobx => "solve_ns",
+            Self::Msolve => MSOLVE_F4,
+        }
+    }
+}
+
+const MSOLVE_F4: &str = "f4/overall(elapsed)";
+
+/// The comparand's own clock (#2027): grobx's `solve_ns`, msolve's F4 `overall(elapsed)`, the
+/// figures M41 and M42 set beside Zeebra's `call_ns`.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct EngineClock {
+    /// The solve, when it returned.
+    pub solve: Option<Duration>,
+    /// Every figure the comparand printed, under its own name: grobx's `parse_ns`, `solve_ns`
+    /// and `basis_m33_ns` (the digest), msolve's `TIMINGS` lines as `f4/<label>`.
+    pub stages: Vec<(String, Duration)>,
+    /// `Some(false)` when the comparand reported its own stop inside the solve, `Some(true)` when
+    /// it reported a finished solve, `None` when what it wrote does not say: a process the
+    /// supervisor killed before grobx's driver replied, or msolve before its F4 block was flushed.
+    pub solve_returned: Option<bool>,
+}
+
+/// The comparand's clock from `reply` (grobx's JSON) or `log` (msolve's `-v 1` output).
+fn engine_clock(comparand: Comparand, reply: &str, log: &str) -> EngineClock {
+    match comparand {
+        Comparand::Grobx => {
+            let Ok(json) = Json::parse(reply) else {
+                return EngineClock::default();
+            };
+            let stages: Vec<(String, Duration)> = ["parse_ns", "solve_ns", "basis_m33_ns"]
+                .into_iter()
+                .filter_map(|key| {
+                    let ns = u64::try_from(json.get(key)?.as_int()?).ok()?;
+                    Some((key.to_string(), Duration::from_nanos(ns)))
+                })
+                .collect();
+            let returned = json.get("stopped").is_none_or(|s| *s == Json::Null);
+            let solve = stages
+                .iter()
+                .find(|(name, _)| name == "solve_ns")
+                .map(|&(_, d)| d)
+                .filter(|_| returned);
+            EngineClock {
+                solve,
+                stages,
+                solve_returned: Some(returned),
+            }
+        }
+        Comparand::Msolve => {
+            let stages = super::msolve::parse_stages(log);
+            let solve = stages
+                .iter()
+                .find(|(name, _)| name == MSOLVE_F4)
+                .map(|&(_, d)| d);
+            EngineClock {
+                solve,
+                stages,
+                solve_returned: solve.map(|_| true),
+            }
+        }
+    }
+}
+
 /// How a comparand's attempt ended.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Outcome {
@@ -82,8 +150,12 @@ pub struct Attempt {
     pub limit: Option<String>,
     /// What the comparand or the supervisor said, for a stop, a refusal or an error.
     pub detail: Option<String>,
-    /// The comparand process's wall, zero when it did not run.
+    /// The comparand process's wall, zero when it did not run. It holds work outside the solve,
+    /// grobx's digest of the basis among it, so it is not comparable with Zeebra's `call_ns`;
+    /// [`Attempt::engine`] is (#2027).
     pub wall: Duration,
+    /// The comparand's own clock, read from what it wrote.
+    pub engine: EngineClock,
     pub peak_rss_bytes: Option<u64>,
     /// Elements of the basis returned, where the reply states them (msolve's header).
     pub basis_elements: Option<usize>,
@@ -103,6 +175,7 @@ impl Attempt {
             limit,
             detail: Some(detail),
             wall: Duration::ZERO,
+            engine: EngineClock::default(),
             peak_rss_bytes: None,
             basis_elements: None,
             basis_sha256: None,
@@ -468,6 +541,7 @@ pub fn attempt(
         limit,
         detail,
         wall: process.wall,
+        engine: engine_clock(comparand, &reply, &log),
         peak_rss_bytes: process.peak_rss_bytes.max(own_peak),
         basis_elements,
         basis_sha256: text("basis_reduced_v1").filter(|_| completed),
@@ -647,6 +721,50 @@ mod tests {
         assert_eq!(msolve_elements(basis), Some(12));
     }
 
+    /// grobx's reply gives its own solve clock and stages apart from the process wall, and a reply
+    /// that stopped at its own limit says the solve did not return.
+    #[test]
+    fn test_grobx_reply_carries_its_own_clock() {
+        let reply =
+            r#"{"stopped":null,"parse_ns":5,"solve_ns":19000000000,"basis_m33_ns":69000000000}"#;
+        let clock = engine_clock(Comparand::Grobx, reply, "");
+        assert_eq!(clock.solve, Some(Duration::from_secs(19)));
+        assert_eq!(clock.solve_returned, Some(true));
+        let names: Vec<_> = clock.stages.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["parse_ns", "solve_ns", "basis_m33_ns"]);
+        assert_eq!(clock.stages[2].1, Duration::from_secs(69));
+        let stopped = engine_clock(
+            Comparand::Grobx,
+            r#"{"stopped":"deadline","solve_ns":7}"#,
+            "",
+        );
+        assert_eq!((stopped.solve, stopped.solve_returned), (None, Some(false)));
+        assert_eq!(
+            stopped.stages,
+            [("solve_ns".to_string(), Duration::from_nanos(7))]
+        );
+        assert_eq!(
+            engine_clock(Comparand::Grobx, "", ""),
+            EngineClock::default()
+        );
+    }
+
+    /// msolve's clock is its F4 block's `overall(elapsed)` from the log, which also shows the solve
+    /// returned; a log without the block says nothing.
+    #[test]
+    fn test_msolve_log_carries_its_f4_clock() {
+        // msolve 0.11.0's `-v 1` block, copied from a run with the figures changed.
+        let log = "---------------- TIMINGS ----------------\noverall(elapsed)        12.34 sec\noverall(cpu)            40.00 sec\nselect                  0.10 sec   2.6%\nconvert                 0.20 sec  18.1%\n-----------------------------------------\nmsolve overall time           13.00 sec (elapsed) /  41.00 sec (cpu)\n";
+        let clock = engine_clock(Comparand::Msolve, "", log);
+        assert_eq!(clock.solve, Some(Duration::from_millis(12340)));
+        assert_eq!(clock.solve_returned, Some(true));
+        assert_eq!(clock.stages[0].0, "f4/overall(elapsed)");
+        assert_eq!(
+            engine_clock(Comparand::Msolve, "", "killed"),
+            EngineClock::default()
+        );
+    }
+
     /// The grobx request states the tier's wall, ceiling and worker count and asks for the exact
     /// reduction.
     #[test]
@@ -668,8 +786,7 @@ mod tests {
     fn test_an_attempt_records_each_outcome() {
         let dir = scratch("outcomes");
         let l = Limits::wall(Duration::from_secs(20)).with_workers(2);
-        let reply =
-            r#"{"stopped":null,"basis_reduced_v1":"ab12","guarantee":"exact","version":"0.202.1"}"#;
+        let reply = r#"{"stopped":null,"basis_reduced_v1":"ab12","guarantee":"exact","version":"0.202.1","solve_ns":42}"#;
         let done = script(&dir, &format!("echo '{reply}'"));
         let a = attempt(
             Comparand::Grobx,
@@ -686,6 +803,8 @@ mod tests {
         assert_eq!(a.basis_sha256.as_deref(), Some("ab12"));
         assert_eq!(a.guarantee.as_deref(), Some("exact"));
         assert_eq!(a.version.as_deref(), Some("0.202.1"));
+        assert_eq!(a.engine.solve, Some(Duration::from_nanos(42)));
+        assert_eq!(a.engine.solve_returned, Some(true));
         let request = std::fs::read_to_string(dir.join("done/request.json")).unwrap();
         assert_eq!(
             Json::parse(&request)
@@ -707,6 +826,10 @@ mod tests {
         );
         assert_eq!(a.outcome, Outcome::Timeout, "{a:?}");
         assert_eq!(a.limit.as_deref(), Some("wall_seconds=0"));
+        assert_eq!(
+            a.engine.solve_returned, None,
+            "a killed process says nothing"
+        );
 
         let broken = script(&dir, "echo no such option >&2; exit 2");
         let a = attempt(

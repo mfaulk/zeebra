@@ -127,7 +127,7 @@ fn reply(args: &Args, record: Option<&Json>, done: &Attempt) -> Json {
         .and_then(|f| f.get("characteristic"))
         .and_then(Json::as_str);
     let mut fields = vec![
-        ("schema", Json::string("comparand-arm-v1")),
+        ("schema", Json::string("comparand-arm-v2")),
         ("id", Json::string(&args.id)),
         ("digest", of("normalized_input_digest")),
         (
@@ -148,7 +148,26 @@ fn reply(args: &Args, record: Option<&Json>, done: &Attempt) -> Json {
         ("outcome", Json::string(done.outcome.tag())),
         ("limit", text(&done.limit)),
         ("detail", text(&done.detail)),
-        ("call_ns", Json::nanos(done.wall)),
+        // v1's `call_ns` was this process wall; renamed so it cannot be read as Zeebra's call.
+        ("process_wall_ns", Json::nanos(done.wall)),
+        ("engine_clock", Json::string(args.arm.engine_clock())),
+        (
+            "engine_solve_ns",
+            done.engine.solve.map_or(Json::Null, Json::nanos),
+        ),
+        (
+            "solve_returned",
+            done.engine.solve_returned.map_or(Json::Null, Json::Bool),
+        ),
+        (
+            "engine_stages",
+            Json::object(
+                done.engine
+                    .stages
+                    .iter()
+                    .map(|(name, d)| (name.as_str(), Json::nanos(*d))),
+            ),
+        ),
         (
             "peak_rss_bytes",
             done.peak_rss_bytes.map_or(Json::Null, Json::int),
@@ -285,6 +304,46 @@ mod tests {
         assert_eq!(out.get("outcome").unwrap().as_str(), Some("error"));
         assert_eq!(out.get("status").unwrap().as_str(), Some("failed"));
         assert!(out.get("selection_outcome").is_none());
+    }
+
+    /// A reply keeps the comparand's process wall and its own solve clock apart, under names that
+    /// cannot be read as Zeebra's library call.
+    #[test]
+    fn a_reply_separates_the_process_wall_from_the_engine_clock() {
+        let a = args(&["--arm", "grobx", "--wall-s", "1740"]).unwrap();
+        let mut done = zeebra::grobner::external::tier_arm::NoInstance {
+            limit: None,
+            detail: String::new(),
+        }
+        .attempt();
+        done.outcome = Outcome::Completed;
+        done.wall = Duration::from_secs(88);
+        done.engine.solve = Some(Duration::from_secs(19));
+        done.engine.solve_returned = Some(true);
+        done.engine.stages = vec![
+            ("solve_ns".into(), Duration::from_secs(19)),
+            ("basis_m33_ns".into(), Duration::from_secs(69)),
+        ];
+        let out = reply(&a, None, &done);
+        let int = |k: &str| out.get(k).and_then(Json::as_int);
+        assert_eq!(
+            out.get("schema").unwrap().as_str(),
+            Some("comparand-arm-v2")
+        );
+        assert!(out.get("call_ns").is_none());
+        assert_eq!(int("process_wall_ns"), Some(88_000_000_000));
+        assert_eq!(int("engine_solve_ns"), Some(19_000_000_000));
+        assert_eq!(out.get("engine_clock").unwrap().as_str(), Some("solve_ns"));
+        assert_eq!(out.get("solve_returned"), Some(&Json::Bool(true)));
+        let stages = out.get("engine_stages").unwrap();
+        assert_eq!(
+            stages.get("basis_m33_ns").unwrap().as_int(),
+            Some(69_000_000_000)
+        );
+        done.engine = Default::default();
+        let out = reply(&a, None, &done);
+        assert_eq!(out.get("engine_solve_ns"), Some(&Json::Null));
+        assert_eq!(out.get("solve_returned"), Some(&Json::Null));
     }
 
     /// Every typed outcome has one of the selection schema's words, and an error has none.

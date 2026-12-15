@@ -673,8 +673,11 @@ neither flag could have been decided without the other.
 ## A comparand's attempt under a campaign tier (`T-GB`)
 
 `examples/comparand_arm` (#1907) runs grobx or msolve on one campaign record under a tier's wall
-and memory ceiling at a stated worker count, and prints one `comparand-arm-v1` line whose
-`outcome` is `completed`, `timeout`, `memory`, `refused` or `error`. It is
+and memory ceiling at a stated worker count, and prints one `comparand-arm-v2` line whose
+`outcome` is `completed`, `timeout`, `memory`, `refused` or `error`. The line keeps two clocks
+apart (#2027): `process_wall_ns`, the comparand's process, which on grobx holds the driver's
+digest of the basis, and `engine_solve_ns`, the comparand's own solve clock (grobx's `solve_ns`,
+msolve's F4 `overall(elapsed)`), the one comparable with Zeebra's `call_ns`. It is
 `zeebra::grobner::external::tier_arm` over the same `Supervisor` the adapters use; the
 `GrobxSolver` and `MsolveSolver` adapters are not used, because they answer a board row at one
 worker and msolve's applies no memory ceiling. The flags, the outcome table and the `bench-job`
