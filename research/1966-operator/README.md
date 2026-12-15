@@ -30,3 +30,19 @@ to zero, checks the selected count against the operator and divides by
 D times the dense column count. Output allocation and scanning the zero
 weights remain in the clock. The four-dimensional control only tests
 readability because some calls fall below timer resolution.
+
+## Bench stage: the matrix-free product
+
+```sh
+bash research/1966-operator/run-bench.sh /buildcache/cargo-target/zeebra-1966/s1 \
+    k6-wide k6-gold k6-m31 k7-small off k12 k13 k14 rp3 >> /tmp/1966-bench.jsonl
+python3 -B research/1966-operator/summary_bench.py /tmp/1966-bench.jsonl
+```
+
+`matrix_free.rs` asserts that the implicit operator's forward, transpose and blocked transpose
+products equal the stored operator's on three vectors before timing either. Rows prefixed `k6`
+and `k7` check equality over four fields and are not timed; `off` is the non-stable control. The
+`peak` field is the tracking allocator's extra heap during a full `fglm_to_lex_with_control`
+call with the graded basis live. `bench-runs.jsonl` holds the rows measured at `3a5609d8`, where
+conversion still copied the basis; `borrow-runs.jsonl` the same probe after #2182's borrowing.
+`run-bench.sh` pins nothing itself; the recorded rows ran under `taskset -c 32-47`.
