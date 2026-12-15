@@ -21,6 +21,9 @@ env:
   # with line tables, and the runner is then shut down mid-compile with no test output (#1547).
   # Panic messages keep file:line without debuginfo; only backtrace frames lose it.
   CARGO_PROFILE_DEV_DEBUG: '0'
+  # Without debuginfo that harness still peaks at 15.7 GiB on four jobs: 64 codegen units take
+  # 1.5-2 GiB off it at no compile-time cost (#2065).
+  CARGO_PROFILE_DEV_CODEGEN_UNITS: '64'
 
 jobs:
   changes:
@@ -76,7 +79,12 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # `--tests` builds only targets that run tests; Clippy checks that the rest compile, and the
-      # nightly run links every standalone target.
+      # nightly run links every standalone target. Built together, the lib test harness, the lib
+      # and the m34_matrix example passed the runner's 16 GB and the runner was shut down (#2065),
+      # so the harness compiles first and alone, on two jobs (13.1 GiB; the rest then 12.0 GiB).
+      - name: Build the library test harness
+        if: needs.changes.outputs.nightly == 'true'
+        run: cargo test --lib --no-run --timings -j2
       - name: Build all targets
         if: needs.changes.outputs.nightly == 'true'
         run: cargo build --all-targets --timings
@@ -127,6 +135,9 @@ jobs:
       # The replay builds nothing and runs only when its inputs change (tools/ci-scope.sh).
       ACTIVE: ${{ matrix.set != 'comparand-replay' || needs.changes.outputs.comparand == 'true' }}
       RUST: ${{ matrix.set != 'comparand-replay' }}
+      # Most sets compile the lib test harness with their feature. On four jobs it peaked at
+      # 15.5 GiB and the runner swapped for 40 minutes and was lost (#2065); on two, 13.0 GiB.
+      CARGO_BUILD_JOBS: '2'
     steps:
       - uses: actions/checkout@v4
         if: env.ACTIVE == 'true'
