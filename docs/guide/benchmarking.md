@@ -1255,15 +1255,19 @@ its own clocks in the reply:
 | `post_call_ns` | the wall from the call's return to the reply, the three above included |
 | `peak_rss_bytes`, `main_ns` | the process's peak and wall at the reply |
 
-The default digest, `--digest resident`, renders every element's text, sorts the texts and
-hashes them. On dense MQ-16 that text is the 24–33 GiB the process peaked above the call
-(#2133). `--digest streamed` hashes the same bytes in the same order. It orders the elements
-by 256-byte windows of their text, deepening only where windows tie, and then renders and
-hashes them in batches of `4 × --workers`, with rendering on `--workers` threads overlapping
-the hash. Its scratch is the keys of one level plus two batches of text. Tests in
-`examples/m34_matrix.rs` and `examples/support/streamed_digest.rs` hold it byte for byte to
-the resident digest on generated, empty, deep-tie and large bases. It stays opt-in until
-#2133 confirms it on the bench host. The SHA-256 itself is one serial stream either way.
+The default digest, `--digest streamed` (#2133), hashes the same bytes in the same order as
+`--digest resident`, which renders every element's text, sorts the texts and hashes them. It
+orders the elements by 256-byte windows of their text, deepening only where windows tie, and
+then renders and hashes them in batches of `4 × --workers`, with rendering on `--workers`
+threads overlapping the hash. Its scratch is the keys of one level plus two batches of text.
+Tests in `examples/m34_matrix.rs` and `examples/support/streamed_digest.rs` hold it byte for
+byte to the resident digest on generated, empty, deep-tie and large bases. On
+`mq-full-16-s0@m31` at 32 workers the resident digest put the process 24.2 GiB above the call
+and took 873 s; streamed set no new peak and took 178 s, with the same `basis_sha256`
+([`post-call-digest-mq16.md`](../research/post-call-digest-mq16.md)). A record made before
+#2133 with `digest: "resident"`, or with no `digest` field, has a `peak_rss_bytes` that can be
+the digest's; cite `call_peak_rss_bytes` for the solver. The SHA-256 itself is one serial
+stream either way.
 
 ## Submitting a benchmark job
 
