@@ -45,7 +45,9 @@ Each pin gives the case, one-based batch and SHA-256 of the entire
 versioned file except the final 12 bytes (elapsed seconds and nanoseconds).
 The checker regenerates one matrix at a time, verifies the fingerprint,
 then compares both the recorded schedule and single-row claims against
-the captured answers. Use `--case mq12` to limit the check. MinRank and
+the captured answers. It fails unless each replay's `replayed` pivot and
+output digests equal the capture's, and prints one `match` line per pin.
+Use `--case mq12` to limit the check. MinRank and
 degree-5/6 MQ-20 still need bench-host fingerprints.
 
 The [laptop timing note](../../docs/research/signature-matrix-replay.md)

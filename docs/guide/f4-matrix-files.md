@@ -139,9 +139,16 @@ dir=$(mktemp -d)
 
 `replay` uses the recorded band decision. `single` runs the same claim
 schedule with band sweeps disabled. They coincide for an unbanded input.
-Each command runs one verification pass before sampling and checks the
-kind and every column/coefficient pair of each result plus the product
-total on every pass. A mismatch fails the command. Use an odd sample
+Each command runs one verification pass before sampling and checks, on
+every pass, the leading column of each nonzero result (`pivots differ`),
+then the kind and every column/coefficient pair of each result
+(`reduced rows differ`), then the product total. A mismatch fails the
+command. Every command prints a `captured` line, and `replay`/`single`
+also a `replayed` line, of the form
+`rows=R pivots=P pivot_sha256=… output_sha256=…`; the replayed line is
+computed from the rows the kernel just produced, so equal lines show
+matching pivots and output. `Snapshot::replay` returns those rows in
+`Replayed::answers`. Use an odd sample
 count for the median (upper middle for even counts).
 
 Both clocks cover phase A through the end of the cascade, including
