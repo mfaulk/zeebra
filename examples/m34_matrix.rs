@@ -176,6 +176,8 @@
 //! mask, an exact support mask and one folded onto 128 bits would have decided. The probe replays
 //! every scan, so a `--divmask` attempt is not a timing record. `--no-reducer-support-mask` turns
 //! off `F4Reduction::reducer_support_mask` (#1937), for the paired read of the reducer search.
+//! `--ordered-row-insert` and `--indexed-term-sort` turn on `F4Reduction::ordered_row_insert`
+//! (#2177) and `F4Reduction::indexed_term_sort` (#1941), for their paired reads.
 //!
 //! `--heartbeat FILE` (#1907) starts `zeebra::grobner::stage_heartbeat`: the running basis call's
 //! stage clocks, rewritten every `--heartbeat-s` seconds (default 10) by a rename over FILE, so an
@@ -306,6 +308,9 @@ struct Args {
     divmask: bool,
     /// `--no-reducer-support-mask` (#1937): `F4Reduction::reducer_support_mask` off.
     no_support_mask: bool,
+    /// `--ordered-row-insert` (#2177) and `--indexed-term-sort` (#1941): the `F4Reduction` fields.
+    ordered_row_insert: bool,
+    indexed_term_sort: bool,
     /// `--heartbeat` and `--heartbeat-s` (#1907): the stage heartbeat's file and interval.
     heartbeat: Option<String>,
     heartbeat_interval: Duration,
@@ -454,6 +459,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         stages: false,
         divmask: false,
         no_support_mask: false,
+        ordered_row_insert: false,
+        indexed_term_sort: false,
         heartbeat: None,
         heartbeat_interval: Duration::from_secs(10),
         lane31: None,
@@ -530,6 +537,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--stages" => a.stages = true,
             "--divmask" => a.divmask = true,
             "--no-reducer-support-mask" => a.no_support_mask = true,
+            "--ordered-row-insert" => a.ordered_row_insert = true,
+            "--indexed-term-sort" => a.indexed_term_sort = true,
             "--heartbeat" => a.heartbeat = Some(value()?),
             "--heartbeat-s" => {
                 let seconds: u64 = value()?.parse().map_err(|_| "--heartbeat-s")?;
@@ -1152,6 +1161,8 @@ fn options(args: &Args) -> F4Options {
         };
         options.reduction = F4Reduction {
             reducer_support_mask: !args.no_support_mask,
+            ordered_row_insert: args.ordered_row_insert,
+            indexed_term_sort: args.indexed_term_sort,
             ..F4Reduction::conventional()
         };
         options.pairs = F4Pairs {
@@ -2662,6 +2673,22 @@ mod tests {
             let off = options(&args(&["--engine", engine, "--no-reducer-support-mask"]).unwrap());
             assert!(!off.reduction.reducer_support_mask, "{engine}");
         }
+    }
+
+    /// #2177/#1941: `--ordered-row-insert` and `--indexed-term-sort` set their options, which are
+    /// off without them.
+    #[test]
+    fn the_term_order_flags_reach_the_options() {
+        let off = options(&args(&["--engine", "adaptive"]).unwrap());
+        assert!(!off.reduction.ordered_row_insert && !off.reduction.indexed_term_sort);
+        let flags = [
+            "--engine",
+            "adaptive",
+            "--ordered-row-insert",
+            "--indexed-term-sort",
+        ];
+        let on = options(&args(&flags).unwrap());
+        assert!(on.reduction.ordered_row_insert && on.reduction.indexed_term_sort);
     }
 
     const CATALOG: &str = r#"[{"schema":"corpus-instance-v1","id":"x@p31","order":"grevlex",
@@ -4337,6 +4364,8 @@ mod tests {
                     stages: false,
                     divmask: false,
                     no_support_mask: false,
+                    ordered_row_insert: false,
+                    indexed_term_sort: false,
                     heartbeat: None,
                     heartbeat_interval: Duration::from_secs(10),
                     lane31: None,

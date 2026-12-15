@@ -174,6 +174,7 @@ mod interreduction;
 mod limits;
 mod live_budget;
 mod options;
+mod ordered_insert;
 mod pair_multiples;
 mod reducers;
 mod schedule;

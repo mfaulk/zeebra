@@ -586,6 +586,21 @@ pub struct F4Reduction {
     /// On at [`recommended`](Self::recommended), off at [`baseline`](Self::baseline); no effect at
     /// 32 variables or fewer or under another [`ReducerSelection`].
     pub reducer_support_mask: bool,
+
+    /// #2177: conventional F4 appends each new row to its monic basis as the row's entries, which
+    /// are already in descending order, instead of through a hash-map polynomial and a re-sort.
+    /// The returned basis's polynomials are built at the end, for the elements interreduction
+    /// keeps. Generic-path candidates then arrive in [`BatchOutcome::ordered_candidates`]. The
+    /// basis is the same; off at every preset until a pinned read against M44's frozen baseline.
+    ///
+    /// [`BatchOutcome::ordered_candidates`]: crate::grobner::f4::BatchOutcome::ordered_candidates
+    pub ordered_row_insert: bool,
+
+    /// #1941: conventional F4's setup sorts each generator's terms on a degree summed once per
+    /// term, moving `(degree, position)` keys instead of monomials, under a graded order. The
+    /// same order, so the same basis; off at every preset until a pinned read against M44's
+    /// frozen baseline. No effect under any other order.
+    pub indexed_term_sort: bool,
 }
 
 impl F4Reduction {
@@ -615,6 +630,8 @@ impl F4Reduction {
             graded_engine: GradedEngine::Conventional,
             uncounted_forward: false,
             reducer_support_mask: false,
+            ordered_row_insert: false,
+            indexed_term_sort: false,
         }
     }
 

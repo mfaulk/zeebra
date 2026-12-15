@@ -92,6 +92,53 @@ pub(crate) fn sort_terms_descending<const N: usize, F>(
     terms.sort_by(|a, b| order.cmp(&b.0, &a.0));
 }
 
+/// #1941: [`sort_terms_descending`] that, under a graded order, sums each term's degree once and
+/// sorts `(degree, position)` keys on the degree and then the order's equal-degree tie-break,
+/// permuting the terms once. The comparator sort sums both operands' `N` exponents on every
+/// comparison and swaps `4N`-byte terms. The same total order, so the same result; any other
+/// order takes the comparator sort. The monomials must be distinct.
+pub(crate) fn sort_terms_descending_indexed<const N: usize, F>(
+    terms: &mut [(Monomial<N>, F)],
+    order: MonomialOrder,
+) {
+    let Some(tie) = equal_degree_tie::<N>(order) else {
+        return sort_terms_descending(terms, order);
+    };
+    if terms.len() < 2 {
+        return;
+    }
+    assert!(u32::try_from(terms.len()).is_ok(), "too many terms to sort");
+    let mut keys: Vec<(u64, u32)> = terms
+        .iter()
+        .map(|(monomial, _)| monomial.degree())
+        .zip(0..)
+        .collect();
+    keys.sort_unstable_by(|&(da, a), &(db, b)| {
+        db.cmp(&da)
+            .then_with(|| tie(&terms[b as usize].0, &terms[a as usize].0))
+    });
+    let mut source: Vec<u32> = keys.into_iter().map(|(_, index)| index).collect();
+    permute(terms, &mut source);
+}
+
+/// How a graded order compares two monomials of equal degree, `None` under any other order.
+fn equal_degree_tie<const N: usize>(
+    order: MonomialOrder,
+) -> Option<fn(&Monomial<N>, &Monomial<N>) -> std::cmp::Ordering> {
+    match order {
+        MonomialOrder::GradedLexicographic => Some(|a, b| a.exponents().cmp(b.exponents())),
+        // The smaller exponent in the last variable that differs is the larger monomial.
+        MonomialOrder::GradedReverseLexicographic => Some(|a, b| {
+            a.exponents()
+                .iter()
+                .rev()
+                .cmp(b.exponents().iter().rev())
+                .reverse()
+        }),
+        _ => None,
+    }
+}
+
 /// Sorts `(index, value)` pairs by index. The indices must be distinct.
 pub(crate) fn sort_entries<I: Copy + Ord, T>(entries: &mut [(I, T)]) {
     entries.sort_unstable_by_key(|entry| entry.0);
@@ -185,6 +232,43 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         monomials.retain(|m| seen.insert(*m));
         monomials
+    }
+
+    /// #1941: the indexed term sort orders distinct terms exactly as the comparator sort does at 3
+    /// and 40 variables under every order, with mostly-equal degrees so the tie-break decides.
+    #[test]
+    fn test_the_indexed_term_sort_matches_the_comparator_sort() {
+        fn check<const N: usize>(rng: &mut StdRng, order: MonomialOrder) {
+            for len in [0, 1, 2, 3, 17, 64, 500] {
+                let mut monomials: Vec<Monomial<N>> = (0..len)
+                    .map(|_| {
+                        Monomial::new(&[0; N].map(|_: u32| match rng.gen_range(0..8) {
+                            0 => 1,
+                            1 => 2,
+                            _ => 0,
+                        }))
+                    })
+                    .collect();
+                let mut seen = std::collections::HashSet::new();
+                monomials.retain(|m| seen.insert(*m));
+                let terms: Vec<(Monomial<N>, u64)> = monomials.into_iter().zip(0..).collect();
+                let mut expected = terms.clone();
+                sort_terms_descending(&mut expected, order);
+                let mut indexed = terms;
+                sort_terms_descending_indexed(&mut indexed, order);
+                assert_eq!(
+                    indexed,
+                    expected,
+                    "{N} variables, {len} terms, {}",
+                    order.name()
+                );
+            }
+        }
+        let mut rng = StdRng::seed_from_u64(1941);
+        for order in ORDERS {
+            check::<3>(&mut rng, order);
+            check::<40>(&mut rng, order);
+        }
     }
 
     #[test]
