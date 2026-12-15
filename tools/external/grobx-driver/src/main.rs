@@ -518,8 +518,17 @@ mod tests {
             "mode":"certified","wall_ns":10000000000u64,"rss_bytes":1073741824u64,"generators":["x"]}))
         .unwrap();
         assert_eq!(output["checker"], "exact");
-        assert!(output["checker_error"].is_null(), "{}", output["checker_error"]);
-        let floats: Vec<_> = output.as_object().unwrap().iter().filter(|(_, v)| v.is_f64()).collect();
+        assert!(
+            output["checker_error"].is_null(),
+            "{}",
+            output["checker_error"]
+        );
+        let floats: Vec<_> = output
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(_, v)| v.is_f64())
+            .collect();
         assert!(floats.is_empty(), "{floats:?}");
     }
     // Unsupported objectives and worker requests fail rather than silently changing the computation.
