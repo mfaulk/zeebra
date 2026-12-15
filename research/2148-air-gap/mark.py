@@ -61,7 +61,7 @@ def edit(path, pairs):
 
 def main():
     root = pathlib.Path(sys.argv[1])
-    shutil.copy(HERE / 'phase_mark.rs', root / 'src' / 'phase_mark.rs')
+    shutil.copy(HERE / 'phase_mark.rs.in', root / 'src' / 'phase_mark.rs')
     lib = root / 'src' / 'lib.rs'
     text = lib.read_text()
     at = text.index('\npub mod ')

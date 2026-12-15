@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Join `perf script` samples to #2148's phase marks: join.py SAMPLES PHASES [--json OUT].
 
-SAMPLES is `perf script -F tid,time,sym --ns` of a `perf record -k mono -e cycles:u` run; PHASES
+SAMPLES is `perf script -F tid,time,ip,sym --ns` of a `perf record -k mono -e cycles:u` run; PHASES
 is the `ZB_PHASE_LOG` file of the same run. Each sample between the first mark and `end` is
 charged to the phase that was open at its time, and its symbol to a mechanism class. Samples of
 threads other than the solver's are counted apart (one worker: there are none).
@@ -46,7 +46,7 @@ def main():
     start, end = marks[0][0], marks[-1][0]
     by_phase = defaultdict(Counter)
     phase_total = Counter()
-    pattern = re.compile(r'^\s*(\S+)\s+(\d+)\.(\d+):\s+(.*)$')
+    pattern = re.compile(r'^\s*(\S+)\s+(\d+)\.(\d+):\s+[0-9a-f]+\s+(.*)$')
     outside = 0
     for line in open(samples_path):
         match = pattern.match(line)
