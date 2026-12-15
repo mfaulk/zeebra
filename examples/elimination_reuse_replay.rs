@@ -1,7 +1,7 @@
 //! #2149 and #2150: what a batch's elimination repeats, and what removing it would cost.
 //!
 //! cargo run --release --example elimination_reuse_replay -- \
-//!     (--catalog FILE --id ID | --mq N | --mq-sig N | --bilinear XxY) [--plain]
+//!     (--catalog FILE --id ID | --mq N | --mq-sig N | --mq-full N [--sig] | --bilinear XxY) [--plain]
 //!     [--field m31|goldilocks] [--max-batches K] [--batches]
 //!
 //! `--catalog` reads a Goldilocks `corpus-instance-v1` record (`tools/permutation_corpus.py
@@ -12,7 +12,9 @@
 //! worker, every claim kernel captured as #1952 does. `--plain` runs the same engine and options
 //! with no observer, for the call's own clocks. `--field` swaps the field of `--mq` (to m31) or of
 //! `--mq-sig` (to goldilocks, which the capture does not support: use it with `--plain`), at 14 and
-//! 16 variables, so both engines can be timed on one field.
+//! 16 variables, so both engines can be timed on one field. `--mq-full N` is M43's frontier dense
+//! MQ family, `mq-full-N-s0` (N equations in N variables, full support), under conventional F4 at
+//! Goldilocks or, with `--sig`, under the signature engine at 2^31 - 1.
 //!
 //! Each batch is split into the reducer block `[A B]` (rows with distinct monic leads, `A` on the
 //! reducer-led columns) and the lower rows `[C D]`. Every arm below must reproduce the reference
@@ -138,6 +140,7 @@ impl<F: FiniteField> Cells<F> {
 
 /// `row` with every column from `from` on that an admissible reducer leads cleared, in column
 /// order. `admit(r)` says whether reducer `r` may apply; `uses[r]` counts its applications.
+#[allow(clippy::too_many_arguments, clippy::needless_range_loop)]
 fn sweep_row<F: FiniteField>(
     row: &SparseRow<F>,
     from: usize,
@@ -412,6 +415,9 @@ struct Blocked {
     product_time: Duration,
 }
 
+/// A row's entries on the reducer-led columns, and on the rest.
+type Parts<F> = (Vec<(usize, F)>, Vec<(usize, F)>);
+
 /// `X = C A⁻¹` by a row triangular solve on the reducer-led columns, then `S = D − X B`, asserted
 /// equal to `swept` row by row. Conventional batches only.
 fn blocked<F: FiniteField>(batch: &Batch<F>, owner: &[usize], swept: &[SparseRow<F>]) -> Blocked {
@@ -428,11 +434,9 @@ fn blocked<F: FiniteField>(batch: &Batch<F>, owner: &[usize], swept: &[SparseRow
             n += 1;
         }
     }
-    let split_row = |row: &SparseRow<F>| -> (Vec<(usize, F)>, Vec<(usize, F)>) {
-        row.entries().iter().partition(|&&(c, _)| led[c])
-    };
-    let parts: Vec<(Vec<(usize, F)>, Vec<(usize, F)>)> =
-        batch.reducers.iter().map(split_row).collect();
+    let split_row =
+        |row: &SparseRow<F>| -> Parts<F> { row.entries().iter().partition(|&&(c, _)| led[c]) };
+    let parts: Vec<Parts<F>> = batch.reducers.iter().map(split_row).collect();
     let mut out = Blocked {
         a_nonzeros: parts.iter().map(|(a, _)| a.len() as u64).sum(),
         b_nonzeros: parts.iter().map(|(_, b)| b.len() as u64).sum(),
@@ -1264,7 +1268,7 @@ fn run_f4<const N: usize, F: FiniteField>(
                 Json::int(ms(statistics.stages.elimination).round() as i128),
             ),
         ]),
-        Err(error) => Json::string(&format!("{error:?}")),
+        Err(error) => Json::string(format!("{error:?}")),
     };
     let store = census
         .total
@@ -1387,6 +1391,33 @@ fn mq<const N: usize, F: FiniteField>(p: u64) -> Vec<MultivariatePolynomial<N, F
         .collect()
 }
 
+/// `mq-full-N-s0`: `examples/m33_qualify.rs`'s `full_mq` at seed 0, N equations in N variables
+/// with every monomial of degree at most two, the M43 frontier's dense MQ family.
+fn full_mq<const N: usize, F: FiniteField>() -> Vec<MultivariatePolynomial<N, F>> {
+    use rand::{rngs::StdRng, SeedableRng};
+    let names: Vec<_> = (1..=N).map(|i| format!("x{i}")).collect();
+    let refs: [&str; N] = std::array::from_fn(|i| names[i].as_str());
+    let mut rng = StdRng::seed_from_u64(0x73800000 + N as u64);
+    let mut coefficient = || loop {
+        let c = F::random(&mut rng);
+        if !c.is_zero() {
+            break c;
+        }
+    };
+    (0..N)
+        .map(|_| {
+            let mut terms = vec![coefficient().to_string()];
+            for i in 0..N {
+                terms.push(format!("{}*x{}", coefficient(), i + 1));
+                for j in i..N {
+                    terms.push(format!("{}*x{}*x{}", coefficient(), i + 1, j + 1));
+                }
+            }
+            MultivariatePolynomial::parse(&terms.join("+"), refs).expect("dense polynomial")
+        })
+        .collect()
+}
+
 fn bilinear_system<const N: usize, F: FiniteField>(x: usize) -> Vec<MultivariatePolynomial<N, F>> {
     let spec = BilinearSpec {
         x_variables: x,
@@ -1455,6 +1486,21 @@ fn main() {
             "16" => run_sig::<16, Zp2147483647>(&mq(p), &label, per_batch, max_batches),
             _ => panic!("--mq-sig takes 12, 14 or 16"),
         }
+    } else if let Some(n) = value("--mq-full") {
+        let sig = args.iter().any(|a| a == "--sig");
+        let label = format!("mq-full-{n}-s0@{}", if sig { "m31" } else { "goldilocks" });
+        macro_rules! at {
+            ($($k:literal),*) => {
+                match (n.as_str(), sig) {
+                    $((stringify!($k), false) => run_f4::<$k, Goldilocks>(
+                        &full_mq(), &label, per_batch, max_batches),
+                    (stringify!($k), true) => run_sig::<$k, Zp2147483647>(
+                        &full_mq(), &label, per_batch, max_batches),)*
+                    _ => panic!("--mq-full takes 9 to 12"),
+                }
+            };
+        }
+        at!(9, 10, 11, 12);
     } else if let Some(shape) = value("--bilinear") {
         let label = format!("bilinear-{shape}-s1@babybear");
         match shape.as_str() {
@@ -1498,7 +1544,7 @@ mod tests {
         let row = |from: usize, rng: &mut Rng| {
             let mut entries: Vec<(usize, Goldilocks)> = Vec::new();
             for c in from + 1..columns {
-                if rng.next() % 4 == 0 {
+                if rng.next().is_multiple_of(4) {
                     entries.push((c, Goldilocks::new(1 + rng.next() % 1000)));
                 }
             }
@@ -1561,7 +1607,7 @@ mod tests {
     fn full_tail_reduction_clears_reducer_columns() {
         let batch = random_batch(7, 40, 20, 5);
         let owner = batch.owner();
-        let (reduced, upkeep, _) = tail_reduce(&batch, &owner, &vec![true; 20]);
+        let (reduced, upkeep, _) = tail_reduce(&batch, &owner, &[true; 20]);
         assert!(upkeep.products > 0);
         for row in &reduced {
             let lead = row.leading_column().unwrap();
