@@ -64,8 +64,8 @@ pub struct F4Pairs {
     /// otherwise a slow way to run Buchberger.
     pub max_pairs_per_batch: Option<usize>,
 
-    /// Whether the pair update reads the leading monomials as support lists (#1939). See
-    /// [`PairQueue::with_sparse_leads`](crate::grobner::PairQueue::with_sparse_leads).
+    /// Above 32 variables, whether the pair update reads the leading monomials as support lists
+    /// (#1939). See [`PairQueue::with_sparse_leads`](crate::grobner::PairQueue::with_sparse_leads).
     ///
     /// Discards and selects exactly the pairs the full-width update does, so the basis cannot
     /// change. Off at [`baseline`](Self::baseline) and [`recommended`](Self::recommended) until
