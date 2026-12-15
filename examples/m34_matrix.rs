@@ -180,6 +180,8 @@
 //! mask, an exact support mask and one folded onto 128 bits would have decided. The probe replays
 //! every scan, so a `--divmask` attempt is not a timing record. `--no-reducer-support-mask` turns
 //! off `F4Reduction::reducer_support_mask` (#1937), for the paired read of the reducer search.
+//! `--sparse-pair-leads` turns on `F4Pairs::sparse_leads` (#1939), for the paired read of the
+//! pair update.
 //!
 //! `--fit-parallel-workers` (#2155) sets `F4Reduction::fit_parallel_workers` on the conventional
 //! arms: a batch too wide for the whole team's workspace runs on the workers that fit instead of
@@ -323,6 +325,8 @@ struct Args {
     fit_parallel_workers: bool,
     /// `--faugere-lachartre` (#2155): `F4Reduction::batch_order` is `FaugereLachartre`.
     faugere_lachartre: bool,
+    /// `--sparse-pair-leads` (#1939): `F4Pairs::sparse_leads` on.
+    sparse_pair_leads: bool,
     /// `--heartbeat` and `--heartbeat-s` (#1907): the stage heartbeat's file and interval.
     heartbeat: Option<String>,
     heartbeat_interval: Duration,
@@ -508,6 +512,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         no_support_mask: false,
         fit_parallel_workers: false,
         faugere_lachartre: false,
+        sparse_pair_leads: false,
         heartbeat: None,
         heartbeat_interval: Duration::from_secs(10),
         lane31: None,
@@ -588,6 +593,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-reducer-support-mask" => a.no_support_mask = true,
             "--fit-parallel-workers" => a.fit_parallel_workers = true,
             "--faugere-lachartre" => a.faugere_lachartre = true,
+            "--sparse-pair-leads" => a.sparse_pair_leads = true,
             "--heartbeat" => a.heartbeat = Some(value()?),
             "--heartbeat-s" => {
                 let seconds: u64 = value()?.parse().map_err(|_| "--heartbeat-s")?;
@@ -1235,6 +1241,7 @@ fn options(args: &Args) -> F4Options {
         };
         options.pairs = F4Pairs {
             hilbert: args.hilbert,
+            sparse_leads: args.sparse_pair_leads,
             ..F4Pairs::default()
         };
         options.parallel = F4Parallel {
@@ -2900,6 +2907,18 @@ mod tests {
             assert!(on.reduction.reducer_support_mask, "{engine}");
             let off = options(&args(&["--engine", engine, "--no-reducer-support-mask"]).unwrap());
             assert!(!off.reduction.reducer_support_mask, "{engine}");
+        }
+    }
+
+    /// #1939: `--sparse-pair-leads` reaches the options of every conventional arm, and the
+    /// sparse pair update is off without it.
+    #[test]
+    fn the_sparse_pair_leads_flag_reaches_the_options() {
+        for engine in ["f4", "cap16", "adaptive"] {
+            let off = options(&args(&["--engine", engine]).unwrap());
+            assert!(!off.pairs.sparse_leads, "{engine}");
+            let on = options(&args(&["--engine", engine, "--sparse-pair-leads"]).unwrap());
+            assert!(on.pairs.sparse_leads, "{engine}");
         }
     }
 
@@ -4622,6 +4641,7 @@ mod tests {
                     no_support_mask: false,
                     fit_parallel_workers: false,
                     faugere_lachartre: false,
+                    sparse_pair_leads: false,
                     heartbeat: None,
                     heartbeat_interval: Duration::from_secs(10),
                     lane31: None,

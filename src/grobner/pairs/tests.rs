@@ -1257,3 +1257,124 @@ fn test_the_pair_update_matches_the_published_one() {
     }
     assert!(prefiltered > 0, "no test was decided by a prefilter");
 }
+
+/// Random leads with at most `support` variables each, in `N` variables.
+fn random_leads<const N: usize>(
+    seed: u64,
+    count: usize,
+    support: u32,
+    spread: u32,
+) -> Vec<Monomial<N>> {
+    let mut state = seed;
+    let mut next = move || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (state >> 33) as u32
+    };
+    (0..count)
+        .map(|_| {
+            let mut exponents = [0u32; N];
+            for _ in 0..1 + next() % support {
+                exponents[next() as usize % N] += 1 + next() % spread;
+            }
+            Monomial::new(&exponents)
+        })
+        .collect()
+}
+
+/// The pending keys after each element, the criterion counts, and each filtered batch.
+type Drained = (
+    Vec<Vec<(usize, usize)>>,
+    CriterionCounts,
+    Vec<Vec<(usize, usize)>>,
+);
+
+/// Seed a queue over `leads`, sparse or not, then drain it as F4 does: select a degree, filter
+/// it, and record what survived, so selection order and the selection-time criteria are covered.
+fn drained_with<const N: usize>(
+    leads: &[Monomial<N>],
+    criteria: &PairCriteria,
+    sparse: bool,
+) -> Drained {
+    let mut queue = PairQueue::new().with_sparse_leads(sparse);
+    let mut counts = CriterionCounts::default();
+    let mut snapshots = Vec::new();
+    for added in 0..leads.len() {
+        queue.push_pairs_from_leads(leads, added, criteria, &mut counts);
+        snapshots.push(queue.snapshot().0);
+    }
+    let mut batches = Vec::new();
+    loop {
+        let batch = queue.select_batch(None);
+        if batch.is_empty() {
+            break;
+        }
+        let kept = queue.filter_batch(batch, leads, criteria, &mut counts);
+        batches.push(kept.iter().map(|pair| (pair.left, pair.right)).collect());
+    }
+    (snapshots, counts, batches)
+}
+
+/// #1939: sparse leads leave the pending set after every element, the criterion counts and the
+/// filtered selection order identical to the dense update, over narrow and wide random leads
+/// under every combination of the three criteria.
+#[test]
+fn test_sparse_leads_keep_the_pair_sets_and_selection() {
+    fn check<const N: usize>(seed: u64, support: u32, spread: u32) {
+        let leads = random_leads::<N>(seed, 48, support, spread);
+        for bits in 0..8u8 {
+            let criteria = PairCriteria {
+                product: bits & 1 != 0,
+                chain: bits & 2 != 0,
+                gebauer_moller: bits & 4 != 0,
+            };
+            let dense = drained_with(&leads, &criteria, false);
+            let sparse = drained_with(&leads, &criteria, true);
+            assert_eq!(dense, sparse, "N {N}, seed {seed}, criteria {criteria:?}");
+        }
+    }
+    for seed in 0..10 {
+        check::<4>(seed, 4, 2);
+        check::<12>(seed, 8, 3);
+        check::<40>(seed, 4, 3);
+        check::<130>(seed, 4, 3);
+        check::<314>(seed, 3, 2);
+    }
+}
+
+/// #1939: with sparse leads the Gebauer–Möller update forms a full-width lcm only for a pair it
+/// stores, where the dense update forms one per older element.
+#[test]
+fn test_sparse_leads_form_full_lcms_only_for_kept_pairs() {
+    let leads = random_leads::<130>(7, 60, 3, 2);
+    let run = |sparse: bool| {
+        let mut queue = PairQueue::new().with_sparse_leads(sparse);
+        let mut counts = CriterionCounts::default();
+        for added in 0..leads.len() {
+            queue.push_pairs_from_leads(&leads, added, &PairCriteria::ALL, &mut counts);
+        }
+        queue.update_counts()
+    };
+    let (dense, sparse) = (run(false), run(true));
+    assert_eq!(dense.lcms, 60 * 59 / 2);
+    assert_eq!(sparse.lcms, sparse.pairs_inserted);
+    assert_eq!(sparse.pairs_inserted, dense.pairs_inserted);
+    assert!(sparse.lcms < dense.lcms / 4, "{sparse:?} against {dense:?}");
+}
+
+/// #1939: a sparse queue that re-runs an update for an earlier element, as a caller replaying a
+/// prefix may, still matches the dense queue.
+#[test]
+fn test_sparse_leads_tolerate_a_replayed_prefix() {
+    let leads = random_leads::<40>(3, 12, 3, 2);
+    let run = |sparse: bool| {
+        let mut queue = PairQueue::new().with_sparse_leads(sparse);
+        let mut counts = CriterionCounts::default();
+        for added in [0, 1, 2, 3, 2, 4, 5] {
+            queue.push_pairs_from_leads(&leads, added, &PairCriteria::ALL, &mut counts);
+        }
+        (queue.snapshot(), counts)
+    };
+    assert_eq!(run(false), run(true));
+}
