@@ -29,6 +29,9 @@ from the commit before #1549 (`git archive 02487dce tools/external/grobx-driver`
   from its allocator and not the process's resident set.
 - The reply adds `threads`, `exact_reduction`, `checker_error` and `stats` (grobx's `rounds`,
   `reduced` and `zero`). `input_sha256` is the SHA-256 of `input_text`, as before.
+  `checker_error` echoes the request's value and is `null` when none was sent (the exact checker,
+  which `checker` names): a default `0.0` was a float, which Zeebra's adapter does not parse, so
+  every certified live run was refused from #1578 until #2135.
 
 **The bounded checker arm (#1566).** At this pin the checker rules on the derivation, not on the
 cofactors, so it needs none:

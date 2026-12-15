@@ -12,7 +12,10 @@ cat >"$work/stub/cargo" <<'STUB'
 mkdir -p "$CARGO_TARGET_DIR/$STUB_PROFILE"
 printf '#!/usr/bin/env bash\necho stub-driver\n' >"$CARGO_TARGET_DIR/$STUB_PROFILE/$STUB_BINARY"
 chmod +x "$CARGO_TARGET_DIR/$STUB_PROFILE/$STUB_BINARY"
-echo "incremental=${CARGO_INCREMENTAL:-unset}" >"$CARGO_TARGET_DIR/env"
+{
+  echo "incremental=${CARGO_INCREMENTAL:-unset}"
+  echo "lto=${CARGO_PROFILE_RELEASE_LTO:-unset} units=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-unset}"
+} >"$CARGO_TARGET_DIR/env"
 STUB
 chmod +x "$work/stub/cargo"
 
@@ -38,7 +41,11 @@ check() {
   [[ "$(cat "$case_dir/old/$binary")" == "old" ]] || fail "$script wrote through the old symlink"
 
   # The measured binary is never built incrementally, whatever the calling shell exports.
-  [[ "$(cat "$case_dir/target/env")" == "incremental=0" ]] || fail "$script: CARGO_INCREMENTAL not 0"
+  grep -qx "incremental=0" "$case_dir/target/env" || fail "$script: CARGO_INCREMENTAL not 0"
+
+  # The driver's build.rs stamps these two variables, not the resolved profile, and the adapter
+  # refuses a stamp without them as an unrecognized release profile (#2135).
+  grep -qx "lto=fat units=1" "$case_dir/target/env" || fail "$script: build stamp would not be fat LTO at one unit"
 
   # The installed driver survives removal of the build directory.
   rm -rf "$case_dir/target"
@@ -51,7 +58,7 @@ check() {
   [[ -f "$installed" && ! -L "$installed" ]] || fail "$script: dangling symlink was not replaced"
 }
 
-check provision-grobx.sh ZEEBRA_GROBX_TARGET grobx-driver release
+check provision-grobx.sh ZEEBRA_GROBX_TARGET grobx-driver release-fat
 check provision-groebner-rs.sh ZEEBRA_GROEBNER_RS_TARGET groebner-rs-driver release-fat
 check provision-sylvester.sh ZEEBRA_SYLVESTER_TARGET sylvester-driver release-fat
 

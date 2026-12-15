@@ -171,6 +171,14 @@ jobs:
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::f4::tests::live_budget::test_reduced_batches_complete_the_measured_live_budget_regression)'
+      # #2135: an exact serial live-entry count, so it is machine-independent and costs seconds; it
+      # went stale unseen while ignored. The Cyclic ceiling test is not run here: it is five minutes
+      # on 16 workers of the bench host and peaks at 6.1 GB, so on this four-core runner it would be
+      # the job's longest step by far.
+      - name: MQ10 live-entry peak is as pinned
+        run: |
+          cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
+            -E 'test(=grobner::external::corpus_contracts::test_mq_random_10_no_longer_approaches_the_live_entry_cap)'
       - name: Doc tests (release)
         run: cargo test --profile ci-release --doc -- --test-threads=4
       - name: Gröbner engines agree on the slow systems

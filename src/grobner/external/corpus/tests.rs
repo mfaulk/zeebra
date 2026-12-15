@@ -557,26 +557,28 @@ fn test_where_zeebras_cyclic_ladder_stops_over_gf2() {
     assert_eq!(basis::<7>("cyclic-7").expect("reachable").1, Some(0));
 }
 
-/// The ceiling is `cyclic-9`, it is set by the **basis** stage, and the stop is a
+/// The ceiling is `cyclic-10`, it is set by the **basis** stage, and the stop is a
 /// **resource** one.
 ///
 /// #424's deliverable, as a test rather than as a figure in a document. Three things are
 /// asserted, and the third is what makes it a ceiling rather than an anecdote:
 ///
-/// 1. Every Katsura rung up to `katsura-11` completes at the default budget, so the ladder's
-///    ceiling is not where the family index is largest.
-/// 2. `cyclic-9` and `cyclic-10` do **not** complete.
-/// 3. They stop at [`StopKind::Resource`], not [`StopKind::Time`]. A wall-clock stop is a fact
+/// 1. Every Katsura rung up to `katsura-11` completes at the default budget, and so does
+///    `cyclic-9`, with its 1344-element basis. `cyclic-9` was the ceiling until `e803a021`
+///    (#1381) raised the default live allowance from 32 000 000 entries to 187 500 000; it peaks
+///    at 131 011 215 (`docs/research/f4-live-budget.md`, #1186), so it now fits (#2135).
+/// 2. `cyclic-10` does **not** complete.
+/// 3. It stops at [`StopKind::Resource`], not [`StopKind::Time`]. A wall-clock stop is a fact
 ///    about one machine under one load and would make the ceiling depend on how busy the box
 ///    was; an entry-count stop crosses at the same counter on any machine, which is what lets
 ///    this be written down. `F4Options`' own documentation draws the same distinction, and the
 ///    budget is `F4Options::default()` throughout.
 ///
-/// `#[ignore]`d for cost: `katsura-11`'s basis alone is about 280 s. Run with
+/// `#[ignore]`d for cost: `cyclic-9`'s basis alone is minutes. Run with
 /// `cargo test --release -- --ignored`.
 #[test]
 #[ignore = "minutes of F4; this is the measured ceiling, run with --ignored"]
-fn test_the_ceiling_is_cyclic_9_and_the_basis_stage_sets_it() {
+fn test_the_ceiling_is_cyclic_10_and_the_basis_stage_sets_it() {
     use crate::grobner::{f4_with_options, F4Options, StopKind};
 
     fn basis<const N: usize>(name: &str) -> Result<usize, (StopKind, String)> {
@@ -586,13 +588,16 @@ fn test_the_ceiling_is_cyclic_9_and_the_basis_stage_sets_it() {
             .iter()
             .map(|text| MultivariatePolynomial::parse(text, names::<N>()).expect("parses"))
             .collect();
-        match f4_with_options(&parsed, GREVLEX, &F4Options::default()) {
+        let started = std::time::Instant::now();
+        let outcome = match f4_with_options(&parsed, GREVLEX, &F4Options::default()) {
             Ok((basis, _)) => Ok(basis.len()),
             Err(e) => Err((e.stop_kind(), format!("{e:?}"))),
-        }
+        };
+        println!("{name}: {outcome:?} in {:.1?}", started.elapsed());
+        outcome
     }
 
-    // Reachable, including the rung four above the old ceiling.
+    // Reachable, including the rung four above the old Katsura ceiling and the old Cyclic one.
     assert!(basis::<8>("katsura-8").is_ok());
     assert!(basis::<9>("katsura-9").is_ok());
     assert!(basis::<10>("katsura-10").is_ok());
@@ -602,28 +607,24 @@ fn test_the_ceiling_is_cyclic_9_and_the_basis_stage_sets_it() {
         basis::<8>("cyclic-8").is_ok(),
         "positive-dimensional, but a basis exists"
     );
+    assert_eq!(
+        basis::<9>("cyclic-9").expect("cyclic-9 is reachable at the default budget"),
+        1344,
+        "positive-dimensional, and the basis size is exact"
+    );
 
     // The ceiling, and the kind of bound that sets it.
-    for (name, stop) in [
-        ("cyclic-9", basis::<9>("cyclic-9")),
-        ("cyclic-10", basis::<10>("cyclic-10")),
-    ] {
-        match stop {
-            Ok(elements) => panic!(
-                "{} now completes with {} elements — the ceiling moved, which is a result and \
-                 needs the ladder and the write-up updated, not this assertion relaxed",
-                name, elements
-            ),
-            Err((kind, detail)) => assert_eq!(
-                kind,
-                StopKind::Resource,
-                "{} stopped on a {:?} bound ({}), so the ceiling would depend on how busy the \
-                 machine was",
-                name,
-                kind,
-                detail
-            ),
-        }
+    match basis::<10>("cyclic-10") {
+        Ok(elements) => panic!(
+            "cyclic-10 now completes with {elements} elements — the ceiling moved, which is a \
+             result and needs the ladder and the write-up updated, not this assertion relaxed"
+        ),
+        Err((kind, detail)) => assert_eq!(
+            kind,
+            StopKind::Resource,
+            "cyclic-10 stopped on a {kind:?} bound ({detail}), so the ceiling would depend on \
+             how busy the machine was"
+        ),
     }
 }
 

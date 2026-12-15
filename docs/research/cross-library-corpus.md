@@ -4,7 +4,8 @@
 
 **Measured at:** publication bound `f94b3df0` — the commits that published these figures,
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
-The upper-rung sweep in §9c was measured at `19ff732c`.
+The upper-rung sweep in §9c was measured at `19ff732c`. §9d, the moved ceiling, was measured at
+`56d2eb18` (#2135).
 The wide planted cohort was measured at `65f38d4a`; production source is unchanged from `b310c126`.
 
 Policy and status for #261. The corpus itself is `src/grobner/external/corpus.rs`; its digest
@@ -671,7 +672,7 @@ an engine reporting none agree without either claiming anything.
 **Backelin's theorem is the cyclic family's dimension class, as arithmetic.** It is what makes
 `cyclic-4`, `cyclic-8` and `cyclic-9` positive-dimensional *for a published reason* rather than as
 three local observations, and it is checkable **without computing a basis** — which matters, because
-`cyclic-9` is precisely the rung Zeebra cannot reach.
+`cyclic-9` was precisely the rung Zeebra could not reach (until `e803a021`; §9d).
 
 Two sides are checked, deliberately. The tests above compare the record against the **literature**;
 `test_every_cheap_rungs_recorded_quotient_dimension_is_computed` and its `#[ignore]`d companion
@@ -681,6 +682,10 @@ transcription error in the table therefore cannot hide behind a formula written 
 All eight upper rungs verify in 334 s under `--release`.
 
 ### Where the ceiling is, and which stage sets it
+
+> **Superseded by §9d (#2135): the ceiling is now `cyclic-10`.** `cyclic-9` completes at the
+> default budget since `e803a021` (#1381) raised the live allowance to 187 500 000 entries. The
+> table and text below are the ceiling as it stood before that change.
 
 Measured at the reference prime under grevlex at `F4Options::default()`. The answer is **not** where
 the family index is largest:
@@ -725,8 +730,8 @@ expectation in #424 that "this issue may well resolve as the ceiling is here" wa
 That the refusal is a **resource** stop and not a wall-clock one is the point rather than a detail.
 An entry count crosses at the same counter on any machine, so the ceiling can be written down; a
 time stop would make it a fact about how busy the box was. `F4Options`' own `StopKind` draws exactly
-that distinction, and `test_the_ceiling_is_cyclic_9_and_the_basis_stage_sets_it` asserts the kind and
-not only the fact. It also asserts that `katsura-11` still completes — so a regression that moved the
+that distinction, and the ceiling test (now `test_the_ceiling_is_cyclic_10_and_the_basis_stage_sets_it`,
+§9d) asserts the kind and not only the fact. It also asserts that `katsura-11` still completes — so a regression that moved the
 ceiling down is a failure, and one that moved it *up* is a failure too, with a message saying the
 result needs writing up rather than the assertion relaxing.
 
@@ -895,6 +900,35 @@ magnitude.
 * **Not the `GF(32003)` identity.** §9a decided the reference prime only, and that stands: the
   entry-count question it flagged — whether `cyclic-9` fits the same budget at a 16-bit prime — is
   now *more* interesting given that two engines reach the rung, and is still unmeasured.
+
+### 9d. #2135: the ceiling moved to `cyclic-10`
+
+`cyclic-9` stopped being the ceiling at `e803a021` (#1381), which raised `F4Options::default()`'s
+live allowance from 32 000 000 entries and 512 MB to 187 500 000 entries and 3 GB for the
+limit-only rows. `f4-live-budget.md` (#1186) recorded the consequence and called it "admitted,
+which nobody asked for": conventional F4 completes `cyclic-9` at 131 011 215 peak entries, 70% of
+the new allowance. The ceiling test was `#[ignore]`d, so nothing noticed until M43's integration
+read ran it (#2135). Precision: one commit. The old ceiling test passes at its parent `1cc1fd3a`
+(`cyclic-9` refused) and fails at `e803a021` with "cyclic-9 now completes with 1344 elements".
+
+At `56d2eb18`, conventional F4 at `F4Options::default()`, reference prime, grevlex, one run under
+`--cargo-profile ci-release` on the bench host:
+
+| rung | outcome | wall |
+|---|---|---:|
+| `katsura-8` … `katsura-11` | complete, 74 / 143 / 272 / 537 elements | 12.5 ms … 314 ms |
+| `cyclic-7`, `cyclic-8` | complete, 209 / 372 elements | 203 ms, 2.2 s |
+| `cyclic-9` | **complete, 1344 elements** | 169.9 s |
+| `cyclic-10` | **refused**: `TooManyNonzeros { nonzeros: 289733213, limit: 187500000 }` | 72.3 s |
+
+The wall times are one development read and bound nothing; the element counts and the refusal's
+kind are what is asserted. **The ceiling is `cyclic-10`, set by the F4 basis stage on the live-entry
+budget**, and `test_the_ceiling_is_cyclic_10_and_the_basis_stage_sets_it` asserts it: every rung
+above completes, `cyclic-9` with exactly 1344 elements, and `cyclic-10` stops with
+`StopKind::Resource`. The refusal's entry count is reported once a row operation has crossed the
+allowance and is not asserted, since under the default parallel forward elimination it depends on
+scheduling. A future change that completes `cyclic-10` fails the test with a message asking for
+this section to be updated.
 
 ## 10. Adding a family
 

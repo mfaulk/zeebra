@@ -554,7 +554,12 @@ mod tests {
             std::env::temp_dir().join(format!("giac-live-{}", std::process::id())),
         )
         .unwrap();
-        solver.probe_version().unwrap();
+        solver.probe_version().unwrap_or_else(|e| {
+            panic!(
+                "Giac did not answer its version probe ({e:?}): install `icas` or set ZEEBRA_GIAC \
+                 (docs/guide/external-engines.md, Giac)"
+            )
+        });
         for p in [32003, 2147483647] {
             for system in [
                 vec!["x1^2-1".into(), "x10-x1".into()],

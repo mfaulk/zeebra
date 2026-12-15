@@ -567,6 +567,16 @@ fails CI when a driver's profiles stop matching the root `Cargo.toml`. A driver 
 #1173 was built with `--release` under the old fat profile and is the same build; re-provisioning
 moves it to the new target directory.
 
+**The live tests check the build stamp, not the binary.** The `groebner-rs`, `grobx` and
+`sylvester` drivers' `build.rs` stamps `PROFILE`, `CARGO_PROFILE_RELEASE_LTO` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS` from the build environment, and each adapter refuses a stamp
+without `LTO=fat` and `CODEGEN_UNITS=1` as `unrecognized release profile`. A `--profile
+release-fat` build is fat LTO at one unit but stamps both empty, so the provisioning scripts also
+set the two variables (#2135), which `tools/test/provision-drivers-test.sh` checks. A driver built by hand for the adapter needs the same two variables. Installs are
+copies (`install-driver.sh`), so a swept build directory costs a rebuild and nothing else; on the
+bench host the three default build directories also carry a `.sweep-keep` marker, which
+`~/bin/buildcache-sweep.sh` honours.
+
 The part that makes it checkable is that **the comparand reports its own floor**: the driver prints
 `#isa floor:` from a compile-time `cfg!(target_feature = ..)` — the only sound instrument, since a
 census of the artifact cannot separate a raised floor from an explicitly dispatched
@@ -1034,6 +1044,12 @@ wall/CPU/RSS. A timeout is a limit stop, not an unsupported field or a speedup.
 For an extracted local installation, `ZEEBRA_GIAC_LIBRARY_PATH` sets
 `LD_LIBRARY_PATH` **only in the Giac child**. This avoids changing Singular's
 libraries. Leave it unset for a normal system installation.
+
+**Not provisioned on the Linux bench host** (2026-12-14, #2135). There is no provisioning script:
+Fedora's `giac` package needs root, and the pinned package is a Debian build. There
+`live_giac_bases_agree` fails at its version probe with a message naming `ZEEBRA_GIAC`; it has no
+skip-when-absent contract, so exclude it (`-E '... - test(live_giac)'`) or run it where Giac is
+installed.
 
 ```sh
 export CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-giac
