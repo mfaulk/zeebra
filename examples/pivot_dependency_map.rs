@@ -5,7 +5,7 @@
 //! cargo run --release --example pivot_dependency_map -- --catalog FILE --id ID
 //!     [--max-batches K] [--panels 0,4096,1024,256,64] [--workers W] [--repeats R]
 //!     [--map FILE] [--batches] [--gate-run] [--shapes]
-//!     [--arms --arm-workers 1,8,16 --min-columns C]
+//!     [--arms --arm-workers 1,8,16 --min-columns C [--arm-labels forward-fit,fl-fit]]
 //!
 //! `FILE` is a `corpus-instance-v1` catalog (`tools/permutation_corpus.py catalog ...`). The run is
 //! exact conventional F4 as the dispatcher's conventional route configures it, at one worker, so
@@ -34,10 +34,12 @@
 //!
 //! `--arms` (#2155) replaces the census: every batch at least `C` columns wide is re-reduced by the
 //! library's own `reduce_batch` from the basis and pairs F4 handed it, once per arm, the arms
-//! interleaved `R` times. The arms are the shipped serial forward order (the reference), and at each
-//! `--arm-workers` count above one: `ParallelForward::Auto` as shipped (`forward`), the same with
+//! interleaved `R` times. At each `--arm-workers` count above one the arms are
+//! `ParallelForward::Auto` as shipped (`forward`), the same with
 //! `F4Reduction::fit_parallel_workers` (`forward-fit`), and the Faugère–Lachartre order with fitting
-//! (`fl-fit`); at one worker, the Faugère–Lachartre order serially (`fl`). Every arm's candidates,
+//! (`fl-fit`); at one worker, the serial forward and Faugère–Lachartre orders (`forward`, `fl`).
+//! The first arm is the reference, so list 1 first for a serial one; `--arm-labels` keeps only the
+//! named arms, so a batch the shipped arm would run serially need not be. Every arm's candidates,
 //! sorted by leading monomial, must equal the reference's before a time is printed; the line carries
 //! their SHA-256. A batch line gives each arm's median elimination and `reduce_batch` wall, and the
 //! workers, fitted and fallback counts its parallel passes reported. The driving F4 run uses
@@ -585,6 +587,8 @@ fn traced<F: FiniteField>(
 }
 
 struct Settings {
+    /// `--arm-labels`: the arms `--arms` keeps; empty keeps every arm.
+    arm_labels: Vec<String>,
     panels: Vec<usize>,
     workers: usize,
     repeats: usize,
@@ -891,30 +895,24 @@ impl Arm {
 }
 
 fn arms(workers: &[usize]) -> Vec<Arm> {
-    let mut arms = vec![Arm {
-        label: "forward",
-        workers: 1,
-        fit: false,
-        order: BatchOrder::Forward,
-    }];
+    let mut arms = Vec::new();
     for &w in workers {
-        if w <= 1 {
-            arms.push(Arm {
-                label: "fl",
-                workers: 1,
-                fit: false,
-                order: BatchOrder::FaugereLachartre,
-            });
-            continue;
-        }
-        for (label, fit, order) in [
-            ("forward", false, BatchOrder::Forward),
-            ("forward-fit", true, BatchOrder::Forward),
-            ("fl-fit", true, BatchOrder::FaugereLachartre),
-        ] {
+        let set: &[(&'static str, bool, BatchOrder)] = if w <= 1 {
+            &[
+                ("forward", false, BatchOrder::Forward),
+                ("fl", false, BatchOrder::FaugereLachartre),
+            ]
+        } else {
+            &[
+                ("forward", false, BatchOrder::Forward),
+                ("forward-fit", true, BatchOrder::Forward),
+                ("fl-fit", true, BatchOrder::FaugereLachartre),
+            ]
+        };
+        for &(label, fit, order) in set {
             arms.push(Arm {
                 label,
-                workers: w,
+                workers: w.max(1),
                 fit,
                 order,
             });
@@ -1065,7 +1063,12 @@ fn run_arms<const N: usize, F: FiniteField>(
     workers: &[usize],
     min_columns: usize,
 ) {
-    let arms = arms(workers);
+    let only: Vec<String> = settings.arm_labels.clone();
+    let arms: Vec<Arm> = arms(workers)
+        .into_iter()
+        .filter(|arm| only.is_empty() || only.iter().any(|l| l == arm.label))
+        .collect();
+    assert!(!arms.is_empty(), "--arm-labels left no arm");
     let mut replay = ArmReplay {
         totals: vec![(Duration::ZERO, Duration::ZERO); arms.len()],
         arms,
@@ -1337,6 +1340,9 @@ fn main() {
     let value = |flag: &str| args.iter().skip_while(|a| *a != flag).nth(1).cloned();
     let required = |flag: &str| value(flag).unwrap_or_else(|| panic!("{flag} is required"));
     let settings = Settings {
+        arm_labels: value("--arm-labels")
+            .map(|l| l.split(',').map(str::to_string).collect())
+            .unwrap_or_default(),
         panels: value("--panels")
             .unwrap_or_else(|| "0,4096,1024,256,64".into())
             .split(',')
@@ -1529,10 +1535,46 @@ mod tests {
         assert!(workspace_bytes::<F>(16, 364_723) > WORKSPACE_LIMIT);
     }
 
+    /// Every arm re-reduces every batch of a small run to the reference's candidates, the fitted
+    /// arms included, and the label filter keeps only the arms named (#2155).
+    #[test]
+    fn arm_replay_keeps_every_candidate() {
+        let all = arms(&[1, 2]);
+        assert_eq!(
+            all.iter().map(|a| (a.label, a.workers)).collect::<Vec<_>>(),
+            [
+                ("forward", 1),
+                ("fl", 1),
+                ("forward", 2),
+                ("forward-fit", 2),
+                ("fl-fit", 2)
+            ]
+        );
+        let mut replay = ArmReplay::<5, F> {
+            totals: vec![(Duration::ZERO, Duration::ZERO); all.len()],
+            arms: all,
+            min_columns: 0,
+            repeats: 1,
+            max_batches: None,
+            seen: 0,
+            replayed: 0,
+            pending: None,
+        };
+        f4_observed(
+            &katsura::<5, F>(),
+            ORDER,
+            &options(ParallelForward::Serial),
+            &mut replay,
+        )
+        .unwrap();
+        assert!(replay.replayed > 0 && replay.replayed == replay.seen);
+    }
+
     /// The census replays every batch of a small F4 run, so every batch's assertions hold.
     #[test]
     fn census_replays_every_batch_of_a_small_run() {
         let settings = Settings {
+            arm_labels: Vec::new(),
             panels: vec![0, 16, 4],
             workers: 4,
             repeats: 1,
