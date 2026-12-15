@@ -3,10 +3,11 @@
 set -euo pipefail
 W=/buildcache/cargo-target/zeebra-1911-i
 cd "$1"
-dirs=$(awk '{print "/buildcache/bench-jobs/" $2}' "$W/jobs/ids.txt")
+IDS="${IDS:-$W/jobs/ids.txt}"
+dirs=$(awk '{print "/buildcache/bench-jobs/" $2}' "$IDS")
 python3 research/1911-integration/tables.py extract $dirs --out research/1911-integration/records.jsonl.gz
 python3 research/1911-integration/tables.py tables research/1911-integration/records.jsonl.gz > research/1911-integration/tables.md
-python3 - "$W/jobs/ids.txt" research/1911-integration/records.jsonl.gz <<'E'
+python3 - "$IDS" research/1911-integration/records.jsonl.gz <<'E'
 import gzip, json, sys, collections
 names = dict(reversed(line.split()) for line in open(sys.argv[1]))
 by = collections.OrderedDict()

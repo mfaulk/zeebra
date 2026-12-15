@@ -16,8 +16,10 @@ Written by `tables.py tables` from `records.jsonl.gz`; the note is [`docs/resear
 | `883e0d8c37cb` | m43-i-guard-e31 | publication | 156 | 156 | 0 | 27.5 | 0.2–2.5 |
 | `0b3be4d89b90` | m43-i-guard-e64 | publication | 132 | 132 | 0 | 15.7 | 0.2–1.6 |
 | `90152a532f94` | m43-i-w1 | publication | 10 | 10 | 0 | 24.4 | 0.2–0.4 |
+| `e90b399e9146` | m43-i-poseidon | publication | 8 | 8 | 0 | 35.7 | 0.1–0.3 |
+| `82de7ac8350c` | m43-i-long-comparands | publication | 4 | 4 | 0 | 14.1 | 0.2–0.8 |
 
-Child wall in all: 3.29 hours.
+Child wall in all: 4.12 hours.
 
 ## 1. Cells
 
@@ -25,6 +27,7 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 | Row | Arm | 1 | 8 | 16 | 32 | Peak GiB |
 |---|---|--:|--:|--:|--:|--:|
+| `babybear/bilinear-4x12-s1` | grobx-gb | – | 205.28 (1/1) | – | 255.30 (1/1) | 0.51 |
 | `babybear/bilinear-4x12-s1` | msolve-gb | – | 26.60 (3/3) | – | 18.17 (3/3) | 0.64 |
 | `babybear/bilinear-4x12-s1` | zeebra-f | 73.717 (1/1) | 29.71 (3/3) | 23.61 (3/3) | 21.76 (3/3) | 1.28 |
 | `babybear/bilinear-4x12-s1` | zeebra-z0 | 74.515 (1/1) | 36.17 (3/3) | 30.72 (3/3) | 29.15 (3/3) | 1.28 |
@@ -58,6 +61,7 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `babybear/noon-9` | zeebra-guard-f | 0.849 (3/3) | 0.542 (3/3) | – | – | 0.25 |
 | `babybear/noon-9` | zeebra-guard-z0 | 0.847 (3/3) | 0.667 (3/3) | – | – | 0.25 |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | grobx-gb | – | 14.89 (3/3) | – | 76.87 (3/3) | 3.49 |
+| `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | msolve-gb | – | 234.46 (1/1) | – | 105.21 (1/1) | 2.88 |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | zeebra-f | 91.080 (1/1) | 17.64 (3/3) | 11.59 (3/3) | 8.97 (3/3) | 4.70 |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | zeebra-z0 | – | 62.87 (3/3) | 32.93 (3/3) | 19.14 (3/3) | 4.69 |
 | `gf31/mq-dense-20-s1020` | grobx-gb | – | – | – | 10.57 (9/9) | 0.29 |
@@ -72,6 +76,9 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `goldilocks/mq-full-13-s0` | grobx-gb | – | 44.28 (3/3) | – | 37.18 (3/3) | 2.09 |
 | `goldilocks/mq-full-13-s0` | zeebra-f | 123.370 (1/1) | 17.86 (3/3) | 9.45 (3/3) | 5.79 (3/3) | 2.81 |
 | `goldilocks/mq-full-13-s0` | zeebra-z0 | 123.438 (1/1) | 17.95 (3/3) | 9.54 (3/3) | 5.87 (3/3) | 2.80 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | grobx-gb | – | 457.08 (1/1) | – | 363.65 (1/1) | 3.18 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | zeebra-f | – | 302.70 (1/1) | 169.18 (1/1) | 111.83 (1/1) | 7.63 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | zeebra-z0 | – | 309.12 (1/1) | 170.66 (1/1) | 110.25 (1/1) | 7.63 |
 | `m31/mq-dense-20-s20` | grobx-gb | – | 14.61 (3/3) | – | 13.19 (15/15) | 0.33 |
 | `m31/mq-dense-20-s20` | msolve-gb | – | 29.60 (3/3) | – | 37.85 (3/3) | 0.66 |
 | `m31/mq-dense-20-s20` | zeebra-f | 120.575 (1/1) | 19.98 (3/3) | 11.60 (3/3) | 7.85 (12/12) | 1.55 |
@@ -109,9 +116,9 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `gf31/mq-dense-20-s20` | 0.414 [0.414, 0.417] (3) | 0.346 [0.346, 0.346] (3) | 1.212 [1.147, 1.309] (3) | 0.577 [0.572, 0.594] (3) |
 | `babybear/mq-full-14-s0` | 0.392 [0.388, 0.395] (3) | 0.408 [0.407, 0.411] (3) | 3.084 [2.955, 3.189] (3) | not read |
 | `goldilocks/mq-full-13-s0` | 0.325 [0.324, 0.331] (3) | 0.328 [0.324, 0.331] (3) | 0.842 [0.782, 0.845] (3) | not read |
-| `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | 0.508 [0.505, 0.517] (3) | 0.304 [0.298, 0.305] (3) | 5.165 [5.033, 5.492] (3) | not read |
-| `babybear/bilinear-4x12-s1` | 0.732 [0.728, 0.732] (3) | 0.807 [0.793, 0.809] (3) | not read | 0.682 [0.680, 0.738] (3) |
-| `goldilocks/poseidon2-rf2-rp3-s0` | not read | not read | not read | not read |
+| `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | 0.508 [0.505, 0.517] (3) | 0.304 [0.298, 0.305] (3) | 5.165 [5.033, 5.492] (3) | 0.449 (1) |
+| `babybear/bilinear-4x12-s1` | 0.732 [0.728, 0.732] (3) | 0.807 [0.793, 0.809] (3) | 1.244 (1) | 0.682 [0.680, 0.738] (3) |
+| `goldilocks/poseidon2-rf2-rp3-s0` | 0.369 (1) | 0.357 (1) | 0.796 (1) | not read |
 
 ## 3. W at equal counts: Zeebra over the comparand, paired inside a job
 
@@ -124,7 +131,10 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `babybear/mq-full-14-s0` | grobx | 1.596 [1.578, 1.601] (3) | 0.201 [0.195, 0.212] (3) | 0.217 [0.205, 0.224] (3) | 0.63 (32, 8) |
 | `goldilocks/mq-full-13-s0` | grobx | 0.403 [0.401, 0.406] (3) | 0.156 [0.155, 0.170] (3) | 0.158 [0.156, 0.171] (3) | 0.16 (32, 32) |
 | `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | grobx | 1.185 [1.184, 1.190] (3) | 0.118 [0.110, 0.119] (3) | 0.249 [0.235, 0.250] (3) | 0.60 (32, 8) |
+| `gamba/gamba-minrank_d_3_p_2_q_8_r_2-15` | msolve | – | – | – | 0.09 (32, 32) |
+| `babybear/bilinear-4x12-s1` | grobx | – | – | – | 0.11 (32, 8) |
 | `babybear/bilinear-4x12-s1` | msolve | 1.117 [1.117, 1.119] (3) | 1.201 [1.101, 1.203] (3) | 1.611 [1.463, 1.615] (3) | 1.20 (32, 32) |
+| `goldilocks/poseidon2-rf2-rp3-s0` | grobx | 0.662 (1) | 0.308 (1) | 0.303 (1) | 0.31 (32, 32) |
 | `gf31/mq-dense-20-s1020` | grobx | – | 0.497 [0.437, 0.520] (9) | 1.846 [1.605, 1.869] (9) | 0.50 (32, 32) |
 
 ## 4. The final tree over Z0, paired by repetition
@@ -150,6 +160,9 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `goldilocks/mq-full-13-s0` | 8 | 3 | 0.995 [0.994, 0.996] | 0.994–0.996 | 1.000 | 1.000 | 2.79, 2.79 |
 | `goldilocks/mq-full-13-s0` | 16 | 3 | 0.990 [0.990, 0.992] | 0.990–0.992 | 1.000 | 1.001 | 2.79, 2.79 |
 | `goldilocks/mq-full-13-s0` | 32 | 3 | 0.995 [0.987, 0.997] | 0.987–0.997 | 1.000 | 1.000 | 2.80, 2.80 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | 8 | 1 | 0.979 | 0.979–0.979 | 1.001 | 1.001 | 7.55, 7.54 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | 16 | 1 | 0.991 | 0.991–0.991 | 1.000 | 1.000 | 7.57, 7.57 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | 32 | 1 | 1.014 | 1.014–1.014 | 0.999 | 0.999 | 7.63, 7.63 |
 | `m31/mq-dense-20-s20` | 1 | 1 | 0.997 | 0.997–0.997 | 1.000 | 1.000 | 1.09, 1.09 |
 | `m31/mq-dense-20-s20` | 8 | 3 | 0.810 [0.809, 0.815] | 0.809–0.815 | 1.045 | 1.045 | 1.19, 1.14 |
 | `m31/mq-dense-20-s20` | 16 | 3 | 0.712 [0.707, 0.712] | 0.707–0.712 | 1.001 | 1.022 | 1.22, 1.20 |
@@ -232,11 +245,11 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 
 ## 8. Digests
 
-31 rows returned a digest; 31 returned one digest from every arm, count and repetition (msolve reports none).
+32 rows returned a digest; 32 returned one digest from every arm, count and repetition (msolve reports none).
 
 | Row | Digest | Arms |
 |---|---|---|
-| `babybear/bilinear-4x12-s1` | `4067d57a284ee676` | zeebra-f, zeebra-z0 |
+| `babybear/bilinear-4x12-s1` | `4067d57a284ee676` | grobx-gb, zeebra-f, zeebra-z0 |
 | `babybear/eco-12` | `64998158fb4a1e56` | zeebra-guard-f, zeebra-guard-z0 |
 | `babybear/eco-13` | `8ea04ac671a38b82` | zeebra-guard-f, zeebra-guard-z0 |
 | `babybear/eco-14` | `c4b03379bc5f00c6` | zeebra-guard-f, zeebra-guard-z0 |
@@ -255,6 +268,7 @@ Median library call in seconds over the kept attempts (kept / run); peak is the 
 | `gf31/mq-dense-20-s1020` | `ec3e8a59f2cbe553` | grobx-gb, zeebra-f, zeebra-z0 |
 | `gf31/mq-dense-20-s20` | `ad533735dd05288c` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
 | `goldilocks/mq-full-13-s0` | `2dc00d9b829a6360` | grobx-gb, zeebra-f, zeebra-z0 |
+| `goldilocks/poseidon2-rf2-rp3-s0` | `063b306bfd18288f` | grobx-gb, zeebra-f, zeebra-z0 |
 | `m31/mq-dense-20-s20` | `0446f60142894f71` | grobx-gb, zeebra-f, zeebra-f-stages, zeebra-z0, zeebra-z0-stages |
 | `w59/eco-12` | `b4b9df3bc7b5b581` | zeebra-guard-f, zeebra-guard-z0 |
 | `w59/eco-13` | `b839d54a4e409e94` | zeebra-guard-f, zeebra-guard-z0 |
