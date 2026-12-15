@@ -586,6 +586,21 @@ pub struct F4Reduction {
     /// On at [`recommended`](Self::recommended), off at [`baseline`](Self::baseline); no effect at
     /// 32 variables or fewer or under another [`ReducerSelection`].
     pub reducer_support_mask: bool,
+
+    /// #2155: under [`ParallelForward`], a batch whose team's dense workspace would cross the
+    /// 64 MiB cap runs on as many workers as fit under it, instead of on the calling thread alone.
+    ///
+    /// The cap charges a dense row per worker, and in the forward order a publication slot per
+    /// column too, so it is a width limit: a 64-bit field at 32 workers reaches it at 215,092
+    /// columns, which is where Poseidon2 R_P = 4 went serial (`docs/research/2146-pivot-dependencies.md`
+    /// §5). Workers only ever change which pivots a batch discovers, never the candidates, so the
+    /// basis is the same either way; a batch fitted to one worker stays serial under
+    /// [`ParallelForward::Auto`]. Applies to both passes of [`BatchOrder::FaugereLachartre`]. Off at
+    /// every preset until a pinned read (#2136).
+    ///
+    /// [`ParallelForward`]: crate::grobner::ParallelForward
+    /// [`ParallelForward::Auto`]: crate::grobner::ParallelForward::Auto
+    pub fit_parallel_workers: bool,
 }
 
 impl F4Reduction {
@@ -615,6 +630,7 @@ impl F4Reduction {
             graded_engine: GradedEngine::Conventional,
             uncounted_forward: false,
             reducer_support_mask: false,
+            fit_parallel_workers: false,
         }
     }
 

@@ -409,6 +409,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             let (block, report) = super::faugere_lachartre::eliminate(
                 options.reduction.elimination,
                 options.parallel.forward,
+                options.reduction.fit_parallel_workers,
                 matrix,
                 &selected,
                 form == RowForm::Reduced,
@@ -435,6 +436,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         }
         let parallel = super::parallel::forward(
             options.parallel.forward,
+            options.reduction.fit_parallel_workers,
             plan,
             options.reduction.elimination,
             matrix,

@@ -5,6 +5,7 @@
 //! cargo run --release --example pivot_dependency_map -- --catalog FILE --id ID
 //!     [--max-batches K] [--panels 0,4096,1024,256,64] [--workers W] [--repeats R]
 //!     [--map FILE] [--batches] [--gate-run] [--shapes]
+//!     [--arms --arm-workers 1,8,16 --min-columns C [--arm-labels forward-fit,fl-fit]]
 //!
 //! `FILE` is a `corpus-instance-v1` catalog (`tools/permutation_corpus.py catalog ...`). The run is
 //! exact conventional F4 as the dispatcher's conventional route configures it, at one worker, so
@@ -30,6 +31,19 @@
 //! reads its first batches; `--shapes` prints only each batch's shape and gate model, with no
 //! kernel or replay, so it costs F4 alone. `--map FILE` writes one JSON line per lower row: the dependency map.
 //! Times are development figures; counts are deterministic.
+//!
+//! `--arms` (#2155) replaces the census: every batch at least `C` columns wide is re-reduced by the
+//! library's own `reduce_batch` from the basis and pairs F4 handed it, once per arm, the arms
+//! interleaved `R` times. At each `--arm-workers` count above one the arms are
+//! `ParallelForward::Auto` as shipped (`forward`), the same with
+//! `F4Reduction::fit_parallel_workers` (`forward-fit`), and the Faugère–Lachartre order with fitting
+//! (`fl-fit`); at one worker, the serial forward and Faugère–Lachartre orders (`forward`, `fl`).
+//! The first arm is the reference, so list 1 first for a serial one; `--arm-labels` keeps only the
+//! named arms, so a batch the shipped arm would run serially need not be. Every arm's candidates,
+//! sorted by leading monomial, must equal the reference's before a time is printed; the line carries
+//! their SHA-256. A batch line gives each arm's median elimination and `reduce_batch` wall, and the
+//! workers, fitted and fallback counts its parallel passes reported. The driving F4 run uses
+//! `Auto` at the largest `--arm-workers` with fitting, which changes no batch.
 use std::{
     io::Write,
     sync::OnceLock,
@@ -38,10 +52,14 @@ use std::{
 use zeebra::{
     fields::PrimeFieldElement64,
     grobner::{
-        f4::{macaulay::MacaulayMatrix, symbolic::MonicBasis},
+        f4::{
+            macaulay::MacaulayMatrix,
+            reduce_batch,
+            symbolic::{MonicBasis, RowKind},
+        },
         f4_observed,
         pairs::CriticalPair,
-        BatchObserver, F4Diagnostics, F4Limits, F4Options, F4Parallel, F4Reduction,
+        BatchObserver, BatchOrder, F4Diagnostics, F4Limits, F4Options, F4Parallel, F4Reduction,
         ParallelForward, ParallelSymbolic,
     },
     linalg::{
@@ -49,7 +67,7 @@ use zeebra::{
         sparse::{EliminationStatistics, SparseMatrix, SparseRow},
         Backend, DenseAccumulator,
     },
-    util::Json,
+    util::{Json, Sha256},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
@@ -569,6 +587,8 @@ fn traced<F: FiniteField>(
 }
 
 struct Settings {
+    /// `--arm-labels`: the arms `--arms` keeps; empty keeps every arm.
+    arm_labels: Vec<String>,
     panels: Vec<usize>,
     workers: usize,
     repeats: usize,
@@ -849,6 +869,257 @@ impl<const N: usize, F: FiniteField, W: Write> BatchObserver<N, F> for Census<W>
 }
 
 /// Observes nothing.
+/// One `--arms` configuration: its label, forward setting, fitting and batch order.
+#[derive(Clone, Copy)]
+struct Arm {
+    label: &'static str,
+    workers: usize,
+    fit: bool,
+    order: BatchOrder,
+}
+
+impl Arm {
+    fn options(self) -> F4Options {
+        let forward = if self.workers <= 1 {
+            ParallelForward::Serial
+        } else {
+            ParallelForward::Auto {
+                max_workers: self.workers,
+            }
+        };
+        options(forward).configured(|options| {
+            options.reduction.fit_parallel_workers = self.fit;
+            options.reduction.batch_order = self.order;
+        })
+    }
+}
+
+fn arms(workers: &[usize]) -> Vec<Arm> {
+    let mut arms = Vec::new();
+    for &w in workers {
+        let set: &[(&'static str, bool, BatchOrder)] = if w <= 1 {
+            &[
+                ("forward", false, BatchOrder::Forward),
+                ("fl", false, BatchOrder::FaugereLachartre),
+            ]
+        } else {
+            &[
+                ("forward", false, BatchOrder::Forward),
+                ("forward-fit", true, BatchOrder::Forward),
+                ("fl-fit", true, BatchOrder::FaugereLachartre),
+            ]
+        };
+        for &(label, fit, order) in set {
+            arms.push(Arm {
+                label,
+                workers: w.max(1),
+                fit,
+                order,
+            });
+        }
+    }
+    arms
+}
+
+/// `--arms`: preselected batches re-reduced by `reduce_batch` under each [`Arm`].
+struct ArmReplay<const N: usize, F: FiniteField> {
+    arms: Vec<Arm>,
+    min_columns: usize,
+    repeats: usize,
+    max_batches: Option<usize>,
+    seen: usize,
+    replayed: usize,
+    pending: Option<(MonicBasis<N, F>, Vec<CriticalPair<N>>)>,
+    /// Per arm: summed median elimination and summed median `reduce_batch` wall.
+    totals: Vec<(Duration, Duration)>,
+}
+
+fn sorted_candidates<const N: usize, F: FiniteField>(
+    mut candidates: Vec<MultivariatePolynomial<N, F>>,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    candidates.sort_by_key(|p| p.leading_monomial(ORDER));
+    candidates
+}
+
+fn candidate_digest<const N: usize, F: FiniteField>(
+    candidates: &[MultivariatePolynomial<N, F>],
+) -> String {
+    let mut hash = Sha256::new();
+    for candidate in candidates {
+        hash.update(format!("{candidate:?}\n").as_bytes());
+    }
+    hash.hex()
+}
+
+impl<const N: usize, F: FiniteField> ArmReplay<N, F> {
+    fn replay(&mut self, matrix: &MacaulayMatrix<N, F>) {
+        let (basis, pairs) = self.pending.take().expect("batch precedes matrix");
+        let lower = matrix
+            .row_origins()
+            .iter()
+            .filter(|o| o.kind != RowKind::Reducer)
+            .count();
+        let mut elimination = vec![Vec::new(); self.arms.len()];
+        let mut walls = vec![Vec::new(); self.arms.len()];
+        let mut parallel = vec![Json::Null; self.arms.len()];
+        let mut stage_split = vec![Json::Null; self.arms.len()];
+        let mut reference: Option<(Vec<MultivariatePolynomial<N, F>>, String)> = None;
+        for _ in 0..self.repeats {
+            for (index, arm) in self.arms.iter().enumerate() {
+                let options = arm.options();
+                let clock = Instant::now();
+                let outcome = reduce_batch(&basis, &pairs, ORDER, &options).unwrap_or_else(|e| {
+                    panic!("batch {}: {} refused: {e:?}", self.seen, arm.label)
+                });
+                walls[index].push(clock.elapsed());
+                elimination[index].push(outcome.statistics.stages.elimination);
+                let candidates = sorted_candidates(outcome.candidates);
+                match &reference {
+                    None => {
+                        let digest = candidate_digest(&candidates);
+                        reference = Some((candidates, digest));
+                    }
+                    Some((expected, _)) => assert!(
+                        candidates == *expected,
+                        "batch {}: arm {} at {} workers changed the candidates",
+                        self.seen,
+                        arm.label,
+                        arm.workers
+                    ),
+                }
+                let p = outcome.statistics.parallel_forward;
+                parallel[index] = Json::object([
+                    ("batches", Json::size(p.batches)),
+                    ("fitted", Json::size(p.fitted_batches)),
+                    ("fallback", Json::size(p.fallback_batches)),
+                    ("max_workers", Json::size(p.max_workers)),
+                    ("passes", Json::size(p.passes)),
+                    ("worker_slots", Json::size(p.worker_slots)),
+                    ("busy_ms", ms(Duration::from_nanos(p.busy_ns))),
+                    ("critical_ms", ms(Duration::from_nanos(p.critical_ns))),
+                ]);
+                let stages = outcome.statistics.stages;
+                stage_split[index] = Json::object([
+                    ("forward_ms", ms(stages.forward)),
+                    ("backward_ms", ms(stages.backward)),
+                    ("fl_sweep_ms", ms(stages.fl_sweep)),
+                    ("fl_echelon_ms", ms(stages.fl_echelon)),
+                ]);
+            }
+        }
+        let (candidates, digest) = reference.expect("at least one arm ran");
+        let mut lines = Vec::new();
+        for (index, arm) in self.arms.iter().enumerate() {
+            let e = median(elimination[index].clone());
+            let w = median(walls[index].clone());
+            self.totals[index].0 += e;
+            self.totals[index].1 += w;
+            lines.push(Json::object([
+                ("arm", Json::string(arm.label)),
+                ("workers", Json::size(arm.workers)),
+                ("elimination_ms", ms(e)),
+                ("wall_ms", ms(w)),
+                ("parallel", parallel[index].clone()),
+                ("last_stages", stage_split[index].clone()),
+            ]));
+        }
+        let line = Json::object([
+            ("batch", Json::size(self.seen)),
+            ("rows", Json::size(matrix.num_rows())),
+            ("columns", Json::size(matrix.num_columns())),
+            ("lower_rows", Json::size(lower)),
+            ("candidates", Json::size(candidates.len())),
+            ("candidate_sha256", Json::string(&digest)),
+            ("repeats", Json::size(self.repeats)),
+            ("arms", Json::Array(lines)),
+        ]);
+        println!("{}", line.to_json().replace('\n', ""));
+        self.replayed += 1;
+    }
+}
+
+impl<const N: usize, F: FiniteField> BatchObserver<N, F> for ArmReplay<N, F> {
+    fn batch(&mut self, basis: &MonicBasis<N, F>, pairs: &[CriticalPair<N>]) {
+        self.pending = Some((basis.clone(), pairs.to_vec()));
+    }
+
+    fn matrix(&mut self, matrix: &MacaulayMatrix<N, F>) {
+        if matrix.num_columns() >= self.min_columns {
+            self.replay(matrix);
+        }
+        self.pending = None;
+        self.seen += 1;
+    }
+
+    fn should_stop(&self) -> bool {
+        self.max_batches.is_some_and(|k| self.seen >= k)
+    }
+}
+
+fn run_arms<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    label: (&str, &str),
+    settings: &Settings,
+    workers: &[usize],
+    min_columns: usize,
+) {
+    let only: Vec<String> = settings.arm_labels.clone();
+    let arms: Vec<Arm> = arms(workers)
+        .into_iter()
+        .filter(|arm| only.is_empty() || only.iter().any(|l| l == arm.label))
+        .collect();
+    assert!(!arms.is_empty(), "--arm-labels left no arm");
+    let mut replay = ArmReplay {
+        totals: vec![(Duration::ZERO, Duration::ZERO); arms.len()],
+        arms,
+        min_columns,
+        repeats: settings.repeats,
+        max_batches: settings.max_batches,
+        seen: 0,
+        replayed: 0,
+        pending: None,
+    };
+    let driver = Arm {
+        label: "driver",
+        workers: workers.iter().copied().max().unwrap_or(1),
+        fit: true,
+        order: BatchOrder::Forward,
+    };
+    let clock = Instant::now();
+    let outcome = f4_observed(system, ORDER, &driver.options(), &mut replay);
+    let totals = replay
+        .arms
+        .iter()
+        .zip(&replay.totals)
+        .map(|(arm, &(e, w))| {
+            Json::object([
+                ("arm", Json::string(arm.label)),
+                ("workers", Json::size(arm.workers)),
+                ("elimination_ms", ms(e)),
+                ("wall_ms", ms(w)),
+            ])
+        })
+        .collect();
+    let line = Json::object([
+        ("id", Json::string(label.0)),
+        ("digest", Json::string(label.1)),
+        ("completed", Json::Bool(outcome.is_ok())),
+        (
+            "error",
+            outcome
+                .as_ref()
+                .err()
+                .map_or(Json::Null, |e| Json::string(format!("{e:?}"))),
+        ),
+        ("batches", Json::size(replay.seen)),
+        ("replayed", Json::size(replay.replayed)),
+        ("min_columns", Json::size(min_columns)),
+        ("wall_ms", ms(clock.elapsed())),
+        ("totals", Json::Array(totals)),
+    ]);
+    println!("{}", line.to_json().replace('\n', ""));
+}
+
 struct Quiet;
 
 impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Quiet {
@@ -867,6 +1138,7 @@ fn options(forward: ParallelForward) -> F4Options {
             max_matrix_rows: 100_000_000,
             max_matrix_columns: 100_000_000,
             max_live_nonzeros: usize::MAX,
+            max_live_bytes: usize::MAX,
             ..options.limits
         };
         options.diagnostics = F4Diagnostics {
@@ -1076,6 +1348,9 @@ fn main() {
     let value = |flag: &str| args.iter().skip_while(|a| *a != flag).nth(1).cloned();
     let required = |flag: &str| value(flag).unwrap_or_else(|| panic!("{flag} is required"));
     let settings = Settings {
+        arm_labels: value("--arm-labels")
+            .map(|l| l.split(',').map(str::to_string).collect())
+            .unwrap_or_default(),
         panels: value("--panels")
             .unwrap_or_else(|| "0,4096,1024,256,64".into())
             .split(',')
@@ -1088,6 +1363,14 @@ fn main() {
         shapes: args.iter().any(|a| a == "--shapes"),
     };
     let gate_run = args.iter().any(|a| a == "--gate-run");
+    let arm_workers: Option<Vec<usize>> = args.iter().any(|a| a == "--arms").then(|| {
+        value("--arm-workers")
+            .unwrap_or_else(|| "1,8,16".into())
+            .split(',')
+            .map(|w| w.parse().expect("a worker count"))
+            .collect()
+    });
+    let min_columns = value("--min-columns").map_or(0, |c| c.parse().expect("a column count"));
     let map = value("--map").map(|path| {
         std::io::BufWriter::new(std::fs::File::create(path).expect("a writable map file"))
     });
@@ -1101,7 +1384,12 @@ fn main() {
     macro_rules! at {
         ($($n:literal),*) => {
             match record.variables {
-                $($n => run::<$n, Goldilocks>(&polynomials(&record), label, settings, map, gate_run),)*
+                $($n => match &arm_workers {
+                    Some(workers) => run_arms::<$n, Goldilocks>(
+                        &polynomials(&record), label, &settings, workers, min_columns,
+                    ),
+                    None => run::<$n, Goldilocks>(&polynomials(&record), label, settings, map, gate_run),
+                },)*
                 n => panic!("no instantiation for {n} variables"),
             }
         };
@@ -1255,10 +1543,46 @@ mod tests {
         assert!(workspace_bytes::<F>(16, 364_723) > WORKSPACE_LIMIT);
     }
 
+    /// Every arm re-reduces every batch of a small run to the reference's candidates, the fitted
+    /// arms included, and the label filter keeps only the arms named (#2155).
+    #[test]
+    fn arm_replay_keeps_every_candidate() {
+        let all = arms(&[1, 2]);
+        assert_eq!(
+            all.iter().map(|a| (a.label, a.workers)).collect::<Vec<_>>(),
+            [
+                ("forward", 1),
+                ("fl", 1),
+                ("forward", 2),
+                ("forward-fit", 2),
+                ("fl-fit", 2)
+            ]
+        );
+        let mut replay = ArmReplay::<5, F> {
+            totals: vec![(Duration::ZERO, Duration::ZERO); all.len()],
+            arms: all,
+            min_columns: 0,
+            repeats: 1,
+            max_batches: None,
+            seen: 0,
+            replayed: 0,
+            pending: None,
+        };
+        f4_observed(
+            &katsura::<5, F>(),
+            ORDER,
+            &options(ParallelForward::Serial),
+            &mut replay,
+        )
+        .unwrap();
+        assert!(replay.replayed > 0 && replay.replayed == replay.seen);
+    }
+
     /// The census replays every batch of a small F4 run, so every batch's assertions hold.
     #[test]
     fn census_replays_every_batch_of_a_small_run() {
         let settings = Settings {
+            arm_labels: Vec::new(),
             panels: vec![0, 16, 4],
             workers: 4,
             repeats: 1,
