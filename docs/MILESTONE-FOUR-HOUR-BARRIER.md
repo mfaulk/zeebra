@@ -15,23 +15,40 @@ Complete a verified exact grevlex basis within four hours and 256 GiB on a publi
 | AIR heights 1 and 2 took 15.1× and 27.6× grobx default time at 32 workers. | Measure work across the whole call. Elimination accounted for less than 2%. |
 | The same grobx binary varied by 1.7–1.9× at 32 workers across sessions. | Pair within reservations and disclose between-session spread. |
 
+## Phase 0 — Stabilization
+
+Start laptop work in B–H immediately. Keep prototypes opt-in until the baseline (Z0) is frozen. Phase 0 shares A’s five P620 hours. Record any shortfall and reallocate from optional runs before dropping a required check.
+
+**First P620 action · [#2139](https://github.com/mfaulk/zeebra/issues/2139).** Check the cache-sweeper warning on [#2135](https://github.com/mfaulk/zeebra/issues/2135). If `/buildcache/cargo-target/zeebra-1855-driver` still contains the pinned M43 binaries, preserve them with the directory’s `.sweep-keep` marker and record hashes before running comparisons. If missing, record the loss and identify any rebuild separately. Do not silently substitute a new binary in the historical comparison.
+
+**Before freezing Z0**, close these four issues and link the evidence in [#2145](https://github.com/mfaulk/zeebra/issues/2145).
+
+| Issue | Evidence required |
+|---|---|
+| [#2027](https://github.com/mfaulk/zeebra/issues/2027) | Separate engine solve time from process wall. Demonstrate how a timeout during driver output is classified. |
+| [#1953](https://github.com/mfaulk/zeebra/issues/1953) | Report per-stage thread-seconds alongside wall in both engines. Document overhead and sampled counters so waiting workers can be distinguished from serial work. |
+| [#2018](https://github.com/mfaulk/zeebra/issues/2018) | Run pinned before/after guards for [#1936](https://github.com/mfaulk/zeebra/issues/1936) at one and eight workers, including AIR heights 1 and 2 with pair-update clocks. Resolve any regression over 1.02× before choosing Z0. |
+| [#2139](https://github.com/mfaulk/zeebra/issues/2139) | Repeat matched MQ-20 sessions on both fields. Document the scoring protocol, disclose spread and withhold unstable rankings. A defensible comparison rule suffices. Track any remaining hardware diagnosis separately. |
+
+**Before broad parallel integration**, stabilize the scheduling-sensitive F4 test ([#1887](https://github.com/mfaulk/zeebra/issues/1887)) and confirm that the nightly all-targets build fits runner memory ([#2065](https://github.com/mfaulk/zeebra/issues/2065)). Respect existing claims. These CI checks can run alongside the four baseline tasks.
+
 ## 2. Work and budget
 
 | Package | Priority | P620 hours | Laptop development | P620 validation |
 |---|---|---:|---|---|
-| A · Baseline and clocks | P0 | 5 | [#1953](https://github.com/mfaulk/zeebra/issues/1953), [#2027](https://github.com/mfaulk/zeebra/issues/2027) | [#2145](https://github.com/mfaulk/zeebra/issues/2145), [#2139](https://github.com/mfaulk/zeebra/issues/2139), [#2018](https://github.com/mfaulk/zeebra/issues/2018) |
+| 0 + A · Stabilization and baseline | P0 | 5 | [#1953](https://github.com/mfaulk/zeebra/issues/1953), [#2027](https://github.com/mfaulk/zeebra/issues/2027) | [#2145](https://github.com/mfaulk/zeebra/issues/2145), [#2139](https://github.com/mfaulk/zeebra/issues/2139), [#2018](https://github.com/mfaulk/zeebra/issues/2018) |
 | B · Conventional F4 | P0 | 8 | [#2146](https://github.com/mfaulk/zeebra/issues/2146), [#2155](https://github.com/mfaulk/zeebra/issues/2155) | [#2136](https://github.com/mfaulk/zeebra/issues/2136) |
 | C · Signature F4 | P0 | 8 | [#1952](https://github.com/mfaulk/zeebra/issues/1952), [#2147](https://github.com/mfaulk/zeebra/issues/2147), [#2156](https://github.com/mfaulk/zeebra/issues/2156) | [#2137](https://github.com/mfaulk/zeebra/issues/2137) |
 | D · Wide AIR systems | P0 | 6 | [#2148](https://github.com/mfaulk/zeebra/issues/2148), [#1916](https://github.com/mfaulk/zeebra/issues/1916), [#1938](https://github.com/mfaulk/zeebra/issues/1938), [#1939](https://github.com/mfaulk/zeebra/issues/1939), [#1941](https://github.com/mfaulk/zeebra/issues/1941), [#1955](https://github.com/mfaulk/zeebra/issues/1955) | [#2157](https://github.com/mfaulk/zeebra/issues/2157) |
 | E · Avoid redundant elimination | P1 | 5 | [#2149](https://github.com/mfaulk/zeebra/issues/2149), [#2150](https://github.com/mfaulk/zeebra/issues/2150) | [#2158](https://github.com/mfaulk/zeebra/issues/2158) |
-| F · Frontier campaign | P0 | 26 | [#2151](https://github.com/mfaulk/zeebra/issues/2151) | [#2159](https://github.com/mfaulk/zeebra/issues/2159), [#2138](https://github.com/mfaulk/zeebra/issues/2138) |
+| F · Frontier campaign | P0 | 26 | [#2151](https://github.com/mfaulk/zeebra/issues/2151), [#1593](https://github.com/mfaulk/zeebra/issues/1593) | [#2159](https://github.com/mfaulk/zeebra/issues/2159), [#2138](https://github.com/mfaulk/zeebra/issues/2138) |
 | G · One verified point | P1 | 6 | [#2154](https://github.com/mfaulk/zeebra/issues/2154), [#1966](https://github.com/mfaulk/zeebra/issues/1966) | [#2160](https://github.com/mfaulk/zeebra/issues/2160), [#1778](https://github.com/mfaulk/zeebra/issues/1778) |
-| H · Peak memory and output | P1 | 3 | [#2152](https://github.com/mfaulk/zeebra/issues/2152), [#2153](https://github.com/mfaulk/zeebra/issues/2153), [#1228](https://github.com/mfaulk/zeebra/issues/1228) | [#2133](https://github.com/mfaulk/zeebra/issues/2133) |
+| H · Peak memory and output | P1 | 3 | [#2152](https://github.com/mfaulk/zeebra/issues/2152), [#2153](https://github.com/mfaulk/zeebra/issues/2153), [#1759](https://github.com/mfaulk/zeebra/issues/1759), [#1228](https://github.com/mfaulk/zeebra/issues/1228) | [#2133](https://github.com/mfaulk/zeebra/issues/2133) |
 | I · Integration and report | P0 | 5 | — | [#2161](https://github.com/mfaulk/zeebra/issues/2161) |
 
 The 72 hours count P620 child wall across all solvers, including concurrent queues. This is a ceiling. Return unused time to F and record reallocations. A laptop issue can advance without the P620. Existing issues retain their own final validation requirements. The linked host issue owns the scored measurement. Respect existing claims.
 
-Start A alongside laptop work in B–H. Freeze Z0 before changing defaults. Run B and C independently, then E against the best accepted path. D can proceed in parallel. F needs A, B and C verdicts for its primary cases. G needs the B verdict. Finish H's output check before dense MQ. I closes the measured tree after the package decisions.
+Complete the Phase 0 measurement checks before freezing Z0 in A. Change defaults only after the freeze. Run B and C independently, then E against the best accepted path. D can proceed in parallel. F needs A, B and C verdicts for its primary cases. G needs the B verdict. I closes the measured tree after the package decisions.
 
 ## 3. Experiments and decisions
 
@@ -57,6 +74,13 @@ Replay block triangular solves for D − CA⁻¹B, selective interreduction and 
 
 ### F · Campaign order
 
+**Before the campaign**, record four checks in [#2159](https://github.com/mfaulk/zeebra/issues/2159). Start them alongside the early solver work.
+
+- [#1952](https://github.com/mfaulk/zeebra/issues/1952) · Demonstrate a deterministic capture and replay with matching pivots and output before reserving long elimination runs.
+- [#2133](https://github.com/mfaulk/zeebra/issues/2133) · Verify bounded postprocessing and separate solver and process peaks on representative dense MQ output.
+- [#1759](https://github.com/mfaulk/zeebra/issues/1759) · Validate the derived limits in H. Reproduce the 64 GiB MQ-15 case and check Noon-11 and sd-fee-2. A premature internal refusal must be reported separately from actual resource exhaustion.
+- [#1593](https://github.com/mfaulk/zeebra/issues/1593) · At GF(2³¹ − 1), verify msolve’s `-l 42` result on the pinned build or exclude that configuration and use a verified alternative. Record the choice before entering affected rows. Unrelated fields can proceed.
+
 Reserve equal 32-worker arms at four hours and 256 GiB per process. A full reservation for Poseidon2 costs eight hours if msolve still refuses Goldilocks. Bilinear costs twelve hours for three engines. Confirm capabilities before allocating. With 26 hours, the remaining six hours alone cannot fund another full three-engine comparison. Reuse qualifying final-tree measurements once, and spend returned hours in order.
 
 1. Goldilocks Poseidon2 Rₚ=4 and BabyBear bilinear 9×9. Preserve the M43 fixtures and seeds.
@@ -72,7 +96,11 @@ Measure Goldilocks Rₚ=3 at 16 and 32 workers. Separate basis, operator constru
 
 ### H · Memory
 
-Separate library and process peaks on dense MQ-16. Confirm streaming output preserves canonical digests. Calibrate batch forecasts against observed storage, per-worker scratch and retained allocations. Track checkpoint/resume [#1228](https://github.com/mfaulk/zeebra/issues/1228) independently as a complement. A resumed run cannot substitute for a fresh timed attempt. Defer disk-backed elimination, GPU work and learned dispatch.
+Run the limit checks in [#1759](https://github.com/mfaulk/zeebra/issues/1759) before F. Separate library and process peaks on dense MQ-16. Confirm streaming output preserves canonical digests. Calibrate batch forecasts against observed storage, per-worker scratch and retained allocations. Track checkpoint/resume [#1228](https://github.com/mfaulk/zeebra/issues/1228) independently as a complement. A resumed run cannot substitute for a fresh timed attempt. Defer disk-backed elimination, GPU work and learned dispatch.
+
+### Scope decisions
+
+For M44, count distinct system types as families and report field ladders separately ([#2140](https://github.com/mfaulk/zeebra/issues/2140)). This leaves M43’s historical score unchanged. Keep 32 workers as the primary comparison. Defer 56-worker qualification ([#2130](https://github.com/mfaulk/zeebra/issues/2130)), 64-worker runner contamination ([#1762](https://github.com/mfaulk/zeebra/issues/1762)) and moving measurement records ([#1301](https://github.com/mfaulk/zeebra/issues/1301)) to later work.
 
 ## 4. Adoption and scoring
 
