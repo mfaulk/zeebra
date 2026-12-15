@@ -601,6 +601,7 @@ pub struct F4Reduction {
     /// [`ParallelForward`]: crate::grobner::ParallelForward
     /// [`ParallelForward::Auto`]: crate::grobner::ParallelForward::Auto
     pub fit_parallel_workers: bool,
+
     /// #2177: conventional F4 appends each new row to its monic basis as the row's entries, which
     /// are already in descending order, instead of through a hash-map polynomial and a re-sort.
     /// The returned basis's polynomials are built at the end, for the elements interreduction
