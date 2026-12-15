@@ -71,7 +71,7 @@ large blocks)`, and Zeebra's adapter recorded `allocator=grobx-small-blocks`. Th
 carries the old string and the old build identity, since `src/main.rs` is hashed into it; the
 binaries themselves used the system allocator throughout.
 
-Contract 2 accepts one JSON file: `variables` (ordered names; any count, the 128 cap this
+Contract 2 accepts one JSON file (at most 1 GiB unless `--max-input-bytes` says otherwise; below): `variables` (ordered names; any count, the 128 cap this
 adapter once had was its own and not grobx's, #1855), `modulus` (u64 prime), `order`
 (`grevlex` or `lex`), `generators` (expanded polynomial strings), `workers` (a positive thread
 count), `mode`
@@ -84,6 +84,68 @@ past D = 65535, minus that route's grevlex prelude, and its comparator reads exp
 time. Every reply echoes `lex_route` and the `grobx_order` it called. Zeebra's library adapter
 (`GrobxSolver`) still asks for one thread only. Seed is fixed at zero and the complete engine
 report retains signatures, handovers, field kernel, orders and phases.
+
+**Input size and the parse-only path (#2151).** Until #2151 the driver refused any request file
+over 8 MiB with `input exceeds the 8 MiB driver limit`, before grobx saw it, which refused the
+AIR chain from height 3 on (M43 F, #2138). The requests `comparand_arm` writes for
+`poseidon2-air-chain-N@babybear`, and what each build makes of them:
+
+| Height | Request bytes | Variables = generators | M43 pin (`9d23bd71…`) | #1855's build | #2151's build |
+|---|---|---|---|---|---|
+| 1 | 3,354,796 | 314 | `invalid ordered variables` | solves | solves, same digests |
+| 2 | 6,757,855 | 612 | `invalid ordered variables` | solves | solves, same digests |
+| 3 | 10,160,914 | 910 | `exceeds the 8 MiB driver limit` | the same | parses and solves |
+| 4 | 13,849,175 | 1,208 | `exceeds the 8 MiB driver limit` | the same | parses and solves |
+
+The reader takes at most the ceiling plus one byte, whatever the file's length says, so an
+oversized input is refused without being held. The ceiling is 1 GiB by default: the reply echoes
+the request and its text and the engine holds its own copy, so a request costs a few times its
+size before grobx computes anything.
+
+```sh
+grobx-driver [--max-input-bytes N] [--parse-only] REQUEST
+grobx-driver --version | --startup
+```
+
+- `--max-input-bytes N` sets the ceiling (a positive byte count). Over it the driver exits with
+  `input exceeds the N-byte driver limit; raise it with --max-input-bytes`. A file that is not
+  UTF-8 or not complete JSON is an error, never an empty request.
+- `--parse-only` runs every check and parse a solve makes (the request's fields, each generator's
+  engine echo), then grobx's own read of the whole system (`grobx::text::generators`), and stops
+  before the computation. Its reply is the identity plus `parse_only: true`, `input_sha256` (the
+  value a solve of the same request reports), `input_bytes`, `variables`, `generators`,
+  `generator_echoes` (a count), `engine_generators_sha256`, `lex_route`, `grobx_order`,
+  `threads`, `parse_ns`, `engine_parse_ns` and `kernel_peak_rss_bytes`. It echoes neither the
+  input nor the echoes.
+
+A solve's reply is unchanged, field for field. Without flags the command line is the one
+`comparand_arm` and the adapters already send.
+
+**Evidence for #2151** (bench host, loaded, development figures; none is a scored timing):
+
+- `--parse-only` reads heights 1 to 4 in 0.18, 0.46, 0.83 and 1.36 s of process wall, at 41,
+  96, 156 and 236 MiB peak. At height 3 `parse_ns` is 668 ms and `engine_parse_ns` 121 ms.
+- At height 3 a ceiling of exactly the file's size reads it, one byte less refuses it, and the
+  file cut in half is `invalid request JSON: EOF while parsing`.
+- Digest parity: a three-variable system at BabyBear returns the same `basis_reduced_v1`,
+  `basis_m33`, `input_sha256`, generator echoes, stats and reply fields under the M43 pin and
+  under #2151's build; heights 1 and 2 do the same under #1855's build and #2151's.
+- A full solve (16 threads, `exact_reduction`, digest only) completes height 3 and height 4, and
+  their `basis_reduced_v1` (`3c98edf3…`, `c6e78a0f…`) equal the `basis_sha256` Zeebra reported
+  for the same rows in M43's campaign. #2138 runs the scored attempts.
+
+**The build pin.** The change alters the binary, so #2151's build is a new pin recorded beside the
+M43 one, not in place of it. Every M40 to M43 figure stays against `9d23bd71…`.
+
+| Pin | Source | Build | Driver `build` | Binary SHA-256 |
+|---|---|---|---|---|
+| M40 to M43 | this directory at `ddee8418` | `RUSTFLAGS='-C target-cpu=x86-64-v3' cargo build --release --locked` | – | `9d23bd7193018b872bf928b75820413a5d93491a8d0f168f1a88e5135a5dc89f` |
+| #2151 | this directory with `src/main.rs` blob `064ddfa6` (PR #2168) | the same, from a `git archive` in an empty target directory, `CARGO_INCREMENTAL=0` | `c87f85a92818…` | `2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa` |
+
+`--version` prints the `build` stamp, which hashes the sources, lock, toolchain, compiler and
+flags. The #2151 binary is kept at `/buildcache/cargo-target/zeebra-2151/comparands/grobx-driver`
+on the bench host. This change installs it over no comparand: `provision-grobx.sh` installs what
+the tree holds when someone runs it, and #2138 moves the campaign's comparand to it.
 
 Before solving, each original generator is parsed separately by the engine, preserving
 positions, duplicates and zeroes. It returns monic nonzero generator echoes; the adapter checks
