@@ -13,11 +13,12 @@ from unittest.mock import patch
 import numpy as np
 
 from affine import additional, affine_span, certified_union, dropped_leads, restrictions
+from all_columns import all_columns
 from collect import EXTENSIONS, fixtures, parse
 from extension import packed_pivots, products
 from joint import coordinates, joint
 from ks_blocks import resolve
-from minors import classify, determinants, leads, matrix, order
+from minors import classify, determinants, leads, matrix, order, pivots
 from multiples import linear_pairs, span
 from report import counts
 
@@ -61,6 +62,29 @@ class Census(unittest.TestCase):
         got, _ = span(binary, dict(n=3, k=1, system=system), True, 6)
         self.assertEqual(got, expected)
         self.assertTrue(any(sum(e) < bound for (_, e), bound in got.items()))
+
+    def test_affine_histograms_against_unsplit_elimination(self):
+        # Four equations and two y variables per group. The unsplit
+        # calculation uses just one homogenizer for all three groups.
+        rng = np.random.default_rng(1987)
+        system = []
+        for i in range(12):
+            equation = []
+            for u in range(4):
+                for v in (i % 3, 3 + i % 3, 6):
+                    e = [int(j == u) for j in range(3)] + [int(j == v) for j in range(6)]
+                    equation.append([int(rng.integers(1, 31)), e])
+            system.append(equation)
+        data = dict(n=9, k=3, system=system)
+        a, y = matrix(data, True, True, homogenize=True)
+        expected = pivots(binary, a, y, leads(system))
+        total, union, extra = all_columns(binary, data, 3)
+        self.assertTrue(extra)
+        self.assertGreater(total, len(expected))
+        self.assertEqual(union | extra, expected)
+        system[0].append([1, [0, 0, 0, 0, 1, 0, 0, 0, 0]])
+        with self.assertRaisesRegex(ValueError, 'spans kernel columns'):
+            all_columns(binary, data, 3)
 
     def test_linear_pairs_include_outside_variables(self):
         # Compare with independent eliminations retaining all three y
@@ -116,7 +140,10 @@ class Census(unittest.TestCase):
                 ids = subprocess.check_output([binary, '1', path], input=bytes(row))
                 self.assertEqual(ids.split(), [b'0'])
                 blocks.append((terms, [0], coordinates(path, 4, [0])))
-            self.assertEqual(joint(binary, blocks), (3, {terms[0]}, set(terms[2:])))
+            expected = (3, {terms[0]}, set(terms[2:]))
+            self.assertEqual(joint(binary, blocks), expected)
+            # Three binary32 entries fit one coordinate at a time.
+            self.assertEqual(joint(binary, blocks, image_budget=12), expected)
 
     def test_affine_dropped_lead(self):
         # For xy+1, xz+1, x(y+z)+1 the signed cofactors are -y, z, y-z.
