@@ -671,3 +671,81 @@ fn test_sparse_pair_leads_keep_the_basis_and_the_pairs() {
     agree(&chain::<40, Zp541>(), "chain-40 mod 541");
     agree(&chain::<140, Zp2147483647>(), "chain-140 mod 2^31-1");
 }
+
+/// #1939: `F4Reduction::sparse_symbolic` returns the same reduced basis and the same statistics,
+/// counters included, on narrow systems (where it is inert) and on wide chains over two fields,
+/// and a system whose monomials outgrow the support slots falls back without changing either.
+#[test]
+fn test_sparse_symbolic_keeps_the_basis_and_the_counters() {
+    use crate::{
+        fields::Zp541,
+        grobner::benchmark_systems::{cyclic, katsura},
+    };
+
+    fn agree<const N: usize, G: FiniteField>(system: &[MultivariatePolynomial<N, G>], name: &str) {
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let with = |sparse_symbolic: bool| {
+            let mut options = F4Options::conventional();
+            options.reduction.sparse_symbolic = sparse_symbolic;
+            f4_with_options(system, order, &options).expect("within limits")
+        };
+        let ((on, on_stats), (off, off_stats)) = (with(true), with(false));
+        assert_eq!(on, off, "{name}");
+        assert_eq!(on_stats, off_stats, "{name}");
+    }
+
+    fn monomial<const W: usize>(pairs: &[(usize, u32)]) -> Monomial<W> {
+        let mut exponents = [0u32; W];
+        for &(index, exponent) in pairs {
+            exponents[index] += exponent;
+        }
+        Monomial::<W>::new(&exponents)
+    }
+    fn c<G: FiniteField>(value: u64) -> G {
+        (0..value).fold(G::zero(), |sum, _| sum + G::one())
+    }
+    // x_j = x_{j-4} * x_{j-3} + j, with three-variable leads, as the sparse-leads test.
+    fn chain<const W: usize, G: FiniteField>() -> Vec<MultivariatePolynomial<W, G>> {
+        let mut system: Vec<MultivariatePolynomial<W, G>> = (0..4)
+            .map(|i| {
+                MultivariatePolynomial::new(&[
+                    (monomial(&[(i, 2)]), c(1)),
+                    (monomial(&[((i + 1) % 4, 1), ((i + 2) % 4, 1)]), c(1)),
+                    (Monomial::one(), c(i as u64 + 1)),
+                ])
+            })
+            .collect();
+        for j in 4..W {
+            system.push(MultivariatePolynomial::new(&[
+                (monomial(&[(j, 1), (j - 4, 1)]), c(1)),
+                (monomial(&[(j - 3, 1), (j - 1, 1)]), c(2)),
+                (monomial(&[(j, 1)]), c(1)),
+                (Monomial::one(), c(j as u64)),
+            ]));
+        }
+        system
+    }
+    // Terms in nine variables: the slots overflow, and the run falls back to full width.
+    fn wide_terms<const W: usize, G: FiniteField>() -> Vec<MultivariatePolynomial<W, G>> {
+        (0..4)
+            .map(|i| {
+                let spread: Vec<(usize, u32)> = (0..9).map(|k| ((i + 3 * k) % W, 1)).collect();
+                MultivariatePolynomial::new(&[
+                    (monomial(&[(i, 4)]), c(1)),
+                    (monomial(&spread), c(2)),
+                    (monomial(&[(i + 1, 1)]), c(3)),
+                ])
+            })
+            .collect()
+    }
+
+    agree(&katsura::<5, Zp2147483647>(), "katsura-5 mod 2^31-1");
+    agree(&cyclic::<4, Zp7>(), "cyclic-4 mod 7");
+    agree(&chain::<40, Zp2147483647>(), "chain-40 mod 2^31-1");
+    agree(&chain::<40, Zp541>(), "chain-40 mod 541");
+    agree(&chain::<140, Zp2147483647>(), "chain-140 mod 2^31-1");
+    agree(
+        &wide_terms::<36, Zp541>(),
+        "nine-variable terms in 36 variables",
+    );
+}
