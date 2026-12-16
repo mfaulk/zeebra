@@ -26,9 +26,40 @@ from minors import classify, determinants, leads, matrix, order, pivots
 from multiples import linear_pairs, load, multiples, span
 from report import counts
 from triples import triples
+from upper import screen
 
 
 class Census(unittest.TestCase):
+    def test_kernel_candidates_in_ascending_order(self):
+        # At y degree one, each group has three columns (1, c) with
+        # distinct c. Only its last column is dependent. At y0*y1 all
+        # six share the same two rows, so the last four are dependent.
+        system, zeros = [], []
+        for i in range(6):
+            y = [1 - i % 2, i % 2]
+            system.append([[1, [1, *y]], [i+1, [0, *y]]])
+            zeros.extend([(i, 1, [1, *y]), (i, 2, [1, 1, 1])])
+        zeros.append((4, 3, [2, 1, 0]))
+        data = dict(n=3, k=1, system=system, zeros=zeros, products={'4': 1})
+        expected = []
+        for i in range(6):
+            expected.extend([(i >= 4, i >= 4, 1), (i >= 2, i >= 2, 2)])
+        # A further x shift costs one degree beyond this constant span.
+        expected.append((False, True, 3))
+        for field in ('gf31', 'gf16', 'gf256'):
+            data['field'] = field
+            for groups in (1, 2):
+                self.assertEqual(screen(binary, data, groups), expected)
+        system[0].append([1, [0, 0, 1]])
+        with self.assertRaisesRegex(ValueError, 'spans kernel'):
+            screen(binary, data, 2)
+
+    def test_kernel_rejects_opposite_degree_drop(self):
+        data = load('ks-m7-n7-k4-r5-s1')
+        with patch('upper.span', return_value=({(0, (1,) * 14): 13}, [1])):
+            with self.assertRaisesRegex(ValueError, 'overlap'):
+                screen(binary, data, 2)
+
     def test_top_map_rank(self):
         # (x f + y g, x g + y h) vanishes for linear f,g,h only
         # when all three vanish. Repeating the first component instead
