@@ -228,6 +228,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Linear algebra against FFLAS-FFPACK, SpaSM, M4RI and FLINT (#1209, laptop stage)](linear-algebra-comparands.md) | #1209 | pending. The harness and verification are ready for the pinned comparison. | laptop development stage, 2026-11-28. |
 | [Inputs with many linear generators: common in reaction networks, with no gain on a large one (#1431)](linear-generator-inputs.md) | #1431 | rejected for a substitution stage on the measured evidence. The larger solves offered no useful saving under the shipping dispatch. |  |
 | [Can a fixed live share predict resident memory? (#1759)](live-share-calibration.md) | #1759 | rejected. Keep the signature resident check. Keep the conventional F4 cap pending a measurement of reservations near the limit. |  |
+| [Live F4 stage accounting, pinned read (#1953)](live-team-accounting-pinned.md) | #1953 | pending (partial; #1953 stays open). At 8 and 16 workers the counters reproduce M42's busy, |  |
 | [Live F4 stage accounting (#1953)](live-team-accounting.md) | #1953 | pending. The counters are in both engines' replies as a kept diagnostics option |  |
 | [M27-D: defer an additional solver prototype](m27-algorithm-decision.md) | #457 | rejected for a further algorithmic prototype on the retained evidence. |  |
 | [The M27 baseline: what is on record, at which commit, and what it may be divided by](m27-baseline.md) | #451 | reference. Frozen denominator and provenance for M27 comparisons. |  |
