@@ -61,6 +61,37 @@ class RecordsInventoryTest(unittest.TestCase):
             'a/README.md': 'stay', 'a/opened.jsonl': 'move', 'a/untouched.gz': 'move',
             'b/big.log': 'move', 'c/cases.json': 'fixture', 'c/summary.json': 'stay'})
 
+    def test_sparse_checkout_preserves_reader_locations_and_move_list(self):
+        commit = self.snapshot()
+        before = self.run_script('preview', '.', commit)
+        self.assertEqual(before.returncode, 0, before.stderr)
+        self.git('sparse-checkout', 'set', '--cone', 'tools')
+        self.assertFalse((self.root / 'tests/t.rs').exists())
+        self.assertEqual(self.fates()['c/cases.json'], 'fixture')
+        self.assertIn('c\tRust\ttests/t.rs:2', self.run_script('readers').stdout.splitlines())
+        after = self.run_script('preview', '.', commit)
+        self.assertEqual(after.returncode, 0, after.stderr)
+        self.assertEqual(after.stdout, before.stdout)
+
+    def test_scan_switches_readers_only_when_the_commit_changes(self):
+        reader = self.root / 'tests/t.rs'
+        reader.write_text('const A: &str = include_str!("../research/a/untouched.gz");\n')
+        self.git('add', 'tests/t.rs')
+        reader.unlink()
+        fates = self.fates()
+        self.assertEqual((fates['c/cases.json'], fates['a/untouched.gz']), ('fixture', 'move'))
+        self.git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'reader')
+        fates = self.fates()
+        self.assertEqual((fates['c/cases.json'], fates['a/untouched.gz']), ('move', 'fixture'))
+
+    def test_missing_reader_blob_fails_before_printing_a_manifest(self):
+        blob = subprocess.check_output(['git', '-C', self.root, 'rev-parse', 'HEAD:tests/t.rs'],
+                                       text=True).strip()
+        (self.root / '.git/objects' / blob[:2] / blob[2:]).unlink()
+        result = self.run_script('preview', '.', self.snapshot())
+        self.assertEqual((result.returncode, result.stdout), (2, ''))
+        self.assertIn('READ FAILED', result.stderr)
+
     def test_a_traced_read_makes_a_small_record_a_fixture_and_leaves_a_large_one_moving(self):
         log, _ = self.trace('import pathlib\nfor p in ("a/opened.jsonl", "b/big.log"):\n'
                             '    pathlib.Path("research", p).read_bytes()')

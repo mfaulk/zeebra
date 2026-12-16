@@ -9,7 +9,7 @@
     tools/records-inventory.py trace LOG -- CMD...      run CMD, append what its Python opens to LOG
 
 Sizes are blob sizes at HEAD (`git ls-tree -l`). Readers come from two sources, because either alone
-misses some: a scan of tracked text for `research/<dir>`, including paths split over string pieces
+misses some: a scan of HEAD text for `research/<dir>`, including paths split over string pieces
 (`"research" / "x"`), and a trace of the files Python processes actually open. Rust and shell readers
 are found by the scan only. `docs/research/records-repository.md` says what each column means.
 
@@ -18,6 +18,7 @@ Exit status: 0 done; 2 read or preview failure; `trace` passes on CMD's.
 
 import argparse
 import collections
+import contextlib
 import hashlib
 import os
 import re
@@ -170,7 +171,14 @@ def inventory(root, traces):
     names = {path.split("/")[1] for path, _, _ in files}
     readers = collections.defaultdict(lambda: collections.defaultdict(list))
     named = set()
-    for path, _, size in everything:
+    # Use the blob IDs from the same ls-tree as the records, even in sparse checkouts.
+    with blob_reader(["git", "-C", root]) as batch:
+        scan_readers(batch, everything, names, readers, named)
+    return everything, files, opened, readers, named
+
+
+def scan_readers(batch, everything, names, readers, named):
+    for path, blob, size in everything:
         if not path.endswith(TEXT) and os.path.splitext(path)[1]:
             continue
         # Records quote paths in their provenance fields; that is not a reader.
@@ -179,9 +187,8 @@ def inventory(root, traces):
         if path.endswith(".json") and size > LARGE:
             continue
         try:
-            with open(os.path.join(root, path), encoding="utf-8") as handle:
-                text = handle.read()
-        except (OSError, UnicodeDecodeError):
+            text = b"".join(blob_chunks(batch, blob, size)).decode()
+        except UnicodeDecodeError:
             continue
         if reader_class(path) == "Rust":
             code = [line for line in text.splitlines() if not line.lstrip().startswith(("//", "#"))]
@@ -191,7 +198,6 @@ def inventory(root, traces):
             if name in names and not own:
                 kind = "comment" if comment else reader_class(path)
                 readers[name][kind].append(f"{path}:{number}")
-    return everything, files, opened, readers, named
 
 
 def cell(entries):
@@ -247,21 +253,36 @@ def trace(root, log, command):
         return subprocess.run(command, env=env).returncode
 
 
-def hash_blob(batch, blob, size):
-    """Hash stored bytes in bounded chunks. Git adds a newline after each payload."""
+@contextlib.contextmanager
+def blob_reader(git):
+    with subprocess.Popen(git + ["cat-file", "--batch"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE) as batch:
+        yield batch
+        batch.stdin.close()
+        if batch.wait():
+            raise ValueError("git cat-file failed")
+
+
+def blob_chunks(batch, blob, size):
+    """Read stored bytes in bounded chunks. Git adds a newline after each payload."""
     batch.stdin.write(f"{blob}\n".encode())
     batch.stdin.flush()
     if batch.stdout.readline() != f"{blob} blob {size}\n".encode():
         raise ValueError(f"missing or unexpected blob {blob}")
-    digest = hashlib.sha256()
     while size:
         chunk = batch.stdout.read(min(size, 1024 * 1024))
         if not chunk:
             raise ValueError(f"truncated blob {blob}")
-        digest.update(chunk)
+        yield chunk
         size -= len(chunk)
     if batch.stdout.read(1) != b"\n":
         raise ValueError(f"bad blob terminator for {blob}")
+
+
+def hash_blob(batch, blob, size):
+    digest = hashlib.sha256()
+    for chunk in blob_chunks(batch, blob, size):
+        digest.update(chunk)
     return digest.hexdigest()
 
 
@@ -297,8 +318,7 @@ def preview(files, fate, mirror, commit, directory):
     header = f"# zeebra-records v1\n# commit {commit}\n"
     digests = {}
     manifests = {}
-    with subprocess.Popen(git + ["cat-file", "--batch"], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE) as batch:
+    with blob_reader(git) as batch:
         for name, rows in sorted(groups.items()):
             lines = [header]
             for relative, blob, size in sorted(rows):
@@ -306,9 +326,6 @@ def preview(files, fate, mirror, commit, directory):
                     digests[blob] = hash_blob(batch, blob, size)
                 lines.append(f"{digests[blob]}\t{size}\t{relative}\n")
             manifests[name] = "".join(lines).encode()
-        batch.stdin.close()
-        if batch.wait():
-            raise ValueError("git cat-file failed")
     if directory is not None:
         sys.stdout.buffer.write(manifests[directory])
     else:
@@ -336,11 +353,13 @@ def main():
         if not argv:
             parser.error("trace needs a command")
         return trace(root, options.log, argv)
-    if options.command == "preview":
+    try:
         os.environ["GIT_ALLOW_PROTOCOL"] = ""
         os.environ["GIT_NO_LAZY_FETCH"] = "1"
         os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"
-    everything, files, opened, readers, named = inventory(root, options.trace)
+        everything, files, opened, readers, named = inventory(root, options.trace)
+    except (ValueError, OSError) as error:
+        parser.error(f"READ FAILED: {error}")
     fate = dispositions(files, opened, named)
     if options.command == "preview":
         try:
