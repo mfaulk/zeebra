@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ import numpy as np
 from affine import additional, affine_span, certified_union, dropped_leads, restrictions
 from collect import EXTENSIONS, fixtures, parse
 from extension import packed_pivots, products
+from joint import coordinates, joint
 from ks_blocks import resolve
 from minors import classify, determinants, leads, matrix, order
 from multiples import linear_pairs, span
@@ -78,10 +80,43 @@ class Census(unittest.TestCase):
             rank_sum += len(terms)
             expected.update((indices[i], e) for i, e in terms)
         self.assertGreater(rank_sum, len(expected))
-        total, witnessed, gap = linear_pairs(binary, data, 3)
+        total, witnessed, extra = linear_pairs(binary, data, 3)
         self.assertEqual((total, witnessed), (rank_sum, expected))
-        self.assertGreater(gap, 0)
-        self.assertLess(len(witnessed) + gap, total)
+        # Expand the two-column minors directly and stack all allowed
+        # triples before elimination. Include 1, x and every y multiplier.
+        rows = []
+        lm = leads(system)
+        for triple in combinations(range(9), 3):
+            if len({i % 3 for i in triple}) == 3:
+                continue
+            for factor in range(5):
+                row = Counter()
+                for j, i in enumerate(triple):
+                    u, v = triple[:j] + triple[j+1:]
+                    a, b = 1 + u % 3, 1 + v % 3
+                    for c, variables in [(v-u, (a, b)), (v*v % 31 + 1, (a,)),
+                                         (-(u*u % 31 + 1), (b,))]:
+                        e = tuple(lm[i][k] + variables.count(k) + (k == factor)
+                                  for k in range(4))
+                        row[i, e] += (-1)**j * c
+                rows.append(row)
+        terms = sorted(set().union(*rows), key=lambda q: (order(q[1]), q[0]), reverse=True)
+        stream = bytes(row[t] % 31 for t in terms for row in rows)
+        ids = subprocess.check_output([binary, str(len(rows))], input=stream)
+        self.assertEqual(witnessed | extra, {terms[int(i)] for i in ids.split()})
+
+    def test_joint_after_local_full_rank(self):
+        # All three blocks pivot in the same column and are already full.
+        # The second column cancels, the third and fourth expose new leads.
+        terms = [(0, (i,)) for i in reversed(range(4))]
+        with tempfile.TemporaryDirectory() as tmp:
+            blocks = []
+            for j, row in enumerate([[2, 4, 0, 1], [3, 6, 1, 2], [1, 2, 0, 0]]):
+                path = Path(tmp) / str(j)
+                ids = subprocess.check_output([binary, '1', path], input=bytes(row))
+                self.assertEqual(ids.split(), [b'0'])
+                blocks.append((terms, [0], coordinates(path, 4, [0])))
+            self.assertEqual(joint(binary, blocks), (3, {terms[0]}, set(terms[2:])))
 
     def test_affine_dropped_lead(self):
         # For xy+1, xz+1, x(y+z)+1 the signed cofactors are -y, z, y-z.
