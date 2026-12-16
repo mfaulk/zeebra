@@ -1,0 +1,91 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 1778,
+  "agent": "agent-acd215e92937a4733@research/2160-stage",
+  "job": "m44-g-k14-denominator"
+ },
+ "arms": [
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "lex",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1440",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--stages",
+    "--conversion",
+    "classical",
+    "--dependence-workers",
+    "{workers}"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-2160/target/release/examples/m34_matrix",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 7e10f19d | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   },
+   "commit": "7e10f19d",
+   "contract": "T-GB-conv",
+   "library": "zeebra",
+   "name": "main-noceil-team",
+   "sha256": "1ce0fd33b4f6307bee7b19b6f2f1ec6dfeba4a5f15d4d3eb567977eaedf62e15",
+   "workers": [
+    8
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/97ddaf561c16/inputs/wide64__conv-katsura-14/record/record.json",
+     "sha256": "a273d3a93e2a8a74748c47f0036e62eaf45c30620f86339b537264bfc033807f"
+    }
+   },
+   "name": "wide64/conv-katsura-14",
+   "params": {
+    "id": "conv-katsura-14@wide64"
+   }
+  }
+ ],
+ "run": {
+  "cpus": "8-39",
+  "interleave": "rotate",
+  "limits": {
+   "aggregate_wall_seconds": 4800,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "memory_max_bytes": 180388626432,
+   "output_bytes": 1073741824,
+   "rss_bytes": 171798691840,
+   "wall_seconds": 1500
+  },
+  "mode_wait_seconds": 600,
+  "placement": "whole-ccd",
+  "repetitions": 2,
+  "retries": 0,
+  "seeds": [
+   0
+  ],
+  "workers": [
+   8
+  ]
+ }
+}
