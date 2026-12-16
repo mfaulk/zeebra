@@ -325,14 +325,21 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(19411);
         for order in ORDERS {
             for len in [0, 1, 2, 30, 120] {
-                let terms: Vec<(Monomial<3>, u64)> =
-                    distinct(sample(&mut rng, len)).into_iter().zip(0..).collect();
+                let terms: Vec<(Monomial<3>, u64)> = distinct(sample(&mut rng, len))
+                    .into_iter()
+                    .zip(0..)
+                    .collect();
                 let mut expected = terms.clone();
                 sort_terms_descending(&mut expected, order);
                 let mut keyed = terms.clone();
                 let took = sort_terms_descending_keyed(&mut keyed, order);
                 assert_eq!(took, order != MonomialOrder::Lexicographic);
-                assert_eq!(keyed, if took { expected } else { terms }, "{}", order.name());
+                assert_eq!(
+                    keyed,
+                    if took { expected } else { terms },
+                    "{}",
+                    order.name()
+                );
             }
         }
     }
