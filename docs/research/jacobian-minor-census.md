@@ -11,7 +11,8 @@ of individual KS signatures remains open.
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
 The dense multiplier calculation uses `8caec5cb` and the restricted maps use `00616ea5`.
 The KS upper bounds use `fc1f5da0` with the affine check at `045c084c`
-and verified solution constraints at `82d4ac35`.
+and verified solution constraints at `82d4ac35`. The two-group kernel
+check extends through the highest queries at `ab0099c3`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
@@ -593,7 +594,7 @@ gives the same set of 94,479 leading terms.
 For seed 1 over GF(31), the x Jacobian has five augmented columns and
 14 equations. Each of the C(14, 6) = 3,003 cofactor rows contributes
 one constant copy and ten copies multiplied by individual y variables.
-The resulting 33,033 rows exceed the helper’s 32,000-row limit.
+The resulting 33,033 rows exceed the 32,000-row limit for multiples.
 Eliminate the constant rows once. Each copy has the same rank of
 3,003 because multiplication by a fixed variable preserves module order
 and all linear dependencies. Shift the column names and reuse the same
@@ -643,6 +644,8 @@ test stays below 20%.
 | m6-n8-k5-r3 seed 2 | 3.02% | 3.84% |
 | m8-n6-k5-r3 seed 1 | 6.41% | 17.52% |
 | m7-n7-k4-r4 seed 1 | 41.42% | 41.42% |
+| m7-n7-k4-r5 seed 1 | 34.75% | 40.28% |
+| m8-n8-k4-r6 seed 1 | 46.41% | 51.98% |
 
 On the five-column input, even determinants using four or five groups
 cannot bring the bounded share to 5%. On m7-n7-k4-r4 seed 1 the
@@ -668,8 +671,11 @@ the required degree. Its entries are the coefficients after applying
 the linear matrix. Visit these columns in **ascending** shifted module
 order. A column dependent on earlier columns gives a kernel vector
 with precisely that leading term. An independent column rules it out.
-Columns beyond the last query cannot affect the answers. The replay
-keeps all signatures at or above the full y threshold conservatively.
+Columns beyond the last query cannot affect the answers. Output rows
+untouched by every column through that query are zero on the prefix,
+so omit them. For the two-group inputs this lets the linear check reach
+all queries, including shifted y degrees six and seven. Wider inputs
+retain candidates at or above the full y threshold in this pass.
 
 For k x variables and working degree D, a direct x-side witness has
 shifted x degree at most 1 + D − (k+3). The cofactor already costs
@@ -696,6 +702,21 @@ therefore uses one block and includes **all** earlier columns, even those
 that failed the first test as leading terms. Its height for t ordinary y
 variables is (k+1) C(t+q, q). Above q retain the first pass’s decision.
 A surviving vector need not belong to the bounded cofactor span.
+
+### What changes on the two-group inputs?
+
+On m7-n7-k4-r5 seed 1, testing the linear part through degree seven
+excludes 41 of the earlier 1,950 candidates. Extending the affine
+check from shifted y degree five to six excludes another 41. This
+leaves **1,868 candidates carrying 40.28% of products**, down from
+40.70%. The degree-six affine matrix uses 40,040 coefficient rows
+and 14 evaluation rows across 42,042 columns.
+
+On m8-n8-k4-r6 seed 1 the linear check excludes 110 of 5,672 candidates.
+The ceiling falls from 52.10% to **51.98%**. For example, the degree-seven
+histogram (3, 4) has 35,280 possible output rows. Only 25,505 are touched
+through the last query, which is column 30,952 counting from one.
+The affine check still stops at shifted y degree five on this input.
 
 ### Why must cofactors vanish at a solution?
 
