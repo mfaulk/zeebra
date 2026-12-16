@@ -48,3 +48,27 @@ shipping) with medians. A loaded shared host, no CCD reservation: development fi
 nothing.
 
 **Basis digests.** Identical between the arms on every row, or the rule is wrong.
+
+## 1a. Amendment: rule v2, declared before any `mq-random` outcome was read
+
+The v1 rule above **refused the development row**. MQ10's terms fill 0.147 of their monomials, not
+the quarter v1 assumed: a third of the drawn terms are constants and a third linear, and those
+merge. Every `mq-random` row reads 0.139–0.200, Katsura-10/11 0.136/0.125 and Cyclic-8 0.161 (§3),
+so density alone cannot separate MQ from Katsura. Under v1 the switch therefore changed nothing on
+any `mq-random` row, and no count of the mechanism on one has been read. It admitted
+`mq-full-10-s1` and `mq-full-11-s1`, whose counts were read under v1 (§3).
+
+**Rule v2** (frozen here; this is what ships):
+
+1. the order is grevlex;
+2. **every** nonzero generator has total degree exactly 2 (Katsura's linear generator, and Cyclic,
+   Eco, Noon and Reimer's higher degrees, refuse);
+3. nonzero generators ≥ appearing variables;
+4. terms ≥ 1/10 of the monomials of degree ≤ 2, one set per generator (planted MQ, at 0.04–0.09,
+   refuses).
+
+**Held-out MQ rows under v2:** `mq-random-10-s2`, `mq-random-10-s3`, `mq-random-10-s4`,
+`mq-random-11-s1`, `mq-random-11-s2`, plus `mq-full-10-s1` and `mq-full-11-s1` (read under v1).
+`mq-random-12-s1` is dropped: it is the unit ideal (a constant generator; basis `{1}`, zero
+products), so it measures nothing. `mq-random-10-s4` has one linear generator, so v2 is expected
+to refuse it; it is kept and reported. Controls are unchanged.
