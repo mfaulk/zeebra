@@ -186,6 +186,10 @@ name = "poly_vs_arkworks"
 test = true
 
 [[example]]
+name = "ntt_layout"
+test = true
+
+[[example]]
 name = "f4_matrix_files"
 test = true
 
