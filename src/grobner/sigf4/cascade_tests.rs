@@ -437,6 +437,8 @@ impl<F: FiniteField> Synthetic<F> {
             watch: None,
             fixed_bytes: 0,
             band: false,
+            promote: None,
+            promote_capacity: 0,
             adversary,
         };
         let report = ConcurrentJob::run(job).expect("no budget is set");
@@ -520,6 +522,8 @@ impl<F: FiniteField + Send + Sync> Synthetic<F> {
             watch: None,
             fixed_bytes: 0,
             band,
+            promote: None,
+            promote_capacity: 0,
             adversary,
         };
         let report = ConcurrentJob::run(job)?;

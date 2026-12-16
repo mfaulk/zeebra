@@ -944,7 +944,7 @@ const PINNED_TRACES: [u64; 12] = [
 ];
 
 /// Dense planted quadratics in `N` variables, `2N` equations: #945's family, small.
-fn dense_quadratics<const N: usize, F: FiniteField>(
+pub(super) fn dense_quadratics<const N: usize, F: FiniteField>(
     seed: u64,
 ) -> Vec<MultivariatePolynomial<N, F>> {
     use rand::{rngs::StdRng, Rng, SeedableRng};
@@ -2158,7 +2158,8 @@ fn test_the_band_stays_out_of_what_it_does_not_cover() {
 /// Chandrasekhar's H-equation collocated at `N` nodes with albedo 51/50, the panel's
 /// `gen-chandrasekhar-h` family (`tools/m34_public_corpus.py`):
 /// `2N H_i - c H_i sum_j i/(i+j) H_j - 2N`.
-fn chandrasekhar_h<const N: usize, F: FiniteField>() -> Vec<MultivariatePolynomial<N, F>> {
+pub(super) fn chandrasekhar_h<const N: usize, F: FiniteField>() -> Vec<MultivariatePolynomial<N, F>>
+{
     let albedo = F::new(51) * F::new(50).inverse();
     let nodes = F::new(2 * N as u64);
     (0..N)
