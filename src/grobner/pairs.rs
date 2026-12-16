@@ -1217,6 +1217,9 @@ impl<const N: usize> PairQueue<N> {
         let mut accepted: Vec<usize> = Vec::new();
         // B is finished and M only reads accepted indices. Apply F on insertion while
         // keeping even the coprime indices in D as witnesses for later candidates.
+        // A failed divisibility test on a sparse lead often fails at the same variable
+        // on the next candidate. Keep that coordinate as a hint for this update.
+        let mut witness = if N > 32 { vec![0; added] } else { Vec::new() };
         let mut inserted = 0;
         let (mut tests, mut formed) = (0usize, 0usize);
         for existing in 0..added {
@@ -1247,7 +1250,21 @@ impl<const N: usize> PairQueue<N> {
             // slower and an eight-worker run 15% slower (#1867).
             let mut blocks = |other: usize| {
                 tests += 1;
-                divides(&leads[other], &lcm)
+                let a = leads[other].exponents();
+                let b = lcm.exponents();
+                if N <= 32 {
+                    // A branchless reduction lets LLVM compare short leads in parallel.
+                    return a.iter().zip(b).fold(true, |ok, (x, y)| ok & (x <= y));
+                }
+                let i = witness[other];
+                if a[i] > b[i] {
+                    return false;
+                }
+                if let Some(i) = a.iter().zip(b).position(|(x, y)| x > y) {
+                    witness[other] = i;
+                    return false;
+                }
+                true
             };
             let mut blocked = false;
             for other in (existing + 1)..added {
