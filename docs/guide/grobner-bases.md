@@ -399,6 +399,11 @@ On each call:
 - **Failed write.** The run stops with `ResumableError::Write`, which carries the checkpoint it
   could not write. It does not continue unprotected.
 
+Give each active computation its own checkpoint path. F4, Wiedemann and resultant
+writes use separate temporary files even when threads share a process. The last
+rename wins if writers target the same path, and a finished run can remove it.
+On Unix the writer also syncs the containing directory after the rename.
+
 The test suite kills a child process with SIGKILL at three points and checks that the resumed
 basis and counters equal the uninterrupted run's.
 

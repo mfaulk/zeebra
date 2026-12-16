@@ -487,6 +487,45 @@ fn scratch(name: &str) -> PathBuf {
     directory
 }
 
+#[test]
+fn test_atomic_write_leaves_existing_temporary_paths_alone() {
+    let directory = scratch("existing-temp");
+    let path = directory.join("basis");
+    let occupied = directory.join(format!("basis.tmp-{}", std::process::id()));
+    std::fs::write(&occupied, b"another writer").unwrap();
+
+    super::write_bytes_atomic(&path, b"new checkpoint").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"new checkpoint");
+    assert_eq!(std::fs::read(&occupied).unwrap(), b"another writer");
+
+    // Force the rename to fail after a successful temporary write.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(super::write_bytes_atomic(&path, b"cannot replace directory").is_err());
+    assert_eq!(std::fs::read(&occupied).unwrap(), b"another writer");
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 2);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn test_concurrent_checkpoint_writes_publish_one_complete_payload() {
+    let directory = scratch("concurrent");
+    let path = directory.join("basis");
+    let start = std::sync::Barrier::new(8);
+    let payloads: Vec<_> = (1..=8u8).map(|i| vec![i; usize::from(i) * 4096]).collect();
+    std::thread::scope(|scope| {
+        for bytes in &payloads {
+            scope.spawn(|| {
+                start.wait();
+                super::write_bytes_atomic(&path, bytes).unwrap();
+            });
+        }
+    });
+    assert!(payloads.contains(&std::fs::read(&path).unwrap()));
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 fn by_batches(path: &Path, every: usize) -> CheckpointSchedule {
     CheckpointSchedule {
         every: None,

@@ -81,8 +81,9 @@ contract for every field in the crate, extension fields included (`Gf13Pow4` is 
 coefficient encoding would need a new trait method on every field. `from_bytes` checks the field
 and `N` before it parses any coefficient. It bounds every length prefix by the bytes left, so a
 corrupt count cannot allocate, and it rejects zero coefficients, unsorted terms, out-of-range or
-unsorted pair keys and trailing bytes. `write_atomic` writes `path.tmp-<pid>`, fsyncs it, renames
-it over `path` and fsyncs the directory.
+unsorted pair keys and trailing bytes. `write_atomic` creates `path.tmp-<pid>` exclusively,
+retrying with a numeric suffix if the name is taken. It fsyncs the file, renames it over
+`path` and, on Unix, fsyncs the parent directory even for a bare filename.
 
 The crate has `serde` but no serde format. The hand-written format adds no dependency. The whole
 module, entry point and reader checks included, is about 800 lines.
