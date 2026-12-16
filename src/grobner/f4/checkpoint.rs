@@ -519,24 +519,45 @@ impl<const N: usize, F: FiniteField> F4Checkpoint<N, F> {
 
 /// Replace `path` by `bytes`: a temporary file beside it, fsync, rename, fsync of the directory.
 pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(format!(".tmp-{}", std::process::id()));
-    let temporary = std::path::PathBuf::from(temporary);
+    // A killed process can leave a file behind, and threads share a PID.
+    // Only clean up a path that this call created and has not yet renamed.
+    let mut base = path.as_os_str().to_owned();
+    base.push(format!(".tmp-{}", std::process::id()));
+    let mut temporary = PathBuf::from(&base);
+    let mut retry = 0_u64;
+    let mut file = loop {
+        match File::create_new(&temporary) {
+            Ok(file) => break file,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                retry += 1;
+                let mut name = base.clone();
+                name.push(format!("-{retry}"));
+                temporary = PathBuf::from(name);
+            }
+            Err(error) => return Err(error),
+        }
+    };
     let written = (|| {
-        let mut file = File::create(&temporary)?;
         file.write_all(bytes)?;
         file.sync_all()?;
-        fs::rename(&temporary, path)?;
-        // The rename is durable only once the directory entry is.
-        if let Some(directory) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            File::open(directory)?.sync_all()?;
-        }
-        Ok(())
+        drop(file);
+        fs::rename(&temporary, path)
     })();
-    if written.is_err() {
+    if let Err(error) = written {
         let _ = fs::remove_file(&temporary);
+        return Err(error);
     }
-    written
+
+    // A bare filename has an empty parent. Its directory entry also needs syncing.
+    #[cfg(unix)]
+    {
+        let directory = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        File::open(directory)?.sync_all()?;
+    }
+    Ok(())
 }
 
 /// Why a checkpoint could not be read or resumed.
