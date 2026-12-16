@@ -7,6 +7,7 @@ A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
+The dense multiplier calculation uses `8caec5cb`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
@@ -456,6 +457,35 @@ against the same bound. Reverse the roles for the y Jacobian. The two
 sets of shifted pivots are disjoint on both inputs, so the union of
 their echelon bases has distinct leading terms. The analysis stops if
 that condition fails, since joint elimination would then be necessary.
+
+### Do polynomial multipliers explain more dense zeros?
+
+The [dense replay](../../research/1987-minors/dense.md) finds **no
+additional matches** on three GF(31) inputs. The full-degree screen
+already captures every recorded zero signature in the span through
+the working degree on these inputs. The ranks below include both
+Jacobians and all mixed multipliers within that bound.
+
+| Input | Working degree | Rank | Hits / zeros | Product share |
+|---|---:|---:|---:|---:|
+| Homogeneous 5×5 | 9 | 2,846 | 56 / 181 | 14.87% |
+| Affine 5×5 | 11 | 37,508 | 240 / 689 | 31.14% |
+| Homogeneous 6×6 | 11 | 65,408 | 240 / 828 | 15.38% |
+
+For homogeneous inputs, multipliers of different degrees have disjoint
+module support. Eliminate each exact degree separately. For affine
+5×5, use the padded multipliers above through degree three. In each
+orientation, before multiplication in the differentiated block, the
+cumulative ranks are 120, 450, 1,110 and 2,254. Keeping only the top
+parts of the augmented matrix and eliminating by exact multiplier
+degree gives ranks 120, 330, 660 and 1,144. These account for every
+rank increase, so cancellation exposes no additional lower pivots.
+
+The replay checks that the two orientations have disjoint leading
+terms and that every earlier hit is present. On affine 5×5 all 240
+matches occur at degree eight. The 45 zeros at degrees nine through
+eleven still have no witness. Higher nominal bounds and the larger
+affine inputs remain outside this comparison.
 
 ### Linear multiples on m7-n7-k4-r4
 

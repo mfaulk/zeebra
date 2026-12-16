@@ -15,6 +15,7 @@ import numpy as np
 from affine import additional, affine_span, certified_union, dropped_leads, restrictions
 from all_columns import all_columns
 from collect import EXTENSIONS, fixtures, parse
+from dense import dense
 from extension import packed_pivots, products
 from joint import coordinates, joint
 from joint_triples import combined
@@ -27,6 +28,40 @@ from triples import triples
 
 
 class Census(unittest.TestCase):
+    def test_homogeneous_multiplier_degrees_against_padded_basis(self):
+        data = load('5x5-h')
+        lm = leads(data['system'])
+        for left in (True, False):
+            a, y = matrix(data, left, False)
+            # An unused variable set to one pads every multiplier to
+            # degree two. This eliminates all three degrees at once.
+            padded = np.pad(a, ((0, 0), (0, 0), (0, 1)))
+            expected = multiples(binary, padded, y, lm, 2)
+            got, ranks = span(binary, data, left, 9, affine=False)
+            self.assertEqual(sum(ranks), len(expected))
+            x = set(range(data['n'])) - set(y)
+            pure = {(i, e) for i, e in got if sum(e[v] for v in x) == 1}
+            self.assertEqual(pure, expected)
+            self.assertTrue(all(sum(e) == bound for (_, e), bound in got.items()))
+
+    def test_dense_affine_rank_increments_from_top_parts(self):
+        data = load('5x5-a')
+        lm = leads(data['system'])
+        for left in (True, False):
+            # Keep the augmented column but discard all constant terms
+            # in the coefficient matrix. Each degree now stands alone.
+            a, y = matrix(data, left, True)
+            ranks = [len(multiples(binary, a, y, lm, d)) for d in range(4)]
+            self.assertEqual(ranks, [120, 330, 660, 1144])
+
+    def test_dense_census_preserves_baseline(self):
+        name = '5x5-h'
+        data = load(name)
+        _, _, _, drops, rows = dense(binary, name, data)
+        self.assertEqual(drops, 0)
+        self.assertEqual(sum(row['previous'] for row in rows.values()), 56)
+        self.assertEqual(sum(row['zeros'] for row in rows.values()), len(data['zeros']))
+
     def test_affine_multiples_against_direct_expansion(self):
         # Expand all 2x2 determinants directly, then multiply in all
         # three variables together. The probe separates the two blocks.
