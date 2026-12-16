@@ -18,6 +18,8 @@ python3 -B "$D/multiples.py" "$T/pivot" >"$T/multiples.md"
 diff -u "$D/multiples.md" "$T/multiples.md"
 VECLIB_MAXIMUM_THREADS=1 python3 -B "$D/all_columns.py" "$T/pivot" >"$T/all-columns.md"
 diff -u "$D/all-columns.md" "$T/all-columns.md"
+VECLIB_MAXIMUM_THREADS=1 python3 -B "$D/triples.py" "$T/pivot" >"$T/triples.md"
+diff -u "$D/triples.md" "$T/triples.md"
 ```
 
 The full-degree replay processes one histogram at a time. Its largest
@@ -56,6 +58,12 @@ coordinate path. The first q² bytes on standard input are the multiplication
 table in row-major order. Columns follow in the same one-byte representation.
 The projection also uses table products and XOR. These two full traces are
 the slowest part of the replay.
+
+The [five-column table](triples.md) replays just m6-n8-k5-r3 seed 2.
+Run the last two commands after building the helper to reproduce it
+separately. The ten triples run sequentially with the same per-pass disk
+budget as the all-column table. Only the pivot sets are kept between
+passes to bound the joint rank and deduplicate matches.
 
 To regenerate inputs and traces as well, use the probe revision from the note.
 The temporary copy receives one logging hook and an example with the #1850 generators.

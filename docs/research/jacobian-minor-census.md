@@ -11,6 +11,7 @@ The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
 The constant span across all three columns uses `590cc304`.
+The five-column triple calculation uses `5c483da0`.
 The joint rank check introduced at `287ac002` also runs at `65e25817`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only), with affine
 elimination on pairs at `73061eeb` and all three columns at `a3984781`.
@@ -378,6 +379,31 @@ These are constant combinations and multiples of their leading terms.
 The [binary extension results](#binary-extension-fields) use the same
 constant span. Cancellations between polynomial multiples across all
 three groups and the other large inputs remain open.
+
+### What do triples explain on a five-column input?
+
+On m6-n8-k5-r3 seed 2 over GF(31), the full-degree screen and all ten
+pairs had zero hits. Testing [all ten triples](../../research/1987-minors/triples.md)
+finds **625 of 4,619 zeros**, accounting for **20,202,803 of 1,897,971,608
+products (1.06%)**. The 505 matches at degree five account for 19,723,955
+products. The remaining 120 are at degree six. Degrees seven and eight
+account for over 80% of the products and have no matches in this read.
+
+Each triple keeps 18 of the 30 equations. Restrict the histogram counts
+of the other two kernel columns to zero, keeping the original variable
+order and generator indices. The 31,824 cofactor rows per triple have
+rank 16,563 after joint elimination within that triple. The ten spans
+give 147,216 distinct leading terms, including 50,496 below degree eight.
+Count each zero at most once across the union.
+
+The ranks sum to 165,630. Of the 18,414 repeated leading terms, 14,760
+have independent witnesses in the shared pairs. Each pair has rank 738
+and appears in three triples. Its second and third appearances each
+repeat those 738 pivots, and distinct pairs have disjoint pivot sets.
+The remaining 3,654 repeats leave the joint rank between **147,216 and
+150,870**. Cancellations across triples and cofactors spanning four or
+five kernel columns could expose further leads. The product share is
+therefore a lower bound.
 
 ## What changes when the cofactors have polynomial multipliers?
 

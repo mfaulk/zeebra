@@ -21,6 +21,7 @@ from ks_blocks import resolve
 from minors import classify, determinants, leads, matrix, order, pivots
 from multiples import linear_pairs, span
 from report import counts
+from triples import triples
 
 
 class Census(unittest.TestCase):
@@ -89,6 +90,34 @@ class Census(unittest.TestCase):
         system[0].append([1, [0, 0, 0, 0, 1, 0, 0, 0, 0]])
         with self.assertRaisesRegex(ValueError, 'spans kernel columns'):
             all_columns(binary, data, 3)
+
+    def test_five_column_triples_against_direct_elimination(self):
+        # With k=1 every cofactor uses three equations, hence at most
+        # three kernel columns. An unsplit run gives the actual joint rank.
+        rng = np.random.default_rng(1987)
+        system = []
+        for i in range(10):
+            equation = []
+            for x in (1, 0):
+                for v in (i % 5, 5):
+                    e = [x] + [int(j == v) for j in range(5)]
+                    equation.append([int(rng.integers(1, 31)), e])
+            system.append(equation)
+        data = dict(n=6, k=1, system=system)
+        a, y = matrix(data, True, True, homogenize=True)
+        lm = leads(system)
+        ranks, terms, gap = triples(binary, data, 5)
+        expected = set()
+        for piece, rank in zip(combinations(range(5), 3), ranks, strict=True):
+            indices = [i for i in range(10) if i % 5 in piece]
+            local = pivots(binary, a[:, indices], y, [lm[i] for i in indices])
+            self.assertEqual(rank, len(local))
+            expected.update((indices[i], e) for i, e in local)
+        self.assertEqual(terms, expected)
+        full = pivots(binary, a, y, lm)
+        self.assertTrue(terms <= full)
+        self.assertLessEqual(len(full), len(terms) + gap)
+        self.assertLess(len(terms) + gap, sum(ranks))
 
     def test_binary_histograms_against_unsplit_elimination(self):
         # The unsplit reference uses one homogenizer, the packed Python
