@@ -692,6 +692,16 @@ fn test_sparse_symbolic_keeps_the_basis_and_the_counters() {
         let ((on, on_stats), (off, off_stats)) = (with(true), with(false));
         assert_eq!(on, off, "{name}");
         assert_eq!(on_stats, off_stats, "{name}");
+        // Under a parallel closure the sparse closure takes the batches it serves.
+        let mut options = F4Options::conventional();
+        options.parallel.symbolic = crate::grobner::ParallelSymbolic::Auto { max_workers: 4 };
+        options.reduction.sparse_symbolic = true;
+        let (team, team_stats) = f4_with_options(system, order, &options).expect("within limits");
+        assert_eq!(team, off, "{name}, parallel closure");
+        assert_eq!(
+            team_stats.common, off_stats.common,
+            "{name}, parallel closure"
+        );
     }
 
     fn monomial<const W: usize>(pairs: &[(usize, u32)]) -> Monomial<W> {

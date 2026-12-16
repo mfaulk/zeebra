@@ -622,8 +622,9 @@ pub struct F4Reduction {
     /// their products and the interner's keys as support lists of at most eight variables, and
     /// writes full-width monomials only for the columns and rows it returns. A batch with a wider
     /// monomial reruns on the full-width closure. The same rows, columns and counters, so the same
-    /// basis; off at every preset until a read against M44's frozen baseline (#2145). The parallel
-    /// closure ([`F4Parallel::symbolic`](crate::grobner::F4Parallel)) does not read it.
+    /// basis; off at every preset until a read against M44's frozen baseline (#2145). Where it
+    /// serves, it takes the batch from the parallel closure
+    /// ([`F4Parallel::symbolic`](crate::grobner::F4Parallel)), which it outruns.
     pub sparse_symbolic: bool,
 }
 
