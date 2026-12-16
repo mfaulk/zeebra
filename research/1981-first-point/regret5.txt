@@ -1,0 +1,48 @@
+air chain 1 | complete | 1926.78 | 1953.71 | point | complete=1926.76:Found
+air chain 1 | orchestrated | 154.94 | 155.50 | point | propagation=155.10:Found
+air chain 1 | ratio | 0.080 | 0.080
+air chain 2 | complete | 9492.35 | 9555.11 | point | complete=9492.30:Found
+air chain 2 | orchestrated | 502.03 | 504.18 | point | propagation=503.58:Found
+air chain 2 | ratio | 0.053 | 0.053
+mq gf31 n8 planted | complete | 2.64 | 2.71 | point | complete=2.71:Found
+mq gf31 n8 planted | orchestrated | 2.59 | 2.65 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=2.60:Found
+mq gf31 n8 planted | ratio | 0.981 | 0.978
+mq gf31 n10 planted | complete | 7.21 | 7.26 | point | complete=7.26:Found
+mq gf31 n10 planted | orchestrated | 7.22 | 7.28 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=7.22:Found
+mq gf31 n10 planted | ratio | 1.002 | 1.002
+mq gf31 n10 unplanted | complete | 5.24 | 5.32 | NoneCertified(Inconsistent) | complete=5.24:NoneCertified(Inconsistent)
+mq gf31 n10 unplanted | orchestrated | 5.31 | 5.39 | NoneCertified(Inconsistent) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=5.44:NoneCertified(Inconsistent)
+mq gf31 n10 unplanted | ratio | 1.014 | 1.014
+mq gf31 n14 planted | complete | 65.28 | 67.35 | point | complete=67.41:Found
+mq gf31 n14 planted | orchestrated | 65.74 | 67.33 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=65.74:Found
+mq gf31 n14 planted | ratio | 1.007 | 1.000
+pt-poseidon2-rf2-rp2-s0@koalabear | complete | 510.15 | 517.36 | NoneCertified(NoBaseFieldPoint) | complete=517.36:NoneCertified(NoBaseFieldPoint)
+pt-poseidon2-rf2-rp2-s0@koalabear | orchestrated | 509.68 | 517.18 | NoneCertified(NoBaseFieldPoint) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=509.67:NoneCertified(NoBaseFieldPoint)
+pt-poseidon2-rf2-rp2-s0@koalabear | ratio | 0.999 | 1.000
+pt-poseidon2-rf2-rp2-s1@koalabear | complete | 513.80 | 515.27 | point | complete=515.26:Found
+pt-poseidon2-rf2-rp2-s1@koalabear | orchestrated | 511.75 | 513.57 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=513.57:Found
+pt-poseidon2-rf2-rp2-s1@koalabear | ratio | 0.996 | 0.997
+pt-poseidon2-rf2-rp2-s2@koalabear | complete | 510.28 | 518.05 | NoneCertified(NoBaseFieldPoint) | complete=522.23:NoneCertified(NoBaseFieldPoint)
+pt-poseidon2-rf2-rp2-s2@koalabear | orchestrated | 515.63 | 521.34 | NoneCertified(NoBaseFieldPoint) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=526.30:NoneCertified(NoBaseFieldPoint)
+pt-poseidon2-rf2-rp2-s2@koalabear | ratio | 1.010 | 1.006
+pt-poseidon2-rf2-rp2-s3@koalabear | complete | 510.61 | 512.29 | NoneCertified(NoBaseFieldPoint) | complete=510.61:NoneCertified(NoBaseFieldPoint)
+pt-poseidon2-rf2-rp2-s3@koalabear | orchestrated | 512.52 | 515.66 | NoneCertified(NoBaseFieldPoint) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=516.56:NoneCertified(NoBaseFieldPoint)
+pt-poseidon2-rf2-rp2-s3@koalabear | ratio | 1.004 | 1.007
+pt-poseidon2-rf2-rp2-s6@koalabear | complete | 512.26 | 515.71 | point | complete=515.71:Found
+pt-poseidon2-rf2-rp2-s6@koalabear | orchestrated | 511.76 | 514.65 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=518.60:Found
+pt-poseidon2-rf2-rp2-s6@koalabear | ratio | 0.999 | 0.998
+pt-poseidon2-rf2-rp2-s7@koalabear | complete | 510.91 | 512.15 | point | complete=517.34:Found
+pt-poseidon2-rf2-rp2-s7@koalabear | orchestrated | 513.72 | 515.30 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=515.30:Found
+pt-poseidon2-rf2-rp2-s7@koalabear | ratio | 1.006 | 1.006
+pt-poseidon2-rf2-rp2-s0@goldilocks | complete | 4507.33 | 4516.33 | point | complete=4516.33:Found
+pt-poseidon2-rf2-rp2-s0@goldilocks | orchestrated | 4521.85 | 4526.65 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=4544.01:Found
+pt-poseidon2-rf2-rp2-s0@goldilocks | ratio | 1.003 | 1.002
+pt-poseidon2-rf2-rp2-s1@goldilocks | complete | 4513.59 | 4518.36 | point | complete=4517.00:Found
+pt-poseidon2-rf2-rp2-s1@goldilocks | orchestrated | 4504.91 | 4515.80 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=4515.80:Found
+pt-poseidon2-rf2-rp2-s1@goldilocks | ratio | 0.998 | 0.999
+pt-poseidon2-rf2-rp2-s2@goldilocks | complete | 4523.98 | 4535.65 | point | complete=4535.65:Found
+pt-poseidon2-rf2-rp2-s2@goldilocks | orchestrated | 4518.94 | 4525.58 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=4525.58:Found
+pt-poseidon2-rf2-rp2-s2@goldilocks | ratio | 0.999 | 0.998
+pt-poseidon2-rf2-rp2-s3@goldilocks | complete | 4521.73 | 4527.40 | point | complete=4532.79:Found
+pt-poseidon2-rf2-rp2-s3@goldilocks | orchestrated | 4531.42 | 4550.29 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=4532.93:Found
+pt-poseidon2-rf2-rp2-s3@goldilocks | ratio | 1.002 | 1.005

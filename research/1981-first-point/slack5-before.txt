@@ -1,0 +1,54 @@
+air chain 1 | complete | 2186.95 | 2311.00 | point | complete=2186.92:Found([PrimeFieldElement32 { value: 0 }, Pr
+air chain 1 | orchestrated | 166.23 | 166.73 | point | propagation=167.17:Found([PrimeFieldElement32 { value: 0 }, 
+air chain 1 | ratio | 0.076 | 0.072
+air chain 1 | 1.00 | 389.51 | 388.514 | Unknown(Budget) | propagation=0.02:Unknown(Budget) projection=0.02:Unknown(Budget) complete=389.47:Unknown(Budget)
+air chain 1 | 4.00 | 389.64 | 385.643 | Unknown(Budget) | propagation=0.08:Unknown(Budget) projection=0.34:Unknown(Budget) complete=389.21:Unknown(Budget)
+air chain 1 | 16.00 | 389.37 | 373.366 | Unknown(Budget) | propagation=0.56:Unknown(Budget) projection=0.50:Unknown(Budget) complete=388.30:Unknown(Budget)
+air chain 1 | 231.10 | 450.37 | 219.271 | Unknown(Budget) | propagation=4.76:Unknown(Budget) projection=4.63:Unknown(Budget) complete=440.97:Unknown(Budget)
+air chain 1 | 1155.50 | 1230.94 | 75.437 | Unknown(Budget) | propagation=24.26:Unknown(Budget) projection=23.29:Unknown(Budget) complete=1183.38:Unknown(Budget)
+air chain 1 | 2079.90 | 2080.51 | 0.608 | Unknown(Budget) | propagation=42.17:Unknown(Budget) projection=73.51:Unknown(Budget) complete=1964.78:Unknown(Budget)
+air chain 2 | complete | 10631.44 | 10700.14 | point | complete=10631.39:Found([PrimeFieldElement32 { value: 0 }, P
+air chain 2 | orchestrated | 512.79 | 521.62 | point | propagation=512.79:Found([PrimeFieldElement32 { value: 0 }, 
+air chain 2 | ratio | 0.048 | 0.049
+air chain 2 | 1.00 | 1467.68 | 1466.675 | Unknown(Budget) | propagation=0.03:Unknown(Budget) projection=0.02:Unknown(Budget) complete=1467.62:Unknown(Budget)
+air chain 2 | 4.00 | 1481.55 | 1477.548 | Unknown(Budget) | propagation=0.09:Unknown(Budget) projection=0.08:Unknown(Budget) complete=1481.38:Unknown(Budget)
+air chain 2 | 16.00 | 1562.79 | 1546.790 | Unknown(Budget) | propagation=0.32:Unknown(Budget) projection=0.56:Unknown(Budget) complete=1561.88:Unknown(Budget)
+air chain 2 | 1070.01 | 1579.49 | 509.474 | Unknown(Budget) | propagation=22.76:Unknown(Budget) projection=21.69:Unknown(Budget) complete=1535.03:Unknown(Budget)
+air chain 2 | 5350.07 | 5595.28 | 245.211 | Unknown(Budget) | propagation=108.04:Unknown(Budget) projection=224.61:Unknown(Budget) complete=5262.61:Unknown(Budget)
+air chain 2 | 9630.13 | 10237.07 | 606.939 | Unknown(Budget) | propagation=192.85:Unknown(Budget) projection=232.49:Unknown(Budget) complete=9811.67:Unknown(Budget)
+mq gf31 n10 planted | complete | 7.75 | 8.09 | point | complete=7.75:Found([PrimeFieldElement32 { value: 26 }, Prim
+mq gf31 n10 planted | orchestrated | 7.96 | 8.38 | point | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=8.37:Found([PrimeFieldElement32 { value: 26 }, Prim
+mq gf31 n10 planted | ratio | 1.027 | 1.036
+mq gf31 n10 planted | 1.00 | 1.84 | 0.841 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=1.84:Unknown(Budget)
+mq gf31 n10 planted | 4.00 | 4.61 | 0.605 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=4.60:Unknown(Budget)
+mq gf31 n10 planted | 16.00 | 7.75 | -8.250 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=7.75:Found([PrimeFieldElement32 { value: 26 }, Prim
+mq gf31 n10 planted | 0.81 | 1.72 | 0.907 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=1.71:Unknown(Budget)
+mq gf31 n10 planted | 4.04 | 5.18 | 1.136 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=5.18:Unknown(Budget)
+mq gf31 n10 planted | 7.28 | 7.46 | 0.180 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=7.46:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@koalabear | complete | 526.11 | 532.67 | NoneCertified(NoBaseFieldPoint) | complete=532.67:NoneCertified(NoBaseFieldPoint)
+pt-poseidon2-rf2-rp2-s0@koalabear | orchestrated | 523.43 | 524.81 | NoneCertified(NoBaseFieldPoint) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=532.53:NoneCertified(NoBaseFieldPoint)
+pt-poseidon2-rf2-rp2-s0@koalabear | ratio | 0.995 | 0.985
+pt-poseidon2-rf2-rp2-s0@koalabear | 1.00 | 1.67 | 0.668 | Unknown(Budget) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=1.66:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@koalabear | 4.00 | 4.69 | 0.687 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=4.68:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@koalabear | 16.00 | 17.19 | 1.193 | Unknown(Budget) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=17.19:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@koalabear | 53.27 | 57.86 | 4.593 | Unknown(Budget) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=57.85:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@koalabear | 266.33 | 287.40 | 21.066 | Unknown(Budget) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=287.39:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@koalabear | 479.40 | 493.41 | 14.009 | Unknown(Budget) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=493.40:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s1@koalabear | complete | 513.06 | 513.65 | point | complete=513.65:Found([PrimeFieldElement32 { value: 38975409
+pt-poseidon2-rf2-rp2-s1@koalabear | orchestrated | 512.60 | 514.87 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=523.75:Found([PrimeFieldElement32 { value: 38975409
+pt-poseidon2-rf2-rp2-s1@koalabear | ratio | 0.999 | 1.002
+pt-poseidon2-rf2-rp2-s1@koalabear | 1.00 | 1.63 | 0.630 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=1.63:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s1@koalabear | 4.00 | 4.07 | 0.074 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=4.07:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s1@koalabear | 16.00 | 17.96 | 1.963 | Unknown(Budget) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=17.95:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s1@koalabear | 51.36 | 58.39 | 7.027 | Unknown(Budget) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=58.38:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s1@koalabear | 256.82 | 259.91 | 3.083 | Unknown(Budget) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=259.90:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s1@koalabear | 462.28 | 472.33 | 10.043 | Unknown(Budget) | propagation=0.01:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=472.32:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@goldilocks | complete | 4549.56 | 4583.16 | point | complete=4614.61:Found([PrimeFieldElement64 { value: 6718487
+pt-poseidon2-rf2-rp2-s0@goldilocks | orchestrated | 4592.97 | 4602.63 | point | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=4602.63:Found([PrimeFieldElement64 { value: 6718487
+pt-poseidon2-rf2-rp2-s0@goldilocks | ratio | 1.010 | 1.004
+pt-poseidon2-rf2-rp2-s0@goldilocks | 1.00 | 7.93 | 6.929 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=7.93:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@goldilocks | 4.00 | 7.24 | 3.244 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=7.24:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@goldilocks | 16.00 | 27.24 | 11.241 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=27.24:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@goldilocks | 458.32 | 485.62 | 27.302 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=485.61:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@goldilocks | 2291.58 | 2309.48 | 17.901 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=2309.47:Unknown(Budget)
+pt-poseidon2-rf2-rp2-s0@goldilocks | 4124.84 | 4148.43 | 23.594 | Unknown(Budget) | propagation=0.00:Unknown(Inapplicable) projection=0.00:Unknown(Inapplicable) complete=4148.43:Unknown(Budget)
