@@ -27,8 +27,8 @@ use crate::{
 pub(super) struct LeadIdealStop {
     enabled: bool,
     /// The signature degree being run, and the new-lead count before its first batch.
-    degree: u64,
-    degree_start: usize,
+    pub(super) degree: u64,
+    pub(super) degree_start: usize,
 }
 
 impl LeadIdealStop {

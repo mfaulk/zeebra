@@ -54,6 +54,9 @@ use crate::{
 #[path = "beat.rs"]
 mod beat;
 
+#[path = "checkpoint.rs"]
+pub(super) mod checkpoint;
+
 #[path = "interreduce.rs"]
 mod columns;
 
@@ -555,6 +558,9 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     team: usize,
     /// Matrix entries built by the batches so far.
     work: u64,
+    /// #1228: the batches a resumed run's checkpoint had reduced, so the one-batch rule of the
+    /// wall budget counts this call's batches.
+    resumed_batches: usize,
 }
 
 type QueueKey = u64;
@@ -605,7 +611,6 @@ pub(super) fn run_to<const N: usize, F: FiniteField>(
 
 /// [`run_to`] with the column-space interreduction's rows left as they are under `as_columns`
 /// (#1342). Every other route returns polynomials whatever the flag.
-#[cfg_attr(not(feature = "research-sigf4"), allow(unused_variables))]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_as<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
@@ -615,7 +620,27 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     exported: Option<&mut Option<Exported<N, F>>>,
     as_columns: bool,
     cancel: Option<&dyn Fn() -> bool>,
+    observer: Option<&mut dyn super::SignatureBatchObserver>,
+) -> Result<Output<N, F>, SigF4Error> {
+    run_session(
+        generators, order, options, stats, exported, as_columns, cancel, observer, None,
+    )
+}
+
+/// [`run_as`] under a checkpoint session (#1228): `Some` to resume from its checkpoint and to
+/// capture one at a stop. `None` on every other entry point, where a branch per batch is its cost.
+#[cfg_attr(not(feature = "research-sigf4"), allow(unused_variables))]
+#[allow(clippy::too_many_arguments)]
+fn run_session<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &SigF4Options,
+    stats: &mut SigF4Statistics,
+    exported: Option<&mut Option<Exported<N, F>>>,
+    as_columns: bool,
+    cancel: Option<&dyn Fn() -> bool>,
     mut observer: Option<&mut dyn super::SignatureBatchObserver>,
+    mut session: Option<&mut checkpoint::Session<'_, N, F>>,
 ) -> Result<Output<N, F>, SigF4Error> {
     let started = Instant::now();
     graded(order)?;
@@ -687,6 +712,7 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         live_watch: live_watch(options),
         team: team_for(options, 0),
         work: 0,
+        resumed_batches: 0,
     };
     for i in 0..engine.inputs.len() {
         let sig = Signature::new(engine.inputs[i][0].0, i as u32);
@@ -701,6 +727,9 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     let mut stop = lead_ideal::LeadIdealStop::new(order, options.lead_ideal_stop);
     let mut early = None;
     let mut coprime = coprime_stop::CoprimeStop::new(options.coprime_stop);
+    if let Some(session) = session.as_deref_mut() {
+        session.restore(&mut engine, &mut stop, &mut coprime);
+    }
     #[cfg(feature = "research-sigf4")]
     let mut carried: Option<(u64, Vec<MultivariatePolynomial<N, F>>)> = None;
     #[cfg(feature = "research-sigf4")]
@@ -711,13 +740,19 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
     while let Some(key) = engine.queue.keys().next().copied() {
         // Position-over-term orders the queue by generator index before signature degree.
         let degree = queue_degree(key);
+        // #1228: a stop on the session's batch limit, a periodic write, and the state a later
+        // stop in this round captures.
+        if let Some(session) = session.as_deref_mut() {
+            session.boundary(&engine, &stop, &coprime)?;
+        }
         if let Some((clock, budget)) = wall {
-            if engine.stats.batches > 0 && clock.elapsed() >= budget {
-                return Err(SigF4Error::Budget(F4Error::TimeBudgetExceeded {
+            if engine.stats.batches > engine.resumed_batches && clock.elapsed() >= budget {
+                let stop = SigF4Error::Budget(F4Error::TimeBudgetExceeded {
                     degree,
                     elapsed_millis: millis(clock.elapsed()),
                     budget_millis: millis(budget),
-                }));
+                });
+                return Err(checkpoint::stopped(&mut session, &engine, stop));
             }
         }
         let resident_stop = if engine.live_watch.is_some() {
@@ -726,16 +761,15 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
             crate::grobner::ResourcePolicy::resident_stop(options.memory_ceiling)
         };
         if let Some(stop) = resident_stop {
-            return Err(SigF4Error::Budget(stop));
+            let stop = SigF4Error::Budget(stop);
+            return Err(checkpoint::stopped(&mut session, &engine, stop));
         }
         // #1505: a pair multiplies a signature by at most a lead, and both have degree at most the
         // highest batch degree so far, so twice that bounds every exponent the batch can create.
         let limit = u64::from(u32::MAX / 2);
         if degree > limit {
-            return Err(SigF4Error::Budget(F4Error::DegreeTooLarge {
-                degree,
-                limit,
-            }));
+            let stop = SigF4Error::Budget(F4Error::DegreeTooLarge { degree, limit });
+            return Err(checkpoint::stopped(&mut session, &engine, stop));
         }
         let entries = engine
             .queue
@@ -761,14 +795,18 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
                 engine.stats.batch_series.push(batch);
             }
             if stop {
-                return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
+                let stop = SigF4Error::Budget(F4Error::StoppedByObserver);
+                return Err(checkpoint::stopped(&mut session, &engine, stop));
             }
-            result?
+            result.map_err(|stop| checkpoint::stopped(&mut session, &engine, stop))?
         } else {
-            engine.batch(entries, None)?
+            engine
+                .batch(entries, None)
+                .map_err(|stop| checkpoint::stopped(&mut session, &engine, stop))?
         };
         if cancel.is_some_and(|stop| stop()) {
-            return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
+            let stop = SigF4Error::Budget(F4Error::StoppedByObserver);
+            return Err(checkpoint::stopped(&mut session, &engine, stop));
         }
         if unit {
             inconsistent = true;
@@ -776,7 +814,8 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         }
         let next = engine.queue.keys().next().copied().map(queue_degree);
         if stop.due(engine.new_leads, next, engine.pending) {
-            early = Some(engine.hand_off(generators, wall, cancel)?);
+            let handed = engine.hand_off(generators, wall, cancel);
+            early = Some(handed.map_err(|stop| checkpoint::stopped(&mut session, &engine, stop))?);
             break;
         }
         // #1538: the basis is complete; interreduction below returns the same reduced basis.
@@ -832,6 +871,11 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
         stats.reduced_basis_elements = reduced.len();
         let reduced = Output::Polynomials(reduced);
         return certified(generators, reduced, order, options, stats, started);
+    }
+
+    // #1228: the state an interreduction stop resumes from.
+    if let Some(session) = session {
+        session.finish_loop(&engine, &stop, &coprime);
     }
 
     // Interreduce from the engine's rows (G2-2); a budget refusal falls back to the polynomial
@@ -1483,7 +1527,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 return Ok(true);
             }
             // The first batch's elements are all enrolled: one batch is always reduced.
-            if let Some(stop) = overdue(self.wall, self.stats.batches, 1, sig.degree()) {
+            let batches = self.stats.batches - self.resumed_batches;
+            if let Some(stop) = overdue(self.wall, batches, 1, sig.degree()) {
                 return Err(stop);
             }
             self.insert(sig, terms)?;

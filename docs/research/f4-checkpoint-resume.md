@@ -1,6 +1,6 @@
-# Checkpoint and resume for F4, the Wiedemann conversion and the resultant route (#1228)
+# Checkpoint and resume for F4, the signature engine, the Wiedemann conversion and the resultant route (#1228)
 
-**Verdict:** pending. The conventional F4, conversion and resultant implementations are recorded. Overhead and signature-engine coverage remain open.
+**Verdict:** pending. The conventional F4, signature-engine, conversion and resultant implementations are recorded. The overhead measurement remains open.
 
 **Measured at:** `4a1de08b`, 2026-11-29, on a 14-core macOS/arm64 laptop (M4 Pro). One worker,
 unpinned, one process at a time; load average 4.3–10.7 from other agents' builds. Default release
@@ -270,10 +270,52 @@ polynomial and assert that no held determinant is taken again, for two kernels, 
 and held and falsified predictions. Files cut at every length or with any byte flipped are refused.
 Each suite kills a child process with SIGKILL and resumes from its file.
 
-## 7. Not done
+## 7. Stage 4: the signature engine
 
-- **The overhead measurement** of §5 on the bench host.
-- **The signature engine**, with signatures, syzygies and its own selection state.
+Nothing in this section was measured. The code is `src/grobner/sigf4/checkpoint.rs`; the engine
+itself gains only hooks.
+
+**API.** `sig_f4_resumable(generators, order, options, max_batches, resume)` and
+`sig_f4_checkpointed(generators, order, options, &CheckpointSchedule)`, with
+`SigF4Checkpoint` and `SigF4ResumableError`. `max_batches` is a parameter, not a `SigF4Options`
+field, so the dispatcher's mirror of the options is untouched. With no session the engine pays one
+branch per selection round.
+
+**State.** What the main loop carries between rounds: each element's signature and terms, the
+queued signatures in queue order with their sources, the syzygy store's signatures by index in
+insertion order, the lead-ideal and coprime stop rules' counters, the 31-bit lane's reuse figures,
+the matrix entries that pick the team, and 75 cumulative counters. The basis indexes (ratio ranks,
+the rewriter's buckets, the lead index) are rebuilt by enrolling the elements in id order, the
+sequence that built them. The store is rebuilt by inserting its signatures in order; they are an
+antichain per index, so each is kept and none dropped, and the earliest-dividing answer is unchanged.
+The monomial table is not saved. Under id-backed terms the elements re-intern their monomials, and
+the cached reducer searches start empty; a fresh search finds the same least-ratio element, so only
+the lead index's query count differs.
+
+**Where it is taken.** At the top of each round the session records the state as lengths: the
+basis's, each queued degree's, plus the round's own entries, the store's signatures and the
+counters. A round only appends elements and pairs and removes its own entries, so any stop inside
+it (a wall check between elements, the basis limit, live bytes, the observer) is captured as that
+round's start and resumes exactly. A batch-limit stop and a periodic write are taken there too.
+Under a wall budget or a memory ceiling the state after the last batch is held through the
+interreduction, so a stop there resumes with an empty queue; without one nothing is held.
+
+**Identity.** The step checkpoints' head under magic `ZBSGCKPT`, a body version, and the order.
+The configuration is `SigF4Options`'s `Debug` text with the limits, the worker count,
+certification and stage measurement cleared: those change no batch. The Monte Carlo zero test is
+refused. The wall budget's one-batch rule counts the call's batches, as F4's does.
+
+**Tests** (`src/grobner/sigf4/checkpoint_tests.rs`). Katsura-4, Cyclic-4 and Eco-5 over GF(13) and
+GF(2³¹ − 1), under grevlex and graded-lex, with the defaults, full terms, and two workers: a stop at
+every batch boundary, through the byte format, resumes to the uninterrupted basis with every carried
+counter equal and every batch's rows equal. Also: a chain of one-batch calls, a zero wall budget, a
+basis-size stop inside a batch, refusals by input, order, configuration, crate version and commit,
+files cut or flipped at every byte, periodic writes, a failed write, and a SIGKILLed child process
+resumed from its file.
+
+## 8. Not done
+
+- **The overhead measurement** of §5 on the bench host, and of §7's per-round record.
 - **The overhead of §6's checkpoints** on a long row, also on the bench host.
 - **The modulus in the F4 checkpoint's identity**, for `RuntimePrimeField` (§6, #1532).
 - **A compact encoding** (§2) if stage 3's overhead measurement calls for one.

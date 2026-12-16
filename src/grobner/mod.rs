@@ -122,10 +122,10 @@ pub use sigf4::{
         SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_TERMS, SIGNATURE_SMALL_TEAM_VARIABLES,
         SIGNATURE_SPARSE_DENSITY, SIGNATURE_SPARSE_MIN_DEGREE, SIGNATURE_TEAM_WORK,
     },
-    sig_f4_monte_carlo, sig_f4_observed,
+    sig_f4_checkpointed, sig_f4_monte_carlo, sig_f4_observed, sig_f4_resumable,
     sketch::{SketchState, SketchStatistics, SketchZeros},
-    SigF4Error, SigF4Options, SigF4Statistics, SignatureAttempt, SignatureBatch,
-    SignatureBatchObserver, SignatureStages, SignatureTuning,
+    SigF4Checkpoint, SigF4Error, SigF4Options, SigF4ResumableError, SigF4Resumed, SigF4Statistics,
+    SignatureAttempt, SignatureBatch, SignatureBatchObserver, SignatureStages, SignatureTuning,
 };
 pub use solve::solve;
 pub use solve_zero_dimensional::{

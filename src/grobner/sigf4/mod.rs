@@ -59,6 +59,9 @@ mod tests;
 
 use std::time::Duration;
 
+pub use engine::checkpoint::{
+    sig_f4_checkpointed, sig_f4_resumable, SigF4Checkpoint, SigF4ResumableError, SigF4Resumed,
+};
 pub use stages::SignatureStages;
 
 #[cfg(any(test, feature = "research-sigf4"))]
