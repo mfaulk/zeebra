@@ -4,7 +4,8 @@ The development A/B for #1303's second box: the signature engine's research inst
 behind no-op recorders (`src/grobner/sigf4/recorder.rs`). Reported in
 [`docs/research/1303-sigf4-recorder.md`](../../docs/research/1303-sigf4-recorder.md).
 
-- **Arms.** A: `3b8d3f4f` (main before the change). B: `bd5442a4` (the change). C: A plus one
+- **Arms.** A: `3b8d3f4f` (main before the change). B: `bd5442a4` (the change, tag
+  `measured/1303-sigf4-recorder`). C: A plus one
   `std::hint::black_box(0u8)` at the top of `engine::run_session`, a layout-only control.
 - **Build.** `cargo build --release -j24 --features external-runners --example m33_qualify`, each arm
   from its own source copy into an empty target directory, `CARGO_INCREMENTAL=0`,
