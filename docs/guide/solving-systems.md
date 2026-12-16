@@ -734,3 +734,42 @@ assert_eq!(points.len(), 2);
 `BooleanQuadraticSystem` takes equations as monomial bitmasks directly, for callers that have no
 field polynomials. The design and the measurements are in
 [`docs/research/gf2-point-solving.md`](../research/gf2-point-solving.md).
+
+## Seeking one point under a wall budget
+
+Use `grobner::first_point` when an inconclusive answer is acceptable. This opt-in
+search checks a witness against every original generator, including after lifting
+a point from an affine projection.
+
+```rust
+use std::time::Duration;
+use rand::{rngs::StdRng, SeedableRng};
+use zeebra::{fields::Zp13, grobner::first_point::{solve, Complete, Options},
+             MultivariatePolynomial};
+
+let system = ["x + y - 3", "x*y - 2"].map(|row|
+    MultivariatePolynomial::<2, Zp13>::parse(row, ["x", "y"]).unwrap());
+let options = Options::new(Duration::from_secs(5));
+let report = solve(&system, &options, &mut StdRng::seed_from_u64(7));
+for attempt in &report.attempts {
+    println!("{} {:?} {:?}", attempt.route, attempt.wall, attempt.outcome);
+}
+match report.outcome {
+    Complete::Found(point) => println!("{:?}", point.point()),
+    Complete::NoneCertified(reason) => println!("No point ({reason:?})"),
+    Complete::Unknown(stop) => println!("Inconclusive ({stop:?})"),
+}
+```
+
+By default propagation runs without forks, then affine elimination limits term
+growth before solving the projected system. Each gets at most 2% of the requested
+time as its target. Set `probe_limit` to zero to go straight to the exact solve.
+Only the exact solve on the original system can certify absence. It uses direct
+lex F4 by default. Set `strategy` to `SolveStrategy::GrevlexF4ThenFglm` for
+conversion. A positive-dimensional system can still return `Unknown`.
+
+The clock is cooperative. A matrix batch, substitution or root extraction can
+finish late. The solver discards late answers and charges the full elapsed time
+against the remaining budget. Use process supervision for a hard deadline.
+Peak memory is unmeasured. For a slice of vectors of generators, `solve_batch`
+returns reports in order with a fresh budget for each system.
