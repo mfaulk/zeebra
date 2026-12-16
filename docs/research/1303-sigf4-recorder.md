@@ -31,7 +31,9 @@ instrument:
 
 The engine calls each hook unconditionally. In a default build the alias is `Off`, its methods are
 empty, and each `ON` constant is `false`, so the optimizer removes the hook and the branch it
-guards. A carry is `Option<Infallible>` there. The eliminate routine of the MQ-12 instantiation
+guards. The measured commit carried an `Option<Infallible>` past the loop; newer rustc reports that as
+an unreachable call, so the merged form keeps the carry inside the route, whose `due` is `false`
+under `Off`. The eliminate routine of the MQ-12 instantiation
 (`Engine<12, BabyBear>::eliminate`) has 4,666 instructions against 4,698 before; `batch` and `claim`
 are the same size.
 

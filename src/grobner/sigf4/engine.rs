@@ -668,7 +668,7 @@ fn run_session<const N: usize, F: FiniteField>(
     if let Some(session) = session.as_deref_mut() {
         session.restore(&mut engine, &mut stop, &mut coprime);
     }
-    let mut carried = None;
+    let mut carried = false;
     let mut carry = <recorder::Carry<N, F> as CarryRoute<N, F>>::new(options);
     if cancel.is_some_and(|stop| stop()) {
         return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
@@ -759,13 +759,13 @@ fn run_session<const N: usize, F: FiniteField>(
             engine.stats.coprime_stop = true;
             break;
         }
-        if let Some(c) = carry.due(&engine, degree, next, generators) {
-            carried = Some(c);
+        if carry.due(&engine, degree, next, generators) {
+            carried = true;
             break;
         }
     }
 
-    if let Some(carried) = carried {
+    if carried {
         let call = recorder::CarryCall {
             generators,
             exported,
@@ -773,7 +773,7 @@ fn run_session<const N: usize, F: FiniteField>(
             cancel,
             started,
         };
-        return <recorder::Carry<N, F> as CarryRoute<N, F>>::finish(carried, engine, call);
+        return carry.conclude(engine, call);
     }
 
     // #1228: the state an interreduction stop resumes from.

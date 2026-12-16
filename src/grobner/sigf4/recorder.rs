@@ -122,7 +122,7 @@ pub(super) trait Knob {
 
 impl Knob for Off {}
 
-/// The arguments [`CarryRoute::finish`] needs beside the engine.
+/// The arguments [`CarryRoute::conclude`] needs beside the engine.
 #[cfg_attr(not(feature = "research-sigf4"), allow(dead_code))]
 pub(super) struct CarryCall<'c, const N: usize, F: FiniteField> {
     pub(super) generators: &'c [MultivariatePolynomial<N, F>],
@@ -134,36 +134,10 @@ pub(super) struct CarryCall<'c, const N: usize, F: FiniteField> {
 
 /// `SignatureResearch::carry`: at its boundary the run stops and a conventional leg finishes it.
 pub(super) trait CarryRoute<const N: usize, F: FiniteField>: Sized {
-    /// What a run that reached the boundary carries to [`Self::finish`].
-    type Carried;
-
     fn new(options: &SigF4Options) -> Self;
 
-    /// After a batch of `degree`, with `next` the next queued degree: `Some` to stop here.
-    fn due(
-        &mut self,
-        engine: &Engine<'_, N, F>,
-        degree: u64,
-        next: Option<u64>,
-        generators: &[MultivariatePolynomial<N, F>],
-    ) -> Option<Self::Carried>;
-
-    /// The run's result from what [`Self::due`] carried.
-    fn finish(
-        carried: Self::Carried,
-        engine: Engine<'_, N, F>,
-        call: CarryCall<'_, N, F>,
-    ) -> Result<Output<N, F>, SigF4Error>;
-}
-
-impl<const N: usize, F: FiniteField> CarryRoute<N, F> for Off<N, F> {
-    type Carried = std::convert::Infallible;
-
-    #[inline]
-    fn new(_options: &SigF4Options) -> Self {
-        Self::default()
-    }
-
+    /// After a batch of `degree`, with `next` the next queued degree: true to stop here, with the
+    /// conventional leg's seed kept for [`Self::conclude`].
     #[inline]
     fn due(
         &mut self,
@@ -171,16 +145,30 @@ impl<const N: usize, F: FiniteField> CarryRoute<N, F> for Off<N, F> {
         _degree: u64,
         _next: Option<u64>,
         _generators: &[MultivariatePolynomial<N, F>],
-    ) -> Option<Self::Carried> {
-        None
+    ) -> bool {
+        false
     }
 
-    fn finish(
-        carried: Self::Carried,
+    /// The run's result, once [`Self::due`] has stopped it.
+    fn conclude(
+        self,
+        engine: Engine<'_, N, F>,
+        call: CarryCall<'_, N, F>,
+    ) -> Result<Output<N, F>, SigF4Error>;
+}
+
+impl<const N: usize, F: FiniteField> CarryRoute<N, F> for Off<N, F> {
+    #[inline]
+    fn new(_options: &SigF4Options) -> Self {
+        Self::default()
+    }
+
+    fn conclude(
+        self,
         _engine: Engine<'_, N, F>,
         _call: CarryCall<'_, N, F>,
     ) -> Result<Output<N, F>, SigF4Error> {
-        match carried {}
+        unreachable!("no carry boundary without research-sigf4")
     }
 }
 
@@ -535,10 +523,11 @@ mod carry {
     };
     use std::time::Instant;
 
-    /// The boundary, when the options set one.
-    pub(in super::super) struct Route<const N: usize, F> {
+    /// The boundary, when the options set one, and what a run that reached it carries: the
+    /// degree finished and the conventional leg's seed.
+    pub(in super::super) struct Route<const N: usize, F: FiniteField> {
         stop: Option<CarryStop>,
-        _field: std::marker::PhantomData<fn() -> F>,
+        carried: Option<(u64, Vec<MultivariatePolynomial<N, F>>)>,
     }
 
     /// The engine's statistics, the rest of it dropped: the conventional leg runs without the
@@ -550,13 +539,10 @@ mod carry {
     }
 
     impl<const N: usize, F: FiniteField> CarryRoute<N, F> for Route<N, F> {
-        /// The degree finished, and the conventional leg's seed.
-        type Carried = (u64, Vec<MultivariatePolynomial<N, F>>);
-
         fn new(options: &SigF4Options) -> Self {
             Self {
                 stop: options.research.carry.map(CarryStop::new),
-                _field: std::marker::PhantomData,
+                carried: None,
             }
         }
 
@@ -566,24 +552,28 @@ mod carry {
             degree: u64,
             next: Option<u64>,
             generators: &[MultivariatePolynomial<N, F>],
-        ) -> Option<Self::Carried> {
-            let carry = self.stop.as_mut().and_then(|stop| {
+        ) -> bool {
+            let Some(carry) = self.stop.as_mut().and_then(|stop| {
                 stop.due(degree, next, || engine.minimal_lead_count())
                     .then_some(stop.carry)
-            })?;
+            }) else {
+                return false;
+            };
             let mut seed = match carry.mode {
                 CarryMode::Restart => Vec::new(),
                 CarryMode::Continue => engine.minimal_elements(),
             };
             seed.extend(generators.iter().cloned());
-            Some((degree, seed))
+            self.carried = Some((degree, seed));
+            true
         }
 
-        fn finish(
-            (degree, seed): Self::Carried,
+        fn conclude(
+            self,
             engine: Engine<'_, N, F>,
             call: CarryCall<'_, N, F>,
         ) -> Result<Output<N, F>, SigF4Error> {
+            let (degree, seed) = self.carried.expect("conclude follows a due boundary");
             let signature_elements = engine.basis.len();
             let (order, options) = (engine.order, engine.options);
             let stats = release(engine);
