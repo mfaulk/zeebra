@@ -44,8 +44,9 @@ pub(crate) mod test_support;
 
 pub use fft::{
     bluestein_convolution_domain, bluestein_convolution_length, bluestein_transform, evaluate,
-    fft_multiplication_crossover, interpolate, multimodular_multiplication_crossover, multiply,
-    multiply_above, multiply_over_domain, negacyclic_schoolbook, powers_of, try_interpolate,
+    evaluate_parallel, fft_multiplication_crossover, interpolate, interpolate_parallel,
+    multimodular_multiplication_crossover, multiply, multiply_above, multiply_over_domain,
+    negacyclic_schoolbook, powers_of, try_interpolate, try_interpolate_parallel,
     try_multiply_multimodular, try_multiply_via_fft, with_bluestein, DomainError, FFTDomain,
     InterpolateError, MultimodularError, NegacyclicDomain, NegacyclicError, NegacyclicPolynomial,
     AUXILIARY_PRIMES,

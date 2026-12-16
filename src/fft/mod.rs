@@ -1,5 +1,6 @@
 //! Finite Field Fast Fourier Transform (FFT) and Inverse Fast Fourier Transform (IFFT).
 
+pub(crate) mod blocked;
 mod bluestein;
 mod domain;
 mod evaluate;
@@ -7,6 +8,7 @@ mod interpolate;
 pub(crate) mod multimodular;
 pub(crate) mod multiply;
 mod negacyclic;
+mod parallel;
 pub(crate) mod prime_factor;
 pub(crate) mod transform;
 
@@ -26,11 +28,37 @@ pub use multiply::{
 pub use negacyclic::{
     negacyclic_schoolbook, NegacyclicDomain, NegacyclicError, NegacyclicPolynomial,
 };
+pub use parallel::{evaluate_parallel, interpolate_parallel, try_interpolate_parallel};
 
-/// Measurement hooks for `examples/bluestein_crossover.rs`, not API.
+/// Measurement hooks for `examples/bluestein_crossover.rs` and `examples/ntt_layout.rs`, not API.
 #[doc(hidden)]
 pub mod unstable {
     pub use super::prime_factor::{bluestein_crossover_unstable, dft_unstable};
+
+    /// The reference radix-2 kernel, `values` in place over the `n` powers in `domain`.
+    pub fn transform_reference_unstable<F: crate::FiniteField>(values: &mut [F], domain: &[F]) {
+        super::transform::transform_in_place(values, domain);
+    }
+
+    /// The blocked kernel (`examples/ntt_layout.rs`, #1367), with an explicit block and tile, or
+    /// the default plan for `workers` where they are zero.
+    pub fn transform_blocked_unstable<F: crate::FiniteField>(
+        values: &mut [F],
+        domain: &[F],
+        block: usize,
+        tile: usize,
+        workers: usize,
+    ) {
+        use super::blocked::{transform_blocked, Finish, Plan, Scalar};
+        let mut plan = Plan::new::<F>(values.len(), workers);
+        if block > 0 {
+            plan.block = block;
+        }
+        if tile > 0 {
+            plan.tile = tile;
+        }
+        transform_blocked(values, domain, plan, &Scalar, Finish::None);
+    }
 }
 
 /// Split x into its even-indexed and odd-indexed elements.
