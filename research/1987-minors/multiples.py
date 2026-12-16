@@ -1,4 +1,4 @@
-"""Degree-bounded affine cofactor spans on GF(31) KS traces."""
+"""Degree-bounded cofactor spans on GF(31) traces."""
 from collections import Counter, defaultdict
 import gzip
 from itertools import combinations, combinations_with_replacement
@@ -11,28 +11,29 @@ import tempfile
 
 import numpy as np
 
-from affine import dropped_leads, union_bounds
+from affine import affine_span
+from joint import coordinates, joint
 from minors import classify, determinants, leads, matrix, order, pivots
 from report import pct
 
 HERE = Path(__file__).resolve().parent
 
 
-def multiples(binary, a, y, lm, degree):
-    """Pivots after multiplying by all opposite-block monomials up to degree."""
+def multiples(binary, a, y, lm, degree, *, coordinates=None):
+    """Use exact-degree multipliers, including homogenizer powers on affine inputs."""
     d, m, t = a.shape
-    assert t == len(y) + 1 and degree >= 0
+    assert t in (len(y), len(y) + 1) and degree >= 0
     height = comb(m, d+1) * comb(t+degree-1, degree)
     if not 0 < height <= 32000:
         raise ValueError('outside pivot helper row limit')
     if height * m * comb(t+d+degree-1, d+degree) > 1_400_000_000:
         raise ValueError('outside temporary matrix budget')
-    if degree == 0:
+    if degree == 0 and coordinates is None:
         return pivots(binary, a, y, lm)
     rows, powers, values = determinants(a)
     subsets = list(combinations(range(m), d+1))
     factors = list(combinations_with_replacement(range(t), degree))
-    # Pad each multiplier with the homogenizing variable. Distinct
+    # On affine inputs pad each multiplier with the homogenizing variable. Distinct
     # factorizations of a power contribute to the same module column.
     products = defaultdict(list)
     for j, factor in enumerate(factors):
@@ -62,16 +63,22 @@ def multiples(binary, a, y, lm, degree):
             column[dst] = values[lookup[i], src[:, None]] * signs[i] % 31
             stream.write(column.tobytes())
         stream.seek(0)
-        ids = subprocess.check_output([binary, str(height)], stdin=stream)
-    return {terms[int(i)] for i in ids.split()}
+        args = [binary, str(height)]
+        if coordinates is not None:
+            args.append(coordinates)
+        ids = subprocess.check_output(args, stdin=stream)
+    pivots_at = [int(i) for i in ids.split()]
+    if coordinates is not None:
+        return terms, pivots_at
+    return {terms[i] for i in pivots_at}
 
 
-def span(binary, data, left, ceiling):
+def span(binary, data, left, ceiling, *, affine=True):
     """Map shifted leads to the earliest nominal degree witnessing them."""
     if data.get('field', 'gf31') != 'gf31':
         raise ValueError('expected GF(31)')
     lm = leads(data['system'])
-    a, y = matrix(data, left, True, homogenize=True)
+    a, y = matrix(data, left, affine, homogenize=affine)
     d = len(a)
     x = sorted(set(range(data['n'])) - set(y))
     found = {}
@@ -92,6 +99,16 @@ def span(binary, data, left, ceiling):
     return found, ranks
 
 
+def shifted(terms, variable):
+    """Multiplying by a fixed variable preserves module order and coordinates."""
+    result = []
+    for i, e in terms:
+        power = list(e)
+        power[variable] += 1
+        result.append((i, tuple(power)))
+    return result
+
+
 def linear_pairs(binary, data, groups):
     """Constant and linear x-Jacobian spans on all kernel-column pairs."""
     if data.get('field', 'gf31') != 'gf31':
@@ -106,40 +123,37 @@ def linear_pairs(binary, data, groups):
             if i % groups != v % groups:
                 assert not a[:, i, v].any() and not lm[i][y[v]]
 
-    def evaluate(piece):
-        indices = [i for i in range(m) if i % groups in piece]
-        if len(indices) <= d:
-            return set()
-        active = [v for v in range(len(y)) if v % groups in piece]
-        sub = a[:, indices, :][:, :, active + [len(y)]]
-        variables = [y[v] for v in active]
-        subset = [lm[i] for i in indices]
-
-        def terms(degree):
-            local = multiples(binary, sub, variables, subset, degree)
-            return {(indices[i], e) for i, e in local}
-
-        constant = terms(0)
-        linear = terms(1)
-        assert constant <= linear
-        # An x factor or a y variable outside this piece has disjoint
-        # multiplier support. Lift the entire constant basis for each.
-        for v in set(range(data['n'])) - set(variables):
-            for i, e in constant:
-                power = list(e)
-                power[v] += 1
-                linear.add((i, tuple(power)))
-        return linear
-
-    return union_bounds(list(combinations(range(groups), 2)), evaluate)
+    blocks = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for j, piece in enumerate(combinations(range(groups), 2)):
+            indices = [i for i in range(m) if i % groups in piece]
+            if len(indices) <= d:
+                continue
+            active = [v for v in range(len(y)) if v % groups in piece]
+            sub = a[:, indices, :][:, :, active + [len(y)]]
+            variables = [y[v] for v in active]
+            subset = [lm[i] for i in indices]
+            for degree in (0, 1):
+                path = Path(tmp) / f'block{j}-{degree}'
+                terms, ids = multiples(binary, sub, variables, subset, degree, coordinates=path)
+                vectors = coordinates(path, len(terms), ids)
+                local = [(indices[i], e) for i, e in terms]
+                if degree:
+                    blocks.append((local, ids, vectors))
+                    continue
+                # Each outside variable shifts all terms equally, preserving
+                # module order. Reuse the same coordinates for each copy.
+                for v in sorted(set(range(data['n'])) - set(variables)):
+                    blocks.append((shifted(local, v), ids, vectors))
+        return joint(binary, blocks)
 
 
 def previous(binary, name, data):
     """Yield each settled zero with its earlier full-degree or affine hit flag."""
     labels = classify(binary, name, data)
-    _, _, n, _, r, _ = name.split('-')
+    _, _, n, _, r, *_ = name.split('-')
     groups = int(n[1:]) - int(r[1:])
-    _, drops = dropped_leads(binary, data, groups)
+    _, drops, _, _ = affine_span(binary, data, groups, field=data.get('field', 'gf31'))
     k, width = data['k'], data['n'] - data['k']
     for (i, cost, e), label in zip(data['zeros'], labels, strict=True):
         below = sum(e[k:]) < k + 2 and sum(e[:k]) < width + 2
@@ -149,20 +163,27 @@ def previous(binary, name, data):
 
 
 def pair_counts(binary, name, data, groups):
-    rank_sum, terms, gap = linear_pairs(binary, data, groups)
+    rank_sum, terms, extra = linear_pairs(binary, data, groups)
+    terms.update(extra)
+    counts = combined_counts(previous(binary, name, data), lambda i, e: (i, tuple(e)) in terms)
+    return rank_sum, len(terms), len(extra), counts
+
+
+def combined_counts(rows, matches):
+    """Count each settled zero once, giving precedence to earlier witnesses."""
     counts = defaultdict(Counter)
-    for i, cost, e, old in previous(binary, name, data):
+    for i, cost, e, old in rows:
         row = counts[sum(e)]
         row['zeros'] += 1
         if old:
             row['previous'] += 1
-        elif (i, tuple(e)) in terms:
+        elif matches(i, e):
             row['added'] += 1
             row['extra_cost'] += cost
         else:
             continue
         row['cost'] += cost
-    return rank_sum, len(terms), gap, counts
+    return counts
 
 
 def census(binary, name, data):
@@ -203,6 +224,20 @@ def line(degree, row, products):
             f"{row['extra_cost']} | {row['cost']} | {products} | {pct(row['cost'], products)} |")
 
 
+def combined_table(data, counts):
+    print('| Degree | Zeros | Previous hits | New hits | New products | Combined hits | '
+          'Combined products | All products | Combined share |')
+    print('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
+    totals = sorted((int(k), v) for k, v in data['products'].items())
+    counts['Total'] = sum(counts.values(), Counter())
+    for d, products in [*totals, ('Total', sum(data['products'].values()))]:
+        row = counts[d]
+        hits = row['previous'] + row['added']
+        print(f"| {d} | {row['zeros']} | {row['previous']} | {row['added']} | "
+              f"{row['extra_cost']} | {hits} | {row['cost']} | {products} | "
+              f"{pct(row['cost'], products)} |")
+
+
 def report(binary):
     print('# Affine cofactor multiples through the working degree (#1987)\n')
     print('See the [degree bounds](../../docs/research/jacobian-minor-census.md). '
@@ -224,22 +259,12 @@ def report(binary):
         print()
     name = 'ks-m7-n7-k4-r4-s1'
     data = load(name)
-    rank_sum, rank, gap, counts = pair_counts(binary, name, data, 3)
+    rank_sum, rank, extra, counts = pair_counts(binary, name, data, 3)
     print(f'## {name} with linear multiples on kernel-column pairs\n')
-    bound = f'{rank} to {rank + gap}' if gap else str(rank)
-    print(f'The three ranks sum to {rank_sum}. The joint rank is {bound}. '
+    print(f'The three ranks sum to {rank_sum}. Joint elimination adds {extra} pivots '
+          f'to the union of {rank - extra}, giving rank {rank}. '
           'Previous hits include all full-degree matches and earlier affine witnesses.\n')
-    print('| Degree | Zeros | Previous hits | New hits | New products | Combined hits | '
-          'Combined products | All products | Combined share |')
-    print('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
-    totals = sorted((int(k), v) for k, v in data['products'].items())
-    counts['Total'] = sum(counts.values(), Counter())
-    for d, products in [*totals, ('Total', sum(data['products'].values()))]:
-        row = counts[d]
-        hits = row['previous'] + row['added']
-        print(f"| {d} | {row['zeros']} | {row['previous']} | {row['added']} | "
-              f"{row['extra_cost']} | {hits} | {row['cost']} | {products} | "
-              f"{pct(row['cost'], products)} |")
+    combined_table(data, counts)
     print()
     print('## Larger inputs reaching the y Jacobian threshold\n')
     print('| Fixture | Working degree | Cofactor rows | Pivots | Lower-degree pivots |')

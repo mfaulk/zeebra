@@ -60,7 +60,7 @@ impl LaneOptions {
                         .then(|| Lane::new(modulus, raw, element, canonical))
                         .flatten()
                 } else if self.prime31 && modulus <= MAX_LANE31_PRIME {
-                    Lane::new_31(modulus, raw, element, canonical)
+                    Lane::new_31(modulus, raw, element, canonical).map(Lane::with_field_maps)
                 } else {
                     None
                 }

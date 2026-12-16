@@ -2241,6 +2241,9 @@ not re-taken; its 2 048 below is a pre-#193 figure.
 `examples/frobenius_power.rs` times it against the classical route from one build, interleaved,
 with per-route product and inversion counts; it becomes the default only once that run clears the
 issue's gate on the bench host.
+Candidates 2–4 followed as `Shift`, `Transform` and `Wrapped`, each faster than the one before;
+`Wrapped` reads 1.7x–2.7x over `Auto` on the `roots` row
+([`frobenius-power-candidates.md`](frobenius-power-candidates.md)).
 
 The figures in the rest of this section are pre-#193 and kept as the record of what the sweep said
 then. Arbitrary-point interpolation was

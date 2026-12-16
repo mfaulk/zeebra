@@ -178,8 +178,9 @@
 //! `pairs_ns`, `criteria_ns`, `extraction_ns`, `update_ns`, `setup_ns` and `other_ns`. On
 //! conventional F4 (#1935) the named stages are all of `stages`, `setup_ns` is the work before the
 //! first batch, and `counters` carries the pair update's counts; `pairs_team_ns`, the part
-//! of the pair loop that ran on a team; and `elimination_setup_ns` and `elimination_settle_ns`, the
-//! calling thread's two parts of `elimination_ns`.
+//! of the pair loop that ran on a team; `elimination_setup_ns` and `elimination_settle_ns`, the
+//! calling thread's two parts of `elimination_ns`; and `setup_sort_ns`, the generators' term sorts
+//! inside `setup_ns` (#1941).
 //!
 //! `--divmask` (#1937) sets `F4Diagnostics::measure_divmask` and adds `divmask` on conventional F4:
 //! the divisor queries and scan steps, the negative tests, and how many of those the calibrated
@@ -190,6 +191,7 @@
 //! pair update.
 //! `--ordered-row-insert` and `--indexed-term-sort` turn on `F4Reduction::ordered_row_insert`
 //! (#2177) and `F4Reduction::indexed_term_sort` (#1941), for their paired reads.
+//! `--sparse-symbolic` turns on `F4Reduction::sparse_symbolic` (#1939).
 //!
 //! `--fit-parallel-workers` (#2155) sets `F4Reduction::fit_parallel_workers` on the conventional
 //! arms: a batch too wide for the whole team's workspace runs on the workers that fit instead of
@@ -338,6 +340,8 @@ struct Args {
     /// `--ordered-row-insert` (#2177) and `--indexed-term-sort` (#1941): the `F4Reduction` fields.
     ordered_row_insert: bool,
     indexed_term_sort: bool,
+    /// `--sparse-symbolic` (#1939): `F4Reduction::sparse_symbolic` on.
+    sparse_symbolic: bool,
     /// `--heartbeat` and `--heartbeat-s` (#1907): the stage heartbeat's file and interval.
     heartbeat: Option<String>,
     heartbeat_interval: Duration,
@@ -529,6 +533,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         sparse_pair_leads: false,
         ordered_row_insert: false,
         indexed_term_sort: false,
+        sparse_symbolic: false,
         heartbeat: None,
         heartbeat_interval: Duration::from_secs(10),
         lane31: None,
@@ -613,6 +618,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--sparse-pair-leads" => a.sparse_pair_leads = true,
             "--ordered-row-insert" => a.ordered_row_insert = true,
             "--indexed-term-sort" => a.indexed_term_sort = true,
+            "--sparse-symbolic" => a.sparse_symbolic = true,
             "--heartbeat" => a.heartbeat = Some(value()?),
             "--heartbeat-s" => {
                 let seconds: u64 = value()?.parse().map_err(|_| "--heartbeat-s")?;
@@ -1263,6 +1269,7 @@ fn options(args: &Args) -> F4Options {
             },
             ordered_row_insert: args.ordered_row_insert,
             indexed_term_sort: args.indexed_term_sort,
+            sparse_symbolic: args.sparse_symbolic,
             ..F4Reduction::conventional()
         };
         options.pairs = F4Pairs {
@@ -2967,6 +2974,9 @@ mod tests {
         ];
         let on = options(&args(&flags).unwrap());
         assert!(on.reduction.ordered_row_insert && on.reduction.indexed_term_sort);
+        assert!(!on.reduction.sparse_symbolic);
+        let sparse = options(&args(&["--engine", "adaptive", "--sparse-symbolic"]).unwrap());
+        assert!(sparse.reduction.sparse_symbolic);
     }
 
     /// The engine gets ten seconds past its wall unless `--wall-grace-s` states another grace.
@@ -3003,6 +3013,7 @@ mod tests {
             extraction: ms(4),
             update: ms(5),
             setup: ms(1),
+            setup_sort: ms(1),
             pairs_team: ms(2),
             elimination_setup: ms(30),
             elimination_settle: ms(40),
@@ -3024,6 +3035,7 @@ mod tests {
         assert_eq!(int("pairs_team_ns"), 2_000_000);
         assert_eq!(int("elimination_setup_ns"), 30_000_000);
         assert_eq!(int("elimination_settle_ns"), 40_000_000);
+        assert_eq!(int("setup_sort_ns"), 1_000_000);
     }
 
     /// #1907: a forced `sig` attempt's `--stages` reply splits its remainder, at one worker and on
@@ -4699,6 +4711,7 @@ mod tests {
                     sparse_pair_leads: false,
                     ordered_row_insert: false,
                     indexed_term_sort: false,
+                    sparse_symbolic: false,
                     heartbeat: None,
                     heartbeat_interval: Duration::from_secs(10),
                     lane31: None,

@@ -2,15 +2,24 @@
 
 **Verdict:** pending. Minor signatures clear 20% of products on dense affine systems and four Kipnis–Shamir inputs.
 They account for about a third of the zero rows on balanced affine inputs.
-A limited criterion experiment is worth testing. The full affine membership
-question remains open.
+Including all three kernel columns raises the m7-n7-k4-r4 product share from 28.10% to 41.42%.
+The counts are exact through the working degree on all four dense affine
+traces. A limited criterion experiment is worth testing. Within each trace’s degree
+bound only four of the thirteen KS inputs can clear 20%. Exact membership
+of individual KS signatures remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
+The dense multiplier calculation uses `8caec5cb` and the restricted maps use `00616ea5`.
+The KS upper bounds use `fc1f5da0`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
+Joint elimination of linear multiples on pairs uses `c1084ca7`.
+The linear calculation on m7-n7-k4-r5 uses `44d36e17`.
+The constant span across all three columns uses `590cc304`.
+The five-column triple calculation uses `5c483da0`, with joint elimination at `38cad00c`.
 The joint rank check introduced at `287ac002` also runs at `65e25817`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only), with affine
-elimination at `73061eeb`.
+elimination on pairs at `73061eeb` and all three columns at `a3984781`.
 
 [Per-degree tables and totals](../../research/1987-minors/tables.md) ·
 [Reproduction and per-row traces](../../research/1987-minors/README.md)
@@ -85,7 +94,7 @@ This census gives lower bounds on the full affine module.
 ### Binary extension fields
 
 For m6-n6-k5-r3 seed 1, the two variable blocks have widths 5 and 9.
-An augmented cofactor therefore needs degree 6 in y or 10 in x. Each
+The top-degree screen requires degree 6 in y or 10 in x. Each
 generator has a bilinear lead. After the signature shift the necessary
 condition is y degree at least 7 or x degree at least 11. In both traces
 the maximum y degree is 5 and the maximum x degree is 7. These are
@@ -103,16 +112,40 @@ cofactor rows with rank 738. Their pivot sets are disjoint, giving joint
 rank 2,214 in each field. All 630 pivots below the full degree have
 shifted bidegree (1, 6). No recorded zero reaches y degree six. This
 rules out additional matches from constant combinations of these rows
-and multiples of their leads. Cofactors involving all three kernel
-columns together remain outside this result.
+and multiples of their leads.
+
+Including determinants that span all three columns adds **888 matches**.
+The [per-degree tables](../../research/1987-minors/all-columns.md) count
+a zero once when a lower-degree lead divides its shifted signature at
+the same generator index.
+
+| Field | Degree 5 hits | Degree 6 hits | Total hits | Matched products | Share of all products |
+|---|---:|---:|---:|---:|---:|
+| GF(16) | 110 | 336 | 446 | 5,925,173 | 10.64% |
+| GF(256) | 110 | 332 | 442 | 6,529,213 | 10.93% |
+
+Both fields give rank 16,563 on all 31,824 cofactor rows. Combining
+the local bases adds 119 pivots on GF(16) and 120 on GF(256). Each
+field has 117 pivots of shifted degree five, 1,494 of degree six and
+4,224 of degree seven. The first two degrees were absent from the pair
+calculation. The product shares are close to the GF(31) seed 1 result
+of 10.89% and below the 20% threshold for a criterion experiment.
 
 The coefficient bytes encode polynomials modulo x⁴+x+1 and
 x⁸+x⁴+x³+x²+1 respectively. Determinants use table multiplication
 and XOR for addition. Both signs in the Laplace expansion coincide
-in characteristic two. The rank calculation packs one field element
+in characteristic two. The pair calculation packs one field element
 per byte and stores the scalar multiples of each normalized pivot.
 An independent check expanded each column over GF(2) using the polynomial
 basis and recovered the same pivot indices for all six matrices.
+
+The all-column calculation uses the [same histogram split](#what-do-determinants-spanning-all-three-kernel-columns-add)
+as GF(31). To keep storage bounded, the Rust helper stores each normalized
+pivot once and looks up scalar products as needed. In the quotient,
+addition and subtraction both use XOR. Solving for a new coordinate
+multiplies by the inverse of its coefficient in the trace field.
+On small systems in both fields, the full pivot sets agree with unsplit
+elimination using the packed Python helper.
 
 ### Elimination over GF(31)
 
@@ -259,7 +292,7 @@ witnesses a genuine affine relation whose top degree vanished.
 Use all equations when possible. Otherwise take every largest fitting set
 of whole kernel columns and the equations belonging to those columns.
 Each determinant array must fit 40 million entries, including at
-intermediate degrees. The binary extension helper accepts 1,024 rows.
+intermediate degrees. The packed Python extension helper accepts 1,024 rows.
 Over GF(31), the limits are 32,000 rows and 1.4 GB for the temporary
 file. With m equations and t active y variables, the file holds
 C(m, d+1) rows by m × C(t+d, d) columns at one byte per entry.
@@ -314,6 +347,90 @@ This argument covers combinations of the cofactor rows already generated.
 It does not include a determinant that requires equations from outside
 every individual selected set.
 
+### What do determinants spanning all three kernel columns add?
+
+On four GF(31) traces, the [all-column census](../../research/1987-minors/all-columns.md)
+adds **2,449 zero rows** beyond the earlier pairs. On m7-n7-k4-r4,
+922 new matches are at degree five and 202 at degree six. They account
+for 35,130,133 products. The three m6-n6-k5-r3 seeds previously had no
+matches. Each now clears 10% of products, still below the 20% threshold
+for proposing a criterion on this family.
+
+| Fixture | Earlier hits | New hits | Combined hits / zeros | Combined product share |
+|---|---:|---:|---:|---:|
+| m6-n6-k5-r3 seed 1 | 0 | 442 | 442 / 1,672 | 10.89% |
+| m6-n6-k5-r3 seed 2 | 0 | 441 | 441 / 1,672 | 10.79% |
+| m6-n6-k5-r3 seed 3 | 0 | 442 | 442 / 1,672 | 10.76% |
+| m7-n7-k4-r4 seed 1 | 674 | 1,124 | 1,798 / 3,633 | 41.42% |
+
+The x Jacobian calculation includes every seven-equation subset of 18
+on m6 (31,824 rows) and every six-equation subset of 21 on m7 (54,264
+rows). Group subsets by how many equations come from each kernel column.
+Give each group of variables its own homogenizer for the constant terms
+of its equations. Within a subset, deleting an equation fixes the degree
+in each group of the corresponding minor. The exponents of the ordinary
+variables therefore determine the three homogenizer exponents uniquely.
+Setting them to one preserves the coefficients within that block.
+
+Order the shifted terms **after** setting the homogenizers to one.
+Different blocks can now have the same term, so combine them by
+[joint elimination](#how-the-joint-elimination-works). This adds 119 or
+120 pivots beyond the union on m6 and 336 on m7. The joint ranks are
+16,563 and 33,939 respectively. As in the earlier affine screen, only
+count a new match below both full-degree thresholds when a dropped
+lead divides the signature at the same generator index.
+
+These are constant combinations and multiples of their leading terms.
+The [binary extension results](#binary-extension-fields) use the same
+constant span. Cancellations between polynomial multiples across all
+three groups and the other large inputs remain open.
+
+### What do triples explain on a five-column input?
+
+On m6-n8-k5-r3 seed 2 over GF(31), the full-degree screen and all ten
+pairs had zero hits. Testing [all ten triples](../../research/1987-minors/triples.md)
+separately finds **625 of 4,619 zeros**, accounting for **20,202,803 of 1,897,971,608
+products (1.06%)**. The 505 matches at degree five account for 19,723,955
+products. The remaining 120 are at degree six. Degrees seven and eight
+account for over 80% of the products and have no matches in this read.
+
+Each triple keeps 18 of the 30 equations. Restrict the histogram counts
+of the other two kernel columns to zero, keeping the original variable
+order and generator indices. The 31,824 cofactor rows per triple have
+rank 16,563 after joint elimination within that triple. The ten spans
+give 147,216 distinct leading terms, including 50,496 below degree eight.
+Count each zero at most once across the union.
+
+The ranks sum to 165,630. Of the 18,414 repeated leading terms, 14,760
+have independent witnesses in the shared pairs. Each pair has rank 738
+and appears in three triples. Its second and third appearances each
+repeat those 738 pivots, and distinct pairs have disjoint pivot sets.
+
+To combine the triples, first split each one by equation counts per
+kernel column. At shifted degree eight, subtract the generator lead
+from the term. The remaining six variables identify the groups of the
+six determinant factors. Adding the generator’s group recovers the
+histogram. Distinct histograms thus have disjoint columns at this degree,
+and repeated copies of a histogram have identical rows. All top-degree
+cancellations can be computed within each histogram.
+
+Keep the 10,728 top pivots per triple for the union. Eliminate the
+remaining rows within each triple to get 5,835 lower-degree pivots.
+When an earlier triple already contains a pair, replace the local
+echelon rows at that pair’s lower pivots with the pair witnesses.
+This preserves the basis by triangularity. The replacement rows already
+belong to the earlier span, so omit them before joint elimination.
+
+The 54,150 remaining rows have 50,496 distinct lower pivots.
+[Joint elimination](../../research/1987-minors/joint-triples.md) of
+the 3,654 residual directions adds **2,349 pivots** for an exact joint
+rank of **149,565**. This explains 1,261 more zeros, bringing the total
+to **1,886 of 4,619** and the product share to **57,337,037 of
+1,897,971,608 (3.02%)**. Of these additional matches, 45 occur at
+degree four, 1,210 at degree five and six at degree six. Degrees seven
+and eight still have no matches. Cofactors using four or five kernel
+columns in a single relation remain outside this calculation.
+
 ## What changes when the cofactors have polynomial multipliers?
 
 On m5-n5-k4-r3 seed 1, **58 more zero rows** have signatures in the
@@ -344,11 +461,85 @@ sets of shifted pivots are disjoint on both inputs, so the union of
 their echelon bases has distinct leading terms. The analysis stops if
 that condition fails, since joint elimination would then be necessary.
 
+### Do polynomial multipliers explain more dense zeros?
+
+The [dense replay](../../research/1987-minors/dense.md) finds **no
+additional matches** on three GF(31) inputs. The full-degree screen
+already captures every recorded zero signature in the span through
+the working degree on these inputs. The ranks below include both
+Jacobians and all mixed multipliers within that bound.
+
+| Input | Working degree | Rank | Hits / zeros | Product share |
+|---|---:|---:|---:|---:|
+| Homogeneous 5×5 | 9 | 2,846 | 56 / 181 | 14.87% |
+| Affine 5×5 | 11 | 37,508 | 240 / 689 | 31.14% |
+| Homogeneous 6×6 | 11 | 65,408 | 240 / 828 | 15.38% |
+
+For homogeneous inputs, multipliers of different degrees have disjoint
+module support. Eliminate each exact degree separately. For affine
+5×5, use the padded multipliers above through degree three. In each
+orientation, before multiplication in the differentiated block, the
+cumulative ranks are 120, 450, 1,110 and 2,254. Keeping only the top
+parts of the augmented matrix and eliminating by exact multiplier
+degree gives ranks 120, 330, 660 and 1,144. These account for every
+rank increase, so cancellation exposes no additional lower pivots.
+
+The replay checks that the two orientations have disjoint leading
+terms and that every earlier hit is present. On affine 5×5 all 240
+matches occur at degree eight. The 45 zeros at degrees nine through
+eleven still have no witness. Higher nominal bounds and the larger
+affine inputs remain outside this comparison.
+
+### Can cancellations explain more zeros on the dense affine inputs?
+
+For the four dense affine traces, the full-degree counts are **exact
+through the working degree**. This covers 6×6, 7×7 and 4×12 in addition
+to the direct 5×5 comparison. The [rank checks](../../research/1987-minors/kernel.md)
+give a lower bound on the degree of every nonzero relation in each
+orientation. This avoids expanding all polynomial multiples.
+
+Write k for the number of x variables, t for the number of y variables
+and m = k+t for the equation count. Transpose the augmented coefficient
+matrix to get a d × m matrix B(y), with d = k+1. Every signed cofactor
+vector h satisfies B h = 0. Since B is independent of x, this holds
+separately for the coefficient vector of each x monomial in any
+polynomial combination of these cofactors.
+
+Suppose a nonzero coefficient vector has y degree at most d−1.
+Homogenize it to degree d−1 and B to degree one with a new variable z.
+Their product is still zero. Restrict to z = 0 and test the linear map
+sending a homogeneous vector of degree d−1 to its product with the
+restricted matrix. Its dimensions are
+
+    m C(t+d−2, d−1) = d C(t+d−1, d).
+
+If the map is injective, it is also injective in every lower degree,
+since multiplication by a monomial lifts any counterexample. The same
+test works on any coordinate hyperplane. Indeed, divide the homogenized
+vector by the highest common power of the variable being set to zero.
+The product remains zero, and restriction now leaves a nonzero vector.
+Thus one full-rank restriction rules out the proposed relation.
+
+The leading term for each fixed x monomial therefore has y degree at
+least d before shifting, hence at least k+2 after the bilinear shift.
+Graded order selects a term of maximal y degree for that x monomial.
+Distinct x monomials have disjoint support within each generator.
+Exchanging the blocks gives shifted x degree at least t+2 for the other
+orientation. A common leading term would have degree at least m+4.
+Every working bound here is smaller, so the two leading terms cannot
+cancel. The replay checks that every zero meeting either necessary
+condition already has a full-degree witness. This argument leaves
+combinations above the working bound and the KS inputs open.
+
+On 7×7 the x orientation has rank 24,023 out of 24,024 at z = 0.
+Setting the first y variable to zero instead and retaining z gives
+rank 24,024. All other maps reach full rank on the first restriction.
+
 ### Linear multiples on m7-n7-k4-r4
 
 On seed 1 the working degree is eight. The x Jacobian has five
 augmented columns, so constant and linear multipliers fit. Testing
-each of the three kernel-column pairs separately adds **no new matches**
+the three kernel-column pairs jointly adds **no new matches**
 to the 549 full-degree hits and 125 earlier affine witnesses. The
 [combined count](../../research/1987-minors/multiples.md#ks-m7-n7-k4-r4-s1-with-linear-multiples-on-kernel-column-pairs)
 stays at 674 of 3,633 zeros and 28.10% of products.
@@ -360,13 +551,64 @@ and 14 × C(14, 6) = 42,042 columns, with rank 9,551 per pair.
 The four x variables and four omitted y variables each give a disjoint
 copy of the constant span, adding 8 × 2,757 pivots per pair.
 
-The three ranks sum to 94,821, with 93,919 distinct pivots. Of the
-902 repeated pivots, 342 have witnesses on shared equations. The other
-560 may permit cancellations across pairs. Each such overlap can add
-at most one dimension beyond the union of pivots, so the joint rank
-lies between 93,919 and 94,479. The counts use only witnessed leads.
-This leaves both joint elimination and cofactors using all three
-kernel columns open.
+The three ranks sum to 94,821, with 93,919 distinct pivots. Joint
+elimination finds **560 additional pivots**, giving exact rank
+**94,479**. This reaches the earlier upper bound since 342 of the
+902 repeated pivots have independent witnesses on shared equations.
+The additional pivots have degree seven (187) or eight (373).
+None matches a recorded zero signature. Cofactors using all three
+kernel columns in a single determinant enter the separate
+[constant calculation](#what-do-determinants-spanning-all-three-kernel-columns-add) above.
+
+#### How the joint elimination works
+
+Stacking the matrices would exceed the helper's row limit. Instead,
+save the coordinates of every column in its local normalized basis,
+in order of discovery. A local pivot introduces a new coordinate
+with a nonzero coefficient. The same holds for each shifted copy
+because adding a fixed exponent vector preserves the module order.
+
+Visit the combined columns in descending module order. Whenever a
+column introduces one or more coordinates, it is independent of
+all earlier columns. Count it once and set its image to zero in the
+quotient. If it introduces k coordinates, choose k − 1 new unit
+vectors and solve for the last image using its nonzero coefficient
+in GF(31). This leaves one free dimension per repeated pivot, 902
+in all. Later discoveries cannot create relations among earlier
+coordinates since each solves for a fresh coordinate. Consequently
+the remaining columns retain their original pivot decisions when
+eliminated in order in this quotient. Reversing the block order
+gives the same set of 94,479 leading terms.
+
+### Linear multiples on m7-n7-k4-r5
+
+For seed 1 over GF(31), the x Jacobian has five augmented columns and
+14 equations. Each of the C(14, 6) = 3,003 cofactor rows contributes
+one constant copy and ten copies multiplied by individual y variables.
+The resulting 33,033 rows exceed the helper’s 32,000-row limit.
+Eliminate the constant rows once. Each copy has the same rank of
+3,003 because multiplication by a fixed variable preserves module order
+and all linear dependencies. Shift the column names and reuse the same
+coordinates for all ten copies. The union has 15,113 distinct pivots.
+The quotient calculation above therefore needs 17,920 rows and 96,999
+columns. This replay allows 1.8 GB for that temporary file. The default
+for other inputs stays at 1.4 GB.
+
+The [per-degree replay](../../research/1987-minors/linear.md) finds
+**135 additional zeros** carrying **33,635,693 products**. The total
+rises from 1,418 to 1,553 of 4,049 zeros and from 33.42% to **34.75%**
+of products. Joint elimination adds 760 pivots, 210 at degree seven and
+550 at degree eight, for rank **15,873**. A separate calculation
+grouping the eleven factors into batches of four, four and three
+produced the same set of leading terms.
+
+Check divisibility at every degree, giving earlier hits precedence.
+The 140 pivots below degree seven were already present with constant
+multipliers. All 135 new matches are exact degree-seven pivots from
+the joint elimination. A screen restricted to signatures below the
+constant threshold would miss them. These witnesses use nominal bound
+eight, one degree later than the rows they explain. This calculation
+leaves higher-degree multipliers open.
 
 ### Other orientations
 
@@ -377,6 +619,57 @@ top parts. No lower-degree pivot appears in that orientation. The
 other seven GF(31) KS inputs stop below its nominal bound. Polynomial
 combinations on the larger x Jacobians and cofactors spanning more
 kernel columns than the selected sets remain open.
+
+## How many more KS signatures could match?
+
+The [upper bounds](../../research/1987-minors/upper.md) settle the
+20% product threshold for the bounded span across all thirteen KS traces.
+Four already clear it in the full-degree screen. The two small GF(31)
+inputs reach 9.32% and 19.07% by direct elimination through the working
+degree. For the remaining seven, even the more permissive divisibility
+test stays below 20%.
+
+| Input | Witnessed share | Divisibility ceiling |
+|---|---:|---:|
+| m6-n6-k5-r3, three GF(31) seeds and two binary fields | 10.64–10.93% | 11.66–11.97% |
+| m6-n8-k5-r3 seed 2 | 3.02% | 3.85% |
+| m8-n6-k5-r3 seed 1 | 6.41% | 18.30% |
+| m7-n7-k4-r4 seed 1 | 41.42% | 41.59% |
+
+On the five-column input, even determinants using four or five groups
+cannot bring the bounded share to 5%. On m7-n7-k4-r4, only 54 more
+zeros could match beyond the 1,798 already witnessed. The ceiling
+counts candidates, and a candidate may have no cofactor witness.
+
+### A necessary condition on a leading term
+
+Fix an x monomial in a combination of x-Jacobian cofactors. Its vector
+of coefficients in y annihilates the augmented matrix, as in the dense
+argument. Hence its highest homogeneous part annihilates the linear
+part of that matrix. Strip the common x multiplier from the queried
+signature. The remaining leading term must occur in this homogeneous
+kernel. This also holds after multiplying a witness by any monomial.
+
+Give each equation the group of its kernel column. Each linear entry
+uses only y variables from that group. Replacing the equation index by
+one of these variables preserves the histogram of group counts, so
+different histograms have disjoint output coordinates. Within one
+histogram, form a column for every generator times a y monomial of
+the required degree. Its entries are the coefficients after applying
+the linear matrix. Visit these columns in **ascending** shifted module
+order. A column dependent on earlier columns gives a kernel vector
+with precisely that leading term. An independent column rules it out.
+Columns beyond the last query cannot affect the answers. The replay
+keeps all signatures at or above the full y threshold conservatively.
+
+For k x variables and working degree D, a direct x-side witness has
+shifted x degree at most 1 + D − (k+3). The cofactor already costs
+k+3 and each x multiplier costs another degree. The divisibility column
+drops this cap to allow further shifts of a bounded witness. On the two
+inputs reaching the opposite Jacobian, only its constant cofactors fit.
+The replay checks that their pivots have shifted x degree D−1, strictly
+above the x-side cap. They cannot cancel an x-side lead. Since these
+pivots already have total degree D, only exact matches fit the trace.
 
 ## Bounds and next experiment
 

@@ -59,6 +59,9 @@ mod tests;
 
 use std::time::Duration;
 
+pub use engine::checkpoint::{
+    sig_f4_checkpointed, sig_f4_resumable, SigF4Checkpoint, SigF4ResumableError, SigF4Resumed,
+};
 pub use stages::SignatureStages;
 
 #[cfg(any(test, feature = "research-sigf4"))]
@@ -100,21 +103,21 @@ pub struct SignatureTuning {
     /// (#961), and the dispatcher never routes it there. A refusal is
     /// [`SigF4Error::Unsupported`]. Set it only to study #961 or on systems known to be small.
     pub allow_graded_lex: bool,
-    /// #1850: send a bilinear input whose generators each hold a part of the variables
-    /// ([`DispatchFeatures::partial_bilinear`](dispatch::DispatchFeatures::partial_bilinear)) to
+    /// #1850: send a bilinear input with more generators than variables, whose generators each
+    /// hold a part of the variables ([`DispatchFeatures::partial_bilinear`](dispatch::DispatchFeatures::partial_bilinear)) to
     /// the shipping F4 ([`ShippingReason::Bilinear`](dispatch::ShippingReason::Bilinear)). On
     /// overdetermined Kipnis-Shamir MinRank the signature engine ran 5-370 times slower than
     /// conventional F4; on the seeded bilinear family, which the rule leaves alone, it ran up to
     /// 11 times faster. The basis is unchanged. Off by default (M42 freezes the defaults).
     pub bilinear_conventional: bool,
-    /// #1858: send a bilinear input with sparse degree-two parts and more generators than
-    /// variables ([`DispatchFeatures::sparse_bilinear`](dispatch::DispatchFeatures::sparse_bilinear))
+    /// #1858: send a bilinear input of at least 14 variables with sparse degree-two parts and at
+    /// least 6/5 generators a variable
+    /// ([`DispatchFeatures::sparse_bilinear`](dispatch::DispatchFeatures::sparse_bilinear))
     /// to the shipping F4
     /// ([`ShippingReason::SparseBilinear`](dispatch::ShippingReason::SparseBilinear)).
-    /// On the seeded bilinear family at 5-30% support and 1.25-2 generators a variable,
-    /// conventional F4 ran up to 220 times faster than the signature engine; the rule lost up to
-    /// 2.2 times on some sub-0.13 s rows at one worker. The basis is unchanged. Off by default
-    /// (M42 freezes the defaults).
+    /// On the seeded bilinear family of that shape conventional F4 ran up to 430 times faster
+    /// than the signature route, which on some rows did not finish in 120 s. The basis is
+    /// unchanged. Off by default (M42 freezes the defaults).
     pub sparse_bilinear_conventional: bool,
     /// #1878: hold [`sparse_high_degree`](Self::sparse_high_degree)'s rule from degree 3
     /// ([`DispatchFeatures::sparse_cubic`](dispatch::DispatchFeatures::sparse_cubic)), sending a
@@ -208,7 +211,11 @@ pub struct SignatureTuning {
     /// in two bytes each when the batch has at most 2^16 columns. Every batch, counter and basis
     /// is unchanged. Off by default (`docs/research/m38-eco13-peak.md`).
     pub narrow_columns: bool,
-    /// Share the coefficients of sparse 31-bit lane reducers with their basis elements.
+    /// #1595: a sparse reducer row in the 31-bit lane holds its columns, in two bytes each when
+    /// the batch has at most 2^16 columns, and reads its basis element's coefficients, in place of
+    /// a `u32` column and value per entry. Every batch, counter and basis is unchanged. Needs
+    /// [`shared_coefficients`](Self::shared_coefficients). Off by default
+    /// (`docs/research/shared-lane-reducers.md`).
     pub shared_lane_reducers: bool,
     /// #1569: key the monomial table by exponents packed into a `u128`, so a symbolic lookup
     /// adds two keys and compares one slot, with no product or exponent compare on a hit. Ids,

@@ -337,7 +337,7 @@ fn apply_band(
 }
 
 /// Apply a shared reducer with the same band kernel as an owned sparse reducer.
-fn apply_shared_band<F>(
+fn apply_shared_band<F: FiniteField>(
     kernel: Kernel,
     lane: &Lane<F>,
     cells: &mut [BandCell],
@@ -356,8 +356,8 @@ fn apply_shared_band<F>(
             unsafe { shared_neon(lane, cells, pivot, negated) }
         }
         Kernel::Portable => {
-            pivot.for_each(|c, value| {
-                step_portable(&mut cells[c], Wide::raw(lane, value), negated, lane.bound);
+            pivot.for_each_raw(lane, |c, raw| {
+                step_portable(&mut cells[c], raw, negated, lane.bound);
             });
         }
     }
@@ -365,26 +365,26 @@ fn apply_shared_band<F>(
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn shared_avx2<F>(
+unsafe fn shared_avx2<F: FiniteField>(
     lane: &Lane<F>,
     cells: &mut [BandCell],
     pivot: &Shared31<F>,
     negated: [u32; BAND_ROWS],
 ) {
     let k = constants(negated, lane.bound);
-    pivot.for_each(|c, value| step_avx2(&mut cells[c], Wide::raw(lane, value), &k));
+    pivot.for_each_raw(lane, |c, raw| step_avx2(&mut cells[c], raw, &k));
 }
 
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon")]
-unsafe fn shared_neon<F>(
+unsafe fn shared_neon<F: FiniteField>(
     lane: &Lane<F>,
     cells: &mut [BandCell],
     pivot: &Shared31<F>,
     negated: [u32; BAND_ROWS],
 ) {
     let k = neon_constants(negated, lane.bound);
-    pivot.for_each(|c, value| step_neon(&mut cells[c], Wide::raw(lane, value), &k));
+    pivot.for_each_raw(lane, |c, raw| step_neon(&mut cells[c], raw, &k));
 }
 
 /// The lane's corrected step on each of a cell's four rows.

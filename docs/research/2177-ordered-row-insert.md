@@ -68,3 +68,4 @@ Read B, CPUs 8–15, load average 60–150. The call ratios:
 - Development figures on a shared host; the controls in particular cannot resolve #2177's 1.02× guard at this load. The pinned guard belongs to the adoption read after #2145.
 - #1941 is delivered for the setup sort only. The interreduction scans it also named are removed here by the minimal pass rather than by a keyed scan. Not done: the crossover read across widths (the indexed sort runs at every width under a graded order and the controls show no loss within noise), and a clock on the sort alone.
 - Heights 1 and 2 only, and 32 workers not read.
+- Follow-up: the crossover, the sort clocked alone (0.40× and 0.35× against the one-third gate) and a width gate at four variables are in [`1941-indexed-term-sort.md`](1941-indexed-term-sort.md).

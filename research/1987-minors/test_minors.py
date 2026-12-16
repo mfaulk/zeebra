@@ -6,21 +6,123 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 import numpy as np
 
 from affine import additional, affine_span, certified_union, dropped_leads, restrictions
+from all_columns import all_columns
 from collect import EXTENSIONS, fixtures, parse
+from dense import dense
 from extension import packed_pivots, products
+from joint import coordinates, joint
+from joint_triples import combined
+from kernel import certify, rank as map_rank, restrictions as map_restrictions
 from ks_blocks import resolve
-from minors import classify, determinants, leads, matrix, order
-from multiples import linear_pairs, span
+from linear import counts as linear_counts, linear
+from minors import classify, determinants, leads, matrix, order, pivots
+from multiples import linear_pairs, load, multiples, span
 from report import counts
+from triples import triples
+from upper import screen
 
 
 class Census(unittest.TestCase):
+    def test_kernel_candidates_in_ascending_order(self):
+        # At y degree one, each group has three columns (1, c) with
+        # distinct c. Only its last column is dependent. At y0*y1 all
+        # six share the same two rows, so the last four are dependent.
+        system, zeros = [], []
+        for i in range(6):
+            y = [1 - i % 2, i % 2]
+            system.append([[1, [1, *y]], [i+1, [0, *y]]])
+            zeros.extend([(i, 1, [1, *y]), (i, 2, [1, 1, 1])])
+        zeros.append((4, 3, [2, 1, 0]))
+        data = dict(n=3, k=1, system=system, zeros=zeros, products={'4': 1})
+        expected = []
+        for i in range(6):
+            expected.extend([(i >= 4, i >= 4, 1), (i >= 2, i >= 2, 2)])
+        # A further x shift costs one degree beyond this constant span.
+        expected.append((False, True, 3))
+        for field in ('gf31', 'gf16', 'gf256'):
+            data['field'] = field
+            for groups in (1, 2):
+                self.assertEqual(screen(binary, data, groups), expected)
+        system[0].append([1, [0, 0, 1]])
+        with self.assertRaisesRegex(ValueError, 'spans kernel'):
+            screen(binary, data, 2)
+
+    def test_kernel_rejects_opposite_degree_drop(self):
+        data = load('ks-m7-n7-k4-r5-s1')
+        with patch('upper.span', return_value=({(0, (1,) * 14): 13}, [1])):
+            with self.assertRaisesRegex(ValueError, 'overlap'):
+                screen(binary, data, 2)
+
+    def test_top_map_rank(self):
+        # (x f + y g, x g + y h) vanishes for linear f,g,h only
+        # when all three vanish. Repeating the first component instead
+        # gives just the three quadratic monomials.
+        a = np.array([[[1, 0], [0, 1], [0, 0]],
+                      [[0, 0], [1, 0], [0, 1]]])
+        self.assertEqual(map_rank(binary, a), (6, 6))
+        # The first restriction loses one variable. The second
+        # recovers the injective map above.
+        padded = np.pad(a, ((0, 0), (0, 0), (1, 0)))
+        self.assertEqual(map_restrictions(binary, padded), [4, 6])
+        a[1] = a[0]
+        self.assertEqual(map_rank(binary, a), (6, 3))
+
+    def test_dense_certificate_against_recorded_totals(self):
+        name = '5x5-a'
+        data = load(name)
+        maps, hits, products = certify(binary, name, data)
+        self.assertEqual(maps, [[1260], [1260]])
+        self.assertEqual((hits, products), (240, 25120378))
+        with patch('kernel.rank', return_value=(6, 5)):
+            with self.assertRaisesRegex(ValueError, 'singular'):
+                certify(binary, name, data)
+        with patch('kernel.classify', return_value=['miss'] * len(data['zeros'])):
+            with self.assertRaisesRegex(ValueError, 'witnesses'):
+                certify(binary, name, data)
+        with self.assertRaisesRegex(ValueError, 'overlap'):
+            certify(binary, name, dict(data, products={'14': 1}))
+
+    def test_homogeneous_multiplier_degrees_against_padded_basis(self):
+        data = load('5x5-h')
+        lm = leads(data['system'])
+        for left in (True, False):
+            a, y = matrix(data, left, False)
+            # An unused variable set to one pads every multiplier to
+            # degree two. This eliminates all three degrees at once.
+            padded = np.pad(a, ((0, 0), (0, 0), (0, 1)))
+            expected = multiples(binary, padded, y, lm, 2)
+            got, ranks = span(binary, data, left, 9, affine=False)
+            self.assertEqual(sum(ranks), len(expected))
+            x = set(range(data['n'])) - set(y)
+            pure = {(i, e) for i, e in got if sum(e[v] for v in x) == 1}
+            self.assertEqual(pure, expected)
+            self.assertTrue(all(sum(e) == bound for (_, e), bound in got.items()))
+
+    def test_dense_affine_rank_increments_from_top_parts(self):
+        data = load('5x5-a')
+        lm = leads(data['system'])
+        for left in (True, False):
+            # Keep the augmented column but discard all constant terms
+            # in the coefficient matrix. Each degree now stands alone.
+            a, y = matrix(data, left, True)
+            ranks = [len(multiples(binary, a, y, lm, d)) for d in range(4)]
+            self.assertEqual(ranks, [120, 330, 660, 1144])
+
+    def test_dense_census_preserves_baseline(self):
+        name = '5x5-h'
+        data = load(name)
+        _, _, _, drops, rows = dense(binary, name, data)
+        self.assertEqual(drops, 0)
+        self.assertEqual(sum(row['previous'] for row in rows.values()), 56)
+        self.assertEqual(sum(row['zeros'] for row in rows.values()), len(data['zeros']))
+
     def test_affine_multiples_against_direct_expansion(self):
         # Expand all 2x2 determinants directly, then multiply in all
         # three variables together. The probe separates the two blocks.
@@ -60,6 +162,120 @@ class Census(unittest.TestCase):
         self.assertEqual(got, expected)
         self.assertTrue(any(sum(e) < bound for (_, e), bound in got.items()))
 
+    def histogram_fixture(self, q):
+        # Four equations and two y variables per group. The unsplit
+        # calculation uses just one homogenizer for all three groups.
+        rng = np.random.default_rng(1987)
+        system = []
+        for i in range(12):
+            equation = []
+            for u in range(4):
+                for v in (i % 3, 3 + i % 3, 6):
+                    e = [int(j == u) for j in range(3)] + [int(j == v) for j in range(6)]
+                    equation.append([int(rng.integers(1, q)), e])
+            system.append(equation)
+        return dict(n=9, k=3, system=system)
+
+    def test_affine_histograms_against_unsplit_elimination(self):
+        data = self.histogram_fixture(31)
+        system = data['system']
+        a, y = matrix(data, True, True, homogenize=True)
+        expected = pivots(binary, a, y, leads(system))
+        total, union, extra = all_columns(binary, data, 3)
+        self.assertTrue(extra)
+        self.assertGreater(total, len(expected))
+        self.assertEqual(union | extra, expected)
+        system[0].append([1, [0, 0, 0, 0, 1, 0, 0, 0, 0]])
+        with self.assertRaisesRegex(ValueError, 'spans kernel columns'):
+            all_columns(binary, data, 3)
+
+    def test_five_column_triples_against_direct_elimination(self):
+        # With k=1 every cofactor uses three equations, hence at most
+        # three kernel columns. An unsplit run gives the actual joint rank.
+        rng = np.random.default_rng(1987)
+        system = []
+        for i in range(10):
+            equation = []
+            for x in (1, 0):
+                for v in (i % 5, 5):
+                    e = [x] + [int(j == v) for j in range(5)]
+                    equation.append([int(rng.integers(1, 31)), e])
+            system.append(equation)
+        data = dict(n=6, k=1, system=system)
+        a, y = matrix(data, True, True, homogenize=True)
+        lm = leads(system)
+        ranks, terms, gap = triples(binary, data, 5)
+        expected = set()
+        for piece, rank in zip(combinations(range(5), 3), ranks, strict=True):
+            indices = [i for i in range(10) if i % 5 in piece]
+            local = pivots(binary, a[:, indices], y, [lm[i] for i in indices])
+            self.assertEqual(rank, len(local))
+            expected.update((indices[i], e) for i, e in local)
+        self.assertEqual(terms, expected)
+        full = pivots(binary, a, y, lm)
+        self.assertTrue(terms <= full)
+        self.assertLessEqual(len(full), len(terms) + gap)
+        witnessed, extra = combined(binary, data, 5)
+        self.assertEqual(witnessed, terms)
+        self.assertEqual(witnessed | extra, full)
+        self.assertLess(len(terms) + gap, sum(ranks))
+
+    def test_cross_triple_cancellations(self):
+        # Keep all four-equation subsets except those using all four
+        # groups. Eliminate them together without any histogram split.
+        rng = np.random.default_rng(1987)
+        system = []
+        for i in range(12):
+            equation = []
+            for u in range(3):
+                for v in (i % 4, 4 + i % 4, 8):
+                    e = [int(j == u) for j in range(2)] + [int(j == v) for j in range(8)]
+                    equation.append([int(rng.integers(1, 31)), e])
+            system.append(equation)
+        data = dict(n=10, k=2, system=system)
+        a, y = matrix(data, True, True, homogenize=True)
+        subsets = [s for s in combinations(range(12), 4) if len({i % 4 for i in s}) <= 3]
+        expected = pivots(binary, a, y, leads(system), subsets=subsets)
+        union, extra = combined(binary, data, 4)
+        self.assertEqual(len(extra), 6)
+        self.assertEqual(union | extra, expected)
+
+    def test_binary_histograms_against_unsplit_elimination(self):
+        # The unsplit reference uses one homogenizer, the packed Python
+        # elimination and a determinant expansion independent of histograms.
+        for field in ('gf16', 'gf256'):
+            table = products(field)
+            data = self.histogram_fixture(len(table))
+            data['field'] = field
+            a, y = matrix(data, True, True, homogenize=True)
+            expected = pivots(binary, a, y, leads(data['system'], table=table), table=table)
+            total, union, extra = all_columns(binary, data, 3)
+            self.assertTrue(extra, field)
+            self.assertGreater(total, len(expected), field)
+            self.assertEqual(union | extra, expected, field)
+
+    def test_linear_matches_at_and_above_constant_degree(self):
+        terms = {(0, (1, 6)), (0, (1, 7))}
+        rows = [(0, 11, (1, 6), False), (0, 13, (1, 7), False),
+                (0, 17, (2, 6), True), (1, 19, (1, 7), False)]
+        result = linear_counts(rows, terms)
+        self.assertEqual(result[7]['extra_cost'], 11)
+        self.assertEqual(result[8]['added'], 1)
+        self.assertEqual(result[8]['extra_cost'], 13)
+        self.assertEqual(result[8]['cost'], 30)
+
+    def test_shifted_bases_against_unsplit_elimination(self):
+        data = load('ks-m5-n5-k4-r3-s1')
+        a, y = matrix(data, True, True, homogenize=True)
+        lm = leads(data['system'])
+        expected = multiples(binary, a, y, lm, 1)
+        total, union, extra = linear(binary, data)
+        self.assertGreater(total, len(union))
+        self.assertTrue(extra)
+        self.assertEqual(union | extra, expected)
+        with self.assertRaisesRegex(ValueError, 'GF'):
+            linear(binary, dict(data, field='gf16'))
+
     def test_linear_pairs_include_outside_variables(self):
         # Compare with independent eliminations retaining all three y
         # variables in each pair, including the unused variable.
@@ -78,10 +294,49 @@ class Census(unittest.TestCase):
             rank_sum += len(terms)
             expected.update((indices[i], e) for i, e in terms)
         self.assertGreater(rank_sum, len(expected))
-        total, witnessed, gap = linear_pairs(binary, data, 3)
+        total, witnessed, extra = linear_pairs(binary, data, 3)
         self.assertEqual((total, witnessed), (rank_sum, expected))
-        self.assertGreater(gap, 0)
-        self.assertLess(len(witnessed) + gap, total)
+        # Expand the two-column minors directly and stack all allowed
+        # triples before elimination. Include 1, x and every y multiplier.
+        rows = []
+        lm = leads(system)
+        for triple in combinations(range(9), 3):
+            if len({i % 3 for i in triple}) == 3:
+                continue
+            for factor in range(5):
+                row = Counter()
+                for j, i in enumerate(triple):
+                    u, v = triple[:j] + triple[j+1:]
+                    a, b = 1 + u % 3, 1 + v % 3
+                    for c, variables in [(v-u, (a, b)), (v*v % 31 + 1, (a,)),
+                                         (-(u*u % 31 + 1), (b,))]:
+                        e = tuple(lm[i][k] + variables.count(k) + (k == factor)
+                                  for k in range(4))
+                        row[i, e] += (-1)**j * c
+                rows.append(row)
+        terms = sorted(set().union(*rows), key=lambda q: (order(q[1]), q[0]), reverse=True)
+        stream = bytes(row[t] % 31 for t in terms for row in rows)
+        ids = subprocess.check_output([binary, str(len(rows))], input=stream)
+        self.assertEqual(witnessed | extra, {terms[int(i)] for i in ids.split()})
+
+    def test_joint_after_local_full_rank(self):
+        # All three blocks pivot in the same column and are already full.
+        # The second column cancels, the third and fourth expose new leads.
+        terms = [(0, (i,)) for i in reversed(range(4))]
+        with tempfile.TemporaryDirectory() as tmp:
+            blocks = []
+            for j, row in enumerate([[2, 4, 0, 1], [3, 6, 1, 2], [1, 2, 0, 0]]):
+                path = Path(tmp) / str(j)
+                ids = subprocess.check_output([binary, '1', path], input=bytes(row))
+                self.assertEqual(ids.split(), [b'0'])
+                blocks.append((terms, [0], coordinates(path, 4, [0])))
+            expected = (3, {terms[0]}, set(terms[2:]))
+            self.assertEqual(joint(binary, blocks), expected)
+            with self.assertRaisesRegex(ValueError, 'residual matrix'):
+                joint(binary, blocks, residual_budget=5)
+            self.assertEqual(joint(binary, blocks, residual_budget=6), expected)
+            # Three binary32 entries fit one coordinate at a time.
+            self.assertEqual(joint(binary, blocks, image_budget=12), expected)
 
     def test_affine_dropped_lead(self):
         # For xy+1, xz+1, x(y+z)+1 the signed cofactors are -y, z, y-z.
@@ -199,6 +454,9 @@ class Census(unittest.TestCase):
             self.assertNotIn(2, expected)
             self.assertNotIn(4, expected)
             self.assertEqual(list(packed_pivots(columns, 11, table)), expected)
+            ids = subprocess.check_output([binary, '11', '--binary', str(len(table))],
+                                          input=table.tobytes() + columns.tobytes())
+            self.assertEqual(list(map(int, ids.split())), expected)
 
     def test_binary_affine_spans(self):
         for name, field in EXTENSIONS.items():

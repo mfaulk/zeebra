@@ -26,7 +26,7 @@ use crate::{poly::MonomialOrder, FiniteField, Monomial};
 pub(super) struct CoprimeStop {
     enabled: bool,
     /// The engine's new-lead count at the last check.
-    checked: usize,
+    pub(super) checked: usize,
 }
 
 impl CoprimeStop {

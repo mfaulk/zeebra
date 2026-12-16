@@ -49,7 +49,7 @@ static WRITER: Mutex<Option<Writer>> = Mutex::new(None);
 
 /// The reply's keys for a call's remainder stages, in its order: the [`REMAINDER_SPLIT`] stages
 /// that divide the remainder, then the parts of the pair loop and of elimination.
-pub fn remainder_fields(stages: &SignatureStages) -> [(&'static str, Duration); 9] {
+pub fn remainder_fields(stages: &SignatureStages) -> [(&'static str, Duration); 10] {
     [
         ("selection_ns", stages.selection),
         ("pairs_ns", stages.pairs),
@@ -60,6 +60,7 @@ pub fn remainder_fields(stages: &SignatureStages) -> [(&'static str, Duration); 
         ("pairs_team_ns", stages.pairs_team),
         ("elimination_setup_ns", stages.elimination_setup),
         ("elimination_settle_ns", stages.elimination_settle),
+        ("setup_sort_ns", stages.setup_sort),
     ]
 }
 

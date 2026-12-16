@@ -1665,6 +1665,15 @@ pub(crate) fn live<const N: usize, F: FiniteField>(
     if research.is_none() && super::live_symbolic::config().is_some() {
         return None;
     }
+    // #1939: where the serial closure runs on support lists it outruns the team, and returns the
+    // same closure.
+    #[cfg(feature = "research-work")]
+    let yields = research.is_none();
+    #[cfg(not(feature = "research-work"))]
+    let yields = true;
+    if yields && basis.sparse_closure_serves(options.reduction.reducer_selection) {
+        return None;
+    }
     #[cfg(feature = "research-work")]
     let config = research
         .map(|(config, _)| config)

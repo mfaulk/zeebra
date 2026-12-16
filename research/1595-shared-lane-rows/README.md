@@ -33,3 +33,16 @@ research-sigf4 --example sigf4_held_bytes` and run
 target/ci-release/examples/sigf4_held_bytes /path/to/new-output`.
 The paired records, including the per-batch held-byte counts, are in
 `laptop.json.gz`.
+
+## x86 laptop-stage read (2026-12-16)
+
+Reported in [`docs/research/shared-lane-reducers.md`](../../docs/research/shared-lane-reducers.md).
+`x86.sh` interleaves two `sigf4_held_bytes` binaries, base `01ad8fc8` and head `5b54cbb0` (the
+per-product indirect call removed), with the switch off and on. It runs five rounds with the arm
+order rotated, on six rows at 2^31 - 1, at 1 and 16 workers. Each binary was built with
+`cargo build -j24 --release --features research-sigf4 --example sigf4_held_bytes`,
+`CARGO_INCREMENTAL=0`, in its own empty target directory, with rustc 1.99.1. The host was an AMD
+Threadripper PRO 5995WX running Linux, unpinned, at load average 6.5–13.9. The records, one
+object per run and each printed across several lines, are in `x86.jsonl.gz`.
+`python3 x86_summary.py x86.jsonl.gz` checks digests and counters across the four arms and prints
+the tables.

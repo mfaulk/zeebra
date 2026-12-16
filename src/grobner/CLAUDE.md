@@ -34,7 +34,9 @@ Working here:
 - **Two option surfaces.** A signature-engine knob exists on `SigF4Options` and as a
   `signature_*` mirror on `F4Lanes` or `F4Reduction`, copied in `sigf4/dispatch.rs`. Add both.
 - **Instruments.** Prefer an observer (`f4/observer.rs`, `BatchObserver`) to a `cfg` block inside
-  an engine body. A `research-*` feature names its owner issue in `Cargo.toml` and leaves with its
+  an engine body. In the signature engine, add a hook to `sigf4/recorder.rs`: a trait with no-op
+  defaults on the zero-sized `Off`, and the feature's `cfg` only on the alias that picks the
+  instrument. A `research-*` feature names its owner issue in `Cargo.toml` and leaves with its
   study (`docs/guide/development.md`, *Retiring a research instrument*).
 - **Tests.** Code and tests gated on a `research-*` feature compile only under it, and PR CI runs
   no research set. Before pushing a change to gated code, run that feature's commands from

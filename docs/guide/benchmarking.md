@@ -921,6 +921,7 @@ and `check_ns` (the point substituted into the system).
 | `other_ns` | the rest: the run loop, the early stops, certification, reading the input |
 | `pairs_team_ns` | the part of `pairs_ns + criteria_ns` that ran on more than one thread; zero at one worker and under `--no-pairs-team` |
 | `elimination_setup_ns`, `elimination_settle_ns` | **inside `elimination_ns`**: a batch's rows, pivot map and lane block built, and its outcomes settled, on the calling thread at every worker count |
+| `setup_sort_ns` | **inside `setup_ns`**, conventional F4 only: the monic basis's term sorts alone, the clock #1941's gate reads |
 
 The issue's five terms are `selection_ns + pairs_ns` (pair generation and selection),
 `criteria_ns`, `elimination_setup_ns` (matrix construction), `extraction_ns` with
@@ -1881,7 +1882,7 @@ cargo run --release --example karatsuba_crossover -- bn254
 cargo run --release --example division_crossover   # Newton inversion against long division, per field width
 cargo run --release --example division_crossover -- bn254
 cargo run --release --example division_crossover -- all max_log=13
-cargo run --release --example frobenius_power      # #1205: x^q mod f, classical against cached inverse
+cargo run --release --example frobenius_power      # #1205: x^q mod f on two PowModRoutes (a=, b=)
 cargo run --release --example frobenius_power -- all stage=roots min_log=12 max_log=14 reps=5
 cargo run --release --example subproduct_crossover  # the subproduct tree against the quadratic forms
 cargo run --release --example subproduct_crossover -- bn254
