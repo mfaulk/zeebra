@@ -96,10 +96,52 @@ fn test_the_rule_refuses_higher_degree_and_sparse_quadratic_input() {
         &katsura::<6, P>(),
         grevlex
     ));
-    let point: Vec<P> = (0..6).map(|i| P::new(2 * i + 3)).collect();
+    let point: Vec<P> = (0..8).map(|i| P::new(2 * i + 3)).collect();
     assert!(!F4Reduction::admits_dense_quadratic(
-        &planted::<6, P>(&point),
+        &planted::<8, P>(&point),
         grevlex
+    ));
+}
+
+/// A random quadratic system as sparse as MQ10 (a sixth of its monomials) is admitted.
+#[test]
+fn test_the_rule_admits_quadratic_input_as_sparse_as_mq10() {
+    let thinned: Vec<MultivariatePolynomial<6, P>> = dense_quadratic::<6>(4)
+        .iter()
+        .enumerate()
+        .map(|(g, p)| {
+            let terms: Vec<(Monomial<6>, P)> = p
+                .terms()
+                .iter()
+                .enumerate()
+                .filter(|(t, _)| (t + g) % 6 == 0)
+                .map(|(_, (m, c))| (*m, *c))
+                .chain(std::iter::once((
+                    Monomial::new(&[1, 1, 0, 0, 0, 0]),
+                    P::new(1),
+                )))
+                .collect();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect();
+    assert!(F4Reduction::admits_dense_quadratic(
+        &thinned,
+        MonomialOrder::GradedReverseLexicographic
+    ));
+}
+
+/// A linear generator, as Katsura's, takes a dense quadratic system out of the regime.
+#[test]
+fn test_the_rule_refuses_a_quadratic_system_with_a_linear_generator() {
+    let mut system = dense_quadratic::<5>(5);
+    system.push(MultivariatePolynomial::new(&[
+        (Monomial::new(&[1, 0, 0, 0, 0]), P::new(1)),
+        (Monomial::new(&[0, 1, 0, 0, 0]), P::new(2)),
+        (Monomial::one(), P::new(3)),
+    ]));
+    assert!(!F4Reduction::admits_dense_quadratic(
+        &system,
+        MonomialOrder::GradedReverseLexicographic
     ));
 }
 

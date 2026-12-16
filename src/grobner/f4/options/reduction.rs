@@ -696,16 +696,18 @@ impl F4Reduction {
 impl F4Reduction {
     /// #997: the least share (numerator, denominator) of the monomials of degree at most two in
     /// the appearing variables, one set per generator, that the generators' terms must fill for
-    /// [`admits_dense_quadratic`](Self::admits_dense_quadratic).
-    pub const DENSE_QUADRATIC_MIN_SHARE: (u64, u64) = (1, 4);
+    /// [`admits_dense_quadratic`](Self::admits_dense_quadratic). MQ10's terms fill 0.147 and planted
+    /// MQ's 0.04-0.09 (`docs/research/997-dense-quadratic-fewest-fl.md` §1a).
+    pub const DENSE_QUADRATIC_MIN_SHARE: (u64, u64) = (1, 10);
 
     /// Whether [`dense_quadratic_fewest_fl`](Self::dense_quadratic_fewest_fl) applies: the order
-    /// is grevlex, no generator passes degree two and one reaches it, there are at least as many
-    /// nonzero generators as appearing variables, and the terms fill at least
-    /// [`DENSE_QUADRATIC_MIN_SHARE`](Self::DENSE_QUADRATIC_MIN_SHARE) of the monomials of degree at most two. One pass over the
-    /// terms.
+    /// is grevlex, every nonzero generator has total degree exactly two, there are at least as
+    /// many nonzero generators as appearing variables, and the terms fill at least
+    /// [`DENSE_QUADRATIC_MIN_SHARE`](Self::DENSE_QUADRATIC_MIN_SHARE) of the monomials of degree at
+    /// most two. One pass over the terms.
     ///
-    /// MQ-shaped input passes; Cyclic (degree past two) and Katsura or planted MQ (sparse) do not.
+    /// MQ-shaped input passes. Cyclic, Eco and Noon (degree past two), Katsura (a linear
+    /// generator) and planted MQ (sparse) do not.
     pub fn admits_dense_quadratic<const N: usize, F: FiniteField>(
         generators: &[MultivariatePolynomial<N, F>],
         order: MonomialOrder,
@@ -714,9 +716,10 @@ impl F4Reduction {
             return false;
         }
         let mut appears = [false; N];
-        let (mut nonzero, mut terms, mut degree) = (0u64, 0u64, 0u64);
+        let (mut nonzero, mut terms) = (0u64, 0u64);
         for generator in generators.iter().filter(|g| !g.is_zero()) {
             nonzero += 1;
+            let mut degree = 0;
             for monomial in generator.terms().keys() {
                 terms += 1;
                 degree = degree.max(monomial.degree());
@@ -724,12 +727,15 @@ impl F4Reduction {
                     *seen |= exponent > 0;
                 }
             }
+            if degree != 2 {
+                return false;
+            }
         }
         let variables = appears.iter().filter(|&&seen| seen).count() as u64;
         // C(v + 2, 2): the monomials of degree at most two in `v` variables.
         let capacity = nonzero * ((variables + 2) * (variables + 1) / 2);
         let (numerator, denominator) = Self::DENSE_QUADRATIC_MIN_SHARE;
-        degree == 2 && nonzero >= variables && terms * denominator >= capacity * numerator
+        nonzero > 0 && nonzero >= variables && terms * denominator >= capacity * numerator
     }
 
     /// This group with [`dense_quadratic_fewest_fl`](Self::dense_quadratic_fewest_fl) resolved

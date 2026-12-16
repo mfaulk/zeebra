@@ -3,7 +3,7 @@
 //! ```text
 //! small_prime_work --field gf32003|m31 (--name ROW | --input FILE.ms) [--write-input PATH]
 //!                  [--raise-matrix-caps] [--faugere-lachartre] [--fewest-terms]
-//!                  [--head-control | --complete-forward] [--promote-first]
+//!                  [--head-control | --complete-forward] [--promote-first] [--dense-quadratic]
 //! ```
 //!
 //! `--name` builds `katsura-N`, `cyclic-N`, `mq-random-N` or `mq-planted-N` from the published
@@ -19,6 +19,8 @@
 //! `--head-control` with the same harness's rewrite of the default pass, which must reproduce the
 //! default's counts. Either arm checks its basis against the default's. `--promote-first` sets
 //! #1423's `promote_first`, which reorders pair rows before either pass sees them.
+//! `--dense-quadratic` sets #997's `dense_quadratic_fewest_fl`, and every record says whether its
+//! rule admits the row.
 //!
 //! Default F4 runs serially under `linalg::work::measure`, so the counts are the shipping
 //! conventional route's and depend on neither the machine nor thread timing. One JSON line out.
@@ -32,7 +34,8 @@ use zeebra::{
         benchmark_systems::{eco, noon},
         differential::polynomial_to_string,
         external::{corpus, msolve, FieldSpec, Instance},
-        f4_observed_reported, f4_reported, BatchOrder, F4Options, F4Parallel, ReducerSelection,
+        f4_observed_reported, f4_reported, BatchOrder, F4Options, F4Parallel, F4Reduction,
+        ReducerSelection,
     },
     linalg::work::{measure, MatrixWork, PhaseWork},
     util::Json,
@@ -49,6 +52,7 @@ struct Arm {
     fewest: bool,
     forward: Option<Forward>,
     promote: bool,
+    dense_quadratic: bool,
 }
 
 fn render<const N: usize, F: FiniteField>(
@@ -146,6 +150,7 @@ fn run<const N: usize, F: FiniteField>(input: &Instance, arm: Arm) -> Json {
         fewest,
         forward,
         promote,
+        dense_quadratic,
     } = arm;
     let names: [&str; N] = std::array::from_fn(|i| input.variables[i].as_str());
     let system: Vec<MultivariatePolynomial<N, F>> = input
@@ -167,6 +172,10 @@ fn run<const N: usize, F: FiniteField>(input: &Instance, arm: Arm) -> Json {
     if promote {
         // #1423: the first pair row at each lead no reducer holds becomes its pivot unreduced.
         options.reduction.promote_first = true;
+    }
+    if dense_quadratic {
+        // #997: fewest-terms + FL where the dense-quadratic rule admits the input.
+        options.reduction.dense_quadratic_fewest_fl = true;
     }
     if raise_caps {
         // Ten times the default row and column caps, the signature engine's scaling (#1186).
@@ -224,6 +233,11 @@ fn run<const N: usize, F: FiniteField>(input: &Instance, arm: Arm) -> Json {
             }),
         ),
         ("promote_first", Json::Bool(promote)),
+        ("dense_quadratic_fewest_fl", Json::Bool(dense_quadratic)),
+        (
+            "dense_quadratic_admits",
+            Json::Bool(F4Reduction::admits_dense_quadratic(&system, ORDER)),
+        ),
         ("row", Json::string(&input.name)),
         ("characteristic", Json::int(input.field.characteristic)),
         ("digest", Json::string(input.digest())),
@@ -294,6 +308,7 @@ fn main() {
             (true, true) => panic!("at most one of --head-control and --complete-forward"),
         },
         promote: flag("--promote-first"),
+        dense_quadratic: flag("--dense-quadratic"),
     };
     assert!(
         !(arm.fl && arm.forward.is_some()),
