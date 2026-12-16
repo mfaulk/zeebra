@@ -19,7 +19,7 @@
 #   ZEEBRA_CPU_CONTEXT_SYS    relocates /sys/devices/system/cpu (tests supply a synthetic tree)
 #   ZEEBRA_CPU_CONTEXT_PROC   relocates /proc
 #   ZEEBRA_CPU_CONTEXT_CLASS  relocates /sys/class (powercap, hwmon)
-#   ZEEBRA_CPU_CONTEXT_CGROUP   relocates /sys/fs/cgroup (zbbench.slice pressure)
+#   ZEEBRA_CPU_CONTEXT_CGROUP   relocates /sys/fs/cgroup (zbbench.slice pressure, containers)
 #   ZEEBRA_CPU_CONTEXT_RESCTRL  relocates /sys/fs/resctrl (MBM bandwidth counters)
 #   ZEEBRA_CPU_CONTEXT_TELEMETRY=0  omits the #1105 telemetry fields (overhead A/A only)
 #   ZEEBRA_BENCHLOCK_DIR      where benchlock.log lives, as for tools/benchlock.sh
@@ -198,6 +198,18 @@ ctx_psi_slice() { # -> pressure of the cgroup tools/bench-reserve.sh runs measur
   ctx_psi "$d" zbbench.slice/ .pressure
 }
 
+# Containers run under the system manager, which no reservation fences (#2225): a CI job's
+# `container:` lands wherever the scheduler likes, bench CPUs and their siblings included.
+ctx_container_count() { # -> populated container cgroups: docker or podman, either cgroup driver
+  local cg d n=0
+  cg="${ZEEBRA_CPU_CONTEXT_CGROUP:-/sys/fs/cgroup}"
+  for d in "$cg"/system.slice/docker-*.scope "$cg"/system.slice/libpod-*.scope \
+    "$cg"/machine.slice/libpod-*.scope "$cg"/docker/*/; do
+    grep -qx 'populated 1' "${d%/}/cgroup.events" 2>/dev/null && n=$((n + 1))
+  done
+  printf '%d' "$n"
+}
+
 ctx_vmstat() { # -> swap, reclaim scan/steal (summed over sources) and major faults, machine-wide
   local f
   f="$(ctx_proc)/vmstat"
@@ -334,9 +346,10 @@ ctx_snapshot() { # <cpulist> [stat tokens from the start of an interval]
     "$(ctx_json_string "$kernel")" "$(ctx_clock_mode "$boost" "${maxes[@]}")" \
     "$(ctx_json_string "$(ctx_compress_ids $sibs)")" "$(ctx_stat_json "$cpus" "$sibs")" \
     "$(ctx_rest_json "$cpus" "$sibs")"
-  printf '"rapl_uj":%s,"rapl_max_uj":%s,"temp_mc":%s,"runner_listeners":%s,"runner_workers":%s,' \
+  printf '"rapl_uj":%s,"rapl_max_uj":%s,"temp_mc":%s,"runner_listeners":%s,"runner_workers":%s,"containers":%s,' \
     "$(ctx_num_or_null "$rapl/energy_uj")" "$(ctx_num_or_null "$rapl/max_energy_range_uj")" \
-    "$(ctx_temp_mc)" "$(ctx_count_comm Runner.Listener)" "$(ctx_count_comm Runner.Worker)"
+    "$(ctx_temp_mc)" "$(ctx_count_comm Runner.Listener)" "$(ctx_count_comm Runner.Worker)" \
+    "$(ctx_container_count)"
   printf '"benchlock_open":%s' "$(ctx_benchlock_open)"
   # ZEEBRA_CPU_CONTEXT_TELEMETRY=0 leaves the #1105 fields out, for measuring what they cost.
   [ "${ZEEBRA_CPU_CONTEXT_TELEMETRY:-1}" = 0 ] || ctx_telemetry_json "$cpus" "$sibs"

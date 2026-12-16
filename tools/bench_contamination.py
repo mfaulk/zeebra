@@ -162,6 +162,7 @@ def attempt_metrics(before, after, own_cpu_s=None, khz_samples=None, rusage=None
         "load1": max(before["load1"], after["load1"]),
         "compilers": max(before["compilers"], after["compilers"]),
         "runner_workers": max(before.get("runner_workers", 0), after.get("runner_workers", 0)),
+        "containers": max(before.get("containers", 0), after.get("containers", 0)),
         "benchlock_owners": sorted({o["owner"] for s in (before, after)
                                     for o in s.get("benchlock_open", [])}),
         "clock": after.get("clock"),
@@ -170,12 +171,16 @@ def attempt_metrics(before, after, own_cpu_s=None, khz_samples=None, rusage=None
     }
 
 
-def _process_reasons(compilers, workers, owners, owner):
+def _process_reasons(compilers, workers, owners, owner, containers=0):
+    """A container runs in system.slice, which no reservation fences (#2225), so one running
+    anywhere may land on the bench CPUs or their siblings."""
     reasons = []
     if compilers:
         reasons.append(f"{compilers} compiler process(es)")
     if workers:
         reasons.append(f"{workers} Runner.Worker process(es)")
+    if containers:
+        reasons.append(f"{containers} container(s)")
     others = [o for o in owners if o != owner]
     if others:
         reasons.append("other benchlock owner(s): " + ", ".join(others))
@@ -212,7 +217,7 @@ def attempt_verdict(metrics, mode="dev", session_median_khz=None, owner=None):
         if load >= PUBLICATION_LOAD:
             reasons.append(f"rest load {load:.2f} >= {PUBLICATION_LOAD:g}")
         reasons += _process_reasons(metrics["compilers"], metrics["runner_workers"],
-                                    metrics["benchlock_owners"], owner)
+                                    metrics["benchlock_owners"], owner, metrics.get("containers", 0))
     return {"contaminated": bool(reasons), "reasons": reasons, "notes": notes}
 
 
@@ -277,7 +282,7 @@ def publication_refusals(snapshot, owner=None, own_load=0, outside=None):
                        + (f" above the job's own {own_load} workers" if own_load else ""))
     return reasons + _process_reasons(
         snapshot["compilers"], snapshot.get("runner_workers", 0),
-        [o["owner"] for o in snapshot.get("benchlock_open", [])], owner)
+        [o["owner"] for o in snapshot.get("benchlock_open", [])], owner, snapshot.get("containers", 0))
 
 
 def take_snapshot(cpus):

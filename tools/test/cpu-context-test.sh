@@ -197,6 +197,20 @@ printf 'some avg10=0.00 avg60=0.00 avg300=0.00 total=7\nfull avg10=0.00 avg60=0.
 check "psi: bench slice" '{"cpu":{"some_us":7,"full_us":3},"memory":{"unavailable":"no zbbench.slice/memory.pressure"},"io":{"unavailable":"no zbbench.slice/io.pressure"}}' \
   "$(ctx_psi_slice)"
 
+# Containers are populated cgroups of a container engine, under either cgroup driver (#2225); an
+# emptied scope and an ordinary service are not containers.
+check "containers: none" 0 "$(ctx_container_count)"
+fake_cgroup() { mkdir -p "$CGROUP/$1"; printf 'populated %s\nfrozen 0\n' "$2" >"$CGROUP/$1/cgroup.events"; }
+fake_cgroup system.slice/docker-aaa.scope 1
+fake_cgroup system.slice/docker-bbb.scope 0
+fake_cgroup system.slice/docker.service 1
+fake_cgroup system.slice/libpod-ccc.scope 1
+fake_cgroup docker/ddd 1
+check "containers: populated docker, podman and cgroupfs-driver scopes" 3 "$(ctx_container_count)"
+case "$(ctx_snapshot 8)" in
+  *'"runner_workers":1,"containers":3,'*) pass=$((pass + 1)) ;;
+  *) fail=$((fail + 1)); printf 'FAIL  snapshot lacks the container count\n' >&2 ;;
+esac
 check "vmstat: missing" '{"unavailable":"no vmstat"}' "$(ctx_vmstat)"
 printf 'nr_free_pages 9\npswpin 1\npswpout 2\npgscan_kswapd 10\npgscan_direct 5\npgsteal_kswapd 7\npgsteal_direct 3\npgmajfault 4\n' \
   >"$PROC/vmstat"
