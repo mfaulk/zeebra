@@ -735,6 +735,32 @@ the common point check. Keep certified negatives in their own stratum. A quick r
 no speed win. Use independent seeds for probability claims, even when the paired median gate
 already has enough repetitions.
 
+### 7.5 A comparand cell that moves between sessions (#2139)
+
+The pinned grobx driver read planted MQ-20 at 32 workers 1.7–1.9x apart in two sessions on one
+binary, while its 8-worker cells and Zeebra's agreed to 1% ([#2139](https://github.com/mfaulk/zeebra/issues/2139)).
+A ratio at many workers therefore follows this rule:
+
+1. **The scored cell is the paired one.** Both arms run in one job, interleaved by repetition,
+   under one reservation and CPU mask. The ratio divides medians from that job only.
+2. **Disclose the comparand's spread.** Beside every ratio at 16 or more workers, publish the
+   comparand's own median for that cell from every qualifying session on the same binary, and
+   the range. A session qualifies when its job completed cleanly in publication mode.
+3. **Read the ratio against both ends.** Divide the paired Zeebra median by the comparand's
+   fastest and slowest qualifying medians. If the two readings fall on opposite sides of 1, the
+   ranking is **unstable**: publish the cells and both readings, and claim no lead or deficit.
+4. **One session is descriptive.** A cell observed in a single session carries no ranking at 16
+   or more workers until a second session on another day repeats it.
+
+Applied to planted MQ-20 ([`2139-session-spread.md`](2139-session-spread.md)): two qualifying
+publication sessions (2026-12-14 and 2026-12-16) give grobx's 32-worker cell as 10.4–10.7 s at
+GF(31) and 13.2–13.9 s at 2³¹ − 1. The fast cells (5.63 s and 7.84 s) came from a dev-mode job run beside
+other sessions, so they do not qualify. They are disclosed beside the ratio and never scored.
+
+The rule scores the comparand fairly in both directions. It keeps its fast cell in the comparison
+and withholds a ranking the session can reverse. Diagnosing the cause of the spread is separate
+work. It does not block a comparison made under this rule.
+
 ## 8. Licensing
 
 Running a GPL binary as a separate process places no obligation on Zeebra's MIT core, and that is
