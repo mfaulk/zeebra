@@ -4,7 +4,7 @@
 with `parallel` from 2^12 to 2^22 (development figures); the pinned 8- and 16-worker gate decides.
 The serial default is unchanged, because the blocked layout is not faster at every size.
 
-**Measured at:** `c83d4f61` (binaries built from its tree; see the records README), AMD
+**Measured at:** `c83d4f61` (tag `measured/1367-multicore-wide-ntt`; binaries built from its tree), AMD
 Threadripper PRO 5995WX bench host, 2026-12-16, `--release` (thin LTO, 16 codegen units),
 `CARGO_INCREMENTAL=0`, target `x86-64-v3`. `ark-ff` and `ark-poly` 0.6.0. Unreserved: `taskset`
 only, load average 3–8 from other sessions, so these are **development figures** and only the
