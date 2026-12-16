@@ -56,7 +56,7 @@ def all_columns(binary, data, groups):
 def report(binary):
     print('# All three kernel columns in the constant affine span (#1987)\n')
     print('See the [method and limits](../../docs/research/jacobian-minor-census.md). '
-          'Previous hits include the full-degree screen and the earlier affine pairs.\n')
+          'Previous hits include the full-degree screen and the earlier affine pairs.')
     names = [f'ks-m6-n6-k5-r3-s{seed}' for seed in (1, 2, 3)] + ['ks-m7-n7-k4-r4-s1']
     for name in names:
         data = load(name)
@@ -66,7 +66,7 @@ def report(binary):
         for i, e in union | extra:
             if sum(e) < k + 3:
                 drops[i].append(e)
-        print(f'## {name}\n')
+        print(f'\n## {name}\n')
         print(f'The local ranks sum to {total}. The union has {len(union)} pivots and '
               f'joint elimination adds {len(extra)}, giving rank {len(union | extra)}. '
               f'{sum(map(len, drops.values()))} pivots have shifted degree below {k+3}.\n')

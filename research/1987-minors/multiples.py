@@ -231,7 +231,6 @@ def combined_table(data, counts):
         print(f"| {d} | {row['zeros']} | {row['previous']} | {row['added']} | "
               f"{row['extra_cost']} | {hits} | {row['cost']} | {products} | "
               f"{pct(row['cost'], products)} |")
-    print()
 
 
 def report(binary):
@@ -261,6 +260,7 @@ def report(binary):
           f'to the union of {rank - extra}, giving rank {rank}. '
           'Previous hits include all full-degree matches and earlier affine witnesses.\n')
     combined_table(data, counts)
+    print()
     print('## Larger inputs reaching the y Jacobian threshold\n')
     print('| Fixture | Working degree | Cofactor rows | Pivots | Lower-degree pivots |')
     print('|---|---:|---:|---:|---:|')

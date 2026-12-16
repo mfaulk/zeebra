@@ -2,6 +2,7 @@
 
 **Verdict:** pending. Minor signatures clear 20% of products on dense affine systems and four Kipnis–Shamir inputs.
 They account for about a third of the zero rows on balanced affine inputs.
+Including all three kernel columns raises the m7-n7-k4-r4 product share from 28.10% to 41.42%.
 A limited criterion experiment is worth testing. The full affine membership
 question remains open.
 
@@ -9,6 +10,7 @@ question remains open.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
+The constant span across all three columns uses `590cc304`.
 The joint rank check introduced at `287ac002` also runs at `65e25817`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only), with affine
 elimination at `73061eeb`.
@@ -315,6 +317,43 @@ This argument covers combinations of the cofactor rows already generated.
 It does not include a determinant that requires equations from outside
 every individual selected set.
 
+### What do determinants spanning all three kernel columns add?
+
+On four GF(31) traces, the [all-column census](../../research/1987-minors/all-columns.md)
+adds **2,449 zero rows** beyond the earlier pairs. On m7-n7-k4-r4,
+922 new matches are at degree five and 202 at degree six. They account
+for 35,130,133 products. The three m6-n6-k5-r3 seeds previously had no
+matches. Each now clears 10% of products, still below the 20% threshold
+for proposing a criterion on this family.
+
+| Fixture | Earlier hits | New hits | Combined hits / zeros | Combined product share |
+|---|---:|---:|---:|---:|
+| m6-n6-k5-r3 seed 1 | 0 | 442 | 442 / 1,672 | 10.89% |
+| m6-n6-k5-r3 seed 2 | 0 | 441 | 441 / 1,672 | 10.79% |
+| m6-n6-k5-r3 seed 3 | 0 | 442 | 442 / 1,672 | 10.76% |
+| m7-n7-k4-r4 seed 1 | 674 | 1,124 | 1,798 / 3,633 | 41.42% |
+
+The x Jacobian calculation includes every seven-equation subset of 18
+on m6 (31,824 rows) and every six-equation subset of 21 on m7 (54,264
+rows). Group subsets by how many equations come from each kernel column.
+Give each group of variables its own homogenizer for the constant terms
+of its equations. Within a subset, deleting an equation fixes the degree
+in each group of the corresponding minor. The exponents of the ordinary
+variables therefore determine the three homogenizer exponents uniquely.
+Setting them to one preserves the coefficients within that block.
+
+Order the shifted terms **after** setting the homogenizers to one.
+Different blocks can now have the same term, so combine them by
+[joint elimination](#how-the-joint-elimination-works). This adds 119 or
+120 pivots beyond the union on m6 and 336 on m7. The joint ranks are
+16,563 and 33,939 respectively. As in the earlier affine screen, only
+count a new match below both full-degree thresholds when a dropped
+lead divides the signature at the same generator index.
+
+These are constant combinations and multiples of their leading terms.
+Cancellations between polynomial multiples across all three groups,
+the binary extension fields and the other large inputs remain open.
+
 ## What changes when the cofactors have polynomial multipliers?
 
 On m5-n5-k4-r3 seed 1, **58 more zero rows** have signatures in the
@@ -367,7 +406,8 @@ elimination finds **560 additional pivots**, giving exact rank
 902 repeated pivots have independent witnesses on shared equations.
 The additional pivots have degree seven (187) or eight (373).
 None matches a recorded zero signature. Cofactors using all three
-kernel columns in a single determinant remain outside this span.
+kernel columns in a single determinant enter the separate
+[constant calculation](#what-do-determinants-spanning-all-three-kernel-columns-add) above.
 
 #### How the joint elimination works
 
