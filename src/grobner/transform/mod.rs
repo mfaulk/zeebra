@@ -8,12 +8,17 @@
 //! started with.
 
 pub mod affine;
+pub mod fill_gate;
 pub mod propagation;
 pub mod reorder;
 pub mod slices;
 pub mod specialization;
 
 pub use affine::{eliminate_affine, AffineElimination, Elimination, LinearError};
+pub use fill_gate::{
+    eliminate_affine_gated, has_affine_generator, solve_one_eliminated, solve_one_projected,
+    FillGate, GatedElimination, ProjectedSolve,
+};
 pub use propagation::{propagate, Propagation};
 pub use reorder::{ReorderError, VariableOrder};
 pub use slices::{solve_slice, SliceOutcome};

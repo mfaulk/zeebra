@@ -76,10 +76,17 @@ pub struct Elimination<const N: usize, F: FiniteField> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AffineElimination<const N: usize, F: FiniteField> {
     /// In the order they were eliminated. Every expression mentions kept variables only.
-    steps: Vec<Elimination<N, F>>,
+    pub(super) steps: Vec<Elimination<N, F>>,
 
     /// `kept[i]` is true if variable `i` survives.
-    kept: [bool; N],
+    pub(super) kept: [bool; N],
+
+    /// Per step, the index into the input of the generator that defined it, and that generator as
+    /// it was given. What [`AffineElimination::defined_by`] checks a negative against.
+    pub(super) sources: Vec<(usize, MultivariatePolynomial<N, F>)>,
+
+    /// Generators in the system the elimination was computed from, zero ones included.
+    pub(super) input_len: usize,
 }
 
 impl<const N: usize, F: FiniteField> AffineElimination<N, F> {
@@ -88,7 +95,41 @@ impl<const N: usize, F: FiniteField> AffineElimination<N, F> {
         Self {
             steps: Vec::new(),
             kept: [true; N],
+            sources: Vec::new(),
+            input_len: 0,
         }
+    }
+
+    /// True if this elimination was computed from `original` and every eliminated variable was
+    /// defined by one of its generators.
+    ///
+    /// The condition under which "the transformed system has no point" means "`original` has no
+    /// point". An elimination computed from `original` plus extra equations, such as guessed
+    /// values, fails it, and its negative is evidence about a slice only. The check compares the
+    /// input's length and each defining generator, so it costs the size of the affine part.
+    pub fn defined_by(&self, original: &[MultivariatePolynomial<N, F>]) -> bool {
+        self.input_len == original.len()
+            && self
+                .sources
+                .iter()
+                .all(|(index, source)| original.get(*index) == Some(source))
+    }
+
+    /// `reduced` with `x_v = 0` appended for every eliminated `x_v`, at the same dimension.
+    ///
+    /// The runtime-sized alternative to [`AffineElimination::project`]: the eliminated variables
+    /// leave every generator but `x_v`, whose pairs with the rest have coprime leading terms. A
+    /// point of the result is a point of the original after [`AffineElimination::reconstruct`],
+    /// which overwrites the pinned coordinates.
+    pub fn pin(
+        &self,
+        reduced: &[MultivariatePolynomial<N, F>],
+    ) -> Vec<MultivariatePolynomial<N, F>> {
+        let mut pinned = reduced.to_vec();
+        pinned.extend(self.steps.iter().map(|step| {
+            MultivariatePolynomial::new(&[(Monomial::univariate(step.variable, 1), F::one())])
+        }));
+        pinned
     }
 
     /// The eliminations performed, in order.
@@ -245,9 +286,14 @@ impl<const N: usize, F: FiniteField> AffineElimination<N, F> {
 pub fn eliminate_affine<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
 ) -> (Vec<MultivariatePolynomial<N, F>>, AffineElimination<N, F>) {
-    let mut remaining: Vec<MultivariatePolynomial<N, F>> =
-        system.iter().filter(|p| !p.is_zero()).cloned().collect();
+    let mut origin: Vec<usize> = Vec::new();
+    let mut remaining: Vec<MultivariatePolynomial<N, F>> = Vec::new();
+    for (index, p) in system.iter().enumerate().filter(|(_, p)| !p.is_zero()) {
+        origin.push(index);
+        remaining.push(p.clone());
+    }
     let mut record = AffineElimination::<N, F>::none();
+    record.input_len = system.len();
 
     loop {
         // An affine generator that mentions a still-kept variable.
@@ -273,7 +319,9 @@ pub fn eliminate_affine<const N: usize, F: FiniteField>(
         };
 
         let generator = remaining.remove(index);
+        let source = origin.remove(index);
         let expression = solve_for(&generator, variable);
+        record.sources.push((source, system[source].clone()));
 
         // Substitute into the other generators, and into the expressions already recorded, so that
         // every recorded expression mentions kept variables only.
@@ -295,7 +343,7 @@ pub fn eliminate_affine<const N: usize, F: FiniteField>(
 }
 
 /// The coefficient of `x_variable` in a polynomial, or zero.
-fn coefficient_of<const N: usize, F: FiniteField>(
+pub(super) fn coefficient_of<const N: usize, F: FiniteField>(
     polynomial: &MultivariatePolynomial<N, F>,
     variable: usize,
 ) -> F {
@@ -312,7 +360,7 @@ fn coefficient_of<const N: usize, F: FiniteField>(
 /// nonzero.
 ///
 /// `generator = a * x_v + rest`, so `x_v = -rest / a`.
-fn solve_for<const N: usize, F: FiniteField>(
+pub(super) fn solve_for<const N: usize, F: FiniteField>(
     generator: &MultivariatePolynomial<N, F>,
     variable: usize,
 ) -> MultivariatePolynomial<N, F> {
