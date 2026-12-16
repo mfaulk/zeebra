@@ -391,7 +391,7 @@ impl MemoryForecast {
             })
             .filter(|candidate| candidate.bytes > 0)
             .collect();
-        candidates.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+        candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.bytes));
         candidates
     }
 }
