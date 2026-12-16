@@ -56,6 +56,15 @@ impl TrackingAllocator {
         self.peak.load(Relaxed).saturating_sub(baseline)
     }
 
+    pub fn live(&self) -> usize {
+        self.live.load(Relaxed)
+    }
+
+    /// The peak since the previous call, restarting the mark at the current live figure.
+    pub fn take_peak(&self) -> usize {
+        self.peak.swap(self.live.load(Relaxed), Relaxed)
+    }
+
     pub fn allocation_totals(&self) -> (usize, usize) {
         (self.calls.load(Relaxed), self.requested_bytes.load(Relaxed))
     }
