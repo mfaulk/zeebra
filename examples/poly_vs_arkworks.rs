@@ -44,6 +44,10 @@
 //! cargo run --release --example poly_vs_arkworks -- mle min=10 max=20
 //! ```
 //!
+//! `zworkers=K` runs Zeebra's `fft` and `ifft` arms through `evaluate_parallel` and
+//! `interpolate_parallel` on `K` workers (#1367; default 1, the serial transform), and `ops=fft,ifft`
+//! restricts stage 3 to the listed rows.
+//!
 //! `min=K` starts every size range at `2^K` (default 10; above 10 the multiplication kernels are
 //! skipped), `max=K` caps the transform rows at `2^K` (default 20), `poly-max=K` the polynomial rows
 //! (default 18), `quick` sets both to 14, and a field name (`bn254_fr`, `bls12_381_fr`,
@@ -51,7 +55,7 @@
 //!
 //! ark is serial here. Its `parallel` arm is this file built again by
 //! `tools/external/ark-poly-driver`, with the worker count set by `RAYON_NUM_THREADS`. Zeebra's
-//! transform is serial in every build.
+//! transform is serial unless `zworkers` is given.
 
 #[path = "support/mle.rs"]
 mod mle;
@@ -74,13 +78,20 @@ use ark_poly::{
 };
 use rand::{prelude::StdRng, RngCore, SeedableRng};
 use zeebra::{
-    evaluate,
+    evaluate, evaluate_parallel,
     fields::{
         BabyBear, Bls12_381FrModulus, Bn254FrModulus, PrimeFieldElement256, PrimeModulus256,
         Zp18446744069414584321,
     },
-    interpolate, FFTDomain, FiniteField, Polynomial, UnivariatePolynomial,
+    interpolate_parallel, FFTDomain, FiniteField, Polynomial, UnivariatePolynomial,
 };
+
+/// Zeebra's workers on the `fft` and `ifft` rows (`zworkers=K`, #1367); 1 is the serial transform.
+static ZEEBRA_WORKERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+
+fn zeebra_workers() -> usize {
+    ZEEBRA_WORKERS.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 const ROUNDS: usize = 5;
 /// Rounds from `2^LARGE` up, where a single call takes most of a second.
@@ -284,11 +295,11 @@ fn check_case<Z: FromLimbs, A: FftField + PrimeField>(c: &Case<Z, A>, ops: &[&st
         match op {
             "fft" => assert_eq!(
                 zs::<Z, A>(&c.ad.fft(&c.a_full)),
-                evaluate(&c.z_full, &c.zd),
+                evaluate_parallel(&c.z_full, &c.zd, zeebra_workers()),
                 "fft at 2^{k}"
             ),
             "ifft" => {
-                let zb = interpolate(&c.z_values, &c.zd);
+                let zb = interpolate_parallel(&c.z_values, &c.zd, zeebra_workers());
                 let mut ark = c.ad.ifft(&c.a_values);
                 while ark.last().is_some_and(|x| x.is_zero()) {
                     ark.pop();
@@ -415,7 +426,13 @@ fn time_case<Z: FromLimbs, A: FftField + PrimeField>(field: &str, c: &Case<Z, A>
                 &size,
                 rounds,
                 1,
-                || drop(black_box(evaluate(black_box(&c.z_full), &c.zd))),
+                || {
+                    drop(black_box(evaluate_parallel(
+                        black_box(&c.z_full),
+                        &c.zd,
+                        zeebra_workers(),
+                    )))
+                },
                 || drop(black_box(c.ad.fft(black_box(&c.a_full)))),
             ),
             "ifft" => row(
@@ -424,7 +441,13 @@ fn time_case<Z: FromLimbs, A: FftField + PrimeField>(field: &str, c: &Case<Z, A>
                 &size,
                 rounds,
                 1,
-                || drop(black_box(interpolate(black_box(&c.z_values), &c.zd))),
+                || {
+                    drop(black_box(interpolate_parallel(
+                        black_box(&c.z_values),
+                        &c.zd,
+                        zeebra_workers(),
+                    )))
+                },
                 || drop(black_box(c.ad.ifft(black_box(&c.a_values)))),
             ),
             "coset_fft" => row(
@@ -494,11 +517,13 @@ fn stage3<Z: FromLimbs, A: FftField + PrimeField>(
     max_log: u32,
     poly_max: u32,
     seed: u64,
+    only_ops: &[String],
 ) {
     for k in (min_log..=max_log.max(poly_max)).step_by(2) {
         let ops: Vec<&str> = STAGE3_OPS
             .iter()
             .copied()
+            .filter(|op| only_ops.is_empty() || only_ops.iter().any(|o| o == op))
             .filter(|op| {
                 let transform = matches!(*op, "fft" | "ifft" | "coset_fft");
                 k <= if transform { max_log } else { poly_max }
@@ -597,6 +622,14 @@ fn main() {
             .map_or(default, |v| v.parse().expect("a number"))
     };
     let quick = flag("quick");
+    ZEEBRA_WORKERS.store(
+        value("zworkers", 1).max(1) as usize,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    let only_ops: Vec<String> = args
+        .iter()
+        .find_map(|a| a.strip_prefix("ops="))
+        .map_or_else(Vec::new, |v| v.split(',').map(str::to_string).collect());
     let min_log = value("min", 10);
     let max_log = value("max", if quick { 14 } else { 20 });
     let poly_max = value("poly-max", if quick { 14 } else { 18 });
@@ -609,6 +642,7 @@ fn main() {
     let run = |f: &str| only.is_empty() || only.contains(&f);
 
     eprintln!("# isa floor: {}", zeebra::util::isa_floor());
+    eprintln!("# zeebra fft/ifft workers: {}", zeebra_workers());
     eprintln!(
         "# ark-ff/ark-poly 0.6, features: std{}; ratio = zeebra / ark",
         if ARK_PARALLEL {
@@ -643,7 +677,7 @@ fn main() {
     }
     if s3 && run("bn254_fr") {
         stage3::<PrimeFieldElement256<Bn254FrModulus>, ArkBn254Fr>(
-            "bn254_fr", min_log, max_log, poly_max, 1364,
+            "bn254_fr", min_log, max_log, poly_max, 1364, &only_ops,
         );
     }
     if s3 && run("bls12_381_fr") {
@@ -653,6 +687,7 @@ fn main() {
             max_log,
             poly_max,
             1365,
+            &only_ops,
         );
     }
     if s4 && run("babybear") {
@@ -674,6 +709,15 @@ mod tests {
         for k in [2, 4, 10] {
             check_case(&Case::<Z, A>::new(1 << k, seed), &STAGE3_OPS);
         }
+    }
+
+    /// The `zworkers` arms agree with `ark-poly` above the parallel size gate; other tests sharing
+    /// the setting are unaffected, since the parallel transforms equal the serial ones.
+    #[test]
+    fn parallel_transforms_agree_with_ark_poly() {
+        ZEEBRA_WORKERS.store(4, std::sync::atomic::Ordering::Relaxed);
+        let c = Case::<PrimeFieldElement256<Bn254FrModulus>, ArkBn254Fr>::new(1 << 12, 1367);
+        check_case(&c, &["fft", "ifft"]);
     }
 
     /// Every stage-3 operation agrees with `ark-poly` over BN254 Fr.
