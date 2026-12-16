@@ -135,16 +135,21 @@ dir=$(mktemp -d)
 "$bin" dump mq12 "$dir/mq12.zbsig" 3
 "$bin" replay mq12 "$dir/mq12.zbsig" 5
 "$bin" single mq12 "$dir/mq12.zbsig" 5
+"$bin" band mq12 "$dir/mq12.zbsig" 5
 ```
 
 `replay` uses the recorded band decision. `single` runs the same claim
 schedule with band sweeps disabled. They coincide for an unbanded input.
-Each command runs one verification pass before sampling and checks, on
+`band` forces the four-row sweep on a 31-bit capture, including batches
+the sparse-share gate skipped. It refuses the small lane. The header's
+`band` flag always describes the capture. The `replay_band` line gives
+the setting actually tested. Neither the file nor pivot storage changes.
+Each replay command runs one verification pass before sampling and checks, on
 every pass, the leading column of each nonzero result (`pivots differ`),
 then the kind and every column/coefficient pair of each result
 (`reduced rows differ`), then the product total. A mismatch fails the
-command. Every command prints a `captured` line, and `replay`/`single`
-also a `replayed` line, of the form
+command. Every command prints a `captured` line, and the replay commands
+also print a `replayed` line, of the form
 `rows=R pivots=P pivot_sha256=… output_sha256=…`; the replayed line is
 computed from the rows the kernel just produced, so equal lines show
 matching pivots and output. `Snapshot::replay` returns those rows in
