@@ -13,7 +13,7 @@ Joint elimination of linear multiples on pairs uses `c1084ca7`.
 The constant span across all three columns uses `590cc304`.
 The joint rank check introduced at `287ac002` also runs at `65e25817`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only), with affine
-elimination at `73061eeb`.
+elimination on pairs at `73061eeb` and all three columns at `a3984781`.
 
 [Per-degree tables and totals](../../research/1987-minors/tables.md) ·
 [Reproduction and per-row traces](../../research/1987-minors/README.md)
@@ -88,7 +88,7 @@ This census gives lower bounds on the full affine module.
 ### Binary extension fields
 
 For m6-n6-k5-r3 seed 1, the two variable blocks have widths 5 and 9.
-An augmented cofactor therefore needs degree 6 in y or 10 in x. Each
+The top-degree screen requires degree 6 in y or 10 in x. Each
 generator has a bilinear lead. After the signature shift the necessary
 condition is y degree at least 7 or x degree at least 11. In both traces
 the maximum y degree is 5 and the maximum x degree is 7. These are
@@ -106,16 +106,40 @@ cofactor rows with rank 738. Their pivot sets are disjoint, giving joint
 rank 2,214 in each field. All 630 pivots below the full degree have
 shifted bidegree (1, 6). No recorded zero reaches y degree six. This
 rules out additional matches from constant combinations of these rows
-and multiples of their leads. Cofactors involving all three kernel
-columns together remain outside this result.
+and multiples of their leads.
+
+Including determinants that span all three columns adds **888 matches**.
+The [per-degree tables](../../research/1987-minors/all-columns.md) count
+a zero once when a lower-degree lead divides its shifted signature at
+the same generator index.
+
+| Field | Degree 5 hits | Degree 6 hits | Total hits | Matched products | Share of all products |
+|---|---:|---:|---:|---:|---:|
+| GF(16) | 110 | 336 | 446 | 5,925,173 | 10.64% |
+| GF(256) | 110 | 332 | 442 | 6,529,213 | 10.93% |
+
+Both fields give rank 16,563 on all 31,824 cofactor rows. Combining
+the local bases adds 119 pivots on GF(16) and 120 on GF(256). Each
+field has 117 pivots of shifted degree five, 1,494 of degree six and
+4,224 of degree seven. The first two degrees were absent from the pair
+calculation. The product shares are close to the GF(31) seed 1 result
+of 10.89% and below the 20% threshold for a criterion experiment.
 
 The coefficient bytes encode polynomials modulo x⁴+x+1 and
 x⁸+x⁴+x³+x²+1 respectively. Determinants use table multiplication
 and XOR for addition. Both signs in the Laplace expansion coincide
-in characteristic two. The rank calculation packs one field element
+in characteristic two. The pair calculation packs one field element
 per byte and stores the scalar multiples of each normalized pivot.
 An independent check expanded each column over GF(2) using the polynomial
 basis and recovered the same pivot indices for all six matrices.
+
+The all-column calculation uses the [same histogram split](#what-do-determinants-spanning-all-three-kernel-columns-add)
+as GF(31). To keep storage bounded, the Rust helper stores each normalized
+pivot once and looks up scalar products as needed. In the quotient,
+addition and subtraction both use XOR. Solving for a new coordinate
+multiplies by the inverse of its coefficient in the trace field.
+On small systems in both fields, the full pivot sets agree with unsplit
+elimination using the packed Python helper.
 
 ### Elimination over GF(31)
 
@@ -262,7 +286,7 @@ witnesses a genuine affine relation whose top degree vanished.
 Use all equations when possible. Otherwise take every largest fitting set
 of whole kernel columns and the equations belonging to those columns.
 Each determinant array must fit 40 million entries, including at
-intermediate degrees. The binary extension helper accepts 1,024 rows.
+intermediate degrees. The packed Python extension helper accepts 1,024 rows.
 Over GF(31), the limits are 32,000 rows and 1.4 GB for the temporary
 file. With m equations and t active y variables, the file holds
 C(m, d+1) rows by m × C(t+d, d) columns at one byte per entry.
@@ -351,8 +375,9 @@ count a new match below both full-degree thresholds when a dropped
 lead divides the signature at the same generator index.
 
 These are constant combinations and multiples of their leading terms.
-Cancellations between polynomial multiples across all three groups,
-the binary extension fields and the other large inputs remain open.
+The [binary extension results](#binary-extension-fields) use the same
+constant span. Cancellations between polynomial multiples across all
+three groups and the other large inputs remain open.
 
 ## What changes when the cofactors have polynomial multipliers?
 

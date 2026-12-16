@@ -43,12 +43,19 @@ of temporary disk for this pass, including the saved coordinates and
 one local input matrix. The helper must be rebuilt for this option.
 
 The [all-column table](all-columns.md) combines all equation histograms on
-four GF(31) traces. Allow 3 GB of temporary disk for local coordinates and
+four GF(31) traces and one trace each over GF(16) and GF(256). Allow 3 GB of temporary disk for local coordinates and
 the projected matrix. Each slice of the coordinate images uses at most
-1.4 GB. The helper uses binary32 when the largest local rank times 900
+1.4 GB. For GF(31) the helper uses binary32 when the largest local rank times 900
 fits within its exact integer range and binary64 otherwise. Each dot
 product sums nonnegative products of residues from 0 through 30. The
 reader converts each sum to an integer before combining blocks.
+
+Rebuild `pivot.rs` before replaying the extension traces. The reader passes
+`--binary 16` or `--binary 256` after the height and before the optional
+coordinate path. The first q² bytes on standard input are the multiplication
+table in row-major order. Columns follow in the same one-byte representation.
+The projection also uses table products and XOR. These two full traces are
+the slowest part of the replay.
 
 To regenerate inputs and traces as well, use the probe revision from the note.
 The temporary copy receives one logging hook and an example with the #1850 generators.
