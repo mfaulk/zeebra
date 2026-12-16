@@ -1,6 +1,7 @@
 """Necessary kernel conditions for a leading affine KS cofactor signature."""
 from collections import defaultdict
 from math import comb, prod
+import struct
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,7 @@ from multiples import load, span
 from report import counts, pct
 
 
+SPARSE_ROWS = 260_000
 MAX_ROWS = 41_000
 MAX_BYTES = 1_700_000_000
 
@@ -41,6 +43,31 @@ def verified_y(data, point):
     return (*point[data['k']:], 1)
 
 
+def sparse_affine(binary, a, ordered, terms, q, evaluation):
+    """Stream GF(31) affine columns with output monomials in descending grevlex."""
+    d, m, t = a.shape
+    # The homogenizer is last, so larger ordinary degrees come first.
+    powers = sorted(choices((q,), t, True), key=lambda p: p[::-1])
+    offsets = {p: d * j for j, p in enumerate(powers)}
+    base = d * len(powers)
+    height = base + (m if evaluation is not None else 0)
+    if height > SPARSE_ROWS:
+        raise ValueError('outside sparse affine budget')
+    entries = [[(int(v), int(r), int(a[r, i, v])) for r, v in zip(*np.nonzero(a[:, i]))]
+               for i in range(m)]
+    with tempfile.TemporaryFile() as stream:
+        for term in ordered:
+            i, _ = term
+            p = terms[term]
+            column = [(offsets[tuple(sorted((*p, v)))] + r, c) for v, r, c in entries[i]]
+            if evaluation is not None:
+                column.append((base + i, prod(evaluation[v] for v in p) % 31))
+            stream.write(bytes([len(column)]))
+            stream.write(b''.join(struct.pack('<IB', j, c) for j, c in column))
+        stream.seek(0)
+        return subprocess.check_output([binary, str(height), '--sparse31'], stdin=stream)
+
+
 def possible(binary, a, lm, k, h, targets, table, evaluation=None):
     """Test kernel leads in one y histogram by ascending column elimination."""
     d, m, t = a.shape
@@ -60,12 +87,18 @@ def possible(binary, a, lm, k, h, targets, table, evaluation=None):
     key = lambda term: (order(term[1]), term[0])
     last = max(map(key, targets))
     ordered = sorted((term for term in terms if key(term) <= last), key=key)
+    # Only the affine pass appends a homogenizer.
+    if table is None and t == len(lm[0]) - k + 1:
+        assert groups == 1
+        ids = sparse_affine(binary, a, ordered, terms, h[0], evaluation)
+        return targets - {ordered[int(j)] for j in ids.split()}
     # A row untouched through the last query is zero on this prefix.
     # Index only the output powers reached by a retained column.
     used = {insert(terms[term], v, groups) for term in ordered
             for v in range(term[0] % groups, t, groups)}
     powers = {p: j for j, p in enumerate(sorted(used))}
-    height = d * len(powers) + (m if evaluation is not None else 0)
+    assert evaluation is None
+    height = d * len(powers)
     if height > MAX_ROWS or height * len(ordered) > MAX_BYTES:
         raise ValueError('outside kernel block budget')
     with tempfile.TemporaryFile() as stream:
@@ -80,12 +113,6 @@ def possible(binary, a, lm, k, h, targets, table, evaluation=None):
             for v in range(i % groups, t, groups):
                 col[powers[insert(terms[term], v, groups)]] = a[:, i, v]
             stream.write(col.tobytes())
-            if evaluation is not None:
-                # At this y the augmented matrix loses rank. Require
-                # the multiplier vector to vanish in every coordinate.
-                values = bytearray(m)
-                values[i] = prod(evaluation[v] for v in terms[term]) % 31
-                stream.write(values)
         stream.seek(0)
         ids = subprocess.check_output(args, stdin=stream)
     return targets - {ordered[int(j)] for j in ids.split()}
@@ -97,7 +124,8 @@ def affine_degree(data, *, evaluation=False):
     t = data['n'] - k
     maximum = max(sum(e[k:]) for _, _, e in data['zeros'])
     extra = len(data['system']) if evaluation else 0
-    return max(q for q in range(maximum + 1) if (k + 1) * comb(t + q, q) + extra <= MAX_ROWS)
+    limit = SPARSE_ROWS if data.get('field', 'gf31') == 'gf31' else MAX_ROWS
+    return max(q for q in range(maximum + 1) if (k + 1) * comb(t + q, q) + extra <= limit)
 
 
 def screen(binary, data, groups, *, affine=False, point=None):

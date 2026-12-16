@@ -1,5 +1,5 @@
-//! Stream the columns of a GF(31), GF(16) or GF(256) matrix in descending module order.
-//! Print the column indices that raise rank (leading terms of the row space).
+//! Stream the columns of a GF(31), GF(16) or GF(256) matrix in supplied order.
+//! Print the column indices that raise rank.
 use std::io::{self, BufWriter, Read, Write};
 
 fn main() {
@@ -9,6 +9,10 @@ fn main() {
     // Binary extensions supply their byte multiplication table before the columns.
     let mut table = Vec::new();
     let mut path = args.next();
+    if path.as_deref() == Some("--sparse31") {
+        sparse31(input, n);
+        return;
+    }
     if path.as_deref() == Some("--binary") {
         let q: usize = args.next().unwrap().parse().unwrap();
         assert!(matches!(q, 16 | 256));
@@ -96,5 +100,64 @@ fn main() {
     }
     if let Some(out) = &mut output {
         out.flush().unwrap();
+    }
+}
+
+// The affine kernel has few entries per input column. Store normalized
+// pivots in nonzero tiles so a sparse elimination does not need n² bytes.
+fn sparse31(mut input: impl Read, n: usize) {
+    const TILE: usize = 64;
+    // At most n updates of 30 * 30 per entry before reduction, in u32.
+    assert!((1..=260_000).contains(&n));
+    let mut basis = vec![Vec::<(usize, [u8; TILE])>::new(); n];
+    let mut column = vec![[0u32; TILE]; n.div_ceil(TILE)];
+    let mut bytes = [0u8; 4];
+    for id in 0usize.. {
+        // A byte count followed by distinct (little-endian u32 row, u8 value) pairs.
+        if input.read(&mut bytes[..1]).unwrap() == 0 {
+            break;
+        }
+        let mut first = n;
+        let mut end = 0;
+        for _ in 0..bytes[0] {
+            input.read_exact(&mut bytes).unwrap();
+            let i = u32::from_le_bytes(bytes) as usize;
+            input.read_exact(&mut bytes[..1]).unwrap();
+            assert!(i < n && bytes[0] < 31);
+            column[i / TILE][i % TILE] = bytes[0].into();
+            first = first.min(i);
+            end = end.max(i / TILE + 1);
+        }
+        if first == n {
+            continue;
+        }
+        // Reductions can extend the active range, but never to the left.
+        for (i, row) in basis.iter_mut().enumerate().skip(first) {
+            if i / TILE >= end {
+                break;
+            }
+            let c = column[i / TILE][i % TILE] % 31;
+            if c == 0 {
+                continue;
+            }
+            if row.is_empty() {
+                let inv = (1..31).find(|v| v * c % 31 == 1).unwrap();
+                for (b, tile) in column[..end].iter().enumerate().skip(i / TILE) {
+                    let values = tile.map(|x| (x % 31 * inv % 31) as u8);
+                    if values.iter().any(|&x| x != 0) {
+                        row.push((b, values));
+                    }
+                }
+                println!("{id}");
+                break;
+            }
+            for (b, values) in row.iter() {
+                for (x, &y) in column[*b].iter_mut().zip(values) {
+                    *x += (31 - c) * u32::from(y);
+                }
+            }
+            end = end.max(row.last().unwrap().0 + 1);
+        }
+        column[first / TILE..end].fill([0; TILE]);
     }
 }
