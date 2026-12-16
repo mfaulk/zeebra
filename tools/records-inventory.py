@@ -43,25 +43,35 @@ NAMED = re.compile(r"research/[\w.@+/-]+\.\w+")
 COMMENT = {".rs": ("//",), ".py": ("#",), ".sh": ("#",), ".yml": ("#",), ".toml": ("#",), ".jl": ("#",)}
 
 HOOK = r'''
-import os, sys
+import os, sys, threading
 def _install(log, root):
-    busy = []
+    # Opening the log re-enters this hook. Other threads can still be reading records.
+    state = threading.local()
     def note(kind, path):
         path = os.path.realpath(os.path.join(os.getcwd(), os.fsdecode(path)))
         if path.startswith(root + os.sep + "research" + os.sep):
             line = "%s\t%s\n" % (kind, os.path.relpath(path, root))
             fd = os.open(log, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
-            os.write(fd, line.encode())
-            os.close(fd)
+            try:
+                os.write(fd, line.encode())
+            finally:
+                os.close(fd)
     def hook(event, args):
-        if busy or event not in ("open", "os.listdir", "os.scandir", "subprocess.Popen"):
+        if event not in ("open", "os.listdir", "os.scandir", "subprocess.Popen"):
             return
-        busy.append(1)
+        if getattr(state, "busy", False):
+            return
+        state.busy = True
         try:
             if event == "open" and isinstance(args[0], (str, bytes)):
                 # os.open passes no mode, so the flags decide.
-                write = args[2] & (os.O_WRONLY | os.O_RDWR) if isinstance(args[2], int) else 0
-                note("write" if write else "read", args[0])
+                flags = args[2] if isinstance(args[2], int) else os.O_RDONLY
+                access = flags & (os.O_WRONLY | os.O_RDWR)
+                # An update can consume existing bytes unless it truncates on open.
+                if access == os.O_RDONLY or (access == os.O_RDWR and not flags & os.O_TRUNC):
+                    note("read", args[0])
+                if access in (os.O_WRONLY, os.O_RDWR):
+                    note("write", args[0])
             elif event in ("os.listdir", "os.scandir") and isinstance(args[0], (str, bytes)):
                 note("list", args[0])
             elif event == "subprocess.Popen" and not isinstance(args[1], (str, bytes)):
@@ -71,7 +81,7 @@ def _install(log, root):
         except (OSError, ValueError, TypeError):
             pass
         finally:
-            busy.pop()
+            state.busy = False
     sys.addaudithook(hook)
 _install(os.environ["ZB_TRACE_LOG"], os.environ["ZB_TRACE_ROOT"])
 '''

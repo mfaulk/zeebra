@@ -98,6 +98,46 @@ class RecordsInventoryTest(unittest.TestCase):
         fates = self.fates('--trace', log)
         self.assertEqual((fates['a/opened.jsonl'], fates['b/big.log']), ('fixture', 'move'))
 
+    def test_trace_keeps_concurrent_reads_while_appending_to_the_log(self):
+        # Hold the first thread inside the audit hook until the second open finishes.
+        log, result = self.trace("""
+import os, sys, threading
+logging = threading.Event()
+release = threading.Event()
+def pause(event, args):
+    if event == 'open' and args[0] == os.environ['ZB_TRACE_LOG'] and not logging.is_set():
+        logging.set()
+        if not release.wait(10):
+            raise RuntimeError('timed out waiting for second open')
+sys.addaudithook(pause)
+worker = threading.Thread(target=lambda: open('research/a/README.md').close())
+worker.start()
+try:
+    if not logging.wait(10):
+        raise RuntimeError('worker never entered the trace hook')
+    open('research/a/opened.jsonl').close()
+finally:
+    release.set()
+    worker.join()
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertCountEqual(log.read_text().splitlines(),
+                              ['read\tresearch/a/README.md', 'read\tresearch/a/opened.jsonl'])
+        self.assertEqual(self.fates('--trace', log)['a/opened.jsonl'], 'fixture')
+
+    def test_trace_distinguishes_update_inputs_from_truncated_outputs(self):
+        log, result = self.trace(
+            'import os\n'
+            'fd = os.open("research/a/opened.jsonl", os.O_RDWR)\n'
+            'os.read(fd, 1)\nos.close(fd)\n'
+            'open("research/a/untouched.gz", "w+b").close()')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertCountEqual(log.read_text().splitlines(),
+                              ['read\tresearch/a/opened.jsonl', 'write\tresearch/a/opened.jsonl',
+                               'write\tresearch/a/untouched.gz'])
+        fates = self.fates('--trace', log)
+        self.assertEqual((fates['a/opened.jsonl'], fates['a/untouched.gz']), ('fixture', 'move'))
+
     def test_trace_sees_subprocesses_writes_listings_and_passes_on_the_status(self):
         log, result = self.trace(
             'import os, subprocess, sys\n'

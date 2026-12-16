@@ -54,6 +54,12 @@ Two methods, because each misses what the other finds:
    subprocess argument under `research/`. It was run on every Python step of `tools/ci-research.sh`,
    `rust.yml` and `grobx-driver.yml`, so globs, joins and cross-module loads are seen.
 
+The current hook guards against tracing its own log writes separately in each thread.
+It counts a nontruncating read/write open as both a possible input and an output.
+A truncating update such as `w+` counts only as an output. These are open events,
+so a read entry does not prove that the program consumed bytes. Regenerate old logs
+before using them to choose fixtures, especially for threaded readers.
+
 For Rust, the scan was checked by reading every `include_str!`, `include_bytes!`,
 `CARGO_MANIFEST_DIR`, `fs::read*`, `File::open` and `env::var` in `src`, `tests`, `examples`,
 `benches`, `bindings` and `build.rs`. No environment variable names a record path.
