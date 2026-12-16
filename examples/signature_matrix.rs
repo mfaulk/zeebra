@@ -155,6 +155,15 @@ fn outcome(answers: &[Answer]) -> String {
     )
 }
 
+// Replay only. The saved decision, reducer layout and expected output stay intact.
+fn force_band(snapshot: &mut Snapshot) -> Result<()> {
+    if snapshot.cell_bytes != 8 {
+        return Err("band requires a 31-bit lane capture".into());
+    }
+    snapshot.band = true;
+    Ok(())
+}
+
 fn run<const N: usize, F: FiniteField>(
     args: &[String],
     generate: impl FnOnce() -> Result<Vec<MultivariatePolynomial<N, F>>>,
@@ -164,9 +173,9 @@ fn run<const N: usize, F: FiniteField>(
     if count == 0 {
         return Err("batch or repeat count must be positive".into());
     }
-    let s = match args[0].as_str() {
+    let mut s = match args[0].as_str() {
         "dump" => capture(&generate()?, count)?,
-        "replay" | "single" => load(path, &args[1])?,
+        "replay" | "single" | "band" => load(path, &args[1])?,
         _ => return Err("unknown command".into()),
     };
     let degree: u64 = s
@@ -182,7 +191,12 @@ fn run<const N: usize, F: FiniteField>(
     if args[0] == "dump" {
         return save(path, &args[1], &s);
     }
-    let done = s.replay::<N, F>(args[0] == "single", count)?;
+    if args[0] == "band" {
+        force_band(&mut s)?;
+    }
+    let single = args[0] == "single";
+    let done = s.replay::<N, F>(single, count)?;
+    println!("replay_band={}", s.band && !single);
     println!("replayed {}", outcome(&done.answers));
     let mut times = done.samples;
     times.sort_unstable();
@@ -207,7 +221,7 @@ fn run<const N: usize, F: FiniteField>(
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.len() != 4 {
-        return Err("dump|replay|single CASE FILE BATCH_OR_REPEATS".into());
+        return Err("dump|replay|single|band CASE FILE BATCH_OR_REPEATS".into());
     }
     match args[1].as_str() {
         "mq20-31" => run::<20, Zp31>(&args, || Ok(mq(31))),
@@ -233,6 +247,7 @@ mod tests {
         assert_eq!(s.cell_bytes, 4);
         let bytes = bincode::serialize(&s).unwrap();
         let mut read: Snapshot = bincode::deserialize(&bytes).unwrap();
+        assert!(force_band(&mut read).is_err());
         assert_eq!(read.replay::<5, Zp31>(false, 2).unwrap().samples.len(), 2);
         assert!(read.replay::<5, BabyBear>(false, 1).is_err());
         read.products += 1;
@@ -280,6 +295,10 @@ mod tests {
         let mut s = capture(&katsura::<5, BabyBear>(), 2).unwrap();
         assert_eq!(s.cell_bytes, 8);
         assert!(!s.reducers.is_empty());
+        // Exercise the band even if the capture's sparse-share gate declined it.
+        s.band = false;
+        force_band(&mut s).unwrap();
+        assert!(s.band);
         for single in [true, false] {
             s.replay::<5, BabyBear>(single, 1).unwrap();
         }
