@@ -14,6 +14,8 @@ python3 -B "$D/report.py" "$T/pivot" >"$T/tables.md"
 diff -u "$D/tables.md" "$T/tables.md"
 python3 -B "$D/affine.py" "$T/pivot" >"$T/affine.md"
 diff -u "$D/affine.md" "$T/affine.md"
+python3 -B "$D/dense.py" "$T/pivot" >"$T/dense.md"
+diff -u "$D/dense.md" "$T/dense.md"
 python3 -B "$D/multiples.py" "$T/pivot" >"$T/multiples.md"
 diff -u "$D/multiples.md" "$T/multiples.md"
 VECLIB_MAXIMUM_THREADS=1 python3 -B "$D/linear.py" "$T/pivot" >"$T/linear.md"
@@ -37,6 +39,11 @@ and 26,000 columns, within the same temporary space budget.
 The [additional affine table](affine.md) uses all thirteen KS traces.
 It includes only rows below both full-degree thresholds. The original
 tables retain the full-degree results for comparison.
+
+The [dense table](dense.md) compares both Jacobian orientations on
+homogeneous 5×5 and 6×6 and affine 5×5 through the largest degree in
+each trace. The largest matrix has 6,720 rows and 20,020 columns.
+Allow 150 MB for the temporary matrix.
 
 The [polynomial multiples table](multiples.md) compares the degree of
 each zero with the first nominal bound at which its signature appears.

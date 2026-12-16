@@ -44,6 +44,16 @@ class Census(unittest.TestCase):
             self.assertEqual(pure, expected)
             self.assertTrue(all(sum(e) == bound for (_, e), bound in got.items()))
 
+    def test_dense_affine_rank_increments_from_top_parts(self):
+        data = load('5x5-a')
+        lm = leads(data['system'])
+        for left in (True, False):
+            # Keep the augmented column but discard all constant terms
+            # in the coefficient matrix. Each degree now stands alone.
+            a, y = matrix(data, left, True)
+            ranks = [len(multiples(binary, a, y, lm, d)) for d in range(4)]
+            self.assertEqual(ranks, [120, 330, 660, 1144])
+
     def test_dense_census_preserves_baseline(self):
         name = '5x5-h'
         data = load(name)
