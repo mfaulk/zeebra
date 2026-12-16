@@ -33,6 +33,12 @@ tables retain the full-degree results for comparison.
 The [polynomial multiples table](multiples.md) compares the degree of
 each zero with the first nominal bound at which its signature appears.
 Its totals for the two small inputs already include the earlier matches.
+For the three kernel-column pairs, `joint.py` combines local bases in
+module order. The optional second argument to `pivot.rs` names a file
+for the coordinate columns. Each column uses one byte per basis vector
+discovered through that column, including any new pivot. Allow 2 GB
+of temporary disk for this pass, including the saved coordinates and
+one local input matrix. The helper must be rebuilt for this option.
 
 To regenerate inputs and traces as well, use the probe revision from the note.
 The temporary copy receives one logging hook and an example with the #1850 generators.

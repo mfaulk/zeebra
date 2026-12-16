@@ -11,14 +11,15 @@ import tempfile
 
 import numpy as np
 
-from affine import dropped_leads, union_bounds
+from affine import dropped_leads
+from joint import coordinates, joint
 from minors import classify, determinants, leads, matrix, order, pivots
 from report import pct
 
 HERE = Path(__file__).resolve().parent
 
 
-def multiples(binary, a, y, lm, degree):
+def multiples(binary, a, y, lm, degree, *, coordinates=None):
     """Pivots after multiplying by all opposite-block monomials up to degree."""
     d, m, t = a.shape
     assert t == len(y) + 1 and degree >= 0
@@ -27,7 +28,7 @@ def multiples(binary, a, y, lm, degree):
         raise ValueError('outside pivot helper row limit')
     if height * m * comb(t+d+degree-1, d+degree) > 1_400_000_000:
         raise ValueError('outside temporary matrix budget')
-    if degree == 0:
+    if degree == 0 and coordinates is None:
         return pivots(binary, a, y, lm)
     rows, powers, values = determinants(a)
     subsets = list(combinations(range(m), d+1))
@@ -62,8 +63,14 @@ def multiples(binary, a, y, lm, degree):
             column[dst] = values[lookup[i], src[:, None]] * signs[i] % 31
             stream.write(column.tobytes())
         stream.seek(0)
-        ids = subprocess.check_output([binary, str(height)], stdin=stream)
-    return {terms[int(i)] for i in ids.split()}
+        args = [binary, str(height)]
+        if coordinates is not None:
+            args.append(coordinates)
+        ids = subprocess.check_output(args, stdin=stream)
+    pivots_at = [int(i) for i in ids.split()]
+    if coordinates is not None:
+        return terms, pivots_at
+    return {terms[i] for i in pivots_at}
 
 
 def span(binary, data, left, ceiling):
@@ -106,32 +113,34 @@ def linear_pairs(binary, data, groups):
             if i % groups != v % groups:
                 assert not a[:, i, v].any() and not lm[i][y[v]]
 
-    def evaluate(piece):
-        indices = [i for i in range(m) if i % groups in piece]
-        if len(indices) <= d:
-            return set()
-        active = [v for v in range(len(y)) if v % groups in piece]
-        sub = a[:, indices, :][:, :, active + [len(y)]]
-        variables = [y[v] for v in active]
-        subset = [lm[i] for i in indices]
-
-        def terms(degree):
-            local = multiples(binary, sub, variables, subset, degree)
-            return {(indices[i], e) for i, e in local}
-
-        constant = terms(0)
-        linear = terms(1)
-        assert constant <= linear
-        # An x factor or a y variable outside this piece has disjoint
-        # multiplier support. Lift the entire constant basis for each.
-        for v in set(range(data['n'])) - set(variables):
-            for i, e in constant:
-                power = list(e)
-                power[v] += 1
-                linear.add((i, tuple(power)))
-        return linear
-
-    return union_bounds(list(combinations(range(groups), 2)), evaluate)
+    blocks = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for j, piece in enumerate(combinations(range(groups), 2)):
+            indices = [i for i in range(m) if i % groups in piece]
+            if len(indices) <= d:
+                continue
+            active = [v for v in range(len(y)) if v % groups in piece]
+            sub = a[:, indices, :][:, :, active + [len(y)]]
+            variables = [y[v] for v in active]
+            subset = [lm[i] for i in indices]
+            for degree in (0, 1):
+                path = Path(tmp) / f'block{j}-{degree}'
+                terms, ids = multiples(binary, sub, variables, subset, degree, coordinates=path)
+                vectors = coordinates(path, len(terms), ids)
+                local = [(indices[i], e) for i, e in terms]
+                if degree:
+                    blocks.append((local, ids, vectors))
+                    continue
+                # Each outside variable shifts all terms equally, preserving
+                # module order. Reuse the same coordinates for each copy.
+                for v in sorted(set(range(data['n'])) - set(variables)):
+                    lifted = []
+                    for i, e in local:
+                        power = list(e)
+                        power[v] += 1
+                        lifted.append((i, tuple(power)))
+                    blocks.append((lifted, ids, vectors))
+        return joint(binary, blocks)
 
 
 def previous(binary, name, data):
@@ -149,7 +158,8 @@ def previous(binary, name, data):
 
 
 def pair_counts(binary, name, data, groups):
-    rank_sum, terms, gap = linear_pairs(binary, data, groups)
+    rank_sum, terms, extra = linear_pairs(binary, data, groups)
+    terms.update(extra)
     counts = defaultdict(Counter)
     for i, cost, e, old in previous(binary, name, data):
         row = counts[sum(e)]
@@ -162,7 +172,7 @@ def pair_counts(binary, name, data, groups):
         else:
             continue
         row['cost'] += cost
-    return rank_sum, len(terms), gap, counts
+    return rank_sum, len(terms), len(extra), counts
 
 
 def census(binary, name, data):
@@ -224,10 +234,10 @@ def report(binary):
         print()
     name = 'ks-m7-n7-k4-r4-s1'
     data = load(name)
-    rank_sum, rank, gap, counts = pair_counts(binary, name, data, 3)
+    rank_sum, rank, extra, counts = pair_counts(binary, name, data, 3)
     print(f'## {name} with linear multiples on kernel-column pairs\n')
-    bound = f'{rank} to {rank + gap}' if gap else str(rank)
-    print(f'The three ranks sum to {rank_sum}. The joint rank is {bound}. '
+    print(f'The three ranks sum to {rank_sum}. Joint elimination adds {extra} pivots '
+          f'to the union of {rank - extra}, giving rank {rank}. '
           'Previous hits include all full-degree matches and earlier affine witnesses.\n')
     print('| Degree | Zeros | Previous hits | New hits | New products | Combined hits | '
           'Combined products | All products | Combined share |')
