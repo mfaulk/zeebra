@@ -5,7 +5,8 @@
 **Status:** laptop stage, 2026-12-16. Development reads on the bench host, unpinned against other
 sessions (load average 2-24), no CCD reservation.
 **Measured at:** Zeebra `e8538294647264b6df1064677af3625a0ae491c4` (tag `measured/1858-band`, on
-`main` `28090a83`) for every timing, and `c31b872b` (the refit) for the route census.
+`main` `28090a83`) for every timing, and `c31b872b79f0` (the refit, tag `measured/1858-refit`)
+for the route census.
 `--release --locked --features research-sigf4`, `CARGO_INCREMENTAL=0`. AMD Threadripper PRO
 5995WX. Records, scripts and the generated tables:
 [`research/1858-sparse-bilinear-refit/`](../../research/1858-sparse-bilinear-refit/README.md).
