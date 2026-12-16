@@ -354,6 +354,17 @@ assert!(circuit.ccs().evaluate_assignment(&z).unwrap().iter().all(Zero::is_zero)
 force an output, the circuit is under-constrained. It takes an `Expansion`, so R1CS, CCS, ACIR and AIR
 are all served. Wires are numbered as `variable_to_wire` numbers them.
 
+The [compiled Noir cubic](../../tests/acir.rs) illustrates how the choice of fixed wires matters.
+For every private input `x`, both the intermediate square and the public value `y = x³ + x + 5`
+are forced. In the reverse direction, `y = 35` forces `x = 3` over BN254's scalar field.
+At `y = 5`, both zero and a square root of −1 satisfy the circuit. Multiple preimages here
+follow from the intended equation.
+
+For the [halo2 Poseidon export](../../tests/halo2.rs), fixing just the two message words in
+the fixture lets affine elimination reconstruct all 141 variables, including the public digest.
+The test compares the entire result with the exported assignment. This check covers the
+fixture's input pair.
+
 ```rust
 use rand::{rngs::StdRng, SeedableRng};
 use zeebra::{

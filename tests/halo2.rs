@@ -176,17 +176,15 @@ fn test_the_poseidon_gadget_accepts_its_witness_only() {
     let message = [advice(0, 0), advice(1, 0)].map(|cell| (variable(cell), cells[&cell]));
     let input = Specialization::new(&message).unwrap();
     let (_, elimination) = eliminate_affine(&input.apply(&expansion.polynomials));
-    let digest = instance(0, 0);
-    let output = elimination
-        .steps()
-        .iter()
-        .find(|step| step.variable == variable(digest))
-        .expect("the two message words force the digest");
-    assert_eq!(output.expression.degree(), 0);
-    assert_eq!(
-        output.expression.eval(&[PallasFq::zero(); 141]),
-        cells[&digest]
-    );
+    // Specialization pins the message words. No other witness coordinates
+    // are supplied to the elimination, including the public digest.
+    assert!(elimination.kept().is_empty());
+    let recovered = elimination.reconstruct(&[PallasFq::zero(); 141]);
+    let witness = circuit
+        .assignment(|cell| Some(cells.get(&cell).copied().unwrap_or_default()))
+        .unwrap();
+    assert_eq!(recovered.as_slice(), &witness[1..]);
+    assert_eq!(recovered[variable(instance(0, 0))], cells[&instance(0, 0)]);
     // One state word in the middle of the permutation.
     *cells.get_mut(&advice(1, 20)).unwrap() += PallasFq::one();
     assert!(!failing(&circuit, &cells).is_empty());
