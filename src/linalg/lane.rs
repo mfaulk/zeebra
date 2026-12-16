@@ -128,6 +128,8 @@ pub struct Lane<F> {
     wide: Conversions<F, u64>,
     /// The 64-bit lane's read: `t mod p` for every `t`.
     fold: fn(u128) -> u64,
+    /// The maps are `F::word_representation`'s, so a kernel may call that map statically.
+    field_maps: bool,
 }
 
 impl<F> Clone for Lane<F> {
@@ -155,6 +157,14 @@ fn no_fold(_: u128) -> u64 {
 impl<F> Lane<F> {
     pub(crate) fn is_31_bit(&self) -> bool {
         self.kind == Kind::ThirtyOne
+    }
+
+    /// This lane, declaring its maps the ones `F::word_representation` offers.
+    pub(crate) fn with_field_maps(self) -> Self {
+        Self {
+            field_maps: true,
+            ..self
+        }
     }
 
     /// A small lane for the prime `modulus`, or `None` above [`MAX_LANE_PRIME`].
@@ -185,6 +195,7 @@ impl<F> Lane<F> {
             },
             wide: Conversions::absent(),
             fold: no_fold,
+            field_maps: false,
         })
     }
 
@@ -221,6 +232,7 @@ impl<F> Lane<F> {
             },
             wide: Conversions::absent(),
             fold: no_fold,
+            field_maps: false,
         })
     }
 
@@ -272,6 +284,7 @@ impl<F> Lane<F> {
             },
             wide: Conversions::absent(),
             fold: no_fold,
+            field_maps: false,
         })
     }
 
@@ -304,6 +317,7 @@ impl<F> Lane<F> {
                 canonical,
             },
             fold,
+            field_maps: false,
         })
     }
 
@@ -463,7 +477,7 @@ trait Word {
     /// A working-row cell: below the lane's bound in a narrow lane, any value in the 64-bit lane.
     type Cell: Copy + Default + Eq;
     /// A residue or multiplier, below `p`.
-    type Residue: Copy + Default + Eq;
+    type Residue: Copy + Default + Eq + From<u32>;
 
     fn raw<F>(lane: &Lane<F>, x: &F) -> Self::Residue;
     fn element<F>(lane: &Lane<F>, raw: Self::Residue) -> F;
@@ -1165,7 +1179,26 @@ struct Shared31<F> {
 }
 
 impl<F> Shared31<F> {
-    #[inline]
+    /// Each entry right of the lead with its raw 31-bit residue. The lane's map is a `fn` pointer,
+    /// an indirect call a product; the field's own resolves at compile time and inlines (#1595).
+    #[inline(always)]
+    fn for_each_raw(&self, lane: &Lane<F>, mut step: impl FnMut(usize, u32))
+    where
+        F: FiniteField,
+    {
+        if lane.field_maps {
+            let Some(crate::fields::WordRepresentation::U32 { raw, .. }) = F::word_representation()
+            else {
+                unreachable!("a 31-bit lane over a field without a 32-bit word")
+            };
+            self.for_each(|c, v| step(c, raw(v)));
+        } else {
+            let raw = lane.narrow.raw;
+            self.for_each(|c, v| step(c, raw(v)));
+        }
+    }
+
+    #[inline(always)]
     fn for_each(&self, mut step: impl FnMut(usize, &F)) {
         let values = &self.coefficients[1..];
         match &self.columns {
@@ -1458,16 +1491,15 @@ fn reduce_in<'p, W: Word, F: FiniteField + 'p>(
 }
 
 #[inline]
-fn apply_shared<W: Word, F, const CORRECT: bool>(
+fn apply_shared<W: Word, F: FiniteField, const CORRECT: bool>(
     lane: &Lane<F>,
     cells: &mut [W::Cell],
     pivot: &Shared31<F>,
     negated: W::Residue,
     bound: W::Cell,
 ) {
-    pivot.for_each(|c, value| {
-        let value = W::value(W::raw(lane, value));
-        W::step::<CORRECT>(&mut cells[c], value, negated, bound);
+    pivot.for_each_raw(lane, |c, raw| {
+        W::step::<CORRECT>(&mut cells[c], W::value(raw.into()), negated, bound);
     });
 }
 
@@ -2132,8 +2164,7 @@ mod tests {
 
     /// #1595: the workspace over pivots built by `from_shared`, with four- or two-byte columns,
     /// against plain field arithmetic and the same pivots built by `from_monic`.
-    fn shared_agrees_with_reference<F: FiniteField>(seed: u64, narrow: bool) {
-        let lane = any_lane::<F>();
+    fn shared_agrees_with_reference<F: FiniteField>(seed: u64, narrow: bool, lane: Lane<F>) {
         assert!(lane.is_31_bit());
         let mut rng = StdRng::seed_from_u64(seed);
         let columns = 300;
@@ -2210,14 +2241,19 @@ mod tests {
     /// the same entries and product count as over lane-owned pivots and a field reference.
     #[test]
     fn test_31_bit_shared_pivots_match_owned_pivots() {
+        assert!(any_lane::<Mersenne31>().field_maps);
+        assert!(!canonical_31::<46_349>().field_maps);
         for seed in 0..6 {
             for narrow in [false, true] {
-                shared_agrees_with_reference::<Mersenne31>(seed, narrow);
-                shared_agrees_with_reference::<BabyBear>(seed, narrow);
-                shared_agrees_with_reference::<Zp2147483647>(seed, narrow);
+                shared_agrees_with_reference(seed, narrow, any_lane::<Mersenne31>());
+                shared_agrees_with_reference(seed, narrow, any_lane::<BabyBear>());
+                shared_agrees_with_reference(seed, narrow, any_lane::<Zp2147483647>());
+                // Maps of its own, not the field's: read through the lane's `fn` pointers.
+                shared_agrees_with_reference(seed, narrow, canonical_31::<46_349>());
             }
         }
     }
+
     // #1408: the 64-bit lane.
 
     type Goldilocks = PrimeFieldElement64<GOLDILOCKS>;
