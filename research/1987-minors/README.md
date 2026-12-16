@@ -62,6 +62,9 @@ a temporary matrix. The q column gives the
 highest shifted y degree tested with the affine coefficients. Higher
 degrees retain the first pass’s bound. The two smallest inputs
 already have direct counts in the polynomial multiples table.
+The degree tables group rows by shifted signature degree. Each uses
+the trace’s final working bound. The two share columns use the
+divisibility ceiling and the corresponding degree totals.
 
 For six GF(31) inputs, `POINTS` in `upper.py` records solutions in trace
 variable order. They were found by searching x assignments and solving

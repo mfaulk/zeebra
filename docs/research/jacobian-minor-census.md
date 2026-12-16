@@ -5,14 +5,17 @@ They account for about a third of the zero rows on balanced affine inputs.
 Including all three kernel columns raises the m7-n7-k4-r4 product share from 28.10% to 41.42%.
 The counts are exact through the working degree on all four dense affine
 traces. A limited criterion experiment is worth testing. Within each trace’s degree
-bound only four of the thirteen KS inputs can clear 20%. Exact membership
+bound only four of the thirteen KS inputs can clear 20%. Only the two
+8×8 inputs can still reach both 20% of products and half the zero rows.
+Exact membership
 of individual KS signatures remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
 The dense multiplier calculation uses `8caec5cb` and the restricted maps use `00616ea5`.
 The KS upper bounds use `fc1f5da0` with the affine check at `045c084c`
 and verified solution constraints at `82d4ac35`. The two-group kernel
-check extends through the highest queries at `ab0099c3`.
+check extends through the highest queries at `ab0099c3`. The per-degree
+breakdown uses `693360dd`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
@@ -652,6 +655,33 @@ cannot bring the bounded share to 5%. On m7-n7-k4-r4 seed 1 the
 lower and upper tests agree on **all 3,633 rows**. The exact count
 through degree eight is **1,798 hits** carrying **109,298,969 of
 263,907,690 products (41.42%)**.
+
+### Which degrees can decide the half-row threshold?
+
+Of the four traces above 20% of products, both 7×7 traces fall short
+even at their ceilings of 1,798 / 3,633 and 1,868 / 4,049 rows. That
+rules out the joint hypothesis on eleven of thirteen KS traces.
+For the other two, compare the [per-degree ceilings](../../research/1987-minors/upper.md#ceilings-by-shifted-signature-degree)
+with the [full-degree matches](../../research/1987-minors/tables.md)
+and [additional affine matches](../../research/1987-minors/affine.md).
+The working bound stays fixed across degrees within each trace.
+
+| Input | Witnessed rows | Rows needed for half | Ceiling | Degrees with a gap |
+|---|---:|---:|---:|---|
+| m8-n8-k4-r6 seed 1 | 4,507 | 5,050 | 5,562 | 7, 8 |
+| m8-n8-k5-r4 seed 1 | 3,124 | 7,453 | 8,758 | 5, 6, 7 |
+
+On m8-n8-k4-r6, degree seven has 4,001 witnesses and at most 4,790
+matches. Degree eight has 213 witnesses and at most 479 matches.
+Even if all 266 additional degree-eight candidates match, at least
+**277 more degree-seven matches** are needed to reach half. Finding
+543 more at degree seven alone would suffice.
+
+On m8-n8-k5-r4, degree eight is settled at 2,968 matches carrying
+98.42% of that degree’s products. Yet even granting every candidate
+outside degree five yields only 5,286 rows. At least **2,167 of the
+3,472 degree-five candidates** must match to reach half. None has
+a witness in these two screens.
 
 ### A necessary condition on a leading term
 
