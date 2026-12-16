@@ -399,6 +399,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Sagebrush at the matched ISA floor (#520)](sagebrush-matched-isa.md) | #520 | reference — matched-ISA cohort |  |
 | [SAT and algebra: baseline yes, backend won't-do, one hybrid deferred](sat-and-algebra.md) | #220 | rejected — in-process SAT backend; external SAT retained as an oracle |  |
 | [Serial stages in the 16-worker arm, and the price of symbolic preprocessing (#827)](serial-stage-slowdown.md) | #827 | reference — stage attribution and development comparisons |  |
+| [Shared sparse reducers in the 31-bit lane: tests, the per-product call, and an x86 count (#1595)](shared-lane-reducers.md) | #1595 | pending the pinned read; the switch stays off. With the switch on, | laptop stage of #1595, 2026-12-16. |
 | [Can the signature engine stop once the polynomial basis is complete? (#946)](sigf4-early-stop-census.md) | #946 | rejected — general early stop missed the gate; coprime leads tracked separately | complete, 2026-12-02. |
 | [Why the signature engine is 400× slower than F4 on `sd-hairer-2` (#1136)](sigf4-hairer2-attribution.md) | #1136 | reference — scoped signature-engine work attribution |  |
 | [Signature-basis terms as monomial-table ids (#1240), laptop stage](sigf4-id-terms.md) | #1240 | superseded by m37-id-terms-default.md |  |

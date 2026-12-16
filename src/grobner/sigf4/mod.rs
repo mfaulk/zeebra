@@ -208,7 +208,11 @@ pub struct SignatureTuning {
     /// in two bytes each when the batch has at most 2^16 columns. Every batch, counter and basis
     /// is unchanged. Off by default (`docs/research/m38-eco13-peak.md`).
     pub narrow_columns: bool,
-    /// Share the coefficients of sparse 31-bit lane reducers with their basis elements.
+    /// #1595: a sparse reducer row in the 31-bit lane holds its columns, in two bytes each when
+    /// the batch has at most 2^16 columns, and reads its basis element's coefficients, in place of
+    /// a `u32` column and value per entry. Every batch, counter and basis is unchanged. Needs
+    /// [`shared_coefficients`](Self::shared_coefficients). Off by default
+    /// (`docs/research/shared-lane-reducers.md`).
     pub shared_lane_reducers: bool,
     /// #1569: key the monomial table by exponents packed into a `u128`, so a symbolic lookup
     /// adds two keys and compares one slot, with no product or exponent compare on a hit. Ids,
