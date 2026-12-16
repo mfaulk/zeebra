@@ -152,8 +152,8 @@ pub const SIGNATURE_BILINEAR_SHARE: (u64, u64) = (2, 3);
 /// generators a variable and [`SIGNATURE_SPARSE_BILINEAR_MIN_VARIABLES`] variables, goes to the
 /// shipping F4 ([`DispatchFeatures::sparse_bilinear`]). Refit on the seeded bilinear family at 14
 /// and 16 variables, m/n 1.2-1.5 (`docs/research/1858-sparse-bilinear-refit.md`): under 2/3
-/// conventional F4 won every row at eight workers and all but one at one worker, by up to 350x
-/// or past the signature route's 120 s budget; from 0.78 the signature route won 8 of 14
+/// conventional F4 won every row at eight workers and all but one at one worker, by up to 430x
+/// or past the signature route's 120 s budget; from 0.78 the signature route won 7 of 14
 /// one-worker cells, by up to 3.6x.
 pub const SIGNATURE_SPARSE_BILINEAR_SHARE: (u64, u64) = (2, 3);
 

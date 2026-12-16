@@ -115,7 +115,7 @@ pub struct SignatureTuning {
     /// ([`DispatchFeatures::sparse_bilinear`](dispatch::DispatchFeatures::sparse_bilinear))
     /// to the shipping F4
     /// ([`ShippingReason::SparseBilinear`](dispatch::ShippingReason::SparseBilinear)).
-    /// On the seeded bilinear family of that shape conventional F4 ran up to 350 times faster
+    /// On the seeded bilinear family of that shape conventional F4 ran up to 430 times faster
     /// than the signature route, which on some rows did not finish in 120 s. The basis is
     /// unchanged. Off by default (M42 freezes the defaults).
     pub sparse_bilinear_conventional: bool,
