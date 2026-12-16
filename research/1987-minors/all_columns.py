@@ -1,4 +1,4 @@
-"""Constant affine cofactor spans over all kernel columns of a GF(31) KS input."""
+"""Constant affine cofactor spans over all kernel columns of a KS input."""
 from collections import defaultdict
 from itertools import product
 from math import comb, prod
@@ -8,6 +8,7 @@ import tempfile
 
 import numpy as np
 
+from extension import products
 from joint import coordinates, joint
 from ks_blocks import block, decrease, minor_table, MAX_CONSTANT_ROWS
 from minors import leads, matrix, order
@@ -16,9 +17,9 @@ from multiples import combined_counts, combined_table, load, previous
 
 def all_columns(binary, data, groups):
     """Split equation subsets by histogram, then combine after dehomogenization."""
-    if data.get('field', 'gf31') != 'gf31':
-        raise ValueError('expected GF(31)')
-    lm = leads(data['system'])
+    field = data.get('field', 'gf31')
+    table = None if field == 'gf31' else products(field)
+    lm = leads(data['system'], table=table)
     a, y = matrix(data, True, True, homogenize=True)
     d, m, _ = a.shape
     assert m % groups == len(y) % groups == 0
@@ -32,7 +33,7 @@ def all_columns(binary, data, groups):
                 raise ValueError('equation spans kernel columns')
         augmented[:, i, len(y) + i % groups] = a[:, i, -1]
 
-    minors = minor_table(augmented)
+    minors = minor_table(augmented, table)
     blocks = []
     with tempfile.TemporaryDirectory() as tmp:
         for h in product(range(m // groups + 1), repeat=groups):
@@ -46,11 +47,11 @@ def all_columns(binary, data, groups):
                 raise ValueError('outside complete block budget')
             path = Path(tmp) / str(len(blocks))
             terms, ids = block(binary, augmented, lm, y, h, minors, None, order,
-                               coordinate_path=path)
+                               coordinate_path=path, products=table)
             assert len(terms) == width
             blocks.append((terms, ids, coordinates(path, width, ids)))
         minors.cache_clear()
-        return joint(binary, blocks)
+        return joint(binary, blocks, products=table)
 
 
 def report(binary):
@@ -58,6 +59,7 @@ def report(binary):
     print('See the [method and limits](../../docs/research/jacobian-minor-census.md). '
           'Previous hits include the full-degree screen and the earlier affine pairs.')
     names = [f'ks-m6-n6-k5-r3-s{seed}' for seed in (1, 2, 3)] + ['ks-m7-n7-k4-r4-s1']
+    names.extend(['ks-m6-n6-k5-r3-s1-gf16', 'ks-m6-n6-k5-r3-s1-gf256'])
     for name in names:
         data = load(name)
         total, union, extra = all_columns(binary, data, 3)
