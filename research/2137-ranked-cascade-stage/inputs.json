@@ -1,0 +1,26 @@
+{
+ "babybear/bilinear-4x12-s1": {
+  "id": "bilinear-4x12-s1@babybear",
+  "path": "/buildcache/cargo-target/zeebra-2137/inputs/babybear__bilinear-4x12-s1/record.json",
+  "sha256": "1d94dd48a8f00d10ef1ed556b14a5168c9d3d500e0cd7628264de89bd5f3a4b3",
+  "equals_m43": "/buildcache/bench-jobs/0edb1713f692/inputs/babybear__bilinear-4x12-s1/record/record.json"
+ },
+ "goldilocks/bilinear-4x12-s1": {
+  "id": "bilinear-4x12-s1@goldilocks",
+  "path": "/buildcache/cargo-target/zeebra-2137/inputs/goldilocks__bilinear-4x12-s1/record.json",
+  "sha256": "2392a6025d04a166e821f424cb28a4d80ac27ea833f445684b2932acd0d7b093",
+  "equals_m43": null
+ },
+ "babybear/bilinear-8x8-s1": {
+  "id": "bilinear-8x8-s1@babybear",
+  "path": "/buildcache/cargo-target/zeebra-2137/inputs/babybear__bilinear-8x8-s1/record.json",
+  "sha256": "ee00d7f2cfbffbf70d7007301ba088dc48902c341a748db96f9ab5761412bc91",
+  "equals_m43": "/buildcache/bench-jobs/e437cb18abf0/inputs/babybear__bilinear-8x8-s1/record/record.json"
+ },
+ "goldilocks/bilinear-8x8-s1": {
+  "id": "bilinear-8x8-s1@goldilocks",
+  "path": "/buildcache/cargo-target/zeebra-2137/inputs/goldilocks__bilinear-8x8-s1/record.json",
+  "sha256": "b678a9c61b929bd42e70833d9b52f24ae790cd4e0491d07a8f75df224114aff6",
+  "equals_m43": "/buildcache/bench-jobs/1a2e8a2d75b0/inputs/goldilocks__bilinear-8x8-s1/record/record.json"
+ }
+}
