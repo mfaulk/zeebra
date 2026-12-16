@@ -80,10 +80,11 @@ def determinants(a, *, table=None):
     return rows, powers, values
 
 
-def pivots(binary, a, y, lm, targets=None, *, table=None):
+def pivots(binary, a, y, lm, targets=None, *, table=None, subsets=None):
     d, m, _ = a.shape
     rows, powers, values = determinants(a, table=table)
-    subsets = list(combinations(range(m), d + 1))
+    if subsets is None:
+        subsets = list(combinations(range(m), d + 1))
     lookup = np.zeros((m, len(subsets)), dtype=int)
     sign = np.zeros_like(lookup, dtype=np.int32)
     for r, s in enumerate(subsets):

@@ -11,7 +11,7 @@ The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
 The constant span across all three columns uses `590cc304`.
-The five-column triple calculation uses `5c483da0`.
+The five-column triple calculation uses `5c483da0`, with joint elimination at `38cad00c`.
 The joint rank check introduced at `287ac002` also runs at `65e25817`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only), with affine
 elimination on pairs at `73061eeb` and all three columns at `a3984781`.
@@ -384,7 +384,7 @@ three groups and the other large inputs remain open.
 
 On m6-n8-k5-r3 seed 2 over GF(31), the full-degree screen and all ten
 pairs had zero hits. Testing [all ten triples](../../research/1987-minors/triples.md)
-finds **625 of 4,619 zeros**, accounting for **20,202,803 of 1,897,971,608
+separately finds **625 of 4,619 zeros**, accounting for **20,202,803 of 1,897,971,608
 products (1.06%)**. The 505 matches at degree five account for 19,723,955
 products. The remaining 120 are at degree six. Degrees seven and eight
 account for over 80% of the products and have no matches in this read.
@@ -400,10 +400,31 @@ The ranks sum to 165,630. Of the 18,414 repeated leading terms, 14,760
 have independent witnesses in the shared pairs. Each pair has rank 738
 and appears in three triples. Its second and third appearances each
 repeat those 738 pivots, and distinct pairs have disjoint pivot sets.
-The remaining 3,654 repeats leave the joint rank between **147,216 and
-150,870**. Cancellations across triples and cofactors spanning four or
-five kernel columns could expose further leads. The product share is
-therefore a lower bound.
+
+To combine the triples, first split each one by equation counts per
+kernel column. At shifted degree eight, subtract the generator lead
+from the term. The remaining six variables identify the groups of the
+six determinant factors. Adding the generator’s group recovers the
+histogram. Distinct histograms thus have disjoint columns at this degree,
+and repeated copies of a histogram have identical rows. All top-degree
+cancellations can be computed within each histogram.
+
+Keep the 10,728 top pivots per triple for the union. Eliminate the
+remaining rows within each triple to get 5,835 lower-degree pivots.
+When an earlier triple already contains a pair, replace the local
+echelon rows at that pair’s lower pivots with the pair witnesses.
+This preserves the basis by triangularity. The replacement rows already
+belong to the earlier span, so omit them before joint elimination.
+
+The 54,150 remaining rows have 50,496 distinct lower pivots.
+[Joint elimination](../../research/1987-minors/joint-triples.md) of
+the 3,654 residual directions adds **2,349 pivots** for an exact joint
+rank of **149,565**. This explains 1,261 more zeros, bringing the total
+to **1,886 of 4,619** and the product share to **57,337,037 of
+1,897,971,608 (3.02%)**. Of these additional matches, 45 occur at
+degree four, 1,210 at degree five and six at degree six. Degrees seven
+and eight still have no matches. Cofactors using four or five kernel
+columns in a single relation remain outside this calculation.
 
 ## What changes when the cofactors have polynomial multipliers?
 

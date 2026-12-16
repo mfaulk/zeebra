@@ -1,5 +1,6 @@
 """Constant affine cofactor spans over all kernel columns of a KS input."""
 from collections import defaultdict
+from contextlib import contextmanager
 from itertools import product
 from math import comb, prod
 from pathlib import Path
@@ -17,6 +18,13 @@ from multiples import combined_counts, combined_table, load, previous
 
 def all_columns(binary, data, groups, *, active=None):
     """Split equation subsets by histogram, then combine after dehomogenization."""
+    with histograms(binary, data, groups, active=active) as (blocks, table):
+        return joint(binary, blocks, products=table)
+
+
+@contextmanager
+def histograms(binary, data, groups, *, active=None):
+    """Keep the coordinate files alive while their local bases are combined."""
     field = data.get('field', 'gf31')
     table = None if field == 'gf31' else products(field)
     lm = leads(data['system'], table=table)
@@ -56,7 +64,7 @@ def all_columns(binary, data, groups, *, active=None):
             assert len(terms) == width
             blocks.append((terms, ids, coordinates(path, width, ids)))
         minors.cache_clear()
-        return joint(binary, blocks, products=table)
+        yield blocks, table
 
 
 def coverage(binary, name, data, terms):
