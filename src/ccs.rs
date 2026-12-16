@@ -2,7 +2,7 @@
 //! systems for succinct arguments", ePrint 2023/552. R1CS, Plonkish and AIR all lower to CCS, so
 //! it is the internal form the constraint importers share (#1368).
 //!
-//! A CCS over `F` is `t` sparse `m × n` matrices `M_1..M_t`, and `q` terms, each a constant `c_i`
+//! A CCS over `F` is `t` sparse `m × n` matrices `M_0..M_{t-1}`, and `q` terms, each a constant `c_i`
 //! and a multiset `S_i` of matrix indices. An assignment `z ∈ F^n` satisfies it when
 //!
 //! ```text
@@ -236,7 +236,7 @@ impl<F: KnownOrder> Ccs<F> {
         self.columns
     }
 
-    /// The matrices `M_1..M_t`.
+    /// The matrices `M_0..M_{t-1}`.
     pub fn matrices(&self) -> &[SparseMatrix<F>] {
         &self.matrices
     }
@@ -333,19 +333,24 @@ impl<F: KnownOrder> Ccs<F> {
             let mut polynomial = MultivariatePolynomial::<N, F>::zero();
             for term in &self.terms {
                 deadline()?;
-                let products = term
+                // AIR lowering leaves many groups empty on short rows. An empty
+                // factor annihilates the product even if an earlier prefix overflows.
+                let mut widths = term
                     .matrices
                     .iter()
-                    .try_fold(1usize, |count, &j| {
-                        count.checked_mul(self.matrices[j].rows[row].len())
-                    })
-                    .unwrap_or(usize::MAX);
-                stats.products = stats.products.saturating_add(products);
-                bound(stats.products, limits.max_products, "products")?;
-                // AIR lowering leaves many groups empty on short rows.
-                if products == 0 {
+                    .map(|&j| self.matrices[j].rows[row].len());
+                if widths.clone().any(|width| width == 0) {
                     continue;
                 }
+                let products = widths
+                    .try_fold(1usize, usize::checked_mul)
+                    .and_then(|count| stats.products.checked_add(count))
+                    .ok_or(CcsError::Limit {
+                        resource: "products",
+                        limit: limits.max_products,
+                    })?;
+                bound(products, limits.max_products, "products")?;
+                stats.products = products;
                 let mut product = constant::<N, F>(term.coefficient);
                 for &j in &term.matrices {
                     product = &product * &self.linear_form::<N>(j, row);
@@ -571,6 +576,59 @@ mod tests {
                 limit: 0
             })
         );
+    }
+
+    #[test]
+    fn test_empty_factor_annuls_even_an_overflowing_product() {
+        let sum = matrix(2, &[&[(0, 1), (1, 1)]]);
+        let zero = matrix(2, &[&[]]);
+        let limits = ImportLimits {
+            max_products: 0,
+            ..ImportLimits::default()
+        };
+        let mut indices = vec![0; usize::BITS as usize];
+        indices.push(1);
+        for _ in 0..2 {
+            let ccs = Ccs::new(
+                1,
+                2,
+                vec![sum.clone(), zero.clone()],
+                vec![term(1, &indices)],
+            )
+            .unwrap();
+            let expanded = ccs.expand_within::<1>(&limits).unwrap();
+            assert_eq!(expanded.stats.products, 0);
+            assert!(expanded.polynomials[0].is_zero());
+            assert_eq!(
+                ccs.evaluate_assignment(&[F::one(), f(2)]).unwrap(),
+                vec![F::zero()]
+            );
+            indices.reverse();
+        }
+    }
+
+    #[test]
+    fn test_product_count_overflow_is_a_limit_even_at_usize_max() {
+        let limits = ImportLimits {
+            max_products: usize::MAX,
+            ..ImportLimits::default()
+        };
+        let bits = usize::BITS as usize;
+        // Overflow inside one term, then while adding two representable counts.
+        for terms in [
+            vec![term(1, &vec![0; bits])],
+            vec![term(1, &vec![0; bits - 1]); 2],
+        ] {
+            let sum = matrix(2, &[&[(0, 1), (1, 1)]]);
+            let ccs = Ccs::new(1, 2, vec![sum], terms).unwrap();
+            assert_eq!(
+                ccs.expand_within::<1>(&limits).unwrap_err(),
+                CcsError::Limit {
+                    resource: "products",
+                    limit: usize::MAX
+                }
+            );
+        }
     }
 
     // An empty multiset is the constant c in every row.

@@ -112,12 +112,18 @@ only to regenerate the pinned fixture and research evidence. See the
 ## Customizable constraint systems
 
 `zeebra::ccs::Ccs` (#1368) is the form R1CS, Plonkish and AIR all lower to.
-[Setty, Thaler and Wahby, Definition 2.2](https://eprint.iacr.org/2023/552.pdf#page=4)
+It implements the row relation in
+[Setty, Thaler and Wahby, Definition 2.2](https://eprint.iacr.org/2023/552.pdf#page=4).
 
-A system has sparse `m × n` matrices `M_1..M_t` and terms `(c_i, S_i)`, where each `S_i` is a multiset of matrix
+A system has sparse `m × n` matrices `M_0..M_{t-1}` and terms `(c_i, S_i)`, where each `S_i` is a multiset of matrix
 indices. An assignment `z` satisfies the system when `Σ_i c_i · ∘_{j ∈ S_i} M_j z = 0`, with `∘`
 the entrywise product. A repeated index in `S_i` is a repeated factor, and an empty `S_i` is the
-constant `c_i` in every row. The system's degree is the largest multiset.
+constant `c_i` in every row. The largest multiset size gives the system's degree.
+
+For each term and row, `expand_within` counts the product of the selected row lengths before
+cancellation. An empty multiset contributes one product. A multiset containing an empty matrix
+row contributes zero, wherever that factor appears. If the total exceeds `max_products` or
+cannot fit in `usize`, expansion returns `CcsError::Limit`.
 
 Columns follow the R1CS convention above: column 0 is the constant one and column `i > 0` is
 variable `i − 1`. The paper lays `z` out as `(w, 1, x)`; that is the same set of systems with the
