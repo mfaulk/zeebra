@@ -62,6 +62,12 @@ highest shifted y degree tested with the affine coefficients. Higher
 degrees retain the first pass’s bound. The two smallest inputs
 already have direct counts in the polynomial multiples table.
 
+For six GF(31) inputs, `POINTS` in `upper.py` records solutions in trace
+variable order. They were found by searching x assignments and solving
+the resulting linear systems in y. The replay verifies each solution
+from the original equations. On m7-n7-k4-r4, `all_columns.py` also
+checks the upper bound against the constant pivots row by row.
+
 The [polynomial multiples table](multiples.md) compares the degree of
 each zero with the first nominal bound at which its signature appears.
 Its totals for the two small inputs already include the earlier matches.
