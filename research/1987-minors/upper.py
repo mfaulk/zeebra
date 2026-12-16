@@ -1,5 +1,6 @@
 """Necessary kernel conditions for a leading affine KS cofactor signature."""
 from collections import defaultdict
+from math import comb
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,9 @@ def possible(binary, a, lm, k, h, targets, table):
             for i in range(g, m, groups):
                 e = list(lm[i])
                 for v in p:
-                    e[k+v] += 1
+                    # The optional last variable is set to one.
+                    if k + v < len(e):
+                        e[k+v] += 1
                 terms[i, tuple(e)] = p
     key = lambda term: (order(term[1]), term[0])
     last = max(map(key, targets))
@@ -51,7 +54,15 @@ def possible(binary, a, lm, k, h, targets, table):
     return targets - {ordered[int(j)] for j in ids.split()}
 
 
-def screen(binary, data, groups):
+def affine_degree(data):
+    """Largest queried shifted y degree that fits the helper's height limit."""
+    k = data['k']
+    t = data['n'] - k
+    maximum = max(sum(e[k:]) for _, _, e in data['zeros'])
+    return max(q for q in range(maximum + 1) if (k + 1) * comb(t + q, q) <= 32000)
+
+
+def screen(binary, data, groups, *, affine=False):
     """Bound direct membership and divisibility by a bounded leading term."""
     k = data['k']
     bound = max(map(int, data['products']))
@@ -99,6 +110,16 @@ def screen(binary, data, groups):
     for h, targets in queries.items():
         allowed.update(possible(binary, a, lm, k, h, targets, table))
 
+    if affine:
+        # Pad all multipliers through degree q-1 with one homogenizer.
+        # Constants couple different histograms, so solve them together.
+        q = affine_degree(data)
+        targets = {term for term in allowed if sum(term[1][k:]) <= q}
+        if targets:
+            padded, _ = matrix(data, True, True, homogenize=True)
+            keep = possible(binary, padded, lm, k, (q,), targets, table)
+            allowed.difference_update(targets - keep)
+
     # Each x variable in the multiplier costs one nominal degree.
     limit = 1 + bound - (k + 3)
     return [(term is None or (term in allowed and x <= limit),
@@ -108,9 +129,10 @@ def screen(binary, data, groups):
 def report(binary):
     print('# Upper bounds on affine KS cofactor matches (#1987)\n')
     print('See the [necessary conditions](../../docs/research/jacobian-minor-census.md). '
-          'Both columns count candidates. Divisibility allows further monomial shifts.\n')
-    print('| Input | Bound | Zeros | Direct | Products | Share | Divisibility | Products | Share |')
-    print('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
+          'The affine check runs through shifted y degree q. Both counts are upper '
+          'bounds. Divisibility allows further monomial shifts.\n')
+    print('| Input | Bound | q | Zeros | Direct | Products | Share | Divisibility | Products | Share |')
+    print('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
     names = [f'ks-m6-n6-k5-r3-s{seed}' for seed in (1, 2, 3)]
     names.extend(['ks-m6-n6-k5-r3-s1-gf16', 'ks-m6-n6-k5-r3-s1-gf256',
                   'ks-m6-n8-k5-r3-s2', 'ks-m7-n7-k4-r4-s1',
@@ -119,10 +141,10 @@ def report(binary):
     for name in names:
         data = load(name)
         _, _, n, _, r, *_ = name.split('-')
-        rows = screen(binary, data, int(n[1:]) - int(r[1:]))
+        rows = screen(binary, data, int(n[1:]) - int(r[1:]), affine=True)
         total = sum(data['products'].values())
         bound = max(map(int, data['products']))
-        line = f'| {name} | {bound} | {len(rows)} |'
+        line = f'| {name} | {bound} | {affine_degree(data)} | {len(rows)} |'
         for j in (0, 1):
             costs = [row[2] for row in rows if row[j]]
             line += f' {len(costs)} | {sum(costs)} | {pct(sum(costs), total)} |'

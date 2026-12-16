@@ -54,6 +54,19 @@ class Census(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'spans kernel'):
             screen(binary, data, 2)
 
+    def test_affine_kernel_couples_different_degrees(self):
+        # The first two generators span xy and y. The third has a
+        # constant tail that cannot be cancelled at multiplier degree
+        # zero. Multiplying by y makes that tail cancellable.
+        system = [[[1, [1, 1, 0]], [c, [0, 1, 0]]] for c in (1, 2, 3)]
+        system[2].append([1, [0, 0, 0]])
+        zeros = [(2, 7, [1, 1, 0]), (2, 9, [1, 2, 0])]
+        for field in ('gf31', 'gf16', 'gf256'):
+            data = dict(n=3, k=1, field=field, system=system, zeros=zeros, products={'4': 16})
+            self.assertEqual(screen(binary, data, 1), [(True, True, 7), (True, True, 9)])
+            self.assertEqual(screen(binary, data, 1, affine=True),
+                             [(False, False, 7), (True, True, 9)])
+
     def test_kernel_rejects_opposite_degree_drop(self):
         data = load('ks-m7-n7-k4-r5-s1')
         with patch('upper.span', return_value=({(0, (1,) * 14): 13}, [1])):

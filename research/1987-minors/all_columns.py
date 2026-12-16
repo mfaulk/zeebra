@@ -67,7 +67,7 @@ def histograms(binary, data, groups, *, active=None):
         yield blocks, table
 
 
-def coverage(binary, name, data, terms):
+def coverage(binary, name, data, terms, *, check_direct=False):
     """Count new witnesses below both full-degree thresholds."""
     k = data['k']
     drops = defaultdict(list)
@@ -79,7 +79,13 @@ def coverage(binary, name, data, terms):
         return (sum(e[k:]) < k + 2 and sum(e[:k]) < data['n'] - k + 2
                 and any(all(a <= b for a, b in zip(q, e)) for q in drops[i]))
 
-    return sum(map(len, drops.values())), combined_counts(previous(binary, name, data), matches)
+    def rows():
+        for i, cost, e, old in previous(binary, name, data):
+            if check_direct and (old or matches(i, e)) != ((i, tuple(e)) in terms):
+                raise ValueError('direct and divisibility witnesses disagree')
+            yield i, cost, e, old
+
+    return sum(map(len, drops.values())), combined_counts(rows(), matches)
 
 
 def report(binary):
@@ -91,7 +97,10 @@ def report(binary):
     for name in names:
         data = load(name)
         total, union, extra = all_columns(binary, data, 3)
-        dropped, counts = coverage(binary, name, data, union | extra)
+        # On m6 the working bound admits only constant cofactors and
+        # every query is below both full-degree thresholds.
+        dropped, counts = coverage(binary, name, data, union | extra,
+                                   check_direct=name.startswith('ks-m6-'))
         print(f'\n## {name}\n')
         print(f'The local ranks sum to {total}. The union has {len(union)} pivots and '
               f'joint elimination adds {len(extra)}, giving rank {len(union | extra)}. '
