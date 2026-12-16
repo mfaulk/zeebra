@@ -16,6 +16,8 @@ python3 -B "$D/affine.py" "$T/pivot" >"$T/affine.md"
 diff -u "$D/affine.md" "$T/affine.md"
 python3 -B "$D/multiples.py" "$T/pivot" >"$T/multiples.md"
 diff -u "$D/multiples.md" "$T/multiples.md"
+VECLIB_MAXIMUM_THREADS=1 python3 -B "$D/linear.py" "$T/pivot" >"$T/linear.md"
+diff -u "$D/linear.md" "$T/linear.md"
 VECLIB_MAXIMUM_THREADS=1 python3 -B "$D/all_columns.py" "$T/pivot" >"$T/all-columns.md"
 diff -u "$D/all-columns.md" "$T/all-columns.md"
 VECLIB_MAXIMUM_THREADS=1 python3 -B "$D/triples.py" "$T/pivot" >"$T/triples.md"
@@ -45,6 +47,11 @@ for the coordinate columns. Each column uses one byte per basis vector
 discovered through that column, including any new pivot. Allow 2 GB
 of temporary disk for this pass, including the saved coordinates and
 one local input matrix. The helper must be rebuilt for this option.
+
+The [linear multiplier table](linear.md) uses m7-n7-k4-r5 seed 1.
+Allow 2 GB of temporary disk for one set of coordinates and a projected
+matrix of 1,738,222,080 bytes, plus several GB of RAM. The helper needs its optional
+coordinate output for this replay too.
 
 The [all-column table](all-columns.md) combines all equation histograms on
 four GF(31) traces and one trace each over GF(16) and GF(256). Allow 3 GB of temporary disk for local coordinates and

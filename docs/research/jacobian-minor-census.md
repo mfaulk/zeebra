@@ -10,6 +10,7 @@ question remains open.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
+The linear calculation on m7-n7-k4-r5 uses `44d36e17`.
 The constant span across all three columns uses `590cc304`.
 The five-column triple calculation uses `5c483da0`, with joint elimination at `38cad00c`.
 The joint rank check introduced at `287ac002` also runs at `65e25817`.
@@ -500,6 +501,36 @@ coordinates since each solves for a fresh coordinate. Consequently
 the remaining columns retain their original pivot decisions when
 eliminated in order in this quotient. Reversing the block order
 gives the same set of 94,479 leading terms.
+
+### Linear multiples on m7-n7-k4-r5
+
+For seed 1 over GF(31), the x Jacobian has five augmented columns and
+14 equations. Each of the C(14, 6) = 3,003 cofactor rows contributes
+one constant copy and ten copies multiplied by individual y variables.
+The resulting 33,033 rows exceed the helper’s 32,000-row limit.
+Eliminate the constant rows once. Each copy has the same rank of
+3,003 because multiplication by a fixed variable preserves module order
+and all linear dependencies. Shift the column names and reuse the same
+coordinates for all ten copies. The union has 15,113 distinct pivots.
+The quotient calculation above therefore needs 17,920 rows and 96,999
+columns. This replay allows 1.8 GB for that temporary file. The default
+for other inputs stays at 1.4 GB.
+
+The [per-degree replay](../../research/1987-minors/linear.md) finds
+**135 additional zeros** carrying **33,635,693 products**. The total
+rises from 1,418 to 1,553 of 4,049 zeros and from 33.42% to **34.75%**
+of products. Joint elimination adds 760 pivots, 210 at degree seven and
+550 at degree eight, for rank **15,873**. A separate calculation
+grouping the eleven factors into batches of four, four and three
+produced the same set of leading terms.
+
+Check divisibility at every degree, giving earlier hits precedence.
+The 140 pivots below degree seven were already present with constant
+multipliers. All 135 new matches are exact degree-seven pivots from
+the joint elimination. A screen restricted to signatures below the
+constant threshold would miss them. These witnesses use nominal bound
+eight, one degree later than the rows they explain. This calculation
+leaves higher-degree multipliers open.
 
 ### Other orientations
 
