@@ -623,7 +623,7 @@ fn test_sparse_pair_leads_keep_the_basis_and_the_pairs() {
             "{name}"
         );
         // Above 32 variables the update forms a full-width lcm only for a stored pair; at 32 or
-        // fewer the option is inert and the update forms one per older element, as without it.
+        // fewer the option is inert and both runs use the dense update.
         let expected = if N > 32 {
             on_stats.pair_update.pairs_inserted
         } else {
