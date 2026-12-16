@@ -3,7 +3,7 @@
 Records for [`docs/research/997-dense-quadratic-fewest-fl.md`](../../docs/research/997-dense-quadratic-fewest-fl.md),
 which reports them.
 
-- **Commit:** `25a15efb` (rule v2). `counts_v1.jsonl.gz` was taken at `afde1ec7` (rule v1); its
+- **Commit:** `25a15efb` (rule v2, tag `measured/997-dense-quadratic`). `counts_v1.jsonl.gz` was taken at `afde1ec7` (rule v1, tag `measured/997-dense-quadratic-v1`); its
   shipping arms are reused for v2, whose shipping options are the same.
 - **Machine:** Threadripper PRO 5995WX, unpinned, no CCD reservation, shared with other sessions:
   timings are development figures. Counts are serial and machine-independent.
