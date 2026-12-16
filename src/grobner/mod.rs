@@ -15,6 +15,7 @@ pub mod first_point;
 pub mod gf2_points;
 pub mod hilbert;
 pub mod ideal_operations;
+pub mod memory_forecast;
 mod monomial_probe;
 pub mod pairs;
 pub mod planning;
