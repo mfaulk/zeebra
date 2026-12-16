@@ -2130,6 +2130,94 @@ mod tests {
         assert_eq!(LaneOptions::SMALL.select::<Zp31>().unwrap().cell_bytes(), 4);
     }
 
+    /// #1595: the workspace over pivots built by `from_shared`, with four- or two-byte columns,
+    /// against plain field arithmetic and the same pivots built by `from_monic`.
+    fn shared_agrees_with_reference<F: FiniteField>(seed: u64, narrow: bool) {
+        let lane = any_lane::<F>();
+        assert!(lane.is_31_bit());
+        let mut rng = StdRng::seed_from_u64(seed);
+        let columns = 300;
+        let random_tail = |rng: &mut StdRng, from: usize, density: f64| {
+            let mut row = Vec::new();
+            for c in from..columns {
+                if rng.gen_bool(density) {
+                    row.push((c as u32, F::new(rng.gen_range(1..u64::MAX))));
+                }
+            }
+            row
+        };
+        let pivots: Vec<Option<Vec<(u32, F)>>> = (0..columns)
+            .map(|c| {
+                rng.gen_bool(0.6).then(|| {
+                    let mut row = vec![(c as u32, F::one())];
+                    let density = if rng.gen_bool(0.2) { 0.9 } else { 0.05 };
+                    row.extend(random_tail(&mut rng, c + 1, density));
+                    row
+                })
+            })
+            .collect();
+        let shared: Vec<Option<LaneRow<F>>> = pivots
+            .iter()
+            .map(|p| {
+                p.as_ref().map(|row| {
+                    let handles: Vec<u32> = row.iter().map(|e| e.0).collect();
+                    let handles = if narrow {
+                        super::SharedLaneColumns::Narrow(
+                            handles.iter().map(|&c| c as u16).collect(),
+                        )
+                    } else {
+                        super::SharedLaneColumns::Wide(handles)
+                    };
+                    let coefficients: std::sync::Arc<[F]> = row.iter().map(|e| e.1).collect();
+                    LaneRow::from_shared(&lane, handles, coefficients)
+                })
+            })
+            .collect();
+        let owned: Vec<Option<LaneRow<F>>> = pivots
+            .iter()
+            .map(|p| {
+                p.as_ref()
+                    .map(|row| LaneRow::from_monic(&lane, lane.kernel(), row))
+            })
+            .collect();
+        assert!(shared
+            .iter()
+            .flatten()
+            .any(|r| matches!(r.body, super::Body::Shared31(_))));
+        assert!(
+            shared.iter().flatten().any(|r| !r.is_sparse()),
+            "a dense row stays owned"
+        );
+        let mut workspace = LaneWorkspace::new(lane, columns);
+        for _ in 0..8 {
+            let entries = random_tail(&mut rng, 0, 0.3);
+            let expected = workspace.reduce(&entries, |c| owned[c].as_ref());
+            assert_eq!(
+                expected,
+                reference(columns, &entries, &pivots),
+                "seed {seed}"
+            );
+            let actual = workspace.reduce(&entries, |c| shared[c].as_ref());
+            assert_eq!(actual, expected, "seed {seed}, narrow {narrow}");
+        }
+        for (s, o) in shared.iter().flatten().zip(owned.iter().flatten()) {
+            assert_eq!(s.to_field(&lane), o.to_field(&lane));
+            assert_eq!(s.nonzeros(), o.nonzeros());
+        }
+    }
+
+    /// #1595: a 31-bit workspace reduces over shared sparse pivots, four- or two-byte columns, to
+    /// the same entries and product count as over lane-owned pivots and a field reference.
+    #[test]
+    fn test_31_bit_shared_pivots_match_owned_pivots() {
+        for seed in 0..6 {
+            for narrow in [false, true] {
+                shared_agrees_with_reference::<Mersenne31>(seed, narrow);
+                shared_agrees_with_reference::<BabyBear>(seed, narrow);
+                shared_agrees_with_reference::<Zp2147483647>(seed, narrow);
+            }
+        }
+    }
     // #1408: the 64-bit lane.
 
     type Goldilocks = PrimeFieldElement64<GOLDILOCKS>;
