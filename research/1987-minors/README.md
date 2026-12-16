@@ -16,6 +16,8 @@ python3 -B "$D/affine.py" "$T/pivot" >"$T/affine.md"
 diff -u "$D/affine.md" "$T/affine.md"
 python3 -B "$D/dense.py" "$T/pivot" >"$T/dense.md"
 diff -u "$D/dense.md" "$T/dense.md"
+python3 -B "$D/kernel.py" "$T/pivot" >"$T/kernel.md"
+diff -u "$D/kernel.md" "$T/kernel.md"
 python3 -B "$D/multiples.py" "$T/pivot" >"$T/multiples.md"
 diff -u "$D/multiples.md" "$T/multiples.md"
 VECLIB_MAXIMUM_THREADS=1 python3 -B "$D/linear.py" "$T/pivot" >"$T/linear.md"
@@ -44,6 +46,13 @@ The [dense table](dense.md) compares both Jacobian orientations on
 homogeneous 5×5 and 6×6 and affine 5×5 through the largest degree in
 each trace. The largest matrix has 6,720 rows and 20,020 columns.
 Allow 150 MB for the temporary matrix.
+
+The [restricted maps](kernel.md) check all four dense affine traces.
+The largest square matrix has 24,024 rows. Allow 600 MB of temporary
+disk for that matrix. The full-degree witness check uses the same
+helper and reads the original traces. Each rank list ends at full
+rank, with the homogenizer removed first and the first ordinary
+variable removed instead if needed.
 
 The [polynomial multiples table](multiples.md) compares the degree of
 each zero with the first nominal bound at which its signature appears.
