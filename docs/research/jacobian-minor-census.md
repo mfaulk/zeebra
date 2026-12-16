@@ -15,7 +15,7 @@ The dense multiplier calculation uses `8caec5cb` and the restricted maps use `00
 The KS upper bounds use `fc1f5da0` with the affine check at `045c084c`
 and verified solution constraints at `82d4ac35`. The two-group kernel
 check extends through the highest queries at `ab0099c3`. The per-degree
-breakdown uses `693360dd`.
+breakdown uses `693360dd`, extended by sparse affine elimination at `98d11af4`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
@@ -648,7 +648,7 @@ test stays below 20%.
 | m8-n6-k5-r3 seed 1 | 6.41% | 17.52% |
 | m7-n7-k4-r4 seed 1 | 41.42% | 41.42% |
 | m7-n7-k4-r5 seed 1 | 34.75% | 40.28% |
-| m8-n8-k4-r6 seed 1 | 46.41% | 51.98% |
+| m8-n8-k4-r6 seed 1 | 46.41% | 51.71% |
 
 On the five-column input, even determinants using four or five groups
 cannot bring the bounded share to 5%. On m7-n7-k4-r4 seed 1 the
@@ -668,10 +668,10 @@ The working bound stays fixed across degrees within each trace.
 
 | Input | Witnessed rows | Rows needed for half | Ceiling | Degrees with a gap |
 |---|---:|---:|---:|---|
-| m8-n8-k4-r6 seed 1 | 4,507 | 5,050 | 5,562 | 7, 8 |
+| m8-n8-k4-r6 seed 1 | 4,507 | 5,050 | 5,464 | 7, 8 |
 | m8-n8-k5-r4 seed 1 | 3,124 | 7,453 | 8,758 | 5, 6, 7 |
 
-On m8-n8-k4-r6, degree seven has 4,001 witnesses and at most 4,790
+On m8-n8-k4-r6, degree seven has 4,001 witnesses and at most 4,692
 matches. Degree eight has 213 witnesses and at most 479 matches.
 Even if all 266 additional degree-eight candidates match, at least
 **277 more degree-seven matches** are needed to reach half. Finding
@@ -743,10 +743,32 @@ leaves **1,868 candidates carrying 40.28% of products**, down from
 and 14 evaluation rows across 42,042 columns.
 
 On m8-n8-k4-r6 seed 1 the linear check excludes 110 of 5,672 candidates.
-The ceiling falls from 52.10% to **51.98%**. For example, the degree-seven
+This lowers the ceiling from 52.10% to 51.98%. For example, the degree-seven
 histogram (3, 4) has 35,280 possible output rows. Only 25,505 are touched
 through the last query, which is column 30,952 counting from one.
-The affine check still stops at shifted y degree five on this input.
+
+### Extending the affine test with sparse columns
+
+On the same 8×8 input, extending the affine test from shifted y degree
+five through seven excludes **98 more signatures** carrying 63,253,086
+products. All 98 have shifted y degree six and total degree seven.
+Degree eight retains all 479 candidates. The ceiling is now **5,464
+of 10,100 rows and 51.71% of products**. Five other GF(31) inputs
+reach a higher affine degree without changing their ceilings.
+
+At q = 7 the coefficient matrix has 5 C(19, 7) = 251,940 rows plus
+16 point constraints. Each input column touches at most six ordinary
+variables, the homogenizer and one evaluation row, hence at most
+36 entries. Stream only those entries. Order output powers by descending
+grevlex with the homogenizer last, so the highest ordinary degrees come
+first. This row permutation preserves every column dependence.
+
+During elimination, store only nonzero blocks of 64 consecutive
+coefficients in each normalized pivot. Clear the whole range touched
+by a column before starting the next one, including any blocks reached
+during reduction. The pivot order on input columns stays ascending.
+As a cross-check, a separate replay with all 297,024 columns through
+q = 7 gave the same counts as stopping at the last query.
 
 ### Why must cofactors vanish at a solution?
 
