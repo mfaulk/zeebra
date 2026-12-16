@@ -192,6 +192,8 @@ history. Keep rehearsal manifests out of the tree.
 | `git show` and `git archive` of an old commit | unchanged while history is kept |
 
 The nightly sizes are measured with the trace. Transfer time was not measured.
+A [later replay with per-job traces](1301-traced-records.md) compares fixture limits
+and shows why the default job only needs one archive from `comparand-scaling`.
 
 ## 5. The provenance rule with two repositories
 
