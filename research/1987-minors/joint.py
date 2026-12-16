@@ -19,7 +19,8 @@ def coordinates(path, width, pivots):
     return [values[start:end] for start, end in zip([0, *ends[:-1]], ends)]
 
 
-def joint(binary, blocks, *, products=None, image_budget=1_400_000_000):
+def joint(binary, blocks, *, products=None, image_budget=1_400_000_000,
+          residual_budget=1_400_000_000):
     """Pivot the stacked blocks, each given as (terms, local pivots, coordinates)."""
     columns = defaultdict(list)
     union = set()
@@ -41,7 +42,7 @@ def joint(binary, blocks, *, products=None, image_budget=1_400_000_000):
     width = len(columns) - len(union)
     if not width:
         return total, union, set()
-    if size > 32000 or size * width > 1_400_000_000:
+    if size > 32000 or size * width > residual_budget:
         raise ValueError('outside residual matrix budget')
     # A dot product sums at most one product per local pivot. Use the
     # smaller exact format when even the largest possible sum fits.

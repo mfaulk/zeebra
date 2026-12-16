@@ -99,6 +99,16 @@ def span(binary, data, left, ceiling):
     return found, ranks
 
 
+def shifted(terms, variable):
+    """Multiplying by a fixed variable preserves module order and coordinates."""
+    result = []
+    for i, e in terms:
+        power = list(e)
+        power[variable] += 1
+        result.append((i, tuple(power)))
+    return result
+
+
 def linear_pairs(binary, data, groups):
     """Constant and linear x-Jacobian spans on all kernel-column pairs."""
     if data.get('field', 'gf31') != 'gf31':
@@ -134,12 +144,7 @@ def linear_pairs(binary, data, groups):
                 # Each outside variable shifts all terms equally, preserving
                 # module order. Reuse the same coordinates for each copy.
                 for v in sorted(set(range(data['n'])) - set(variables)):
-                    lifted = []
-                    for i, e in local:
-                        power = list(e)
-                        power[v] += 1
-                        lifted.append((i, tuple(power)))
-                    blocks.append((lifted, ids, vectors))
+                    blocks.append((shifted(local, v), ids, vectors))
         return joint(binary, blocks)
 
 
