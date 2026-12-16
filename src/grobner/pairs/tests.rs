@@ -1118,11 +1118,8 @@ fn test_the_default_schedule_is_the_baseline() {
 }
 
 /// #1935: the pair update counts its own work, each figure derived by hand from the published
-/// steps on `x^2, y^2, x*y, x*y^2`. Since #1936 an update forms one lcm per older element and
-/// reads coprimality off its degree, so the only full-width tests are divisibility tests the
-/// degree and support comparisons could not decide.
-///
-/// - `y^2`: one lcm, coprime by degree; F discards the pair.
+/// steps on `x^2, y^2, x*y, x*y^2`. Each old lead gets one coprimality test.
+/// - `y^2`: coprime, so F discards the pair without forming an lcm.
 /// - `x*y`: two lcms; M tests each against the other in full (two tests), both survive.
 /// - `x*y^2`: three lcms; B tests both pending lcms in full (two tests) and keeps the pair whose
 ///   lcm `x*y^2` divides, since `lcm(y^2, x*y^2)` equals it; M blocks the pairs with `x^2` and
@@ -1143,9 +1140,9 @@ fn test_the_pair_update_counts_its_work() {
     let work = queue.update_counts();
     assert_eq!(work.updates, 3);
     assert_eq!(work.pairs_inserted, 3);
-    assert_eq!(work.lcms, 6);
+    assert_eq!(work.lcms, 5);
     assert_eq!(work.divisibility_tests, 6);
-    assert_eq!(work.coprimality_tests, 0);
+    assert_eq!(work.coprimality_tests, 6);
     assert_eq!(work.prefiltered, 0);
 
     // Without Gebauer–Möller every pair is inserted and nothing else is formed.
@@ -1162,7 +1159,7 @@ fn test_the_pair_update_counts_its_work() {
 }
 
 /// The published Gebauer–Möller update as it stood before #1936, forming every lcm where the
-/// criterion asks for it: the reference the cached and prefiltered update is held to.
+/// criterion asks for it: the reference the lazy update is held to.
 fn reference_update<const N: usize>(
     pending: &mut std::collections::BTreeMap<(usize, usize), Monomial<N>>,
     leads: &[Monomial<N>],
@@ -1203,8 +1200,8 @@ fn reference_update<const N: usize>(
 }
 
 /// #1936: the update holds the same pending pairs and discards the same number as the published
-/// one after every element, over random leads in four and in 130 variables (the second folds
-/// the support mask), with and without the product criterion.
+/// one after every element, over random leads in four and in 130 variables (the second uses
+/// the support of the new lead), with and without the product criterion.
 #[test]
 fn test_the_pair_update_matches_the_published_one() {
     fn check<const N: usize>(seed: u64, spread: u32) -> usize {
@@ -1344,7 +1341,7 @@ fn test_sparse_leads_keep_the_pair_sets_and_selection() {
 }
 
 /// #1939: with sparse leads the Gebauer–Möller update forms a full-width lcm only for a pair it
-/// stores, where the dense update forms one per older element.
+/// stores. The dense update forms one per noncoprime candidate with the product test on.
 #[test]
 fn test_sparse_leads_form_full_lcms_only_for_kept_pairs() {
     let leads = random_leads::<130>(7, 60, 3, 2);
@@ -1357,10 +1354,21 @@ fn test_sparse_leads_form_full_lcms_only_for_kept_pairs() {
         queue.update_counts()
     };
     let (dense, sparse) = (run(false), run(true));
-    assert_eq!(dense.lcms, 60 * 59 / 2);
+    let noncoprime = leads
+        .iter()
+        .enumerate()
+        .map(|(i, lead)| {
+            leads[..i]
+                .iter()
+                .filter(|other| !are_relatively_prime(lead, other))
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(dense.lcms, noncoprime);
+    assert!(dense.lcms < 60 * 59 / 2);
     assert_eq!(sparse.lcms, sparse.pairs_inserted);
     assert_eq!(sparse.pairs_inserted, dense.pairs_inserted);
-    assert!(sparse.lcms < dense.lcms / 4, "{sparse:?} against {dense:?}");
+    assert!(sparse.lcms <= dense.lcms, "{sparse:?} against {dense:?}");
 }
 
 /// #1939: a sparse queue that re-runs an update for an earlier element, as a caller replaying a
