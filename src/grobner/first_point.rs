@@ -1,5 +1,7 @@
 //! Results and evidence for routes seeking one base-field point.
 
+mod orchestrate;
+pub use orchestrate::{solve, solve_batch, Options};
 use std::{convert::Infallible, time::Duration};
 
 use super::transform::{satisfies, SliceOutcome};

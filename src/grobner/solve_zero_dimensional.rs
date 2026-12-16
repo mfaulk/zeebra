@@ -680,20 +680,36 @@ fn solve_from_lex_basis_into<const N: usize, F: KnownOrder, R: RngCore + CryptoR
     statistics: &mut SolveStatistics,
     rng: &mut R,
 ) -> Result<SolveOutcome<N, F>, SolveError> {
+    Ok(first_until(basis, system, options, statistics, rng, None)?.expect("no deadline"))
+}
+
+pub(super) fn first_until<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    basis: &[MultivariatePolynomial<N, F>],
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SolveOptions,
+    statistics: &mut SolveStatistics,
+    rng: &mut R,
+    deadline: Option<Instant>,
+) -> Result<Option<SolveOutcome<N, F>>, SolveError> {
     // The unit ideal is zero-dimensional and `classify_ideal` says so, so this check does not
     // reject an inconsistent system; `search` reports that one as `Inconsistent` below.
     if !classify_ideal(basis, MonomialOrder::Lexicographic).is_finite_dimensional() {
         return Err(SolveError::PositiveDimensional);
     }
-    let found = search(basis, system, Stop::AtFirst, options, statistics, rng)?;
+    let stop = Stop::AtFirst(deadline);
+    let found = search(basis, system, stop, options, statistics, rng)?;
+    // A deadline unwinds the search with a partial result. Never interpret it as exhaustion.
+    if stop.expired() {
+        return Ok(None);
+    }
 
-    Ok(match found.into_iter().next() {
+    Ok(Some(match found.into_iter().next() {
         Some(point) => SolveOutcome::Point(point),
         // `search` has already set `inconsistent` from the basis, so this reads a fact rather than
         // re-deriving one.
         None if statistics.inconsistent => SolveOutcome::Inconsistent,
         None => SolveOutcome::NoBaseFieldPoint,
-    })
+    }))
 }
 
 /// Every distinct solution of `system` over `F`.
@@ -839,8 +855,14 @@ pub(crate) fn explain_lex_failure<const N: usize, F: FiniteField>(
 /// Whether the search stops at the first solution or collects them all.
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Stop {
-    AtFirst,
+    AtFirst(Option<Instant>),
     AtEvery,
+}
+
+impl Stop {
+    fn expired(self) -> bool {
+        matches!(self, Self::AtFirst(Some(end)) if Instant::now() >= end)
+    }
 }
 
 /// What the search has spent, and what it is allowed to spend.
@@ -988,7 +1010,7 @@ fn search<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         max_branches: options.max_branches,
         // Irrelevant when stopping at the first solution: the search unwinds on its own.
         max_solutions: match stop {
-            Stop::AtFirst => None,
+            Stop::AtFirst(_) => None,
             Stop::AtEvery => options.max_solutions,
         },
         root_extraction: options.root_extraction,
@@ -1048,7 +1070,7 @@ fn extend<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     // Enough is enough. Checked on entry so that every level above unwinds as soon as the
     // deepest one succeeds, which is what makes this stop at the first point rather than find it
     // first and then keep going.
-    if stop == Stop::AtFirst && !solutions.is_empty() {
+    if stop.expired() || (stop != Stop::AtEvery && !solutions.is_empty()) {
         return Ok(());
     }
 
@@ -1082,6 +1104,9 @@ fn extend<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     // Under a streaming route, a value is extracted only when the previous one's subtree is
     // exhausted, so stopping at the first point leaves the rest of the splitting undone.
     while let Some(value) = candidates.next(rng, &mut budget.roots)? {
+        if stop.expired() {
+            return Ok(());
+        }
         budget.charge_branch()?;
         assignment[index] = value;
         let substituted: Vec<MultivariatePolynomial<N, F>> =
@@ -1117,7 +1142,7 @@ fn extend<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         )?;
 
         // Checked before asking for another candidate, which a streaming route would split for.
-        if stop == Stop::AtFirst && !solutions.is_empty() {
+        if stop.expired() || (stop != Stop::AtEvery && !solutions.is_empty()) {
             return Ok(());
         }
     }

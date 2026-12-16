@@ -149,9 +149,26 @@ pub fn propagate<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     max_forks: usize,
     rng: &mut R,
 ) -> Propagation<N, F> {
+    propagate_until(system, max_forks, rng, || false)
+}
+
+pub(crate) fn propagate_until<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    system: &[MultivariatePolynomial<N, F>],
+    max_forks: usize,
+    rng: &mut R,
+    expired: impl Fn() -> bool,
+) -> Propagation<N, F> {
+    let stopped = |forks| Propagation {
+        outcome: Complete::Unknown(Stop::Budget),
+        slice: None,
+        forks,
+    };
     // Avoid constructing the incidence index on dense systems with no starting equation.
     if N > 0
         && !system.iter().any(|row| {
+            if expired() {
+                return true;
+            }
             let mut vars = support(row);
             match vars.next() {
                 None => !row.terms().is_empty(),
@@ -174,6 +191,9 @@ pub fn propagate<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         dirty: vec![false; system.len()],
     };
     for (r, row) in system.iter().enumerate() {
+        if expired() {
+            return stopped(0);
+        }
         for i in support(row) {
             if incident[i].last() != Some(&r) {
                 incident[i].push(r);
@@ -190,7 +210,13 @@ pub fn propagate<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     'branch: while let Some(mut branch) = stack.pop() {
         let mut bounded = false;
         loop {
+            if expired() {
+                return stopped(forks);
+            }
             while let Some(r) = branch.ready.pop() {
+                if expired() {
+                    return stopped(forks);
+                }
                 match reduce(&system[r], &branch.values, rng) {
                     Step::Dead => continue 'branch,
                     Step::Wait => {}
