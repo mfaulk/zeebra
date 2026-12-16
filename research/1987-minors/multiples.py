@@ -11,7 +11,7 @@ import tempfile
 
 import numpy as np
 
-from affine import dropped_leads
+from affine import affine_span
 from joint import coordinates, joint
 from minors import classify, determinants, leads, matrix, order, pivots
 from report import pct
@@ -146,9 +146,9 @@ def linear_pairs(binary, data, groups):
 def previous(binary, name, data):
     """Yield each settled zero with its earlier full-degree or affine hit flag."""
     labels = classify(binary, name, data)
-    _, _, n, _, r, _ = name.split('-')
+    _, _, n, _, r, *_ = name.split('-')
     groups = int(n[1:]) - int(r[1:])
-    _, drops = dropped_leads(binary, data, groups)
+    _, drops, _, _ = affine_span(binary, data, groups, field=data.get('field', 'gf31'))
     k, width = data['k'], data['n'] - data['k']
     for (i, cost, e), label in zip(data['zeros'], labels, strict=True):
         below = sum(e[k:]) < k + 2 and sum(e[:k]) < width + 2

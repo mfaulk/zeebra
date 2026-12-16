@@ -1,4 +1,4 @@
-"""Combine local GF(31) column bases in descending module order."""
+"""Combine local column bases in descending module order."""
 from collections import defaultdict
 import subprocess
 import tempfile
@@ -19,7 +19,7 @@ def coordinates(path, width, pivots):
     return [values[start:end] for start, end in zip([0, *ends[:-1]], ends)]
 
 
-def joint(binary, blocks, *, image_budget=1_400_000_000):
+def joint(binary, blocks, *, products=None, image_budget=1_400_000_000):
     """Pivot the stacked blocks, each given as (terms, local pivots, coordinates)."""
     columns = defaultdict(list)
     union = set()
@@ -46,6 +46,8 @@ def joint(binary, blocks, *, image_budget=1_400_000_000):
     # A dot product sums at most one product per local pivot. Use the
     # smaller exact format when even the largest possible sum fits.
     dtype = np.float32 if max(len(p) for _, p, _ in blocks) * 30**2 <= 2**24 else np.float64
+    if products is not None:
+        dtype = np.uint8
     step = image_budget // (np.dtype(dtype).itemsize * total)
     if not step:
         raise ValueError('outside coordinate image budget')
@@ -54,18 +56,23 @@ def joint(binary, blocks, *, image_budget=1_400_000_000):
     # Each quotient coordinate obeys the same linear recurrence independently.
     # Write slices of the projected matrix into their final column positions.
     with tempfile.TemporaryFile() as stream:
-        stream.truncate(size * width)
-        matrix = np.memmap(stream, mode='r+', dtype=np.uint8, shape=(width, size))
+        args = [binary, str(size)]
+        if products is not None:
+            args.extend(['--binary', str(len(products))])
+            products.tofile(stream)
+        offset = stream.tell()
+        stream.truncate(offset + size * width)
+        matrix = np.memmap(stream, mode='r+', offset=offset, dtype=np.uint8, shape=(width, size))
         for start in range(0, size, step):
-            project(blocks, columns, terms, start, matrix[:, start:start+step], dtype)
+            project(blocks, columns, terms, start, matrix[:, start:start+step], dtype, products)
         matrix.flush()
         del matrix
         stream.seek(0)
-        ids = subprocess.check_output([binary, str(size)], stdin=stream)
+        ids = subprocess.check_output(args, stdin=stream)
     return total, union, {residual[int(i)] for i in ids.split()}
 
 
-def project(blocks, columns, terms, start, output, dtype):
+def project(blocks, columns, terms, start, output, dtype, products):
     """Project onto the quotient coordinates starting at start."""
     size = output.shape[1]
     images = [np.zeros((len(p), size), dtype=dtype) for _, p, _ in blocks]
@@ -81,13 +88,17 @@ def project(blocks, columns, terms, start, output, dtype):
     used = 0
     row = 0
     for term in terms:
-        value = np.zeros(size, dtype=np.int64)
+        value = np.zeros(size, dtype=np.int64 if products is None else np.uint8)
         new = []
         for b, v, fresh in columns[term]:
             n = counts[b]
             if n:
                 coeff = v[active[b][:n]]
-                if coeff.any():
+                if products is not None:
+                    ids = np.flatnonzero(coeff)
+                    if len(ids):
+                        value ^= np.bitwise_xor.reduce(products[coeff[ids, None], images[b][ids]], axis=0)
+                elif coeff.any():
                     value += (coeff @ images[b][:n]).astype(np.int64)
             if fresh:
                 new.append((b, len(v)-1, int(v[-1])))
@@ -102,11 +113,15 @@ def project(blocks, columns, terms, start, output, dtype):
                     save(other, j, unit)
                     value[used - start] = weight
                 used += 1
-            image = -pow(c, -1, 31) * value % 31
+            if products is None:
+                image = -pow(c, -1, 31) * value % 31
+            else:
+                inv = np.flatnonzero(products[c] == 1).item()
+                image = products[inv, value]
             if image.any():
                 save(b, i, image)
         else:
             if value.any():
-                output[row] = value % 31
+                output[row] = value % 31 if products is None else value
             row += 1
     assert row == len(output) and used >= start + size

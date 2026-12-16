@@ -28,7 +28,7 @@ def choices(h, width, repeat=False):
     return [sum(parts, ()) for parts in product(*blocks)]
 
 
-def minor_table(a):
+def minor_table(a, products=None):
     """Cache minors by row histogram. Each power has that same histogram."""
     _, m, t = a.shape
 
@@ -44,11 +44,16 @@ def minor_table(a):
             group = i % len(h)
             sub, prev, table = minors(decrease(h, group))
             idx = [sub[s[:j] + s[j+1:]] for s in rows]
-            coeff = (-1)**(j+n-1) * a[n-1, [s[j] for s in rows]]
+            coeff = a[n-1, [s[j] for s in rows]]
+            if products is None:
+                coeff = (-1)**(j+n-1) * coeff
             for v in range(group, t, len(h)):
                 cols = [powers[insert(p, v, len(h))] for p in prev]
-                values[:, cols] += table[idx] * coeff[:, v, None]
-        return {s: i for i, s in enumerate(rows)}, powers, values % 31
+                if products is None:
+                    values[:, cols] += table[idx] * coeff[:, v, None]
+                else:
+                    values[:, cols] ^= products[table[idx], coeff[:, v, None]]
+        return {s: i for i, s in enumerate(rows)}, powers, values % 31 if products is None else values
 
     return minors
 
@@ -69,7 +74,8 @@ def families(h, d, t):
         raise ValueError('expected constant or linear multipliers')
 
 
-def block(binary, a, lm, y, h, minors, targets, order, *, retry=False, coordinate_path=None):
+def block(binary, a, lm, y, h, minors, targets, order, *, retry=False, coordinate_path=None,
+          products=None):
     d, m, t = a.shape
     g = len(h)
     rows = list(families(h, d, t))
@@ -153,14 +159,18 @@ def block(binary, a, lm, y, h, minors, targets, order, *, retry=False, coordinat
                 if dst:
                     out = [r for r, _ in pairs]
                     idx = [sub[s] for _, s in pairs]
-                    matrix[np.ix_(dst, out)] = ((-1)**j * values[np.ix_(idx, src)].T) % 31
+                    entries = values[np.ix_(idx, src)].T
+                    matrix[np.ix_(dst, out)] = ((-1)**j * entries) % 31 if products is None else entries
     assert offset == size
     with tempfile.TemporaryFile() as stream:
         height = matrix.shape[1]
+        args = [binary, str(height)]
+        if products is not None:
+            args.extend(['--binary', str(len(products))])
+            products.tofile(stream)
         matrix.tofile(stream)
         del matrix  # release the dense buffer before the pivot basis grows
         stream.seek(0)
-        args = [binary, str(height)]
         if coordinate_path is not None:
             args.append(coordinate_path)
         ids = subprocess.check_output(args, stdin=stream)

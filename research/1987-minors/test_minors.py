@@ -63,7 +63,7 @@ class Census(unittest.TestCase):
         self.assertEqual(got, expected)
         self.assertTrue(any(sum(e) < bound for (_, e), bound in got.items()))
 
-    def test_affine_histograms_against_unsplit_elimination(self):
+    def histogram_fixture(self, q):
         # Four equations and two y variables per group. The unsplit
         # calculation uses just one homogenizer for all three groups.
         rng = np.random.default_rng(1987)
@@ -73,9 +73,13 @@ class Census(unittest.TestCase):
             for u in range(4):
                 for v in (i % 3, 3 + i % 3, 6):
                     e = [int(j == u) for j in range(3)] + [int(j == v) for j in range(6)]
-                    equation.append([int(rng.integers(1, 31)), e])
+                    equation.append([int(rng.integers(1, q)), e])
             system.append(equation)
-        data = dict(n=9, k=3, system=system)
+        return dict(n=9, k=3, system=system)
+
+    def test_affine_histograms_against_unsplit_elimination(self):
+        data = self.histogram_fixture(31)
+        system = data['system']
         a, y = matrix(data, True, True, homogenize=True)
         expected = pivots(binary, a, y, leads(system))
         total, union, extra = all_columns(binary, data, 3)
@@ -85,6 +89,20 @@ class Census(unittest.TestCase):
         system[0].append([1, [0, 0, 0, 0, 1, 0, 0, 0, 0]])
         with self.assertRaisesRegex(ValueError, 'spans kernel columns'):
             all_columns(binary, data, 3)
+
+    def test_binary_histograms_against_unsplit_elimination(self):
+        # The unsplit reference uses one homogenizer, the packed Python
+        # elimination and a determinant expansion independent of histograms.
+        for field in ('gf16', 'gf256'):
+            table = products(field)
+            data = self.histogram_fixture(len(table))
+            data['field'] = field
+            a, y = matrix(data, True, True, homogenize=True)
+            expected = pivots(binary, a, y, leads(data['system'], table=table), table=table)
+            total, union, extra = all_columns(binary, data, 3)
+            self.assertTrue(extra, field)
+            self.assertGreater(total, len(expected), field)
+            self.assertEqual(union | extra, expected, field)
 
     def test_linear_pairs_include_outside_variables(self):
         # Compare with independent eliminations retaining all three y
@@ -261,6 +279,9 @@ class Census(unittest.TestCase):
             self.assertNotIn(2, expected)
             self.assertNotIn(4, expected)
             self.assertEqual(list(packed_pivots(columns, 11, table)), expected)
+            ids = subprocess.check_output([binary, '11', '--binary', str(len(table))],
+                                          input=table.tobytes() + columns.tobytes())
+            self.assertEqual(list(map(int, ids.split())), expected)
 
     def test_binary_affine_spans(self):
         for name, field in EXTENSIONS.items():
