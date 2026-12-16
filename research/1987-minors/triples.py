@@ -32,8 +32,9 @@ def report(binary):
     print(f'# {name} with constant affine cofactors on kernel-column triples (#1987)\n')
     print('See the [method and limits](../../docs/research/jacobian-minor-census.md). '
           'Previous hits include the full-degree screen and earlier affine pairs.\n')
-    print(f'The {len(ranks)} triple ranks range from {min(ranks)} to {max(ranks)} '
-          f'and sum to {sum(ranks)}. The union contains {len(terms)} pivots, '
+    summary = (f'Each of the {len(ranks)} triples has rank {ranks[0]}'
+               if len(set(ranks)) == 1 else f'The ranks in lexicographic order are {ranks}')
+    print(f'{summary}. The ranks sum to {sum(ranks)}. The union contains {len(terms)} pivots, '
           f'including {dropped} below shifted degree eight. '
           f'The joint rank is between {len(terms)} and {len(terms) + gap}.\n')
 
