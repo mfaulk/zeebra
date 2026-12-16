@@ -125,9 +125,12 @@ One file per directory, `research/<dir>/records.tsv`, so two agents never edit t
 ### Offline manifest preview
 
 The inventory's `preview` command checks a local Git snapshot against the proposed move list.
-Run it from a complete, clean source checkout. Reader discovery scans working files and any
-supplied `--trace LOG` inputs. Record identities and sizes come from source `HEAD`. For a
-rehearsal, use this repository as the mirror and pin its current commit.
+The inventory reads both reader text and record identities from the same source `HEAD`.
+Sparse checkout is fine if the Git objects are available locally. Staged and unstaged edits
+are ignored. Missing blobs stop the scan before it prints a manifest. The separate `trace`
+command runs against working files, so collect any `--trace LOG` inputs in a complete,
+clean checkout of the same commit. For a rehearsal, use this repository as the mirror and
+pin its current commit.
 
 ```sh
 pin=$(git rev-parse HEAD)
