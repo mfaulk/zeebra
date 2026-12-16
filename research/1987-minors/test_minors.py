@@ -17,6 +17,7 @@ from all_columns import all_columns
 from collect import EXTENSIONS, fixtures, parse
 from extension import packed_pivots, products
 from joint import coordinates, joint
+from joint_triples import combined
 from ks_blocks import resolve
 from minors import classify, determinants, leads, matrix, order, pivots
 from multiples import linear_pairs, span
@@ -117,7 +118,30 @@ class Census(unittest.TestCase):
         full = pivots(binary, a, y, lm)
         self.assertTrue(terms <= full)
         self.assertLessEqual(len(full), len(terms) + gap)
+        witnessed, extra = combined(binary, data, 5)
+        self.assertEqual(witnessed, terms)
+        self.assertEqual(witnessed | extra, full)
         self.assertLess(len(terms) + gap, sum(ranks))
+
+    def test_cross_triple_cancellations(self):
+        # Keep all four-equation subsets except those using all four
+        # groups. Eliminate them together without any histogram split.
+        rng = np.random.default_rng(1987)
+        system = []
+        for i in range(12):
+            equation = []
+            for u in range(3):
+                for v in (i % 4, 4 + i % 4, 8):
+                    e = [int(j == u) for j in range(2)] + [int(j == v) for j in range(8)]
+                    equation.append([int(rng.integers(1, 31)), e])
+            system.append(equation)
+        data = dict(n=10, k=2, system=system)
+        a, y = matrix(data, True, True, homogenize=True)
+        subsets = [s for s in combinations(range(12), 4) if len({i % 4 for i in s}) <= 3]
+        expected = pivots(binary, a, y, leads(system), subsets=subsets)
+        union, extra = combined(binary, data, 4)
+        self.assertEqual(len(extra), 6)
+        self.assertEqual(union | extra, expected)
 
     def test_binary_histograms_against_unsplit_elimination(self):
         # The unsplit reference uses one homogenizer, the packed Python
