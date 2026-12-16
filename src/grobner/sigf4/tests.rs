@@ -11,7 +11,7 @@ use super::{
     SigF4Error, SigF4Options,
 };
 use crate::{
-    fields::{Mersenne31, PrimeFieldElement64, Zp13, Zp2147483647, Zp32003},
+    fields::{BabyBear, Mersenne31, PrimeFieldElement64, Zp13, Zp2147483647, Zp32003},
     grobner::{
         benchmark_systems::{cyclic, eco, katsura, noon, reimer},
         f4::{certify_f4_output, f4, F4Error},
@@ -1701,15 +1701,36 @@ fn narrow_columns_agree<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
     options: &SigF4Options,
 ) -> (Vec<super::HeldBytes>, Vec<super::HeldBytes>) {
-    let run = |narrow_columns| {
-        let options = SigF4Options {
+    layout_switch_agrees(system, options, |tuning, on| tuning.narrow_columns = on)
+}
+
+/// #1595: the run whose sparse 31-bit lane reducers read their element's coefficients against
+/// the same run with lane-owned values, as [`narrow_columns_agree`].
+fn shared_lane_reducers_agree<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+) -> (Vec<super::HeldBytes>, Vec<super::HeldBytes>) {
+    layout_switch_agrees(system, options, |tuning, on| {
+        tuning.shared_lane_reducers = on
+    })
+}
+
+/// A storage switch off and on under `options`: the same pairs, batches, counters and reduced
+/// basis. Returns the two runs' per-batch counts of what they hold.
+fn layout_switch_agrees<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SigF4Options,
+    set: fn(&mut crate::grobner::sigf4::SignatureTuning, bool),
+) -> (Vec<super::HeldBytes>, Vec<super::HeldBytes>) {
+    let run = |on| {
+        let mut options = SigF4Options {
             tuning: crate::grobner::sigf4::SignatureTuning {
-                narrow_columns,
                 check_signatures: true,
                 ..(options.clone()).tuning
             },
             ..options.clone()
         };
+        set(&mut options.tuning, on);
         sig_f4_reported(system, GREVLEX, &options)
     };
     let (expected, before) = run(false);
@@ -1839,6 +1860,94 @@ fn test_narrow_columns_halve_the_shared_rows_indices() {
     let (wide, narrow) = narrow_columns_agree(&eco::<8, Prime64>(), &copied);
     assert_eq!(wide, narrow);
     assert!(wide.iter().all(|h| h.reducer_indices == 0));
+}
+
+/// #1595: shared sparse lane reducers keep every batch, work counter and basis at 31-bit primes in
+/// both element widths, at one worker and four and in the parallel cascade, with every batch in
+/// the lane and with two-byte columns, and off the lane or at a 64-bit prime, where there is
+/// nothing to share.
+#[test]
+fn test_shared_lane_reducers_keep_the_batches_counters_and_basis() {
+    type Prime64 = PrimeFieldElement64<18446744073709551557>;
+    let serial = SigF4Options::default();
+    let design2 = SigF4Options {
+        workers: 4,
+        ..serial.clone()
+    };
+    let cascade = SigF4Options {
+        workers: 4,
+        parallel_cascade: true,
+        ..serial.clone()
+    };
+    for options in [&serial, &design2, &cascade] {
+        let every_batch_in_the_lane = SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane_min_reuse: 0,
+                ..(options.clone()).tuning
+            },
+            ..options.clone()
+        };
+        let narrow = SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                narrow_columns: true,
+                ..(every_batch_in_the_lane.clone()).tuning
+            },
+            ..options.clone()
+        };
+        let no_lane = SigF4Options {
+            tuning: crate::grobner::sigf4::SignatureTuning {
+                prime31_lane: false,
+                ..(options.clone()).tuning
+            },
+            ..options.clone()
+        };
+        for lane in [options, &every_batch_in_the_lane, &narrow] {
+            shared_lane_reducers_agree(&katsura::<7, Mersenne31>(), lane);
+            shared_lane_reducers_agree(&eco::<8, Zp2147483647>(), lane);
+            shared_lane_reducers_agree(&katsura::<6, BabyBear>(), lane);
+        }
+        shared_lane_reducers_agree(&katsura::<7, Zp2147483647>(), &no_lane);
+        shared_lane_reducers_agree(&katsura::<6, Prime64>(), options);
+    }
+}
+
+/// #1595: with the switch, a lane batch's sparse reducers hold columns only, at two bytes when
+/// the batch has at most 2^16 columns, so its reducer bytes fall and nothing else held changes.
+#[test]
+fn test_shared_lane_reducers_hold_columns_only() {
+    let every_batch_in_the_lane = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane_min_reuse: 0,
+            ..(SigF4Options::default()).tuning
+        },
+        ..SigF4Options::default()
+    };
+    let (owned, shared) =
+        shared_lane_reducers_agree(&eco::<8, Zp2147483647>(), &every_batch_in_the_lane);
+    assert_eq!(owned.len(), shared.len());
+    assert!(owned.iter().any(|h| h.lane && h.reducer_indices > 0));
+    for (o, s) in owned.iter().zip(&shared) {
+        let rest = |h: &super::HeldBytes| super::HeldBytes {
+            reducers: 0,
+            reducer_indices: 0,
+            ..*h
+        };
+        assert_eq!(rest(s), rest(o), "{o:?}");
+        if o.lane {
+            // An owned sparse row holds a `u32` value per `u32` column; dense rows are unchanged.
+            assert_eq!(
+                s.reducers - s.reducer_indices,
+                o.reducers - 2 * o.reducer_indices,
+                "{o:?} {s:?}"
+            );
+        } else {
+            assert_eq!(s, o);
+        }
+    }
+    // Every batch fits two-byte columns: two bytes a column with the lead, against four without.
+    assert!(owned.iter().all(|h| h.columns <= 1 << 16));
+    let indices = |h: &[super::HeldBytes]| -> usize { h.iter().map(|h| h.reducer_indices).sum() };
+    assert!(indices(&shared) < indices(&owned));
 }
 
 /// #1569: the run with packed monomial keys against the same run hashed, under `options` and
