@@ -1,9 +1,10 @@
-//! The Frobenius power `x^q mod f` on the classical route against the cached-inverse one (#1205).
+//! The Frobenius power `x^q mod f` on two `PowModRoute`s from one build (#1205).
 //!
 //! `roots` and `RootStream` spend their time in one `pow_mod_limbs(x, q, f)`. Classically every
 //! step reduces with `%`, which above the division crossover is Newton division and re-inverts
-//! `rev(f)` each time; the `Auto` route inverts it once and reduces by two truncated products.
-//! Both routes run from one build, interleaved per repetition, on the same `f`:
+//! `rev(f)` each time; the `Auto` route inverts it once and reduces by two truncated products, and
+//! `Shift`, `Transform` and `Wrapped` are candidates 2-4 on top of it. Two routes, `a=` and `b=`
+//! (default `classical` and `auto`), run interleaved per repetition on the same `f`:
 //!
 //! - **frobenius** — `pow_mod_limbs_with_route_unstable(x, q, f, route)` alone, with its counters.
 //! - **roots** — `roots_with_frobenius_route_unstable` on the `univariate_scaling` **roots**
@@ -16,7 +17,10 @@
 //! cargo run --release --example frobenius_power
 //! cargo run --release --example frobenius_power -- koalabear stage=roots
 //! cargo run --release --example frobenius_power -- all min_log=8 max_log=14 reps=5
+//! cargo run --release --example frobenius_power -- goldilocks stage=roots a=shift b=transform
 //! ```
+//!
+//! The speedup column is `a / b`, so above 1 means `b` is faster.
 
 use std::time::{Duration, Instant};
 
@@ -38,6 +42,19 @@ struct Options {
     max_log: u32,
     reps: usize,
     stage: String,
+    routes: [PowModRoute; 2],
+}
+
+fn parse_route(name: &str) -> PowModRoute {
+    match name {
+        "classical" => PowModRoute::Classical,
+        "prepared" => PowModRoute::Prepared,
+        "auto" => PowModRoute::Auto,
+        "shift" => PowModRoute::Shift,
+        "transform" => PowModRoute::Transform,
+        "wrapped" => PowModRoute::Wrapped,
+        _ => panic!("route {name}: classical|prepared|auto|shift|transform|wrapped"),
+    }
 }
 
 /// The **roots** row's polynomial at degree `d`.
@@ -57,16 +74,15 @@ fn median(times: &mut [Duration]) -> f64 {
 }
 
 fn measure_field<F: KnownOrder>(name: &str, options: &Options, seed: u64) {
-    println!("\n## {name}, stage {}\n", options.stage);
+    let [a, b] = options.routes;
     println!(
-        "| {:>6} | {:>11} | {:>11} | {:>7} | {:>9} | {:>9} | {:>8} | {:>8} |",
-        "degree", "classical s", "auto s", "speedup", "products", "products", "inverts", "inverts"
+        "\n## {name}, stage {}, a = {a:?}, b = {b:?}\n",
+        options.stage
     );
     println!(
-        "| {:>6} | {:>11} | {:>11} | {:>7} | {:>9} | {:>9} | {:>8} | {:>8} |",
-        "", "", "", "", "classical", "auto", "classic", "auto"
+        "| degree | a s | b s | a/b | products a | products b | transforms a | transforms b | points b |"
     );
-    println!("|{}|", ["-"; 8].map(|_| "------------").join("|"));
+    println!("|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
 
     let x = UnivariatePolynomial::new(&[F::zero(), F::one()]);
     for log_d in options.min_log..=options.max_log {
@@ -74,10 +90,9 @@ fn measure_field<F: KnownOrder>(name: &str, options: &Options, seed: u64) {
         let (f, roots) = planted::<F>(d, seed ^ log_d as u64);
 
         // Counters and the agreement check, outside the timed runs.
-        let (reference, classical_stats) =
-            pow_mod_limbs_with_route_unstable(&x, F::order_limbs(), &f, PowModRoute::Classical);
-        let (candidate, auto_stats): (_, PowModStats) =
-            pow_mod_limbs_with_route_unstable(&x, F::order_limbs(), &f, PowModRoute::Auto);
+        let (reference, a_stats) = pow_mod_limbs_with_route_unstable(&x, F::order_limbs(), &f, a);
+        let (candidate, b_stats): (_, PowModStats) =
+            pow_mod_limbs_with_route_unstable(&x, F::order_limbs(), &f, b);
         assert_eq!(candidate, reference, "the routes disagree at degree {d}");
 
         let mut times = [Vec::new(), Vec::new()];
@@ -85,7 +100,7 @@ fn measure_field<F: KnownOrder>(name: &str, options: &Options, seed: u64) {
             // Alternate which route goes first, so drift does not favour one.
             let order = if rep % 2 == 0 { [0, 1] } else { [1, 0] };
             for which in order {
-                let route = [PowModRoute::Classical, PowModRoute::Auto][which];
+                let route = options.routes[which];
                 let start = Instant::now();
                 if options.stage == "roots" {
                     let mut rng = StdRng::seed_from_u64(seed);
@@ -102,18 +117,20 @@ fn measure_field<F: KnownOrder>(name: &str, options: &Options, seed: u64) {
                 }
             }
         }
-        let classical = median(&mut times[0]);
-        let auto = median(&mut times[1]);
+        let a_time = median(&mut times[0]);
+        let b_time = median(&mut times[1]);
+        let transforms = |s: &PowModStats| s.forward_transforms + s.inverse_transforms;
         println!(
-            "| {:>6} | {:>11.4} | {:>11.4} | {:>6.2}x | {:>9} | {:>9} | {:>8} | {:>8} |",
+            "| {} | {:.4} | {:.4} | {:.2}x | {} | {} | {} | {} | {} |",
             d,
-            classical,
-            auto,
-            classical / auto,
-            classical_stats.products,
-            auto_stats.products,
-            classical_stats.inversions,
-            auto_stats.inversions
+            a_time,
+            b_time,
+            a_time / b_time,
+            a_stats.products,
+            b_stats.products,
+            transforms(&a_stats),
+            transforms(&b_stats),
+            b_stats.transform_points,
         );
     }
 }
@@ -125,6 +142,7 @@ fn main() {
         max_log: 13,
         reps: 3,
         stage: "frobenius".to_string(),
+        routes: [PowModRoute::Classical, PowModRoute::Auto],
     };
     for argument in std::env::args().skip(1) {
         if let Some(v) = argument.strip_prefix("min_log=") {
@@ -133,6 +151,10 @@ fn main() {
             options.max_log = v.parse().expect("max_log=N");
         } else if let Some(v) = argument.strip_prefix("reps=") {
             options.reps = v.parse().expect("reps=N");
+        } else if let Some(v) = argument.strip_prefix("a=") {
+            options.routes[0] = parse_route(v);
+        } else if let Some(v) = argument.strip_prefix("b=") {
+            options.routes[1] = parse_route(v);
         } else if let Some(v) = argument.strip_prefix("stage=") {
             assert!(v == "frobenius" || v == "roots", "stage=frobenius|roots");
             options.stage = v.to_string();
@@ -142,7 +164,7 @@ fn main() {
     }
     assert!(options.reps > 0 && options.min_log >= 3);
 
-    println!("# x^q mod f: classical against cached inverse (#1205)");
+    println!("# x^q mod f on two routes (#1205)");
     println!("\nISA: {}", zeebra::util::isa_floor());
     let all = selector == "all";
     if all || selector == "koalabear" {
