@@ -269,6 +269,11 @@ impl<F: FiniteField> PreparedDivisor<F> {
         self.divisor.len()
     }
 
+    /// `rev(divisor)^-1 mod x^precision`.
+    pub(crate) fn reversed_inverse(&self) -> &[F] {
+        &self.reversed_inverse
+    }
+
     /// `dividend mod divisor`.
     ///
     /// # Panics

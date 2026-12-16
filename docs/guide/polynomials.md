@@ -513,6 +513,25 @@ one per degree: a further 1.05x–1.9x on random inputs, with nothing lost on in
 all of low degree. `is_irreducible` reaches the Frobenius powers Rabin's test needs by an addition
 chain of compositions, 6x–51x faster than iterating `pow_mod` (§7 of the same document).
 
+### The Frobenius power `x^q mod f`
+`roots` spends its time in one `pow_mod_limbs(x, q, f)`. The shipped route is the classical
+square-and-multiply loop. The doc-hidden `pow_mod_limbs_with_route_unstable` takes a `PowModRoute`
+and returns `PowModStats` (products, inversions, shifts, transforms and transform points), so the
+candidates of #1205 can be timed against it from one build. Every route gives the same polynomial:
+
+| route | what it does |
+|---|---|
+| `Classical` | `%` per step, re-inverting `rev(f)` on every Newton reduction. The default. |
+| `Prepared`, `Auto` | `rev(f)` inverted once. `Auto` does so only above the division crossover. |
+| `Shift` | `Auto` with the exponent walked from the top bit, so multiplying by `x` is a shift. |
+| `Transform` | `Shift` with squaring and both reduction products on one transform domain, the inverse and `f` cached in evaluation form. Past the transform crossover only, else `Shift`. |
+| `Wrapped` | `Transform` with `q·f`'s low half from a half-size cyclic product. |
+
+`roots_with_frobenius_route_unstable` runs `roots` on a chosen route, and
+`examples/frobenius_power.rs` times two routes (`a=`, `b=`) interleaved. On the `roots` row
+`Wrapped` measured 1.7x–2.7x over `Auto`. These are development figures; the default switch waits
+for the bench host ([`frobenius-power-candidates.md`](../research/frobenius-power-candidates.md)).
+
 
 ## Multilinear polynomials and sumcheck
 
