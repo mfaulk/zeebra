@@ -24,7 +24,7 @@ Copy each executable to the same scratch directory under the name below.
 | bin-groups | 3ceffc7a6f6a9e9cfde416beb495594ade53594f09d7fb6baec137b45f2fb202 |
 
 In that directory, decompress `research/2018-pair-update-guards/catalog.json.gz`
-from `d24b7dab` (PR #2169) to `cat.json`. Use the two [#1909 AIR catalogs](../1909-air-chain-attribution/README.md)
+from `e50125df` (PR #2169) to `cat.json`. Use the two [#1909 AIR catalogs](../1909-air-chain-attribution/README.md)
 as `cat1.json` and `cat2.json` at heights 1 and 2. Run from this record directory.
 
 ```sh
