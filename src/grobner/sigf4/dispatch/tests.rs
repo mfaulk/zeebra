@@ -1985,6 +1985,125 @@ fn test_the_bilinear_rule_leaves_other_shapes_alone() {
     unmoved(&dense::<7, Zp32003>(28, 6, 1784));
 }
 
+/// The steady states of the `n`-site phosphorylation network as `tools/m34_public_corpus.py`
+/// generates `gen-phosphorylation-<n>`: `N = 3n + 3` variables and as many equations. Every
+/// product is a substrate times an enzyme, so the system is bilinear and square.
+fn phosphorylation<const N: usize, F: FiniteField>(n: usize) -> Vec<MultivariatePolynomial<N, F>> {
+    assert_eq!(N, 3 * n + 3);
+    let (s, e, f) = (|i: usize| i, n + 1, n + 2);
+    let (c, d) = (|i: usize| n + 3 + i, |i: usize| 2 * n + 3 + i);
+    let monomial = |vars: &[usize]| {
+        let mut exponents = [0; N];
+        vars.iter().for_each(|&v| exponents[v] += 1);
+        crate::Monomial::new(&exponents)
+    };
+    let mut rhs: Vec<Vec<(Vec<usize>, i64)>> = vec![Vec::new(); N];
+    let mut react = |rate: i64, reactants: &[usize], products: &[usize]| {
+        let signed = reactants
+            .iter()
+            .map(|&v| (v, -1))
+            .chain(products.iter().map(|&v| (v, 1)));
+        for (v, sign) in signed {
+            rhs[v].push((reactants.to_vec(), sign * rate));
+        }
+    };
+    for i in 0..n {
+        let rate = i as i64;
+        react(rate + 2, &[s(i), e], &[c(i)]);
+        react(1, &[c(i)], &[s(i), e]);
+        react(rate + 1, &[c(i)], &[s(i + 1), e]);
+        react(rate + 1, &[s(i + 1), f], &[d(i)]);
+        react(2, &[d(i)], &[s(i + 1), f]);
+        react(rate + 3, &[d(i)], &[s(i), f]);
+    }
+    let coefficient = |value: i64| {
+        let magnitude = F::new(value.unsigned_abs());
+        if value < 0 {
+            F::zero() - magnitude
+        } else {
+            magnitude
+        }
+    };
+    let mut system: Vec<MultivariatePolynomial<N, F>> = (0..n)
+        .map(c)
+        .chain((0..n).map(d))
+        .chain((0..n).map(s))
+        .map(|v| {
+            let terms: Vec<_> = rhs[v]
+                .iter()
+                .map(|(vars, rate)| (monomial(vars), coefficient(*rate)))
+                .collect();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect();
+    let laws: [(Vec<usize>, i64); 3] = [
+        ((0..n).map(c).chain([e]).collect(), 7),
+        ((0..n).map(d).chain([f]).collect(), 11),
+        (
+            (0..=n)
+                .map(s)
+                .chain((0..n).map(c))
+                .chain((0..n).map(d))
+                .collect(),
+            10 * n as i64 + 3,
+        ),
+    ];
+    for (group, total) in laws {
+        let mut terms: Vec<_> = group.iter().map(|&v| (monomial(&[v]), F::one())).collect();
+        terms.push((monomial(&[]), coefficient(-total)));
+        system.push(MultivariatePolynomial::new(&terms));
+    }
+    system
+}
+
+/// #1850: with the switch set, a square input of the rule's share stays on the signature route at
+/// every count: `gen-phosphorylation-7@p31`'s shape (24 generators in 24 variables, share 0.22),
+/// which #2067 read 1.41 slower on conventional F4 at one worker, and its 4-site rung.
+#[test]
+fn test_the_bilinear_rule_leaves_a_square_input_to_the_signature_engine() {
+    fn square<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 16, 32] {
+            let (off, on) = (decide(system, count), decide_bilinear(system, count));
+            let f = on.features;
+            assert!(f.bilinear && f.generators == f.variables, "{f:?}");
+            assert!(
+                3 * f.generator_variables < 2 * f.generators * f.variables,
+                "{f:?}"
+            );
+            assert!(!f.partial_bilinear(), "{f:?}");
+            assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
+        }
+    }
+    let seven = phosphorylation::<24, crate::fields::Mersenne31>(7);
+    assert_eq!(decide(&seven, 1).features.generator_variables, 126);
+    square(&seven);
+    square(&phosphorylation::<15, Zp32003>(4));
+}
+
+/// #1850: one equation fewer or more decides it. The 7-site system with a conservation law
+/// dropped stays where it was, and with a duplicate of one equation added, scaled, it moves.
+#[test]
+fn test_the_bilinear_rule_needs_more_generators_than_variables() {
+    let mut system = phosphorylation::<24, crate::fields::Mersenne31>(7);
+    let extra = system[0].scale(&crate::fields::Mersenne31::new(2));
+    system.pop();
+    let under = decide_bilinear(&system, 1);
+    assert!(under.features.generators < under.features.variables);
+    assert_eq!(under.route, decide(&system, 1).route);
+    system.push(extra);
+    system.push(
+        phosphorylation::<24, crate::fields::Mersenne31>(7)
+            .pop()
+            .expect("a law"),
+    );
+    let over = decide_bilinear(&system, 1);
+    assert_eq!(over.features.generators, over.features.variables + 1);
+    assert_eq!(
+        over.route,
+        SignatureRoute::Shipping(ShippingReason::Bilinear)
+    );
+}
+
 /// #1850: on the bilinear route the entry point returns the shipping F4's basis, with the switch
 /// on and off.
 #[test]

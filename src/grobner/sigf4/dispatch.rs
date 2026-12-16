@@ -312,14 +312,20 @@ impl DispatchFeatures {
         (self.terms as u64).saturating_mul(SIGNATURE_SPARSE_DENSITY) < self.monomials
     }
 
-    /// [`bilinear`](Self::bilinear), and a generator holds under
+    /// [`bilinear`](Self::bilinear), more generators than variables, and a generator holds under
     /// [`SIGNATURE_BILINEAR_SHARE`] of the variables on average
     /// ([`generator_variables`](Self::generator_variables)). The Kipnis-Shamir modelling of an
     /// overdetermined pencil is the shape: each equation holds the pencil's variables and one
     /// column of the kernel block.
+    ///
+    /// The generator count keeps square inputs on the signature engine at every worker count:
+    /// `gen-phosphorylation-7@p31` (24 in 24, share 0.22) read 1.41 slower on conventional F4 at
+    /// one worker and 1.12 at eight, while all 13 Kipnis-Shamir rows read have more generators
+    /// than variables (`docs/research/m43-r-adoption.md` §2.3).
     pub fn partial_bilinear(&self) -> bool {
         let (numerator, denominator) = SIGNATURE_BILINEAR_SHARE;
         self.bilinear
+            && self.generators > self.variables
             && (self.generator_variables as u64).saturating_mul(denominator)
                 < (self.generators as u64)
                     .saturating_mul(self.variables as u64)

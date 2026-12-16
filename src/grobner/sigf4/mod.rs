@@ -100,8 +100,8 @@ pub struct SignatureTuning {
     /// (#961), and the dispatcher never routes it there. A refusal is
     /// [`SigF4Error::Unsupported`]. Set it only to study #961 or on systems known to be small.
     pub allow_graded_lex: bool,
-    /// #1850: send a bilinear input whose generators each hold a part of the variables
-    /// ([`DispatchFeatures::partial_bilinear`](dispatch::DispatchFeatures::partial_bilinear)) to
+    /// #1850: send a bilinear input with more generators than variables, whose generators each
+    /// hold a part of the variables ([`DispatchFeatures::partial_bilinear`](dispatch::DispatchFeatures::partial_bilinear)) to
     /// the shipping F4 ([`ShippingReason::Bilinear`](dispatch::ShippingReason::Bilinear)). On
     /// overdetermined Kipnis-Shamir MinRank the signature engine ran 5-370 times slower than
     /// conventional F4; on the seeded bilinear family, which the rule leaves alone, it ran up to
