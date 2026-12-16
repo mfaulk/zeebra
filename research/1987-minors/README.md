@@ -18,6 +18,8 @@ python3 -B "$D/dense.py" "$T/pivot" >"$T/dense.md"
 diff -u "$D/dense.md" "$T/dense.md"
 python3 -B "$D/kernel.py" "$T/pivot" >"$T/kernel.md"
 diff -u "$D/kernel.md" "$T/kernel.md"
+python3 -B "$D/upper.py" "$T/pivot" >"$T/upper.md"
+diff -u "$D/upper.md" "$T/upper.md"
 python3 -B "$D/multiples.py" "$T/pivot" >"$T/multiples.md"
 diff -u "$D/multiples.md" "$T/multiples.md"
 VECLIB_MAXIMUM_THREADS=1 python3 -B "$D/linear.py" "$T/pivot" >"$T/linear.md"
@@ -53,6 +55,10 @@ disk for that matrix. The full-degree witness check uses the same
 helper and reads the original traces. Each rank list ends at full
 rank, with the homogenizer removed first and the first ordinary
 variable removed instead if needed.
+
+The [KS upper bounds](upper.md) use the same GF(31) and binary-field
+helper. Allow 1.4 GB for a temporary matrix. The two smallest inputs
+already have direct counts in the polynomial multiples table.
 
 The [polynomial multiples table](multiples.md) compares the degree of
 each zero with the first nominal bound at which its signature appears.

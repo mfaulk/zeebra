@@ -4,11 +4,13 @@
 They account for about a third of the zero rows on balanced affine inputs.
 Including all three kernel columns raises the m7-n7-k4-r4 product share from 28.10% to 41.42%.
 The counts are exact through the working degree on all four dense affine
-traces. A limited criterion experiment is worth testing. Full affine
-membership on the KS inputs remains open.
+traces. A limited criterion experiment is worth testing. Within each trace’s degree
+bound only four of the thirteen KS inputs can clear 20%. Exact membership
+of individual KS signatures remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
 The dense multiplier calculation uses `8caec5cb` and the restricted maps use `00616ea5`.
+The KS upper bounds use `fc1f5da0`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
@@ -617,6 +619,57 @@ top parts. No lower-degree pivot appears in that orientation. The
 other seven GF(31) KS inputs stop below its nominal bound. Polynomial
 combinations on the larger x Jacobians and cofactors spanning more
 kernel columns than the selected sets remain open.
+
+## How many more KS signatures could match?
+
+The [upper bounds](../../research/1987-minors/upper.md) settle the
+20% product threshold for the bounded span across all thirteen KS traces.
+Four already clear it in the full-degree screen. The two small GF(31)
+inputs reach 9.32% and 19.07% by direct elimination through the working
+degree. For the remaining seven, even the more permissive divisibility
+test stays below 20%.
+
+| Input | Witnessed share | Divisibility ceiling |
+|---|---:|---:|
+| m6-n6-k5-r3, three GF(31) seeds and two binary fields | 10.64–10.93% | 11.66–11.97% |
+| m6-n8-k5-r3 seed 2 | 3.02% | 3.85% |
+| m8-n6-k5-r3 seed 1 | 6.41% | 18.30% |
+| m7-n7-k4-r4 seed 1 | 41.42% | 41.59% |
+
+On the five-column input, even determinants using four or five groups
+cannot bring the bounded share to 5%. On m7-n7-k4-r4, only 54 more
+zeros could match beyond the 1,798 already witnessed. The ceiling
+counts candidates, and a candidate may have no cofactor witness.
+
+### A necessary condition on a leading term
+
+Fix an x monomial in a combination of x-Jacobian cofactors. Its vector
+of coefficients in y annihilates the augmented matrix, as in the dense
+argument. Hence its highest homogeneous part annihilates the linear
+part of that matrix. Strip the common x multiplier from the queried
+signature. The remaining leading term must occur in this homogeneous
+kernel. This also holds after multiplying a witness by any monomial.
+
+Give each equation the group of its kernel column. Each linear entry
+uses only y variables from that group. Replacing the equation index by
+one of these variables preserves the histogram of group counts, so
+different histograms have disjoint output coordinates. Within one
+histogram, form a column for every generator times a y monomial of
+the required degree. Its entries are the coefficients after applying
+the linear matrix. Visit these columns in **ascending** shifted module
+order. A column dependent on earlier columns gives a kernel vector
+with precisely that leading term. An independent column rules it out.
+Columns beyond the last query cannot affect the answers. The replay
+keeps all signatures at or above the full y threshold conservatively.
+
+For k x variables and working degree D, a direct x-side witness has
+shifted x degree at most 1 + D − (k+3). The cofactor already costs
+k+3 and each x multiplier costs another degree. The divisibility column
+drops this cap to allow further shifts of a bounded witness. On the two
+inputs reaching the opposite Jacobian, only its constant cofactors fit.
+The replay checks that their pivots have shifted x degree D−1, strictly
+above the x-side cap. They cannot cancel an x-side lead. Since these
+pivots already have total degree D, only exact matches fit the trace.
 
 ## Bounds and next experiment
 
