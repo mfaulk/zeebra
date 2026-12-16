@@ -3,7 +3,8 @@
 **Verdict:** pending. The counters are in both engines' replies as a kept diagnostics option
 (`research-team-idle`, `m34_matrix --team-idle`). Development reads on the bench host agree with
 M42's shares on 7 of 18 cells within two points and on all 18 within 6.7; the pinned share read
-and the 0.5% cost gate remain open (*What remains*).
+and the 0.5% cost gate remain open (*What remains*). The pinned read is
+[`live-team-accounting-pinned.md`](live-team-accounting-pinned.md).
 
 **Measured at:** the smoke check at `26319445`, local macOS debug build, narrow shapes. The M42
 rows at `e053ca4a` (tag `measured/1953-stage-accounting`), `m34_matrix` built `--release --locked --features research-team-idle`, on the
