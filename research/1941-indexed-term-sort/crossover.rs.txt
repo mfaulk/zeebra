@@ -1,0 +1,120 @@
+// #1941's crossover read, removed from src/sorting.rs once read. To rerun it, paste this
+// function into the `tests` module of src/sorting.rs at the commit the note names, then run
+// cargo test --release --lib sorting::tests::crossover -- --ignored --nocapture --test-threads=1
+
+/// #1941 crossover read (temporary, kept out of the default run): the comparator term sort
+/// against the keyed sort, and the comparator leading-monomial scan against the keyed scan,
+/// across widths. `cargo test --release --lib sorting::tests::crossover -- --ignored
+/// --nocapture --test-threads=1`.
+#[test]
+#[ignore]
+fn crossover() {
+    type Terms<const N: usize> = Vec<(Monomial<N>, u64)>;
+    fn monomial_count(n: usize, degree: usize) -> usize {
+        // Monomials of degree at most `degree` in `n` variables: C(n + degree, degree).
+        (1..=degree).fold(1usize, |c, k| c.saturating_mul(n + k) / k)
+    }
+    fn read<const N: usize>(order: MonomialOrder, terms: usize, degree: usize) {
+        let terms = terms.min(monomial_count(N, degree) / 2);
+        let mut rng = StdRng::seed_from_u64(1941 + N as u64);
+        let polys: Vec<Terms<N>> = (0..32)
+            .map(|_| {
+                let mut seen = std::collections::HashSet::new();
+                let mut out = Vec::new();
+                while out.len() < terms {
+                    let mut e = [0u32; N];
+                    for _ in 0..rng.gen_range(0..=degree) {
+                        e[rng.gen_range(0..N)] += 1;
+                    }
+                    let m = Monomial::new(&e);
+                    if seen.insert(m) {
+                        out.push((m, out.len() as u64));
+                    }
+                }
+                out
+            })
+            .collect();
+        let clock = |f: &dyn Fn(&mut Terms<N>)| {
+            let mut work = polys.clone();
+            let t = std::time::Instant::now();
+            for p in work.iter_mut() {
+                f(p);
+            }
+            let s = t.elapsed().as_secs_f64();
+            std::hint::black_box(&work);
+            s
+        };
+        // Paired and interleaved: each round times both arms on fresh copies, in alternating
+        // order; the ratio is the median of the per-round ratios, with their range.
+        let pair = |a: &dyn Fn(&mut Terms<N>), b: &dyn Fn(&mut Terms<N>)| {
+            let mut ratios = Vec::new();
+            let (mut ta, mut tb) = (0.0, 0.0);
+            for r in 0..21 {
+                let (x, y) = if r % 2 == 0 {
+                    let x = clock(a);
+                    (x, clock(b))
+                } else {
+                    let y = clock(b);
+                    (clock(a), y)
+                };
+                ta += x;
+                tb += y;
+                ratios.push(x / y);
+            }
+            ratios.sort_by(f64::total_cmp);
+            let n = ratios.len();
+            let mean = |t: f64| t / n as f64;
+            (mean(ta), mean(tb), ratios[n / 2], ratios[0], ratios[n - 1])
+        };
+        let tie = equal_degree_tie::<N>(order).unwrap();
+        let sort = pair(&|p| sort_terms_descending(p, order), &|p| {
+            sort_terms_descending_keyed(p, order);
+        });
+        let scan = pair(
+            &|p| {
+                std::hint::black_box(p.iter().map(|t| &t.0).max_by(|a, b| order.cmp(a, b)));
+            },
+            &|p| {
+                std::hint::black_box(largest_monomial_keyed(p.iter().map(|t| &t.0), tie));
+            },
+        );
+        println!(
+            "{{\"n\":{N},\"order\":\"{}\",\"terms\":{terms},\"degree\":{degree},\
+             \"sort_old_s\":{:.3e},\"sort_new_s\":{:.3e},\"sort_ratio\":{:.3},\
+             \"sort_range\":[{:.3},{:.3}],\"scan_old_s\":{:.3e},\"scan_new_s\":{:.3e},\
+             \"scan_ratio\":{:.3},\"scan_range\":[{:.3},{:.3}]}}",
+            order.name(),
+            sort.0,
+            sort.1,
+            sort.2,
+            sort.3,
+            sort.4,
+            scan.0,
+            scan.1,
+            scan.2,
+            scan.3,
+            scan.4,
+        );
+    }
+    for order in [
+        MonomialOrder::GradedReverseLexicographic,
+        MonomialOrder::GradedLexicographic,
+    ] {
+        for (terms, degree) in [(16, 3), (200, 3)] {
+            read::<3>(order, terms, degree);
+            read::<4>(order, terms, degree);
+            read::<6>(order, terms, degree);
+            read::<8>(order, terms, degree);
+            read::<11>(order, terms, degree);
+            read::<12>(order, terms, degree);
+            read::<16>(order, terms, degree);
+            read::<24>(order, terms, degree);
+            read::<32>(order, terms, degree);
+            read::<48>(order, terms, degree);
+            read::<64>(order, terms, degree);
+            read::<128>(order, terms, degree);
+            read::<314>(order, terms, degree);
+            read::<612>(order, terms, degree);
+        }
+    }
+}

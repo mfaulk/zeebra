@@ -612,9 +612,10 @@ pub struct F4Reduction {
     pub ordered_row_insert: bool,
 
     /// #1941: conventional F4's setup sorts each generator's terms on a degree summed once per
-    /// term, moving `(degree, position)` keys instead of monomials, under a graded order. The
-    /// same order, so the same basis; off at every preset until a pinned read against M44's
-    /// frozen baseline. No effect under any other order.
+    /// term, moving `(degree, position)` keys instead of monomials, and finds each generator's
+    /// leading coefficient with a scan keyed the same way, under a graded order at four or more
+    /// variables. The same order, so the same basis; off at every preset until a pinned read
+    /// against M44's frozen baseline. No effect under any other order or in a narrower ring.
     pub indexed_term_sort: bool,
 }
 
