@@ -1049,25 +1049,32 @@ impl<const N: usize> PairQueue<N> {
         order: MonomialOrder,
         counts: &mut CriterionCounts,
     ) -> Self {
-        Self::scheduled_in(schedule, order).seeded_with(leads, term_counts, criteria, counts)
+        Self::scheduled_in(schedule, order)
+            .seeded_with(leads, term_counts, criteria, counts, &|| false)
+            .expect("never stopped")
     }
 
     /// This queue with `term_counts` recorded and every pair of `leads` pushed, as
-    /// [`PairQueue::seeded_from_leads_ranked`] does, keeping how the queue was built.
+    /// [`PairQueue::seeded_from_leads_ranked`] does, keeping how the queue was built. `None` once
+    /// `stop` holds, polled before each element's pairs.
     pub(crate) fn seeded_with(
         mut self,
         leads: &[Monomial<N>],
         term_counts: &[usize],
         criteria: &PairCriteria,
         counts: &mut CriterionCounts,
-    ) -> Self {
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Self> {
         for &terms in term_counts {
             self.push_term_count(terms);
         }
         for right in 0..leads.len() {
+            if stop() {
+                return None;
+            }
             self.push_pairs_from_leads(leads, right, criteria, counts);
         }
-        self
+        Some(self)
     }
 
     /// The pending pairs and the chain criterion's handled set, as sorted keys (#1228).

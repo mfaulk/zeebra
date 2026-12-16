@@ -72,6 +72,9 @@ tools/bench-reserve.sh status           # rc 0 reserved, 1 released, 2 failed re
 tools/bench-reserve.sh run zb-848 8-23 env RUSTC_WRAPPER="" timeout --signal=INT --kill-after=60s 1200 \
   "$CARGO_TARGET_DIR/release/examples/m29_cost_model" ...
 tools/bench-reserve.sh release          # refuses while a reserved run is in flight; --force overrides
+                                        # also restarts the runners the reservation stopped
+tools/bench-reserve.sh pause-runners    # stop the runners that have gone idle (bench-job does this)
+tools/bench-reserve.sh resume-runners   # restart the stopped runners without releasing
 ```
 
 `reserve` restricts the user manager's `app.slice`, `background.slice` and `session.slice` (where
@@ -107,6 +110,40 @@ reservation with
 tools/bench-isolation-audit.sh inventory | jq '.escapes'   # user tasks that can still run on the bench
 tools/bench-isolation-audit.sh policy 1 8 16               # CCDs a w-worker M29 placement needs
 ```
+
+#### Runners, containers and login sessions (#2225)
+
+Foreign work reached reserved CPUs during M44 Phase 0. What escaped, and what now handles it:
+
+- **CI job containers.** The self-hosted Actions runners (every `github-runner-*` user unit; 24 on
+  the bench host across three repositories) are fenced, but a job with `container:` runs under
+  `docker.service` in `system.slice`, which stays on 0-127. Job `ccd38970b8aa` was void for busy
+  siblings 96, 97 and 103 while speedwrench-ai's Playwright jobs ran in Docker. **This is a daily
+  load:** the user timer `sw-ship-nightly.timer` (02:00 local, 07:00Z) starts an agent that pushes
+  PRs, and their CI keeps the 16 speedwrench-ai runners and their containers busy from about 07:00
+  to 08:30Z. Do not plan a publication session for that window.
+- **Runners themselves.** `reserve` stops every idle `github-runner-*` unit and `release` starts
+  them again. A runner mid-job is not stopped, since that would cancel another repository's CI:
+  the publication gate waits out its `Runner.Worker`, and `bench-job` runs `pause-runners` before
+  each publication attempt, which stops it once it is idle. `status` shows `runners_paused=N`.
+  Each unit is recorded in `<state>.runners` before it is stopped, and `release` starts what that
+  file lists, keeping any unit that fails to start for the next `release`. So a crashed drain or
+  whole-box session loses no runner: its reservation stands until something releases it (`bench-job
+  window sweep` for a whole box), and the runners come back with it. A plain `release` with nothing
+  reserved still restarts them. `ZEEBRA_BENCH_RESERVE_KEEP_RUNNERS=1` leaves them running.
+- **Containers.** `cpu-context.sh` counts populated container cgroups (`containers`: Docker or
+  rootful podman, either cgroup driver), and in publication mode a running container refuses the
+  start, as a `Runner.Worker` does, and flags an attempt that sees one.
+- **SSH login sessions.** A shell started over SSH, and every agent it starts, lives in
+  `user-1000.slice/session-N.scope`, which belongs to the system manager. `reserve` cannot fence it
+  and nothing counts it. In job `a118ae55fdd6` (#1953), the python3 processes on siblings 96-103 of
+  the 32-worker attempts were agents in such a session polling `bench-job quiet-needed`, which costs
+  about 9 CPU-seconds a call, and `status` every 10-60 s. They were not the job's harness, which
+  `bench-reserve.sh run` confines to `run.cpus`. `quiet-needed`, `status`, `report`, `scoreboard`
+  and `window` now move themselves off the reserved CPUs, which any process may do. Anything else
+  an SSH session runs is still unfenced, so start long-lived agents inside the user manager:
+  `systemd-run --user --scope --slice=app.slice -- tmux` (or the agent itself), not a bare SSH
+  shell.
 
 Placement is part of a figure. A 16-worker run means 16 physical cores, CPUs 8-23 across CCDs 1-2
 with their siblings idle — not one CCD's 16 hardware threads, which would pair every worker with
@@ -480,6 +517,7 @@ Fields added for M33 (#968). Fields are only added, never renamed or removed:
 | `rapl_uj`, `rapl_max_uj` | RAPL package energy and its wrap range; `null` when unreadable (energy is root-only by default) |
 | `temp_mc` | `k10temp` Tctl, millidegrees C, or `null` |
 | `runner_listeners`, `runner_workers` | counts of `Runner.Listener` / `Runner.Worker` (other repositories' self-hosted CI) |
+| `containers` | populated container cgroups, Docker or rootful podman, under either cgroup driver: `system.slice`, so unfenced (#2225) |
 | `benchlock_open[]` | `{owner, pid}` per `benchlock.log` START with no END whose process is still alive |
 | `interval_busy_pct[]` | only with `--interval SECONDS`: busy % per listed CPU and sibling over the window |
 
@@ -525,7 +563,8 @@ Every M33 figure is taken in one of two modes (plan §11.2,
   Zeebra ÷ Zeebra ratios with an A/A control. A dev-mode absolute wall is never published as a
   competitive result.
 - **publication**: Gate D and the competitive scoreboard. Same placement plus an exclusive
-  `benchlock`, no compiler or linker process, no active `Runner.Worker`, and load under 4 on the
+  `benchlock`, no compiler or linker process, no active `Runner.Worker`, no running container
+  (#2225), and load under 4 on the
   non-bench CPUs. The clock is fixed if #954 qualifies, otherwise boost, recorded, and the same for
   every arm.
 
@@ -554,7 +593,7 @@ The two modes are also built differently; see *Which profile a figure is built w
 | bench CPUs in aggregate > 5% foreign: (busy − child's own CPU time) / total | contaminated | contaminated |
 | bench median clock > 3% off the median of its group (in `bench-job`, one arm of one cell: instance, worker count, arm; and, from #999, clock source) | contaminated | contaminated |
 | busy-CPU equivalents on the non-bench CPUs ≥ 4 | — | contaminated |
-| a compiler/linker, a `Runner.Worker`, or another `benchlock` owner in either snapshot | — | contaminated |
+| a compiler/linker, a `Runner.Worker`, a running container, or another `benchlock` owner in either snapshot | — | contaminated |
 | more than 20% of a session's attempts contaminated | session void, rerun whole | same |
 
 Contaminated attempts are kept, flagged and excluded from verdicts. The thresholds are the plan's

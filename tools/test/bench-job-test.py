@@ -47,7 +47,9 @@ THIN_INCREMENTAL = THIN.replace('; rustflags', '; incremental=true; rustflags')
 MODES = ('dev', 'publication')
 # LANE_LOG records what each launch asked for; FAKE_GRANT is the lane a lane-offering run is given,
 # as tools/benchlock.sh would export it.
-FAKE_RESERVE = ('#!/bin/sh\n[ "$1" = run ] || exit 64\ncpus="$3"\nshift 3\n'
+FAKE_RESERVE = ('#!/bin/sh\n'
+                'if [ "$1" = pause-runners ]; then [ -z "${PAUSE_LOG:-}" ] || echo pause >>"$PAUSE_LOG"; exit 0; fi\n'
+                '[ "$1" = run ] || exit 64\ncpus="$3"\nshift 3\n'
                 '[ -z "${RESERVE_LOG:-}" ] || echo "exclusive=${ZEEBRA_BENCH_RESERVE_EXCLUSIVE:-}" >"$RESERVE_LOG"\n'
                 '[ -z "${LANE_LOG:-}" ] || echo "cpus=$cpus lanes=${ZEEBRA_BENCH_RESERVE_LANES:-}" >>"$LANE_LOG"\n'
                 'unset ZEEBRA_BENCHLOCK_GRANTED\n'
@@ -878,6 +880,19 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual(waits[0], dict(waited_seconds=0, refusals=[]))
         self.assertEqual(waits[1]['waited_seconds'], 3 * bj.MODE_POLL_SECONDS)
         self.assertIn('1 compiler process(es)', waits[1]['refusals'])
+
+    # A publication attempt pauses the runners that went idle before its start gate; dev does not (#2225).
+    def test_publication_pauses_runners_before_each_attempt(self):
+        log = self.tmp / 'pause.log'
+        os.environ['PAUSE_LOG'] = str(log)
+        job = self.job(self.manifest(mode='publication', reps=1))
+        starts, error = self.run_with_refusals(job, busy_after=set(), clears=[None])
+        self.assertIsNone(error)
+        self.assertEqual(log.read_text().split(), ['pause'] * len(starts))
+        log.unlink()
+        dev = self.job(self.manifest(reps=1, retries=1))
+        self.run_with_refusals(dev, busy_after=set(), clears=[None])
+        self.assertFalse(log.exists())
 
     # The wait budget is the job's, not each attempt's: once spent, the job stops mode-refused (#1090).
     def test_publication_wait_exhausts_the_remaining_budget(self):
@@ -1926,6 +1941,27 @@ class WholeBoxTest(unittest.TestCase):
         self.assertEqual(bj.campaign_class(outcome, {})['class'], 'memory-stop')
         metadata['cgroup']['outcome'] = 'within-cap'
         self.assertEqual(bj.classify(metadata), 'failed')
+
+
+class OffReservationTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='bench-job-off-'))
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    # A read-only command keeps to the CPUs a reservation leaves, siblings included (#2225).
+    def test_the_reserved_cpus_are_taken_away(self):
+        state = self.tmp / 'state'
+        state.write_text('ccds=1\nbench=8-15,72-79\nrest=0-7,16-71,80-127\nat=x\n')
+        self.assertEqual(bj.reserved_cpus(state), set(range(8, 16)) | set(range(72, 80)))
+        self.assertEqual(bj.off_reservation(set(range(0, 128)), bj.reserved_cpus(state)),
+                         set(range(0, 128)) - set(range(8, 16)) - set(range(72, 80)))
+
+    # No reservation, or one that would leave nothing, changes nothing.
+    def test_nothing_to_avoid(self):
+        self.assertIsNone(bj.reserved_cpus(self.tmp / 'absent'))
+        self.assertIsNone(bj.off_reservation({1, 2}, None))
+        self.assertIsNone(bj.off_reservation({8, 9}, {8, 9, 10}))
+        self.assertIsNone(bj.off_reservation({1, 2}, {8}))
 
 
 class DrainPassTest(unittest.TestCase):

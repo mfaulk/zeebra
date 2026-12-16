@@ -1215,11 +1215,15 @@ def enforce_mode(m, journal, job_id, budget, attempt, cancel_file, own_load=0):
     `own_load` is the widest worker count this run has finished. `load1` still holds those workers
     for minutes, so a `load1` they can explain is not judged (#2063): the busy CPUs of the whole
     machine are read over `MODE_PROBE_SECONDS` instead, while the job runs nothing, and recorded as
-    `load_probe`. A probe is a measurement, not a hold, and is not taken off the budget."""
+    `load_probe`. A probe is a measurement, not a hold, and is not taken off the budget.
+
+    Each poll first stops the runner units that have gone idle (`bench-reserve.sh pause-runners`,
+    #2225): a runner mid-job is waited out here, and stopped before it can take the next one."""
     if m['mode'] != 'publication':
         return None
     started, seen, probing, probe = time.monotonic(), [], 0.0, None
     while True:
+        _reserve('pause-runners')
         snap, outside = campaign.snapshot(m['run']['cpus']), None
         if 'stat' in snap and bc.load_may_be_own(snap, own_load):
             first, at = snap, time.monotonic()
@@ -1903,6 +1907,45 @@ def _reserve(*args, env=None):
     return subprocess.run([script, *args], capture_output=True, text=True, env=dict(os.environ, **(env or {})))
 
 
+def reserved_cpus(state=None):
+    """The CPUs `bench-reserve.sh` holds now, from its state file, or None without a reservation."""
+    if state is None:
+        runtime = os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
+        state = Path(os.environ.get('ZEEBRA_BENCH_RESERVE_STATE', f'{runtime}/zeebra-bench-reserve'))
+    try:
+        text = Path(state).read_text()
+    except OSError:
+        return None
+    bench = next((line[6:] for line in text.splitlines() if line.startswith('bench=')), '')
+    try:
+        return set(expand_cpus(bench)) or None
+    except (JobError, ValueError):
+        return None
+
+
+def off_reservation(allowed, reserved):
+    """`allowed` without the reserved CPUs, or None when there is nothing to take away or nothing
+    would be left."""
+    if not reserved or not allowed & reserved:
+        return None
+    return (allowed - reserved) or None
+
+
+# A shell started over SSH lives in a login session's scope, which no reservation fences (#2225), and
+# agents poll these commands there every few seconds; `quiet-needed` alone costs seconds of CPU.
+READ_ONLY_COMMANDS = ('quiet-needed', 'status', 'report', 'scoreboard', 'window')
+
+
+def keep_off_reservation():
+    """Move this process off the reserved CPUs, which any process may do to itself."""
+    try:
+        cpus = off_reservation(os.sched_getaffinity(0), reserved_cpus())
+        if cpus:
+            os.sched_setaffinity(0, cpus)
+    except OSError:
+        pass
+
+
 def drain_alive():
     """Whether a `drain` holds `drain.lock` now."""
     try:
@@ -2120,6 +2163,8 @@ def main(args=None):
     sc.add_argument('--attempt-digests', type=Path,
                     help="JSON: attempt id -> basis digest, for children whose report carries no basis_sha256")
     a = p.parse_args(args)
+    if a.command in READ_ONLY_COMMANDS:
+        keep_off_reservation()
     try:
         if a.command == 'submit':
             print(submit(a.manifest, a.unattended))

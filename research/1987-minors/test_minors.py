@@ -4,6 +4,7 @@ import gzip
 from itertools import combinations, combinations_with_replacement, permutations, product
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -26,10 +27,60 @@ from minors import classify, determinants, leads, matrix, order, pivots
 from multiples import linear_pairs, load, multiples, span
 from report import counts
 from triples import triples
-from upper import screen
+from upper import POINTS, affine_degree, degree_bounds, screen, verified_y
 
 
 class Census(unittest.TestCase):
+    def test_degree_bounds(self):
+        data = {'products': {'2': 8, '3': 30, '4': 17},
+                'zeros': [(0, 7, [2, 2]), (1, 5, [2, 1]), (2, 9, [1, 2])]}
+        rows = [(False, True, 7), (True, True, 5), (False, False, 9)]
+        direct, divisible = degree_bounds(data, rows)
+        self.assertEqual(direct, [(2, [0, 0, 0, 0, 0, 8]),
+                                  (3, [2, 1, 5, 0, 0, 30]),
+                                  (4, [1, 0, 0, 0, 0, 17])])
+        self.assertEqual(divisible[:2], direct[:2])
+        self.assertEqual(divisible[2], (4, [1, 1, 7, 0, 0, 17]))
+        del data['products']['3']
+        with self.assertRaisesRegex(ValueError, 'missing product total'):
+            list(degree_bounds(data, rows))
+
+    def test_two_group_full_degree_kernel(self):
+        # Three columns for the same y cubed map to (1, c). Only
+        # the third can lead a relation. A term in the other group
+        # has no earlier column with the same output monomial.
+        system = [[[1, [1, 1-i%2, i%2]], [i+1, [0, 1-i%2, i%2]]] for i in range(6)]
+        zeros = [(i, 1, [1, 3, 0]) for i in (0, 2, 4)] + [(1, 1, [1, 0, 3])]
+        data = dict(k=1, n=3, system=system, zeros=zeros, products={'4': 4})
+        self.assertEqual([hit for hit, _, _ in screen(binary, data, 2)],
+                         [False, False, True, False])
+
+    def test_sparse_pivots_match_dense(self):
+        # Include empty columns, dependence across tile boundaries, and
+        # a final partial tile. Compare every pivot index, not just rank.
+        rng = np.random.default_rng(1987)
+        columns = rng.integers(0, 31, (180, 137), dtype=np.uint8)
+        columns[rng.random(columns.shape) < 0.94] = 0
+        columns[0] = 0
+        columns[15] = (columns[1] + columns[2]) % 31
+        columns[70] = columns[5]
+        sparse = bytearray()
+        for column in columns:
+            indices = np.flatnonzero(column)
+            sparse.append(len(indices))
+            for j in indices:
+                sparse.extend(struct.pack('<IB', j, column[j]))
+        args = [binary, str(columns.shape[1])]
+        self.assertEqual(subprocess.check_output([*args, '--sparse31'], input=sparse),
+                         subprocess.check_output(args, input=columns.tobytes()))
+
+    def test_affine_height_includes_evaluation_rows(self):
+        data = load('ks-m7-n7-k4-r5-s1')
+        self.assertEqual(affine_degree(data, evaluation=True), 7)
+        with patch('upper.SPARSE_ROWS', 40040):
+            self.assertEqual(affine_degree(data), 6)
+            self.assertEqual(affine_degree(data, evaluation=True), 5)
+
     def test_kernel_candidates_in_ascending_order(self):
         # At y degree one, each group has three columns (1, c) with
         # distinct c. Only its last column is dependent. At y0*y1 all
@@ -53,6 +104,42 @@ class Census(unittest.TestCase):
         system[0].append([1, [0, 0, 1]])
         with self.assertRaisesRegex(ValueError, 'spans kernel'):
             screen(binary, data, 2)
+
+    def test_affine_kernel_couples_different_degrees(self):
+        # The first two generators span xy and y. The third has a
+        # constant tail that cannot be cancelled at multiplier degree
+        # zero. Multiplying by y makes that tail cancellable.
+        system = [[[1, [1, 1, 0]], [c, [0, 1, 0]]] for c in (1, 2, 3)]
+        system[2].append([1, [0, 0, 0]])
+        zeros = [(2, 7, [1, 1, 0]), (2, 9, [1, 2, 0])]
+        for field in ('gf31', 'gf16', 'gf256'):
+            data = dict(n=3, k=1, field=field, system=system, zeros=zeros, products={'4': 16})
+            self.assertEqual(screen(binary, data, 1), [(True, True, 7), (True, True, 9)])
+            self.assertEqual(screen(binary, data, 1, affine=True),
+                             [(False, False, 7), (True, True, 9)])
+
+    def test_point_constraints_on_kernel_leads(self):
+        # The three generators have a constant dependence, but that
+        # vector cannot vanish at the origin. Its y multiple can.
+        system = [[[1, [1, 1, 0]], [c, [0, 1, 0]]] for c in (1, 2, 3)]
+        zeros = [(2, 7, [1, 1, 0]), (2, 9, [1, 2, 0])]
+        data = dict(n=3, k=1, system=system, zeros=zeros, products={'4': 16})
+        self.assertEqual(screen(binary, data, 1, affine=True),
+                         [(True, True, 7), (True, True, 9)])
+        self.assertEqual(screen(binary, data, 1, affine=True, point=(0, 0, 0)),
+                         [(False, False, 7), (True, True, 9)])
+        with self.assertRaisesRegex(ValueError, 'does not solve'):
+            screen(binary, data, 1, affine=True, point=(0, 1, 0))
+        with self.assertRaisesRegex(ValueError, 'GF'):
+            verified_y(dict(data, field='gf16'), (0, 0, 0))
+
+    def test_stored_minrank_points(self):
+        for name, point in POINTS.items():
+            data = load(name)
+            y = verified_y(data, point)
+            a, _ = matrix(data, True, True, homogenize=True)
+            x = (*point[:data['k']], 1)
+            self.assertFalse(np.any((x @ (a @ y)) % 31), name)
 
     def test_kernel_rejects_opposite_degree_drop(self):
         data = load('ks-m7-n7-k4-r5-s1')

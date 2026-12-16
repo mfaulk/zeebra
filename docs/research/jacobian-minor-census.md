@@ -5,12 +5,17 @@ They account for about a third of the zero rows on balanced affine inputs.
 Including all three kernel columns raises the m7-n7-k4-r4 product share from 28.10% to 41.42%.
 The counts are exact through the working degree on all four dense affine
 traces. A limited criterion experiment is worth testing. Within each trace’s degree
-bound only four of the thirteen KS inputs can clear 20%. Exact membership
+bound only four of the thirteen KS inputs can clear 20%. Only the two
+8×8 inputs can still reach both 20% of products and half the zero rows.
+Exact membership
 of individual KS signatures remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
 The dense multiplier calculation uses `8caec5cb` and the restricted maps use `00616ea5`.
-The KS upper bounds use `fc1f5da0`.
+The KS upper bounds use `fc1f5da0` with the affine check at `045c084c`
+and verified solution constraints at `82d4ac35`. The two-group kernel
+check extends through the highest queries at `ab0099c3`. The per-degree
+breakdown uses `693360dd`, extended by sparse affine elimination at `98d11af4`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
@@ -380,10 +385,17 @@ Different blocks can now have the same term, so combine them by
 count a new match below both full-degree thresholds when a dropped
 lead divides the signature at the same generator index.
 
-These are constant combinations and multiples of their leading terms.
-The [binary extension results](#binary-extension-fields) use the same
-constant span. Cancellations between polynomial multiples across all
-three groups and the other large inputs remain open.
+On all five m6-n6-k5-r3 traces, including the [binary extension
+results](#binary-extension-fields), these counts are **exact through
+degree eight**. Only constant x-Jacobian cofactors fit that bound.
+The replay checks each recorded signature against the joint pivot set
+directly. Every divisibility match is itself a pivot, and every pivot
+match was already counted. The affine kernel test below admits four
+additional candidates per trace, all excluded by direct elimination.
+
+On m7-n7-k4-r4, the working degree also allows linear multipliers.
+The [solution check](#why-must-cofactors-vanish-at-a-solution) rules out
+any additional recorded matches from those multipliers.
 
 ### What do triples explain on a five-column input?
 
@@ -585,7 +597,7 @@ gives the same set of 94,479 leading terms.
 For seed 1 over GF(31), the x Jacobian has five augmented columns and
 14 equations. Each of the C(14, 6) = 3,003 cofactor rows contributes
 one constant copy and ten copies multiplied by individual y variables.
-The resulting 33,033 rows exceed the helper’s 32,000-row limit.
+The resulting 33,033 rows exceed the 32,000-row limit for multiples.
 Eliminate the constant rows once. Each copy has the same rank of
 3,003 because multiplication by a fixed variable preserves module order
 and all linear dependencies. Shift the column names and reuse the same
@@ -631,15 +643,45 @@ test stays below 20%.
 
 | Input | Witnessed share | Divisibility ceiling |
 |---|---:|---:|
-| m6-n6-k5-r3, three GF(31) seeds and two binary fields | 10.64–10.93% | 11.66–11.97% |
-| m6-n8-k5-r3 seed 2 | 3.02% | 3.85% |
-| m8-n6-k5-r3 seed 1 | 6.41% | 18.30% |
-| m7-n7-k4-r4 seed 1 | 41.42% | 41.59% |
+| m6-n6-k5-r3, three GF(31) seeds and two binary fields | 10.64–10.93% | 10.70–11.00% |
+| m6-n8-k5-r3 seed 2 | 3.02% | 3.84% |
+| m8-n6-k5-r3 seed 1 | 6.41% | 17.52% |
+| m7-n7-k4-r4 seed 1 | 41.42% | 41.42% |
+| m7-n7-k4-r5 seed 1 | 34.75% | 40.28% |
+| m8-n8-k4-r6 seed 1 | 46.41% | 51.71% |
 
 On the five-column input, even determinants using four or five groups
-cannot bring the bounded share to 5%. On m7-n7-k4-r4, only 54 more
-zeros could match beyond the 1,798 already witnessed. The ceiling
-counts candidates, and a candidate may have no cofactor witness.
+cannot bring the bounded share to 5%. On m7-n7-k4-r4 seed 1 the
+lower and upper tests agree on **all 3,633 rows**. The exact count
+through degree eight is **1,798 hits** carrying **109,298,969 of
+263,907,690 products (41.42%)**.
+
+### Which degrees can decide the half-row threshold?
+
+Of the four traces above 20% of products, both 7×7 traces fall short
+even at their ceilings of 1,798 / 3,633 and 1,868 / 4,049 rows. That
+rules out the joint hypothesis on eleven of thirteen KS traces.
+For the other two, compare the [per-degree ceilings](../../research/1987-minors/upper.md#ceilings-by-shifted-signature-degree)
+with the [full-degree matches](../../research/1987-minors/tables.md)
+and [additional affine matches](../../research/1987-minors/affine.md).
+The working bound stays fixed across degrees within each trace.
+
+| Input | Witnessed rows | Rows needed for half | Ceiling | Degrees with a gap |
+|---|---:|---:|---:|---|
+| m8-n8-k4-r6 seed 1 | 4,507 | 5,050 | 5,464 | 7, 8 |
+| m8-n8-k5-r4 seed 1 | 3,124 | 7,453 | 8,758 | 5, 6, 7 |
+
+On m8-n8-k4-r6, degree seven has 4,001 witnesses and at most 4,692
+matches. Degree eight has 213 witnesses and at most 479 matches.
+Even if all 266 additional degree-eight candidates match, at least
+**277 more degree-seven matches** are needed to reach half. Finding
+543 more at degree seven alone would suffice.
+
+On m8-n8-k5-r4, degree eight is settled at 2,968 matches carrying
+98.42% of that degree’s products. Yet even granting every candidate
+outside degree five yields only 5,286 rows. At least **2,167 of the
+3,472 degree-five candidates** must match to reach half. None has
+a witness in these two screens.
 
 ### A necessary condition on a leading term
 
@@ -659,8 +701,11 @@ the required degree. Its entries are the coefficients after applying
 the linear matrix. Visit these columns in **ascending** shifted module
 order. A column dependent on earlier columns gives a kernel vector
 with precisely that leading term. An independent column rules it out.
-Columns beyond the last query cannot affect the answers. The replay
-keeps all signatures at or above the full y threshold conservatively.
+Columns beyond the last query cannot affect the answers. Output rows
+untouched by every column through that query are zero on the prefix,
+so omit them. For the two-group inputs this lets the linear check reach
+all queries, including shifted y degrees six and seven. Wider inputs
+retain candidates at or above the full y threshold in this pass.
 
 For k x variables and working degree D, a direct x-side witness has
 shifted x degree at most 1 + D − (k+3). The cofactor already costs
@@ -670,6 +715,84 @@ inputs reaching the opposite Jacobian, only its constant cofactors fit.
 The replay checks that their pivots have shifted x degree D−1, strictly
 above the x-side cap. They cannot cancel an x-side lead. Since these
 pivots already have total degree D, only exact matches fit the trace.
+
+### Which leading terms survive the constant coefficients?
+
+A kernel vector for the linear part still needs lower terms that cancel
+the constant contributions. Test this by giving the constant coefficients
+a common homogenizer. For a candidate of shifted y degree s, the
+coefficient vector has degree s−1. Pad every monomial through degree
+q−1 with the homogenizer, where q is the largest shifted y degree in the
+trace that fits the height budget. Set the homogenizer to one when
+ordering columns. A dependence using only earlier columns now cancels
+the whole polynomial, including its constant terms.
+
+The single homogenizer couples the kernel columns. The second pass
+therefore uses one block and includes **all** earlier columns, even those
+that failed the first test as leading terms. Its height for t ordinary y
+variables is (k+1) C(t+q, q). Above q retain the first pass’s decision.
+A surviving vector need not belong to the bounded cofactor span.
+
+### What changes on the two-group inputs?
+
+On m7-n7-k4-r5 seed 1, testing the linear part through degree seven
+excludes 41 of the earlier 1,950 candidates. Extending the affine
+check from shifted y degree five to six excludes another 41. This
+leaves **1,868 candidates carrying 40.28% of products**, down from
+40.70%. The degree-six affine matrix uses 40,040 coefficient rows
+and 14 evaluation rows across 42,042 columns.
+
+On m8-n8-k4-r6 seed 1 the linear check excludes 110 of 5,672 candidates.
+This lowers the ceiling from 52.10% to 51.98%. For example, the degree-seven
+histogram (3, 4) has 35,280 possible output rows. Only 25,505 are touched
+through the last query, which is column 30,952 counting from one.
+
+### Extending the affine test with sparse columns
+
+On the same 8×8 input, extending the affine test from shifted y degree
+five through seven excludes **98 more signatures** carrying 63,253,086
+products. All 98 have shifted y degree six and total degree seven.
+Degree eight retains all 479 candidates. The ceiling is now **5,464
+of 10,100 rows and 51.71% of products**. Five other GF(31) inputs
+reach a higher affine degree without changing their ceilings.
+
+At q = 7 the coefficient matrix has 5 C(19, 7) = 251,940 rows plus
+16 point constraints. Each input column touches at most six ordinary
+variables, the homogenizer and one evaluation row, hence at most
+36 entries. Stream only those entries. Order output powers by descending
+grevlex with the homogenizer last, so the highest ordinary degrees come
+first. This row permutation preserves every column dependence.
+
+During elimination, store only nonzero blocks of 64 consecutive
+coefficients in each normalized pivot. Clear the whole range touched
+by a column before starting the next one, including any blocks reached
+during reduction. The pivot order on input columns stays ascending.
+As a cross-check, a separate replay with all 297,024 columns through
+q = 7 gave the same counts as stopping at the last query.
+
+### Why must cofactors vanish at a solution?
+
+At a solution (a, b) of the affine system, the augmented x-Jacobian
+evaluated at y = b has (a, 1) in its right kernel. Its maximal minors
+all vanish. Each coordinate of a cofactor vector is such a minor up
+to sign. Thus every polynomial combination vanishes at y = b for
+**every** x. This remains true separately for the coefficient of
+each x monomial, including after any further monomial shift.
+
+The replay substitutes a stored GF(31) assignment into every input
+equation before using it. For the affine pass through degree q, append
+one row per generator. The column for generator i and monomial p has
+p(b) in row i and zero in the other evaluation rows. Set the homogenizer
+to one. This requires any dependence to cancel both the coefficient
+matrix product and the evaluation of each coordinate. The test is
+necessary even when other solutions exist.
+
+On m7-n7-k4-r4, the affine equations alone leave five extra candidates
+at degree five, entries 98, 99, 118, 119 and 120 in the zero-based
+`zeros` array. Evaluation rules out all five, accounting for 50,326
+products. The all-column replay compares the remaining candidates
+directly with the constant pivot set at each signature. The two tests
+agree even when further monomial shifts are allowed.
 
 ## Bounds and next experiment
 

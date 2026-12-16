@@ -768,8 +768,16 @@ Only the exact solve on the original system can certify absence. It uses direct
 lex F4 by default. Set `strategy` to `SolveStrategy::GrevlexF4ThenFglm` for
 conversion. A positive-dimensional system can still return `Unknown`.
 
-The clock is cooperative. A matrix batch, substitution or root extraction can
-finish late. The solver discards late answers and charges the full elapsed time
-against the remaining budget. Use process supervision for a hard deadline.
+The clock is cooperative, and each route's share binds inside the route:
+propagation and the gated elimination poll it per step, F4 receives it as a
+cancel that it reads while normalising the input, seeding pairs and before
+each elimination, FGLM reads it at safe points and the root search per step.
+One unit of work can still finish late: the signature dispatch scan, a matrix
+elimination, an FGLM step or a root extraction. On the development read the
+worst overrun was 126 ms on a 1 ms wall and 387 ms mid-solve, both on the
+612-variable AIR chain, and under 30 ms off it
+([`1981-first-point.md`](../research/1981-first-point.md)). The solver discards
+late answers and charges the full elapsed time against the remaining budget.
+Use process supervision for a hard deadline.
 Peak memory is unmeasured. For a slice of vectors of generators, `solve_batch`
 returns reports in order with a fresh budget for each system.

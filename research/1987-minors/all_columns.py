@@ -14,6 +14,7 @@ from joint import coordinates, joint
 from ks_blocks import block, decrease, minor_table, MAX_CONSTANT_ROWS
 from minors import leads, matrix, order
 from multiples import combined_counts, combined_table, load, previous
+from upper import POINTS, screen
 
 
 def all_columns(binary, data, groups, *, active=None):
@@ -67,7 +68,7 @@ def histograms(binary, data, groups, *, active=None):
         yield blocks, table
 
 
-def coverage(binary, name, data, terms):
+def coverage(binary, name, data, terms, *, check_direct=False):
     """Count new witnesses below both full-degree thresholds."""
     k = data['k']
     drops = defaultdict(list)
@@ -79,7 +80,21 @@ def coverage(binary, name, data, terms):
         return (sum(e[k:]) < k + 2 and sum(e[:k]) < data['n'] - k + 2
                 and any(all(a <= b for a, b in zip(q, e)) for q in drops[i]))
 
-    return sum(map(len, drops.values())), combined_counts(previous(binary, name, data), matches)
+    def rows():
+        for i, cost, e, old in previous(binary, name, data):
+            if check_direct and (old or matches(i, e)) != ((i, tuple(e)) in terms):
+                raise ValueError('direct and divisibility witnesses disagree')
+            yield i, cost, e, old
+
+    return sum(map(len, drops.values())), combined_counts(rows(), matches)
+
+
+def certify_linear_bound(binary, name, data, terms):
+    """Compare constant witnesses with the upper bound including linear multiples."""
+    rows = screen(binary, data, 3, affine=True, point=POINTS[name])
+    for (i, _, e), (direct, divisible, _) in zip(data['zeros'], rows, strict=True):
+        if not (direct == divisible == ((i, tuple(e)) in terms)):
+            raise ValueError('linear bound differs from the constant pivot set')
 
 
 def report(binary):
@@ -91,7 +106,9 @@ def report(binary):
     for name in names:
         data = load(name)
         total, union, extra = all_columns(binary, data, 3)
-        dropped, counts = coverage(binary, name, data, union | extra)
+        if name == 'ks-m7-n7-k4-r4-s1':
+            certify_linear_bound(binary, name, data, union | extra)
+        dropped, counts = coverage(binary, name, data, union | extra, check_direct=True)
         print(f'\n## {name}\n')
         print(f'The local ranks sum to {total}. The union has {len(union)} pivots and '
               f'joint elimination adds {len(extra)}, giving rank {len(union | extra)}. '

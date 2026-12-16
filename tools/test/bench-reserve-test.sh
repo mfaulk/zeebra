@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Unit tests for tools/bench-reserve.sh, over a synthetic /sys and cgroup tree.
 #
-# The systemctl calls are not exercised: they are thin wrappers whose failure modes are systemd's.
-# What is tested is the arithmetic that decides which CPUs are fenced, and the reading of state that
-# decides whether a reservation is real — a status that reported "reserved" over an unfenced CCD
+# systemctl is replaced by fake scripts that record its calls. What is tested is the arithmetic
+# that decides which CPUs are fenced, which runners a reservation stops and restarts, and the
+# reading of state that decides whether a reservation is real — a status that reported "reserved" over an unfenced CCD
 # would publish contaminated figures as clean ones.
 set -uo pipefail
 
@@ -215,7 +215,81 @@ echo 0-11 >"$WB/cg/app.slice/cpuset.cpus.effective"
 br_status --quiet
 check_rc "whole box: an unenforced whole box is rc 2" 2 $?
 rm -f "$WB/state"
-unset ZEEBRA_BENCH_RESERVE_CGROUP ZEEBRA_BENCH_RESERVE_STATE ZEEBRA_BENCH_RESERVE_SYSTEMCTL
+
+# --- runners (#2225) -------------------------------------------------------
+
+# A reservation stops the idle runner units and release starts them again. systemctl is a script
+# that lists $RN/units, logs stop and start, and refuses to start a unit named in $RN/nostart.
+RN="$ROOT/rn"
+mkdir -p "$RN/proc/40" "$RN/proc/41" "$WB/cg/app.slice/github-runner-a-1.service" \
+  "$WB/cg/app.slice/github-runner-b-1.service/job" "$WB/cg/app.slice/github-runner-b-2.service"
+echo Runner.Listener >"$RN/proc/40/comm"
+echo Runner.Worker >"$RN/proc/41/comm"
+echo 40 >"$WB/cg/app.slice/github-runner-a-1.service/cgroup.procs"
+echo 41 >"$WB/cg/app.slice/github-runner-b-1.service/job/cgroup.procs"
+: >"$WB/cg/app.slice/github-runner-b-2.service/cgroup.procs"
+printf '%s\n' 'github-runner-a-1.service loaded active running A' 'github-runner-b-1.service loaded active running B' \
+  'github-runner-b-2.service loaded active running B' 'github-runner-gone.service loaded active running X' >"$RN/units"
+: >"$RN/nostart"
+cat >"$RN/systemctl" <<'FAKE'
+#!/bin/sh
+case "$2" in
+  list-units) cat "$RN_DIR/units" ;;
+  stop) echo "stop $3" >>"$RN_DIR/log" ;;
+  start) grep -qx "$3" "$RN_DIR/nostart" && exit 1; echo "start $3" >>"$RN_DIR/log" ;;
+  *) exec "$WB_DIR/systemctl" "$@" ;;
+esac
+FAKE
+chmod +x "$RN/systemctl"
+export RN_DIR="$RN" WB_DIR="$WB" ZEEBRA_CPU_CONTEXT_PROC="$RN/proc" ZEEBRA_BENCH_RESERVE_SYSTEMCTL="$RN/systemctl"
+
+# A unit with a Runner.Worker anywhere in its cgroup is busy; one with none is idle.
+br_runner_busy github-runner-b-1.service
+check_rc "runners: a Runner.Worker in a child cgroup is busy" 0 $?
+br_runner_busy github-runner-a-1.service
+check_rc "runners: a listener alone is idle" 1 $?
+# A unit whose cgroup cannot be found counts as busy, so nothing is stopped on a guess.
+br_runner_busy github-runner-gone.service
+check_rc "runners: an unfound cgroup is busy" 0 $?
+
+# Reserving stops the idle units only, records them, and names the paused count in the status.
+reserved="$(br_reserve 1 2>"$RN/err")"
+check "runners: only idle units are stopped" "stop github-runner-a-1.service stop github-runner-b-2.service" \
+  "$(paste -sd' ' "$RN/log")"
+check "runners: the stopped units are recorded" "github-runner-a-1.service github-runner-b-2.service" \
+  "$(paste -sd' ' "$WB/state.runners")"
+case "$reserved" in *" runners_paused=2") pass=$((pass + 1)) ;; *) fail=$((fail + 1)); echo "FAIL  status lacks runners_paused: $reserved" >&2 ;; esac
+case "$(cat "$RN/err")" in *"github-runner-b-1.service"*) pass=$((pass + 1)) ;; *) fail=$((fail + 1)); echo "FAIL  busy runner not named" >&2 ;; esac
+# Once the busy runner's job ends, pause-runners stops it too, and records each unit once.
+: >"$WB/cg/app.slice/github-runner-b-1.service/job/cgroup.procs"
+sed -i '/gone/d' "$RN/units"
+: >"$RN/log"
+br_main pause-runners 2>/dev/null
+check_rc "runners: pause-runners with none busy" 0 $?
+check "runners: a unit is recorded once" 3 "$(wc -l <"$WB/state.runners")"
+# A unit that will not start stays recorded after release, and the next release retries it.
+echo github-runner-b-2.service >"$RN/nostart"
+: >"$RN/log"
+br_release >/dev/null 2>&1
+check_rc "runners: release with a unit that will not start is rc 2" 2 $?
+check "runners: the failed unit stays recorded" "github-runner-b-2.service" "$(cat "$WB/state.runners")"
+br_status --quiet
+check_rc "runners: the CPUs are released all the same" 1 $?
+: >"$RN/nostart"
+br_release >/dev/null 2>&1
+check_rc "runners: a second release restarts it" 0 $?
+check "runners: and clears the record" absent "$([ -e "$WB/state.runners" ] && echo present || echo absent)"
+check "runners: every stopped unit was started" \
+  "start github-runner-a-1.service start github-runner-b-1.service start github-runner-b-2.service" "$(paste -sd' ' "$RN/log")"
+# pause-runners refuses without a reservation, and KEEP_RUNNERS leaves every runner running.
+br_main pause-runners 2>/dev/null
+check_rc "runners: pause-runners without a reservation is rc 2" 2 $?
+: >"$RN/log"
+ZEEBRA_BENCH_RESERVE_KEEP_RUNNERS=1 br_reserve 1 >/dev/null 2>&1
+check "runners: KEEP_RUNNERS stops nothing" "" "$(cat "$RN/log")"
+br_release >/dev/null 2>&1
+rm -f "$WB/state"
+unset ZEEBRA_BENCH_RESERVE_CGROUP ZEEBRA_BENCH_RESERVE_STATE ZEEBRA_BENCH_RESERVE_SYSTEMCTL ZEEBRA_CPU_CONTEXT_PROC
 
 # --- the root step it prints -----------------------------------------------
 

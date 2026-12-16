@@ -9,6 +9,7 @@
 #   tools/bench-reserve.sh run <owner> <cpulist> <command> [args...]
 #   tools/bench-reserve.sh lanes <cpulist>             the placements `run` may choose between
 #   tools/bench-reserve.sh release [--force]
+#   tools/bench-reserve.sh pause-runners | resume-runners
 #
 # Whole box (#1729). `reserve` with a CCD list refuses a plan that leaves nothing for anyone else,
 # so taking every CCD is its own mode. `reserve --whole-box` gives the bench slice every CPU and
@@ -34,7 +35,20 @@
 # benchmarks side by side share DRAM bandwidth, and #1107 has not cleared that for any figure.
 #
 # What a reservation does NOT fence: DRAM bandwidth and the Infinity Fabric, the package power
-# budget (boost clock, #827), and system.slice daemons, which this unprivileged script cannot move.
+# budget (boost clock, #827), system.slice (daemons and every Docker container), and login
+# sessions (`session-N.scope`, where an SSH shell and all it starts live), which belong to the
+# system manager and which this unprivileged script cannot move (#2225).
+#
+# Runners (#2225). Self-hosted Actions runners are user services in app.slice, so they are fenced,
+# but a job's `container:` runs under docker.service and is not. So `reserve` also stops every idle
+# `github-runner-*` user unit, and `release` starts them again. A runner in the middle of a job is
+# left alone: stopping it would cancel another repository's CI. The publication gate waits out its
+# Runner.Worker and containers, and `pause-runners` (which `bench-job` calls before each
+# publication attempt) stops it once it is idle. Each unit is written to `<state>.runners` before it
+# is stopped, and `release` starts what that file lists and keeps any unit that failed to start, so
+# a crash between the two, or a reservation released by `bench-job window sweep`, loses no runner.
+# Logout and reboot start them anyway: the units are enabled. ZEEBRA_BENCH_RESERVE_KEEP_RUNNERS=1
+# leaves the runners running.
 # Which subjects survive that is a calibration result — see docs/guide/benchmarking.md — not an
 # assumption. Reserve the CCDs a measurement's placement is defined on: M29 pins w workers to
 # CPUs 8..8+w-1, which is why the default is CCDs 1-2.
@@ -46,7 +60,8 @@
 #
 # Test seams (tools/test/bench-reserve-test.sh): ZEEBRA_BENCH_RESERVE_SYS relocates
 # /sys/devices/system/cpu, ZEEBRA_BENCH_RESERVE_CGROUP the user manager's cgroup,
-# ZEEBRA_BENCH_RESERVE_STATE the state file, and ZEEBRA_BENCH_RESERVE_SYSTEMCTL replaces systemctl.
+# ZEEBRA_BENCH_RESERVE_STATE the state file, ZEEBRA_BENCH_RESERVE_SYSTEMCTL replaces systemctl, and
+# ZEEBRA_CPU_CONTEXT_PROC relocates /proc for the Runner.Worker check.
 
 set -uo pipefail
 
@@ -55,6 +70,7 @@ set -uo pipefail
 
 BR_FENCED_SLICES="app.slice background.slice session.slice"
 BR_BENCH_SLICE="zbbench.slice"
+BR_RUNNER_UNITS="github-runner-*"
 
 br_sys() { printf '%s' "${ZEEBRA_BENCH_RESERVE_SYS:-/sys/devices/system/cpu}"; }
 br_cgroup() {
@@ -205,6 +221,21 @@ br_classify() { # <state-rest-or-empty> <app.slice-effective> <online>
   fi
 }
 
+# Whether a runner unit is running a job: a Runner.Worker anywhere in its cgroup. A unit whose
+# cgroup cannot be found is busy, so nothing is stopped on a guess.
+br_runner_busy() { # <unit>  ->  rc 0 busy, 1 idle
+  local d pid comm found=0
+  for d in "$(br_cgroup)"/*.slice/"$1"; do
+    [ -d "$d" ] || continue
+    found=1
+    for pid in $(cat "$d"/cgroup.procs "$d"/*/cgroup.procs "$d"/*/*/cgroup.procs 2>/dev/null); do
+      comm="$(ctx_read "$(ctx_proc)/$pid/comm")" || continue
+      [ "$comm" = Runner.Worker ] && return 0
+    done
+  done
+  [ "$found" -eq 0 ]
+}
+
 br_delegated() { # <cgroup.controllers>  ->  rc 0 cpuset delegated, 1 not, 2 unreadable
   local line
   line="$(ctx_read "$1")" || return 2
@@ -238,6 +269,54 @@ br_state_get() { # <key>  ->  value from the state file; rc 1 when there is no s
   sed -n "s/^$1=//p" "$f"
 }
 
+br_paused_file() { printf '%s.runners' "$(br_state)"; }
+
+br_runner_units() { # -> the active runner units, one per line
+  br_systemctl --user list-units "$BR_RUNNER_UNITS" --state=active --plain --no-legend --no-pager |
+    awk '$1 ~ /\.service$/ { print $1 }'
+}
+
+# Stop every idle runner, recording each before it is stopped. rc 0 when none is left running,
+# 1 when a busy one is, 2 when the units cannot be listed or one would not stop.
+br_pause_runners() {
+  [ "${ZEEBRA_BENCH_RESERVE_KEEP_RUNNERS:-}" = 1 ] && return 0
+  local units unit busy=() rc=0 file
+  file="$(br_paused_file)"
+  units="$(br_runner_units)" || { printf 'bench-reserve: cannot list the runner units\n' >&2; return 2; }
+  for unit in $units; do
+    if br_runner_busy "$unit"; then
+      busy+=("$unit")
+      continue
+    fi
+    grep -qxF "$unit" "$file" 2>/dev/null || printf '%s\n' "$unit" >>"$file" || return 2
+    br_systemctl --user stop "$unit" || rc=2
+  done
+  if [ "${#busy[@]}" -gt 0 ]; then
+    printf 'bench-reserve: %s runner(s) mid-job left running until idle: %s\n' "${#busy[@]}" "${busy[*]}" >&2
+    [ "$rc" -eq 0 ] && rc=1
+  fi
+  return "$rc"
+}
+
+# Start every runner the reservation stopped. A unit that fails to start stays listed for the
+# next `release`. rc 2 when one did.
+br_resume_runners() {
+  local file unit left=() rc=0
+  file="$(br_paused_file)"
+  [ -e "$file" ] || return 0
+  while IFS= read -r unit; do
+    [ -n "$unit" ] || continue
+    br_systemctl --user start "$unit" || { left+=("$unit"); rc=2; }
+  done <"$file"
+  if [ "${#left[@]}" -gt 0 ]; then
+    printf '%s\n' "${left[@]}" >"$file"
+    printf 'bench-reserve: could not restart %s; `release` again to retry\n' "${left[*]}" >&2
+  else
+    rm -f "$file"
+  fi
+  return "$rc"
+}
+
 br_status() { # [--quiet]
   local quiet="${1:-}" cg rest bench eff online verdict
   cg="$(br_cgroup)"
@@ -250,8 +329,11 @@ br_status() { # [--quiet]
   if [ "$quiet" != --quiet ]; then
     local mode
     mode="$(br_state_get mode 2>/dev/null || true)"
-    printf 'status=%s%s ccds=%s bench=%s rest=%s app.slice=%s\n' \
-      "$verdict" "${mode:+ mode=$mode}" "$(br_state_get ccds 2>/dev/null || true)" "${bench:--}" "${rest:--}" "$eff"
+    local paused
+    paused="$(grep -c . "$(br_paused_file)" 2>/dev/null)" || paused=0
+    printf 'status=%s%s ccds=%s bench=%s rest=%s app.slice=%s%s\n' \
+      "$verdict" "${mode:+ mode=$mode}" "$(br_state_get ccds 2>/dev/null || true)" "${bench:--}" "${rest:--}" "$eff" \
+      "$([ "$paused" -gt 0 ] && printf ' runners_paused=%s' "$paused")"
   fi
   case "$verdict" in
     reserved) return 0 ;;
@@ -288,6 +370,7 @@ br_reserve_whole_box() {
   br_apply "$bench" "$rest" || return 2
   printf 'mode=whole-box\nccds=all\nbench=%s\nrest=%s\nprior=%s\nat=%s\n' "$bench" "$rest" "$prior" \
     "$(date --iso-8601=seconds)" >"$(br_state)" || return 2
+  br_pause_runners
   br_status
 }
 
@@ -312,6 +395,7 @@ br_reserve() { # [ccds | --whole-box]
     # A wider reservation already covers this one: leave it standing, so a script's plain
     # `reserve` neither fails nor takes a second lane away from the runs on it.
     if [ "$current" != "$bench" ] && br_subset "$bench" "$current"; then
+      br_pause_runners
       br_status
       return $?
     fi
@@ -323,6 +407,7 @@ br_reserve() { # [ccds | --whole-box]
   br_apply "$bench" "$rest" || return 2
   printf 'ccds=%s\nbench=%s\nrest=%s\nat=%s\n' "${ccds// /,}" "$bench" "$rest" \
     "$(date --iso-8601=seconds)" >"$(br_state)" || return 2
+  br_pause_runners
   br_status
 }
 
@@ -348,6 +433,7 @@ br_release() { # [--force]
     br_systemctl --user set-property --runtime "$s" AllowedCPUs= || return 2
   done
   rm -f "$(br_state)"
+  br_resume_runners || return 2
   br_status
   [ $? -eq 1 ]
 }
@@ -392,7 +478,7 @@ br_pin() { # <command> [args...]  -- under benchlock, on the lane it granted
 }
 
 br_usage() {
-  sed -n '3,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
 }
 
 br_main() {
@@ -403,6 +489,12 @@ br_main() {
     reserve) br_reserve "$@" ;;
     release) br_release "$@" ;;
     status) br_status "$@" ;;
+    pause-runners)
+      # Only under a reservation: a pause with nothing to release it would outlive its purpose.
+      br_status --quiet || { printf 'bench-reserve: no verified reservation\n' >&2; return 2; }
+      br_pause_runners
+      ;;
+    resume-runners) br_resume_runners ;;
     run)
       [ "$#" -ge 3 ] || { br_usage; return 64; }
       br_run "$@"

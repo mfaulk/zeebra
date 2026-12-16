@@ -140,6 +140,22 @@ class PublicationCheckTest(unittest.TestCase):
         self.assertEqual(bc.publication_refusals(bad), [
             "load1 5.00 >= 4", "1 compiler process(es)", "other benchlock owner(s): zb-1"])
 
+    def test_containers_refuse_publication(self):
+        """A running container is foreign work: publication refuses to start beside one (#2225)."""
+        busy = snap(T0, {8: (0, 0)}, {}, containers=2, runner_workers=1)
+        self.assertEqual(bc.publication_refusals(busy),
+                         ["1 Runner.Worker process(es)", "2 container(s)"])
+
+    def test_containers_flag_a_publication_attempt(self):
+        """A container seen in either snapshot flags a publication attempt and not a dev one (#2225)."""
+        b, a = pair()
+        a["containers"] = 1
+        m = bc.attempt_metrics(b, a, own_cpu_s=10.0)
+        self.assertEqual(m["containers"], 1)
+        self.assertIn("1 container(s)", bc.attempt_verdict(m, "publication")["reasons"])
+        self.assertFalse(bc.attempt_verdict(m, "dev")["contaminated"])
+        self.assertEqual(bc.attempt_metrics(*pair(), own_cpu_s=10.0)["containers"], 0)
+
     def test_own_load_is_discounted_only_when_the_machine_is_measured_idle(self):
         """A load1 the job's own workers can explain refuses only if the CPUs were busy while it idled."""
         high = snap(T0, {8: (0, 0)}, {}, load1=20.0)
