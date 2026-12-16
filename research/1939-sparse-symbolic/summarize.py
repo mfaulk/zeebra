@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """#1939: per row and worker count, medians of the off and on arms and the median of the
 per-repetition off/on ratios (with their range), for the symbolic stage, the staged total and the
-unstaged call; and whether every reply agrees on the basis digest and the work counters.
+unstaged call; and whether every reply agrees on the basis digest, and every staged reply (the
+only ones that carry them) on the work counters.
 
     python3 summarize.py read.jsonl[.gz] > ratios.md
 """
@@ -23,7 +24,8 @@ for line in opener(path, "rt"):
         continue
     key = (run["row"], run["workers"])
     digests[key].add(reply["basis_sha256"])
-    counters[key].add(json.dumps(reply.get("counters"), sort_keys=True))
+    if run["staged"]:
+        counters[key].add(json.dumps(reply["counters"], sort_keys=True))
     rep = cells[key].setdefault(run["rep"], {})
     if run["staged"]:
         stages = reply["stages"]

@@ -683,6 +683,14 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             .is_some_and(super::sparse_symbolic::SparseTerms::usable)
     }
 
+    /// Whether the serial closure under `selection` runs on support lists: indexed, first
+    /// applicable, and no divmask probe to replay.
+    pub(crate) fn sparse_closure_serves(&self, selection: ReducerSelection) -> bool {
+        selection == ReducerSelection::FirstApplicable
+            && self.divmask.is_none()
+            && self.indexes_sparse_terms()
+    }
+
     fn refresh_sparse_terms(&mut self) {
         let Some(index) = self.sparse_terms.as_mut() else {
             return;
@@ -1386,11 +1394,10 @@ fn close_over_rows<const N: usize, F: FiniteField>(
 ) -> Result<Preprocessed<N>, RowBudgetExceeded> {
     // #1939: the same closure on support lists, when the basis indexes them.
     if reducer_order.is_none()
-        && selection == ReducerSelection::FirstApplicable
-        && basis.divmask.is_none()
         && cache.mode() == CacheMode::Off
+        && basis.sparse_closure_serves(selection)
     {
-        if let Some(index) = basis.sparse_terms.as_ref().filter(|index| index.usable()) {
+        if let Some(index) = basis.sparse_terms.as_ref() {
             match super::sparse_symbolic::close_over_rows(
                 basis, index, rows, covered, counts, max_rows,
             ) {
