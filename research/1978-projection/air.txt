@@ -1,0 +1,10 @@
+air chain 1 | plain | 1931.9 | 1.000 | point
+air chain 1 | blind | 1086.3 | 0.562 | point; eliminated 314, terms 130243 -> 0, transform 850.1 ms route Shipping(SparseCubic) -> Shipping(Linear)
+air chain 1 | gated-1 | 1094.6 | 0.567 | point; eliminated 314, terms 130243 -> 0, transform 859.4 ms route Shipping(SparseCubic) -> Shipping(Linear)
+air chain 1 | gated-1.25 | 1081.4 | 0.560 | point; eliminated 314, terms 130243 -> 0, transform 845.1 ms route Shipping(SparseCubic) -> Shipping(Linear)
+air chain 1 | gated-2 | 1085.2 | 0.562 | point; eliminated 314, terms 130243 -> 0, transform 855.0 ms route Shipping(SparseCubic) -> Shipping(Linear)
+air chain 2 | plain | 10408.2 | 1.000 | point
+air chain 2 | blind | 4103.5 | 0.394 | point; eliminated 612, terms 260455 -> 0, transform 3370.8 ms route Shipping(SparseCubic) -> Shipping(Linear)
+air chain 2 | gated-1 | 4273.7 | 0.411 | point; eliminated 612, terms 260455 -> 0, transform 3244.9 ms route Shipping(SparseCubic) -> Shipping(Linear)
+air chain 2 | gated-1.25 | 4120.4 | 0.396 | point; eliminated 612, terms 260455 -> 0, transform 3217.8 ms route Shipping(SparseCubic) -> Shipping(Linear)
+air chain 2 | gated-2 | 4107.6 | 0.395 | point; eliminated 612, terms 260455 -> 0, transform 3115.2 ms route Shipping(SparseCubic) -> Shipping(Linear)

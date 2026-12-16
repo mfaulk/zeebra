@@ -528,7 +528,9 @@ dense quadratics blind elimination made `solve_one` several times slower
 substitution's effect on the system's total term count, takes the smallest, and stops at the first
 whose bound exceeds `FillGate::max_growth` times the input's count (default `1.0`, so the system
 never grows). Bounds are recomputed after every step, so a generator that a substitution leaves
-affine, such as an equation whose other variables were pinned, is taken next.
+affine, such as an equation whose other variables were pinned, is taken next. Keep the default:
+at 1.25 one partial substitution made a planted GF(2) solve 17x slower, while 1.0 left those rows
+alone and still eliminated the whole AIR chain (`docs/research/1978-fill-gated-projection.md`).
 
 `transform::solve_one_projected` runs the gate, pins each eliminated variable to zero
 (`AffineElimination::pin`, which keeps the dimension `N` so no compile-time `M` is needed), solves
