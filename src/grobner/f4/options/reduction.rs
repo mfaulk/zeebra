@@ -1,6 +1,9 @@
 //! `F4Reduction`: how a batch is reduced, and by which engine.
 
-use crate::{grobner::f4::symbolic::CacheMode, linalg::echelon::Backend, MonomialOrder};
+use crate::{
+    grobner::f4::symbolic::CacheMode, linalg::echelon::Backend, FiniteField, MonomialOrder,
+    MultivariatePolynomial,
+};
 
 /// How the rows of a Macaulay matrix are eliminated.
 ///
@@ -626,6 +629,13 @@ pub struct F4Reduction {
     /// serves, it takes the batch from the parallel closure
     /// ([`F4Parallel::symbolic`](crate::grobner::F4Parallel)), which it outruns.
     pub sparse_symbolic: bool,
+
+    /// #997: on input [`admits_dense_quadratic`](Self::admits_dense_quadratic) admits, run
+    /// [`ReducerSelection::FewestTerms`] with [`BatchOrder::FaugereLachartre`] in place of this
+    /// group's reducer selection and batch order. Every other input keeps them. The basis is the
+    /// same either way. Off at every preset: the pinned read is outstanding
+    /// (`docs/research/997-dense-quadratic-fewest-fl.md`).
+    pub dense_quadratic_fewest_fl: bool,
 }
 
 impl F4Reduction {
@@ -659,6 +669,7 @@ impl F4Reduction {
             ordered_row_insert: false,
             indexed_term_sort: false,
             sparse_symbolic: false,
+            dense_quadratic_fewest_fl: false,
         }
     }
 
@@ -683,6 +694,68 @@ impl F4Reduction {
 }
 
 impl F4Reduction {
+    /// #997: the least share (numerator, denominator) of the monomials of degree at most two in
+    /// the appearing variables, one set per generator, that the generators' terms must fill for
+    /// [`admits_dense_quadratic`](Self::admits_dense_quadratic). MQ10's terms fill 0.147 and planted
+    /// MQ's 0.04-0.09 (`docs/research/997-dense-quadratic-fewest-fl.md` §1a).
+    pub const DENSE_QUADRATIC_MIN_SHARE: (u64, u64) = (1, 10);
+
+    /// Whether [`dense_quadratic_fewest_fl`](Self::dense_quadratic_fewest_fl) applies: the order
+    /// is grevlex, every nonzero generator has total degree exactly two, there are at least as
+    /// many nonzero generators as appearing variables, and the terms fill at least
+    /// [`DENSE_QUADRATIC_MIN_SHARE`](Self::DENSE_QUADRATIC_MIN_SHARE) of the monomials of degree at
+    /// most two. One pass over the terms.
+    ///
+    /// MQ-shaped input passes. Cyclic, Eco and Noon (degree past two), Katsura (a linear
+    /// generator) and planted MQ (sparse) do not.
+    pub fn admits_dense_quadratic<const N: usize, F: FiniteField>(
+        generators: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+    ) -> bool {
+        if order != MonomialOrder::GradedReverseLexicographic {
+            return false;
+        }
+        let mut appears = [false; N];
+        let (mut nonzero, mut terms) = (0u64, 0u64);
+        for generator in generators.iter().filter(|g| !g.is_zero()) {
+            nonzero += 1;
+            let mut degree = 0;
+            for monomial in generator.terms().keys() {
+                terms += 1;
+                degree = degree.max(monomial.degree());
+                for (seen, &exponent) in appears.iter_mut().zip(monomial.exponents()) {
+                    *seen |= exponent > 0;
+                }
+            }
+            if degree != 2 {
+                return false;
+            }
+        }
+        let variables = appears.iter().filter(|&&seen| seen).count() as u64;
+        // C(v + 2, 2): the monomials of degree at most two in `v` variables.
+        let capacity = nonzero * ((variables + 2) * (variables + 1) / 2);
+        let (numerator, denominator) = Self::DENSE_QUADRATIC_MIN_SHARE;
+        nonzero > 0 && nonzero >= variables && terms * denominator >= capacity * numerator
+    }
+
+    /// This group with [`dense_quadratic_fewest_fl`](Self::dense_quadratic_fewest_fl) resolved
+    /// against the input.
+    pub(crate) fn resolved_for<const N: usize, F: FiniteField>(
+        &self,
+        generators: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+    ) -> Self {
+        if self.dense_quadratic_fewest_fl && Self::admits_dense_quadratic(generators, order) {
+            Self {
+                reducer_selection: ReducerSelection::FewestTerms,
+                batch_order: BatchOrder::FaugereLachartre,
+                ..*self
+            }
+        } else {
+            *self
+        }
+    }
+
     /// [`recommended`](Self::recommended) with [`GradedEngine::Conventional`]: conventional F4
     /// under every order, whatever engine `recommended` selects.
     pub fn conventional() -> Self {

@@ -169,6 +169,7 @@ mod agreement;
 mod certification;
 mod criteria;
 mod degrees;
+mod dense_quadratic;
 mod hilbert;
 mod interreduction;
 mod limits;

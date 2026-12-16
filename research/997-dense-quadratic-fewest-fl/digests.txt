@@ -1,0 +1,9 @@
+mq-random-11-s1 grevlex | f4 complete 1d70b2059832cb4b 37.77 | mq-fewest-fl complete 1d70b2059832cb4b 34.94
+mq-random-11-s2 grevlex | f4 complete c50eb84eae9ce809 18.37 | mq-fewest-fl complete c50eb84eae9ce809 15.58
+mq-full-11-s1 grevlex | f4 complete fc620ace990ddbb1 7.76 | mq-fewest-fl complete fc620ace990ddbb1 7.6
+katsura-11 grevlex | f4 complete 9906d99eff56d054 2.03 | mq-fewest-fl complete 9906d99eff56d054 2.03
+eco-10 grevlex | f4 complete 5fe7d44dddc932f4 0.09 | mq-fewest-fl complete 5fe7d44dddc932f4 0.09
+noon-8 grevlex | f4 complete fc4293e91b365bd9 0.83 | mq-fewest-fl complete fc4293e91b365bd9 0.83
+reimer-6 grevlex | f4 complete 24dad9b1106eefc4 0.07 | mq-fewest-fl complete 24dad9b1106eefc4 0.07
+mq-random-10-s1 lex | f4 stopped - 0.45 | mq-fewest-fl stopped - 0.42
+katsura-10 grlex | f4 complete ba3f057544bc7d05 0.63 | mq-fewest-fl complete ba3f057544bc7d05 0.64

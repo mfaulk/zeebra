@@ -4,13 +4,14 @@
 //! used only public API that F0 (`31e334bd`) already had; the M34 engines need Z0.
 //!
 //! cargo run --release --example m33_qualify -- --field FIELD --name ROW [--order grevlex|grlex|lex]
-//!     [--engine entry|f4|cap16|adaptive|fewest-fl|sig] [--workers N] [--wall-s S] [--repeat K]
+//!     [--engine entry|f4|cap16|adaptive|fewest-fl|mq-fewest-fl|sig] [--workers N] [--wall-s S] [--repeat K]
 //!     [--sample-threads] [--input-only] [--measure-stages] [--quotient-cap N]
 //!
 //! `entry` is `f4_signature_reported` (the dispatch), `f4` the shipping default. The #1011 arms:
 //! `cap16` is `f4` with `max_pairs_per_batch = Some(16)`, `adaptive` is `f4` under
 //! `GradedEngine::Adaptive`, `fewest-fl` is `f4` with `ReducerSelection::FewestTerms` and
-//! `BatchOrder::FaugereLachartre` (#997), and `sig` is the forced signature engine
+//! `BatchOrder::FaugereLachartre` (#997), `mq-fewest-fl` is `f4` with #997's conditional
+//! `dense_quadratic_fewest_fl`, which runs that pair only where its rule admits the input, and `sig` is the forced signature engine
 //! (`sig_f4_reported`, `--features research-sigf4` only). A typed refusal or
 //! budget stop is a normal exit with `status` "refused" or "stopped" and the error's `Debug` text.
 //! `basis_m33` normalizes each element by its grevlex leading coefficient, as `basis_digest.py`
@@ -147,7 +148,15 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     Ok(a)
 }
 
-const ENGINES: [&str; 6] = ["entry", "f4", "cap16", "adaptive", "fewest-fl", "sig"];
+const ENGINES: [&str; 7] = [
+    "entry",
+    "f4",
+    "cap16",
+    "adaptive",
+    "fewest-fl",
+    "mq-fewest-fl",
+    "sig",
+];
 
 /// The forced signature engine's options for a `workers`-worker arm, as the dispatch builds them for
 /// its own team (`sigf4/dispatch.rs`, `signature_options`): the cascade runs on the team when it has
@@ -483,6 +492,9 @@ fn options(args: &Args) -> F4Options {
                 reducer_selection: ReducerSelection::FewestTerms,
                 ..options.reduction
             };
+        }),
+        "mq-fewest-fl" => shared.configured(|options| {
+            options.reduction.dense_quadratic_fewest_fl = true;
         }),
         _ => shared,
     }
@@ -943,6 +955,12 @@ mod tests {
                     reducer_selection: ReducerSelection::FewestTerms,
                     ..base.reduction
                 };
+            })
+        );
+        assert_eq!(
+            options(&args("mq-fewest-fl").unwrap()),
+            (base.clone()).configured(|options| {
+                options.reduction.dense_quadratic_fewest_fl = true;
             })
         );
         assert_eq!(
