@@ -14,6 +14,7 @@ use crate::{
     grobner::{
         f4::{macaulay::MacaulayMatrix, symbolic::MonicBasis, BatchObserver},
         pairs::CriticalPair,
+        sigf4::{SignatureBatch, SignatureBatchObserver},
     },
     FiniteField, Monomial,
 };
@@ -42,6 +43,9 @@ pub struct BatchShape {
     pub nonzeros: usize,
     /// Entries live at elimination's peak; at least `nonzeros` once fill-in is known.
     pub peak_nonzeros: usize,
+    /// Entry capacity the rows hold at that peak, which a row grown by pushing leaves above its
+    /// length; at least `peak_nonzeros`.
+    pub peak_capacity: usize,
     /// `size_of::<F>()`.
     pub coefficient_bytes: usize,
     /// Bytes of a stored column index: 8 for `usize`, 4 for a `u32` identifier.
@@ -69,6 +73,7 @@ impl BatchShape {
             columns,
             nonzeros,
             peak_nonzeros: nonzeros,
+            peak_capacity: nonzeros,
             coefficient_bytes: 8,
             index_bytes: size_of::<usize>(),
             monomial_bytes: 128,
@@ -97,8 +102,17 @@ impl BatchShape {
     }
 
     /// Entries live at elimination's peak, never below the built count.
+    /// Capacity is reset to the peak: rows built at their exact length.
     pub fn with_fill(mut self, peak_nonzeros: usize) -> Self {
         self.peak_nonzeros = peak_nonzeros.max(self.nonzeros);
+        self.peak_capacity = self.peak_nonzeros;
+        self
+    }
+
+    /// Price the peak's rows at twice their length, the bound a `Vec` grown by doubling stays
+    /// under. Use it for an elimination that rewrites rows in place by pushing.
+    pub fn with_doubling_slack(mut self) -> Self {
+        self.peak_capacity = self.peak_nonzeros.saturating_mul(2);
         self
     }
 
@@ -165,7 +179,7 @@ impl BatchShape {
 pub enum Component {
     /// The entries the matrix is built with.
     InputEntries,
-    /// Entries fill-in adds by elimination's peak.
+    /// Entry capacity fill-in adds by elimination's peak, slack included.
     FillEntries,
     /// Per row: its `Vec` header, its multiplier and basis index held twice, and its leading
     /// monomial, as `resource_policy.rs` prices a conventional row.
@@ -227,7 +241,10 @@ impl Component {
                 InputEntries | RowHeaders | ColumnMetadata | RetainedLive
             ),
             (_, Phase::Elimination) => {
-                matches!(self, InputEntries | FillEntries | RowHeaders | WorkerScratch)
+                matches!(
+                    self,
+                    InputEntries | FillEntries | RowHeaders | WorkerScratch
+                )
             }
             (_, Phase::Extraction) => self != RetainedCapacity,
         }
@@ -392,13 +409,16 @@ fn price(shape: &BatchShape, component: Component) -> Option<usize> {
         Component::FillEntries => match shape.storage {
             Storage::Sparse => shape
                 .peak_nonzeros
+                .max(shape.peak_capacity)
                 .saturating_sub(shape.nonzeros)
                 .checked_mul(shape.entry_bytes()),
             Storage::Dense => Some(0),
         },
         Component::RowHeaders => {
             let origin = monomial.checked_add(16)?.checked_mul(2)?;
-            let row = origin.checked_add(monomial)?.checked_add(VEC_HEADER_BYTES)?;
+            let row = origin
+                .checked_add(monomial)?
+                .checked_add(VEC_HEADER_BYTES)?;
             shape.rows.checked_mul(row)
         }
         Component::ColumnMetadata => shape
@@ -501,12 +521,24 @@ impl<'h, H: LiveHeap> PhaseRecorder<'h, H> {
     }
 
     /// Run `work` as one window of `phase`, outside any F4 run.
-    pub fn span<T>(&mut self, phase: Phase, shape: Option<BatchShape>, work: impl FnOnce() -> T) -> T {
+    pub fn span<T>(
+        &mut self,
+        phase: Phase,
+        shape: Option<BatchShape>,
+        work: impl FnOnce() -> T,
+    ) -> T {
         self.batches += 1;
         self.open(phase, 0, shape);
         let value = work();
         self.close();
         value
+    }
+
+    /// Open the first window of a signature-engine run, before passing the recorder to
+    /// [`sig_f4_observed`](crate::grobner::sig_f4_observed).
+    pub fn begin(&mut self) {
+        self.batches += 1;
+        self.open(Phase::Elimination, 0, None);
     }
 
     /// Close the open window and return every record in order.
@@ -530,6 +562,23 @@ impl<const N: usize, F: FiniteField, H: LiveHeap> BatchObserver<N, F> for PhaseR
             record.shape = Some(shape);
         }
         self.open(Phase::Elimination, degree, Some(shape));
+    }
+}
+
+/// The signature engine reports once per completed round, so each window is a whole round
+/// (bookkeeping, symbolic work and elimination) and is recorded as [`Phase::Elimination`]. Its
+/// shape takes the engine's rows, columns and entries at the default widths; set the widths
+/// before forecasting from it.
+impl<H: LiveHeap> SignatureBatchObserver for PhaseRecorder<'_, H> {
+    fn should_stop(&mut self, batch: &SignatureBatch) -> bool {
+        let entries = usize::try_from(batch.matrix_entries).unwrap_or(usize::MAX);
+        if let Some(record) = self.open.as_mut() {
+            record.degree = batch.degree;
+            record.shape = Some(BatchShape::sparse(batch.rows, batch.columns, entries));
+        }
+        self.batches += 1;
+        self.open(Phase::Elimination, 0, None);
+        false
     }
 }
 
@@ -577,6 +626,18 @@ mod tests {
         assert_eq!(forecast.peak_growth(), forecast.peak_bytes());
     }
 
+    /// Doubling slack prices the peak's rows at twice their length, and a later fill resets it.
+    #[test]
+    fn test_doubling_slack_prices_grown_capacity() {
+        let shape = BatchShape::sparse(10, 10, 20)
+            .with_fill(50)
+            .with_doubling_slack();
+        let forecast = shape.forecast().unwrap();
+        assert_eq!(forecast.bytes(Component::FillEntries), (100 - 20) * 16);
+        let reset = shape.with_fill(60).forecast().unwrap();
+        assert_eq!(reset.bytes(Component::FillEntries), (60 - 20) * 16);
+    }
+
     /// A dense matrix costs `rows * columns` cells whatever its fill.
     #[test]
     fn test_dense_storage_prices_every_cell_and_no_fill() {
@@ -592,7 +653,9 @@ mod tests {
     /// A shape whose entries overflow `usize` is an error naming the component, not a wrap.
     #[test]
     fn test_overflowing_entries_are_an_error() {
-        let error = BatchShape::sparse(1, 1, usize::MAX / 8).forecast().unwrap_err();
+        let error = BatchShape::sparse(1, 1, usize::MAX / 8)
+            .forecast()
+            .unwrap_err();
         assert_eq!(error.component, Component::InputEntries);
         let dense = BatchShape::dense(usize::MAX / 2, 4).forecast().unwrap_err();
         assert_eq!(dense.component, Component::InputEntries);
@@ -627,7 +690,10 @@ mod tests {
             .unwrap();
         assert_eq!(forecast.peak_bytes(), 1_000);
         assert_eq!(forecast.verdict(1_000), LimitVerdict::Fits { headroom: 0 });
-        assert_eq!(forecast.verdict(1_500), LimitVerdict::Fits { headroom: 500 });
+        assert_eq!(
+            forecast.verdict(1_500),
+            LimitVerdict::Fits { headroom: 500 }
+        );
         assert_eq!(forecast.verdict(999), LimitVerdict::Exceeds { by: 1 });
         assert_eq!(forecast.verdict(0), LimitVerdict::Exceeds { by: 1_000 });
     }

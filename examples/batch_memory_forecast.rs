@@ -62,8 +62,12 @@ fn run<const N: usize, F: FiniteField>(
         };
     }
     let mut recorder = PhaseRecorder::new(&Heap);
-    let (basis, statistics) =
-        f4_observed_reported(system, MonomialOrder::Grevlex, &options, &mut recorder);
+    let (basis, statistics) = f4_observed_reported(
+        system,
+        MonomialOrder::GradedReverseLexicographic,
+        &options,
+        &mut recorder,
+    );
     let windows = recorder.finish();
     assert!(basis.is_ok(), "{name}: {:?}", basis.err());
 
@@ -109,10 +113,55 @@ fn run<const N: usize, F: FiniteField>(
     }
     summary("construction", &construction);
     summary("elimination", &elimination);
+    summary(
+        "batch peak (live heap)",
+        &batch_peaks(&windows, &statistics_fill(&statistics, &windows), workers),
+    );
     println!(
         "\nProcess peak RSS {} MiB (VmHWM; includes the allocator, the binary and every phase).",
         peak_resident_bytes().map_or("-".into(), |bytes| (bytes >> 20).to_string())
     );
+}
+
+/// Each window's peak entries from the run's per-degree statistics, where a degree had one batch.
+fn statistics_fill(
+    statistics: &zeebra::grobner::F4Statistics,
+    windows: &[PhaseRecord],
+) -> Vec<usize> {
+    windows
+        .iter()
+        .map(|record| {
+            let built = record.shape.map_or(0, |shape| shape.nonzeros);
+            statistics
+                .degrees
+                .get(record.degree)
+                .filter(|degree| degree.batches == 1)
+                .map_or(built, |degree| degree.peak_live_nonzeros)
+        })
+        .collect()
+}
+
+/// Forecast and measured whole-batch peaks: what was live when the batch opened plus the
+/// forecast's peak growth, against the higher peak of the batch's two windows.
+fn batch_peaks(windows: &[PhaseRecord], fill: &[usize], workers: usize) -> Vec<f64> {
+    let mut ratios = Vec::new();
+    for (index, pair) in windows.windows(2).enumerate() {
+        let (built, reduced) = (&pair[0], &pair[1]);
+        if built.phase != Phase::Construction || reduced.batch != built.batch {
+            continue;
+        }
+        let Some(shape) = built.shape else { continue };
+        let shape = shape
+            .with_fill(fill[index])
+            .with_workers(workers, shape.scratch_bytes_per_worker)
+            .with_retained(built.live_at_start, 0);
+        let forecast = shape.forecast().expect("fixture forecasts fit usize");
+        let measured = built.peak_live.max(reduced.peak_live);
+        if measured - built.live_at_start >= 64 << 10 {
+            ratios.push(forecast.peak_bytes() as f64 / measured as f64);
+        }
+    }
+    ratios
 }
 
 fn row(record: &PhaseRecord, shape: &BatchShape, predicted: usize, measured: usize) {
