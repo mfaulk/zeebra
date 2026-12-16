@@ -33,15 +33,25 @@ def extract(a):
     records = []
     for job_dir in a.job_dirs:
         manifest = json.loads((job_dir / 'manifest.json').read_text())
-        for text in (job_dir / 'journal' / 'journal.jsonl').read_text().splitlines():
-            line = json.loads(text)
+        lines = [json.loads(t) for t in (job_dir / 'journal' / 'journal.jsonl').read_text().splitlines()]
+        # The session verdict's clock rule flags attempts the per-attempt record does not (#996).
+        session = {}
+        for line in lines:
+            if line.get('kind') == 'stop':
+                session = ((line.get('values') or {}).get('contamination') or {}).get('flagged') or session
+        tries = collections.Counter()
+        for line in lines:
             if line.get('kind') != 'exit':
                 continue
+            attempt_id = f"{job_dir.name}:{line['index']}:{tries[line['index']]}"
+            tries[line['index']] += 1
             name = line['cell']['arm']
             line = copy.deepcopy(line)
             line['cell']['arm'] = f'zeebra-{name}'
             record = z0.attempt(job_dir, manifest['context'].get('job'), line)
-            records.append(dict(record, arm=name))
+            if attempt_id in session:
+                record.update(flagged=True, reasons=session[attempt_id])
+            records.append(dict(record, arm=name, attempt=attempt_id))
     with gzip.open(a.out, 'wt') as f:
         for r in records:
             f.write(json.dumps(r, sort_keys=True) + '\n')
