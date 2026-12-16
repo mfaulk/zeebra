@@ -92,20 +92,37 @@ pub(crate) fn sort_terms_descending<const N: usize, F>(
     terms.sort_by(|a, b| order.cmp(&b.0, &a.0));
 }
 
-/// #1941: [`sort_terms_descending`] that, under a graded order, sums each term's degree once and
-/// sorts `(degree, position)` keys on the degree and then the order's equal-degree tie-break,
-/// permuting the terms once. The comparator sort sums both operands' `N` exponents on every
-/// comparison and swaps `4N`-byte terms. The same total order, so the same result; any other
-/// order takes the comparator sort. The monomials must be distinct.
+/// #1941: [`sort_terms_descending`] that, under a graded order and at
+/// [`INDEXED_MIN_VARIABLES`] or more variables, sums each term's degree once and sorts
+/// `(degree, position)` keys on the degree and then the order's equal-degree tie-break, permuting
+/// the terms once. The comparator sort sums both operands' `N` exponents on every comparison and
+/// swaps `4N`-byte terms. The same total order, so the same result; any other order or a
+/// narrower ring takes the comparator sort. The monomials must be distinct.
 pub(crate) fn sort_terms_descending_indexed<const N: usize, F>(
     terms: &mut [(Monomial<N>, F)],
     order: MonomialOrder,
 ) {
+    if N < INDEXED_MIN_VARIABLES || !sort_terms_descending_keyed(terms, order) {
+        sort_terms_descending(terms, order);
+    }
+}
+
+/// The narrowest ring at which [`sort_terms_descending_indexed`] and
+/// [`largest_monomial_indexed`] take their keyed forms. At three variables the keyed sort only
+/// breaks even with the comparator sort (`docs/research/1941-indexed-term-sort.md` §2).
+pub(crate) const INDEXED_MIN_VARIABLES: usize = 4;
+
+/// The keyed sort itself, at any width; `false`, with `terms` untouched, under an order that is
+/// not graded.
+fn sort_terms_descending_keyed<const N: usize, F>(
+    terms: &mut [(Monomial<N>, F)],
+    order: MonomialOrder,
+) -> bool {
     let Some(tie) = equal_degree_tie::<N>(order) else {
-        return sort_terms_descending(terms, order);
+        return false;
     };
     if terms.len() < 2 {
-        return;
+        return true;
     }
     assert!(u32::try_from(terms.len()).is_ok(), "too many terms to sort");
     let mut keys: Vec<(u64, u32)> = terms
@@ -119,6 +136,36 @@ pub(crate) fn sort_terms_descending_indexed<const N: usize, F>(
     });
     let mut source: Vec<u32> = keys.into_iter().map(|(_, index)| index).collect();
     permute(terms, &mut source);
+    true
+}
+
+/// The largest of `monomials` under `order`, `None` if there are none. Under a graded order and
+/// at [`INDEXED_MIN_VARIABLES`] or more variables each monomial's degree is summed once, rather
+/// than both operands' on every comparison (#1941).
+pub(crate) fn largest_monomial_indexed<'a, const N: usize>(
+    monomials: impl IntoIterator<Item = &'a Monomial<N>>,
+    order: MonomialOrder,
+) -> Option<&'a Monomial<N>> {
+    match equal_degree_tie::<N>(order) {
+        Some(tie) if N >= INDEXED_MIN_VARIABLES => largest_monomial_keyed(monomials, tie),
+        _ => monomials.into_iter().max_by(|a, b| order.cmp(a, b)),
+    }
+}
+
+fn largest_monomial_keyed<'a, const N: usize>(
+    monomials: impl IntoIterator<Item = &'a Monomial<N>>,
+    tie: fn(&Monomial<N>, &Monomial<N>) -> std::cmp::Ordering,
+) -> Option<&'a Monomial<N>> {
+    let mut monomials = monomials.into_iter();
+    let first = monomials.next()?;
+    let mut best = (first.degree(), first);
+    for monomial in monomials {
+        let degree = monomial.degree();
+        if degree > best.0 || (degree == best.0 && tie(monomial, best.1).is_gt()) {
+            best = (degree, monomial);
+        }
+    }
+    Some(best.1)
 }
 
 /// How a graded order compares two monomials of equal degree, `None` under any other order.
@@ -265,6 +312,60 @@ mod tests {
             }
         }
         let mut rng = StdRng::seed_from_u64(1941);
+        for order in ORDERS {
+            check::<3>(&mut rng, order);
+            check::<40>(&mut rng, order);
+        }
+    }
+
+    /// #1941: below the width gate the keyed sort still orders terms as the comparator sort
+    /// does, so the gate changes speed only, and it declines lex with the terms untouched.
+    #[test]
+    fn test_the_keyed_term_sort_matches_the_comparator_sort_below_the_gate() {
+        let mut rng = StdRng::seed_from_u64(19411);
+        for order in ORDERS {
+            for len in [0, 1, 2, 30, 120] {
+                let terms: Vec<(Monomial<3>, u64)> = distinct(sample(&mut rng, len))
+                    .into_iter()
+                    .zip(0..)
+                    .collect();
+                let mut expected = terms.clone();
+                sort_terms_descending(&mut expected, order);
+                let mut keyed = terms.clone();
+                let took = sort_terms_descending_keyed(&mut keyed, order);
+                assert_eq!(took, order != MonomialOrder::Lexicographic);
+                assert_eq!(
+                    keyed,
+                    if took { expected } else { terms },
+                    "{}",
+                    order.name()
+                );
+            }
+        }
+    }
+
+    /// #1941: the indexed leading-monomial scan, and its keyed form below the gate, find the
+    /// comparator's maximum at 3 and 40 variables under every order, and nothing in an empty set.
+    #[test]
+    fn test_the_indexed_largest_monomial_matches_the_comparator() {
+        fn check<const N: usize>(rng: &mut StdRng, order: MonomialOrder) {
+            for len in [1, 2, 9, 200] {
+                let mut monomials: Vec<Monomial<N>> = (0..len)
+                    .map(|_| Monomial::new(&[0; N].map(|_: u32| rng.gen_range(0..6) / 4)))
+                    .collect();
+                let mut seen = std::collections::HashSet::new();
+                monomials.retain(|m| seen.insert(*m));
+                let expected = monomials.iter().max_by(|a, b| order.cmp(a, b)).unwrap();
+                let got = largest_monomial_indexed(monomials.iter(), order).unwrap();
+                assert_eq!(got, expected, "{N}, {len} monomials, {}", order.name());
+                if let Some(tie) = equal_degree_tie::<N>(order) {
+                    let keyed = largest_monomial_keyed(monomials.iter(), tie).unwrap();
+                    assert_eq!(keyed, expected, "{N}, {len} monomials, {}", order.name());
+                }
+            }
+            assert!(largest_monomial_indexed(std::iter::empty::<&Monomial<N>>(), order).is_none());
+        }
+        let mut rng = StdRng::seed_from_u64(19410);
         for order in ORDERS {
             check::<3>(&mut rng, order);
             check::<40>(&mut rng, order);

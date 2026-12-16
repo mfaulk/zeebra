@@ -178,8 +178,9 @@
 //! `pairs_ns`, `criteria_ns`, `extraction_ns`, `update_ns`, `setup_ns` and `other_ns`. On
 //! conventional F4 (#1935) the named stages are all of `stages`, `setup_ns` is the work before the
 //! first batch, and `counters` carries the pair update's counts; `pairs_team_ns`, the part
-//! of the pair loop that ran on a team; and `elimination_setup_ns` and `elimination_settle_ns`, the
-//! calling thread's two parts of `elimination_ns`.
+//! of the pair loop that ran on a team; `elimination_setup_ns` and `elimination_settle_ns`, the
+//! calling thread's two parts of `elimination_ns`; and `setup_sort_ns`, the generators' term sorts
+//! inside `setup_ns` (#1941).
 //!
 //! `--divmask` (#1937) sets `F4Diagnostics::measure_divmask` and adds `divmask` on conventional F4:
 //! the divisor queries and scan steps, the negative tests, and how many of those the calibrated
@@ -3003,6 +3004,7 @@ mod tests {
             extraction: ms(4),
             update: ms(5),
             setup: ms(1),
+            setup_sort: ms(1),
             pairs_team: ms(2),
             elimination_setup: ms(30),
             elimination_settle: ms(40),
@@ -3024,6 +3026,7 @@ mod tests {
         assert_eq!(int("pairs_team_ns"), 2_000_000);
         assert_eq!(int("elimination_setup_ns"), 30_000_000);
         assert_eq!(int("elimination_settle_ns"), 40_000_000);
+        assert_eq!(int("setup_sort_ns"), 1_000_000);
     }
 
     /// #1907: a forced `sig` attempt's `--stages` reply splits its remainder, at one worker and on
