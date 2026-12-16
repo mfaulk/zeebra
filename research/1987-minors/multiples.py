@@ -1,4 +1,4 @@
-"""Degree-bounded affine cofactor spans on GF(31) KS traces."""
+"""Degree-bounded cofactor spans on GF(31) traces."""
 from collections import Counter, defaultdict
 import gzip
 from itertools import combinations, combinations_with_replacement
@@ -20,9 +20,9 @@ HERE = Path(__file__).resolve().parent
 
 
 def multiples(binary, a, y, lm, degree, *, coordinates=None):
-    """Pivots after multiplying by all opposite-block monomials up to degree."""
+    """Use exact-degree multipliers, including homogenizer powers on affine inputs."""
     d, m, t = a.shape
-    assert t == len(y) + 1 and degree >= 0
+    assert t in (len(y), len(y) + 1) and degree >= 0
     height = comb(m, d+1) * comb(t+degree-1, degree)
     if not 0 < height <= 32000:
         raise ValueError('outside pivot helper row limit')
@@ -33,7 +33,7 @@ def multiples(binary, a, y, lm, degree, *, coordinates=None):
     rows, powers, values = determinants(a)
     subsets = list(combinations(range(m), d+1))
     factors = list(combinations_with_replacement(range(t), degree))
-    # Pad each multiplier with the homogenizing variable. Distinct
+    # On affine inputs pad each multiplier with the homogenizing variable. Distinct
     # factorizations of a power contribute to the same module column.
     products = defaultdict(list)
     for j, factor in enumerate(factors):
@@ -73,12 +73,12 @@ def multiples(binary, a, y, lm, degree, *, coordinates=None):
     return {terms[i] for i in pivots_at}
 
 
-def span(binary, data, left, ceiling):
+def span(binary, data, left, ceiling, *, affine=True):
     """Map shifted leads to the earliest nominal degree witnessing them."""
     if data.get('field', 'gf31') != 'gf31':
         raise ValueError('expected GF(31)')
     lm = leads(data['system'])
-    a, y = matrix(data, left, True, homogenize=True)
+    a, y = matrix(data, left, affine, homogenize=affine)
     d = len(a)
     x = sorted(set(range(data['n'])) - set(y))
     found = {}
