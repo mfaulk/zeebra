@@ -14,6 +14,9 @@ from multiples import load, span
 from report import pct
 
 
+MAX_ROWS = 41_000
+MAX_BYTES = 1_700_000_000
+
 # Ordinary coordinates in trace order. Each point is checked against
 # the original input equations before it contributes any constraints.
 POINTS = {
@@ -42,7 +45,6 @@ def possible(binary, a, lm, k, h, targets, table, evaluation=None):
     """Test kernel leads in one y histogram by ascending column elimination."""
     d, m, t = a.shape
     groups = len(h)
-    powers = {p: j for j, p in enumerate(choices(h, t, True))}
     terms = {}
     for g, count in enumerate(h):
         if not count:
@@ -58,8 +60,13 @@ def possible(binary, a, lm, k, h, targets, table, evaluation=None):
     key = lambda term: (order(term[1]), term[0])
     last = max(map(key, targets))
     ordered = sorted((term for term in terms if key(term) <= last), key=key)
+    # A row untouched through the last query is zero on this prefix.
+    # Index only the output powers reached by a retained column.
+    used = {insert(terms[term], v, groups) for term in ordered
+            for v in range(term[0] % groups, t, groups)}
+    powers = {p: j for j, p in enumerate(sorted(used))}
     height = d * len(powers) + (m if evaluation is not None else 0)
-    if height > 32000 or height * len(ordered) > 1_400_000_000:
+    if height > MAX_ROWS or height * len(ordered) > MAX_BYTES:
         raise ValueError('outside kernel block budget')
     with tempfile.TemporaryFile() as stream:
         args = [binary, str(height)]
@@ -84,12 +91,13 @@ def possible(binary, a, lm, k, h, targets, table, evaluation=None):
     return targets - {ordered[int(j)] for j in ids.split()}
 
 
-def affine_degree(data):
+def affine_degree(data, *, evaluation=False):
     """Largest queried shifted y degree that fits the helper's height limit."""
     k = data['k']
     t = data['n'] - k
     maximum = max(sum(e[k:]) for _, _, e in data['zeros'])
-    return max(q for q in range(maximum + 1) if (k + 1) * comb(t + q, q) <= 32000)
+    extra = len(data['system']) if evaluation else 0
+    return max(q for q in range(maximum + 1) if (k + 1) * comb(t + q, q) + extra <= MAX_ROWS)
 
 
 def screen(binary, data, groups, *, affine=False, point=None):
@@ -130,8 +138,9 @@ def screen(binary, data, groups, *, affine=False, point=None):
             continue
         # Divide out the x multiplier. Its common shift preserves order.
         term = (i, lm[i][:k] + tuple(e[k:]))
-        if sum(e[k:]) >= k + 2:
-            # Keep the full-degree candidates conservatively.
+        if sum(e[k:]) >= k + 2 and groups != 2:
+            # The two-group blocks fit even at and above full degree.
+            # Keep high-degree candidates conservatively on wider inputs.
             allowed.add(term)
         else:
             h = tuple(sum(e[k+g::groups]) for g in range(groups))
@@ -144,7 +153,7 @@ def screen(binary, data, groups, *, affine=False, point=None):
         evaluation = verified_y(data, point) if point is not None else None
         # Pad all multipliers through degree q-1 with one homogenizer.
         # Constants couple different histograms, so solve them together.
-        q = affine_degree(data)
+        q = affine_degree(data, evaluation=evaluation is not None)
         targets = {term for term in allowed if sum(term[1][k:]) <= q}
         if targets:
             padded, _ = matrix(data, True, True, homogenize=True)
@@ -176,7 +185,8 @@ def report(binary):
         rows = screen(binary, data, int(n[1:]) - int(r[1:]), affine=True, point=POINTS.get(name))
         total = sum(data['products'].values())
         bound = max(map(int, data['products']))
-        line = f'| {name} | {bound} | {affine_degree(data)} | {len(rows)} |'
+        q = affine_degree(data, evaluation=name in POINTS)
+        line = f'| {name} | {bound} | {q} | {len(rows)} |'
         for j in (0, 1):
             costs = [row[2] for row in rows if row[j]]
             line += f' {len(costs)} | {sum(costs)} | {pct(sum(costs), total)} |'

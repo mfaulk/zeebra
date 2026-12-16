@@ -26,10 +26,27 @@ from minors import classify, determinants, leads, matrix, order, pivots
 from multiples import linear_pairs, load, multiples, span
 from report import counts
 from triples import triples
-from upper import POINTS, screen, verified_y
+from upper import POINTS, affine_degree, screen, verified_y
 
 
 class Census(unittest.TestCase):
+    def test_two_group_full_degree_kernel(self):
+        # Three columns for the same y cubed map to (1, c). Only
+        # the third can lead a relation. A term in the other group
+        # has no earlier column with the same output monomial.
+        system = [[[1, [1, 1-i%2, i%2]], [i+1, [0, 1-i%2, i%2]]] for i in range(6)]
+        zeros = [(i, 1, [1, 3, 0]) for i in (0, 2, 4)] + [(1, 1, [1, 0, 3])]
+        data = dict(k=1, n=3, system=system, zeros=zeros, products={'4': 4})
+        self.assertEqual([hit for hit, _, _ in screen(binary, data, 2)],
+                         [False, False, True, False])
+
+    def test_affine_height_includes_evaluation_rows(self):
+        data = load('ks-m7-n7-k4-r5-s1')
+        self.assertEqual(affine_degree(data, evaluation=True), 6)
+        with patch('upper.MAX_ROWS', 40040):
+            self.assertEqual(affine_degree(data), 6)
+            self.assertEqual(affine_degree(data, evaluation=True), 5)
+
     def test_kernel_candidates_in_ascending_order(self):
         # At y degree one, each group has three columns (1, c) with
         # distinct c. Only its last column is dependent. At y0*y1 all

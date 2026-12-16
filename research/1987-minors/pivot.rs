@@ -18,7 +18,9 @@ fn main() {
         }
         path = args.next();
     }
-    assert!((1..=32000).contains(&n));
+    // The affine kernel check uses 40,054 rows including point evaluation.
+    // Even 41,000 updates of at most 30 * 30 fit in a u32 accumulator.
+    assert!((1..=41_000).contains(&n));
     // Optional second output: coordinates in the normalized column basis,
     // in discovery order. Each column needs just the entries discovered so far.
     let mut output = path.map(|path| BufWriter::new(std::fs::File::create(path).unwrap()));
