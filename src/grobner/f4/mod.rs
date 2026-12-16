@@ -541,6 +541,17 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         });
     }
 
+    // #997: the conditional reducer rule, resolved once against the input.
+    let resolved;
+    let options = if options.reduction.dense_quadratic_fewest_fl {
+        resolved = options
+            .clone()
+            .configured(|o| o.reduction = o.reduction.resolved_for(generators, order));
+        &resolved
+    } else {
+        options
+    };
+
     let mut basis =
         normalized_generators_by(generators, order, options.reduction.indexed_term_sort);
     // #1228: a resumed run starts from the checkpoint's basis, which `f4_resumable` has checked
