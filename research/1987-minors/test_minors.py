@@ -19,6 +19,7 @@ from dense import dense
 from extension import packed_pivots, products
 from joint import coordinates, joint
 from joint_triples import combined
+from kernel import certify, rank as map_rank, restrictions as map_restrictions
 from ks_blocks import resolve
 from linear import counts as linear_counts, linear
 from minors import classify, determinants, leads, matrix, order, pivots
@@ -28,6 +29,35 @@ from triples import triples
 
 
 class Census(unittest.TestCase):
+    def test_top_map_rank(self):
+        # (x f + y g, x g + y h) vanishes for linear f,g,h only
+        # when all three vanish. Repeating the first component instead
+        # gives just the three quadratic monomials.
+        a = np.array([[[1, 0], [0, 1], [0, 0]],
+                      [[0, 0], [1, 0], [0, 1]]])
+        self.assertEqual(map_rank(binary, a), (6, 6))
+        # The first restriction loses one variable. The second
+        # recovers the injective map above.
+        padded = np.pad(a, ((0, 0), (0, 0), (1, 0)))
+        self.assertEqual(map_restrictions(binary, padded), [4, 6])
+        a[1] = a[0]
+        self.assertEqual(map_rank(binary, a), (6, 3))
+
+    def test_dense_certificate_against_recorded_totals(self):
+        name = '5x5-a'
+        data = load(name)
+        maps, hits, products = certify(binary, name, data)
+        self.assertEqual(maps, [[1260], [1260]])
+        self.assertEqual((hits, products), (240, 25120378))
+        with patch('kernel.rank', return_value=(6, 5)):
+            with self.assertRaisesRegex(ValueError, 'singular'):
+                certify(binary, name, data)
+        with patch('kernel.classify', return_value=['miss'] * len(data['zeros'])):
+            with self.assertRaisesRegex(ValueError, 'witnesses'):
+                certify(binary, name, data)
+        with self.assertRaisesRegex(ValueError, 'overlap'):
+            certify(binary, name, dict(data, products={'14': 1}))
+
     def test_homogeneous_multiplier_degrees_against_padded_basis(self):
         data = load('5x5-h')
         lm = leads(data['system'])

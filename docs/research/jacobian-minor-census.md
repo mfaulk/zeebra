@@ -3,11 +3,12 @@
 **Verdict:** pending. Minor signatures clear 20% of products on dense affine systems and four Kipnis–Shamir inputs.
 They account for about a third of the zero rows on balanced affine inputs.
 Including all three kernel columns raises the m7-n7-k4-r4 product share from 28.10% to 41.42%.
-A limited criterion experiment is worth testing. The full affine membership
-question remains open.
+The counts are exact through the working degree on all four dense affine
+traces. A limited criterion experiment is worth testing. Full affine
+membership on the KS inputs remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
-The dense multiplier calculation uses `8caec5cb`.
+The dense multiplier calculation uses `8caec5cb` and the restricted maps use `00616ea5`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
@@ -486,6 +487,51 @@ terms and that every earlier hit is present. On affine 5×5 all 240
 matches occur at degree eight. The 45 zeros at degrees nine through
 eleven still have no witness. Higher nominal bounds and the larger
 affine inputs remain outside this comparison.
+
+### Can cancellations explain more zeros on the dense affine inputs?
+
+For the four dense affine traces, the full-degree counts are **exact
+through the working degree**. This covers 6×6, 7×7 and 4×12 in addition
+to the direct 5×5 comparison. The [rank checks](../../research/1987-minors/kernel.md)
+give a lower bound on the degree of every nonzero relation in each
+orientation. This avoids expanding all polynomial multiples.
+
+Write k for the number of x variables, t for the number of y variables
+and m = k+t for the equation count. Transpose the augmented coefficient
+matrix to get a d × m matrix B(y), with d = k+1. Every signed cofactor
+vector h satisfies B h = 0. Since B is independent of x, this holds
+separately for the coefficient vector of each x monomial in any
+polynomial combination of these cofactors.
+
+Suppose a nonzero coefficient vector has y degree at most d−1.
+Homogenize it to degree d−1 and B to degree one with a new variable z.
+Their product is still zero. Restrict to z = 0 and test the linear map
+sending a homogeneous vector of degree d−1 to its product with the
+restricted matrix. Its dimensions are
+
+    m C(t+d−2, d−1) = d C(t+d−1, d).
+
+If the map is injective, it is also injective in every lower degree,
+since multiplication by a monomial lifts any counterexample. The same
+test works on any coordinate hyperplane. Indeed, divide the homogenized
+vector by the highest common power of the variable being set to zero.
+The product remains zero, and restriction now leaves a nonzero vector.
+Thus one full-rank restriction rules out the proposed relation.
+
+The leading term for each fixed x monomial therefore has y degree at
+least d before shifting, hence at least k+2 after the bilinear shift.
+Graded order selects a term of maximal y degree for that x monomial.
+Distinct x monomials have disjoint support within each generator.
+Exchanging the blocks gives shifted x degree at least t+2 for the other
+orientation. A common leading term would have degree at least m+4.
+Every working bound here is smaller, so the two leading terms cannot
+cancel. The replay checks that every zero meeting either necessary
+condition already has a full-degree witness. This argument leaves
+combinations above the working bound and the KS inputs open.
+
+On 7×7 the x orientation has rank 24,023 out of 24,024 at z = 0.
+Setting the first y variable to zero instead and retaining z gives
+rank 24,024. All other maps reach full rank on the first restriction.
 
 ### Linear multiples on m7-n7-k4-r4
 
