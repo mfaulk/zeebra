@@ -617,6 +617,15 @@ pub struct F4Reduction {
     /// variables. The same order, so the same basis; off at every preset until a pinned read
     /// against M44's frozen baseline. No effect under any other order or in a narrower ring.
     pub indexed_term_sort: bool,
+
+    /// #1939: above 32 variables, conventional F4's serial symbolic closure holds row terms,
+    /// their products and the interner's keys as support lists of at most eight variables, and
+    /// writes full-width monomials only for the columns and rows it returns. A batch with a wider
+    /// monomial reruns on the full-width closure. The same rows, columns and counters, so the same
+    /// basis; off at every preset until a read against M44's frozen baseline (#2145). Where it
+    /// serves, it takes the batch from the parallel closure
+    /// ([`F4Parallel::symbolic`](crate::grobner::F4Parallel)), which it outruns.
+    pub sparse_symbolic: bool,
 }
 
 impl F4Reduction {
@@ -649,6 +658,7 @@ impl F4Reduction {
             fit_parallel_workers: false,
             ordered_row_insert: false,
             indexed_term_sort: false,
+            sparse_symbolic: false,
         }
     }
 

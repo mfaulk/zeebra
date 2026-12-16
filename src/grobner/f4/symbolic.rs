@@ -323,6 +323,10 @@ pub struct MonicBasis<const N: usize, F: FiniteField> {
     /// whose mask is not inside the query's: the support of a divisor is inside that of what it
     /// divides, so a skipped element cannot divide, and the scan returns the same divisor.
     supports: Option<Vec<u128>>,
+
+    /// #1939: every element's terms as support lists, when [`MonicBasis::index_sparse_terms`]
+    /// installed them; the serial closure then runs on them.
+    sparse_terms: Option<super::sparse_symbolic::SparseTerms>,
 }
 
 /// A calibration and the mask of each basis element's leading monomial.
@@ -453,6 +457,7 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             order,
             divmask: None,
             supports: None,
+            sparse_terms: None,
         };
         (basis, sorting)
     }
@@ -548,6 +553,25 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
                 }
             }
         }
+        if let Some(index) = self.sparse_terms.as_ref().filter(|index| index.usable()) {
+            assert_eq!(
+                index.len(),
+                self.elements.len(),
+                "MonicBasis: sparse terms lag"
+            );
+            for (position, element) in self.elements.iter().enumerate() {
+                let keys: Vec<Monomial<N>> = index
+                    .element_keys(position)
+                    .iter()
+                    .map(super::sparse_symbolic::SparseKey::monomial)
+                    .collect();
+                let terms: Vec<Monomial<N>> = element.terms.iter().map(|(m, _)| *m).collect();
+                assert_eq!(
+                    keys, terms,
+                    "MonicBasis element {position}: sparse terms disagree"
+                );
+            }
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -582,6 +606,7 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         self.elements.extend(appended.elements);
         self.refresh_divmask_leads();
         self.refresh_supports();
+        self.refresh_sparse_terms();
     }
 
     /// Append one element given as its terms, already strictly descending under the basis's
@@ -613,6 +638,7 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         });
         self.refresh_divmask_leads();
         self.refresh_supports();
+        self.refresh_sparse_terms();
     }
 
     /// Element `index` as a polynomial: the form the returned basis and interreduction read.
@@ -637,6 +663,41 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
     /// Whether the reducer search reads indexed supports.
     pub fn indexes_supports(&self) -> bool {
         self.supports.is_some()
+    }
+
+    /// Index every element's terms as support lists for the serial symbolic closure (#1939,
+    /// [`F4Reduction::sparse_symbolic`](super::F4Reduction::sparse_symbolic)). Only above 32
+    /// variables, as `F4Pairs::sparse_leads`: the closure, its rows and its counters are the same.
+    pub fn index_sparse_terms(&mut self) {
+        if N < super::sparse_symbolic::MIN_VARIABLES {
+            return;
+        }
+        self.sparse_terms = Some(super::sparse_symbolic::SparseTerms::new());
+        self.refresh_sparse_terms();
+    }
+
+    /// Whether the serial closure can run on support lists.
+    pub fn indexes_sparse_terms(&self) -> bool {
+        self.sparse_terms
+            .as_ref()
+            .is_some_and(super::sparse_symbolic::SparseTerms::usable)
+    }
+
+    /// Whether the serial closure under `selection` runs on support lists: indexed, first
+    /// applicable, and no divmask probe to replay.
+    pub(crate) fn sparse_closure_serves(&self, selection: ReducerSelection) -> bool {
+        selection == ReducerSelection::FirstApplicable
+            && self.divmask.is_none()
+            && self.indexes_sparse_terms()
+    }
+
+    fn refresh_sparse_terms(&mut self) {
+        let Some(index) = self.sparse_terms.as_mut() else {
+            return;
+        };
+        for element in &self.elements[index.len()..] {
+            index.push(element.terms.iter().map(|(monomial, _)| monomial));
+        }
     }
 
     /// Bring the indexed supports up to the element count. A no-op without an index.
@@ -1331,6 +1392,24 @@ fn close_over_rows<const N: usize, F: FiniteField>(
     cache: &mut ReducerCache<N>,
     reducer_order: Option<&[usize]>,
 ) -> Result<Preprocessed<N>, RowBudgetExceeded> {
+    // #1939: the same closure on support lists, when the basis indexes them.
+    if reducer_order.is_none()
+        && cache.mode() == CacheMode::Off
+        && basis.sparse_closure_serves(selection)
+    {
+        if let Some(index) = basis.sparse_terms.as_ref() {
+            match super::sparse_symbolic::close_over_rows(
+                basis, index, rows, covered, counts, max_rows,
+            ) {
+                super::sparse_symbolic::Closure::Done(result) => return result,
+                super::sparse_symbolic::Closure::Overflow(seed, seed_covered) => {
+                    rows = seed;
+                    covered = seed_covered;
+                }
+            }
+        }
+    }
+
     // The interner the queue deduplicates through. It assigns each distinct monomial a handle as a
     // side effect of the test it was already making, which is the whole of #621: `term_handles`
     // records what the test already found, so the row scatter has a column to read rather than a
