@@ -8,6 +8,7 @@ question remains open.
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
+Joint elimination of linear multiples on pairs uses `c1084ca7`.
 The joint rank check introduced at `287ac002` also runs at `65e25817`.
 The GF(16) and GF(256) traces use `8cf91559` (counts only), with affine
 elimination at `73061eeb`.
@@ -348,7 +349,7 @@ that condition fails, since joint elimination would then be necessary.
 
 On seed 1 the working degree is eight. The x Jacobian has five
 augmented columns, so constant and linear multipliers fit. Testing
-each of the three kernel-column pairs separately adds **no new matches**
+the three kernel-column pairs jointly adds **no new matches**
 to the 549 full-degree hits and 125 earlier affine witnesses. The
 [combined count](../../research/1987-minors/multiples.md#ks-m7-n7-k4-r4-s1-with-linear-multiples-on-kernel-column-pairs)
 stays at 674 of 3,633 zeros and 28.10% of products.
@@ -360,13 +361,33 @@ and 14 × C(14, 6) = 42,042 columns, with rank 9,551 per pair.
 The four x variables and four omitted y variables each give a disjoint
 copy of the constant span, adding 8 × 2,757 pivots per pair.
 
-The three ranks sum to 94,821, with 93,919 distinct pivots. Of the
-902 repeated pivots, 342 have witnesses on shared equations. The other
-560 may permit cancellations across pairs. Each such overlap can add
-at most one dimension beyond the union of pivots, so the joint rank
-lies between 93,919 and 94,479. The counts use only witnessed leads.
-This leaves both joint elimination and cofactors using all three
-kernel columns open.
+The three ranks sum to 94,821, with 93,919 distinct pivots. Joint
+elimination finds **560 additional pivots**, giving exact rank
+**94,479**. This reaches the earlier upper bound since 342 of the
+902 repeated pivots have independent witnesses on shared equations.
+The additional pivots have degree seven (187) or eight (373).
+None matches a recorded zero signature. Cofactors using all three
+kernel columns in a single determinant remain outside this span.
+
+#### How the joint elimination works
+
+Stacking the matrices would exceed the helper's row limit. Instead,
+save the coordinates of every column in its local normalized basis,
+in order of discovery. A local pivot introduces a new coordinate
+with a nonzero coefficient. The same holds for each shifted copy
+because adding a fixed exponent vector preserves the module order.
+
+Visit the combined columns in descending module order. Whenever a
+column introduces one or more coordinates, it is independent of
+all earlier columns. Count it once and set its image to zero in the
+quotient. If it introduces k coordinates, choose k − 1 new unit
+vectors and solve for the last image using its nonzero coefficient
+in GF(31). This leaves one free dimension per repeated pivot, 902
+in all. Later discoveries cannot create relations among earlier
+coordinates since each solves for a fresh coordinate. Consequently
+the remaining columns retain their original pivot decisions when
+eliminated in order in this quotient. Reversing the block order
+gives the same set of 94,479 leading terms.
 
 ### Other orientations
 

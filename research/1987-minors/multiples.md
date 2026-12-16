@@ -34,7 +34,7 @@ Ranks by multiplier degree starting at zero are [210, 870, 2355] for the x Jacob
 
 ## ks-m7-n7-k4-r4-s1 with linear multiples on kernel-column pairs
 
-The three ranks sum to 94821. The joint rank is 93919 to 94479. Previous hits include all full-degree matches and earlier affine witnesses.
+The three ranks sum to 94821. Joint elimination adds 560 pivots to the union of 93919, giving rank 94479. Previous hits include all full-degree matches and earlier affine witnesses.
 
 | Degree | Zeros | Previous hits | New hits | New products | Combined hits | Combined products | All products | Combined share |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
