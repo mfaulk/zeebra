@@ -4,6 +4,7 @@ import gzip
 from itertools import combinations, combinations_with_replacement, permutations, product
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -54,10 +55,29 @@ class Census(unittest.TestCase):
         self.assertEqual([hit for hit, _, _ in screen(binary, data, 2)],
                          [False, False, True, False])
 
+    def test_sparse_pivots_match_dense(self):
+        # Include empty columns, dependence across tile boundaries, and
+        # a final partial tile. Compare every pivot index, not just rank.
+        rng = np.random.default_rng(1987)
+        columns = rng.integers(0, 31, (180, 137), dtype=np.uint8)
+        columns[rng.random(columns.shape) < 0.94] = 0
+        columns[0] = 0
+        columns[15] = (columns[1] + columns[2]) % 31
+        columns[70] = columns[5]
+        sparse = bytearray()
+        for column in columns:
+            indices = np.flatnonzero(column)
+            sparse.append(len(indices))
+            for j in indices:
+                sparse.extend(struct.pack('<IB', j, column[j]))
+        args = [binary, str(columns.shape[1])]
+        self.assertEqual(subprocess.check_output([*args, '--sparse31'], input=sparse),
+                         subprocess.check_output(args, input=columns.tobytes()))
+
     def test_affine_height_includes_evaluation_rows(self):
         data = load('ks-m7-n7-k4-r5-s1')
-        self.assertEqual(affine_degree(data, evaluation=True), 6)
-        with patch('upper.MAX_ROWS', 40040):
+        self.assertEqual(affine_degree(data, evaluation=True), 7)
+        with patch('upper.SPARSE_ROWS', 40040):
             self.assertEqual(affine_degree(data), 6)
             self.assertEqual(affine_degree(data, evaluation=True), 5)
 
