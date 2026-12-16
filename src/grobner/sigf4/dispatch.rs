@@ -149,17 +149,24 @@ pub const SIGNATURE_BILINEAR_SHARE: (u64, u64) = (2, 3);
 /// #1858: under [`SignatureTuning::sparse_bilinear_conventional`](super::SignatureTuning::sparse_bilinear_conventional)
 /// a bilinear input whose generators' degree-two parts hold under this share of the variables on
 /// average (numerator, denominator), with at least [`SIGNATURE_SPARSE_BILINEAR_EQUATIONS`]
-/// generators a variable, goes to the shipping F4 ([`DispatchFeatures::sparse_bilinear`]).
-/// Fitted on the seeded bilinear family at 12 variables, supports 5-30%: the overdetermined rows
-/// hold 0.25-0.90 and conventional F4 won most of them, up to 33x; at full support every
-/// generator holds every variable (1.00) and the signature engine won the overdetermined rows
-/// #1850 read (`docs/research/1858-sparse-bilinear-dispatch.md`).
-pub const SIGNATURE_SPARSE_BILINEAR_SHARE: (u64, u64) = (9, 10);
+/// generators a variable and [`SIGNATURE_SPARSE_BILINEAR_MIN_VARIABLES`] variables, goes to the
+/// shipping F4 ([`DispatchFeatures::sparse_bilinear`]). Refit on the seeded bilinear family at 14
+/// and 16 variables, m/n 1.2-1.5 (`docs/research/1858-sparse-bilinear-refit.md`): under 2/3
+/// conventional F4 won every row at eight workers and all but one at one worker, by up to 430x
+/// or past the signature route's 120 s budget; from 0.78 the signature route won 7 of 14
+/// one-worker cells, by up to 3.6x.
+pub const SIGNATURE_SPARSE_BILINEAR_SHARE: (u64, u64) = (2, 3);
 
 /// #1858: the generators per variable (numerator, denominator) at and above which
-/// [`DispatchFeatures::sparse_bilinear`] holds. Square rows (1.00), which the signature engine
-/// won at every support, stay on it; 1.25 is the least overdetermined ratio fitted.
-pub const SIGNATURE_SPARSE_BILINEAR_EQUATIONS: (u64, u64) = (5, 4);
+/// [`DispatchFeatures::sparse_bilinear`] holds. Square rows, which the signature engine won at
+/// every support, stay on it; `bilinear-7x7-s3-m17-d150` (1.21), which conventional F4 took
+/// 3.6-10x faster, is taken.
+pub const SIGNATURE_SPARSE_BILINEAR_EQUATIONS: (u64, u64) = (6, 5);
+
+/// #1858: the fewest appearing variables at which [`DispatchFeatures::sparse_bilinear`] holds.
+/// At 12 variables the calls took at most about a second and the faster engine at one worker
+/// changed with the seed and the block split: the rule as first fitted lost up to 3.4x there.
+pub const SIGNATURE_SPARSE_BILINEAR_MIN_VARIABLES: usize = 14;
 
 /// Which engine the entry point ran, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -334,15 +341,17 @@ impl DispatchFeatures {
 
     /// [`bilinear`](Self::bilinear), the generators' top-degree forms hold under
     /// [`SIGNATURE_SPARSE_BILINEAR_SHARE`] of the variables on average
-    /// ([`top_variables`](Self::top_variables)), and there are at least
-    /// [`SIGNATURE_SPARSE_BILINEAR_EQUATIONS`] generators a variable. The seeded bilinear family
-    /// with a sparse bilinear part and more equations than variables is the shape: its affine
-    /// part holds every variable, so [`partial_bilinear`](Self::partial_bilinear) does not see it.
+    /// ([`top_variables`](Self::top_variables)), there are at least
+    /// [`SIGNATURE_SPARSE_BILINEAR_EQUATIONS`] generators a variable, and at least
+    /// [`SIGNATURE_SPARSE_BILINEAR_MIN_VARIABLES`] variables. The seeded bilinear family with a
+    /// sparse bilinear part and more equations than variables is the shape: its affine part holds
+    /// every variable, so [`partial_bilinear`](Self::partial_bilinear) does not see it.
     pub fn sparse_bilinear(&self) -> bool {
         let (share_numerator, share_denominator) = SIGNATURE_SPARSE_BILINEAR_SHARE;
         let (equations_numerator, equations_denominator) = SIGNATURE_SPARSE_BILINEAR_EQUATIONS;
         let (generators, variables) = (self.generators as u64, self.variables as u64);
         self.bilinear
+            && self.variables >= SIGNATURE_SPARSE_BILINEAR_MIN_VARIABLES
             && (self.top_variables as u64).saturating_mul(share_denominator)
                 < generators
                     .saturating_mul(variables)
