@@ -15,7 +15,7 @@ from minors import leads, matrix, order
 from multiples import combined_counts, combined_table, load, previous
 
 
-def all_columns(binary, data, groups):
+def all_columns(binary, data, groups, *, active=None):
     """Split equation subsets by histogram, then combine after dehomogenization."""
     field = data.get('field', 'gf31')
     table = None if field == 'gf31' else products(field)
@@ -33,10 +33,15 @@ def all_columns(binary, data, groups):
                 raise ValueError('equation spans kernel columns')
         augmented[:, i, len(y) + i % groups] = a[:, i, -1]
 
+    # Keep global variable and equation indices. Setting an inactive
+    # group's count to zero excludes its equations from every subset.
+    if active is None:
+        active = range(groups)
+    bins = [range(m // groups + 1) if g in active else (0,) for g in range(groups)]
     minors = minor_table(augmented, table)
     blocks = []
     with tempfile.TemporaryDirectory() as tmp:
-        for h in product(range(m // groups + 1), repeat=groups):
+        for h in product(*bins):
             if sum(h) != d + 1:
                 continue
             height = prod(comb(m // groups, n) for n in h)
@@ -54,6 +59,21 @@ def all_columns(binary, data, groups):
         return joint(binary, blocks, products=table)
 
 
+def coverage(binary, name, data, terms):
+    """Count new witnesses below both full-degree thresholds."""
+    k = data['k']
+    drops = defaultdict(list)
+    for i, e in terms:
+        if sum(e) < k + 3:
+            drops[i].append(e)
+
+    def matches(i, e):
+        return (sum(e[k:]) < k + 2 and sum(e[:k]) < data['n'] - k + 2
+                and any(all(a <= b for a, b in zip(q, e)) for q in drops[i]))
+
+    return sum(map(len, drops.values())), combined_counts(previous(binary, name, data), matches)
+
+
 def report(binary):
     print('# All three kernel columns in the constant affine span (#1987)\n')
     print('See the [method and limits](../../docs/research/jacobian-minor-census.md). '
@@ -63,21 +83,13 @@ def report(binary):
     for name in names:
         data = load(name)
         total, union, extra = all_columns(binary, data, 3)
-        k = data['k']
-        drops = defaultdict(list)
-        for i, e in union | extra:
-            if sum(e) < k + 3:
-                drops[i].append(e)
+        dropped, counts = coverage(binary, name, data, union | extra)
         print(f'\n## {name}\n')
         print(f'The local ranks sum to {total}. The union has {len(union)} pivots and '
               f'joint elimination adds {len(extra)}, giving rank {len(union | extra)}. '
-              f'{sum(map(len, drops.values()))} pivots have shifted degree below {k+3}.\n')
+              f'{dropped} pivots have shifted degree below {data["k"] + 3}.\n')
 
-        def matches(i, e):
-            return (sum(e[k:]) < k + 2 and sum(e[:k]) < data['n'] - k + 2
-                    and any(all(a <= b for a, b in zip(q, e)) for q in drops[i]))
-
-        combined_table(data, combined_counts(previous(binary, name, data), matches))
+        combined_table(data, counts)
 
 
 if __name__ == '__main__':
