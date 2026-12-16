@@ -478,18 +478,22 @@ fn normalized_generators<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
 ) -> Vec<MultivariatePolynomial<N, F>> {
-    normalized_generators_by(generators, order, false)
+    normalized_generators_by(generators, order, false, &|| false).expect("never stopped")
 }
 
 /// [`normalized_generators`], finding each leading coefficient with the keyed scan if `indexed`
-/// ([`F4Reduction::indexed_term_sort`], #1941). The same basis.
+/// ([`F4Reduction::indexed_term_sort`], #1941). The same basis, or `None` once `stop` holds.
 fn normalized_generators_by<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
     indexed: bool,
-) -> Vec<MultivariatePolynomial<N, F>> {
+    stop: &dyn Fn() -> bool,
+) -> Option<Vec<MultivariatePolynomial<N, F>>> {
     let mut basis: Vec<MultivariatePolynomial<N, F>> = Vec::new();
     for p in generators.iter().filter(|p| !p.is_zero()) {
+        if stop() {
+            return None;
+        }
         let lead = if indexed {
             let terms = p.terms();
             crate::sorting::largest_monomial_indexed(terms.keys(), order).map(|m| terms[m])
@@ -502,7 +506,7 @@ fn normalized_generators_by<const N: usize, F: FiniteField>(
             basis.push(monic);
         }
     }
-    basis
+    Some(basis)
 }
 
 /// [`f4_into`] without the Monte Carlo refusal.
@@ -552,8 +556,16 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         options
     };
 
-    let mut basis =
-        normalized_generators_by(generators, order, options.reduction.indexed_term_sort);
+    // #1981: on a wide input, normalising and seeding the pairs can outlast a caller's wall, so a
+    // stop is polled during them as well as in the batch loop.
+    let Some(mut basis) = normalized_generators_by(
+        generators,
+        order,
+        options.reduction.indexed_term_sort,
+        &|| observer.should_stop(),
+    ) else {
+        return Err(F4Error::StoppedByObserver);
+    };
     // #1228: a resumed run starts from the checkpoint's basis, which `f4_resumable` has checked
     // begins with exactly these generators.
     let resume = session.as_ref().and_then(|session| session.resume);
@@ -616,14 +628,21 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // slower on Cyclic-7.
     let sparse_leads = options.pairs.sparse_leads && N > 32;
     let mut pending = match resume {
-        None => PairQueue::scheduled_in(options.pairs.schedule, order)
-            .with_sparse_leads(sparse_leads)
-            .seeded_with(
-                &leads,
-                &term_counts,
-                &options.pairs.criteria,
-                &mut criteria_counts,
-            ),
+        None => {
+            let seeded = PairQueue::scheduled_in(options.pairs.schedule, order)
+                .with_sparse_leads(sparse_leads)
+                .seeded_with(
+                    &leads,
+                    &term_counts,
+                    &options.pairs.criteria,
+                    &mut criteria_counts,
+                    &|| observer.should_stop(),
+                );
+            let Some(seeded) = seeded else {
+                return Err(F4Error::StoppedByObserver);
+            };
+            seeded
+        }
         Some(checkpoint) => {
             checkpoint.counters.restore_into(statistics);
             criteria_counts = checkpoint.counters.criteria;

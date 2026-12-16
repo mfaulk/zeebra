@@ -1378,3 +1378,18 @@ fn test_sparse_leads_tolerate_a_replayed_prefix() {
     };
     assert_eq!(run(false), run(true));
 }
+
+/// A stop that holds from the start leaves seeding with no queue.
+#[test]
+fn seeding_returns_none_once_stopped() {
+    let leads = [Monomial::<2>::new(&[1, 0]), Monomial::new(&[0, 1])];
+    let seeded = PairQueue::scheduled_in(PairSchedule::default(), MonomialOrder::Lexicographic)
+        .seeded_with(
+            &leads,
+            &[1, 1],
+            &PairCriteria::default(),
+            &mut CriterionCounts::default(),
+            &|| true,
+        );
+    assert!(seeded.is_none());
+}
