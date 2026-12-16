@@ -1200,7 +1200,7 @@ fn reference_update<const N: usize>(
 }
 
 /// #1936: the update holds the same pending pairs and discards the same number as the published
-/// one after every element, over random leads in four and in 130 variables (the second uses
+/// one after every element, over random leads at several widths (the widest uses
 /// the support of the new lead), with and without the product criterion.
 #[test]
 fn test_the_pair_update_matches_the_published_one() {
@@ -1250,6 +1250,9 @@ fn test_the_pair_update_matches_the_published_one() {
     let mut prefiltered = 0;
     for seed in 0..12 {
         prefiltered += check::<4>(seed, 2);
+        prefiltered += check::<7>(seed, 2);
+        prefiltered += check::<32>(seed, 3);
+        prefiltered += check::<33>(seed, 3);
         prefiltered += check::<130>(seed, 3);
     }
     assert!(prefiltered > 0, "no test was decided by a prefilter");

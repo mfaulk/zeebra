@@ -1252,9 +1252,20 @@ impl<const N: usize> PairQueue<N> {
                 tests += 1;
                 let a = leads[other].exponents();
                 let b = lcm.exponents();
+                if N < 4 {
+                    return divides(&leads[other], &lcm);
+                }
                 if N <= 32 {
-                    // A branchless reduction lets LLVM compare short leads in parallel.
-                    return a.iter().zip(b).fold(true, |ok, (x, y)| ok & (x <= y));
+                    // Four u32 lanes per comparison. Overlap the final group for a partial
+                    // tail: checking an exponent twice leaves the conjunction unchanged.
+                    let mut ok = [true; 4];
+                    for group in 0..N.div_ceil(4) {
+                        let start = (4 * group).min(N - 4);
+                        for lane in 0..4 {
+                            ok[lane] &= a[start + lane] <= b[start + lane];
+                        }
+                    }
+                    return ok.into_iter().fold(true, |x, y| x & y);
                 }
                 let i = witness[other];
                 if a[i] > b[i] {
