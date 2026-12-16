@@ -13,6 +13,9 @@
 | poseidon2-rf2-rp2-s0@koalabear | slice | 6/6 | 6/6 | 5381117460 | 373982508 | 0.0695 | 0.1538 |
 | poseidon2-rf2-rp2-s0@koalabear | target | 6/6 | 6/6 | 5381117514 | 373982568 | 0.0695 | 0.1538 |
 | poseidon2-rf2-rp2-s0@koalabear | round | 6/6 | 6/6 | 5381117460 | 373982508 | 0.0695 | 0.1538 |
+| poseidon2-rf2-rp3-s0@goldilocks | slice | 6/6 | 6/6 | 5067750172620 | 410683845888 | 0.0810 | 0.0124 |
+| poseidon2-rf2-rp3-s0@goldilocks | target | 6/6 | 6/6 | 5067750172662 | 410683845936 | 0.0810 | 0.0124 |
+| poseidon2-rf2-rp3-s0@goldilocks | round | 6/6 | 6/6 | 5067750172620 | 410683845888 | 0.0810 | 0.0124 |
 | poseidon2-rf2-rp3-s0@koalabear | slice | 6/6 | 6/6 | 111905201892 | 6957911586 | 0.0622 | 0.0726 |
 | poseidon2-rf2-rp3-s0@koalabear | target | 6/6 | 6/6 | 111905201958 | 6957911658 | 0.0622 | 0.0726 |
 | poseidon2-rf2-rp3-s0@koalabear | round | 6/6 | 6/6 | 111905201892 | 6957911586 | 0.0622 | 0.0726 |

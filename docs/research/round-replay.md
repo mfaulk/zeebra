@@ -1,10 +1,11 @@
 # Conventional F4 trace transfer on public round models (#1990)
 
-**Verdict:** reference. The measured Poseidon2 shapes clear the product-count threshold for #1991.
+**Verdict:** reference. All four Poseidon2 shapes clear the product-count threshold for #1991.
 
 AIR chain 1 transfers but misses the cost threshold. Feistel-MiMC has no elimination work to save.
 
-**Measured at:** `cb8f3c16` for the round models and `22eae3bc` for AIR.
+**Measured at:** `cb8f3c16` for the original round models, `22eae3bc` for AIR and
+`262e9bc2` for Goldilocks RP3. The storage control used `a7c470f8`.
 [Protocol and records](../../research/1990-round-replay/README.md) ·
 [Totals by change](../../research/1990-round-replay/tables.md).
 
@@ -23,14 +24,16 @@ The study does not measure elapsed time or amortize learning.
 | Poseidon2 KoalaBear RP2 | 18/18 | 18/18 | 15 | 6.95% | 15.38% |
 | Poseidon2 KoalaBear RP3 | 18/18 | 18/18 | 17 | 6.22% | 7.26% |
 | Poseidon2 Goldilocks RP2 | 18/18 | 18/18 | 32 | 8.74% | 5.80% |
-| Poseidon2 Goldilocks RP3 | unmeasured | — | — | — | — |
+| Poseidon2 Goldilocks RP3 | 18/18 | 18/18 | 38 | 8.10% | 1.24% |
 | Feistel-MiMC r7–9 | 36/36 | 36/36 | 0 | undefined | 100% |
 | AIR chain 1 | 6/6 | 6/6 | 49 | 79.08% | 3.60% |
 
-The laptop run for Goldilocks RP3 stopped at the study's 12 GiB resident
-memory limit. The driver emits its table only after the whole shape
-completes. The 18 planned comparisons for this shape contribute neither
-successes nor failures to the 96 reported trials.
+Across all 114 comparisons the traces matched and checked replay returned
+the cold basis without fallback. Goldilocks RP3 used 1,232,051,537,712
+products including checks against 15,203,250,517,902 for cold elimination.
+All three changes clear the one-third threshold independently. The
+[replay protocol](../../research/1990-round-replay/README.md#goldilocks-rp3)
+records the memory needed to complete this panel.
 
 Poseidon2 uses two full rounds. RP counts partial rounds. The slice arm
 uses the [corpus](../../tools/permutation_corpus.py) seed to vary fixed

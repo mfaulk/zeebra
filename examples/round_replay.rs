@@ -33,6 +33,7 @@ fn run<const N: usize, F: KnownOrder>(it: &mut impl Iterator<Item = u64>) {
     let (basis, trace) = ReplayTrace::learn(&source, order, &options).unwrap();
     let (reference, original) = tracing::learn(&source, order, &options).unwrap();
     assert_eq!(basis, reference);
+    drop((basis, reference));
     while let Some(seed) = it.next() {
         let system = read::<N, F>(it);
         let ((cold, observed), report) =
@@ -54,7 +55,9 @@ fn run<const N: usize, F: KnownOrder>(it: &mut impl Iterator<Item = u64>) {
             .take(cmp.matched_rounds)
             .map(|b| b.forward.coefficient_products + b.backward.coefficient_products)
             .sum();
-        assert_eq!(report.batches.len(), observed.rounds.len());
+        let cold_rounds = observed.rounds.len();
+        assert_eq!(report.batches.len(), cold_rounds);
+        drop((observed, report));
         let (result, stats, status) = match trace
             .apply(&system, order, &options, ReplayCheck::new(seed))
             .unwrap()
@@ -71,7 +74,7 @@ fn run<const N: usize, F: KnownOrder>(it: &mut impl Iterator<Item = u64>) {
         println!(
             "{seed}\t{}\t{}\t{}\t{:?}\t{status}\t{forward}\t{backward}\t{prefix}\t{}\t{}\t{}",
             original.rounds.len(),
-            observed.rounds.len(),
+            cold_rounds,
             cmp.matched_rounds,
             cmp.divergence,
             stats.forward_products,
