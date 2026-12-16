@@ -2,7 +2,8 @@
 //! batch holds once its last target is reduced (`SigF4Statistics::held`).
 //!
 //! cargo run --release --features research-sigf4 --example sigf4_held_bytes -- \
-//!     --field m31|w59 --row eco-13 [--no-shared-coefficients] [--narrow-columns] [--no-lane31]
+//!     --field m31|w59 --row eco-12|eco-13|katsura-11|katsura-12|noon-9|cyclic-8
+//!     [--no-shared-coefficients] [--narrow-columns] [--no-lane31]
 //!     [--shared-lane-reducers] [--workers N]
 //!
 //! One worker, the engine's default options, the basis returned as a column basis as
@@ -12,7 +13,7 @@
 use zeebra::{
     fields::{Zp18446744073709551557, Zp2147483647},
     grobner::{
-        benchmark_systems::{eco, katsura},
+        benchmark_systems::{cyclic, eco, katsura, noon},
         sigf4::{sig_f4_columns_reported, HeldBytes, SigF4Options},
     },
     util::{sha256_hex, Json},
@@ -155,7 +156,10 @@ fn field_run<F: FiniteField>(a: &Args) -> Result<Json, String> {
     Ok(match a.row.as_str() {
         "eco-12" => run(eco::<12, F>(), a),
         "eco-13" => run(eco::<13, F>(), a),
+        "katsura-11" => run(katsura::<11, F>(), a),
         "katsura-12" => run(katsura::<12, F>(), a),
+        "noon-9" => run(noon::<9, F>(), a),
+        "cyclic-8" => run(cyclic::<8, F>(), a),
         other => return Err(format!("no row {other}")),
     })
 }
