@@ -4,7 +4,7 @@ The finding is
 [`docs/research/1850-square-bilinear.md`](../../docs/research/1850-square-bilinear.md).
 
 **Measured at:** Zeebra `3ea369766a1fac96588701d6ff56f755fb012334` (branch
-`perf/1850-square-bilinear` on `main` `3a52110c`), `examples/m34_matrix` built
+`perf/1850-square-bilinear` on `main` `3a52110c`, tag `measured/1850-square-bilinear`), `examples/m34_matrix` built
 `cargo build --release --locked --features research-sigf4 -j24` with
 `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0` in an empty target directory. AMD Threadripper PRO 5995WX,
 Linux 7.3.3, 2026-12-16. Nothing is solved: `m34_matrix --route-only` prints the dispatcher's

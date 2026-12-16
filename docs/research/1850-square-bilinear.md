@@ -4,7 +4,7 @@
 
 **Status:** laptop stage, 2026-12-16. Route counts only, which are machine-independent; no timing
 is taken here. The pinned adoption read stays on the bench host.
-**Measured at:** Zeebra `3ea369766a1fac96588701d6ff56f755fb012334` (on `main` `3a52110c`),
+**Measured at:** Zeebra `3ea369766a1fac96588701d6ff56f755fb012334` (on `main` `3a52110c`, tag `measured/1850-square-bilinear`),
 `m34_matrix --route-only`, `--release --locked --features research-sigf4`. Records and commands:
 [`research/1850-square-bilinear/`](../../research/1850-square-bilinear/README.md).
 
