@@ -19,8 +19,9 @@ from extension import packed_pivots, products
 from joint import coordinates, joint
 from joint_triples import combined
 from ks_blocks import resolve
+from linear import counts as linear_counts, linear
 from minors import classify, determinants, leads, matrix, order, pivots
-from multiples import linear_pairs, span
+from multiples import linear_pairs, load, multiples, span
 from report import counts
 from triples import triples
 
@@ -157,6 +158,28 @@ class Census(unittest.TestCase):
             self.assertGreater(total, len(expected), field)
             self.assertEqual(union | extra, expected, field)
 
+    def test_linear_matches_at_and_above_constant_degree(self):
+        terms = {(0, (1, 6)), (0, (1, 7))}
+        rows = [(0, 11, (1, 6), False), (0, 13, (1, 7), False),
+                (0, 17, (2, 6), True), (1, 19, (1, 7), False)]
+        result = linear_counts(rows, terms)
+        self.assertEqual(result[7]['extra_cost'], 11)
+        self.assertEqual(result[8]['added'], 1)
+        self.assertEqual(result[8]['extra_cost'], 13)
+        self.assertEqual(result[8]['cost'], 30)
+
+    def test_shifted_bases_against_unsplit_elimination(self):
+        data = load('ks-m5-n5-k4-r3-s1')
+        a, y = matrix(data, True, True, homogenize=True)
+        lm = leads(data['system'])
+        expected = multiples(binary, a, y, lm, 1)
+        total, union, extra = linear(binary, data)
+        self.assertGreater(total, len(union))
+        self.assertTrue(extra)
+        self.assertEqual(union | extra, expected)
+        with self.assertRaisesRegex(ValueError, 'GF'):
+            linear(binary, dict(data, field='gf16'))
+
     def test_linear_pairs_include_outside_variables(self):
         # Compare with independent eliminations retaining all three y
         # variables in each pair, including the unused variable.
@@ -213,6 +236,9 @@ class Census(unittest.TestCase):
                 blocks.append((terms, [0], coordinates(path, 4, [0])))
             expected = (3, {terms[0]}, set(terms[2:]))
             self.assertEqual(joint(binary, blocks), expected)
+            with self.assertRaisesRegex(ValueError, 'residual matrix'):
+                joint(binary, blocks, residual_budget=5)
+            self.assertEqual(joint(binary, blocks, residual_budget=6), expected)
             # Three binary32 entries fit one coordinate at a time.
             self.assertEqual(joint(binary, blocks, image_budget=12), expected)
 
