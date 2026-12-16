@@ -427,7 +427,7 @@ pub fn scalar_substitutions<const N: usize, F: FiniteField>(
 }
 
 /// Multisets of size `k` from `r` symbols, `C(r + k − 1, k)`, saturating. One for `k = 0`.
-fn multisets(r: u64, k: u64) -> u64 {
+pub(crate) fn multisets(r: u64, k: u64) -> u64 {
     if k == 0 {
         return 1;
     }

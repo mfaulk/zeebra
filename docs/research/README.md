@@ -98,6 +98,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [How much symbolic work can MinRank reuse? (#1950)](1950-symbolic.md) | #1950 | pending. At q = 7 the existing buffer closes an estimated 41% of the symbolic gap. Prioritize throughput and repeat at q = 8 on the bench host. |  |
 | [Where signature F4 spends elimination setup time (#1958)](1958-setup.md) | #1958 | pending. Ordered row conversion awaits the 32-worker benchmark. Keep the serial pivot map. No shipping code changes. |  |
 | [Eliminating nonlinear auxiliary variables before F4 (#1975)](1975-aux.md) | #1975 | rejected. The best completed AIR call gained 1.08×. Removing one variable on KoalaBear RP2 cost 1.34×. No tested cap earned a wrapper. |  |
+| [Fill-gated affine projection for point tasks (#1978)](1978-fill-gated-projection.md) | #1978 | adopted, opt-in at `max_growth = 1.0`: no planted-row regression, 1.8–2.9x on the AIR chain. |  |
 | [Last-round-first under grevlex (#1979)](1979-orders.md) | #1979 | rejected. No rule met the 1.3× basis gain on two families with every slowdown at or below 1.05×. Keep the imported order by default. |  |
 | [Propagation recovers both coupled AIR traces without a fork (#1983)](1983-propagation.md) | #1983 | adopted as an opt-in search. The two chains belong to one family. |  |
 | [GamBa eligibility for a Monte Carlo F4 comparison](2008-gamba-eligibility.md) | #2008 | rejected. Keep the MinRank inputs. The available terms do not establish |  |

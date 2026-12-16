@@ -553,6 +553,10 @@ required-features = ["research-sigf4"]
 name = "propagation_control"
 required-features = ["external-runners"]
 
+[[example]]
+name = "projection_point"
+required-features = ["external-runners"]
+
 # #1421's count of linear generators across the corpora. Counts only.
 [[example]]
 name = "linear_generator_count"

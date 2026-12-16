@@ -520,6 +520,41 @@ set, not a general preprocessor and not nonlinear elimination. An affine relatio
 after some nonlinear cancellation is not found, and nothing looks for one. A generator that
 substitutes to a nonzero constant is **kept**, so an inconsistent system still reports `{1}`.
 
+#### Gating the elimination by fill, for one point (opt-in)
+
+Substituting an affine form with `r` terms into `x_v^e` can produce `C(r + e − 1, e)` terms, and on
+dense quadratics blind elimination made `solve_one` several times slower
+(`docs/research/sat-and-algebra.md` §4). `transform::eliminate_affine_gated` bounds each candidate
+substitution's effect on the system's total term count, takes the smallest, and stops at the first
+whose bound exceeds `FillGate::max_growth` times the input's count (default `1.0`, so the system
+never grows). Bounds are recomputed after every step, so a generator that a substitution leaves
+affine, such as an equation whose other variables were pinned, is taken next. Keep the default:
+at 1.25 one partial substitution made a planted GF(2) solve 17x slower, while 1.0 left those rows
+alone and still eliminated the whole AIR chain (`docs/research/1978-fill-gated-projection.md`).
+
+`transform::solve_one_projected` runs the gate, pins each eliminated variable to zero
+(`AffineElimination::pin`, which keeps the dimension `N` so no compile-time `M` is needed), solves
+with the given `SolveOptions`, and lifts and verifies the point against the original generators. It
+never returns a basis. A negative is certified only when every eliminated variable was defined by a
+generator of the original system (`AffineElimination::defined_by`). An elimination computed with an
+extra equation, such as a guessed value, returns `Unknown(Stop::BoundReached)` through
+`solve_one_eliminated`. Under a graded strategy, `ProjectedSolve::routes` records the dispatch
+engine for the original and for the transformed system.
+
+```rust
+use rand::{rngs::StdRng, SeedableRng};
+use zeebra::{fields::Zp13, grobner::{first_point::{Certificate, Complete},
+    transform::{solve_one_projected, FillGate}, SolveOptions}, MultivariatePolynomial};
+
+// x = 1 leaves y^2 = 2, which has no root mod 13.
+let system = ["x - 1", "y^2 - x - 1"].map(|p|
+    MultivariatePolynomial::<2, Zp13>::parse(p, ["x", "y"]).unwrap());
+let solved = solve_one_projected(&system, &FillGate::default(), &SolveOptions::default(),
+    &mut StdRng::seed_from_u64(1));
+assert_eq!(solved.eliminated, 1);
+assert_eq!(solved.outcome, Complete::NoneCertified(Certificate::NoBaseFieldPoint));
+```
+
 ### Elimination that is not a Gröbner basis
 
 `grobner::resultant::bivariate_resultant` computes `Res_y(f, g)` for two bivariate polynomials, as
