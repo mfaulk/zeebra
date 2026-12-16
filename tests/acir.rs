@@ -4,9 +4,9 @@ use rand::{rngs::StdRng, SeedableRng};
 use zeebra::{
     acir::{Acir, AcirError, Column},
     fields::{Bn254Fr, Gf256, Zp32003, Zp7},
-    grobner::{solve_zero_dimensional, SolveOptions},
+    grobner::{solve_zero_dimensional, F4Options, SolveOptions},
     r1cs::ImportLimits,
-    uniqueness::{unique_at, Uniqueness},
+    uniqueness::{unique_at, unique_everywhere, Uniqueness},
     FiniteField, KnownOrder, MultivariatePolynomial, One, Zero,
 };
 
@@ -54,18 +54,15 @@ fn test_a_compiled_circuit_keeps_its_interface_and_lines() {
     // x = 3: x² = 9, x³ + x + 5 = 35.
     assert!(satisfied(&circuit, &[3, 35, 9]));
     assert!(!satisfied(&circuit, &[3, 36, 9]));
+    let system = circuit.ccs().expand::<3>().unwrap();
     let wire = |w| circuit.column_of(w).unwrap() as u32;
-    assert_eq!(
-        unique_at::<3, 4, _, _>(
-            &circuit.ccs().expand().unwrap(),
-            &[wire(0)],
-            wire(1),
-            &[3, 35, 9].map(Bn254Fr::new),
-            &SolveOptions::default(),
-            &mut StdRng::seed_from_u64(1368),
-        ),
-        Ok(Uniqueness::Forced)
-    );
+    // For every x, both the public y and the intermediate square are forced.
+    for target in [1, 2] {
+        assert_eq!(
+            unique_everywhere::<3, 6, _>(&system, &[wire(0)], wire(target), &F4Options::default()),
+            Ok(true)
+        );
+    }
     assert_eq!(
         circuit.assignment(|w| (w != 2).then(Bn254Fr::one)),
         Err(AcirError::MissingWitness(2))
@@ -74,10 +71,44 @@ fn test_a_compiled_circuit_keeps_its_interface_and_lines() {
     let names = ["x", "y", "s"];
     let expected = ["x^2-s", "x*s+x+5-y"]
         .map(|p| MultivariatePolynomial::<3, Bn254Fr>::parse(p, names).unwrap());
-    let system = circuit.ccs().expand::<3>().unwrap();
     for (found, expected) in system.polynomials.iter().zip(&expected) {
         assert!(found == expected || *found == -expected.clone());
     }
+}
+
+#[test]
+fn test_public_cubic_value_can_have_one_or_several_private_witnesses() {
+    let circuit = parse::<Bn254Fr>(fixture!("cubic")).unwrap();
+    let system = circuit.ccs().expand::<3>().unwrap();
+    let wire = |w| circuit.column_of(w).unwrap() as u32;
+    let alternative = |point: [u64; 3]| {
+        unique_at::<3, 4, _, _>(
+            &system,
+            &[wire(1)],
+            wire(0),
+            &point.map(Bn254Fr::new),
+            &SolveOptions::default(),
+            &mut StdRng::seed_from_u64(1368),
+        )
+        .unwrap()
+    };
+
+    // At y = 35 the remaining quadratic x² + 3x + 10 has no root in this field.
+    assert_eq!(alternative([3, 35, 9]), Uniqueness::ForcedOverField);
+    // At y = 5 the equation factors as x(x² + 1). Check the returned
+    // alternative against the original matrices, including the square wire.
+    let Uniqueness::Another([x, y, square]) = alternative([0, 5, 0]) else {
+        panic!("expected a second private input");
+    };
+    assert_eq!(y, Bn254Fr::new(5));
+    assert_eq!(square, -Bn254Fr::one());
+    assert_eq!(x * x, square);
+    assert!(circuit
+        .ccs()
+        .evaluate_assignment(&[Bn254Fr::one(), x, y, square])
+        .unwrap()
+        .iter()
+        .all(Zero::is_zero));
 }
 
 /// The analysis the importer exists for: at `x = 4`, `is_zero` admits one output, and the variant
