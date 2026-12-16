@@ -107,14 +107,14 @@ pub struct SignatureTuning {
     /// conventional F4; on the seeded bilinear family, which the rule leaves alone, it ran up to
     /// 11 times faster. The basis is unchanged. Off by default (M42 freezes the defaults).
     pub bilinear_conventional: bool,
-    /// #1858: send a bilinear input with sparse degree-two parts and more generators than
-    /// variables ([`DispatchFeatures::sparse_bilinear`](dispatch::DispatchFeatures::sparse_bilinear))
+    /// #1858: send a bilinear input of at least 14 variables with sparse degree-two parts and at
+    /// least 6/5 generators a variable
+    /// ([`DispatchFeatures::sparse_bilinear`](dispatch::DispatchFeatures::sparse_bilinear))
     /// to the shipping F4
     /// ([`ShippingReason::SparseBilinear`](dispatch::ShippingReason::SparseBilinear)).
-    /// On the seeded bilinear family at 5-30% support and 1.25-2 generators a variable,
-    /// conventional F4 ran up to 220 times faster than the signature engine; the rule lost up to
-    /// 2.2 times on some sub-0.13 s rows at one worker. The basis is unchanged. Off by default
-    /// (M42 freezes the defaults).
+    /// On the seeded bilinear family of that shape conventional F4 ran up to 350 times faster
+    /// than the signature route, which on some rows did not finish in 120 s. The basis is
+    /// unchanged. Off by default (M42 freezes the defaults).
     pub sparse_bilinear_conventional: bool,
     /// #1878: hold [`sparse_high_degree`](Self::sparse_high_degree)'s rule from degree 3
     /// ([`DispatchFeatures::sparse_cubic`](dispatch::DispatchFeatures::sparse_cubic)), sending a

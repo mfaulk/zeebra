@@ -2169,7 +2169,9 @@ fn test_the_top_share_reads_the_degree_two_part() {
     let sparse = decide(&sparse_seeded::<12, BabyBear>(6, 18, 100, 2), 1).features;
     assert_eq!(sparse.generator_variables, 18 * 12);
     assert!(sparse.top_variables < 18 * 12 * 2 / 3, "{sparse:?}");
-    assert!(sparse.bilinear && !sparse.partial_bilinear() && sparse.sparse_bilinear());
+    assert!(sparse.bilinear && !sparse.partial_bilinear());
+    let band = decide(&sparse_seeded::<14, BabyBear>(7, 17, 150, 3), 1).features;
+    assert!(band.bilinear && !band.partial_bilinear() && band.sparse_bilinear());
     let full = decide(&seeded_bilinear::<12, BabyBear>(6, 0), 1).features;
     assert_eq!(full.top_variables, 12 * 12);
     assert!(!full.sparse_bilinear());
@@ -2191,16 +2193,17 @@ fn test_the_top_share_reads_the_degree_two_part() {
     }
 }
 
-/// #1858: with the switch set, the seeded family sparse and overdetermined goes to the shipping
-/// F4 on the caller's count at every count, #1850's miss (`bilinear-6x6-s2-m18-d100`, where
-/// conventional F4 ran 9-19x faster) among them. Without it they take the signature route.
+/// #1858: with the switch set, the seeded family sparse and overdetermined at 14 variables goes
+/// to the shipping F4 on the caller's count at every count, from 6/5 generators a variable:
+/// `bilinear-7x7-s3-m17-d150` (1.21, where conventional F4 ran 3.6-10x faster) among them.
+/// Without it they take the signature route.
 #[test]
 fn test_the_sparse_bilinear_rule_sends_the_sparse_overdetermined_family_to_the_shipping_f4() {
     use crate::fields::BabyBear;
     for system in [
-        sparse_seeded::<12, BabyBear>(6, 18, 100, 2),
-        sparse_seeded::<12, BabyBear>(6, 15, 50, 1),
-        sparse_seeded::<12, BabyBear>(6, 24, 200, 1),
+        sparse_seeded::<14, BabyBear>(7, 17, 150, 3),
+        sparse_seeded::<14, BabyBear>(7, 19, 100, 4),
+        sparse_seeded::<14, BabyBear>(7, 28, 150, 3),
     ] {
         for count in [1, 8, 32] {
             assert_eq!(decide(&system, count).route, SignatureRoute::Signature);
@@ -2214,6 +2217,46 @@ fn test_the_sparse_bilinear_rule_sends_the_sparse_overdetermined_family_to_the_s
                 assert_eq!((on.cascade, on.workers), (None, count));
             }
         }
+    }
+}
+
+/// #1858: at 16 variables the rule takes a row whose degree-two parts hold about half the
+/// variables (`bilinear-8x8-s4-m22-d100`, where the signature route did not finish in 120 s).
+#[test]
+fn test_the_sparse_bilinear_rule_takes_sixteen_variables() {
+    use crate::fields::BabyBear;
+    let system = sparse_seeded::<16, BabyBear>(8, 22, 100, 4);
+    assert_eq!(
+        decide_sparse_bilinear(&system, 1, false).route,
+        SignatureRoute::Shipping(ShippingReason::SparseBilinear)
+    );
+}
+
+/// #1858: the refit leaves on the signature route the sub-second rows of 12 variables where the
+/// fitted rule lost at one worker (`6x6-s1-m15-d200` 3.4x, `4x8-s3-m18-d100` 2.2x,
+/// `4x8-s3-m15-d100` and `6x6-s1-m15-d100` 1.5x) and the rows of 14 variables whose degree-two
+/// parts hold 2/3 of the variables or more (`7x7-s4-m19-d300`, which the signature route took
+/// 3.6x faster at one worker).
+#[test]
+fn test_the_sparse_bilinear_rule_leaves_small_calls_and_wide_parts_alone() {
+    use crate::fields::BabyBear;
+    for system in [
+        sparse_seeded::<12, BabyBear>(6, 15, 200, 1),
+        sparse_seeded::<12, BabyBear>(4, 18, 100, 3),
+        sparse_seeded::<12, BabyBear>(4, 15, 100, 3),
+        sparse_seeded::<12, BabyBear>(6, 15, 100, 1),
+    ] {
+        let on = decide_sparse_bilinear(&system, 1, false);
+        assert!(!on.features.sparse_bilinear(), "{:?}", on.features);
+        assert_eq!(on.route, SignatureRoute::Signature);
+    }
+    for system in [
+        sparse_seeded::<14, BabyBear>(7, 19, 300, 4),
+        sparse_seeded::<14, BabyBear>(7, 17, 300, 5),
+    ] {
+        let on = decide_sparse_bilinear(&system, 1, false);
+        assert!(!on.features.sparse_bilinear(), "{:?}", on.features);
+        assert_eq!(on.route, SignatureRoute::Signature);
     }
 }
 
@@ -2264,7 +2307,7 @@ fn test_the_sparse_bilinear_rule_leaves_other_shapes_alone() {
 /// #1858: on the sparse-bilinear route the entry point returns the shipping F4's basis.
 #[test]
 fn test_entry_point_equals_shipping_f4_on_the_sparse_bilinear_route() {
-    let system = sparse_seeded::<8, Zp32003>(4, 12, 100, 3);
+    let system = sparse_seeded::<14, Zp32003>(7, 28, 150, 3);
     let mut options = workers(2);
     let expected = f4_with_options(&system, GREVLEX, &F4Options::conventional())
         .expect("completes")
