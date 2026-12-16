@@ -25,14 +25,26 @@ python3 -B "$D/report.py" > "$CARGO_TARGET_DIR/tables.md"
 diff -u "$D/tables.md" "$CARGO_TARGET_DIR/tables.md"
 ```
 
-## Outstanding measurement
+## Goldilocks RP3
 
-The separate Goldilocks RP3 attempt sampled the combined resident size
-of the driver and its child every five seconds. The first sample above
-12 GiB was 12,847,216 KiB, so the monitor stopped the process group.
-There is no TSV for this shape. On a host with more memory the driver
-accepts `poseidon2-rf2-rp3-s0@goldilocks` as the shape argument.
+For the original counts use `262e9bc2` and pass
+`poseidon2-rf2-rp3-s0@goldilocks` to the driver above. The run on
+macOS arm64 used a 34 GiB process-group RSS limit, sampled every five
+seconds by an external monitor. The largest sample was 21,333,648 KiB.
 The driver itself has no RSS guard.
+
+After a pause following all six slice seeds and the first two target
+seeds, a fresh process learned the same source and ran the remaining
+ten destinations. Both runs used the same revision and profile. The
+combined rows matched the driver's seed order and all 18 distinct
+destination hashes were regenerated from the corpus.
+
+At `a7c470f8` the trace recorder borrows reducers and monic pair rows
+that are already pivots. The example releases the source bases after
+comparison and the observed trace before apply. All 90 earlier round
+comparisons reproduced byte for byte. A separate Goldilocks RP3 trial
+at that revision crossed 12 GiB before returning its first result.
+Allow more memory for this shape even with the storage changes.
 
 ## Protocol and units
 

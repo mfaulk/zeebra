@@ -367,7 +367,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [The residual split: where an F4 batch's time goes, and a reordering that halves it](residual-split.md) |  | adopted — opt-in Faugère–Lachartre ordering after correction |  |
 | [Elimination that is not a Gröbner basis: a resultant on the registered CICO slices](resultant-elimination.md) | #10 | reference — historical resultant experiments and their corrections |  |
 | [One elimination block per permutation round (#1976)](round-block-orders.md) | #1976 | rejected. Round blocks cost 21× the grevlex point task on Poseidon2 and hit the row limit on Feistel-MiMC. The existing two-block order saved 13% on the latter fixture. |  |
-| [Conventional F4 trace transfer on public round models (#1990)](round-replay.md) | #1990 | reference. The measured Poseidon2 shapes clear the product-count threshold for #1991. |  |
+| [Conventional F4 trace transfer on public round models (#1990)](round-replay.md) | #1990 | reference. All four Poseidon2 shapes clear the product-count threshold for #1991. |  |
 | [Run-test census: what a signature zero test would skip in Zeebra's engine (#1296)](run-test-census.md) | #1296 | rejected — signature run test missed its two-family gate | counted 2026-11-29. |
 | [Sagebrush at `86d9f1c7`: what the engine is, how mature it is, and what reuse would cost](sagebrush-implementation.md) | #266 | reference — source, maturity and licensing survey |  |
 | [Sagebrush at the matched ISA floor (#520)](sagebrush-matched-isa.md) | #520 | reference — matched-ISA cohort |  |
