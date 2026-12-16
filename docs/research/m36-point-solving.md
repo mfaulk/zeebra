@@ -72,19 +72,23 @@ conversion's (operator storage at D = 4,096; the quotient-dimension cap), not th
 
 ## 4. Routes considered (#1290)
 
+The [follow-up scoring review](1290-point-score.md) joins these calls to the input
+catalog, models the missing fallback leg and distinguishes the later grobx point
+driver from the M36 comparison.
+
 | Route | Standing |
 |---|---|
 | Monte Carlo basis, conversion, substitution | Built (§1). Loses to the exact basis on the panel's families (§2) |
 | Signature Monte Carlo basis | Not available: the count behind it failed its rule ([`cross-reducer-run-test.md`](cross-reducer-run-test.md)) |
-| Wiedemann conversion with a probabilistic certificate | Already the default conversion's first choice; verified downstream by substitution when a point is returned |
+| Randomized Wiedemann conversion with an [exact shape check](certified-wiedemann.md) | The adaptive conversion can try it first. A point still needs substitution |
 | Hybrid guessing plus F4 | Closed at GF(31) and inapplicable at 64-bit primes ([`point-solving-screen.md`](point-solving-screen.md)) |
 | Crossbred | GF(2) only (#1156); outside this panel |
 
 ## 5. Score P is not read
 
 Score P is Zeebra's verified point against grobx's default basis plus a fully charged extraction.
-It needs a grobx arm that does not exist: grobx returns a basis, and nothing yet parses its lex
-output into `solve_from_lex_basis` under one clock
+At the M36 read there was no grobx arm that parsed its lex output into
+`solve_from_lex_basis` under one clock
 ([`lex-route-selection.md`](lex-route-selection.md) §6, §7). The panel also does not mark which
 rows have base-field points or convert under default limits; two of six probed rows do not. P
 stays *not read* in the M36 scoreboard, and the report says so.
