@@ -10,7 +10,7 @@ of individual KS signatures remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
 The dense multiplier calculation uses `8caec5cb` and the restricted maps use `00616ea5`.
-The KS upper bounds use `fc1f5da0`.
+The KS upper bounds use `fc1f5da0` with the affine check at `045c084c`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
@@ -380,10 +380,16 @@ Different blocks can now have the same term, so combine them by
 count a new match below both full-degree thresholds when a dropped
 lead divides the signature at the same generator index.
 
-These are constant combinations and multiples of their leading terms.
-The [binary extension results](#binary-extension-fields) use the same
-constant span. Cancellations between polynomial multiples across all
-three groups and the other large inputs remain open.
+On all five m6-n6-k5-r3 traces, including the [binary extension
+results](#binary-extension-fields), these counts are **exact through
+degree eight**. Only constant x-Jacobian cofactors fit that bound.
+The replay checks each recorded signature against the joint pivot set
+directly. Every divisibility match is itself a pivot, and every pivot
+match was already counted. The affine kernel test below admits four
+additional candidates per trace, all excluded by direct elimination.
+
+On m7-n7-k4-r4, the working degree also allows linear multipliers.
+Cancellations between those multiples across all three groups remain open.
 
 ### What do triples explain on a five-column input?
 
@@ -631,15 +637,18 @@ test stays below 20%.
 
 | Input | Witnessed share | Divisibility ceiling |
 |---|---:|---:|
-| m6-n6-k5-r3, three GF(31) seeds and two binary fields | 10.64–10.93% | 11.66–11.97% |
+| m6-n6-k5-r3, three GF(31) seeds and two binary fields | 10.64–10.93% | 10.70–11.00% |
 | m6-n8-k5-r3 seed 2 | 3.02% | 3.85% |
-| m8-n6-k5-r3 seed 1 | 6.41% | 18.30% |
-| m7-n7-k4-r4 seed 1 | 41.42% | 41.59% |
+| m8-n6-k5-r3 seed 1 | 6.41% | 17.90% |
+| m7-n7-k4-r4 seed 1 | 41.42% | 41.43% |
 
 On the five-column input, even determinants using four or five groups
-cannot bring the bounded share to 5%. On m7-n7-k4-r4, only 54 more
-zeros could match beyond the 1,798 already witnessed. The ceiling
-counts candidates, and a candidate may have no cofactor witness.
+cannot bring the bounded share to 5%. On m7-n7-k4-r4, the affine check
+reduces the gap from 54 possible additional matches to **five**, carrying
+at most 50,326 products beyond the 109,298,969 already witnessed.
+The five candidates are entries 98, 99, 118, 119 and 120 in the
+zero-based `zeros` array of the seed 1 trace. All settle at degree
+five. A candidate may still lack a cofactor witness.
 
 ### A necessary condition on a leading term
 
@@ -670,6 +679,23 @@ inputs reaching the opposite Jacobian, only its constant cofactors fit.
 The replay checks that their pivots have shifted x degree D−1, strictly
 above the x-side cap. They cannot cancel an x-side lead. Since these
 pivots already have total degree D, only exact matches fit the trace.
+
+### Which leading terms survive the constant coefficients?
+
+A kernel vector for the linear part still needs lower terms that cancel
+the constant contributions. Test this by giving the constant coefficients
+a common homogenizer. For a candidate of shifted y degree s, the
+coefficient vector has degree s−1. Pad every monomial through degree
+q−1 with the homogenizer, where q is the largest shifted y degree in the
+trace that fits the height budget. Set the homogenizer to one when
+ordering columns. A dependence using only earlier columns now cancels
+the whole polynomial, including its constant terms.
+
+The single homogenizer couples the kernel columns. The second pass
+therefore uses one block and includes **all** earlier columns, even those
+that failed the first test as leading terms. Its height for t ordinary y
+variables is (k+1) C(t+q, q). Above q retain the first pass’s decision.
+A surviving vector need not belong to the bounded cofactor span.
 
 ## Bounds and next experiment
 
