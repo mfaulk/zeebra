@@ -15,8 +15,6 @@ use std::{
 };
 
 use super::sketch::{PivotRows, Verdict};
-#[cfg(any(test, feature = "research-sigf4"))]
-use super::HeldBytes;
 use super::{
     capture::CaptureSink,
     claim::{Claim, Kind, Outcome, Report, Stop},
@@ -71,6 +69,10 @@ mod lead_index;
 
 #[path = "pairs_team.rs"]
 mod pairs_team;
+
+#[path = "recorder.rs"]
+mod recorder;
+use recorder::{CarryRoute, DensityTrace, Knob, Knobs, PassRecorder, SymbolicRecorder};
 
 pub(super) const NONE: u32 = u32::MAX;
 
@@ -414,53 +416,6 @@ impl<'a, const N: usize, F: FiniteField> View<'a, N, F> {
     }
 }
 
-#[cfg(feature = "research-adjacent")]
-impl<const N: usize, F: FiniteField> super::adjacent::RowTerms<N> for View<'_, N, F> {
-    fn len(self) -> usize {
-        View::len(self)
-    }
-
-    /// [`View::intern_times`] with the prefetch off: the same lookup a term, hashed or packed
-    /// (#1608). The table's prefetch modes are not honoured here.
-    #[inline]
-    fn intern_range(
-        self,
-        table: &mut MonomialTable<N>,
-        (from, to): (usize, usize),
-        mult: &Monomial<N>,
-        hm: u64,
-        work: &mut Vec<u32>,
-        out: &mut Vec<u32>,
-        kept: &mut Vec<u32>,
-    ) {
-        match self {
-            View::Full(terms, hashes) => {
-                for ((m, _), &h) in terms[from..to].iter().zip(&hashes[from..to]) {
-                    let id = table.find_or_insert(*m * *mult, h.wrapping_add(hm));
-                    kept.push(id);
-                    out.push(table.local(id, work));
-                }
-            }
-            View::Ids(ids, _) => match table.pack(mult) {
-                None => {
-                    for &id in &ids[from..to] {
-                        let (id, local) = table.intern_times_id(id, mult, hm, work);
-                        kept.push(id);
-                        out.push(local);
-                    }
-                }
-                Some(key) => {
-                    for &id in &ids[from..to] {
-                        let (id, local) = table.intern_times_packed_id(id, mult, key, hm, work);
-                        kept.push(id);
-                        out.push(local);
-                    }
-                }
-            },
-        }
-    }
-}
-
 /// What a pending signature reduces: an input, or `mult·element` (the pair's larger half), where
 /// `mult = sig / s(element)` and the smaller half is `(lcm / lm(other))·other`. Multipliers are
 /// recomputed when the batch reads them, which keeps a pending entry at a third of its size.
@@ -503,15 +458,6 @@ fn reuse_source(source: RowSource) -> u32 {
     }
 }
 
-/// #1075's buffer key for a row source: inputs with the top bit set, elements by id.
-#[cfg(feature = "research-adjacent")]
-fn source_key(source: RowSource) -> super::adjacent::SourceKey {
-    match source {
-        RowSource::Input(i) => i as u64 | 1 << 63,
-        RowSource::Element(id) => u64::from(id),
-    }
-}
-
 struct Engine<'a, const N: usize, F: FiniteField> {
     order: MonomialOrder,
     options: &'a SigF4Options,
@@ -550,8 +496,8 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     /// #1184: the Monte Carlo zero test's state for this call, when the options carry one.
     sketch: Option<super::sketch::SketchRun>,
     stats: &'a mut SigF4Statistics,
-    #[cfg(feature = "research-adjacent")]
-    adjacent: Option<super::adjacent::Adjacent<N>>,
+    /// #1075's census, zero-sized unless `research-adjacent`.
+    adjacent: recorder::Adjacent<N>,
     row_reuse: Option<RowReuse>,
     live_watch: Option<Arc<ResidentWatch>>,
     /// The workers this batch runs on: [`team_for`] of the work before it.
@@ -595,7 +541,6 @@ pub(super) fn refuse_sketch(options: &SigF4Options) -> Result<(), SigF4Error> {
 pub(super) type Exported<const N: usize, F> = (u64, usize, Vec<MultivariatePolynomial<N, F>>);
 
 /// As [`run`]. With `exported` given, a run that reaches `research.carry`'s boundary fills
-#[cfg_attr(not(feature = "research-sigf4"), allow(unused_variables))]
 pub(super) fn run_to<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
@@ -629,7 +574,6 @@ pub(super) fn run_as<const N: usize, F: FiniteField>(
 
 /// [`run_as`] under a checkpoint session (#1228): `Some` to resume from its checkpoint and to
 /// capture one at a stop. `None` on every other entry point, where a branch per batch is its cost.
-#[cfg_attr(not(feature = "research-sigf4"), allow(unused_variables))]
 #[allow(clippy::too_many_arguments)]
 fn run_session<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
@@ -665,8 +609,7 @@ fn run_session<const N: usize, F: FiniteField>(
             reason: "the sketch zero test runs in the serial cascade only",
         });
     }
-    #[cfg(any(test, feature = "research-sigf4"))]
-    if options.research.false_zero.is_some() && options.parallel_cascade {
+    if Knobs::false_zero(options) && options.parallel_cascade {
         return Err(SigF4Error::Unsupported {
             reason: "a #1309 false zero is injected in the serial pass only",
         });
@@ -702,12 +645,7 @@ fn run_session<const N: usize, F: FiniteField>(
         lane_reuse: LaneReuse::default(),
         sketch: options.sketch_zeros.map(super::sketch::SketchRun::new),
         stats,
-        // Design 1 only: design 2's parallel pass and the claim cascade count products otherwise.
-        #[cfg(feature = "research-adjacent")]
-        adjacent: super::adjacent::Adjacent::new(
-            options.research.adjacent,
-            options.research.adjacent_budget,
-        ),
+        adjacent: SymbolicRecorder::new(options),
         row_reuse: RowReuse::new(options.row_reuse, options.max_live_bytes),
         live_watch: live_watch(options),
         team: team_for(options, 0),
@@ -730,10 +668,8 @@ fn run_session<const N: usize, F: FiniteField>(
     if let Some(session) = session.as_deref_mut() {
         session.restore(&mut engine, &mut stop, &mut coprime);
     }
-    #[cfg(feature = "research-sigf4")]
-    let mut carried: Option<(u64, Vec<MultivariatePolynomial<N, F>>)> = None;
-    #[cfg(feature = "research-sigf4")]
-    let mut carry_stop = options.research.carry.map(super::carry::CarryStop::new);
+    let mut carried = false;
+    let mut carry = <recorder::Carry<N, F> as CarryRoute<N, F>>::new(options);
     if cancel.is_some_and(|stop| stop()) {
         return Err(SigF4Error::Budget(F4Error::StoppedByObserver));
     }
@@ -823,54 +759,21 @@ fn run_session<const N: usize, F: FiniteField>(
             engine.stats.coprime_stop = true;
             break;
         }
-        #[cfg(feature = "research-sigf4")]
-        if let Some(carry) = carry_stop.as_mut().and_then(|stop| {
-            stop.due(degree, next, || engine.minimal_lead_count())
-                .then_some(stop.carry)
-        }) {
-            let mut seed = match carry.mode {
-                super::carry::CarryMode::Restart => Vec::new(),
-                super::carry::CarryMode::Continue => engine.minimal_elements(),
-            };
-            seed.extend(generators.iter().cloned());
-            carried = Some((degree, seed));
+        if carry.due(&engine, degree, next, generators) {
+            carried = true;
             break;
         }
     }
-    #[cfg(feature = "research-sigf4")]
-    if let Some((degree, seed)) = carried.take() {
-        let signature_elements = engine.basis.len();
-        drop(engine);
-        let prefix = started.elapsed();
-        if let Some(slot) = exported {
-            stats.carry = Some(super::carry::CarryReport {
-                degree,
-                seed: seed.len(),
-                signature_elements,
-                prefix,
-                ..Default::default()
-            });
-            stats.total = prefix;
-            *slot = Some((degree, signature_elements, seed));
-            return Ok(Output::Polynomials(Vec::new()));
-        }
-        let clock = std::time::Instant::now();
-        let remaining = wall.map(|(start, budget)| budget.saturating_sub(start.elapsed()));
-        let f4_options = super::conventional_options(options, remaining);
-        let (result, f4_stats) =
-            crate::grobner::f4::f4_cancellable_reported(&seed, order, &f4_options, cancel);
-        stats.carry = Some(super::carry::CarryReport {
-            degree,
-            seed: seed.len(),
-            signature_elements,
-            prefix,
-            conventional: clock.elapsed(),
-            conventional_batches: f4_stats.batches,
-        });
-        let reduced = result.map_err(SigF4Error::Budget)?;
-        stats.reduced_basis_elements = reduced.len();
-        let reduced = Output::Polynomials(reduced);
-        return certified(generators, reduced, order, options, stats, started);
+
+    if carried {
+        let call = recorder::CarryCall {
+            generators,
+            exported,
+            wall,
+            cancel,
+            started,
+        };
+        return carry.conclude(engine, call);
     }
 
     // #1228: the state an interreduction stop resumes from.
@@ -954,10 +857,7 @@ fn run_session<const N: usize, F: FiniteField>(
     if let Some(reuse) = engine.row_reuse.take() {
         engine.stats.row_reuse = reuse.stats;
     }
-    #[cfg(feature = "research-adjacent")]
-    if let Some(census) = engine.adjacent.take() {
-        engine.stats.adjacent = census.batches;
-    }
+    engine.adjacent.finish(engine.stats);
     drop(engine);
 
     stats.interreduction_in_columns = direct.is_some();
@@ -1049,7 +949,6 @@ fn live_watch(options: &SigF4Options) -> Option<Arc<ResidentWatch>> {
 /// batch limits, and its live entries are what [`SigF4Options::max_live_bytes`] pays for over `F`,
 /// so a caller who raises the run's budget raises this stage's with it.
 pub(super) fn interreduction_limits<F: FiniteField>(options: &SigF4Options) -> columns::Limits {
-    #[allow(unused_mut)]
     let mut live_entries = options.max_live_bytes.map_or(usize::MAX, |bytes| {
         bytes / F4Options::bytes_per_entry::<F>()
     });
@@ -1057,8 +956,7 @@ pub(super) fn interreduction_limits<F: FiniteField>(options: &SigF4Options) -> c
     if options.tuning.resident_live_share && options.memory_ceiling.is_some() {
         live_entries = usize::MAX;
     }
-    #[cfg(any(test, feature = "research-sigf4"))]
-    if let Some(live) = options.research.interreduction_live_entries {
+    if let Some(live) = Knobs::interreduction_live_entries(options) {
         live_entries = live;
     }
     columns::Limits {
@@ -1241,8 +1139,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
     /// `ratio_cmp(a, b)` from the ranks; by cross-multiplication under the test-only reference.
     fn newer_ratio_cmp(&self, a: u32, b: u32) -> Ordering {
-        #[cfg(any(test, feature = "research-sigf4"))]
-        if self.options.research.reference_pairs {
+        if Knobs::reference_pairs(self.options) {
             return ratio_cmp(&self.basis, self.order, a, b);
         }
         self.ratio_rank[a as usize].cmp(&self.ratio_rank[b as usize])
@@ -1569,19 +1466,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             });
             let terms = source_view(&self.inputs, &self.input_hashes, &self.basis, t.source);
             let hm = hash(&t.mult);
-            #[cfg(feature = "research-adjacent")]
-            if let Some(adjacent) = self.adjacent.as_mut() {
+            if self.adjacent.on() {
                 let mut row = Vec::with_capacity(terms.len());
-                let key = (source_key(t.source), t.mult);
-                adjacent.row(
-                    &mut self.table,
-                    key,
-                    terms,
-                    (t.mult, hm),
-                    None,
-                    &mut work,
-                    &mut row,
-                );
+                let table = &mut self.table;
+                let mult = (t.mult, hm);
+                self.adjacent
+                    .row(table, t.source, terms, mult, None, &mut work, &mut row);
                 handles.push(row);
                 continue;
             }
@@ -1626,19 +1516,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             let sig = e.sig.times(&mult);
             let mut row = Vec::with_capacity(terms.len());
             row.push(lead);
-            #[cfg(feature = "research-adjacent")]
-            if let Some(adjacent) = self.adjacent.as_mut() {
-                let key = (source_key(RowSource::Element(id)), mult);
+            if self.adjacent.on() {
+                let (table, source) = (&mut self.table, RowSource::Element(id));
                 let lead = Some(column);
-                adjacent.row(
-                    &mut self.table,
-                    key,
-                    terms,
-                    (mult, hm),
-                    lead,
-                    &mut work,
-                    &mut row,
-                );
+                self.adjacent
+                    .row(table, source, terms, (mult, hm), lead, &mut work, &mut row);
                 handles.push(row);
                 rows.push(Row {
                     sig,
@@ -1692,11 +1574,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             self.column_ids
                 .extend(by_position.iter().map(|&k| ids[k as usize]));
         }
-        #[cfg(feature = "research-adjacent")]
-        if let Some(adjacent) = self.adjacent.as_mut() {
-            adjacent.finish();
-            adjacent.record(clock.elapsed().as_nanos() as u64);
-        }
+        self.adjacent.batch(clock);
         self.stats.reducer_rows += reducers;
         self.stats.max_matrix_rows = self.stats.max_matrix_rows.max(rows.len());
         self.stats.max_matrix_columns = self.stats.max_matrix_columns.max(columns.len());
@@ -1720,10 +1598,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// than one worker, and none of the routes the readers do not serve. The research
     /// instruments that hook the serial stage keep it.
     fn symbolic_on_team(&self) -> bool {
-        #[cfg(feature = "research-adjacent")]
-        let instrumented = self.adjacent.is_some();
-        #[cfg(not(feature = "research-adjacent"))]
-        let instrumented = false;
+        let instrumented = self.adjacent.on();
         self.options.parallel_symbolic
             && self.team > 1
             && self.row_reuse.is_none()
@@ -1905,8 +1780,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// #1415: whether a batch's reducer rows read their elements' coefficients. Id-backed terms
     /// only, and not beside a research census that reads the reducer block as field rows.
     fn shares_coefficients(&self) -> bool {
-        #[cfg(feature = "research-run-test")]
-        if self.options.research.run_test.is_some() || self.options.research.row_sketch {
+        if Knobs::census_field_rows(self.options) {
             return false;
         }
         self.options.shared_coefficients && self.options.id_terms
@@ -1964,8 +1838,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }
             }
         }
-        #[cfg(any(test, feature = "research-sigf4"))]
-        let handle_bytes: usize = handles.iter().map(|h| vec_bytes(h)).sum();
+        let handle_bytes = Knobs::handle_bytes(&handles);
         // #1415: a shared reducer row keeps its handles, which are its columns, and takes no copy
         // of its element's coefficients; only the targets are built as field rows here. #1542:
         // narrowed first, so the block is never held in four bytes beside the targets.
@@ -2045,15 +1918,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             (None, 0)
         };
         // #1296's census reduces its combinations against field rows.
-        #[cfg(feature = "research-run-test")]
-        let lane = lane.filter(|_| {
-            self.options.research.run_test.is_none() && !self.options.research.row_sketch
-        });
+        let lane = lane.filter(|_| !Knobs::census_field_rows(self.options));
         self.stats.lane_batches += usize::from(lane.is_some());
         // #1407. The density trace of `research-work` reads the touched path's counters.
         let scan = lane.is_none()
             && self.options.column_scan
-            && !cfg!(feature = "research-work")
+            && !recorder::Density::ON
             && self.lane_reuse.scans(ncols);
         self.stats.scan_batches += usize::from(scan);
         // Each pivot is held once (#945's corrective iteration): in lane form when there is a lane.
@@ -2178,52 +2048,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let mut taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
         let mut promoted: Vec<(Signature<N>, u32)> = Vec::new();
         // The census replays the rows this pass reduced, promoted ones included, in its order.
-        #[cfg(feature = "research-run-test")]
-        let mut run_census = self
-            .options
-            .research
-            .run_test
-            .filter(|_| !phase_a)
-            .map(|s| {
-                let sigs: Vec<Signature<N>> = targets.iter().map(|t| t.0).collect();
-                super::run_test::RunCensus::<F>::new(
-                    s,
-                    self.stats.batches,
-                    &sigs,
-                    &reducer_sigs,
-                    order,
-                    ncols,
-                    false,
-                )
-            });
-        #[cfg(feature = "research-run-test")]
-        let mut cross_census = self
-            .options
-            .research
-            .run_test
-            .filter(|_| !phase_a)
-            .map(|s| {
-                let sigs: Vec<Signature<N>> = targets.iter().map(|t| t.0).collect();
-                super::run_test::RunCensus::<F>::new(
-                    s,
-                    self.stats.batches,
-                    &sigs,
-                    &reducer_sigs,
-                    order,
-                    ncols,
-                    true,
-                )
-            });
-        #[cfg(feature = "research-run-test")]
-        let mut sketch = (self.options.research.row_sketch && !phase_a).then(|| {
-            super::row_sketch::RowSketch::<N, F>::new(
-                self.stats.batches,
-                block.rows,
-                block.sigs,
-                block.at,
-                order,
-            )
-        });
+        let mut census =
+            recorder::Census::begin(self.options, self.stats.batches, &targets, &block, phase_a);
         let mut zero_test = match self.sketch.as_mut() {
             Some(run) if run.admits(target_count, entries) => {
                 run.begin::<N, F>(block.sigs, block.at, order)
@@ -2254,7 +2080,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 (Some((t, _)), Some((p, _))) => t.cmp_in(p, order) == Ordering::Less,
                 (target, _) => target.is_some(),
             };
-            #[cfg(feature = "research-run-test")]
             let index = from_targets.then_some(next);
             // #1607: with none waiting, the next targets are swept as one band: as many, up to
             // four, as come before every promoted row, and two at least.
@@ -2347,29 +2172,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 let (t, r) = promoted.pop().expect("matched above");
                 (t, block.reducer_entries(r as usize), 0)
             };
-            #[cfg(feature = "research-run-test")]
-            for census in [run_census.as_mut(), cross_census.as_mut()] {
-                let (Some(census), Some(i)) = (census, index) else {
-                    continue;
-                };
-                census.before(
-                    i,
-                    |k| targets[k].1.as_slice(),
-                    |c| {
-                        block.admissible_pivot(c, &t).or_else(|| {
-                            (target_at[c] != NONE).then(|| {
-                                PivotRow::Field(finals[target_at[c] as usize].2.as_slice())
-                            })
-                        })
-                    },
-                );
-            }
-            #[cfg(feature = "research-run-test")]
-            if let Some(sketch) = sketch.as_mut() {
-                sketch.before(&t, &entries);
-            }
-            #[cfg(feature = "research-run-test")]
-            let mut cascaded = false;
+            census.before(
+                index,
+                &t,
+                &entries,
+                |k| targets[k].1.as_slice(),
+                |c| {
+                    block.admissible_pivot(c, &t).or_else(|| {
+                        (target_at[c] != NONE)
+                            .then(|| PivotRow::Field(finals[target_at[c] as usize].2.as_slice()))
+                    })
+                },
+            );
             // #1184: a row the zero test rules is settled as zero without being reduced.
             let verdict = zero_test.as_mut().map(|z| {
                 let rows = SketchRows {
@@ -2396,10 +2210,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                         Some(row) => PivotRow::Lane(row),
                         None => PivotRow::Field(entries.as_slice()),
                     };
-                    #[cfg(feature = "research-run-test")]
-                    {
-                        cascaded = true;
-                    }
+                    census.cascaded();
                     Some(pivot)
                 } else {
                     None
@@ -2424,22 +2235,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 out = whole;
                 swept_place = Some(k);
             }
-            #[allow(unused_mut)]
             let mut kind = block.classify(&t, &out);
-            #[cfg(feature = "research-run-test")]
-            for census in [run_census.as_mut(), cross_census.as_mut()]
-                .into_iter()
-                .flatten()
-            {
-                census.after(index, kind, earlier + later);
-            }
-            #[cfg(feature = "research-run-test")]
-            if let Some(sketch) = sketch.as_mut() {
-                sketch.after(kind, earlier + later, cascaded, index.is_none());
-            }
-            #[cfg(any(test, feature = "research-sigf4"))]
+            census.after(index, kind, earlier + later);
             if kind != Kind::Zero {
-                kind = self.inject_false_zero(&t, kind);
+                kind = Knobs::inject_false_zero(self, &t, kind);
             }
             if kind == Kind::Element {
                 let inverse = out[0].1.inverse();
@@ -2447,10 +2246,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     *v *= inverse;
                 }
             }
-            #[cfg(feature = "research-run-test")]
-            if let (Some(sketch), Kind::Element) = (sketch.as_mut(), kind) {
-                sketch.element(&out);
-            }
+            census.element(kind, &out);
             if let Some(z) = zero_test.as_mut() {
                 if verdict == Some(Verdict::Sample) {
                     z.sampled(earlier + later);
@@ -2490,23 +2286,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 band.finals[k] = finals.len() - 1;
             }
         }
-        #[cfg(feature = "research-run-test")]
-        if let Some(census) = run_census {
-            self.stats.run_test.push(census.finish());
-        }
-        #[cfg(feature = "research-run-test")]
-        if let Some(census) = cross_census {
-            self.stats.run_test_cross.push(census.finish());
-        }
-        #[cfg(feature = "research-run-test")]
-        if let Some(sketch) = sketch {
-            self.stats.row_sketch.push(sketch.record);
-        }
+        census.finish(self.stats);
         if let (Some(run), Some(z)) = (self.sketch.as_mut(), zero_test.as_ref()) {
             run.end(z, &mut self.stats.sketch);
         }
-        #[cfg(any(test, feature = "research-sigf4"))]
-        self.record_held(&block, &targets, &finals, &final_lanes, handle_bytes);
+        Knobs::record_held(self, &block, &targets, &finals, &final_lanes, handle_bytes);
         self.stats.claim_peak_live_bytes = self.stats.claim_peak_live_bytes.max(live.peak);
         let settling = Instant::now();
         #[cfg(feature = "research-team-idle")]
@@ -2522,60 +2306,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.elimination_settle += settling.elapsed();
         self.stats.elimination += clock.elapsed();
         Ok(finish_batch(results, columns, self.batch_ids()))
-    }
-
-    /// #1542's count of what the batch holds now, its last target reduced.
-    #[cfg(any(test, feature = "research-sigf4"))]
-    #[allow(clippy::type_complexity)]
-    fn record_held(
-        &mut self,
-        block: &ReducerBlock<'_, N, F>,
-        targets: &[(Signature<N>, Vec<(u32, F)>)],
-        finals: &[(Signature<N>, Kind, Vec<(u32, F)>, u64)],
-        final_lanes: &[Option<LaneRow<F>>],
-        handles: usize,
-    ) {
-        let lane_rows = block.lane.as_ref().map_or(&[][..], |(_, rows)| rows);
-        let lane_bytes = |row: &LaneRow<F>| row.bytes() + size_of::<LaneRow<F>>();
-        let reducer_entries = block.rows.iter().map(Vec::len).sum::<usize>()
-            + block.shared.iter().map(|r| r.columns.len()).sum::<usize>();
-        let reducer_entries = if block.rows.is_empty() && block.shared.is_empty() {
-            lane_rows.iter().map(|r| r.nonzeros() as usize + 1).sum()
-        } else {
-            reducer_entries
-        };
-        let shared_indices: usize = block.shared.iter().map(|r| r.columns.bytes()).sum();
-        let lane_indices: usize = lane_rows.iter().map(LaneRow::index_bytes).sum();
-        let finals_bytes: usize = finals.iter().map(|f| vec_bytes(&f.2)).sum::<usize>()
-            + final_lanes.iter().flatten().map(lane_bytes).sum::<usize>();
-        let element_entries = finals
-            .iter()
-            .zip(final_lanes)
-            .filter(|(f, _)| f.1 == Kind::Element)
-            .map(|(f, lane)| {
-                lane.as_ref()
-                    .map_or(f.2.len(), |r| r.nonzeros() as usize + 1)
-            })
-            .sum();
-        self.stats.held.push(HeldBytes {
-            columns: block.ncols,
-            lane: block.lane.is_some(),
-            handles,
-            reducer_entries,
-            reducers: block.rows.iter().map(|r| vec_bytes(r)).sum::<usize>()
-                + shared_indices
-                + std::mem::size_of_val(block.shared)
-                + lane_rows.iter().map(lane_bytes).sum::<usize>(),
-            reducer_indices: shared_indices + lane_indices,
-            target_entries: targets.iter().map(|t| t.1.len()).sum(),
-            targets: targets.iter().map(|t| vec_bytes(&t.1)).sum(),
-            finals: finals_bytes,
-            element_entries,
-            fixed: block.ncols * (size_of::<Monomial<N>>() + 2 * size_of::<u32>())
-                + block.workspace_bytes(),
-            basis_terms: self.basis.iter().map(|e| e.terms.len()).sum(),
-            basis: self.basis.iter().map(|e| e.terms.bytes()).sum(),
-        });
     }
 
     /// Records a serial batch abandoned on its live budget, whole and before any settlement.
@@ -2596,11 +2326,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// and enough of its reducer block is stored sparse. Off wherever a research instrument
     /// reads the one-row pass pivot by pivot.
     fn sweeps(&self, block: &ReducerBlock<'_, N, F>) -> bool {
-        if !self.options.band || cfg!(feature = "research-run-test") {
-            return false;
-        }
-        #[cfg(any(test, feature = "research-sigf4"))]
-        if self.options.research.false_zero.is_some() {
+        if !self.options.band || recorder::Census::<N, F>::ON || Knobs::false_zero(self.options) {
             return false;
         }
         let Some((_, rows)) = block.lane.as_ref().filter(|(lane, _)| lane.bands()) else {
@@ -2892,11 +2618,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// Whether a batch's rows may be kept at a promotion (#1649): not where the serial pass
     /// would settle a row otherwise than by reducing it.
     fn keeps(&self) -> bool {
-        #[cfg(any(test, feature = "research-sigf4"))]
-        if self.options.research.false_zero.is_some() {
-            return false;
-        }
-        self.sketch.is_none()
+        !Knobs::false_zero(self.options) && self.sketch.is_none()
     }
 
     /// #1649: design 1's promoted rows (#961) for a batch the parallel cascade finished, each
@@ -2975,25 +2697,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         (Some(rows), spent)
     }
 
-    /// #1309: count a nonzero row of the serial pass, and return it as a zero row if it is the
-    /// one [`super::SignatureResearch::false_zero`] names.
-    #[cfg(any(test, feature = "research-sigf4"))]
-    fn inject_false_zero(&mut self, t: &Signature<N>, kind: Kind) -> Kind {
-        let k = self.stats.nonzero_rows;
-        self.stats.nonzero_rows += 1;
-        if self.options.research.false_zero != Some(k) {
-            return kind;
-        }
-        self.stats.false_zero = Some(super::FalseZero {
-            degree: t.degree(),
-            index: t.index,
-            input_row: *t == Signature::new(self.inputs[t.index as usize][0].0, t.index),
-            element: kind == Kind::Element,
-            batch: self.stats.batches,
-        });
-        Kind::Zero
-    }
-
     /// Design 1's per-target accounting: a zero row records its syzygy signature (RFC T6), a
     /// singular row is discarded (EF Lemma 5.1), an element joins the batch's results.
     fn settle(
@@ -3051,14 +2754,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.rank(&sig, &lead);
         let ranked = updating.elapsed();
         let (pairing, criteria) = (Instant::now(), self.stats.remainder.criteria);
-        #[cfg(any(test, feature = "research-sigf4"))]
-        let covered = if self.options.research.reference_pairs {
-            self.pairs_reference(sig, lead, lead_mask)
-        } else {
-            self.pairs(sig, lead, lead_mask)
-        };
-        #[cfg(not(any(test, feature = "research-sigf4")))]
-        let covered = self.pairs(sig, lead, lead_mask);
+        let covered = Knobs::pairs(self, sig, lead, lead_mask);
         let criteria = self.stats.remainder.criteria - criteria;
         self.stats.remainder.pairs += pairing.elapsed().saturating_sub(criteria);
         self.new_leads += usize::from(!covered);
@@ -3178,63 +2874,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .insert_counted(k, SyzygySource::Koszul, &mut self.stats.pair_work.koszul);
     }
 
-    /// The pair loop as it stood before #1185, kept as the oracle `pairs` is tested against: both
-    /// Koszul signatures and both halves computed per pair, the Koszul insert before the query.
-    #[cfg(any(test, feature = "research-sigf4"))]
-    fn pairs_reference(&mut self, sig: Signature<N>, lead: Monomial<N>, lead_mask: u64) -> bool {
-        let id = self.basis.len() as u32;
-        let order = self.order;
-        let mut covered = false;
-        for g in 0..self.basis.len() {
-            let (g_sig, g_lead) = (self.basis[g].sig, self.basis[g].lead);
-            covered =
-                covered || (!rejects(self.lead_masks[g], lead_mask) && divides(&g_lead, &lead));
-            self.stats.pair_work.visited += 1;
-            let k_new = sig.times(&g_lead);
-            let k_old = g_sig.times(&lead);
-            let koszul = &mut self.stats.pair_work.koszul;
-            match k_new.cmp_in(&k_old, order) {
-                Ordering::Greater => {
-                    self.syzygies
-                        .insert_counted(k_new, SyzygySource::Koszul, koszul)
-                }
-                Ordering::Less => self
-                    .syzygies
-                    .insert_counted(k_old, SyzygySource::Koszul, koszul),
-                Ordering::Equal => false,
-            };
-            // #1638: the reference loop's inserts are store calls of the round too.
-
-            let lcm = Monomial::lcm(&lead, &g_lead);
-            let u = lcm.checked_div(&lead).expect("lcm");
-            let v = lcm.checked_div(&g_lead).expect("lcm");
-            let (su, sv) = (sig.times(&u), g_sig.times(&v));
-            let source = match su.cmp_in(&sv, order) {
-                Ordering::Equal => {
-                    self.stats.pairs_singular += 1;
-                    continue;
-                }
-                Ordering::Greater => (su, id, g as u32),
-                Ordering::Less => (sv, g as u32, id),
-            };
-            self.stats.pairs_created += 1;
-            if gcd_is_one(&lead, &g_lead) {
-                self.stats.rejected_product += 1;
-                continue;
-            }
-            let (t, element, other) = source;
-            if self.reject_by_syzygy(&t, true) {
-                continue;
-            }
-            self.stats.pair_work.pushed += 1;
-            self.push(Pending {
-                sig: t,
-                source: Source::Pair { element, other },
-            });
-        }
-        covered
-    }
-
     /// RFC §4's invariants for a new element, checked against the basis before its batch (Lairez
     /// reduces by this batch's results unmultiplied only): its lead is at most its shifted
     /// signature monomial (Schreyer), and no element top-reduces it with a smaller or equal
@@ -3257,12 +2896,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
     }
-}
-
-/// A `Vec`'s heap bytes and its header (#1542's count).
-#[cfg(any(test, feature = "research-sigf4"))]
-fn vec_bytes<T>(v: &[T]) -> usize {
-    std::mem::size_of_val(v) + size_of::<Vec<T>>()
 }
 
 /// What a batch's live budget is charged before any target is finished (#1271): its `entries`
@@ -3438,15 +3071,6 @@ impl RowColumns {
         match self {
             RowColumns::Wide(c) => c,
             RowColumns::Narrow(c) => c.into_iter().map(u32::from).collect(),
-        }
-    }
-
-    /// Heap bytes holding the columns.
-    #[cfg(any(test, feature = "research-sigf4"))]
-    fn bytes(&self) -> usize {
-        match self {
-            RowColumns::Wide(c) => std::mem::size_of_val(c.as_slice()),
-            RowColumns::Narrow(c) => std::mem::size_of_val(c.as_slice()),
         }
     }
 }
@@ -3773,11 +3397,8 @@ impl<F: FiniteField> Workspace<F> {
         let mut products = 0u64;
         let mut out = Vec::new();
         let mut w = first as usize >> 6;
-        // #1033's density trace: exact nonzeros at or right of the current column.
-        #[cfg(feature = "research-work")]
-        let (ncols, mut nonzeros, mut applied) = (self.acc.len(), entries.len(), 0usize);
-        #[cfg(feature = "research-work")]
-        crate::linalg::work::density_intake(nonzeros, first as usize, ncols);
+        // #1033's density trace, zero-sized unless `research-work`.
+        let mut trace = recorder::Density::intake(entries.len(), first as usize, self.acc.len());
         while w < words {
             let bits = self.touched[w];
             if bits == 0 {
@@ -3792,93 +3413,63 @@ impl<F: FiniteField> Workspace<F> {
             }
             match pivot(c) {
                 Some(row) => {
-                    #[cfg(feature = "research-work")]
-                    {
-                        crate::linalg::work::density_application(
-                            nonzeros,
-                            c,
-                            ncols,
-                            applied,
-                            row.products() as usize,
-                        );
-                        applied += 1;
-                        nonzeros -= 1;
-                    }
+                    trace.application(c, row.products() as usize);
                     let factor = coefficient.prepare_factor();
                     // The density trace counts cells as they change, so it keeps the plain loop.
-                    #[cfg(feature = "research-work")]
                     macro_rules! subtract {
                         ($column:expr, $value:expr) => {{
                             let cc = $column as usize;
                             let before = self.acc[cc].is_zero();
                             self.acc[cc] -= $value.mul_prepared(&factor);
-                            nonzeros += usize::from(before);
-                            nonzeros -= usize::from(self.acc[cc].is_zero());
+                            trace.cell(before, self.acc[cc].is_zero());
                             self.touched[cc >> 6] |= 1 << (cc & 63);
                         }};
                     }
                     match row {
-                        #[cfg(not(feature = "research-work"))]
+                        PivotRow::Field(row) if recorder::Density::ON => {
+                            for (cc, v) in &row[1..] {
+                                subtract!(*cc, v);
+                            }
+                        }
                         PivotRow::Field(row) => {
                             let touched = &mut self.touched;
                             subtract_field(&mut self.acc, row, &factor, |cc| {
                                 touched[cc >> 6] |= 1 << (cc & 63)
                             });
                         }
-                        #[cfg(feature = "research-work")]
-                        PivotRow::Field(row) => {
-                            for (cc, v) in &row[1..] {
+                        PivotRow::Shared(columns, values) if recorder::Density::ON => {
+                            for (cc, v) in columns[1..].iter().zip(&values[1..]) {
                                 subtract!(*cc, v);
                             }
                         }
-                        #[cfg(not(feature = "research-work"))]
                         PivotRow::Shared(columns, values) => {
                             let touched = &mut self.touched;
                             subtract_shared(&mut self.acc, columns, values, &factor, |cc| {
                                 touched[cc >> 6] |= 1 << (cc & 63)
                             });
                         }
-                        #[cfg(feature = "research-work")]
-                        PivotRow::Shared(columns, values) => {
+                        PivotRow::Narrow(columns, values) if recorder::Density::ON => {
                             for (cc, v) in columns[1..].iter().zip(&values[1..]) {
                                 subtract!(*cc, v);
                             }
                         }
-                        #[cfg(not(feature = "research-work"))]
                         PivotRow::Narrow(columns, values) => {
                             let touched = &mut self.touched;
                             subtract_shared(&mut self.acc, columns, values, &factor, |cc| {
                                 touched[cc >> 6] |= 1 << (cc & 63)
                             });
-                        }
-                        #[cfg(feature = "research-work")]
-                        PivotRow::Narrow(columns, values) => {
-                            for (cc, v) in columns[1..].iter().zip(&values[1..]) {
-                                subtract!(*cc, v);
-                            }
                         }
                         PivotRow::Lane(_) => unreachable!("a lane pivot in a field workspace"),
                     }
                     products += row.products();
                 }
                 None => {
-                    #[cfg(feature = "research-work")]
-                    {
-                        nonzeros -= 1;
-                    }
+                    trace.unpivoted();
                     out.push((c as u32, coefficient))
                 }
             }
         }
-        #[cfg(feature = "research-work")]
-        {
-            debug_assert_eq!(nonzeros, 0);
-            crate::linalg::work::density_end(
-                out.len(),
-                out.first().map_or(0, |e| e.0 as usize),
-                ncols,
-            );
-        }
+        trace.end(&out);
         (out, products)
     }
 }
