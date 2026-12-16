@@ -100,6 +100,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Eliminating nonlinear auxiliary variables before F4 (#1975)](1975-aux.md) | #1975 | rejected. The best completed AIR call gained 1.08×. Removing one variable on KoalaBear RP2 cost 1.34×. No tested cap earned a wrapper. |  |
 | [Fill-gated affine projection for point tasks (#1978)](1978-fill-gated-projection.md) | #1978 | adopted, opt-in at `max_growth = 1.0`: no planted-row regression, 1.8–2.9x on the AIR chain. |  |
 | [Last-round-first under grevlex (#1979)](1979-orders.md) | #1979 | rejected. No rule met the 1.3× basis gain on two families with every slowdown at or below 1.05×. Keep the imported order by default. |  |
+| [First-point orchestration under a shared wall budget (#1981)](1981-first-point.md) | #1981 | pending the held-out comparison on the bench host. |  |
 | [Propagation recovers both coupled AIR traces without a fork (#1983)](1983-propagation.md) | #1983 | adopted as an opt-in search. The two chains belong to one family. |  |
 | [GamBa eligibility for a Monte Carlo F4 comparison](2008-gamba-eligibility.md) | #2008 | rejected. Keep the MinRank inputs. The available terms do not establish |  |
 | [M44 B: pivot dependencies of conventional F4's forward pass, and an exact replay (#2146)](2146-pivot-dependencies.md) | #2146 | reference. On Goldilocks Poseidon2 R_F = 2, R_P = 0 to 3, 75 to 85% of the forward | laptop-scale evidence for M44 package B, 2026-12-15. |

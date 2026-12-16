@@ -68,7 +68,9 @@ pub struct GatedElimination<const N: usize, F: FiniteField> {
 }
 
 /// True if a generator is affine and mentions a variable. Exits on the first nonlinear term.
-fn is_affine<const N: usize, F: FiniteField>(polynomial: &MultivariatePolynomial<N, F>) -> bool {
+pub(crate) fn is_affine<const N: usize, F: FiniteField>(
+    polynomial: &MultivariatePolynomial<N, F>,
+) -> bool {
     let mut linear = false;
     for monomial in polynomial.terms().keys() {
         match monomial.degree() {
@@ -150,6 +152,14 @@ pub fn eliminate_affine_gated<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
     gate: &FillGate,
 ) -> GatedElimination<N, F> {
+    eliminate_until(system, gate, || false).expect("no deadline")
+}
+
+pub(crate) fn eliminate_until<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    gate: &FillGate,
+    expired: impl Fn() -> bool,
+) -> Option<GatedElimination<N, F>> {
     let terms_before: usize = system.iter().map(|p| p.terms().len()).sum();
     let mut record = AffineElimination::<N, F>::none();
     record.input_len = system.len();
@@ -158,6 +168,9 @@ pub fn eliminate_affine_gated<const N: usize, F: FiniteField>(
     let mut rows: Vec<MultivariatePolynomial<N, F>> = Vec::new();
     let mut origin: Vec<usize> = Vec::new();
     for (index, p) in system.iter().enumerate() {
+        if expired() {
+            return None;
+        }
         if !p.is_zero() {
             rows.push(p.clone());
             origin.push(index);
@@ -185,6 +198,9 @@ pub fn eliminate_affine_gated<const N: usize, F: FiniteField>(
         for g in (0..rows.len()).filter(|g| alive[*g] && affine[*g]) {
             let r = rows[g].terms().len() as u64 - 1;
             for &v in &supports[g] {
+                if expired() {
+                    return None;
+                }
                 let delta = *deltas.entry((g, v)).or_insert_with(|| {
                     // A one-term or empty expression maps each term to at most one term.
                     if r <= 1 {
@@ -235,6 +251,9 @@ pub fn eliminate_affine_gated<const N: usize, F: FiniteField>(
         let mut powers = vec![MultivariatePolynomial::one(), expression.clone()];
         let occurrences = std::mem::take(&mut occurs[v]);
         for q in occurrences {
+            if expired() {
+                return None;
+            }
             if !alive[q] || changed.contains(&q) || supports[q].binary_search(&v).is_err() {
                 continue;
             }
@@ -256,6 +275,9 @@ pub fn eliminate_affine_gated<const N: usize, F: FiniteField>(
             rows[q] = substituted;
         }
         for earlier in &mut record.steps {
+            if expired() {
+                return None;
+            }
             if !coefficient_of(&earlier.expression, v).is_zero() {
                 let mut own = vec![MultivariatePolynomial::one(), expression.clone()];
                 earlier.expression = substitute(&earlier.expression, v, &mut own);
@@ -280,13 +302,13 @@ pub fn eliminate_affine_gated<const N: usize, F: FiniteField>(
         .zip(alive)
         .filter_map(|(row, alive)| alive.then_some(row))
         .collect();
-    GatedElimination {
+    Some(GatedElimination {
         terms_after: reduced.iter().map(|p| p.terms().len()).sum(),
         reduced,
         record,
         terms_before,
         refused_bound,
-    }
+    })
 }
 
 /// What [`solve_one_projected`] found and what it did to get there.
