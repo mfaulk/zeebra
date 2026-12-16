@@ -218,6 +218,7 @@ impl SparseTerms {
     }
 
     /// Element `element`'s terms as keys, for `MonicBasis::check`.
+    #[cfg(debug_assertions)]
     pub(crate) fn element_keys(&self, element: usize) -> &[SparseKey] {
         self.terms(element)
     }
