@@ -385,7 +385,7 @@ fn solve<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     rng: &mut R,
 ) -> ProjectedSolve<N, F> {
     let started = Instant::now();
-    let certifies = record.map_or(true, |r| r.defined_by(original));
+    let certifies = record.is_none_or(|r| r.defined_by(original));
     let negative = |certificate| {
         if certifies {
             Complete::NoneCertified(certificate)
