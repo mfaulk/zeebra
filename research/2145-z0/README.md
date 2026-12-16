@@ -19,7 +19,7 @@ an attempt on the first *w* cores with the SMT siblings idle.
 | `freeze.py`, `z0.json` | verifies every Z0 binary, comparand and input record by hash and writes the freeze |
 | `h3.patch` | the one-line runner change of `zeebra-z0h` |
 | `plan.py` | the two jobs (`air`, `point`) as declared |
-| `jobs/` | each job's manifest as submitted |
+| `jobs/` | each job's manifest as submitted: `air-c5e70279d407.json` (99 attempts), `point-88b2816413ca.json` (12 attempts); the journals stay under `/buildcache/bench-jobs/` |
 | `tables.py`, `records.jsonl.gz`, `tables.md` | the read; `extract` is M43 A's (`../1908-z0/tables.py`) |
 
 ## Reproduce
