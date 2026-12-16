@@ -49,7 +49,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `field_reduction` | Which modular reduction each prime-field width should use. |
 | `field_square` | Dedicated Montgomery squaring against `mul(a, a)` and `ark-ff`. |
 | `field_vs_arkworks` | Zeebra's 4-limb prime fields against `ark-ff` on every shared operation. |
-| `poly_vs_arkworks` | Transforms and dense polynomials against ark-poly. Use [`mle`](../docs/guide/polynomials.md#comparing-dense-multilinear-operations-1370) for multilinear and sumcheck rows. |
+| `poly_vs_arkworks` | Transforms and dense polynomials against ark-poly; `zworkers=K` puts Zeebra's transforms on `K` workers. Use [`mle`](../docs/guide/polynomials.md#comparing-dense-multilinear-operations-1370) for multilinear and sumcheck rows. |
 | `field_width` | What the field's storage width is worth, at both widths on the same work. |
 | `batch_inversion` | What batch inversion is worth, and where it was and was not wired in. |
 | `gpu_kernel_census` | The CPU side of the GPU-suitability question, per field width. |
@@ -61,6 +61,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `univariate_scaling` | The univariate layer's cost against degree, per stage, over four fields. |
 | `univariate_primitives` | Zeebra's side of the per-primitive comparison with FLINT and NTL. |
 | `ntt_access` | Whether the NTT is bound by memory access or by arithmetic. |
+| `ntt_layout` | The cache-blocked radix-2 kernel against the reference, at one thread (#1367). |
 | `bluestein_crossover` | Where Bluestein beats the quadratic DFT at a prime-power factor. |
 | `karatsuba_crossover` | Where Karatsuba beats schoolbook multiplication, per element width. |
 | `multimodular_crossover` | Karatsuba against the multi-modular product over fields with no two-adic root. |

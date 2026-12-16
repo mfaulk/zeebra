@@ -7,9 +7,12 @@ multiplication, division, evaluation, interpolation and root finding.
 of any size `n`, built from a primitive `n`th root of unity. At a power-of-two size — the common
 case, and the fast one — both are the same iterative in-place radix-2 kernel — a bit-reversal permutation followed by `log n` passes of butterflies over the
 domain's own powers, read with a stride — so there is no recursion, no per-level allocation, and
-one twiddle multiplication per two outputs. `interpolate` is that kernel over the batch-inverted
-domain, scaled by `1/n`. Any other size is decomposed into coprime factors first; see
-[Sizes that are not a power of two](#sizes-that-are-not-a-power-of-two).
+one twiddle multiplication per two outputs. `interpolate` is that kernel with its outputs read back
+in the order `0, n-1, ..., 1` and scaled by `1/n`, since `w^{-i} = w^{n-i}` (#1465); only a domain
+that is not a power sequence is transformed over its batch-inverted powers. `evaluate_parallel` and
+`interpolate_parallel` are the same transforms on several cores; see
+[Many cores](#many-cores-evaluate_parallel-and-interpolate_parallel). Any other size is decomposed
+into coprime factors first; see [Sizes that are not a power of two](#sizes-that-are-not-a-power-of-two).
 
 **`1/n` is where the inverse transform can be ill-posed, and it is refused by name.** In
 characteristic `p` the scalar `n` is zero whenever `p | n`, so `1/n` does not exist and no inverse
@@ -83,6 +86,50 @@ are a separate matter and are available on Mersenne-31 too, as the next section 
 
 `FiniteField::pow_limbs` takes its exponent as little-endian limbs, which is what makes the above
 possible at all: the odd part of BN254's `q - 1` is 226 bits, so `pow`'s `u128` cannot hold it.
+
+## Many cores: `evaluate_parallel` and `interpolate_parallel`
+
+Both take a worker count and return exactly what `evaluate` and `interpolate` return. A power-of-two
+domain of at least 2^12 points over a `Send + Sync` field runs a cache-blocked radix-2 kernel on a
+team of scoped threads, the caller among them, joined before the call returns. Every other case,
+and `workers <= 1`, is the serial transform, so a small transform costs what it did.
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{
+    evaluate, evaluate_parallel, fields::Bn254Fr, interpolate_parallel, FFTDomain, KnownOrder,
+    Polynomial, UnivariatePolynomial,
+};
+
+let mut rng = StdRng::seed_from_u64(7);
+let n = 1 << 14;
+let domain = FFTDomain::from_generator(Bn254Fr::two_adic_root_of_unity(14, &mut rng), n);
+let p = UnivariatePolynomial::<Bn254Fr>::rand(n as u64 - 1, &mut rng);
+let values = evaluate_parallel(&p, &domain, 4);
+assert_eq!(values, evaluate(&p, &domain));
+assert_eq!(interpolate_parallel(&values, &domain, 4), p);
+```
+
+The blocked kernel (`src/fft/blocked.rs`) performs the reference kernel's butterflies on the same
+operands in another order, so it is exact, and the reference stays the differential oracle. After
+the bit reversal, every pass of length up to the block (128 KiB of elements, 4096 at 32 bytes) runs
+block by block while the block is in L2, reading a per-pass twiddle ladder that is contiguous. The
+remaining passes stream the buffer; each tile of 256 twiddles is copied out of the strided domain
+once and reused by every block of the pass. Each phase is a set of disjoint index ranges, with a
+barrier between phases, and the inverse's read-back and `1/n` scaling are one more such phase. The
+row kernel always receives contiguous twiddles, which is the seam #1208's packed 31-bit butterflies
+are meant to use without a second driver.
+
+On the bench host at 8 workers, against `ark-poly` 0.6 with `parallel` on 8 rayon threads, the
+development read is 0.69–0.87 from 2^12 to 2^22 over BN254 Fr and BLS12-381 Fr, forward and inverse
+([`docs/research/1367-multicore-wide-ntt.md`](../research/1367-multicore-wide-ntt.md)). The serial
+`evaluate` keeps the reference kernel: at one thread the blocked kernel is 2–3% faster from 2^13 but
+1–2% slower over BLS12-381 at 2^11–2^12, which does not meet the bar for changing a default.
+
+To time the two against `ark-poly`, `examples/poly_vs_arkworks.rs` takes `zworkers=K` (Zeebra's
+`fft` and `ifft` arms on `K` workers) and `ops=fft,ifft`; `tools/external/ark-poly-driver` builds it
+with `ark-poly`'s `parallel`. `examples/ntt_layout.rs` pairs the blocked kernel with the reference
+at one thread.
 
 ## The negacyclic transform: `F[x]/(x^n + 1)`
 
