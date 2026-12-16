@@ -983,9 +983,10 @@ The issue's five terms are `selection_ns + pairs_ns` (pair generation and select
   and its term sort; and `setup_ns`. `extraction_ns` is zero because that route's extraction is a
   named stage, and so are the team and elimination parts. Each clock is read once per batch or
   per element. `counters` adds the pair update's always-on counts: `pair_updates`,
-  `pairs_inserted`, `pair_lcms` (one per older element and update since #1936),
+  `pairs_inserted`, `pair_lcms` (one per older element that is not coprime to the new one, #2201; the sparse
+  update forms one per older element),
   `pair_divisibility_tests` (full tests after the prefilters), `pair_coprimality_tests` (zero
-  since #1936) and `pair_prefiltered`, the divisibility tests a degree or support-mask comparison
+  for the sparse update) and `pair_prefiltered`, the divisibility tests a degree or support-mask comparison
   decided (`F4Statistics::pair_update`), with `pairs_considered` and `inserted_terms`, the terms
   sorted on insert.
 
