@@ -10,7 +10,8 @@ of individual KS signatures remains open.
 
 **Measured at:** `4e73aef1` (probe on `56724ad6`, counts only, GF(31)), reanalyzed at `5a1ce1ee`.
 The dense multiplier calculation uses `8caec5cb` and the restricted maps use `00616ea5`.
-The KS upper bounds use `fc1f5da0` with the affine check at `045c084c`.
+The KS upper bounds use `fc1f5da0` with the affine check at `045c084c`
+and verified solution constraints at `82d4ac35`.
 The GF(31) affine analysis uses `65e25817` for constant combinations and
 `13922e81` for polynomial multiples, extended to kernel-column pairs at `a94ce85b`.
 Joint elimination of linear multiples on pairs uses `c1084ca7`.
@@ -389,7 +390,8 @@ match was already counted. The affine kernel test below admits four
 additional candidates per trace, all excluded by direct elimination.
 
 On m7-n7-k4-r4, the working degree also allows linear multipliers.
-Cancellations between those multiples across all three groups remain open.
+The [solution check](#why-must-cofactors-vanish-at-a-solution) rules out
+any additional recorded matches from those multipliers.
 
 ### What do triples explain on a five-column input?
 
@@ -638,17 +640,15 @@ test stays below 20%.
 | Input | Witnessed share | Divisibility ceiling |
 |---|---:|---:|
 | m6-n6-k5-r3, three GF(31) seeds and two binary fields | 10.64–10.93% | 10.70–11.00% |
-| m6-n8-k5-r3 seed 2 | 3.02% | 3.85% |
-| m8-n6-k5-r3 seed 1 | 6.41% | 17.90% |
-| m7-n7-k4-r4 seed 1 | 41.42% | 41.43% |
+| m6-n8-k5-r3 seed 2 | 3.02% | 3.84% |
+| m8-n6-k5-r3 seed 1 | 6.41% | 17.52% |
+| m7-n7-k4-r4 seed 1 | 41.42% | 41.42% |
 
 On the five-column input, even determinants using four or five groups
-cannot bring the bounded share to 5%. On m7-n7-k4-r4, the affine check
-reduces the gap from 54 possible additional matches to **five**, carrying
-at most 50,326 products beyond the 109,298,969 already witnessed.
-The five candidates are entries 98, 99, 118, 119 and 120 in the
-zero-based `zeros` array of the seed 1 trace. All settle at degree
-five. A candidate may still lack a cofactor witness.
+cannot bring the bounded share to 5%. On m7-n7-k4-r4 seed 1 the
+lower and upper tests agree on **all 3,633 rows**. The exact count
+through degree eight is **1,798 hits** carrying **109,298,969 of
+263,907,690 products (41.42%)**.
 
 ### A necessary condition on a leading term
 
@@ -696,6 +696,30 @@ therefore uses one block and includes **all** earlier columns, even those
 that failed the first test as leading terms. Its height for t ordinary y
 variables is (k+1) C(t+q, q). Above q retain the first pass’s decision.
 A surviving vector need not belong to the bounded cofactor span.
+
+### Why must cofactors vanish at a solution?
+
+At a solution (a, b) of the affine system, the augmented x-Jacobian
+evaluated at y = b has (a, 1) in its right kernel. Its maximal minors
+all vanish. Each coordinate of a cofactor vector is such a minor up
+to sign. Thus every polynomial combination vanishes at y = b for
+**every** x. This remains true separately for the coefficient of
+each x monomial, including after any further monomial shift.
+
+The replay substitutes a stored GF(31) assignment into every input
+equation before using it. For the affine pass through degree q, append
+one row per generator. The column for generator i and monomial p has
+p(b) in row i and zero in the other evaluation rows. Set the homogenizer
+to one. This requires any dependence to cancel both the coefficient
+matrix product and the evaluation of each coordinate. The test is
+necessary even when other solutions exist.
+
+On m7-n7-k4-r4, the affine equations alone leave five extra candidates
+at degree five, entries 98, 99, 118, 119 and 120 in the zero-based
+`zeros` array. Evaluation rules out all five, accounting for 50,326
+products. The all-column replay compares the remaining candidates
+directly with the constant pivot set at each signature. The two tests
+agree even when further monomial shifts are allowed.
 
 ## Bounds and next experiment
 

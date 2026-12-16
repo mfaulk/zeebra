@@ -14,6 +14,7 @@ from joint import coordinates, joint
 from ks_blocks import block, decrease, minor_table, MAX_CONSTANT_ROWS
 from minors import leads, matrix, order
 from multiples import combined_counts, combined_table, load, previous
+from upper import POINTS, screen
 
 
 def all_columns(binary, data, groups, *, active=None):
@@ -88,6 +89,14 @@ def coverage(binary, name, data, terms, *, check_direct=False):
     return sum(map(len, drops.values())), combined_counts(rows(), matches)
 
 
+def certify_linear_bound(binary, name, data, terms):
+    """Compare constant witnesses with the upper bound including linear multiples."""
+    rows = screen(binary, data, 3, affine=True, point=POINTS[name])
+    for (i, _, e), (direct, divisible, _) in zip(data['zeros'], rows, strict=True):
+        if not (direct == divisible == ((i, tuple(e)) in terms)):
+            raise ValueError('linear bound differs from the constant pivot set')
+
+
 def report(binary):
     print('# All three kernel columns in the constant affine span (#1987)\n')
     print('See the [method and limits](../../docs/research/jacobian-minor-census.md). '
@@ -97,10 +106,9 @@ def report(binary):
     for name in names:
         data = load(name)
         total, union, extra = all_columns(binary, data, 3)
-        # On m6 the working bound admits only constant cofactors and
-        # every query is below both full-degree thresholds.
-        dropped, counts = coverage(binary, name, data, union | extra,
-                                   check_direct=name.startswith('ks-m6-'))
+        if name == 'ks-m7-n7-k4-r4-s1':
+            certify_linear_bound(binary, name, data, union | extra)
+        dropped, counts = coverage(binary, name, data, union | extra, check_direct=True)
         print(f'\n## {name}\n')
         print(f'The local ranks sum to {total}. The union has {len(union)} pivots and '
               f'joint elimination adds {len(extra)}, giving rank {len(union | extra)}. '

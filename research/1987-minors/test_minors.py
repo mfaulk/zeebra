@@ -26,7 +26,7 @@ from minors import classify, determinants, leads, matrix, order, pivots
 from multiples import linear_pairs, load, multiples, span
 from report import counts
 from triples import triples
-from upper import screen
+from upper import POINTS, screen, verified_y
 
 
 class Census(unittest.TestCase):
@@ -66,6 +66,29 @@ class Census(unittest.TestCase):
             self.assertEqual(screen(binary, data, 1), [(True, True, 7), (True, True, 9)])
             self.assertEqual(screen(binary, data, 1, affine=True),
                              [(False, False, 7), (True, True, 9)])
+
+    def test_point_constraints_on_kernel_leads(self):
+        # The three generators have a constant dependence, but that
+        # vector cannot vanish at the origin. Its y multiple can.
+        system = [[[1, [1, 1, 0]], [c, [0, 1, 0]]] for c in (1, 2, 3)]
+        zeros = [(2, 7, [1, 1, 0]), (2, 9, [1, 2, 0])]
+        data = dict(n=3, k=1, system=system, zeros=zeros, products={'4': 16})
+        self.assertEqual(screen(binary, data, 1, affine=True),
+                         [(True, True, 7), (True, True, 9)])
+        self.assertEqual(screen(binary, data, 1, affine=True, point=(0, 0, 0)),
+                         [(False, False, 7), (True, True, 9)])
+        with self.assertRaisesRegex(ValueError, 'does not solve'):
+            screen(binary, data, 1, affine=True, point=(0, 1, 0))
+        with self.assertRaisesRegex(ValueError, 'GF'):
+            verified_y(dict(data, field='gf16'), (0, 0, 0))
+
+    def test_stored_minrank_points(self):
+        for name, point in POINTS.items():
+            data = load(name)
+            y = verified_y(data, point)
+            a, _ = matrix(data, True, True, homogenize=True)
+            x = (*point[:data['k']], 1)
+            self.assertFalse(np.any((x @ (a @ y)) % 31), name)
 
     def test_kernel_rejects_opposite_degree_drop(self):
         data = load('ks-m7-n7-k4-r5-s1')
