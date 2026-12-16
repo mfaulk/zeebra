@@ -16,6 +16,8 @@ python3 -B "$D/affine.py" "$T/pivot" >"$T/affine.md"
 diff -u "$D/affine.md" "$T/affine.md"
 python3 -B "$D/multiples.py" "$T/pivot" >"$T/multiples.md"
 diff -u "$D/multiples.md" "$T/multiples.md"
+VECLIB_MAXIMUM_THREADS=1 python3 -B "$D/all_columns.py" "$T/pivot" >"$T/all-columns.md"
+diff -u "$D/all-columns.md" "$T/all-columns.md"
 ```
 
 The full-degree replay processes one histogram at a time. Its largest
@@ -39,6 +41,14 @@ for the coordinate columns. Each column uses one byte per basis vector
 discovered through that column, including any new pivot. Allow 2 GB
 of temporary disk for this pass, including the saved coordinates and
 one local input matrix. The helper must be rebuilt for this option.
+
+The [all-column table](all-columns.md) combines all equation histograms on
+four GF(31) traces. Allow 3 GB of temporary disk for local coordinates and
+the projected matrix. Each slice of the coordinate images uses at most
+1.4 GB. The helper uses binary32 when the largest local rank times 900
+fits within its exact integer range and binary64 otherwise. Each dot
+product sums nonnegative products of residues from 0 through 30. The
+reader converts each sum to an integer before combining blocks.
 
 To regenerate inputs and traces as well, use the probe revision from the note.
 The temporary copy receives one logging hook and an example with the #1850 generators.

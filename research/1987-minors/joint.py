@@ -19,7 +19,7 @@ def coordinates(path, width, pivots):
     return [values[start:end] for start, end in zip([0, *ends[:-1]], ends)]
 
 
-def joint(binary, blocks):
+def joint(binary, blocks, *, image_budget=1_400_000_000):
     """Pivot the stacked blocks, each given as (terms, local pivots, coordinates)."""
     columns = defaultdict(list)
     union = set()
@@ -38,11 +38,37 @@ def joint(binary, blocks):
     size = total - len(union)
     if not size:
         return total, union, set()
-    if size > 32000 or size * len(columns) > 1_400_000_000:
+    width = len(columns) - len(union)
+    if not width:
+        return total, union, set()
+    if size > 32000 or size * width > 1_400_000_000:
         raise ValueError('outside residual matrix budget')
-    if 8 * total * size > 1_400_000_000:
+    # A dot product sums at most one product per local pivot. Use the
+    # smaller exact format when even the largest possible sum fits.
+    dtype = np.float32 if max(len(p) for _, p, _ in blocks) * 30**2 <= 2**24 else np.float64
+    step = image_budget // (np.dtype(dtype).itemsize * total)
+    if not step:
         raise ValueError('outside coordinate image budget')
-    images = [np.zeros((len(p), size)) for _, p, _ in blocks]
+    terms = sorted(columns, key=lambda q: (order(q[1]), q[0]), reverse=True)
+    residual = [term for term in terms if term not in union]
+    # Each quotient coordinate obeys the same linear recurrence independently.
+    # Write slices of the projected matrix into their final column positions.
+    with tempfile.TemporaryFile() as stream:
+        stream.truncate(size * width)
+        matrix = np.memmap(stream, mode='r+', dtype=np.uint8, shape=(width, size))
+        for start in range(0, size, step):
+            project(blocks, columns, terms, start, matrix[:, start:start+step], dtype)
+        matrix.flush()
+        del matrix
+        stream.seek(0)
+        ids = subprocess.check_output([binary, str(size)], stdin=stream)
+    return total, union, {residual[int(i)] for i in ids.split()}
+
+
+def project(blocks, columns, terms, start, output, dtype):
+    """Project onto the quotient coordinates starting at start."""
+    size = output.shape[1]
+    images = [np.zeros((len(p), size), dtype=dtype) for _, p, _ in blocks]
     active = [np.empty(len(p), dtype=int) for _, p, _ in blocks]
     counts = [0] * len(blocks)
 
@@ -53,37 +79,34 @@ def joint(binary, blocks):
         counts[b] += 1
 
     used = 0
-    residual = []
-    with tempfile.TemporaryFile() as stream:
-        for term in sorted(columns, key=lambda q: (order(q[1]), q[0]), reverse=True):
-            value = np.zeros(size, dtype=np.int64)
-            new = []
-            for b, v, fresh in columns[term]:
-                n = counts[b]
-                if n:
-                    coeff = v[active[b][:n]]
-                    if coeff.any():
-                        # Exact in binary64: <= 32000 summands of at most 30*30.
-                        value += (coeff @ images[b][:n]).astype(np.int64)
-                if fresh:
-                    new.append((b, len(v)-1, int(v[-1])))
-            if new:
-                # Make this column zero in the quotient. All but one of its
-                # new coordinates are independent, and the last is forced.
-                b, i, c = new.pop()
-                for other, j, weight in new:
+    row = 0
+    for term in terms:
+        value = np.zeros(size, dtype=np.int64)
+        new = []
+        for b, v, fresh in columns[term]:
+            n = counts[b]
+            if n:
+                coeff = v[active[b][:n]]
+                if coeff.any():
+                    value += (coeff @ images[b][:n]).astype(np.int64)
+            if fresh:
+                new.append((b, len(v)-1, int(v[-1])))
+        if new:
+            # Make this column zero in the quotient. All but one of its
+            # new coordinates are independent, and the last is forced.
+            b, i, c = new.pop()
+            for other, j, weight in new:
+                if start <= used < start + size:
                     unit = np.zeros(size)
-                    unit[used] = 1
+                    unit[used - start] = 1
                     save(other, j, unit)
-                    value[used] = weight
-                    used += 1
-                image = -pow(c, -1, 31) * value % 31
-                if image.any():
-                    save(b, i, image)
-            elif used and (value % 31).any():
-                residual.append(term)
-                stream.write((value % 31).astype(np.uint8).tobytes())
-        assert used == size
-        stream.seek(0)
-        ids = subprocess.check_output([binary, str(size)], stdin=stream)
-    return total, union, {residual[int(i)] for i in ids.split()}
+                    value[used - start] = weight
+                used += 1
+            image = -pow(c, -1, 31) * value % 31
+            if image.any():
+                save(b, i, image)
+        else:
+            if value.any():
+                output[row] = value % 31
+            row += 1
+    assert row == len(output) and used >= start + size

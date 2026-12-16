@@ -160,19 +160,25 @@ def previous(binary, name, data):
 def pair_counts(binary, name, data, groups):
     rank_sum, terms, extra = linear_pairs(binary, data, groups)
     terms.update(extra)
+    counts = combined_counts(previous(binary, name, data), lambda i, e: (i, tuple(e)) in terms)
+    return rank_sum, len(terms), len(extra), counts
+
+
+def combined_counts(rows, matches):
+    """Count each settled zero once, giving precedence to earlier witnesses."""
     counts = defaultdict(Counter)
-    for i, cost, e, old in previous(binary, name, data):
+    for i, cost, e, old in rows:
         row = counts[sum(e)]
         row['zeros'] += 1
         if old:
             row['previous'] += 1
-        elif (i, tuple(e)) in terms:
+        elif matches(i, e):
             row['added'] += 1
             row['extra_cost'] += cost
         else:
             continue
         row['cost'] += cost
-    return rank_sum, len(terms), len(extra), counts
+    return counts
 
 
 def census(binary, name, data):
@@ -213,6 +219,20 @@ def line(degree, row, products):
             f"{row['extra_cost']} | {row['cost']} | {products} | {pct(row['cost'], products)} |")
 
 
+def combined_table(data, counts):
+    print('| Degree | Zeros | Previous hits | New hits | New products | Combined hits | '
+          'Combined products | All products | Combined share |')
+    print('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
+    totals = sorted((int(k), v) for k, v in data['products'].items())
+    counts['Total'] = sum(counts.values(), Counter())
+    for d, products in [*totals, ('Total', sum(data['products'].values()))]:
+        row = counts[d]
+        hits = row['previous'] + row['added']
+        print(f"| {d} | {row['zeros']} | {row['previous']} | {row['added']} | "
+              f"{row['extra_cost']} | {hits} | {row['cost']} | {products} | "
+              f"{pct(row['cost'], products)} |")
+
+
 def report(binary):
     print('# Affine cofactor multiples through the working degree (#1987)\n')
     print('See the [degree bounds](../../docs/research/jacobian-minor-census.md). '
@@ -239,17 +259,7 @@ def report(binary):
     print(f'The three ranks sum to {rank_sum}. Joint elimination adds {extra} pivots '
           f'to the union of {rank - extra}, giving rank {rank}. '
           'Previous hits include all full-degree matches and earlier affine witnesses.\n')
-    print('| Degree | Zeros | Previous hits | New hits | New products | Combined hits | '
-          'Combined products | All products | Combined share |')
-    print('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
-    totals = sorted((int(k), v) for k, v in data['products'].items())
-    counts['Total'] = sum(counts.values(), Counter())
-    for d, products in [*totals, ('Total', sum(data['products'].values()))]:
-        row = counts[d]
-        hits = row['previous'] + row['added']
-        print(f"| {d} | {row['zeros']} | {row['previous']} | {row['added']} | "
-              f"{row['extra_cost']} | {hits} | {row['cost']} | {products} | "
-              f"{pct(row['cost'], products)} |")
+    combined_table(data, counts)
     print()
     print('## Larger inputs reaching the y Jacobian threshold\n')
     print('| Fixture | Working degree | Cofactor rows | Pivots | Lower-degree pivots |')

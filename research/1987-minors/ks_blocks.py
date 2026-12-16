@@ -69,7 +69,7 @@ def families(h, d, t):
         raise ValueError('expected constant or linear multipliers')
 
 
-def block(binary, a, lm, y, h, minors, targets, order, *, retry=False):
+def block(binary, a, lm, y, h, minors, targets, order, *, retry=False, coordinate_path=None):
     d, m, t = a.shape
     g = len(h)
     rows = list(families(h, d, t))
@@ -85,7 +85,10 @@ def block(binary, a, lm, y, h, minors, targets, order, *, retry=False):
     def key(term):
         return order(term[1]), term[0]
 
-    floor = min(map(key, targets))
+    # A joint affine pass needs all columns, including non-query terms.
+    if coordinate_path is not None and (not complete or targets is not None):
+        raise ValueError('joint elimination requires a complete block')
+    floor = None if targets is None else min(map(key, targets))
 
     def columns():
         for i, lead in enumerate(lm):
@@ -94,9 +97,11 @@ def block(binary, a, lm, y, h, minors, targets, order, *, retry=False):
             for p in choices(decrease(h, i % g), t, True):
                 e = list(lead)
                 for v in p:
-                    e[y[v]] += 1
+                    # Affine blocks append one homogenizer per group.
+                    if v < len(y):
+                        e[y[v]] += 1
                 term = i, tuple(e)
-                if key(term) >= floor:
+                if floor is None or key(term) >= floor:
                     yield term, (i, p)
 
     # Later columns cannot affect earlier pivots. Keep all intervening
@@ -155,7 +160,12 @@ def block(binary, a, lm, y, h, minors, targets, order, *, retry=False):
         matrix.tofile(stream)
         del matrix  # release the dense buffer before the pivot basis grows
         stream.seek(0)
-        ids = subprocess.check_output([binary, str(height)], stdin=stream)
+        args = [binary, str(height)]
+        if coordinate_path is not None:
+            args.append(coordinate_path)
+        ids = subprocess.check_output(args, stdin=stream)
+    if coordinate_path is not None:
+        return terms, list(map(int, ids.split()))
     return {terms[int(i)] for i in ids.split()}, complete
 
 
