@@ -57,7 +57,8 @@ rank, with the homogenizer removed first and the first ordinary
 variable removed instead if needed.
 
 The [KS upper bounds](upper.md) use the same GF(31) and binary-field
-helper. Allow 1.4 GB for a temporary matrix. The q column gives the
+helper. Rebuild it for the 41,000-row kernel limit. Allow 1.7 GB for
+a temporary matrix. The q column gives the
 highest shifted y degree tested with the affine coefficients. Higher
 degrees retain the first pass’s bound. The two smallest inputs
 already have direct counts in the polynomial multiples table.
