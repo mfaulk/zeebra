@@ -5,7 +5,9 @@ use rand::{CryptoRng, RngCore};
 use super::{Attempt, Certificate, Complete, Report, Stop};
 use crate::{
     grobner::{
-        classify_ideal, f4_with_options, fglm_to_lex_with_control,
+        classify_ideal,
+        f4::f4_cancellable_reported,
+        fglm_to_lex_with_control,
         solve_zero_dimensional::first_until,
         transform::{
             fill_gate::{eliminate_until, is_affine},
@@ -184,7 +186,8 @@ fn exact<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         SolveStrategy::DirectLexF4 => MonomialOrder::Lexicographic,
         SolveStrategy::GrevlexF4ThenFglm => MonomialOrder::GradedReverseLexicographic,
     };
-    let Ok((basis, _)) = f4_with_options(system, order, &f4) else {
+    let stop = || clock.expired();
+    let Ok(basis) = f4_cancellable_reported(system, order, &f4, Some(&stop)).0 else {
         return budget;
     };
     if clock.expired() {
@@ -228,10 +231,17 @@ fn exact<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{fields::Zp13 as F, grobner::transform::satisfies};
+    use crate::{
+        fields::{Zp13 as F, Zp2147483647},
+        grobner::transform::satisfies,
+        FiniteField, Monomial, One,
+    };
     use rand::{rngs::StdRng, SeedableRng};
 
     type Poly = MultivariatePolynomial<2, F>;
+
+    /// Debug-build allowance past a wall, well under the setup it must interrupt.
+    const SLACK: Duration = Duration::from_millis(100);
 
     fn rows(generators: &[&str]) -> Vec<Poly> {
         generators
@@ -278,6 +288,92 @@ mod tests {
                 assert_eq!(report.attempts[2].route, "complete");
             }
         }
+    }
+
+    /// Every product `x_i x_j` minus another variable: many generators and pairs to set up.
+    fn wide<const N: usize>() -> Vec<MultivariatePolynomial<N, Zp2147483647>> {
+        let mut system = Vec::new();
+        for i in 0..N {
+            for j in i..N {
+                let mut exponents = [0u32; N];
+                exponents[i] += 1;
+                exponents[j] += 1;
+                system.push(MultivariatePolynomial::new(&[
+                    (Monomial::new(&exponents), Zp2147483647::one()),
+                    (
+                        Monomial::univariate((i + j + 1) % N, 1),
+                        -Zp2147483647::one(),
+                    ),
+                ]));
+            }
+        }
+        system
+    }
+
+    /// A one-millisecond wall stops the complete route inside F4's setup instead of after it.
+    #[test]
+    fn a_tiny_wall_binds_inside_the_complete_route() {
+        let system = wide::<48>();
+        let mut options = Options::new(Duration::from_millis(1));
+        options.probe_limit = Duration::ZERO;
+        let report = solve(&system, &options, &mut StdRng::seed_from_u64(5));
+        assert_eq!(report.outcome, Complete::Unknown(Stop::Budget));
+        let [attempt] = report.attempts.as_slice() else {
+            panic!("{report:?}")
+        };
+        assert_eq!(attempt.route, "complete");
+        assert!(
+            attempt.wall <= Duration::from_millis(1) + SLACK,
+            "{:?}",
+            attempt.wall
+        );
+    }
+
+    /// Each probe stops within its one-millisecond share, and the whole report within the wall,
+    /// even when the wall falls in F4's pair seeding.
+    #[test]
+    fn shares_and_the_total_bind_inside_routes() {
+        let mut system = wide::<48>();
+        system.push(MultivariatePolynomial::new(&[
+            (Monomial::univariate(47, 1), Zp2147483647::one()),
+            (Monomial::univariate(46, 1), -Zp2147483647::new(2)),
+        ]));
+        let wall = Duration::from_millis(400);
+        let mut options = Options::new(wall);
+        options.probe_limit = Duration::from_millis(1);
+        let start = Instant::now();
+        let report = solve(&system, &options, &mut StdRng::seed_from_u64(6));
+        let elapsed = start.elapsed();
+        assert_eq!(report.outcome, Complete::Unknown(Stop::Budget));
+        let routes: Vec<_> = report.attempts.iter().map(|a| a.route).collect();
+        assert_eq!(routes, ["propagation", "projection", "complete"]);
+        for probe in &report.attempts[..2] {
+            assert!(matches!(probe.outcome, Complete::Unknown(_)), "{probe:?}");
+            assert!(probe.wall <= options.probe_limit + SLACK, "{probe:?}");
+        }
+        assert!(elapsed <= wall + SLACK, "{elapsed:?}");
+    }
+
+    /// The projection route refuses a substitution that would grow the system, which blind
+    /// elimination would make, and leaves the answer to the complete route.
+    #[test]
+    fn projection_is_fill_gated() {
+        let system = rows(&["x^4 + y^4 - 1", "x + y - 3"]);
+        let (_, blind) = crate::grobner::transform::eliminate_affine(&system);
+        assert!(!blind.is_empty());
+        let report = solve(
+            &system,
+            &Options::new(Duration::from_secs(60)),
+            &mut StdRng::seed_from_u64(7),
+        );
+        assert_eq!(report.attempts[1].route, "projection");
+        assert_eq!(
+            report.attempts[1].outcome,
+            Complete::Unknown(Stop::Inapplicable)
+        );
+        assert_eq!(report.attempts[2].route, "complete");
+        assert_eq!(report.attempts[2].outcome, report.outcome);
+        assert!(!matches!(report.outcome, Complete::Unknown(_)));
     }
 
     #[test]
