@@ -11,7 +11,7 @@ from extension import products
 from ks_blocks import choices, decrease, insert
 from minors import leads, matrix, order
 from multiples import load, span
-from report import pct
+from report import counts, pct
 
 
 MAX_ROWS = 41_000
@@ -166,6 +166,15 @@ def screen(binary, data, groups, *, affine=False, point=None):
              term is None or term in allowed, cost) for term, x, cost in rows]
 
 
+def degree_bounds(data, rows):
+    """Group candidates by trace degree using the same budget at every degree."""
+    if any(str(sum(e)) not in data['products'] for _, _, e in data['zeros']):
+        raise ValueError('missing product total for a zero row degree')
+    for j in (0, 1):
+        labels = ('hit' if row[j] else 'miss' for row in rows)
+        yield list(counts(data, labels))
+
+
 def report(binary):
     print('# Upper bounds on affine KS cofactor matches (#1987)\n')
     print('See the [necessary conditions](../../docs/research/jacobian-minor-census.md). '
@@ -179,6 +188,7 @@ def report(binary):
                   'ks-m6-n8-k5-r3-s2', 'ks-m7-n7-k4-r4-s1',
                   'ks-m7-n7-k4-r5-s1', 'ks-m8-n6-k5-r3-s1',
                   'ks-m8-n8-k4-r6-s1', 'ks-m8-n8-k5-r4-s1'])
+    details = {}
     for name in names:
         data = load(name)
         _, _, n, _, r, *_ = name.split('-')
@@ -187,10 +197,26 @@ def report(binary):
         bound = max(map(int, data['products']))
         q = affine_degree(data, evaluation=name in POINTS)
         line = f'| {name} | {bound} | {q} | {len(rows)} |'
-        for j in (0, 1):
-            costs = [row[2] for row in rows if row[j]]
-            line += f' {len(costs)} | {sum(costs)} | {pct(sum(costs), total)} |'
+        direct, divisible = degree_bounds(data, rows)
+        details[name] = list(zip(direct, divisible, strict=True))
+        for degrees in (direct, divisible):
+            hits = sum(row[1] for _, row in degrees)
+            work = sum(row[2] for _, row in degrees)
+            line += f' {hits} | {work} | {pct(work, total)} |'
         print(line, flush=True)
+
+    print('\n## Ceilings by shifted signature degree\n')
+    print('Each degree uses the final bound for its trace. Shares divide by all '
+          'zero rows or all coefficient products at that degree.')
+    for name, degrees in details.items():
+        print(f'\n### {name}\n')
+        print('| Degree | Zeros | Direct | Direct products | Divisibility | '
+              'Row share | Divisible products | All products | Product share |')
+        print('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
+        for (degree, direct), (_, divisible) in degrees:
+            zeros, hits, work, _, _, total = divisible
+            print(f'| {degree} | {zeros} | {direct[1]} | {direct[2]} | {hits} | '
+                  f'{pct(hits, zeros)} | {work} | {total} | {pct(work, total)} |')
 
 
 if __name__ == '__main__':

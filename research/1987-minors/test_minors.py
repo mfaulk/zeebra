@@ -26,10 +26,24 @@ from minors import classify, determinants, leads, matrix, order, pivots
 from multiples import linear_pairs, load, multiples, span
 from report import counts
 from triples import triples
-from upper import POINTS, affine_degree, screen, verified_y
+from upper import POINTS, affine_degree, degree_bounds, screen, verified_y
 
 
 class Census(unittest.TestCase):
+    def test_degree_bounds(self):
+        data = {'products': {'2': 8, '3': 30, '4': 17},
+                'zeros': [(0, 7, [2, 2]), (1, 5, [2, 1]), (2, 9, [1, 2])]}
+        rows = [(False, True, 7), (True, True, 5), (False, False, 9)]
+        direct, divisible = degree_bounds(data, rows)
+        self.assertEqual(direct, [(2, [0, 0, 0, 0, 0, 8]),
+                                  (3, [2, 1, 5, 0, 0, 30]),
+                                  (4, [1, 0, 0, 0, 0, 17])])
+        self.assertEqual(divisible[:2], direct[:2])
+        self.assertEqual(divisible[2], (4, [1, 1, 7, 0, 0, 17]))
+        del data['products']['3']
+        with self.assertRaisesRegex(ValueError, 'missing product total'):
+            list(degree_bounds(data, rows))
+
     def test_two_group_full_degree_kernel(self):
         # Three columns for the same y cubed map to (1, c). Only
         # the third can lead a relation. A term in the other group
