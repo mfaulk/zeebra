@@ -124,6 +124,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `air_chain` | Bound polynomial inputs from a coupled Plonky3 Poseidon2 AIR export, or time `--propagate` against its trace. |
 | `propagation_control` | Compare a zero-fork probe with complete solves on dense MQ, Katsura and Poseidon2 (#1983). |
 | `projection_point` | Time a fill-gated affine projection against the untransformed point solve on planted GF(2) rows, the AIR chain and controls (#1978). |
+| `first_point_regret` | Time `first_point::solve` against its complete route alone, and how far a stop overruns its wall, on the AIR chain, planted MQ over GF(31) and Poseidon2 CICO rows (#1981). |
 | `f4_profile` | Where an F4 computation's time goes, per stage, for a named configuration. |
 | `f4_degrees` | Where F4's work goes, degree by degree. |
 | `f4_memory` | F4 memory, by tracking allocator and per-structure counters. |

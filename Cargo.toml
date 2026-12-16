@@ -561,6 +561,11 @@ required-features = ["external-runners"]
 name = "projection_point"
 required-features = ["external-runners"]
 
+# #1981's orchestrator against its complete route, and its stop overrun.
+[[example]]
+name = "first_point_regret"
+required-features = ["external-runners"]
+
 # #1421's count of linear generators across the corpora. Counts only.
 [[example]]
 name = "linear_generator_count"
