@@ -408,9 +408,43 @@ The test suite kills a child process with SIGKILL at three points and checks tha
 basis and counters equal the uninterrupted run's.
 
 The Wiedemann conversion and the resultant route have their own checkpoints
-([solving systems](solving-systems.md#checkpointing-a-conversion-or-a-resultant)). The signature
-engine has none yet ([#1228](https://github.com/mfaulk/zeebra/issues/1228)). The overhead of the
-default interval on a long run is not measured yet either.
+([solving systems](solving-systems.md#checkpointing-a-conversion-or-a-resultant)). The overhead of
+the default interval on a long run is not measured yet
+([#1228](https://github.com/mfaulk/zeebra/issues/1228)).
+
+### Checkpointing the signature engine
+
+`grobner::sig_f4_resumable` and `grobner::sig_f4_checkpointed` do the same for the signature engine
+(`SigF4Options`), with `SigF4Checkpoint` and `SigF4ResumableError`. The batch limit is an argument
+of `sig_f4_resumable`, counted from the start of the computation; the other stops are the options'
+budgets. The checkpointed entry point takes the same `CheckpointSchedule` and behaves as
+`f4_checkpointed` does on resume, stop, kill and failed write.
+
+```rust
+use zeebra::{fields::Zp2147483647, grobner::{benchmark_systems::katsura, f4, sig_f4_resumable,
+    SigF4Options, SigF4ResumableError}, MonomialOrder};
+
+let system = katsura::<5, Zp2147483647>();
+let order = MonomialOrder::GradedReverseLexicographic;
+let options = SigF4Options::default();
+let Err(SigF4ResumableError::Stopped { checkpoint, .. }) =
+    sig_f4_resumable(&system, order, &options, Some(2), None).0
+else { panic!("two batches do not finish Katsura-5") };
+let (resumed, statistics) = sig_f4_resumable(&system, order, &options, None, Some(&checkpoint));
+assert_eq!(resumed.unwrap(), f4(&system, order).unwrap());
+assert!(statistics.batches > 2); // counted from the start of the whole computation
+```
+
+A checkpoint is the state at the start of a selection round: the signed basis, the queued
+signatures, the syzygy signatures, the stop rules' state and the counters. A resumed run reduces
+the uninterrupted run's batches row for row, and its counters continue from the checkpoint's. A
+stop inside a round, such as the basis limit or the wall clock between a batch's elements, resumes
+from that round's start. A stop in the final interreduction resumes with an empty queue when a wall
+budget or memory ceiling is set. Otherwise it is `SigF4ResumableError::Failed`, and
+`sig_f4_checkpointed` keeps its last write. Resuming refuses another crate version, commit, field,
+variable count, order, input or engine option with a typed `CheckpointError`. Limits, the worker
+count, certification and stage measurement may change between calls. The Monte Carlo zero test is
+refused. With no checkpoint the engine is unchanged.
 
 ## Probabilistic bases
 

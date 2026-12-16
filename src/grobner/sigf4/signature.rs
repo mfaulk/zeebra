@@ -349,6 +349,19 @@ impl<const N: usize> SyzygyStore<N> {
         self.len
     }
 
+    /// #1228: the stored signatures, index by index in insertion order, between rounds. Inserting
+    /// them in this order into an empty store rebuilds one that answers every query alike.
+    pub(super) fn entries(&self) -> impl Iterator<Item = (Signature<N>, SyzygySource)> + '_ {
+        self.buckets.iter().enumerate().flat_map(|(index, bucket)| {
+            debug_assert!(bucket.dead.is_empty(), "a round is under way");
+            bucket
+                .monos
+                .iter()
+                .zip(&bucket.sources)
+                .map(move |(&mono, &source)| (Signature::new(mono, index as u32), source))
+        })
+    }
+
     /// Dead positions the level indexes still hold: fewer than the entries dropped once one has
     /// been rebuilt.
     #[cfg(test)]
