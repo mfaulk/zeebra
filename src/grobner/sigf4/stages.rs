@@ -43,6 +43,8 @@ pub struct SignatureStages {
     /// the monic basis with each element's term sort, and seeding the pair queue. Zero on the
     /// signature route, whose preparation stays in `other`.
     pub setup: Duration,
+    /// Conventional F4 only (#1941): inside `setup`, the monic basis's term sorts alone.
+    pub setup_sort: Duration,
     /// Inside elimination: building a batch's rows, pivot map and lane block
     /// ([`SigF4Statistics::elimination_setup`](super::SigF4Statistics::elimination_setup)).
     pub elimination_setup: Duration,
@@ -152,6 +154,7 @@ mod tests {
             extraction: ms(4),
             update: ms(5),
             setup: ms(1),
+            setup_sort: ms(1),
             pairs_team: ms(2),
             elimination_setup: ms(50),
             elimination_settle: ms(60),

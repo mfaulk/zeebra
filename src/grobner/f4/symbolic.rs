@@ -384,23 +384,33 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
     /// # Panics
     /// If any element is the zero polynomial.
     pub fn new(basis: &[MultivariatePolynomial<N, F>], order: MonomialOrder) -> Self {
-        Self::new_sorted_by(basis, order, crate::sorting::sort_terms_descending)
+        Self::new_sorted_by(basis, order, crate::sorting::sort_terms_descending, false).0
     }
 
-    /// [`MonicBasis::new`] sorting each element's terms with the indexed sort (#1941). The same
-    /// basis.
-    pub(crate) fn new_indexed(
+    /// [`MonicBasis::new`], with each element's terms sorted by the indexed sort (#1941) if
+    /// `indexed`, and the time spent in the sorts alone if `measure` (zero otherwise). The same
+    /// basis either way.
+    pub(crate) fn new_timed(
         basis: &[MultivariatePolynomial<N, F>],
         order: MonomialOrder,
-    ) -> Self {
-        Self::new_sorted_by(basis, order, crate::sorting::sort_terms_descending_indexed)
+        indexed: bool,
+        measure: bool,
+    ) -> (Self, std::time::Duration) {
+        let sort = if indexed {
+            crate::sorting::sort_terms_descending_indexed
+        } else {
+            crate::sorting::sort_terms_descending
+        };
+        Self::new_sorted_by(basis, order, sort, measure)
     }
 
     fn new_sorted_by(
         basis: &[MultivariatePolynomial<N, F>],
         order: MonomialOrder,
         sort: fn(&mut [(Monomial<N>, F)], MonomialOrder),
-    ) -> Self {
+        measure: bool,
+    ) -> (Self, std::time::Duration) {
+        let mut sorting = std::time::Duration::ZERO;
         let elements: Vec<MonicElement<N, F>> = basis
             .iter()
             .enumerate()
@@ -416,7 +426,11 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
                     .iter()
                     .map(|(monomial, coefficient)| (*monomial, *coefficient))
                     .collect();
+                let started = measure.then(std::time::Instant::now);
                 sort(&mut terms, order);
+                if let Some(started) = started {
+                    sorting += started.elapsed();
+                }
 
                 let leading_monomial = terms[0].0;
                 let leading_coefficient = terms[0].1;
@@ -434,12 +448,13 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             })
             .collect();
 
-        Self {
+        let basis = Self {
             elements,
             order,
             divmask: None,
             supports: None,
-        }
+        };
+        (basis, sorting)
     }
 
     /// The order the basis was prepared under.
