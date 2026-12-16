@@ -121,3 +121,6 @@ bilinear-7x7-s1@goldilocks w=32 off r=2 rc=0 wall_s=114.845909918
 ALLDONE
 8x8 on r2 (0-31, beside off r1 on 32-63) rc=0 wall_s=963
 bilinear-8x8-s1@babybear w=32 off r=1 rc=0 wall_s=3867.370296270
+bilinear-8x8-s1@babybear w=32 on r=1 rc=0 wall_s=1053.371316991
+8x8 goldilocks on r1 (0-31) rc=0 wall_s=3192
+8x8 goldilocks off r1 (32-63) rc=0 wall_s=5205

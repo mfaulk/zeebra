@@ -17,8 +17,8 @@ the `sig`-arm counters came from the same tree plus a restyle (`419e60eb`) built
 | `catalog.json.gz` | #2147's bilinear catalog (`sig_f4_study --generate --engine f4 --input-only`) |
 
 The 8×8 calls ran with `--wall-s 7200 --memory-ceiling 64G --live-budget-mb 48000` at BabyBear and
-`--wall-s 5400 --memory-ceiling 96G --live-budget-mb 80000` at Goldilocks, the two arms of a
-pair at once on disjoint 32-CPU masks (`0-31`, `32-63`), as the note says per row.
+`--wall-s 5400 --memory-ceiling 96G --live-budget-mb 80000` at Goldilocks, with arms overlapping
+on disjoint 32-CPU masks (`0-31`, `32-63`); the note's §3 says which call ran beside which.
 
 ## Reproduce
 

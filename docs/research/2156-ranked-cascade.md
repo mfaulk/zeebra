@@ -1,7 +1,7 @@
 # M44 C: a ranked cascade that admits promoted rows (#2156)
 
-**Verdict:** pending: built and opt-in as `SignatureTuning::ranked_cascade`, row for row the serial pass's on every test, and a development-mode win on every bilinear shape the signature route takes: 31–49% less call wall at 32 workers on 6×6 BabyBear, 7×7 and 4×12, 77% on BabyBear 8×8 (3,772 s → 871 s), and T32/T8 0.53 on BabyBear 4×12 (0.81 without it). Adoption, and the scored Z0 read, belong to the P620 package (#2137) once Z0 is frozen (#2145).
-**Status:** laptop stage done, 2026-12-15: bilinear 5×5–7×7 and 4×12 at BabyBear and Goldilocks, 8 and 32 workers; 8×8 at 32 workers, one call an arm.
+**Verdict:** pending: built and opt-in as `SignatureTuning::ranked_cascade`, row for row the serial pass's on every test, and a development-mode win on every bilinear shape the signature route takes: 31–49% less call wall at 32 workers on 6×6 BabyBear, 7×7 and 4×12, 76% on BabyBear 8×8 (3,772 s → 915 s) and 40% on Goldilocks 8×8 (5,116 s → 3,093 s), and T32/T8 0.53 on BabyBear 4×12 (0.81 without it). Adoption, and the scored Z0 read, belong to the P620 package (#2137) once Z0 is frozen (#2145).
+**Status:** laptop stage done, 2026-12-15: bilinear 5×5–7×7 and 4×12 at BabyBear and Goldilocks, 8 and 32 workers; 8×8 at 32 workers (BabyBear one call off and two on, Goldilocks one each).
 **Measured at:** Zeebra `0238cb0a` (tag `measured/2156-ranked-cascade` after merge; `419e60eb` on the branch only restyles one `if`), `m34_matrix` built `--release --locked` with `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`. Threadripper PRO 5995WX, 2026-12-15, `taskset -c 0-31` (32 CPUs), **no reservation, load average 45–107 from other sessions' builds**. Every second is a development figure.
 **Records:** [`research/2156-ranked-cascade/`](../../research/2156-ranked-cascade/README.md).
 **Issue:** #2156, from #2147 §4, for #2137; plan `MILESTONE-FOUR-HOUR-BARRIER.md` §3 C.
@@ -89,11 +89,16 @@ basis digest is the same on and off.
 | 4×12 | BabyBear | 32 | 25.90 | 14.64 | 0.57 |
 | 4×12 | Goldilocks | 8 | 96.24 | 60.12 | 0.62 |
 | 4×12 | Goldilocks | 32 | 64.06 | 41.49 | 0.65 |
-| 8×8 | BabyBear | 32 | 3,772 | 871 | **0.23** |
+| 8×8 | BabyBear | 32 | 3,772 | 915 | **0.24** |
+| 8×8 | Goldilocks | 32 | 5,116 | 3,093 | **0.60** |
 
-The 8×8 pair ran at once on disjoint masks (off on CPUs 32–63, on on 0–31), one call each, under
-`--wall-s 7200 --memory-ceiling 64G --live-budget-mb 48000`. The switch removes 2,901 s of a
-3,772 s call: 77%, where #2147 projected about 32% at 16 workers. The projection priced the
+On 8×8 the off call and one on call (871 s) ran at once on disjoint masks (CPUs 32–63 and 0–31);
+the second on call (958 s) ran on 32–63 beside the Goldilocks on call. All three used
+`--wall-s 7200 --memory-ceiling 64G --live-budget-mb 48000`. At Goldilocks the on call ran on
+0–31 and the off call on 32–63, overlapping for about 30 minutes, under `--wall-s 5400
+--memory-ceiling 96G --live-budget-mb 80000`; the switch removes 40% there, past the plan's 25%
+(against this binary's off arm, not Z0). The switch removes about 2,860 s of
+a 3,772 s call: 76%, where #2147 projected about 32% at 16 workers. The projection priced the
 fallback batch's one-thread loop at the cascade's 2.05× and left the rest of the call alone; at
 32 workers the cascade takes that batch at the team's rate and no batch repeats its phase A.
 
