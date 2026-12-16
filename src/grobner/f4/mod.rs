@@ -27,6 +27,7 @@ pub mod packed_residual;
 mod parallel;
 pub mod reduction;
 pub mod replay;
+mod sparse_symbolic;
 pub mod statistics;
 pub mod structured;
 pub mod symbolic;
@@ -570,6 +571,9 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     statistics.signature_stages.setup_sort += setup_sort;
     if options.reduction.reducer_support_mask {
         monic.index_supports();
+    }
+    if options.reduction.sparse_symbolic {
+        monic.index_sparse_terms();
     }
     if options.diagnostics.measure_divmask {
         // Calibrated from the system as read, not from the basis as it grows: thresholds that move

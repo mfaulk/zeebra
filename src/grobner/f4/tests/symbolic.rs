@@ -1093,3 +1093,141 @@ fn test_parallel_f4_teams_never_exceed_the_worker_cap() {
     assert_eq!(census.live(), 0);
     assert!(census.peak() < workers, "peak {}", census.peak());
 }
+
+// === #1939: the serial closure on support lists ===
+
+/// A wide random system: `count` generators of `terms` terms, each term in at most three of
+/// `W` variables with exponents up to two, so leads collide on the folded mask past 128.
+fn wide_random<const W: usize>(
+    seed: u64,
+    count: usize,
+    terms: usize,
+) -> Vec<MultivariatePolynomial<W, Zp2147483647>> {
+    let mut state = seed | 1;
+    let mut draw = move |bound: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state % bound
+    };
+    (0..count)
+        .map(|_| {
+            let terms: Vec<(Monomial<W>, Zp2147483647)> = (0..terms)
+                .map(|_| {
+                    let mut exponents = [0u32; W];
+                    for _ in 0..1 + draw(3) {
+                        exponents[draw(W as u64) as usize] += 1 + draw(2) as u32;
+                    }
+                    (Monomial::new(&exponents), Zp2147483647::new(1 + draw(1000)))
+                })
+                .collect();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect()
+}
+
+/// `x_j = x_{j-4} * x_{j-3} + j` in `W` variables, with three-variable leads.
+fn wide_chain<const W: usize>() -> Vec<MultivariatePolynomial<W, Zp2147483647>> {
+    let monomial = |pairs: &[(usize, u32)]| {
+        let mut exponents = [0u32; W];
+        for &(index, exponent) in pairs {
+            exponents[index] += exponent;
+        }
+        Monomial::<W>::new(&exponents)
+    };
+    let c = Zp2147483647::new;
+    let mut system: Vec<MultivariatePolynomial<W, Zp2147483647>> = (0..4)
+        .map(|i| {
+            MultivariatePolynomial::new(&[
+                (monomial(&[(i, 2)]), c(1)),
+                (monomial(&[((i + 1) % 4, 1), ((i + 2) % 4, 1)]), c(1)),
+                (Monomial::one(), c(i as u64 + 1)),
+            ])
+        })
+        .collect();
+    for j in 4..W {
+        system.push(MultivariatePolynomial::new(&[
+            (monomial(&[(j, 1), (j - 4, 1)]), c(1)),
+            (monomial(&[(j - 3, 1), (j - 1, 1)]), c(2)),
+            (monomial(&[(j, 1)]), c(1)),
+            (Monomial::one(), c(j as u64)),
+        ]));
+    }
+    system
+}
+
+/// On every batch of wide systems under every order, the closure on support lists returns the
+/// full-width closure's rows, columns, handles, covered set and counters, and the same refusal
+/// under a row budget it crosses.
+#[test]
+fn test_the_sparse_closure_matches_the_full_width_closure() {
+    fn check<const W: usize>(
+        name: &str,
+        system: &[MultivariatePolynomial<W, Zp2147483647>],
+        orders: &[MonomialOrder],
+    ) -> usize {
+        let options = F4Options::conventional();
+        let mut compared = 0;
+        for &order in orders {
+            let (_, _, trace) =
+                crate::grobner::f4::observer::trace_batches(system, order, &options)
+                    .expect("within limits");
+            for (index, batch) in trace.batches().iter().enumerate() {
+                let mut sparse = batch.basis.clone();
+                sparse.index_sparse_terms();
+                assert!(sparse.indexes_sparse_terms(), "{name}");
+                let closure = |basis: &MonicBasis<W, Zp2147483647>, max_rows: usize| {
+                    symbolic_preprocessing_with(
+                        basis,
+                        &batch.pairs,
+                        max_rows,
+                        options.reduction.reducer_selection,
+                        &mut ReducerCache::disabled(),
+                    )
+                };
+                let full = closure(&batch.basis, usize::MAX).expect("unbudgeted");
+                assert_eq!(
+                    closure(&sparse, usize::MAX).as_ref(),
+                    Ok(&full),
+                    "{name} under {order:?}, batch {index}"
+                );
+                let budget = full.rows.len() - 1;
+                assert_eq!(
+                    closure(&sparse, budget),
+                    closure(&batch.basis, budget),
+                    "{name} under {order:?}, batch {index}, budget {budget}"
+                );
+                compared += 1;
+            }
+        }
+        compared
+    }
+    let graded = &ALL_ORDERS[1..];
+    let compared = check("random-40", &wide_random::<40>(7, 4, 3), &ALL_ORDERS)
+        + check("random-130", &wide_random::<130>(11, 4, 3), &ALL_ORDERS)
+        + check("chain-40", &wide_chain::<40>(), graded)
+        + check("chain-140", &wide_chain::<140>(), graded);
+    assert!(compared > 20, "only {compared} batches compared");
+}
+
+/// At 32 variables or fewer the index is not installed, and a basis with a term in more variables
+/// than the slots hold indexes nothing usable, so both keep the full-width closure.
+#[test]
+fn test_the_sparse_closure_is_gated() {
+    let mut narrow = MonicBasis::new(
+        &katsura::<5, Zp2147483647>(),
+        MonomialOrder::GradedReverseLexicographic,
+    );
+    narrow.index_sparse_terms();
+    assert!(!narrow.indexes_sparse_terms());
+
+    let mut exponents = [0u32; 40];
+    exponents[..9].fill(1);
+    let wide = MultivariatePolynomial::new(&[
+        (Monomial::<40>::new(&exponents), Zp2147483647::new(1)),
+        (Monomial::one(), Zp2147483647::new(1)),
+    ]);
+    let mut basis = MonicBasis::new(&[wide], MonomialOrder::GradedReverseLexicographic);
+    basis.index_sparse_terms();
+    assert!(!basis.indexes_sparse_terms());
+}
