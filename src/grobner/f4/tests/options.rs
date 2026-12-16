@@ -250,6 +250,8 @@ fn test_the_remainder_is_split_by_stage() {
         assert!(clock > std::time::Duration::ZERO, "{name} was not timed");
     }
     assert_eq!(split.extraction, std::time::Duration::ZERO);
+    // #1941: the generators' term sorts are a timed part of setup.
+    assert!(split.setup_sort > std::time::Duration::ZERO && split.setup_sort <= split.setup);
     assert!(
         on.stages.sum() + split.sum() <= on.total,
         "the named stages {:?} and the split {:?} exceed the total {:?}",

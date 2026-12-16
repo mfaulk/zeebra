@@ -477,9 +477,26 @@ fn normalized_generators<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
 ) -> Vec<MultivariatePolynomial<N, F>> {
+    normalized_generators_by(generators, order, false)
+}
+
+/// [`normalized_generators`], finding each leading coefficient with the keyed scan if `indexed`
+/// ([`F4Reduction::indexed_term_sort`], #1941). The same basis.
+fn normalized_generators_by<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    indexed: bool,
+) -> Vec<MultivariatePolynomial<N, F>> {
     let mut basis: Vec<MultivariatePolynomial<N, F>> = Vec::new();
     for p in generators.iter().filter(|p| !p.is_zero()) {
-        let monic = p.scale(&p.leading_coefficient(order).inverse());
+        let lead = if indexed {
+            let terms = p.terms();
+            crate::sorting::largest_monomial_indexed(terms.keys(), order).map(|m| terms[m])
+        } else {
+            Some(p.leading_coefficient(order))
+        };
+        let lead = lead.expect("a nonzero generator has a leading term");
+        let monic = p.scale(&lead.inverse());
         if !basis.contains(&monic) {
             basis.push(monic);
         }
@@ -523,7 +540,8 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         });
     }
 
-    let mut basis = normalized_generators(generators, order);
+    let mut basis =
+        normalized_generators_by(generators, order, options.reduction.indexed_term_sort);
     // #1228: a resumed run starts from the checkpoint's basis, which `f4_resumable` has checked
     // begins with exactly these generators.
     let resume = session.as_ref().and_then(|session| session.resume);
@@ -543,11 +561,13 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 
     #[cfg(feature = "research-work")]
     live_symbolic::initialize(basis.len());
-    let mut monic = if options.reduction.indexed_term_sort {
-        MonicBasis::new_indexed(&basis, order)
-    } else {
-        MonicBasis::new(&basis, order)
-    };
+    let (mut monic, setup_sort) = MonicBasis::new_timed(
+        &basis,
+        order,
+        options.reduction.indexed_term_sort,
+        options.diagnostics.measure_stages,
+    );
+    statistics.signature_stages.setup_sort += setup_sort;
     if options.reduction.reducer_support_mask {
         monic.index_supports();
     }
