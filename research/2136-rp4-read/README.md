@@ -1,7 +1,9 @@
-# #2136: the bounded P620 read of Poseidon2 R_P = 4 (staged, not run)
+# #2136: the bounded P620 read of Poseidon2 R_P = 4
+
+Run 2026-12-17: jobs `a` and `b` completed, `c` and `d` were not run (decision in `docs/research/2136-rp4-fit-read.md`). Records: `records/` (journals, manifests, heartbeats), `records.jsonl.gz` (`read.py extract`), `report-a-rp3.md` and `report-b-rp4.md` (`bench-job report`). The text below is the plan as staged.
 
 Four `bench-job` manifests for M44 package B's host read of `poseidon2-rf2-rp3-s0@goldilocks` and
-`poseidon2-rf2-rp4-s0@goldilocks`, submitted attended and not started. Nothing here is a result.
+`poseidon2-rf2-rp4-s0@goldilocks`, submitted attended and not started. The results are in the note, not here.
 The opt-in is `F4Reduction::fit_parallel_workers` (#2155, PR #2185, `docs/research/2155-parallel-reduction.md`).
 `docs/research/quotient-117649-forecast.md` rules out an R_P = 4 conversion, so every job is `--task gb`.
 
