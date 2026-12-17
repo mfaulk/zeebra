@@ -1,6 +1,8 @@
 # #2201: pinned re-read of the pair update after the lcm gate
 
-Staged, not yet run. The finding will be a note under `docs/research/`, written after the read.
+The finding is [`docs/research/2201-pair-update-gate.md`](../../docs/research/2201-pair-update-gate.md).
+`named` and `air` ran on 2026-12-17 06:08–07:17Z under a reservation of CCDs 1–4: 432 attempts, none
+flagged, 0.80 h of child wall. `cyclic5` is staged and has not run.
 
 Three arms of `m34_matrix` on the rows and command line of [#2018](../2018-pair-update-guards/README.md),
 so the cells pair with its tables:
@@ -21,7 +23,15 @@ directory with `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release --loc
 |---|---|---|--:|
 | `named` | `b2f1a7df050a` | Cyclic-5, Cyclic-7, Katsura-7, Katsura-11 at 2³¹ − 1, forced conventional F4, 1 and 8 workers | 216 |
 | `air` | `dfd69bc053e9` | AIR chains 1 and 2, 1 and 8 workers, the three arms and their `--stages` twins | 216 |
+| `cyclic5` | `8c5116a5556e` | Cyclic-5 at 2³¹ − 1, 1 and 8 workers, `before` and `fix` only, 27 repetitions | 108 |
 
-Publication mode, CPUs 8–39, 9 repetitions a cell, submitted attended. `plan.py` wraps #2018's
-`plan.py`; `jobs/` holds the manifests as submitted. The adoption rule is #2018's: no guard row
+Publication mode, CPUs 8–39, 9 repetitions a cell unless noted, submitted attended. `plan.py` wraps
+#2018's `plan.py`; `jobs/` holds the manifests as submitted. `tables.py extract` (#2018's) writes
+`records.jsonl.gz`, and `tables.py tables` writes `tables.md`:
+
+```sh
+R=research/2201-pair-update-gate
+python3 $R/tables.py extract /buildcache/bench-jobs/{b2f1a7df050a,dfd69bc053e9} --out $R/records.jsonl.gz
+python3 $R/tables.py tables $R/records.jsonl.gz > $R/tables.md
+``` The adoption rule is #2018's: no guard row
 past 1.02× of `before`, and AIR chain 2's gain kept.
