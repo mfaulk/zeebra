@@ -14,6 +14,7 @@ import argparse
 import collections
 import importlib.util
 import pathlib
+import statistics
 
 HERE = pathlib.Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location('z0_m43', HERE.parent / '1908-z0' / 'tables.py')
@@ -79,6 +80,26 @@ def cut(records, cells, out):
                '(plan §4 asks nine clean pairs on a held-out row).\n')
 
 
+def peaks(records, cells, out):
+    out.append('## 5. Peak memory, paired per repetition (gate: median at most 1.10, every attempt at most 1.25)\n')
+    out.append('| Row | W | Peak | Z0 (MiB) | on (MiB) | on ÷ Z0 median | on ÷ Z0 max | on ÷ off median | on ÷ off max |')
+    out.append('|---|--:|---|--:|--:|--:|--:|--:|--:|')
+    for inst, w in sorted({(r['instance'], r['workers']) for r in records}):
+        for key, label in (('peak_bytes', 'cgroup'), ('solver_peak_rss_bytes', 'solver RSS')):
+            by = {arm: {r['rep']: r[key] for r in cells.get((inst, arm, w), ()) if r.get(key)} for arm in ARMS}
+
+            def ratios(num, den):
+                reps = sorted(set(by[num]) & set(by[den]))
+                return [by[num][k] / by[den][k] for k in reps]
+            rz, ro = ratios(ON, Z), ratios(ON, OFF)
+            if not rz:
+                continue
+            mib = {arm: statistics.median(by[arm].values()) / 2**20 for arm in (Z, ON)}
+            out.append(f'| `{inst}` | {w} | {label} | {mib[Z]:.0f} | {mib[ON]:.0f} | {statistics.median(rz):.3f} | '
+                       f'{max(rz):.3f} | {statistics.median(ro):.3f} | {max(ro):.3f} |')
+    out.append('')
+
+
 def digests(records, out):
     out.append('## 4. Basis digests across arms\n')
     seen = collections.defaultdict(lambda: collections.defaultdict(set))
@@ -119,6 +140,7 @@ def tables(a):
     scaling(records, cells, out)
     cut(records, cells, out)
     digests(records, out)
+    peaks(records, cells, out)
     print('\n'.join(out))
 
 
