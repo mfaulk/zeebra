@@ -1118,15 +1118,17 @@ fn test_the_default_schedule_is_the_baseline() {
 }
 
 /// #1935: the pair update counts its own work, each figure derived by hand from the published
-/// steps on `x^2, y^2, x*y, x*y^2`. Since #1936 an update forms one lcm per older element and
-/// reads coprimality off its degree, so the only full-width tests are divisibility tests the
-/// degree and support comparisons could not decide.
+/// steps on `x^2, y^2, x*y, x*y^2`. Since #2201 an update forms an lcm only for a lead that shares
+/// a variable with the new one; in few variables (here three) a blocking test also forms the
+/// blocker's lcm with the new lead, as before #1936, and in many it does not.
 ///
-/// - `y^2`: one lcm, coprime by degree; F discards the pair.
-/// - `x*y`: two lcms; M tests each against the other in full (two tests), both survive.
-/// - `x*y^2`: three lcms; B tests both pending lcms in full (two tests) and keeps the pair whose
-///   lcm `x*y^2` divides, since `lcm(y^2, x*y^2)` equals it; M blocks the pairs with `x^2` and
-///   `y^2` after one full test each and keeps the pair with `x*y`.
+/// - `y^2`: coprime to `x^2`, so no lcm; F discards the pair. Two coprimality tests.
+/// - `x*y`: two lcms and two blocking lcms; M tests `y^2` against `x^2*y` and `x^2` against `x*y^2`, both survive.
+///   Four coprimality tests.
+/// - `x*y^2`: B tests both pending lcms in full and keeps the pair whose lcm `x*y^2` divides,
+///   since `lcm(y^2, x*y^2)` equals it (one witness lcm); M forms three lcms and blocks the pairs
+///   with `x^2` and `y^2` after one test each (two blocking lcms), and keeps the pair with `x*y`.
+///   Four coprimality tests.
 #[test]
 fn test_the_pair_update_counts_its_work() {
     let leads = vec![
@@ -1143,9 +1145,9 @@ fn test_the_pair_update_counts_its_work() {
     let work = queue.update_counts();
     assert_eq!(work.updates, 3);
     assert_eq!(work.pairs_inserted, 3);
-    assert_eq!(work.lcms, 6);
+    assert_eq!(work.lcms, 10);
     assert_eq!(work.divisibility_tests, 6);
-    assert_eq!(work.coprimality_tests, 0);
+    assert_eq!(work.coprimality_tests, 10);
     assert_eq!(work.prefiltered, 0);
 
     // Without Gebauer–Möller every pair is inserted and nothing else is formed.
@@ -1159,6 +1161,23 @@ fn test_the_pair_update_counts_its_work() {
         (work.lcms, work.divisibility_tests, work.coprimality_tests),
         (0, 0, 0)
     );
+}
+
+/// #2201: an update forms an lcm only where a criterion needs one, so a new lead coprime to every
+/// older lead forms none and tests nothing in full.
+#[test]
+fn test_a_relatively_prime_update_forms_no_lcm() {
+    let leads: Vec<Monomial<4>> = (0..4).map(|i| Monomial::univariate(i, 2)).collect();
+    let mut queue = PairQueue::new();
+    let mut counts = CriterionCounts::default();
+    for added in 1..leads.len() {
+        queue.push_pairs_from_leads(&leads, added, &PairCriteria::ALL, &mut counts);
+    }
+    let work = queue.update_counts();
+    assert_eq!(work.updates, 3);
+    assert_eq!(work.pairs_inserted, 0);
+    assert_eq!(work.lcms, 0);
+    assert_eq!(work.divisibility_tests, 0);
 }
 
 /// The published Gebauer–Möller update as it stood before #1936, forming every lcm where the
@@ -1344,7 +1363,8 @@ fn test_sparse_leads_keep_the_pair_sets_and_selection() {
 }
 
 /// #1939: with sparse leads the Gebauer–Möller update forms a full-width lcm only for a pair it
-/// stores, where the dense update forms one per older element.
+/// stores, where the dense update forms one for every older element that shares a variable with the
+/// new one, and those the criteria then discard too.
 #[test]
 fn test_sparse_leads_form_full_lcms_only_for_kept_pairs() {
     let leads = random_leads::<130>(7, 60, 3, 2);
@@ -1357,10 +1377,9 @@ fn test_sparse_leads_form_full_lcms_only_for_kept_pairs() {
         queue.update_counts()
     };
     let (dense, sparse) = (run(false), run(true));
-    assert_eq!(dense.lcms, 60 * 59 / 2);
     assert_eq!(sparse.lcms, sparse.pairs_inserted);
     assert_eq!(sparse.pairs_inserted, dense.pairs_inserted);
-    assert!(sparse.lcms < dense.lcms / 4, "{sparse:?} against {dense:?}");
+    assert!(sparse.lcms <= dense.lcms, "{sparse:?} against {dense:?}");
 }
 
 /// #1939: a sparse queue that re-runs an update for an earlier element, as a caller replaying a

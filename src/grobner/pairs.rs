@@ -125,38 +125,6 @@ impl<const N: usize> CriticalPair<N> {
         }
     }
 
-    /// [`CriticalPair::from_leads`] with the lcm and its degree already known (#1936).
-    fn from_lcm(
-        leads: &[Monomial<N>],
-        left: usize,
-        right: usize,
-        lcm: Monomial<N>,
-        degree: u64,
-    ) -> Self {
-        debug_assert_eq!(lcm, Monomial::lcm(&leads[left], &leads[right]));
-        let (left, right) = (left.min(right), left.max(right));
-        let multiplier = |lead: &Monomial<N>| {
-            lcm.checked_div(lead)
-                .expect("a leading monomial divides its own pair's lcm")
-        };
-        let (left_multiplier, right_multiplier) =
-            (multiplier(&leads[left]), multiplier(&leads[right]));
-        let (larger_multiplier, smaller_multiplier) =
-            if left_multiplier.degree() >= right_multiplier.degree() {
-                (left_multiplier, right_multiplier)
-            } else {
-                (right_multiplier, left_multiplier)
-            };
-        Self {
-            degree,
-            lcm,
-            left,
-            right,
-            larger_multiplier,
-            smaller_multiplier,
-        }
-    }
-
     /// The degree of the larger of the two multipliers.
     pub fn larger_multiplier_degree(&self) -> u64 {
         self.larger_multiplier.degree()
@@ -201,6 +169,52 @@ pub fn divides<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
         .all(|(x, y)| x <= y)
 }
 
+/// [`divides`] with the comparison unrolled over blocks of 16 exponents, each decided at once, so
+/// that the test compiles to vector compares and exits early at most once a block (#2201). The
+/// same answer as `divides`.
+// `chunks_exact` is the form that was timed (#2201); `as_chunks` would be a different build.
+#[allow(clippy::chunks_exact_to_as_chunks)]
+#[inline]
+fn divides_blocked<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
+    const BLOCK: usize = 16;
+    let (a, b) = (a.exponents(), b.exponents());
+    let split = a.len() - a.len() % BLOCK;
+    for (x, y) in a[..split]
+        .chunks_exact(BLOCK)
+        .zip(b[..split].chunks_exact(BLOCK))
+    {
+        let mut exceeds = false;
+        for i in 0..BLOCK {
+            exceeds |= x[i] > y[i];
+        }
+        if exceeds {
+            return false;
+        }
+    }
+    a[split..].iter().zip(&b[split..]).all(|(x, y)| x <= y)
+}
+
+/// Up to this many variables, criterion M blocks with `lcm(LM h, LM o) | lcm(LM h, LM g)` formed in
+/// full, as before #1936; above it, with `LM o | lcm(LM h, LM g)` (#2201). The two are the same
+/// test. With a handful of variables the compiler turns the first into straight-line vector code
+/// that beats the second on the bench host (Cyclic-7: 15 ms of pair update against 18); with
+/// hundreds it is the second that wins (AIR chain 1: 430 ms against 380).
+const FORMED_LCM_BLOCKING_MAX_VARIABLES: usize = 16;
+
+/// Whether the lead `other` blocks the pair with lcm `lcm`, for the new lead `lead_h` (criterion M).
+#[inline(always)]
+fn blocks_pair<const N: usize>(
+    lead_h: &Monomial<N>,
+    other: &Monomial<N>,
+    lcm: &Monomial<N>,
+) -> bool {
+    if N <= FORMED_LCM_BLOCKING_MAX_VARIABLES {
+        divides(&Monomial::lcm(lead_h, other), lcm)
+    } else {
+        divides_blocked(other, lcm)
+    }
+}
+
 /// True if two monomials share no variable, i.e. their lcm is their product.
 pub fn are_relatively_prime<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
     a.exponents()
@@ -209,32 +223,12 @@ pub fn are_relatively_prime<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) ->
         .all(|(x, y)| *x == 0 || *y == 0)
 }
 
-/// `lcm(a, b)` with its degree, `b`'s degree and the lcm's support mask, in one pass (#1936).
-///
-/// The mask has one bit per variable the lcm is nonzero in, folded onto 128 bits by index modulo
-/// 128. A subset of supports is a subset of masks, so a mask that is not a subset proves
-/// non-divisibility; the converse does not hold above 128 variables.
-fn lcm_with_support<const N: usize>(
-    a: &Monomial<N>,
-    b: &Monomial<N>,
-) -> (Monomial<N>, u64, u64, u128) {
-    let mut lcm = [0u32; N];
-    let (mut degree, mut b_degree, mut mask) = (0u64, 0u64, 0u128);
-    for index in 0..N {
-        let (x, y) = (a.exponents()[index], b.exponents()[index]);
-        let l = x.max(y);
-        lcm[index] = l;
-        degree += u64::from(l);
-        b_degree += u64::from(y);
-        mask |= u128::from(l != 0) << (index % 128);
-    }
-    (Monomial::new(&lcm), degree, b_degree, mask)
-}
-
 /// Monomials as support lists, in one flat buffer (#1939).
 ///
 /// Entry `i` is the variables `vars[offsets[i]..offsets[i + 1]]`, ascending, with their nonzero
-/// exponents beside them, its degree, and its support mask folded as in [`lcm_with_support`].
+/// exponents beside them, its degree, and its support mask: one bit per variable, folded onto 128 bits by index modulo 128. A subset of
+/// supports is a subset of masks, so a mask that is not a subset proves non-divisibility; the
+/// converse does not hold above 128 variables.
 #[derive(Clone, Debug)]
 struct SparseLeads {
     offsets: Vec<usize>,
@@ -739,22 +733,22 @@ impl CriterionCounts {
 /// What [`PairQueue::push_pairs_from_leads`] did, summed over a queue's life (#1935).
 ///
 /// Always on: each figure is a local count added once an update, so it costs nothing a clock
-/// would. Since #1936 an update forms one lcm per older element, reused by every criterion and by
-/// the pairs it inserts, and reads coprimality off the lcm's degree.
+/// would. Since #2201 the full-width update forms an lcm only for an older lead that shares a
+/// variable with the new one, and the sparse update (#1939) forms one per older lead.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct PairUpdateCounts {
     /// Calls: one for each element whose pairs were formed, the queue's seeding included.
     pub updates: usize,
     /// Pairs the updates inserted into the pending set.
     pub pairs_inserted: usize,
-    /// Full-width lcms formed: one per older element and Gebauer–Möller update.
+    /// Full-width lcms formed. The sparse update forms one per older element, the full-width update
+    /// one per older element that is not coprime to the new one, plus criterion B's witnesses.
     pub lcms: usize,
     /// Full-width divisibility tests made by criteria B and M, after the prefilters.
     pub divisibility_tests: usize,
-    /// Full-width coprimality tests. Zero since #1936, which reads coprimality off the degree;
-    /// kept so a reply's keys do not change.
+    /// Full-width coprimality tests. Zero in the sparse update, which reads them off its supports.
     pub coprimality_tests: usize,
-    /// Divisibility tests a degree or support-mask comparison decided without a full test (#1936).
+    /// Divisibility tests a degree or support-mask comparison decided without a full test.
     pub prefiltered: usize,
 }
 
@@ -879,12 +873,8 @@ pub struct PairQueue<const N: usize> {
     /// What the pair updates did, for [`PairQueue::update_counts`].
     update_counts: PairUpdateCounts,
 
-    /// #1936: one update's `lcm(LM h, LM g)` for each older `g`, with its degree, its support mask
-    /// and whether the two leads are coprime. Kept between updates only for the allocation;
-    /// [`PairQueue::push_pairs_from_leads`] refills them before reading them.
-    scratch_lcms: Vec<Monomial<N>>,
-    scratch_degrees: Vec<u64>,
-    scratch_masks: Vec<u128>,
+    /// #1939: whether `LM h` and each older lead are coprime, for the sparse update. Kept between
+    /// updates only for the allocation; the update refills it before reading it.
     scratch_coprime: Vec<bool>,
 
     /// #1939: the leads as support lists, when the queue was built
@@ -941,9 +931,6 @@ impl<const N: usize> PairQueue<N> {
             deferred: Vec::new(),
             term_counts: Vec::new(),
             update_counts: PairUpdateCounts::default(),
-            scratch_lcms: Vec::new(),
-            scratch_degrees: Vec::new(),
-            scratch_masks: Vec::new(),
             scratch_coprime: Vec::new(),
             sparse: None,
             scratch_sparse: SparseLeads::default(),
@@ -1222,48 +1209,32 @@ impl<const N: usize> PairQueue<N> {
         let lead_h = leads[added];
         let degree_h = lead_h.degree();
 
-        // #1936: `lcm(LM h, LM g)` for every older `g`, formed once with its degree and support
-        // mask, where the criteria below used to form it again at every test: quadratically
-        // many full-width lcms in the basis size. Coprimality is exactly
-        // `deg lcm = deg LM h + deg LM g`, so it needs no test of its own. The buffers are the
-        // queue's, refilled from `leads` at every update and never read across one.
-        let mut lcms = std::mem::take(&mut self.scratch_lcms);
-        let mut degrees = std::mem::take(&mut self.scratch_degrees);
-        let mut masks = std::mem::take(&mut self.scratch_masks);
-        let mut coprime = std::mem::take(&mut self.scratch_coprime);
-        lcms.clear();
-        degrees.clear();
-        masks.clear();
-        coprime.clear();
-        for lead in &leads[..added] {
-            let (lcm, degree, lead_degree, mask) = lcm_with_support(&lead_h, lead);
-            lcms.push(lcm);
-            degrees.push(degree);
-            masks.push(mask);
-            coprime.push(degree == degree_h + lead_degree);
-        }
-
-        // `a` divides `b` only if `deg a <= deg b` and the support of `a` is inside that of `b`;
-        // each comparison decides a test exactly in the direction it is used (#1936). Counted in
-        // locals and added once at the end: the loops below are sensitive to their code
-        // generation (#1867).
+        // `a` divides `b` only if `deg a <= deg b`. Counted in locals and added once at the end:
+        // the loops below are sensitive to their code generation (#1867).
         let full = std::cell::Cell::new(0usize);
         let decided = std::cell::Cell::new(0usize);
+        let b_lcms = std::cell::Cell::new(0usize);
 
         // Criterion B. Applied to the old pairs before the new ones are inserted, as published:
         // a new pair (g, h) has lcm(LM g, LM h) = lcm(LM g, LM h), so the equality guard would
         // keep it regardless, but following the published order keeps the two sets distinct.
-        // The two witness lcms are the cached ones: both indices of a pending pair are older
-        // than `h`.
+        // The witness lcms are formed only for a pair `LM h` divides, and a pair of lower degree
+        // than `LM h` is decided by the degree alone (#2201).
         let condition = |pair: &CriticalPair<N>| {
             if degree_h > pair.degree {
                 decided.set(decided.get() + 1);
                 return false;
             }
             full.set(full.get() + 1);
-            divides(&lead_h, &pair.lcm)
-                && lcms[pair.left] != pair.lcm
-                && lcms[pair.right] != pair.lcm
+            if !divides(&lead_h, &pair.lcm) {
+                return false;
+            }
+            b_lcms.set(b_lcms.get() + 1);
+            if Monomial::lcm(&leads[pair.left], &lead_h) == pair.lcm {
+                return false;
+            }
+            b_lcms.set(b_lcms.get() + 1);
+            Monomial::lcm(&lead_h, &leads[pair.right]) != pair.lcm
         };
 
         let stale: Vec<PairKey> = self
@@ -1289,36 +1260,36 @@ impl<const N: usize> PairQueue<N> {
 
         // Criterion M. `accepted` holds the indices `g` whose pair with `h` survived, in the order
         // they were examined, which is the published algorithm's intermediate set `D`.
+        //
+        // `lcm(LM h, LM o)` divides `lcm(LM h, LM g)` exactly when `LM o` does, because `LM h`
+        // already divides the latter, so a blocking test is one divisibility test against the
+        // lcm of the candidate and needs no lcm of its own (#2201; see `blocks_pair`).
+        let (mut lcms, mut coprimality, mut tests) = (0usize, 0usize, 0usize);
         let mut accepted: Vec<usize> = Vec::new();
-        let (mut tests, mut skipped) = (0usize, 0usize);
         for existing in 0..added {
-            if coprime[existing] {
+            coprimality += 1;
+            if are_relatively_prime(&lead_h, &leads[existing]) {
                 accepted.push(existing);
                 continue;
             }
 
-            let (lcm, degree, mask) = (&lcms[existing], degrees[existing], masks[existing]);
+            lcms += 1;
+            let lcm = Monomial::lcm(&lead_h, &leads[existing]);
             // Two plain loops, not one chained `any`: the chain's closure was compiled out of
             // line by an unrelated change elsewhere in the crate, which made this loop 3.8 times
             // slower and an eight-worker run 15% slower (#1867).
-            let mut blocks = |other: usize| {
-                if degrees[other] > degree || masks[other] & !mask != 0 {
-                    skipped += 1;
-                    return false;
-                }
-                tests += 1;
-                divides(&lcms[other], lcm)
-            };
             let mut blocked = false;
             for other in (existing + 1)..added {
-                if blocks(other) {
+                tests += 1;
+                if blocks_pair(&lead_h, &leads[other], &lcm) {
                     blocked = true;
                     break;
                 }
             }
             if !blocked {
                 for &other in &accepted {
-                    if blocks(other) {
+                    tests += 1;
+                    if blocks_pair(&lead_h, &leads[other], &lcm) {
                         blocked = true;
                         break;
                     }
@@ -1335,30 +1306,29 @@ impl<const N: usize> PairQueue<N> {
         // Criterion F.
         let mut inserted = 0;
         for existing in accepted {
-            if criteria.product && coprime[existing] {
-                counts.gebauer_moller += 1;
-                continue;
+            if criteria.product {
+                coprimality += 1;
+                if are_relatively_prime(&lead_h, &leads[existing]) {
+                    counts.gebauer_moller += 1;
+                    continue;
+                }
             }
             inserted += 1;
-            self.push(CriticalPair::from_lcm(
-                leads,
-                existing,
-                added,
-                lcms[existing],
-                degrees[existing],
-            ));
+            self.push(CriticalPair::from_leads(leads, existing, added));
         }
 
         let work = &mut self.update_counts;
         work.pairs_inserted += inserted;
-        work.lcms += added;
+        // A formed-lcm blocking test forms one lcm per test.
+        let blocking_lcms = if N <= FORMED_LCM_BLOCKING_MAX_VARIABLES {
+            tests
+        } else {
+            0
+        };
+        work.lcms += lcms + blocking_lcms + b_lcms.get();
         work.divisibility_tests += tests + full.get();
-        work.prefiltered += skipped + decided.get();
-
-        self.scratch_lcms = lcms;
-        self.scratch_degrees = degrees;
-        self.scratch_masks = masks;
-        self.scratch_coprime = coprime;
+        work.coprimality_tests += coprimality;
+        work.prefiltered += decided.get();
     }
 
     /// [`PairQueue::push_pairs_from_leads`]'s Gebauer–Möller update on support lists (#1939).
