@@ -22,5 +22,11 @@
   "path": "/buildcache/cargo-target/zeebra-2137/inputs/goldilocks__bilinear-8x8-s1/record.json",
   "sha256": "b678a9c61b929bd42e70833d9b52f24ae790cd4e0491d07a8f75df224114aff6",
   "equals_m43": "/buildcache/bench-jobs/1a2e8a2d75b0/inputs/goldilocks__bilinear-8x8-s1/record/record.json"
+ },
+ "babybear/bilinear-9x9-s1": {
+  "id": "bilinear-9x9-s1@babybear",
+  "path": "/buildcache/bench-jobs/e6af6e268f73/inputs/babybear__bilinear-9x9-s1/record/record.json",
+  "sha256": "eae90fb752d12fd649aa34c42d8eaabf2f963323760d688b2ce08a2bfdaa61d9",
+  "equals_m43": "/buildcache/bench-jobs/e6af6e268f73/inputs/babybear__bilinear-9x9-s1/record/record.json"
  }
 }
