@@ -20,7 +20,12 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 
 FIX = '65c9294dea8266474ff65ff2d6ee6c42a8df824b'  # measured/2201-fix-on-1936
-ROWS = ('named', 'air')
+ROWS = ('named', 'air', 'cyclic5')
+# The first read's one row past 1.02 (Cyclic-5 at one worker, a 1 ms call, median 1.022 over 9
+# pairs, inconclusive), again with three times the pairs and only the two arms the gate compares.
+CYCLIC5 = ([r for r in base.NAMED if r[1] == 'cyclic-5@m31'], 'f4', [1, 8], False, 27, 300, 360, 16 << 30, 1800)
+JOBS = dict(base.JOBS, cyclic5=CYCLIC5)
+ARMS = dict(named=('before', 'after', 'fix'), air=('before', 'after', 'fix'), cyclic5=('before', 'fix'))
 
 
 def main():
@@ -36,12 +41,13 @@ def main():
     a = p.parse_args()
     if a.list or not a.job:
         for name in ROWS:
-            rows, engine, workers, staged, reps, *_ = base.JOBS[name]
+            rows, engine, workers, staged, reps, *_ = JOBS[name]
             print(f"{name}: {len(rows)} rows, --engine {engine}, workers {workers}, {reps} repetitions, "
-                  f"arms before, after, fix{' and their -stages twins' if staged else ''}")
+                  f"arms {', '.join(ARMS[name])}{' and their -stages twins' if staged else ''}")
         return
-    rows, engine, workers, staged, reps, wall, cap, rss, budget = base.JOBS[a.job]
-    commits = dict(before=(a.before, base.BEFORE), after=(a.after, base.AFTER), fix=(a.fix, FIX))
+    rows, engine, workers, staged, reps, wall, cap, rss, budget = JOBS[a.job]
+    every = dict(before=(a.before, base.BEFORE), after=(a.after, base.AFTER), fix=(a.fix, FIX))
+    commits = {n: every[n] for n in ARMS[a.job]}
     arms = [base.arm(n, b, c, engine, workers, wall, False) for n, (b, c) in commits.items()]
     if staged:
         arms += [base.arm(f'{n}-stages', b, c, engine, workers, wall, True) for n, (b, c) in commits.items()]
