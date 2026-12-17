@@ -1119,15 +1119,16 @@ fn test_the_default_schedule_is_the_baseline() {
 
 /// #1935: the pair update counts its own work, each figure derived by hand from the published
 /// steps on `x^2, y^2, x*y, x*y^2`. Since #2201 an update forms an lcm only for a lead that shares
-/// a variable with the new one, and a blocking test is one divisibility test against that lcm.
+/// a variable with the new one; in few variables (here three) a blocking test also forms the
+/// blocker's lcm with the new lead, as before #1936, and in many it does not.
 ///
 /// - `y^2`: coprime to `x^2`, so no lcm; F discards the pair. Two coprimality tests.
-/// - `x*y`: two lcms; M tests `y^2` against `x^2*y` and `x^2` against `x*y^2`, both survive.
+/// - `x*y`: two lcms and two blocking lcms; M tests `y^2` against `x^2*y` and `x^2` against `x*y^2`, both survive.
 ///   Four coprimality tests.
 /// - `x*y^2`: B tests both pending lcms in full and keeps the pair whose lcm `x*y^2` divides,
 ///   since `lcm(y^2, x*y^2)` equals it (one witness lcm); M forms three lcms and blocks the pairs
-///   with `x^2` and `y^2` after one test each, and keeps the pair with `x*y`. Four coprimality
-///   tests.
+///   with `x^2` and `y^2` after one test each (two blocking lcms), and keeps the pair with `x*y`.
+///   Four coprimality tests.
 #[test]
 fn test_the_pair_update_counts_its_work() {
     let leads = vec![
@@ -1144,7 +1145,7 @@ fn test_the_pair_update_counts_its_work() {
     let work = queue.update_counts();
     assert_eq!(work.updates, 3);
     assert_eq!(work.pairs_inserted, 3);
-    assert_eq!(work.lcms, 6);
+    assert_eq!(work.lcms, 10);
     assert_eq!(work.divisibility_tests, 6);
     assert_eq!(work.coprimality_tests, 10);
     assert_eq!(work.prefiltered, 0);

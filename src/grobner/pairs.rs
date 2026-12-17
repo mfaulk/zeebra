@@ -170,8 +170,8 @@ pub fn divides<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
 }
 
 /// [`divides`] with the comparison unrolled over blocks of 16 exponents, each decided at once, so
-/// that a wide monomial's test compiles to vector compares and exits early at most once a block
-/// (#2201). The same answer as `divides`.
+/// that the test compiles to vector compares and exits early at most once a block (#2201). The
+/// same answer as `divides`.
 // `chunks_exact` is the form that was timed (#2201); `as_chunks` would be a different build.
 #[allow(clippy::chunks_exact_to_as_chunks)]
 #[inline]
@@ -192,6 +192,27 @@ fn divides_blocked<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
         }
     }
     a[split..].iter().zip(&b[split..]).all(|(x, y)| x <= y)
+}
+
+/// Up to this many variables, criterion M blocks with `lcm(LM h, LM o) | lcm(LM h, LM g)` formed in
+/// full, as before #1936; above it, with `LM o | lcm(LM h, LM g)` (#2201). The two are the same
+/// test. With a handful of variables the compiler turns the first into straight-line vector code
+/// that beats the second on the bench host (Cyclic-7: 15 ms of pair update against 18); with
+/// hundreds it is the second that wins (AIR chain 1: 430 ms against 380).
+const FORMED_LCM_BLOCKING_MAX_VARIABLES: usize = 16;
+
+/// Whether the lead `other` blocks the pair with lcm `lcm`, for the new lead `lead_h` (criterion M).
+#[inline(always)]
+fn blocks_pair<const N: usize>(
+    lead_h: &Monomial<N>,
+    other: &Monomial<N>,
+    lcm: &Monomial<N>,
+) -> bool {
+    if N <= FORMED_LCM_BLOCKING_MAX_VARIABLES {
+        divides(&Monomial::lcm(lead_h, other), lcm)
+    } else {
+        divides_blocked(other, lcm)
+    }
 }
 
 /// True if two monomials share no variable, i.e. their lcm is their product.
@@ -1242,7 +1263,7 @@ impl<const N: usize> PairQueue<N> {
         //
         // `lcm(LM h, LM o)` divides `lcm(LM h, LM g)` exactly when `LM o` does, because `LM h`
         // already divides the latter, so a blocking test is one divisibility test against the
-        // lcm of the candidate and needs no lcm of its own (#2201).
+        // lcm of the candidate and needs no lcm of its own (#2201; see `blocks_pair`).
         let (mut lcms, mut coprimality, mut tests) = (0usize, 0usize, 0usize);
         let mut accepted: Vec<usize> = Vec::new();
         for existing in 0..added {
@@ -1260,7 +1281,7 @@ impl<const N: usize> PairQueue<N> {
             let mut blocked = false;
             for other in (existing + 1)..added {
                 tests += 1;
-                if divides_blocked(&leads[other], &lcm) {
+                if blocks_pair(&lead_h, &leads[other], &lcm) {
                     blocked = true;
                     break;
                 }
@@ -1268,7 +1289,7 @@ impl<const N: usize> PairQueue<N> {
             if !blocked {
                 for &other in &accepted {
                     tests += 1;
-                    if divides_blocked(&leads[other], &lcm) {
+                    if blocks_pair(&lead_h, &leads[other], &lcm) {
                         blocked = true;
                         break;
                     }
@@ -1298,7 +1319,13 @@ impl<const N: usize> PairQueue<N> {
 
         let work = &mut self.update_counts;
         work.pairs_inserted += inserted;
-        work.lcms += lcms + b_lcms.get();
+        // A formed-lcm blocking test forms one lcm per test.
+        let blocking_lcms = if N <= FORMED_LCM_BLOCKING_MAX_VARIABLES {
+            tests
+        } else {
+            0
+        };
+        work.lcms += lcms + blocking_lcms + b_lcms.get();
         work.divisibility_tests += tests + full.get();
         work.coprimality_tests += coprimality;
         work.prefiltered += decided.get();
