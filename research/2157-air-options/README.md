@@ -1,6 +1,9 @@
-# #2157: M44 package D, the P620 validation of the AIR representation and pair options (staged)
+# #2157: M44 package D, the P620 validation of the AIR representation and pair options
 
-Staged, not run. No attempt has been taken; the note comes after the jobs. Issue #2157, plan
+Read 2026-12-17 on the bench host, publication mode, CCDs 1–4 reserved. The finding is
+[`docs/research/2157-air-options.md`](../../docs/research/2157-air-options.md). The four required
+jobs ran (1,563 attempts, 5 flagged); `air-repeat` (`3a90dd66e05c`) was cancelled unrun. Measured
+commit `7e10f19d` (tag `measured/2157-air-options`). Issue #2157, plan
 [`MILESTONE-FOUR-HOUR-BARRIER.md`](../../docs/MILESTONE-FOUR-HOUR-BARRIER.md) §3 D. Z0 is frozen in
 [`m44-z0.md`](../../docs/research/m44-z0.md) (`9b61b171`, pinned binaries under
 `/buildcache/cargo-target/zeebra-1908/`, never rebuilt).
@@ -56,20 +59,26 @@ smoke-tested option speed-ups, 15% margin); the manifests hold them as aggregate
 | `0ee96ce5b598` | `air-single` | yes | 378 | 7 | 2.48 h | `z0h`, `main-default`, then each alone: `ordered`, `indexed`, `symbolic`; and `all-four` |
 | `ec76dc1caf53` | `air-stages` | yes | 162 | 3 | 1.08 h | `--stages --heartbeat` arms: `z0h`, `default`, `leads`, `ordered-indexed`, all three, all four |
 | `54f6ce4a579f` | `narrow` | yes | 540 | 15 | 0.51 h | Cyclic-7 and Katsura-11 at 2³¹ − 1, `--engine f4`, 1/8/32 workers: `z0`, `default`, `leads`, `ordered-indexed`, all three, all four (#2018's guard rows; bound 1.02×) |
-| `3a90dd66e05c` | `air-repeat` | optional | 483 | 7 | 2.57 h | `air-main` again: a second session, which `m44-z0.md` §1.7 item 3 needs before a comparand cell scores; best run after #2205 merges, from a new binary |
+| `3a90dd66e05c` | `air-repeat` | optional | 483 | 7 | 2.57 h | `air-main` again: a second session, which `m44-z0.md` §1.7 item 3 needs before a comparand cell scores; cancelled unrun: no decision needed it (note §6) |
 
 Required: about 6.6 h of the package's budget; with the optional job 9.2 h, under 10. Cell counts
 are `bench-job status`'s. `plan.py --list` prints the table; `plan.py JOB --agent ID` regenerates a
 manifest; `jobs/` holds those submitted.
 
-## Before running
+## Reproduce
 
 ```sh
 tools/bench-job quiet-needed          # exit 1: no publication job a build would hold
 tools/bench-reserve.sh reserve 1,2,3,4
 tools/bench-job run <job id>          # attended; one at a time
 tools/bench-reserve.sh release
+python3 research/2157-air-options/tables.py extract /buildcache/bench-jobs/{cc7a08d70e78,0ee96ce5b598,ec76dc1caf53,54f6ce4a579f} \
+    --out research/2157-air-options/records.jsonl.gz
+python3 research/2157-air-options/tables.py tables research/2157-air-options/records.jsonl.gz > research/2157-air-options/tables.md
 ```
+
+`tables.py` reuses M43 A's `extract` (`../1908-z0/tables.py`); `records.jsonl.gz` holds one line per
+attempt and `tables.md` every median, paired ratio, digest count, peak and stage split.
 
 ## Reading the results
 
