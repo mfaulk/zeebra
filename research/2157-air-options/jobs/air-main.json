@@ -1,0 +1,422 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2157,
+  "agent": "agent-a0ef24f259274fea1@research/2157-stage",
+  "job": "m44-d-air-main"
+ },
+ "arms": [
+  {
+   "name": "z0",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "workers": [
+    1,
+    8,
+    32
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/m34_matrix",
+   "sha256": "61f7bcd6325621e30eeca157622b8a718949c6ef24d688bff03cd03929e4da36",
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "540",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   },
+   "instances": [
+    "babybear/poseidon2-air-chain-1",
+    "babybear/poseidon2-air-chain-2"
+   ]
+  },
+  {
+   "name": "z0h",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "workers": [
+    1,
+    8,
+    32
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-2145/target-h3/release/examples/m34_matrix",
+   "sha256": "fca464a8e397000211bc38db1faf9e063beb14cfddb2587d4610899b6686750b",
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "540",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "zeebra-z0h of #2145: git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix with research/2145-z0/h3.patch"
+   }
+  },
+  {
+   "name": "main-default",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "workers": [
+    1,
+    8,
+    32
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-2157/pinned/m34_matrix-main",
+   "sha256": "426c708edf586d59fae662983406845460cf98bfb06b015b3f5e0ee4d9ba405f",
+   "commit": "7e10f19d521df8a9479452d8543fb29b8d94b5f5",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "540",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7e10f19d521df8a9479452d8543fb29b8d94b5f5 | tar -x (this tree; CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-2157/target); RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "name": "main-leads",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "workers": [
+    1,
+    8,
+    32
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-2157/pinned/m34_matrix-main",
+   "sha256": "426c708edf586d59fae662983406845460cf98bfb06b015b3f5e0ee4d9ba405f",
+   "commit": "7e10f19d521df8a9479452d8543fb29b8d94b5f5",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "540",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--sparse-pair-leads"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7e10f19d521df8a9479452d8543fb29b8d94b5f5 | tar -x (this tree; CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-2157/target); RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "name": "main-ordered-indexed",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "workers": [
+    1,
+    8,
+    32
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-2157/pinned/m34_matrix-main",
+   "sha256": "426c708edf586d59fae662983406845460cf98bfb06b015b3f5e0ee4d9ba405f",
+   "commit": "7e10f19d521df8a9479452d8543fb29b8d94b5f5",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "540",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--ordered-row-insert",
+    "--indexed-term-sort"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7e10f19d521df8a9479452d8543fb29b8d94b5f5 | tar -x (this tree; CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-2157/target); RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "name": "main-leads-ordered-indexed",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "workers": [
+    1,
+    8,
+    32
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-2157/pinned/m34_matrix-main",
+   "sha256": "426c708edf586d59fae662983406845460cf98bfb06b015b3f5e0ee4d9ba405f",
+   "commit": "7e10f19d521df8a9479452d8543fb29b8d94b5f5",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "540",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--sparse-pair-leads",
+    "--ordered-row-insert",
+    "--indexed-term-sort"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7e10f19d521df8a9479452d8543fb29b8d94b5f5 | tar -x (this tree; CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-2157/target); RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "grobx",
+    "--tier",
+    "discovery",
+    "--wall-s",
+    "540",
+    "--rss-bytes",
+    "68719476736",
+    "--binary",
+    "/buildcache/cargo-target/zeebra-2151/comparands/grobx-driver",
+    "--work-dir",
+    "/buildcache/cargo-target/zeebra-2157/work/air-main/grobx-gb/{instance}-{workers}-{rep}"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/comparand_arm",
+   "build": {
+    "comparand": "grobx 0.202.1 (0ac297af): git archive bffdecae tools/external/grobx-driver (#2168); RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_INCREMENTAL=0 cargo build --release --locked; /buildcache/cargo-target/zeebra-2151/comparands/grobx-driver, sha256 2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example comparand_arm"
+   },
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "configuration": "discovery",
+   "contract": "T-GB",
+   "library": "grobx",
+   "name": "grobx-gb",
+   "sha256": "58ac8f0976b1b8ec7c5bc42dc420cf37e3310835d919640ea24bde37ff29790a",
+   "workers": [
+    1,
+    8,
+    32
+   ]
+  },
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "grobx",
+    "--tier",
+    "discovery",
+    "--wall-s",
+    "540",
+    "--rss-bytes",
+    "68719476736",
+    "--binary",
+    "/buildcache/cargo-target/zeebra-2157/comparands/grobx-plain.sh",
+    "--work-dir",
+    "/buildcache/cargo-target/zeebra-2157/work/air-main/grobx-plain/{instance}-{workers}-{rep}"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/comparand_arm",
+   "build": {
+    "comparand": "grobx 0.202.1 (0ac297af): git archive bffdecae tools/external/grobx-driver (#2168); RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_INCREMENTAL=0 cargo build --release --locked; /buildcache/cargo-target/zeebra-2151/comparands/grobx-driver, sha256 2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa; run through /buildcache/cargo-target/zeebra-2157/comparands/grobx-plain.sh (sha256 cf910c207d995f4ebf0fdb33621c13436fa720dd6c7c3f96055cfd72ccd858e6), which adds signatures:false",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example comparand_arm"
+   },
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "configuration": "discovery",
+   "contract": "T-GB",
+   "library": "grobx",
+   "name": "grobx-plain",
+   "sha256": "58ac8f0976b1b8ec7c5bc42dc420cf37e3310835d919640ea24bde37ff29790a",
+   "workers": [
+    1,
+    8,
+    32
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/b7110f065937/inputs/babybear__poseidon2-air-chain-1/record/record.json",
+     "sha256": "eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c"
+    }
+   },
+   "name": "babybear/poseidon2-air-chain-1",
+   "params": {
+    "id": "poseidon2-air-chain-1@babybear"
+   }
+  },
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/b7110f065937/inputs/babybear__poseidon2-air-chain-2/record/record.json",
+     "sha256": "33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b"
+    }
+   },
+   "name": "babybear/poseidon2-air-chain-2",
+   "params": {
+    "id": "poseidon2-air-chain-2@babybear"
+   }
+  },
+  {
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/ce7e3fae89e3/inputs/babybear__poseidon2-air-chain-3/record/record.json",
+     "sha256": "a3a9e55538464dcd2464278b4d0d37d9b33a3e1b42adc095d48b9c9a593f62a4"
+    }
+   },
+   "name": "babybear/poseidon2-air-chain-3",
+   "params": {
+    "id": "poseidon2-air-chain-3@babybear"
+   }
+  }
+ ],
+ "run": {
+  "cpus": "8-39",
+  "interleave": "rotate",
+  "limits": {
+   "aggregate_wall_seconds": 9844,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "memory_max_bytes": 73014444032,
+   "output_bytes": 1073741824,
+   "rss_bytes": 68719476736,
+   "wall_seconds": 600
+  },
+  "mode_wait_seconds": 600,
+  "placement": "whole-ccd",
+  "repetitions": 7,
+  "retries": 0,
+  "seeds": [
+   0
+  ],
+  "workers": [
+   1,
+   8,
+   32
+  ]
+ }
+}

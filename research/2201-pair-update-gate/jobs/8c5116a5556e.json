@@ -1,0 +1,116 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2201,
+  "agent": "agent-a596f90482bfab809@worktree-agent-a596f90482bfab809",
+  "job": "m44-2201-cyclic5"
+ },
+ "arms": [
+  {
+   "name": "before",
+   "commit": "2e0c4a201a2e4b7ebcbf6a791355c0f05d3ee9b6",
+   "binary": "/buildcache/cargo-target/zeebra-2201/target-before/release/examples/m34_matrix",
+   "sha256": "ad6799d9e2a89b75d2a672fcb3798dcc964147170f81a8b68f32364182e8705c",
+   "library": "zeebra",
+   "workers": [
+    1,
+    8
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 2e0c4a201a2e4b7ebcbf6a791355c0f05d3ee9b6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j16 --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--engine",
+    "f4",
+    "--task",
+    "gb",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--wall-s",
+    "300"
+   ]
+  },
+  {
+   "name": "fix",
+   "commit": "65c9294dea8266474ff65ff2d6ee6c42a8df824b",
+   "binary": "/buildcache/cargo-target/zeebra-2201/target-fix3/release/examples/m34_matrix",
+   "sha256": "88d2d83dfa6c4f575f2ba1984a2f41747986ba68bafcad5d989608b268365744",
+   "library": "zeebra",
+   "workers": [
+    1,
+    8
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 65c9294dea8266474ff65ff2d6ee6c42a8df824b | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j16 --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--engine",
+    "f4",
+    "--task",
+    "gb",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--wall-s",
+    "300"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "m31/cyclic-5",
+   "params": {
+    "id": "cyclic-5@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-2018/catalog/cyclic-5@m31.json",
+     "sha256": "44ba08f0839fe666927fba77018fc4c1ae20dab8a9bdf3a1b3d9415eba2d891b"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1,
+   8
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 27,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 3600,
+  "limits": {
+   "wall_seconds": 360,
+   "kill_after_seconds": 60,
+   "rss_bytes": 17179869184,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 3600
+  }
+ }
+}
