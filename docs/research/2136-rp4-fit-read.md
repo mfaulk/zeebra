@@ -1,7 +1,7 @@
 # M44 B: the P620 read of `fit_parallel_workers` on Poseidon2 R_P = 3 and R_P = 4 (#2136)
 
-**Verdict:** `F4Reduction::fit_parallel_workers` is **not adopted as a default**, and R_P = 4 did **not
-complete** under either arm. At R_P = 3 (the guard row) the fitted arm reproduces the shipped basis
+**Verdict:** rejected as a default for now, kept opt-in. `F4Reduction::fit_parallel_workers` is not adopted,
+and R_P = 4 did not complete under either arm. At R_P = 3 (the guard row) the fitted arm reproduces the shipped basis
 digest and is 0.919× Z0's wall (0.919 to 0.929 over three paired repetitions) with peak RSS 1.003× Z0.
 At R_P = 4, 7,200 s bounded, 32 workers: the shipped arm published 28 batches (peak 36.4 GiB, batch 29
 open 672 s), the fitted arm 30 batches (peak 80.1 GiB, batch 31 open 1,806 s). The fitted arm is two
