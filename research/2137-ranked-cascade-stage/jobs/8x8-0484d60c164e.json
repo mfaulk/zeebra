@@ -1,0 +1,194 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2137,
+  "agent": "agent-a3a707ae649366e3c@research/2137-stage",
+  "job": "m44-c-ranked-8x8"
+ },
+ "arms": [
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "10740",
+    "--live-budget-mb",
+    "274878",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "274878",
+    "--conversion-dimension",
+    "40000",
+    "--stages",
+    "--heartbeat",
+    "{heartbeat}",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-1908/target/release/examples/m34_matrix",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 9b61b17146f98443ad2b1c0fb4346b9183c4b0ba | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   },
+   "commit": "9b61b17146f98443ad2b1c0fb4346b9183c4b0ba",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "library": "zeebra",
+   "name": "zeebra-z0",
+   "sha256": "61f7bcd6325621e30eeca157622b8a718949c6ef24d688bff03cd03929e4da36",
+   "workers": [
+    32
+   ]
+  },
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "10740",
+    "--live-budget-mb",
+    "274878",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "274878",
+    "--conversion-dimension",
+    "40000",
+    "--stages",
+    "--heartbeat",
+    "{heartbeat}",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--no-ranked-cascade"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-2137/target/release/examples/m34_matrix",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 7e10f19d521df8a9479452d8543fb29b8d94b5f5 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (build.sh)"
+   },
+   "commit": "7e10f19d521df8a9479452d8543fb29b8d94b5f5",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "library": "zeebra",
+   "name": "zeebra-off",
+   "sha256": "1ce0fd33b4f6307bee7b19b6f2f1ec6dfeba4a5f15d4d3eb567977eaedf62e15",
+   "workers": [
+    32
+   ]
+  },
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "10740",
+    "--live-budget-mb",
+    "274878",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "274878",
+    "--conversion-dimension",
+    "40000",
+    "--stages",
+    "--heartbeat",
+    "{heartbeat}",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--ranked-cascade"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-2137/target/release/examples/m34_matrix",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 7e10f19d521df8a9479452d8543fb29b8d94b5f5 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (build.sh)"
+   },
+   "commit": "7e10f19d521df8a9479452d8543fb29b8d94b5f5",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "library": "zeebra",
+   "name": "zeebra-on",
+   "sha256": "1ce0fd33b4f6307bee7b19b6f2f1ec6dfeba4a5f15d4d3eb567977eaedf62e15",
+   "workers": [
+    32
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/bilinear-8x8-s1",
+   "params": {
+    "id": "bilinear-8x8-s1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-2137/inputs/babybear__bilinear-8x8-s1/record.json",
+     "sha256": "ee00d7f2cfbffbf70d7007301ba088dc48902c341a748db96f9ab5761412bc91"
+    }
+   }
+  },
+  {
+   "name": "goldilocks/bilinear-8x8-s1",
+   "params": {
+    "id": "bilinear-8x8-s1@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/cargo-target/zeebra-2137/inputs/goldilocks__bilinear-8x8-s1/record.json",
+     "sha256": "b678a9c61b929bd42e70833d9b52f24ae790cd4e0491d07a8f75df224114aff6"
+    }
+   }
+  }
+ ],
+ "run": {
+  "cpus": "8-39",
+  "interleave": "rotate",
+  "limits": {
+   "aggregate_wall_seconds": 33000,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "memory_max_bytes": 292057776128,
+   "output_bytes": 1073741824,
+   "rss_bytes": 274877906944,
+   "wall_seconds": 10800
+  },
+  "mode_wait_seconds": 600,
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "retries": 0,
+  "seeds": [
+   0
+  ],
+  "workers": [
+   32
+  ]
+ }
+}
