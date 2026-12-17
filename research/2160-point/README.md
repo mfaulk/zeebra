@@ -1,9 +1,10 @@
-# #2160 and #1778: M44 package G, the staged bench-host reads
+# #2160 and #1778: M44 package G, the point task and the border ceiling
 
-Staged, not run. No job has an attempt yet; the results, the note and the verdict come in the PR
-that closes #2160. The jobs are submitted attended: queued, not started, no CCD reserved.
+The finding is [`docs/research/m44-g-point.md`](../../docs/research/m44-g-point.md). The jobs were
+declared and staged before any attempt (PR #2239) and run 2026-12-17 under
+`tools/bench-reserve.sh reserve 1,2,3,4`; the two optional jobs were not run.
 
-**Measured at (when run):** Z0 `9b61b171` (the pinned binaries of #1908, never rebuilt) beside
+**Measured at:** Z0 `9b61b171` (the pinned binaries of #1908, never rebuilt) beside
 `main` at `7e10f19d`, built from `git archive 7e10f19d` (`main.tar` SHA-256 `0963bab9…`) into the
 empty `/buildcache/cargo-target/zeebra-2160/target` with `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0
 cargo build --release --locked -j24 --example m34_matrix` (15 min 43 s).
@@ -15,6 +16,9 @@ cargo build --release --locked -j24 --example m34_matrix` (15 min 43 s).
 
 `main` carries #2181 (conversion borrows the basis) and `--moment-certificate`. Z0 has neither.
 `plan.py` regenerates `jobs/*.json`; `bench-job submit` copies the binaries and checks the hashes.
+`tables.py extract b14a7d1ff2f7 4d1502c809bf 969785e60447 --out records.jsonl.gz` reads the
+journals under `/buildcache/bench-jobs/`, and `tables.py tables records.jsonl.gz > tables.md`
+writes the tables (42 attempts, all clean and complete).
 
 ## Jobs
 
