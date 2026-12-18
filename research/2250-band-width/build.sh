@@ -7,7 +7,7 @@ work=/buildcache/cargo-target/zeebra-2250/pub
 here="$(cd "$(dirname "$0")" && pwd)"
 rm -rf "$work"
 mkdir -p "$work/src"
-git -C "$here" archive --format=tar --output="$work/src.tar" "$commit"
+git -C "$here/../.." archive --format=tar --output="$work/src.tar" "$commit"
 tar -xf "$work/src.tar" -C "$work/src"
 cd "$work/src"
 CARGO_TARGET_DIR="$work/target" RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 \
