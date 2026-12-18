@@ -1678,10 +1678,10 @@ fn test_signature_keep_cascade_reaches_the_dispatched_signature_engine() {
 }
 
 /// #2156: `crate::grobner::sigf4::SignatureTuning::ranked_cascade` reaches the signature engine
-/// Adaptive dispatches to, and it is off at every preset until the M44 baseline is frozen.
+/// Adaptive dispatches to, on by default (#2242) and off at `baseline`.
 #[test]
 fn test_signature_ranked_cascade_reaches_the_dispatched_signature_engine() {
-    assert!(!F4Options::default().signature.ranked_cascade);
+    assert!(F4Options::default().signature.ranked_cascade);
     assert!(!F4Options::baseline().signature.ranked_cascade);
     for on in [false, true] {
         let options = F4Options {

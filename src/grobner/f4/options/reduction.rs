@@ -609,7 +609,8 @@ pub struct F4Reduction {
     /// are already in descending order, instead of through a hash-map polynomial and a re-sort.
     /// The returned basis's polynomials are built at the end, for the elements interreduction
     /// keeps. Generic-path candidates then arrive in [`BatchOutcome::ordered_candidates`]. The
-    /// basis is the same; off at every preset until a pinned read against M44's frozen baseline.
+    /// basis is the same. On at [`recommended`](Self::recommended) since #2244; off at
+    /// [`baseline`](Self::baseline).
     ///
     /// [`BatchOutcome::ordered_candidates`]: crate::grobner::f4::BatchOutcome::ordered_candidates
     pub ordered_row_insert: bool,
@@ -617,15 +618,17 @@ pub struct F4Reduction {
     /// #1941: conventional F4's setup sorts each generator's terms on a degree summed once per
     /// term, moving `(degree, position)` keys instead of monomials, and finds each generator's
     /// leading coefficient with a scan keyed the same way, under a graded order at four or more
-    /// variables. The same order, so the same basis; off at every preset until a pinned read
-    /// against M44's frozen baseline. No effect under any other order or in a narrower ring.
+    /// variables. The same order, so the same basis. On at [`recommended`](Self::recommended)
+    /// since #2244; off at [`baseline`](Self::baseline). No effect under any other order or in a
+    /// narrower ring.
     pub indexed_term_sort: bool,
 
     /// #1939: above 32 variables, conventional F4's serial symbolic closure holds row terms,
     /// their products and the interner's keys as support lists of at most eight variables, and
     /// writes full-width monomials only for the columns and rows it returns. A batch with a wider
     /// monomial reruns on the full-width closure. The same rows, columns and counters, so the same
-    /// basis; off at every preset until a read against M44's frozen baseline (#2145). Where it
+    /// basis. On at [`recommended`](Self::recommended) since #2244; off at
+    /// [`baseline`](Self::baseline). Where it
     /// serves, it takes the batch from the parallel closure
     /// ([`F4Parallel::symbolic`](crate::grobner::F4Parallel)), which it outruns.
     pub sparse_symbolic: bool,
@@ -688,6 +691,9 @@ impl F4Reduction {
             gf2_elimination: Gf2Elimination::Auto,
             graded_engine: GradedEngine::Adaptive,
             reducer_support_mask: true,
+            ordered_row_insert: true,
+            indexed_term_sort: true,
+            sparse_symbolic: true,
             ..Self::baseline()
         }
     }

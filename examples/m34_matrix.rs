@@ -123,7 +123,8 @@
 //! `--ranked-cascade` (#2156) sets `SigF4Options::ranked_cascade` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::ranked_cascade` on `adaptive`'s signature engine: a
 //! promoted reducer row joins the parallel cascade at its signature and no batch is redone on one
-//! thread. `--no-ranked-cascade` clears both; with neither the library default (off) stands.
+//! thread. `--no-ranked-cascade` clears both; with neither the library default (on since #2242)
+//! stands.
 //!
 //! `--band-cascade` (#1641) sets `SigF4Options::band_cascade` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::band_cascade` on `adaptive`'s signature engine: above one worker the
@@ -187,11 +188,10 @@
 //! mask, an exact support mask and one folded onto 128 bits would have decided. The probe replays
 //! every scan, so a `--divmask` attempt is not a timing record. `--no-reducer-support-mask` turns
 //! off `F4Reduction::reducer_support_mask` (#1937), for the paired read of the reducer search.
-//! `--sparse-pair-leads` turns on `F4Pairs::sparse_leads` (#1939), for the paired read of the
-//! pair update.
-//! `--ordered-row-insert` and `--indexed-term-sort` turn on `F4Reduction::ordered_row_insert`
-//! (#2177) and `F4Reduction::indexed_term_sort` (#1941), for their paired reads.
-//! `--sparse-symbolic` turns on `F4Reduction::sparse_symbolic` (#1939).
+//! `--sparse-pair-leads`, `--ordered-row-insert`, `--indexed-term-sort` and `--sparse-symbolic` set
+//! `F4Pairs::sparse_leads` (#1939), `F4Reduction::ordered_row_insert` (#2177),
+//! `F4Reduction::indexed_term_sort` (#1941) and `F4Reduction::sparse_symbolic` (#1939) on, and
+//! their `--no-` forms set them off; with neither the library default (on since #2244) stands.
 //!
 //! `--fit-parallel-workers` (#2155) sets `F4Reduction::fit_parallel_workers` on the conventional
 //! arms: a batch too wide for the whole team's workspace runs on the workers that fit instead of
@@ -335,13 +335,13 @@ struct Args {
     fit_parallel_workers: bool,
     /// `--faugere-lachartre` (#2155): `F4Reduction::batch_order` is `FaugereLachartre`.
     faugere_lachartre: bool,
-    /// `--sparse-pair-leads` (#1939): `F4Pairs::sparse_leads` on.
-    sparse_pair_leads: bool,
-    /// `--ordered-row-insert` (#2177) and `--indexed-term-sort` (#1941): the `F4Reduction` fields.
-    ordered_row_insert: bool,
-    indexed_term_sort: bool,
-    /// `--sparse-symbolic` (#1939): `F4Reduction::sparse_symbolic` on.
-    sparse_symbolic: bool,
+    /// `--[no-]sparse-pair-leads` (#1939): `F4Pairs::sparse_leads`; `None` keeps the default.
+    sparse_pair_leads: Option<bool>,
+    /// `--[no-]ordered-row-insert` (#2177), `--[no-]indexed-term-sort` (#1941) and
+    /// `--[no-]sparse-symbolic` (#1939): the `F4Reduction` fields; `None` keeps the default.
+    ordered_row_insert: Option<bool>,
+    indexed_term_sort: Option<bool>,
+    sparse_symbolic: Option<bool>,
     /// `--heartbeat` and `--heartbeat-s` (#1907): the stage heartbeat's file and interval.
     heartbeat: Option<String>,
     heartbeat_interval: Duration,
@@ -530,10 +530,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         no_support_mask: false,
         fit_parallel_workers: false,
         faugere_lachartre: false,
-        sparse_pair_leads: false,
-        ordered_row_insert: false,
-        indexed_term_sort: false,
-        sparse_symbolic: false,
+        sparse_pair_leads: None,
+        ordered_row_insert: None,
+        indexed_term_sort: None,
+        sparse_symbolic: None,
         heartbeat: None,
         heartbeat_interval: Duration::from_secs(10),
         lane31: None,
@@ -615,10 +615,14 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-reducer-support-mask" => a.no_support_mask = true,
             "--fit-parallel-workers" => a.fit_parallel_workers = true,
             "--faugere-lachartre" => a.faugere_lachartre = true,
-            "--sparse-pair-leads" => a.sparse_pair_leads = true,
-            "--ordered-row-insert" => a.ordered_row_insert = true,
-            "--indexed-term-sort" => a.indexed_term_sort = true,
-            "--sparse-symbolic" => a.sparse_symbolic = true,
+            "--sparse-pair-leads" => a.sparse_pair_leads = Some(true),
+            "--no-sparse-pair-leads" => a.sparse_pair_leads = Some(false),
+            "--ordered-row-insert" => a.ordered_row_insert = Some(true),
+            "--no-ordered-row-insert" => a.ordered_row_insert = Some(false),
+            "--indexed-term-sort" => a.indexed_term_sort = Some(true),
+            "--no-indexed-term-sort" => a.indexed_term_sort = Some(false),
+            "--sparse-symbolic" => a.sparse_symbolic = Some(true),
+            "--no-sparse-symbolic" => a.sparse_symbolic = Some(false),
             "--heartbeat" => a.heartbeat = Some(value()?),
             "--heartbeat-s" => {
                 let seconds: u64 = value()?.parse().map_err(|_| "--heartbeat-s")?;
@@ -1267,14 +1271,22 @@ fn options(args: &Args) -> F4Options {
             } else {
                 BatchOrder::Forward
             },
-            ordered_row_insert: args.ordered_row_insert,
-            indexed_term_sort: args.indexed_term_sort,
-            sparse_symbolic: args.sparse_symbolic,
+            ordered_row_insert: args
+                .ordered_row_insert
+                .unwrap_or(F4Reduction::conventional().ordered_row_insert),
+            indexed_term_sort: args
+                .indexed_term_sort
+                .unwrap_or(F4Reduction::conventional().indexed_term_sort),
+            sparse_symbolic: args
+                .sparse_symbolic
+                .unwrap_or(F4Reduction::conventional().sparse_symbolic),
             ..F4Reduction::conventional()
         };
         options.pairs = F4Pairs {
             hilbert: args.hilbert,
-            sparse_leads: args.sparse_pair_leads,
+            sparse_leads: args
+                .sparse_pair_leads
+                .unwrap_or(F4Pairs::default().sparse_leads),
             ..F4Pairs::default()
         };
         options.parallel = F4Parallel {
@@ -2948,35 +2960,36 @@ mod tests {
         }
     }
 
-    /// #1939: `--sparse-pair-leads` reaches the options of every conventional arm, and the
-    /// sparse pair update is off without it.
+    /// #1939/#2244: the sparse pair update is on by default on every conventional arm, and
+    /// `--no-sparse-pair-leads` turns it off.
     #[test]
     fn the_sparse_pair_leads_flag_reaches_the_options() {
         for engine in ["f4", "cap16", "adaptive"] {
-            let off = options(&args(&["--engine", engine]).unwrap());
-            assert!(!off.pairs.sparse_leads, "{engine}");
-            let on = options(&args(&["--engine", engine, "--sparse-pair-leads"]).unwrap());
+            let on = options(&args(&["--engine", engine]).unwrap());
             assert!(on.pairs.sparse_leads, "{engine}");
+            let off = options(&args(&["--engine", engine, "--no-sparse-pair-leads"]).unwrap());
+            assert!(!off.pairs.sparse_leads, "{engine}");
         }
     }
 
-    /// #2177/#1941: `--ordered-row-insert` and `--indexed-term-sort` set their options, which are
-    /// off without them.
+    /// #2177/#1941/#1939/#2244: the three `F4Reduction` options are on by default, and each
+    /// `--no-` flag turns off its own option only.
     #[test]
     fn the_term_order_flags_reach_the_options() {
-        let off = options(&args(&["--engine", "adaptive"]).unwrap());
-        assert!(!off.reduction.ordered_row_insert && !off.reduction.indexed_term_sort);
+        let on = options(&args(&["--engine", "adaptive"]).unwrap());
+        assert!(on.reduction.ordered_row_insert && on.reduction.indexed_term_sort);
+        assert!(on.reduction.sparse_symbolic);
         let flags = [
             "--engine",
             "adaptive",
-            "--ordered-row-insert",
-            "--indexed-term-sort",
+            "--no-ordered-row-insert",
+            "--no-indexed-term-sort",
         ];
-        let on = options(&args(&flags).unwrap());
-        assert!(on.reduction.ordered_row_insert && on.reduction.indexed_term_sort);
-        assert!(!on.reduction.sparse_symbolic);
-        let sparse = options(&args(&["--engine", "adaptive", "--sparse-symbolic"]).unwrap());
-        assert!(sparse.reduction.sparse_symbolic);
+        let off = options(&args(&flags).unwrap());
+        assert!(!off.reduction.ordered_row_insert && !off.reduction.indexed_term_sort);
+        assert!(off.reduction.sparse_symbolic);
+        let dense = options(&args(&["--engine", "adaptive", "--no-sparse-symbolic"]).unwrap());
+        assert!(!dense.reduction.sparse_symbolic && dense.reduction.ordered_row_insert);
     }
 
     /// The engine gets ten seconds past its wall unless `--wall-grace-s` states another grace.
@@ -4708,10 +4721,10 @@ mod tests {
                     no_support_mask: false,
                     fit_parallel_workers: false,
                     faugere_lachartre: false,
-                    sparse_pair_leads: false,
-                    ordered_row_insert: false,
-                    indexed_term_sort: false,
-                    sparse_symbolic: false,
+                    sparse_pair_leads: None,
+                    ordered_row_insert: None,
+                    indexed_term_sort: None,
+                    sparse_symbolic: None,
                     heartbeat: None,
                     heartbeat_interval: Duration::from_secs(10),
                     lane31: None,
