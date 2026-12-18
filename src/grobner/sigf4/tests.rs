@@ -2417,6 +2417,8 @@ fn test_the_cascade_band_keeps_the_batches_counters_and_basis() {
             prime31_lane_min_reuse: 0,
             prime64_lane_min_reuse: 0,
             band_min_sparse_percent: 0,
+            // #2242: the ranked cascade, on by default, takes these batches first.
+            ranked_cascade: false,
             ..(SigF4Options::default()).tuning
         },
         lane_min_entries: 0,
@@ -2601,6 +2603,8 @@ fn test_the_kept_cascade_keeps_the_batches_counters_and_basis() {
             prime31_lane_min_reuse: 0,
             prime64_lane_min_reuse: 0,
             band_min_sparse_percent: 0,
+            // #2242: the ranked cascade, on by default, takes these batches first.
+            ranked_cascade: false,
             ..(SigF4Options::default()).tuning
         },
         lane_min_entries: 0,
@@ -2625,6 +2629,7 @@ fn test_the_kept_cascade_keeps_the_batches_counters_and_basis() {
         let default = SigF4Options {
             tuning: crate::grobner::sigf4::SignatureTuning {
                 band_cascade,
+                ranked_cascade: false,
                 ..(SigF4Options::default()).tuning
             },
             ..SigF4Options::default()
@@ -2635,6 +2640,7 @@ fn test_the_kept_cascade_keeps_the_batches_counters_and_basis() {
     let field = SigF4Options {
         tuning: crate::grobner::sigf4::SignatureTuning {
             prime31_lane: false,
+            ranked_cascade: false,
             ..(SigF4Options::default()).tuning
         },
         ..SigF4Options::default()
@@ -2651,6 +2657,7 @@ fn test_the_kept_cascade_discards_only_what_it_abandons() {
         let options = SigF4Options {
             tuning: crate::grobner::sigf4::SignatureTuning {
                 keep_cascade,
+                ranked_cascade: false,
                 ..(SigF4Options::default()).tuning
             },
             workers: 4,
@@ -2674,17 +2681,28 @@ fn test_the_kept_cascade_discards_only_what_it_abandons() {
     );
 }
 
-/// #1649: the switch is on by default, and a default run of the parallel cascade keeps batches.
+/// #1649/#2242: the kept cascade is on by default and keeps batches with the ranked cascade off;
+/// with both at their defaults the ranked cascade takes the promoted batches.
 #[test]
 fn test_the_kept_cascade_is_on_by_default() {
     assert!(SigF4Options::default().keep_cascade);
     assert!(SigF4Options::checked().keep_cascade);
+    assert!(SigF4Options::default().ranked_cascade);
     let cascade = SigF4Options {
         workers: 4,
         parallel_cascade: true,
         ..SigF4Options::default()
     };
     let (_, statistics) = sig_f4_reported(&eco::<8, Mersenne31>(), GREVLEX, &cascade);
+    assert!(statistics.claim_promotion_ranked > 0);
+    let kept = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            ranked_cascade: false,
+            ..cascade.tuning
+        },
+        ..cascade
+    };
+    let (_, statistics) = sig_f4_reported(&eco::<8, Mersenne31>(), GREVLEX, &kept);
     assert!(statistics.claim_promotion_kept > 0);
 }
 

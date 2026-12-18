@@ -219,6 +219,7 @@ fn test_reducing_batch_rows_agrees_on_the_benchmark_families() {
     let echelon = F4Options {
         reduction: F4Reduction {
             reduce_batch_rows: false,
+            ordered_row_insert: false,
             ..F4Reduction::conventional()
         },
         ..F4Options::conventional()
@@ -226,6 +227,7 @@ fn test_reducing_batch_rows_agrees_on_the_benchmark_families() {
     let reduced = F4Options {
         reduction: F4Reduction {
             reduce_batch_rows: true,
+            ordered_row_insert: false,
             ..F4Reduction::conventional()
         },
         ..F4Options::conventional()
