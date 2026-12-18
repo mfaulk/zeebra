@@ -72,7 +72,7 @@ mod band;
 
 #[cfg(test)]
 pub(crate) use band::FORCE_PORTABLE as FORCE_PORTABLE_BAND;
-pub(crate) use band::{BandLead, BandRow, LaneBand, BAND_ROWS};
+pub(crate) use band::{BandLead, BandRow, LaneBand, BAND_ROWS, MAX_BAND_ROWS};
 
 const NONE: u32 = u32::MAX;
 
@@ -1137,6 +1137,11 @@ impl LaneKernel {
                 values,
             }
         } else {
+            // #2250: the band's sparse step bounds every column by the last.
+            assert!(
+                entries.windows(2).all(|w| w[0].0 < w[1].0),
+                "a pivot's columns ascend"
+            );
             Pivot::Sparse {
                 columns: entries.iter().map(|e| e.0).collect(),
                 values: entries.iter().map(|e| e.1).collect(),

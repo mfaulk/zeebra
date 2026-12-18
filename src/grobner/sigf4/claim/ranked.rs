@@ -9,11 +9,11 @@
 //! available row, so the least unfinished row is always held or about to be: the promoter's
 //! worker takes it at the latest once the promoter is finished.
 //!
-//! A band of four targets is cut before any promoted row known when it is taken. A promotion
-//! among its earlier rows (or one an earlier row makes while the band waits) would need a
+//! A band of four or eight targets is cut before any promoted row known when it is taken. A
+//! promotion among its earlier rows (or one an earlier row makes while the band waits) would need a
 //! promoted row the band cannot wait for, since that row waits on the band's own rows. The
 //! sweep then freezes the rows after it, or, if found at the band's first wait, abandons all
-//! four, and those rows go back to the pool to be redone alone from their phase-A rows. A row
+//! of them, and those rows go back to the pool to be redone alone from their phase-A rows. A row
 //! that had already announced keeps its announcement: its lead lies left of every column the
 //! promoted row can reach.
 
@@ -36,7 +36,7 @@ use crate::{
         engine::{Reduced, Workspace, NONE},
         signature::Signature,
     },
-    linalg::lane::{BandLead, LaneBand, LaneRow, BAND_ROWS},
+    linalg::lane::{BandLead, LaneBand, LaneRow, MAX_BAND_ROWS},
     FiniteField, MonomialOrder,
 };
 
@@ -267,7 +267,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 .all
                 .partition_point(|s| s.cmp_in(&t, order) != Ordering::Greater);
             let limit = state.all.get(at);
-            self.targets[first..m.min(first + BAND_ROWS)]
+            self.targets[first..m.min(first + self.band_rows)]
                 .iter()
                 .take_while(|(s, _)| limit.is_none_or(|l| s.cmp_in(l, order) == Ordering::Less))
                 .count()
@@ -492,7 +492,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         let abandoned = Cell::new(false);
         let mut known = false;
         let mut polls = 0;
-        let mut led = [false; BAND_ROWS];
+        let mut led = [false; MAX_BAND_ROWS];
         let swept = band.sweep(
             &rows,
             |i, c| {
@@ -612,7 +612,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         }
         let mut pre = pre;
         let rest = pre.split_off(finished);
-        let mut lengths = [0u64; BAND_ROWS];
+        let mut lengths = [0u64; MAX_BAND_ROWS];
         for (i, (swept, (_, early))) in swept.into_iter().zip(pre).enumerate() {
             let t = &targets[i].0;
             let own: u64 = (0..i)

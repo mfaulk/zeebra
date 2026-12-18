@@ -40,7 +40,7 @@ use super::{
 use crate::{
     fields::ConcurrentJob,
     grobner::resource_policy::{ResidentOver, ResidentWatch},
-    linalg::lane::{LaneBand, BAND_ROWS},
+    linalg::lane::LaneBand,
     FiniteField,
 };
 
@@ -115,9 +115,11 @@ pub(super) struct Claim<'a, const N: usize, F> {
     pub(super) watch: Option<Arc<ResidentWatch>>,
     /// What the batch holds before any target is finished, as the serial cascade charges it.
     pub(super) fixed_bytes: usize,
-    /// #1641: a claim is [`BAND_ROWS`] adjacent targets, swept in one band in each pass
+    /// #1641: a claim is [`Self::band_rows`] adjacent targets, swept in one band in each pass
     /// ([`band`]). The block must reduce in a lane that bands.
     pub(super) band: bool,
+    /// #2250: the targets in a band claim, 4 or 8 ([`super::SignatureTuning::band_width`]).
+    pub(super) band_rows: usize,
     /// #2156: the serial pass's promotion test (#961). With it, an element's promoted row joins
     /// the pass in signature order when the element announces, so no batch is given up.
     pub(super) promote: Option<&'a Promote<'a, N>>,
@@ -274,7 +276,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             } else {
                 0
             };
-            (workers * LaneBand::<F>::bytes(ncols) + one_row)
+            (workers * LaneBand::<F>::bytes(ncols, self.band_rows) + one_row)
                 .saturating_sub(self.block.workspace_bytes())
         } else {
             (workers - 1) * self.block.workspace_bytes()
@@ -567,7 +569,7 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for Claim<'_, N, F> {
         F: Send + Sync,
     {
         let claims = if self.band {
-            self.targets.len().div_ceil(BAND_ROWS)
+            self.targets.len().div_ceil(self.band_rows)
         } else {
             self.targets.len()
         };
