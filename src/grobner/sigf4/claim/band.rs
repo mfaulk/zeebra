@@ -1,5 +1,5 @@
-//! #1641: the claim schedule with four adjacent targets to a claim, each claim one band sweep
-//! ([`crate::linalg::lane::LaneBand`]).
+//! #1641: the claim schedule with four (or, #2250, eight) adjacent targets to a claim, each claim
+//! one band sweep ([`crate::linalg::lane::LaneBand`]).
 //!
 //! Phase A: no row of a band is a pivot for another, so a band is swept against the reducer
 //! block as design 2's pass is. Cascade pass: a row takes the reducers it is admitted to and the
@@ -27,19 +27,20 @@ use std::{
 use super::{backoff, Claim, Kind, Outcome, Shared, WALL};
 use crate::{
     grobner::sigf4::engine::{Reduced, NONE},
-    linalg::lane::{BandLead, LaneBand, LaneRow, BAND_ROWS},
+    linalg::lane::{BandLead, LaneBand, LaneRow, MAX_BAND_ROWS},
     FiniteField,
 };
 
 impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
-    /// [`Self::worker`] with [`BAND_ROWS`] adjacent targets to a claim.
+    /// [`Self::worker`] with [`Self::band_rows`] adjacent targets to a claim.
     #[inline(never)]
     pub(super) fn band_worker(&self, shared: &Shared<N, F>, barrier: &Barrier) {
         let m = self.targets.len();
         let (lane, _) = self.block.lane.as_ref().expect("a band reduces in a lane");
-        let mut band = LaneBand::new(*lane, self.block.ncols).expect("the batch's lane bands");
+        let mut band = LaneBand::with_rows(*lane, self.block.ncols, self.band_rows)
+            .expect("the batch's lane bands");
         loop {
-            let first = shared.next_a.fetch_add(BAND_ROWS, Relaxed);
+            let first = shared.next_a.fetch_add(self.band_rows, Relaxed);
             if first >= m || shared.stopped() {
                 break;
             }
@@ -59,7 +60,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             return self.ranked_pass(shared, ranked, None, Some(&mut band));
         }
         loop {
-            let first = shared.next_c.fetch_add(BAND_ROWS, Relaxed);
+            let first = shared.next_c.fetch_add(self.band_rows, Relaxed);
             if first >= m || shared.stopped() {
                 break;
             }
@@ -77,7 +78,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
 
     /// Phase A for the band of targets from `first`.
     fn band_block(&self, shared: &Shared<N, F>, band: &mut LaneBand<F>, first: usize) {
-        let targets = &self.targets[first..self.targets.len().min(first + BAND_ROWS)];
+        let targets = &self.targets[first..self.targets.len().min(first + band.rows())];
         let rows: Vec<&[(u32, F)]> = targets.iter().map(|(_, row)| row.as_slice()).collect();
         let reducers = self.reducers();
         let mut polls = 0;
@@ -107,7 +108,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
     /// The cascade pass for the band of targets from `first`, from their phase-A rows; publishes
     /// their outcomes unless the batch stops.
     fn band_finish(&self, shared: &Shared<N, F>, band: &mut LaneBand<F>, first: usize) {
-        let targets = &self.targets[first..self.targets.len().min(first + BAND_ROWS)];
+        let targets = &self.targets[first..self.targets.len().min(first + band.rows())];
         let order = self.block.order;
         let reducers = self.reducers();
         let pre: Vec<Reduced<F>> = (first..first + targets.len())
@@ -130,7 +131,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         // Every target before the band has announced: an owner slot is then authoritative.
         let mut known = false;
         let mut polls = 0;
-        let mut led = [false; BAND_ROWS];
+        let mut led = [false; MAX_BAND_ROWS];
         let swept = band.sweep(
             &rows,
             |i, c| {
@@ -242,7 +243,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             return;
         }
         // What applying each finished row of the band costs a later one.
-        let mut lengths = [0u64; BAND_ROWS];
+        let mut lengths = [0u64; MAX_BAND_ROWS];
         for (i, (swept, (_, early))) in swept.into_iter().zip(&pre).enumerate() {
             let t = &targets[i].0;
             let own: u64 = (0..i)

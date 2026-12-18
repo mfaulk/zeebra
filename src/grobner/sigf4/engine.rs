@@ -2071,7 +2071,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             self.stats.claim_peak_scratch_bytes = self
                 .stats
                 .claim_peak_scratch_bytes
-                .max(scratch + LaneBand::<F>::bytes(ncols));
+                .max(scratch + LaneBand::<F>::bytes(ncols, BAND_ROWS));
         }
         let mut next = 0;
         loop {
@@ -2424,6 +2424,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             live_limit: self.options.max_live_bytes,
             watch: self.live_watch.clone(),
             fixed_bytes: rows_bytes,
+            band_rows: self.options.band_width,
             band: self.options.band_cascade
                 && self.sweeps(block)
                 && ranked.is_none_or(|(_, distinct)| distinct),

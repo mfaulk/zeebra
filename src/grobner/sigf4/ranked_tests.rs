@@ -154,6 +154,18 @@ fn test_ranked_cascade_matches_the_serial_pass_in_the_31_bit_lane() {
     }
 }
 
+/// #2250: with eight targets to a band claim, the ranked cascade and the cascade that falls back
+/// keep the serial pass's batches, counters and basis at 8 and 32 workers, and bands are swept.
+#[test]
+fn test_eight_row_band_claims_match_the_serial_pass() {
+    let mut options = forced(true, false);
+    options.tuning.band_width = 8;
+    assert!(family::<Mersenne31>(&options, &[8, 32]) > 0);
+    assert!(family::<BabyBear>(&options, &[8]) > 0);
+    let (_, statistics) = sig_f4_reported(&eco::<8, BabyBear>(), GREVLEX, &with(&options, 8, true));
+    assert!(statistics.band_rows > 0, "the claims were banded");
+}
+
 /// In the small-prime lane, in field rows at the 64-bit Goldilocks prime, and under the default
 /// thresholds, the ranked cascade keeps the serial pass's batches, counters and basis.
 #[test]
@@ -434,6 +446,7 @@ impl<F: FiniteField> Synthetic<F> {
             watch: None,
             fixed_bytes: 0,
             band: lane == Some(true),
+            band_rows: crate::linalg::lane::BAND_ROWS,
             promote: Some(&promote as &Promote<'_, 1>),
             promote_capacity: self.reducer_rows.len(),
             adversary,
