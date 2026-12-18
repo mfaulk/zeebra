@@ -381,7 +381,7 @@ fn apply_rows<const W: usize>(
         }
         (Pivot::Dense { start, values }, Kernel::Portable) => {
             let target = dense_target::<W>(cells, *start, values.len());
-            for (cell, &value) in target.chunks_exact_mut(W).zip(values) {
+            for (cell, &value) in target.as_chunks_mut::<W>().0.iter_mut().zip(values) {
                 step_portable(cell, value, &negated, bound);
             }
         }
@@ -575,7 +575,7 @@ unsafe fn dense_avx2<const W: usize>(
     bound: u64,
 ) {
     let k = constants(negated, bound);
-    for (cell, &value) in cells.chunks_exact_mut(W).zip(values) {
+    for (cell, &value) in cells.as_chunks_mut::<W>().0.iter_mut().zip(values) {
         // SAFETY: the chunk is `W` cells at a multiple of `W` from aligned lines.
         step_avx2::<W>(cell.as_mut_ptr(), value, &k);
     }
@@ -651,7 +651,7 @@ unsafe fn dense_neon<const W: usize>(
     bound: u64,
 ) {
     let k = neon_constants(negated, bound);
-    for (cell, &value) in cells.chunks_exact_mut(W).zip(values) {
+    for (cell, &value) in cells.as_chunks_mut::<W>().0.iter_mut().zip(values) {
         step_neon::<W>(cell.as_mut_ptr(), value, &k);
     }
 }
