@@ -30,7 +30,7 @@ for arm in 384973,4,1,22000,0 384973,8,1,22000,0 384973,4,8,22000,0 384973,8,8,2
            384973,4,8,22000,1 384973,8,8,22000,1 8192,4,8,470,0 8192,8,8,470,0; do
   out=$(ZB_SCREEN=$arm perf stat -x, -e "$events" -o "$TMPDIR/stat.csv" \
     taskset -c "$cpus" "$bin" linalg::lane::band::tests::band_kernel_screen --ignored --exact \
-    --nocapture --test-threads 1 2>&1 | grep '^screen ')
+    --nocapture --test-threads 1 2>&1 | grep -o 'screen columns.*')
   echo "$out"
   awk -F, '$1 ~ /^[0-9]+$/ { printf "  %s=%s", $3, $1 } END { print "" }' "$TMPDIR/stat.csv"
 done

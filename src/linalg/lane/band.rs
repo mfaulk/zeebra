@@ -1144,7 +1144,7 @@ mod tests {
     /// arm per process so `perf stat` reads that arm alone (`research/2250-band-width/screen.sh`).
     /// `ZB_SCREEN=columns,width,threads,entries,checked`: every thread owns a band of `columns`
     /// columns and `width` rows and applies 64 shared random sparse pivots of `entries` columns
-    /// each until it has stepped 2^28 cells; `checked` 1 indexes every entry with a bounds check,
+    /// each until it has stepped 2^30 cells; `checked` 1 indexes every entry with a bounds check,
     /// as the step did before #2250. Prints nanoseconds per pivot entry and per product.
     #[cfg(target_arch = "x86_64")]
     #[test]
@@ -1184,7 +1184,7 @@ mod tests {
             .collect();
         let negated: [u32; MAX_BAND_ROWS] = std::array::from_fn(|_| rng.gen_range(1..p) as u32);
         let per_round: usize = pivots.iter().map(|(c, _)| c.len()).sum();
-        let rounds = ((1usize << 28) / (per_round * width)).max(1);
+        let rounds = ((1usize << 30) / (per_round * width)).max(1);
         let start = std::time::Instant::now();
         std::thread::scope(|scope| {
             for _ in 0..threads {
