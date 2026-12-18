@@ -4,6 +4,9 @@
 # ignored `band_kernel_screen` once per arm under user-mode `perf stat` (perf_event_paranoid 2 allows
 # counting a child's own user-mode events), pinned to CPUS, one CCD (8 cores sharing a 32 MiB L3).
 #
+# Retired with docs/research/2250-band-rows.md: the test it runs was last carried at dc7ea60f, so
+# check that commit out to rerun it.
+#
 # Arms: degree 10's shape of 9x9 (384,973 columns, ~22,000 entries a pivot row, 5.7% dense; a band
 # of 12.3 MB at four rows, 24.6 MB at eight) at widths 4 and 8, one thread and eight, plus width 4
 # with the per-entry bounds check the step had before #2250; and a band small enough for L2 (8,192

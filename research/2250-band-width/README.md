@@ -20,15 +20,15 @@ aggregate 13,000 s (estimate plus one cap). One pair per row is descriptive, not
 | `build.sh`, `build.json` | the build and its hash |
 | `plan.py` | the job as declared (`plan.py --agent ID > jobs/8x8.json`) |
 | `jobs/` | the manifest as submitted |
-| `screen.sh`, `screen.txt` | the development screen of the sparse step under `perf stat` (CPUs outside 8–39) |
+| `screen.sh`, `screen.txt` | the development screen of the sparse step under `perf stat` (CPUs 40–47; its test was retired, last carried at `dc7ea60f`) |
 
 ## Run
 
-Attended; submitted, not started.
+Job `db9b80aaab50` ran attended on 2026-12-18, 08:41–10:41 UTC, 4 of 4 attempts clean. Rerun:
 
 ```sh
 tools/bench-job quiet-needed            # exit 1 = no job to wait for
 tools/bench-reserve.sh reserve 1,2,3,4
-tools/bench-job run <job id>            # about 2.1 h
+tools/bench-job run <job id>            # about 2 h
 tools/bench-reserve.sh release
 ```

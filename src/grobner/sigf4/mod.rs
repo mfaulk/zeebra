@@ -286,7 +286,8 @@ pub struct SignatureTuning {
     /// take one 64-byte cell per column, so a pivot entry's read-modify-write serves a whole cache
     /// line and each pivot row is read once per eight targets. Every batch, counter and basis is
     /// unchanged; the serial pass and phase A keep four. Any other value panics when a batch
-    /// bands. Defaults to 4 until the paired read decides (`docs/research/2250-band-rows.md`).
+    /// bands. Defaults to 4: eight read 0.950x on bilinear 8x8 at BabyBear, one pair, with no
+    /// guard row read (`docs/research/2250-band-rows.md`).
     pub band_width: usize,
     /// #1649: under [`parallel_cascade`](SigF4Options::parallel_cascade), at a batch in which the serial
     /// pass promotes a reducer row (#961), reduce the promoted rows against the cascade's rows,
