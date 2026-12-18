@@ -26,13 +26,16 @@ BUILD = HERE / 'build.json'  # written by build.sh: commit and SHA-256 of the ma
 INPUTS = HERE / 'inputs.json'  # written by inputs.py
 M43_4X12, M43_8X8 = '765c3832c06e', '1a2e8a2d75b0'
 
-# job: (instance names, repetitions, estimate s, per-attempt wall cap s, workers, stages, arms)
+# job: (instance names, repetitions, estimate s, per-attempt wall cap s, workers, stages[, arms])
 # The aggregate is the estimate plus one attempt's cap, which the journal charges ahead (#2145's rule).
 JOBS = {
     # T32/T8 on 4x12 at both fields (plan §3 C): the required read.
     '4x12': (['babybear/bilinear-4x12-s1', 'goldilocks/bilinear-4x12-s1'], 5, 5400, 900, [8, 32], False),
     # Wall at 32 workers on 8x8 (plan §3 C, at least 25% less on Goldilocks): one pair is all 10 hours allow.
     '8x8': (['babybear/bilinear-8x8-s1', 'goldilocks/bilinear-8x8-s1'], 1, 22200, 10800, [32], True),
+    # The re-attempt of 9x9 under the selected tier (#2137 work item 4), the switch on only: Z0's shape of
+    # tree stopped at the 4-hour wall in M43 F (job e6af6e268f73), so a Z0 arm would spend 4 h to repeat that.
+    '9x9': (['babybear/bilinear-9x9-s1'], 1, 14400, 14400, [32], True, ('zeebra-on',)),
 }
 ARMS = ('zeebra-z0', 'zeebra-off', 'zeebra-on')
 
@@ -56,11 +59,12 @@ def main():
     p.add_argument('--mode', choices=('dev', 'publication'), default='publication')
     a = p.parse_args()
     if a.list or not a.job:
-        for name, (rows, reps, est, cap, workers, stages) in JOBS.items():
+        for name, (rows, reps, est, cap, workers, stages, *rest) in JOBS.items():
             print(f"{name}: {reps} repetitions, estimate {est / 3600:.1f} h, cap {cap} s, aggregate "
-                  f"{est + cap} s; arms {', '.join(ARMS)} at {workers}; rows {', '.join(rows)}")
+                  f"{est + cap} s; arms {', '.join(rest[0] if rest else ARMS)} at {workers}; rows {', '.join(rows)}")
         return
-    rows, reps, estimate, cap, workers, stages = JOBS[a.job]
+    rows, reps, estimate, cap, workers, stages, *rest = JOBS[a.job]
+    job_arms = rest[0] if rest else ARMS
     if sha(Z0_BIN[0]) != Z0_BIN[1]:
         raise SystemExit(f'{Z0_BIN[0]}: SHA-256 is not the frozen Z0 binary')
     build = json.loads(BUILD.read_text())
@@ -87,7 +91,7 @@ def main():
     recipe_z0 = (f'git archive {Z0} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 '
                  'cargo build --release --locked -j24 --example m34_matrix')
     arms = []
-    for name in ARMS:
+    for name in job_arms:
         arm = dict(template, name=name, workers=workers, argv=list(argv))
         arm.pop('instances', None)
         if name == 'zeebra-z0':

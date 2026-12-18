@@ -1,0 +1,93 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2137,
+  "agent": "agent-a3a707ae649366e3c@research/2137-8x8",
+  "job": "m44-c-ranked-9x9"
+ },
+ "arms": [
+  {
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "14340",
+    "--live-budget-mb",
+    "274878",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "274878",
+    "--conversion-dimension",
+    "40000",
+    "--stages",
+    "--heartbeat",
+    "{heartbeat}",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--ranked-cascade"
+   ],
+   "binary": "/buildcache/cargo-target/zeebra-2137/target/release/examples/m34_matrix",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive 7e10f19d521df8a9479452d8543fb29b8d94b5f5 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (build.sh)"
+   },
+   "commit": "7e10f19d521df8a9479452d8543fb29b8d94b5f5",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "library": "zeebra",
+   "name": "zeebra-on",
+   "sha256": "1ce0fd33b4f6307bee7b19b6f2f1ec6dfeba4a5f15d4d3eb567977eaedf62e15",
+   "workers": [
+    32
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/bilinear-9x9-s1",
+   "params": {
+    "id": "bilinear-9x9-s1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/e6af6e268f73/inputs/babybear__bilinear-9x9-s1/record/record.json",
+     "sha256": "eae90fb752d12fd649aa34c42d8eaabf2f963323760d688b2ce08a2bfdaa61d9"
+    }
+   }
+  }
+ ],
+ "run": {
+  "cpus": "8-39",
+  "interleave": "rotate",
+  "limits": {
+   "aggregate_wall_seconds": 28800,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "memory_max_bytes": 292057776128,
+   "output_bytes": 1073741824,
+   "rss_bytes": 274877906944,
+   "wall_seconds": 14400
+  },
+  "mode_wait_seconds": 600,
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "retries": 0,
+  "seeds": [
+   0
+  ],
+  "workers": [
+   32
+  ]
+ }
+}

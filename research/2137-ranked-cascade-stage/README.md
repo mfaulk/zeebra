@@ -3,7 +3,9 @@
 Stages the publication-mode read that M44 package C owes (`docs/research/2156-ranked-cascade.md`
 §5, plan `MILESTONE-FOUR-HOUR-BARRIER.md` §3 C). The 4x12 job ran on 2026-12-17, 00:54–01:44 UTC, with 60 of
 60 attempts clean. It is reported in [`docs/research/2137-ranked-cascade-p620.md`](../../docs/research/2137-ranked-cascade-p620.md).
-The 8x8 job is submitted but has not run.
+The 8x8 job ran on 2026-12-17, 18:34–23:58 UTC, with 6 of 6 attempts clean (`records-8x8.jsonl.gz`, `tables-8x8.md`).
+The 9x9 re-attempt is job `1e9ebd9a3940` (`plan.py 9x9`, ranked cascade on only), submitted but not run:
+`tools/bench-reserve.sh reserve 1,2,3,4 && tools/bench-job run 1e9ebd9a3940`, which takes up to 4 h.
 
 **Targets** (plan §3 C, scored against Z0): bilinear 4x12 T32/T8 at most 0.60, and at least 25% less
 wall than Z0 on Goldilocks 8x8 at 32 workers. 9x9 is attempted only after both pass; it is not staged.
@@ -43,6 +45,7 @@ stopped at its cap keeps the split.
 | `jobs/` | each manifest as submitted |
 | `tables.py` | `extract` (M43 A's) and the tables below |
 | `records.jsonl.gz`, `tables.md` | job `da08934d1936` extracted, and its tables |
+| `records-8x8.jsonl.gz`, `tables-8x8.md` | job `0484d60c164e` extracted, and its tables |
 
 ## Run
 
