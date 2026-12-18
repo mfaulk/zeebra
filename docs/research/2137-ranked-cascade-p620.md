@@ -1,4 +1,4 @@
-# M44 C: the ranked cascade against Z0 on the P620, bilinear 4×12 and 8×8 (#2137)
+# M44 C: the ranked cascade against Z0 on the P620, bilinear 4×12, 8×8 and 9×9 (#2137)
 
 **Verdict:** pending: passes on 4×12 and waits on the guards. With `ranked_cascade` on, bilinear 4×12 T32/T8 is
 0.55 at BabyBear and 0.49 at Goldilocks, past the plan's 0.60. At 32 workers the call takes
@@ -8,10 +8,14 @@ one basis digest per row. The default stays **off**: no guard row has been read 
 so plan §4's 1.02× guard gate has no evidence (#2242). Five pairs on a development row are
 descriptive, not a speed claim. On 8×8 at 32 workers (one attempt per arm, §7) the switch cuts
 the wall by 54% against Z0 at Goldilocks (5,811 s → 2,677 s), past the 25% target, and by 72% at
-BabyBear (2,898 s → 822 s). Peaks are within 1.01 of Z0 and digests agree. That warrants the 9×9
-re-attempt, which is staged as job `1e9ebd9a3940` and has not run.
+BabyBear (2,898 s → 822 s). Peaks are within 1.01 of Z0 and digests agree. **The 9×9 goal is not
+met: BabyBear 9×9 stops at the 4-hour cap even with the switch on** (job `1e9ebd9a3940`, §8). It
+gets one batch further than M43 F's attempt and finishes degree 10, which M43 F left open, but it
+stops with degree 11 open at 196 GiB. The call is no longer bound by a serial stage: 30.2 of 32
+cores are busy on average, against 23.4 in M43 F. A model of the remaining work (§8.3, a model,
+not a measurement) puts a completion at roughly 13–16 h at 32 workers.
 **Status:** 4×12 read 2026-12-17, 00:54–01:44 UTC, 60 of 60 attempts clean; 8×8 read 2026-12-17,
-18:34–23:58 UTC, 6 of 6 clean; 9×9 submitted, not run.
+18:34–23:58 UTC, 6 of 6 clean; 9×9 read 2026-12-18, 00:38–04:37 UTC, one attempt, timeout at the cap.
 **Measured at:** Zeebra `7e10f19d521df8a9479452d8543fb29b8d94b5f5` (`main`, contains #2189 `d56f9c23`;
 tag `measured/2137-ranked-4x12`) for the off and on arms, one binary (SHA-256 `1ce0fd33…`); Z0
 `9b61b17146f98443ad2b1c0fb4346b9183c4b0ba` with its pinned binary (`61f7bcd6…`,
@@ -20,6 +24,7 @@ CARGO_INCREMENTAL=0`, built into empty target directories. Threadripper PRO 5995
 publication mode, CPUs 8–39 under `bench-reserve.sh reserve 1,2,3,4`, SMT siblings idle.
 **Records:** [`research/2137-ranked-cascade-stage/`](../../research/2137-ranked-cascade-stage/README.md)
 (`records.jsonl.gz` and `tables.md` for 4×12, `records-8x8.jsonl.gz` and `tables-8x8.md` for 8×8,
+`batches-9x9.md` and `batches-9x9.json` for 9×9,
 the manifests under `jobs/`).
 **Issue:** #2137, plan `MILESTONE-FOUR-HOUR-BARRIER.md` §3 C and §4; the switch is #2156
 ([`2156-ranked-cascade.md`](2156-ranked-cascade.md)).
@@ -154,3 +159,91 @@ repeating that.
 (on ÷ Z0 0.28), it would need Z0 to finish inside about 14 h. M43 F says only that Z0 needs more
 than 4 h. A stop with the heartbeat's stage split is the issue's other accepted outcome: a count
 that names what is serial.
+
+## 8. Bilinear 9×9 at BabyBear: a stop at the wall
+
+Job `1e9ebd9a3940` read `bilinear-9x9-s1@babybear` under the selected tier with the switch on. It
+used the `main` binary (`1ce0fd33…`), 32 workers on CPUs 8–39, a 14,400 s cap (`--wall-s 14340`)
+and 256 GiB. It ran once and stopped with `TimeBudgetExceeded { degree: 11 }` after 14,344 s, with
+no basis.
+
+The comparison is M43 F's attempt on the same record (job `e6af6e268f73`, `main` at `b49e7e85`, the
+switch absent, the same tier). It is not a Z0 read: Z0 has never attempted 9×9 (`m44-z0.md` §1.6).
+`batches.py` reads both replies; the full per-batch tables are in `batches-9x9.md`.
+
+### 8.1 How far each attempt got
+
+| | M43 F (`b49e7e85`) | Ranked on (`7e10f19d`) |
+|---|--:|--:|
+| Batches published, last degree finished | 9, degree 9 | 10, degree 10 |
+| Basis elements at the stop | 46,997 | 90,755 |
+| Batch open at the stop | degree 10, open 9,443 s | degree 11, open 136 s (symbolic done) |
+| Cumulative wall through degree 9 | 4,459 s | 760 s |
+| Degree 10 batch (290,767 × 384,973, 6.39 G entries) | unfinished at 9,443 s | 13,444 s (elimination 11,217, bookkeeping 2,207) |
+| Average busy cores, CPU time ÷ call wall | 23.4 | 30.2 |
+| Pending pairs at the stop | 138 M | 479 M |
+| Peak RSS (solver) | 104.6 GiB | 196.1 GiB |
+| Criteria and pair-team clocks (whole call) | 226 s, 215 s | 2,420 s, 2,335 s |
+
+- **Degrees 2–9.** The switch takes these from 4,459 s to 760 s (5.9×).
+- **Degree 10.** This batch is now the whole problem. Its 13,444 s is more than M43 F spent on
+  everything, though M43 F never finished it, so the two cannot be divided.
+- **The degree-11 batch.** It is 690,098 × 740,907 with 15.7 G entries, 2.46 times degree 10's.
+  Only its setup had run at the stop.
+
+### 8.2 What is ordered
+
+The plan asks, if 9×9 still stops, for the ordered work and the unfinished parallel batch.
+
+- **Ordered work is small now.** CPU time over call wall is 432,544 s over 14,344 s, so 30.2 of 32
+  workers are busy on average. That bounds every serial and waiting stage together at about 6% of
+  the wall. In M43 F it was 23.4 of 32, with an hour on one thread in `reduce_pivots`. The serial
+  pass #2137 opened on is gone.
+- **Bookkeeping is the largest stage that is not elimination.** `criteria_ns` is 2,420 s (17% of
+  the wall), over 479–493 M pending pairs. Nearly all of it is at degree 10 (2,207 s of that
+  batch's bookkeeping). The pair team runs it, so it is parallel too.
+- **The unfinished batch** is degree 11, past symbolic preprocessing with elimination 53 s in.
+  Nothing of it can be scored.
+- **Elimination cost per input entry jumps at degree 10.** It is 0.15 s per million entries at
+  degree 9 (423 s for 2,804 M) and 1.75 s per million at degree 10 (11,217 s for 6,394 M), 11.6
+  times more per entry. On 8×8 at the same field, the first expensive batch (degree 9) costs 0.46 s
+  per million and the next (degree 10) 0.28.
+
+### 8.3 Remaining time: a model, not a measurement
+
+**Model.** Assume 9×9 repeats 8×8's batch profile one degree higher. On 8×8, the first expensive
+batch is degree 9, and every later batch together costs a fixed multiple of its wall: 2.42 at
+BabyBear and 3.15 at Goldilocks (`tables-8x8.md`, the on arm). Apply that multiple to 9×9's first
+expensive batch, degree 10 at 13,444 s.
+
+**Evidence that the shift holds.** The entry growth of the next batch matches: degree 11 ÷ degree
+10 is 2.46 on 9×9, and degree 10 ÷ degree 9 is 2.45 on 8×8. The jump into the first expensive batch
+matches roughly too: 17.7× its predecessor's wall on 8×8 and 21.5× on 9×9.
+
+**Result.** The model leaves 32,500–42,300 s after the 14,204 s already spent, a completion at
+about **13–16 h at 32 workers**. That is three to four times the selected tier's wall.
+
+**What the model ignores.** It assumes the per-entry cost of the remaining batches scales as it did
+on 8×8, but §8.2 shows 9×9's per-entry cost already behaves worse. It also ignores memory. The
+attempt was at 196 GiB of 256 when the degree-11 batch opened, and that batch's input alone is
+15.7 G entries against degree 10's 6.4 G. A stop at the memory cap before the time is plausible.
+The 13–16 h figure is therefore a floor-like estimate, not a forecast.
+
+### 8.4 The next lever
+
+**The single most promising lever is the cost per entry of the post-regularity elimination, not
+more parallelism.**
+
+- **The call is already parallel.** At 30.2 busy cores of 32, removing all remaining ordered work
+  is worth at most about 6%.
+- **Pair bookkeeping is too small a target.** Even removed entirely it is 17% of the wall, against
+  a model gap of three to four times.
+- **The per-entry cost is where the gap is.**
+  - At 1.75 s per million entries, the degree-10 batch costs 3.8 to 6.3 times what the large batches
+    of 8×8 do per entry. The fill of the reduction is the suspect: `peak_live_entries` is 4.77 G
+    against 1.86 G in M43 F, which stopped one batch earlier.
+  - Bringing degree 10 and later to 8×8's per-entry cost would cut the model's remaining work by
+    that same factor and bring a completion under 4 h within reach.
+- **The first step.** Find where the degree-10 batch's time goes: user-mode `perf` stacks of one
+  9×9 degree-10 batch at 32 workers. #1952's capture skips ranked batches, so it has to be a live
+  run.
