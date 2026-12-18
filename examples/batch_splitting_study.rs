@@ -293,7 +293,10 @@ fn solve<const N: usize>(
                     }
                     let start = Instant::now();
                     // Fresh cache on both passes makes this the same matrix, at a measured rebuild cost.
-                    let outcome = reduce_batch(&monic, &trial.pairs, ORDER, &options.solver);
+                    // The driver reads `candidates`, which `ordered_row_insert` (#2244) leaves empty.
+                    let mut solver = options.solver.clone();
+                    solver.reduction.ordered_row_insert = false;
+                    let outcome = reduce_batch(&monic, &trial.pairs, ORDER, &solver);
                     trial.attempt.reduction_nanos = start.elapsed().as_nanos();
                     let outcome = match outcome {
                         Ok(outcome) => outcome,

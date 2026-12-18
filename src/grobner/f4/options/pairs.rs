@@ -68,8 +68,8 @@ pub struct F4Pairs {
     /// (#1939). See [`PairQueue::with_sparse_leads`](crate::grobner::PairQueue::with_sparse_leads).
     ///
     /// Discards and selects exactly the pairs the full-width update does, so the basis cannot
-    /// change. Off at [`baseline`](Self::baseline) and [`recommended`](Self::recommended) until
-    /// M44's frozen baseline (#2145) is in place to measure its adoption against.
+    /// change. On at [`recommended`](Self::recommended) since #2244's guard read; off at
+    /// [`baseline`](Self::baseline).
     pub sparse_leads: bool,
 }
 
@@ -95,6 +95,7 @@ impl F4Pairs {
         Self {
             criteria: PairCriteria::ALL,
             pair_multiples: PairMultiples::Distinct,
+            sparse_leads: true,
             ..Self::baseline()
         }
     }

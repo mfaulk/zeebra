@@ -759,3 +759,24 @@ fn test_sparse_symbolic_keeps_the_basis_and_the_counters() {
         "nine-variable terms in 36 variables",
     );
 }
+
+/// #2244: the four package-D options are on at `recommended`, `conventional` and the default, and
+/// off at `baseline`.
+#[test]
+fn test_package_d_options_are_on_at_the_conventional_presets() {
+    for (name, options) in [
+        ("recommended", F4Options::recommended()),
+        ("conventional", F4Options::conventional()),
+        ("default", F4Options::default()),
+    ] {
+        assert!(options.pairs.sparse_leads, "{name}");
+        assert!(options.reduction.ordered_row_insert, "{name}");
+        assert!(options.reduction.indexed_term_sort, "{name}");
+        assert!(options.reduction.sparse_symbolic, "{name}");
+    }
+    let baseline = F4Options::baseline();
+    assert!(!baseline.pairs.sparse_leads);
+    assert!(!baseline.reduction.ordered_row_insert);
+    assert!(!baseline.reduction.indexed_term_sort);
+    assert!(!baseline.reduction.sparse_symbolic);
+}

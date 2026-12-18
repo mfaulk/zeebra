@@ -701,6 +701,15 @@ mod tests {
         FiniteField, MultivariatePolynomial, One,
     };
 
+    /// #2244: conventional F4 with the batch's candidates as polynomials, which these tests read;
+    /// `ordered_row_insert`, on at the preset, leaves `BatchOutcome::candidates` empty on the
+    /// generic path.
+    fn conventional() -> F4Options {
+        let mut options = F4Options::conventional();
+        options.reduction.ordered_row_insert = false;
+        options
+    }
+
     use crate::fields::{Zp13, Zp2147483647, Zp7};
 
     type F = Zp13;
@@ -774,9 +783,9 @@ mod tests {
                                 batch_order,
                                 elimination: backend,
                                 strategy: reduction,
-                                ..F4Reduction::conventional()
+                                ..conventional().reduction
                             },
-                            ..F4Options::conventional()
+                            ..conventional()
                         };
                         let actual = reduce_batch(&basis, &pairs, order, &options).unwrap();
                         let mut built = super::build_batch_matrix(
@@ -849,8 +858,8 @@ mod tests {
             let basis = MonicBasis::new(&polynomials, order);
             let pairs = all_pairs(&polynomials, order);
 
-            let outcome = reduce_batch(&basis, &pairs, order, &F4Options::conventional())
-                .expect("within limits");
+            let outcome =
+                reduce_batch(&basis, &pairs, order, &conventional()).expect("within limits");
 
             assert_eq!(outcome.candidates.len(), 1, "{}", order.name());
             let candidate = &outcome.candidates[0];
@@ -878,8 +887,8 @@ mod tests {
             let basis = MonicBasis::new(&polynomials, order);
             let pairs = all_pairs(&polynomials, order);
 
-            let outcome = reduce_batch(&basis, &pairs, order, &F4Options::conventional())
-                .expect("within limits");
+            let outcome =
+                reduce_batch(&basis, &pairs, order, &conventional()).expect("within limits");
             assert!(
                 outcome.candidates.is_empty(),
                 "{}: expected no new relation, got {:?}",
@@ -919,8 +928,8 @@ mod tests {
                 let polynomials = system(strings);
                 let basis = MonicBasis::new(&polynomials, order);
                 let pairs = all_pairs(&polynomials, order);
-                let outcome = reduce_batch(&basis, &pairs, order, &F4Options::conventional())
-                    .expect("within limits");
+                let outcome =
+                    reduce_batch(&basis, &pairs, order, &conventional()).expect("within limits");
 
                 for candidate in &outcome.candidates {
                     let monomial = candidate.leading_monomial(order);
@@ -961,8 +970,8 @@ mod tests {
                 let reference = buchberger(&polynomials, order);
                 let basis = MonicBasis::new(&polynomials, order);
                 let pairs = all_pairs(&polynomials, order);
-                let outcome = reduce_batch(&basis, &pairs, order, &F4Options::conventional())
-                    .expect("within limits");
+                let outcome =
+                    reduce_batch(&basis, &pairs, order, &conventional()).expect("within limits");
 
                 for candidate in &outcome.candidates {
                     assert!(
@@ -1003,8 +1012,8 @@ mod tests {
                 let polynomials = system(strings);
                 let basis = MonicBasis::new(&polynomials, order);
                 let pairs = all_pairs(&polynomials, order);
-                let outcome = reduce_batch(&basis, &pairs, order, &F4Options::conventional())
-                    .expect("within limits");
+                let outcome =
+                    reduce_batch(&basis, &pairs, order, &conventional()).expect("within limits");
 
                 let mut augmented = polynomials.clone();
                 augmented.extend(outcome.candidates.iter().cloned());
@@ -1044,7 +1053,7 @@ mod tests {
                         pair_multiples,
                         ..F4Pairs::default()
                     },
-                    ..F4Options::conventional()
+                    ..conventional()
                 };
                 reduce_batch(&basis, &pairs, order, &options).expect("within limits")
             };
@@ -1093,8 +1102,8 @@ mod tests {
             ];
             let basis = MonicBasis::new(&polynomials, order);
             let pairs = vec![CriticalPair::new(&polynomials, 0, 1, order)];
-            let outcome = reduce_batch(&basis, &pairs, order, &F4Options::conventional())
-                .expect("within limits");
+            let outcome =
+                reduce_batch(&basis, &pairs, order, &conventional()).expect("within limits");
             (
                 outcome.candidates.len(),
                 outcome.statistics.elimination.zero_rows,
@@ -1118,8 +1127,7 @@ mod tests {
     fn test_empty_batch() {
         let order = MonomialOrder::Lexicographic;
         let basis = MonicBasis::new(&system(&["x^2 + y"]), order);
-        let outcome =
-            reduce_batch(&basis, &[], order, &F4Options::conventional()).expect("within limits");
+        let outcome = reduce_batch(&basis, &[], order, &conventional()).expect("within limits");
         assert!(outcome.candidates.is_empty());
         assert_eq!(outcome.statistics.rows, 0);
         assert_eq!(outcome.statistics.columns, 0);
@@ -1133,10 +1141,10 @@ mod tests {
             let basis = MonicBasis::new(&polynomials, order);
             let pairs = all_pairs(&polynomials, order);
 
-            let first = reduce_batch(&basis, &pairs, order, &F4Options::conventional()).unwrap();
+            let first = reduce_batch(&basis, &pairs, order, &conventional()).unwrap();
             for _ in 0..8 {
                 assert_eq!(
-                    reduce_batch(&basis, &pairs, order, &F4Options::conventional()).unwrap(),
+                    reduce_batch(&basis, &pairs, order, &conventional()).unwrap(),
                     first,
                     "{}",
                     order.name()
@@ -1152,7 +1160,7 @@ mod tests {
             let polynomials = system(&["x^3 - y", "x^2 - z", "x - y*z", "y^2 - 1"]);
             let basis = MonicBasis::new(&polynomials, order);
             let pairs = all_pairs(&polynomials, order);
-            let outcome = reduce_batch(&basis, &pairs, order, &F4Options::conventional()).unwrap();
+            let outcome = reduce_batch(&basis, &pairs, order, &conventional()).unwrap();
 
             for window in outcome.candidates.windows(2) {
                 assert_eq!(
@@ -1187,7 +1195,7 @@ mod tests {
                         max_matrix_rows: 1,
                         ..F4Limits::default()
                     },
-                    ..F4Options::conventional()
+                    ..conventional()
                 }
             ),
             Err(F4Error::TooManyRows { limit: 1, .. })
@@ -1203,7 +1211,7 @@ mod tests {
                         max_matrix_columns: 1,
                         ..F4Limits::default()
                     },
-                    ..F4Options::conventional()
+                    ..conventional()
                 }
             ),
             Err(F4Error::TooManyColumns { limit: 1, .. })
@@ -1219,7 +1227,7 @@ mod tests {
                         max_live_nonzeros: 1,
                         ..F4Limits::default()
                     },
-                    ..F4Options::conventional()
+                    ..conventional()
                 }
             ),
             Err(F4Error::TooManyNonzeros { limit: 1, .. })
@@ -1227,7 +1235,7 @@ mod tests {
 
         // Generous limits succeed on the same input, so the failures are the limits and not the
         // batch.
-        assert!(reduce_batch(&basis, &pairs, order, &F4Options::conventional()).is_ok());
+        assert!(reduce_batch(&basis, &pairs, order, &conventional()).is_ok());
     }
 
     /// `reduce_batch_rows` cannot change which rows become candidates.
@@ -1242,16 +1250,16 @@ mod tests {
         let echelon = F4Options {
             reduction: F4Reduction {
                 reduce_batch_rows: false,
-                ..F4Reduction::conventional()
+                ..conventional().reduction
             },
-            ..F4Options::conventional()
+            ..conventional()
         };
         let reduced = F4Options {
             reduction: F4Reduction {
                 reduce_batch_rows: true,
-                ..F4Reduction::conventional()
+                ..conventional().reduction
             },
-            ..F4Options::conventional()
+            ..conventional()
         };
 
         let mut tails_differed = 0;
@@ -1312,9 +1320,9 @@ mod tests {
         let reduced = F4Options {
             reduction: F4Reduction {
                 reduce_batch_rows: true,
-                ..F4Reduction::conventional()
+                ..conventional().reduction
             },
-            ..F4Options::conventional()
+            ..conventional()
         };
 
         for strings in ROW_FORM_SYSTEMS {

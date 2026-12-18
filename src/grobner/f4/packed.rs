@@ -193,6 +193,15 @@ mod tests {
     };
     use rand::{rngs::StdRng, Rng, SeedableRng};
 
+    /// #2244: conventional F4 with the batch's candidates as polynomials, which these tests read;
+    /// `ordered_row_insert`, on at the preset, leaves `BatchOutcome::candidates` empty on the
+    /// generic path.
+    fn conventional() -> F4Options {
+        let mut options = F4Options::conventional();
+        options.reduction.ordered_row_insert = false;
+        options
+    }
+
     const ORDERS: [MonomialOrder; 3] = [
         MonomialOrder::Lexicographic,
         MonomialOrder::GradedLexicographic,
@@ -203,9 +212,9 @@ mod tests {
         F4Options {
             reduction: F4Reduction {
                 gf2_elimination,
-                ..F4Reduction::conventional()
+                ..conventional().reduction
             },
-            ..F4Options::conventional()
+            ..conventional()
         }
     }
 
@@ -505,11 +514,9 @@ mod tests {
         let tight = |mode| F4Options {
             reduction: F4Reduction {
                 gf2_elimination: mode,
-                ..F4Options::conventional()
-                    .with_live_entries::<Zp2>(200)
-                    .reduction
+                ..conventional().with_live_entries::<Zp2>(200).reduction
             },
-            ..F4Options::conventional().with_live_entries::<Zp2>(200)
+            ..conventional().with_live_entries::<Zp2>(200)
         };
         let generic = f4_with_options(&system, order, &tight(Gf2Elimination::Generic)).unwrap_err();
         let packed =
@@ -576,7 +583,7 @@ mod tests {
             assert!(!setting.selects_packed(1000, pairs, columns, dense - 1));
         }
         assert_eq!(
-            F4Options::conventional().reduction.gf2_elimination,
+            conventional().reduction.gf2_elimination,
             Gf2Elimination::Auto
         );
         assert_eq!(

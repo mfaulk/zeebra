@@ -73,6 +73,8 @@ fn check<F: FiniteField>() {
                         options.reduction = F4Reduction {
                             elimination: backend,
                             strategy: reduction,
+                            // #2244: this contract reads `candidates`, not `ordered_candidates`.
+                            ordered_row_insert: false,
                             ..Default::default()
                         };
                     });
