@@ -1,0 +1,27 @@
+# #2159, #2138: M44 package F, the frontier campaign's comparand cells
+
+No finding yet; the note will be under `docs/research/` when the jobs have run. This directory holds
+the queue as code (`plan.py`) and, later, the records.
+
+**Runner:** Z0's `comparand_arm` (`9b61b171`, SHA-256 `58ac8f09…`, built by M43 A,
+`m44-z0.md` §1.2), the runner M44 A read the AIR chain through. No build. A comparand's clock is
+read from each attempt's kept directory (#2027), since this runner predates #2164.
+
+**Comparands:** grobx 0.202.1 `0ac297af` through the M40 driver `9d23bd71…` (every row but the AIR
+chain) and #2168's driver `2258840b…` (AIR heights 3 and 4); msolve 0.11.0 `557470de…`,
+`-g 2 -l 2` (#1593's decision).
+
+**Inputs:** M43 F's records, read from its jobs' input copies and re-checked against
+`research/1442-campaign/manifest.json` by `plan.py`.
+
+**Machine and mode:** the bench host, `tools/bench-job` publication jobs on CPUs 8–39 (CCDs 1–4),
+selected tier (4 h, 256 GiB), submitted attended.
+
+| Job | Label | Cells | Aggregate cap |
+|---|---|---|--:|
+| `ca82d380e338` | f1 | grobx 9×9 BabyBear at 32 | 4.02 h |
+| `04f474ad5a78` | f2 | msolve refusal and grobx at 32, Poseidon2 R_P = 4 Goldilocks | 4.18 h |
+| `e40b83147f9e` | c1 | grobx AIR heights 3, 4 at 16; Feistel-MiMC r10 lex at 8; MQ-16 and bilinear 8×8 Goldilocks at 16 | 8.53 h |
+
+`plan.py cells` prints every declared cell, including `c2` (MQ-16 at 2³¹ − 1) and `f3` (msolve 9×9),
+which are not staged.
