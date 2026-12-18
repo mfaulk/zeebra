@@ -12,7 +12,7 @@ screen's best case of 1.55× on the kernel alone, does not bring 9×9 under 4 h 
 (§4), so 9×9 is not re-attempted.
 **Status:** 8×8 read 2026-12-18, 08:41–10:41 UTC, job `db9b80aaab50`, 4 of 4 attempts clean; screen
 2026-12-18, 08:31 UTC.
-**Measured at:** Zeebra `107ff4b29ed9028e937ce477cca3670da48e4c2f` (PR #2252's branch), one
+**Measured at:** Zeebra `107ff4b29ed9028e937ce477cca3670da48e4c2f` (tag `measured/2250-band-width`), one
 `m34_matrix` for both arms (SHA-256 `81318938…`), `--release` (thin LTO, 16 codegen units),
 `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`, built into an empty target directory. Threadripper PRO
 5995WX, `bench-job` publication mode, CPUs 8–39 under `bench-reserve.sh reserve 1,2,3,4`. The
@@ -107,4 +107,4 @@ fewer workers per CCD on these batches.
 - **The hoisted bounds check is adopted.** It is behaviour-neutral, the equality suites pass, and
   it is worth about 2% where memory dominates.
 - **The screen is retired with this note.** `band_kernel_screen` was last carried at commit
-  `dc7ea60f` (`research/2250-band-width/screen.sh` runs against that commit).
+  `dc7ea60f` (tag `measured/2250-band-screen`; `research/2250-band-width/screen.sh` runs against it).
