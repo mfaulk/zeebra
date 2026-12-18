@@ -47,6 +47,7 @@ stopped at its cap keeps the split.
 | `records.jsonl.gz`, `tables.md` | job `da08934d1936` extracted, and its tables |
 | `records-8x8.jsonl.gz`, `tables-8x8.md` | job `0484d60c164e` extracted, and its tables |
 | `batches.py`, `batches-9x9.md`, `batches-9x9.json` | the 9x9 attempts' per-batch tables (`batches.py /buildcache/bench-jobs/1e9ebd9a3940 /buildcache/bench-jobs/e6af6e268f73 --json batches-9x9.json`) |
+| `profile-deg10.sh`, `profile-summary.sh`, `profile-deg10.txt` | the degree-10 `perf` profile of 9x9 (run with `tools/bench-reserve.sh run profile-2137 8-39 …`), and its summary; the raw `perf.data` stays under `/buildcache/cargo-target/zeebra-2137/profile-deg10/` |
 
 ## Run
 

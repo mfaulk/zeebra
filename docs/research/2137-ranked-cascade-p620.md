@@ -13,7 +13,10 @@ met: BabyBear 9×9 stops at the 4-hour cap even with the switch on** (job `1e9eb
 gets one batch further than M43 F's attempt and finishes degree 10, which M43 F left open, but it
 stops with degree 11 open at 196 GiB. The call is no longer bound by a serial stage: 30.2 of 32
 cores are busy on average, against 23.4 in M43 F. A model of the remaining work (§8.3, a model,
-not a measurement) puts a completion at roughly 13–16 h at 32 workers.
+not a measurement) puts a completion at roughly 13–16 h at 32 workers. A user-mode profile of the
+degree-10 batch (§9) puts 89.7% of user cycles in the band kernel's sparse scatter
+(`apply_band`). Synchronisation and pair bookkeeping are each under 0.5%, so the next lever is
+that kernel (#2250).
 **Status:** 4×12 read 2026-12-17, 00:54–01:44 UTC, 60 of 60 attempts clean; 8×8 read 2026-12-17,
 18:34–23:58 UTC, 6 of 6 clean; 9×9 read 2026-12-18, 00:38–04:37 UTC, one attempt, timeout at the cap.
 **Measured at:** Zeebra `7e10f19d521df8a9479452d8543fb29b8d94b5f5` (`main`, contains #2189 `d56f9c23`;
@@ -24,7 +27,7 @@ CARGO_INCREMENTAL=0`, built into empty target directories. Threadripper PRO 5995
 publication mode, CPUs 8–39 under `bench-reserve.sh reserve 1,2,3,4`, SMT siblings idle.
 **Records:** [`research/2137-ranked-cascade-stage/`](../../research/2137-ranked-cascade-stage/README.md)
 (`records.jsonl.gz` and `tables.md` for 4×12, `records-8x8.jsonl.gz` and `tables-8x8.md` for 8×8,
-`batches-9x9.md` and `batches-9x9.json` for 9×9,
+`batches-9x9.md` and `batches-9x9.json` for 9×9, `profile-deg10.txt` for the degree-10 profile,
 the manifests under `jobs/`).
 **Issue:** #2137, plan `MILESTONE-FOUR-HOUR-BARRIER.md` §3 C and §4; the switch is #2156
 ([`2156-ranked-cascade.md`](2156-ranked-cascade.md)).
@@ -247,3 +250,45 @@ more parallelism.**
 - **The first step.** Find where the degree-10 batch's time goes: user-mode `perf` stacks of one
   9×9 degree-10 batch at 32 workers. #1952's capture skips ranked batches, so it has to be a live
   run.
+
+## 9. Profile of the degree-10 batch
+
+`research/2137-ranked-cascade-stage/profile-deg10.sh` reran job `1e9ebd9a3940`'s binary
+(`1ce0fd33…`), record and command line on CPUs 8–39 through `bench-reserve.sh run`. When the
+degree-10 batch had been in elimination for 121 s, the script attached one `perf record -e
+cycles:u` session (199 Hz) to the solver for 720 s, then stopped the solver by its recorded pid.
+That was 2026-12-18, 05:02–05:31 UTC. `perf_event_paranoid` is 2, so there are no call stacks and
+no kernel samples. `profile-summary.sh` writes `profile-deg10.txt` from the output directory. The
+figures below are shares of samples or cycles; this read adds no wall-clock figures.
+
+| Where | Share of user cycles |
+|---|--:|
+| `zeebra::linalg::lane::band::apply_band` | 89.7% |
+| no user symbol (ip 0) | 8.4% |
+| `LaneBand::sweep` (both instances) | 0.9% |
+| `MonomialOrder::cmp` | 0.4% |
+| `Claim` (`known`), `claim::backoff`, `sched_yield` | 0.4% together |
+
+- **The threads are balanced.** Each of the 32 takes 3.10–3.15% of user cycles. Nothing
+  waits: the ranked cascade's frontier and the claim lock do not appear.
+- **About 88% of `apply_band`'s samples are its sparse AVX2 path** (`sparse_avx2`, inlined). Per
+  pivot entry, that loop loads the column index and bounds-checks it (about 9% of the symbol). It
+  then broadcasts the coefficient, multiplies it into the four band rows' multipliers, and
+  read-modify-writes one 32-byte `BandCell` (`BAND_ROWS = 4`, half a cache line) with a
+  conditional subtract. The dense path takes most of the rest.
+- **29% of the symbol's samples sit on the instruction after the accumulator load**
+  (`vpaddq (%rsi,%rdi)`), the usual skid of a load that stalls.
+
+**Classification.** The 1.75 s per million entries of §8.2 is the band kernel's work. It is not
+synchronisation or idle time (under 0.5% together), and not bookkeeping (0.4%). Within the kernel
+the profile points at the scattered read-modify-write of the band's accumulator: memory and
+scatter rather than modular arithmetic. Cycles alone cannot separate a stall from arithmetic, so
+that last step is a reading of the skid, not a counter.
+
+The profile also cannot say whether degree 10 does more products per entry or slower ones. The
+`research-sigf4` product counters would, and #2250 asks for both.
+
+**The lever (#2250).** Halve the accumulator traffic per product with 8-row bands, one 64-byte
+cell per column. Drop the per-entry bounds check. Settle memory against arithmetic with
+user-mode cache or stall events. Read the change paired on 8×8 at 32 workers before 9×9 is
+attempted again.
