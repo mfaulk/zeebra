@@ -2071,10 +2071,11 @@ The same replay counts what a support mask would decide (#1937): `support_decide
 mask of one bit per variable and `support_folded_decided` for one folded onto 128 bits, which have
 bits at every width where the calibrated mask has none above 32 variables. `m34_matrix --divmask`
 prints all three, and `--no-reducer-support-mask` turns off the shipped folded mask
-(`F4Reduction::reducer_support_mask`) for a paired read. `--sparse-pair-leads` turns on
+(`F4Reduction::reducer_support_mask`) for a paired read. `--no-sparse-pair-leads` turns off
 `F4Pairs::sparse_leads` (#1939) for the same kind of read of the pair update, and
-`--ordered-row-insert` and `--indexed-term-sort` turn on `F4Reduction::ordered_row_insert` (#2177)
-and `F4Reduction::indexed_term_sort` (#1941) for theirs.
+`--no-ordered-row-insert`, `--no-indexed-term-sort` and `--no-sparse-symbolic` turn off
+`F4Reduction::ordered_row_insert` (#2177), `F4Reduction::indexed_term_sort` (#1941) and
+`F4Reduction::sparse_symbolic` (#1939) for theirs; all four are on by default since #2244.
 
 `f4_profile -- symbolic-split` is the other half of that question, and the half that settled it.
 `divmask` counts the tests a mask would answer; `symbolic-split` prices them, by multiplying
