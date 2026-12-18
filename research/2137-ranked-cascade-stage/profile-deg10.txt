@@ -1,0 +1,81 @@
+# Degree-10 profile of bilinear-9x9-s1@babybear, ranked cascade on, 32 workers (perf cycles:u)
+# source: /buildcache/cargo-target/zeebra-2137/profile-deg10/20261218T050256Z
+out /buildcache/cargo-target/zeebra-2137/profile-deg10/20261218T050256Z
+solver pid 1436455, started 2026-12-18T05:02:57Z
+degree 10 elimination open 121s at elapsed 940s; recording 720s
+solver stopped 2026-12-18T05:30:53Z
+176M	/buildcache/cargo-target/zeebra-2137/profile-deg10/20261218T050256Z
+done 2026-12-18T05:31:03Z, wall 1687 s
+
+## perf report --sort symbol: share of user cycles, samples, period (top 12 by period)
+ 89.69% 2300192 31620377319744 [.] zeebra::linalg::lane::band::apply_band - - 
+ 8.40% 1895857 2962797508636 [k] 0000000000000000 - - 
+ 0.58% 14262 204746097881 [.] <zeebra::linalg::lane::band::LaneBand<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::sweep::<<zeebra::grobner::sigf4::claim::Claim<18, zeebra::fields:
+ 0.41% 43812 144219185614 [.] <zeebra::poly::multivariate::monomial_order::MonomialOrder>::cmp::<18> - - 
+ 0.28% 35920 99196914227 [.] <zeebra::linalg::lane::band::LaneBand<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::sweep::<<zeebra::grobner::sigf4::claim::Claim<18, zeebra::fields::
+ 0.22% 41855 76135996227 [.] <zeebra::grobner::sigf4::claim::Claim<18, zeebra::fields::prime_field_64::PrimeFieldElement64<18446744069414584321>>>::known - - 
+ 0.16% 3907 54730089044 [.] __memcmp_avx2_movbe - - 
+ 0.09% 18277 33081006921 [.] zeebra::grobner::sigf4::claim::backoff::<16, zeebra::fields::prime_field_256::PrimeFieldElement256<zeebra::fields::prime_field_256::Bls12_381FrModulus>> - - 
+ 0.04% 7216 13166355903 [.] __sched_yield - - 
+ 0.03% 709 9983678229 [.] <<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921> as zeebra::fields::finite_field::FiniteField>::word_representation::{closure#1} as core::ops::function::FnOn
+ 0.03% 675 9862233854 [.] <<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921> as zeebra::fields::finite_field::FiniteField>::word_representation::{closure#0} as core::ops::function::FnOn
+ 0.02% 409 5505386170 [.] __memmove_avx_unaligned_erms - - 
+
+## perf report --sort pid: per-thread share of user cycles
+ 3.15% 1821008:m34_matrix 
+ 3.14% 1820992:m34_matrix 
+ 3.14% 1820993:m34_matrix 
+ 3.14% 1821000:m34_matrix 
+ 3.14% 1820996:m34_matrix 
+ 3.14% 1821001:m34_matrix 
+ 3.14% 1820997:m34_matrix 
+ 3.14% 1820988:m34_matrix 
+ 3.14% 1821014:m34_matrix 
+ 3.13% 1820998:m34_matrix 
+ 3.13% 1821012:m34_matrix 
+ 3.13% 1821009:m34_matrix 
+ 3.13% 1820989:m34_matrix 
+ 3.13% 1821004:m34_matrix 
+ 3.13% 1821005:m34_matrix 
+ 3.13% 1821002:m34_matrix 
+ 3.12% 1821013:m34_matrix 
+ 3.12% 1821018:m34_matrix 
+ 3.12% 1821006:m34_matrix 
+ 3.12% 1821010:m34_matrix 
+ 3.12% 1821016:m34_matrix 
+ 3.12% 1821017:m34_matrix 
+ 3.12% 1821007:m34_matrix 
+ 3.11% 1820990:m34_matrix 
+ 3.11% 1820999:m34_matrix 
+ 3.11% 1820995:m34_matrix 
+ 3.11% 1820994:m34_matrix 
+ 3.11% 1821011:m34_matrix 
+ 3.11% 1821015:m34_matrix 
+ 3.11% 1821003:m34_matrix 
+ 3.11% 1820991:m34_matrix 
+ 3.10% 1436455:m34_matrix 
+ 0.00% 1436459:stage-heartbeat
+
+## perf annotate apply_band: the hot loop (sparse_avx2, inlined), percent of the symbol's samples
+ 7.20 : d9183a3: cmpq %rdi, %rdx
+ 2.09 : d9183a6: jbe 0xd9187d1 <zeebra::linalg::lane::band::apply_band+0x4a1>
+ 3.00 : d9183b0: vpbroadcastd (%rbx,%rcx,4), %ymm4
+ 7.40 : d9183b6: vpmuludq %ymm0, %ymm4, %ymm4
+ 6.96 : d9183ba: vpaddq (%rsi,%rdi), %ymm4, %ymm4
+ 29.05 : d9183bf: vpxor %ymm3, %ymm4, %ymm5
+ 5.82 : d9183c3: vpcmpgtq %ymm2, %ymm5, %ymm5
+ 7.48 : d9183c8: vpsubq %ymm1, %ymm4, %ymm6
+ 1.79 : d9183cc: vpblendvb %ymm5, %ymm6, %ymm4, %ymm4
+ 7.79 : d9183d2: incq %rcx
+ 2.38 : d9183d5: vmovdqa %ymm4, (%rsi,%rdi)
+ 2.44 : d9183da: cmpq %rcx, %r11
+ 4.22 : d9183dd: jne 0xd9183a0 <zeebra::linalg::lane::band::apply_band+0x70>
+ 1.34 : d918526: vpmuludq %ymm1, %ymm4, %ymm4
+ 2.12 : d91852f: vpxor %ymm3, %ymm4, %ymm5
+ 0.54 : d918533: vpcmpgtq %ymm2, %ymm5, %ymm5
+ 0.79 : d918538: vpsubq %ymm0, %ymm4, %ymm6
+ 0.74 : d918542: vmovdqa %ymm4, -0x20(%rdx)
+ 2.22 : d91855a: vpxor %ymm3, %ymm4, %ymm5
+ 0.54 : d91855e: vpcmpgtq %ymm2, %ymm5, %ymm5
+ 0.56 : d918563: vpsubq %ymm0, %ymm4, %ymm6
+ 0.77 : d91856d: vmovdqa %ymm4, (%rdx)
