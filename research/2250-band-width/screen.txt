@@ -1,0 +1,19 @@
+commit 107ff4b29ed9028e937ce477cca3670da48e4c2f, binary b87d68c8ee7c, cpus 40-47, 2026-12-18T08:31:03Z
+load before: 3.03 7.69 8.94
+screen columns=384973 width=4 threads=1 entries=22000 checked=0 band_bytes=12319136 ns_per_entry=1.283 ns_per_product=0.3207
+  cycles:u=1628854740  instructions:u=3415010872  l1-dcache-load-misses:u=301424988  l2_cache_req_stat.ic_dc_miss_in_l2:u=275457906  ls_any_fills_from_sys.lcl_l2:u=36742476  ls_any_fills_from_sys.int_cache:u=268126979  ls_any_fills_from_sys.ext_cache_local:u=423  ls_any_fills_from_sys.mem_io_local:u=465680
+screen columns=384973 width=8 threads=1 entries=22000 checked=0 band_bytes=24638272 ns_per_entry=4.659 ns_per_product=0.5823
+  cycles:u=2815223112  instructions:u=3003904475  l1-dcache-load-misses:u=153829655  l2_cache_req_stat.ic_dc_miss_in_l2:u=140792497  ls_any_fills_from_sys.lcl_l2:u=21613825  ls_any_fills_from_sys.int_cache:u=130335639  ls_any_fills_from_sys.ext_cache_local:u=124  ls_any_fills_from_sys.mem_io_local:u=6505092
+screen columns=384973 width=4 threads=8 entries=22000 checked=0 band_bytes=12319136 ns_per_entry=14.396 ns_per_product=3.5990
+  cycles:u=119181444688  instructions:u=25023848685  l1-dcache-load-misses:u=2419714639  l2_cache_req_stat.ic_dc_miss_in_l2:u=2199675293  ls_any_fills_from_sys.lcl_l2:u=301366320  ls_any_fills_from_sys.int_cache:u=632033640  ls_any_fills_from_sys.ext_cache_local:u=2544  ls_any_fills_from_sys.mem_io_local:u=1528024077
+screen columns=384973 width=8 threads=8 entries=22000 checked=0 band_bytes=24638272 ns_per_entry=18.599 ns_per_product=2.3249
+  cycles:u=75964433653  instructions:u=21786220600  l1-dcache-load-misses:u=1227704917  l2_cache_req_stat.ic_dc_miss_in_l2:u=1119989976  ls_any_fills_from_sys.lcl_l2:u=170158306  ls_any_fills_from_sys.int_cache:u=158089063  ls_any_fills_from_sys.ext_cache_local:u=4410  ls_any_fills_from_sys.mem_io_local:u=938545719
+screen columns=384973 width=4 threads=8 entries=22000 checked=1 band_bytes=12319136 ns_per_entry=14.684 ns_per_product=3.6710
+  cycles:u=121585413749  instructions:u=38956613635  l1-dcache-load-misses:u=2429626281  l2_cache_req_stat.ic_dc_miss_in_l2:u=2207588042  ls_any_fills_from_sys.lcl_l2:u=302417785  ls_any_fills_from_sys.int_cache:u=634897825  ls_any_fills_from_sys.ext_cache_local:u=1688  ls_any_fills_from_sys.mem_io_local:u=1535795740
+screen columns=384973 width=8 threads=8 entries=22000 checked=1 band_bytes=24638272 ns_per_entry=18.626 ns_per_product=2.3282
+  cycles:u=76116363246  instructions:u=23939229063  l1-dcache-load-misses:u=1227050979  l2_cache_req_stat.ic_dc_miss_in_l2:u=1137928570  ls_any_fills_from_sys.lcl_l2:u=170517002  ls_any_fills_from_sys.int_cache:u=155464933  ls_any_fills_from_sys.ext_cache_local:u=1643  ls_any_fills_from_sys.mem_io_local:u=940343996
+screen columns=8192 width=4 threads=8 entries=470 checked=0 band_bytes=262144 ns_per_entry=0.953 ns_per_product=0.2383
+  cycles:u=7574376857  instructions:u=24858455896  l1-dcache-load-misses:u=2331664517  l2_cache_req_stat.ic_dc_miss_in_l2:u=257561782  ls_any_fills_from_sys.lcl_l2:u=2242595303  ls_any_fills_from_sys.int_cache:u=88283057  ls_any_fills_from_sys.ext_cache_local:u=952  ls_any_fills_from_sys.mem_io_local:u=12844
+screen columns=8192 width=8 threads=8 entries=470 checked=0 band_bytes=524288 ns_per_entry=1.796 ns_per_product=0.2245
+  cycles:u=7427129239  instructions:u=21600716856  l1-dcache-load-misses:u=1222767024  l2_cache_req_stat.ic_dc_miss_in_l2:u=344890621  ls_any_fills_from_sys.lcl_l2:u=936121041  ls_any_fills_from_sys.int_cache:u=285634710  ls_any_fills_from_sys.ext_cache_local:u=97  ls_any_fills_from_sys.mem_io_local:u=24096
+load after: 4.35 7.76 8.95
