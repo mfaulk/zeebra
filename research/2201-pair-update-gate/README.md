@@ -2,7 +2,8 @@
 
 The finding is [`docs/research/2201-pair-update-gate.md`](../../docs/research/2201-pair-update-gate.md).
 `named` and `air` ran on 2026-12-17 06:08–07:17Z under a reservation of CCDs 1–4: 432 attempts, none
-flagged, 0.80 h of child wall. `cyclic5` is staged and has not run.
+flagged, 0.80 h of child wall. `cyclic5` ran 18:25–18:34Z the same day: 108 attempts, none flagged;
+its records are `records-cyclic5.jsonl.gz` and `tables-cyclic5.md`.
 
 Three arms of `m34_matrix` on the rows and command line of [#2018](../2018-pair-update-guards/README.md),
 so the cells pair with its tables:
