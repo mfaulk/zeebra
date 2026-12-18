@@ -123,8 +123,7 @@
 //! `--ranked-cascade` (#2156) sets `SigF4Options::ranked_cascade` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::ranked_cascade` on `adaptive`'s signature engine: a
 //! promoted reducer row joins the parallel cascade at its signature and no batch is redone on one
-//! thread. `--no-ranked-cascade` clears both; with neither the library default (on since #2242)
-//! stands.
+//! thread. `--no-ranked-cascade` clears both; with neither the library default (off) stands.
 //!
 //! `--band-cascade` (#1641) sets `SigF4Options::band_cascade` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::band_cascade` on `adaptive`'s signature engine: above one worker the
