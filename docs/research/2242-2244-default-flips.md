@@ -99,4 +99,6 @@ clock was 4.4% off the session median. Its cell pairs on the two remaining repet
   and `--no-sparse-symbolic`. With neither form of a flag, the library default stands.
 - Tests that read `BatchOutcome::candidates` pin `ordered_row_insert` off, since the option leaves
   that field empty on the generic path.
+  `reduce_batch` callers at the default now read those candidates from
+  `BatchOutcome::ordered_candidates`. `batch_splitting_study` turns the option off for its driver.
 - `SignatureTuning::ranked_cascade` is unchanged, off.
