@@ -282,6 +282,12 @@ pub struct SignatureTuning {
     /// abandons at a promotion is redone as without it. On by default
     /// (`docs/research/1641-cascade-band.md`).
     pub band_cascade: bool,
+    /// #2250: the targets in a [`band_cascade`](Self::band_cascade) claim, 4 or 8. Eight rows
+    /// take one 64-byte cell per column, so a pivot entry's read-modify-write serves a whole cache
+    /// line and each pivot row is read once per eight targets. Every batch, counter and basis is
+    /// unchanged; the serial pass and phase A keep four. Any other value panics when a batch
+    /// bands. Defaults to 4 until the paired read decides (`docs/research/2250-band-rows.md`).
+    pub band_width: usize,
     /// #1649: under [`parallel_cascade`](SigF4Options::parallel_cascade), at a batch in which the serial
     /// pass promotes a reducer row (#961), reduce the promoted rows against the cascade's rows,
     /// in signature order, before giving the batch up. When none of them ends as an element the
@@ -372,6 +378,7 @@ impl Default for SignatureTuning {
             allow_graded_lex: false,
             band: true,
             band_cascade: true,
+            band_width: 4,
             band_min_sparse_percent: 50,
             bilinear_conventional: false,
             sparse_bilinear_conventional: false,

@@ -19,7 +19,7 @@
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
 //!     [--band-cascade|--no-band-cascade] [--keep-cascade|--no-keep-cascade]
-//!     [--ranked-cascade|--no-ranked-cascade]
+//!     [--ranked-cascade|--no-ranked-cascade] [--band-width 4|8]
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -124,6 +124,10 @@
 //! `crate::grobner::sigf4::SignatureTuning::ranked_cascade` on `adaptive`'s signature engine: a
 //! promoted reducer row joins the parallel cascade at its signature and no batch is redone on one
 //! thread. `--no-ranked-cascade` clears both; with neither the library default (off) stands.
+//!
+//! `--band-width 4|8` (#2250) sets `crate::grobner::sigf4::SignatureTuning::band_width` on both arms:
+//! the targets in a `--band-cascade` claim, eight taking one 64-byte cell per column. With neither
+//! the library default (4) stands.
 //!
 //! `--band-cascade` (#1641) sets `SigF4Options::band_cascade` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::band_cascade` on `adaptive`'s signature engine: above one worker the
@@ -375,6 +379,9 @@ struct Args {
     /// `--ranked-cascade` or `--no-ranked-cascade`: `SigF4Options::ranked_cascade` and
     /// `crate::grobner::sigf4::SignatureTuning::ranked_cascade`; `None` keeps the library default.
     ranked_cascade: Option<bool>,
+    /// `--band-width 4|8`: `crate::grobner::sigf4::SignatureTuning::band_width` on both arms;
+    /// `None` keeps the library default.
+    band_width: Option<usize>,
     /// `--band-min-sparse`: `SigF4Options::band_min_sparse_percent` on the `sig` arm.
     band_min_sparse: Option<u32>,
     /// `--parallel-symbolic` or `--no-parallel-symbolic`: `SigF4Options::parallel_symbolic` and
@@ -552,6 +559,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         band_cascade: None,
         keep_cascade: None,
         ranked_cascade: None,
+        band_width: None,
         band_min_sparse: None,
         parallel_symbolic: None,
         team_by_work: None,
@@ -665,6 +673,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-keep-cascade" => a.keep_cascade = Some(false),
             "--ranked-cascade" => a.ranked_cascade = Some(true),
             "--no-ranked-cascade" => a.ranked_cascade = Some(false),
+            "--band-width" => {
+                a.band_width = match value()?.as_str() {
+                    "4" => Some(4),
+                    "8" => Some(8),
+                    _ => return Err("--band-width takes 4 or 8".into()),
+                }
+            }
             "--parallel-symbolic" => a.parallel_symbolic = Some(true),
             "--no-parallel-symbolic" => a.parallel_symbolic = Some(false),
             "--team-by-work" => {
@@ -1206,6 +1221,7 @@ fn options(args: &Args) -> F4Options {
             ranked_cascade: args
                 .ranked_cascade
                 .unwrap_or(default.signature.ranked_cascade),
+            band_width: args.band_width.unwrap_or(default.signature.band_width),
             parallel_symbolic: args
                 .parallel_symbolic
                 .unwrap_or(default.signature.parallel_symbolic),
@@ -1433,6 +1449,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
             keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
             ranked_cascade: args.ranked_cascade.unwrap_or(default.ranked_cascade),
+            band_width: args.band_width.unwrap_or(default.band_width),
             parallel_symbolic: args.parallel_symbolic.unwrap_or(default.parallel_symbolic),
             resident_live_share: row_sized(
                 args,
@@ -3844,6 +3861,28 @@ mod tests {
         assert_eq!(digest(&["--engine", "adaptive", "--no-band"]), default);
     }
 
+    /// #2250: `--band-width` takes 4 or 8, reaches the adaptive route, defaults to the library's
+    /// (4), and an eight-row band keeps the digest at 4 workers with the ranked cascade on.
+    #[test]
+    fn band_width_reaches_the_adaptive_route_and_keeps_the_digest() {
+        let default = args(&["--engine", "adaptive"]).unwrap();
+        let eight = args(&["--engine", "adaptive", "--band-width", "8"]).unwrap();
+        assert_eq!((default.band_width, eight.band_width), (None, Some(8)));
+        assert_eq!(options(&default).signature.band_width, 4);
+        assert_eq!(options(&eight).signature.band_width, 8);
+        assert!(args(&["--band-width", "6"]).is_err());
+        #[cfg(feature = "research-sigf4")]
+        assert_eq!(sig_options(&eight, Duration::from_secs(9)).band_width, 8);
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let digest = |extra: &[&str]| {
+            let base = ["--engine", "adaptive", "--workers", "4", "--ranked-cascade"];
+            let all: Vec<&str> = base.iter().chain(extra).copied().collect();
+            let out = solve(&record, &args(&all).unwrap()).unwrap();
+            field_of(&out, "basis_sha256").unwrap().to_json()
+        };
+        assert_eq!(digest(&["--band-width", "8"]), digest(&[]));
+    }
+
     /// #1649: `--keep-cascade` and `--no-keep-cascade` parse to the switch, reach the adaptive
     /// route and the `sig` arm, default to the library's (on), and keep the digest at 4 workers.
     #[test]
@@ -4730,6 +4769,7 @@ mod tests {
                     band_cascade: None,
                     keep_cascade: None,
                     ranked_cascade: None,
+                    band_width: None,
                     band_min_sparse: None,
                     parallel_symbolic: None,
                     reference_pairs: false,
