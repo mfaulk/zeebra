@@ -23,5 +23,11 @@ selected tier (4 h, 256 GiB), submitted attended.
 | `04f474ad5a78` | f2 | msolve refusal and grobx at 32, Poseidon2 R_P = 4 Goldilocks | 4.18 h |
 | `e40b83147f9e` | c1 | grobx AIR heights 3, 4 at 16; Feistel-MiMC r10 lex at 8; MQ-16 and bilinear 8×8 Goldilocks at 16 | 8.53 h |
 
+| `a16c94bf827f` | z | Zeebra at 32 on `2d4da7d0` (`m34_matrix` `1feea6cc…`): 9×9 BabyBear with `--ranked-cascade --band-width 8`, then R_P = 4 Goldilocks on the default route, `--stages --heartbeat` | 8.03 h |
+
+`f1` and `f2` ran on 2026-12-18. The `2258840b…` AIR driver has since been deleted from
+`/buildcache` (the whole `zeebra-2151` directory is gone), so `c1`'s two AIR cells cannot run as
+staged.
+
 `plan.py cells` prints every declared cell, including `c2` (MQ-16 at 2³¹ − 1) and `f3` (msolve 9×9),
 which are not staged.

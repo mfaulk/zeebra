@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The comparand side of M44 F's frontier queue (#2159, #2138) as code: one bench-job manifest a job.
+"""M44 F's frontier queue (#2159, #2138) as code: one bench-job manifest a job.
 
     plan.py cells                                   the declared cell table, as Markdown
     plan.py job LABEL --work DIR --agent ID [--mode publication|dev]
@@ -7,8 +7,8 @@
 Comparand outcomes do not depend on Zeebra's tree, so these jobs run before the final tree exists.
 The runner is Z0's `comparand_arm` (`9b61b171`, the binary M44 A ran the AIR chain through), so no
 build is needed; each attempt keeps its directory and the comparand's own clock is read from it
-(#2027). Inputs are M43 F's records, re-checked against the manifest's frozen identity. Zeebra's
-arms are not here: they run the final integrated tree, after #2250's verdict.
+(#2027). Inputs are M43 F's records, re-checked against the manifest's frozen identity. Job `z` is
+Zeebra's two arms on the final integrated tree, built after #2250's verdict.
 """
 import argparse
 import hashlib
@@ -67,10 +67,18 @@ CELLS = (
     ('c2', 'mq-full-16-s0@m31', 'grobx', 16, 2138, 'plan item 2, outside the cut'),
     ('c2', 'mq-full-16-s0@m31', 'msolve', 32, 2138, 'plan item 2, outside the cut'),
     ('f3', 'bilinear-9x9-s1@babybear', 'msolve', 32, 2159, 'mandatory unless M43 F f566f7279ce1 is reused'),
+    ('z', 'bilinear-9x9-s1@babybear', 'zeebra_ranked8', 32, 2159, 'mandatory, final tree'),
+    ('z', 'poseidon2-rf2-rp4-s0@goldilocks', 'zeebra', 32, 2159, 'mandatory, final tree'),
 )
+# The final integrated tree: `main` after #2250 (PR #2252). 9x9 runs the ranked cascade (#2137) with
+# eight-row band claims, #2250's faster width on bilinear BabyBear (0.950x on 8x8, same digest); both
+# stay opt-in, so R_P = 4 runs the default route.
+ZEEBRA_COMMIT = '2d4da7d0847b4de78a8737c92c339313d18e1947'
+ZEEBRA = '/buildcache/cargo-target/zeebra-2159/zarm/target/release/examples/m34_matrix'
+ZEEBRA_EXTRA = dict(zeebra=[], zeebra_ranked8=['--ranked-cascade', '--band-width', '8'])
 # Each job's aggregate cap: one attempt's cap per long cell plus slack for the short ones.
-SLACK_S = dict(f1=0, f2=600, c1=1800, c2=0, f3=0)
-LONG_CELLS = dict(f1=1, f2=1, c1=2, c2=2, f3=1)
+SLACK_S = dict(f1=0, f2=600, c1=1800, c2=0, f3=0, z=0)
+LONG_CELLS = dict(f1=1, f2=1, c1=2, c2=2, f3=1, z=2)
 
 
 def sha(path):
@@ -104,6 +112,20 @@ def comparand_arm(m, kind, workers, work, label):
                     '--binary', binary, '--work-dir', f'{work}/comparand/{label}/{kind}/{{instance}}-{{workers}}-{{rep}}'])
 
 
+def zeebra_arm(m, kind):
+    """Zeebra at the selected tier with the stage split and heartbeat, so a stopped attempt keeps
+    its last completed batch."""
+    build = dict(profile='release', flags='thin LTO, codegen-units 16 (Cargo.toml)',
+                 recipe=f'git archive {ZEEBRA_COMMIT} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 '
+                        'cargo build --release --locked -j24 --example m34_matrix (empty target dir)')
+    argv = (['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}', '--task', 'gb']
+            + campaign.flags(m, TIER, 'adaptive') + ['--stages', '--heartbeat', '{heartbeat}',
+                                                     '--memory-ceiling', '{rss_bytes}'] + ZEEBRA_EXTRA[kind])
+    return dict(name=f'{kind.replace("_", "-")}-gb-{TIER}', commit=ZEEBRA_COMMIT, binary=ZEEBRA, sha256=sha(ZEEBRA),
+                contract='T-GB', instances=[], workers=[32], library='zeebra', configuration='dispatcher',
+                build=build, argv=argv)
+
+
 def grobx_lex(m, row, record, workers, inputs):
     """grobx's driver on a converting row, M42 A's and M43 F's route for `T-GB-conv` rows."""
     spec = importlib.util.spec_from_file_location('z0_1804', ROOT / 'research' / '1804-z0' / 'manifest.py')
@@ -123,7 +145,7 @@ def grobx_lex(m, row, record, workers, inputs):
 
 def cells_table(m):
     cap = cap_s(m) / 3600
-    lines = ['| Job | Row | Comparand | Workers | Issue | Standing | Worst case (h) |',
+    lines = ['| Job | Row | Solver | Workers | Issue | Standing | Worst case (h) |',
              '|---|---|---|--:|--:|---|--:|']
     for job, rid, kind, w, issue, standing in CELLS:
         worst = 0 if 'refusal' in standing else cap
@@ -150,8 +172,9 @@ def main():
         return
     if not (a.label and a.work and a.agent):
         raise SystemExit('job needs a label, --work and --agent')
-    for kind, path in BINARIES.items():
-        if sha(path) != PINNED[kind]:
+    for kind in {c[2] for c in CELLS if c[0] == a.label} & set(BINARIES):
+        path = BINARIES[kind]
+        if not pathlib.Path(path).is_file() or sha(path) != PINNED[kind]:
             raise SystemExit(f'{path} is not the pinned {kind} build')
     inputs = a.work / 'inputs' / a.label
     instances, arms, issues = {}, {}, set()
@@ -161,7 +184,9 @@ def main():
         issues.add(issue)
         row, record = record_of(m, rid)
         item = instances.get(rid) or campaign.instance(row, record, inputs)
-        if row['task'] == 'T-GB':
+        if kind.startswith('zeebra'):
+            arm = zeebra_arm(m, kind)
+        elif row['task'] == 'T-GB':
             arm = comparand_arm(m, kind, workers, a.work, a.label)
         else:
             arm, lex = grobx_lex(m, row, record, workers, inputs)
