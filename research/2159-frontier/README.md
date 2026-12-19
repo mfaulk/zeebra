@@ -1,6 +1,6 @@
 # #2159, #2138: M44 package F, the frontier campaign's comparand cells
 
-No finding yet; the note will be under `docs/research/` when the jobs have run. This directory holds
+The note is [`docs/research/m44-f-frontier.md`](../../docs/research/m44-f-frontier.md) (draft until c1 runs). This directory holds
 the queue as code (`plan.py`) and, later, the records.
 
 **Runner:** Z0's `comparand_arm` (`9b61b171`, SHA-256 `58ac8f09…`, built by M43 A,
@@ -21,13 +21,13 @@ selected tier (4 h, 256 GiB), submitted attended.
 |---|---|---|--:|
 | `ca82d380e338` | f1 | grobx 9×9 BabyBear at 32 | 4.02 h |
 | `04f474ad5a78` | f2 | msolve refusal and grobx at 32, Poseidon2 R_P = 4 Goldilocks | 4.18 h |
-| `e40b83147f9e` | c1 | grobx AIR heights 3, 4 at 16; Feistel-MiMC r10 lex at 8; MQ-16 and bilinear 8×8 Goldilocks at 16 | 8.53 h |
+| `723e15cc1b54` (replaces cancelled `e40b83147f9e`) | c1 | grobx AIR heights 3, 4 at 16; Feistel-MiMC r10 lex at 8; MQ-16 and bilinear 8×8 Goldilocks at 16 | 8.53 h |
 
 | `a16c94bf827f` | z | Zeebra at 32 on `2d4da7d0` (`m34_matrix` `1feea6cc…`): 9×9 BabyBear with `--ranked-cascade --band-width 8`, then R_P = 4 Goldilocks on the default route, `--stages --heartbeat` | 8.03 h |
 
-`f1` and `f2` ran on 2026-12-18. The `2258840b…` AIR driver has since been deleted from
-`/buildcache` (the whole `zeebra-2151` directory is gone), so `c1`'s two AIR cells cannot run as
-staged.
+`f1`, `f2` and `z` ran on 2026-12-18/19. The sweep deleted the `2258840b…` AIR driver before c1 ran.
+It was rebuilt byte for byte at `/buildcache/cargo-target/zeebra-2151-driver/comparands/grobx-driver`,
+which carries a `.sweep-keep` marker.
 
 `plan.py cells` prints every declared cell, including `c2` (MQ-16 at 2³¹ − 1) and `f3` (msolve 9×9),
 which are not staged.

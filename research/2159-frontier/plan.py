@@ -31,7 +31,7 @@ RUNNER = '/buildcache/cargo-target/zeebra-1908/target/release/examples/comparand
 GROBX_COMMIT = '0ac297af76c594162e0de80578be9a84e0d3d795'
 BINARIES = dict(
     grobx='/buildcache/cargo-target/zeebra-1908/comparands/grobx-driver',
-    grobx_air='/buildcache/cargo-target/zeebra-2151/comparands/grobx-driver',
+    grobx_air='/buildcache/cargo-target/zeebra-2151-driver/comparands/grobx-driver',
     msolve=str(pathlib.Path.home() / '.local/opt/zeebra-ext/bin/msolve'))
 PINNED = dict(grobx='9d23bd7193018b872bf928b75820413a5d93491a8d0f168f1a88e5135a5dc89f',
               grobx_air='2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa',
