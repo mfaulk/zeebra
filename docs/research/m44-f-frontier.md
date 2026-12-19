@@ -1,6 +1,6 @@
 # M44 F: the matched four-hour frontier on Poseidon2 R_P = 4 and bilinear 9×9 (#2159, #2138)
 
-**Verdict:** pending #2138's cells (job `723e15cc1b54`) and a check of the 9×9 Zeebra arm (§3).
+**Verdict:** pending #2138's cells (job `723e15cc1b54`).
 At 32 workers under the selected tier (4 h, 256 GiB), **every applicable solver stops on time on both
 primary rows. No solver completes either one, so neither row shows a lead.**
 - Goldilocks Poseidon2 R_P = 4: Zeebra and grobx stop on time. msolve does not support the field.
@@ -46,7 +46,7 @@ that times out reports no solve clock. Peaks are the solver process's own.
 | R_P = 4, Goldilocks | Zeebra | time stop | 13,930 s | 37.8 GiB | 29 batches, 2,583 elements, largest matrix 243,285 rows; batch 30 open 1,757 s | `TimeBudgetExceeded`, harness |
 | | grobx @32 | time stop | 13,922 s | 20.4 GiB | not reported by the driver | supervisor at the wall |
 | | msolve | unsupported | – | – | – | `characteristic<2147483648` (typed refusal, nothing spawned) |
-| 9×9, BabyBear | Zeebra (ranked, band 8) | time stop | 13,930 s | 127.6 GiB | 9 batches to degree 9, 46,997 elements; degree 10 open; 138 M pairs pending | `TimeBudgetExceeded`, harness |
+| 9×9, BabyBear | Zeebra (ranked, band 8) | time stop | 13,930 s | 127.6 GiB | 9 batches to degree 9, 46,997 elements; degree 10 eliminated, its bookkeeping open 1,027 s; 138 M pairs pending | `TimeBudgetExceeded`, harness |
 | | grobx @32 | time stop | 13,923 s | 35.7 GiB | not reported by the driver | supervisor at the wall |
 | | msolve @32 (M43 F, reused) | time stop | the wall | 131.1 GiB | – | wall |
 
@@ -56,20 +56,29 @@ that times out reports no solve clock. Peaks are the solver process's own.
   is M43 F's stop again, at the same batch count, element count and largest matrix (M43 F:
   `m43-f-frontier.md` §2.1).
 
-## 3. Open: the 9×9 Zeebra arm did not behave as the ranked cascade did in #2137
+## 3. The ranked cascade was live in the 9×9 Zeebra arm
 
-The 9×9 attempt's counts at the stop match M43 F's switch-off attempt exactly: 9 batches, 46,997
-elements and 138,186,012 pending pairs, with criteria 227 s and pair team 216 s (M43 F: 226 s and
-215 s). #2137's switch-on attempt on the same row (`7e10f19d`, the same flags without
-`--band-width`) passed degree 9 at 760 s and stopped with 90,755 elements and 479 M pending pairs
-(`2137-ranked-cascade-p620.md` §8.1).
+The 9×9 stop's counts (9 batches, 46,997 elements, 138,186,012 pending pairs) equal M43 F's
+switch-off stop. That looked like a dead flag, so it was checked in development mode on CPUs 40–63,
+with no reservation. These are development figures.
 
-`m34_matrix` at `2d4da7d0` still parses `--ranked-cascade` into `SignatureTuning::ranked_cascade`.
-Something between `7e10f19d` and `2d4da7d0` (#2249, #2252) apparently stops it taking effect on this
-route. It may also be an interaction with `--band-width 8`. Until a short development read settles
-this, the attempt counts as a time stop for the declared command only, not as the ranked cascade's
-9×9 outcome. Comparing 4×12 BabyBear with and without the flags on this binary, by batch counts and
-digest, would settle it.
+- **BabyBear 4×12, 16 workers.**
+  - On `2d4da7d0` (`1feea6cc…`), `--ranked-cascade` with or without `--band-width 8` takes 17.7 s
+    with 6,532 band rows. Without the switch, or with `--no-ranked-cascade`, it takes 24.0 s with
+    20,187 band rows.
+  - #2137's binary (`7e10f19d`, `1ce0fd33…`) with the switch reads 17.5 s and 6,532 band rows.
+  - All five runs return the same digest, `4067d57a…`. The switch takes effect on both binaries.
+- **BabyBear 9×9, 24 workers, 1,200 s, `--ranked-cascade`.** Both binaries publish their ninth
+  batch at 855–867 s and stop in the degree-10 elimination with identical counts (9 batches,
+  46,997 elements, 138,186,012 pending). Those counts are simply the state after degree 9, whatever
+  the route. M43 F reached it at 4,459 s, and the cascade at about 860 s.
+
+**The attempt is a valid ranked-cascade outcome.** It spent about 12,150 s in the degree-10
+elimination. #2137 spent 11,217 s there with four-row bands and an older tree, so this is about
+8% slower, from one attempt each, not a comparison. The batch's bookkeeping was then open for
+1,027 s when the 13,920 s solver wall fell. #2137 finished degree 10 at about 14,204 s, under its
+longer 14,340 s solver wall. Neither reached degree 11, which #2137 §8.3 puts at 13–16 h. No bug
+was filed: nothing between `7e10f19d` and `2d4da7d0` disables the switch.
 
 ## 4. #2138's cells
 

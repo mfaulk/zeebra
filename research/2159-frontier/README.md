@@ -31,3 +31,5 @@ which carries a `.sweep-keep` marker.
 
 `plan.py cells` prints every declared cell, including `c2` (MQ-16 at 2³¹ − 1) and `f3` (msolve 9×9),
 which are not staged.
+
+`dev-check/` holds the development check of note §3: `run.sh` (4×12) and `run9.sh` (9×9) replies on CPUs 40–63, no reservation.
