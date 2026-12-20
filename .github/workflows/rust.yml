@@ -170,8 +170,19 @@ jobs:
       # Separate build/execution so the logs distinguish compiler time from test time.
       # `--tests` skips the `test = false` examples: they run nothing here, the debug job and Clippy
       # check they compile, and building them optimized was 60% of this job's compile time (#921).
-      # Two jobs, not the runner's four: the optimized harness peaks at 16.6 GiB on four and
-      # 14.2 GiB on two, and on four the runner swapped for an hour or was lost (#1547).
+      # The optimized lib test harness alone peaks at 17.3 GiB on two jobs and 14.9 GiB on one
+      # (front end, five minutes in; 64 or 256 codegen units and `lto = off` all stay above 16.5),
+      # so on two jobs beside the lib it lost the runner every night (#2065, #1547). It compiles
+      # first and alone on one job, with 8 GiB of extra swap as headroom; the rest then on two.
+      - name: Add swap
+        run: |
+          sudo fallocate -l 8G /mnt/ci-swap
+          sudo chmod 600 /mnt/ci-swap
+          sudo mkswap /mnt/ci-swap
+          sudo swapon /mnt/ci-swap
+          free -g
+      - name: Build the release library test harness
+        run: cargo test --profile ci-release --lib --no-run --timings -j1
       - name: Build release tests
         run: cargo test --profile ci-release --tests --no-run --timings -j2
       - name: Test (release)

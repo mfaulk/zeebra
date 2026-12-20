@@ -283,8 +283,13 @@ ordering and validates the critical-pair queue each batch; optimized tests do no
 CI sets `CARGO_PROFILE_DEV_DEBUG=0` for every job. The hosted runner has 16 GB, and the one rustc
 that compiles the library's debug test harness peaks above that with the manifest's line tables:
 the runner is shut down mid-compile and the job ends with exit code 143 and no test output (#1547).
-A panic message keeps its `file:line`; only backtrace frames lose theirs. The nightly optimized
-build runs with `-j2` for the same reason.
+A panic message keeps its `file:line`; only backtrace frames lose theirs.
+
+The nightly optimized harness (opt 3, thin LTO) is larger still: 17.3 GiB for the one rustc on two
+jobs and 14.9 GiB on one (#2065; bench host, December 2026). The peak is the front end, about five
+minutes in, so 64 or 256 codegen units (16.8 GiB) and `lto = off` (16.5 GiB) do not bring it under
+16. The release job therefore adds 8 GiB of swap, builds the harness alone with
+`cargo test --profile ci-release --lib --no-run -j1`, then the remaining test targets on two jobs.
 
 Without debuginfo the debug harness still peaks near the runner's limit (#2065; bench host,
 December 2026): 12.2 GiB on one job, 13.8 on two and 15.7 on four. CI therefore sets
@@ -376,7 +381,8 @@ route 1.0–4.6%.
 Other CI commands:
 
 ```sh
-cargo test --profile ci-release --tests --no-run --timings
+cargo test --profile ci-release --lib --no-run --timings -j1
+cargo test --profile ci-release --tests --no-run --timings -j2
 CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_CI_RELEASE_LTO=thin \
   cargo test --profile ci-release --doc -- --test-threads=4
 cargo test --lib --no-run --timings -j2
