@@ -3,6 +3,7 @@
 //! ```text
 //! monomial_trace air DIRECTORY HEIGHT OUT [--passes K]   the Plonky3 chain, heights 1 to 4
 //! monomial_trace mq VARIABLES SEED OUT [--passes K]      dense quadratic control, 10 to 14
+//! monomial_trace replay TRACE [--passes K]               the replays alone, on a stored trace
 //! ```
 //!
 //! A `BatchObserver` records, per batch, the basis elements that are new (their leading
@@ -372,7 +373,85 @@ fn run<const N: usize>(
     std::fs::File::create(out)
         .and_then(|mut file| file.write_all(&trace))
         .expect("write the trace");
+    let engine = format!(
+        r#"{{"call_ns":{},"basis":{},"divisor_queries":{},"divisor_scan_steps":{}}}"#,
+        call_ns,
+        basis.len(),
+        statistics.divisor_queries,
+        statistics.divisor_scan_steps
+    );
+    report::<N>(row, &capture, &answers, &trace, &engine, passes);
+}
 
+/// The trace as `encode` wrote it: the variable count, the capture and the stored answers.
+#[allow(clippy::type_complexity)]
+fn decode(bytes: &[u8]) -> (usize, Capture, Vec<Vec<(Option<usize>, usize)>>) {
+    assert!(bytes.starts_with(b"ZBMT0001"), "not a ZBMT0001 trace");
+    let mut at = 8;
+    let mut take = |width: usize| {
+        let mut word = [0u8; 4];
+        word[..width].copy_from_slice(&bytes[at..at + width]);
+        at += width;
+        u32::from_le_bytes(word)
+    };
+    let variables = take(4) as usize;
+    assert_eq!(take(4), 1, "the order is grevlex");
+    let monomial = |take: &mut dyn FnMut(usize) -> u32| -> Sparse {
+        (0..take(2))
+            .map(|_| (take(2) as u16, take(2) as u16))
+            .collect()
+    };
+    let mut capture = Capture::default();
+    let mut answers = Vec::new();
+    loop {
+        match take(1) as u8 {
+            b'E' => break,
+            b'B' => {
+                assert_eq!(take(4) as usize, capture.batches.len());
+                let basis_len = take(4) as usize;
+                capture.batches.push(Batch {
+                    basis_len,
+                    queries: Vec::new(),
+                });
+                answers.push(Vec::new());
+            }
+            b'I' => capture.leads.push(monomial(&mut take)),
+            b'S' => {
+                let terms = (0..take(4)).map(|_| monomial(&mut take)).collect();
+                capture.terms.push(terms);
+            }
+            b'Q' => {
+                let query = monomial(&mut take);
+                let first = usize::try_from(take(4) as i32).ok();
+                let count = take(4) as usize;
+                capture.batches.last_mut().unwrap().queries.push(query);
+                answers.last_mut().unwrap().push((first, count));
+            }
+            tag => panic!("unknown record {tag}"),
+        }
+    }
+    (variables, capture, answers)
+}
+
+/// Run the replays on a capture and print the reply. `engine` is the call's own figures as
+/// JSON, or `null` for a stored trace.
+fn report<const N: usize>(
+    row: &str,
+    capture: &Capture,
+    answers: &[Vec<(Option<usize>, usize)>],
+    trace: &[u8],
+    engine: &str,
+    passes: usize,
+) {
+    // A stored answer is the exhaustive scan's, whoever wrote the trace.
+    for (batch, expected) in capture.batches.iter().zip(answers) {
+        for (query, answer) in batch.queries.iter().zip(expected) {
+            assert_eq!(
+                &exhaustive(&capture.leads[..batch.basis_len], query),
+                answer
+            );
+        }
+    }
     let all = || {
         capture
             .terms
@@ -382,8 +461,8 @@ fn run<const N: usize>(
     };
     let queries: usize = capture.batches.iter().map(|b| b.queries.len()).sum();
     let flat = || answers.iter().flatten();
-    let [scan, mask, lists] = replay_queries::<N>(&capture, &answers, passes);
-    let [setup_sort, row_sort] = replay_sorts::<N>(&capture, passes);
+    let [scan, mask, lists] = replay_queries::<N>(capture, answers, passes);
+    let [setup_sort, row_sort] = replay_sorts::<N>(capture, passes);
     let sort = |s: &Sorts| {
         format!(
             r#"{{"lists":{},"terms":{},"comparisons":{},"ns":{}}}"#,
@@ -399,8 +478,7 @@ fn run<const N: usize>(
     println!(
         concat!(
             r#"{{"row":"{}","variables":{},"field":{},"order":"grevlex","trace_bytes":{},"#,
-            r#""trace_sha256":"{}","call_ns":{},"basis":{},"batches":{},"#,
-            r#""engine":{{"divisor_queries":{},"divisor_scan_steps":{}}},"#,
+            r#""trace_sha256":"{}","engine":{},"batches":{},"#,
             r#""inserts":{},"removes":0,"queries":{},"queries_with_divisor":{},"#,
             r#""divisors_per_query_max":{},"divisors_total":{},"#,
             r#""support_histogram":{},"max_exponent":{},"max_degree":{},"#,
@@ -412,12 +490,9 @@ fn run<const N: usize>(
         N,
         BabyBear::characteristic_limbs()[0],
         trace.len(),
-        zeebra::util::sha256_hex(&trace),
-        call_ns,
-        basis.len(),
+        zeebra::util::sha256_hex(trace),
+        engine,
         capture.batches.len(),
-        statistics.divisor_queries,
-        statistics.divisor_scan_steps,
         capture.batches.last().map_or(0, |b| b.basis_len),
         queries,
         flat().filter(|(first, _)| first.is_some()).count(),
@@ -448,7 +523,7 @@ fn dense_mq<const N: usize>(seed: u64) -> Vec<MultivariatePolynomial<N, BabyBear
     for i in 0..N {
         monomials.push(Monomial::univariate(i, 1));
         for j in i..N {
-            monomials.push(&Monomial::univariate(i, 1) * &Monomial::univariate(j, 1));
+            monomials.push(Monomial::univariate(i, 1) * Monomial::univariate(j, 1));
         }
     }
     (0..N)
@@ -468,6 +543,20 @@ fn main() {
     if let Some(at) = args.iter().position(|a| a == "--passes") {
         passes = args[at + 1].parse().expect("--passes K");
         args.drain(at..at + 2);
+    }
+    if let [kind, trace] = args.as_slice() {
+        assert_eq!(kind, "replay", "usage: monomial_trace replay TRACE");
+        let bytes = std::fs::read(trace).expect("read the trace");
+        let (variables, capture, answers) = decode(&bytes);
+        macro_rules! widths {
+            ($($n:literal)*) => {
+                match variables {
+                    $($n => report::<$n>(trace, &capture, &answers, &bytes, "null", passes),)*
+                    _ => panic!("no instantiation for {variables} variables"),
+                }
+            };
+        }
+        return widths!(10 11 12 13 14 314 612 910 1208);
     }
     let [kind, first, second, out] = args.as_slice() else {
         panic!("usage: monomial_trace air DIRECTORY HEIGHT OUT | mq VARIABLES SEED OUT");
