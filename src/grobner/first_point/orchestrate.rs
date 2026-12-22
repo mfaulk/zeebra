@@ -331,6 +331,8 @@ mod tests {
 
     /// Each probe stops within its one-millisecond share, and the whole report within the wall,
     /// even when the wall falls in F4's pair seeding.
+    // An optimized build completes this system in about 290 ms on the bench host, so the wall is
+    // well under that; at 400 ms the nightly release run found the point (#2065).
     #[test]
     fn shares_and_the_total_bind_inside_routes() {
         let mut system = wide::<48>();
@@ -338,13 +340,18 @@ mod tests {
             (Monomial::univariate(47, 1), Zp2147483647::one()),
             (Monomial::univariate(46, 1), -Zp2147483647::new(2)),
         ]));
-        let wall = Duration::from_millis(400);
+        let wall = Duration::from_millis(40);
         let mut options = Options::new(wall);
         options.probe_limit = Duration::from_millis(1);
         let start = Instant::now();
         let report = solve(&system, &options, &mut StdRng::seed_from_u64(6));
         let elapsed = start.elapsed();
-        assert_eq!(report.outcome, Complete::Unknown(Stop::Budget));
+        assert_eq!(
+            report.outcome,
+            Complete::Unknown(Stop::Budget),
+            "{:?}",
+            report.attempts
+        );
         let routes: Vec<_> = report.attempts.iter().map(|a| a.route).collect();
         assert_eq!(routes, ["propagation", "projection", "complete"]);
         for probe in &report.attempts[..2] {
