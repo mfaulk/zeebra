@@ -2076,6 +2076,7 @@ prints all three, and `--no-reducer-support-mask` turns off the shipped folded m
 `--no-ordered-row-insert`, `--no-indexed-term-sort` and `--no-sparse-symbolic` turn off
 `F4Reduction::ordered_row_insert` (#2177), `F4Reduction::indexed_term_sort` (#1941) and
 `F4Reduction::sparse_symbolic` (#1939) for theirs; all four are on by default since #2244.
+`--support-term-sort` turns on `F4Reduction::support_term_sort` (#2262), which is off by default.
 
 `f4_profile -- symbolic-split` is the other half of that question, and the half that settled it.
 `divmask` counts the tests a mask would answer; `symbolic-split` prices them, by multiplying

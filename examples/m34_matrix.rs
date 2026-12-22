@@ -195,6 +195,7 @@
 //! `F4Pairs::sparse_leads` (#1939), `F4Reduction::ordered_row_insert` (#2177),
 //! `F4Reduction::indexed_term_sort` (#1941) and `F4Reduction::sparse_symbolic` (#1939) on, and
 //! their `--no-` forms set them off; with neither the library default (on since #2244) stands.
+//! `--support-term-sort` sets `F4Reduction::support_term_sort` (#2262) on.
 //!
 //! `--fit-parallel-workers` (#2155) sets `F4Reduction::fit_parallel_workers` on the conventional
 //! arms: a batch too wide for the whole team's workspace runs on the workers that fit instead of
@@ -345,6 +346,8 @@ struct Args {
     ordered_row_insert: Option<bool>,
     indexed_term_sort: Option<bool>,
     sparse_symbolic: Option<bool>,
+    /// `--support-term-sort` (#2262): `F4Reduction::support_term_sort`, off by default.
+    support_term_sort: bool,
     /// `--heartbeat` and `--heartbeat-s` (#1907): the stage heartbeat's file and interval.
     heartbeat: Option<String>,
     heartbeat_interval: Duration,
@@ -540,6 +543,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         ordered_row_insert: None,
         indexed_term_sort: None,
         sparse_symbolic: None,
+        support_term_sort: false,
         heartbeat: None,
         heartbeat_interval: Duration::from_secs(10),
         lane31: None,
@@ -628,6 +632,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-ordered-row-insert" => a.ordered_row_insert = Some(false),
             "--indexed-term-sort" => a.indexed_term_sort = Some(true),
             "--no-indexed-term-sort" => a.indexed_term_sort = Some(false),
+            "--support-term-sort" => a.support_term_sort = true,
             "--sparse-symbolic" => a.sparse_symbolic = Some(true),
             "--no-sparse-symbolic" => a.sparse_symbolic = Some(false),
             "--heartbeat" => a.heartbeat = Some(value()?),
@@ -1292,6 +1297,7 @@ fn options(args: &Args) -> F4Options {
             indexed_term_sort: args
                 .indexed_term_sort
                 .unwrap_or(F4Reduction::conventional().indexed_term_sort),
+            support_term_sort: args.support_term_sort,
             sparse_symbolic: args
                 .sparse_symbolic
                 .unwrap_or(F4Reduction::conventional().sparse_symbolic),
@@ -4763,6 +4769,7 @@ mod tests {
                     ordered_row_insert: None,
                     indexed_term_sort: None,
                     sparse_symbolic: None,
+                    support_term_sort: false,
                     heartbeat: None,
                     heartbeat_interval: Duration::from_secs(10),
                     lane31: None,

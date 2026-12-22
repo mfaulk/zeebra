@@ -186,6 +186,96 @@ fn equal_degree_tie<const N: usize>(
     }
 }
 
+/// The narrowest ring at which [`positions_descending_by_support`] serves. Below it a monomial's
+/// exponents are a few words and the keyed sort of #1941 compares them directly.
+pub(crate) const SUPPORT_MIN_VARIABLES: usize = 32;
+
+/// #2262: the positions of distinct `monomials` in descending order under a graded order at
+/// [`SUPPORT_MIN_VARIABLES`] or more variables, from a sort on short keys: each monomial's
+/// degree and its nonzero exponents as `(variable, exponent)` words, so a tie between equal
+/// degrees reads the two supports and never the `N` exponents. `None` under any other order, in
+/// a narrower ring, or once the list averages more than [`SUPPORT_MAX_MEAN`] nonzero exponents a
+/// monomial, where the keys cost more than they save.
+pub(crate) fn positions_descending_by_support<const N: usize>(
+    monomials: &[&Monomial<N>],
+    order: MonomialOrder,
+) -> Option<Vec<u32>> {
+    if N < SUPPORT_MIN_VARIABLES {
+        return None;
+    }
+    positions_by_support_keys(monomials, order, SUPPORT_MAX_MEAN)
+}
+
+/// The largest mean number of nonzero exponents a monomial at which
+/// [`positions_descending_by_support`] serves (`docs/research/2262-support-term-sort.md` §3).
+pub(crate) const SUPPORT_MAX_MEAN: usize = 4;
+
+/// [`positions_descending_by_support`] at any width, giving up once the keys hold more than
+/// `max_mean` words a monomial.
+fn positions_by_support_keys<const N: usize>(
+    monomials: &[&Monomial<N>],
+    order: MonomialOrder,
+    max_mean: usize,
+) -> Option<Vec<u32>> {
+    // Words are laid out so that one lexicographic comparison of two word lists decides a tie.
+    // Grevlex: variables descending, and the smaller list is the larger monomial (a nonzero
+    // exponent, or a larger one, in the last variable that differs loses). Graded lex: variables
+    // ascending with the variable complemented, and the larger list is the larger monomial.
+    let reverse = match order {
+        MonomialOrder::GradedReverseLexicographic => true,
+        MonomialOrder::GradedLexicographic => false,
+        _ => return None,
+    };
+    assert!(
+        u32::try_from(monomials.len()).is_ok(),
+        "too many terms to sort"
+    );
+    let budget = monomials.len().saturating_mul(max_mean);
+    let mut words: Vec<u64> = Vec::new();
+    let mut keys: Vec<(u64, u32, u32, u32)> = Vec::with_capacity(monomials.len());
+    for (position, monomial) in monomials.iter().enumerate() {
+        let start = words.len();
+        let mut degree = 0u64;
+        let exponents = monomial.exponents();
+        if reverse {
+            for (variable, &exponent) in exponents.iter().enumerate().rev() {
+                if exponent != 0 {
+                    degree += u64::from(exponent);
+                    words.push((variable as u64) << 32 | u64::from(exponent));
+                }
+            }
+        } else {
+            for (variable, &exponent) in exponents.iter().enumerate() {
+                if exponent != 0 {
+                    degree += u64::from(exponent);
+                    words.push(u64::from(u32::MAX - variable as u32) << 32 | u64::from(exponent));
+                }
+            }
+        }
+        if words.len() > budget {
+            return None;
+        }
+        let start = u32::try_from(start).expect("too many nonzero exponents to sort");
+        let len = words.len() as u32 - start;
+        keys.push((degree, start, len, position as u32));
+    }
+    assert!(
+        u32::try_from(words.len()).is_ok(),
+        "too many nonzero exponents to sort"
+    );
+    let list = |start: u32, len: u32| &words[start as usize..(start + len) as usize];
+    keys.sort_unstable_by(|&(da, sa, la, _), &(db, sb, lb, _)| {
+        db.cmp(&da).then_with(|| {
+            if reverse {
+                list(sa, la).cmp(list(sb, lb))
+            } else {
+                list(sb, lb).cmp(list(sa, la))
+            }
+        })
+    });
+    Some(keys.into_iter().map(|key| key.3).collect())
+}
+
 /// Sorts `(index, value)` pairs by index. The indices must be distinct.
 pub(crate) fn sort_entries<I: Copy + Ord, T>(entries: &mut [(I, T)]) {
     entries.sort_unstable_by_key(|entry| entry.0);
@@ -316,6 +406,69 @@ mod tests {
             check::<3>(&mut rng, order);
             check::<40>(&mut rng, order);
         }
+    }
+
+    /// #2262: the support-keyed order is the comparator sort's order at 32, 40 and 300 variables
+    /// under both graded orders, with low degrees so ties decide, and it declines lex and a
+    /// narrower ring.
+    #[test]
+    fn test_the_support_order_matches_the_comparator_sort() {
+        fn check<const N: usize>(rng: &mut StdRng, order: MonomialOrder) {
+            for len in [0, 1, 2, 3, 17, 64, 500] {
+                let mut monomials: Vec<Monomial<N>> = (0..len)
+                    .map(|_| {
+                        let mut exponents = [0u32; N];
+                        for _ in 0..rng.gen_range(0..4) {
+                            exponents[rng.gen_range(0..N)] += rng.gen_range(1..3);
+                        }
+                        Monomial::new(&exponents)
+                    })
+                    .collect();
+                let mut seen = std::collections::HashSet::new();
+                monomials.retain(|m| seen.insert(*m));
+                let mut expected = monomials.clone();
+                sort_monomials_descending(&mut expected, order);
+                let references: Vec<&Monomial<N>> = monomials.iter().collect();
+                let positions = positions_descending_by_support(&references, order)
+                    .expect("a graded order in a wide ring");
+                let sorted: Vec<Monomial<N>> =
+                    positions.iter().map(|&p| monomials[p as usize]).collect();
+                assert_eq!(
+                    sorted,
+                    expected,
+                    "{N} variables, {len} terms, {}",
+                    order.name()
+                );
+            }
+        }
+        let mut rng = StdRng::seed_from_u64(2262);
+        for order in [
+            MonomialOrder::GradedLexicographic,
+            MonomialOrder::GradedReverseLexicographic,
+        ] {
+            check::<32>(&mut rng, order);
+            check::<40>(&mut rng, order);
+            check::<300>(&mut rng, order);
+        }
+        let one = Monomial::<40>::new(&[1; 40]);
+        assert!(positions_descending_by_support(&[&one], MonomialOrder::Lexicographic).is_none());
+        // Dense supports: past the mean the keys are declined.
+        let dense: Vec<Monomial<40>> = (0..9u32)
+            .map(|i| {
+                let mut exponents = [0u32; 40];
+                exponents[..5].fill(1 + i);
+                Monomial::new(&exponents)
+            })
+            .collect();
+        let dense: Vec<&Monomial<40>> = dense.iter().collect();
+        assert!(
+            positions_descending_by_support(&dense, MonomialOrder::GradedLexicographic).is_none()
+        );
+        let narrow = Monomial::<31>::new(&[1; 31]);
+        assert!(
+            positions_descending_by_support(&[&narrow], MonomialOrder::GradedLexicographic)
+                .is_none()
+        );
     }
 
     /// #1941: below the width gate the keyed sort still orders terms as the comparator sort
