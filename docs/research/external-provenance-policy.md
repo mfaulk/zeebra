@@ -62,7 +62,7 @@ actually is, which is only sometimes a root licence file.
 | Groebner.jl | `sumiya11/Groebner.jl` | `751c90b0` | **GPL-2.0** (header says "GNU GPL v2", no "or later"); **adapted from msolve** | `src/Groebner.jl:1`, `:8-15`; `LICENSE` (GPL-2 verbatim) | algorithmic reference only |
 | `gb` | `ederc/gb` | `002c79c0` | **GPL-2.0-or-later** | `src/f4.c:4-6`; `COPYING` (GPL-2 verbatim) | algorithmic reference only |
 | GBLA | `ederc/gbla` | `2f8ebcf5` | **LGPL-2.1-or-later** | `src/elimination.c:3-7`; `COPYING` (LGPL-2.1 verbatim) | linking only |
-| OpenF4 | `nauotit/openf4` | `7155c6ec` | **GPL-3.0-or-later** | `openf4/include/ideal.h:6-8`; `COPYING` (GPL-3 verbatim) | algorithmic reference only |
+| OpenF4 | `nauotit/openf4` | `7155c6ec` | **GPL-3.0-or-later** | `openf4/include/ideal.h:6-8`; `COPYING` (GPL-3 verbatim) | algorithmic reference only; run as a subprocess (#2006) |
 | CoCoALib | `cocoa-official/CoCoALib` | `fba1ece3` | **GPL-3.0-or-later** for `src/` and `include/`; GNU FDL for `doc/`; `examples/` **UNCLEAR** (§3.4) | `README.md:29-36`; `COPYRIGHT-full-text` (GPL-3 verbatim); `examples/ex-00-intro.C:1-3` | algorithmic reference only (`examples/`: see §12) |
 | M4RI | `malb/m4ri` | `397a70fc` | **GPL-2.0-or-later** ("version 2 or higher") | `m4ri/brilliantrussian.c:8-9`; `COPYING` (GPL-2 verbatim) | algorithmic reference only |
 | M4RIE | `malb/m4rie` | `78e88d13` | **GPL-2.0-or-later** ("version 2 or higher") | `src/ple.c:7-8`; `COPYING` (GPL-2 verbatim) | algorithmic reference only |

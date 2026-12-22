@@ -413,6 +413,9 @@ impl OpenF4Solver {
     ) -> Result<Self, RunFailure> {
         let work_dir = work_dir.into();
         std::fs::create_dir_all(&work_dir)?;
+        // The driver runs with the scratch directory as its working directory, so the paths it
+        // is handed must not be relative to the caller's.
+        let work_dir = std::fs::canonicalize(&work_dir)?;
         Ok(Self {
             binary: binary.into(),
             work_dir,
