@@ -118,6 +118,10 @@ pub(super) struct Claim<'a, const N: usize, F> {
     /// #1641: a claim is [`Self::band_rows`] adjacent targets, swept in one band in each pass
     /// ([`band`]). The block must reduce in a lane that bands.
     pub(super) band: bool,
+    /// #2242: under `band` and `promote`, the cascade pass takes one row to a claim and only
+    /// phase A bands. For a batch with two candidate reducer rows of one signature, where a band
+    /// would announce out of rank order.
+    pub(super) one_row_pass: bool,
     /// #2250: the targets in a band claim, 4 or 8 ([`super::SignatureTuning::band_width`]).
     pub(super) band_rows: usize,
     /// #2156: the serial pass's promotion test (#961). With it, an element's promoted row joins
