@@ -1,12 +1,13 @@
 # msolve `-l 42` at 2³¹ − 1 returns a smaller ideal's basis where `rand()` is Park–Miller (#1593)
 
 **Verdict:** adopted — `-l 42` is verified on the bench host's glibc build; the panel and
-`MsolveSolver` refuse it at 2³¹ − 1 on Park–Miller hosts
+`MsolveSolver` refuse it at 2³¹ − 1 on Park–Miller hosts; msolve 0.12.0 has the same defect (§9)
 
 **Measured at:** not a measurement. This note holds no time and no memory figure. Every count
 below is deterministic. §1–§6 were taken at `7253659f` on a macOS 15.7 arm64 laptop, with msolve
 0.11.0 (Homebrew), msolve `master` at `38cb9552` built there, and Singular 4.4.1; §7 at `bffdecae`
-on the bench host.
+on the bench host; §9 on the bench host from `7249f332`, with msolve 0.12.0 (tag `v0.12.0`,
+binary `dd49faeb…`).
 **Issue:** #1593, laptop stage (items 1, 2, 4 and 5). Found by #1351's smoke
 ([`small-prime-panel.md`](small-prime-panel.md) §7).
 **Scripts:** [`research/1593-msolve-l42-m31/`](../../research/1593-msolve-l42-m31/README.md).
@@ -232,3 +233,37 @@ there need a second look, digest agreement or not. The smoke rows are what
 > A generator private to msolve, or multipliers that are not a fixed function of consecutive
 > `rand()` outputs modulo the field's own prime, would remove it. The saturation code's kernel
 > test (`la_ff_32.c:190`) and the FGLM vectors (`fglm_core.c`) use the same expression.
+
+## 9. msolve 0.12.0: the defect is still there (#2256)
+
+0.12.0 rewrote the linear algebra and made the signature-based F4 the default, so the question
+was asked again of the pinned 0.12.0 binary (`tools/external/provision.sh`, tag `v0.12.0`, commit
+`ee8e27aa…`, binary `dd49faeb…`, built with `-O2 -march=native`). The bench host's `rand()` is
+glibc's, so the Park–Miller generator was interposed: `parkmiller.c` is `rand()` and `srand()` as
+macOS ships them, loaded with `LD_PRELOAD`. The shim was checked first against 0.11.0, where it
+reproduces §1's wrong answer on the reproducer.
+
+| Run on `reproducer.ms` at 2³¹ − 1 | 0.12.0 output |
+|---|---|
+| `-l 2`, either `rand()` | `[z − 1, y − 1, x² + 1]`, the ideal |
+| `-l 42`, glibc `rand()` | the same |
+| `-l 42`, Park–Miller, 1 and 16 threads | `[y + 16807·z + 2147466839, x² + 1]`, a curve |
+| `-l 42`, Park–Miller, `--signature-f4 0` | the same curve |
+| `-l 44`, `-l 45`, `-l 46`, Park–Miller | the ideal |
+| `-l 42`, Park–Miller, at 2147483629 | the ideal |
+
+The cause is where §3 put it. `probabilistic_sparse_dense_echelon_form` (`src/neogb/la_ff_common.c`
+in 0.12.0) still draws each multiplier as `rand() % fc`; the 15-bit mask that 0.12.0 introduces
+(`LA_RANDOM_MULTIPLIER`) is applied on the `-l 44` path only. The signature engine does not avoid
+it, because `-l 42` selects the same routine under either.
+
+**Decision:** the refusal in `MsolveSolver::run` and in `panel.py` stays as it is, and §8's report
+for upstream holds for 0.12.0 with the file name changed. `study.py`'s round counter reads
+0.11.0's `-v 2` table and finds no rounds in 0.12.0's; its basis comparison is unaffected.
+
+```sh
+D=research/1593-msolve-l42-m31; MS=~/.local/opt/zeebra-ext/bin/msolve-0.12.0
+cc -shared -fPIC -o /tmp/parkmiller.so $D/parkmiller.c
+LD_PRELOAD=/tmp/parkmiller.so $MS -f $D/reproducer.ms -g 2 -l 42 -o /dev/stdout   # the curve
+LD_PRELOAD=/tmp/parkmiller.so $MS -f $D/reproducer.ms -g 2 -l 2 -o /dev/stdout    # the ideal
+```

@@ -236,7 +236,7 @@ These drive cross-engine comparisons; see
 | `competitive` | Renders the competitive board's Markdown from accumulated history. |
 | `competitive_sweep` | Runs the measured and exploratory sweeps that feed the board. |
 | `zeebra_driver` | Fresh-process Zeebra for `tools/external/comparand-scaling.py`. |
-| `comparand_arm` | grobx or msolve on one campaign record under a tier's wall, ceiling and worker count, with a typed outcome (`tools/campaign_manifest.py comparand-arms`). |
+| `comparand_arm` | grobx, msolve or msolve's F4-only arm on one campaign record under a tier's wall, ceiling and worker count, with a typed outcome (`tools/campaign_manifest.py comparand-arms`). |
 | `groebner_comparison` | Zeebra rows for the Gröbner-basis board, with checked basis artifacts. |
 | `grobx_comparison` | The same, against grobx. |
 | `sylvester_comparison` | The same, for Sylvester resultant systems. |

@@ -8,6 +8,7 @@ Nothing here is a measurement: every output is an answer, a count or a yes/no.
 | `reproducer.ms` | three generators at 2³¹ − 1 whose `-l 42` answer is a curve where the ideal is two points |
 | `randseq.c` | whether this libc's `rand()` is r′ = 16807·r mod 2³¹ − 1, over 100,000 draws and two seeds |
 | `goodrand.c` | a `rand()` that is not that generator, to interpose under an unmodified msolve |
+| `parkmiller.c` | the opposite: a `rand()` that is that generator, to reproduce the defect on a glibc host (note §9, msolve 0.12.0) |
 | `study.py` | `rows`: `-l 42` and `-l 44` against `-l 2` per input, with Singular's reading of `-l 42`'s output; `primes`: the same comparison across characteristics |
 | `exposure.py` | every committed `msolve-prob-42` answer digest against the other arms' on the same row |
 

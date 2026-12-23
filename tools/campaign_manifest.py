@@ -27,7 +27,8 @@ session on `--cpus` that leaves the parked CPUs to every other process: the 56-w
 
 `comparand-arms` (#1907) writes the manifest of the comparands' attempts at the same rungs: each
 of grobx and msolve through `examples/comparand_arm`, under the tier's wall and memory ceiling, at
-the worker count stated for it (M43 plan §5 and §6).
+the worker count stated for it (M43 plan §5 and §6). `msolve-f4=N` is msolve with
+`--signature-f4 0`, its plain F4 beside its default engine (#2256).
 
 `selected-384` (#1729) is not a row's tier: it is one re-attempt of a rung that stopped on
 `selected`'s 256 GiB ceiling alone, and its records are labelled with its own name.
@@ -85,7 +86,8 @@ RUNNER_TASKS = {'T-GB': 'gb', 'T-GB-conv': 'lex', 'T-PT1': 'point'}
 # The bench host's CCDs 1 to 4: 32 workers on whole CCDs, CCD 0 left to the system.
 FORCED_CPUS = '8-39'
 # #1907: the comparands a tier arm runs, and the binary each is looked up as when none is named.
-COMPARANDS = {'grobx': 'grobx-driver', 'msolve': 'msolve'}
+# `msolve-f4` is msolve 0.12.0 with `--signature-f4 0`: its plain F4, apart from its default engine.
+COMPARANDS = {'grobx': 'grobx-driver', 'msolve': 'msolve', 'msolve-f4': 'msolve'}
 
 
 def field_equation(equation, p):
@@ -522,7 +524,8 @@ def main():
                             help="a bench-job manifest of the comparands' attempts under a tier (#1907)")
     others.add_argument('--row', action='append', required=True, help='a T-GB row id; repeat for more')
     others.add_argument('--comparand', action='append', required=True, type=_comparand,
-                        help='NAME=WORKERS, grobx or msolve at its worker count; repeat for both')
+                        help='NAME=WORKERS, grobx, msolve or msolve-f4 (msolve --signature-f4 0) at '
+                             'its worker count; repeat for more')
     for flag in ('--runner', '--commit', '--inputs', '--agent'):
         others.add_argument(flag, required=True)
     others.add_argument('--issue', type=int, required=True)
@@ -544,7 +547,8 @@ def main():
             job = comparand_job(json.loads(MANIFEST.read_text()), args.row, Path(args.runner).resolve(),
                                 args.commit, Path(args.inputs).resolve(), args.agent, args.issue,
                                 args.budget_s, dict(args.comparand), args.tier,
-                                dict(grobx=args.grobx, msolve=args.msolve), args.workers_reason, args.bin,
+                                {'grobx': args.grobx, 'msolve': args.msolve, 'msolve-f4': args.msolve},
+                                args.workers_reason, args.bin,
                                 args.gamba, args.air, args.cpus, args.output_grace_s)
         except (ValueError, OSError) as e:
             print(f'campaign_manifest comparand-arms: {e}', file=sys.stderr)

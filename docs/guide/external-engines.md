@@ -148,6 +148,20 @@ tools/external/provision.sh          # ~5 min cold, 0.2 s warm; no root needed
 tools/external/smoke/smoke.sh        # all four on one system; non-zero exit on disagreement
 ```
 
+msolve is pinned at **0.12.0** (tag `v0.12.0`, #2256), built with `CFLAGS="-O2 -march=native"` so
+that its AVX2 or AVX-512 kernels are compiled in; `configure` adds neither flag by itself. Each
+version has its own prefix and build record, and `bin/msolve` is a link to the pin:
+
+```sh
+tools/external/provision.sh msolve                               # the msolve step alone
+ZEEBRA_EXT_MSOLVE_VERSION=0.11.0 tools/external/provision.sh msolve   # the previous pin, beside it
+cat "$ZEEBRA_EXT_PREFIX/bin/msolve-0.12.0.build"                 # commit, archive hash, CFLAGS, kernels
+```
+
+`$ZEEBRA_EXT_PREFIX/bin/msolve-<version>` is the binary to name when a read must not move with
+the pin. The 0.12.0 source is GitHub's unconfigured archive, so the script also builds pinned
+autoconf, automake and libtool into the prefix; `ZEEBRA_EXT_MSOLVE_CFLAGS` overrides the flags.
+
 The same prefix's FLINT 3.6.0 (built for msolve) is also a **univariate-factoring comparand**
 (#784): `tools/external/provision-flint-factor.sh` builds a small C driver against it,
 `tools/external/smoke/flint-factor.sh` checks two hand-verified factorizations, and
@@ -186,7 +200,7 @@ Nothing is linked and nothing is vendored: every one of them is run as a **separ
 which is what makes a GPL engine usable from an MIT crate at all. The rules are
 `docs/research/external-provenance-policy.md`; what got installed, how to invoke each tool for a
 basis, for an eliminant and for solutions, what each one means by "degrevlex", the prime-field
-ceilings (msolve and Singular both stop at 2^31 − 1), and the smoke-test agreement are in
+ceilings (Singular stops at 2^31 − 1; msolve's basis runs below 2^62), and the smoke-test agreement are in
 `docs/research/external-comparands.md`.
 
 Each engine is driven through one trait, `grobner::external::ExternalSolver`, behind the
@@ -199,8 +213,8 @@ The eliminant is served as the *projection* it is — `I ∩ k[x_n]` is generate
 a reduced lex basis involving no other variable — so it adds no algorithm; it was previously refused
 alongside the solution tasks under a reason that was true for them and false for it, which left the
 one task with two external engines and no in-crate operand (#465). Note the field that comparison
-lives at: msolve's eliminant bound is below 2^31 − 1, so use the corpus's `GF(32003)` or
-`GF(2^30 + 3)` identity rather than the reference prime.
+lives at: msolve's eliminant bound, 1515531528, is below 2^31 − 1, so use the corpus's `GF(32003)`
+or `GF(2^30 + 3)` identity rather than the reference prime.
 `msolve::tests::test_a_real_msolve_and_zeebra_return_the_same_eliminant` compares the two
 engines' eliminants as **polynomials** rather than as text.
 
@@ -245,7 +259,9 @@ let instance = Instance::new(
 
 // Capability is answered without running anything, and a `no` is never a timing.
 assert!(solver.supports(&instance, Task::ReducedGrobnerBasis).is_supported());
-// msolve has no lex order at all, so a lex basis is a capability gap rather than a slow row.
+// Since 0.12.0 msolve converts to lex with `-x 2`, so the conversion task is served below 2^31.
+assert!(solver.supports(&instance, Task::LexBasisByConversion).is_supported());
+// `LexBasis` asks for an instance stated in lex order, and this one is degrevlex.
 assert!(!solver.supports(&instance, Task::LexBasis).is_supported());
 
 // An absent binary is reported, never fatal — so a sweep continues past it.
@@ -283,42 +299,67 @@ is **not** skipped. `From<std::io::Error>` lands on `Harness` because an adapter
 classified by reading it. `SpawnError::Harness` and `OracleError::Harness` are the same
 distinction one layer down — the supervisor and the Singular oracle never speak for the tool.
 
-Two msolve-specific facts the adapter encodes as named constants, because both are capability
-bounds rather than slow paths and both are narrower than they look:
+What msolve 0.12.0 takes, read off the pinned binary and not off its release notes (#2256). Each
+bound is a named constant in `grobner::external::msolve`, and
+`msolve::tests::test_a_real_msolve_states_the_bounds_the_adapter_declares` runs the binary on both
+sides of every one:
 
-* `msolve::MAX_CHARACTERISTIC` is `2^31` — a basis works for any `p` below it.
-* `msolve::MAX_CHARACTERISTIC_ELIMINANT` is `1515531529`. msolve's sparse-FGLM refuses primes at
-  or above `1518500213` and its genericity handler then retries **without bound** rather than
-  failing, so the eliminant task is refused instead of being allowed to burn a wall limit; the
-  constant is the tighter *documented-safe* accumulation bound rather than msolve's own guard,
-  because primes between the two run with no accumulation guarantee. `Mersenne31` and
-  `Zp2147483647` are both above it.
+| Field | `-g 2`, degrevlex basis | `-x 2`, lex basis | default mode, eliminant |
+|---|---|---|---|
+| GF(2) | yes | yes | yes, written as a lex basis |
+| prime, 3 ≤ p < 2^15 | yes | yes | yes, written as a lex basis |
+| prime, 2^15 ≤ p < 1515531528 | yes | yes | yes, a rational parametrization |
+| prime, 1515531528 ≤ p < 2^31 | yes | yes | exit 1, `Prime <p> is too large.` |
+| prime, 2^31 ≤ p < 2^62 | yes | exit 255 | exit 255 |
+| p ≥ 2^62 | exit 1 | exit 1 | exit 1 |
+| GF(16), GF(256) (`2^4`, `2^8` on line 2) | yes | exit 255 | exit 255 |
+| boolean ring (`boolean` on line 2) | yes | exit 255 | exit 255 |
 
-msolve also has **three** failure modes that exit 0. On a staircase that is not generic enough it
-permutes the variables and appends a new one carrying a random linear form, then writes a
-well-formed parametrization of the ideal it substituted — so the adapter compares the output's
-variable list against the instance's on every run. Its sparse-FGLM refuses a too-large prime and
-then retries forever rather than failing. And a generator naming a variable that is not on line 1
-has that factor **silently dropped**, so `supports()` checks every identifier in every generator
-against the declared order before anything runs.
+* `msolve::MAX_CHARACTERISTIC` is `2^62`. A basis is returned at 2147483659, 4294967311 and
+  2^62 − 57 and agrees with Zeebra's there; `2^62` on line 2 exits 1 with
+  `characteristic must be < 2^62`. It was `2^31` under 0.11.0.
+* `msolve::MAX_CHARACTERISTIC_LEX` is `2^31`: `-x 2` returns the reduced lex basis by FGLM, and
+  serves `Task::LexBasis` and `Task::LexBasisByConversion`. Unlike the default mode it also runs
+  from 1515531528 up to 2^31.
+* `msolve::MAX_CHARACTERISTIC_ELIMINANT` is `1515531528` and `MIN_CHARACTERISTIC_ELIMINANT` is
+  `2`. At or above the bound 0.12.0 stops with an error; 0.11.0 guarded at `1518500213` and then
+  retried without bound. Below 2^15 the default mode writes the reduced lex basis inside the
+  parametrization's envelope, which the adapter reads the eliminant from; 0.11.0 looped at GF(2).
+* msolve's GF(16), GF(256) and boolean-ring modes exist but the adapter still answers an
+  extension field `Unsupported::ExtensionField`: its moduli and coefficient syntax need a
+  translation that is not written (#2259). Any other `q^k` is `Bad file format`.
 
-That last one is also why msolve is safe at ten or more variables, where `x1` is a prefix of `x10`:
-it matches factor names with a full `strcmp` rather than greedily, verified by handing it 53
-distinct degree-2 monomials over `x1..x14` and getting the same set back. Cross-engine agreement
-cannot catch a tokenizer bug — every engine is handed the same bytes, so all of them agree on the
-same wrong ideal — which is why that check is against the input rather than against another tool.
+msolve has **two** failure modes that exit 0, and one it lost. On a staircase that is not generic
+enough it permutes the variables and appends a new one carrying a random linear form, then writes
+a well-formed parametrization of the ideal it substituted — so the adapter compares the output's
+variable list against the instance's on every run. A composite on line 2 (`4`, `15`) is computed
+over that ring with no warning. A generator naming a variable that is not on line 1 is now refused
+(`Error when parsing term`, exit 1), where 0.11.0 **silently dropped** the factor; `supports()`
+still checks every identifier in every generator against the declared order before anything runs.
+0.12.0 also refuses a variable repeated inside one term (`x*x`), so write `x^2`.
 
-All three, the mapping from msolve's F4 stage names onto Zeebra's, and what of its design is worth
-reimplementing are in `docs/research/msolve-implementation.md`.
+msolve is safe at ten or more variables, where `x1` is a prefix of `x10`: it matches factor names
+with a full `strcmp` rather than greedily, verified by handing it 53 distinct degree-2 monomials
+over `x1..x14` and getting the same set back. Cross-engine agreement cannot catch a tokenizer
+bug — every engine is handed the same bytes, so all of them agree on the same wrong ideal — which
+is why that check is against the input rather than against another tool.
 
-**`-l 42` at 2³¹ − 1 depends on the host's `rand()` (#1593).** msolve draws `-l 42`'s multipliers
-as `rand() % p`; where `rand()` is the Park–Miller generator (macOS, BSD) and p = 2³¹ − 1, the
-output generates a strictly smaller ideal. `MsolveSolver::run` probes the C library's `rand()` once
-and returns `Unsupported` for a `-l 42` tool cap (any getopt spelling, last `-l` wins) at 2³¹ − 1
-on such a host; a host it cannot probe counts as Park–Miller. On the bench host (glibc 2.43,
-msolve 0.11.0, binary `557470de…`) `-l 42` is verified: the recurrence holds on 0 of 100,000 draws
-and `-l 42` returns `-l 2`'s basis on the reproducer, Katsura-5, Eco-6 and dense MQ-6
-([`msolve-l42-mersenne31.md`](../research/msolve-l42-mersenne31.md) §7). The campaign arm
+0.12.0's default Gröbner engine is its **signature-based F4**; `--signature-f4 0` selects the
+classical F4 that 0.11.0 ran, and both return the same `-g 2` bytes. With `-v 1` the log now ends
+with `msolve computation time`, `msolve output time` and `msolve overall time`, which the adapter
+records as stages, so a long basis's printing can be told from its computation.
+
+The mapping from msolve's F4 stage names onto Zeebra's, and what of its design is worth
+reimplementing, are in `docs/research/msolve-implementation.md`, which describes the 0.11.0 tree.
+
+**`-l 42` at 2³¹ − 1 depends on the host's `rand()` (#1593), in 0.12.0 as in 0.11.0.** msolve draws
+`-l 42`'s multipliers as `rand() % p`; where `rand()` is the Park–Miller generator (macOS, BSD) and
+p = 2³¹ − 1, the output generates a strictly smaller ideal. `MsolveSolver::run` probes the C
+library's `rand()` once and returns `Unsupported` for a `-l 42` tool cap (any getopt spelling, last
+`-l` wins) at 2³¹ − 1 on such a host; a host it cannot probe counts as Park–Miller. On the bench
+host's glibc `-l 42` returns `-l 2`'s basis, and 0.12.0 run there under an interposed Park–Miller
+`rand()` returns the wrong basis again, so the refusal stays
+([`msolve-l42-mersenne31.md`](../research/msolve-l42-mersenne31.md) §7, §9). The campaign arm
 (`tier_arm`, `examples/comparand_arm`) runs exact `-l 2` regardless, and `-l 44` is unaffected
 everywhere. `research/1351-small-prime-panel/panel.py` applies the same rule to its arms.
 
@@ -474,7 +515,8 @@ verified on Singular 4.4.1 and M4GB `01860a52`
 Every other defining polynomial is refused by name with `Unsupported::Representation`. That
 includes AES's `t^8+t^4+t^3+t+1` (`0x11B`, `Gf256`): a basis compared across two moduli disagrees
 for no mathematical reason. Other extensions stay `Unsupported::ExtensionField`. msolve keeps
-refusing every extension, since given `16` it computes over ℤ/16 without a warning.
+refusing every extension: given `16` it computes over ℤ/16 without a warning, and its own `2^4`
+and `2^8` fields use other moduli (`t^8+t^4+t^3+t+1` at GF(256)) and hexadecimal coefficients.
 
 An instance writes each coefficient as the decimal of its bit pattern. M4GB reads that format,
 so its input passes through unchanged. Singular gets each coefficient as a polynomial in `a`
@@ -666,9 +708,10 @@ which needs no patched build. It is a measurement instrument on no build path, a
 randomized linear algebra (4.89x, declined by policy), interreduction done by division rather than
 by one Macaulay matrix (5.03x), and a per-operation representation constant (14.0x).
 
-`tools/external/msolve-count.py` is the msolve counterpart. It copies the provisioned msolve 0.11.0
-source and adds per-phase pivot-application and coefficient-product counters to the exact sparse
-linear algebra. It then builds a private counting copy that is never installed or linked.
+`tools/external/msolve-count.py` is the msolve counterpart; it takes the 0.11.0 tree, which
+`provision.sh` keeps beside the pin, and since #2257 the 0.12.0 tree. For the figures below it
+copied the provisioned msolve 0.11.0 source and added per-phase pivot-application and
+coefficient-product counters to the exact sparse linear algebra. It then builds a private counting copy that is never installed or linked.
 `examples/msolve_gap.rs` records Zeebra's per-batch matrix shapes and writes msolve's input for the
 same digest. [`docs/research/msolve-gap.md`](../research/msolve-gap.md) is what they produced:
 on `mq-random-10`, elimination is about 20x behind, split into 4.14x more coefficient products
@@ -739,7 +782,8 @@ neither flag could have been decided without the other.
 
 ## A comparand's attempt under a campaign tier (`T-GB`)
 
-`examples/comparand_arm` (#1907) runs grobx or msolve on one campaign record under a tier's wall
+`examples/comparand_arm` (#1907) runs grobx, msolve or msolve's F4-only arm (`msolve-f4`, which
+adds `--signature-f4 0`, #2256) on one campaign record under a tier's wall
 and memory ceiling at a stated worker count, and prints one `comparand-arm-v3` line whose
 `outcome` is `completed`, `timeout`, `output-unfinished`, `memory`, `refused` or `error`. The
 tier's wall bounds the comparand's solve, and a solve that returned inside it gets a declared
@@ -762,7 +806,7 @@ first base-field point the row's verifier accepts, on M41 §1's clock, and write
 
 | Arm | Returns | Runs at | Mode |
 |---|---|---|---|
-| msolve 0.11.0 | a rational parametrization, x_i = −v_i(t)/d(t) over an eliminant w(t) | p < 1,515,531,529 (its basis alone runs below 2³¹) | default output, `-l 2 -t W -v 2` |
+| msolve 0.12.0 | a rational parametrization, x_i = −v_i(t)/d(t) over an eliminant w(t); below 2¹⁵ the reduced lex basis | p < 1,515,531,528 (its basis alone runs below 2⁶²) | default output, `-l 2 -t W -v 2` |
 | grobx 0.202.1 | the reduced lex basis | p < 2⁶⁴ | `order: lex`, `mode: raw`, `exact_reduction: true`: grevlex F4, then FGLM up to D = 65,535 and F4 in lex above |
 | Zeebra | one point | every prime | `m34_matrix --task point --stages` with the tier's admission flags |
 

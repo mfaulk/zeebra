@@ -440,7 +440,7 @@ fn compiled_dimensions(characteristic: u64) -> &'static [usize] {
         // The same list at every prime the corpus generates these families over
         // (`corpus::GENERATED_CHARACTERISTICS`). None of them is optional for the **eliminant**,
         // and the reference prime is the one that does not serve it: msolve's bound on that task
-        // is `1515531529`, so a Zeebra-against-msolve eliminant comparison exists only below it.
+        // is `1515531528`, so a Zeebra-against-msolve eliminant comparison exists only below it.
         // Compiling the reference prime alone left the one task with two external engines still
         // unable to produce a Zeebra operand — the #465 defect from the other direction.
         //
