@@ -197,7 +197,7 @@
    "sha256": "2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa",
    "library": "grobx",
    "library_version": "0.202.1",
-   "configuration": "lex, exact reduction",
+   "configuration": "lex-exact-reduction",
    "workers": [
     8
    ],
@@ -218,7 +218,7 @@
    "sha256": "2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa",
    "library": "grobx",
    "library_version": "0.202.1",
-   "configuration": "lex, exact reduction",
+   "configuration": "lex-exact-reduction",
    "workers": [
     32
    ],

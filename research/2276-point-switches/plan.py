@@ -225,7 +225,7 @@ def grobx_arm(job, workers):
     exact reduction, one arm a worker count because the request states its threads."""
     arm = dict(name=f'grobx-lex-w{workers}', commit='0ac297af76c594162e0de80578be9a84e0d3d795',
                binary=stored(GROBX, 'grobx'), sha256=GROBX, library='grobx', library_version='0.202.1',
-               configuration='lex, exact reduction', workers=[workers],
+               configuration='lex-exact-reduction', workers=[workers],
                build=dict(profile='release', flags='thin LTO, codegen-units 16, -C target-cpu=x86-64-v3',
                           recipe=GROBX_PIN, comparand=GROBX_PIN),
                argv=['{inputs[grobx_lex_t' + str(workers) + ']}'])

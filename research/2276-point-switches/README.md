@@ -46,13 +46,13 @@ The AIR rows also carry grobx's lex request at 8 and 32 threads (`research/1804-
 `plan.py --list` prints this. The estimate is child wall; a job's aggregate budget is its estimate
 plus one attempt's cap, which the journal charges ahead.
 
-| Job | Rows, workers | Arms | Reps | Estimate |
-|---|---|---|--:|--:|
-| `air` | AIR heights 1 and 2; 8 and 32 | `z0`, `complete`, `orchestrated`, `orchestrated-unprojected`, `projected`, `grobx-lex-w8`/`-w32` | 9 | 1,500 s |
-| `controls` | the six control rows; 8 and 32 | `z0`, `complete`, `orchestrated`, `orchestrated-unprojected`, `projected` | 9 | 1,100 s |
-| `d16807` | D = 16,807; 16 and 32 | `off`, `p3p4` at both; `z0`, `p3`, `p3p4-ww32` at 32 | 3 | 6,700 s |
-| `d2401` | D = 2,401; 16 and 32 | `z0`, `off`, `p3`, `p4`, `p3p4` | 9 | 450 s |
-| `k13` | Katsura-13, lex task; 16 and 32 | `z0`, `off`, `p5`, `walk-off`, `walk-p5` | 3 | 1,600 s |
+| Job | Id | Rows, workers | Arms | Reps | Estimate |
+|---|---|---|---|--:|--:|
+| `air` | `585dfc905a3f` | AIR heights 1 and 2; 8 and 32 | `z0`, `complete`, `orchestrated`, `orchestrated-unprojected`, `projected`, `grobx-lex-w8`/`-w32` | 9 | 1,500 s |
+| `controls` | `ed8c29982a9d` | the six control rows; 8 and 32 | `z0`, `complete`, `orchestrated`, `orchestrated-unprojected`, `projected` | 9 | 1,100 s |
+| `d16807` | `e043d40a527f` | D = 16,807; 16 and 32 | `off`, `p3p4` at both; `z0`, `p3`, `p3p4-ww32` at 32 | 3 | 6,700 s |
+| `d2401` | `1faacfb62313` | D = 2,401; 16 and 32 | `z0`, `off`, `p3`, `p4`, `p3p4` | 9 | 450 s |
+| `k13` | `d401827fe7a8` | Katsura-13, lex task; 16 and 32 | `z0`, `off`, `p5`, `walk-off`, `walk-p5` | 3 | 1,600 s |
 
 Total 11,350 s, 3.15 h of the 3.8 h #2276 has (`m45-a-baseline.md` §5), retries included.
 
@@ -100,5 +100,5 @@ Total 11,350 s, 3.15 h of the 3.8 h #2276 has (`m45-a-baseline.md` §5), retries
 python3 research/2276-point-switches/plan.py inputs \
     --bin /buildcache/cargo-target/zeebra-2161/final/bin --work /buildcache/cargo-target/zeebra-2276
 python3 research/2276-point-switches/plan.py air --agent ID > research/2276-point-switches/jobs/air.json
-tools/bench-job submit --unattended research/2276-point-switches/jobs/air.json
+tools/bench-job submit research/2276-point-switches/jobs/air.json   # then, under `bench-reserve.sh reserve 1,2,3,4`: bench-job run <id>
 ```
