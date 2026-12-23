@@ -141,10 +141,16 @@ M43 one, not in place of it. Every M40 to M43 figure stays against `9d23bd71…`
 |---|---|---|---|---|
 | M40 to M43 | this directory at `ddee8418` | `RUSTFLAGS='-C target-cpu=x86-64-v3' cargo build --release --locked` | – | `9d23bd7193018b872bf928b75820413a5d93491a8d0f168f1a88e5135a5dc89f` |
 | #2151 | this directory with `src/main.rs` blob `064ddfa6` (PR #2168) | the same, from a `git archive` in an empty target directory, `CARGO_INCREMENTAL=0` | `c87f85a92818…` | `2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa` |
+| #2163 | this directory with `src/main.rs` blob `e3d24d6a` | the same as #2151's | `4dbd3de38b83…` | `2e6b3ff2e99b916e46954007842a389b11585a54faed573c56c0b05570483865` |
 
 `--version` prints the `build` stamp, which hashes the sources, lock, toolchain, compiler and
 flags. The #2151 binary is kept at `/buildcache/cargo-target/zeebra-2151/comparands/grobx-driver`
-on the bench host. This change installs it over no comparand: `provision-grobx.sh` installs what
+on the bench host, and the #2163 binary at
+`/buildcache/cargo-target/zeebra-2163/comparands/grobx-driver`. #2163's adds `announce_solve`
+(above) and nothing else: without the field its replies are #2151's, and on the two-variable
+record of `tier_arm`'s tests its `basis_reduced_v1` equals the installed driver's. A comparand
+arm whose wall bounds the solve needs it, since an older build killed at the wall is an `error`.
+This change installs it over no comparand: `provision-grobx.sh` installs what
 the tree holds when someone runs it, and #2138 moves the campaign's comparand to it.
 
 Before solving, each original generator is parsed separately by the engine, preserving
