@@ -1,7 +1,10 @@
 // A sorted-element digest, `SHA-256(head ‖ e_0 , e_1 , … ‖ trailer)` with the element texts in
-// byte order, computed without holding every text at once (#2152). The order comes from fixed-width
-// windows of each text: elements whose windows tie are ordered by their next window, recursively,
-// so the scratch is the keys of one level plus two batches of whole texts, never the document.
+// byte order, computed without holding every text at once (#2152). The order comes from windows of
+// each text: elements whose windows tie are ordered by their next window, recursively, so the
+// scratch is the keys of one level plus two batches of whole texts, never the document. A tied
+// group's window is the first level's key bytes shared among its members (#2266): every `render`
+// pays an element's whole setup, so a few elements agreeing for tens of kilobytes must not be
+// walked one fixed window at a time.
 // `render` must be deterministic, and a text cut at a limit must be a prefix of the whole text.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,7 +21,8 @@ pub trait ElementText: Sync {
 #[derive(Clone, Copy, Debug)]
 pub struct Streaming {
     pub threads: usize,
-    /// Bytes of each text one ordering level compares.
+    /// Bytes of each text the first ordering level compares. A tied group of `n` among `count`
+    /// elements compares `window * count / n`, so no level's keys outgrow the first's.
     pub window: usize,
     /// Elements rendered whole at a time; two batches are live while one is hashed.
     pub batch: usize,
@@ -119,7 +123,8 @@ fn sort_from(
         return;
     }
     stats.tie_depth = stats.tie_depth.max(depth);
-    let limit = depth + plan.window;
+    let window = (plan.window.saturating_mul(elements.count()) / indices.len()).max(1);
+    let limit = depth.saturating_add(window);
     // (window bytes, text runs past the window, index): a text that ends inside the window sorts
     // before an equal window that continues, as a proper prefix sorts first.
     let mut keyed: Vec<(Vec<u8>, bool, usize)> = par_map(indices.len(), plan.threads, |k| {
