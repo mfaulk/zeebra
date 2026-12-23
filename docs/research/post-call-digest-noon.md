@@ -4,9 +4,10 @@
 (#2133's default) ordering deep ties through fixed 256-byte windows. A tied group's window now
 scales to the first level's key bytes; time outside the call returns to Z0's (6.7 s BabyBear,
 8.0 s w59) with the streamed digest's lower peak kept.
-**Measured at:** Zeebra `6c8f520a7c83beae5c0bc860536620617d954138` (the fix), against `9b61b171`
-(Z0), `10a9b4c9`, `51a20e26` and `7c194615`; each `--release`. Threadripper PRO 5995WX, no
-reservation, `taskset -c 44`, load average 8–28: dev figures, not timing records.
+**Measured at:** Zeebra `6c8f520a7c83beae5c0bc860536620617d954138` (the fix, tag
+`measured/2266-fix`), against `9b61b171` (Z0), `10a9b4c9`, `51a20e26` and `7c194615`; each
+`--release`. Threadripper PRO 5995WX, no reservation, `taskset -c 44`, load average 8–28: dev
+figures, not timing records.
 **Records:** [`research/2266-noon-digest/`](../../research/2266-noon-digest/README.md).
 **Issue:** #2266 (M45); the default it corrects is #2133's
 ([`post-call-digest-mq16.md`](post-call-digest-mq16.md)).
