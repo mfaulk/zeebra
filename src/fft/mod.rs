@@ -37,7 +37,7 @@ pub mod unstable {
 
     /// The reference radix-2 kernel, `values` in place over the `n` powers in `domain`.
     pub fn transform_reference_unstable<F: crate::FiniteField>(values: &mut [F], domain: &[F]) {
-        super::transform::transform_in_place(values, domain);
+        super::transform::transform_reference(values, domain);
     }
 
     /// The blocked kernel (`examples/ntt_layout.rs`, #1367), with an explicit block and tile, or

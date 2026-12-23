@@ -12,17 +12,37 @@
 //! identity makes `w^{m/2} = -1`, so one twiddle product serves both outputs of a butterfly:
 //! `(n/2) log n` multiplications rather than `n log n`.
 
+use super::blocked::{transform_blocked, Finish, Packed, Plan};
 use crate::FiniteField;
+
+/// The size from which a field with packed butterflies takes the blocked driver. Below it a row
+/// is a few vectors and the driver's twiddle ladder is not worth building.
+const PACKED_FROM: usize = 1 << 7;
 
 /// Transform `values` in place over `domain`, which must be `1, w, w^2, ..., w^{n-1}` for a
 /// primitive `n`th root of unity `w`.
 ///
 /// `values` holds the coefficients on entry and the evaluations `p(w^0), ..., p(w^{n-1})` on exit.
-/// One buffer, no recursion, no allocation: `log n` passes of `n / 2` butterflies each.
 ///
 /// The inverse transform is this same kernel over `domain` with its outputs read at
 /// `(n - k) mod n` and scaled by `1/n`; see [`crate::interpolate`].
+///
+/// This is [`transform_reference`], except that a field whose butterflies are packed
+/// ([`FiniteField::packed_butterflies`]) runs the same butterflies through the blocked driver
+/// from `PACKED_FROM` elements up (#1208). The two leave the same elements.
 pub(crate) fn transform_in_place<F: FiniteField>(values: &mut [F], domain: &[F]) {
+    let n = values.len();
+    if F::packed_butterflies() && n >= PACKED_FROM && n == domain.len() && n.is_power_of_two() {
+        // The driver makes the reference kernel's check of the domain.
+        transform_blocked(values, domain, Plan::new::<F>(n, 1), &Packed, Finish::None);
+        return;
+    }
+    transform_reference(values, domain);
+}
+
+/// The reference kernel, and the differential oracle of every other one. One buffer, no
+/// recursion, no allocation: `log n` passes of `n / 2` butterflies each.
+pub(crate) fn transform_reference<F: FiniteField>(values: &mut [F], domain: &[F]) {
     let n = values.len();
     assert_eq!(
         n,
@@ -93,7 +113,7 @@ fn bit_reverse_permute<F>(values: &mut [F]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{bit_reverse_permute, transform_in_place};
+    use super::{bit_reverse_permute, transform_in_place, transform_reference, PACKED_FROM};
     use crate::{
         fields::{Bls12_381Fr, Bn254Fr, KoalaBear, Mersenne31, PrimeFieldElement64},
         identities::Zero,
@@ -176,6 +196,46 @@ mod tests {
         // Mersenne-31 has two-adicity 1, so this reaches only size 2. That is the point of
         // deriving the bound from the field rather than fixing it.
         check::<Mersenne31>(15);
+    }
+
+    /// The transform every caller reaches equals the reference kernel on both sides of the size
+    /// where a packed field changes route, and a non-primitive domain is rejected on either.
+    #[test]
+    fn test_the_routed_transform_equals_the_reference() {
+        fn check<F: KnownOrder>(seed: u64) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            for log_n in 0..=F::two_adicity().min(13) {
+                let n = 1usize << log_n;
+                let w = F::two_adic_root_of_unity(log_n, &mut rng);
+                let domain = FFTDomain::from_generator(w, n);
+                let input: Vec<F> = (0..n).map(|_| F::random(&mut rng)).collect();
+                let mut expected = input.clone();
+                transform_reference(&mut expected, domain.powers());
+                let mut values = input;
+                transform_in_place(&mut values, domain.powers());
+                assert!(values == expected, "n = {n}");
+            }
+        }
+        check::<KoalaBear>(0x1208);
+        check::<crate::fields::BabyBear>(0x1209);
+        check::<Bn254Fr>(0x120a);
+        assert!(!Bn254Fr::packed_butterflies());
+        assert!(!Mersenne31::packed_butterflies());
+        let neon = cfg!(all(target_arch = "aarch64", target_feature = "neon"));
+        assert_eq!(KoalaBear::packed_butterflies(), neon);
+    }
+
+    /// The packed route rejects a domain that is not the powers of a primitive root, as the
+    /// reference does.
+    #[test]
+    #[should_panic(expected = "primitive")]
+    fn test_the_routed_transform_rejects_a_non_primitive_domain() {
+        let mut rng = StdRng::seed_from_u64(4920);
+        let n = 2 * PACKED_FROM;
+        let w = KoalaBear::two_adic_root_of_unity(n.trailing_zeros() - 1, &mut rng);
+        let domain = FFTDomain::new(crate::powers_of(&w, n));
+        let mut values = vec![KoalaBear::new(1); n];
+        transform_in_place(&mut values, domain.powers());
     }
 
     /// A zero input transforms to zero at every size.
