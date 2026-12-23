@@ -365,6 +365,15 @@ where
     fn butterfly_first_passes(_values: &mut [Self], _quarter: Self) -> bool {
         false
     }
+
+    /// Whether [`Self::butterfly_row`] is packed on this target. The serial transform takes the
+    /// blocked driver with the field's own row where it is (#1208), and the reference kernel
+    /// elsewhere.
+    #[doc(hidden)]
+    #[inline]
+    fn packed_butterflies() -> bool {
+        false
+    }
 }
 
 /// A field element prepared as a repeated multiplier, with up to two words of precomputation.

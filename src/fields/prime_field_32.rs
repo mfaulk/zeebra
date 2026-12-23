@@ -471,6 +471,15 @@ impl<const P: u32> FiniteField for PrimeFieldElement32<P> {
         false
     }
 
+    #[inline]
+    fn packed_butterflies() -> bool {
+        #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+        let packed = packed::serves(P);
+        #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+        let packed = false;
+        packed
+    }
+
     fn word_representation() -> Option<super::WordRepresentation<Self>> {
         // Montgomery representatives are linear under multiplication by a canonical scalar.
         Some(super::WordRepresentation::U32 {

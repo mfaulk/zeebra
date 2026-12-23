@@ -141,7 +141,7 @@ follow-up and not part of this kernel.
 
 1. **AVX2.** Eight lanes behind the same two hooks. The hooks, the kernel type and the tests are
    in place; the x86-64 override is the bench host's stage, since it cannot be run here.
-2. **A caller.** Route the serial power-of-two transform over a field whose hooks are packed
+2. **A caller.** Done since ([`1208-packed-caller.md`](1208-packed-caller.md)). Route the serial power-of-two transform over a field whose hooks are packed
    through the blocked driver, then read `multiply` and `roots` for the 1.3× clause. #1367 left
    the serial default on the reference kernel because the layout alone was within 2–3% over wide
    fields; over 31-bit fields the layout alone is 1.4–1.7× before the packed row.
