@@ -1384,6 +1384,7 @@ its own clocks in the reply:
 | `digest_ns` | the `reduced-basis-v1` digest of the basis (`basis_sha256`) |
 | `digest_peak_rss_bytes` | the high-water mark after the digest; above `call_peak_rss_bytes` only if the digest set a new peak |
 | `digest_scratch_bytes` | under `--digest streamed`, the most key and text bytes the digest held; `null` when resident |
+| `digest_order_renders` | under `--digest streamed`, the partial renders the ordering made, at least one per element (#2266); `null` when resident |
 | `teardown_ns` | the drop of the basis |
 | `post_call_ns` | the wall from the call's return to the reply, the three above included |
 | `peak_rss_bytes`, `main_ns` | the process's peak and wall at the reply |
@@ -1401,6 +1402,14 @@ and took 873 s; streamed set no new peak and took 178 s, with the same `basis_sh
 #2133 with `digest: "resident"`, or with no `digest` field, has a `peak_rss_bytes` that can be
 the digest's; cite `call_peak_rss_bytes` for the solver. The SHA-256 itself is one serial
 stream either way.
+
+A tied group's next window is not 256 bytes but the first level's key bytes shared among the
+group, `256 × elements ÷ group size` (#2266). Every partial render sorts its element's terms
+first, so a fixed window made two elements that agree for 30 kB cost over a hundred renders
+each: on Noon-10 that was 100,258 ordering renders for 10,273 elements and a 16 s digest where
+the resident one took 7 s. With the scaled window the same basis takes 16,646 renders in
+the same scratch ([`post-call-digest-noon.md`](../research/post-call-digest-noon.md)). A basis
+where most elements share one long prefix still deepens 256 bytes at a time.
 
 ## Submitting a benchmark job
 
