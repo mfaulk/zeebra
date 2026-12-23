@@ -330,6 +330,9 @@ mod streamed_digest_tests {
         assert!(stats.tie_depth >= 256, "{stats:?}");
         assert!(stats.order_renders <= 3 * set.len(), "{stats:?}");
         // The first level's budget: 1000 keys of 256 bytes and their headers, plus the index.
-        assert!(stats.peak_scratch_bytes <= 1000 * (256 + 40 + 8), "{stats:?}");
+        assert!(
+            stats.peak_scratch_bytes <= 1000 * (256 + 40 + 8),
+            "{stats:?}"
+        );
     }
 }
