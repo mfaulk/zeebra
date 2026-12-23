@@ -14,6 +14,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 
 | | Document | Status |
 |---|---|---|
+| M45 | [Defaults and Leads](../MILESTONE-DEFAULTS-AND-LEADS.md) | planned 2026-12-23; no M45 measurement exists yet. |
 | M44 | [Breaking the Four-Hour Barrier](../MILESTONE-FOUR-HOUR-BARRIER.md) | integrated 2026-12-23 at `7c194615`; scored Minimum (§6). |
 | M43 | [The Parallel Frontier: What Runs on One Thread at 32 Workers, and the Frontier Against the Comparands](../MILESTONE-PARALLEL-FRONTIER.md) | reported 2026-12-15 (§13), scored *remainder halved* and *level at 32*: L's lane, K's team for the pair loop and R's `sparse_cubic_linear` adopted;… |
 | M42 | [Solving at Scale: Conversion, Routing Rules and the Frontier Not Yet Attempted](../MILESTONE-SOLVING-AT-SCALE.md) | reported 2026-12-11 (§13), scored *rules*: R's three rules and S's team of sixteen adopted, W, O and T deferred behind switches, *P met* missed with… |
