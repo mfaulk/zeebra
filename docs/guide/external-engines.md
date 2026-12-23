@@ -666,9 +666,14 @@ which needs no patched build. It is a measurement instrument on no build path, a
 randomized linear algebra (4.89x, declined by policy), interreduction done by division rather than
 by one Macaulay matrix (5.03x), and a per-operation representation constant (14.0x).
 
-`tools/external/msolve-count.py` is the msolve counterpart. It copies the provisioned msolve 0.11.0
-source and adds per-phase pivot-application and coefficient-product counters to the exact sparse
-linear algebra. It then builds a private counting copy that is never installed or linked.
+`tools/external/msolve-count.py` is the msolve counterpart. It copies a configured msolve source
+tree and adds per-phase pivot-application and coefficient-product counters to the exact sparse
+linear algebra. It then builds a private counting copy that is never installed or linked. It takes
+two trees, 0.11.0 and 0.12.0, tells them apart by their pattern match counts, and refuses any
+other (exit 1, nothing written). On 0.12.0 run the copy with `--signature-f4 0 -l 2` for the arm
+0.11.0 has; without it the signature engine runs and its work is reported separately
+(`sig_apps`, `sig_products`). What each counter means in each tree is in the script's docstring,
+and [`2291-msolve-count-0-12.md`](../research/2291-msolve-count-0-12.md) compares the two.
 `examples/msolve_gap.rs` records Zeebra's per-batch matrix shapes and writes msolve's input for the
 same digest. [`docs/research/msolve-gap.md`](../research/msolve-gap.md) is what they produced:
 on `mq-random-10`, elimination is about 20x behind, split into 4.14x more coefficient products
