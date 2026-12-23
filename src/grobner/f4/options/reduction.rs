@@ -623,6 +623,15 @@ pub struct F4Reduction {
     /// narrower ring.
     pub indexed_term_sort: bool,
 
+    /// #2262: at 32 or more variables under a graded order, conventional F4's setup orders each
+    /// generator's terms on short keys, a degree and the nonzero exponents as
+    /// `(variable, exponent)` words, and writes the full-width terms once, in that order. The
+    /// same order, so the same basis. Takes the place of the sort
+    /// [`indexed_term_sort`](Self::indexed_term_sort) selects where it serves; no effect under
+    /// any other order or in a narrower ring. Off at every preset: the pinned read is
+    /// outstanding (`docs/research/2262-support-term-sort.md`).
+    pub support_term_sort: bool,
+
     /// #1939: above 32 variables, conventional F4's serial symbolic closure holds row terms,
     /// their products and the interner's keys as support lists of at most eight variables, and
     /// writes full-width monomials only for the columns and rows it returns. A batch with a wider
@@ -671,6 +680,7 @@ impl F4Reduction {
             fit_parallel_workers: false,
             ordered_row_insert: false,
             indexed_term_sort: false,
+            support_term_sort: false,
             sparse_symbolic: false,
             dense_quadratic_fewest_fl: false,
         }

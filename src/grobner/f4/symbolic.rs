@@ -388,16 +388,25 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
     /// # Panics
     /// If any element is the zero polynomial.
     pub fn new(basis: &[MultivariatePolynomial<N, F>], order: MonomialOrder) -> Self {
-        Self::new_sorted_by(basis, order, crate::sorting::sort_terms_descending, false).0
+        Self::new_sorted_by(
+            basis,
+            order,
+            crate::sorting::sort_terms_descending,
+            false,
+            false,
+        )
+        .0
     }
 
     /// [`MonicBasis::new`], with each element's terms sorted by the indexed sort (#1941) if
-    /// `indexed`, and the time spent in the sorts alone if `measure` (zero otherwise). The same
-    /// basis either way.
+    /// `indexed`, or ordered on support keys and written once (#2262) if `support` and the
+    /// order and width admit it, and the time spent in the sorts alone if `measure` (zero
+    /// otherwise). The same basis either way.
     pub(crate) fn new_timed(
         basis: &[MultivariatePolynomial<N, F>],
         order: MonomialOrder,
         indexed: bool,
+        support: bool,
         measure: bool,
     ) -> (Self, std::time::Duration) {
         let sort = if indexed {
@@ -405,13 +414,14 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         } else {
             crate::sorting::sort_terms_descending
         };
-        Self::new_sorted_by(basis, order, sort, measure)
+        Self::new_sorted_by(basis, order, sort, support, measure)
     }
 
     fn new_sorted_by(
         basis: &[MultivariatePolynomial<N, F>],
         order: MonomialOrder,
         sort: fn(&mut [(Monomial<N>, F)], MonomialOrder),
+        support: bool,
         measure: bool,
     ) -> (Self, std::time::Duration) {
         let mut sorting = std::time::Duration::ZERO;
@@ -425,15 +435,37 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
                     index
                 );
 
-                let mut terms: Vec<(Monomial<N>, F)> = polynomial
-                    .terms()
-                    .iter()
-                    .map(|(monomial, coefficient)| (*monomial, *coefficient))
-                    .collect();
-                let started = measure.then(std::time::Instant::now);
-                sort(&mut terms, order);
-                if let Some(started) = started {
-                    sorting += started.elapsed();
+                let mut terms = Vec::new();
+                if support {
+                    // #2262: order references on short keys, then write each term once.
+                    let started = measure.then(std::time::Instant::now);
+                    let unordered: Vec<(&Monomial<N>, &F)> = polynomial.terms().iter().collect();
+                    let monomials: Vec<&Monomial<N>> =
+                        unordered.iter().map(|&(monomial, _)| monomial).collect();
+                    if let Some(positions) =
+                        crate::sorting::positions_descending_by_support(&monomials, order)
+                    {
+                        terms.extend(positions.into_iter().map(|position| {
+                            let (monomial, coefficient) = unordered[position as usize];
+                            (*monomial, *coefficient)
+                        }));
+                    }
+                    if let Some(started) = started {
+                        sorting += started.elapsed();
+                    }
+                }
+                if terms.is_empty() {
+                    terms.extend(
+                        polynomial
+                            .terms()
+                            .iter()
+                            .map(|(monomial, coefficient)| (*monomial, *coefficient)),
+                    );
+                    let started = measure.then(std::time::Instant::now);
+                    sort(&mut terms, order);
+                    if let Some(started) = started {
+                        sorting += started.elapsed();
+                    }
                 }
 
                 let leading_monomial = terms[0].0;

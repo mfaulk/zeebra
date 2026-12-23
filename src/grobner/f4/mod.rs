@@ -589,6 +589,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         &basis,
         order,
         options.reduction.indexed_term_sort,
+        options.reduction.support_term_sort,
         options.diagnostics.measure_stages,
     );
     statistics.signature_stages.setup_sort += setup_sort;
