@@ -15,8 +15,13 @@
 //!
 //! `kernel=packed` gives the blocked arm the field's own butterfly row, which is four-lane NEON
 //! over BabyBear and KoalaBear on aarch64 (#1208), and `against=blocked` makes the other arm the
-//! blocked transform with the scalar row, so the ratio isolates the kernel. `workers=N` runs the
+//! blocked transform with the scalar row, so the ratio isolates the kernel (`against=packed`: with
+//! the field's own row). `workers=N` runs the
 //! blocked arms on a team.
+//!
+//! `reversal=Q` gives the blocked arm a bit reversal by tiles of side `2^Q` (`0`: the pairwise
+//! loop; absent: the default plan's), and `against-reversal=Q` does the same for a blocked other
+//! arm, so `against=blocked against-reversal=0` isolates the tiled permutation (#2268).
 
 #[path = "support/timing.rs"]
 mod timing;
@@ -37,7 +42,13 @@ struct Arms {
     packed: bool,
     /// The other arm is the blocked transform with the scalar row, not the reference kernel.
     against_blocked: bool,
+    /// The blocked other arm uses the field's own butterfly row too (`against=packed`).
+    against_packed: bool,
     workers: usize,
+    /// The blocked arm's bit reversal, `None` for the default plan's.
+    reversal: Option<u32>,
+    /// The other arm's, when it is blocked.
+    against_reversal: Option<u32>,
 }
 
 /// Seconds for one call, the minimum over enough repetitions to pass 20 ms.
@@ -64,14 +75,18 @@ fn run<F: KnownOrder>(
 ) {
     let blocked_kernel = |values: &mut [F], domain: &[F], block: usize| {
         if arms.packed {
-            transform_packed_unstable(values, domain, block, 0, arms.workers);
+            transform_packed_unstable(values, domain, block, 0, arms.workers, arms.reversal);
         } else {
-            transform_blocked_unstable(values, domain, block, 0, arms.workers);
+            transform_blocked_unstable(values, domain, block, 0, arms.workers, arms.reversal);
         }
     };
     let other_kernel = |values: &mut [F], domain: &[F], block: usize| {
-        if arms.against_blocked {
-            transform_blocked_unstable(values, domain, block, 0, arms.workers);
+        if arms.against_blocked && arms.against_packed {
+            let reversal = arms.against_reversal;
+            transform_packed_unstable(values, domain, block, 0, arms.workers, reversal);
+        } else if arms.against_blocked {
+            let reversal = arms.against_reversal;
+            transform_blocked_unstable(values, domain, block, 0, arms.workers, reversal);
         } else {
             transform_reference_unstable(values, domain);
         }
@@ -157,10 +172,13 @@ fn main() {
         },
         against_blocked: match value("against").as_deref() {
             None | Some("reference") => false,
-            Some("blocked") => true,
-            Some(other) => panic!("against={other}: expected reference or blocked"),
+            Some("blocked") | Some("packed") => true,
+            Some(other) => panic!("against={other}: expected reference, blocked or packed"),
         },
+        against_packed: value("against").as_deref() == Some("packed"),
         workers: number("workers", 1) as usize,
+        reversal: value("reversal").map(|v| v.parse().unwrap()),
+        against_reversal: value("against-reversal").map(|v| v.parse().unwrap()),
     };
     let named: Vec<&str> = [
         "bn254_fr",
@@ -182,7 +200,9 @@ fn main() {
         zeebra::util::build_profile(),
         if arms.packed { "the field's own" } else { "scalar" },
         arms.workers,
-        if arms.against_blocked {
+        if arms.against_packed {
+            "blocked with the field's own row"
+        } else if arms.against_blocked {
             "blocked with the scalar row"
         } else {
             "the reference kernel"
@@ -211,11 +231,31 @@ mod tests {
         let scalar = Arms {
             packed: false,
             against_blocked: false,
+            against_packed: false,
             workers: 1,
+            reversal: None,
+            against_reversal: None,
         };
         run::<Bn254Fr>("bn254_fr", 2, 6, &[0, 2, 8], 1, scalar);
         run::<Zp18446744069414584321>("goldilocks", 2, 6, &[0, 4], 1, scalar);
         run::<BabyBear>("babybear", 2, 6, &[0, 4], 1, scalar);
+    }
+
+    /// A tiled bit reversal on either arm leaves both equal to the reference.
+    #[test]
+    fn the_tiled_reversal_agrees() {
+        for (reversal, against_reversal, workers) in [(2, 0, 1), (3, 1, 3), (0, 2, 2)] {
+            let arms = Arms {
+                packed: true,
+                against_blocked: true,
+                against_packed: true,
+                workers,
+                reversal: Some(reversal),
+                against_reversal: Some(against_reversal),
+            };
+            run::<KoalaBear>("koalabear", 2, 9, &[0, 4], 1, arms);
+            run::<Bn254Fr>("bn254_fr", 2, 9, &[0, 4], 1, arms);
+        }
     }
 
     /// The packed arm equals both other arms over the 31-bit fields, alone and on a team.
@@ -225,7 +265,10 @@ mod tests {
             let packed = Arms {
                 packed: true,
                 against_blocked,
+                against_packed: false,
                 workers,
+                reversal: None,
+                against_reversal: None,
             };
             run::<BabyBear>("babybear", 2, 8, &[0, 4], 1, packed);
             run::<KoalaBear>("koalabear", 2, 8, &[0, 4], 1, packed);
