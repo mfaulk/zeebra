@@ -1,14 +1,20 @@
 # M44 F: the matched four-hour frontier on Poseidon2 R_P = 4 and bilinear 9×9 (#2159, #2138)
 
-**Verdict:** pending #2138's cells (job `723e15cc1b54`).
+**Verdict:** reference: no completion on either primary row, and no matched frontier lead; #2138's cells give grobx four of five missing outcomes (one time stop).
 At 32 workers under the selected tier (4 h, 256 GiB), **every applicable solver stops on time on both
 primary rows. No solver completes either one, so neither row shows a lead.**
 - Goldilocks Poseidon2 R_P = 4: Zeebra and grobx stop on time. msolve does not support the field.
 - BabyBear bilinear 9×9: Zeebra and grobx stop on time. msolve's M43 F time stop is reused.
 
+- #2138's comparand cells (§4): grobx completes AIR heights 3 and 4 at 16 workers (22.8 s, 39.5 s) and
+  MQ-16 Goldilocks at 16 (10,971 s). It stops on time on Feistel-MiMC r10 by the lex route at 8, a row
+  Zeebra completed in 69.2 s at 32 in M43 F. The worker counts differ, so this is not a matched lead.
+  Bilinear 8×8 Goldilocks was not run: c1 reached its declared aggregate cap first.
+
 No attempt hit the memory ceiling. Every attempt is single, and no time below is a speed claim.
 **Status:** M44 package F, staged 2026-12-18. f1 and f2 ran 2026-12-18 11:25–19:11 UTC, z ran
-2026-12-18 19:28 to 2026-12-19 03:13 UTC, and every attempt is clean.
+2026-12-18 19:28 to 2026-12-19 03:13 UTC, and c1 and its re-run ran 2026-12-22/23. Every attempt is
+clean.
 **Measured at:** Zeebra `2d4da7d0847b4de78a8737c92c339313d18e1947` (`main` after #2250, the final
 integrated tree), `m34_matrix` SHA-256 `1feea6cc…`, `--release` (thin LTO, 16 codegen units),
 `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`, empty target directory, rustc 1.99.1. The comparand runner is
@@ -17,7 +23,7 @@ Z0's `comparand_arm` (`9b61b171`, `58ac8f09…`). grobx 0.202.1 `0ac297af` runs 
 **Machine and mode:** the bench host (Threadripper PRO 5995WX, 64 cores in 8 CCDs, 502 GB). All jobs
 are `tools/bench-job` publication jobs on CPUs 8–39 (CCDs 1–4), attended.
 **Records:** [`research/2159-frontier/`](../../research/2159-frontier/README.md). Journals are under
-`/buildcache/bench-jobs/{ca82d380e338,04f474ad5a78,a16c94bf827f}/`.
+`/buildcache/bench-jobs/{ca82d380e338,04f474ad5a78,a16c94bf827f,723e15cc1b54,5bb942ea26ca}/`.
 **Issue:** #2159, #2138. Plan: [`MILESTONE-FOUR-HOUR-BARRIER.md`](../MILESTONE-FOUR-HOUR-BARRIER.md) §3 F.
 
 ## 1. Declared before any attempt
@@ -82,9 +88,27 @@ was filed: nothing between `7e10f19d` and `2d4da7d0` disables the switch.
 
 ## 4. #2138's cells
 
-Job `723e15cc1b54` is staged and not yet run. It covers grobx on AIR chain heights 3 and 4 at 16
-workers (driver `2258840b…`, rebuilt reproducibly, §5), Feistel-MiMC r10 by the lex route at 8, and
-MQ-16 and bilinear 8×8 at Goldilocks at 16. MQ-16 at 2³¹ − 1 is unfunded (8 h worst case).
+Jobs `723e15cc1b54` (c1, run 2026-12-22 to 2026-12-23) and `5bb942ea26ca` (the AIR height-3 re-run, §5). grobx 0.202.1 at the selected tier,
+one attempt each. Zeebra's column is M43 F's (`b49e7e85`, 32 workers, one attempt), quoted from #2138
+for context only: the worker counts differ, so no row is a matched comparison.
+
+| Row | grobx workers | grobx outcome | Process wall | Solver peak | Zeebra (M43 F, @32) |
+|---|--:|---|--:|--:|---|
+| `poseidon2-air-chain-3@babybear` | 16 | completed (`5bb942ea26ca:0:0`) | 22.8 s | 24.0 GiB | completed, 23.5 s |
+| `poseidon2-air-chain-4@babybear` | 16 | completed (`723e15cc1b54:1:0`) | 39.5 s | 42.0 GiB | completed, 54.1 s |
+| `feistel-mimc-r10@w59` (lex) | 8 | **time stop** (`723e15cc1b54:2:0`), killed at the job wall, no reply | 14,341 s | 12.1 GiB | completed, 69.2 s |
+| `mq-full-16-s0@goldilocks` | 16 | completed (`723e15cc1b54:3:0`) | 10,971 s | 128.9 GiB | completed, 2,168.3 s |
+| `bilinear-8x8-s1@goldilocks` | 16 | **not run**: c1 stopped at its declared aggregate cap (30,720 s) | – | – | completed, 4,929.0 s |
+
+- **Verification.** grobx's completed attempts each report one basis digest (AIR 3 `3c98edf3…`, AIR 4
+  `c6e78a0f…`, MQ-16 `a4916110…`). They are single attempts and are not cross-checked against Zeebra's
+  bases here, so they count as reach, not as verified agreement.
+- **Feistel-MiMC r10.** This is the only row where Zeebra completes and grobx does not, but grobx
+  ran on 8 workers and Zeebra on 32. msolve was not entered, since `comparand_arm` reads `T-GB` rows
+  only. It is therefore not the plan's *matched competitive frontier lead* (§4: matched worker
+  counts), and only one family has it.
+- **Still missing:** grobx on bilinear 8×8 Goldilocks, and MQ-16 at 2³¹ − 1 (`c2`, unfunded). Both stay
+  on #2138.
 
 ## 5. Deviations
 
@@ -95,3 +119,12 @@ MQ-16 and bilinear 8×8 at Goldilocks at 16. MQ-16 at 2³¹ − 1 is unfunded (8
   `2258840b…` byte for byte**, with build stamp `c87f85a92818…`. It is kept at
   `/buildcache/cargo-target/zeebra-2151-driver/comparands/grobx-driver` under a `.sweep-keep`
   marker. c1 was resubmitted as `723e15cc1b54` with the same cells.
+- Between the 2026-12-21 and 2026-12-22 sweeps everything under `/buildcache/cargo-target` was
+  deleted, `.sweep-keep` directories included (the sweeper's journal shows them pinned, so it was not
+  the sweeper). c1's first attempt (AIR height 3) then failed in 21 s on the missing driver. The job was
+  cancelled, the driver rebuilt again by the same recipe (SHA-256 `2258840b…` again), the grobx driver
+  `9d23bd71…`, Z0's `comparand_arm` `58ac8f09…` and c1's inputs restored from the job's own `bin/` and
+  `inputs/` copies (each SHA-checked), and c1 resumed. A failed attempt is not re-run on resume, so
+  AIR height 3 ran as its own one-cell job, `5bb942ea26ca`, with the same arm.
+- c1 stopped at its aggregate cap before bilinear 8×8 Goldilocks (§4). It was not resubmitted:
+  F's budget was spent.
