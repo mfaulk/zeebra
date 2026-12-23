@@ -41,16 +41,18 @@ pub mod unstable {
     }
 
     /// The blocked kernel (`examples/ntt_layout.rs`, #1367), with an explicit block and tile, or
-    /// the default plan for `workers` where they are zero.
+    /// the default plan for `workers` where they are zero. `reversal` overrides the plan's bit
+    /// reversal: `Some(0)` is the pairwise loop, `Some(q)` tiles of side `2^q` (#2268).
     pub fn transform_blocked_unstable<F: crate::FiniteField>(
         values: &mut [F],
         domain: &[F],
         block: usize,
         tile: usize,
         workers: usize,
+        reversal: Option<u32>,
     ) {
         use super::blocked::{transform_blocked, Finish, Scalar};
-        let plan = plan::<F>(values.len(), block, tile, workers);
+        let plan = plan::<F>(values.len(), block, tile, workers, reversal);
         transform_blocked(values, domain, plan, &Scalar, Finish::None);
     }
 
@@ -62,14 +64,24 @@ pub mod unstable {
         block: usize,
         tile: usize,
         workers: usize,
+        reversal: Option<u32>,
     ) {
         use super::blocked::{transform_blocked, Finish, Packed};
-        let plan = plan::<F>(values.len(), block, tile, workers);
+        let plan = plan::<F>(values.len(), block, tile, workers, reversal);
         transform_blocked(values, domain, plan, &Packed, Finish::None);
     }
 
-    fn plan<F>(n: usize, block: usize, tile: usize, workers: usize) -> super::blocked::Plan {
+    fn plan<F>(
+        n: usize,
+        block: usize,
+        tile: usize,
+        workers: usize,
+        reversal: Option<u32>,
+    ) -> super::blocked::Plan {
         let mut plan = super::blocked::Plan::new::<F>(n, workers);
+        if let Some(bits) = reversal {
+            plan.reversal_bits = bits;
+        }
         if block > 0 {
             plan.block = block;
         }
