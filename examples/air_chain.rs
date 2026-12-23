@@ -2,66 +2,15 @@
 //! `air_chain DIRECTORY HEIGHT` writes the bound generators in msolve input format.
 //! Add `--propagate` to time nine verified searches against the exported trace instead.
 
-use std::{env, fs, path::Path};
-use zeebra::{
-    air::{Air, ConstantForm, TraceShape},
-    fields::BabyBear,
-    r1cs::ImportLimits,
-    FiniteField, KnownOrder, Monomial, MultivariatePolynomial, One, Zero,
-};
+use std::{env, path::Path};
+use zeebra::{fields::BabyBear, KnownOrder};
 
-const WIDTH: usize = 298;
-const PUBLIC: usize = 16;
+#[path = "support/air_chain_system.rs"]
+mod air_chain_system;
+use air_chain_system::{bound_chain, PUBLIC, WIDTH};
 
 fn export<const N: usize>(directory: &Path, height: usize, measure: bool) {
-    let limits = ImportLimits {
-        max_wires: N + 1,
-        max_constraints: 1_300,
-        max_products: 4_000_000,
-        max_expanded_terms: 4_000_000,
-        timeout: std::time::Duration::from_secs(300),
-        ..ImportLimits::default()
-    };
-    let air = Air::<BabyBear>::parse(
-        &fs::read_to_string(directory.join("poseidon2_chain.json")).expect("read the AIR export"),
-        ConstantForm::Montgomery32,
-        &limits,
-    )
-    .expect("parse the AIR export");
-    let system = air
-        .lower(
-            &TraceShape {
-                height,
-                width: WIDTH,
-                public_values: PUBLIC,
-                preprocessed: vec![],
-                periodic: vec![],
-            },
-            &limits,
-        )
-        .expect("lower the AIR");
-    let trace: Vec<_> = fs::read_to_string(directory.join("poseidon2_chain.trace.txt"))
-        .expect("read the Plonky3 trace")
-        .lines()
-        .map(|line| BabyBear::new(line.parse().expect("a trace cell")))
-        .collect();
-    assert_eq!(trace.len(), 4 * WIDTH);
-    let expected_seed: Vec<_> = (0..PUBLIC as u64).map(BabyBear::new).collect();
-    assert_eq!(trace[..PUBLIC], expected_seed);
-    let witness = [&trace[..PUBLIC], &trace[..height * WIDTH]].concat();
-    let mut polynomials = system
-        .ccs()
-        .expand_within::<N>(&limits)
-        .expect("expand the AIR")
-        .polynomials;
-    // The first PUBLIC variables are the public values. Keep them in the catalog and bind them.
-    for (i, value) in expected_seed.into_iter().enumerate() {
-        polynomials.push(MultivariatePolynomial::new(&[
-            (Monomial::univariate(i, 1), BabyBear::one()),
-            (Monomial::one(), -value),
-        ]));
-    }
-    assert!(polynomials.iter().all(|p| p.eval(&witness).is_zero()));
+    let (polynomials, witness) = bound_chain::<N>(directory, height);
     if measure {
         use rand::{rngs::StdRng, SeedableRng};
         use zeebra::grobner::{first_point::Complete, transform::propagation::propagate};
