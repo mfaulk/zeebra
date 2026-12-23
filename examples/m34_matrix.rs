@@ -20,6 +20,29 @@
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
 //!     [--band-cascade|--no-band-cascade] [--keep-cascade|--no-keep-cascade]
 //!     [--ranked-cascade|--no-ranked-cascade] [--band-width 4|8]
+//!     [--coprime-stop|--no-coprime-stop] [--shared-lane-reducers|--no-shared-lane-reducers]
+//!     [--dense-quadratic-fewest-fl|--no-dense-quadratic-fewest-fl]
+//!     [--promote-first|--no-promote-first] [--uncounted-forward|--no-uncounted-forward]
+//!     [--f4-lane64|--no-f4-lane64]
+//!     [--point-route complete|orchestrated|orchestrated-unprojected|projected]
+//!
+//! M45's adoption reads (#2292). `--coprime-stop` (#1538) and `--shared-lane-reducers` (#1595)
+//! set the `SignatureTuning` fields of those names on `adaptive`'s signature engine and the `sig`
+//! arm. `--dense-quadratic-fewest-fl` (#997), `--promote-first` (#1423) and `--uncounted-forward`
+//! (#1818) set the `F4Reduction` fields on the conventional arms. `--f4-lane64` (#1409) sets
+//! `F4Lanes::prime64_lane`, conventional F4's 64-bit lane, which `--lane64` does not. Each has a
+//! `--no-` form; with neither the library default (off) stands. The reply records each as true,
+//! false or null (neither form given), and none changes the basis.
+//!
+//! `--point-route` (#2292) picks the point task's entry point on the `f4`, `cap16` and `adaptive`
+//! arms, recorded as `point_route`. `complete`, the default, is the task as described below.
+//! `orchestrated` calls `first_point::solve` (#1981) under the arm's options: propagation, the
+//! fill-gated projection, then the complete route; `orchestrated-unprojected` turns its projection
+//! off; `projected` calls `solve_one_projected` (#1978) alone. Those three return no basis. They
+//! report `point_outcome` (found / none / unknown), `point_reason` (the certificate or the stop),
+//! `point_returned_by` (propagation / projection / complete), `coordinates`, `point_verified`
+//! (the harness's own substitution into the equations), and `point_attempts` with `probe_limit_ns`
+//! or a `projection` object. `point` is null for an unknown, which is a `stopped` reply.
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -463,6 +486,51 @@ struct Args {
     adjacent_flat: bool,
     /// `--table-prefetch`: `SigF4Options::table_prefetch` on the `sig` arm, as written.
     table_prefetch: String,
+    /// `--[no-]coprime-stop` (#1538) and `--[no-]shared-lane-reducers` (#1595): the
+    /// `SignatureTuning` fields of those names on both arms; `None` keeps the library default.
+    coprime_stop: Option<bool>,
+    shared_lane_reducers: Option<bool>,
+    /// `--[no-]dense-quadratic-fewest-fl` (#997), `--[no-]promote-first` (#1423) and
+    /// `--[no-]uncounted-forward` (#1818): the `F4Reduction` fields; `None` keeps the default.
+    dense_quadratic_fewest_fl: Option<bool>,
+    promote_first: Option<bool>,
+    uncounted_forward: Option<bool>,
+    /// `--[no-]f4-lane64` (#1409): conventional F4's `F4Lanes::prime64_lane`, which `--lane64`
+    /// does not set; `None` keeps the library default.
+    f4_lane64: Option<bool>,
+    /// `--point-route` (#2292): the entry point the point task calls.
+    point_route: PointRoute,
+}
+
+/// `--point-route` (#2292): which library entry point the point task calls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PointRoute {
+    /// The arm's grevlex basis, FGLM, then the search: the task as it was before the flag.
+    Complete,
+    /// `first_point::solve` (#1981): propagation, the fill-gated projection, the complete route.
+    Orchestrated,
+    /// `first_point::solve` with `Options::projection` off.
+    OrchestratedUnprojected,
+    /// `solve_one_projected` (#1978) at `FillGate::default()`, with no probe before it.
+    Projected,
+}
+
+impl PointRoute {
+    const ALL: [PointRoute; 4] = [
+        PointRoute::Complete,
+        PointRoute::Orchestrated,
+        PointRoute::OrchestratedUnprojected,
+        PointRoute::Projected,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            PointRoute::Complete => "complete",
+            PointRoute::Orchestrated => "orchestrated",
+            PointRoute::OrchestratedUnprojected => "orchestrated-unprojected",
+            PointRoute::Projected => "projected",
+        }
+    }
 }
 
 /// The basis in the form its entry point returned.
@@ -607,6 +675,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         row_reuse: false,
         adjacent_flat: false,
         table_prefetch: "off".to_string(),
+        coprime_stop: None,
+        shared_lane_reducers: None,
+        dense_quadratic_fewest_fl: None,
+        promote_first: None,
+        uncounted_forward: None,
+        f4_lane64: None,
+        point_route: PointRoute::Complete,
     };
     let mut it = raw.iter();
     while let Some(arg) = it.next() {
@@ -785,6 +860,25 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 table_prefetch(&v)?;
                 a.table_prefetch = v;
             }
+            "--coprime-stop" => a.coprime_stop = Some(true),
+            "--no-coprime-stop" => a.coprime_stop = Some(false),
+            "--shared-lane-reducers" => a.shared_lane_reducers = Some(true),
+            "--no-shared-lane-reducers" => a.shared_lane_reducers = Some(false),
+            "--dense-quadratic-fewest-fl" => a.dense_quadratic_fewest_fl = Some(true),
+            "--no-dense-quadratic-fewest-fl" => a.dense_quadratic_fewest_fl = Some(false),
+            "--promote-first" => a.promote_first = Some(true),
+            "--no-promote-first" => a.promote_first = Some(false),
+            "--uncounted-forward" => a.uncounted_forward = Some(true),
+            "--no-uncounted-forward" => a.uncounted_forward = Some(false),
+            "--f4-lane64" => a.f4_lane64 = Some(true),
+            "--no-f4-lane64" => a.f4_lane64 = Some(false),
+            "--point-route" => {
+                let name = value()?;
+                a.point_route = PointRoute::ALL
+                    .into_iter()
+                    .find(|route| route.name() == name)
+                    .ok_or(format!("unknown point route {name}"))?;
+            }
             "--task" => {
                 a.task = match value()?.as_str() {
                     "gb" => Task::GrevlexBasis,
@@ -829,6 +923,20 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             || !cfg!(feature = "research-team-idle"))
     {
         return Err("--team-idle requires the research-team-idle feature and the gb task on f4, cap16, sig or adaptive".into());
+    }
+    if a.point_route != PointRoute::Complete {
+        if a.task != Task::OnePoint || !["f4", "cap16", "adaptive"].contains(&a.engine.as_str()) {
+            return Err(format!(
+                "--point-route {} is for the point task on f4, cap16 and adaptive",
+                a.point_route.name()
+            ));
+        }
+        if a.moment_certificate || a.parked_products.is_some() {
+            return Err(
+                "--moment-certificate and --parked-products reach the complete point route only"
+                    .into(),
+            );
+        }
     }
     Ok(a)
 }
@@ -1230,6 +1338,10 @@ fn options(args: &Args) -> F4Options {
                 .ranked_cascade
                 .unwrap_or(default.signature.ranked_cascade),
             band_width: args.band_width.unwrap_or(default.signature.band_width),
+            coprime_stop: args.coprime_stop.unwrap_or(default.signature.coprime_stop),
+            shared_lane_reducers: args
+                .shared_lane_reducers
+                .unwrap_or(default.signature.shared_lane_reducers),
             parallel_symbolic: args
                 .parallel_symbolic
                 .unwrap_or(default.signature.parallel_symbolic),
@@ -1279,6 +1391,7 @@ fn options(args: &Args) -> F4Options {
         };
         options.lanes = F4Lanes {
             prime31_lane: args.lane31 == Some(true),
+            prime64_lane: args.f4_lane64.unwrap_or(F4Lanes::default().prime64_lane),
             small_prime_lane: args.lane16.unwrap_or(F4Lanes::default().small_prime_lane),
             min_entries: args.lane_min_entries,
             ..F4Lanes::default()
@@ -1298,6 +1411,15 @@ fn options(args: &Args) -> F4Options {
                 .indexed_term_sort
                 .unwrap_or(F4Reduction::conventional().indexed_term_sort),
             support_term_sort: args.support_term_sort,
+            dense_quadratic_fewest_fl: args
+                .dense_quadratic_fewest_fl
+                .unwrap_or(F4Reduction::conventional().dense_quadratic_fewest_fl),
+            promote_first: args
+                .promote_first
+                .unwrap_or(F4Reduction::conventional().promote_first),
+            uncounted_forward: args
+                .uncounted_forward
+                .unwrap_or(F4Reduction::conventional().uncounted_forward),
             sparse_symbolic: args
                 .sparse_symbolic
                 .unwrap_or(F4Reduction::conventional().sparse_symbolic),
@@ -1467,6 +1589,10 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
             ranked_cascade: args.ranked_cascade.unwrap_or(default.ranked_cascade),
             band_width: args.band_width.unwrap_or(default.band_width),
+            coprime_stop: args.coprime_stop.unwrap_or(default.coprime_stop),
+            shared_lane_reducers: args
+                .shared_lane_reducers
+                .unwrap_or(default.shared_lane_reducers),
             parallel_symbolic: args.parallel_symbolic.unwrap_or(default.parallel_symbolic),
             resident_live_share: row_sized(
                 args,
@@ -1542,6 +1668,9 @@ fn run<const N: usize, F: KnownOrder + Sync>(
     let system = polynomials::<N, F>(record);
     if args.route_only {
         return route_only(&system, &options(args));
+    }
+    if args.point_route != PointRoute::Complete {
+        return routed_point(&system, args);
     }
     let cpu_before = process_cpu();
     let clock = Instant::now();
@@ -2212,6 +2341,196 @@ fn finish_task<const N: usize, F: KnownOrder>(
     Ok(lex)
 }
 
+/// The point task on a route other than `complete` (#2292): the first-point orchestrator
+/// (`first_point::solve`, #1981) or the fill-gated projection alone (`solve_one_projected`,
+/// #1978), under the arm's F4 options and the conversion's. Neither returns a basis, so the reply
+/// has no digest; its clocks are the call's and each attempt's, or the projection's two.
+fn routed_point<const N: usize, F: KnownOrder>(
+    system: &[MultivariatePolynomial<N, F>],
+    args: &Args,
+) -> Vec<(&'static str, Json)> {
+    use zeebra::grobner::{
+        first_point::{self, Certificate, Complete, Stop},
+        transform::{satisfies, solve_one_projected, FillGate},
+        SolveStrategy,
+    };
+    let reason = |outcome: &Complete<N, F>| match outcome {
+        Complete::Found(_) => Json::Null,
+        Complete::NoneCertified(certificate) => Json::string(format!("{certificate:?}")),
+        Complete::Unknown(stop) => Json::string(format!("{stop:?}")),
+    };
+    let class = |outcome: &Complete<N, F>| match outcome {
+        Complete::Found(_) => "found",
+        Complete::NoneCertified(_) => "none",
+        Complete::Unknown(_) => "unknown",
+    };
+    let cpu_before = process_cpu();
+    let clock = Instant::now();
+    // The seed of the complete route's search, so a system with one point has one answer.
+    let mut rng = StdRng::seed_from_u64(1189);
+    let mut staged: Vec<(&'static str, Json)> = Vec::new();
+    let (outcome, returned_by, solve_error) = if args.point_route == PointRoute::Projected {
+        let gate = FillGate::default();
+        let search = SolveOptions {
+            strategy: SolveStrategy::GrevlexF4ThenFglm,
+            f4: options(args),
+            fglm: fglm_options(args),
+            ..SolveOptions::default()
+        };
+        let solved = solve_one_projected(system, &gate, &search, &mut rng);
+        staged.push((
+            "projection",
+            Json::object([
+                (
+                    "max_growth_percent",
+                    Json::size((gate.max_growth * 100.0) as usize),
+                ),
+                ("eliminated", Json::size(solved.eliminated)),
+                ("terms_before", Json::size(solved.terms_before)),
+                ("terms_after", Json::size(solved.terms_after)),
+                (
+                    "routes",
+                    solved.routes.map_or(Json::Null, |(original, projected)| {
+                        Json::Array(vec![
+                            Json::string(format!("{original:?}")),
+                            Json::string(format!("{projected:?}")),
+                        ])
+                    }),
+                ),
+                ("transform_ns", Json::nanos(solved.transform)),
+                ("solve_ns", Json::nanos(solved.solve)),
+            ]),
+        ));
+        let by = if solved.eliminated > 0 {
+            "projection"
+        } else {
+            "complete"
+        };
+        (
+            solved.outcome,
+            Some(by),
+            solved.error.map(|e| format!("{e:?}")),
+        )
+    } else {
+        let mut orchestrator = first_point::Options::new(args.wall);
+        orchestrator.strategy = SolveStrategy::GrevlexF4ThenFglm;
+        orchestrator.f4 = options(args);
+        orchestrator.fglm = fglm_options(args);
+        if args.point_route == PointRoute::OrchestratedUnprojected {
+            orchestrator.projection = None;
+        }
+        let report = first_point::solve(system, &orchestrator, &mut rng);
+        staged.push(("probe_limit_ns", Json::nanos(orchestrator.probe_limit)));
+        staged.push((
+            "point_attempts",
+            Json::Array(
+                report
+                    .attempts
+                    .iter()
+                    .map(|attempt| {
+                        Json::object([
+                            ("route", Json::string(attempt.route)),
+                            ("outcome", Json::string(class(&attempt.outcome))),
+                            ("reason", reason(&attempt.outcome)),
+                            ("wall_ns", Json::nanos(attempt.wall)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ));
+        let by = report.attempts.last().map(|attempt| attempt.route);
+        (report.outcome, by, None)
+    };
+    let call = clock.elapsed();
+    *CALL_RETURNED.lock().unwrap() = Some(Instant::now());
+    let call_cpu = process_cpu()
+        .zip(cpu_before)
+        .map(|(after, before)| after - before);
+    let call_peak = peak_resident_bytes();
+    // The library checked the point after lifting it; this is the harness's own substitution.
+    let verified = match &outcome {
+        Complete::Found(point) => Some(satisfies(system, point.point())),
+        _ => None,
+    };
+    let error = match &outcome {
+        Complete::Found(_) if verified == Some(false) => {
+            Some("PointRejected: the returned point fails the original equations".to_string())
+        }
+        Complete::Found(_) | Complete::NoneCertified(_) => None,
+        Complete::Unknown(stop) => Some(solve_error.unwrap_or_else(|| {
+            if *stop == Stop::Budget && call >= args.wall {
+                format!(
+                    "TimeBudgetExceeded {{ elapsed_millis: {}, budget_millis: {} }}",
+                    call.as_millis(),
+                    args.wall.as_millis()
+                )
+            } else {
+                format!("Unknown({stop:?})")
+            }
+        })),
+    };
+    // `point` keeps the complete route's words, and is null where nothing was established.
+    let (point, coordinates) = match &outcome {
+        Complete::Found(point) => (
+            Json::string("found"),
+            Json::Array(
+                point
+                    .point()
+                    .iter()
+                    .map(|c| Json::string(c.to_string()))
+                    .collect(),
+            ),
+        ),
+        Complete::NoneCertified(Certificate::NoBaseFieldPoint) => {
+            (Json::string("none"), Json::Null)
+        }
+        Complete::NoneCertified(Certificate::Inconsistent) => {
+            (Json::string("inconsistent"), Json::Null)
+        }
+        Complete::Unknown(_) => (Json::Null, Json::Null),
+    };
+    let mut fields = vec![
+        (
+            "status",
+            Json::string(if error.is_some() {
+                "stopped"
+            } else {
+                "complete"
+            }),
+        ),
+        (
+            "stop_class",
+            error
+                .as_deref()
+                .and_then(stop_class)
+                .map_or(Json::Null, Json::string),
+        ),
+        ("task", Json::string(args.task.name())),
+        ("error", error.map_or(Json::Null, Json::string)),
+        ("route", Json::Null),
+        ("team", Json::Null),
+        ("basis_sha256", Json::Null),
+        ("basis_elements", Json::Null),
+        ("call_ns", Json::nanos(call)),
+        ("call_cpu_ns", call_cpu.map_or(Json::Null, Json::nanos)),
+        (
+            "call_peak_rss_bytes",
+            call_peak.map_or(Json::Null, Json::int),
+        ),
+        ("point_outcome", Json::string(class(&outcome))),
+        ("point_reason", reason(&outcome)),
+        (
+            "point_returned_by",
+            returned_by.map_or(Json::Null, Json::string),
+        ),
+        ("point_verified", verified.map_or(Json::Null, Json::Bool)),
+        ("point", point),
+        ("coordinates", coordinates),
+    ];
+    fields.extend(staged);
+    fields
+}
+
 /// #1937: the reducer search's divisor queries and what each mask would have decided of its
 /// negative tests, under `F4Diagnostics::measure_divmask`.
 fn f4_divmask(s: &F4Statistics) -> Json {
@@ -2439,6 +2758,10 @@ fn f4_counters(s: &F4Statistics) -> Json {
 fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
     Json::object([
         ("batches", Json::size(s.batches)),
+        // #1538: whether `--coprime-stop` ended the run, and what its checks cost.
+        ("coprime_stop", Json::Bool(s.coprime_stop)),
+        ("coprime_stop_checks", Json::size(s.coprime_stop_checks)),
+        ("coprime_stop_products", Json::int(s.coprime_stop_products)),
         ("pairs_created", Json::size(s.pairs_created)),
         ("pairs_singular", Json::size(s.pairs_singular)),
         ("rejected_product", Json::size(s.rejected_product)),
@@ -2774,6 +3097,24 @@ fn claim_reply(replied: &std::sync::atomic::AtomicBool) -> bool {
     !replied.swap(true, std::sync::atomic::Ordering::SeqCst)
 }
 
+/// #2292: the state of M45's switch flags and the point route, in every reply, so a report can
+/// tell a read's arms apart. A switch is null without its flag: the library default stands.
+fn switch_fields(args: &Args) -> Vec<(&'static str, Json)> {
+    let switch = |state: Option<bool>| state.map_or(Json::Null, Json::Bool);
+    vec![
+        ("coprime_stop", switch(args.coprime_stop)),
+        ("shared_lane_reducers", switch(args.shared_lane_reducers)),
+        (
+            "dense_quadratic_fewest_fl",
+            switch(args.dense_quadratic_fewest_fl),
+        ),
+        ("promote_first", switch(args.promote_first)),
+        ("uncounted_forward", switch(args.uncounted_forward)),
+        ("f4_lane64", switch(args.f4_lane64)),
+        ("point_route", Json::string(args.point_route.name())),
+    ]
+}
+
 fn main() {
     let started = Instant::now();
     let raw: Vec<String> = std::env::args().skip(1).collect();
@@ -2821,6 +3162,7 @@ fn main() {
         ("table_prefetch", Json::string(&args.table_prefetch)),
         ("narrow_columns", Json::Bool(args.narrow_columns)),
     ];
+    fields.extend(switch_fields(&args));
     // The engines check their wall between batches, and one batch can outlast any grace (#1870,
     // #1841). The bound from outside is this thread: past `wall + wall_grace` it prints a typed
     // stop and ends the process, so the record never has to tell a kill from a late stop.
@@ -4823,6 +5165,13 @@ mod tests {
                     row_reuse: false,
                     adjacent_flat: false,
                     table_prefetch: "off".to_string(),
+                    coprime_stop: None,
+                    shared_lane_reducers: None,
+                    dense_quadratic_fewest_fl: None,
+                    promote_first: None,
+                    uncounted_forward: None,
+                    f4_lane64: None,
+                    point_route: PointRoute::Complete,
                     team_by_work: None,
                     narrow_by_terms: false,
                     sparse_high_degree: false,
@@ -5203,6 +5552,396 @@ mod tests {
             found.iter().any(|(p, n)| p == "31" && *n == 26),
             "the walk did not reach research/1442-campaign/manifest.json"
         );
+    }
+
+    /// One of #2292's switches on `engine` at characteristic `p`: both forms parse, the flag
+    /// reaches the option `read` names, the reply records it, and the basis digest does not move.
+    fn m45_switch(engine: &str, p: &str, flag: &str, key: &str, read: fn(&F4Options) -> bool) {
+        let (on, off) = (format!("--{flag}"), format!("--no-{flag}"));
+        let parsed = |extra: &[&str]| {
+            let all: Vec<&str> = ["--engine", engine].iter().chain(extra).copied().collect();
+            args(&all).unwrap()
+        };
+        let (default, on, off) = (parsed(&[]), parsed(&[&on]), parsed(&[&off]));
+        assert_eq!(
+            read(&options(&default)),
+            read(&F4Options::conventional()),
+            "{flag}: no flag keeps the library default"
+        );
+        assert!(read(&options(&on)) && !read(&options(&off)), "{flag}");
+        let recorded = |a: &Args| field_of(&switch_fields(a), key).expect(key).to_json();
+        assert_eq!(
+            [recorded(&default), recorded(&on), recorded(&off)],
+            ["null", "true", "false"],
+            "{flag}"
+        );
+        let record = record_at(p);
+        let digest = |a: &Args| {
+            let out = solve(&record, a).unwrap();
+            field_of(&out, "basis_sha256").unwrap().to_json()
+        };
+        assert_ne!(digest(&off), "null", "{flag}");
+        assert_eq!(digest(&on), digest(&off), "{flag}");
+        assert_eq!(digest(&default), digest(&off), "{flag}");
+    }
+
+    /// #2292: `--coprime-stop` sets `SignatureTuning::coprime_stop` on `adaptive` and on `sig`.
+    #[test]
+    fn coprime_stop_flag_reaches_the_signature_tuning() {
+        m45_switch(
+            "adaptive",
+            "2147483647",
+            "coprime-stop",
+            "coprime_stop",
+            |o| o.signature.coprime_stop,
+        );
+        #[cfg(feature = "research-sigf4")]
+        {
+            let wall = Duration::from_secs(9);
+            let on = args(&["--engine", "sig", "--coprime-stop"]).unwrap();
+            let off = args(&["--engine", "sig", "--no-coprime-stop"]).unwrap();
+            assert!(sig_options(&on, wall).coprime_stop && !sig_options(&off, wall).coprime_stop);
+        }
+    }
+
+    /// #2292: `--shared-lane-reducers` sets `SignatureTuning::shared_lane_reducers` on `adaptive`
+    /// and on `sig`.
+    #[test]
+    fn shared_lane_reducers_flag_reaches_the_signature_tuning() {
+        m45_switch(
+            "adaptive",
+            "2147483647",
+            "shared-lane-reducers",
+            "shared_lane_reducers",
+            |o| o.signature.shared_lane_reducers,
+        );
+        #[cfg(feature = "research-sigf4")]
+        {
+            let wall = Duration::from_secs(9);
+            let on = args(&["--engine", "sig", "--shared-lane-reducers"]).unwrap();
+            let off = args(&["--engine", "sig", "--no-shared-lane-reducers"]).unwrap();
+            assert!(sig_options(&on, wall).shared_lane_reducers);
+            assert!(!sig_options(&off, wall).shared_lane_reducers);
+        }
+    }
+
+    /// #2292: `--dense-quadratic-fewest-fl` sets `F4Reduction::dense_quadratic_fewest_fl`.
+    #[test]
+    fn dense_quadratic_fewest_fl_flag_reaches_the_reduction_options() {
+        m45_switch(
+            "f4",
+            "2147483647",
+            "dense-quadratic-fewest-fl",
+            "dense_quadratic_fewest_fl",
+            |o| o.reduction.dense_quadratic_fewest_fl,
+        );
+    }
+
+    /// #2292: `--promote-first` sets `F4Reduction::promote_first`.
+    #[test]
+    fn promote_first_flag_reaches_the_reduction_options() {
+        m45_switch("f4", "2147483647", "promote-first", "promote_first", |o| {
+            o.reduction.promote_first
+        });
+    }
+
+    /// #2292: `--uncounted-forward` sets `F4Reduction::uncounted_forward`.
+    #[test]
+    fn uncounted_forward_flag_reaches_the_reduction_options() {
+        m45_switch(
+            "f4",
+            "2147483647",
+            "uncounted-forward",
+            "uncounted_forward",
+            |o| o.reduction.uncounted_forward,
+        );
+    }
+
+    /// #2292: `--f4-lane64` sets conventional F4's `F4Lanes::prime64_lane` and leaves the
+    /// signature engine's lane, which `--lane64` sets, alone.
+    #[test]
+    fn f4_lane64_flag_reaches_the_conventional_lane_only() {
+        m45_switch(
+            "f4",
+            "18446744069414584321",
+            "f4-lane64",
+            "f4_lane64",
+            |o| o.lanes.prime64_lane,
+        );
+        let on = options(&args(&["--f4-lane64"]).unwrap());
+        assert!(!on.signature.prime64_lane);
+        let signature = options(&args(&["--lane64"]).unwrap());
+        assert!(signature.signature.prime64_lane && !signature.lanes.prime64_lane);
+    }
+
+    /// A one-record catalog at characteristic `p`: each equation a list of (exponents, decimal
+    /// coefficient) terms.
+    fn record_of(p: &str, variables: usize, equations: &[&[(&[u32], &str)]]) -> Record {
+        let names: Vec<String> = (1..=variables).map(|i| format!("\"x{i}\"")).collect();
+        let equations: Vec<String> = equations
+            .iter()
+            .map(|terms| {
+                let terms: Vec<String> = terms
+                    .iter()
+                    .map(|(e, c)| format!(r#"{{"exponents":{e:?},"coefficient":["{c}"]}}"#))
+                    .collect();
+                format!("[{}]", terms.join(","))
+            })
+            .collect();
+        let catalog = format!(
+            r#"[{{"schema":"corpus-instance-v1","id":"point@{p}","order":"grevlex",
+            "field":{{"characteristic":"{p}","extension_degree":1,"defining_polynomial":[]}},
+            "variables":[{}],"normalized_input_digest":"d","equations":[{}]}}]"#,
+            names.join(","),
+            equations.join(",")
+        );
+        find_record(&catalog, &format!("point@{p}")).unwrap()
+    }
+
+    /// The AIR chain's shape in miniature at BabyBear: a bound input, then each cell a polynomial
+    /// in the cells before it. Its one point is (2, 8, 16).
+    fn chain_record() -> Record {
+        record_of(
+            "2013265921",
+            3,
+            &[
+                &[(&[1, 0, 0], "1"), (&[0, 0, 0], "2013265919")],
+                &[(&[0, 1, 0], "1"), (&[3, 0, 0], "2013265920")],
+                &[(&[0, 0, 1], "1"), (&[1, 1, 0], "2013265920")],
+            ],
+        )
+    }
+
+    /// Three dense quadratics at 2^31 - 1 through the one point (2, 3), with no affine generator.
+    fn dense_record() -> Record {
+        record_of(
+            "2147483647",
+            2,
+            &[
+                &[(&[2, 0], "1"), (&[1, 1], "1"), (&[0, 0], "2147483637")],
+                &[(&[0, 2], "1"), (&[1, 0], "1"), (&[0, 0], "2147483636")],
+                &[(&[1, 1], "1"), (&[0, 2], "1"), (&[0, 0], "2147483632")],
+            ],
+        )
+    }
+
+    /// `x1 + x2 = 3`, `x1 x2 = 2` at 2^31 - 1: no generator in one variable, one affine generator.
+    fn affine_record() -> Record {
+        record_of(
+            "2147483647",
+            2,
+            &[
+                &[(&[1, 0], "1"), (&[0, 1], "1"), (&[0, 0], "2147483644")],
+                &[(&[1, 1], "1"), (&[0, 0], "2147483645")],
+            ],
+        )
+    }
+
+    /// The point task's reply for `record` on the `adaptive` arm under `extra`.
+    fn point_reply(record: &Record, extra: &[&str]) -> Vec<(&'static str, Json)> {
+        let base = ["--engine", "adaptive", "--task", "point"];
+        let all: Vec<&str> = base.iter().chain(extra).copied().collect();
+        solve(record, &args(&all).unwrap()).unwrap()
+    }
+
+    /// A reply's field as JSON text on one line, as the reply prints it.
+    fn text(out: &[(&'static str, Json)], key: &str) -> String {
+        let field = field_of(out, key).unwrap_or_else(|| panic!("no {key}"));
+        field.to_json().split_whitespace().collect()
+    }
+
+    /// #2292: `--point-route` parses its four routes, defaults to `complete`, is recorded, and is
+    /// refused off the point task, on an arm the orchestrator cannot run, and with a conversion
+    /// control only the complete route reads.
+    #[test]
+    fn point_route_parses_and_is_refused_where_it_cannot_run() {
+        let route = |extra: &[&str]| args(extra).map(|a| a.point_route);
+        assert_eq!(route(&["--task", "point"]), Ok(PointRoute::Complete));
+        for (name, parsed) in [
+            ("complete", PointRoute::Complete),
+            ("orchestrated", PointRoute::Orchestrated),
+            (
+                "orchestrated-unprojected",
+                PointRoute::OrchestratedUnprojected,
+            ),
+            ("projected", PointRoute::Projected),
+        ] {
+            let a = args(&["--task", "point", "--point-route", name]).unwrap();
+            assert_eq!(a.point_route, parsed);
+            assert_eq!(
+                text(&switch_fields(&a), "point_route"),
+                format!("\"{name}\"")
+            );
+        }
+        assert!(route(&["--task", "point", "--point-route", "fastest"]).is_err());
+        assert!(route(&["--point-route", "orchestrated"]).is_err());
+        assert!(route(&["--task", "lex", "--point-route", "projected"]).is_err());
+        assert_eq!(
+            route(&["--point-route", "complete"]),
+            Ok(PointRoute::Complete)
+        );
+        let orchestrated = ["--task", "point", "--point-route", "orchestrated"];
+        for refused in [
+            &["--engine", "sig"][..],
+            &["--engine", "mc"][..],
+            &["--moment-certificate"][..],
+            &["--parked-products", "25000"][..],
+        ] {
+            let all = [&orchestrated[..], refused].concat();
+            assert!(args(&all).is_err(), "{refused:?}");
+        }
+        for engine in ["f4", "cap16", "adaptive"] {
+            let all = [&orchestrated[..], &["--engine", engine]].concat();
+            assert!(args(&all).is_ok(), "{engine}");
+        }
+    }
+
+    /// #2292: on a chain in the AIR chain's shape the orchestrated route returns the point by
+    /// propagation alone, checked against the equations, and it is the complete route's point.
+    #[test]
+    fn orchestrated_route_returns_a_verified_point_by_propagation() {
+        let record = chain_record();
+        let out = point_reply(&record, &["--point-route", "orchestrated"]);
+        assert_eq!(text(&out, "status"), "\"complete\"");
+        assert_eq!(text(&out, "task"), "\"point\"");
+        assert_eq!(text(&out, "point"), "\"found\"");
+        assert_eq!(text(&out, "point_outcome"), "\"found\"");
+        assert_eq!(text(&out, "point_reason"), "null");
+        assert_eq!(text(&out, "point_returned_by"), "\"propagation\"");
+        assert_eq!(text(&out, "point_verified"), "true");
+        assert_eq!(text(&out, "coordinates"), r#"["2","8","16"]"#);
+        assert_eq!(text(&out, "basis_sha256"), "null");
+        let attempts = field_of(&out, "point_attempts").unwrap().items();
+        let [attempt] = attempts else {
+            panic!("{attempts:?}")
+        };
+        assert_eq!(
+            attempt.get("route").and_then(Json::as_str),
+            Some("propagation")
+        );
+        assert_eq!(attempt.get("outcome").and_then(Json::as_str), Some("found"));
+        assert!(attempt.get("wall_ns").and_then(Json::as_int).is_some());
+        assert!(field_of(&out, "call_ns").and_then(Json::as_int).unwrap() > 0);
+        assert!(field_of(&out, "probe_limit_ns").is_some());
+        let complete = point_reply(&record, &[]);
+        assert_eq!(text(&complete, "coordinates"), text(&out, "coordinates"));
+        assert!(field_of(&complete, "point_returned_by").is_none());
+    }
+
+    /// #2292: on a dense control neither probe applies, so the orchestrated and the projected
+    /// routes both return the complete route's point, verified, and say the complete route did.
+    #[test]
+    fn a_dense_control_gets_the_complete_routes_point_on_every_route() {
+        let record = dense_record();
+        let complete = point_reply(&record, &[]);
+        assert_eq!(text(&complete, "point"), "\"found\"");
+        assert_eq!(text(&complete, "coordinates"), r#"["2","3"]"#);
+        for route in ["orchestrated", "orchestrated-unprojected", "projected"] {
+            let out = point_reply(&record, &["--point-route", route]);
+            assert_eq!(text(&out, "status"), "\"complete\"", "{route}");
+            assert_eq!(text(&out, "point_outcome"), "\"found\"", "{route}");
+            assert_eq!(text(&out, "point_returned_by"), "\"complete\"", "{route}");
+            assert_eq!(text(&out, "point_verified"), "true", "{route}");
+            assert_eq!(
+                text(&out, "coordinates"),
+                text(&complete, "coordinates"),
+                "{route}"
+            );
+        }
+        let out = point_reply(&record, &["--point-route", "orchestrated"]);
+        let routes: Vec<_> = field_of(&out, "point_attempts")
+            .unwrap()
+            .items()
+            .iter()
+            .map(|a| {
+                (
+                    a.get("route").and_then(Json::as_str).unwrap().to_string(),
+                    a.get("reason").and_then(Json::as_str).map(str::to_string),
+                )
+            })
+            .collect();
+        let inapplicable = Some("Inapplicable".to_string());
+        assert_eq!(
+            routes,
+            [
+                ("propagation".to_string(), inapplicable.clone()),
+                ("projection".to_string(), inapplicable),
+                ("complete".to_string(), None),
+            ]
+        );
+    }
+
+    /// #2292: with one affine generator the projection returns a lifted, verified point on the
+    /// orchestrated and the projected routes, and the unprojected orchestrator leaves it to the
+    /// complete route.
+    #[test]
+    fn the_projection_is_reached_separately_from_the_orchestrator() {
+        let record = affine_record();
+        let points = [r#"["1","2"]"#, r#"["2","1"]"#];
+        for (route, by) in [
+            ("orchestrated", "projection"),
+            ("projected", "projection"),
+            ("orchestrated-unprojected", "complete"),
+        ] {
+            let out = point_reply(&record, &["--point-route", route]);
+            assert_eq!(text(&out, "point_outcome"), "\"found\"", "{route}");
+            assert_eq!(
+                text(&out, "point_returned_by"),
+                format!("\"{by}\""),
+                "{route}"
+            );
+            assert_eq!(text(&out, "point_verified"), "true", "{route}");
+            assert!(
+                points.contains(&text(&out, "coordinates").as_str()),
+                "{route}"
+            );
+        }
+        let out = point_reply(&record, &["--point-route", "projected"]);
+        let projection = field_of(&out, "projection").expect("projection");
+        let int = |k: &str| projection.get(k).and_then(Json::as_int).expect(k);
+        assert_eq!(
+            (
+                int("eliminated"),
+                int("terms_before"),
+                int("max_growth_percent")
+            ),
+            (1, 5, 100)
+        );
+        assert!(int("terms_after") <= 5 && int("transform_ns") >= 0 && int("solve_ns") > 0);
+    }
+
+    /// #2292: only the complete route certifies absence, and a spent budget is an unknown with
+    /// its reason and a typed time stop, never a "none".
+    #[test]
+    fn point_routes_report_none_and_unknown_with_a_reason() {
+        let inconsistent = record_of(
+            "2147483647",
+            2,
+            &[
+                &[(&[1, 0], "1")],
+                &[(&[1, 0], "1"), (&[0, 0], "2147483646")],
+                &[(&[0, 1], "1")],
+            ],
+        );
+        for route in ["orchestrated", "projected"] {
+            let out = point_reply(&inconsistent, &["--point-route", route]);
+            assert_eq!(text(&out, "status"), "\"complete\"", "{route}");
+            assert_eq!(text(&out, "point"), "\"inconsistent\"", "{route}");
+            assert_eq!(text(&out, "point_outcome"), "\"none\"", "{route}");
+            assert_eq!(text(&out, "point_reason"), "\"Inconsistent\"", "{route}");
+            assert_eq!(text(&out, "coordinates"), "null", "{route}");
+            assert_eq!(text(&out, "point_verified"), "null", "{route}");
+        }
+        let out = point_reply(
+            &dense_record(),
+            &["--point-route", "orchestrated", "--wall-s", "0"],
+        );
+        assert_eq!(text(&out, "status"), "\"stopped\"");
+        assert_eq!(text(&out, "stop_class"), "\"timeout\"");
+        assert_eq!(text(&out, "point"), "null");
+        assert_eq!(text(&out, "point_outcome"), "\"unknown\"");
+        assert_eq!(text(&out, "point_reason"), "\"Budget\"");
+        assert!(text(&out, "error").starts_with("\"TimeBudgetExceeded"));
     }
 }
 

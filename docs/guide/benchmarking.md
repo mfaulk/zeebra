@@ -1206,6 +1206,78 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   writes it. A whole-box session (above) still needs its window as well. `arms --park LIST`
   writes `run.session` and `run.park` for the 56-worker arm (*The 56-worker arm*, above).
 
+### Adoption-read switches and the point routes (#2292, M45)
+
+M45's adoption reads hold a switch to one binary: `on ÷ off` from two launches of the same
+`m34_matrix`. Six switches of the frozen list
+([`m45-a-baseline.md`](../research/m45-a-baseline.md) §3) had no flag there, and the point task
+could not reach the first-point orchestrator or the projection.
+
+| Flag, with its `--no-` form | Option | Arms it reaches | Reply field |
+|---|---|---|---|
+| `--coprime-stop` | `SignatureTuning::coprime_stop` (#1538) | `adaptive`'s signature route, `sig` | `coprime_stop` |
+| `--shared-lane-reducers` | `SignatureTuning::shared_lane_reducers` (#1595) | `adaptive`'s signature route, `sig` | `shared_lane_reducers` |
+| `--dense-quadratic-fewest-fl` | `F4Reduction::dense_quadratic_fewest_fl` (#997) | conventional F4 | `dense_quadratic_fewest_fl` |
+| `--promote-first` | `F4Reduction::promote_first` (#1423) | conventional F4 | `promote_first` |
+| `--uncounted-forward` | `F4Reduction::uncounted_forward` (#1818) | conventional F4, serial pass | `uncounted_forward` |
+| `--f4-lane64` | `F4Lanes::prime64_lane` (#1409) | conventional F4, serial pass | `f4_lane64` |
+
+- **Each field is `true`, `false` or `null` in every reply.** `null` means neither form was given
+  and the library default stands, so an `off` arm should pass the `--no-` form: its record then
+  says `false` whatever the default becomes.
+- **`--f4-lane64` is not `--lane64`.** `--lane64` sets the signature engine's 64-bit lane and
+  `--f4-lane64` conventional F4's; `--lane31` sets both engines' 31-bit lanes. The conventional
+  lanes run under `F4Lanes::forward_lane_min_reuse` at its preset value (40), which no flag sets.
+- **`sig --stages` reports whether the coprime stop fired:** `counters.coprime_stop`,
+  `coprime_stop_checks` and `coprime_stop_products`.
+- **None of the six changes the basis,** and a test in `examples/m34_matrix.rs` holds the digest
+  equal with each on and off.
+
+`--point-route` picks the entry point `--task point` calls, on the `f4`, `cap16` and `adaptive`
+arms. Every reply records it as `point_route`.
+
+| `--point-route` | Calls | Returns a basis |
+|---|---|---|
+| `complete`, the default | the arm's grevlex basis, FGLM, `solve_from_lex_basis` | yes: `basis_sha256` is the lex basis' |
+| `orchestrated` | `first_point::solve` (#1981): propagation, the fill-gated projection, then the complete route | no |
+| `orchestrated-unprojected` | `first_point::solve` with `Options::projection` off | no |
+| `projected` | `solve_one_projected` at `FillGate::default()` (#1978), with no probe before it | no |
+
+```sh
+m34_matrix --catalog c.json --id poseidon2-air-chain-1@babybear --engine adaptive --workers 8 \
+  --task point --point-route orchestrated
+```
+
+The three routes other than `complete` reply with:
+
+- **`point_outcome`**: `found`, `none` or `unknown`, and **`point_reason`**: null for a point, the
+  certificate for `none` (`Inconsistent`, `NoBaseFieldPoint`), the stop for `unknown` (`Budget`,
+  `BoundReached`, `Inapplicable`, `Rejected`). `point` keeps the complete route's words (`found`,
+  `none`, `inconsistent`) and is null for `unknown`, so a reader of `point` never takes an
+  unfinished attempt for an answer.
+- **`point_returned_by`**: the route whose answer the reply carries: `propagation`, `projection` or
+  `complete`. Under `projected` it is `projection` when a variable was eliminated and `complete`
+  when the system had no affine generator the gate took.
+- **`coordinates`** and **`point_verified`**: the library checks a point against the original
+  generators after lifting it, and the harness substitutes it again. A point that failed would be
+  a `stopped` reply with a `PointRejected` error.
+- **The clocks.** `call_ns`, `call_cpu_ns` and `call_peak_rss_bytes` cover the whole call.
+  `orchestrated` adds `probe_limit_ns` (a fiftieth of `--wall-s` for each probe) and
+  `point_attempts`, one object a route tried, in order: `route`, `outcome`, `reason`, `wall_ns`.
+  `projected` adds `projection`: `eliminated`, `terms_before`, `terms_after`,
+  `max_growth_percent`, the dispatcher's `routes` for the original and the projected system,
+  `transform_ns` and `solve_ns`. There is no `grevlex_ns`, `fglm_ns`, `search_ns` or
+  `point_stages`: the entry points return no statistics, so `--stages` adds nothing here.
+- **`status`** is `complete` for `found` and `none`. An `unknown` is `stopped`, with a
+  `TimeBudgetExceeded` error (`stop_class` `timeout`) when the budget stop came at the wall, the
+  solve's own error under `projected`, and `Unknown(REASON)` otherwise.
+- **Options.** The arm's F4 options and the conversion flags (`--conversion`,
+  `--wiedemann-workers`, `--memory-ceiling` and the rest) reach every route.
+  `--moment-certificate` and `--parked-products` are `FglmControl` settings, which only the
+  complete route takes, and are refused on the others. `--wall-s` is the orchestrator's wall and,
+  under `projected`, the basis computation's; the harness's own stop (`--wall-grace-s`) bounds
+  the rest.
+
 ### Comparand arms under a tier (#1907, M43)
 
 M43's comparand rule: a comparand runs the rung Zeebra attempted, under the same tier, whether

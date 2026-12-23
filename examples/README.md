@@ -223,7 +223,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `sat_algebra` | What SAT costs and offers against Zeebra's algebra on Boolean systems. |
 | `membership_witness` | Certifying a submitted basis, with and without membership witnesses. |
 | `m33_qualify` | One fresh-process solve for M33's correctness and regression campaigns. |
-| `m34_matrix` | The live matrix harness, not an M34 relic: one fresh-process solve of a corpus record by one portfolio arm. Merge-gate and milestone reads build it ([development guide](../docs/guide/development.md)). |
+| `m34_matrix` | The live matrix harness, not an M34 relic: one fresh-process solve of a corpus record by one portfolio arm. Merge-gate and milestone reads build it ([development guide](../docs/guide/development.md)). M45's adoption reads use its paired switch flags (`--coprime-stop`, `--shared-lane-reducers`, `--dense-quadratic-fewest-fl`, `--promote-first`, `--uncounted-forward`, `--f4-lane64`, each with a `--no-` form) and `--task point --point-route complete\|orchestrated\|orchestrated-unprojected\|projected` ([benchmarking guide](../docs/guide/benchmarking.md#adoption-read-switches-and-the-point-routes-2292-m45)). |
 | `feature_costs` | What each cheap input feature costs beside the cheapest solve. |
 
 ## External engines and corpora

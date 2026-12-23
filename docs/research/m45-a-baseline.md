@@ -172,6 +172,7 @@ An entry is a row of §3; a row that names an option and its rule (S2, F5, P6) o
 
 - **Seven switches have no flag in the timing binary:** S3 `coprime_stop`, S5 `shared_lane_reducers`, F2 `dense_quadratic_fewest_fl`, F3 `promote_first`, F4 `uncounted_forward`, F5's conventional `prime64_lane` and F8 `tail_only_interreduction`. Their notes read them through `sig_f4_study` or a study example. `m34_matrix` needs the flags (laptop work) before #2273 and #2274 can hold them to one binary.
 - **P1 and P2 are not reachable from `m34_matrix`.** #2276 reads them through the examples named in §3.4, or the point task gains an orchestrator arm.
+- **Since this note (#2292):** `m34_matrix` has `--coprime-stop`, `--shared-lane-reducers`, `--dense-quadratic-fewest-fl`, `--promote-first`, `--uncounted-forward` and `--f4-lane64`, each with a `--no-` form, and `--task point --point-route orchestrated|orchestrated-unprojected|projected` for P1 and P2 ([benchmarking guide](../guide/benchmarking.md#adoption-read-switches-and-the-point-routes-2292-m45)). F8 and the lane threshold still have no flag. The tables of §3 are as frozen and are not edited.
 - **S1 and F1 need a tree after Z0**, since #2255 and #2265 merged after `7c194615` (§1).
 - **Open in package A and not settled by this note:** the artifact store (#2272), the msolve pin and capabilities (#2256), the grobx pin decision (§2), what a comparand tier's wall bounds (#2163) and the Noon harness cost (#2266).
 
