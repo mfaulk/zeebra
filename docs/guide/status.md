@@ -26,6 +26,18 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M44**, [breaking the four-hour barrier](../MILESTONE-FOUR-HOUR-BARRIER.md#6-integration-report-2161),
+  scored *Minimum* (measured at `7c194615` beside the milestone's frozen baseline `9b61b171`,
+  bench host, `--release`, publication mode on reserved cores; grobx 0.202.1 and msolve 0.11.0):
+  - Goldilocks Poseidon2 R_P = 4 and BabyBear bilinear 9×9 still stop at four hours and 256 GiB at
+    32 workers for Zeebra, grobx and msolve alike. No rung separates the engines at matched worker
+    counts.
+  - Package D's four F4 options are on by default: the AIR chain call is 2.48–5.90× faster than the
+    baseline at heights 1–3. On M40's 24 guard rows the final tree is 0.555–1.011 of the baseline,
+    with the same bases.
+  - On the held-out seed, nine pairs a cell: bilinear 4×12 is 0.752 of the baseline at 32 workers,
+    and 0.479 with the opt-in ranked cascade, whose 32 ÷ 8 is 0.554. Planted MQ-20 at GF(31) is
+    0.271; Poseidon2 R_P = 3 is 0.960 (basis) and 0.982 (point task).
 - **M43**, [the parallel frontier](../MILESTONE-PARALLEL-FRONTIER.md#13-integration-report-1911),
   reported as *remainder halved* and *level at 32*: the small-prime lane, a team for the
   signature pair loop and the `sparse_cubic_linear` route on by default (measured at `6c1e9ad3`

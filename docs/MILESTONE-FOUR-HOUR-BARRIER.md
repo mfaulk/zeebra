@@ -1,6 +1,6 @@
 # M44 — Breaking the Four-Hour Barrier
 
-**Status:** planned 2026-12-15. Tracker [#2144](https://github.com/mfaulk/zeebra/issues/2144).
+**Status:** integrated 2026-12-23 at `7c194615`; scored **Minimum** (§6). Planned 2026-12-15. Tracker [#2144](https://github.com/mfaulk/zeebra/issues/2144).
 
 **Measured at:** `b49e7e85` for the [M43 frontier runs](research/m43-f-frontier.md),
 `21b3fe57` for the [AIR comparison](research/m43-c-throughput.md), and
@@ -126,3 +126,32 @@ Carry forward [M43 §6](MILESTONE-PARALLEL-FRONTIER.md#6-gates-pre-declared), in
 ## 5. Integration report
 
 [#2161](https://github.com/mfaulk/zeebra/issues/2161) will append the frozen revisions, benchmark commands, raw record links, package verdicts, matched competitor table, verified point breakdown, guard and memory results, held-out evidence, budget ledger and unresolved rows. Record the highest supported tier and any missed lower criteria. Update the research index and guide at integration. Keep public performance comparisons scoped to measured current versions and equivalent tasks.
+
+## 6. Integration report (#2161)
+
+**M44 scores Minimum, on descriptive evidence. The four-hour barrier stands:** neither Goldilocks
+Poseidon2 R_P = 4 nor BabyBear bilinear 9×9 completes for Zeebra, grobx or msolve under four
+hours and 256 GiB at 32 workers. The final tree is `7c194615` (`m34_matrix` `15273c65…`), read beside
+Z0 `9b61b171` on reserved CCDs 1–4 in publication mode. The full read is
+[`m44-i-integration.md`](research/m44-i-integration.md); the records are
+[`research/2161-integration/`](../research/2161-integration/README.md).
+
+| Tier | Status | Evidence |
+|---|---|---|
+| Minimum | **met**, descriptive, with the opt-in ranked cascade | C cuts bilinear 8×8 wall at 32 workers to 0.461× Z0 at Goldilocks and 0.284× at BabyBear, one attempt per arm ([`2137-ranked-cascade-p620.md`](research/2137-ranked-cascade-p620.md)) |
+| Successful | missed | D's AIR target is met (2.48–5.90× Z0 at heights 1–3, on by default), but there is no primary completion ([`m44-f-frontier.md`](research/m44-f-frontier.md)) |
+| Strong | missed | Held-out bilinear 4×12 T32/T8 is 0.554 with the ranked cascade (0.731 on the default route), but there is no matched frontier lead |
+| Exceptional | missed | No primary completion; G's point certificate reads 0.773× Z0, three pairs, descriptive |
+
+- **Guards:** 48 of 48 cells within 1.02 of Z0 on the call clock (worst 1.011), with peaks within
+  1.10 by median (worst 1.092, largest attempt 1.102), and one digest a row. The `m34_matrix`
+  process spends longer outside the call on Noon than Z0's does (#2266).
+- **Held out, nine or more pairs a cell, every cell faster than Z0:** bilinear 4×12 s8014 0.822× at
+  8 workers and 0.752× at 32 (0.690× and 0.479× with the ranked cascade); Poseidon2 R_P = 3 s8014
+  0.960× (basis) and 0.982× (point task) at 32; MQ-20 s1020 at GF(31) 0.271× at 32.
+- **Adopted:** package D's four F4 options, on by default (#2244). The ranked cascade and the
+  eight-row band stay opt-in (#2254, #2250); B's fitted teams stay opt-in; E is rejected.
+- **The frontier:** grobx completes AIR heights 3 and 4 and MQ-16 Goldilocks; it stops on
+  Feistel-MiMC r10 at 8 workers, where Zeebra completed at 32 in M43, so it is not a matched lead.
+  Bilinear 8×8 Goldilocks and MQ-16 at 2³¹ − 1 have no grobx outcome (#2138).
+- **Unresolved:** #2136, #2137 (the primary rows), #2138, #2254, #2266.

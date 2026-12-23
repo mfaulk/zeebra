@@ -44,6 +44,11 @@ CAP = 1800
 JOBS = {
     'guards': dict(reps=3, estimate=6000, workers=[1, 8]),
     'heldout': dict(reps=9, estimate=6600, workers=[8, 32]),
+    # `heldout` stopped at its aggregate cap after 75 of 108 attempts (six or seven pairs a cell):
+    # the point task runs ~325 s a call, not the ~120 s estimated, so a repetition is ~1,075 s. The
+    # three missing repetitions run as their own job on the same arms, inputs and binaries; pairs
+    # stay within a repetition, so the ratios pool across the two jobs.
+    'heldout-rest': dict(reps=3, estimate=3600, workers=[8, 32]),
 }
 
 
@@ -109,7 +114,7 @@ def guards(bins):
     return arms, guard_i + wide_i, manifest(MQ20_JOB)['run']
 
 
-def heldout(bins, bin_dir, work):
+def heldout(bins, bin_dir, work, job='heldout'):
     m = json.loads(campaign.MANIFEST.read_text())
     by_id = {r['id']: r for r in m['rows']}
     campaign_record.head = lambda: bins['final']['commit']
@@ -120,7 +125,7 @@ def heldout(bins, bin_dir, work):
         if record is None:
             raise SystemExit(f'{rid}: its generator is not under --bin')
         campaign.check_identity(row, record)
-        made[rid] = campaign.instance(row, record, work / 'inputs' / 'heldout')
+        made[rid] = campaign.instance(row, record, work / 'inputs' / job)
     mq = checked(manifest(MQ_HELDOUT_JOB)['instances'], MQ_HELDOUT_JOB)
     gb = arm_template(BILINEAR_JOB, 'zeebra-gb')
     if arm_template(POSEIDON_JOB, 'zeebra-gb')['argv'] != gb['argv']:
@@ -162,7 +167,7 @@ def main():
     else:
         if not (a.bin and a.work):
             p.error('heldout needs --bin and --work')
-        arms, instances, base_run = heldout(bins, a.bin, a.work)
+        arms, instances, base_run = heldout(bins, a.bin, a.work, a.job)
     j = JOBS[a.job]
     limits = dict(base_run['limits'], wall_seconds=CAP, aggregate_wall_seconds=j['estimate'] + CAP)
     run = dict(base_run, workers=j['workers'], cpus='8-39', placement='whole-ccd', repetitions=j['reps'],
