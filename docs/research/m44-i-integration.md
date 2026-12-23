@@ -26,6 +26,9 @@ and §5; the milestone report is its §6. Z0, the guard rows and the held-out se
   only CI configuration and one test's wall changed (#2166); no source the engine runs changed.
   Its defaults are package D's four F4 options, on since #2244. The ranked cascade and eight-row
   band claims stay opt-in (#2242, #2250).
+- **After the freeze**, #2255, #2260, #2261, #2265 and #2263 merged while this read ran. They are in
+  no figure here. #2255 changes the opt-in ranked cascade's path and #2265 adds an opt-in sort, so
+  neither changes the default tree.
 - **Guards** (job `95a5a066c982`, three repetitions): `guard-z0` and `guard-final` on M40's 24 guard
   rows at 1 and 8 workers, with M43 A's command line (jobs `8a34bb917fcf`, `9a9191db763f`).
   `wide-z0` and `wide-final` cover planted MQ-20 at GF(31) and at 2³¹ − 1 (`b67448f651aa`) and
@@ -118,5 +121,7 @@ final tree is 0.271× Z0, against 0.278 for M43 I's final tree on the same row (
 
 - #2136 and #2137: the primary rows still stop at four hours.
 - #2138: grobx on bilinear 8×8 Goldilocks and MQ-16 at 2³¹ − 1.
-- #2254: the ranked cascade's 1.18× on BabyBear Eco-14 at 8 workers, which keeps it opt-in.
+- #2254: the ranked cascade's 1.18× on BabyBear Eco-14 at 8 workers, which keeps it opt-in. #2255
+  (after the freeze) bands phase A under the switch, and a laptop read puts Eco-14 at 0.995× of the
+  switch-off call; the default flip waits on a pinned guard read.
 - #2266: `m34_matrix`'s time outside the call on Noon.
