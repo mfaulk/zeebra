@@ -283,10 +283,29 @@ ordering and validates the critical-pair queue each batch; optimized tests do no
 CI sets `CARGO_PROFILE_DEV_DEBUG=0` for every job. The hosted runner has 16 GB, and the one rustc
 that compiles the library's debug test harness peaks above that with the manifest's line tables:
 the runner is shut down mid-compile and the job ends with exit code 143 and no test output (#1547).
-A panic message keeps its `file:line`; only backtrace frames lose theirs. The nightly optimized
-build runs with `-j2` for the same reason. A job that ends that way again, or sits in its build
-step past an hour, is the harness having grown, not a flaky runner: measure the compile with
-`/usr/bin/time -v cargo test --lib --no-run -j4` before retrying it.
+A panic message keeps its `file:line`; only backtrace frames lose theirs.
+
+The nightly optimized harness (opt 3, thin LTO) is larger still: 17.3 GiB for the one rustc on two
+jobs and 14.9 GiB on one (#2065; bench host, December 2026). The peak is the front end, about five
+minutes in, so 64 or 256 codegen units (16.8 GiB) and `lto = off` (16.5 GiB) do not bring it under
+16. The release job therefore adds 8 GiB of swap, builds the harness alone with
+`cargo test --profile ci-release --lib --no-run -j1`, then the remaining test targets on two jobs.
+
+Without debuginfo the debug harness still peaks near the runner's limit (#2065; bench host,
+December 2026): 12.2 GiB on one job, 13.8 on two and 15.7 on four. CI therefore sets
+`CARGO_PROFILE_DEV_CODEGEN_UNITS=64`, which takes it to 13.0 GiB on two jobs and 14.1 on four at no
+compile-time cost (128 and 256 units are no better; fewer units are worse). The nightly debug job
+builds the harness alone with `cargo test --lib --no-run -j2` before `cargo build --all-targets`:
+together with the library and the `m34_matrix` example (8 GiB) it summed to 21 GiB on four jobs.
+The research-artifact jobs set `CARGO_BUILD_JOBS=2`, since most of their sets compile the harness
+with a research feature. The PR test build is left on four jobs (15.4 GiB summed, the harness
+overlapping the library) to keep PR CI fast.
+
+A job that ends with exit code 143, loses its runner, or sits in its build step past an hour is
+the harness having grown, not a flaky runner. Measure the compile before retrying it:
+`/usr/bin/time -v cargo test --lib --no-run -j2` reports the harness's own peak (`Maximum resident
+set size`), and a build of several targets needs the summed RSS of its concurrent `rustc`
+processes, for example sampled from a `systemd-run --user --scope` cgroup.
 
 Both test jobs select `--tests`: the library, binary, integration tests and the examples marked
 `test = true`. A bare `cargo test` also compiles every `test = false` example, which runs nothing
@@ -362,9 +381,11 @@ route 1.0–4.6%.
 Other CI commands:
 
 ```sh
-cargo test --profile ci-release --tests --no-run --timings
+cargo test --profile ci-release --lib --no-run --timings -j1
+cargo test --profile ci-release --tests --no-run --timings -j2
 CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_CI_RELEASE_LTO=thin \
   cargo test --profile ci-release --doc -- --test-threads=4
+cargo test --lib --no-run --timings -j2
 cargo build --all-targets --timings
 bash scripts/agent-checks.sh
 ```
