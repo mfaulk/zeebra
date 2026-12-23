@@ -1,0 +1,19 @@
+# Bosphorus 4.1.0 with its whole-system Groebner rule on (--gb 2, the default) and off (--gb 0),
+# then CryptoMiniSat 5.18.0 on the CNF it wrote. One run each, by hand, 2026-12-22; each time
+# includes about 0.015 s of shell and clock overhead. simp = Bosphorus wall, cms = solver wall.
+s SATISFIABLE mq-dense-n16-m16 gb=2 simp=0.121 cms=0.018 Learnt 16 fact p cnf 16 23
+s SATISFIABLE mq-dense-n16-m16 gb=0 simp=0.084 cms=0.152 Learnt 0 fact p cnf 375 3889
+s SATISFIABLE mq-dense-n16-m32 gb=2 simp=0.048 cms=0.018 Learnt 17 fact p cnf 16 16
+s SATISFIABLE mq-dense-n16-m32 gb=0 simp=0.088 cms=0.394 Learnt 0 fact p cnf 649 7282
+s SATISFIABLE mq-dense-n20-m40 gb=2 simp=0.125 cms=0.018 Learnt 21 fact p cnf 20 20
+s SATISFIABLE mq-dense-n20-m40 gb=0 simp=0.229 cms=7.963 Learnt 0 fact p cnf 1244 14566
+s SATISFIABLE mq-dense-n16-m10 gb=2 simp=0.604 cms=0.071 Learnt 0 fact p cnf 249 2492
+s SATISFIABLE mq-dense-n16-m10 gb=0 simp=0.037 cms=0.071 Learnt 0 fact p cnf 249 2492
+s UNSATISFIABLE mq-dense-n16-m24-unsat gb=2 simp=0.052 cms=0.018 Learnt 0 fact p cnf 531 5802
+s UNSATISFIABLE mq-dense-n16-m24-unsat gb=0 simp=0.120 cms=0.017 Learnt 0 fact p cnf 528 5739
+s SATISFIABLE mq-sparse-n20-m20 gb=2 simp=0.247 cms=0.018 Learnt 20 fact p cnf 20 29
+s SATISFIABLE mq-sparse-n20-m20 gb=0 simp=0.040 cms=0.019 Learnt 0 fact p cnf 20 1131
+s SATISFIABLE xor-heavy-n24 gb=2 simp=0.021 cms=0.018 Learnt 24 fact p cnf 24 39
+s SATISFIABLE xor-heavy-n24 gb=0 simp=0.032 cms=0.023 Learnt 14 fact p cnf 24 696
+s SATISFIABLE mul4x4-c143 gb=2 simp=0.016 cms=0.018 Learnt 40 fact p cnf 48 77
+s SATISFIABLE mul4x4-c143 gb=0 simp=0.017 cms=0.018 Learnt 40 fact p cnf 48 77

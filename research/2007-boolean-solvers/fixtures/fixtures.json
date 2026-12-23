@@ -1,0 +1,283 @@
+[
+ {
+  "name": "mq-dense-n16-m16",
+  "family": "dense-mq",
+  "variables": 16,
+  "equations": 16,
+  "terms": 1103,
+  "solutions": 2,
+  "roots": [
+   "0100100101011100",
+   "1011101110001110"
+  ],
+  "enumerated": "all 2^16 points",
+  "sha256": "4c9f77c97d8077d9140ce8e9b85ebb3fec655a08bc7d26bd85c922377f9c9ab7"
+ },
+ {
+  "name": "mq-dense-n16-m32",
+  "family": "dense-mq",
+  "variables": 16,
+  "equations": 32,
+  "terms": 2147,
+  "solutions": 1,
+  "roots": [
+   "1001101011001001"
+  ],
+  "enumerated": "all 2^16 points",
+  "sha256": "6940850d788de857a3406f8e7a0be0ae8765b008ec70cb973d203ea80171ee4a"
+ },
+ {
+  "name": "mq-dense-n20-m40",
+  "family": "dense-mq",
+  "variables": 20,
+  "equations": 40,
+  "terms": 4205,
+  "solutions": 1,
+  "roots": [
+   "00010111111011001011"
+  ],
+  "enumerated": "all 2^20 points",
+  "sha256": "3c8844b84b6f1c5bb0ac99383b1e13c800bcd2bf776b1926d8f0666218527aa2"
+ },
+ {
+  "name": "mq-dense-n16-m10",
+  "family": "dense-mq-many",
+  "variables": 16,
+  "equations": 10,
+  "terms": 679,
+  "solutions": 68,
+  "roots": [
+   "1001100111000000",
+   "1111101011100000",
+   "1111010110010000",
+   "0100010110011000",
+   "1011101000111000",
+   "0001001011111000",
+   "0100101110000100",
+   "0101001001000100",
+   "0110010111000100",
+   "0010011111100100",
+   "0010010101010100",
+   "1010011000110100",
+   "1010001100110100",
+   "1011010100101100",
+   "0011001011101100",
+   "1011001001011100",
+   "0011001101011100",
+   "1000100011111100",
+   "1110001011000010",
+   "1001010000100010",
+   "1010011000010010",
+   "0111100100010010",
+   "0011110011001010",
+   "0000100011011010",
+   "1011101001111010",
+   "0001111111111010",
+   "1100001010000110",
+   "0100110010100110",
+   "0101100001110110",
+   "1110110000001110",
+   "1100010101001110",
+   "0010101011001110",
+   "0111010010011110",
+   "1110000000111110",
+   "0001010101000001",
+   "1011000100100001",
+   "1101000010100001",
+   "0110001111100001",
+   "1001010000110001",
+   "1011001110001001",
+   "0011101110101001",
+   "0110110000011001",
+   "1111000100111001",
+   "1010000001000101",
+   "1011101101100101",
+   "0101110010010101",
+   "1010110001010101",
+   "1100111101010101",
+   "1000011001101101",
+   "1011001010111101",
+   "0000011010111101",
+   "1110001011111101",
+   "1010111101000011",
+   "0010011010100011",
+   "0010101011100011",
+   "1011101111100011",
+   "1111100100010011",
+   "1010000011010011",
+   "0111101101101011",
+   "1111111101011011",
+   "1001000111111011",
+   "1101000001010111",
+   "0000111101110111",
+   "0000111100101111",
+   "1010110001101111",
+   "1110001110011111",
+   "0000010011011111",
+   "1001001101111111"
+  ],
+  "enumerated": "all 2^16 points",
+  "sha256": "54540a44f2f4f95930f377093779f41b6037d50304c1b1a0501ac3f666c63da1"
+ },
+ {
+  "name": "mq-dense-n16-m24-unsat",
+  "family": "dense-mq-unsat",
+  "variables": 16,
+  "equations": 24,
+  "terms": 1686,
+  "solutions": 0,
+  "roots": [],
+  "enumerated": "all 2^16 points",
+  "sha256": "d7753bef92d91d8e15b7e91e838e851150c541611f4ecc8ac96b3d88417d4adb"
+ },
+ {
+  "name": "mq-sparse-n20-m20",
+  "family": "sparse-mq",
+  "variables": 20,
+  "equations": 20,
+  "terms": 132,
+  "solutions": 2,
+  "roots": [
+   "11010101101010011110",
+   "10100011011000001101"
+  ],
+  "enumerated": "all 2^20 points",
+  "sha256": "94ad4d8d342ec1d3463be8a6239e70c9c787b0e49171a139bc913f25670f74db"
+ },
+ {
+  "name": "xor-heavy-n20",
+  "family": "xor-heavy",
+  "variables": 20,
+  "equations": 20,
+  "terms": 175,
+  "solutions": 1,
+  "roots": [
+   "10110101011110111101"
+  ],
+  "enumerated": "all 2^20 points",
+  "sha256": "69da70a60fdd330f7b615510526e46f45140e77fc2c9cbc80ddda56fdd6a474c"
+ },
+ {
+  "name": "xor-heavy-n24",
+  "family": "xor-heavy",
+  "variables": 24,
+  "equations": 24,
+  "terms": 236,
+  "solutions": 2,
+  "roots": [
+   "001001001000110010100001",
+   "110000110110111101011101"
+  ],
+  "enumerated": "all 2^24 points",
+  "sha256": "5aa9ea8c7acf74f3548d1ef68d098397493c3553ee3b54fbb74eea16a419d208"
+ },
+ {
+  "name": "mul3x3-c49",
+  "family": "circuit",
+  "variables": 27,
+  "equations": 27,
+  "terms": 66,
+  "solutions": 1,
+  "roots": [
+   "111111111111111011101010111"
+  ],
+  "enumerated": "all 2^6 input pairs; other variables are gate outputs",
+  "sha256": "5d3936ef2c891e71100778b015732cf1e2bf56049de03c660a6f4e6ad8de6f34"
+ },
+ {
+  "name": "mul3x3-c35",
+  "family": "circuit",
+  "variables": 27,
+  "equations": 27,
+  "terms": 66,
+  "solutions": 2,
+  "roots": [
+   "111101111000111101000010101",
+   "101111101101101101010010101"
+  ],
+  "enumerated": "all 2^6 input pairs; other variables are gate outputs",
+  "sha256": "ea6f2c8629c2b8b0625ba831a8e14969c843b2f446a181d0932dd977529b104b"
+ },
+ {
+  "name": "mul3x3-c12",
+  "family": "circuit",
+  "variables": 27,
+  "equations": 27,
+  "terms": 65,
+  "solutions": 4,
+  "roots": [
+   "011010000011000001010101000",
+   "001110001001000001010101000",
+   "110001000000110000000101000",
+   "010011000010010001000101000"
+  ],
+  "enumerated": "all 2^6 input pairs; other variables are gate outputs",
+  "sha256": "295a7fbc741f5ce54de64e68ec6264ba2c30ac9d8eb1c27988c32768a5c32a69"
+ },
+ {
+  "name": "mul3x3-c37",
+  "family": "circuit",
+  "variables": 27,
+  "equations": 27,
+  "terms": 66,
+  "solutions": 0,
+  "roots": [],
+  "enumerated": "all 2^6 input pairs; other variables are gate outputs",
+  "sha256": "bc36d36a877fa4849fe10f404df3a41b9d2eb928f19523cb3bbbe9521f575d28"
+ },
+ {
+  "name": "mul4x4-c225",
+  "family": "circuit",
+  "variables": 48,
+  "equations": 48,
+  "terms": 128,
+  "solutions": 1,
+  "roots": [
+   "111111111111111111111111011111010111011101011111"
+  ],
+  "enumerated": "all 2^8 input pairs; other variables are gate outputs",
+  "sha256": "069686601594632459ce30a5e4744c48fc68c7592e1a7f1af3320a6b350ce5d2"
+ },
+ {
+  "name": "mul4x4-c143",
+  "family": "circuit",
+  "variables": 48,
+  "equations": 48,
+  "terms": 129,
+  "solutions": 2,
+  "roots": [
+   "101111011011101100001011101001011000001010000101",
+   "110110111101000011011101100010001001101010010101"
+  ],
+  "enumerated": "all 2^8 input pairs; other variables are gate outputs",
+  "sha256": "4cff986330e077880030e65ed0017b1be43fd71bcae65a82e0a82b98395ee51d"
+ },
+ {
+  "name": "mul4x4-c36",
+  "family": "circuit",
+  "variables": 48,
+  "equations": 48,
+  "terms": 126,
+  "solutions": 5,
+  "roots": [
+   "001111000011001100000000001001011000001000001000",
+   "100100100000000010010000000000001000001000001000",
+   "011001100000011001100000001010001001011000001000",
+   "001010010010000000000010001000001000000000001000",
+   "110000110000000011001100000000001010000001011000"
+  ],
+  "enumerated": "all 2^8 input pairs; other variables are gate outputs",
+  "sha256": "c9fc082ba74c6f32b7631e9586b9af4e413fb1f3b4bcfceb625c94b4ca85e5f0"
+ },
+ {
+  "name": "mul4x4-c251",
+  "family": "circuit",
+  "variables": 48,
+  "equations": 48,
+  "terms": 131,
+  "solutions": 0,
+  "roots": [],
+  "enumerated": "all 2^8 input pairs; other variables are gate outputs",
+  "sha256": "d36ef0eb32cd6f29530cc027003ecb88d52f53afb02ccdd16d102512b14b9de7"
+ }
+]
