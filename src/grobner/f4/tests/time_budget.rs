@@ -271,8 +271,9 @@ fn test_a_budget_met_returns_the_same_basis_on_workers() {
 ///
 /// The forward pass was read only between batches, so a single long batch ran on past the budget:
 /// conventional F4 at one worker ran 68 s under a 30 s budget on `bilinear-7x7-s3-d150`. Here an
-/// observer holds the first degree-6 batch, whose forward pass takes tens of milliseconds even
-/// optimized, until the budget is `LEAD` from passing. If earlier batches exhaust the budget,
+/// observer holds the first degree-7 batch until the budget is `LEAD` from passing. Optimized,
+/// that batch takes about 25 ms on an Apple M4 Pro, where the degree-6 batch before it takes
+/// under 6 ms and could finish inside `LEAD` (#2285). If earlier batches exhaust the budget,
 /// double it until the observer holds the batch. Check where the solver stopped, since the
 /// scheduler can delay the caller even after the solver observes the deadline (#1920).
 #[test]
@@ -309,8 +310,8 @@ fn test_a_budget_passing_inside_a_forward_pass_stops_the_batch() {
         }
     }
 
-    // Eight dense cubics in six variables: the batches grow with the degree, and the degree-6
-    // ones are dense and several hundred rows by several hundred columns.
+    // Eight dense cubics in six variables: the batches grow with the degree, and the first
+    // degree-7 one is the largest of the run.
     let mut rng = StdRng::seed_from_u64(1);
     let mut monomials = vec![[0u32; 6]];
     for _ in 0..3 {
@@ -352,7 +353,7 @@ fn test_a_budget_passing_inside_a_forward_pass_stops_the_batch() {
             };
             let started = Instant::now();
             let mut hold = Hold {
-                degree: 6,
+                degree: 7,
                 until: started + budget - LEAD,
                 batches: 0,
                 held: None,
